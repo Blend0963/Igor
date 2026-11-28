@@ -1,3 +1,9 @@
+## 0.62.40 — La vraie cause du globe vide : MapLibre et Mapbox dans la même page
+
+- **Correctif : le fond Mapbox restait vide** sur Igor Explorer et l'écran déporté. Le diagnostic l'a montré : la source principale de Mapbox (« composite ») recevait 0 tuile, avec 81 erreurs « Cannot read properties of undefined (reading 'omit') ». Igor Explorer chargeait toujours MapLibre (le moteur de la carte TomTom) avant Mapbox. MapLibre étiquette pour de bon les types `Set` et `Error` du navigateur ; Mapbox, qui ne connaît pas ces étiquettes, échouait sur chaque tuile. La carte de test Mapbox, elle, ne chargeait jamais MapLibre.
+- En mode Mapbox, Igor ne charge plus MapLibre. Il ne le charge que pour la carte TomTom ou la carte d'Igor (secours).
+- Si une autre carte a déjà chargé MapLibre dans la page, Igor Explorer la recharge une fois tout seul ; si ça ne suffit pas, il demande de fermer et rouvrir l'application.
+
 ## 0.62.39 — Diagnostic de la carte : un bouton
 
 - L'appui long sur « Carte » (0.62.38) ne répondait pas sur le téléphone : il est retiré. Le diagnostic s'ouvre maintenant par un bouton **« Diagnostic de la carte »**, en bas de la fenêtre « Carte » d'Igor Explorer (un toucher sur « Carte », puis ce bouton).
