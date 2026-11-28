@@ -5572,7 +5572,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.38";
+  var GPS_CARD_VERSION = "0.62.39";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -7557,10 +7557,7 @@
         }
       };
       window.addEventListener("igor-gps-cmd", this.onCmd);
-      $("layers").addEventListener("click", () => { if (this.diagHeld) { this.diagHeld = false; return; } this.openLayers(); });
-      // Held 1.5 s: the map's diagnostics (what Mapbox really loads here).
-      $("layers").addEventListener("pointerdown", () => { clearTimeout(this.diagT); this.diagT = setTimeout(() => { this.diagHeld = true; this.mbDiagToggle(); }, 1500); });
-      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("layers").addEventListener(ev, () => clearTimeout(this.diagT)));
+      $("layers").addEventListener("click", () => this.openLayers());
       if (this.config.settings) { var lyb = $("layers"); lyb.dataset.l = "Carte"; lyb.title = "Réglages de la carte"; var lyi = lyb.querySelector("ha-icon"); if (lyi) lyi.setAttribute("icon", "mdi:map-legend"); }
       $("pclose").addEventListener("click", () => { $("panel").hidden = true; });
       // How one travels: by car (the whole guidance), public transport, on
@@ -15993,6 +15990,7 @@
     w.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;z-index:2147482000";
     (host || document.fullscreenElement || document.body).appendChild(w);
     w.hass = hass;
+    w.mapFrom = from || null;
     w.openMap3d();
     return w;
   }
@@ -16250,6 +16248,10 @@
       var x = el("button", "b close", dh); x.type = "button"; el("span", "", x, "fermer"); x.addEventListener("click", () => this.close());
       if (!h.states[id]) { el("p", "m3w", dl, "L'entité " + id + " n'existe pas : recollez le paquet du carnet (voiture_carnet.yaml), puis rechargez les entrées."); return; }
       var pre = el("div", "m3p", dl), tabs = el("div", "m3t", dl), body = el("div", "m3b", dl), ft = el("div", "m3f", dl);
+      if (this.mapFrom && this.mapFrom.mbDiagToggle) {
+        var dg = el("button", "b", ft); dg.type = "button"; el("span", "", dg, "diagnostic de la carte");
+        dg.addEventListener("click", () => { var f = this.mapFrom; this.close(); if (f.m3win) f.m3win = null; if (!f.diagEl) f.mbDiagToggle(); });
+      }
       var okT = el("span", "", ft, ""), reset = el("button", "b", ft); reset.type = "button"; el("span", "", reset, "rétablir le préréglage");
       var st = { p: "epure", o: {} }, tab = "Bâtiments", timer = null;
       var m3 = this.m3 = { dirty: false };
