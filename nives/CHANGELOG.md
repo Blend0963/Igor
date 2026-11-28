@@ -1,3 +1,9 @@
+## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, noms de rues
+
+- **Trajet à travers les bâtiments** (Mapbox) : le trajet, les flèches de manœuvre, les itinéraires proposés et les sentiers restent visibles derrière les bâtiments 3D. Réglage dans « Carte » → Route & noms → « Trajet à travers les bâtiments » (0 : caché derrière, 100 : toujours visible ; 80 par défaut).
+- **Lieux de conduite plus grands** : radars, stations, parkings, bornes de recharge, aires de repos, lavages et garages sont nettement plus grands ; les autres lieux d'Igor (commerces, santé…) un peu plus petits.
+- **Noms de rues et numéros de routes** (autoroutes, nationales, départementales) toujours affichés sur Mapbox, aussi en style Igor Signature.
+
 ## 0.62.40 — La vraie cause du globe vide : MapLibre et Mapbox dans la même page
 
 - **Correctif : le fond Mapbox restait vide** sur Igor Explorer et l'écran déporté. Le diagnostic l'a montré : la source principale de Mapbox (« composite ») recevait 0 tuile, avec 81 erreurs « Cannot read properties of undefined (reading 'omit') ». Igor Explorer chargeait toujours MapLibre (le moteur de la carte TomTom) avant Mapbox. MapLibre étiquette pour de bon les types `Set` et `Error` du navigateur ; Mapbox, qui ne connaît pas ces étiquettes, échouait sur chaque tuile. La carte de test Mapbox, elle, ne chargeait jamais MapLibre.

@@ -5572,7 +5572,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.40";
+  var GPS_CARD_VERSION = "0.62.41";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -6314,7 +6314,7 @@
   }
   // Mapbox GL JS (the Mapbox background): loaded once from Mapbox, the
   // engine Mapbox Standard needs (MapLibre cannot read its 3D and lights).
-  var GPS_MAPBOX_VER = "3.36.0", GPS_MBX_STD = "mapbox://styles/mapbox/standard", gpsMapboxP = null;
+  var GPS_MAPBOX_VER = "3.36.0", GPS_MBX_STD = "mapbox://styles/mapbox/standard", GPS_MBX_SEE = /^(route|routejam|man|alt|trail|igor-gpx|igor-trails)/, gpsMapboxP = null;
   function gpsMapbox() {
     if (window.mapboxgl && window.mapboxgl.Map) return Promise.resolve(window.mapboxgl);
     if (gpsMapboxP) return gpsMapboxP;
@@ -7955,6 +7955,7 @@
       tryIt(() => { if (this.tt3d && this.tt3d.applyConfig) this.tt3d.applyConfig(this.buildingsLook()); });
       tryIt(() => this.terrainLook());
       tryIt(() => { this.mbLookApply(); this.placesApply(); });
+      tryIt(() => { if (this.mapboxCfg) ((map.getStyle() || {}).layers || []).forEach((l) => { if (l.type === "line" && GPS_MBX_SEE.test(l.id)) map.setPaintProperty(l.id, "line-occlusion-opacity", this.mbSee()); }); });
       tryIt(() => this.tintLook(map, L));
       tryIt(() => this.baseBuildings(map));
       tryIt(() => { if (this.ttSurf && this.ttSurf.updateConfig) this.ttSurf.updateConfig({ visible: !!Number(L.sf), trees: { visible: this.sdkTreesOn() }, wind: { speedFactor: Number(L.wd) || 0 } }); });
@@ -10956,7 +10957,7 @@
       var ig = this.mbIgor(), poi = !ig && this.placesOn(), key = ig + "|" + poi;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
-      [["showPointOfInterestLabels", poi], ["showRoadLabels", !ig], ["showTransitLabels", !ig]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* a style without it */ } });
+      [["showPointOfInterestLabels", poi], ["showRoadLabels", true], ["showTransitLabels", !ig]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* a style without it */ } });
       // Rubik is one of Mapbox Standard's own fonts; back to its default otherwise.
       if (ig || this.mbFont) { try { map.setConfigProperty("basemap", "font", ig ? "Rubik" : "DIN Pro"); this.mbFont = ig; } catch (e) { /* older style */ } }
     },
@@ -11065,6 +11066,7 @@
       this.mbDiagWatch(map, { style: GPS_MBX_STD });
       this.toast("Carte Mapbox seule (comme la carte de test) · rouvrez la page pour revenir", 8000);
     },
+    mbSee() { var L = this.look || {}, v = L.ro != null ? Number(L.ro) : 80; return isFinite(v) ? Math.max(0, Math.min(1, v / 100)) : 0.8; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
     wantMapbox() { return this.config.mapbox !== false; },
     // Mapbox's light: dawn, day, dusk or night, from the sun (Home Assistant's
@@ -11084,7 +11086,7 @@
       var map = new mb.Map({
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
-        config: { basemap: { lightPreset: (this.mbPreset = this.mapboxPreset()), show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: !this.mbIgor(),
+        config: { basemap: { lightPreset: (this.mbPreset = this.mapboxPreset()), show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
           showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: !this.mbIgor(), showPedestrianRoads: true } },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
@@ -11117,6 +11119,8 @@
         // was near black. Igor's own drawing keeps its colours (emissive).
         var EM = { line: ["line-emissive-strength"], fill: ["fill-emissive-strength"], circle: ["circle-emissive-strength"], symbol: ["icon-emissive-strength", "text-emissive-strength"], "fill-extrusion": ["fill-extrusion-emissive-strength"] }[layer && layer.type];
         if (EM) { var pt = Object.assign({}, layer.paint || {}); EM.forEach((k) => { if (pt[k] == null) pt[k] = 1; }); layer = Object.assign({}, layer, { paint: pt }); }
+        // The route seen through Mapbox's buildings (« Trajet à travers les bâtiments »).
+        if (layer && layer.type === "line" && GPS_MBX_SEE.test(layer.id || "")) layer = Object.assign({}, layer, { paint: Object.assign({}, layer.paint, { "line-occlusion-opacity": this.mbSee() }) });
         return add0(layer, before);
       };
       return map;
@@ -11689,9 +11693,12 @@
       try {
         if (!map.getSource("igor-osm")) map.addSource("igor-osm", { type: "vector", url: this.config.places_tiles || GPS_PLACE_TILES, attribution: "© OpenStreetMap · OpenFreeMap" });
         var X = gpsPlaceExprs();
+        // The driver's places (« Voiture » pins: stations, parkings, garages,
+        // charging, washes) larger; the others smaller.
+        var sizeFor = (icon) => { var car = ["in", "igl|voiture|", icon]; return ["interpolate", ["linear"], ["zoom"], 12, ["case", car, 1.1, 0.7], 15, ["case", car, 1.35, 0.85], 18, ["case", car, 1.7, 1.05]]; };
         var layout = {
           "icon-image": X.icon,
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.8, 15, 1.0, 18, 1.25],
+          "icon-size": sizeFor(X.icon),
           "icon-anchor": "bottom",
           "icon-padding": 2,
           // The views first (a walker's map), then by importance.
@@ -11705,7 +11712,7 @@
           if (!map.getSource("igor-mbx")) map.addSource("igor-mbx", { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" });
           map.addLayer({ id: "igor-mbx-poi", type: "symbol", source: "igor-mbx", "source-layer": "poi_label", minzoom: 15,
             filter: ["!", ["in", ["get", "maki"], ["literal", ["fuel", "bus", "rail-light", "entrance"]]]],
-            layout: { "icon-image": gpsMbxExprs(), "icon-size": layout["icon-size"], "icon-anchor": "bottom", "icon-padding": 2,
+            layout: { "icon-image": gpsMbxExprs(), "icon-size": sizeFor(gpsMbxExprs()), "icon-anchor": "bottom", "icon-padding": 2,
               "symbol-sort-key": ["coalesce", ["get", "filterrank"], 5], visibility: this.placesOn() && this.mbIgor() ? "visible" : "none" } });
         }
         // The same drawing, from Igor's own library on Home Assistant.
@@ -12455,7 +12462,7 @@
       // A checked place is drawn wherever the eye rests: no zoom law hides
       // it (a law weighed on the square would keep the zoom of its birth),
       // no row of piled places — every icon owns its place, always.
-      var layout = { "icon-image": ["concat", "igor-", ["get", "kind"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 12, ["match", ["get", "kind"], "camera", 1.6, "fuel", 0.85, 1.1], 16, ["match", ["get", "kind"], "camera", 2.5, "fuel", 1.15, 1.7]], "icon-allow-overlap": true,
+      var layout = { "icon-image": ["concat", "igor-", ["get", "kind"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 12, ["match", ["get", "kind"], "camera", 2.1, "fuel", 1.15, ["charging", "parking", "rest", "car_wash", "car_repair"], 1.4, 0.85], 16, ["match", ["get", "kind"], "camera", 3.2, "fuel", 1.6, ["charging", "parking", "rest", "car_wash", "car_repair"], 2.2, 1.25]], "icon-allow-overlap": true,
         "icon-anchor": ["match", ["get", "kind"], "fuel", "bottom", "center"],
         "symbol-sort-key": ["match", ["get", "kind"], "camera", 0, 1] };
       // The names are the tap's business now (the popup says who is who);
@@ -16029,7 +16036,7 @@
   }
   // On Mapbox: the light follows the hour by itself, the buildings, ground,
   // colours and names are Mapbox's — none of TomTom's settings apply.
-  var MAP3D_MBX = ["mb", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
+  var MAP3D_MBX = ["mb", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
 
   // ----- The 3D map's look, set from the head unit's settings -----
   // One input_text holds it, short: « p=epure;bo=80;fw=none » — the preset,
@@ -16058,6 +16065,7 @@
     ["ms", "Route & noms", "Repère des étapes", "numérotées, couleur « après l'étape »", "seg", [["epingle", "épingle"], ["balise", "balise"], ["anneau", "anneau au sol"], ["damier", "damier"], ["drapeau", "drapeau"]]],
     ["rc2", "Route & noms", "Couleur après l'étape", "la suite du trajet, comme Waze", "seg", [["cyan", "cyan"], ["bleu", "bleu"], ["violet", "violet"], ["gris", "gris"]]],
     ["gl", "Route & noms", "Halo lumineux", "", "sl", 0, 100, 5, "%"],
+    ["ro", "Route & noms", "Trajet à travers les bâtiments", "sur Mapbox : 0 caché derrière les bâtiments, 100 toujours visible", "sl", 0, 100, 10, "%"],
     ["tr", "Route & noms", "Trajet déjà parcouru", "effacé sous la flèche, pâle (sa couleur estompée) ou laissé tel quel", "seg", [["cache", "effacé"], ["pale", "pâle"], ["visible", "laissé"]]],
     ["tf", "Route & noms", "Trafic sur toute la carte", "« aucun » : seulement sur votre itinéraire", "seg", [["aucun", "aucun"], ["tout", "traits TomTom"]]],
     ["jm", "Route & noms", "Bouchons", "", "seg", [["degrade", "en dégradé"], ["traits", "en traits"], ["aucun", "aucun"]]],
@@ -16067,7 +16075,7 @@
     ["ts", "Sol & nature", "Arbres des bois", "ceux du SDK de TomTom · très lourd, déconseillé sur téléphone", "sw"],
     ["te", "Sol & nature", "Relief", "collines, vallées et leur ombrage · coupé pendant le guidage (sinon les bâtiments cachent la route)", "sw"],
     ["wd", "Sol & nature", "Vent", "feuilles et eau", "seg", [[0, "calme"], [0.5, "léger"], [1, "fort"]]],
-    ["mb", "Lumière", "Style de la carte", "Mapbox : ses lieux, ses noms de rues, sa police · Igor Signature : les épingles d'Igor, la police Rubik, sans noms de rues · la vignette d'Igor au toucher d'un lieu, dans les deux", "seg", [["mapbox", "Mapbox"], ["igor", "Igor Signature"]]],
+    ["mb", "Lumière", "Style de la carte", "Mapbox : ses lieux, ses noms de rues, sa police · Igor Signature : les épingles d'Igor, la police Rubik · la vignette d'Igor au toucher d'un lieu, dans les deux", "seg", [["mapbox", "Mapbox"], ["igor", "Igor Signature"]]],
     ["dn", "Lumière", "Jour et nuit", "", "seg", [["auto", "selon le soleil"], ["day", "toujours jour"], ["night", "toujours nuit"]]],
     ["tn", "Lumière", "Couleurs de la carte la nuit", "toute la carte (sol, eau, parcs, routes, noms) : indigo d'Igor, bleu nuit, TomTom ou celles du style", "seg", [["indigo", "indigo"], ["bleu", "bleu nuit"], ["tomtom", "TomTom"], ["gris", "du style"]]],
     ["tj", "Lumière", "Couleurs de la carte le jour", "vives : verts francs, eau turquoise, bâtiments gris-bleu · ou celles de TomTom", "seg", [["vive", "vives"], ["tomtom", "TomTom"]]],
@@ -16084,7 +16092,7 @@
     ["cpt", "Performance", "Compteur d'images", "affiche les images par seconde en coin de carte", "sw"]
   ];
   // Not in the presets (left to the dashboard until changed here).
-  var MAP3D_FREE = { mb: "mapbox", dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
+  var MAP3D_FREE = { ro: 80, mb: "mapbox", dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
   function map3dParse(str) {
     var out = { p: "epure", o: {} };
     String(str || "").split(";").forEach((kv) => {
