@@ -5572,7 +5572,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.39";
+  var GPS_CARD_VERSION = "0.62.40";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -8730,10 +8730,19 @@
         if (mr && mr.ok && mr.updating) this._offlinePollToast();
       } catch (e) { this.offlineReady = false; }
       var ml;
-      try { ml = await gpsMapLibre(); } catch (e) { this.message(e.message); this.loading = false; return; }
-      // The stylesheet of the version actually loaded (6, or 4.7.1).
-      var mlLink = this.root.querySelector("link[data-ml-css]");
-      if (mlLink && mlLink.getAttribute("href") !== GPS_MAPLIBRE + ".css" && GPS_MAPLIBRE.indexOf("unpkg") < 0) mlLink.setAttribute("href", GPS_MAPLIBRE + ".css");
+      // MapLibre only for a map that is not Mapbox's. Loaded in a page, it
+      // tags the browser's own Set and Error for its workers, for good; Mapbox
+      // then fails on every tile it sends to its own (« reading 'omit' ») —
+      // the empty globe. Never both in one page.
+      var loadML = async () => {
+        ml = await gpsMapLibre();
+        var mlLink = this.root.querySelector("link[data-ml-css]");
+        if (mlLink && mlLink.getAttribute("href") !== GPS_MAPLIBRE + ".css" && GPS_MAPLIBRE.indexOf("unpkg") < 0) mlLink.setAttribute("href", GPS_MAPLIBRE + ".css");
+        return ml;
+      };
+      if (!this.wantMapbox() || this.mapboxOff) {
+        try { await loadML(); } catch (e) { this.message(e.message); this.loading = false; return; }
+      }
       // The style is fetched by hand first: left to MapLibre, its failure on
       // it is a grey map and a buried console line. Fetched here, the wound
       // keeps its name — the house unreachable, an answer refused, a portal
@@ -8753,6 +8762,13 @@
           var mc = await this._hass.callApi("GET", "nives/mapbox");
           if (mc && this.mbStdOnly) mc = Object.assign({}, mc, { style: GPS_MBX_STD });
           if (!mc || !mc.ok) throw new Error("clé Mapbox absente (options d'Igor)");
+          // MapLibre already in this page (another map opened before): Mapbox
+          // cannot draw here until the page starts afresh — once, by itself.
+          if (Set._classRegistryKey || Error._classRegistryKey) {
+            var rk = "igor-mbx-reload", last = Number(sessionStorage.getItem(rk)) || 0;
+            if (Date.now() - last > 120000) { sessionStorage.setItem(rk, String(Date.now())); this.message("Carte Mapbox : la page se recharge…"); setTimeout(() => window.location.reload(), 400); return; }
+            throw new Error("une autre carte (MapLibre) est déjà ouverte : fermez et rouvrez l'application");
+          }
           await gpsMapbox();
           this.mapboxCfg = mc;
           var mbcss = this.root.querySelector("link[data-ml-css]");
@@ -8760,6 +8776,7 @@
           this.spareOn = false;
         } catch (e) { this.mapboxOff = true; this.toast("Mapbox indisponible · " + ((e && e.message) || ""), 8000); }
       }
+      if (!this.mapboxCfg && !ml) { try { await loadML(); } catch (e) { this.message(e.message); this.loading = false; return; } }
 
       try { this.$("card").classList.toggle("spare", !!this.spareOn); } catch (e) { /* no card */ }
       var style = this.mapboxCfg ? null : (this.styleNow = this.styleUrl());
@@ -8783,6 +8800,7 @@
       var map;
       if (this.mapboxCfg) {
         try { map = this.mapboxMap(p); } catch (e) { map = null; this.mapboxCfg = null; this.mapboxOff = true; this.toast("Mapbox · " + ((e && e.message) || "refusé"), 8000); }
+        if (!map && !ml) { try { await loadML(); } catch (e) { this.message(e.message); this.loading = false; return; } }
       }
       // TomTom's SDK (basemap: tomtom-3d, the phone): its map, its 3D. A
       // failure to load it, or a map that never shows, and the card starts
