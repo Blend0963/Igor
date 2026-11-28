@@ -1,3 +1,7 @@
+## 0.62.39 — Diagnostic de la carte : un bouton
+
+- L'appui long sur « Carte » (0.62.38) ne répondait pas sur le téléphone : il est retiré. Le diagnostic s'ouvre maintenant par un bouton **« Diagnostic de la carte »**, en bas de la fenêtre « Carte » d'Igor Explorer (un toucher sur « Carte », puis ce bouton).
+
 ## 0.62.38 — Diagnostic de la carte Mapbox, trajet lisible, stations Mapbox
 
 - **Diagnostic de la carte** (Igor Explorer) : un appui long (1,5 s) sur « Carte » ouvre un panneau qui dit ce que Mapbox charge vraiment sur cet écran : version, style, couches de Mapbox, chargement, caméra, sources et leurs tuiles reçues ou refusées, erreurs (sans la clé). Bouton **Copier**, et bouton **Carte Mapbox seule** : la carte de Mapbox nue à la même place, comme la carte de test, pour savoir si ce sont les ajouts d'Igor qui la cachent. `debug: true` l'ouvre tout seul.
