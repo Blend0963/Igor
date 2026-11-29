@@ -563,6 +563,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     entry.async_create_background_task(hass, _async_trails_loop(hass), "igor_trails")
     # « Partir à l'heure »: the calendars' appointments with a place.
     entry.async_create_background_task(hass, _async_leave_loop(hass), "igor_leave")
+    # « Souvenirs »: the photos of Nextcloud with a place, indexed slowly.
+    entry.async_create_background_task(hass, _async_souvenirs_loop(hass), "igor_souvenirs")
     entry.async_on_unload(async_track_time_interval(hass, _push_lock, LOCK_PUSH_INTERVAL))
     return True
 
@@ -3748,6 +3750,7 @@ def _register_map_extras(hass: HomeAssistant) -> None:
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
     hass.http.register_view(ParkedCarView())
+    _register_souvenirs(hass)
 
 
 LEAVE_SENSOR = "sensor.igor_prochain_depart"
@@ -3858,3 +3861,131 @@ async def _leave_once(hass: HomeAssistant, LV: Any, places: dict, sent: set, not
         "friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock", "device_class": "timestamp",
         "summary": ev["summary"], "location": ev["location"], "latitude": to[0], "longitude": to[1],
         "start": ev["start"].isoformat(), "travel_min": p["travel_min"], "mode": p["mode"], "calendar": ev["calendar"]})
+
+
+def _nc_settings(hass: HomeAssistant) -> tuple[str, str, str, str] | None:
+    from .const import CONF_NC_PASS, CONF_NC_PHOTOS, CONF_NC_URL, CONF_NC_USER
+
+    url, user, pw = _map_opt(hass, CONF_NC_URL).rstrip("/"), _map_opt(hass, CONF_NC_USER), _map_opt(hass, CONF_NC_PASS)
+    if not (url.startswith("https://") and user and pw):
+        return None
+    return url, user, pw, _map_opt(hass, CONF_NC_PHOTOS) or "Photos"
+
+
+def _souvenirs_db(hass: HomeAssistant) -> Any:
+    from . import souvenirs as SV
+    from .places import storage_path
+
+    store = hass.data.setdefault(DOMAIN, {})
+    if store.get("souvenirs_db") is None:
+        store["souvenirs_db"] = SV.SouvenirsDB(storage_path(Path(hass.config.path())).with_name("souvenirs.sqlite"))
+    return store["souvenirs_db"]
+
+
+async def _async_souvenirs_loop(hass: HomeAssistant) -> None:
+    """Every 6 hours: Nextcloud's list of photos (one WebDAV SEARCH); the
+    place and date Nextcloud read itself are kept as they are; a photo it has
+    not read (an older Nextcloud) has its first 128 KB asked and its EXIF read,
+    300 at most a round, a pause between each (the Pi and Nextcloud spared)."""
+    from . import souvenirs as SV
+
+    await asyncio.sleep(180)
+    while True:
+        nc = _nc_settings(hass)
+        if nc:
+            try:
+                await _souvenirs_round(hass, SV, nc)
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - next round
+                _LOGGER.debug("Souvenirs: %s", err)
+        await asyncio.sleep(6 * 3600 if nc else 600)
+
+
+async def _souvenirs_round(hass: HomeAssistant, SV: Any, nc: tuple[str, str, str, str]) -> None:
+    url, user, pw, folder = nc
+    session = async_get_clientsession(hass)
+    auth = aiohttp.BasicAuth(user, pw)
+    db = await hass.async_add_executor_job(_souvenirs_db, hass)
+    async with session.request("SEARCH", f"{url}/remote.php/dav/", data=SV.search_body(user, folder).encode(), auth=auth,
+                               headers={"Content-Type": "text/xml"}, timeout=aiohttp.ClientTimeout(total=300)) as r:
+        if r.status not in (200, 207):
+            _LOGGER.warning("Souvenirs : Nextcloud a répondu %s à la recherche des photos", r.status)
+            return
+        rows = SV.parse_search(await r.text())
+    known = await hass.async_add_executor_job(db.known)
+    todo = []
+    for row in rows:
+        old = known.get(row["path"])
+        if old and old[0] == row["mtime"] and (old[1] or row["gps"] is None and row["type"] != "image/jpeg"):
+            continue
+        if row["gps"] is not None or row["type"] != "image/jpeg":
+            await hass.async_add_executor_job(db.put, row["path"], row["id"], row["mtime"], row["gps"], row["taken"], True)
+        else:
+            todo.append(row)
+    await hass.async_add_executor_job(db.drop_missing, {r["path"] for r in rows})
+    for row in todo[:300]:
+        try:
+            async with session.get(url + quote(row["path"]), auth=auth, headers={"Range": f"bytes=0-{SV.EXIF_BYTES - 1}"},
+                                   timeout=aiohttp.ClientTimeout(total=30)) as r:
+                if r.status not in (200, 206):
+                    continue
+                data = await r.content.read(SV.EXIF_BYTES)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            continue
+        gps, taken = SV.exif_gps(data)
+        await hass.async_add_executor_job(db.put, row["path"], row["id"], row["mtime"], gps, taken, True)
+        await asyncio.sleep(1.5)
+
+
+def _register_souvenirs(hass: HomeAssistant) -> None:
+    """The photos' places in a box, and a photo's preview (Nextcloud's own,
+    asked with the app password kept here)."""
+
+    class SouvenirsView(HomeAssistantView):
+        url = "/api/nives/souvenirs"
+        name = "api:nives:souvenirs"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            if not _nc_settings(hass):
+                return self.json({"ok": True, "enabled": False, "photos": []})
+            try:
+                w, s_, e, n = (float(x) for x in str(request.query.get("bbox") or "").split(","))
+            except ValueError:
+                return self.json({"ok": False, "error": "bbox=w,s,e,n"}, status_code=400)
+            db = await hass.async_add_executor_job(_souvenirs_db, hass)
+            photos = await hass.async_add_executor_job(db.in_box, w, s_, e, n)
+            counts = await hass.async_add_executor_job(db.counts)
+            return self.json({"ok": True, "enabled": True, "photos": photos, "total": counts["photos"], "placed": counts["placed"], "to_read": counts["to_read"]})
+
+    class SouvenirThumbView(HomeAssistantView):
+        url = "/api/nives/souvenirs/thumb"
+        name = "api:nives:souvenirs:thumb"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            nc = _nc_settings(hass)
+            try:
+                fid, size = int(request.query.get("id", "")), max(64, min(1600, int(request.query.get("s", "256"))))
+            except ValueError:
+                return web.Response(status=400)
+            if not nc:
+                return web.Response(status=404)
+            db = await hass.async_add_executor_job(_souvenirs_db, hass)
+            if not await hass.async_add_executor_job(db.has, fid):
+                return web.Response(status=404)
+            url, user, pw, _folder = nc
+            try:
+                async with async_get_clientsession(hass).get(f"{url}/index.php/core/preview", params={"fileId": str(fid), "x": str(size), "y": str(size), "a": "1"},
+                                                             auth=aiohttp.BasicAuth(user, pw), timeout=aiohttp.ClientTimeout(total=20)) as r:
+                    if r.status != 200:
+                        return web.Response(status=502)
+                    body = await r.read()
+                    ctype = r.headers.get("Content-Type", "image/jpeg")
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                return web.Response(status=504)
+            return web.Response(body=body, content_type=ctype.split(";")[0], headers={"Cache-Control": "private, max-age=86400"})
+
+    hass.http.register_view(SouvenirsView())
+    hass.http.register_view(SouvenirThumbView())
