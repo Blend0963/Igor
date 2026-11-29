@@ -1,3 +1,25 @@
+## 0.62.48 — Point bleu, « Autour » à la première personne, lignes de transport en couleur, diagnostic des services
+
+- **Un point bleu hors de la voiture** : comme dans les cartes habituelles, un point avec un halo et un faisceau qui montre la direction (boussole du téléphone ou sens de la marche). La flèche revient en voiture : guidage en voiture, plus de 22 km/h, capteurs disant « en véhicule », autoradio ou écran déporté. `marker: point` ou `marker: fleche` impose l'un ou l'autre.
+- **« Autour de moi » refait, à la première personne** : la caméra se place exactement à votre position, à hauteur d'yeux, et tourne sur place comme une tête qui pivote, au lieu de tourner autour d'un point. Le décor est flouté, seuls les lieux et leurs descriptions restent nets, posés sur les lieux eux-mêmes. Ce qui est hors du champ est signalé sur les bords, jusqu'à trois par côté (un toucher pour s'y tourner).
+  - **Toujours signalées** : la maison et la voiture garée (encadrées en orange).
+  - Commerces et distributeurs inclus, dans un rayon de 900 m, avec un nouveau filtre « Distributeurs » (distributeurs, banques, poste).
+  - **La croix du haut fonctionne** (la couche des étiquettes la recouvrait), et un bouton « Carte » est ajouté en bas.
+- **Lignes de transport aux couleurs officielles** (calque « Transports en commun ») : métro, RER, Transilien, trains et trams d'après OpenStreetMap (la ligne 4 en violet rose, le RER B en bleu…), avec le numéro de la ligne le long du tracé. Si OpenStreetMap n'a pas la couleur d'une ligne, celle d'Île-de-France Mobilités est utilisée. Les données sont téléchargées par carré de 20 km environ au premier affichage, puis gardées 30 jours.
+- **Stations badgées à la couleur de leur ligne** : M pour le métro, la lettre du RER ou du Transilien, le numéro du tram (T3a). De près, la liste de toutes les lignes qui s'y arrêtent. Un toucher ouvre les prochains départs.
+- **Le GPS du téléphone ne s'arrête plus tant que la carte est ouverte** :
+  - il repart aussitôt quand Home Assistant détache puis rattache la carte (il attendait jusqu'ici un changement dans la maison) ;
+  - une surveillance relance le suivi s'il n'a rien donné depuis 45 s, car certains téléphones l'abandonnent après des erreurs ;
+  - l'écran reste allumé tant que la carte est à l'écran, comme une application de navigation. Si le navigateur refuse, Igor redemande au premier toucher ; `keep_awake: false` désactive le maintien.
+  - Le diagnostic montre l'état du suivi, l'âge de la dernière position, les relances, la dernière erreur et le maintien de l'écran.
+- **PRIM corrigé** : depuis 2024, l'adresse de l'API d'Île-de-France Mobilités ne contient plus le nom de la région (« fr-idf »). Igor l'utilisait encore, d'où « aucun arrêt ».
+- **Diagnostic de la carte, services compris** (fenêtre Carte → « diagnostic de la carte ») :
+  - quelles clés sont réglées (jamais leur valeur) ;
+  - pour chaque service (Foursquare, Tavily, PRIM, SNCF, altitudes IGN, Nextcloud, Partir à l'heure, radars et stations, lignes de transport), son dernier résultat ou sa dernière erreur exacte, son heure et le nombre d'appels ;
+  - la source de position, la maison, les capteurs du téléphone (activité, pas, boussole, gyroscope) et l'envoi de la position à Home Assistant.
+
+- **Radars et stations-service sur les itinéraires proposés** : sur chaque trajet, les radars officiels (petits repères rouges) et les deux stations les moins chères à moins de 400 m de la route, avec le prix du gazole ; la moins chère de toutes est en vert. L'étiquette résume : « 5 radars · gazole dès 1,739 € ». Le serveur d'Igor les calcule sur tout le trajet (nouveau service `nives.route_along`), avec la liste officielle des radars et le flux des prix du ministère.
+
 ## 0.62.47 — Position en direct du téléphone, et ses capteurs de mouvement
 
 - **Les capteurs du téléphone en plus du GPS** : dès qu'Igor Explorer est ouvert, ou l'écran déporté posé sur le socle de l'autoradio, l'accéléromètre, le gyroscope et la boussole du téléphone travaillent avec le GPS. Ils reconnaissent si vous êtes immobile, à pied (les pas sont comptés) ou en véhicule. Sur iPhone, l'autorisation est demandée au premier toucher.

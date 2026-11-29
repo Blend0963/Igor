@@ -93,6 +93,7 @@ from .const import (
     SERVICE_CAR_STATUS,
     SERVICE_CAR_POIS,
     SERVICE_CAR_FUEL,
+    SERVICE_ROUTE_ALONG,
     SERVICE_CAR_MAP_STATUS,
     SERVICE_CAR_MAP_UPDATE,
     SERVICE_CAR_MAP_POIS,
@@ -1657,6 +1658,12 @@ CAR_FIX_DUPLICATES_SCHEMA = vol.Schema(
         vol.Optional("match", default="peugeot_407"): vol.All(cv.string, vol.Length(min=3, max=60)),
     }
 )
+ROUTE_ALONG_SCHEMA = vol.Schema(
+    {
+        vol.Required("points"): vol.All(cv.ensure_list, vol.Length(min=2, max=400), [vol.ExactSequence([vol.Coerce(float), vol.Coerce(float)])]),
+        vol.Optional("fuel", default=True): cv.boolean,
+    }
+)
 CAR_CAMERAS_SCHEMA = vol.Schema(
     {
         vol.Required("latitude"): vol.All(vol.Coerce(float), vol.Range(min=-90, max=90)),
@@ -2101,6 +2108,37 @@ def _async_register_car(hass: HomeAssistant) -> None:
         fuel_cache[where] = (now, stations)
         return {"ok": True, "source": "data.economie.gouv.fr", "stations": stations}
 
+    async def _route_along(call: ServiceCall) -> ServiceResponse:
+        """Along a route ([lon, lat] points, the map's choice): the radars on
+        it (40 m), and the stations within 400 m with their gazole's price
+        (the Ministry's flux, asked every 12 km of the way, 25 times at most,
+        each answer kept ten minutes)."""
+        from . import extras as X
+
+        pts = [list(p) for p in call.data["points"]]
+        cams = X.along_line(pts, await _radars(), 40)
+        out: dict[str, Any] = {"ok": True, "cameras": [{"lat": c["lat"], "lon": c["lon"], "what": c.get("what") or "Radar", "along_m": c["along_m"]} for c in cams][:200]}
+        if call.data["fuel"]:
+            seen: dict[str, dict] = {}
+            for c in X.sample_every(pts, 12000)[:25]:
+                lon, lat = c[0], c[1]
+                where = (round(lat, 3), round(lon, 3), 7000)
+                hit = fuel_cache.get(where)
+                if hit and time.monotonic() - hit[0] < 600:
+                    stations = hit[1]
+                else:
+                    try:
+                        stations = await car.fuel(lat, lon, 7000)
+                    except Exception:  # noqa: BLE001 - this stretch without prices
+                        continue
+                    fuel_cache[where] = (time.monotonic(), stations)
+                for st in stations:
+                    seen[str(st.get("id") or f"{st.get('lat')},{st.get('lon')}")] = st
+            near = X.along_line(pts, [s for s in seen.values() if (s.get("prices") or {}).get("gazole")], 400)
+            out["fuel"] = [{"lat": s["lat"], "lon": s["lon"], "brand": s.get("brand") or "", "gazole": s["prices"]["gazole"], "along_m": s["along_m"]} for s in near][:120]
+        _map_diag(hass, "radars_stations", True, f"{len(out['cameras'])} radar(s), {len(out.get('fuel') or [])} station(s) sur un trajet de {len(pts)} points")
+        return out
+
     async def _fix_duplicates(call: ServiceCall) -> ServiceResponse:
         """The car's entities doubled by a changed unique_id (« x » orphaned,
         « x_2 » receiving): the orphan removed, « x_2 » renamed « x », so the
@@ -2143,6 +2181,7 @@ def _async_register_car(hass: HomeAssistant) -> None:
         (SERVICE_CAR_STOP, _stop, CAR_STOP_SCHEMA),
         (SERVICE_CAR_POIS, _pois, CAR_POIS_SCHEMA),
         (SERVICE_CAR_FUEL, _fuel, CAR_FUEL_SCHEMA),
+        (SERVICE_ROUTE_ALONG, _route_along, ROUTE_ALONG_SCHEMA),
         (SERVICE_CAR_FIX_DUPLICATES, _fix_duplicates, CAR_FIX_DUPLICATES_SCHEMA),
     ):
         _async_register_car_service(hass, name, handler, schema)
@@ -3595,6 +3634,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> boo
     return await hass.config_entries.async_unload_platforms(entry, platforms)
 
 
+def _map_diag(hass: HomeAssistant, name: str, ok: bool, detail: str = "") -> None:
+    """The last word of each of the map's services, for the map's diagnostic panel."""
+    store = hass.data.setdefault(DOMAIN, {}).setdefault("map_diag", {})
+    prev = store.get(name) or {}
+    store[name] = {"ok": bool(ok), "detail": str(detail)[:240], "at": time.time(),
+                   "calls": int(prev.get("calls") or 0) + 1, "fails": int(prev.get("fails") or 0) + (0 if ok else 1)}
+
+
 def _map_opt(hass: HomeAssistant, key: str) -> str:
     """An option of Igor's (the map's extras), or ""."""
     for entry in hass.config_entries.async_entries(DOMAIN):
@@ -3656,9 +3703,13 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                     async with session.get(url, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=6)) as r:
                         if r.status != 200:
                             _LOGGER.debug("Foursquare: %s", r.status)
+                            _map_diag(hass, "foursquare", False, f"HTTP {r.status} : {(await r.text())[:160]}")
                             return {"error": r.status}
-                        return X.fsq_parse(await r.json(content_type=None), name)
-                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                        got = X.fsq_parse(await r.json(content_type=None), name)
+                        _map_diag(hass, "foursquare", True, f"« {name} » : " + ("trouvé" + (f", note {got['rating']}" if got and got.get("rating") else ", sans note") if got else "aucun lieu de ce nom à 250 m"))
+                        return got
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+                    _map_diag(hass, "foursquare", False, f"injoignable : {type(err).__name__} {err}")
                     return None
 
             async def web_() -> Any:
@@ -3669,9 +3720,13 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                                             headers={"Authorization": f"Bearer {tk}"}, timeout=aiohttp.ClientTimeout(total=9)) as r:
                         if r.status != 200:
                             _LOGGER.debug("Tavily: %s", r.status)
+                            _map_diag(hass, "tavily", False, f"HTTP {r.status} : {(await r.text())[:160]}")
                             return {"error": r.status}
-                        return X.tavily_parse(await r.json(content_type=None))
-                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                        got = X.tavily_parse(await r.json(content_type=None))
+                        _map_diag(hass, "tavily", True, f"« {name} » : " + (f"{len(got['results'])} source(s)" if got else "rien trouvé"))
+                        return got
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+                    _map_diag(hass, "tavily", False, f"injoignable : {type(err).__name__} {err}")
                     return None
 
             f, w = await asyncio.gather(fsq(), web_())
@@ -3701,10 +3756,14 @@ def _register_map_extras(hass: HomeAssistant) -> None:
             base, headers = src
             session = async_get_clientsession(hass)
 
+            which = "prim" if base == X.PRIM_BASE else "sncf"
+
             async def ask(path: str, params: dict[str, str]) -> Any:
                 async with session.get(base + path, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as r:
                     if r.status != 200:
-                        raise aiohttp.ClientError(f"Navitia {r.status}")
+                        body = (await r.text())[:160]
+                        _map_diag(hass, which, False, f"{path.split('/')[-1]} : HTTP {r.status} {body}")
+                        raise aiohttp.ClientError(f"{which.upper()} a répondu {r.status}")
                     return await r.json(content_type=None)
 
             try:
@@ -3714,9 +3773,13 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                     stop = X.pick_stop_area(await ask(*X.nearby_path(lon, lat)), name) or {}
                     keep(sk, stop)
                 if not stop.get("id"):
+                    _map_diag(hass, which, True, f"aucun arrêt à 300 m de {lat:.5f},{lon:.5f}" + (f" (« {name} »)" if name else ""))
                     return self.json(keep(ck, {"ok": True, "enabled": True, "stop": None, "departures": []}))
                 deps = X.parse_departures(await ask(*X.departures_path(stop["id"])))
+                _map_diag(hass, which, True, f"« {stop.get('name')} » : {len(deps['departures'])} départ(s)")
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+                if not isinstance(err, aiohttp.ClientError) or "a répondu" not in str(err):
+                    _map_diag(hass, which, False, f"injoignable : {type(err).__name__} {err}")
                 return self.json({"ok": False, "enabled": True, "error": str(err)[:120]})
             return self.json(keep(ck, {"ok": True, "enabled": True, "stop": stop, "source": "prim" if base == X.PRIM_BASE else "sncf", **deps}))
 
@@ -3772,13 +3835,18 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                     part = pts[i:i + 50]
                     async with session.get(X.IGN_ALTI_URL, params=X.alti_params(part), timeout=aiohttp.ClientTimeout(total=15)) as r:
                         if r.status != 200:
+                            _map_diag(hass, "ign", False, f"HTTP {r.status} : {(await r.text())[:160]}")
                             return self.json({"ok": False, "error": f"IGN {r.status}"})
-                        got = X.alti_parse(await r.json(content_type=None), len(part))
+                        raw = await r.json(content_type=None)
+                        got = X.alti_parse(raw, len(part))
                     if got is None:
+                        _map_diag(hass, "ign", False, "réponse illisible : " + json.dumps(raw)[:160])
                         return self.json({"ok": False, "error": "réponse de l'IGN illisible"})
                     zs += got
-            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+                _map_diag(hass, "ign", False, f"injoignable : {type(err).__name__} {err}")
                 return self.json({"ok": False, "error": "IGN injoignable"})
+            _map_diag(hass, "ign", True, f"{len(zs)} altitudes")
             up, down = X.climb(zs)
             return self.json(keep(ck, {"ok": True, "z": zs, "up": up, "down": down}))
 
@@ -3829,6 +3897,26 @@ def _register_map_extras(hass: HomeAssistant) -> None:
             hass.states.async_set(ent, state, attrs)
             return self.json({"ok": True, "state": state})
 
+    class MapDiagView(HomeAssistantView):
+        """For the map's diagnostic panel: which keys are set (never their
+        value) and the last word of each service."""
+        url = "/api/nives/map/diag"
+        name = "api:nives:map:diag"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            from .const import CONF_MAPBOX_TOKEN, CONF_NC_PASS, CONF_NC_URL, CONF_NC_USER
+
+            keys = {"mapbox": bool(_map_opt(hass, CONF_MAPBOX_TOKEN)), "tomtom": bool(_traffic_key(hass)), "here": bool(_here_key(hass)),
+                    "foursquare": bool(_map_opt(hass, CONF_FSQ_KEY)), "tavily": bool(_map_opt(hass, CONF_TAVILY_KEY)),
+                    "prim": bool(_map_opt(hass, CONF_PRIM_KEY)), "sncf": bool(_map_opt(hass, CONF_SNCF_KEY)),
+                    "nextcloud": bool(_map_opt(hass, CONF_NC_URL) and _map_opt(hass, CONF_NC_USER) and _map_opt(hass, CONF_NC_PASS))}
+            cals = len(hass.states.async_entity_ids("calendar"))
+            return self.json({"ok": True, "keys": keys, "calendars": cals, "now": time.time(),
+                              "services": hass.data.get(DOMAIN, {}).get("map_diag", {})})
+
+    hass.http.register_view(MapDiagView())
+    _register_transit_lines(hass)
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
     hass.http.register_view(PhonePositionView())
@@ -3869,6 +3957,7 @@ async def _async_leave_loop(hass: HomeAssistant) -> None:
             raise
         except Exception as err:  # noqa: BLE001 - next round
             _LOGGER.debug("Partir à l'heure: %s", err)
+            _map_diag(hass, "agendas", False, f"{type(err).__name__} {err}")
         await asyncio.sleep(300)
 
 
@@ -3906,6 +3995,7 @@ async def _leave_once(hass: HomeAssistant, LV: Any, places: dict, sent: set, not
                                              blocking=True, return_response=True)
     events = LV.upcoming(answers, now)
     origin = _leave_origin(hass)
+    _map_diag(hass, "agendas", True, f"{len(cals)} agenda(s), {len(events)} rendez-vous avec un lieu dans les 8 h" + ("" if origin else ", position de départ inconnue"))
     car = hass.data.get(DOMAIN, {}).get("car_client")
     nxt = None
     for ev in events[:4]:
@@ -3991,6 +4081,7 @@ async def _async_souvenirs_loop(hass: HomeAssistant) -> None:
                 raise
             except Exception as err:  # noqa: BLE001 - next round
                 _LOGGER.debug("Souvenirs: %s", err)
+                _map_diag(hass, "nextcloud", False, f"{type(err).__name__} {err}")
         await asyncio.sleep(6 * 3600 if nc else 600)
 
 
@@ -4003,8 +4094,10 @@ async def _souvenirs_round(hass: HomeAssistant, SV: Any, nc: tuple[str, str, str
                                headers={"Content-Type": "text/xml"}, timeout=aiohttp.ClientTimeout(total=300)) as r:
         if r.status not in (200, 207):
             _LOGGER.warning("Souvenirs : Nextcloud a répondu %s à la recherche des photos", r.status)
+            _map_diag(hass, "nextcloud", False, f"recherche des photos : HTTP {r.status} {(await r.text())[:160]}")
             return
         rows = SV.parse_search(await r.text())
+        _map_diag(hass, "nextcloud", True, f"{len(rows)} photo(s) dans « {folder} », dont {sum(1 for x in rows if x['gps'])} déjà placée(s) par Nextcloud")
     known = await hass.async_add_executor_job(db.known)
     todo = []
     for row in rows:
@@ -4081,3 +4174,78 @@ def _register_souvenirs(hass: HomeAssistant) -> None:
 
     hass.http.register_view(SouvenirsView())
     hass.http.register_view(SouvenirThumbView())
+
+
+def _register_transit_lines(hass: HomeAssistant) -> None:
+    """The transport lines in their colours and their stations, by zoom-11
+    square: kept 30 days; a square not yet known is asked of Overpass in the
+    background (one at a time), the map asks again a little later."""
+    from . import transit_lines as TL
+    from .places import OVERPASS, now, storage_path
+
+    state: dict[str, Any] = {"db": None, "queue": [], "busy": False, "mirror": 0}
+
+    def _db():
+        if state["db"] is None:
+            state["db"] = TL.TransitDB(storage_path(Path(hass.config.path())).with_name("transports.sqlite"))
+        return state["db"]
+
+    async def _worker() -> None:
+        state["busy"] = True
+        try:
+            while state["queue"]:
+                key = state["queue"].pop(0)
+                z, x, y = (int(v) for v in key.split("/"))
+                db = await hass.async_add_executor_job(_db)
+                if await hass.async_add_executor_job(db.get, key, now()) is not None:
+                    continue
+                done = False
+                for _ in range(len(OVERPASS)):
+                    url = OVERPASS[state["mirror"] % len(OVERPASS)]
+                    try:
+                        async with async_get_clientsession(hass).post(url, data={"data": TL.query(TL.tile_bbox(z, x, y))}, headers={"User-Agent": "Igor-HomeAssistant (transit)"},
+                                                                      timeout=aiohttp.ClientTimeout(total=170)) as r:
+                            if r.status == 200:
+                                data = await hass.async_add_executor_job(json.loads, await r.read())
+                                if "runtime error" not in str(data.get("remark") or ""):
+                                    got = await hass.async_add_executor_job(TL.parse, data.get("elements") or [])
+                                    await hass.async_add_executor_job(db.put, key, got, now())
+                                    _map_diag(hass, "lignes", True, f"carré {key} : {len(got['lines'])} ligne(s), {len(got['stations'])} station(s) ({url.split('/')[2]})")
+                                    done = True
+                                    break
+                            _map_diag(hass, "lignes", False, f"carré {key} : Overpass {url.split('/')[2]} a répondu {r.status}")
+                    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                        _map_diag(hass, "lignes", False, f"carré {key} : Overpass {url.split('/')[2]} injoignable ({type(err).__name__})")
+                    state["mirror"] += 1
+                if not done:
+                    await asyncio.sleep(20)
+                await asyncio.sleep(2)
+        finally:
+            state["busy"] = False
+
+    class TransitLinesView(HomeAssistantView):
+        url = "/api/nives/transit/lines"
+        name = "api:nives:transit:lines"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            try:
+                z, x, y = (int(v) for v in request.query.get("t", "").split("/"))
+            except ValueError:
+                return self.json({"ok": False, "error": "t=11/x/y"}, status_code=400)
+            if z != TL.Z:
+                return self.json({"ok": False, "error": "zoom 11 seulement"}, status_code=400)
+            key = f"{z}/{x}/{y}"
+            db = await hass.async_add_executor_job(_db)
+            got = await hass.async_add_executor_job(db.get, key, now())
+            if got is not None:
+                return self.json({"ok": True, "data": got})
+            if key not in state["queue"]:
+                state["queue"].insert(0, key)
+                del state["queue"][12:]
+            if not state["busy"]:
+                hass.async_create_background_task(_worker(), "igor_transit_lines")
+            old = await hass.async_add_executor_job(db.stale, key)
+            return self.json({"ok": True, "pending": True, "data": old})
+
+    hass.http.register_view(TransitLinesView())

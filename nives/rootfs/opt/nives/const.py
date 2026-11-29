@@ -231,6 +231,8 @@ SERVICE_CAR_CAMERAS = "car_cameras"
 SERVICE_CAR_LIMIT = "car_limit"
 SERVICE_CAR_POIS = "car_pois"
 SERVICE_CAR_FUEL = "car_fuel"
+# The radars and the stations along a route offered (the map's choice of routes).
+SERVICE_ROUTE_ALONG = "route_along"
 SERVICE_CAR_STATUS = "car_status"
 SERVICE_CAR_MAP_STATUS = "car_map_status"
 SERVICE_CAR_FIX_DUPLICATES = "car_fix_duplicates"
