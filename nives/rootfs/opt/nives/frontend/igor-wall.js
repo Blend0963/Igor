@@ -7107,6 +7107,7 @@
       }, 20000);
       if (this.onCmd) window.removeEventListener("igor-gps-cmd", this.onCmd);
       if (this.geoWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; }
+      this.sensorsStop();
     }
     // local_gps: the head unit's own GPS, straight from the browser. Every
     // tracker fix (GPSLogger → Home Assistant → this screen) arrives seconds
@@ -7116,19 +7117,21 @@
     // (GPS Logger's, minutes old) only while it does not answer; stopped
     // while the app is in the background (the battery), back when it returns.
     // local_gps: false keeps the tracker alone.
-    phoneGps() { return this.config.local_gps !== false && this.config.controls === "dock" && !this.config.display_only; }
+    // The remote screen (display_only: the phone under the head unit) too.
+    phoneGps() { return this.config.local_gps !== false && (this.config.controls === "dock" || !!this.config.display_only); }
     startLocalGps() {
       var phone = this.phoneGps();
       if (!(this.config.local_gps || phone) || this.geoWatch != null || this.geoOff) return;
       if (!navigator.geolocation || window.isSecureContext === false) { this.geoOff = true; return; }
       if (phone && !this.geoVis) {
         this.geoVis = () => {
-          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; }
+          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; this.sensorsStop(); }
           else if (this.isConnected) { this.startLocalGps(); }
         };
         document.addEventListener("visibilitychange", this.geoVis);
       }
       if (document.hidden) return;
+      if (phone) this.sensorsStart();
       this.geoWatch = navigator.geolocation.watchPosition((pos) => {
         var c = pos.coords, p = [c.longitude, c.latitude];
         // A screen far from the car (a phone at home showing the head unit's
@@ -7162,8 +7165,8 @@
       if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
       if (last && now - last.t < 3000) return;
       this.pubPos = { t: now, p: p };
-      this._hass.callApi("POST", "nives/phone/position", { entity: typeof ent === "string" ? ent : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
-        speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }).catch(() => { /* next fix */ });
+      this._hass.callApi("POST", "nives/phone/position", Object.assign({ entity: typeof ent === "string" ? ent : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
+        speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }, this.sensReport())).catch(() => { /* next fix */ });
     }
     build() {
       try { gpsFontDeclare(); } catch (e) { /* the system's font then */ }
@@ -8491,6 +8494,9 @@
       }
     }
     onFix(p, course, gpsSpeed, updated) {
+      // Still (the phone's accelerometer): a fix within its own error of the
+      // last one is the GPS wandering, not you.
+      if (this.sensOn && !this.sensDR && this.fix && this.sensStill() && gpsDist(this.fix.point, p) < Math.max(12, (this.accuracy || 10) * 1.5)) { this.fix.updated = updated; return; }
       // While estimating (a tunnel): a vague position (the phone's network
       // fix) that agrees with the estimate is no real fix; the estimate goes on.
       if (this.drPos && (this.accuracy || 0) > 100 && gpsDist(p, this.drPos) < this.accuracy) { if (this.fix) this.fix.updated = updated; return; }
@@ -8533,6 +8539,10 @@
       // it last rolled — a car parked still faces that way at the next start.
       if (this.moveAt === Date.now() || this.moveAt && Date.now() - this.moveAt < 50) { try { window.localStorage.setItem("igor-last-course", JSON.stringify({ p: p, c: Math.round(this.moveCourse), t: Date.now() })); } catch (e) { /* no storage */ } }
       this.fix = { point: p, time: performance.now(), gpsSpeed: isFinite(gpsSpeed) ? gpsSpeed : 0, updated: updated, at: at };
+      // Slow (on foot, or still): the GPS's course is noise; the arrow faces
+      // where the phone looks (its compass).
+      var cmp = this.sensOn ? this.sensCompass() : null;
+      if (cmp != null && !this.config.display_only && !(isFinite(gpsSpeed) && gpsSpeed > 2.5) && this.sens && this.sens.activity !== "vehicule") { this.heading = cmp; if (this.hstate) this.hstate.heading = cmp; }
     }
     // The way the car goes, if known lately (8 s), else the arrow's heading.
     goingTo() { return this.moveCourse != null && Date.now() - (this.moveAt || 0) < 8000 ? this.moveCourse : this.heading; }
@@ -12303,6 +12313,100 @@
     var hd = Math.hypot(vx, vy) > 0.3 ? (Math.atan2(vx, vy) / r + 360) % 360 : (360 - a) % 360;
     return { heading: hd, up: up };
   }
+  // ----- The phone's motion sensors, with its GPS -----
+  // Igor Explorer open: beside the GPS, the accelerometer, the gyroscope and
+  // the compass (read by the page itself). They tell how you move: still, on
+  // foot (the steps counted), in a vehicle; which way the phone looks. Still:
+  // the GPS's wandering is not followed. On foot and slow: the arrow faces
+  // where the phone looks. On foot without GPS (a station, a covered street):
+  // the dot goes on with the steps, 30 s at most. All of it given to Home
+  // Assistant with the position. iPhone: allowed at the first touch.
+  var SENS_STEP_M = 0.72;
+  Object.assign(IgorGpsCard.prototype, {
+    sensorsStart() {
+      if (this.sensOn || !this.phoneGps()) return;
+      this.sensOn = true;
+      var S = this.sens = { acc: [], steps: 0, stepAt: 0, lastPeak: 0, hd: null, hdAt: 0, still: 0, motionAt: 0, activity: null, cadence: 0, base: 9.81, above: false };
+      this.sensMotion = (e) => {
+        var a = e.accelerationIncludingGravity;
+        if (!a || a.x == null) return;
+        var now = performance.now(), m = Math.hypot(a.x, a.y, a.z);
+        S.motionAt = now;
+        S.base += (m - S.base) * 0.02;               // gravity, slowly
+        var d = m - S.base;
+        S.acc.push([now, d]);
+        while (S.acc.length && now - S.acc[0][0] > 2500) S.acc.shift();
+        // A step: the bump above 1.3 m/s², a quarter of a second at least apart.
+        if (!S.above && d > 1.3 && now - S.lastPeak > 260) {
+          S.above = true;
+          if (S.lastPeak && now - S.lastPeak < 1500) { S.steps++; S.stepAt = now; S.cadence = 1000 / (now - S.lastPeak); this.sensStep(); }
+          S.lastPeak = now;
+        } else if (S.above && d < 0.4) S.above = false;
+        if (!S.judgedAt || now - S.judgedAt > 1000) { S.judgedAt = now; this.sensJudge(); }
+      };
+      this.sensOrient = (e) => {
+        var hd = null;
+        if (e.webkitCompassHeading != null) hd = e.webkitCompassHeading;
+        else if (e.alpha != null && (e.absolute || e.type === "deviceorientationabsolute")) hd = arLook(e.alpha, e.beta || 0, e.gamma || 0).heading;
+        if (hd == null || isNaN(hd)) return;
+        var sc = window.screen && window.screen.orientation && window.screen.orientation.angle;
+        if (e.webkitCompassHeading != null && sc) hd = (hd + sc) % 360;
+        S.hd = S.hd == null ? hd : (S.hd + (((hd - S.hd + 540) % 360) - 180) * 0.2 + 360) % 360;
+        S.hdAt = performance.now();
+      };
+      var go = () => {
+        window.addEventListener("devicemotion", this.sensMotion);
+        window.addEventListener("ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation", this.sensOrient);
+      };
+      var M = window.DeviceMotionEvent, O = window.DeviceOrientationEvent;
+      if ((M && typeof M.requestPermission === "function") || (O && typeof O.requestPermission === "function")) {
+        // Asked at the first touch (a browser that asks wants a gesture).
+        var ask = () => {
+          this.removeEventListener("pointerdown", ask, true);
+          Promise.all([M && M.requestPermission ? M.requestPermission().catch(() => "denied") : "granted", O && O.requestPermission ? O.requestPermission().catch(() => "denied") : "granted"]).then(go, go);
+        };
+        this.addEventListener("pointerdown", ask, true);
+        go();  // some browsers give them without asking anyway
+      } else go();
+    },
+    sensorsStop() {
+      if (!this.sensOn) return;
+      this.sensOn = false;
+      window.removeEventListener("devicemotion", this.sensMotion);
+      window.removeEventListener("deviceorientationabsolute", this.sensOrient);
+      window.removeEventListener("deviceorientation", this.sensOrient);
+    },
+    // Still, on foot, or in a vehicle: the shaking of the last 2.5 s, the
+    // steps, and the GPS's speed.
+    sensJudge() {
+      var S = this.sens, now = performance.now();
+      if (!S || !S.acc.length) return;
+      var n = S.acc.length, mean = S.acc.reduce((t, x) => t + x[1], 0) / n;
+      var v = S.acc.reduce((t, x) => t + (x[1] - mean) * (x[1] - mean), 0) / n;
+      var gps = this.fix && this.fix.gpsSpeed || 0, walking = now - S.stepAt < 2500 && S.cadence > 1.2 && S.cadence < 3.2;
+      var act = gps > 4.5 || (!walking && v > 0.04 && gps > 2) ? "vehicule" : walking ? "pied" : v < 0.015 ? "immobile" : S.activity === "vehicule" && v < 0.6 ? "vehicule" : "immobile";
+      if (act === "immobile") { if (!S.stillSince) S.stillSince = now; } else S.stillSince = 0;
+      S.activity = act;
+    },
+    sensStill() { var S = this.sens; return !!(S && S.activity === "immobile" && S.stillSince && performance.now() - S.stillSince > 4000 && performance.now() - S.motionAt < 2000); },
+    sensCompass() { var S = this.sens; return S && S.hd != null && performance.now() - S.hdAt < 2000 ? S.hd : null; },
+    // A step without GPS for a while: the dot goes on, the way the phone looks.
+    sensStep() {
+      var S = this.sens, hd = this.sensCompass();
+      if (!S || this.config.display_only || S.activity !== "pied" || hd == null || !this.fix || !this.localAt) return;
+      var quiet = performance.now() - this.localAt;
+      if (quiet < 3000 || quiet > 33000) return;
+      var p = this.fix.point, r = hd * Math.PI / 180, k = SENS_STEP_M / 111320;
+      var q = [p[0] + Math.sin(r) * k / Math.cos(p[1] * Math.PI / 180), p[1] + Math.cos(r) * k];
+      this.sensDR = true;
+      try { this.onFix(q, hd, 1.3, new Date().toISOString()); } finally { this.sensDR = false; }
+    },
+    sensReport() {
+      var S = this.sens;
+      if (!S) return {};
+      return { activity: S.activity || null, steps: S.steps, compass: this.sensCompass() != null ? Math.round(this.sensCompass()) : null };
+    }
+  });
   Object.assign(IgorGpsCard.prototype, {
     aroundOn() {
       var map = this.map;

@@ -3814,6 +3814,16 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                         attrs["course" if k == "heading" else k] = round(float(b[k]), 1)
                 except (TypeError, ValueError):
                     pass
+            # What the phone's motion sensors say: still, on foot, in a vehicle.
+            act = {"immobile": "immobile", "pied": "à pied", "vehicule": "en véhicule"}.get(str(b.get("activity") or ""))
+            if act:
+                attrs["activité"] = act
+            for k, name in (("steps", "pas"), ("compass", "cap_boussole")):
+                try:
+                    if b.get(k) is not None:
+                        attrs[name] = int(b[k])
+                except (TypeError, ValueError):
+                    pass
             if user is not None:
                 attrs["user"] = user.name
             hass.states.async_set(ent, state, attrs)
