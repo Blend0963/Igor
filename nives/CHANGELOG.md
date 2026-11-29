@@ -8,6 +8,10 @@
 - **Nextcloud** (adresse, utilisateur, mot de passe d'application, dossier des photos) : pour les « Souvenirs ».
 - **« Partir à l'heure »** (activé par défaut) et le service qui reçoit ses alertes : par exemple `notify.mobile_app_votre_telephone`, sinon une notification dans Home Assistant.
 
+**Position en direct du téléphone**
+- **Dès qu'Igor Explorer s'ouvre** (cartes `controls: dock`), la carte suit le GPS du téléphone lui-même, en direct. La position de GPS Logger, souvent vieille de quelques minutes, ne sert plus que tant que le téléphone ne répond pas. Le téléphone demande l'autorisation une seule fois. Le GPS s'arrête quand l'application passe en arrière-plan et repart à son retour. `local_gps: false` revient à GPS Logger seul.
+- **Le téléphone donne sa position à Home Assistant** : l'entité `device_tracker.igor_telephone` (zone calculée : home, Travail…), mise à jour toutes les 15 s au plus ou tous les 25 m tant que la carte est ouverte. Les automatisations peuvent s'en servir, et « Partir à l'heure » part de là quand elle a moins de 15 min. Un autre nom avec `publish_position: device_tracker.x` ; `false` pour ne rien envoyer.
+
 **À la maison**
 - **La maison s'allume quand vous y êtes.** Un détecteur de présence actif (ceux de type présence ou occupation, ou la liste `home_presence` de la carte) suffit : la flèche laissée à la dernière position de GPS Logger disparaît, et la maison est mise en surbrillance. Un traceur récent (moins de 3 min) et loin (plus de 500 m) reste prioritaire : quelqu'un d'autre est peut-être à la maison.
 - **Vos zones Home Assistant** (travail, famille…) sont dessinées sur la carte et nommées.

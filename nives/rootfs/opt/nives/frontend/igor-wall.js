@@ -7111,16 +7111,35 @@
     // local_gps: the head unit's own GPS, straight from the browser. Every
     // tracker fix (GPSLogger → Home Assistant → this screen) arrives seconds
     // late; this one is the position now, as a navigation app gets it.
+    // The phone (controls: dock): its own position live as soon as the map
+    // opens (the browser asks once for the permission), the tracker's
+    // (GPS Logger's, minutes old) only while it does not answer; stopped
+    // while the app is in the background (the battery), back when it returns.
+    // local_gps: false keeps the tracker alone.
+    phoneGps() { return this.config.local_gps !== false && this.config.controls === "dock" && !this.config.display_only; }
     startLocalGps() {
-      if (!this.config.local_gps || this.geoWatch != null || this.geoOff) return;
+      var phone = this.phoneGps();
+      if (!(this.config.local_gps || phone) || this.geoWatch != null || this.geoOff) return;
       if (!navigator.geolocation || window.isSecureContext === false) { this.geoOff = true; return; }
+      if (phone && !this.geoVis) {
+        this.geoVis = () => {
+          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; }
+          else if (this.isConnected) { this.startLocalGps(); }
+        };
+        document.addEventListener("visibilitychange", this.geoVis);
+      }
+      if (document.hidden) return;
       this.geoWatch = navigator.geolocation.watchPosition((pos) => {
         var c = pos.coords, p = [c.longitude, c.latitude];
-        // A screen far from the car (a phone at home showing this dashboard)
-        // is not the car: its position is ignored.
+        // A screen far from the car (a phone at home showing the head unit's
+        // dashboard) is not the car: its position is ignored. On the phone's
+        // own map, the phone is where you are: always taken.
         var st = this.pickSource && this.pickSource(), a = (st && st.attributes) || {};
-        if (typeof a.latitude === "number" && gpsDist(p, [a.longitude, a.latitude]) > 3000) { this.localAt = 0; return; }
+        if (!phone && typeof a.latitude === "number" && gpsDist(p, [a.longitude, a.latitude]) > 3000) { this.localAt = 0; return; }
+        if (phone && !this.localAt && !this.geoTold) { this.geoTold = true; this.toast("Position en direct du téléphone", 2500); }
+        this.livePos = p; this.livePosAt = Date.now();
         this.localAt = performance.now();
+        if (phone) this.publishPos(p, c.accuracy, c.speed, c.heading);
         this.localSpeed = c.speed != null && isFinite(c.speed) ? c.speed : null;
         this.accuracy = c.accuracy || 0;
         this.onFix(p, c.heading != null && isFinite(c.heading) ? c.heading : undefined, this.localSpeed != null ? this.localSpeed : NaN, new Date(pos.timestamp || Date.now()).toISOString());
@@ -7130,7 +7149,22 @@
         this.localAt = 0;
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
     }
-    localLive() { return !!this.localAt && performance.now() - this.localAt < 4000; }
+    // Live: a fix within 4 s (the head unit, always moving with the car); the
+    // phone's within 2 min (a phone standing still is told nothing new).
+    localLive() { return !!this.localAt && performance.now() - this.localAt < (this.phoneGps() ? 120000 : 4000); }
+    // The phone's position given to Home Assistant (device_tracker.igor_telephone,
+    // or publish_position: device_tracker.x; false: never), every 15 s at most
+    // or at 25 m moved, while the map is open on the screen.
+    publishPos(p, acc, speed, heading) {
+      var ent = this.config.publish_position;
+      if (ent === false || !this.phoneGps() || !this._hass || !this._hass.callApi) return;
+      var now = Date.now(), last = this.pubPos;
+      if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
+      if (last && now - last.t < 3000) return;
+      this.pubPos = { t: now, p: p };
+      this._hass.callApi("POST", "nives/phone/position", { entity: typeof ent === "string" ? ent : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
+        speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }).catch(() => { /* next fix */ });
+    }
     build() {
       try { gpsFontDeclare(); } catch (e) { /* the system's font then */ }
       this.root = this.attachShadow({ mode: "open" });
@@ -11900,8 +11934,10 @@
     },
     homeCheck() {
       var hass = this._hass, home = this.homeOf(), was = !!this.homeHere;
-      var on = !!home && !this.dest && !this.localLive() && this.config.controls !== "rail" && this.presenceIds().some((id) => hass.states[id] && hass.states[id].state === "on");
-      if (on) {
+      var on = !!home && !this.dest && this.config.controls !== "rail" && this.presenceIds().some((id) => hass.states[id] && hass.states[id].state === "on");
+      // The phone's live position: home only inside the house's zone.
+      if (on && this.localLive() && this.livePos) on = gpsDist(this.livePos, home.ll) < home.r + 80;
+      else if (on) {
         var st = this.pickSource && this.pickSource(), a = st && st.attributes;
         var age = st ? Date.now() - (Date.parse(st.last_updated) || 0) : Infinity;
         if (a && isFinite(a.latitude) && age < 180000 && gpsDist([Number(a.longitude), Number(a.latitude)], home.ll) > 500) on = false;
