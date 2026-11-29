@@ -3916,6 +3916,7 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                               "services": hass.data.get(DOMAIN, {}).get("map_diag", {})})
 
     hass.http.register_view(MapDiagView())
+    _register_transit_lines(hass)
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
     hass.http.register_view(PhonePositionView())
@@ -4173,3 +4174,78 @@ def _register_souvenirs(hass: HomeAssistant) -> None:
 
     hass.http.register_view(SouvenirsView())
     hass.http.register_view(SouvenirThumbView())
+
+
+def _register_transit_lines(hass: HomeAssistant) -> None:
+    """The transport lines in their colours and their stations, by zoom-11
+    square: kept 30 days; a square not yet known is asked of Overpass in the
+    background (one at a time), the map asks again a little later."""
+    from . import transit_lines as TL
+    from .places import OVERPASS, now, storage_path
+
+    state: dict[str, Any] = {"db": None, "queue": [], "busy": False, "mirror": 0}
+
+    def _db():
+        if state["db"] is None:
+            state["db"] = TL.TransitDB(storage_path(Path(hass.config.path())).with_name("transports.sqlite"))
+        return state["db"]
+
+    async def _worker() -> None:
+        state["busy"] = True
+        try:
+            while state["queue"]:
+                key = state["queue"].pop(0)
+                z, x, y = (int(v) for v in key.split("/"))
+                db = await hass.async_add_executor_job(_db)
+                if await hass.async_add_executor_job(db.get, key, now()) is not None:
+                    continue
+                done = False
+                for _ in range(len(OVERPASS)):
+                    url = OVERPASS[state["mirror"] % len(OVERPASS)]
+                    try:
+                        async with async_get_clientsession(hass).post(url, data={"data": TL.query(TL.tile_bbox(z, x, y))}, headers={"User-Agent": "Igor-HomeAssistant (transit)"},
+                                                                      timeout=aiohttp.ClientTimeout(total=170)) as r:
+                            if r.status == 200:
+                                data = await hass.async_add_executor_job(json.loads, await r.read())
+                                if "runtime error" not in str(data.get("remark") or ""):
+                                    got = await hass.async_add_executor_job(TL.parse, data.get("elements") or [])
+                                    await hass.async_add_executor_job(db.put, key, got, now())
+                                    _map_diag(hass, "lignes", True, f"carré {key} : {len(got['lines'])} ligne(s), {len(got['stations'])} station(s) ({url.split('/')[2]})")
+                                    done = True
+                                    break
+                            _map_diag(hass, "lignes", False, f"carré {key} : Overpass {url.split('/')[2]} a répondu {r.status}")
+                    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                        _map_diag(hass, "lignes", False, f"carré {key} : Overpass {url.split('/')[2]} injoignable ({type(err).__name__})")
+                    state["mirror"] += 1
+                if not done:
+                    await asyncio.sleep(20)
+                await asyncio.sleep(2)
+        finally:
+            state["busy"] = False
+
+    class TransitLinesView(HomeAssistantView):
+        url = "/api/nives/transit/lines"
+        name = "api:nives:transit:lines"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            try:
+                z, x, y = (int(v) for v in request.query.get("t", "").split("/"))
+            except ValueError:
+                return self.json({"ok": False, "error": "t=11/x/y"}, status_code=400)
+            if z != TL.Z:
+                return self.json({"ok": False, "error": "zoom 11 seulement"}, status_code=400)
+            key = f"{z}/{x}/{y}"
+            db = await hass.async_add_executor_job(_db)
+            got = await hass.async_add_executor_job(db.get, key, now())
+            if got is not None:
+                return self.json({"ok": True, "data": got})
+            if key not in state["queue"]:
+                state["queue"].insert(0, key)
+                del state["queue"][12:]
+            if not state["busy"]:
+                hass.async_create_background_task(_worker(), "igor_transit_lines")
+            old = await hass.async_add_executor_job(db.stale, key)
+            return self.json({"ok": True, "pending": True, "data": old})
+
+    hass.http.register_view(TransitLinesView())
