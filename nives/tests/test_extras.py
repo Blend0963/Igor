@@ -35,7 +35,7 @@ def test_tavily():
 
 def test_navitia_source_and_stop():
     base, h = X.navitia_source(2.35, 48.85, "P", "S")
-    assert base == X.PRIM_BASE and h["apiKey"] == "P"
+    assert base == X.PRIM_BASE and h["apikey"] == "P" and "coverage" not in base
     base, h = X.navitia_source(4.83, 45.76, "P", "S")
     assert base == X.SNCF_BASE and h["Authorization"].startswith("Basic ")
     assert X.navitia_source(4.83, 45.76, None, None) is None

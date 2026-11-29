@@ -11307,7 +11307,40 @@
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
+      L.push(""); L.push(this.mbDiagServices());
       return L.join("\n");
+    },
+    // The services of Igor's map: keys set (never their value), each one's
+    // last word (Igor's server), and this phone's own: position, sensors.
+    mbDiagServices() {
+      var L = ["POSITION ET CAPTEURS"], add = (k, v) => L.push(k + " : " + v), S = this.sens;
+      var ago = (t) => { var s0 = Math.round((Date.now() - t) / 1000); return s0 < 90 ? s0 + " s" : s0 < 5400 ? Math.round(s0 / 60) + " min" : Math.round(s0 / 3600) + " h"; };
+      add("position", this.localLive() ? "GPS du téléphone en direct (±" + Math.round(this.accuracy || 0) + " m, " + ago(this.livePosAt || Date.now()) + ")" : this.geoOff ? "GPS du téléphone refusé ou indisponible → traceur " + this.config.entity : this.phoneGps() ? "GPS du téléphone en attente → traceur " + this.config.entity : "traceur " + this.config.entity);
+      add("maison", this.homeHere ? "présence détectée, maison en surbrillance" : "non (" + this.presenceIds().length + " détecteur(s) de présence suivis)");
+      add("capteurs", !this.sensOn ? "éteints" : "activité " + ((S && S.activity) || "?") + " · pas " + ((S && S.steps) || 0) + " · boussole " + (this.sensCompass() != null ? Math.round(this.sensCompass()) + "°" : "muette") +
+        " · gyroscope " + (S && S.gyroAt && performance.now() - S.gyroAt < 2000 ? "actif" + (this.config.display_only ? ", sens " + (S.sign ? "appris" : "en apprentissage (" + (S.signVotes || 0) + "/3)") : "") : "muet"));
+      add("envoi à Home Assistant", this.pubPos ? "device_tracker.igor_telephone il y a " + ago(this.pubPos.t) : "pas encore");
+      var V = this.svcDiag;
+      L.push(""); L.push("SERVICES D'IGOR");
+      if (!V) { L.push("(lecture…)"); return L.join("\n"); }
+      if (V.error) { L.push("serveur d'Igor : " + V.error); return L.join("\n"); }
+      var K = V.keys || {}, names = { mapbox: "Mapbox", tomtom: "TomTom", here: "HERE", foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM (Île-de-France)", sncf: "SNCF", nextcloud: "Nextcloud" };
+      add("clés", Object.keys(names).map((k) => names[k] + " " + (K[k] ? "✓" : "—")).join(" · "));
+      add("agendas", (V.calendars || 0) + " entité(s) calendar");
+      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations" };
+      var Sv = V.services || {}, any = false;
+      Object.keys(labels).forEach((k) => {
+        var e = Sv[k];
+        if (!e) { if (K[k] || k === "agendas") add(labels[k], "pas encore appelé"); return; }
+        any = true;
+        add(labels[k], (e.ok ? "✓ " : "✗ ") + e.detail + " · il y a " + ago(e.at * 1000) + " · " + e.calls + " appel(s)" + (e.fails ? ", " + e.fails + " échec(s)" : ""));
+      });
+      if (!any) L.push("(aucun service appelé depuis le démarrage de Home Assistant)");
+      return L.join("\n");
+    },
+    mbDiagFetch() {
+      if (!this._hass || !this._hass.callApi) return;
+      this._hass.callApi("GET", "nives/map/diag").then((r) => { this.svcDiag = r; }).catch((e) => { this.svcDiag = { error: "pas de réponse (" + ((e && (e.status_code || e.message)) || "?") + ") : Igor à mettre à jour ?" }; });
     },
     mbDiagToggle() {
       if (this.diagEl) { clearInterval(this.diagTick); this.diagEl.remove(); this.diagEl = null; return; }
@@ -11321,7 +11354,7 @@
       mk("Fermer", () => this.mbDiagToggle());
       d.appendChild(pre); d.appendChild(bar);
       this.$("card").appendChild(d);
-      var upd = () => { pre.textContent = "DIAGNOSTIC DE LA CARTE\n" + this.mbDiagText(); };
+      var n = 0, upd = () => { if (n++ % 3 === 0) this.mbDiagFetch(); pre.textContent = "DIAGNOSTIC DE LA CARTE\n" + this.mbDiagText(); };
       upd(); this.diagTick = setInterval(upd, 2000);
     },
     // The test: Mapbox alone in the same place — as the Mapbox test card

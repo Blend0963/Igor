@@ -23,7 +23,8 @@ FSQ_URL = "https://places-api.foursquare.com/places/search"
 FSQ_VERSION = "2025-06-17"
 FSQ_FIELDS = "fsq_place_id,name,location,categories,rating,price,website,tel,hours,photos,distance,social_media"
 TAVILY_URL = "https://api.tavily.com/search"
-PRIM_BASE = "https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/coverage/fr-idf"
+# PRIM's Navitia: no coverage in its URLs since 2024 (the region is implied).
+PRIM_BASE = "https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia"
 SNCF_BASE = "https://api.sncf.com/v1/coverage/sncf"
 # Île-de-France, roughly (lon, lat): PRIM there, the SNCF elsewhere.
 IDF_BBOX = (1.40, 48.10, 3.60, 49.25)
@@ -119,12 +120,12 @@ def in_idf(lon: float, lat: float) -> bool:
 def navitia_source(lon: float, lat: float, prim_key: str | None, sncf_key: str | None) -> tuple[str, dict[str, str]] | None:
     """Which Navitia to ask, and how (PRIM in Île-de-France, else the SNCF)."""
     if prim_key and in_idf(lon, lat):
-        return PRIM_BASE, {"apiKey": prim_key, "Accept": "application/json"}
+        return PRIM_BASE, {"apikey": prim_key, "Accept": "application/json"}
     if sncf_key:
         tok = base64.b64encode(f"{sncf_key}:".encode()).decode()
         return SNCF_BASE, {"Authorization": f"Basic {tok}", "Accept": "application/json"}
     if prim_key and not sncf_key:
-        return PRIM_BASE, {"apiKey": prim_key, "Accept": "application/json"}
+        return PRIM_BASE, {"apikey": prim_key, "Accept": "application/json"}
     return None
 
 
