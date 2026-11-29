@@ -5601,7 +5601,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.41";
+  var GPS_CARD_VERSION = "0.62.42";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -6277,10 +6277,27 @@
     var g = c.getContext("2d"), col = (GPS_PLACE_FAM[fam] || {}).color || "#8a9099";
     g.scale(2, 2);
     g.beginPath(); g.ellipse(24, 56.5, 7, 2.6, 0, 0, Math.PI * 2); g.fillStyle = "rgba(7,8,10,0.38)"; g.fill();
-    var pin = function () { g.beginPath(); g.moveTo(24, 56); g.bezierCurveTo(20, 47, 6, 38, 6, 24); g.arc(24, 24, 18, Math.PI, 0); g.bezierCurveTo(42, 38, 28, 47, 24, 56); g.closePath(); };
-    pin(); g.fillStyle = col; g.fill(); g.lineWidth = 2.4; g.strokeStyle = "#ffffff"; g.stroke();
+    // Each kind of place its own shape (its colour too), the point always at
+    // the bottom, where the place is: a drop to eat, a rounded square for the
+    // shops, a round for health, a hexagon for the car, a sign for transport,
+    // a diamond for sights, a mountain for nature, a house to sleep, a shield
+    // for public services.
+    var cy = 24;
+    var poly = function (pts) { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); };
+    var shape = {
+      courses: function () { g.beginPath(); g.moveTo(14, 6); g.lineTo(34, 6); g.quadraticCurveTo(42, 6, 42, 14); g.lineTo(42, 34); g.quadraticCurveTo(42, 42, 34, 42); g.lineTo(29, 42); g.lineTo(24, 55); g.lineTo(19, 42); g.lineTo(14, 42); g.quadraticCurveTo(6, 42, 6, 34); g.lineTo(6, 14); g.quadraticCurveTo(6, 6, 14, 6); g.closePath(); },
+      sante: function () { g.beginPath(); g.arc(24, 24, 18, Math.PI / 2 + 0.28, Math.PI / 2 - 0.28 + Math.PI * 2); g.lineTo(24, 55); g.closePath(); },
+      voiture: function () { poly([[24, 4.5], [40.9, 14.25], [40.9, 33.75], [29, 40.6], [24, 55], [19, 40.6], [7.1, 33.75], [7.1, 14.25]]); },
+      transport: function () { g.beginPath(); g.moveTo(10, 6); g.lineTo(38, 6); g.quadraticCurveTo(42, 6, 42, 10); g.lineTo(42, 38); g.quadraticCurveTo(42, 42, 38, 42); g.lineTo(29, 42); g.lineTo(24, 55); g.lineTo(19, 42); g.lineTo(10, 42); g.quadraticCurveTo(6, 42, 6, 38); g.lineTo(6, 10); g.quadraticCurveTo(6, 6, 10, 6); g.closePath(); },
+      tourisme: function () { poly([[24, 2], [45, 23], [28, 40], [24, 55], [20, 40], [3, 23]]); },
+      nature: function () { cy = 29; poly([[24, 4], [45, 41], [29, 41], [24, 55], [19, 41], [3, 41]]); },
+      hebergement: function () { cy = 27; poly([[24, 4], [43, 19], [43, 42], [29, 42], [24, 55], [19, 42], [5, 42], [5, 19]]); },
+      services: function () { g.beginPath(); g.moveTo(6, 8); g.lineTo(42, 8); g.lineTo(42, 24); g.quadraticCurveTo(42, 38, 24, 55); g.quadraticCurveTo(6, 38, 6, 24); g.closePath(); }
+    };
+    var pin = shape[fam] || function () { g.beginPath(); g.moveTo(24, 56); g.bezierCurveTo(20, 47, 6, 38, 6, 24); g.arc(24, 24, 18, Math.PI, 0); g.bezierCurveTo(42, 38, 28, 47, 24, 56); g.closePath(); };
+    pin(); g.lineJoin = "round"; g.fillStyle = col; g.fill(); g.lineWidth = 2.4; g.strokeStyle = "#ffffff"; g.stroke();
     var d = GPS_PLACE_SVG[icon] || GPS_PLACE_SVG["map-marker"];
-    try { g.translate(24 - 10.8, 24 - 10.8); g.scale(0.9, 0.9); g.fillStyle = "#ffffff"; g.fill(new Path2D(d)); } catch (e) { /* no Path2D: the pin alone */ }
+    try { g.translate(24 - 10.8, cy - 10.8); g.scale(0.9, 0.9); g.fillStyle = "#ffffff"; g.fill(new Path2D(d)); } catch (e) { /* no Path2D: the pin alone */ }
     return g.getImageData(0, 0, W, H);
   }
   // A GPX file → { name, lines: [[[lon, lat], …], …], wpts, km, up }:
@@ -6371,6 +6388,23 @@
     "religious-muslim": "place_of_worship", cemetery: "cemetery", toilet: "toilets", "drinking-water": "drinking_water", "recycling": "recycling" };
   var MBX_CLASS = { food_and_drink: "restaurant", food_and_drink_stores: "supermarket", store_like: "shop", lodging: "hotel", medical: "clinic", park_like: "park", education: "school", religion: "place_of_worship",
     sport_and_leisure: "sports_centre", arts_and_entertainment: "attraction", historic: "monument", landmark: "attraction", visitor_amenities: "information", commercial_services: "shop", public_facilities: "town_hall" };
+  // When a turn is shown on the head unit (m, from the speed in m/s): about
+  // 12 s before it — 150-200 m in town, 250-300 m on roads, 400-600 m on
+  // motorways (room to change lanes before an exit). `k`: the setting's factor.
+  function gpsReveal(v, k) {
+    v = Number(v) || 0;
+    var r = v <= 14 ? Math.max(150, Math.min(200, v * 14)) : v <= 25 ? Math.max(250, Math.min(300, v * 12)) : Math.max(400, Math.min(600, v * 16));
+    return r * (k || 1);
+  }
+  // The junction's drawing (roundabout, lanes, exit): a little later still.
+  function gpsJunctionReveal(v, k) { v = Number(v) || 0; return (v <= 14 ? 150 : v <= 25 ? 250 : 600) * (k || 1); }
+  // Far from the turn: the road ahead, its name, how far — no direction yet.
+  function gpsAheadText(road) { var n = road && (road.name || (road.refs || [])[0]); return "Continuez" + (n ? " sur " + n : ""); }
+  function scaleSize(x, k) {
+    if (typeof x === "number") return Math.round(x * k * 100) / 100;
+    if (Array.isArray(x) && x[0] === "interpolate") return x.map((v, i) => i >= 4 && i % 2 === 0 ? ["*", v, k] : v);
+    return x;
+  }
   function gpsMbxExprs() {
     var icon = (k) => { var o = GPS_PLACE_OF[k] || ["services", "map-marker"]; return "igl|" + o[0] + "|" + o[1]; };
     var byIcon = {}; Object.keys(MBX_MAKI).forEach((m) => { var ic = icon(MBX_MAKI[m]); (byIcon[ic] = byIcon[ic] || []).push(m); });
@@ -7066,7 +7100,7 @@
         try { if (this.marker) this.marker.remove(); this.map.remove(); } catch (e) { /* gone */ }
         clearTimeout(this.sdkWatch);
         this.map = null; this.marker = null; this.tt = null; this.ttKit = null; this.ttStyle = null; this.tintSdkKey = null; this.spareTheme = null;
-        this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.loading = false; this.dropped = true;
+        this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.drvBig = null; this.sizeBase = null; this.loading = false; this.dropped = true;
       }, 20000);
       if (this.onCmd) window.removeEventListener("igor-gps-cmd", this.onCmd);
       if (this.geoWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; }
@@ -7335,6 +7369,15 @@
         ".pv-wait { color: var(--dim); font-size: 12px; padding: 6px 0; border-top: 1px solid var(--bd); }" +
         ".pv-x { margin: 8px 12px 0; padding: 9px 11px; border-radius: 6px; background: var(--ui2); font-size: 12.5px; line-height: 1.45; max-height: 170px; overflow-y: auto; } .pv-x[hidden] { display: none; } .pv-x p { margin: 4px 0; } .pv-x a { color: var(--acc); } .pv-src { font-size: 10.5px; letter-spacing: .06em; color: var(--dim); text-transform: uppercase; }" +
         ".pv-a { display: flex; gap: 6px; padding: 10px 12px 12px; } .pv-a button { flex: 1; min-width: 0; height: 54px; border-radius: 6px; border: 1px solid var(--bd); background: var(--ui2); color: var(--tx); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; font-size: 10.5px; cursor: pointer; --mdc-icon-size: 20px; } .pv-a button.on { background: var(--acc); border-color: var(--acc); color: var(--accTx); } .pv-a button[hidden] { display: none; }" +
+        ".ptypes { position: absolute; z-index: 6; left: calc(var(--gx, 10px) + env(safe-area-inset-left, 0px)); right: calc(var(--gx, 10px) + env(safe-area-inset-right, 0px)); bottom: calc(84px + var(--sb, 10px)); background: var(--ui); border: 1px solid var(--bd); border-radius: 14px; box-shadow: var(--sh); color: var(--tx); padding: 12px; }" +
+        ".ptypes .pt-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .ptypes .pt-h b { flex: 1; font-weight: 500; font-size: 15px; }" +
+        ".ptypes button { font: inherit; color: var(--tx); background: var(--ui2); border: 1px solid var(--bd); border-radius: 10px; cursor: pointer; } .ptypes .pt-all { padding: 8px 12px; font-size: 13px; } .ptypes .pt-x { width: 38px; height: 38px; display: grid; place-items: center; --mdc-icon-size: 20px; }" +
+        ".ptypes .pt-g { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ptypes .pt-g button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-size: 14px; opacity: .55; }" +
+        ".ptypes .pt-c { display: grid; gap: 8px; } .ptypes .pt-c button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 12px; text-align: left; font-size: 14px; opacity: .6; --mdc-icon-size: 22px; } .ptypes .pt-c button.on { opacity: 1; border-color: var(--acc); } .ptypes .pt-c button.on ha-icon { color: var(--acc); } .ptypes .pt-c small { display: block; font-size: 11.5px; color: var(--dim); margin-top: 2px; }" +
+        ".ptypes { max-height: calc(100% - 200px); overflow-y: auto; }" +
+        ".ptypes .pt-g button i { width: 14px; height: 14px; border-radius: 50%; background: var(--fc); flex: none; } .ptypes .pt-g button.on { opacity: 1; border-color: var(--fc); }" +
+        ".rc-float { position: absolute; z-index: 45; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 14px; border: 1px solid var(--bd); background: var(--ui); color: var(--tx); font: 500 15px 'Igor Rubik', Rubik, sans-serif; box-shadow: var(--sh); --mdc-icon-size: 24px; } .rc-float[hidden] { display: none; } .rc-float::after { content: 'Recentrer'; }" +
+        "#orient ha-icon { transition: transform .2s linear; }" +
         ".pv-t { height: 3px; background: var(--ui2); } .pv-t i { display: block; height: 3px; width: 0; background: var(--acc); }" +
         // controls: dock — the phone: a search bar on top, five labelled
         // square buttons along the bottom, the compass and the recentring on
@@ -7475,6 +7518,8 @@
         // The routes chosen on the head unit (publish_routes): their panel is not shown on the phone.
         if (this.config.publish_routes) dsp.textContent += " .rpanel { display: none !important; }";
         this.root.appendChild(dsp);
+        // The one button of the remote screen: the map moved by hand → back to the car.
+        var rc = $("recenter"); rc.classList.add("rc-float"); $("card").appendChild(rc);
       }
       var mlCss = this.root.querySelector("link[data-ml-css]");
       if (mlCss) mlCss.addEventListener("error", function () { if (mlCss.href.indexOf(GPS_MAPLIBRE_CDN) < 0) mlCss.href = GPS_MAPLIBRE_CDN + ".css"; });
@@ -7525,6 +7570,7 @@
       // (a card shown small in a dashboard, `compact`, still opens on a touch).
       if (!this.config.compact && this.config.fullscreen_button !== true) { $("full").hidden = true; requestAnimationFrame(() => { if (!this.full) this.setFull(true); }); }
       $("card").classList.toggle("rail", this.config.controls === "rail");
+      this.poiOff = Object.keys(GPS_PLACE_FAM).every((f) => this.famOffSet()[f]);
       // The head unit's rail has no room for walking (a phone's business).
       if (this.config.controls === "rail") $("hike").hidden = true;
       // controls: dock — the phone's layout (search on top, dock at the bottom).
@@ -7535,9 +7581,10 @@
         $("layers").setAttribute("data-l", "Réglages"); $("layers").firstElementChild.setAttribute("icon", "mdi:cog");
         $("overview").setAttribute("data-l", "Itinéraire");
         $("dbar").addEventListener("click", () => $("dest").click());
-        $("places").classList.add("on");
+        $("places").classList.toggle("on", !this.poiOff);
       }
       // Walking: the marked trails (a layer), and the GPX tracks kept on this screen.
+      // The marked trails: a layer turned on by hand (« Rando », or « Lieux » → Calques).
       try { this.trailsOn = localStorage.getItem("igor-trails") === "1"; } catch (e) { this.trailsOn = false; }
       var drawHike = () => { var sw = $("htrails").querySelector(".hsw"); sw.classList.toggle("on", !!this.trailsOn); sw.textContent = this.trailsOn ? "oui" : "non"; $("hike").classList.toggle("on", !!this.trailsOn || !!(this.gpxList() || []).length); this.gpxListDraw(); };
       $("hike").addEventListener("click", () => { ["panel", "rpanel", "fpanel"].forEach((id) => { $(id).hidden = true; }); $("hpanel").hidden = false; drawHike(); });
@@ -7563,13 +7610,8 @@
         rd.readAsText(f);
       });
       this.hikeRedraw = drawHike;
-      // « Lieux »: the places shown or not (Mapbox's, or Igor's pins).
-      $("places").addEventListener("click", () => {
-        this.poiOff = !this.poiOff;
-        $("places").classList.toggle("on", !this.poiOff);
-        try { this.placesApply(); } catch (e) { /* no map yet */ }
-        this.toast(this.poiOff ? "Lieux masqués" : "Lieux affichés", 2500);
-      });
+      // « Lieux »: which kinds of places are shown (Mapbox's, or Igor's pins).
+      $("places").addEventListener("click", () => this.placesSheet());
       // The guidance column (igor-guide-card) asks: the destination panel,
       // a favourite, the end of the guidance.
       this.onCmd = (ev) => {
@@ -7625,10 +7667,14 @@
         if ((this.searchLive || this.trafficOn()) && v.length >= 3) this.typeTimer = setTimeout(() => this.search(v, true), 600);
       });
       $("recenter").addEventListener("click", () => this.setFollow(true));
+      // « Nord »: a compass that turns with the map. A touch: north up; another: the road ahead again.
+      $("orient").firstElementChild.setAttribute("icon", "mdi:compass-outline");
+      $("orient").setAttribute("data-l", "Nord");
       $("orient").addEventListener("click", () => {
-        this.headingUp = !this.headingUp;
-        $("orient").firstElementChild.setAttribute("icon", this.headingUp ? "mdi:navigation-variant" : "mdi:compass-outline");
-        if (!this.headingUp && this.map) this.map.easeTo({ bearing: 0 });
+        var northNow = !this.headingUp && this.map && Math.abs(this.map.getBearing()) < 1;
+        this.headingUp = !!northNow;
+        if (!this.headingUp && this.map) this.map.easeTo({ bearing: 0, duration: 400 });
+        this.toast(this.headingUp ? "Carte dans le sens de la route" : "Carte orientée au nord", 2000);
         this.setFollow(true);
       });
       this.follow = true;
@@ -8704,7 +8750,9 @@
       // instruction the moment its point is passed.
       var passLen = (st) => /rotate|ROUNDABOUT/.test((st.icon || "") + (st.m || "")) ? 90 : /EXIT|KEEP|BEAR|sortie/i.test((st.m || "") + (st.text || "")) ? 60 : 30;
       for (var ki = 0; ki < R.steps.length; ki++) { var stp = R.steps[ki]; if (stp.at <= along + 8 && along - stp.at < passLen(stp) && stp !== next) { var jm = stp.jx || (stp.jx = this.junctionModel(R, stp) || { none: true }); if (!jm.none) { next = stp; break; } } }
-      var show = !!(next && next.at - along < 2000 && next.at - along > -100);
+      var jk = this.revealK();
+      if (next && jk && next.at - along <= gpsJunctionReveal(this.speedMps(), jk)) next.jxShown = true;
+      var show = !!(next && (jk ? next.jxShown : next.at - along < 2000) && next.at - along > -100);
       var J = show ? (next.jx || (next.jx = this.junctionModel(R, next) || { none: true })) : null;
       if (J && J.none) J = null;
       if (J && !J.arms && !J.armsTried && next.at - along < 900 && next.loc) {
@@ -9184,7 +9232,11 @@
       else if (!this.route && this.guideOn) this.publishGuide(null);
       if ((this.config.speed_limits !== false || this.config.street_names !== false) && (!this.limitAt || now - this.limitAt > (this.offlineReady ? 3000 : 800))) { this.limitAt = now; this.limitTick(now, moving); }
       if (!this.alertAt || now - this.alertAt > 500) { this.alertAt = now; this.alertTick(now, speed); }
-      if (!this.poiTickAt || now - this.poiTickAt > 1000) { this.poiTickAt = now; this.poiTick(now, speed); this.camTick(now); this.fuelTick(now); this.trafficTick(now, moving); this.publishAhead(now); this.refreshFuelTags(this.lastShown); this.themeTick(); try { this.pauseTick(now, speed); } catch (e) { /* later */ } }
+      if (this.map) {
+        var obr = Math.round(this.map.getBearing() || 0);
+        if (obr !== this.orientBr) { this.orientBr = obr; var oi = this.$("orient").firstElementChild; if (oi) oi.style.transform = "rotate(" + (-obr) + "deg)"; }
+      }
+      if (!this.poiTickAt || now - this.poiTickAt > 1000) { this.poiTickAt = now; this.drivingSize(speed); this.poiTick(now, speed); this.camTick(now); this.fuelTick(now); this.trafficTick(now, moving); this.publishAhead(now); this.refreshFuelTags(this.lastShown); this.themeTick(); try { this.pauseTick(now, speed); } catch (e) { /* later */ } }
       // The stations' panel, left open, follows the car: gone far enough from
       // where it last asked (400 m, and never twice within ten seconds), it
       // asks again — the list is the stations around the car, not the ones
@@ -10983,7 +11035,7 @@
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
-      var ig = this.mbIgor(), poi = !ig && this.placesOn(), key = ig + "|" + poi;
+      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), key = ig + "|" + poi;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
       [["showPointOfInterestLabels", poi], ["showRoadLabels", true], ["showTransitLabels", !ig]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* a style without it */ } });
@@ -11095,6 +11147,72 @@
       this.mbDiagWatch(map, { style: GPS_MBX_STD });
       this.toast("Carte Mapbox seule (comme la carte de test) · rouvrez la page pour revenir", 8000);
     },
+    // ----- Layers (« Lieux » → Calques): trails, relief, public transport -----
+    calquesGet() {
+      if (!this.calques) { try { this.calques = JSON.parse(localStorage.getItem("igor-calques") || "{}") || {}; } catch (e) { this.calques = {}; } }
+      return this.calques;
+    },
+    calqueSet(k, on) {
+      if (k === "trails") {
+        this.trailsOn = on;
+        try { localStorage.setItem("igor-trails", on ? "1" : "0"); } catch (e) { /* this time only */ }
+        try { this.hikeLayers(this.map); if (this.hikeRedraw) this.hikeRedraw(); } catch (e) { /* no map yet */ }
+        return;
+      }
+      var C = this.calquesGet(); C[k] = !!on;
+      try { localStorage.setItem("igor-calques", JSON.stringify(C)); } catch (e) { /* this time only */ }
+      this.calquesApply();
+    },
+    calquesApply() {
+      var map = this.map, C = this.calquesGet();
+      if (!map || !this.mapboxCfg || !map.getStyle) return;
+      try { this.reliefLayers(map, !!C.relief); } catch (e) { console.warn("igor-gps-card: relief", e); }
+      try { this.transitLayers(map, !!C.transit); } catch (e) { console.warn("igor-gps-card: transports", e); }
+    },
+    // Relief: Mapbox's elevation (the ground in 3D), its shading, and the
+    // contour lines with their altitude every 50 m (every 10 m close up).
+    reliefLayers(map, on) {
+      var vis = on ? "visible" : "none";
+      if (on && !map.getSource("igor-dem")) map.addSource("igor-dem", { type: "raster-dem", url: "mapbox://mapbox.mapbox-terrain-dem-v1", tileSize: 512, maxzoom: 14 });
+      if (on && !map.getSource("igor-dem-hs")) map.addSource("igor-dem-hs", { type: "raster-dem", url: "mapbox://mapbox.mapbox-terrain-dem-v1", tileSize: 512, maxzoom: 14 });
+      if (on && !map.getSource("igor-contours")) map.addSource("igor-contours", { type: "vector", url: "mapbox://mapbox.mapbox-terrain-v2" });
+      if (map.setTerrain) map.setTerrain(on ? { source: "igor-dem", exaggeration: 1.3 } : null);
+      if (on && !map.getLayer("igor-hillshade")) map.addLayer({ id: "igor-hillshade", type: "hillshade", source: "igor-dem-hs", slot: "bottom",
+        paint: { "hillshade-exaggeration": 0.5, "hillshade-shadow-color": "#1b2236", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#3a4766" } });
+      if (on && !map.getLayer("igor-contours")) {
+        map.addLayer({ id: "igor-contours", type: "line", source: "igor-contours", "source-layer": "contour", minzoom: 11, slot: "middle",
+          layout: { "line-join": "round" },
+          paint: { "line-color": "#c9a46a", "line-opacity": ["case", ["==", ["%", ["get", "index"], 5], 0], 0.75, 0.35], "line-width": ["case", ["==", ["%", ["get", "index"], 5], 0], 1.3, 0.6] } });
+        map.addLayer({ id: "igor-contour-alt", type: "symbol", source: "igor-contours", "source-layer": "contour", minzoom: 12.5, slot: "middle",
+          filter: ["==", ["%", ["get", "index"], 5], 0],
+          layout: { "symbol-placement": "line", "text-field": ["concat", ["to-string", ["get", "ele"]], " m"], "text-size": 11, "text-max-angle": 30 },
+          paint: { "text-color": "#e6c78f", "text-halo-color": "#1b2236", "text-halo-width": 1.4 } });
+      }
+      ["igor-hillshade", "igor-contours", "igor-contour-alt"].forEach((id) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis); });
+    },
+    // Public transport: the lines (metro, RER and train, tram) and their
+    // stops and stations, from Mapbox's streets, in Igor's pins.
+    transitLayers(map, on) {
+      var vis = on ? "visible" : "none";
+      if (on && !map.getSource("igor-mbx")) map.addSource("igor-mbx", { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" });
+      if (on && !map.getLayer("igor-transit-lines")) {
+        var tcol = ["match", ["get", "type"], "subway", "#2f6fd6", ["tram", "light_rail"], "#9b59b6", "funicular", "#16a085", "#7d8796"];
+        map.addLayer({ id: "igor-transit-lines", type: "line", source: "igor-mbx", "source-layer": "road", minzoom: 10, slot: "middle",
+          filter: ["in", ["get", "class"], ["literal", ["major_rail", "minor_rail"]]],
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": tcol, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 15, 3.5, 18, 6], "line-opacity": ["case", ["==", ["get", "structure"], "tunnel"], 0.55, 0.9],
+            "line-dasharray": ["case", ["==", ["get", "structure"], "tunnel"], ["literal", [2, 1.2]], ["literal", [1, 0]]] } });
+        var kind = ["match", ["get", "mode"], ["metro_rail"], "igl|transport|subway-variant", ["tram", "light_rail"], "igl|transport|tram", ["bus"], "igl|transport|bus", ["ferry"], "igl|transport|ferry", "igl|transport|train"];
+        map.addLayer({ id: "igor-transit-stops", type: "symbol", source: "igor-mbx", "source-layer": "transit_stop_label", minzoom: 13,
+          filter: ["all", ["!=", ["get", "stop_type"], "entrance"], ["any", ["!=", ["get", "mode"], "bus"], [">=", ["zoom"], 15]]],
+          layout: { "icon-image": kind, "icon-size": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 16, 1.1, 18, 1.35], "icon-anchor": "bottom", "icon-allow-overlap": false,
+            "text-field": ["get", "name"], "text-size": 11.5, "text-anchor": "top", "text-optional": true, "symbol-sort-key": ["match", ["get", "mode"], "bus", 2, 1] },
+          paint: { "text-color": "#e3eaff", "text-halo-color": "#111a2e", "text-halo-width": 1.4 } });
+      }
+      ["igor-transit-lines", "igor-transit-stops"].forEach((id) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis); });
+    },
+    // The setting's factor (null: shown as soon as known, as before).
+    revealK() { var m = (this.look || {}).mv || this.config.turn_reveal || "tard"; return m === "avant" ? null : m === "tot" ? 1.5 : 1; },
     mbSee() { var L = this.look || {}, v = L.ro != null ? Number(L.ro) : 80; return isFinite(v) ? Math.max(0, Math.min(1, v / 100)) : 0.8; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
     wantMapbox() { return this.config.mapbox !== false; },
@@ -11119,14 +11237,18 @@
           showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: !this.mbIgor(), showPedestrianRoads: true } },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
-      map.addControl(new mb.AttributionControl({ compact: true }), "top-right");
+      // `hide_attribution: true` (the owner's choice, at their own risk under
+      // Mapbox's terms): no logo, no credits on the map.
+      if (this.config.hide_attribution) {
+        if (!this.root.querySelector("style[data-mbx-marks]")) { var sm = document.createElement("style"); sm.setAttribute("data-mbx-marks", ""); sm.textContent = ".mapboxgl-ctrl-logo, .mapboxgl-ctrl-attrib { display: none !important; }"; this.root.appendChild(sm); }
+      } else map.addControl(new mb.AttributionControl({ compact: true }), "top-right");
       this.mbHealth(map, cfg);
       this.mbDiagWatch(map, cfg);
       // Mapbox's mark, in its own compact form (the « m » alone, as Mapbox
       // shows it on small maps): its terms want it on the map, never hidden.
-      var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-ctrl-logo--compact"); } catch (e) { /* */ } };
+      var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.mbLookKept = null; this.mbFont = false; this.mbLookApply(); });
+      map.on("style.load", () => { this.mbLookKept = null; this.mbFont = false; this.mbLookApply(); this.calquesApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
       try {
@@ -11172,7 +11294,7 @@
       clearTimeout(this.sdkWatch);
       try { if (this.marker) this.marker.remove(); if (this.map) this.map.remove(); } catch (e) { /* gone */ }
       this.map = null; this.tt = null; this.ttKit = null; this.ttStyle = null; this.tintSdkKey = null; this.spareTheme = null; this.loading = false;
-      this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null;
+      this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.drvBig = null; this.sizeBase = null;
       if (this.mapboxCfg && !this.wantMapbox()) { this.mapboxCfg = null; var mlc = this.root && this.root.querySelector("link[data-ml-css]"); if (mlc) mlc.setAttribute("href", GPS_MAPLIBRE + ".css"); }
       this.mbThemeAt = 0; this.mbLookKept = null;
       try { this.$("card").classList.toggle("spare", !!this.spareOn); this.$("card").classList.remove("mbx"); } catch (e) { /* no card */ }
@@ -11544,6 +11666,17 @@
       e.appendChild(sp2);
       // The road where the car is, at the end of the line.
       if (this.roadName && this.config.street_names !== false) { var stn = document.createElement("div"); stn.className = "st"; this.fillRoad(stn); e.appendChild(stn); }
+      var rk = this.revealK(), hush = false;
+      if (next && rk) {
+        if (next.at - along <= gpsReveal(this.speedMps(), rk)) next.huShown = true;
+        hush = !next.huShown;
+      }
+      if (hush) {
+        this.publishGuide({ icon: "mdi:arrow-up", dist: gpsMetres(next.at - along), text: gpsAheadText(this.roadName), then: "",
+          eta: hhmm(eta), left: gpsMetres(left), min: Math.max(1, Math.round(secs / 60)), jam: jamMin, dest: d && d.name !== "destination" ? d.name : "",
+          lanes: "", laneD: "", turnD: "", exit: "", to: "", refs: "" });
+        return;
+      }
       this.publishGuide({ icon: next ? next.icon : "mdi:flag-checkered", dist: next ? gpsMetres(next.at - along) : gpsMetres(left),
         text: next ? (next.short || next.text) : (d && d.name) || "destination", then: this.thenText ? this.thenText(R, along, next) : "",
         eta: hhmm(eta), left: gpsMetres(left), min: Math.max(1, Math.round(secs / 60)), jam: jamMin, dest: d && d.name !== "destination" ? d.name : "",
@@ -11556,7 +11689,7 @@
     thenText(R, along, next) {
       if (!next) return "";
       var i = R.steps.indexOf(next), n2 = i >= 0 ? R.steps[i + 1] : null;
-      return n2 ? "puis " + (n2.short || n2.text) + " · " + gpsMetres(n2.at - next.at) : "";
+      return n2 && n2.at - next.at <= 200 ? "puis " + (n2.short || n2.text) + " · " + gpsMetres(n2.at - next.at) : "";
     },
     publishGuide(g) {
       this.guideOn = !!g;
@@ -11706,7 +11839,69 @@
     placesMode() { return "igor"; },
     placesOn() { return !this.poiOff; },
     // The families the settings keep (« Lieux » tab: every one by default).
-    placesFamilies() { return Object.keys(GPS_PLACE_FAM); },
+    // Driving (over 20 km/h, or guided): Igor's places half as large again,
+    // to be read at a glance; back to their size once stopped (with a margin).
+    drivingSize(speed) {
+      var map = this.map;
+      if (!map || !map.getLayer) return;
+      var v = Number(speed) || 0, on = this.drvBig ? v > 8 || !!this.route : v > 20 || !!this.route;
+      if (on === this.drvBig) return;
+      this.drvBig = on;
+      var k = on ? 1.5 : 1;
+      ["pois-icons", "igor-lieux", "igor-lieux-db", "igor-mbx-poi"].forEach((id) => {
+        if (!map.getLayer(id)) return;
+        var base = (this.sizeBase = this.sizeBase || {})[id] || (this.sizeBase[id] = map.getLayoutProperty(id, "icon-size"));
+        try { map.setLayoutProperty(id, "icon-size", k === 1 ? base : scaleSize(base, k)); } catch (e) { /* as it was */ }
+      });
+    },
+    placesFamilies() { var off = this.famOffSet(); return Object.keys(GPS_PLACE_FAM).filter((f) => !off[f]); },
+    famOffSet() {
+      if (!this.famOff) { try { this.famOff = JSON.parse(window.localStorage.getItem("igor-place-fam-off") || "{}") || {}; } catch (e) { this.famOff = {}; } }
+      return this.famOff;
+    },
+    famAll() { return !Object.keys(this.famOffSet()).length; },
+    // « Lieux »: which kinds of places the map shows (each on or off), kept on this screen.
+    placesSheet() {
+      var old = this.$("ptypes");
+      if (old) { old.remove(); return; }
+      var off = this.famOffSet(), d = document.createElement("div");
+      d.id = "ptypes"; d.className = "ptypes";
+      var draw = () => {
+        var all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]);
+        var C = this.calquesGet();
+        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div>' +
+          '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button></div><div class="pt-g"></div>';
+        var cg = d.querySelector(".pt-c");
+        [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"]].forEach((x) => {
+          var on = x[0] === "trails" ? !!this.trailsOn : !!C[x[0]], b = document.createElement("button");
+          b.type = "button"; b.className = on ? "on" : ""; b.style.setProperty("--fc", "var(--acc)");
+          b.innerHTML = '<ha-icon icon="' + x[1] + '"></ha-icon><span>' + x[2] + '<small>' + x[3] + '</small></span>';
+          b.addEventListener("click", (ev) => { ev.stopPropagation(); this.calqueSet(x[0], !on); draw(); });
+          cg.appendChild(b);
+        });
+        var g = d.querySelector(".pt-g");
+        all.forEach((f) => {
+          var F = GPS_PLACE_FAM[f], b = document.createElement("button");
+          b.type = "button"; b.className = off[f] ? "" : "on"; b.style.setProperty("--fc", F.color);
+          b.innerHTML = '<i></i><span>' + F.name + '</span>';
+          b.addEventListener("click", (ev) => { ev.stopPropagation(); if (off[f]) delete off[f]; else off[f] = 1; save(); });
+          g.appendChild(b);
+        });
+        d.querySelector(".pt-all").addEventListener("click", (ev) => { ev.stopPropagation(); if (none) all.forEach((f) => delete off[f]); else all.forEach((f) => { off[f] = 1; }); save(); });
+        d.querySelector(".pt-x").addEventListener("click", (ev) => { ev.stopPropagation(); d.remove(); });
+      };
+      var save = () => {
+        try { window.localStorage.setItem("igor-place-fam-off", JSON.stringify(off)); } catch (e) { /* this time only */ }
+        var all = Object.keys(GPS_PLACE_FAM);
+        this.poiOff = all.every((f) => off[f]);
+        this.$("places").classList.toggle("on", !this.poiOff);
+        try { this.placesApply(); } catch (e) { /* no map yet */ }
+        draw();
+      };
+      d.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      draw();
+      this.$("card").appendChild(d);
+    },
     placesLayer(map, font) {
       if (!map || map.getLayer("igor-lieux")) return;
       if (!map._iglMissing) {
@@ -11743,6 +11938,17 @@
             filter: ["!", ["in", ["get", "maki"], ["literal", ["fuel", "bus", "rail-light", "entrance"]]]],
             layout: { "icon-image": gpsMbxExprs(), "icon-size": sizeFor(gpsMbxExprs()), "icon-anchor": "bottom", "icon-padding": 2,
               "symbol-sort-key": ["coalesce", ["get", "filterrank"], 5], visibility: this.placesOn() && this.mbIgor() ? "visible" : "none" } });
+        }
+        // On Mapbox: the views not to miss and the summits (OpenStreetMap),
+        // over Mapbox's own places — as Organic Maps shows them.
+        if (this.mapboxCfg && !map.getLayer("igor-views")) {
+          var vis = this.placesOn() ? "visible" : "none", vIcon = "igl|tourisme|binoculars";
+          map.addLayer({ id: "igor-views", type: "symbol", source: "igor-osm", "source-layer": "poi", minzoom: 12, filter: ["==", ["get", "subclass"], "viewpoint"],
+            layout: Object.assign({}, layout, { "icon-image": vIcon, "icon-size": sizeFor(vIcon), visibility: vis }), paint: this.placesPaint() });
+          var pk = { "text-field": ["concat", "▲ ", ["get", "name"], ["case", ["has", "ele"], ["concat", " · ", ["to-string", ["get", "ele"]], " m"], ""]],
+            "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.3], visibility: vis };
+          if (layout["text-font"]) pk["text-font"] = layout["text-font"];
+          map.addLayer({ id: "igor-peaks", type: "symbol", source: "igor-osm", "source-layer": "mountain_peak", minzoom: 11, filter: ["has", "name"], layout: pk, paint: this.placesPaint() });
         }
         // The same drawing, from Igor's own library on Home Assistant.
         if (!map.getSource("igor-db")) map.addSource("igor-db", { type: "geojson", data: this.dbData || { type: "FeatureCollection", features: [] } });
@@ -11846,7 +12052,14 @@
       var on = this.placesOn(), db = !!this.dbMode && !!map.getLayer("igor-lieux-db"), mbx = !!this.mapboxCfg && !!map.getLayer("igor-mbx-poi");
       map.setLayoutProperty("igor-lieux", "visibility", on && !db && !mbx ? "visible" : "none");
       if (map.getLayer("igor-lieux-db")) map.setLayoutProperty("igor-lieux-db", "visibility", on && db && !mbx ? "visible" : "none");
-      if (mbx) map.setLayoutProperty("igor-mbx-poi", "visibility", on && this.mbIgor() ? "visible" : "none");
+      if (mbx) {
+        var fams = this.placesFamilies(), ic = gpsMbxExprs();
+        map.setLayoutProperty("igor-mbx-poi", "visibility", on && (this.mbIgor() || !this.famAll()) ? "visible" : "none");
+        if (map.getLayer("igor-views")) map.setLayoutProperty("igor-views", "visibility", on && fams.indexOf("tourisme") >= 0 ? "visible" : "none");
+        if (map.getLayer("igor-peaks")) map.setLayoutProperty("igor-peaks", "visibility", on && fams.indexOf("nature") >= 0 ? "visible" : "none");
+        map.setFilter("igor-mbx-poi", ["all", ["!", ["in", ["get", "maki"], ["literal", ["fuel", "bus", "rail-light", "entrance"]]]],
+          ["any"].concat(fams.map((f) => ["in", "igl|" + f + "|", ic]))]);
+      }
       this.mbLookApply();
       var sig = this.placesFamilies().join(",");
       if (sig !== this.placesSig) { this.placesSig = sig; ["igor-lieux", "igor-lieux-db"].forEach((id) => { if (map.getLayer(id)) map.setFilter(id, this.placesFilter()); }); }
@@ -11888,10 +12101,11 @@
       }
       if (!map.getLayer("igor-lieux")) return null;
       try {
-        var f = (map.queryRenderedFeatures([[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]], { layers: ["igor-mbx-poi", "igor-lieux", "igor-lieux-db"].filter((id) => map.getLayer(id)) }) || [])[0];
+        var f = (map.queryRenderedFeatures([[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]], { layers: ["igor-transit-stops", "igor-views", "igor-mbx-poi", "igor-lieux", "igor-lieux-db"].filter((id) => map.getLayer(id)) }) || [])[0];
         if (!f) return null;
         var pp = f.properties || {};
         // A Mapbox place: its Maki name read as the card's own kind.
+        if (f.layer && f.layer.id === "igor-transit-stops") pp = { name: pp.name || "", subclass: { metro_rail: "subway", tram: "tram_stop", light_rail: "tram_stop", bus: "bus_stop", ferry: "ferry_terminal" }[pp.mode] || "station", class: "railway", mbx: 1 };
         if (f.layer && f.layer.id === "igor-mbx-poi") pp = { name: pp.name || pp.name_fr || "", subclass: MBX_MAKI[pp.maki] || MBX_CLASS[pp.class] || "", class: MBX_CLASS[pp.class] || "", mbx: 1, category: pp.category_en || "" };
         return { props: pp, ll: f.geometry && f.geometry.coordinates };
       } catch (e) { return null; }
@@ -11998,7 +12212,9 @@
         } catch (err) { extra.innerHTML = '<div class="pv-wait">Rien sur Wikipédia pour ce lieu.</div>'; }
         place();
       });
-      act("mdi:robot-happy-outline", "Igor", async () => {
+      var igorAsked = false;
+      var igorB = act("mdi:robot-happy-outline", "Igor", async () => {
+        igorAsked = true;
         hold();
         extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Igor réfléchit…</div>';
         var hh = new Date(), when = String(hh.getHours()).padStart(2, "0") + ":" + String(hh.getMinutes()).padStart(2, "0");
@@ -12050,7 +12266,11 @@
         if (poi.website) { var w = kv.querySelector("div:last-child b"); if (w) { w.style.cursor = "pointer"; w.addEventListener("click", () => window.open(/^https?:/.test(poi.website) ? poi.website : "https://" + poi.website, "_blank")); } }
         callB.hidden = !poi.phone;
         place();
+        // Igor's word at once (with the hours and address just read), not behind a button.
+        if (this.config.auto_igor !== false && !igorAsked) igorB.click();
       });
+      // No sheet from OpenStreetMap within 4 s: Igor is asked all the same.
+      setTimeout(() => { if (this._pick === mk && this.config.auto_igor !== false && !igorAsked) igorB.click(); }, 4000);
     },
     // The marked trails (Waymarked Trails' hiking layer: every GR, GRP, PR
     // and local route of OpenStreetMap, drawn with its network's colour and
@@ -14107,8 +14327,11 @@
       for (var k = 0; k < R.steps.length; k++) if (R.steps[k].at > along + 8 && !/^ARRIVE/.test(R.steps[k].m)) { i = k; break; }
       var next = i >= 0 ? R.steps[i] : null, nx2 = i >= 0 ? R.steps[i + 1] : null;
       var secs = R.total ? R.duration * left / R.total : 0, dn = next ? next.at - along : left;
-      return { icon: next ? next.icon : "mdi:flag-checkered", dist: "≈ " + gpsMetres(dn), text: next ? (next.short || next.text) : (this.dest.name !== "destination" ? this.dest.name : "Arrivée"),
-        then: nx2 && !/^ARRIVE/.test(nx2.m) && nx2.at - next.at < 1500 ? "puis " + (nx2.short || nx2.text).replace(/^./, (x) => x.toLowerCase()) : next && next.road ? next.road : "",
+      // The same rule as the phone's: the turn shown about 12 s before it, « Continuez » until then.
+      if (next && dn <= gpsReveal(this.speed(), 1)) next.huShown = true;
+      var hush = !!(next && !next.huShown && this.card.config.turn_reveal !== "avant");
+      return { icon: hush ? "mdi:arrow-up" : next ? next.icon : "mdi:flag-checkered", dist: "≈ " + gpsMetres(dn), text: hush ? "Continuez" : next ? (next.short || next.text) : (this.dest.name !== "destination" ? this.dest.name : "Arrivée"),
+        then: hush ? "" : nx2 && !/^ARRIVE/.test(nx2.m) && nx2.at - next.at <= 200 ? "puis " + (nx2.short || nx2.text).replace(/^./, (x) => x.toLowerCase()) : next && next.road ? next.road : "",
         eta: hhmm(new Date(Date.now() + secs * 1000)), left: gpsMetres(left), min: Math.max(1, Math.round(secs / 60)), jam: R.delay >= 60 ? Math.round(R.delay / 60) : 0,
         dest: this.dest.name !== "destination" ? this.dest.name : "", relay: true, _i: i, _dn: dn, _next: next, _left: left };
     }
@@ -16065,7 +16288,7 @@
   }
   // On Mapbox: the light follows the hour by itself, the buildings, ground,
   // colours and names are Mapbox's — none of TomTom's settings apply.
-  var MAP3D_MBX = ["mb", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
+  var MAP3D_MBX = ["mb", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
 
   // ----- The 3D map's look, set from the head unit's settings -----
   // One input_text holds it, short: « p=epure;bo=80;fw=none » — the preset,
@@ -16094,6 +16317,7 @@
     ["ms", "Route & noms", "Repère des étapes", "numérotées, couleur « après l'étape »", "seg", [["epingle", "épingle"], ["balise", "balise"], ["anneau", "anneau au sol"], ["damier", "damier"], ["drapeau", "drapeau"]]],
     ["rc2", "Route & noms", "Couleur après l'étape", "la suite du trajet, comme Waze", "seg", [["cyan", "cyan"], ["bleu", "bleu"], ["violet", "violet"], ["gris", "gris"]]],
     ["gl", "Route & noms", "Halo lumineux", "", "sl", 0, 100, 5, "%"],
+    ["mv", "Route & noms", "Apparition des manœuvres sur l'autoradio", "au dernier moment : environ 12 s avant (150-200 m en ville, 250-300 m sur route, 400-600 m sur autoroute) · plus tôt : une fois et demie · dès connue : comme avant", "seg", [["tard", "au dernier moment"], ["tot", "un peu plus tôt"], ["avant", "dès connue"]]],
     ["ro", "Route & noms", "Trajet à travers les bâtiments", "sur Mapbox : 0 caché derrière les bâtiments, 100 toujours visible", "sl", 0, 100, 10, "%"],
     ["tr", "Route & noms", "Trajet déjà parcouru", "effacé sous la flèche, pâle (sa couleur estompée) ou laissé tel quel", "seg", [["cache", "effacé"], ["pale", "pâle"], ["visible", "laissé"]]],
     ["tf", "Route & noms", "Trafic sur toute la carte", "« aucun » : seulement sur votre itinéraire", "seg", [["aucun", "aucun"], ["tout", "traits TomTom"]]],
@@ -16121,7 +16345,7 @@
     ["cpt", "Performance", "Compteur d'images", "affiche les images par seconde en coin de carte", "sw"]
   ];
   // Not in the presets (left to the dashboard until changed here).
-  var MAP3D_FREE = { ro: 80, mb: "mapbox", dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
+  var MAP3D_FREE = { mv: "tard", ro: 80, mb: "mapbox", dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
   function map3dParse(str) {
     var out = { p: "epure", o: {} };
     String(str || "").split(";").forEach((kv) => {

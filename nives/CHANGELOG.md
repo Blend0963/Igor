@@ -1,3 +1,19 @@
+## 0.62.42 — Igor répond tout seul, types de lieux, boussole, manœuvres au dernier moment, calques, formes des lieux
+
+- **Igor répond dès qu'on touche un lieu** : la vignette demande son avis tout de suite (avec les horaires et l'adresse trouvés), sans passer par le bouton « Igor ». `auto_igor: false` dans la carte le coupe.
+- **Igor Explorer · « Lieux »** ouvre le choix des **types de lieux** : Manger et boire, Commerces, Santé, Voiture, Transports, Tourisme et culture, Nature et loisirs, Hébergement, Services publics — chacun affiché ou masqué, « Tout afficher / Tout masquer », gardé sur le téléphone. Tous affichés : les lieux de Mapbox ; certains masqués : les mêmes lieux de Mapbox dans les épingles d'Igor, filtrés.
+- **Igor Explorer · boussole « Nord »** : elle tourne avec la carte ; un toucher remet la carte au nord, un second la remet dans le sens de la route.
+- **Écran déporté · « Recentrer »** : un bouton apparaît quand la carte est déplacée au doigt, et ramène la carte sur la voiture.
+- **En roulant** (plus de 20 km/h, ou avec un itinéraire), les lieux dessinés par Igor (radars, stations, parkings, épingles) sont moitié plus grands ; ils reprennent leur taille à l'arrêt.
+- **Manœuvres au dernier moment sur l'autoradio** : loin du virage, l'autoradio affiche « Continuez sur <la route> » avec la distance, sans direction ; la manœuvre (et la vue du carrefour : rond-point, voies, sortie) n'apparaît qu'environ 12 s avant : 150-200 m en ville, 250-300 m sur route, 400-600 m sur autoroute. Deux manœuvres à moins de 200 m l'une de l'autre s'affichent ensemble (« puis… »). La voix ne change pas (« Dans 800 mètres… », puis au virage). Réglage dans « Carte » → Route & noms → « Apparition des manœuvres sur l'autoradio » : au dernier moment, un peu plus tôt, ou dès connue (comme avant).
+- **Calques** (Igor Explorer, en haut de la fenêtre « Lieux ») à activer d'un toucher, gardés sur le téléphone :
+  - **Sentiers de randonnée** (GR, GRP, PR) — désactivés par défaut, aussi dans « Rando » ;
+  - **Relief et altitudes** : le sol en 3D (Mapbox Terrain), l'ombrage des reliefs et les courbes de niveau avec leur altitude ;
+  - **Transports en commun** : les lignes de métro (bleu), RER et train (gris), tram (violet), en pointillés dans les tunnels, et les gares, stations et arrêts (bus à partir d'un zoom proche) avec leur nom ; un toucher sur un arrêt ouvre sa vignette.
+- **Une forme par type de lieu** pour les épingles d'Igor : goutte (manger), carré arrondi (commerces), rond (santé), hexagone (voiture), panneau (transports), losange (tourisme), montagne (nature), maison (hébergement), écusson (services publics).
+- Le logo Mapbox est enfin réduit à son seul symbole (la classe de Mapbox 3 était mal nommée) ; le « i » ouvre toujours les mentions. Avec `hide_attribution: true` dans la carte (déjà le cas d'Igor Explorer et de l'écran déporté), ni logo ni mentions Mapbox — au choix et aux risques du propriétaire (les conditions de Mapbox les exigent).
+- **Points de vue et sommets sur Mapbox** : les points de vue (jumelles) et les sommets (▲ nom · altitude) d'OpenStreetMap s'ajoutent aux lieux de Mapbox, comme dans Organic Maps ; ils suivent les types « Tourisme et culture » et « Nature et loisirs ». Un toucher ouvre la vignette d'Igor.
+
 ## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, autoradio sans retard
 
 - **Trajet à travers les bâtiments** (Mapbox) : le trajet, les flèches de manœuvre, les itinéraires proposés et les sentiers restent visibles derrière les bâtiments 3D. Réglage dans « Carte » → Route & noms → « Trajet à travers les bâtiments » (0 : caché derrière, 100 : toujours visible ; 80 par défaut).
