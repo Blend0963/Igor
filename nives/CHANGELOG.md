@@ -1,5 +1,7 @@
-## 0.62.45 — Sentiers téléchargés à l'avance, inclinaison gardée
+## 0.62.45 — Sentiers téléchargés à l'avance, inclinaison gardée, police et noms de rues
 
+- **Police de la carte** (Mapbox) : réglage « Police de la carte » dans la fenêtre Carte → Lumière : « Mapbox (DIN Pro) » par défaut, « Igor (Barlow) » (étroite et nette, celle de la carte d'Igor), ou « Rubik ». Le style « Igor Signature » prend Barlow, sauf choix contraire.
+- **Noms des rues de près seulement** : ils apparaissent en zoomant sur le quartier et disparaissent quand on dézoome (au lieu de couvrir toute la ville vue de loin). Réglage « Noms des rues » : « de près » (par défaut) ou « toujours ».
 - **Les sentiers balisés s'affichent enfin.** La carte attendait qu'Overpass réponde pendant qu'elle les demandait (jusqu'à 200 s par carré, les carrés un par un) : souvent rien n'apparaissait. Igor télécharge maintenant les sentiers de toute la France en arrière-plan (environ 1 800 carrés, ceux autour de chez vous d'abord, une demande à la fois avec une pause), et les garde 60 jours ; la carte les lit aussitôt. Un carré pas encore téléchargé que vous regardez passe en tête de file et s'affiche dès qu'il est prêt.
 - Un carré sans sentier (mer, ville) reste connu 30 jours au lieu de 3.
 - **L'inclinaison réglée aux doigts reste** : redressée en vue du dessus (ou inclinée autrement) avec deux doigts, la carte garde cette inclinaison quand on zoome ou dézoome. Elle revient à l'inclinaison de conduite avec « Recentrer », ou en dézoomant jusqu'à la carte à plat puis en rezoomant.

@@ -11053,12 +11053,29 @@
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
-      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), key = ig + "|" + poi;
+      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), font = this.mbFontName(), roads = this.mbRoadsNow();
+      var key = ig + "|" + poi + "|" + font + "|" + roads;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
-      [["showPointOfInterestLabels", poi], ["showRoadLabels", true], ["showTransitLabels", false]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* a style without it */ } });
-      // Rubik is one of Mapbox Standard's own fonts; back to its default otherwise.
-      if (ig || this.mbFont) { try { map.setConfigProperty("basemap", "font", ig ? "Rubik" : "DIN Pro"); this.mbFont = ig; } catch (e) { /* older style */ } }
+      [["showPointOfInterestLabels", poi], ["showRoadLabels", roads], ["showTransitLabels", false]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* a style without it */ } });
+      // The map's font: one of Mapbox Standard's own (DIN Pro by default).
+      if (font !== this.mbFont) { try { map.setConfigProperty("basemap", "font", font); this.mbFont = font; } catch (e) { /* older style */ } }
+    },
+    // « Police de la carte »: Mapbox's DIN Pro, Igor's Barlow (the one of
+    // Igor's own map, condensed and sharp), or Rubik. Igor Signature: Barlow
+    // unless chosen otherwise.
+    mbFontName() {
+      var L = this.look || {}, f = L.mf || this.config.map_font || (this.mbIgor() ? "barlow" : "din");
+      return { din: "DIN Pro", barlow: "Barlow", rubik: "Rubik" }[f] || "DIN Pro";
+    },
+    // « Noms des rues »: de près (only zoomed in, where they help — not
+    // across the whole town seen from afar), or always.
+    mbRoadsNow() {
+      var L = this.look || {}, m = L.rn || this.config.road_names || "pres";
+      if (m === "toujours" || !this.map) return true;
+      var z = this.map.getZoom(), was = this.mbRoadsOn !== false;
+      this.mbRoadsOn = was ? z >= 14.6 : z >= 15.2;
+      return this.mbRoadsOn;
     },
     // Is Mapbox drawing anything? A style of one's own (Igor's options) that
     // is empty, unpublished or gone leaves the bare globe — Mapbox Standard
@@ -11280,7 +11297,8 @@
       // shows it on small maps): its terms want it on the map, never hidden.
       var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.mbLookKept = null; this.mbFont = false; this.mbLookApply(); this.calquesApply(); });
+      map.on("style.load", () => { this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.calquesApply(); });
+      map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
       try {
@@ -16328,7 +16346,7 @@
   }
   // On Mapbox: the light follows the hour by itself, the buildings, ground,
   // colours and names are Mapbox's — none of TomTom's settings apply.
-  var MAP3D_MBX = ["mb", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
+  var MAP3D_MBX = ["mb", "mf", "rn", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
 
   // ----- The 3D map's look, set from the head unit's settings -----
   // One input_text holds it, short: « p=epure;bo=80;fw=none » — the preset,
@@ -16368,6 +16386,8 @@
     ["ts", "Sol & nature", "Arbres des bois", "ceux du SDK de TomTom · très lourd, déconseillé sur téléphone", "sw"],
     ["te", "Sol & nature", "Relief", "collines, vallées et leur ombrage · coupé pendant le guidage (sinon les bâtiments cachent la route)", "sw"],
     ["wd", "Sol & nature", "Vent", "feuilles et eau", "seg", [[0, "calme"], [0.5, "léger"], [1, "fort"]]],
+    ["mf", "Lumière", "Police de la carte", "DIN Pro : celle de Mapbox · Barlow : celle de la carte d'Igor, étroite et nette · Rubik : ronde", "seg", [["din", "Mapbox (DIN Pro)"], ["barlow", "Igor (Barlow)"], ["rubik", "Rubik"]]],
+    ["rn", "Lumière", "Noms des rues", "de près : ils apparaissent en zoomant, disparaissent de loin", "seg", [["pres", "de près"], ["toujours", "toujours"]]],
     ["mb", "Lumière", "Style de la carte", "Mapbox : ses lieux, ses noms de rues, sa police · Igor Signature : les épingles d'Igor, la police Rubik · la vignette d'Igor au toucher d'un lieu, dans les deux", "seg", [["mapbox", "Mapbox"], ["igor", "Igor Signature"]]],
     ["dn", "Lumière", "Jour et nuit", "", "seg", [["auto", "selon le soleil"], ["day", "toujours jour"], ["night", "toujours nuit"]]],
     ["tn", "Lumière", "Couleurs de la carte la nuit", "toute la carte (sol, eau, parcs, routes, noms) : indigo d'Igor, bleu nuit, TomTom ou celles du style", "seg", [["indigo", "indigo"], ["bleu", "bleu nuit"], ["tomtom", "TomTom"], ["gris", "du style"]]],
