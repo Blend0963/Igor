@@ -1,3 +1,19 @@
+## 0.62.47 — Position en direct du téléphone, et ses capteurs de mouvement
+
+- **Les capteurs du téléphone en plus du GPS** : dès qu'Igor Explorer est ouvert, ou l'écran déporté posé sur le socle de l'autoradio, l'accéléromètre, le gyroscope et la boussole du téléphone travaillent avec le GPS. Ils reconnaissent si vous êtes immobile, à pied (les pas sont comptés) ou en véhicule. Sur iPhone, l'autorisation est demandée au premier toucher.
+  - **À l'arrêt**, le point reste fixe : les petits écarts du GPS (quelques mètres) ne sont plus suivis.
+  - **À pied et lentement**, la flèche indique la direction de la boussole du téléphone, pas le cap approximatif du GPS. Sans GPS (gare, passage couvert), le point avance avec vos pas jusqu'à 30 s.
+  - **Sur l'écran déporté**, le téléphone est fixé dans son support : les capteurs ne servent qu'à reconnaître l'arrêt et le roulage, jamais à orienter la flèche ni à compter des pas.
+  - L'activité (`immobile`, `à pied`, `en véhicule`), les pas et le cap sont transmis à Home Assistant avec la position, dans les attributs de `device_tracker.igor_telephone`.
+- **L'écran déporté** (`display_only`) suit lui aussi le GPS du téléphone en direct.
+- **Le gyroscope en voiture** (écran déporté, téléphone sur son socle) : il sent les virages en direct, quel que soit le sens du téléphone dans son support. Le sens de rotation propre à chaque téléphone est appris sur les premiers virages vus aussi par le GPS.
+  - **Plus de demi-tours fantômes** : un demi-tour annoncé par le GPS sans aucune rotation sentie en 20 s est refusé (reflet, pont, tunnel). Au bout de 10 positions qui le confirment, le GPS est cru quand même.
+  - **Une flèche plus fluide** : elle tourne avec la voiture pendant le virage lui-même, et le GPS ne fait plus que la corriger.
+  - **Sortie d'itinéraire repérée plus tôt** : un virage senti à un endroit où l'itinéraire ne tourne pas, avec déjà un écart à la route, relance le calcul aussitôt, sans attendre 5 s.
+- **Les itinéraires proposés tracés sur la carte** : pendant le choix, fait sur le téléphone ou sur l'autoradio (`publish_routes`), chaque trajet est dessiné dans sa couleur et la carte se dézoome pour les montrer tous. Chacun porte une étiquette (durée, distance, coût, bouchons, nom) et des repères aux péages, aux zones à faibles émissions, aux ferries et à la mauvaise météo en route. Un toucher sur un trajet ou son étiquette le choisit. Sur le téléphone, la liste devient un tiroir en bas de l'écran ; sur l'écran déporté, la carte occupe tout l'écran.
+- **Dès qu'Igor Explorer s'ouvre** (cartes `controls: dock`), la carte suit le GPS du téléphone lui-même, en direct. La position de GPS Logger, souvent vieille de quelques minutes, ne sert plus que tant que le téléphone ne répond pas. Le téléphone demande l'autorisation une seule fois. Le GPS s'arrête quand l'application passe en arrière-plan et repart à son retour. `local_gps: false` revient à GPS Logger seul.
+- **Le téléphone donne sa position à Home Assistant** : l'entité `device_tracker.igor_telephone` (zone calculée : home, Travail…), mise à jour toutes les 15 s au plus ou tous les 25 m tant que la carte est ouverte. Les automatisations peuvent s'en servir, et « Partir à l'heure » part de là quand elle a moins de 15 min. Un autre nom avec `publish_position: device_tracker.x` ; `false` pour ne rien envoyer.
+
 ## 0.62.46 — La carte qui sait où vous êtes : « Autour de moi », maison, rendez-vous, voiture, souvenirs, rando
 
 **Nouvelles clés, toutes facultatives** (Paramètres → Appareils et services → Igor → Configurer). Elles restent dans Home Assistant et ne sont jamais envoyées à la carte :

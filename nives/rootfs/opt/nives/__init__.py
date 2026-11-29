@@ -3782,8 +3782,56 @@ def _register_map_extras(hass: HomeAssistant) -> None:
             up, down = X.climb(zs)
             return self.json(keep(ck, {"ok": True, "z": zs, "up": up, "down": down}))
 
+    class PhonePositionView(HomeAssistantView):
+        """The phone's own position, sent by Igor Explorer while it is open:
+        a device_tracker of Home Assistant (zone worked out as the house's
+        others), for the automations, the people and Igor."""
+        url = "/api/nives/phone/position"
+        name = "api:nives:phone:position"
+        requires_auth = True
+
+        async def post(self, request: web.Request) -> web.Response:
+            import re
+
+            from homeassistant.components.zone import async_active_zone
+
+            try:
+                b = await request.json()
+                lat, lon, acc = float(b["lat"]), float(b["lon"]), max(0.0, float(b.get("acc") or 0))
+            except (ValueError, TypeError, KeyError):
+                return self.json({"ok": False, "error": "lat, lon"}, status_code=400)
+            ent = str(b.get("entity") or "device_tracker.igor_telephone")
+            if not re.fullmatch(r"device_tracker\.[a-z0-9_]{1,60}", ent) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                return self.json({"ok": False, "error": "entité ou position invalide"}, status_code=400)
+            zone = async_active_zone(hass, lat, lon, acc)
+            state = "home" if zone and zone.entity_id == "zone.home" else (zone.name if zone else "not_home")
+            user = request.get("hass_user")
+            attrs = {"source_type": "gps", "latitude": lat, "longitude": lon, "gps_accuracy": round(acc),
+                     "friendly_name": "Téléphone (Igor Explorer)", "icon": "mdi:cellphone-marker", "source": "Igor Explorer"}
+            for k in ("speed", "heading"):
+                try:
+                    if b.get(k) is not None:
+                        attrs["course" if k == "heading" else k] = round(float(b[k]), 1)
+                except (TypeError, ValueError):
+                    pass
+            # What the phone's motion sensors say: still, on foot, in a vehicle.
+            act = {"immobile": "immobile", "pied": "à pied", "vehicule": "en véhicule"}.get(str(b.get("activity") or ""))
+            if act:
+                attrs["activité"] = act
+            for k, name in (("steps", "pas"), ("compass", "cap_boussole")):
+                try:
+                    if b.get(k) is not None:
+                        attrs[name] = int(b[k])
+                except (TypeError, ValueError):
+                    pass
+            if user is not None:
+                attrs["user"] = user.name
+            hass.states.async_set(ent, state, attrs)
+            return self.json({"ok": True, "state": state})
+
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
+    hass.http.register_view(PhonePositionView())
     hass.http.register_view(ElevationView())
     hass.http.register_view(ParkedCarView())
     _register_souvenirs(hass)
@@ -3828,6 +3876,14 @@ def _leave_origin(hass: HomeAssistant) -> tuple[float, float] | None:
     """Where you are: the car's / phone's tracker of Igor's options, unless
     it says home (or is missing): the house."""
     tracker, _dest = _car_settings(hass)
+    ph = hass.states.get("device_tracker.igor_telephone")
+    if ph and time.time() - ph.last_updated.timestamp() < 900:
+        if ph.state == "home" and hass.config.latitude is not None:
+            return float(hass.config.latitude), float(hass.config.longitude)
+        try:
+            return float(ph.attributes["latitude"]), float(ph.attributes["longitude"])
+        except (KeyError, TypeError, ValueError):
+            pass
     st = hass.states.get(tracker) if tracker else None
     if st and st.state != "home":
         try:
