@@ -7070,7 +7070,7 @@
       // the card's work for nothing.
       if (prev && !this.loading && this.watched().every(function (id) { return prev.states[id] === hass.states[id]; })) return;
       // Only when what the card shows changed (not at every change in the house).
-      if (prev && this.loading && [c.entity, c.fallback_entity, c.speed_entity, c.speed_limit_entity, c.destination, c.announce, c.route_choice, "sun.sun"].every(function (id) { return !id || prev.states[id] === hass.states[id]; })) return;
+      if (prev && this.loading && [c.entity, c.fallback_entity, c.speed_entity, c.speed_limit_entity, c.destination, c.announce, c.route_choice, "sun.sun", "zone.home", "sensor.igor_prochain_depart"].concat(this.presenceIds()).every(function (id) { return !id || prev.states[id] === hass.states[id]; })) return;
       this.read();
     }
     // Every entity the card's options name (an « x.y » value), and the sun.
@@ -7082,7 +7082,7 @@
         else if (v && typeof v === "object") Object.keys(v).forEach((k) => walk(v[k]));
       };
       walk(this.config || {});
-      if (this._hass) { out.push("zone.home"); out = out.concat(this.presenceIds()); }
+      if (this._hass) { out.push("zone.home", "sensor.igor_prochain_depart"); out = out.concat(this.presenceIds()); }
       return (this.watchList = out.filter((x, i, a) => a.indexOf(x) === i));
     }
     connectedCallback() {
@@ -7362,6 +7362,17 @@
         "ha-card.mbx .panel button.go, ha-card.mbx .ask button.yes { background: var(--acc); border-color: var(--acc); color: var(--accTx); } ha-card.mbx .panel button.igo { background: none; border-color: var(--acc); color: var(--acc); }" +
         "ha-card.mbx .rpanel .ropt.sel, ha-card.mbx .rpanel .seg button.on { border-color: var(--acc); } ha-card.mbx .rpanel .seg button.on { color: var(--acc); } ha-card.mbx .rpanel .ropt .cost strong { color: var(--tx); }" +
         "ha-card.mbx .alttag { background: var(--ui); color: var(--tx); border-color: var(--bd); box-shadow: var(--sh); } ha-card.mbx .tbar b { color: var(--tx); }" +
+        // « Partir à l'heure » and the car parks at the arrival.
+        ".leavechip { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 74px); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-radius: 12px; background: var(--ui); border: 1px solid var(--bd); box-shadow: var(--sh); color: var(--tx); --mdc-icon-size: 22px; }" +
+        ".leavechip[hidden] { display: none; } .leavechip > ha-icon { color: var(--acc); } .leavechip.urgent { border-color: #e5534b; } .leavechip.urgent > ha-icon { color: #e5534b; }" +
+        ".leavechip .lv-t { flex: 1; min-width: 0; } .leavechip b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .leavechip small { display: block; font-size: 12px; color: var(--dim); }" +
+        ".leavechip .lv-go { flex: none; height: 36px; padding: 0 14px; border-radius: 8px; border: 0; background: var(--acc); color: #fff; font: inherit; font-weight: 600; }" +
+        ".leavechip .lv-x, .parkbar .pk-x { flex: none; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--bd); background: var(--ui2); color: var(--tx); display: grid; place-items: center; --mdc-icon-size: 18px; }" +
+        ".parkbar { position: absolute; left: 12px; right: 12px; bottom: 150px; z-index: 4; padding: 10px 12px; border-radius: 12px; background: var(--ui); border: 1px solid var(--bd); box-shadow: var(--sh); color: var(--tx); }" +
+        ".parkbar[hidden] { display: none; } .parkbar .pk-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; --mdc-icon-size: 20px; } .parkbar .pk-h b { flex: 1; font-size: 14px; } .parkbar .pk-h ha-icon { color: #2f6fd6; }" +
+        ".parkbar .pk-r { display: grid; grid-template-columns: 30px 1fr; column-gap: 9px; width: 100%; text-align: left; padding: 7px 0; border: 0; border-top: 1px solid var(--bd); background: none; color: var(--tx); font: inherit; }" +
+        ".parkbar .pk-r i { grid-row: span 2; width: 28px; height: 28px; border-radius: 7px; background: #2f6fd6; color: #fff; font: 700 16px/28px Barlow, sans-serif; font-style: normal; text-align: center; }" +
+        ".parkbar .pk-r span { font-size: 13.5px; font-weight: 600; } .parkbar .pk-r small { font-size: 12px; color: var(--dim); }" +
         // The house: a warm mark, glowing while you are there.
         ".homemk { display: flex; flex-direction: column; align-items: center; cursor: pointer; }" +
         ".homemk .hm-ic { width: 34px; height: 34px; border-radius: 11px; background: #ffb547; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: all .4s; }" +
@@ -8374,6 +8385,7 @@
       this.overlays();
       this.lostCheck();
       try { this.homeCheck(); } catch (e) { /* the map goes on */ }
+      try { this.leaveCheck(); } catch (e) { /* the map goes on */ }
       // A destination set elsewhere (the phone, Igor): guidance there.
       // announce: an input_text the house writes « time|message » into
       // (script.voiture_dire): said here with the guidance's voice. Only a
@@ -11712,6 +11724,7 @@
         return;
       }
       this.arrived = false;
+      if (d && left < 1200 && this.byCar() && this.parkAsked !== d && !d.parking && !/parking/i.test(d.name || "")) { this.parkAsked = d; this.arrivalParkings(d); }
       var next = null;
       for (var k = 0; k < R.steps.length; k++) { if (R.steps[k].at > along + 8) { next = R.steps[k]; break; } }
       this.nextDist = next ? next.at - along : null;
@@ -11922,6 +11935,78 @@
       var t = this.homeHere ? "À la maison" + (this.homeSince ? " depuis " + new Date(this.homeSince).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") : home.name;
       this.placeVignette({ props: { name: home.name === "Home" ? "Maison" : home.name, subclass: "house", home: 1 }, ll: home.ll });
       this.toast(t, 3000);
+    }
+  });
+  // ----- « Partir à l'heure » and the car parks at the arrival -----
+  // Igor's server reads the calendars (sensor.igor_prochain_depart): the next
+  // appointment with a place shows under the search bar from 90 minutes
+  // before leaving, counting down, « Y aller » one touch away. Near the
+  // arrival by car (1.2 km), the car parks there are offered.
+  Object.assign(IgorGpsCard.prototype, {
+    leaveCheck() {
+      var st = this._hass && this._hass.states["sensor.igor_prochain_depart"], a = st && st.attributes;
+      var at = st && Date.parse(st.state);
+      var show = !!(a && at && isFinite(a.latitude) && !this.dest && this.config.controls !== "rail" && !this.config.display_only);
+      var mins = show ? Math.round((at - Date.now()) / 60000) : null;
+      if (show && (mins > 90 || mins < -20 || this.leaveShut === st.state)) show = false;
+      var el = this.$("leave");
+      if (!show) { if (el) el.hidden = true; clearInterval(this.leaveT); this.leaveT = null; return; }
+      if (!el) {
+        el = document.createElement("div"); el.id = "leave"; el.className = "leavechip";
+        el.innerHTML = '<ha-icon icon="mdi:calendar-clock"></ha-icon><div class="lv-t"><b></b><small></small></div><button type="button" class="lv-go">Y aller</button><button type="button" class="lv-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button>';
+        el.querySelector(".lv-go").addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          var s2 = this._hass.states["sensor.igor_prochain_depart"], b = s2 && s2.attributes;
+          if (!b) return;
+          this.travelMode = b.mode === "pedestrian" ? "pedestrian" : this.travelMode || "car";
+          this.chooseNext = true;
+          this.setDestination({ lat: Number(b.latitude), lon: Number(b.longitude), name: String(b.summary || b.location || "Rendez-vous").slice(0, 40) }, true);
+          el.hidden = true;
+        });
+        el.querySelector(".lv-x").addEventListener("click", (ev) => { ev.stopPropagation(); this.leaveShut = (this._hass.states["sensor.igor_prochain_depart"] || {}).state; el.hidden = true; });
+        el.addEventListener("click", (ev) => ev.stopPropagation());
+        this.$("card").appendChild(el);
+      }
+      var hm = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
+      el.querySelector("b").textContent = (a.summary || "Rendez-vous") + " à " + hm(Date.parse(a.start));
+      el.querySelector("small").textContent = (mins <= 0 ? "Partez maintenant" : "Partir dans " + mins + " min, à " + hm(at)) + " · " + a.travel_min + " min " + (a.mode === "pedestrian" ? "à pied" : "de route");
+      el.classList.toggle("urgent", mins <= 5);
+      el.hidden = false;
+      if (!this.leaveT) this.leaveT = setInterval(() => this.leaveCheck(), 30000);
+    },
+    // The car parks around the arrival: HERE's (with its key), else Igor's
+    // library; a touch, and the way goes there instead.
+    async arrivalParkings(d) {
+      var list = [];
+      try {
+        var res = await this._hass.callWS({ type: "call_service", domain: "nives", service: "here_parking", return_response: true, service_data: { latitude: d.lat, longitude: d.lon, limit: 5 } });
+        var r = res && res.response;
+        if (r && r.ok) list = (r.parkings || []).map((x) => ({ name: x.name || "Parking", lat: x.lat, lon: x.lon }));
+      } catch (e) { /* the library then */ }
+      if (!list.length) {
+        try {
+          var subs = Object.keys(GPS_PLACE_OF).filter((k) => /parking/.test(k));
+          list = ((await this.igorNear([[d.lon, d.lat]], 700, subs, 8)) || []).map((x) => ({ name: x.name || "Parking", lat: x.lat, lon: x.lon }));
+        } catch (e) { list = []; }
+      }
+      if (this.dest !== d || !list.length) return;
+      list.forEach((x) => { x.d = gpsDist([d.lon, d.lat], [x.lon, x.lat]); });
+      list = list.filter((x) => x.d < 900).sort((a, b) => a.d - b.d).slice(0, 3);
+      if (!list.length) return;
+      var el = this.$("parkbar");
+      if (!el) { el = document.createElement("div"); el.id = "parkbar"; el.className = "parkbar"; this.$("card").appendChild(el); el.addEventListener("click", (ev) => ev.stopPropagation()); }
+      var esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+      el.innerHTML = '<div class="pk-h"><ha-icon icon="mdi:parking"></ha-icon><b>Se garer près de l\'arrivée</b><button type="button" class="pk-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
+        list.map((x, i) => '<button type="button" class="pk-r" data-i="' + i + '"><i>P</i><span>' + esc(x.name) + '</span><small>' + gpsMetres(x.d) + ' de l\'arrivée · ' + Math.max(1, Math.round(x.d / 75)) + ' min à pied</small></button>').join("");
+      el.querySelector(".pk-x").addEventListener("click", () => { el.hidden = true; });
+      el.querySelectorAll(".pk-r").forEach((b) => b.addEventListener("click", () => {
+        var x = list[Number(b.dataset.i)], dd = this.dest;
+        el.hidden = true;
+        this.setDestination(Object.assign({}, dd, { lat: x.lat, lon: x.lon, name: x.name, via: [], parking: 1 }), true);
+        this.toast("Direction le parking · " + (dd && dd.name ? dd.name : "l'arrivée") + " à " + gpsMetres(x.d) + " à pied", 5000);
+      }));
+      el.hidden = false;
+      clearTimeout(this.parkT); this.parkT = setTimeout(() => { el.hidden = true; }, 90000);
     }
   });
   // ----- « Autour de moi »: the view at a walker's eyes -----

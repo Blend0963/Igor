@@ -60,7 +60,9 @@
           "nextcloud_url": "Nextcloud address (Souvenirs)",
           "nextcloud_user": "Nextcloud user",
           "nextcloud_password": "Nextcloud app password",
-          "nextcloud_photos": "Nextcloud photos folder"
+          "nextcloud_photos": "Nextcloud photos folder",
+          "leave_on_time": "Leave on time (calendars)",
+          "leave_notify": "Where the « leave now » warnings go"
         },
         "data_description": {
           "shared_memory": "On (recommended): everyone shares one memory, so something you tell a voice satellite is also known in the app and on the dashboard, and the other way round. Off: each Home Assistant user gets a memory of their own, and voice satellites and automations use the memory named below.",
@@ -88,7 +90,9 @@
           "nextcloud_url": "Optional. Your Nextcloud's address (https://…): the photos with a place appear on Igor's map (« Souvenirs »).",
           "nextcloud_user": "The Nextcloud user whose photos are read.",
           "nextcloud_password": "A Nextcloud app password (Settings → Security → Devices & sessions → Create new app password), never your own. Read only. Leave empty to keep the current one; a single dash (-) removes it.",
-          "nextcloud_photos": "The folder of photos to read, from your Nextcloud's root (Photos by default; its sub-folders too)."
+          "nextcloud_photos": "The folder of photos to read, from your Nextcloud's root (Photos by default; its sub-folders too).",
+          "leave_on_time": "The appointments of your calendars (Nextcloud's included) that have a place: Igor works out the way there with its traffic and warns you 15 minutes before leaving, then when to leave. sensor.igor_prochain_depart carries the next one.",
+          "leave_notify": "A notify service, e.g. notify.mobile_app_your_phone (the Home Assistant app). Empty: a notification in Home Assistant."
         }
       }
     },

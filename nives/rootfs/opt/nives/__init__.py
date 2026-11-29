@@ -561,6 +561,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     entry.async_create_background_task(hass, _async_spare_loop(hass), "igor_spare_map")
     # The marked trails of France, downloaded in the background.
     entry.async_create_background_task(hass, _async_trails_loop(hass), "igor_trails")
+    # « Partir à l'heure »: the calendars' appointments with a place.
+    entry.async_create_background_task(hass, _async_leave_loop(hass), "igor_leave")
     entry.async_on_unload(async_track_time_interval(hass, _push_lock, LOCK_PUSH_INTERVAL))
     return True
 
@@ -1722,6 +1724,7 @@ def _async_register_car(hass: HomeAssistant) -> None:
             return await r.json(content_type=None)
 
     car = Car(_fetch, lambda: _traffic_key(hass))
+    hass.data.setdefault(DOMAIN, {})["car_client"] = car
 
     def _setup() -> tuple[str | None, str | None, dict | None]:
         tracker, dest_entity = _car_settings(hass)
@@ -3717,3 +3720,113 @@ def _register_map_extras(hass: HomeAssistant) -> None:
 
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
+
+
+LEAVE_SENSOR = "sensor.igor_prochain_depart"
+
+
+async def _async_leave_loop(hass: HomeAssistant) -> None:
+    """Every 5 minutes: the house's calendars (calendar.*, Nextcloud's
+    included) for the next 8 hours; each appointment with a place is placed
+    (geocoded once), the way there asked (by car with its traffic, on foot
+    when near), and the time to leave worked out. A warning 15 minutes
+    before, then « Partez maintenant » (the notify service of Igor's options,
+    else a notification in Home Assistant). sensor.igor_prochain_depart
+    carries the next one for the map and the automations."""
+    from datetime import datetime, timezone
+
+    from homeassistant.util import dt as dt_util
+
+    from . import leave as LV
+    from .const import CONF_LEAVE, CONF_LEAVE_NOTIFY
+
+    await asyncio.sleep(90)
+    places: dict[str, Any] = {}
+    sent: set[str] = set()
+    while True:
+        try:
+            on = True
+            for entry in hass.config_entries.async_entries(DOMAIN):
+                on = on and {**entry.data, **entry.options}.get(CONF_LEAVE, True) is not False
+            if on:
+                await _leave_once(hass, LV, places, sent, _map_opt(hass, CONF_LEAVE_NOTIFY), datetime.now(timezone.utc), dt_util.get_default_time_zone())
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 - next round
+            _LOGGER.debug("Partir à l'heure: %s", err)
+        await asyncio.sleep(300)
+
+
+def _leave_origin(hass: HomeAssistant) -> tuple[float, float] | None:
+    """Where you are: the car's / phone's tracker of Igor's options, unless
+    it says home (or is missing): the house."""
+    tracker, _dest = _car_settings(hass)
+    st = hass.states.get(tracker) if tracker else None
+    if st and st.state != "home":
+        try:
+            return float(st.attributes["latitude"]), float(st.attributes["longitude"])
+        except (KeyError, TypeError, ValueError):
+            pass
+    if hass.config.latitude is None:
+        return None
+    return float(hass.config.latitude), float(hass.config.longitude)
+
+
+async def _leave_once(hass: HomeAssistant, LV: Any, places: dict, sent: set, notify: str, now: Any, tz: Any) -> None:
+    from homeassistant.util.location import distance as geo_distance
+
+    cals = [s.entity_id for s in hass.states.async_all("calendar")]
+    if not cals:
+        hass.states.async_set(LEAVE_SENSOR, "none", {"friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock"})
+        return
+    answers = await hass.services.async_call("calendar", "get_events", {"duration": {"hours": 8}}, target={"entity_id": cals},
+                                             blocking=True, return_response=True)
+    events = LV.upcoming(answers, now)
+    origin = _leave_origin(hass)
+    car = hass.data.get(DOMAIN, {}).get("car_client")
+    nxt = None
+    for ev in events[:4]:
+        loc = ev["location"]
+        if loc not in places and car is not None:
+            try:
+                found = await car.geocode(loc, (origin[1], origin[0]) if origin else None, 1)
+                f = found[0] if found else None
+                places[loc] = (float(f["lat"]), float(f["lon"])) if f else None
+            except Exception:  # noqa: BLE001 - asked again next round
+                continue
+        to = places.get(loc)
+        if not to or not origin:
+            continue
+        km = (geo_distance(origin[0], origin[1], to[0], to[1]) or 0) / 1000
+        mode = LV.mode_for(km)
+        try:
+            res = await hass.services.async_call(DOMAIN, SERVICE_ROUTE, {"from": list(origin), "to": list(to), "mode": mode},
+                                                 blocking=True, return_response=True)
+            r = (res or {}).get("route") or {}
+            secs = float(r.get("duration") or 0)
+        except Exception:  # noqa: BLE001 - a rough estimate then
+            secs = 0
+        if not secs:
+            secs = km / (4.5 if mode == "pedestrian" else 35) * 3600 * 1.3
+        p = LV.plan(ev["start"], secs, mode)
+        stage = LV.stage_due(p["leave_at"], now, sent, ev["id"])
+        if stage:
+            sent.add(f"{ev['id']}|{stage}")
+            title, text = LV.message(ev, p, stage, now, tz)
+            if notify and notify.startswith("notify.") and hass.services.has_service("notify", notify[7:]):
+                await hass.services.async_call("notify", notify[7:], {"title": title, "message": text,
+                                                                     "data": {"tag": "igor_leave", "url": "/lovelace", "clickAction": "/lovelace"}}, blocking=False)
+            else:
+                persistent_notification.async_create(hass, text, title=title, notification_id="igor_leave")
+            hass.bus.async_fire("igor_leave", {"stage": stage, "summary": ev["summary"], "location": loc, "lat": to[0], "lon": to[1],
+                                               "leave_at": p["leave_at"].isoformat(), "travel_min": p["travel_min"], "mode": mode})
+        if nxt is None:
+            nxt = (ev, p, to)
+    if nxt is None:
+        hass.states.async_set(LEAVE_SENSOR, "none", {"friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock"})
+        return
+    ev, p, to = nxt
+    hass.states.async_set(LEAVE_SENSOR, p["leave_at"].isoformat(), {
+        "friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock", "device_class": "timestamp",
+        "summary": ev["summary"], "location": ev["location"], "latitude": to[0], "longitude": to[1],
+        "start": ev["start"].isoformat(), "travel_min": p["travel_min"], "mode": p["mode"], "calendar": ev["calendar"]})

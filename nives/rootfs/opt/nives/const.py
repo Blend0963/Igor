@@ -205,6 +205,10 @@ CONF_NC_URL = "nextcloud_url"
 CONF_NC_USER = "nextcloud_user"
 CONF_NC_PASS = "nextcloud_password"
 CONF_NC_PHOTOS = "nextcloud_photos"
+# « Partir à l'heure »: on by default; where its warnings go (a notify
+# service, e.g. notify.mobile_app_phone; empty: Home Assistant's notifications).
+CONF_LEAVE = "leave_on_time"
+CONF_LEAVE_NOTIFY = "leave_notify"
 MAP_SECRETS = (CONF_FSQ_KEY, CONF_TAVILY_KEY, CONF_PRIM_KEY, CONF_SNCF_KEY, CONF_NC_PASS)
 SERVICE_TRAFFIC = "traffic"
 SERVICE_ROUTE = "route"
