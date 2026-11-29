@@ -542,10 +542,18 @@ class OfflineMaps:
         return marker.exists() and any(self.raster_dir.glob("*/*/*.png"))
 
     def raster_count(self) -> int:
+        # Counted at most every 10 minutes: hundreds of thousands of files on
+        # a Raspberry Pi's card, walked at every map opened, held the disk.
+        import time
+        cached = getattr(self, "_raster_n", None)
+        if cached is not None and time.monotonic() - cached[0] < 600:
+            return cached[1]
         try:
-            return sum(1 for _ in self.raster_dir.glob("*/*/*.png"))
+            n = sum(1 for _ in self.raster_dir.glob("*/*/*.png"))
         except OSError:
-            return 0
+            n = 0
+        self._raster_n = (time.monotonic(), n)
+        return n
 
     def _raster_bbox(self, region: str) -> tuple[float, float, float, float]:
         return REGION_BBOX.get(region, (-180.0, -85.0, 180.0, 85.0))

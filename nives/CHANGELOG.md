@@ -1,3 +1,8 @@
+## 0.62.44 — Moins de charge sur le Raspberry Pi
+
+- **Carte de secours : téléchargement seulement sur demande.** Igor téléchargeait en permanence toute la France (plusieurs dizaines de Go, écrits morceau par morceau sur le disque du Pi). C'est désormais une option, désactivée par défaut : Paramètres → Appareils et services → Igor → Configurer → « Télécharger la carte de secours ». Les tuiles déjà téléchargées servent toujours ; décocher l'option arrête le téléchargement en cours.
+- **Home Assistant n'est plus figé à l'ouverture d'une carte** : l'état de la carte hors ligne (demandé par chaque carte qui s'ouvre) comptait un à un tous les fichiers du dossier de tuiles, dans la boucle principale de Home Assistant. Il est lu à part, et le comptage gardé 10 minutes.
+
 ## 0.62.43 — Trajet et flèches par-dessus les bâtiments, arrêts toujours là, dock allégé
 
 - **Trajet et flèches de manœuvre par-dessus les bâtiments 3D** de Mapbox, jamais assombris par leurs ombres. Les flèches étaient cachées derrière les bâtiments, et le trajet passait dans leur ombre. Réglage « Trajet à travers les bâtiments » : 100 % (par défaut) par-dessus ; moins : entre les bâtiments, vus au travers à ce point.

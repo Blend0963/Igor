@@ -51,7 +51,8 @@
           "here_key": "HERE key (tolls, backup)",
           "here_daily": "HERE requests per day (cap)",
           "mapbox_token": "Mapbox token (map background)",
-          "mapbox_style": "Mapbox style (optional)"
+          "mapbox_style": "Mapbox style (optional)",
+          "spare_download": "Download the spare map (France, offline)"
         },
         "data_description": {
           "shared_memory": "On (recommended): everyone shares one memory, so something you tell a voice satellite is also known in the app and on the dashboard, and the other way round. Off: each Home Assistant user gets a memory of their own, and voice satellites and automations use the memory named below.",
@@ -70,7 +71,8 @@
           "here_key": "Optional. A HERE key (platform.here.com): the tolls' price of each route, the weather where the car is (weather.igor_voiture) and along the route, the car parks at the destination, and a backup when TomTom does not answer (route, traffic incidents). Kept in Home Assistant only. Leave empty to keep the current key; a single dash (-) removes it.",
           "here_daily": "At most this many HERE requests a day (all services together), so the free allowance is never passed unseen. 300 by default; 0: HERE never asked.",
           "mapbox_token": "Optional. A Mapbox public token (pk.…, account.mapbox.com): Mapbox Standard (3D buildings and landmarks, light by the hour) as Igor Explorer's background. Kept in Home Assistant, handed only to signed-in screens. Leave empty to keep the current token; a single dash (-) removes it.",
-          "mapbox_style": "Optional. A style of your own from Mapbox Studio (mapbox://styles/you/…). Empty: Mapbox Standard."
+          "mapbox_style": "Optional. A style of your own from Mapbox Studio (mapbox://styles/you/…). Empty: Mapbox Standard.",
+          "spare_download": "Off by default: tens of GB downloaded and written piece by piece, heavy for a Raspberry Pi. Tiles already downloaded keep serving."
         }
       }
     },
