@@ -6277,10 +6277,27 @@
     var g = c.getContext("2d"), col = (GPS_PLACE_FAM[fam] || {}).color || "#8a9099";
     g.scale(2, 2);
     g.beginPath(); g.ellipse(24, 56.5, 7, 2.6, 0, 0, Math.PI * 2); g.fillStyle = "rgba(7,8,10,0.38)"; g.fill();
-    var pin = function () { g.beginPath(); g.moveTo(24, 56); g.bezierCurveTo(20, 47, 6, 38, 6, 24); g.arc(24, 24, 18, Math.PI, 0); g.bezierCurveTo(42, 38, 28, 47, 24, 56); g.closePath(); };
-    pin(); g.fillStyle = col; g.fill(); g.lineWidth = 2.4; g.strokeStyle = "#ffffff"; g.stroke();
+    // Each kind of place its own shape (its colour too), the point always at
+    // the bottom, where the place is: a drop to eat, a rounded square for the
+    // shops, a round for health, a hexagon for the car, a sign for transport,
+    // a diamond for sights, a mountain for nature, a house to sleep, a shield
+    // for public services.
+    var cy = 24;
+    var poly = function (pts) { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); };
+    var shape = {
+      courses: function () { g.beginPath(); g.moveTo(14, 6); g.lineTo(34, 6); g.quadraticCurveTo(42, 6, 42, 14); g.lineTo(42, 34); g.quadraticCurveTo(42, 42, 34, 42); g.lineTo(29, 42); g.lineTo(24, 55); g.lineTo(19, 42); g.lineTo(14, 42); g.quadraticCurveTo(6, 42, 6, 34); g.lineTo(6, 14); g.quadraticCurveTo(6, 6, 14, 6); g.closePath(); },
+      sante: function () { g.beginPath(); g.arc(24, 24, 18, Math.PI / 2 + 0.28, Math.PI / 2 - 0.28 + Math.PI * 2); g.lineTo(24, 55); g.closePath(); },
+      voiture: function () { poly([[24, 4.5], [40.9, 14.25], [40.9, 33.75], [29, 40.6], [24, 55], [19, 40.6], [7.1, 33.75], [7.1, 14.25]]); },
+      transport: function () { g.beginPath(); g.moveTo(10, 6); g.lineTo(38, 6); g.quadraticCurveTo(42, 6, 42, 10); g.lineTo(42, 38); g.quadraticCurveTo(42, 42, 38, 42); g.lineTo(29, 42); g.lineTo(24, 55); g.lineTo(19, 42); g.lineTo(10, 42); g.quadraticCurveTo(6, 42, 6, 38); g.lineTo(6, 10); g.quadraticCurveTo(6, 6, 10, 6); g.closePath(); },
+      tourisme: function () { poly([[24, 2], [45, 23], [28, 40], [24, 55], [20, 40], [3, 23]]); },
+      nature: function () { cy = 29; poly([[24, 4], [45, 41], [29, 41], [24, 55], [19, 41], [3, 41]]); },
+      hebergement: function () { cy = 27; poly([[24, 4], [43, 19], [43, 42], [29, 42], [24, 55], [19, 42], [5, 42], [5, 19]]); },
+      services: function () { g.beginPath(); g.moveTo(6, 8); g.lineTo(42, 8); g.lineTo(42, 24); g.quadraticCurveTo(42, 38, 24, 55); g.quadraticCurveTo(6, 38, 6, 24); g.closePath(); }
+    };
+    var pin = shape[fam] || function () { g.beginPath(); g.moveTo(24, 56); g.bezierCurveTo(20, 47, 6, 38, 6, 24); g.arc(24, 24, 18, Math.PI, 0); g.bezierCurveTo(42, 38, 28, 47, 24, 56); g.closePath(); };
+    pin(); g.lineJoin = "round"; g.fillStyle = col; g.fill(); g.lineWidth = 2.4; g.strokeStyle = "#ffffff"; g.stroke();
     var d = GPS_PLACE_SVG[icon] || GPS_PLACE_SVG["map-marker"];
-    try { g.translate(24 - 10.8, 24 - 10.8); g.scale(0.9, 0.9); g.fillStyle = "#ffffff"; g.fill(new Path2D(d)); } catch (e) { /* no Path2D: the pin alone */ }
+    try { g.translate(24 - 10.8, cy - 10.8); g.scale(0.9, 0.9); g.fillStyle = "#ffffff"; g.fill(new Path2D(d)); } catch (e) { /* no Path2D: the pin alone */ }
     return g.getImageData(0, 0, W, H);
   }
   // A GPX file → { name, lines: [[[lon, lat], …], …], wpts, km, up }:
@@ -7356,6 +7373,8 @@
         ".ptypes .pt-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .ptypes .pt-h b { flex: 1; font-weight: 500; font-size: 15px; }" +
         ".ptypes button { font: inherit; color: var(--tx); background: var(--ui2); border: 1px solid var(--bd); border-radius: 10px; cursor: pointer; } .ptypes .pt-all { padding: 8px 12px; font-size: 13px; } .ptypes .pt-x { width: 38px; height: 38px; display: grid; place-items: center; --mdc-icon-size: 20px; }" +
         ".ptypes .pt-g { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ptypes .pt-g button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-size: 14px; opacity: .55; }" +
+        ".ptypes .pt-c { display: grid; gap: 8px; } .ptypes .pt-c button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 12px; text-align: left; font-size: 14px; opacity: .6; --mdc-icon-size: 22px; } .ptypes .pt-c button.on { opacity: 1; border-color: var(--acc); } .ptypes .pt-c button.on ha-icon { color: var(--acc); } .ptypes .pt-c small { display: block; font-size: 11.5px; color: var(--dim); margin-top: 2px; }" +
+        ".ptypes { max-height: calc(100% - 200px); overflow-y: auto; }" +
         ".ptypes .pt-g button i { width: 14px; height: 14px; border-radius: 50%; background: var(--fc); flex: none; } .ptypes .pt-g button.on { opacity: 1; border-color: var(--fc); }" +
         ".rc-float { position: absolute; z-index: 45; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 14px; border: 1px solid var(--bd); background: var(--ui); color: var(--tx); font: 500 15px 'Igor Rubik', Rubik, sans-serif; box-shadow: var(--sh); --mdc-icon-size: 24px; } .rc-float[hidden] { display: none; } .rc-float::after { content: 'Recentrer'; }" +
         "#orient ha-icon { transition: transform .2s linear; }" +
@@ -7565,8 +7584,8 @@
         $("places").classList.toggle("on", !this.poiOff);
       }
       // Walking: the marked trails (a layer), and the GPX tracks kept on this screen.
-      // The marked trails shown unless turned off here (as Organic Maps does).
-      try { this.trailsOn = localStorage.getItem("igor-trails") !== "0"; } catch (e) { this.trailsOn = true; }
+      // The marked trails: a layer turned on by hand (« Rando », or « Lieux » → Calques).
+      try { this.trailsOn = localStorage.getItem("igor-trails") === "1"; } catch (e) { this.trailsOn = false; }
       var drawHike = () => { var sw = $("htrails").querySelector(".hsw"); sw.classList.toggle("on", !!this.trailsOn); sw.textContent = this.trailsOn ? "oui" : "non"; $("hike").classList.toggle("on", !!this.trailsOn || !!(this.gpxList() || []).length); this.gpxListDraw(); };
       $("hike").addEventListener("click", () => { ["panel", "rpanel", "fpanel"].forEach((id) => { $(id).hidden = true; }); $("hpanel").hidden = false; drawHike(); });
       $("hclose").addEventListener("click", () => { $("hpanel").hidden = true; });
@@ -11128,6 +11147,70 @@
       this.mbDiagWatch(map, { style: GPS_MBX_STD });
       this.toast("Carte Mapbox seule (comme la carte de test) · rouvrez la page pour revenir", 8000);
     },
+    // ----- Layers (« Lieux » → Calques): trails, relief, public transport -----
+    calquesGet() {
+      if (!this.calques) { try { this.calques = JSON.parse(localStorage.getItem("igor-calques") || "{}") || {}; } catch (e) { this.calques = {}; } }
+      return this.calques;
+    },
+    calqueSet(k, on) {
+      if (k === "trails") {
+        this.trailsOn = on;
+        try { localStorage.setItem("igor-trails", on ? "1" : "0"); } catch (e) { /* this time only */ }
+        try { this.hikeLayers(this.map); if (this.hikeRedraw) this.hikeRedraw(); } catch (e) { /* no map yet */ }
+        return;
+      }
+      var C = this.calquesGet(); C[k] = !!on;
+      try { localStorage.setItem("igor-calques", JSON.stringify(C)); } catch (e) { /* this time only */ }
+      this.calquesApply();
+    },
+    calquesApply() {
+      var map = this.map, C = this.calquesGet();
+      if (!map || !this.mapboxCfg || !map.getStyle) return;
+      try { this.reliefLayers(map, !!C.relief); } catch (e) { console.warn("igor-gps-card: relief", e); }
+      try { this.transitLayers(map, !!C.transit); } catch (e) { console.warn("igor-gps-card: transports", e); }
+    },
+    // Relief: Mapbox's elevation (the ground in 3D), its shading, and the
+    // contour lines with their altitude every 50 m (every 10 m close up).
+    reliefLayers(map, on) {
+      var vis = on ? "visible" : "none";
+      if (on && !map.getSource("igor-dem")) map.addSource("igor-dem", { type: "raster-dem", url: "mapbox://mapbox.mapbox-terrain-dem-v1", tileSize: 512, maxzoom: 14 });
+      if (on && !map.getSource("igor-dem-hs")) map.addSource("igor-dem-hs", { type: "raster-dem", url: "mapbox://mapbox.mapbox-terrain-dem-v1", tileSize: 512, maxzoom: 14 });
+      if (on && !map.getSource("igor-contours")) map.addSource("igor-contours", { type: "vector", url: "mapbox://mapbox.mapbox-terrain-v2" });
+      if (map.setTerrain) map.setTerrain(on ? { source: "igor-dem", exaggeration: 1.3 } : null);
+      if (on && !map.getLayer("igor-hillshade")) map.addLayer({ id: "igor-hillshade", type: "hillshade", source: "igor-dem-hs", slot: "bottom",
+        paint: { "hillshade-exaggeration": 0.5, "hillshade-shadow-color": "#1b2236", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#3a4766" } });
+      if (on && !map.getLayer("igor-contours")) {
+        map.addLayer({ id: "igor-contours", type: "line", source: "igor-contours", "source-layer": "contour", minzoom: 11, slot: "middle",
+          layout: { "line-join": "round" },
+          paint: { "line-color": "#c9a46a", "line-opacity": ["case", ["==", ["%", ["get", "index"], 5], 0], 0.75, 0.35], "line-width": ["case", ["==", ["%", ["get", "index"], 5], 0], 1.3, 0.6] } });
+        map.addLayer({ id: "igor-contour-alt", type: "symbol", source: "igor-contours", "source-layer": "contour", minzoom: 12.5, slot: "middle",
+          filter: ["==", ["%", ["get", "index"], 5], 0],
+          layout: { "symbol-placement": "line", "text-field": ["concat", ["to-string", ["get", "ele"]], " m"], "text-size": 11, "text-max-angle": 30 },
+          paint: { "text-color": "#e6c78f", "text-halo-color": "#1b2236", "text-halo-width": 1.4 } });
+      }
+      ["igor-hillshade", "igor-contours", "igor-contour-alt"].forEach((id) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis); });
+    },
+    // Public transport: the lines (metro, RER and train, tram) and their
+    // stops and stations, from Mapbox's streets, in Igor's pins.
+    transitLayers(map, on) {
+      var vis = on ? "visible" : "none";
+      if (on && !map.getSource("igor-mbx")) map.addSource("igor-mbx", { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" });
+      if (on && !map.getLayer("igor-transit-lines")) {
+        var tcol = ["match", ["get", "type"], "subway", "#2f6fd6", ["tram", "light_rail"], "#9b59b6", "funicular", "#16a085", "#7d8796"];
+        map.addLayer({ id: "igor-transit-lines", type: "line", source: "igor-mbx", "source-layer": "road", minzoom: 10, slot: "middle",
+          filter: ["in", ["get", "class"], ["literal", ["major_rail", "minor_rail"]]],
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": tcol, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 15, 3.5, 18, 6], "line-opacity": ["case", ["==", ["get", "structure"], "tunnel"], 0.55, 0.9],
+            "line-dasharray": ["case", ["==", ["get", "structure"], "tunnel"], ["literal", [2, 1.2]], ["literal", [1, 0]]] } });
+        var kind = ["match", ["get", "mode"], ["metro_rail"], "igl|transport|subway-variant", ["tram", "light_rail"], "igl|transport|tram", ["bus"], "igl|transport|bus", ["ferry"], "igl|transport|ferry", "igl|transport|train"];
+        map.addLayer({ id: "igor-transit-stops", type: "symbol", source: "igor-mbx", "source-layer": "transit_stop_label", minzoom: 13,
+          filter: ["all", ["!=", ["get", "stop_type"], "entrance"], ["any", ["!=", ["get", "mode"], "bus"], [">=", ["zoom"], 15]]],
+          layout: { "icon-image": kind, "icon-size": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 16, 1.1, 18, 1.35], "icon-anchor": "bottom", "icon-allow-overlap": false,
+            "text-field": ["get", "name"], "text-size": 11.5, "text-anchor": "top", "text-optional": true, "symbol-sort-key": ["match", ["get", "mode"], "bus", 2, 1] },
+          paint: { "text-color": "#e3eaff", "text-halo-color": "#111a2e", "text-halo-width": 1.4 } });
+      }
+      ["igor-transit-lines", "igor-transit-stops"].forEach((id) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis); });
+    },
     // The setting's factor (null: shown as soon as known, as before).
     revealK() { var m = (this.look || {}).mv || this.config.turn_reveal || "tard"; return m === "avant" ? null : m === "tot" ? 1.5 : 1; },
     mbSee() { var L = this.look || {}, v = L.ro != null ? Number(L.ro) : 80; return isFinite(v) ? Math.max(0, Math.min(1, v / 100)) : 0.8; },
@@ -11159,9 +11242,9 @@
       this.mbDiagWatch(map, cfg);
       // Mapbox's mark, in its own compact form (the « m » alone, as Mapbox
       // shows it on small maps): its terms want it on the map, never hidden.
-      var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-ctrl-logo--compact"); } catch (e) { /* */ } };
+      var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.mbLookKept = null; this.mbFont = false; this.mbLookApply(); });
+      map.on("style.load", () => { this.mbLookKept = null; this.mbFont = false; this.mbLookApply(); this.calquesApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
       try {
@@ -11781,7 +11864,17 @@
       d.id = "ptypes"; d.className = "ptypes";
       var draw = () => {
         var all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]);
-        d.innerHTML = '<div class="pt-h"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-g"></div>';
+        var C = this.calquesGet();
+        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div>' +
+          '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button></div><div class="pt-g"></div>';
+        var cg = d.querySelector(".pt-c");
+        [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"]].forEach((x) => {
+          var on = x[0] === "trails" ? !!this.trailsOn : !!C[x[0]], b = document.createElement("button");
+          b.type = "button"; b.className = on ? "on" : ""; b.style.setProperty("--fc", "var(--acc)");
+          b.innerHTML = '<ha-icon icon="' + x[1] + '"></ha-icon><span>' + x[2] + '<small>' + x[3] + '</small></span>';
+          b.addEventListener("click", (ev) => { ev.stopPropagation(); this.calqueSet(x[0], !on); draw(); });
+          cg.appendChild(b);
+        });
         var g = d.querySelector(".pt-g");
         all.forEach((f) => {
           var F = GPS_PLACE_FAM[f], b = document.createElement("button");
@@ -12004,10 +12097,11 @@
       }
       if (!map.getLayer("igor-lieux")) return null;
       try {
-        var f = (map.queryRenderedFeatures([[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]], { layers: ["igor-views", "igor-mbx-poi", "igor-lieux", "igor-lieux-db"].filter((id) => map.getLayer(id)) }) || [])[0];
+        var f = (map.queryRenderedFeatures([[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]], { layers: ["igor-transit-stops", "igor-views", "igor-mbx-poi", "igor-lieux", "igor-lieux-db"].filter((id) => map.getLayer(id)) }) || [])[0];
         if (!f) return null;
         var pp = f.properties || {};
         // A Mapbox place: its Maki name read as the card's own kind.
+        if (f.layer && f.layer.id === "igor-transit-stops") pp = { name: pp.name || "", subclass: { metro_rail: "subway", tram: "tram_stop", light_rail: "tram_stop", bus: "bus_stop", ferry: "ferry_terminal" }[pp.mode] || "station", class: "railway", mbx: 1 };
         if (f.layer && f.layer.id === "igor-mbx-poi") pp = { name: pp.name || pp.name_fr || "", subclass: MBX_MAKI[pp.maki] || MBX_CLASS[pp.class] || "", class: MBX_CLASS[pp.class] || "", mbx: 1, category: pp.category_en || "" };
         return { props: pp, ll: f.geometry && f.geometry.coordinates };
       } catch (e) { return null; }
