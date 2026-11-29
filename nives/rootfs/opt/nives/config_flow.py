@@ -32,6 +32,17 @@ from .const import (
     CONF_HERE_KEY,
     CONF_MAPBOX_STYLE,
     CONF_SPARE_DOWNLOAD,
+    CONF_NC_URL,
+    CONF_NC_USER,
+    CONF_NC_PHOTOS,
+    CONF_FSQ_KEY,
+    CONF_TAVILY_KEY,
+    CONF_PRIM_KEY,
+    CONF_SNCF_KEY,
+    CONF_NC_PASS,
+    MAP_SECRETS,
+    CONF_LEAVE,
+    CONF_LEAVE_NOTIFY,
     CONF_MAPBOX_TOKEN,
     CONF_HERE_DAILY,
     CONF_ALLOWED_USERS,
@@ -246,10 +257,24 @@ class OptionsFlow(config_entries.OptionsFlow):
                     mt = str(current.get(CONF_MAPBOX_TOKEN) or "")
                 if mt:
                     user_input[CONF_MAPBOX_TOKEN] = mt
+                # The map's extras' keys, kept the same way (never shown back).
+                for sk in MAP_SECRETS:
+                    sv = str(user_input.pop(sk, "") or "").strip()
+                    if sv == "-":
+                        sv = ""
+                    elif not sv:
+                        sv = str(current.get(sk) or "")
+                    if sv:
+                        user_input[sk] = sv
+                nu = str(user_input.get(CONF_NC_URL) or "").strip().rstrip("/")
+                if nu and not nu.startswith("https://"):
+                    errors[CONF_NC_URL] = "nextcloud_url"
+                if nu:
+                    user_input[CONF_NC_URL] = nu
                 ms = str(user_input.get(CONF_MAPBOX_STYLE) or "").strip()
                 if ms and not ms.startswith(("mapbox://styles/", "https://")):
                     errors[CONF_MAPBOX_STYLE] = "mapbox_style"
-                else:
+                elif not errors:
                     return self.async_create_entry(title="", data=user_input)
 
         # Home Assistant's people, to pick who Igor still answers while the
@@ -330,6 +355,16 @@ class OptionsFlow(config_entries.OptionsFlow):
                     ),
                     vol.Optional(CONF_MAPBOX_STYLE, description={"suggested_value": current.get(CONF_MAPBOX_STYLE) or ""}): selector.TextSelector(),
                     vol.Optional(CONF_SPARE_DOWNLOAD, default=bool(current.get(CONF_SPARE_DOWNLOAD, False))): selector.BooleanSelector(),
+                    vol.Optional(CONF_LEAVE, default=bool(current.get(CONF_LEAVE, True))): selector.BooleanSelector(),
+                    vol.Optional(CONF_LEAVE_NOTIFY, description={"suggested_value": current.get(CONF_LEAVE_NOTIFY) or ""}): selector.TextSelector(),
+                    vol.Optional(CONF_FSQ_KEY, default=""): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                    vol.Optional(CONF_TAVILY_KEY, default=""): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                    vol.Optional(CONF_PRIM_KEY, default=""): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                    vol.Optional(CONF_SNCF_KEY, default=""): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                    vol.Optional(CONF_NC_URL, description={"suggested_value": current.get(CONF_NC_URL) or ""}): selector.TextSelector(),
+                    vol.Optional(CONF_NC_USER, description={"suggested_value": current.get(CONF_NC_USER) or ""}): selector.TextSelector(),
+                    vol.Optional(CONF_NC_PASS, default=""): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                    vol.Optional(CONF_NC_PHOTOS, description={"suggested_value": current.get(CONF_NC_PHOTOS) or "Photos"}): selector.TextSelector(),
                 }
             ),
             errors=errors,

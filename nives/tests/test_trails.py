@@ -30,3 +30,12 @@ def test_parse_thin_and_store(tmp_path):
     db.put("10/1/1", [], 1000.0)
     assert db.get("10/1/1", 1000.0 + T.EMPTY_KEEP_S + 1) is None
     assert "relation[\"route\"=\"hiking\"]" in T.query((2.0, 48.0, 2.3, 48.2))
+
+
+def test_france_keys_cover_france_nearest_home_first():
+    keys = T.france_keys(home=(2.35, 48.85))
+    assert 1500 < len(keys) < 2200
+    assert keys[0] == "10/%d/%d" % T.tile_of(2.35, 48.85)
+    assert "10/%d/%d" % T.tile_of(7.26, 43.70) in keys   # Nice
+    assert "10/%d/%d" % T.tile_of(9.15, 42.15) in keys   # Corsica
+    assert len(set(keys)) == len(keys)

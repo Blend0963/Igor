@@ -559,6 +559,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     # Mapbox's places; what was already gathered still serves the vignettes.
     # Igor's spare map (France, OpenStreetMap), for when TomTom does not answer.
     entry.async_create_background_task(hass, _async_spare_loop(hass), "igor_spare_map")
+    # The marked trails of France, downloaded in the background.
+    entry.async_create_background_task(hass, _async_trails_loop(hass), "igor_trails")
+    # « Partir à l'heure »: the calendars' appointments with a place.
+    entry.async_create_background_task(hass, _async_leave_loop(hass), "igor_leave")
+    # « Souvenirs »: the photos of Nextcloud with a place, indexed slowly.
+    entry.async_create_background_task(hass, _async_souvenirs_loop(hass), "igor_souvenirs")
     entry.async_on_unload(async_track_time_interval(hass, _push_lock, LOCK_PUSH_INTERVAL))
     return True
 
@@ -1720,6 +1726,7 @@ def _async_register_car(hass: HomeAssistant) -> None:
             return await r.json(content_type=None)
 
     car = Car(_fetch, lambda: _traffic_key(hass))
+    hass.data.setdefault(DOMAIN, {})["car_client"] = car
 
     def _setup() -> tuple[str | None, str | None, dict | None]:
         tracker, dest_entity = _car_settings(hass)
@@ -2348,9 +2355,58 @@ def _async_register_mapbox(hass: HomeAssistant) -> None:
             return self.json({"ok": bool(token), "token": token, "style": style or "mapbox://styles/mapbox/standard"})
 
     hass.http.register_view(MapboxView())
+    _register_map_extras(hass)
 
 
 @callback
+async def _async_trails_loop(hass: HomeAssistant) -> None:
+    """The marked trails of all France, downloaded square by square in the
+    background (nearest to home first), then kept 60 days: the map reads them
+    at once instead of waiting for Overpass. The squares the map asks for go
+    first. One Overpass request at a time, a pause between them."""
+    from . import trails as T
+    from .places import now
+
+    await asyncio.sleep(240)
+    state = hass.data.get(DOMAIN, {}).get("trails_state")
+    if not state:
+        return
+    home = (hass.config.longitude, hass.config.latitude) if hass.config.latitude else None
+    order = T.france_keys(home)
+    i = 0
+    while True:
+        try:
+            db = await hass.async_add_executor_job(state["db_of"])
+            key = None
+            if state["want"]:
+                key = max(state["want"], key=state["want"].get)
+                state["want"].pop(key, None)
+            else:
+                while i < len(order):
+                    k = order[i]
+                    i += 1
+                    if await hass.async_add_executor_job(db.get, k, now()) is None:
+                        key = k
+                        break
+            if key is None:
+                # All France known: look again in 6 hours for expired squares.
+                i = 0
+                state["wake"].clear()
+                try:
+                    await asyncio.wait_for(state["wake"].wait(), timeout=6 * 3600)
+                except TimeoutError:
+                    pass
+                continue
+            z, x, y = (int(v) for v in key.split("/"))
+            got = await state["fetch"](key, T.tile_bbox(z, x, y))
+            await asyncio.sleep(4 if got is not None else 60)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — never stop for one bad square
+            _LOGGER.debug("trails download", exc_info=True)
+            await asyncio.sleep(120)
+
+
 def _async_register_trails(hass: HomeAssistant) -> None:
     """/api/nives/trails?t=10/x/y (the marked trails of a zoom-10 square, as
     GeoJSON: kept on Home Assistant, else asked of Overpass now, one square
@@ -2362,7 +2418,8 @@ def _async_register_trails(hass: HomeAssistant) -> None:
     from . import trails as T
     from .places import OVERPASS, now, storage_path
 
-    state: dict[str, Any] = {"db": None, "busy": asyncio.Lock(), "mirror": 0}
+    state: dict[str, Any] = {"db": None, "busy": asyncio.Lock(), "mirror": 0, "want": {}, "wake": asyncio.Event()}
+    store["trails_state"] = state
 
     def _db():
         if state["db"] is None:
@@ -2406,8 +2463,10 @@ def _async_register_trails(hass: HomeAssistant) -> None:
             db = await hass.async_add_executor_job(_db)
             got = await hass.async_add_executor_job(db.get, key, now())
             if got is None:
-                got = await _fetch(key, T.tile_bbox(z, x, y))
-            if got is None:
+                # Never waited for here (Overpass can take minutes): the square
+                # goes first in the background download, the map asks again.
+                state["want"][key] = now()
+                state["wake"].set()
                 old = await hass.async_add_executor_job(db.stale, key)
                 return self.json({"ok": old is not None, "pending": True, "geojson": old})
             return self.json({"ok": True, "geojson": got})
@@ -2422,6 +2481,8 @@ def _async_register_trails(hass: HomeAssistant) -> None:
             info = await hass.async_add_executor_job(db.info, request.query.get("id", "")[:24])
             return self.json({"ok": bool(info), "trail": info})
 
+    state["db_of"] = _db
+    state["fetch"] = _fetch
     hass.http.register_view(TrailsView())
     hass.http.register_view(TrailInfoView())
 
@@ -3532,3 +3593,435 @@ async def async_unload_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> boo
         for url in urls:
             frontend.remove_extra_js_url(hass, url)
     return await hass.config_entries.async_unload_platforms(entry, platforms)
+
+
+def _map_opt(hass: HomeAssistant, key: str) -> str:
+    """An option of Igor's (the map's extras), or ""."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        v = str({**entry.data, **entry.options}.get(key) or "").strip()
+        if v:
+            return v
+    return ""
+
+
+def _register_map_extras(hass: HomeAssistant) -> None:
+    """The vignette's extras (Foursquare, Tavily) and a stop's departures
+    (PRIM, SNCF), asked by the card, the keys kept here. Answers kept a
+    while: a place 12 h, a stop 30 s (each key's quota spared)."""
+    from . import extras as X
+    from .const import CONF_FSQ_KEY, CONF_PRIM_KEY, CONF_SNCF_KEY, CONF_TAVILY_KEY
+
+    cache: dict[str, tuple[float, Any]] = {}
+
+    def cached(key: str, ttl: float) -> Any:
+        hit = cache.get(key)
+        return hit[1] if hit and time.time() - hit[0] < ttl else None
+
+    def keep(key: str, val: Any) -> Any:
+        if len(cache) > 600:
+            for k in sorted(cache, key=lambda k: cache[k][0])[:200]:
+                cache.pop(k, None)
+        cache[key] = (time.time(), val)
+        return val
+
+    def num(q: Any, k: str) -> float | None:
+        try:
+            v = float(q.get(k))
+        except (TypeError, ValueError):
+            return None
+        return v if v == v else None
+
+    class PlaceMoreView(HomeAssistantView):
+        url = "/api/nives/place/more"
+        name = "api:nives:place:more"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            q = request.query
+            lat, lon, name = num(q, "lat"), num(q, "lon"), str(q.get("name") or "").strip()[:80]
+            if lat is None or lon is None or not name:
+                return self.json({"ok": False, "error": "lat, lon, name"}, status_code=400)
+            fk, tk = _map_opt(hass, CONF_FSQ_KEY), _map_opt(hass, CONF_TAVILY_KEY)
+            ck = f"{lat:.4f},{lon:.4f},{X.norm(name)}"
+            hit = cached(ck, 12 * 3600)
+            if hit is not None:
+                return self.json(hit)
+            session = async_get_clientsession(hass)
+
+            async def fsq() -> Any:
+                if not fk:
+                    return None
+                url, params, headers = X.fsq_request(fk, lat, lon, name)
+                try:
+                    async with session.get(url, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=6)) as r:
+                        if r.status != 200:
+                            _LOGGER.debug("Foursquare: %s", r.status)
+                            return {"error": r.status}
+                        return X.fsq_parse(await r.json(content_type=None), name)
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                    return None
+
+            async def web_() -> Any:
+                if not tk:
+                    return None
+                try:
+                    async with session.post(X.TAVILY_URL, json=X.tavily_body(name, str(q.get("city") or ""), str(q.get("kind") or "")),
+                                            headers={"Authorization": f"Bearer {tk}"}, timeout=aiohttp.ClientTimeout(total=9)) as r:
+                        if r.status != 200:
+                            _LOGGER.debug("Tavily: %s", r.status)
+                            return {"error": r.status}
+                        return X.tavily_parse(await r.json(content_type=None))
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                    return None
+
+            f, w = await asyncio.gather(fsq(), web_())
+            out = {"ok": True, "fsq": f if isinstance(f, dict) and "error" not in f else None, "web": w if isinstance(w, dict) and "error" not in w else None,
+                   "keys": {"foursquare": bool(fk), "tavily": bool(tk)}}
+            if (f is None or "error" not in (f or {})) and (w is None or "error" not in (w or {})):
+                keep(ck, out)
+            return self.json(out)
+
+    class TransitView(HomeAssistantView):
+        url = "/api/nives/transit"
+        name = "api:nives:transit"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            q = request.query
+            lat, lon, name = num(q, "lat"), num(q, "lon"), str(q.get("name") or "").strip()[:80]
+            if lat is None or lon is None:
+                return self.json({"ok": False, "error": "lat, lon"}, status_code=400)
+            src = X.navitia_source(lon, lat, _map_opt(hass, CONF_PRIM_KEY) or None, _map_opt(hass, CONF_SNCF_KEY) or None)
+            if not src:
+                return self.json({"ok": True, "enabled": False})
+            ck = f"t{lat:.4f},{lon:.4f},{X.norm(name)}"
+            hit = cached(ck, 30)
+            if hit is not None:
+                return self.json(hit)
+            base, headers = src
+            session = async_get_clientsession(hass)
+
+            async def ask(path: str, params: dict[str, str]) -> Any:
+                async with session.get(base + path, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                    if r.status != 200:
+                        raise aiohttp.ClientError(f"Navitia {r.status}")
+                    return await r.json(content_type=None)
+
+            try:
+                sk = f"s{lat:.4f},{lon:.4f},{X.norm(name)}"
+                stop = cached(sk, 86400)
+                if stop is None:
+                    stop = X.pick_stop_area(await ask(*X.nearby_path(lon, lat)), name) or {}
+                    keep(sk, stop)
+                if not stop.get("id"):
+                    return self.json(keep(ck, {"ok": True, "enabled": True, "stop": None, "departures": []}))
+                deps = X.parse_departures(await ask(*X.departures_path(stop["id"])))
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+                return self.json({"ok": False, "enabled": True, "error": str(err)[:120]})
+            return self.json(keep(ck, {"ok": True, "enabled": True, "stop": stop, "source": "prim" if base == X.PRIM_BASE else "sncf", **deps}))
+
+    class ParkedCarView(HomeAssistantView):
+        """Where the car stands (the car's tracker of Igor's options): its
+        last position and since when it has not moved (a head unit asleep
+        sends nothing: its last word is where the car was left)."""
+        url = "/api/nives/car/parked"
+        name = "api:nives:car:parked"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            tracker, _dest = _car_settings(hass)
+            st = hass.states.get(tracker) if tracker else None
+            if not st:
+                return self.json({"ok": False, "tracker": tracker or None})
+            try:
+                lat, lon = float(st.attributes["latitude"]), float(st.attributes["longitude"])
+            except (KeyError, TypeError, ValueError):
+                return self.json({"ok": False, "tracker": tracker})
+            speed = st.attributes.get("speed")
+            try:
+                speed = float(speed) if speed is not None else None
+            except (TypeError, ValueError):
+                speed = None
+            age = time.time() - st.last_updated.timestamp()
+            moving = age < 180 and (speed or 0) > 2
+            return self.json({"ok": True, "tracker": tracker, "lat": lat, "lon": lon, "since": st.last_updated.isoformat(),
+                              "age_s": round(age), "moving": moving, "accuracy": st.attributes.get("gps_accuracy")})
+
+    class ElevationView(HomeAssistantView):
+        """The altitudes along a line (a trail's profile), asked of the IGN
+        by Igor's server (no key; no browser in the way)."""
+        url = "/api/nives/elevation"
+        name = "api:nives:elevation"
+        requires_auth = True
+
+        async def post(self, request: web.Request) -> web.Response:
+            try:
+                pts = [[float(p[0]), float(p[1])] for p in (await request.json()).get("points") or []][:150]
+            except (ValueError, TypeError, IndexError, AttributeError):
+                return self.json({"ok": False, "error": "points: [[lon, lat], …]"}, status_code=400)
+            if len(pts) < 2:
+                return self.json({"ok": False, "error": "deux points au moins"}, status_code=400)
+            ck = "alt" + ";".join(f"{p[0]:.4f},{p[1]:.4f}" for p in pts)
+            hit = cached(ck, 30 * 86400)
+            if hit is not None:
+                return self.json(hit)
+            zs: list = []
+            session = async_get_clientsession(hass)
+            try:
+                for i in range(0, len(pts), 50):
+                    part = pts[i:i + 50]
+                    async with session.get(X.IGN_ALTI_URL, params=X.alti_params(part), timeout=aiohttp.ClientTimeout(total=15)) as r:
+                        if r.status != 200:
+                            return self.json({"ok": False, "error": f"IGN {r.status}"})
+                        got = X.alti_parse(await r.json(content_type=None), len(part))
+                    if got is None:
+                        return self.json({"ok": False, "error": "réponse de l'IGN illisible"})
+                    zs += got
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                return self.json({"ok": False, "error": "IGN injoignable"})
+            up, down = X.climb(zs)
+            return self.json(keep(ck, {"ok": True, "z": zs, "up": up, "down": down}))
+
+    hass.http.register_view(PlaceMoreView())
+    hass.http.register_view(TransitView())
+    hass.http.register_view(ElevationView())
+    hass.http.register_view(ParkedCarView())
+    _register_souvenirs(hass)
+
+
+LEAVE_SENSOR = "sensor.igor_prochain_depart"
+
+
+async def _async_leave_loop(hass: HomeAssistant) -> None:
+    """Every 5 minutes: the house's calendars (calendar.*, Nextcloud's
+    included) for the next 8 hours; each appointment with a place is placed
+    (geocoded once), the way there asked (by car with its traffic, on foot
+    when near), and the time to leave worked out. A warning 15 minutes
+    before, then « Partez maintenant » (the notify service of Igor's options,
+    else a notification in Home Assistant). sensor.igor_prochain_depart
+    carries the next one for the map and the automations."""
+    from datetime import datetime, timezone
+
+    from homeassistant.util import dt as dt_util
+
+    from . import leave as LV
+    from .const import CONF_LEAVE, CONF_LEAVE_NOTIFY
+
+    await asyncio.sleep(90)
+    places: dict[str, Any] = {}
+    sent: set[str] = set()
+    while True:
+        try:
+            on = True
+            for entry in hass.config_entries.async_entries(DOMAIN):
+                on = on and {**entry.data, **entry.options}.get(CONF_LEAVE, True) is not False
+            if on:
+                await _leave_once(hass, LV, places, sent, _map_opt(hass, CONF_LEAVE_NOTIFY), datetime.now(timezone.utc), dt_util.get_default_time_zone())
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 - next round
+            _LOGGER.debug("Partir à l'heure: %s", err)
+        await asyncio.sleep(300)
+
+
+def _leave_origin(hass: HomeAssistant) -> tuple[float, float] | None:
+    """Where you are: the car's / phone's tracker of Igor's options, unless
+    it says home (or is missing): the house."""
+    tracker, _dest = _car_settings(hass)
+    st = hass.states.get(tracker) if tracker else None
+    if st and st.state != "home":
+        try:
+            return float(st.attributes["latitude"]), float(st.attributes["longitude"])
+        except (KeyError, TypeError, ValueError):
+            pass
+    if hass.config.latitude is None:
+        return None
+    return float(hass.config.latitude), float(hass.config.longitude)
+
+
+async def _leave_once(hass: HomeAssistant, LV: Any, places: dict, sent: set, notify: str, now: Any, tz: Any) -> None:
+    from homeassistant.util.location import distance as geo_distance
+
+    cals = [s.entity_id for s in hass.states.async_all("calendar")]
+    if not cals:
+        hass.states.async_set(LEAVE_SENSOR, "none", {"friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock"})
+        return
+    answers = await hass.services.async_call("calendar", "get_events", {"duration": {"hours": 8}}, target={"entity_id": cals},
+                                             blocking=True, return_response=True)
+    events = LV.upcoming(answers, now)
+    origin = _leave_origin(hass)
+    car = hass.data.get(DOMAIN, {}).get("car_client")
+    nxt = None
+    for ev in events[:4]:
+        loc = ev["location"]
+        if loc not in places and car is not None:
+            try:
+                found = await car.geocode(loc, (origin[1], origin[0]) if origin else None, 1)
+                f = found[0] if found else None
+                places[loc] = (float(f["lat"]), float(f["lon"])) if f else None
+            except Exception:  # noqa: BLE001 - asked again next round
+                continue
+        to = places.get(loc)
+        if not to or not origin:
+            continue
+        km = (geo_distance(origin[0], origin[1], to[0], to[1]) or 0) / 1000
+        mode = LV.mode_for(km)
+        try:
+            res = await hass.services.async_call(DOMAIN, SERVICE_ROUTE, {"from": list(origin), "to": list(to), "mode": mode},
+                                                 blocking=True, return_response=True)
+            r = (res or {}).get("route") or {}
+            secs = float(r.get("duration") or 0)
+        except Exception:  # noqa: BLE001 - a rough estimate then
+            secs = 0
+        if not secs:
+            secs = km / (4.5 if mode == "pedestrian" else 35) * 3600 * 1.3
+        p = LV.plan(ev["start"], secs, mode)
+        stage = LV.stage_due(p["leave_at"], now, sent, ev["id"])
+        if stage:
+            sent.add(f"{ev['id']}|{stage}")
+            title, text = LV.message(ev, p, stage, now, tz)
+            if notify and notify.startswith("notify.") and hass.services.has_service("notify", notify[7:]):
+                await hass.services.async_call("notify", notify[7:], {"title": title, "message": text,
+                                                                     "data": {"tag": "igor_leave", "url": "/lovelace", "clickAction": "/lovelace"}}, blocking=False)
+            else:
+                persistent_notification.async_create(hass, text, title=title, notification_id="igor_leave")
+            hass.bus.async_fire("igor_leave", {"stage": stage, "summary": ev["summary"], "location": loc, "lat": to[0], "lon": to[1],
+                                               "leave_at": p["leave_at"].isoformat(), "travel_min": p["travel_min"], "mode": mode})
+        if nxt is None:
+            nxt = (ev, p, to)
+    if nxt is None:
+        hass.states.async_set(LEAVE_SENSOR, "none", {"friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock"})
+        return
+    ev, p, to = nxt
+    hass.states.async_set(LEAVE_SENSOR, p["leave_at"].isoformat(), {
+        "friendly_name": "Igor · prochain départ", "icon": "mdi:calendar-clock", "device_class": "timestamp",
+        "summary": ev["summary"], "location": ev["location"], "latitude": to[0], "longitude": to[1],
+        "start": ev["start"].isoformat(), "travel_min": p["travel_min"], "mode": p["mode"], "calendar": ev["calendar"]})
+
+
+def _nc_settings(hass: HomeAssistant) -> tuple[str, str, str, str] | None:
+    from .const import CONF_NC_PASS, CONF_NC_PHOTOS, CONF_NC_URL, CONF_NC_USER
+
+    url, user, pw = _map_opt(hass, CONF_NC_URL).rstrip("/"), _map_opt(hass, CONF_NC_USER), _map_opt(hass, CONF_NC_PASS)
+    if not (url.startswith("https://") and user and pw):
+        return None
+    return url, user, pw, _map_opt(hass, CONF_NC_PHOTOS) or "Photos"
+
+
+def _souvenirs_db(hass: HomeAssistant) -> Any:
+    from . import souvenirs as SV
+    from .places import storage_path
+
+    store = hass.data.setdefault(DOMAIN, {})
+    if store.get("souvenirs_db") is None:
+        store["souvenirs_db"] = SV.SouvenirsDB(storage_path(Path(hass.config.path())).with_name("souvenirs.sqlite"))
+    return store["souvenirs_db"]
+
+
+async def _async_souvenirs_loop(hass: HomeAssistant) -> None:
+    """Every 6 hours: Nextcloud's list of photos (one WebDAV SEARCH); the
+    place and date Nextcloud read itself are kept as they are; a photo it has
+    not read (an older Nextcloud) has its first 128 KB asked and its EXIF read,
+    300 at most a round, a pause between each (the Pi and Nextcloud spared)."""
+    from . import souvenirs as SV
+
+    await asyncio.sleep(180)
+    while True:
+        nc = _nc_settings(hass)
+        if nc:
+            try:
+                await _souvenirs_round(hass, SV, nc)
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - next round
+                _LOGGER.debug("Souvenirs: %s", err)
+        await asyncio.sleep(6 * 3600 if nc else 600)
+
+
+async def _souvenirs_round(hass: HomeAssistant, SV: Any, nc: tuple[str, str, str, str]) -> None:
+    url, user, pw, folder = nc
+    session = async_get_clientsession(hass)
+    auth = aiohttp.BasicAuth(user, pw)
+    db = await hass.async_add_executor_job(_souvenirs_db, hass)
+    async with session.request("SEARCH", f"{url}/remote.php/dav/", data=SV.search_body(user, folder).encode(), auth=auth,
+                               headers={"Content-Type": "text/xml"}, timeout=aiohttp.ClientTimeout(total=300)) as r:
+        if r.status not in (200, 207):
+            _LOGGER.warning("Souvenirs : Nextcloud a répondu %s à la recherche des photos", r.status)
+            return
+        rows = SV.parse_search(await r.text())
+    known = await hass.async_add_executor_job(db.known)
+    todo = []
+    for row in rows:
+        old = known.get(row["path"])
+        if old and old[0] == row["mtime"] and (old[1] or row["gps"] is None and row["type"] != "image/jpeg"):
+            continue
+        if row["gps"] is not None or row["type"] != "image/jpeg":
+            await hass.async_add_executor_job(db.put, row["path"], row["id"], row["mtime"], row["gps"], row["taken"], True)
+        else:
+            todo.append(row)
+    await hass.async_add_executor_job(db.drop_missing, {r["path"] for r in rows})
+    for row in todo[:300]:
+        try:
+            async with session.get(url + quote(row["path"]), auth=auth, headers={"Range": f"bytes=0-{SV.EXIF_BYTES - 1}"},
+                                   timeout=aiohttp.ClientTimeout(total=30)) as r:
+                if r.status not in (200, 206):
+                    continue
+                data = await r.content.read(SV.EXIF_BYTES)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            continue
+        gps, taken = SV.exif_gps(data)
+        await hass.async_add_executor_job(db.put, row["path"], row["id"], row["mtime"], gps, taken, True)
+        await asyncio.sleep(1.5)
+
+
+def _register_souvenirs(hass: HomeAssistant) -> None:
+    """The photos' places in a box, and a photo's preview (Nextcloud's own,
+    asked with the app password kept here)."""
+
+    class SouvenirsView(HomeAssistantView):
+        url = "/api/nives/souvenirs"
+        name = "api:nives:souvenirs"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            if not _nc_settings(hass):
+                return self.json({"ok": True, "enabled": False, "photos": []})
+            try:
+                w, s_, e, n = (float(x) for x in str(request.query.get("bbox") or "").split(","))
+            except ValueError:
+                return self.json({"ok": False, "error": "bbox=w,s,e,n"}, status_code=400)
+            db = await hass.async_add_executor_job(_souvenirs_db, hass)
+            photos = await hass.async_add_executor_job(db.in_box, w, s_, e, n)
+            counts = await hass.async_add_executor_job(db.counts)
+            return self.json({"ok": True, "enabled": True, "photos": photos, "total": counts["photos"], "placed": counts["placed"], "to_read": counts["to_read"]})
+
+    class SouvenirThumbView(HomeAssistantView):
+        url = "/api/nives/souvenirs/thumb"
+        name = "api:nives:souvenirs:thumb"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            nc = _nc_settings(hass)
+            try:
+                fid, size = int(request.query.get("id", "")), max(64, min(1600, int(request.query.get("s", "256"))))
+            except ValueError:
+                return web.Response(status=400)
+            if not nc:
+                return web.Response(status=404)
+            db = await hass.async_add_executor_job(_souvenirs_db, hass)
+            if not await hass.async_add_executor_job(db.has, fid):
+                return web.Response(status=404)
+            url, user, pw, _folder = nc
+            try:
+                async with async_get_clientsession(hass).get(f"{url}/index.php/core/preview", params={"fileId": str(fid), "x": str(size), "y": str(size), "a": "1"},
+                                                             auth=aiohttp.BasicAuth(user, pw), timeout=aiohttp.ClientTimeout(total=20)) as r:
+                    if r.status != 200:
+                        return web.Response(status=502)
+                    body = await r.read()
+                    ctype = r.headers.get("Content-Type", "image/jpeg")
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                return web.Response(status=504)
+            return web.Response(body=body, content_type=ctype.split(";")[0], headers={"Cache-Control": "private, max-age=86400"})
+
+    hass.http.register_view(SouvenirsView())
+    hass.http.register_view(SouvenirThumbView())
