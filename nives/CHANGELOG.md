@@ -1,10 +1,13 @@
-## 0.62.42 — Igor répond tout seul, types de lieux, boussole, Recentrer sur l'écran déporté
+## 0.62.42 — Igor répond tout seul, types de lieux, boussole, manœuvres au dernier moment, sentiers et points de vue
 
 - **Igor répond dès qu'on touche un lieu** : la vignette demande son avis tout de suite (avec les horaires et l'adresse trouvés), sans passer par le bouton « Igor ». `auto_igor: false` dans la carte le coupe.
 - **Igor Explorer · « Lieux »** ouvre le choix des **types de lieux** : Manger et boire, Commerces, Santé, Voiture, Transports, Tourisme et culture, Nature et loisirs, Hébergement, Services publics — chacun affiché ou masqué, « Tout afficher / Tout masquer », gardé sur le téléphone. Tous affichés : les lieux de Mapbox ; certains masqués : les mêmes lieux de Mapbox dans les épingles d'Igor, filtrés.
 - **Igor Explorer · boussole « Nord »** : elle tourne avec la carte ; un toucher remet la carte au nord, un second la remet dans le sens de la route.
 - **Écran déporté · « Recentrer »** : un bouton apparaît quand la carte est déplacée au doigt, et ramène la carte sur la voiture.
 - **En roulant** (plus de 20 km/h, ou avec un itinéraire), les lieux dessinés par Igor (radars, stations, parkings, épingles) sont moitié plus grands ; ils reprennent leur taille à l'arrêt.
+- **Manœuvres au dernier moment sur l'autoradio** : loin du virage, l'autoradio affiche « Continuez sur <la route> » avec la distance, sans direction ; la manœuvre (et la vue du carrefour : rond-point, voies, sortie) n'apparaît qu'environ 12 s avant : 150-200 m en ville, 250-300 m sur route, 400-600 m sur autoroute. Deux manœuvres à moins de 200 m l'une de l'autre s'affichent ensemble (« puis… »). La voix ne change pas (« Dans 800 mètres… », puis au virage). Réglage dans « Carte » → Route & noms → « Apparition des manœuvres sur l'autoradio » : au dernier moment, un peu plus tôt, ou dès connue (comme avant).
+- **Sentiers de randonnée affichés par défaut** (GR, GRP, PR, comme Organic Maps) ; « Rando » permet toujours de les couper.
+- **Points de vue et sommets sur Mapbox** : les points de vue (jumelles) et les sommets (▲ nom · altitude) d'OpenStreetMap s'ajoutent aux lieux de Mapbox, comme dans Organic Maps ; ils suivent les types « Tourisme et culture » et « Nature et loisirs ». Un toucher ouvre la vignette d'Igor.
 
 ## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, autoradio sans retard
 
