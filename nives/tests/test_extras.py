@@ -66,3 +66,12 @@ def test_departures():
     assert X.mode_of({"commercial_mode": "TGV INOUI"}) == "Grandes lignes"
     assert X.mode_of({"commercial_mode": "TER"}) == "TER"
     assert X.mode_of({"commercial_mode": "Bus"}) == "Bus"
+
+
+def test_altitudes():
+    p = X.alti_params([[6.86, 45.83], [6.87, 45.84]])
+    assert p["lon"] == "6.860000|6.870000" and p["delimiter"] == "|" and p["zonly"] == "true"
+    assert X.alti_parse({"elevations": [1035.2, -99999]}, 2) == [1035.2, None]
+    assert X.alti_parse({"elevations": [{"z": 12, "acc": 2.5}]}, 1) == [12.0]
+    assert X.alti_parse({"elevations": [1]}, 2) is None and X.alti_parse(None, 1) is None
+    assert X.climb([100, 101, 110, 108, 104, None, 130, 120]) == (36, 16)

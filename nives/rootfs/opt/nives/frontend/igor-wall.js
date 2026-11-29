@@ -6176,7 +6176,7 @@
     services: { color: "#5c6bc0", name: "Services publics", key: "qa" }
   };
   // OpenMapTiles' poi subclass (else class) → [family, pictogram].
-  var GPS_PLACE_OF = {"restaurant":["manger","silverware-fork-knife"],"fast_food":["manger","food"],"food_court":["manger","food"],"cafe":["manger","coffee"],"bar":["manger","glass-cocktail"],"pub":["manger","glass-mug-variant"],"beer":["manger","glass-mug-variant"],"biergarten":["manger","glass-mug-variant"],"ice_cream":["manger","ice-cream"],"bakery":["manger","baguette"],"pastry":["manger","baguette"],"confectionery":["manger","ice-cream"],"shop":["courses","shopping"],"mall":["courses","shopping"],"department_store":["courses","shopping"],"grocery":["courses","cart"],"supermarket":["courses","cart"],"convenience":["courses","cart"],"greengrocer":["courses","cart"],"clothing_store":["courses","tshirt-crew"],"clothes":["courses","tshirt-crew"],"shoes":["courses","tshirt-crew"],"alcohol_shop":["courses","bottle-wine"],"wine":["courses","bottle-wine"],"butcher":["courses","food-steak"],"books":["courses","book-open-variant"],"library_shop":["courses","book-open-variant"],"florist":["courses","flower"],"garden_centre":["courses","flower"],"hairdresser":["courses","content-cut"],"beauty":["courses","content-cut"],"bicycle":["courses","bicycle"],"music":["courses","music"],"laundry":["courses","washing-machine"],"dry_cleaning":["courses","washing-machine"],"hospital":["sante","hospital-box"],"clinic":["sante","hospital-box"],"pharmacy":["sante","pill"],"chemist":["sante","pill"],"doctors":["sante","stethoscope"],"doctor":["sante","stethoscope"],"dentist":["sante","tooth"],"veterinary":["sante","paw"],"parking":["voiture","parking"],"car":["voiture","car"],"car_repair":["voiture","car-wrench"],"car_wash":["voiture","car-wash"],"charging_station":["voiture","ev-station"],"car_rental":["voiture","car-key"],"car_parts":["voiture","car-wrench"],"tyres":["voiture","car-wrench"],"railway":["transport","train"],"station":["transport","train"],"halt":["transport","train"],"bus":["transport","bus"],"bus_station":["transport","bus"],"bus_stop":["transport","bus"],"aerialway":["transport","gondola"],"airport":["transport","airplane"],"aerodrome":["transport","airplane"],"harbor":["transport","ferry"],"ferry_terminal":["transport","ferry"],"subway":["transport","subway-variant"],"tram_stop":["transport","tram"],"bicycle_rental":["transport","bicycle"],"attraction":["tourisme","star"],"viewpoint":["tourisme","binoculars"],"museum":["tourisme","bank"],"art_gallery":["tourisme","image-frame"],"gallery":["tourisme","image-frame"],"castle":["tourisme","castle"],"monument":["tourisme","pillar"],"memorial":["tourisme","pillar"],"ruins":["tourisme","pillar"],"archaeological_site":["tourisme","pillar"],"theatre":["tourisme","drama-masks"],"cinema":["tourisme","movie-open"],"zoo":["tourisme","paw"],"aquarium":["tourisme","paw"],"theme_park":["tourisme","ferris-wheel"],"artwork":["tourisme","palette"],"arts_centre":["tourisme","palette"],"information":["tourisme","information-variant"],"music_venue":["tourisme","music"],"park":["nature","tree"],"garden":["nature","flower"],"nature_reserve":["nature","tree"],"campsite":["nature","tent"],"camp_site":["nature","tent"],"caravan_site":["nature","tent"],"picnic_site":["nature","table-picnic"],"playground":["nature","seesaw"],"swimming":["nature","swim"],"swimming_pool":["nature","swim"],"water_park":["nature","pool"],"golf":["nature","golf"],"stadium":["nature","soccer-field"],"sports_centre":["nature","soccer-field"],"pitch":["nature","soccer-field"],"beach":["nature","beach"],"dog_park":["nature","dog"],"lodging":["hebergement","bed"],"hotel":["hebergement","bed"],"hostel":["hebergement","bed"],"guest_house":["hebergement","bed"],"motel":["hebergement","bed"],"apartment":["hebergement","bed"],"chalet":["hebergement","bed"],"bank":["services","piggy-bank"],"atm":["services","cash"],"post":["services","email"],"post_office":["services","email"],"police":["services","police-badge"],"fire_station":["services","fire-truck"],"town_hall":["services","office-building"],"townhall":["services","office-building"],"library":["services","library"],"school":["services","school"],"college":["services","school"],"university":["services","school"],"kindergarten":["services","human-child"],"place_of_worship":["services","church"],"cemetery":["services","grave-stone"],"grave_yard":["services","grave-stone"],"toilets":["services","toilet"],"drinking_water":["services","water"],"recycling":["services","recycle"]};
+  var GPS_PLACE_OF = {"restaurant":["manger","silverware-fork-knife"],"fast_food":["manger","food"],"food_court":["manger","food"],"cafe":["manger","coffee"],"bar":["manger","glass-cocktail"],"pub":["manger","glass-mug-variant"],"beer":["manger","glass-mug-variant"],"biergarten":["manger","glass-mug-variant"],"ice_cream":["manger","ice-cream"],"bakery":["manger","baguette"],"pastry":["manger","baguette"],"confectionery":["manger","ice-cream"],"shop":["courses","shopping"],"mall":["courses","shopping"],"department_store":["courses","shopping"],"grocery":["courses","cart"],"supermarket":["courses","cart"],"convenience":["courses","cart"],"greengrocer":["courses","cart"],"clothing_store":["courses","tshirt-crew"],"clothes":["courses","tshirt-crew"],"shoes":["courses","tshirt-crew"],"alcohol_shop":["courses","bottle-wine"],"wine":["courses","bottle-wine"],"butcher":["courses","food-steak"],"books":["courses","book-open-variant"],"library_shop":["courses","book-open-variant"],"florist":["courses","flower"],"garden_centre":["courses","flower"],"hairdresser":["courses","content-cut"],"beauty":["courses","content-cut"],"bicycle":["courses","bicycle"],"music":["courses","music"],"laundry":["courses","washing-machine"],"dry_cleaning":["courses","washing-machine"],"hospital":["sante","hospital-box"],"clinic":["sante","hospital-box"],"pharmacy":["sante","pill"],"chemist":["sante","pill"],"doctors":["sante","stethoscope"],"doctor":["sante","stethoscope"],"dentist":["sante","tooth"],"veterinary":["sante","paw"],"parking":["voiture","parking"],"car":["voiture","car"],"car_repair":["voiture","car-wrench"],"car_wash":["voiture","car-wash"],"charging_station":["voiture","ev-station"],"car_rental":["voiture","car-key"],"car_parts":["voiture","car-wrench"],"tyres":["voiture","car-wrench"],"railway":["transport","train"],"station":["transport","train"],"halt":["transport","train"],"bus":["transport","bus"],"bus_station":["transport","bus"],"bus_stop":["transport","bus"],"aerialway":["transport","gondola"],"airport":["transport","airplane"],"aerodrome":["transport","airplane"],"harbor":["transport","ferry"],"ferry_terminal":["transport","ferry"],"subway":["transport","subway-variant"],"tram_stop":["transport","tram"],"bicycle_rental":["transport","bicycle"],"attraction":["tourisme","star"],"viewpoint":["tourisme","binoculars"],"museum":["tourisme","bank"],"art_gallery":["tourisme","image-frame"],"gallery":["tourisme","image-frame"],"castle":["tourisme","castle"],"monument":["tourisme","pillar"],"memorial":["tourisme","pillar"],"ruins":["tourisme","pillar"],"archaeological_site":["tourisme","pillar"],"theatre":["tourisme","drama-masks"],"cinema":["tourisme","movie-open"],"zoo":["tourisme","paw"],"aquarium":["tourisme","paw"],"theme_park":["tourisme","ferris-wheel"],"artwork":["tourisme","palette"],"arts_centre":["tourisme","palette"],"information":["tourisme","information-variant"],"music_venue":["tourisme","music"],"park":["nature","tree"],"garden":["nature","flower"],"nature_reserve":["nature","tree"],"campsite":["nature","tent"],"camp_site":["nature","tent"],"caravan_site":["nature","tent"],"picnic_site":["nature","table-picnic"],"playground":["nature","seesaw"],"swimming":["nature","swim"],"swimming_pool":["nature","swim"],"water_park":["nature","pool"],"golf":["nature","golf"],"stadium":["nature","soccer-field"],"sports_centre":["nature","soccer-field"],"pitch":["nature","soccer-field"],"beach":["nature","beach"],"dog_park":["nature","dog"],"lodging":["hebergement","bed"],"hotel":["hebergement","bed"],"hostel":["hebergement","bed"],"guest_house":["hebergement","bed"],"motel":["hebergement","bed"],"apartment":["hebergement","bed"],"chalet":["hebergement","bed"],"bank":["services","piggy-bank"],"atm":["services","cash"],"post":["services","email"],"post_office":["services","email"],"police":["services","police-badge"],"fire_station":["services","fire-truck"],"town_hall":["services","office-building"],"townhall":["services","office-building"],"library":["services","library"],"school":["services","school"],"college":["services","school"],"university":["services","school"],"kindergarten":["services","human-child"],"place_of_worship":["services","church"],"cemetery":["services","grave-stone"],"grave_yard":["services","grave-stone"],"toilets":["services","toilet"],"drinking_water":["services","water"],"water_point":["services","water"],"spring":["nature","water"],"shelter":["nature","tent"],"alpine_hut":["hebergement","tent"],"wilderness_hut":["nature","tent"],"recycling":["services","recycle"]};
   // The pictograms: Material Design Icons (Apache 2.0, Pictogrammers), 24×24 paths.
   var GPS_PLACE_SVG = {
     "airplane": "M20.56 3.91C21.15 4.5 21.15 5.45 20.56 6.03L16.67 9.92L18.79 19.11L17.38 20.53L13.5 13.1L9.6 17L9.96 19.47L8.89 20.53L7.13 17.35L3.94 15.58L5 14.5L7.5 14.87L11.37 11L3.94 7.09L5.36 5.68L14.55 7.8L18.44 3.91C19 3.33 20 3.33 20.56 3.91Z",
@@ -6255,7 +6255,7 @@
     "water": "M12,20A6,6 0 0,1 6,14C6,10 12,3.25 12,3.25C12,3.25 18,10 18,14A6,6 0 0,1 12,20Z"
   };
   // A few kinds said by their name in the sheet (the family's name otherwise).
-  var GPS_PLACE_FR = { restaurant: "Restaurant", fast_food: "Restauration rapide", cafe: "Café", bar: "Bar", pub: "Pub", bakery: "Boulangerie",
+  var GPS_PLACE_FR = { alpine_hut: "Refuge", wilderness_hut: "Cabane", shelter: "Abri", spring: "Source", water_point: "Point d'eau", drinking_water: "Eau potable", peak: "Sommet", restaurant: "Restaurant", fast_food: "Restauration rapide", cafe: "Café", bar: "Bar", pub: "Pub", bakery: "Boulangerie",
     ice_cream: "Glacier", supermarket: "Supermarché", convenience: "Supérette", pharmacy: "Pharmacie", hospital: "Hôpital", doctors: "Médecin",
     dentist: "Dentiste", parking: "Parking", car_repair: "Garage", car_wash: "Lavage", charging_station: "Borne de recharge", station: "Gare",
     bus_stop: "Arrêt de bus", viewpoint: "Point de vue", attraction: "Attraction", museum: "Musée", castle: "Château", monument: "Monument",
@@ -7362,6 +7362,11 @@
         "ha-card.mbx .panel button.go, ha-card.mbx .ask button.yes { background: var(--acc); border-color: var(--acc); color: var(--accTx); } ha-card.mbx .panel button.igo { background: none; border-color: var(--acc); color: var(--acc); }" +
         "ha-card.mbx .rpanel .ropt.sel, ha-card.mbx .rpanel .seg button.on { border-color: var(--acc); } ha-card.mbx .rpanel .seg button.on { color: var(--acc); } ha-card.mbx .rpanel .ropt .cost strong { color: var(--tx); }" +
         "ha-card.mbx .alttag { background: var(--ui); color: var(--tx); border-color: var(--bd); box-shadow: var(--sh); } ha-card.mbx .tbar b { color: var(--tx); }" +
+        // Walking: a trail's profile, the sunset in « Autour ».
+        ".pv-x:has(.pf) { max-height: 260px; }" +
+        ".pf { display: block; width: 100%; height: 74px; margin: 6px 0 4px; } .pf-k { display: flex; justify-content: space-between; gap: 6px; } .pf-k span { font-size: 11px; color: var(--dim); text-align: center; } .pf-k b { display: block; font-size: 13.5px; color: var(--tx); }" +
+        ".pf-a { font-size: 11px; color: var(--dim); margin-top: 4px; } .pf-night { margin-top: 6px; color: #e5534b; font-weight: 600; font-size: 12px; } .pf-day { margin-top: 6px; color: #4f9a3a; font-size: 12px; }" +
+        ".ar-sun { position: absolute; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 60px); background: rgba(40,24,6,.8); color: #ffcf7a; border: 1px solid rgba(255,181,71,.5); border-radius: 10px; padding: 4px 9px; font-size: 12.5px; }" +
         // « Souvenirs »: thumbnails on the map, the photo large.
         ".souvmk { width: 46px; height: 46px; border-radius: 9px; border: 2.5px solid #fff; background: #e0784a center / cover; box-shadow: 0 4px 12px rgba(0,0,0,.5); cursor: pointer; }" +
         ".souvview { position: absolute; inset: 0; z-index: 60; background: #05070b; display: flex; flex-direction: column; color: #eef3fb; padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 calc(env(safe-area-inset-bottom, 0px) + 16px); }" +
@@ -11285,6 +11290,17 @@
       try { this.reliefLayers(map, !!C.relief); } catch (e) { console.warn("igor-gps-card: relief", e); }
       try { this.transitLayers(map, !!C.transit); } catch (e) { console.warn("igor-gps-card: transports", e); }
       try { this.stopsLayer(map); } catch (e) { console.warn("igor-gps-card: arrêts", e); }
+      try { this.ignLayer(map, !!C.ign); } catch (e) { console.warn("igor-gps-card: IGN", e); }
+    },
+    // The IGN's plan (Géoplateforme's WMTS, free, no key): over Mapbox's
+    // ground and roads, under its names and Igor's own drawing.
+    ignLayer(map, on) {
+      if (on && !map.getSource("igor-ign")) {
+        map.addSource("igor-ign", { type: "raster", tileSize: 256, maxzoom: 19, attribution: "© IGN",
+          tiles: ["https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}"] });
+        map.addLayer({ id: "igor-ign", type: "raster", source: "igor-ign", slot: "middle", paint: { "raster-opacity": 0.92, "raster-emissive-strength": 1 } });
+      }
+      if (map.getLayer("igor-ign")) map.setLayoutProperty("igor-ign", "visibility", on ? "visible" : "none");
     },
     // Relief: Mapbox's elevation (the ground in 3D), its shading, and the
     // contour lines with their altitude every 50 m (every 10 m close up).
@@ -12172,6 +12188,64 @@
       show();
     }
   });
+  // ----- Walking: a trail's profile, the IGN's map, the night coming -----
+  Object.assign(IgorGpsCard.prototype, {
+    // The sun's setting today (sun.sun), as a time; null when unknown.
+    sunsetAt() {
+      var s = this._hass && this._hass.states["sun.sun"], a = s && s.attributes, t = a && Date.parse(a.next_setting);
+      if (!t) return null;
+      // Past today's setting, next_setting is tomorrow's: none left today.
+      return s.state === "below_horizon" ? null : t;
+    },
+    // A trail's profile: its altitudes along the way (the IGN's, through
+    // Igor's server; else Mapbox's relief), drawn; up and down, the time it
+    // takes (4 km an hour, 300 m of climb an hour more), and whether the day
+    // lasts long enough.
+    async trailProfile(lines, extra, place, title) {
+      var esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+      var line = (lines || []).slice().sort((a, b) => b.length - a.length)[0] || [];
+      var all = (lines || []).length > 1 && line.length < 60 ? [].concat.apply([], lines) : line;
+      if (all.length < 2) { extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Pas de tracé à mesurer.</div>'; return; }
+      var cum = [0];
+      for (var i = 1; i < all.length; i++) cum.push(cum[i - 1] + gpsDist(all[i - 1], all[i]));
+      var L = cum[cum.length - 1], n = Math.max(2, Math.min(100, Math.round(L / 40))), pts = [], at = [];
+      for (var k = 0, j = 0; k < n; k++) {
+        var want = L * k / (n - 1);
+        while (j < cum.length - 2 && cum[j + 1] < want) j++;
+        var f = cum[j + 1] > cum[j] ? (want - cum[j]) / (cum[j + 1] - cum[j]) : 0;
+        pts.push([all[j][0] + (all[j + 1][0] - all[j][0]) * f, all[j][1] + (all[j + 1][1] - all[j][1]) * f]); at.push(want);
+      }
+      extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Profil du sentier…</div>'; place();
+      var zs = null, up = 0, down = 0, src = "IGN";
+      try {
+        var r = await this._hass.callApi("POST", "nives/elevation", { points: pts });
+        if (r && r.ok) { zs = r.z; up = r.up; down = r.down; }
+      } catch (e) { zs = null; }
+      if (!zs && this.map && this.map.queryTerrainElevation && this.map.getTerrain && this.map.getTerrain()) {
+        zs = pts.map((p) => { try { return this.map.queryTerrainElevation(p, { exaggerated: false }); } catch (e) { return null; } });
+        src = "Mapbox";
+        var last = null; zs.forEach((z) => { if (z == null) return; if (last != null) { if (z - last > 3) { up += z - last; last = z; } else if (last - z > 3) { down += last - z; last = z; } } else last = z; });
+        up = Math.round(up); down = Math.round(down);
+      }
+      if (!zs || zs.every((z) => z == null)) { extra.innerHTML = '<div class="pv-wait">Altitudes indisponibles (activez « Relief » dans Calques pour celles de Mapbox).</div>'; place(); return; }
+      var ok = zs.map((z, q) => [at[q], z]).filter((x) => x[1] != null), lo = Math.min.apply(null, ok.map((x) => x[1])), hi = Math.max.apply(null, ok.map((x) => x[1]));
+      var W = 300, H = 74, span = Math.max(30, hi - lo);
+      var d = ok.map((x, q) => (q ? "L" : "M") + (x[0] / L * W).toFixed(1) + "," + (H - 4 - (x[1] - lo) / span * (H - 12)).toFixed(1)).join("");
+      var km = L / 1000, hours = km / 4 + up / 300, hh = Math.floor(hours), mm = Math.round((hours - hh) * 60);
+      var dur = (hh ? hh + " h " : "") + (mm < 10 && hh ? "0" : "") + mm + (hh ? "" : " min");
+      var sun = this.sunsetAt(), night = "";
+      if (sun) {
+        var lastStart = sun - hours * 3600000, hm = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
+        night = lastStart < Date.now() ? '<div class="pf-night">La nuit tombe à ' + hm(sun) + ' : pas le temps de le faire en entier avant.</div>'
+          : '<div class="pf-day">Partir avant ' + hm(lastStart) + ' pour finir de jour (coucher ' + hm(sun) + ').</div>';
+      }
+      extra.innerHTML = '<b class="pv-src">Profil · ' + esc(title || "") + '</b>' +
+        '<svg class="pf" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><path d="' + d + 'L' + W + ',' + H + 'L0,' + H + 'Z" fill="rgba(79,154,58,.25)"/><path d="' + d + '" fill="none" stroke="#4f9a3a" stroke-width="2"/></svg>' +
+        '<div class="pf-k"><span><b>' + (km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)) + ' km</b>distance</span><span><b>↗ ' + up + ' m</b>montée</span><span><b>↘ ' + down + ' m</b>descente</span><span><b>' + dur + '</b>environ</span></div>' +
+        '<div class="pf-a">' + Math.round(lo) + ' m → ' + Math.round(hi) + ' m · altitudes ' + src + '</div>' + night;
+      place();
+    }
+  });
   // ----- « Autour de moi »: the view at a walker's eyes -----
   // The camera comes down to the street, the map blurs, and only the places
   // worth it stay sharp: each says where it lies from here (its direction on
@@ -12181,7 +12255,8 @@
   // on a place: the map opens out, the way there is drawn, its vignette shows.
   // Mountains far off stand on the horizon with their height.
   var AR_FILTERS = [["tout", "Tout", null], ["manger", "Manger", ["manger"]], ["voir", "À voir", ["tourisme", "nature"]], ["transport", "Transports", ["transport"]],
-    ["courses", "Commerces", ["courses"]], ["sante", "Santé", ["sante", "services"]]];
+    ["courses", "Commerces", ["courses"]], ["sante", "Santé", ["sante", "services"]],
+    ["rando", "Rando", null, ["viewpoint", "drinking_water", "water_point", "spring", "shelter", "alpine_hut", "wilderness_hut", "camp_site", "picnic_site", "toilets", "information"]]];
   var AR_PEAK = "M14,6L10.25,11L13.1,14.8L11.5,16C9.81,13.75 7,10 7,10L1,18H23L14,6Z";
   // Where the back of the phone looks (compass degrees), and how far up from
   // the ground (0: straight down, 90: the horizon) — the W3C's formula.
@@ -12205,7 +12280,9 @@
       try { if (map.setMaxPitch) { this.arMaxPitch = map.getMaxPitch(); map.setMaxPitch(85); } } catch (e) { /* its own limit */ }
       var card = this.$("card"); card.classList.add("around");
       var ui = document.createElement("div"); ui.id = "aroundUI"; ui.className = "arui";
+      var sun = this.sunsetAt(), sunLeft = sun ? (sun - Date.now()) / 60000 : null;
       ui.innerHTML = '<div class="ar-comp" id="arComp"></div><div class="ar-hd" id="arHd"></div>' +
+        (sunLeft != null && sunLeft < 120 ? '<div class="ar-sun">☀ coucher à ' + new Date(sun).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ") + ' · ' + (sunLeft < 60 ? Math.round(sunLeft) + " min de jour" : "encore " + Math.floor(sunLeft / 60) + " h " + String(Math.round(sunLeft % 60)).padStart(2, "0")) + '</div>' : "") +
         '<button type="button" class="ar-x" id="arX" title="Revenir à la carte"><ha-icon icon="mdi:close"></ha-icon></button>' +
         '<div class="ar-tags" id="arTags"></div><div class="ar-hint" id="arHint">Tournez-vous, ou glissez le doigt</div>' +
         '<div class="ar-bot"><div class="ar-chips" id="arChips"></div>' +
@@ -12317,7 +12394,7 @@
     async aroundLoad() {
       var here = this.arPos, f = AR_FILTERS.find((x) => x[0] === this.arFilter) || AR_FILTERS[0];
       this.arLoadedAt = here.slice();
-      var subs = f[2] ? Object.keys(GPS_PLACE_OF).filter((k) => f[2].indexOf(GPS_PLACE_OF[k][0]) >= 0) : null;
+      var subs = f[3] || (f[2] ? Object.keys(GPS_PLACE_OF).filter((k) => f[2].indexOf(GPS_PLACE_OF[k][0]) >= 0) : null);
       var token = (this.arLoadTok = (this.arLoadTok || 0) + 1);
       var got = [];
       try { got = await this.igorNear([here], 1200, subs, 120); } catch (e) { got = []; }
@@ -12327,7 +12404,7 @@
         var of = GPS_PLACE_OF[p.subclass] || GPS_PLACE_OF[p.class] || ["services", "map-marker"];
         return { key: "p" + (p.id || p.name + p.lon), name: String(p.name).slice(0, 34), kind: GPS_PLACE_FR[p.subclass] || GPS_PLACE_FR[p.class] || "", fam: of[0], icon: of[1],
           ll: [p.lon, p.lat], props: { id: p.id || "", name: p.name, subclass: p.subclass, class: p.class }, rank: p.rank || 3 };
-      }).filter((it) => f[2] || !off[it.fam]);
+      }).filter((it) => f[2] || f[3] || !off[it.fam]);
       if (this.carAt) this.arItems.push({ key: "car", name: "Votre voiture", kind: this.carSince(), fam: "voiture", icon: "car", ll: this.carAt.ll, props: { name: "Votre voiture", subclass: "car", car: 1, kindLabel: this.carSince() }, rank: 0 });
       this.arPeaks = this.aroundPeaks();
       this.aroundMeasure();
@@ -12633,7 +12710,7 @@
         d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div>' +
           '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button></div><div class="pt-g"></div>';
         var cg = d.querySelector(".pt-c");
-        [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["gpx", "mdi:map-marker-path", "Mes tracés GPX", (this.gpxList ? this.gpxList().length : 0) + " tracé(s) · importer, afficher, préparer avec Igor"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"], ["souvenirs", "mdi:image-multiple", "Souvenirs", "vos photos Nextcloud, là où elles ont été prises"]].forEach((x) => {
+        [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["gpx", "mdi:map-marker-path", "Mes tracés GPX", (this.gpxList ? this.gpxList().length : 0) + " tracé(s) · importer, afficher, préparer avec Igor"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"], ["souvenirs", "mdi:image-multiple", "Souvenirs", "vos photos Nextcloud, là où elles ont été prises"], ["ign", "mdi:map-legend", "Carte IGN", "le Plan IGN (Géoplateforme) sous la carte : chemins, lieux-dits"]].forEach((x) => {
           var on = x[0] === "trails" ? !!this.trailsOn : x[0] === "gpx" ? true : !!C[x[0]], b = document.createElement("button");
           b.type = "button"; b.className = on ? "on" : ""; b.style.setProperty("--fc", "var(--acc)");
           b.innerHTML = '<ha-icon icon="' + x[1] + '"></ha-icon><span>' + x[2] + '<small>' + x[3] + '</small></span>';
@@ -13284,6 +13361,7 @@
         } catch (err) { extra.innerHTML = '<div class="pv-wait">Rien sur Wikipédia pour ce sentier.</div>'; }
         place();
       });
+      act("mdi:chart-areaspline", "Profil", () => { hold(); this.trailProfile(lines, extra, place, title); });
       act("mdi:robot-happy-outline", "Igor", () => { this.closePick(); this.hikeIgor({ name: title, lines: lines, km: km() || (info && info.km_seen) || 0, up: info && parseFloat(info.ascent) || 0 }); });
       el.querySelector(".pv-c").addEventListener("click", (ev) => { ev.stopPropagation(); this.closePick(); });
       el.addEventListener("click", (ev) => { ev.stopPropagation(); hold(); });

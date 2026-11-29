@@ -1,4 +1,43 @@
-## 0.62.46 — « Autour de moi » : la vue à hauteur d'homme
+## 0.62.46 — La carte qui sait où vous êtes : « Autour de moi », maison, rendez-vous, voiture, souvenirs, rando
+
+**Nouvelles clés, toutes facultatives** (Paramètres → Appareils et services → Igor → Configurer). Elles restent dans Home Assistant et ne sont jamais envoyées à la carte :
+- **Foursquare** : la « Service key » de foursquare.com/developer. Sert à la note, au prix, à la photo, aux horaires et au site d'un lieu.
+- **Tavily** (tavily.com) : ce qu'on dit d'un lieu sur le web, avec les sources.
+- **PRIM** (prim.iledefrance-mobilites.fr → Mes jetons) : métro, RER, Transilien, tram et bus en temps réel.
+- **SNCF** (numerique.sncf.com → API SNCF) : les trains en temps réel partout en France.
+- **Nextcloud** (adresse, utilisateur, mot de passe d'application, dossier des photos) : pour les « Souvenirs ».
+- **« Partir à l'heure »** (activé par défaut) et le service qui reçoit ses alertes : par exemple `notify.mobile_app_votre_telephone`, sinon une notification dans Home Assistant.
+
+**À la maison**
+- **La maison s'allume quand vous y êtes.** Un détecteur de présence actif (ceux de type présence ou occupation, ou la liste `home_presence` de la carte) suffit : la flèche laissée à la dernière position de GPS Logger disparaît, et la maison est mise en surbrillance. Un traceur récent (moins de 3 min) et loin (plus de 500 m) reste prioritaire : quelqu'un d'autre est peut-être à la maison.
+- **Vos zones Home Assistant** (travail, famille…) sont dessinées sur la carte et nommées.
+
+**La vignette d'un lieu**
+- **Avec Foursquare** : photo en tête, note sur 10, prix, ouvert ou fermé, catégorie.
+- **Avec Tavily** : « Sur le web », un court résumé et ses sources. Igor s'en sert aussi pour sa réponse.
+- **Liens** : Site, Réserver (restaurants et hôtels), Avis, Instagram, Uber, Citymapper (déjà remplis avec la destination), Partager.
+- **Gares et arrêts** : les prochains départs en temps réel. Chaque ligne a son badge à sa couleur (M4, RER A, bus 38…), avec la direction, les minutes, le retard et les perturbations, rafraîchis toutes les 30 s.
+- **« Billet » pour une gare** : ouvre SNCF Connect, avec « De <gare> à » copié pour sa recherche. SNCF Connect n'accepte pas de lien pré-rempli.
+
+**Partir à l'heure**
+- Igor lit vos agendas Home Assistant (ceux de Nextcloud compris) sur les 8 h à venir. Pour chaque rendez-vous qui a un lieu, il calcule le trajet (en voiture avec le trafic, à pied si c'est tout près) et vous prévient 15 min avant de partir, puis au moment de partir.
+- Sur la carte, un bandeau apparaît 90 min avant : « Dentiste à 15 h 00 · Partir dans 32 min », avec « Y aller ». `sensor.igor_prochain_depart` donne le prochain départ aux automatisations, et l'événement `igor_leave` est émis à chaque alerte.
+
+**Arrivée et voiture**
+- **Se garer près de l'arrivée** : à 1,2 km de la destination en voiture, les parkings proches sont proposés (ceux de HERE, sinon ceux de la bibliothèque d'Igor). Un toucher, et le guidage part vers le parking.
+- **Où est ma voiture** : un repère montre la voiture garée, d'après la position de l'autoradio (option « position de la voiture »), aussi dans « Autour ». La vignette indique depuis quand elle est garée, et « Y aller » vous y guide à pied. Ce repère n'apparaît ni sur l'autoradio, ni quand la carte est celle de la voiture.
+
+**Souvenirs**
+- Un nouveau calque (Lieux → Calques → Souvenirs) place vos photos Nextcloud là où elles ont été prises : groupées en pastilles vues de loin, en miniatures de près. Un toucher ouvre la photo en grand, avec sa date, les autres photos prises au même endroit (on passe de l'une à l'autre en glissant) et « Y aller ».
+- Igor range les photos en arrière-plan, toutes les 6 h. Il utilise la position que Nextcloud a déjà lue (Nextcloud 28 et plus), sinon le début de chaque photo (EXIF), 300 photos par tour au plus, pour ménager le Pi. Les photos restent dans votre Nextcloud.
+
+**Randonnée**
+- **Profil d'un sentier** (bouton « Profil » de sa vignette) : altitudes de l'IGN, montée et descente, distance, durée estimée (4 km/h plus 300 m de montée par heure). Il indique aussi l'heure limite de départ pour finir de jour, ou prévient que la nuit tombera avant la fin.
+- **Calque « Carte IGN »** : le Plan IGN sous les noms de la carte (chemins, lieux-dits).
+- **Lieux de rando** : refuges, cabanes, abris, sources et points d'eau reconnus. Un filtre « Rando » s'ajoute dans « Autour ».
+- **Coucher du soleil** affiché dans « Autour » quand il reste moins de 2 h de jour.
+
+**« Autour de moi » : la vue à hauteur d'homme**
 
 - **Nouveau bouton « Autour » dans le dock d'Igor Explorer.** La caméra descend au niveau des yeux, la carte se floute, et seuls les lieux intéressants restent nets, chacun avec sa distance et ses minutes à pied. Ils sont placés selon leur direction : les plus proches en bas, les plus loin plus haut, les sommets sur l'horizon avec leur altitude.
 - **Boussole en haut** (N, NE, E…, avec le cap en degrés).

@@ -3747,8 +3747,44 @@ def _register_map_extras(hass: HomeAssistant) -> None:
             return self.json({"ok": True, "tracker": tracker, "lat": lat, "lon": lon, "since": st.last_updated.isoformat(),
                               "age_s": round(age), "moving": moving, "accuracy": st.attributes.get("gps_accuracy")})
 
+    class ElevationView(HomeAssistantView):
+        """The altitudes along a line (a trail's profile), asked of the IGN
+        by Igor's server (no key; no browser in the way)."""
+        url = "/api/nives/elevation"
+        name = "api:nives:elevation"
+        requires_auth = True
+
+        async def post(self, request: web.Request) -> web.Response:
+            try:
+                pts = [[float(p[0]), float(p[1])] for p in (await request.json()).get("points") or []][:150]
+            except (ValueError, TypeError, IndexError, AttributeError):
+                return self.json({"ok": False, "error": "points: [[lon, lat], …]"}, status_code=400)
+            if len(pts) < 2:
+                return self.json({"ok": False, "error": "deux points au moins"}, status_code=400)
+            ck = "alt" + ";".join(f"{p[0]:.4f},{p[1]:.4f}" for p in pts)
+            hit = cached(ck, 30 * 86400)
+            if hit is not None:
+                return self.json(hit)
+            zs: list = []
+            session = async_get_clientsession(hass)
+            try:
+                for i in range(0, len(pts), 50):
+                    part = pts[i:i + 50]
+                    async with session.get(X.IGN_ALTI_URL, params=X.alti_params(part), timeout=aiohttp.ClientTimeout(total=15)) as r:
+                        if r.status != 200:
+                            return self.json({"ok": False, "error": f"IGN {r.status}"})
+                        got = X.alti_parse(await r.json(content_type=None), len(part))
+                    if got is None:
+                        return self.json({"ok": False, "error": "réponse de l'IGN illisible"})
+                    zs += got
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                return self.json({"ok": False, "error": "IGN injoignable"})
+            up, down = X.climb(zs)
+            return self.json(keep(ck, {"ok": True, "z": zs, "up": up, "down": down}))
+
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
+    hass.http.register_view(ElevationView())
     hass.http.register_view(ParkedCarView())
     _register_souvenirs(hass)
 

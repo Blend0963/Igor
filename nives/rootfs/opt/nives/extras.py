@@ -216,3 +216,50 @@ def parse_departures(body: Any, limit: int = 12) -> dict[str, Any]:
     disruptions = [str((m.get("messages") or [{}])[0].get("text") or "")[:240] for m in body.get("disruptions") or []
                    if isinstance(m, dict) and (m.get("messages") or [{}])[0].get("text")]
     return {"departures": out[:limit], "disruptions": [re.sub(r"<[^>]+>", " ", x).strip() for x in disruptions[:3]]}
+
+
+# ----- the IGN's altitudes (Géoplateforme, no key; France, the world coarser) -----
+
+IGN_ALTI_URL = "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json"
+
+
+def alti_params(points: list[list[float]]) -> dict[str, str]:
+    """The points ([lon, lat]) in one request, « | » between them."""
+    return {"lon": "|".join(f"{p[0]:.6f}" for p in points), "lat": "|".join(f"{p[1]:.6f}" for p in points),
+            "resource": "ign_rge_alti_wld", "delimiter": "|", "zonly": "true", "indent": "false"}
+
+
+def alti_parse(body: Any, n: int) -> list[float | None] | None:
+    """The altitudes, in the points' order (None where the IGN has none)."""
+    els = body.get("elevations") if isinstance(body, dict) else None
+    if not isinstance(els, list) or len(els) != n:
+        return None
+    out: list[float | None] = []
+    for e in els:
+        z = e.get("z") if isinstance(e, dict) else e
+        try:
+            z = float(z)
+        except (TypeError, ValueError):
+            z = None
+        out.append(None if z is None or z <= -1000 else round(z, 1))
+    return out
+
+
+def climb(zs: list[float | None], noise: float = 3.0) -> tuple[int, int]:
+    """Metres up and down along a profile (steps under `noise` ignored)."""
+    up = down = 0.0
+    last = None
+    for z in zs:
+        if z is None:
+            continue
+        if last is None:
+            last = z
+            continue
+        d = z - last
+        if abs(d) >= noise:
+            if d > 0:
+                up += d
+            else:
+                down -= d
+            last = z
+    return round(up), round(down)
