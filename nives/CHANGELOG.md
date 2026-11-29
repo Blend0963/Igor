@@ -1,8 +1,9 @@
-## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, noms de rues
+## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, autoradio sans retard
 
 - **Trajet à travers les bâtiments** (Mapbox) : le trajet, les flèches de manœuvre, les itinéraires proposés et les sentiers restent visibles derrière les bâtiments 3D. Réglage dans « Carte » → Route & noms → « Trajet à travers les bâtiments » (0 : caché derrière, 100 : toujours visible ; 80 par défaut).
 - **Lieux de conduite plus grands** : radars, stations, parkings, bornes de recharge, aires de repos, lavages et garages sont nettement plus grands ; les autres lieux d'Igor (commerces, santé…) un peu plus petits.
 - **Noms de rues et numéros de routes** (autoroutes, nationales, départementales) toujours affichés sur Mapbox, aussi en style Igor Signature.
+- **Autoradio qui prenait du retard** (vitesse, radars affichés 5 à 15 s en retard au bout d'un moment) : la barre du haut de chaque page gardait l'heure, la rotation de ses infos et sa vérification de connexion en marche après qu'on avait quitté la page, et une nouvelle série s'ajoutait à chaque retour. Mesuré sur le banc (autoradio simulé, processeur ralenti) en changeant d'onglet pendant 3 minutes : 46 minuteries actives et en hausse, contre 10 stables maintenant. La barre s'arrête quand sa page est quittée et repart au retour ; les cartes météo, réveil et horloge aussi.
 
 ## 0.62.40 — La vraie cause du globe vide : MapLibre et Mapbox dans la même page
 

@@ -395,15 +395,26 @@
       this.clockEl.addEventListener("click", (ev) => { ev.stopPropagation(); this.togglePop("time"); });
       this.page = 0;
       this.lastText = 0;
-      if (this.paged) this.pager = setInterval(() => this.nextPage(), 8000);
-      this.tick = setInterval(() => this.clock(), 15000);
       // Home Assistant out of reach (a tunnel, no network): the screen keeps
       // its last values; a red strip says so, and since when. A ping every
       // 10 s, because a connection cut on the road is not always reported.
       this.lostEl = el("div", "", this.root); this.lostEl.hidden = true;
       this.lostEl.style.cssText = "flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 14px; padding: 0 14px; border: 1px solid #e5323b; background: #2a0f11; color: #ff8a80; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; overflow: hidden";
-      this.pingTimer = setInterval(() => this.pingHa(), 10000);
+      this.start();
+    }
+    // Its timers run only while its page is on screen: a page left (another
+    // tab) used to keep its bar's clock, pages and ping running for good —
+    // one more set at every return to the page, until the head unit lagged.
+    start() {
+      if (this.dead) return;
+      if (this.paged && !this.pager) this.pager = setInterval(() => this.nextPage(), 8000);
+      if (!this.tick) this.tick = setInterval(() => this.clock(), 15000);
+      if (!this.pingTimer) this.pingTimer = setInterval(() => this.pingHa(), 10000);
       this.clock();
+    }
+    stop() {
+      clearInterval(this.pager); clearInterval(this.tick); clearInterval(this.pingTimer);
+      this.pager = this.tick = this.pingTimer = null;
     }
     buildCopy(copy) {
       this.groups.forEach((g, gi) => {
@@ -873,11 +884,13 @@
       }
       if (this.config && this.config.intro !== false) igorIntro();
       if (!this._built) { this._built = true; this.render(); }
+      else if (this.bar) this.bar.start();
       setTimeout(() => this.fit(), 50);
     }
     disconnectedCallback() {
       if (this._resize) { window.removeEventListener("resize", this._resize); this._resize = null; }
       clearTimeout(this._pushTimer); this._pushTimer = null;
+      if (this.bar) this.bar.stop();
     }
     // Home Assistant hands a new state of the house at every change of any
     // entity: dozens a second with a car's sensors. The cards get the newest
@@ -1931,6 +1944,12 @@
       if (!config || !config.entity) throw new Error("igor-weather-card: entity est requis");
       this.config = config;
     }
+    disconnectedCallback() {
+      if (super.disconnectedCallback) super.disconnectedCallback();
+      this.unsubAll();
+      clearInterval(this.tick); clearInterval(this.pollEvery); this.tick = this.pollEvery = null;
+      if (this._built) { this._built = false; this.shadowRoot.innerHTML = ""; }
+    }
     build() {
       this.style([
         ".now { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding-bottom: 6px; border-bottom: 1px solid var(--line); --mdc-icon-size: 34px; }",
@@ -2002,7 +2021,7 @@
           .catch(() => { /* this kind of forecast is not offered */ });
       });
     }
-    disconnectedCallback() { (this.subs || []).forEach(function (u) { try { u(); } catch (e) { /* gone */ } }); this.subs = null; }
+    unsubAll() { (this.subs || []).forEach(function (u) { try { u(); } catch (e) { /* gone */ } }); this.subs = null; }
     connectedCallback() { if (this._built && this._hass) this.subscribe(this._hass); }
     update(hass, prev) {
       this.subscribe(hass);
@@ -2145,6 +2164,11 @@
       this.config = config;
     }
     getCardSize() { return 1; }
+    disconnectedCallback() {
+      if (super.disconnectedCallback) super.disconnectedCallback();
+      clearInterval(this.tick); clearInterval(this.pollEvery); this.tick = this.pollEvery = null;
+      if (this._built) { this._built = false; this.shadowRoot.innerHTML = ""; }
+    }
     build() {
       this.style(CARD_CSS + "\nha-card { cursor: pointer; }\n.acts { display: flex; gap: 6px; margin-top: 6px; }\n.acts button { flex: 1; background: none; border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); color: var(--fg); font-family: inherit; font-size: 11px; padding: 4px; cursor: pointer; }\n.acts[hidden] { display: none; }\n.pop { position: fixed; inset: 0; z-index: 2147482995; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; }\n.pop[hidden] { display: none; }\n.box { width: min(520px, 92vw); max-height: 90vh; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); padding: 10px; }\n.box .close { display: block; margin: 8px 0 0 auto; background: none; border: 1px solid var(--line); color: var(--dim); font-family: inherit; padding: 4px 12px; border-radius: var(--igor-radius, 3px); cursor: pointer; }");
       var card = el("ha-card", "", this.shadowRoot);
@@ -3136,6 +3160,11 @@
   class IgorClockCard extends IgorCard {
     setConfig(config) { this.config = config || {}; }
     getCardSize() { return 2; }
+    disconnectedCallback() {
+      if (super.disconnectedCallback) super.disconnectedCallback();
+      clearInterval(this.tick); clearInterval(this.pollEvery); this.tick = this.pollEvery = null;
+      if (this._built) { this._built = false; this.shadowRoot.innerHTML = ""; }
+    }
     build() {
       this.style(".t { font-size: " + (Number(this.config.size) || 64) + "px; font-weight: 500; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }\n.d { color: var(--dim); font-size: 14px; margin-top: 6px; }\nha-card { justify-content: center; padding: 14px 16px; }");
       var card = el("ha-card", "", this.shadowRoot);
