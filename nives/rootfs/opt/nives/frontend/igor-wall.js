@@ -7153,7 +7153,7 @@
         if (phone && !this.localAt && !this.geoTold) { this.geoTold = true; this.toast("Position en direct du téléphone", 2500); }
         this.livePos = p; this.livePosAt = Date.now();
         this.localAt = performance.now();
-        if (phone) this.publishPos(p, c.accuracy, c.speed, c.heading);
+        this.publishPos(p, c.accuracy, c.speed, c.heading);
         this.localSpeed = c.speed != null && isFinite(c.speed) ? c.speed : null;
         this.accuracy = c.accuracy || 0;
         this.onFix(p, c.heading != null && isFinite(c.heading) ? c.heading : undefined, this.localSpeed != null ? this.localSpeed : NaN, new Date(pos.timestamp || Date.now()).toISOString());
@@ -7221,13 +7221,15 @@
     // or publish_position: device_tracker.x; false: never), every 15 s at most
     // or at 25 m moved, while the map is open on the screen.
     publishPos(p, acc, speed, heading) {
-      var ent = this.config.publish_position;
-      if (ent === false || !this.phoneGps() || !this._hass || !this._hass.callApi) return;
+      // The head unit (controls: rail, its own GPS): the car's place,
+      // device_tracker.igor_voiture — Igor's server takes it before GPS Logger's.
+      var ent = this.config.publish_position, headUnit = this.config.controls === "rail" && !!this.config.local_gps;
+      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi) return;
       var now = Date.now(), last = this.pubPos;
       if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
-      if (last && now - last.t < 3000) return;
+      if (last && now - last.t < (headUnit ? 5000 : 3000)) return;   // the house's history spared
       this.pubPos = { t: now, p: p };
-      this._hass.callApi("POST", "nives/phone/position", Object.assign({ entity: typeof ent === "string" ? ent : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
+      this._hass.callApi("POST", "nives/phone/position", Object.assign({ entity: typeof ent === "string" ? ent : headUnit ? "device_tracker.igor_voiture" : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
         speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }, this.sensReport())).catch(() => { /* next fix */ });
     }
     build() {

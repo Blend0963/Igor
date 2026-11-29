@@ -1597,9 +1597,24 @@ def _car_settings(hass: HomeAssistant) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _car_position(hass: HomeAssistant, entity_id: str | None) -> list[float] | None:
-    """[lon, lat] of the car's tracker (or a sensor with location: [lat, lon])."""
+CAR_LIVE = "device_tracker.igor_voiture"
+
+
+def _car_state(hass: HomeAssistant, entity_id: str | None) -> Any:
+    """The car's freshest word: the head unit's own GPS (Igor's map there,
+    device_tracker.igor_voiture) when newer than the car's tracker (GPS
+    Logger), else the tracker."""
     st = hass.states.get(entity_id) if entity_id else None
+    live = hass.states.get(CAR_LIVE) if entity_id != CAR_LIVE else None
+    if live is not None and live.attributes.get("latitude") is not None and (st is None or live.last_updated > st.last_updated):
+        return live
+    return st
+
+
+def _car_position(hass: HomeAssistant, entity_id: str | None) -> list[float] | None:
+    """[lon, lat] of the car (the freshest of the head unit's GPS and its
+    tracker; or a sensor with location: [lat, lon])."""
+    st = _car_state(hass, entity_id) if entity_id and entity_id.startswith("device_tracker.") else (hass.states.get(entity_id) if entity_id else None)
     if st is None:
         return None
     a = st.attributes
@@ -3834,7 +3849,7 @@ def _register_map_extras(hass: HomeAssistant) -> None:
 
         async def get(self, request: web.Request) -> web.Response:
             tracker, _dest = _car_settings(hass)
-            st = hass.states.get(tracker) if tracker else None
+            st = _car_state(hass, tracker) if tracker else hass.states.get(CAR_LIVE)
             if not st:
                 return self.json({"ok": False, "tracker": tracker or None})
             try:
@@ -3916,7 +3931,8 @@ def _register_map_extras(hass: HomeAssistant) -> None:
             state = "home" if zone and zone.entity_id == "zone.home" else (zone.name if zone else "not_home")
             user = request.get("hass_user")
             attrs = {"source_type": "gps", "latitude": lat, "longitude": lon, "gps_accuracy": round(acc),
-                     "friendly_name": "Téléphone (Igor Explorer)", "icon": "mdi:cellphone-marker", "source": "Igor Explorer"}
+                     "friendly_name": "Voiture (GPS de l'autoradio, Igor)" if ent == "device_tracker.igor_voiture" else "Téléphone (Igor Explorer)",
+                     "icon": "mdi:car-connected" if ent == "device_tracker.igor_voiture" else "mdi:cellphone-marker", "source": "Igor Explorer"}
             for k in ("speed", "heading"):
                 try:
                     if b.get(k) is not None:
@@ -4007,14 +4023,18 @@ def _leave_origin(hass: HomeAssistant) -> tuple[float, float] | None:
     it says home (or is missing): the house."""
     tracker, _dest = _car_settings(hass)
     ph = hass.states.get("device_tracker.igor_telephone")
-    if ph and time.time() - ph.last_updated.timestamp() < 900:
+    fresh_phone = ph is not None and time.time() - ph.last_updated.timestamp() < 900
+    if not fresh_phone and hass.config.latitude is not None and any(
+            s.state == "on" and s.attributes.get("device_class") in ("presence", "occupancy") for s in hass.states.async_all("binary_sensor")):
+        return float(hass.config.latitude), float(hass.config.longitude)
+    if fresh_phone:
         if ph.state == "home" and hass.config.latitude is not None:
             return float(hass.config.latitude), float(hass.config.longitude)
         try:
             return float(ph.attributes["latitude"]), float(ph.attributes["longitude"])
         except (KeyError, TypeError, ValueError):
             pass
-    st = hass.states.get(tracker) if tracker else None
+    st = _car_state(hass, tracker) if tracker else None
     if st and st.state != "home":
         try:
             return float(st.attributes["latitude"]), float(st.attributes["longitude"])
