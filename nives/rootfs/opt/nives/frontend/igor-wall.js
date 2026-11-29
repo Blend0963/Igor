@@ -11411,6 +11411,7 @@
         (this.livePosAt ? " · dernière position il y a " + ago(this.livePosAt) : " · aucune position reçue") + " · relances " + (this.geoRestarts || 0) +
         (this.geoErr ? " · dernière erreur " + ({ 1: "autorisation refusée", 2: "position indisponible", 3: "délai dépassé" }[this.geoErr.code] || this.geoErr.code) + " il y a " + ago(this.geoErr.at) : "") +
         " · écran " + (this.wakeLock ? "maintenu allumé" : navigator.wakeLock ? "non maintenu" + (this.wakeErr ? " (" + this.wakeErr + ")" : "") : "(maintien non disponible)"));
+      add("micro d'Igor", this.sttOff ? "refusé → reconnaissance du navigateur ou question écrite" : this.sttErr ? "dernière erreur : " + this.sttErr : (navigator.mediaDevices ? "enregistré par la page, écrit par Igor" : "non disponible"));
       add("maison", this.homeHere ? "présence détectée, maison en surbrillance" : "non (" + this.presenceIds().length + " détecteur(s) de présence suivis)");
       add("capteurs", !this.sensOn ? "éteints" : "activité " + ((S && S.activity) || "?") + " · pas " + ((S && S.steps) || 0) + " · boussole " + (this.sensCompass() != null ? Math.round(this.sensCompass()) + "°" : "muette") +
         " · gyroscope " + (S && S.gyroAt && performance.now() - S.gyroAt < 2000 ? "actif" + (this.config.display_only ? ", sens " + (S.sign ? "appris" : "en apprentissage (" + (S.signVotes || 0) + "/3)") : "") : "muet"));
@@ -11422,7 +11423,7 @@
       var K = V.keys || {}, names = { mapbox: "Mapbox", tomtom: "TomTom", here: "HERE", foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM (Île-de-France)", sncf: "SNCF", nextcloud: "Nextcloud" };
       add("clés", Object.keys(names).map((k) => names[k] + " " + (K[k] ? "✓" : "—")).join(" · "));
       add("agendas", (V.calendars || 0) + " entité(s) calendar");
-      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations", lignes: "Lignes de transport (Overpass)" };
+      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations", lignes: "Lignes de transport (Overpass)", micro: "Micro (transcription d'Igor)" };
       var Sv = V.services || {}, any = false;
       Object.keys(labels).forEach((k) => {
         var e = Sv[k];
@@ -14152,6 +14153,10 @@
     // The bar's microphone: the phone's own speech recognition when it has
     // one (Chrome), else the question typed in the search panel.
     listenIgor() {
+      // Recorded by the page and written by Igor (its transcription, the
+      // Assist's): works in Home Assistant's app, where the browser's own
+      // speech recognition does not.
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext !== false && !this.sttOff) return this.recordIgor();
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = this.$("dmic");
       if (!SR) { this.$("panel").hidden = false; var q = this.$("pq"); q.value = ""; q.placeholder = "Demandez à Igor : un resto ouvert, qu'est-ce que c'est là…"; q.focus(); this.toast("Écrivez la question, puis « Igor »", 4000); return; }
       try {
@@ -14163,22 +14168,77 @@
         rec.start();
       } catch (e) { mic.classList.remove("on"); }
     },
+    // The voice to Igor: 16 kHz mono, stopped after 1.2 s of silence once
+    // something was said (12 s at most, or a touch on the microphone).
+    async recordIgor() {
+      var mic = this.$("dmic");
+      if (this.rec) { this.rec.stop(); return; }
+      var stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+      catch (e) { this.sttErr = "micro refusé (" + ((e && e.name) || "?") + ")"; this.toast("Micro refusé : autorisez-le pour Home Assistant, ou écrivez la question", 5000); this.sttOff = true; return this.listenIgor(); }
+      var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+      var chunks = [], spoke = false, quietAt = 0, t0 = performance.now(), done = false;
+      var stop = () => {
+        if (done) return; done = true; this.rec = null;
+        try { proc.disconnect(); src.disconnect(); } catch (e) { /* gone */ }
+        stream.getTracks().forEach((t) => t.stop());
+        var rate = ctx.sampleRate; try { ctx.close(); } catch (e) { /* gone */ }
+        mic.classList.remove("on");
+        if (!spoke) { this.toast("Igor n'a rien entendu", 2500); return; }
+        this.sttSend(chunks, rate);
+      };
+      this.rec = { stop: stop };
+      proc.onaudioprocess = (e) => {
+        var d = e.inputBuffer.getChannelData(0), sum = 0;
+        for (var i = 0; i < d.length; i++) sum += d[i] * d[i];
+        var rms = Math.sqrt(sum / d.length), now = performance.now();
+        chunks.push(new Float32Array(d));
+        if (rms > 0.02) { spoke = true; quietAt = 0; } else if (spoke && !quietAt) quietAt = now;
+        if ((spoke && quietAt && now - quietAt > 1200) || now - t0 > 12000) stop();
+      };
+      src.connect(proc); proc.connect(ctx.destination);
+      mic.classList.add("on"); this.toast("Igor vous écoute… (touchez le micro pour finir)", 4000);
+    },
+    async sttSend(chunks, rate) {
+      // Down to 16 kHz, 16-bit PCM in a WAV.
+      var n = chunks.reduce((t, c) => t + c.length, 0), all = new Float32Array(n), o = 0;
+      chunks.forEach((c) => { all.set(c, o); o += c.length; });
+      var k = rate / 16000, m = Math.floor(n / k), pcm = new DataView(new ArrayBuffer(44 + m * 2));
+      var w = (off, str) => { for (var i = 0; i < str.length; i++) pcm.setUint8(off + i, str.charCodeAt(i)); };
+      w(0, "RIFF"); pcm.setUint32(4, 36 + m * 2, true); w(8, "WAVE"); w(12, "fmt "); pcm.setUint32(16, 16, true); pcm.setUint16(20, 1, true); pcm.setUint16(22, 1, true);
+      pcm.setUint32(24, 16000, true); pcm.setUint32(28, 32000, true); pcm.setUint16(32, 2, true); pcm.setUint16(34, 16, true); w(36, "data"); pcm.setUint32(40, m * 2, true);
+      for (var j = 0; j < m; j++) { var v = Math.max(-1, Math.min(1, all[Math.floor(j * k)])); pcm.setInt16(44 + j * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+      this.toast("Igor écrit ce que vous avez dit…", 3000);
+      try {
+        var res = await (this._hass.fetchWithAuth ? this._hass.fetchWithAuth("/api/nives/stt", { method: "POST", body: pcm.buffer, headers: { "Content-Type": "audio/wav" } })
+          : fetch("/api/nives/stt", { method: "POST", body: pcm.buffer, headers: { "Content-Type": "audio/wav", Authorization: "Bearer " + (this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token) } }));
+        var r = await res.json();
+        if (r && r.ok && r.text) { this.sttErr = null; this.askIgor(r.text); }
+        else { this.sttErr = (r && r.error) || "rien compris"; this.toast("Igor n'a pas compris : " + this.sttErr, 5000); }
+      } catch (e) { this.sttErr = "transcription injoignable"; this.toast("Transcription injoignable : écrivez la question", 5000); }
+    },
     // « Igor, trouve-moi… », « qu'est-ce que c'est, là ? »: the question,
     // where the car is and goes, and the places around (the library's, the
     // ones the words speak of, each with its distance, side and hours);
     // Igor answers in a few words and names the places — pinned in cyan,
     // listed under his answer, a touch opens their vignette.
     async askIgor(question) {
-      var here = this.pos || (this.fix && this.fix.point);
-      if (!here || !this._hass) { this.toast("Position inconnue", 3000); return; }
+      // Where you are: the phone's GPS live, else the house when you are
+      // there, else the tracker's last word.
+      var here = (this.localLive() && this.livePos) || (this.homeHere && this.homeLL) || this.pos || (this.fix && this.fix.point) || (this.homeOf && this.homeOf() && this.homeOf().ll);
+      if (!here || !this._hass) { this.toast("Position inconnue : le GPS du téléphone n'a encore rien donné", 4000); return; }
       this.showIgor("Igor", question, "Igor regarde autour de vous…", []);
       var mode = { car: "en voiture", transit: "en transports", pedestrian: "à pied", bicycle: "à vélo" }[this.travelMode || "car"];
       var subs = this.igorSubs(question), pts = [here], R = this.route, radius = this.byCar() ? 6000 : 1500;
       if (R && R.cum && this.along != null) [5000, 12000, 25000].forEach((a) => { var x = gpsSlice(R.coords, R.cum, this.along + a, this.along + a + 1)[0]; if (x) pts.push(x); });
       if (/là|ici|qu.est.ce|c.est quoi|devant|droite|gauche/i.test(question)) radius = Math.min(radius, this.byCar() ? 1500 : 400);
       var cands = await this.igorNear(pts, radius, subs, 60);
+      // Mapbox's places loaded around too (Igor's library is often empty now).
+      this.aroundMbxPlaces(here, radius, subs).slice(0, 40).forEach((q, i) => { if (!cands.some((c) => c.name === q.name)) cands.push(Object.assign(q, { id: "m" + i })); });
+      cands = cands.sort((a, b) => (a.d || 0) - (b.d || 0)).slice(0, 60);
       var lines = cands.map((p) => this.igorLine(p));
       var ctx = ["Nous sommes " + this.igorWhen() + ", je me déplace " + mode + (this.speedMps() > 1.5 ? " à " + Math.round(this.speedMps() * 3.6) + " km/h" : " (arrêté)") + (this.roadName && this.roadName.name ? ", sur " + this.roadName.name : "") + "."];
+      ctx.push("Ma position : " + here[1].toFixed(5) + ", " + here[0].toFixed(5) + (this.localLive() ? " (GPS du téléphone, ±" + Math.round(this.accuracy || 0) + " m)" : "") + (this.homeHere ? ". Je suis chez moi, à la maison." : "."));
       if (this.dest && R) ctx.push("Je vais à " + this.dest.name + (R.cum && this.along != null ? ", il reste " + gpsMetres(Math.max(0, R.cum[R.cum.length - 1] - this.along)) : "") + ".");
       var txt = "Tu es Igor, mon copilote. Ma question : « " + question + " ».\n" + ctx.join(" ") +
         "\nLieux autour (id | nom | type | distance | direction | infos) :\n" + (lines.length ? lines.join("\n") : "(aucun lieu connu ici)") +

@@ -2581,6 +2581,47 @@ def _async_register_map_ask(hass: HomeAssistant) -> None:
 
     hass.http.register_view(MapAskView())
 
+    class MapSttView(HomeAssistantView):
+        """The map's microphone: a WAV recorded by the page, written by
+        Igor's own transcription (the Assist's)."""
+        url = "/api/nives/stt"
+        name = "api:nives:stt"
+        requires_auth = True
+
+        async def post(self, request: web.Request) -> web.Response:
+            from .const import API_STT_ENDPOINT
+
+            audio = await request.read()
+            if not audio or len(audio) > 4_000_000:
+                return self.json({"ok": False, "error": "enregistrement vide ou trop long"}, status_code=400)
+            entry = next((e for e in hass.config_entries.async_entries(DOMAIN) if getattr(e, "runtime_data", None) is not None), None)
+            if entry is None:
+                return self.json({"ok": False, "error": "Igor n'est pas prêt"}, status_code=503)
+            data = entry.runtime_data
+            form = aiohttp.FormData()
+            form.add_field("audio", audio, filename="speech.wav", content_type="audio/wav")
+            form.add_field("language", "fr")
+            headers = {"Authorization": f"Bearer {data.api_token}"} if data.api_token else {}
+            try:
+                async with async_get_clientsession(hass).post(f"{data.api_url}{API_STT_ENDPOINT}", data=form, headers=headers,
+                                                              timeout=aiohttp.ClientTimeout(total=30)) as r:
+                    body = await r.text()
+                    if r.status != 200:
+                        _map_diag(hass, "micro", False, f"transcription : HTTP {r.status} {body[:160]}")
+                        return self.json({"ok": False, "error": "transcription désactivée ou en échec (" + str(r.status) + ")"})
+                    try:
+                        j = json.loads(body)
+                        text = str(j.get("text") or j.get("transcript") or "").strip() if isinstance(j, dict) else str(j).strip()
+                    except ValueError:
+                        text = body.strip()
+            except (aiohttp.ClientError, TimeoutError) as err:
+                _map_diag(hass, "micro", False, f"transcription injoignable : {type(err).__name__}")
+                return self.json({"ok": False, "error": "transcription injoignable"})
+            _map_diag(hass, "micro", True, f"« {text[:80]} »" if text else "rien entendu")
+            return self.json({"ok": bool(text), "text": text, "error": "" if text else "rien entendu"})
+
+    hass.http.register_view(MapSttView())
+
 
 @callback
 def _async_register_spare_map(hass: HomeAssistant) -> None:
