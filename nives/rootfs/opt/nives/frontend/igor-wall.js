@@ -11237,7 +11237,11 @@
           showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: !this.mbIgor(), showPedestrianRoads: true } },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
-      map.addControl(new mb.AttributionControl({ compact: true }), "top-right");
+      // `hide_attribution: true` (the owner's choice, at their own risk under
+      // Mapbox's terms): no logo, no credits on the map.
+      if (this.config.hide_attribution) {
+        if (!this.root.querySelector("style[data-mbx-marks]")) { var sm = document.createElement("style"); sm.setAttribute("data-mbx-marks", ""); sm.textContent = ".mapboxgl-ctrl-logo, .mapboxgl-ctrl-attrib { display: none !important; }"; this.root.appendChild(sm); }
+      } else map.addControl(new mb.AttributionControl({ compact: true }), "top-right");
       this.mbHealth(map, cfg);
       this.mbDiagWatch(map, cfg);
       // Mapbox's mark, in its own compact form (the « m » alone, as Mapbox

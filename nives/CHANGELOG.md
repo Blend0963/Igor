@@ -11,7 +11,7 @@
   - **Relief et altitudes** : le sol en 3D (Mapbox Terrain), l'ombrage des reliefs et les courbes de niveau avec leur altitude ;
   - **Transports en commun** : les lignes de métro (bleu), RER et train (gris), tram (violet), en pointillés dans les tunnels, et les gares, stations et arrêts (bus à partir d'un zoom proche) avec leur nom ; un toucher sur un arrêt ouvre sa vignette.
 - **Une forme par type de lieu** pour les épingles d'Igor : goutte (manger), carré arrondi (commerces), rond (santé), hexagone (voiture), panneau (transports), losange (tourisme), montagne (nature), maison (hébergement), écusson (services publics).
-- Le logo Mapbox est enfin réduit à son seul symbole (la classe de Mapbox 3 était mal nommée) ; le « i » ouvre toujours les mentions.
+- Le logo Mapbox est enfin réduit à son seul symbole (la classe de Mapbox 3 était mal nommée) ; le « i » ouvre toujours les mentions. Avec `hide_attribution: true` dans la carte (déjà le cas d'Igor Explorer et de l'écran déporté), ni logo ni mentions Mapbox — au choix et aux risques du propriétaire (les conditions de Mapbox les exigent).
 - **Points de vue et sommets sur Mapbox** : les points de vue (jumelles) et les sommets (▲ nom · altitude) d'OpenStreetMap s'ajoutent aux lieux de Mapbox, comme dans Organic Maps ; ils suivent les types « Tourisme et culture » et « Nature et loisirs ». Un toucher ouvre la vignette d'Igor.
 
 ## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, autoradio sans retard
