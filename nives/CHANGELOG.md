@@ -1,3 +1,7 @@
+## 0.62.48 — Radars et stations-service sur les itinéraires proposés
+
+- **Radars et stations-service sur les itinéraires proposés** : sur chaque trajet, les radars officiels (petits repères rouges) et les deux stations les moins chères à moins de 400 m de la route, avec le prix du gazole ; la moins chère de toutes est en vert. L'étiquette résume : « 5 radars · gazole dès 1,739 € ». Le serveur d'Igor les calcule sur tout le trajet (nouveau service `nives.route_along`), avec la liste officielle des radars et le flux des prix du ministère.
+
 ## 0.62.47 — Position en direct du téléphone, et ses capteurs de mouvement
 
 - **Les capteurs du téléphone en plus du GPS** : dès qu'Igor Explorer est ouvert, ou l'écran déporté posé sur le socle de l'autoradio, l'accéléromètre, le gyroscope et la boussole du téléphone travaillent avec le GPS. Ils reconnaissent si vous êtes immobile, à pied (les pas sont comptés) ou en véhicule. Sur iPhone, l'autorisation est demandée au premier toucher.
