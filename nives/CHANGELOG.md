@@ -1,3 +1,13 @@
+## 0.62.43 — Trajet et flèches par-dessus les bâtiments, arrêts toujours là, dock allégé
+
+- **Trajet et flèches de manœuvre par-dessus les bâtiments 3D** de Mapbox, jamais assombris par leurs ombres. Les flèches étaient cachées derrière les bâtiments, et le trajet passait dans leur ombre. Réglage « Trajet à travers les bâtiments » : 100 % (par défaut) par-dessus ; moins : entre les bâtiments, vus au travers à ce point.
+- **Arrêts et gares toujours affichés** (métro, RER et train, tram ; bus en zoomant), avec le type « Transports » ; le calque « Transports en commun » n'ajoute plus que le tracé des lignes. Les noms de transport de Mapbox laissent la place à ces arrêts (pas de doublon).
+- **Dock d'Igor Explorer** : plus de bouton « Rando » (les sentiers sont un calque) ; vos tracés GPX s'ouvrent depuis « Lieux » → Calques → « Mes tracés GPX ». Le bouton « Stations » n'apparaît que pendant un trajet en voiture.
+- **Stations-service** masquées (épingles et prix) quand le type « Voiture » est masqué.
+- **Lieux de la voiture plus grands seulement pendant un trajet en voiture** (stations, parkings, bornes, garages, lavages, aires, radars) ; les autres lieux et le reste du temps : taille normale.
+- **Vignette** : plus de bouton « Igor », sa réponse arrive toute seule (`auto_igor: false` le ramène).
+- **Boussole « Nord »** : l'inclinaison reste telle quelle (vue du dessus gardée), au zoom avant comme au dézoom ; elle revient avec « Recentrer », ou en dézoomant jusqu'à la carte à plat puis en rezoomant.
+
 ## 0.62.42 — Igor répond tout seul, types de lieux, boussole, manœuvres au dernier moment, calques, formes des lieux
 
 - **Igor répond dès qu'on touche un lieu** : la vignette demande son avis tout de suite (avec les horaires et l'adresse trouvés), sans passer par le bouton « Igor ». `auto_igor: false` dans la carte le coupe.
