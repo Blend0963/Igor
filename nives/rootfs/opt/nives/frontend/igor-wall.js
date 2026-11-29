@@ -8978,6 +8978,9 @@
       });
       map.on("zoomend", () => this.refreshPois());
       map.on("pitchend", () => this.refreshPois());
+      // Tilted by hand (two fingers): that tilt is kept, zooming in or out,
+      // until « Recentrer » or a zoom out to the flat map and back in.
+      map.on("pitchend", (e) => { if (e && e.originalEvent && this.pitchOn()) this.pitchHold = map.getPitch(); });
       // A tap on the map asks what to do with the place under the finger.
       // (The held finger was tried twice for the same ask; twice the radio's
       // browsers kept the question to themselves. The plain tap answers.)
