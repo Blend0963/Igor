@@ -1,3 +1,12 @@
+## 0.62.46 — « Autour de moi » : la vue à hauteur d'homme
+
+- **Nouveau bouton « Autour » dans le dock d'Igor Explorer.** La caméra descend au niveau des yeux, la carte se floute, et seuls les lieux intéressants restent nets, chacun avec sa distance et ses minutes à pied. Ils sont placés selon leur direction : les plus proches en bas, les plus loin plus haut, les sommets sur l'horizon avec leur altitude.
+- **Boussole en haut** (N, NE, E…, avec le cap en degrés).
+- **Les capteurs du téléphone** (boussole, gyroscope) font tourner la vue quand vous vous tournez et suivent l'inclinaison du téléphone. Posé à plat un instant, le téléphone ramène la carte. Le doigt fait aussi tourner la vue : la boussole se met alors en pause, et le bouton « Boussole » la remet. Sur iPhone, l'autorisation est demandée au premier toucher. Sans boussole, le bouton disparaît et le doigt suffit.
+- **Position en direct du téléphone** pendant cette vue (plutôt que celle de GPS Logger, plus ancienne) ; les lieux se rechargent tous les 150 m.
+- **Filtres** : Tout, Manger, À voir, Transports, Commerces, Santé. Les lieux hors de vue sont signalés au bord de l'écran par une flèche (un toucher pour se tourner vers eux).
+- **Un toucher sur un lieu** : la carte se dézoome sur vous et sur lui, le trajet se dessine (en pointillés à pied, en trait jusqu'à 20 km en voiture) avec sa durée, et la vignette du lieu s'ouvre (« Y aller » lance le guidage). Le trajet disparaît avec la vignette.
+
 ## 0.62.45 — Sentiers téléchargés à l'avance, inclinaison gardée, police et noms de rues
 
 - **Police de la carte** (Mapbox) : réglage « Police de la carte » dans la fenêtre Carte → Lumière : « Mapbox (DIN Pro) » par défaut, « Igor (Barlow) » (étroite et nette, celle de la carte d'Igor), ou « Rubik ». Le style « Igor Signature » prend Barlow, sauf choix contraire.

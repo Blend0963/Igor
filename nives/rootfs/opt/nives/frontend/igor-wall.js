@@ -5601,7 +5601,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.45";
+  var GPS_CARD_VERSION = "0.62.46";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -7090,6 +7090,7 @@
       if (this.map && !this.raf) this.raf = requestAnimationFrame(() => this.tick()); if (this.onCmd) window.addEventListener("igor-gps-cmd", this.onCmd); }
     disconnectedCallback() {
       cancelAnimationFrame(this.raf); this.raf = null;
+      if (this.arOn) this.aroundOff(true);
       // A page left (another dashboard): its map is let go after 20 s — a
       // phone gives few 3D contexts, and maps kept alive behind the scenes
       // ran them out (no map drew any more, on any page, until a reload).
@@ -7360,6 +7361,34 @@
         "ha-card.mbx .panel button.go, ha-card.mbx .ask button.yes { background: var(--acc); border-color: var(--acc); color: var(--accTx); } ha-card.mbx .panel button.igo { background: none; border-color: var(--acc); color: var(--acc); }" +
         "ha-card.mbx .rpanel .ropt.sel, ha-card.mbx .rpanel .seg button.on { border-color: var(--acc); } ha-card.mbx .rpanel .seg button.on { color: var(--acc); } ha-card.mbx .rpanel .ropt .cost strong { color: var(--tx); }" +
         "ha-card.mbx .alttag { background: var(--ui); color: var(--tx); border-color: var(--bd); box-shadow: var(--sh); } ha-card.mbx .tbar b { color: var(--tx); }" +
+        // « Autour de moi »: the map blurred under the places worth it.
+        "#card.around #map { filter: blur(6px) brightness(.62) saturate(.8); }" +
+        "#card.around > :not(#map):not(#aroundUI):not(#toast) { visibility: hidden; }" +
+        ".arui { position: absolute; inset: 0; z-index: 40; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font-family: Barlow, 'DejaVu Sans', Roboto, sans-serif; color: #eef3fb; }" +
+        ".ar-comp { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 18px); height: 34px; border-bottom: 1px solid rgba(255,255,255,.22); background: linear-gradient(rgba(6,10,18,.55), rgba(6,10,18,0)); }" +
+        ".ar-comp b, .ar-comp i { position: absolute; top: 6px; transform: translateX(-50%); }" +
+        ".ar-comp b { font-size: 15px; letter-spacing: 1px; font-weight: 700; color: #d7e2f2; }" +
+        ".ar-comp b.n { color: #ffb547; } .ar-comp i { width: 1px; height: 9px; top: 22px; background: rgba(255,255,255,.45); }" +
+        ".ar-hd { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 56px); font-size: 13px; font-weight: 700; letter-spacing: .5px; color: #ffb547; background: rgba(6,10,18,.6); border-radius: 10px; padding: 2px 9px; }" +
+        ".ar-hd::before { content: ''; position: absolute; left: 50%; top: -6px; margin-left: -5px; border: 5px solid transparent; border-top: 0; border-bottom-color: #ffb547; }" +
+        ".ar-x { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 60px); width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(12,18,30,.75); color: #fff; display: grid; place-items: center; }" +
+        ".ar-tags { position: absolute; inset: 0; }" +
+        ".ar-tag { position: absolute; left: 0; top: 0; cursor: pointer; transition: opacity .3s; will-change: transform; }" +
+        ".ar-tag .c { display: flex; align-items: center; gap: 8px; max-width: 170px; background: rgba(18,25,40,.92); border: 1px solid rgba(120,150,200,.35); border-radius: 13px; padding: 6px 10px 6px 6px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }" +
+        ".ar-tag .c i { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; }" +
+        ".ar-tag .c div { min-width: 0; } .ar-tag b { display: block; font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }" +
+        ".ar-tag small { display: block; font-size: 11.5px; color: #a8b6cc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }" +
+        ".ar-tag .st { width: 2px; margin: 0 auto; background: linear-gradient(rgba(255,255,255,.6), rgba(255,255,255,0)); }" +
+        ".ar-tag.pk .c { background: rgba(14,30,20,.85); border-color: rgba(120,200,140,.4); }" +
+        ".ar-edge { position: absolute; top: 46%; max-width: 120px; padding: 6px 9px; border-radius: 11px; border: 1px solid rgba(255,255,255,.18); background: rgba(12,18,30,.78); color: #dbe6f6; font: inherit; font-size: 12px; text-align: left; }" +
+        ".ar-edge.l { left: 6px; } .ar-edge.r { right: 6px; text-align: right; } .ar-edge b { font-size: 13px; } .ar-edge small { display: block; color: #9fb0c8; }" +
+        ".ar-hint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: 7px 13px; border-radius: 12px; font-size: 13px; transition: opacity .6s; white-space: nowrap; }" +
+        ".ar-hint.gone { opacity: 0; }" +
+        ".ar-bot { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 14px); background: linear-gradient(rgba(6,10,18,0), rgba(6,10,18,.85) 40%); display: flex; gap: 8px; align-items: center; }" +
+        ".ar-chips { flex: 1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }" +
+        ".ar-chips button, .ar-cb { flex: none; font: inherit; font-size: 14px; color: #dbe6f6; background: rgba(30,40,60,.85); border: 1px solid rgba(255,255,255,.14); border-radius: 16px; padding: 7px 12px; }" +
+        ".ar-chips button.on { background: #2f6fd6; border-color: #5b95f0; color: #fff; }" +
+        ".ar-cb { display: flex; align-items: center; gap: 5px; } .ar-cb.on { background: #8a5a12; border-color: #ffb547; color: #fff; } .ar-cb ha-icon { --mdc-icon-size: 18px; }" +
         // Igor's vignette over a place.
         ".pvig { width: min(340px, calc(100vw - 28px)); background: var(--ui); border: 1px solid var(--bd); border-radius: 8px; box-shadow: var(--sh); color: var(--tx); font-family: 'DejaVu Sans', Roboto, sans-serif; overflow: hidden; cursor: default; }" +
         ".pv-h { display: flex; gap: 11px; align-items: center; padding: 11px 12px; } .pv-h > i { width: 44px; height: 44px; flex: none; border-radius: 6px; background: var(--pc); display: grid; place-items: center; }" +
@@ -7474,6 +7503,7 @@
         '<button id="overview" data-l="Itinéraires" title="Choisir l’itinéraire" hidden><ha-icon icon="mdi:map-search"></ha-icon></button>' +
         '<button id="places" data-l="Lieux" title="Lieux" hidden><ha-icon icon="mdi:map-marker-multiple"></ha-icon></button>' +
         '<button id="hike" data-l="Rando" title="Randonnée"><ha-icon icon="mdi:hiking"></ha-icon></button>' +
+        '<button id="around" data-l="Autour" title="Autour de moi" hidden><ha-icon icon="mdi:binoculars"></ha-icon></button>' +
         '<button id="layers" data-l="Couches" title="Couches"><ha-icon icon="mdi:layers"></ha-icon></button>' +
         '<button id="full" data-l="Plein écran" title="Plein écran"><ha-icon icon="mdi:fullscreen"></ha-icon></button></div>' +
         '<div class="dbar" id="dbar"><ha-icon icon="mdi:magnify"></ha-icon><span>Où allez-vous ?</span><button type="button" class="dmic" id="dmic" title="Demander à Igor"><ha-icon icon="mdi:microphone"></ha-icon></button></div><div class="dside" id="dside"></div>' +
@@ -7585,7 +7615,9 @@
         $("places").classList.toggle("on", !this.poiOff);
         $("hike").hidden = true; $("htrails").hidden = true;
         $("fuel").hidden = true;  // shown while a car route runs (dockButtons)
+        $("around").hidden = false;
       }
+      $("around").addEventListener("click", () => this.aroundOn());
       // Walking: the marked trails (a layer), and the GPX tracks kept on this screen.
       // The marked trails: a layer turned on by hand (« Rando », or « Lieux » → Calques).
       try { this.trailsOn = localStorage.getItem("igor-trails") === "1"; } catch (e) { this.trailsOn = false; }
@@ -10361,6 +10393,7 @@
       });
     },
     closePick() {
+      if (this.peekClear) this.peekClear();
       if (this._pick) { try { this._pick.getElement().dispatchEvent(new Event("igor-gone")); } catch (e) { /* gone */ } }
       if (this._pick) { try { this._pick.remove(); } catch (e) { /* gone */ } this._pick = null; }
     },
@@ -11779,6 +11812,319 @@
     }
   });
 
+  // ----- « Autour de moi »: the view at a walker's eyes -----
+  // The camera comes down to the street, the map blurs, and only the places
+  // worth it stay sharp: each says where it lies from here (its direction on
+  // the compass strip, its distance, the minutes on foot). The phone's own
+  // sensors turn the view (compass, gyroscope: the way the back of the phone
+  // looks), the finger too; the phone laid flat brings the map back. A touch
+  // on a place: the map opens out, the way there is drawn, its vignette shows.
+  // Mountains far off stand on the horizon with their height.
+  var AR_FILTERS = [["tout", "Tout", null], ["manger", "Manger", ["manger"]], ["voir", "À voir", ["tourisme", "nature"]], ["transport", "Transports", ["transport"]],
+    ["courses", "Commerces", ["courses"]], ["sante", "Santé", ["sante", "services"]]];
+  var AR_PEAK = "M14,6L10.25,11L13.1,14.8L11.5,16C9.81,13.75 7,10 7,10L1,18H23L14,6Z";
+  // Where the back of the phone looks (compass degrees), and how far up from
+  // the ground (0: straight down, 90: the horizon) — the W3C's formula.
+  function arLook(a, b, g) {
+    var r = Math.PI / 180, cA = Math.cos(a * r), sA = Math.sin(a * r), cB = Math.cos(b * r), sB = Math.sin(b * r), cG = Math.cos(g * r), sG = Math.sin(g * r);
+    var vx = -cA * sG - sA * sB * cG, vy = -sA * sG + cA * sB * cG, up = Math.acos(Math.max(-1, Math.min(1, cB * cG))) / r;
+    // Held flat, the back looks at the ground: the top edge gives the way.
+    var hd = Math.hypot(vx, vy) > 0.3 ? (Math.atan2(vx, vy) / r + 360) % 360 : (360 - a) % 360;
+    return { heading: hd, up: up };
+  }
+  Object.assign(IgorGpsCard.prototype, {
+    aroundOn() {
+      var map = this.map;
+      if (!map || this.arOn) return;
+      var here = this.livePos || this.pos || (this.fix && this.fix.point);
+      if (!here) { this.toast("Position inconnue pour l'instant", 3000); return; }
+      this.closePick(); this.peekClear();
+      this.arOn = true; this.arPos = here.slice(); this.arBr = map.getBearing(); this.arPitch = 82; this.arCompass = true; this.arFilter = this.arFilter || "tout";
+      this.arItems = []; this.arPeaks = []; this.arEls = {};
+      this.follow = false; clearTimeout(this.resume); this.viewKey = null;
+      try { if (map.setMaxPitch) { this.arMaxPitch = map.getMaxPitch(); map.setMaxPitch(85); } } catch (e) { /* its own limit */ }
+      var card = this.$("card"); card.classList.add("around");
+      var ui = document.createElement("div"); ui.id = "aroundUI"; ui.className = "arui";
+      ui.innerHTML = '<div class="ar-comp" id="arComp"></div><div class="ar-hd" id="arHd"></div>' +
+        '<button type="button" class="ar-x" id="arX" title="Revenir à la carte"><ha-icon icon="mdi:close"></ha-icon></button>' +
+        '<div class="ar-tags" id="arTags"></div><div class="ar-hint" id="arHint">Tournez-vous, ou glissez le doigt</div>' +
+        '<div class="ar-bot"><div class="ar-chips" id="arChips"></div>' +
+        '<button type="button" class="ar-cb" id="arCb"><ha-icon icon="mdi:compass"></ha-icon><span>Boussole</span></button></div>';
+      card.appendChild(ui);
+      var $ = (id) => ui.querySelector("#" + id);
+      $("arX").addEventListener("click", (ev) => { ev.stopPropagation(); this.aroundOff(); });
+      AR_FILTERS.forEach((f) => {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = f[1]; b.dataset.f = f[0];
+        b.addEventListener("click", (ev) => { ev.stopPropagation(); this.arFilter = f[0]; this.aroundChips(); this.aroundLoad(); });
+        $("arChips").appendChild(b);
+      });
+      this.aroundChips();
+      $("arCb").addEventListener("click", (ev) => { ev.stopPropagation(); this.arCompass = !this.arCompass; this.aroundSensors(this.arCompass); this.aroundCompassBtn(); });
+      // The finger turns the view (the compass rests until « Boussole »).
+      var drag = null;
+      ui.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button,.ar-tag")) return; drag = { x: ev.clientX, br: this.arBr, moved: false }; try { ui.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } });
+      ui.addEventListener("pointermove", (ev) => {
+        if (!drag) return;
+        var dx = ev.clientX - drag.x;
+        if (!drag.moved && Math.abs(dx) < 6) return;
+        if (!drag.moved) { drag.moved = true; if (this.arCompass) { this.arCompass = false; this.aroundSensors(false); this.aroundCompassBtn(); } }
+        this.arBr = (drag.br - dx * this.arFov() / ui.clientWidth + 720) % 360;
+      });
+      var up = () => { drag = null; };
+      ui.addEventListener("pointerup", up); ui.addEventListener("pointercancel", up);
+      setTimeout(() => { var h = $("arHint"); if (h) h.classList.add("gone"); }, 4500);
+      map.easeTo({ center: this.arPos, zoom: 18, pitch: Math.min(this.arPitch, map.getMaxPitch ? map.getMaxPitch() : 85), bearing: this.arBr, duration: 1100 });
+      this.aroundSensors(true);
+      this.aroundGeo(true);
+      this.aroundLoad();
+      var loop = () => { if (!this.arOn) return; this.arRaf = requestAnimationFrame(loop); this.aroundFrame(); };
+      this.arRaf = requestAnimationFrame(loop);
+    },
+    // Back to the map: following again (`keep`: the camera stays for a place
+    // just touched).
+    aroundOff(keep) {
+      if (!this.arOn) return;
+      this.arOn = false;
+      cancelAnimationFrame(this.arRaf);
+      this.aroundSensors(false); this.aroundGeo(false);
+      var ui = this.$("aroundUI"); if (ui) ui.remove();
+      this.$("card").classList.remove("around");
+      try { if (this.map && this.map.setMaxPitch && this.arMaxPitch != null) { if (this.map.getPitch() > this.arMaxPitch) this.map.jumpTo({ pitch: this.arMaxPitch }); this.map.setMaxPitch(this.arMaxPitch); } } catch (e) { /* fine */ }
+      if (!keep) { this.pitchHold = null; this.setFollow(true); }
+    },
+    arFov() { var ui = this.$("aroundUI"); return ui && ui.clientWidth > ui.clientHeight ? 110 : 80; },
+    aroundChips() { var ui = this.$("aroundUI"); if (ui) ui.querySelectorAll("#arChips button").forEach((b) => b.classList.toggle("on", b.dataset.f === this.arFilter)); },
+    aroundCompassBtn() {
+      var b = this.$("aroundUI") && this.$("aroundUI").querySelector("#arCb");
+      if (!b) return;
+      b.classList.toggle("on", !!this.arCompass && !!this.arSensed);
+      b.hidden = this.arSensorsNone === true;
+    },
+    // The phone's compass and gyroscope, read by the page itself (no sensor
+    // in Home Assistant needed). iPhone: the permission asked at the touch.
+    aroundSensors(on) {
+      if (this.arOrient) { window.removeEventListener("deviceorientationabsolute", this.arOrient); window.removeEventListener("deviceorientation", this.arOrient); this.arOrient = null; }
+      if (!on) return;
+      var go = () => {
+        var absEvents = "ondeviceorientationabsolute" in window;
+        this.arOrient = (e) => {
+          if (!this.arOn || !this.arCompass) return;
+          var hd, upA = null;
+          if (e.webkitCompassHeading != null) { hd = e.webkitCompassHeading; if (e.beta != null) upA = arLook(0, e.beta, e.gamma || 0).up; }
+          else if (e.alpha != null && (e.absolute || absEvents === false || e.type === "deviceorientationabsolute")) { var L = arLook(e.alpha, e.beta || 0, e.gamma || 0); hd = L.heading; upA = L.up; }
+          if (hd == null || isNaN(hd)) return;
+          if (!this.arSensed || this.arSensorsNone) { this.arSensed = true; this.arSensorsNone = false; this.aroundCompassBtn(); }
+          // Smoothed on the circle (the needle shakes otherwise).
+          var d = ((hd - this.arBr + 540) % 360) - 180;
+          this.arBr = (this.arBr + d * 0.18 + 360) % 360;
+          if (upA != null) {
+            this.arPitch += (Math.max(55, Math.min(85, upA)) - this.arPitch) * 0.15;
+            // Laid flat a moment: back to the map.
+            if (upA < 22) { if (!this.arFlatAt) this.arFlatAt = Date.now(); else if (Date.now() - this.arFlatAt > 1500) { this.arFlatAt = null; this.aroundOff(); } }
+            else this.arFlatAt = null;
+          }
+        };
+        window.addEventListener(absEvents ? "deviceorientationabsolute" : "deviceorientation", this.arOrient);
+        // Nothing heard in 2 s: a phone (or a computer) without a compass.
+        clearTimeout(this.arSenseT);
+        this.arSenseT = setTimeout(() => { if (this.arOn && !this.arSensed) { this.arSensorsNone = true; this.aroundCompassBtn(); } }, 2000);
+      };
+      var D = window.DeviceOrientationEvent;
+      // Asked where the browser asks (iPhone; some Chrome too); listened to
+      // whatever the answer — silence for 2 s alone hides the button.
+      if (D && typeof D.requestPermission === "function") D.requestPermission().then(go, go);
+      else if (D) go();
+      else { this.arSensorsNone = true; this.aroundCompassBtn(); }
+    },
+    // The phone's own position, live (GPS Logger's is minutes old): the view
+    // stands where you stand.
+    aroundGeo(on) {
+      if (this.arWatch != null) { try { navigator.geolocation.clearWatch(this.arWatch); } catch (e) { /* gone */ } this.arWatch = null; }
+      if (!on || !navigator.geolocation) return;
+      try {
+        this.arWatch = navigator.geolocation.watchPosition((p) => {
+          var c = [p.coords.longitude, p.coords.latitude];
+          this.livePos = c; this.livePosAt = Date.now();
+          if (!this.arOn) return;
+          var moved = gpsDist(this.arPos, c);
+          this.arPos = c;
+          if (!this.arLoadedAt || gpsDist(this.arLoadedAt, c) > 150) this.aroundLoad();
+          else if (moved > 2) this.aroundMeasure();
+        }, () => { /* refused: GPS Logger's position */ }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+      } catch (e) { /* no geolocation */ }
+    },
+    async aroundLoad() {
+      var here = this.arPos, f = AR_FILTERS.find((x) => x[0] === this.arFilter) || AR_FILTERS[0];
+      this.arLoadedAt = here.slice();
+      var subs = f[2] ? Object.keys(GPS_PLACE_OF).filter((k) => f[2].indexOf(GPS_PLACE_OF[k][0]) >= 0) : null;
+      var token = (this.arLoadTok = (this.arLoadTok || 0) + 1);
+      var got = [];
+      try { got = await this.igorNear([here], 1200, subs, 120); } catch (e) { got = []; }
+      if (token !== this.arLoadTok || !this.arOn) return;
+      var off = this.famOffSet ? this.famOffSet() : {};
+      this.arItems = (got || []).filter((p) => p && p.name && isFinite(p.lon)).map((p) => {
+        var of = GPS_PLACE_OF[p.subclass] || GPS_PLACE_OF[p.class] || ["services", "map-marker"];
+        return { key: "p" + (p.id || p.name + p.lon), name: String(p.name).slice(0, 34), kind: GPS_PLACE_FR[p.subclass] || GPS_PLACE_FR[p.class] || "", fam: of[0], icon: of[1],
+          ll: [p.lon, p.lat], props: { id: p.id || "", name: p.name, subclass: p.subclass, class: p.class }, rank: p.rank || 3 };
+      }).filter((it) => f[2] || !off[it.fam]);
+      this.arPeaks = this.aroundPeaks();
+      this.aroundMeasure();
+    },
+    // The summits the map's tiles know (names and heights), out to 80 km.
+    aroundPeaks() {
+      var map = this.map, out = [], seen = {};
+      if (!map || !map.getSource || !map.getSource("igor-osm")) return out;
+      try {
+        (map.querySourceFeatures("igor-osm", { sourceLayer: "mountain_peak" }) || []).forEach((f) => {
+          var p = f.properties || {}, c = f.geometry && f.geometry.coordinates, n = p["name:fr"] || p.name;
+          if (!n || !c || seen[n]) return; seen[n] = 1;
+          var d = gpsDist(this.arPos, c);
+          if (d > 300 && d < 80000) out.push({ key: "k" + n, name: String(n).slice(0, 30), peak: true, ele: Number(p.ele) || null, ll: c, props: { name: n, subclass: "peak" } });
+        });
+      } catch (e) { /* tiles not there yet */ }
+      return out.sort((a, b) => (b.ele || 0) - (a.ele || 0)).slice(0, 12);
+    },
+    aroundMeasure() {
+      var here = this.arPos;
+      (this.arItems || []).concat(this.arPeaks || []).forEach((it) => { it.d = gpsDist(here, it.ll); it.brg = gpsBearing(here, it.ll); });
+      this.arDirty = true;
+    },
+    aroundFrame() {
+      var map = this.map, ui = this.$("aroundUI");
+      if (!map || !ui) return;
+      var now = performance.now();
+      // The map follows the eyes (30 times a second at most).
+      if (!this.arCamAt || now - this.arCamAt > 33) {
+        var c = map.getCenter(), br = map.getBearing(), p = map.getPitch();
+        var want = Math.min(this.arPitch, map.getMaxPitch ? map.getMaxPitch() : 85);
+        if (!map.isEasing || !map.isEasing()) {
+          if (Math.abs(((this.arBr - br + 540) % 360) - 180) > 0.2 || Math.abs(want - p) > 0.3 || gpsDist([c.lng, c.lat], this.arPos) > 0.5) {
+            map.jumpTo({ center: this.arPos, bearing: this.arBr, pitch: want, zoom: 18 });
+          }
+        }
+        this.arCamAt = now;
+      }
+      var W = ui.clientWidth, H = ui.clientHeight, fov = this.arFov(), br = this.arBr;
+      if (this.arDrawn === br + "|" + W + "|" + H && !this.arDirty) return;
+      this.arDrawn = br + "|" + W + "|" + H; this.arDirty = false;
+      var X = (deg) => W / 2 + (((deg - br + 540) % 360) - 180) / (fov / 2) * (W / 2);
+      // The compass strip: a mark every 15°, the cardinal points named.
+      var comp = ui.querySelector("#arComp"), names = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO" }, h = "";
+      for (var dg = 0; dg < 360; dg += 15) {
+        var x = X(dg);
+        if (x < -20 || x > W + 20) continue;
+        h += names[dg] != null ? '<b style="left:' + x.toFixed(1) + 'px"' + (dg === 0 ? ' class="n"' : "") + '>' + names[dg] + '</b>' : '<i style="left:' + x.toFixed(1) + 'px"></i>';
+      }
+      comp.innerHTML = h;
+      var cards = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+      ui.querySelector("#arHd").textContent = cards[Math.round(br / 45) % 8] + " " + Math.round(br) + "°";
+      // The tags: across by their direction, up by their distance (near
+      // low, far high, the summits on the horizon); the nearest first, a tag
+      // lifted when it would cover another, the rest left out.
+      var tags = ui.querySelector("#arTags"), boxes = [], keep = {}, sides = { l: null, r: null };
+      var top = H * 0.2, low = H * 0.66;
+      var list = (this.arItems || []).filter((it) => it.d != null).sort((a, b) => a.d - b.d).slice(0, 40).concat(this.arPeaks || []);
+      var shown = 0;
+      list.forEach((it) => {
+        if (it.d == null) return;
+        var rel = ((it.brg - br + 540) % 360) - 180;
+        if (Math.abs(rel) > fov / 2 + 4) {
+          // Out of sight: the nearest on each side as an arrow at the edge.
+          if (!it.peak) { var s = rel < 0 ? "l" : "r"; if (!sides[s] || it.d < sides[s].d) sides[s] = it; }
+          return;
+        }
+        if (!it.peak && shown >= 14) return;
+        var x = X(it.brg), y = it.peak ? top - 4 + Math.min(1, it.d / 80000) * -10 : low - (Math.log(Math.min(1500, Math.max(20, it.d)) / 20) / Math.log(1500 / 20)) * (low - top - 40);
+        var w = it.peak ? 120 : 150, hh = 44, bx = { x: x - w / 2, y: y - hh, w: w, h: hh };
+        for (var tries = 0; tries < 4 && boxes.some((o) => bx.x < o.x + o.w && o.x < bx.x + bx.w && bx.y < o.y + o.h && o.y < bx.y + bx.h); tries++) bx.y -= hh + 6;
+        if (boxes.some((o) => bx.x < o.x + o.w && o.x < bx.x + bx.w && bx.y < o.y + o.h && o.y < bx.y + bx.h) || bx.y < 70) return;
+        boxes.push(bx); shown++;
+        keep[it.key] = 1;
+        var el = this.aroundTag(it, tags);
+        el.style.transform = "translate(" + (x - el.offsetWidth / 2).toFixed(1) + "px," + bx.y.toFixed(1) + "px)";
+        var st = el.querySelector(".st"); if (st) st.style.height = Math.max(0, y - bx.y - hh + 30).toFixed(0) + "px";
+        el.style.opacity = it.peak ? 0.92 : Math.max(0.55, 1 - it.d / 2400).toFixed(2);
+      });
+      ["l", "r"].forEach((s) => {
+        var it = sides[s]; if (!it) return;
+        keep["e" + s] = 1;
+        var el = this.arEls["e" + s];
+        if (!el) { el = this.arEls["e" + s] = document.createElement("button"); el.type = "button"; el.className = "ar-edge " + s; tags.appendChild(el); el.addEventListener("click", (ev) => { ev.stopPropagation(); if (el._it) this.arBr = el._it.brg; this.arDirty = true; }); }
+        el._it = it;
+        el.innerHTML = (s === "l" ? "← " : "") + "<b></b><small>" + gpsMetres(it.d) + "</small>" + (s === "r" ? " →" : "");
+        el.querySelector("b").textContent = it.name;
+      });
+      Object.keys(this.arEls).forEach((k) => { var el = this.arEls[k]; el.hidden = !keep[k]; });
+    },
+    aroundTag(it, tags) {
+      var el = this.arEls[it.key];
+      if (el && el._d === Math.round(it.d / 10)) return el;
+      if (!el) {
+        el = this.arEls[it.key] = document.createElement("div");
+        el.className = "ar-tag" + (it.peak ? " pk" : "");
+        el.addEventListener("click", (ev) => { ev.stopPropagation(); this.aroundPick(it); });
+        tags.appendChild(el);
+      }
+      el._d = Math.round(it.d / 10);
+      var fam = GPS_PLACE_FAM[it.fam] || { color: "#4f9a3a" }, esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+      var icon = it.peak ? '<svg width="16" height="16" viewBox="0 0 24 24"><path fill="#fff" d="' + AR_PEAK + '"/></svg>' : gpsPlaceSvg(it.icon, 16);
+      var sub = it.peak ? (it.ele ? Math.round(it.ele) + " m · " : "") + gpsMetres(it.d) : gpsMetres(it.d) + (it.d < 3000 ? " · " + Math.max(1, Math.round(it.d / 75)) + " min à pied" : "") + (it.kind ? " · " + esc(it.kind) : "");
+      el.innerHTML = '<div class="c"><i style="background:' + (it.peak ? "#4f9a3a" : fam.color) + '">' + icon + '</i><div><b>' + esc(it.name) + '</b><small>' + sub + '</small></div></div><div class="st"></div>';
+      return el;
+    },
+    // A place touched: the map opens out on you and it, the way there drawn,
+    // its vignette on it.
+    aroundPick(it) {
+      var map = this.map, here = this.arPos.slice(), br = this.arBr;
+      this.aroundOff(true);
+      this.follow = false; this.$("recenter").hidden = false; clearTimeout(this.resume);
+      var far = it.d > 20000;
+      var go = () => {
+        map.off("moveend", go);
+        if (!this.$("card")) return;
+        this.placeVignette({ props: it.props, ll: it.ll });
+        if (!far) this.peekRoute(here, it.ll, it.d > 4000 ? "car" : "pedestrian");
+      };
+      try {
+        map.on("moveend", go);
+        map.fitBounds([[Math.min(here[0], it.ll[0]), Math.min(here[1], it.ll[1])], [Math.max(here[0], it.ll[0]), Math.max(here[1], it.ll[1])]],
+          { padding: { top: 190, bottom: 230, left: 50, right: 50 }, bearing: br, pitch: 35, maxZoom: 17.5, duration: 1400 });
+      } catch (e) { go(); }
+    },
+    // The way there, drawn as it is found (dots on foot, a line by car); gone
+    // with the vignette.
+    async peekRoute(from, to, mode) {
+      var tok = (this.peekTok = (this.peekTok || 0) + 1), r = null;
+      try {
+        var res = await this._hass.callWS({ type: "call_service", domain: "nives", service: "route", return_response: true,
+          service_data: { from: [from[1], from[0]], to: [to[1], to[0]], via: [], avoid: [], avoid_types: [], route_type: "fastest", mode: mode } });
+        r = res && res.response && res.response.route;
+      } catch (e) { r = null; }
+      var map = this.map;
+      if (tok !== this.peekTok || !map || !this._pick) return;
+      var co = r && r.coords && r.coords.length > 1 ? r.coords : [from, to];
+      var foot = mode === "pedestrian";
+      if (!map.getSource("igor-peek")) {
+        map.addSource("igor-peek", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "igor-peek-case", type: "line", source: "igor-peek", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#0b1a2e", "line-width": 9, "line-opacity": 0.55 } });
+        map.addLayer({ id: "igor-peek", type: "line", source: "igor-peek", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#4aa3ff", "line-width": 5 } });
+      }
+      try { map.setPaintProperty("igor-peek", "line-dasharray", foot ? [0.2, 1.8] : [1, 0]); } catch (e) { /* fine */ }
+      var t0 = performance.now(), n = co.length;
+      var step = () => {
+        if (tok !== this.peekTok || !map.getSource("igor-peek")) return;
+        var k = Math.min(1, (performance.now() - t0) / 900), m = Math.max(2, Math.round(n * k));
+        map.getSource("igor-peek").setData({ type: "Feature", geometry: { type: "LineString", coordinates: co.slice(0, m) }, properties: {} });
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      if (r && r.duration) this.toast((foot ? "À pied" : "En voiture") + " · " + Math.max(1, Math.round(r.duration / 60)) + " min · " + gpsMetres(r.distance || 0), 5000);
+    },
+    peekClear() {
+      this.peekTok = (this.peekTok || 0) + 1;
+      try { var s = this.map && this.map.getSource && this.map.getSource("igor-peek"); if (s) s.setData({ type: "FeatureCollection", features: [] }); } catch (e) { /* fine */ }
+    }
+  });
   Object.assign(IgorGpsCard.prototype, {
     // ----- what the card shows: kept by this screen -----
     loadLayers() {
