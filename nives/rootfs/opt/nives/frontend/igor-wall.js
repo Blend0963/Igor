@@ -5830,7 +5830,13 @@
     } else if (moved == null || gpsTurn(st.heading, moved) <= 100) {
       // Only the GPS's course says « backwards »: a course is not proof, the
       // car has to have really moved the other way.
+    } else if (fix.gyroTurn != null && Math.abs(fix.gyroTurn) < 100 && (st.blocked = (st.blocked || 0) + 1) < 10) {
+      // The phone's gyroscope felt no half turn in the last 20 s: the GPS
+      // is wrong (a reflection, a bridge), the car goes on its way. Ten such
+      // fixes in a row: the GPS is believed after all (a turn missed).
+      st.votes = 0;
     } else {
+      st.blocked = 0;
       st.votes = (st.votes || 0) + (agree ? 2 : 1);
       if (st.votes >= (v > GPS_FWD ? 2 : 3)) { st.heading = cand; st.votes = 0; st.turned = fix.t; }
     }
@@ -7292,6 +7298,9 @@
         ".nav .x { font-size: 12px; color: #878c95; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nav .x[hidden] { display: none; }" +
         ".eta .st { flex: none; max-width: 40%; color: #e9e4da; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid #22262c; padding-left: 14px; display: block; -webkit-line-clamp: unset; }" +
         // The routes to choose from, and the lanes to take.
+        // The routes drawn on the map: their list a sheet at the bottom, the map seen above it.
+        ".rpanel.sheet { top: auto; max-height: 46%; border-radius: 16px 16px 0 0; padding-top: 10px; box-shadow: 0 -8px 24px rgba(0,0,0,.35); }" +
+        ".rpanel.sheet .ropt { padding-top: 8px; padding-bottom: 8px; } .rpanel.sheet .ropt b { font-size: 20px; }" +
         ".rpanel .ropt { gap: 14px; } .rpanel .ropt.sel { border-color: #59d0e0; } .rpanel .ropt .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }" +
         ".rpanel .ropt b { font-family: 'Chakra Petch', " + MONO + "; font-size: 24px; font-weight: 500; } .rpanel .ropt .r { margin-left: auto; text-align: right; font-size: 15px; }" +
         // Each route's cost: tolls (HERE) + fuel, and the total.
@@ -7413,6 +7422,13 @@
         ".souvview .sv-bar button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: #fff; display: grid; place-items: center; } .souvview .sv-bar button:disabled { opacity: .3; }" +
         ".souvview .sv-a { display: flex; gap: 8px; padding: 8px 14px 0; } .souvview .sv-a button { flex: 1; height: 46px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; --mdc-icon-size: 20px; }" +
         ".souvview .sv-a .sv-go { background: var(--acc, #2f6fd6); border-color: transparent; }" +
+        // The routes offered, on the map.
+        ".chmk.bub { display: flex; flex-direction: column; align-items: center; cursor: pointer; filter: drop-shadow(0 3px 8px rgba(0,0,0,.45)); }" +
+        ".chmk.bub b { color: #fff; font: 700 15px/1 Barlow, Roboto, sans-serif; padding: 6px 10px 5px; border-radius: 9px 9px 0 0; }" +
+        ".chmk.bub small { background: var(--ui, #12161d); color: var(--tx, #e9e4da); font-size: 11.5px; padding: 3px 8px; white-space: nowrap; }" +
+        ".chmk.bub i { background: var(--ui, #12161d); color: var(--dim, #8a93a0); font-size: 10.5px; font-style: normal; padding: 0 8px 4px; border-radius: 0 0 9px 9px; white-space: nowrap; }" +
+        ".chmk.mk { min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; font: 700 11px/1 Barlow, Roboto, sans-serif; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }" +
+        ".chmk.toll { background: #d9a441; } .chmk.lez { background: #2e9b5f; } .chmk.ferry { background: #2f6fd6; } .chmk.wx { background: #45526a; font-size: 13px; }" +
         // The parked car.
         ".carmk { cursor: pointer; } .carmk i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50% 50% 50% 6px; transform: rotate(-45deg); background: #2f6fd6; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45); }" +
         ".carmk i svg { transform: rotate(45deg); }" +
@@ -8526,7 +8542,9 @@
         this.reloc = true;
       } else {
         this.hstate = this.hstate || { heading: this.fix ? this.heading : null };
-        gpsHeadingStep(this.hstate, { p: p, t: Date.now(), course: course, gpsSpeed: gpsSpeed, speed: this.speedMps(), accuracy: this.accuracy });
+        gpsHeadingStep(this.hstate, { p: p, t: Date.now(), course: course, gpsSpeed: gpsSpeed, speed: this.speedMps(), accuracy: this.accuracy,
+          gyroTurn: this.sensOn && this.config.display_only ? this.sensTurn(20000) : null });
+        if (this.sensOn && this.config.display_only && !this.sensDR) this.sensLearn(course, gpsSpeed);
         if (this.hstate.heading != null) this.heading = this.hstate.heading;
       }
       // Where the car really goes (not where the arrow points): the GPS's own
@@ -9947,6 +9965,7 @@
       return out.slice(0, 6);
     },
     setDestination(d, write) {
+      if (this.choice && (!d || d !== this.dest)) this.choiceClear(!!d);
       this.closePick();
       this.dest = d;
       this.route = null;
@@ -10954,6 +10973,7 @@
       if (!opts.length) return false;
       var pick = (o) => {
         clearTimeout(this.pickTimer);
+        this.choiceClear();
         this.routeOpts = null;
         this.publishRoutes("");
         this.$("rpanel").hidden = true;
@@ -10970,6 +10990,7 @@
       // card `routes`), « ms|min~dist~bouchons~libellé~péage~zfe;… »; its
       // answer comes back by route_choice (« ms|n »).
       this.routeOpts = { opts: opts, pick: pick };
+      try { this.choiceDraw(opts, pick); } catch (e) { /* the list alone */ }
       // « min~dist~bouchons~libellé~péage~zfe~péage€~total€~estimé~météo » (the weather once HERE answered).
       var routesAt = Date.now(), routesText = () => routesAt + "|" + opts.map((o) => {
         var R0 = o.route;
@@ -11026,6 +11047,8 @@
         if (z) parts.push(z.label + " sur " + gpsMetres(z.b - z.a) + (z.eta ? " vers " + hhmm(new Date(z.eta * 1000)) : ""));
         if (a) parts.push("arrivée " + (a.temp != null ? Math.round(a.temp) + " °C" : "") + (a.text ? " " + String(a.text).toLowerCase() : ""));
         o.wxEl.textContent = parts.join(" · ");
+        o.wxZones = w.zones;
+        if (this.choice && this.choice.opts === opts) this.choiceMarks();
         o.wxEl.classList.toggle("bad", !!z);
         // The head unit's choice gets it too (while the choice stands).
         o.wxShort = (z ? z.label + (z.eta ? " " + hhmm(new Date(z.eta * 1000)) : "") : "") + (a && a.temp != null ? (z ? " · " : "") + "arr. " + Math.round(a.temp) + " °C" : "");
@@ -11761,6 +11784,14 @@
       var off = gpsTrust(this.accuracy, 25, 120, 45);
       this.onRouteNow = best.dist <= off;
       this.offCount = best.dist > off && moving ? (this.offCount || 0) + 1 : 0;
+      // The car turned (felt by the phone's gyroscope, 35° in 6 s) where the
+      // route goes another way, and already drifts from it: off the route
+      // at once, no waiting for the 5 s.
+      var felt = this.sensOn && this.config.display_only ? this.sensTurn(6000) : null;
+      if (felt != null && Math.abs(felt) > 35 && moving && best.dist > Math.min(off, 14)) {
+        var segB = gpsBearing(R.coords[best.i - 1], R.coords[best.i]);
+        if (gpsTurn(segB, this.goingTo ? this.goingTo() : this.heading) > 35) this.offCount = Math.max(this.offCount, 5);
+      }
       if (this.offCount >= 5 && now - (this.routeAt || 0) > 8000) {
         this.offCount = 0;
         // Said and shown long enough to be read: 10 s before the next instruction takes its place.
@@ -12292,6 +12323,98 @@
       place();
     }
   });
+  // ----- The routes offered, on the map itself -----
+  // While a route is to be chosen (here, or on the head unit through
+  // publish_routes): every way drawn in its colour, the map opened out on
+  // all of them, each with its bubble (time, cost) and its marks (tolls,
+  // low-emission zones, ferries, the bad weather on the way). A touch on a
+  // way or its bubble: that one. The phone on the head unit's support
+  // (display_only) sees the head unit's choice the same way.
+  var CHOICE_COL = ["#3b8cff", "#b48ce0", "#5cc28f", "#e5823b", "#d9a441"];
+  Object.assign(IgorGpsCard.prototype, {
+    choiceDraw(opts, pick) {
+      var map = this.map;
+      if (!map || !opts || opts.length < 2) return;
+      this.choiceClear(true);
+      this.choice = { opts: opts, pick: pick };
+      this.$("rpanel").classList.add("sheet");
+      var feats = opts.map((o, i) => ({ type: "Feature", geometry: { type: "LineString", coordinates: o.route.coords }, properties: { i: i, c: CHOICE_COL[i % CHOICE_COL.length], z: opts.length - i } }));
+      var data = { type: "FeatureCollection", features: feats };
+      try {
+        if (map.getSource("igor-choice")) map.getSource("igor-choice").setData(data);
+        else {
+          map.addSource("igor-choice", { type: "geojson", data: data });
+          map.addLayer({ id: "routechoice-case", type: "line", source: "igor-choice", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "z"] }, paint: { "line-color": "#0b1424", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 6, 14, 11], "line-opacity": 0.8 } });
+          map.addLayer({ id: "routechoice", type: "line", source: "igor-choice", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "z"] }, paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 6, 3.5, 14, 7] } });
+          map.on("click", "routechoice", (e) => {
+            var f = e.features && e.features[0], C = this.choice;
+            if (!f || !C) return;
+            if (e.originalEvent) e.originalEvent.stopPropagation();
+            this.choicePick(C.opts[f.properties.i]);
+          });
+        }
+        ["routechoice-case", "routechoice"].forEach((id) => map.setLayoutProperty(id, "visibility", "visible"));
+      } catch (e) { return; }
+      // Opened out on all of them (the panel's room kept at the bottom).
+      var b = null;
+      opts.forEach((o) => o.route.coords.forEach((q) => { b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])] : [q[0], q[1], q[0], q[1]]; }));
+      if (b) {
+        this.follow = false; clearTimeout(this.resume); this.viewKey = null;
+        var H = this.$("map").clientHeight || 800, only = !!this.config.display_only;
+        try { map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: only ? 50 : 110, bottom: only ? 50 : Math.min(H * 0.45, 380), left: 40, right: 40 }, pitch: 0, bearing: 0, duration: 1200, maxZoom: 15 }); } catch (e) { /* as it is */ }
+      }
+      this.choiceMarks();
+    },
+    choicePick(o) { var C = this.choice; if (C && o) C.pick(o); },
+    // The bubbles and the marks of each way (again when the weather comes).
+    choiceMarks() {
+      var C = this.choice, map = this.map, G = this.gl();
+      if (!C || !map || !G) return;
+      (this.choiceMks || []).forEach((m) => m.remove());
+      this.choiceMks = [];
+      var add = (ll, html, cls, fn) => {
+        var el = document.createElement("div"); el.className = "chmk " + cls; el.innerHTML = html;
+        if (fn) el.addEventListener("click", (ev) => { ev.stopPropagation(); fn(); });
+        this.choiceMks.push(new G.Marker({ element: el, anchor: cls === "bub" ? "bottom" : "center" }).setLngLat(ll).addTo(map));
+      };
+      var eur = (v) => v.toFixed(2).replace(".", ",") + " €";
+      C.opts.forEach((o, i) => {
+        var R0 = o.route, co = R0.coords, n = co.length, col = CHOICE_COL[i % CHOICE_COL.length];
+        if (n < 2) return;
+        // The bubble where this way is most apart from the others.
+        var others = C.opts.filter((x) => x !== o), at = Math.floor(n * (0.3 + 0.12 * i)), bestD = -1;
+        for (var k = Math.floor(n * 0.15); k < n * 0.85; k += Math.max(1, Math.floor(n / 60))) {
+          var dmin = Infinity;
+          others.forEach((x) => { var xc = x.route.coords; for (var j = 0; j < xc.length; j += Math.max(1, Math.floor(xc.length / 80))) dmin = Math.min(dmin, gpsDist(co[k], xc[j])); });
+          if (dmin > bestD) { bestD = dmin; at = k; }
+        }
+        var mins = Math.round(R0.duration / 60), t = mins >= 60 ? Math.floor(mins / 60) + " h " + String(mins % 60).padStart(2, "0") : mins + " min";
+        var cost = this.routeCost ? this.routeCost(R0) : null;
+        add(co[at], '<b style="background:' + col + '">' + t + '</b><small>' + gpsMetres(R0.distance) + (cost && cost.total != null ? " · " + (cost.approx ? "≈ " : "") + eur(cost.total) : "") + (R0.delay >= 60 ? " · +" + Math.round(R0.delay / 60) + " min bouchons" : "") + '</small><i>' + String(o.label || "").replace(/</g, "&lt;") + '</i>', "bub", () => this.choicePick(o));
+        // Its marks: where a toll, a low-emission zone, a ferry begins.
+        (R0.tolls || []).forEach((sp) => { if (co[sp[0]]) add(co[sp[0]], "€", "mk toll", null); });
+        (R0.lez || []).forEach((sp) => { if (co[sp[0]]) add(co[sp[0]], "ZFE", "mk lez", null); });
+        (R0.ferries || []).forEach((sp) => { if (co[sp[0]]) add(co[sp[0]], "⛴", "mk ferry", null); });
+        // The bad weather on the way (HERE, when it answered).
+        if (o.wxZones && o.wxZones.length) {
+          var cum = 0, k2 = 1;
+          o.wxZones.slice(0, 3).forEach((z) => {
+            while (k2 < n && cum + gpsDist(co[k2 - 1], co[k2]) < z.a) { cum += gpsDist(co[k2 - 1], co[k2]); k2++; }
+            if (co[k2 - 1]) add(co[k2 - 1], { rain: "🌧", storm: "⛈", snow: "❄", ice: "🧊", fog: "🌫", wind: "💨" }[z.kind] || "⚠", "mk wx", null);
+          });
+        }
+      });
+    },
+    choiceClear(keepView) {
+      (this.choiceMks || []).forEach((m) => m.remove());
+      this.choiceMks = [];
+      var map = this.map, had = !!this.choice;
+      this.choice = null;
+      if (this.$ && this.$("rpanel")) this.$("rpanel").classList.remove("sheet");
+      try { ["routechoice-case", "routechoice"].forEach((id) => { if (map && map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); }); } catch (e) { /* gone */ }
+      if (had && !keepView) this.setFollow(true);
+    }
+  });
   // ----- « Autour de moi »: the view at a walker's eyes -----
   // The camera comes down to the street, the map blurs, and only the places
   // worth it stay sharp: each says where it lies from here (its direction on
@@ -12326,13 +12449,29 @@
     sensorsStart() {
       if (this.sensOn || !this.phoneGps()) return;
       this.sensOn = true;
-      var S = this.sens = { acc: [], steps: 0, stepAt: 0, lastPeak: 0, hd: null, hdAt: 0, still: 0, motionAt: 0, activity: null, cadence: 0, base: 9.81, above: false };
+      var S = this.sens = { acc: [], yaw: [], steps: 0, stepAt: 0, lastPeak: 0, hd: null, hdAt: 0, still: 0, motionAt: 0, activity: null, cadence: 0, base: 9.81, above: false };
       this.sensMotion = (e) => {
         var a = e.accelerationIncludingGravity;
         if (!a || a.x == null) return;
         var now = performance.now(), m = Math.hypot(a.x, a.y, a.z);
         S.motionAt = now;
         S.base += (m - S.base) * 0.02;               // gravity, slowly
+        // The turn felt (the gyroscope), around the vertical whatever way the
+        // phone is held in its support: its rotation projected on gravity.
+        S.g = S.g ? [S.g[0] + (a.x - S.g[0]) * 0.05, S.g[1] + (a.y - S.g[1]) * 0.05, S.g[2] + (a.z - S.g[2]) * 0.05] : [a.x, a.y, a.z];
+        var rr = e.rotationRate;
+        if (rr && rr.alpha != null) {
+          var gn = Math.hypot(S.g[0], S.g[1], S.g[2]) || 1;
+          var yaw = ((rr.beta || 0) * S.g[0] + (rr.gamma || 0) * S.g[1] + (rr.alpha || 0) * S.g[2]) / gn;   // °/s, left positive
+          if (S.activity === "immobile") S.bias = S.bias == null ? yaw : S.bias + (yaw - S.bias) * 0.02;
+          var dt = Math.min(0.2, Math.max(0.005, (e.interval > 1 ? e.interval / 1000 : e.interval) || (S.lastM ? (now - S.lastM) / 1000 : 0.02)));
+          var dh = -(yaw - (S.bias || 0)) * dt;
+          if (Math.abs(yaw - (S.bias || 0)) < 0.6) dh = 0;   // the noise of a straight road
+          S.yaw.push([now, dh]); S.gyroAt = now; S.sinceFix = (S.sinceFix || 0) + dh;
+          while (S.yaw.length && now - S.yaw[0][0] > 30000) S.yaw.shift();
+          this.sensGyroHeading(dh);
+        }
+        S.lastM = now;
         var d = m - S.base;
         S.acc.push([now, d]);
         while (S.acc.length && now - S.acc[0][0] > 2500) S.acc.shift();
@@ -12355,6 +12494,9 @@
         S.hdAt = performance.now();
       };
       var go = () => {
+        window.removeEventListener("devicemotion", this.sensMotion);
+        window.removeEventListener("deviceorientationabsolute", this.sensOrient);
+        window.removeEventListener("deviceorientation", this.sensOrient);
         window.addEventListener("devicemotion", this.sensMotion);
         window.addEventListener("ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation", this.sensOrient);
       };
@@ -12387,6 +12529,39 @@
       var act = gps > 4.5 || (!walking && v > 0.04 && gps > 2) ? "vehicule" : walking ? "pied" : v < 0.015 ? "immobile" : S.activity === "vehicule" && v < 0.6 ? "vehicule" : "immobile";
       if (act === "immobile") { if (!S.stillSince) S.stillSince = now; } else S.stillSince = 0;
       S.activity = act;
+    },
+    // The degrees turned in the last `ms` (signed, right positive); null
+    // without a gyroscope.
+    sensTurn(ms) {
+      var S = this.sens, now = performance.now();
+      if (!S || !S.gyroAt || now - S.gyroAt > 2000) return null;
+      var t = 0; for (var i = S.yaw.length - 1; i >= 0 && now - S.yaw[i][0] <= ms; i--) t += S.yaw[i][1];
+      return t;
+    },
+    // On the head unit's support (display_only), rolling: the arrow turns
+    // with the car in the bend itself, the GPS then only corrects it.
+    sensGyroHeading(dh) {
+      if (!dh || !this.config.display_only || this.heading == null) return;
+      var S = this.sens, v = this.speedMps ? this.speedMps() : 0;
+      if (!(S.activity === "vehicule" || v > 3) || !S.sign) return;
+      dh *= S.sign;
+      this.heading = (this.heading + dh + 360) % 360;
+      if (this.hstate && this.hstate.heading != null) this.hstate.heading = (this.hstate.heading + dh + 360) % 360;
+    },
+    // Which way the phone's gyroscope counts (phones differ): learnt from the
+    // bends the GPS saw too (fast, its course turned 15° or more between two
+    // fixes); known after three that agree. Until then the arrow is not
+    // turned by it.
+    sensLearn(course, gpsSpeed) {
+      var S = this.sens;
+      if (!S) return;
+      var felt = S.sinceFix || 0; S.sinceFix = 0;
+      var prev = S.lastCourse; S.lastCourse = isFinite(course) && gpsSpeed > 6 ? course : null;
+      if (prev == null || S.lastCourse == null) return;
+      var seen = ((S.lastCourse - prev + 540) % 360) - 180;
+      if (Math.abs(seen) < 15 || Math.abs(felt) < 8) return;
+      S.signVotes = (S.signVotes || 0) + ((seen > 0) === (felt > 0) ? 1 : -1);
+      if (S.signVotes >= 3) S.sign = 1; else if (S.signVotes <= -3) S.sign = -1;
     },
     sensStill() { var S = this.sens; return !!(S && S.activity === "immobile" && S.stillSince && performance.now() - S.stillSince > 4000 && performance.now() - S.motionAt < 2000); },
     sensCompass() { var S = this.sens; return S && S.hd != null && performance.now() - S.hdAt < 2000 ? S.hd : null; },
