@@ -263,3 +263,70 @@ def climb(zs: list[float | None], noise: float = 3.0) -> tuple[int, int]:
                 down -= d
             last = z
     return round(up), round(down)
+
+
+# ----- what lies along a route (radars, stations) -----
+
+def along_line(points: list[list[float]], items: list[dict[str, Any]], max_m: float) -> list[dict[str, Any]]:
+    """The items ({lat, lon, …}) within `max_m` of the line ([lon, lat]
+    points), each with `along_m` (its distance from the start along the
+    line), in that order. A box around the line first, then each segment."""
+    import math
+
+    if len(points) < 2:
+        return []
+    lat0 = sum(p[1] for p in points) / len(points)
+    kx, ky = 111320.0 * math.cos(math.radians(lat0)), 110540.0
+    xy = [(p[0] * kx, p[1] * ky) for p in points]
+    cum = [0.0]
+    for i in range(1, len(xy)):
+        cum.append(cum[-1] + math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]))
+    pad = max_m * 1.5
+    minx, maxx = min(x for x, _ in xy) - pad, max(x for x, _ in xy) + pad
+    miny, maxy = min(y for _, y in xy) - pad, max(y for _, y in xy) + pad
+    out = []
+    for it in items:
+        try:
+            px, py = float(it["lon"]) * kx, float(it["lat"]) * ky
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (minx <= px <= maxx and miny <= py <= maxy):
+            continue
+        best, at = None, 0.0
+        for i in range(1, len(xy)):
+            ax, ay = xy[i - 1]
+            bx, by = xy[i]
+            if (px < min(ax, bx) - max_m or px > max(ax, bx) + max_m or py < min(ay, by) - max_m or py > max(ay, by) + max_m):
+                continue
+            dx, dy = bx - ax, by - ay
+            ll = dx * dx + dy * dy
+            t = 0.0 if ll == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / ll))
+            d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+            if best is None or d < best:
+                best, at = d, cum[i - 1] + t * math.sqrt(ll)
+        if best is not None and best <= max_m:
+            out.append({**it, "along_m": round(at), "off_m": round(best)})
+    out.sort(key=lambda x: x["along_m"])
+    return out
+
+
+def sample_every(points: list[list[float]], step_m: float) -> list[list[float]]:
+    """Points every `step_m` along the line (its ends included)."""
+    import math
+
+    if not points:
+        return []
+    out, left = [points[0]], step_m
+    for i in range(1, len(points)):
+        a, b = points[i - 1], points[i]
+        seg = math.hypot((b[0] - a[0]) * 111320.0 * math.cos(math.radians(a[1])), (b[1] - a[1]) * 110540.0)
+        while seg >= left and seg > 0:
+            f = left / seg
+            a = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+            out.append(a)
+            seg -= left
+            left = step_m
+        left -= seg
+    if out[-1] != points[-1]:
+        out.append(points[-1])
+    return out

@@ -93,6 +93,7 @@ from .const import (
     SERVICE_CAR_STATUS,
     SERVICE_CAR_POIS,
     SERVICE_CAR_FUEL,
+    SERVICE_ROUTE_ALONG,
     SERVICE_CAR_MAP_STATUS,
     SERVICE_CAR_MAP_UPDATE,
     SERVICE_CAR_MAP_POIS,
@@ -1657,6 +1658,12 @@ CAR_FIX_DUPLICATES_SCHEMA = vol.Schema(
         vol.Optional("match", default="peugeot_407"): vol.All(cv.string, vol.Length(min=3, max=60)),
     }
 )
+ROUTE_ALONG_SCHEMA = vol.Schema(
+    {
+        vol.Required("points"): vol.All(cv.ensure_list, vol.Length(min=2, max=400), [vol.ExactSequence([vol.Coerce(float), vol.Coerce(float)])]),
+        vol.Optional("fuel", default=True): cv.boolean,
+    }
+)
 CAR_CAMERAS_SCHEMA = vol.Schema(
     {
         vol.Required("latitude"): vol.All(vol.Coerce(float), vol.Range(min=-90, max=90)),
@@ -2101,6 +2108,36 @@ def _async_register_car(hass: HomeAssistant) -> None:
         fuel_cache[where] = (now, stations)
         return {"ok": True, "source": "data.economie.gouv.fr", "stations": stations}
 
+    async def _route_along(call: ServiceCall) -> ServiceResponse:
+        """Along a route ([lon, lat] points, the map's choice): the radars on
+        it (40 m), and the stations within 400 m with their gazole's price
+        (the Ministry's flux, asked every 12 km of the way, 25 times at most,
+        each answer kept ten minutes)."""
+        from . import extras as X
+
+        pts = [list(p) for p in call.data["points"]]
+        cams = X.along_line(pts, await _radars(), 40)
+        out: dict[str, Any] = {"ok": True, "cameras": [{"lat": c["lat"], "lon": c["lon"], "what": c.get("what") or "Radar", "along_m": c["along_m"]} for c in cams][:200]}
+        if call.data["fuel"]:
+            seen: dict[str, dict] = {}
+            for c in X.sample_every(pts, 12000)[:25]:
+                lon, lat = c[0], c[1]
+                where = (round(lat, 3), round(lon, 3), 7000)
+                hit = fuel_cache.get(where)
+                if hit and time.monotonic() - hit[0] < 600:
+                    stations = hit[1]
+                else:
+                    try:
+                        stations = await car.fuel(lat, lon, 7000)
+                    except Exception:  # noqa: BLE001 - this stretch without prices
+                        continue
+                    fuel_cache[where] = (time.monotonic(), stations)
+                for st in stations:
+                    seen[str(st.get("id") or f"{st.get('lat')},{st.get('lon')}")] = st
+            near = X.along_line(pts, [s for s in seen.values() if (s.get("prices") or {}).get("gazole")], 400)
+            out["fuel"] = [{"lat": s["lat"], "lon": s["lon"], "brand": s.get("brand") or "", "gazole": s["prices"]["gazole"], "along_m": s["along_m"]} for s in near][:120]
+        return out
+
     async def _fix_duplicates(call: ServiceCall) -> ServiceResponse:
         """The car's entities doubled by a changed unique_id (« x » orphaned,
         « x_2 » receiving): the orphan removed, « x_2 » renamed « x », so the
@@ -2143,6 +2180,7 @@ def _async_register_car(hass: HomeAssistant) -> None:
         (SERVICE_CAR_STOP, _stop, CAR_STOP_SCHEMA),
         (SERVICE_CAR_POIS, _pois, CAR_POIS_SCHEMA),
         (SERVICE_CAR_FUEL, _fuel, CAR_FUEL_SCHEMA),
+        (SERVICE_ROUTE_ALONG, _route_along, ROUTE_ALONG_SCHEMA),
         (SERVICE_CAR_FIX_DUPLICATES, _fix_duplicates, CAR_FIX_DUPLICATES_SCHEMA),
     ):
         _async_register_car_service(hass, name, handler, schema)

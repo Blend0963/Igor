@@ -555,6 +555,20 @@
           "description": "[[latitude, longitude, passing time in epoch seconds], …], up to 12."
         }
       }
+    },
+    "route_along": {
+      "name": "Along a route",
+      "description": "The official radars on a route and the fuel stations near it with their gazole price (the map's choice of routes).",
+      "fields": {
+        "points": {
+          "name": "Points",
+          "description": "The route, [longitude, latitude] points (2 to 400)."
+        },
+        "fuel": {
+          "name": "Stations",
+          "description": "Also the stations and their prices (default: yes)."
+        }
+      }
     }
   }
 }

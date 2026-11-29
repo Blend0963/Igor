@@ -513,3 +513,13 @@ route_weather:
       required: true
       selector:
         object:
+
+route_along:
+  fields:
+    points:
+      required: true
+      selector:
+        object:
+    fuel:
+      selector:
+        boolean:

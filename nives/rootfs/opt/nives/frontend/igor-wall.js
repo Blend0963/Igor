@@ -7428,6 +7428,10 @@
         ".chmk.bub small { background: var(--ui, #12161d); color: var(--tx, #e9e4da); font-size: 11.5px; padding: 3px 8px; white-space: nowrap; }" +
         ".chmk.bub i { background: var(--ui, #12161d); color: var(--dim, #8a93a0); font-size: 10.5px; font-style: normal; padding: 0 8px 4px; border-radius: 0 0 9px 9px; white-space: nowrap; }" +
         ".chmk.mk { min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; font: 700 11px/1 Barlow, Roboto, sans-serif; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }" +
+        ".chmk.bub { z-index: 6; } .chmk.fuel { z-index: 4; } .chmk.mk { z-index: 3; } .chmk.cam { z-index: 2; }" +
+        ".chmk.bub small.ex { color: var(--dim, #8a93a0); font-size: 10.5px; padding-top: 0; }" +
+        ".chmk.cam { min-width: 0; width: 12px; height: 12px; padding: 0; border-width: 2px; background: #e5323b; }" +
+        ".chmk.fuel { background: #2b3445; font-size: 11px; height: 24px; border-radius: 12px; padding: 0 7px; } .chmk.fuel.best { background: #25a866; }" +
         ".chmk.toll { background: #d9a441; } .chmk.lez { background: #2e9b5f; } .chmk.ferry { background: #2f6fd6; } .chmk.wx { background: #45526a; font-size: 13px; }" +
         // The parked car.
         ".carmk { cursor: pointer; } .carmk i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50% 50% 50% 6px; transform: rotate(-45deg); background: #2f6fd6; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45); }" +
@@ -12364,6 +12368,14 @@
         try { map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: only ? 50 : 110, bottom: only ? 50 : Math.min(H * 0.45, 380), left: 40, right: 40 }, pitch: 0, bearing: 0, duration: 1200, maxZoom: 15 }); } catch (e) { /* as it is */ }
       }
       this.choiceMarks();
+      // The radars on each way and its stations with their prices (Igor's server).
+      opts.forEach((o) => {
+        if (o.along || !this._hass || !this._hass.callWS) return;
+        var co = o.route.coords, k = Math.max(1, Math.ceil(co.length / 380)), pts = co.filter((q, i) => i % k === 0 || i === co.length - 1).map((q) => [+q[0].toFixed(5), +q[1].toFixed(5)]);
+        this._hass.callWS({ type: "call_service", domain: "nives", service: "route_along", return_response: true, service_data: { points: pts, fuel: this.byCar() } })
+          .then((res) => { var r = res && res.response; if (!r || !r.ok) return; o.along = { cams: r.cameras || [], fuel: r.fuel || [] }; if (this.choice && this.choice.opts === opts) this.choiceMarks(); })
+          .catch(() => { /* the way without them */ });
+      });
     },
     choicePick(o) { var C = this.choice; if (C && o) C.pick(o); },
     // The bubbles and the marks of each way (again when the weather comes).
@@ -12378,6 +12390,8 @@
         this.choiceMks.push(new G.Marker({ element: el, anchor: cls === "bub" ? "bottom" : "center" }).setLngLat(ll).addTo(map));
       };
       var eur = (v) => v.toFixed(2).replace(".", ",") + " €";
+      var cheapest = Infinity;
+      C.opts.forEach((o) => { ((o.along && o.along.fuel) || []).forEach((f) => { if (f.gazole < cheapest) cheapest = f.gazole; }); });
       C.opts.forEach((o, i) => {
         var R0 = o.route, co = R0.coords, n = co.length, col = CHOICE_COL[i % CHOICE_COL.length];
         if (n < 2) return;
@@ -12389,8 +12403,15 @@
           if (dmin > bestD) { bestD = dmin; at = k; }
         }
         var mins = Math.round(R0.duration / 60), t = mins >= 60 ? Math.floor(mins / 60) + " h " + String(mins % 60).padStart(2, "0") : mins + " min";
-        var cost = this.routeCost ? this.routeCost(R0) : null;
-        add(co[at], '<b style="background:' + col + '">' + t + '</b><small>' + gpsMetres(R0.distance) + (cost && cost.total != null ? " · " + (cost.approx ? "≈ " : "") + eur(cost.total) : "") + (R0.delay >= 60 ? " · +" + Math.round(R0.delay / 60) + " min bouchons" : "") + '</small><i>' + String(o.label || "").replace(/</g, "&lt;") + '</i>', "bub", () => this.choicePick(o));
+        var cost = this.routeCost ? this.routeCost(R0) : null, A = o.along, fu = A ? A.fuel.slice().sort((x, y) => x.gazole - y.gazole) : [];
+        var extra = A ? (A.cams.length ? A.cams.length + " radar" + (A.cams.length > 1 ? "s" : "") : "aucun radar") + (fu.length ? " · gazole dès " + fu[0].gazole.toFixed(3).replace(".", ",") + " €" : "") : "";
+        add(co[at], '<b style="background:' + col + '">' + t + '</b><small>' + gpsMetres(R0.distance) + (cost && cost.total != null ? " · " + (cost.approx ? "≈ " : "") + eur(cost.total) : "") + (R0.delay >= 60 ? " · +" + Math.round(R0.delay / 60) + " min bouchons" : "") + '</small>' +
+          (extra ? '<small class="ex">' + extra + '</small>' : "") + '<i>' + String(o.label || "").replace(/</g, "&lt;") + '</i>', "bub", () => this.choicePick(o));
+        if (A) {
+          // The radars (30 at most a way), the two cheapest stations.
+          A.cams.slice(0, 30).forEach((c) => add([c.lon, c.lat], "", "mk cam", null));
+          fu.slice(0, 2).forEach((f) => add([f.lon, f.lat], "⛽ " + f.gazole.toFixed(3).replace(".", ","), "mk fuel" + (f.gazole <= cheapest + 1e-9 ? " best" : ""), null));
+        }
         // Its marks: where a toll, a low-emission zone, a ferry begins.
         (R0.tolls || []).forEach((sp) => { if (co[sp[0]]) add(co[sp[0]], "€", "mk toll", null); });
         (R0.lez || []).forEach((sp) => { if (co[sp[0]]) add(co[sp[0]], "ZFE", "mk lez", null); });

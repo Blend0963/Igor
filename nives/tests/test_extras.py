@@ -75,3 +75,16 @@ def test_altitudes():
     assert X.alti_parse({"elevations": [{"z": 12, "acc": 2.5}]}, 1) == [12.0]
     assert X.alti_parse({"elevations": [1]}, 2) is None and X.alti_parse(None, 1) is None
     assert X.climb([100, 101, 110, 108, 104, None, 130, 120]) == (36, 16)
+
+
+def test_along_line():
+    line = [[2.0, 48.0], [2.1, 48.0], [2.1, 48.1]]       # east ~7.4 km, then north ~11 km
+    items = [{"lat": 48.0003, "lon": 2.05, "what": "Radar fixe"}, {"lat": 48.05, "lon": 2.1002, "what": "Feu"},
+             {"lat": 48.02, "lon": 2.05, "what": "loin"}, {"lat": 49, "lon": 3, "what": "hors"}]
+    got = X.along_line(line, items, 60)
+    assert [g["what"] for g in got] == ["Radar fixe", "Feu"]
+    assert 3600 < got[0]["along_m"] < 3800 and got[0]["off_m"] < 40
+    assert 12900 < got[1]["along_m"] < 13300
+    assert X.along_line([[2, 48]], items, 50) == []
+    pts = X.sample_every(line, 5000)
+    assert pts[0] == [2.0, 48.0] and pts[-1] == [2.1, 48.1] and 4 <= len(pts) <= 6
