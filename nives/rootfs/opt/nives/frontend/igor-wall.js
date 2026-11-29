@@ -5601,7 +5601,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.41";
+  var GPS_CARD_VERSION = "0.62.42";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -6371,6 +6371,11 @@
     "religious-muslim": "place_of_worship", cemetery: "cemetery", toilet: "toilets", "drinking-water": "drinking_water", "recycling": "recycling" };
   var MBX_CLASS = { food_and_drink: "restaurant", food_and_drink_stores: "supermarket", store_like: "shop", lodging: "hotel", medical: "clinic", park_like: "park", education: "school", religion: "place_of_worship",
     sport_and_leisure: "sports_centre", arts_and_entertainment: "attraction", historic: "monument", landmark: "attraction", visitor_amenities: "information", commercial_services: "shop", public_facilities: "town_hall" };
+  function scaleSize(x, k) {
+    if (typeof x === "number") return Math.round(x * k * 100) / 100;
+    if (Array.isArray(x) && x[0] === "interpolate") return x.map((v, i) => i >= 4 && i % 2 === 0 ? ["*", v, k] : v);
+    return x;
+  }
   function gpsMbxExprs() {
     var icon = (k) => { var o = GPS_PLACE_OF[k] || ["services", "map-marker"]; return "igl|" + o[0] + "|" + o[1]; };
     var byIcon = {}; Object.keys(MBX_MAKI).forEach((m) => { var ic = icon(MBX_MAKI[m]); (byIcon[ic] = byIcon[ic] || []).push(m); });
@@ -7066,7 +7071,7 @@
         try { if (this.marker) this.marker.remove(); this.map.remove(); } catch (e) { /* gone */ }
         clearTimeout(this.sdkWatch);
         this.map = null; this.marker = null; this.tt = null; this.ttKit = null; this.ttStyle = null; this.tintSdkKey = null; this.spareTheme = null;
-        this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.loading = false; this.dropped = true;
+        this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.drvBig = null; this.sizeBase = null; this.loading = false; this.dropped = true;
       }, 20000);
       if (this.onCmd) window.removeEventListener("igor-gps-cmd", this.onCmd);
       if (this.geoWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; }
@@ -7335,6 +7340,13 @@
         ".pv-wait { color: var(--dim); font-size: 12px; padding: 6px 0; border-top: 1px solid var(--bd); }" +
         ".pv-x { margin: 8px 12px 0; padding: 9px 11px; border-radius: 6px; background: var(--ui2); font-size: 12.5px; line-height: 1.45; max-height: 170px; overflow-y: auto; } .pv-x[hidden] { display: none; } .pv-x p { margin: 4px 0; } .pv-x a { color: var(--acc); } .pv-src { font-size: 10.5px; letter-spacing: .06em; color: var(--dim); text-transform: uppercase; }" +
         ".pv-a { display: flex; gap: 6px; padding: 10px 12px 12px; } .pv-a button { flex: 1; min-width: 0; height: 54px; border-radius: 6px; border: 1px solid var(--bd); background: var(--ui2); color: var(--tx); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; font-size: 10.5px; cursor: pointer; --mdc-icon-size: 20px; } .pv-a button.on { background: var(--acc); border-color: var(--acc); color: var(--accTx); } .pv-a button[hidden] { display: none; }" +
+        ".ptypes { position: absolute; z-index: 6; left: calc(var(--gx, 10px) + env(safe-area-inset-left, 0px)); right: calc(var(--gx, 10px) + env(safe-area-inset-right, 0px)); bottom: calc(84px + var(--sb, 10px)); background: var(--ui); border: 1px solid var(--bd); border-radius: 14px; box-shadow: var(--sh); color: var(--tx); padding: 12px; }" +
+        ".ptypes .pt-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .ptypes .pt-h b { flex: 1; font-weight: 500; font-size: 15px; }" +
+        ".ptypes button { font: inherit; color: var(--tx); background: var(--ui2); border: 1px solid var(--bd); border-radius: 10px; cursor: pointer; } .ptypes .pt-all { padding: 8px 12px; font-size: 13px; } .ptypes .pt-x { width: 38px; height: 38px; display: grid; place-items: center; --mdc-icon-size: 20px; }" +
+        ".ptypes .pt-g { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ptypes .pt-g button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; text-align: left; font-size: 14px; opacity: .55; }" +
+        ".ptypes .pt-g button i { width: 14px; height: 14px; border-radius: 50%; background: var(--fc); flex: none; } .ptypes .pt-g button.on { opacity: 1; border-color: var(--fc); }" +
+        ".rc-float { position: absolute; z-index: 45; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 14px; border: 1px solid var(--bd); background: var(--ui); color: var(--tx); font: 500 15px 'Igor Rubik', Rubik, sans-serif; box-shadow: var(--sh); --mdc-icon-size: 24px; } .rc-float[hidden] { display: none; } .rc-float::after { content: 'Recentrer'; }" +
+        "#orient ha-icon { transition: transform .2s linear; }" +
         ".pv-t { height: 3px; background: var(--ui2); } .pv-t i { display: block; height: 3px; width: 0; background: var(--acc); }" +
         // controls: dock — the phone: a search bar on top, five labelled
         // square buttons along the bottom, the compass and the recentring on
@@ -7475,6 +7487,8 @@
         // The routes chosen on the head unit (publish_routes): their panel is not shown on the phone.
         if (this.config.publish_routes) dsp.textContent += " .rpanel { display: none !important; }";
         this.root.appendChild(dsp);
+        // The one button of the remote screen: the map moved by hand → back to the car.
+        var rc = $("recenter"); rc.classList.add("rc-float"); $("card").appendChild(rc);
       }
       var mlCss = this.root.querySelector("link[data-ml-css]");
       if (mlCss) mlCss.addEventListener("error", function () { if (mlCss.href.indexOf(GPS_MAPLIBRE_CDN) < 0) mlCss.href = GPS_MAPLIBRE_CDN + ".css"; });
@@ -7525,6 +7539,7 @@
       // (a card shown small in a dashboard, `compact`, still opens on a touch).
       if (!this.config.compact && this.config.fullscreen_button !== true) { $("full").hidden = true; requestAnimationFrame(() => { if (!this.full) this.setFull(true); }); }
       $("card").classList.toggle("rail", this.config.controls === "rail");
+      this.poiOff = Object.keys(GPS_PLACE_FAM).every((f) => this.famOffSet()[f]);
       // The head unit's rail has no room for walking (a phone's business).
       if (this.config.controls === "rail") $("hike").hidden = true;
       // controls: dock — the phone's layout (search on top, dock at the bottom).
@@ -7535,7 +7550,7 @@
         $("layers").setAttribute("data-l", "Réglages"); $("layers").firstElementChild.setAttribute("icon", "mdi:cog");
         $("overview").setAttribute("data-l", "Itinéraire");
         $("dbar").addEventListener("click", () => $("dest").click());
-        $("places").classList.add("on");
+        $("places").classList.toggle("on", !this.poiOff);
       }
       // Walking: the marked trails (a layer), and the GPX tracks kept on this screen.
       try { this.trailsOn = localStorage.getItem("igor-trails") === "1"; } catch (e) { this.trailsOn = false; }
@@ -7563,13 +7578,8 @@
         rd.readAsText(f);
       });
       this.hikeRedraw = drawHike;
-      // « Lieux »: the places shown or not (Mapbox's, or Igor's pins).
-      $("places").addEventListener("click", () => {
-        this.poiOff = !this.poiOff;
-        $("places").classList.toggle("on", !this.poiOff);
-        try { this.placesApply(); } catch (e) { /* no map yet */ }
-        this.toast(this.poiOff ? "Lieux masqués" : "Lieux affichés", 2500);
-      });
+      // « Lieux »: which kinds of places are shown (Mapbox's, or Igor's pins).
+      $("places").addEventListener("click", () => this.placesSheet());
       // The guidance column (igor-guide-card) asks: the destination panel,
       // a favourite, the end of the guidance.
       this.onCmd = (ev) => {
@@ -7625,10 +7635,14 @@
         if ((this.searchLive || this.trafficOn()) && v.length >= 3) this.typeTimer = setTimeout(() => this.search(v, true), 600);
       });
       $("recenter").addEventListener("click", () => this.setFollow(true));
+      // « Nord »: a compass that turns with the map. A touch: north up; another: the road ahead again.
+      $("orient").firstElementChild.setAttribute("icon", "mdi:compass-outline");
+      $("orient").setAttribute("data-l", "Nord");
       $("orient").addEventListener("click", () => {
-        this.headingUp = !this.headingUp;
-        $("orient").firstElementChild.setAttribute("icon", this.headingUp ? "mdi:navigation-variant" : "mdi:compass-outline");
-        if (!this.headingUp && this.map) this.map.easeTo({ bearing: 0 });
+        var northNow = !this.headingUp && this.map && Math.abs(this.map.getBearing()) < 1;
+        this.headingUp = !!northNow;
+        if (!this.headingUp && this.map) this.map.easeTo({ bearing: 0, duration: 400 });
+        this.toast(this.headingUp ? "Carte dans le sens de la route" : "Carte orientée au nord", 2000);
         this.setFollow(true);
       });
       this.follow = true;
@@ -9184,7 +9198,11 @@
       else if (!this.route && this.guideOn) this.publishGuide(null);
       if ((this.config.speed_limits !== false || this.config.street_names !== false) && (!this.limitAt || now - this.limitAt > (this.offlineReady ? 3000 : 800))) { this.limitAt = now; this.limitTick(now, moving); }
       if (!this.alertAt || now - this.alertAt > 500) { this.alertAt = now; this.alertTick(now, speed); }
-      if (!this.poiTickAt || now - this.poiTickAt > 1000) { this.poiTickAt = now; this.poiTick(now, speed); this.camTick(now); this.fuelTick(now); this.trafficTick(now, moving); this.publishAhead(now); this.refreshFuelTags(this.lastShown); this.themeTick(); try { this.pauseTick(now, speed); } catch (e) { /* later */ } }
+      if (this.map) {
+        var obr = Math.round(this.map.getBearing() || 0);
+        if (obr !== this.orientBr) { this.orientBr = obr; var oi = this.$("orient").firstElementChild; if (oi) oi.style.transform = "rotate(" + (-obr) + "deg)"; }
+      }
+      if (!this.poiTickAt || now - this.poiTickAt > 1000) { this.poiTickAt = now; this.drivingSize(speed); this.poiTick(now, speed); this.camTick(now); this.fuelTick(now); this.trafficTick(now, moving); this.publishAhead(now); this.refreshFuelTags(this.lastShown); this.themeTick(); try { this.pauseTick(now, speed); } catch (e) { /* later */ } }
       // The stations' panel, left open, follows the car: gone far enough from
       // where it last asked (400 m, and never twice within ten seconds), it
       // asks again — the list is the stations around the car, not the ones
@@ -10983,7 +11001,7 @@
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
-      var ig = this.mbIgor(), poi = !ig && this.placesOn(), key = ig + "|" + poi;
+      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), key = ig + "|" + poi;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
       [["showPointOfInterestLabels", poi], ["showRoadLabels", true], ["showTransitLabels", !ig]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* a style without it */ } });
@@ -11172,7 +11190,7 @@
       clearTimeout(this.sdkWatch);
       try { if (this.marker) this.marker.remove(); if (this.map) this.map.remove(); } catch (e) { /* gone */ }
       this.map = null; this.tt = null; this.ttKit = null; this.ttStyle = null; this.tintSdkKey = null; this.spareTheme = null; this.loading = false;
-      this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null;
+      this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.drvBig = null; this.sizeBase = null;
       if (this.mapboxCfg && !this.wantMapbox()) { this.mapboxCfg = null; var mlc = this.root && this.root.querySelector("link[data-ml-css]"); if (mlc) mlc.setAttribute("href", GPS_MAPLIBRE + ".css"); }
       this.mbThemeAt = 0; this.mbLookKept = null;
       try { this.$("card").classList.toggle("spare", !!this.spareOn); this.$("card").classList.remove("mbx"); } catch (e) { /* no card */ }
@@ -11706,7 +11724,59 @@
     placesMode() { return "igor"; },
     placesOn() { return !this.poiOff; },
     // The families the settings keep (« Lieux » tab: every one by default).
-    placesFamilies() { return Object.keys(GPS_PLACE_FAM); },
+    // Driving (over 20 km/h, or guided): Igor's places half as large again,
+    // to be read at a glance; back to their size once stopped (with a margin).
+    drivingSize(speed) {
+      var map = this.map;
+      if (!map || !map.getLayer) return;
+      var v = Number(speed) || 0, on = this.drvBig ? v > 8 || !!this.route : v > 20 || !!this.route;
+      if (on === this.drvBig) return;
+      this.drvBig = on;
+      var k = on ? 1.5 : 1;
+      ["pois-icons", "igor-lieux", "igor-lieux-db", "igor-mbx-poi"].forEach((id) => {
+        if (!map.getLayer(id)) return;
+        var base = (this.sizeBase = this.sizeBase || {})[id] || (this.sizeBase[id] = map.getLayoutProperty(id, "icon-size"));
+        try { map.setLayoutProperty(id, "icon-size", k === 1 ? base : scaleSize(base, k)); } catch (e) { /* as it was */ }
+      });
+    },
+    placesFamilies() { var off = this.famOffSet(); return Object.keys(GPS_PLACE_FAM).filter((f) => !off[f]); },
+    famOffSet() {
+      if (!this.famOff) { try { this.famOff = JSON.parse(window.localStorage.getItem("igor-place-fam-off") || "{}") || {}; } catch (e) { this.famOff = {}; } }
+      return this.famOff;
+    },
+    famAll() { return !Object.keys(this.famOffSet()).length; },
+    // « Lieux »: which kinds of places the map shows (each on or off), kept on this screen.
+    placesSheet() {
+      var old = this.$("ptypes");
+      if (old) { old.remove(); return; }
+      var off = this.famOffSet(), d = document.createElement("div");
+      d.id = "ptypes"; d.className = "ptypes";
+      var draw = () => {
+        var all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]);
+        d.innerHTML = '<div class="pt-h"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-g"></div>';
+        var g = d.querySelector(".pt-g");
+        all.forEach((f) => {
+          var F = GPS_PLACE_FAM[f], b = document.createElement("button");
+          b.type = "button"; b.className = off[f] ? "" : "on"; b.style.setProperty("--fc", F.color);
+          b.innerHTML = '<i></i><span>' + F.name + '</span>';
+          b.addEventListener("click", (ev) => { ev.stopPropagation(); if (off[f]) delete off[f]; else off[f] = 1; save(); });
+          g.appendChild(b);
+        });
+        d.querySelector(".pt-all").addEventListener("click", (ev) => { ev.stopPropagation(); if (none) all.forEach((f) => delete off[f]); else all.forEach((f) => { off[f] = 1; }); save(); });
+        d.querySelector(".pt-x").addEventListener("click", (ev) => { ev.stopPropagation(); d.remove(); });
+      };
+      var save = () => {
+        try { window.localStorage.setItem("igor-place-fam-off", JSON.stringify(off)); } catch (e) { /* this time only */ }
+        var all = Object.keys(GPS_PLACE_FAM);
+        this.poiOff = all.every((f) => off[f]);
+        this.$("places").classList.toggle("on", !this.poiOff);
+        try { this.placesApply(); } catch (e) { /* no map yet */ }
+        draw();
+      };
+      d.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      draw();
+      this.$("card").appendChild(d);
+    },
     placesLayer(map, font) {
       if (!map || map.getLayer("igor-lieux")) return;
       if (!map._iglMissing) {
@@ -11846,7 +11916,12 @@
       var on = this.placesOn(), db = !!this.dbMode && !!map.getLayer("igor-lieux-db"), mbx = !!this.mapboxCfg && !!map.getLayer("igor-mbx-poi");
       map.setLayoutProperty("igor-lieux", "visibility", on && !db && !mbx ? "visible" : "none");
       if (map.getLayer("igor-lieux-db")) map.setLayoutProperty("igor-lieux-db", "visibility", on && db && !mbx ? "visible" : "none");
-      if (mbx) map.setLayoutProperty("igor-mbx-poi", "visibility", on && this.mbIgor() ? "visible" : "none");
+      if (mbx) {
+        var fams = this.placesFamilies(), ic = gpsMbxExprs();
+        map.setLayoutProperty("igor-mbx-poi", "visibility", on && (this.mbIgor() || !this.famAll()) ? "visible" : "none");
+        map.setFilter("igor-mbx-poi", ["all", ["!", ["in", ["get", "maki"], ["literal", ["fuel", "bus", "rail-light", "entrance"]]]],
+          ["any"].concat(fams.map((f) => ["in", "igl|" + f + "|", ic]))]);
+      }
       this.mbLookApply();
       var sig = this.placesFamilies().join(",");
       if (sig !== this.placesSig) { this.placesSig = sig; ["igor-lieux", "igor-lieux-db"].forEach((id) => { if (map.getLayer(id)) map.setFilter(id, this.placesFilter()); }); }
@@ -11998,7 +12073,9 @@
         } catch (err) { extra.innerHTML = '<div class="pv-wait">Rien sur Wikipédia pour ce lieu.</div>'; }
         place();
       });
-      act("mdi:robot-happy-outline", "Igor", async () => {
+      var igorAsked = false;
+      var igorB = act("mdi:robot-happy-outline", "Igor", async () => {
+        igorAsked = true;
         hold();
         extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Igor réfléchit…</div>';
         var hh = new Date(), when = String(hh.getHours()).padStart(2, "0") + ":" + String(hh.getMinutes()).padStart(2, "0");
@@ -12050,7 +12127,11 @@
         if (poi.website) { var w = kv.querySelector("div:last-child b"); if (w) { w.style.cursor = "pointer"; w.addEventListener("click", () => window.open(/^https?:/.test(poi.website) ? poi.website : "https://" + poi.website, "_blank")); } }
         callB.hidden = !poi.phone;
         place();
+        // Igor's word at once (with the hours and address just read), not behind a button.
+        if (this.config.auto_igor !== false && !igorAsked) igorB.click();
       });
+      // No sheet from OpenStreetMap within 4 s: Igor is asked all the same.
+      setTimeout(() => { if (this._pick === mk && this.config.auto_igor !== false && !igorAsked) igorB.click(); }, 4000);
     },
     // The marked trails (Waymarked Trails' hiking layer: every GR, GRP, PR
     // and local route of OpenStreetMap, drawn with its network's colour and

@@ -1,3 +1,11 @@
+## 0.62.42 — Igor répond tout seul, types de lieux, boussole, Recentrer sur l'écran déporté
+
+- **Igor répond dès qu'on touche un lieu** : la vignette demande son avis tout de suite (avec les horaires et l'adresse trouvés), sans passer par le bouton « Igor ». `auto_igor: false` dans la carte le coupe.
+- **Igor Explorer · « Lieux »** ouvre le choix des **types de lieux** : Manger et boire, Commerces, Santé, Voiture, Transports, Tourisme et culture, Nature et loisirs, Hébergement, Services publics — chacun affiché ou masqué, « Tout afficher / Tout masquer », gardé sur le téléphone. Tous affichés : les lieux de Mapbox ; certains masqués : les mêmes lieux de Mapbox dans les épingles d'Igor, filtrés.
+- **Igor Explorer · boussole « Nord »** : elle tourne avec la carte ; un toucher remet la carte au nord, un second la remet dans le sens de la route.
+- **Écran déporté · « Recentrer »** : un bouton apparaît quand la carte est déplacée au doigt, et ramène la carte sur la voiture.
+- **En roulant** (plus de 20 km/h, ou avec un itinéraire), les lieux dessinés par Igor (radars, stations, parkings, épingles) sont moitié plus grands ; ils reprennent leur taille à l'arrêt.
+
 ## 0.62.41 — Trajet visible à travers les bâtiments, lieux de conduite plus grands, autoradio sans retard
 
 - **Trajet à travers les bâtiments** (Mapbox) : le trajet, les flèches de manœuvre, les itinéraires proposés et les sentiers restent visibles derrière les bâtiments 3D. Réglage dans « Carte » → Route & noms → « Trajet à travers les bâtiments » (0 : caché derrière, 100 : toujours visible ; 80 par défaut).
