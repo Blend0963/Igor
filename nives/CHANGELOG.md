@@ -1,3 +1,13 @@
+## 0.62.49 — « Autour » stable et plein de lieux, bus badgés, maison et voiture bien en vue
+
+- **« Autour de moi » ne saute plus.** La règle « l'inclinaison suit le zoom » se battait avec la caméra à la première personne, et chaque petit écart du GPS (quelques mètres) la déplaçait. Ces règles se mettent maintenant en pause dans « Autour », la caméra glisse doucement vers votre position (à l'arrêt, les écarts du GPS ne sont plus suivis), et les petits tremblements de la main sont ignorés.
+- **Des lieux dans « Autour », cliquables** : ils viennent maintenant des données de Mapbox chargées autour de vous (la bibliothèque d'Igor n'est plus construite, et était souvent vide). Les icônes propres à la carte sont masquées pendant la vue : seules les étiquettes d'Igor, nettes et cliquables, restent.
+- **L'élan** : lancée du doigt, la vue continue de tourner en ralentissant.
+- **Plus de flou** : la carte passe en couleurs atténuées (thème « faded » de Mapbox) avec un vignettage sombre sur les bords. Rues et noms de rues restent lisibles, les étiquettes d'Igor ressortent.
+- **Bus badgés** : chaque arrêt de bus porte, de près (zoom 15), un badge à la couleur et au numéro de ses lignes (« 38 85 », « 21 38+ »), tiré d'OpenStreetMap, comme les gares et stations. Les carrés gardés par la version précédente, qui n'avaient pas les bus, sont retéléchargés.
+- **Maison et voiture bien en vue** : leurs repères sont plus grands, nommés (« Maison », « Voiture ») et passent au-dessus des autres lieux. Présence détectée à la maison : le point n'est plus laissé à l'ancienne position GPS. La maison est revérifiée toutes les 5 s, et le point reste masqué même quand la carte recrée son repère.
+- **Pas de compteur ni de limitation de vitesse hors de la voiture** (avec le point bleu) ; ils reviennent avec la flèche.
+
 ## 0.62.48 — Point bleu, « Autour » à la première personne, lignes de transport en couleur, diagnostic des services
 
 - **Un point bleu hors de la voiture** : comme dans les cartes habituelles, un point avec un halo et un faisceau qui montre la direction (boussole du téléphone ou sens de la marche). La flèche revient en voiture : guidage en voiture, plus de 22 km/h, capteurs disant « en véhicule », autoradio ou écran déporté. `marker: point` ou `marker: fleche` impose l'un ou l'autre.

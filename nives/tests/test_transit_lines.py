@@ -46,3 +46,20 @@ def test_parse_lines_and_stations(tmp_path):
     db.put("11/1037/704", got, 1000.0)
     assert db.get("11/1037/704", 2000.0)["stations"] and db.get("11/1037/704", 1000.0 + T.KEEP_S + 1) is None
     assert db.stale("11/1037/704") is not None
+    db.put("11/1/1", {"lines": [], "stations": []}, 1000.0)          # an older Igor's square
+    assert db.get("11/1/1", 2000.0) is None
+
+
+def test_bus_stops():
+    els = [{"type": "relation", "id": 9, "tags": {"route": "bus", "ref": "38", "colour": "#9B9842"},
+            "members": [{"type": "node", "ref": 1, "role": "platform"}, {"type": "node", "ref": 2, "role": "stop"}, {"type": "way", "ref": 5, "role": ""}]},
+           {"type": "relation", "id": 10, "tags": {"route": "bus", "ref": "85"}, "members": [{"type": "node", "ref": 1, "role": "platform"}]},
+           {"type": "relation", "id": 11, "tags": {"route": "bus", "ref": "21"}, "members": [{"type": "node", "ref": 1, "role": "platform"}]},
+           {"type": "node", "id": 1, "lat": 48.85, "lon": 2.35}, {"type": "node", "id": 2, "lat": 48.86, "lon": 2.35}]
+    got = T.parse(els)
+    assert got["lines"] == []
+    st = sorted(got["stations"], key=lambda f: f["geometry"]["coordinates"][1])
+    assert len(st) == 2
+    assert st[0]["properties"]["mode"] == "bus" and st[0]["properties"]["badge"] == "21 38+" and st[0]["properties"]["refs"] == "21 · 38 · 85"
+    assert st[1]["properties"]["badge"] == "38" and st[1]["properties"]["colour"] == "#9B9842"
+    assert "bus|trolleybus" in T.query((2, 48, 3, 49)) and "out skel" in T.query((2, 48, 3, 49))
