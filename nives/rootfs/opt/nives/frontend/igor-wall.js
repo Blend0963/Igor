@@ -7094,7 +7094,10 @@
     connectedCallback() {
       clearTimeout(this.dropT);
       if (this.dropped && !this.map && this._hass) { this.dropped = false; if (this.dropAt) this.restartMap(this.dropAt); else try { this.read(); } catch (e) { igorFault(this, e); } }
-      if (this.map && !this.raf) this.raf = requestAnimationFrame(() => this.tick()); if (this.onCmd) window.addEventListener("igor-gps-cmd", this.onCmd); }
+      if (this.map && !this.raf) this.raf = requestAnimationFrame(() => this.tick()); if (this.onCmd) window.addEventListener("igor-gps-cmd", this.onCmd);
+      // The phone's GPS back at once (not at the next change in the house).
+      if (this.config && this._hass && this.phoneGps && this.phoneGps()) { try { this.startLocalGps(); } catch (e) { /* the tracker */ } }
+    }
     disconnectedCallback() {
       cancelAnimationFrame(this.raf); this.raf = null;
       if (this.arOn) this.aroundOff(true);
@@ -7114,6 +7117,8 @@
       if (this.onCmd) window.removeEventListener("igor-gps-cmd", this.onCmd);
       if (this.geoWatch != null && navigator.geolocation) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; }
       this.sensorsStop();
+      clearInterval(this.geoDogT); this.geoDogT = null;
+      this.keepAwake(false);
     }
     // local_gps: the head unit's own GPS, straight from the browser. Every
     // tracker fix (GPSLogger → Home Assistant → this screen) arrives seconds
@@ -7131,8 +7136,8 @@
       if (!navigator.geolocation || window.isSecureContext === false) { this.geoOff = true; return; }
       if (phone && !this.geoVis) {
         this.geoVis = () => {
-          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; this.sensorsStop(); }
-          else if (this.isConnected) { this.startLocalGps(); }
+          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; this.sensorsStop(); this.keepAwake(false); }
+          else if (this.isConnected) { this.startLocalGps(); this.keepAwake(true); }
         };
         document.addEventListener("visibilitychange", this.geoVis);
       }
@@ -7154,9 +7159,47 @@
         this.onFix(p, c.heading != null && isFinite(c.heading) ? c.heading : undefined, this.localSpeed != null ? this.localSpeed : NaN, new Date(pos.timestamp || Date.now()).toISOString());
       }, (err) => {
         // Refused (no permission, not HTTPS): the tracker again, for good.
+        this.geoErr = { code: err && err.code, msg: (err && err.message) || "", at: Date.now() };
         if (err && err.code === 1) { this.geoOff = true; if (this.geoWatch != null) navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; }
-        this.localAt = 0;
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+        // A late answer (3) or no signal (2): still watching; the watchdog
+        // restarts the watch if nothing comes for a while.
+        if (!phone) this.localAt = 0;
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+      this.geoStartAt = Date.now();
+      if (phone) { this.geoDog(); this.keepAwake(true); }
+    }
+    // The phone's GPS kept on, always, while the map is on the screen: every
+    // 10 s, a watch gone (the card detached and attached again by Home
+    // Assistant) is started again, and a watch silent for 45 s (some phones
+    // drop it after errors) is restarted.
+    geoDog() {
+      if (this.geoDogT) return;
+      this.geoDogT = setInterval(() => {
+        if (!this.isConnected || document.hidden || this.geoOff || !this.phoneGps()) return;
+        var silent = Date.now() - Math.max(this.livePosAt || 0, this.geoStartAt || 0);
+        if (this.geoWatch == null) { this.geoRestarts = (this.geoRestarts || 0) + 1; this.startLocalGps(); }
+        else if (silent > 45000) {
+          this.geoRestarts = (this.geoRestarts || 0) + 1;
+          try { navigator.geolocation.clearWatch(this.geoWatch); } catch (e) { /* gone */ }
+          this.geoWatch = null; this.startLocalGps();
+        }
+        if (!this.sensOn) this.sensorsStart();
+        this.keepAwake(true);
+      }, 10000);
+    }
+    // The screen kept on while the map is open on the phone (a navigation
+    // app does the same: the GPS lives with the screen). keep_awake: false: never.
+    keepAwake(on) {
+      if (this.config.keep_awake === false || !navigator.wakeLock) return;
+      if (on && !this.wakeLock && !document.hidden && this.isConnected && !this.wakeAsking) {
+        this.wakeAsking = true;
+        navigator.wakeLock.request("screen").then((l) => { this.wakeLock = l; l.addEventListener("release", () => { this.wakeLock = null; }); })
+          .catch((e) => {
+            this.wakeErr = (e && e.message) || "refusé";
+            // Some browsers want a touch first: asked again at the next one.
+            if (!this.wakeRetry) { this.wakeRetry = () => { this.removeEventListener("pointerdown", this.wakeRetry, true); this.wakeRetry = null; this.keepAwake(true); }; this.addEventListener("pointerdown", this.wakeRetry, true); }
+          }).then(() => { this.wakeAsking = false; });
+      } else if (!on && this.wakeLock) { try { this.wakeLock.release(); } catch (e) { /* gone */ } this.wakeLock = null; }
     }
     // Live: a fix within 4 s (the head unit, always moving with the car); the
     // phone's within 2 min (a phone standing still is told nothing new).
@@ -11352,6 +11395,10 @@
       var L = ["POSITION ET CAPTEURS"], add = (k, v) => L.push(k + " : " + v), S = this.sens;
       var ago = (t) => { var s0 = Math.round((Date.now() - t) / 1000); return s0 < 90 ? s0 + " s" : s0 < 5400 ? Math.round(s0 / 60) + " min" : Math.round(s0 / 3600) + " h"; };
       add("position", this.localLive() ? "GPS du téléphone en direct (±" + Math.round(this.accuracy || 0) + " m, " + ago(this.livePosAt || Date.now()) + ")" : this.geoOff ? "GPS du téléphone refusé ou indisponible → traceur " + this.config.entity : this.phoneGps() ? "GPS du téléphone en attente → traceur " + this.config.entity : "traceur " + this.config.entity);
+      add("GPS du téléphone", this.geoOff ? "refusé (" + ((this.geoErr && this.geoErr.msg) || "pas d'autorisation ou pas de https") + ")" : (this.geoWatch != null ? "suivi actif" : "arrêté") +
+        (this.livePosAt ? " · dernière position il y a " + ago(this.livePosAt) : " · aucune position reçue") + " · relances " + (this.geoRestarts || 0) +
+        (this.geoErr ? " · dernière erreur " + ({ 1: "autorisation refusée", 2: "position indisponible", 3: "délai dépassé" }[this.geoErr.code] || this.geoErr.code) + " il y a " + ago(this.geoErr.at) : "") +
+        " · écran " + (this.wakeLock ? "maintenu allumé" : navigator.wakeLock ? "non maintenu" + (this.wakeErr ? " (" + this.wakeErr + ")" : "") : "(maintien non disponible)"));
       add("maison", this.homeHere ? "présence détectée, maison en surbrillance" : "non (" + this.presenceIds().length + " détecteur(s) de présence suivis)");
       add("capteurs", !this.sensOn ? "éteints" : "activité " + ((S && S.activity) || "?") + " · pas " + ((S && S.steps) || 0) + " · boussole " + (this.sensCompass() != null ? Math.round(this.sensCompass()) + "°" : "muette") +
         " · gyroscope " + (S && S.gyroAt && performance.now() - S.gyroAt < 2000 ? "actif" + (this.config.display_only ? ", sens " + (S.sign ? "appris" : "en apprentissage (" + (S.signVotes || 0) + "/3)") : "") : "muet"));

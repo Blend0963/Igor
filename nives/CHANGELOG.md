@@ -7,6 +7,11 @@
   - **La croix du haut fonctionne** (la couche des étiquettes la recouvrait), et un bouton « Carte » est ajouté en bas.
 - **Lignes de transport aux couleurs officielles** (calque « Transports en commun ») : métro, RER, Transilien, trains et trams d'après OpenStreetMap (la ligne 4 en violet rose, le RER B en bleu…), avec le numéro de la ligne le long du tracé. Si OpenStreetMap n'a pas la couleur d'une ligne, celle d'Île-de-France Mobilités est utilisée. Les données sont téléchargées par carré de 20 km environ au premier affichage, puis gardées 30 jours.
 - **Stations badgées à la couleur de leur ligne** : M pour le métro, la lettre du RER ou du Transilien, le numéro du tram (T3a). De près, la liste de toutes les lignes qui s'y arrêtent. Un toucher ouvre les prochains départs.
+- **Le GPS du téléphone ne s'arrête plus tant que la carte est ouverte** :
+  - il repart aussitôt quand Home Assistant détache puis rattache la carte (il attendait jusqu'ici un changement dans la maison) ;
+  - une surveillance relance le suivi s'il n'a rien donné depuis 45 s, car certains téléphones l'abandonnent après des erreurs ;
+  - l'écran reste allumé tant que la carte est à l'écran, comme une application de navigation. Si le navigateur refuse, Igor redemande au premier toucher ; `keep_awake: false` désactive le maintien.
+  - Le diagnostic montre l'état du suivi, l'âge de la dernière position, les relances, la dernière erreur et le maintien de l'écran.
 - **PRIM corrigé** : depuis 2024, l'adresse de l'API d'Île-de-France Mobilités ne contient plus le nom de la région (« fr-idf »). Igor l'utilisait encore, d'où « aucun arrêt ».
 - **Diagnostic de la carte, services compris** (fenêtre Carte → « diagnostic de la carte ») :
   - quelles clés sont réglées (jamais leur valeur) ;
