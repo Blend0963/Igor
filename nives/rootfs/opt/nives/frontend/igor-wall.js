@@ -7416,6 +7416,19 @@
         ".ptypes .pt-g button i { width: 14px; height: 14px; border-radius: 50%; background: var(--fc); flex: none; } .ptypes .pt-g button.on { opacity: 1; border-color: var(--fc); }" +
         ".rc-float { position: absolute; z-index: 45; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 14px; border: 1px solid var(--bd); background: var(--ui); color: var(--tx); font: 500 15px 'Igor Rubik', Rubik, sans-serif; box-shadow: var(--sh); --mdc-icon-size: 24px; } .rc-float[hidden] { display: none; } .rc-float::after { content: 'Recentrer'; }" +
         "#orient ha-icon { transition: transform .2s linear; }" +
+        ".pvig.pv-hasph .pv-h { background: linear-gradient(rgba(0,0,0,.15), rgba(0,0,0,.7)), var(--ph) center / cover; min-height: 96px; align-items: flex-end; color: #fff; }" +
+        ".pvig.pv-hasph .pv-n small, .pvig.pv-hasph .pv-d small { color: rgba(255,255,255,.8); }" +
+        ".pv-r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 0 12px 8px; font-size: 12.5px; } .pv-r[hidden] { display: none; } .pv-r i { color: var(--dim); font-style: normal; }" +
+        ".pv-star { color: #f2b230; font-size: 15px; } .pv-r small { color: var(--dim); margin-left: -4px; } .pv-open { color: #25a866; font-weight: 600; } .pv-shut { color: #e5534b; font-weight: 600; }" +
+        ".pv-w { margin: 8px 12px 0; padding: 9px 11px; border-radius: 6px; background: var(--ui2); font-size: 12.5px; line-height: 1.45; max-height: 150px; overflow-y: auto; } .pv-w[hidden] { display: none; } .pv-w p { margin: 4px 0 6px; }" +
+        ".pv-w a { display: inline-block; margin: 0 10px 2px 0; color: var(--acc); font-size: 12px; text-decoration: none; }" +
+        ".pv-l { display: flex; gap: 6px; padding: 0 12px 10px; overflow-x: auto; scrollbar-width: none; } .pv-l[hidden] { display: none; }" +
+        ".pv-l a { flex: none; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--bd); background: var(--ui2); color: var(--tx); font-size: 12.5px; text-decoration: none; --mdc-icon-size: 16px; }" +
+        ".pv-dep { margin: 0 12px 6px; } .pv-dep[hidden] { display: none; } .pv-dep .dp { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--bd); font-size: 12.5px; }" +
+        ".pv-dep .dp i { flex: none; min-width: 26px; height: 22px; padding: 0 5px; border-radius: 5px; display: grid; place-items: center; font: 700 12px/1 Barlow, Roboto, sans-serif; font-style: normal; }" +
+        ".pv-dep .dp span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pv-dep .dp small { color: var(--dim); }" +
+        ".pv-dep .dp b { flex: none; font-family: " + MONO + "; font-size: 13px; } .pv-dep .dp b.rt::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #25a866; margin-right: 5px; vertical-align: 2px; animation: hmglow 2s infinite; }" +
+        ".pv-dep .dp em { color: #e5534b; font-style: normal; font-size: 11.5px; } .dp-al { display: flex; gap: 6px; padding: 6px 0; color: #f0a030; font-size: 12px; --mdc-icon-size: 15px; }" +
         ".pv-t { height: 3px; background: var(--ui2); } .pv-t i { display: block; height: 3px; width: 0; background: var(--acc); }" +
         // controls: dock — the phone: a search bar on top, five labelled
         // square buttons along the bottom, the compass and the recentring on
@@ -12610,6 +12623,18 @@
         return { props: pp, ll: f.geometry && f.geometry.coordinates };
       } catch (e) { return null; }
     },
+    // The vignette's extras (Foursquare, the web), from Igor's server.
+    placeMore(at, name, kind) {
+      if (!this._hass || !this._hass.callApi || !name) return Promise.resolve(null);
+      return this._hass.callApi("GET", "nives/place/more?lat=" + at.lat.toFixed(6) + "&lon=" + at.lon.toFixed(6) + "&name=" + encodeURIComponent(name) + "&kind=" + encodeURIComponent(kind || ""))
+        .then((r) => (r && r.ok ? r : null)).catch(() => null);
+    },
+    // A stop's next departures (PRIM in Île-de-France, the SNCF elsewhere).
+    transitAt(at, name) {
+      if (!this._hass || !this._hass.callApi) return Promise.resolve(null);
+      return this._hass.callApi("GET", "nives/transit?lat=" + at.lat.toFixed(6) + "&lon=" + at.lon.toFixed(6) + "&name=" + encodeURIComponent(name || ""))
+        .catch(() => null);
+    },
     // A place's sheet: what the tile says, then OpenStreetMap's own tags
     // (hours, phone, site, Wikipédia) asked of Overpass for that one place.
     // Overpass busy: the sheet keeps what the tile said.
@@ -12675,8 +12700,9 @@
       el.innerHTML = '<div class="pv-h"><i>' + gpsPlaceSvg(of[1], 26) + '</i><div class="pv-n"><b>' + esc(name) + '</b><small>' + esc(kind) + '</small></div>' +
         (dist != null ? '<div class="pv-d"><b>' + gpsMetres(dist) + '</b><small>≈ ' + Math.max(1, Math.round(dist / 1000 / kmh * 60 * 1.3)) + ' min</small></div>' : "") +
         '<button type="button" class="pv-c" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
-        '<div class="pv-kv"><div class="pv-wait">Recherche des informations…</div></div><div class="pv-x" hidden></div>' +
-        '<div class="pv-a"></div><div class="pv-t"><i></i></div>';
+        '<div class="pv-r" hidden></div><div class="pv-dep" hidden></div>' +
+        '<div class="pv-kv"><div class="pv-wait">Recherche des informations…</div></div><div class="pv-x" hidden></div><div class="pv-w" hidden></div>' +
+        '<div class="pv-a"></div><div class="pv-l" hidden></div><div class="pv-t"><i></i></div>';
       var acts = el.querySelector(".pv-a"), kv = el.querySelector(".pv-kv"), extra = el.querySelector(".pv-x"), timer = null;
       var bar = el.querySelector(".pv-t i");
       var arm = (ms) => { clearTimeout(timer); bar.style.transition = "none"; bar.style.width = "100%"; void bar.offsetWidth; bar.style.transition = "width " + ms + "ms linear"; bar.style.width = "0%"; timer = setTimeout(() => { if (this._pick === mk) this.closePick(); }, ms); };
@@ -12719,8 +12745,13 @@
         extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Igor réfléchit…</div>';
         var hh = new Date(), when = String(hh.getHours()).padStart(2, "0") + ":" + String(hh.getMinutes()).padStart(2, "0");
         var where = poi ? [poi.street, poi.city].filter(Boolean).join(", ") : "";
+        var mo = await Promise.race([moreP, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
+        var fq = mo && mo.fsq, wb = mo && mo.web;
         var txt = "Je regarde sur la carte « " + name + " » (" + kind + (where ? ", " + where : "") + ")" + (dist != null ? ", à " + gpsMetres(dist) + " de moi" : "") +
-          ". Il est " + when + (poi && poi.opening_hours ? ", horaires : " + poi.opening_hours : "") + ". En trois phrases courtes : qu'est-ce que c'est, est-ce que ça vaut le coup d'y aller maintenant, et un conseil.";
+          ". Il est " + when + (poi && poi.opening_hours ? ", horaires : " + poi.opening_hours : "") +
+          (fq && fq.rating ? ", note Foursquare " + fq.rating + "/10" : "") + (fq && fq.price ? ", prix " + fq.price : "") + (fq && fq.open_now != null ? (fq.open_now ? ", ouvert maintenant" : ", fermé maintenant") : "") +
+          (wb && wb.answer ? ". Ce qu'on en dit sur le web : " + wb.answer : "") +
+          ". En trois phrases courtes : qu'est-ce que c'est, est-ce que ça vaut le coup d'y aller maintenant, et un conseil.";
         try { var said = await gpsAskIgor(this._hass, txt, this.config.agent); extra.innerHTML = '<b class="pv-src">Igor</b><p>' + esc(said) + '</p>'; }
         catch (err) { extra.innerHTML = '<div class="pv-wait">Igor n\'a pas répondu.</div>'; }
         place();
@@ -12763,6 +12794,84 @@
         place();
         return;
       }
+      // At once, beside OpenStreetMap's sheet: Foursquare (rating, price,
+      // photo, open now), the web's word (Tavily), the links; a stop's next
+      // departures in real time (PRIM, SNCF), asked again every 30 s.
+      var moreP = this.placeMore(at, name, kind);
+      var linksEl = el.querySelector(".pv-l"), rateEl = el.querySelector(".pv-r"), webEl = el.querySelector(".pv-w"), depEl = el.querySelector(".pv-dep");
+      var links = {}, addLink = (k, icon, label, url) => {
+        if (!url || links[k]) return; links[k] = 1;
+        var a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
+        a.style.order = { site: 1, resa: 2, fsq: 3, insta: 4, uber: 6, cm: 7 }[k] || 5;
+        a.innerHTML = '<ha-icon icon="' + icon + '"></ha-icon><span>' + label + '</span>';
+        a.addEventListener("click", (ev) => ev.stopPropagation());
+        linksEl.appendChild(a); linksEl.hidden = false;
+      };
+      var famK = of[0], eat = famK === "manger", sleep = famK === "hebergement";
+      var withSite = (u) => /^https?:/.test(String(u || "")) ? String(u) : u ? "https://" + u : "";
+      moreP.then((mo) => {
+        if (this._pick !== mk || !mo) return;
+        var fq = mo.fsq;
+        if (fq) {
+          var bits = [];
+          if (fq.rating) bits.push('<b class="pv-star">★ ' + String(fq.rating).replace(".", ",") + '</b><small>/10</small>');
+          if (fq.price) bits.push("<span>" + esc(fq.price) + "</span>");
+          if (fq.open_now != null) bits.push('<span class="' + (fq.open_now ? "pv-open" : "pv-shut") + '">' + (fq.open_now ? "Ouvert" : "Fermé") + "</span>");
+          if (fq.category) bits.push("<span>" + esc(fq.category) + "</span>");
+          if (bits.length) { rateEl.innerHTML = bits.join('<i>·</i>'); rateEl.hidden = false; }
+          if (fq.photo) { el.style.setProperty("--ph", "url('" + String(fq.photo).replace(/'/g, "") + "')"); el.classList.add("pv-hasph"); }
+          if (fq.tel && !(poi && poi.phone)) { poi = Object.assign(poi || {}, { phone: fq.tel }); callB.hidden = false; }
+          if (fq.website) { addLink("site", "mdi:web", "Site", withSite(fq.website)); if (eat || sleep) addLink("resa", "mdi:calendar-check", "Réserver", withSite(fq.website)); }
+          if (fq.instagram) addLink("insta", "mdi:instagram", "Instagram", fq.instagram);
+          if (fq.fsq_url) addLink("fsq", "mdi:star-circle-outline", "Avis", fq.fsq_url);
+        }
+        if (mo.web && (mo.web.answer || (mo.web.results || []).length)) {
+          webEl.innerHTML = '<b class="pv-src">Sur le web</b>' + (mo.web.answer ? "<p>" + esc(mo.web.answer) + "</p>" : "") +
+            (mo.web.results || []).slice(0, 3).map((r) => '<a target="_blank" rel="noopener" href="' + esc(r.url) + '">' + esc(r.title || r.url.replace(/^https:\/\/(www\.)?/, "").split("/")[0]) + "</a>").join("");
+          webEl.hidden = false;
+          webEl.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => ev.stopPropagation()));
+        }
+        place();
+      });
+      // The ways there by others (each app's own documented link).
+      addLink("uber", "mdi:taxi", "Uber", "https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=" + at.lat + "&dropoff[longitude]=" + at.lon + "&dropoff[nickname]=" + encodeURIComponent(name));
+      addLink("cm", "mdi:bus-multiple", "Citymapper", "https://citymapper.com/directions?endcoord=" + at.lat + "%2C" + at.lon + "&endname=" + encodeURIComponent(name));
+      if (navigator.share) {
+        var sh = document.createElement("a"); sh.href = "#"; sh.innerHTML = '<ha-icon icon="mdi:share-variant"></ha-icon><span>Partager</span>';
+        sh.style.order = 9;
+        sh.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); navigator.share({ title: name, text: name + (kind ? " · " + kind : ""), url: "https://www.openstreetmap.org/?mlat=" + at.lat + "&mlon=" + at.lon + "#map=18/" + at.lat + "/" + at.lon }).catch(() => {}); });
+        linksEl.appendChild(sh); linksEl.hidden = false;
+      }
+      // A stop or a station: its next departures.
+      var isStop = famK === "transport" && /station|halt|subway|tram_stop|bus_stop|bus_station|train|platform|stop_position|railway|ferry/.test(sub + " " + (p.class || ""));
+      if (isStop) {
+        var trainSt = /station|halt|train|railway/.test(sub + " " + (p.class || "")) && !/bus|subway|tram/.test(sub);
+        if (trainSt) {
+          var tb = act("mdi:train", "Billet", () => {
+            try { navigator.clipboard && navigator.clipboard.writeText("De " + name + " à "); } catch (e) { /* fine */ }
+            this.toast("SNCF Connect : « De " + name + " à … » est copié, collez-le dans sa recherche", 6000);
+            window.open("https://www.sncf-connect.com/", "_blank", "noopener");
+          });
+        }
+        var depTick = async () => {
+          if (this._pick !== mk) return;
+          var r = await this.transitAt(at, name);
+          if (this._pick !== mk) return;
+          if (!r || r.enabled === false) return;
+          hold();
+          depEl.hidden = false;
+          var deps = (r.departures || []).slice(0, 8);
+          depEl.innerHTML = '<b class="pv-src">Prochains départs' + (r.stop && r.stop.name ? " · " + esc(r.stop.name) : "") + '</b>' +
+            (deps.length ? deps.map((d) => '<div class="dp"><i style="background:' + esc(d.color) + ';color:' + esc(d.text_color) + '">' + esc(d.mode === "Bus" || d.mode === "Tram" || d.mode === "Métro" || d.mode === "RER" || d.mode === "Transilien" ? (d.mode === "Métro" ? "M" : d.mode === "Transilien" ? "" : d.mode === "Tram" ? "T" : d.mode === "RER" ? "RER " : "") + d.line : d.line || d.mode) + '</i>' +
+              '<span>' + esc(d.direction) + (d.mode === "Grandes lignes" || d.mode === "TER" ? ' <small>' + esc(d.mode + (d.headsign ? " " + d.headsign : "")) + '</small>' : "") + '</span>' +
+              '<b class="' + (d.realtime ? "rt" : "") + '">' + (d.min <= 0 ? "à quai" : d.min < 60 ? d.min + " min" : esc(d.time)) + (d.delay ? ' <em>+' + d.delay + '</em>' : "") + '</b></div>').join("")
+              : '<div class="pv-wait">' + (r.ok === false ? "Départs indisponibles pour l'instant." : "Pas de départ dans les deux heures.") + '</div>') +
+            (r.disruptions || []).map((t) => '<div class="dp-al"><ha-icon icon="mdi:alert"></ha-icon>' + esc(t) + '</div>').join("");
+          place();
+          setTimeout(depTick, 30000);
+        };
+        depTick();
+      }
       // What OpenStreetMap knows of it (Overpass, for this place alone).
       this.placeDetail(osm).then((d) => {
         if (this._pick !== mk) return;
@@ -12774,9 +12883,10 @@
         if (poi.phone) rows.push(["mdi:phone", "Téléphone", poi.phone]);
         if (poi.website) rows.push(["mdi:web", "Site", String(poi.website).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")]);
         kv.innerHTML = rows.length ? rows.map((r) => '<div><ha-icon icon="' + r[0] + '"></ha-icon><span>' + r[1] + '</span><b>' + esc(r[2]) + '</b></div>').join("")
-          : '<div class="pv-wait">Pas d\'autres informations sur OpenStreetMap.</div>';
+          : rateEl.hidden ? '<div class="pv-wait">Pas d\'autres informations sur OpenStreetMap.</div>' : "";
         if (poi.website) { var w = kv.querySelector("div:last-child b"); if (w) { w.style.cursor = "pointer"; w.addEventListener("click", () => window.open(/^https?:/.test(poi.website) ? poi.website : "https://" + poi.website, "_blank")); } }
         callB.hidden = !poi.phone;
+        if (poi.website) { addLink("site", "mdi:web", "Site", withSite(poi.website)); if (eat || sleep) addLink("resa", "mdi:calendar-check", "Réserver", withSite(poi.website)); }
         place();
         // Igor's word at once (with the hours and address just read), not behind a button.
         if (this.config.auto_igor !== false && !igorAsked) igorB.click();

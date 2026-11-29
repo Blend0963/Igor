@@ -52,7 +52,15 @@
           "here_daily": "HERE requests per day (cap)",
           "mapbox_token": "Mapbox token (map background)",
           "mapbox_style": "Mapbox style (optional)",
-          "spare_download": "Download the spare map (France, offline)"
+          "spare_download": "Download the spare map (France, offline)",
+          "foursquare_key": "Foursquare key (ratings, prices, photos)",
+          "tavily_key": "Tavily key (the web on a place)",
+          "prim_key": "PRIM key (Île-de-France transport, real time)",
+          "sncf_key": "SNCF key (trains, real time)",
+          "nextcloud_url": "Nextcloud address (Souvenirs)",
+          "nextcloud_user": "Nextcloud user",
+          "nextcloud_password": "Nextcloud app password",
+          "nextcloud_photos": "Nextcloud photos folder"
         },
         "data_description": {
           "shared_memory": "On (recommended): everyone shares one memory, so something you tell a voice satellite is also known in the app and on the dashboard, and the other way round. Off: each Home Assistant user gets a memory of their own, and voice satellites and automations use the memory named below.",
@@ -72,13 +80,22 @@
           "here_daily": "At most this many HERE requests a day (all services together), so the free allowance is never passed unseen. 300 by default; 0: HERE never asked.",
           "mapbox_token": "Optional. A Mapbox public token (pk.…, account.mapbox.com): Mapbox Standard (3D buildings and landmarks, light by the hour) as Igor Explorer's background. Kept in Home Assistant, handed only to signed-in screens. Leave empty to keep the current token; a single dash (-) removes it.",
           "mapbox_style": "Optional. A style of your own from Mapbox Studio (mapbox://styles/you/…). Empty: Mapbox Standard.",
-          "spare_download": "Off by default: tens of GB downloaded and written piece by piece, heavy for a Raspberry Pi. Tiles already downloaded keep serving."
+          "spare_download": "Off by default: tens of GB downloaded and written piece by piece, heavy for a Raspberry Pi. Tiles already downloaded keep serving.",
+          "foursquare_key": "Optional. A Foursquare « Service key » (foursquare.com/developer → your project → Service API Keys): a place's rating, price, photo, website and hours in the map's vignette. Leave empty to keep the current key; a single dash (-) removes it.",
+          "tavily_key": "Optional. A Tavily key (tavily.com): a short answer from the web about a place touched on the map, with its sources. Leave empty to keep the current key; a single dash (-) removes it.",
+          "prim_key": "Optional. A key from Île-de-France Mobilités' PRIM (prim.iledefrance-mobilites.fr → Mes jetons): the next métro, RER, Transilien, tram and bus departures in real time at a stop. Leave empty to keep the current key; a single dash (-) removes it.",
+          "sncf_key": "Optional. An SNCF API token (numerique.sncf.com → API SNCF): the trains' departures in real time all over France. Leave empty to keep the current key; a single dash (-) removes it.",
+          "nextcloud_url": "Optional. Your Nextcloud's address (https://…): the photos with a place appear on Igor's map (« Souvenirs »).",
+          "nextcloud_user": "The Nextcloud user whose photos are read.",
+          "nextcloud_password": "A Nextcloud app password (Settings → Security → Devices & sessions → Create new app password), never your own. Read only. Leave empty to keep the current one; a single dash (-) removes it.",
+          "nextcloud_photos": "The folder of photos to read, from your Nextcloud's root (Photos by default; its sub-folders too)."
         }
       }
     },
     "error": {
       "bad_code": "The code must be at least 4 digits.",
-      "mapbox_style": "The style must start with mapbox://styles/ or https://"
+      "mapbox_style": "The style must start with mapbox://styles/ or https://",
+      "nextcloud_url": "The Nextcloud address must start with https://"
     }
   },
   "entity": {

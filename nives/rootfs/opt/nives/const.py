@@ -193,6 +193,19 @@ CONF_HERE_DAILY = "here_daily"
 CONF_MAPBOX_TOKEN = "mapbox_token"
 CONF_MAPBOX_STYLE = "mapbox_style"
 CONF_SPARE_DOWNLOAD = "spare_download"
+# The map's extras, each optional and kept in Home Assistant only: Foursquare
+# (ratings, prices, photos), Tavily (the web on a place), Île-de-France
+# Mobilités' PRIM and the SNCF (departures in real time), Nextcloud (the
+# photos' places: « Souvenirs »; an app password).
+CONF_FSQ_KEY = "foursquare_key"
+CONF_TAVILY_KEY = "tavily_key"
+CONF_PRIM_KEY = "prim_key"
+CONF_SNCF_KEY = "sncf_key"
+CONF_NC_URL = "nextcloud_url"
+CONF_NC_USER = "nextcloud_user"
+CONF_NC_PASS = "nextcloud_password"
+CONF_NC_PHOTOS = "nextcloud_photos"
+MAP_SECRETS = (CONF_FSQ_KEY, CONF_TAVILY_KEY, CONF_PRIM_KEY, CONF_SNCF_KEY, CONF_NC_PASS)
 SERVICE_TRAFFIC = "traffic"
 SERVICE_ROUTE = "route"
 SERVICE_HERE_WEATHER = "here_weather"

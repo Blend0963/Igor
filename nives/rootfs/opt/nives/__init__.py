@@ -2350,6 +2350,7 @@ def _async_register_mapbox(hass: HomeAssistant) -> None:
             return self.json({"ok": bool(token), "token": token, "style": style or "mapbox://styles/mapbox/standard"})
 
     hass.http.register_view(MapboxView())
+    _register_map_extras(hass)
 
 
 @callback
@@ -3587,3 +3588,132 @@ async def async_unload_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> boo
         for url in urls:
             frontend.remove_extra_js_url(hass, url)
     return await hass.config_entries.async_unload_platforms(entry, platforms)
+
+
+def _map_opt(hass: HomeAssistant, key: str) -> str:
+    """An option of Igor's (the map's extras), or ""."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        v = str({**entry.data, **entry.options}.get(key) or "").strip()
+        if v:
+            return v
+    return ""
+
+
+def _register_map_extras(hass: HomeAssistant) -> None:
+    """The vignette's extras (Foursquare, Tavily) and a stop's departures
+    (PRIM, SNCF), asked by the card, the keys kept here. Answers kept a
+    while: a place 12 h, a stop 30 s (each key's quota spared)."""
+    from . import extras as X
+    from .const import CONF_FSQ_KEY, CONF_PRIM_KEY, CONF_SNCF_KEY, CONF_TAVILY_KEY
+
+    cache: dict[str, tuple[float, Any]] = {}
+
+    def cached(key: str, ttl: float) -> Any:
+        hit = cache.get(key)
+        return hit[1] if hit and time.time() - hit[0] < ttl else None
+
+    def keep(key: str, val: Any) -> Any:
+        if len(cache) > 600:
+            for k in sorted(cache, key=lambda k: cache[k][0])[:200]:
+                cache.pop(k, None)
+        cache[key] = (time.time(), val)
+        return val
+
+    def num(q: Any, k: str) -> float | None:
+        try:
+            v = float(q.get(k))
+        except (TypeError, ValueError):
+            return None
+        return v if v == v else None
+
+    class PlaceMoreView(HomeAssistantView):
+        url = "/api/nives/place/more"
+        name = "api:nives:place:more"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            q = request.query
+            lat, lon, name = num(q, "lat"), num(q, "lon"), str(q.get("name") or "").strip()[:80]
+            if lat is None or lon is None or not name:
+                return self.json({"ok": False, "error": "lat, lon, name"}, status_code=400)
+            fk, tk = _map_opt(hass, CONF_FSQ_KEY), _map_opt(hass, CONF_TAVILY_KEY)
+            ck = f"{lat:.4f},{lon:.4f},{X.norm(name)}"
+            hit = cached(ck, 12 * 3600)
+            if hit is not None:
+                return self.json(hit)
+            session = async_get_clientsession(hass)
+
+            async def fsq() -> Any:
+                if not fk:
+                    return None
+                url, params, headers = X.fsq_request(fk, lat, lon, name)
+                try:
+                    async with session.get(url, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=6)) as r:
+                        if r.status != 200:
+                            _LOGGER.debug("Foursquare: %s", r.status)
+                            return {"error": r.status}
+                        return X.fsq_parse(await r.json(content_type=None), name)
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                    return None
+
+            async def web_() -> Any:
+                if not tk:
+                    return None
+                try:
+                    async with session.post(X.TAVILY_URL, json=X.tavily_body(name, str(q.get("city") or ""), str(q.get("kind") or "")),
+                                            headers={"Authorization": f"Bearer {tk}"}, timeout=aiohttp.ClientTimeout(total=9)) as r:
+                        if r.status != 200:
+                            _LOGGER.debug("Tavily: %s", r.status)
+                            return {"error": r.status}
+                        return X.tavily_parse(await r.json(content_type=None))
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                    return None
+
+            f, w = await asyncio.gather(fsq(), web_())
+            out = {"ok": True, "fsq": f if isinstance(f, dict) and "error" not in f else None, "web": w if isinstance(w, dict) and "error" not in w else None,
+                   "keys": {"foursquare": bool(fk), "tavily": bool(tk)}}
+            if (f is None or "error" not in (f or {})) and (w is None or "error" not in (w or {})):
+                keep(ck, out)
+            return self.json(out)
+
+    class TransitView(HomeAssistantView):
+        url = "/api/nives/transit"
+        name = "api:nives:transit"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            q = request.query
+            lat, lon, name = num(q, "lat"), num(q, "lon"), str(q.get("name") or "").strip()[:80]
+            if lat is None or lon is None:
+                return self.json({"ok": False, "error": "lat, lon"}, status_code=400)
+            src = X.navitia_source(lon, lat, _map_opt(hass, CONF_PRIM_KEY) or None, _map_opt(hass, CONF_SNCF_KEY) or None)
+            if not src:
+                return self.json({"ok": True, "enabled": False})
+            ck = f"t{lat:.4f},{lon:.4f},{X.norm(name)}"
+            hit = cached(ck, 30)
+            if hit is not None:
+                return self.json(hit)
+            base, headers = src
+            session = async_get_clientsession(hass)
+
+            async def ask(path: str, params: dict[str, str]) -> Any:
+                async with session.get(base + path, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                    if r.status != 200:
+                        raise aiohttp.ClientError(f"Navitia {r.status}")
+                    return await r.json(content_type=None)
+
+            try:
+                sk = f"s{lat:.4f},{lon:.4f},{X.norm(name)}"
+                stop = cached(sk, 86400)
+                if stop is None:
+                    stop = X.pick_stop_area(await ask(*X.nearby_path(lon, lat)), name) or {}
+                    keep(sk, stop)
+                if not stop.get("id"):
+                    return self.json(keep(ck, {"ok": True, "enabled": True, "stop": None, "departures": []}))
+                deps = X.parse_departures(await ask(*X.departures_path(stop["id"])))
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+                return self.json({"ok": False, "enabled": True, "error": str(err)[:120]})
+            return self.json(keep(ck, {"ok": True, "enabled": True, "stop": stop, "source": "prim" if base == X.PRIM_BASE else "sncf", **deps}))
+
+    hass.http.register_view(PlaceMoreView())
+    hass.http.register_view(TransitView())

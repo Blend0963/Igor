@@ -1,0 +1,68 @@
+"""The vignette's extras (extras.py): Foursquare, Tavily, Navitia."""
+
+import importlib.util
+import pathlib
+
+_SPEC = importlib.util.spec_from_file_location("nives_extras", pathlib.Path(__file__).resolve().parents[1] / "rootfs/opt/nives/extras.py")
+X = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(X)
+
+
+def test_foursquare_request_and_match():
+    url, params, headers = X.fsq_request("K", 48.8566, 2.3522, "Le Comptoir")
+    assert url.startswith("https://places-api.foursquare.com/") and headers["Authorization"] == "Bearer K"
+    assert headers["X-Places-Api-Version"] == "2025-06-17" and params["ll"] == "48.856600,2.352200"
+    body = {"results": [
+        {"name": "Autre", "distance": 5},
+        {"name": "Le Comptoir du Relais", "distance": 40, "rating": 8.74, "price": 2, "website": "https://x.fr", "tel": "+33 1",
+         "hours": {"display": "Lun-Dim 12:00-23:00", "open_now": True}, "photos": [{"prefix": "https://fastly/img/", "suffix": "/a.jpg"}],
+         "categories": [{"name": "Bistro"}], "fsq_place_id": "abc"},
+    ]}
+    r = X.fsq_parse(body, "Le Comptoir")
+    assert r["rating"] == 8.7 and r["price"] == "€€" and r["open_now"] is True and r["photo"] == "https://fastly/img/400x300/a.jpg"
+    assert r["category"] == "Bistro" and r["fsq_url"].endswith("/abc")
+    assert X.fsq_parse({"results": [{"name": "Rien à voir"}]}, "Le Comptoir") is None
+    assert X.fsq_parse(None, "x") is None
+
+
+def test_tavily():
+    b = X.tavily_body("Musée Rodin", "Paris", "Musée")
+    assert b["query"] == "Musée Rodin Musée Paris" and b["include_answer"] is True
+    r = X.tavily_parse({"answer": "Un musée.", "results": [{"title": "T", "url": "https://a.fr", "content": "c"}, {"url": "http://insecure"}]})
+    assert r["answer"] == "Un musée." and len(r["results"]) == 1
+    assert X.tavily_parse({"answer": "", "results": []}) is None
+
+
+def test_navitia_source_and_stop():
+    base, h = X.navitia_source(2.35, 48.85, "P", "S")
+    assert base == X.PRIM_BASE and h["apiKey"] == "P"
+    base, h = X.navitia_source(4.83, 45.76, "P", "S")
+    assert base == X.SNCF_BASE and h["Authorization"].startswith("Basic ")
+    assert X.navitia_source(4.83, 45.76, None, None) is None
+    path, params = X.nearby_path(2.35, 48.85)
+    assert path == "/coords/2.350000;48.850000/places_nearby" and params["type[]"] == "stop_area"
+    body = {"places_nearby": [{"embedded_type": "stop_area", "id": "SA:1", "name": "Châtelet (Paris)", "stop_area": {"name": "Châtelet"}},
+                              {"embedded_type": "stop_area", "id": "SA:2", "stop_area": {"name": "Les Halles"}}]}
+    assert X.pick_stop_area(body, "Les Halles")["id"] == "SA:2"
+    assert X.pick_stop_area(body, "")["id"] == "SA:1"
+
+
+def test_departures():
+    body = {"context": {"current_datetime": "20261129T120000"}, "departures": [
+        {"display_informations": {"commercial_mode": "RER", "network": "RER", "code": "A", "color": "E3051C", "direction": "Marne-la-Vallée (Chessy)"},
+         "stop_date_time": {"departure_date_time": "20261129T120700", "base_departure_date_time": "20261129T120400", "data_freshness": "realtime"}},
+        {"display_informations": {"commercial_mode": "Métro", "code": "4", "color": "BE418D", "direction": "Bagneux"},
+         "stop_date_time": {"departure_date_time": "20261129T120200", "data_freshness": "base_schedule"}},
+        {"display_informations": {"commercial_mode": "Train Transilien", "network": "Transilien", "code": "J"},
+         "stop_date_time": {"departure_date_time": "bad"}},
+    ], "disruptions": [{"messages": [{"text": "<p>Trafic perturbé</p>"}]}]}
+    r = X.parse_departures(body)
+    d = r["departures"]
+    assert [x["line"] for x in d] == ["4", "A"]
+    assert d[0]["mode"] == "Métro" and d[0]["min"] == 2 and d[0]["realtime"] is False
+    assert d[1]["mode"] == "RER" and d[1]["delay"] == 3 and d[1]["direction"] == "Marne-la-Vallée" and d[1]["color"] == "#E3051C"
+    assert r["disruptions"] == ["Trafic perturbé"]
+    assert X.mode_of({"commercial_mode": "Train Transilien", "network": "Transilien"}) == "Transilien"
+    assert X.mode_of({"commercial_mode": "TGV INOUI"}) == "Grandes lignes"
+    assert X.mode_of({"commercial_mode": "TER"}) == "TER"
+    assert X.mode_of({"commercial_mode": "Bus"}) == "Bus"

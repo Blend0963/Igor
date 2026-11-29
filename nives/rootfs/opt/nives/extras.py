@@ -1,0 +1,218 @@
+"""What the map's vignette adds to a place, and the stops' departures.
+
+Pure functions (no Home Assistant): the requests to build and the answers to
+read. The keys come from Igor's options and never reach the card.
+
+- Foursquare Places (the « Service key »): rating out of 10, price level,
+  website, phone, hours, open now, a photo.
+- Tavily: a short answer from the web about the place, with its sources.
+- Navitia, as served by Île-de-France Mobilités (PRIM: métro, RER,
+  Transilien, tram, bus in real time) and by the SNCF (trains all over
+  France): the stop areas near a point, then their next departures.
+"""
+
+from __future__ import annotations
+
+import base64
+import re
+import unicodedata
+from datetime import datetime
+from typing import Any
+
+FSQ_URL = "https://places-api.foursquare.com/places/search"
+FSQ_VERSION = "2025-06-17"
+FSQ_FIELDS = "fsq_place_id,name,location,categories,rating,price,website,tel,hours,photos,distance,social_media"
+TAVILY_URL = "https://api.tavily.com/search"
+PRIM_BASE = "https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/coverage/fr-idf"
+SNCF_BASE = "https://api.sncf.com/v1/coverage/sncf"
+# Île-de-France, roughly (lon, lat): PRIM there, the SNCF elsewhere.
+IDF_BBOX = (1.40, 48.10, 3.60, 49.25)
+
+
+def norm(text: Any) -> str:
+    """Lower case, no accents, letters and digits only (for matching names)."""
+    t = unicodedata.normalize("NFD", str(text or "").lower())
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def same_name(a: Any, b: Any) -> bool:
+    x, y = norm(a), norm(b)
+    return bool(x and y) and (x == y or x in y or y in x)
+
+
+# ----- Foursquare -----
+
+def fsq_request(key: str, lat: float, lon: float, name: str) -> tuple[str, dict[str, str], dict[str, str]]:
+    params = {"ll": f"{lat:.6f},{lon:.6f}", "query": str(name)[:80], "radius": "250", "limit": "5", "fields": FSQ_FIELDS}
+    headers = {"Authorization": f"Bearer {key}", "X-Places-Api-Version": FSQ_VERSION, "Accept": "application/json"}
+    return FSQ_URL, params, headers
+
+
+def fsq_parse(body: Any, name: str) -> dict[str, Any] | None:
+    """The place of that name among Foursquare's answers (the nearest), read."""
+    results = body.get("results") if isinstance(body, dict) else None
+    best = None
+    for r in results or []:
+        if isinstance(r, dict) and same_name(r.get("name"), name):
+            if best is None or (r.get("distance") or 1e9) < (best.get("distance") or 1e9):
+                best = r
+    if not best:
+        return None
+    out: dict[str, Any] = {"name": best.get("name")}
+    rating = best.get("rating")
+    if isinstance(rating, (int, float)):
+        out["rating"] = round(float(rating), 1)
+    price = best.get("price")
+    if isinstance(price, int) and 1 <= price <= 4:
+        out["price"] = "€" * price
+    for k in ("website", "tel"):
+        if best.get(k):
+            out[k] = str(best[k])
+    hours = best.get("hours") or {}
+    if isinstance(hours, dict):
+        if hours.get("display"):
+            out["hours"] = str(hours["display"])
+        if isinstance(hours.get("open_now"), bool):
+            out["open_now"] = hours["open_now"]
+    photos = best.get("photos") or []
+    if photos and isinstance(photos[0], dict) and photos[0].get("prefix"):
+        out["photo"] = f"{photos[0]['prefix']}400x300{photos[0].get('suffix') or ''}"
+    cats = [c.get("name") for c in best.get("categories") or [] if isinstance(c, dict) and c.get("name")]
+    if cats:
+        out["category"] = cats[0]
+    social = best.get("social_media") or {}
+    if isinstance(social, dict) and social.get("instagram"):
+        out["instagram"] = f"https://www.instagram.com/{social['instagram']}"
+    if best.get("fsq_place_id"):
+        out["fsq_url"] = f"https://foursquare.com/v/{best['fsq_place_id']}"
+    return out
+
+
+# ----- Tavily -----
+
+def tavily_body(name: str, city: str = "", kind: str = "") -> dict[str, Any]:
+    q = " ".join(x for x in (str(name), str(kind), str(city)) if x).strip()
+    return {"query": q[:200], "search_depth": "basic", "include_answer": True, "max_results": 5, "country": "france"}
+
+
+def tavily_parse(body: Any) -> dict[str, Any] | None:
+    if not isinstance(body, dict):
+        return None
+    res = []
+    for r in body.get("results") or []:
+        if isinstance(r, dict) and str(r.get("url") or "").startswith("https://"):
+            res.append({"title": str(r.get("title") or "")[:120], "url": r["url"], "text": str(r.get("content") or "")[:300]})
+    answer = str(body.get("answer") or "").strip()
+    if not answer and not res:
+        return None
+    return {"answer": answer[:600], "results": res[:4]}
+
+
+# ----- Navitia (PRIM, SNCF) -----
+
+def in_idf(lon: float, lat: float) -> bool:
+    w, s, e, n = IDF_BBOX
+    return w <= lon <= e and s <= lat <= n
+
+
+def navitia_source(lon: float, lat: float, prim_key: str | None, sncf_key: str | None) -> tuple[str, dict[str, str]] | None:
+    """Which Navitia to ask, and how (PRIM in Île-de-France, else the SNCF)."""
+    if prim_key and in_idf(lon, lat):
+        return PRIM_BASE, {"apiKey": prim_key, "Accept": "application/json"}
+    if sncf_key:
+        tok = base64.b64encode(f"{sncf_key}:".encode()).decode()
+        return SNCF_BASE, {"Authorization": f"Basic {tok}", "Accept": "application/json"}
+    if prim_key and not sncf_key:
+        return PRIM_BASE, {"apiKey": prim_key, "Accept": "application/json"}
+    return None
+
+
+def nearby_path(lon: float, lat: float, distance: int = 300) -> tuple[str, dict[str, str]]:
+    return f"/coords/{lon:.6f};{lat:.6f}/places_nearby", {"type[]": "stop_area", "distance": str(distance), "count": "5"}
+
+
+def pick_stop_area(body: Any, name: str = "") -> dict[str, Any] | None:
+    """The stop area of that name (else the nearest)."""
+    places = [p for p in (body.get("places_nearby") if isinstance(body, dict) else None) or [] if isinstance(p, dict) and p.get("embedded_type") == "stop_area"]
+    if not places:
+        return None
+    named = [p for p in places if name and same_name(p.get("name") or (p.get("stop_area") or {}).get("name"), name)]
+    p = (named or places)[0]
+    sa = p.get("stop_area") or {}
+    return {"id": p.get("id") or sa.get("id"), "name": sa.get("name") or p.get("name") or ""}
+
+
+def departures_path(stop_area_id: str) -> tuple[str, dict[str, str]]:
+    return f"/stop_areas/{stop_area_id}/departures", {"count": "16", "data_freshness": "realtime", "duration": "7200", "depth": "1"}
+
+
+def _when(s: Any) -> datetime | None:
+    try:
+        return datetime.strptime(str(s), "%Y%m%dT%H%M%S")
+    except (TypeError, ValueError):
+        return None
+
+
+MODE_FR = {"metro": "Métro", "rer": "RER", "tramway": "Tram", "bus": "Bus", "train": "Train", "localtrain": "Transilien", "rapidtransit": "RER",
+           "longdistancetrain": "Grandes lignes", "ter": "TER", "funicular": "Funiculaire", "coach": "Car", "ferry": "Navette fluviale"}
+
+
+def mode_of(info: dict[str, Any]) -> str:
+    cm = norm(info.get("commercial_mode"))
+    net = norm(info.get("network"))
+    phys = norm(info.get("physical_mode"))
+    if "transilien" in net or "transilien" in cm:
+        return "Transilien"
+    if "rer" in cm or "rer" in net:
+        return "RER"
+    if "metro" in cm:
+        return "Métro"
+    if "tram" in cm:
+        return "Tram"
+    if "tgv" in cm or "inoui" in cm or "ouigo" in cm or "intercites" in cm:
+        return "Grandes lignes"
+    if "ter" in cm.split():
+        return "TER"
+    if "bus" in cm or "bus" in phys:
+        return "Bus"
+    for k, v in MODE_FR.items():
+        if k in cm.replace(" ", "") or k in phys.replace(" ", ""):
+            return v
+    return str(info.get("commercial_mode") or "Transport")
+
+
+def parse_departures(body: Any, limit: int = 12) -> dict[str, Any]:
+    """The next departures: line, its colours, direction, time, minutes
+    from now, real time or timetable, and the delay when both are known."""
+    if not isinstance(body, dict):
+        return {"departures": []}
+    now = _when((body.get("context") or {}).get("current_datetime")) or datetime.now()
+    out = []
+    for d in body.get("departures") or []:
+        if not isinstance(d, dict):
+            continue
+        info = d.get("display_informations") or {}
+        sdt = d.get("stop_date_time") or {}
+        t = _when(sdt.get("departure_date_time"))
+        if not t:
+            continue
+        base = _when(sdt.get("base_departure_date_time"))
+        delay = round((t - base).total_seconds() / 60) if base else 0
+        status = str(sdt.get("data_freshness") or "")
+        out.append({
+            "mode": mode_of(info),
+            "line": str(info.get("code") or info.get("label") or "")[:12],
+            "color": "#" + str(info.get("color") or "6e8494")[:6],
+            "text_color": "#" + str(info.get("text_color") or "ffffff")[:6],
+            "direction": re.sub(r"\s*\(.*?\)\s*$", "", str(info.get("direction") or ""))[:60],
+            "time": t.strftime("%H:%M"),
+            "min": max(0, round((t - now).total_seconds() / 60)),
+            "realtime": status == "realtime",
+            "delay": delay if delay > 0 else 0,
+            "headsign": str(info.get("headsign") or "")[:20],
+        })
+    out.sort(key=lambda x: x["min"])
+    disruptions = [str((m.get("messages") or [{}])[0].get("text") or "")[:240] for m in body.get("disruptions") or []
+                   if isinstance(m, dict) and (m.get("messages") or [{}])[0].get("text")]
+    return {"departures": out[:limit], "disruptions": [re.sub(r"<[^>]+>", " ", x).strip() for x in disruptions[:3]]}
