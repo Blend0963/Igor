@@ -31,6 +31,7 @@ from .const import (
     CONF_TRAFFIC_KEY,
     CONF_HERE_KEY,
     CONF_MAPBOX_STYLE,
+    CONF_SPARE_DOWNLOAD,
     CONF_MAPBOX_TOKEN,
     CONF_HERE_DAILY,
     CONF_ALLOWED_USERS,
@@ -328,6 +329,7 @@ class OptionsFlow(config_entries.OptionsFlow):
                         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                     ),
                     vol.Optional(CONF_MAPBOX_STYLE, description={"suggested_value": current.get(CONF_MAPBOX_STYLE) or ""}): selector.TextSelector(),
+                    vol.Optional(CONF_SPARE_DOWNLOAD, default=bool(current.get(CONF_SPARE_DOWNLOAD, False))): selector.BooleanSelector(),
                 }
             ),
             errors=errors,

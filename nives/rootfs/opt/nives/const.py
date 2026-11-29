@@ -192,6 +192,7 @@ CONF_HERE_DAILY = "here_daily"
 # optionally, a style of one's own from Mapbox Studio (mapbox://styles/…).
 CONF_MAPBOX_TOKEN = "mapbox_token"
 CONF_MAPBOX_STYLE = "mapbox_style"
+CONF_SPARE_DOWNLOAD = "spare_download"
 SERVICE_TRAFFIC = "traffic"
 SERVICE_ROUTE = "route"
 SERVICE_HERE_WEATHER = "here_weather"

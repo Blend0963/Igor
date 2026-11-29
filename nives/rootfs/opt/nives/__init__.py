@@ -2214,6 +2214,15 @@ def _spare_map(hass: HomeAssistant):
     return store["spare_map"]
 
 
+def _spare_download_on(hass: HomeAssistant) -> bool:
+    from .const import CONF_SPARE_DOWNLOAD
+
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if (entry.options or {}).get(CONF_SPARE_DOWNLOAD, (entry.data or {}).get(CONF_SPARE_DOWNLOAD, False)):
+            return True
+    return False
+
+
 async def _async_spare_loop(hass: HomeAssistant) -> None:
     """France's tiles out of Protomaps' latest planet build, piece by piece
     (one request at a time, resumed after a restart), then again every 90
@@ -2224,6 +2233,11 @@ async def _async_spare_loop(hass: HomeAssistant) -> None:
     from .places import now
 
     await asyncio.sleep(180)
+    # Asked for in Igor's options only (« Télécharger la carte de secours »):
+    # tens of GB written piece by piece weigh on a Raspberry Pi. The tiles
+    # already there keep serving.
+    while not _spare_download_on(hass):
+        await asyncio.sleep(600)
     spare = await hass.async_add_executor_job(_spare_map, hass)
     session = async_get_clientsession(hass)
     ua = {"User-Agent": "Igor-HomeAssistant (spare map)"}
@@ -2271,6 +2285,8 @@ async def _async_spare_loop(hass: HomeAssistant) -> None:
                         if r.status == 200:
                             await hass.async_add_executor_job(spare.font, name, await r.read())
             while True:
+                if not _spare_download_on(hass):
+                    break
                 piece = await hass.async_add_executor_job(spare.next_piece, now())
                 if piece is None:
                     break
@@ -2777,7 +2793,8 @@ def _async_register_offline_services(hass: HomeAssistant) -> None:
     maps = _offline_maps(hass)
 
     async def _map_status(call: ServiceCall) -> ServiceResponse:
-        return {"ok": True, **maps.status()}
+        # In a worker: the status reads the disk (files, counts, the base).
+        return {"ok": True, **(await hass.async_add_executor_job(maps.status))}
 
     async def _map_update(call: ServiceCall) -> ServiceResponse:
         region = str(call.data.get("region") or "france")
