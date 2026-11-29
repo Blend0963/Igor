@@ -7477,7 +7477,8 @@
         ".homemk .hm-t:empty { display: none; }" +
         "@keyframes hmglow { 50% { box-shadow: 0 0 0 12px rgba(255,181,71,.2), 0 0 0 26px rgba(255,181,71,.07), 0 0 44px rgba(255,181,71,.9); } }" +
         // « Autour de moi »: the map blurred under the places worth it.
-        "#card.around #map { filter: none; }" +
+        // The scene blurred: only the places and their words stay sharp (they lie over it).
+        "#card.around #map { filter: blur(5px) brightness(.68) saturate(.85); }" +
         "#card.around > :not(#map):not(#aroundUI):not(#toast) { visibility: hidden; }" +
         ".arui { position: absolute; inset: 0; z-index: 40; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font-family: Barlow, 'DejaVu Sans', Roboto, sans-serif; color: #eef3fb; }" +
         ".ar-comp { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 18px); height: 34px; border-bottom: 1px solid rgba(255,255,255,.22); background: linear-gradient(rgba(6,10,18,.55), rgba(6,10,18,0)); }" +

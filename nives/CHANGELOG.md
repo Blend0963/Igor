@@ -1,7 +1,7 @@
 ## 0.62.48 — Point bleu, « Autour » à la première personne, lignes de transport en couleur, diagnostic des services
 
 - **Un point bleu hors de la voiture** : comme dans les cartes habituelles, un point avec un halo et un faisceau qui montre la direction (boussole du téléphone ou sens de la marche). La flèche revient en voiture : guidage en voiture, plus de 22 km/h, capteurs disant « en véhicule », autoradio ou écran déporté. `marker: point` ou `marker: fleche` impose l'un ou l'autre.
-- **« Autour de moi » refait, à la première personne** : la caméra se place exactement à votre position, à hauteur d'yeux, et tourne sur place comme une tête qui pivote, au lieu de tourner autour d'un point. Plus de flou : la carte et ses lieux restent nets. Les étiquettes sont posées sur les lieux eux-mêmes. Ce qui est hors du champ est signalé sur les bords, jusqu'à trois par côté (un toucher pour s'y tourner).
+- **« Autour de moi » refait, à la première personne** : la caméra se place exactement à votre position, à hauteur d'yeux, et tourne sur place comme une tête qui pivote, au lieu de tourner autour d'un point. Le décor est flouté, seuls les lieux et leurs descriptions restent nets, posés sur les lieux eux-mêmes. Ce qui est hors du champ est signalé sur les bords, jusqu'à trois par côté (un toucher pour s'y tourner).
   - **Toujours signalées** : la maison et la voiture garée (encadrées en orange).
   - Commerces et distributeurs inclus, dans un rayon de 900 m, avec un nouveau filtre « Distributeurs » (distributeurs, banques, poste).
   - **La croix du haut fonctionne** (la couche des étiquettes la recouvrait), et un bouton « Carte » est ajouté en bas.
