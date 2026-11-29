@@ -7362,6 +7362,9 @@
         "ha-card.mbx .panel button.go, ha-card.mbx .ask button.yes { background: var(--acc); border-color: var(--acc); color: var(--accTx); } ha-card.mbx .panel button.igo { background: none; border-color: var(--acc); color: var(--acc); }" +
         "ha-card.mbx .rpanel .ropt.sel, ha-card.mbx .rpanel .seg button.on { border-color: var(--acc); } ha-card.mbx .rpanel .seg button.on { color: var(--acc); } ha-card.mbx .rpanel .ropt .cost strong { color: var(--tx); }" +
         "ha-card.mbx .alttag { background: var(--ui); color: var(--tx); border-color: var(--bd); box-shadow: var(--sh); } ha-card.mbx .tbar b { color: var(--tx); }" +
+        // The parked car.
+        ".carmk { cursor: pointer; } .carmk i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50% 50% 50% 6px; transform: rotate(-45deg); background: #2f6fd6; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45); }" +
+        ".carmk i svg { transform: rotate(45deg); }" +
         // « Partir à l'heure » and the car parks at the arrival.
         ".leavechip { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 74px); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-radius: 12px; background: var(--ui); border: 1px solid var(--bd); box-shadow: var(--sh); color: var(--tx); --mdc-icon-size: 22px; }" +
         ".leavechip[hidden] { display: none; } .leavechip > ha-icon { color: var(--acc); } .leavechip.urgent { border-color: #e5534b; } .leavechip.urgent > ha-icon { color: #e5534b; }" +
@@ -8386,6 +8389,7 @@
       this.lostCheck();
       try { this.homeCheck(); } catch (e) { /* the map goes on */ }
       try { this.leaveCheck(); } catch (e) { /* the map goes on */ }
+      this.carCheck();
       // A destination set elsewhere (the phone, Igor): guidance there.
       // announce: an input_text the house writes « time|message » into
       // (script.voiture_dire): said here with the guidance's voice. Only a
@@ -12009,6 +12013,41 @@
       clearTimeout(this.parkT); this.parkT = setTimeout(() => { el.hidden = true; }, 90000);
     }
   });
+  // ----- « Où est ma voiture ? » -----
+  // The car's tracker (Igor's options) says where the car was left: a mark on
+  // the phone's map (never on the head unit's, nor when this map is the
+  // car's own), in « Autour » too; a touch, and the way there on foot.
+  Object.assign(IgorGpsCard.prototype, {
+    async carCheck(force) {
+      if (this.config.controls === "rail" || this.config.display_only || this.config.parked_car === false || !this._hass || !this._hass.callApi) return;
+      if (!force && this.carAskAt && Date.now() - this.carAskAt < 60000) return;
+      this.carAskAt = Date.now();
+      var r = null;
+      try { r = await this._hass.callApi("GET", "nives/car/parked"); } catch (e) { r = null; }
+      var map = this.map, G = this.gl();
+      var mine = r && r.tracker && (r.tracker === this.config.entity || r.tracker === this.config.fallback_entity);
+      var me = this.livePos || (this.homeHere && this.homeLL) || this.pos;
+      var show = !!(r && r.ok && !r.moving && !mine && map && G && (!me || gpsDist(me, [r.lon, r.lat]) > 60));
+      this.carAt = show ? { ll: [r.lon, r.lat], since: r.since } : null;
+      if (!show) { if (this.carMk) { this.carMk.remove(); this.carMk = null; } return; }
+      if (!this.carMk) {
+        var el = document.createElement("div"); el.className = "carmk";
+        el.innerHTML = '<i>' + gpsPlaceSvg("car", 20) + '</i>';
+        el.addEventListener("click", (ev) => { ev.stopPropagation(); this.carVignette(); });
+        this.carMk = new G.Marker({ element: el, anchor: "bottom" }).setLngLat(this.carAt.ll).addTo(map);
+      } else this.carMk.setLngLat(this.carAt.ll);
+    },
+    carSince() {
+      var t = this.carAt && Date.parse(this.carAt.since);
+      if (!t) return "";
+      var d = new Date(t), today = new Date().toDateString() === d.toDateString();
+      return "garée " + (today ? "depuis " : "le " + d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric" }) + " à ") + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
+    },
+    carVignette() {
+      if (!this.carAt) return;
+      this.placeVignette({ props: { name: "Votre voiture", subclass: "car", car: 1, kindLabel: this.carSince() }, ll: this.carAt.ll });
+    }
+  });
   // ----- « Autour de moi »: the view at a walker's eyes -----
   // The camera comes down to the street, the map blurs, and only the places
   // worth it stay sharp: each says where it lies from here (its direction on
@@ -12073,6 +12112,7 @@
       map.easeTo({ center: this.arPos, zoom: 18, pitch: Math.min(this.arPitch, map.getMaxPitch ? map.getMaxPitch() : 85), bearing: this.arBr, duration: 1100 });
       this.aroundSensors(true);
       this.aroundGeo(true);
+      this.carCheck(true);
       this.aroundLoad();
       var loop = () => { if (!this.arOn) return; this.arRaf = requestAnimationFrame(loop); this.aroundFrame(); };
       this.arRaf = requestAnimationFrame(loop);
@@ -12164,6 +12204,7 @@
         return { key: "p" + (p.id || p.name + p.lon), name: String(p.name).slice(0, 34), kind: GPS_PLACE_FR[p.subclass] || GPS_PLACE_FR[p.class] || "", fam: of[0], icon: of[1],
           ll: [p.lon, p.lat], props: { id: p.id || "", name: p.name, subclass: p.subclass, class: p.class }, rank: p.rank || 3 };
       }).filter((it) => f[2] || !off[it.fam]);
+      if (this.carAt) this.arItems.push({ key: "car", name: "Votre voiture", kind: this.carSince(), fam: "voiture", icon: "car", ll: this.carAt.ll, props: { name: "Votre voiture", subclass: "car", car: 1, kindLabel: this.carSince() }, rank: 0 });
       this.arPeaks = this.aroundPeaks();
       this.aroundMeasure();
     },
@@ -12799,7 +12840,7 @@
         acts.appendChild(b); return b;
       };
       var at = { lat: osm.ll[1], lon: osm.ll[0] };
-      if (!(p.home && this.homeHere)) act("mdi:directions", "Y aller", () => { this.closePick(); this.chooseNext = true; this.setDestination({ lat: at.lat, lon: at.lon, name: name }, true); }, true);
+      if (!(p.home && this.homeHere)) act("mdi:directions", "Y aller", () => { if (p.car) this.travelMode = "pedestrian"; this.closePick(); this.chooseNext = true; this.setDestination({ lat: at.lat, lon: at.lon, name: name }, true); }, true);
       if (this.dest) act("mdi:flag-variant", "Étape", () => { this.closePick(); var d = this.dest; this.setDestination(Object.assign({}, d, { via: (d.via || []).concat([{ lat: at.lat, lon: at.lon, name: name }]) }), true); });
       var callB = act("mdi:phone", "Appeler", () => { if (poi && poi.phone) window.open("tel:" + String(poi.phone).replace(/[^+\d]/g, ""), "_self"); });
       callB.hidden = true;
@@ -12869,6 +12910,13 @@
       el.addEventListener("igor-gone", off);
       setTimeout(() => { if (this._pick !== mk) off(); }, 60000);
       arm(15000);
+      // The car: where and since when, no search.
+      if (p.car) {
+        kv.innerHTML = '<div><ha-icon icon="mdi:clock-outline"></ha-icon><span>Garée</span><b>' + esc(this.carSince().replace(/^garée /, "")) + '</b></div>';
+        wikiB.hidden = true; igorAsked = true;
+        place();
+        return;
+      }
       // The house: what the house says, no search.
       if (p.home) {
         var ps = this.presenceIds().filter((id) => this._hass.states[id] && this._hass.states[id].state === "on").map((id) => (this._hass.states[id].attributes || {}).friendly_name || id);

@@ -3718,8 +3718,36 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                 return self.json({"ok": False, "enabled": True, "error": str(err)[:120]})
             return self.json(keep(ck, {"ok": True, "enabled": True, "stop": stop, "source": "prim" if base == X.PRIM_BASE else "sncf", **deps}))
 
+    class ParkedCarView(HomeAssistantView):
+        """Where the car stands (the car's tracker of Igor's options): its
+        last position and since when it has not moved (a head unit asleep
+        sends nothing: its last word is where the car was left)."""
+        url = "/api/nives/car/parked"
+        name = "api:nives:car:parked"
+        requires_auth = True
+
+        async def get(self, request: web.Request) -> web.Response:
+            tracker, _dest = _car_settings(hass)
+            st = hass.states.get(tracker) if tracker else None
+            if not st:
+                return self.json({"ok": False, "tracker": tracker or None})
+            try:
+                lat, lon = float(st.attributes["latitude"]), float(st.attributes["longitude"])
+            except (KeyError, TypeError, ValueError):
+                return self.json({"ok": False, "tracker": tracker})
+            speed = st.attributes.get("speed")
+            try:
+                speed = float(speed) if speed is not None else None
+            except (TypeError, ValueError):
+                speed = None
+            age = time.time() - st.last_updated.timestamp()
+            moving = age < 180 and (speed or 0) > 2
+            return self.json({"ok": True, "tracker": tracker, "lat": lat, "lon": lon, "since": st.last_updated.isoformat(),
+                              "age_s": round(age), "moving": moving, "accuracy": st.attributes.get("gps_accuracy")})
+
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
+    hass.http.register_view(ParkedCarView())
 
 
 LEAVE_SENSOR = "sensor.igor_prochain_depart"
