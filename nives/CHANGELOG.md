@@ -1,3 +1,8 @@
+## 0.62.47 — Position en direct du téléphone
+
+- **Dès qu'Igor Explorer s'ouvre** (cartes `controls: dock`), la carte suit le GPS du téléphone lui-même, en direct. La position de GPS Logger, souvent vieille de quelques minutes, ne sert plus que tant que le téléphone ne répond pas. Le téléphone demande l'autorisation une seule fois. Le GPS s'arrête quand l'application passe en arrière-plan et repart à son retour. `local_gps: false` revient à GPS Logger seul.
+- **Le téléphone donne sa position à Home Assistant** : l'entité `device_tracker.igor_telephone` (zone calculée : home, Travail…), mise à jour toutes les 15 s au plus ou tous les 25 m tant que la carte est ouverte. Les automatisations peuvent s'en servir, et « Partir à l'heure » part de là quand elle a moins de 15 min. Un autre nom avec `publish_position: device_tracker.x` ; `false` pour ne rien envoyer.
+
 ## 0.62.46 — La carte qui sait où vous êtes : « Autour de moi », maison, rendez-vous, voiture, souvenirs, rando
 
 **Nouvelles clés, toutes facultatives** (Paramètres → Appareils et services → Igor → Configurer). Elles restent dans Home Assistant et ne sont jamais envoyées à la carte :
