@@ -559,6 +559,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     # Mapbox's places; what was already gathered still serves the vignettes.
     # Igor's spare map (France, OpenStreetMap), for when TomTom does not answer.
     entry.async_create_background_task(hass, _async_spare_loop(hass), "igor_spare_map")
+    # The marked trails of France, downloaded in the background.
+    entry.async_create_background_task(hass, _async_trails_loop(hass), "igor_trails")
     entry.async_on_unload(async_track_time_interval(hass, _push_lock, LOCK_PUSH_INTERVAL))
     return True
 
@@ -2351,6 +2353,54 @@ def _async_register_mapbox(hass: HomeAssistant) -> None:
 
 
 @callback
+async def _async_trails_loop(hass: HomeAssistant) -> None:
+    """The marked trails of all France, downloaded square by square in the
+    background (nearest to home first), then kept 60 days: the map reads them
+    at once instead of waiting for Overpass. The squares the map asks for go
+    first. One Overpass request at a time, a pause between them."""
+    from . import trails as T
+    from .places import now
+
+    await asyncio.sleep(240)
+    state = hass.data.get(DOMAIN, {}).get("trails_state")
+    if not state:
+        return
+    home = (hass.config.longitude, hass.config.latitude) if hass.config.latitude else None
+    order = T.france_keys(home)
+    i = 0
+    while True:
+        try:
+            db = await hass.async_add_executor_job(state["db_of"])
+            key = None
+            if state["want"]:
+                key = max(state["want"], key=state["want"].get)
+                state["want"].pop(key, None)
+            else:
+                while i < len(order):
+                    k = order[i]
+                    i += 1
+                    if await hass.async_add_executor_job(db.get, k, now()) is None:
+                        key = k
+                        break
+            if key is None:
+                # All France known: look again in 6 hours for expired squares.
+                i = 0
+                state["wake"].clear()
+                try:
+                    await asyncio.wait_for(state["wake"].wait(), timeout=6 * 3600)
+                except TimeoutError:
+                    pass
+                continue
+            z, x, y = (int(v) for v in key.split("/"))
+            got = await state["fetch"](key, T.tile_bbox(z, x, y))
+            await asyncio.sleep(4 if got is not None else 60)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — never stop for one bad square
+            _LOGGER.debug("trails download", exc_info=True)
+            await asyncio.sleep(120)
+
+
 def _async_register_trails(hass: HomeAssistant) -> None:
     """/api/nives/trails?t=10/x/y (the marked trails of a zoom-10 square, as
     GeoJSON: kept on Home Assistant, else asked of Overpass now, one square
@@ -2362,7 +2412,8 @@ def _async_register_trails(hass: HomeAssistant) -> None:
     from . import trails as T
     from .places import OVERPASS, now, storage_path
 
-    state: dict[str, Any] = {"db": None, "busy": asyncio.Lock(), "mirror": 0}
+    state: dict[str, Any] = {"db": None, "busy": asyncio.Lock(), "mirror": 0, "want": {}, "wake": asyncio.Event()}
+    store["trails_state"] = state
 
     def _db():
         if state["db"] is None:
@@ -2406,8 +2457,10 @@ def _async_register_trails(hass: HomeAssistant) -> None:
             db = await hass.async_add_executor_job(_db)
             got = await hass.async_add_executor_job(db.get, key, now())
             if got is None:
-                got = await _fetch(key, T.tile_bbox(z, x, y))
-            if got is None:
+                # Never waited for here (Overpass can take minutes): the square
+                # goes first in the background download, the map asks again.
+                state["want"][key] = now()
+                state["wake"].set()
                 old = await hass.async_add_executor_job(db.stale, key)
                 return self.json({"ok": old is not None, "pending": True, "geojson": old})
             return self.json({"ok": True, "geojson": got})
@@ -2422,6 +2475,8 @@ def _async_register_trails(hass: HomeAssistant) -> None:
             info = await hass.async_add_executor_job(db.info, request.query.get("id", "")[:24])
             return self.json({"ok": bool(info), "trail": info})
 
+    state["db_of"] = _db
+    state["fetch"] = _fetch
     hass.http.register_view(TrailsView())
     hass.http.register_view(TrailInfoView())
 

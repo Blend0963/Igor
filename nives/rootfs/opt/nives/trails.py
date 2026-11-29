@@ -18,7 +18,10 @@ from pathlib import Path
 from typing import Any
 
 KEEP_S = 60 * 86400
-EMPTY_KEEP_S = 3 * 86400
+# A square with no trail (sea, a town) stays known for a month: the
+# background download of France does not ask Overpass again every 3 days.
+EMPTY_KEEP_S = 30 * 86400
+FRANCE_BBOX = (-5.25, 41.25, 9.75, 51.25)
 INFO_KEYS = ("name", "ref", "network", "operator", "distance", "from", "to", "website", "wikipedia", "wikidata",
              "description", "osmc:symbol", "colour", "roundtrip", "ascent", "descent", "duration", "symbol", "note")
 NETWORKS = {"iwn": "itinéraire international", "nwn": "GR · grande randonnée", "rwn": "GRP · grande randonnée de pays", "lwn": "PR · promenade et randonnée"}
@@ -31,6 +34,25 @@ def tile_bbox(z: int, x: int, y: int) -> tuple[float, float, float, float]:
         return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * yy / n))))
 
     return x / n * 360 - 180, lat(y + 1), (x + 1) / n * 360 - 180, lat(y)
+
+
+def tile_of(lon: float, lat: float, z: int = 10) -> tuple[int, int]:
+    n = 2 ** z
+    r = math.radians(lat)
+    return int((lon + 180) / 360 * n), int((1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n)
+
+
+def france_keys(home: tuple[float, float] | None = None, bbox: tuple[float, float, float, float] = FRANCE_BBOX, z: int = 10) -> list[str]:
+    """Every zoom-10 square over France (mainland and Corsica), the nearest
+    to home first (home: (lon, lat), Home Assistant's place), else from the
+    middle of France outwards."""
+    w, s, e, n = bbox
+    x0, y1 = tile_of(w, s, z)
+    x1, y0 = tile_of(e, n, z)
+    cx, cy = tile_of(home[0], home[1], z) if home else ((x0 + x1) / 2, (y0 + y1) / 2)
+    keys = [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+    keys.sort(key=lambda k: (k[0] - cx) ** 2 + (k[1] - cy) ** 2)
+    return [f"{z}/{x}/{y}" for x, y in keys]
 
 
 def query(b: tuple[float, float, float, float]) -> str:
