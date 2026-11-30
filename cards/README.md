@@ -2,6 +2,20 @@
 
 Toute l'interface d'Igor dans Home Assistant (le mur, Igor Explorer, l'autoradio, les cartes système…) est livrée en **un seul fichier**, `nives/rootfs/opt/nives/frontend/igor-wall.js`. Ce fichier est **fabriqué** : on ne le modifie jamais à la main. Ses sources sont ici, découpées par famille.
 
+## Où est quoi
+
+| Dossier | Contenu |
+|---|---|
+| `src/shared/` | `header.js` (l'en-tête et le style de base), `helpers.js` (les petits outils et la carte de base `IgorCard`), `history.js`, `small-cards.js`, `action-button.js`, `tablet.js` (outils communs à plusieurs cartes), `register.js` (l'enregistrement de toutes les cartes), `footer.js` |
+| `src/wall/` | le mur (`igor-wall.js`, `status-bar.js`), ses cartes (journal, météo, réveil, horloge, musique, tuiles, boutons, banque, notifications, sécurité…) et ce qui tient à la page (barre du haut masquée, retour au mur, balayage entre onglets, thème dans l'adresse) |
+| `src/map/` | Igor Explorer : `igor-gps-card.js` (la classe), `gps-config.js` (options, constantes, **`GPS_CARD_VERSION`**, chargement des moteurs de carte), puis une partie par sujet (`gps-guidance.js`, `gps-places.js`, `gps-roads.js`, `gps-transit.js`, `gps-souvenirs.js`, `gps-walking.js`, `gps-around-*.js`…) ; `igor-mapbox-card.js` ; `map3d.js` (la fenêtre « Carte 3D ») |
+| `src/car/` | l'autoradio : conduite, guidage, vue de carrefour, télémétrie, diagnostic, échéancier, carburant, trajets, messages, téléphone, réglages ; l'écran prêté (`maintenance-screen.js`) et l'écran verrouillé (`screen-lock.js`) |
+| `src/system/` | Docker, Proxmox, réseau, schéma réseau, Wi-Fi, DNS, « le monde », alertes |
+
+Une carte s'appelle comme son élément : `custom:igor-weather-card` est dans `src/wall/igor-weather-card.js`. Pour trouver la famille : `grep -rl "igor-weather-card" cards/src`.
+
+**Ce qui reste gros** : `map/igor-gps-card.js`, `map/gps-core.js` et `map/gps-layers-igor-warnings.js` (1 800 à 2 600 lignes chacun). Ce sont chacun une seule instruction (une classe, ou un `Object.assign(IgorGpsCard.prototype, {…})`) : les couper davantage demande de modifier le code, ce qui se fera à part, avec ses tests.
+
 ## Modifier une carte
 
 1. Modifier le morceau concerné dans `cards/src/` (voir « Où est quoi »).

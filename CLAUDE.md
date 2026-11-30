@@ -11,11 +11,12 @@ Igor est l'assistant de la maison : une IA (un modèle local entraîné pour la 
 |---|---|
 | `server/` | le cœur d'Igor (TypeScript) : LLM, mémoire, outils, voix, tâches, préparation des données du modèle local |
 | `nives/rootfs/opt/nives/` | l'intégration Home Assistant (Python) : conversation, voix, verrou, voiture, cartes, services |
-| `nives/rootfs/opt/nives/frontend/igor-wall.js` | toutes les cartes de l'interface (mur, Igor Explorer, autoradio, système…) |
+| `cards/src/` | les cartes de l'interface, par famille : `shared/`, `wall/` (mur), `map/` (Igor Explorer), `car/` (autoradio), `system/` (voir `cards/README.md`) |
+| `nives/rootfs/opt/nives/frontend/igor-wall.js` | le fichier de cartes livré, **fabriqué** par `node cards/build.mjs` : ne jamais le modifier à la main |
 | `nives/tests/` | les tests Python (`python3 -m pytest -q nives/tests`) |
 | `ear/` | l'oreille d'Igor (sans mot d'activation) et le kiosque du mur, sur la VM Hub |
 
-**Une refonte de l'architecture est en cours de conception** (Home Assistant comme cerveau domotique, Igor dans sa propre VM, cartes découpées en modules, service `igor-geo`, VM IA, VM Hub, VM Sandbox). Le document de référence vit hors de ce dépôt public, dans le dépôt privé de travail. Toute nouvelle fonctionnalité doit s'y ranger (voir « Ajouter une fonctionnalité »).
+**Une refonte de l'architecture est en cours de conception** (Home Assistant comme cerveau domotique, Igor dans sa propre VM, cartes découpées en modules, service `igor-geo`, VM IA, VM Hub, VM Sandbox). Sa version publique est `docs/ARCHITECTURE.md` ; le document complet (avec la description de la maison) vit hors de ce dépôt public, dans le dépôt privé de travail. Toute nouvelle fonctionnalité doit s'y ranger (voir « Ajouter une fonctionnalité »).
 
 ## Langue et ton
 
@@ -35,8 +36,9 @@ Igor est l'assistant de la maison : une IA (un modèle local entraîné pour la 
 
 - **Ne jamais fusionner dans `master`** : c'est l'utilisateur qui fusionne. **Jamais de force-push.**
 - **Avant chaque envoi, vérifier l'état de la PR de la branche** (`gh api repos/Blend0963/Igor/pulls/<n>`). Si elle est fusionnée : nouvelle branche depuis `origin/master`, nouvelle version, nouvelle PR.
-- Une modification = **la version augmentée** (`nives/config.yaml`, et `GPS_CARD_VERSION` dans `igor-wall.js` pour les cartes) et **son entrée dans `nives/CHANGELOG.md`**, en français et écrite pour l'utilisateur (ce qui change pour lui, pas le détail du code).
-- Avant d'envoyer : `node --check nives/rootfs/opt/nives/frontend/igor-wall.js` et `python3 -m pytest -q nives/tests`.
+- Une modification = **la version augmentée** (`nives/config.yaml`, et `GPS_CARD_VERSION` dans `cards/src/map/gps-config.js` pour les cartes) et **son entrée dans `nives/CHANGELOG.md`**, en français et écrite pour l'utilisateur (ce qui change pour lui, pas le détail du code).
+- **Les cartes** : modifier les morceaux de `cards/src/`, puis `node cards/build.mjs` ; envoyer les sources et le fichier assemblé dans le même commit.
+- Avant d'envoyer : `node cards/build.mjs --check`, `node --check nives/rootfs/opt/nives/frontend/igor-wall.js` et `python3 -m pytest -q nives/tests`.
 
 ## Interface et cartes
 
@@ -46,7 +48,7 @@ Igor est l'assistant de la maison : une IA (un modèle local entraîné pour la 
 - **Pas de Google Maps.** Fonds de carte : Mapbox (jeton dans les options), TomTom, la carte de secours d'Igor.
 - Le logo et l'attribution de Mapbox sont masqués par choix de l'utilisateur (`hide_attribution`).
 - Pas de chemin de notification pour Tasker.
-- Tester les cartes sur un banc d'essai (Playwright avec le vrai moteur `mapbox-gl`) quand c'est possible, captures à l'appui.
+- Tester les cartes sur le banc d'essai (`node cards/test/banc.mjs` : Playwright avec le vrai moteur `mapbox-gl`) quand c'est possible, captures à l'appui.
 
 ## Ajouter une fonctionnalité (y compris en cours de route)
 
