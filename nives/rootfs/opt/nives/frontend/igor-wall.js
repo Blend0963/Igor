@@ -5601,7 +5601,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.49";
+  var GPS_CARD_VERSION = "0.62.50";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -7153,6 +7153,8 @@
         if (phone && !this.localAt && !this.geoTold) { this.geoTold = true; this.toast("Position en direct du téléphone", 2500); }
         this.livePos = p; this.livePosAt = Date.now();
         this.localAt = performance.now();
+        if (this.locState !== "live") { this.locState = "live"; this.locateUi(); }
+        if (!this.map && !this.loading && this._hass) { setTimeout(() => { try { if (!this.map) this.read(); } catch (e) { igorFault(this, e); } }, 0); }
         this.publishPos(p, c.accuracy, c.speed, c.heading);
         this.localSpeed = c.speed != null && isFinite(c.speed) ? c.speed : null;
         this.accuracy = c.accuracy || 0;
@@ -7160,13 +7162,55 @@
       }, (err) => {
         // Refused (no permission, not HTTPS): the tracker again, for good.
         this.geoErr = { code: err && err.code, msg: (err && err.message) || "", at: Date.now() };
-        if (err && err.code === 1) { this.geoOff = true; if (this.geoWatch != null) navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; }
+        if (err && err.code === 1) { this.geoOff = true; if (this.geoWatch != null) navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; this.locState = "denied"; this.locateUi(); }
         // A late answer (3) or no signal (2): still watching; the watchdog
         // restarts the watch if nothing comes for a while.
         if (!phone) this.localAt = 0;
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
       this.geoStartAt = Date.now();
       if (phone) { this.geoDog(); this.keepAwake(true); }
+    }
+    // « Ma position » (as the usual maps): asks the phone's position on a
+    // touch — a browser that refused at the opening (no touch yet, a first
+    // prompt dismissed) is asked again — then follows it. Its look says
+    // the state: searching (pulsing), live (blue), refused (red).
+    locateNow() {
+      var G = navigator.geolocation;
+      if (!G || window.isSecureContext === false) { this.locState = "off"; this.locateUi(); this.toast("La position du téléphone demande une adresse https (Nabu Casa ou https://…)", 6000); return; }
+      this.geoOff = false; this.geoErr = null; this.locState = "search"; this.locateUi();
+      this.pitchHold = null; this.setFollow(true);
+      this.toast("Recherche de votre position…", 2500);
+      G.getCurrentPosition((pos) => {
+        var c = pos.coords, p = [c.longitude, c.latitude];
+        this.livePos = p; this.livePosAt = Date.now(); this.localAt = performance.now(); this.accuracy = c.accuracy || 0;
+        this.locState = "live"; this.locateUi();
+        try { this.onFix(p, undefined, c.speed != null ? c.speed : NaN, new Date(pos.timestamp || Date.now()).toISOString()); } catch (e) { /* the watch will */ }
+        if (this.map) this.map.easeTo({ center: p, zoom: Math.max(this.map.getZoom(), 16.5), duration: 700 });
+        if (this.geoWatch != null) { try { G.clearWatch(this.geoWatch); } catch (e) { /* gone */ } this.geoWatch = null; }
+        this.startLocalGps();
+      }, (err) => {
+        this.geoErr = { code: err && err.code, msg: (err && err.message) || "", at: Date.now() };
+        if (err && err.code === 1) {
+          this.geoOff = true; this.locState = "denied";
+          this.toast("Position refusée. Autorisez-la : réglages Android → Applications → Home Assistant → Autorisations → Position, puis touchez de nouveau le bouton", 9000);
+        } else {
+          this.locState = "off";
+          this.toast(err && err.code === 3 ? "Position trop longue à venir : la localisation du téléphone est-elle activée ?" : "Position introuvable : activez la localisation du téléphone", 6000);
+        }
+        this.locateUi();
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }
+    locateUi() {
+      var b = this.$ && this.$("locate");
+      if (!b) return;
+      var st = this.locState || (this.geoOff ? "denied" : this.localLive && this.localLive() ? "live" : this.geoWatch != null ? "search" : "off");
+      if (st === "live" && !(this.localLive && this.localLive())) st = this.geoWatch != null ? "search" : "off";
+      if (st === "search" && this.localLive && this.localLive()) st = "live";
+      this.locState = st;
+      if (b.dataset.st === st) return;
+      b.dataset.st = st;
+      b.firstElementChild.setAttribute("icon", st === "denied" || st === "off" ? "mdi:crosshairs-off" : st === "live" ? "mdi:crosshairs-gps" : "mdi:crosshairs");
+      b.title = { live: "Ma position (en direct)", search: "Ma position (recherche…)", denied: "Position refusée : touchez pour réessayer", off: "Position éteinte : touchez pour l'activer" }[st];
     }
     // The phone's GPS kept on, always, while the map is on the screen: every
     // 10 s, a watch gone (the card detached and attached again by Home
@@ -7185,6 +7229,7 @@
         }
         if (!this.sensOn) this.sensorsStart();
         this.keepAwake(true);
+        this.locateUi();
       }, 10000);
     }
     // The screen kept on while the map is open on the phone (a navigation
@@ -7600,6 +7645,8 @@
         ".dock .btns button { flex: 1; width: auto !important; height: 58px !important; flex-direction: column; display: flex; align-items: center; justify-content: center; gap: 3px; border-radius: 6px; background: var(--ui); border: 1px solid var(--bd); color: var(--tx); box-shadow: var(--sh); --mdc-icon-size: 22px !important; font-size: 10.5px; }" +
         ".dock .btns button::after { content: attr(data-l); } .dock .btns button.on { background: var(--acc); border-color: var(--acc); color: var(--accTx); } .dock .btns button[hidden] { display: none; }" +
         ".dside { display: none; } .dock .dside { position: absolute; z-index: 2; right: 10px; bottom: 125px; display: flex; flex-direction: column; gap: 8px; } .dock.guiding .dside { bottom: 175px; }" +
+        ".dock #locate[data-st=live] { color: #fff; background: #2f8bff; border-color: #2f8bff; } .dock #locate[data-st=denied] { color: #e5534b; border-color: #e5534b; } .dock #locate[data-st=off] { color: var(--dim); }" +
+        ".dock #locate[data-st=search] ha-icon { animation: locpulse 1.1s ease-in-out infinite; } @keyframes locpulse { 50% { opacity: .3; } }" +
         ".dock .dside button { width: 48px; height: 48px; border-radius: 6px; background: var(--ui); border: 1px solid var(--bd); color: var(--tx); box-shadow: var(--sh); display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 22px; } .dock .dside button[hidden] { display: none; }" +
         ".dock .nav { top: calc(68px + env(safe-area-inset-top, 0px)); left: 10px !important; right: 10px; background: var(--ui); border-color: var(--bd); border-left-color: var(--acc); color: var(--tx); box-shadow: var(--sh); } .dock .nav ha-icon { color: var(--acc); } .dock .nav .t { color: var(--dim); }" +
         ".dock .snap { top: calc(130px + env(safe-area-inset-top, 0px)); }" +
@@ -7677,7 +7724,7 @@
         // never the dashboard's page (the swipe-between-tabs module above
         // reads this very class).
         '</style><ha-card id="card"><div id="map" class="no-swipe"></div><div class="msg" id="msg">Chargement de la carte…</div>' +
-        '<div class="btns"><button id="recenter" data-l="Recentrer" title="Recentrer" hidden><ha-icon icon="mdi:crosshairs-gps"></ha-icon></button>' +
+        '<div class="btns"><button id="locate" data-l="Ma position" title="Ma position" hidden><ha-icon icon="mdi:crosshairs"></ha-icon></button><button id="recenter" data-l="Recentrer" title="Recentrer" hidden><ha-icon icon="mdi:crosshairs-gps"></ha-icon></button>' +
         '<button id="orient" data-l="Nord" title="Orientation"><ha-icon icon="mdi:navigation-variant"></ha-icon></button>' +
         '<button id="dest" data-l="Étape" title="Destination"><ha-icon icon="mdi:flag-checkered"></ha-icon></button>' +
         '<button id="fuel" data-l="Stations" title="Stations-service"><ha-icon icon="mdi:gas-station"></ha-icon></button>' +
@@ -7789,7 +7836,8 @@
       // controls: dock — the phone's layout (search on top, dock at the bottom).
       if (this.config.controls === "dock" && !this.config.display_only) {
         $("card").classList.add("dock");
-        $("dside").appendChild($("orient")); $("dside").appendChild($("recenter"));
+        $("dside").appendChild($("orient")); $("dside").appendChild($("recenter")); $("dside").appendChild($("locate"));
+        $("locate").hidden = false;
         $("dest").hidden = true; $("full").hidden = true; $("places").hidden = false;
         $("layers").setAttribute("data-l", "Réglages"); $("layers").firstElementChild.setAttribute("icon", "mdi:cog");
         $("overview").setAttribute("data-l", "Itinéraire");
@@ -7884,6 +7932,7 @@
         if ((this.searchLive || this.trafficOn()) && v.length >= 3) this.typeTimer = setTimeout(() => this.search(v, true), 600);
       });
       $("recenter").addEventListener("click", () => { this.pitchHold = null; this.setFollow(true); });
+      $("locate").addEventListener("click", () => this.locateNow());
       // « Nord »: a compass that turns with the map. A touch: north up; another: the road ahead again.
       $("orient").firstElementChild.setAttribute("icon", "mdi:compass-outline");
       $("orient").setAttribute("data-l", "Nord");
@@ -8510,7 +8559,18 @@
     }
     read() {
       this.syncLayers();
-      var st = this.pickSource();
+      // The phone: its own GPS first, whatever the tracker says (GPS Logger
+      // stopped, an entity without a position must not keep it off).
+      var phoneFirst = this.phoneGps();
+      if (phoneFirst) { try { this.startLocalGps(); } catch (e) { /* the tracker */ } }
+      var st = this.pickSource(), sa = st && st.attributes;
+      var trackerOk = !!(sa && (sa.latitude != null || Array.isArray(sa.location)) && !isNaN(parseFloat(sa.latitude != null ? sa.latitude : sa.location[0])));
+      if (!trackerOk && phoneFirst) {
+        // No tracker position: the phone's live one, else the house meanwhile.
+        var hm = this.homeOf && this.homeOf(), q = this.livePos || (hm && hm.ll);
+        if (!q) { this.message("Recherche de votre position… (touchez le bouton de position si rien ne vient)"); return; }
+        st = { state: "gps", attributes: { latitude: q[1], longitude: q[0], gps_accuracy: this.livePos ? this.accuracy : 500 }, last_updated: new Date(this.livePos ? this.livePosAt : 0).toISOString() };
+      }
       if (!st) { this.message("Entité introuvable : " + this.config.entity); return; }
       var a = st.attributes, n = (v) => (v === undefined || v === null || v === "" ? undefined : Number(v));
       var course = n(a.course != null ? a.course : a.direction != null ? a.direction : a.bearing != null ? a.bearing : a.heading);

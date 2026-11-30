@@ -1,3 +1,11 @@
+## 0.62.50 — Bouton « Ma position », et le GPS du téléphone qui démarre vraiment
+
+- **Le GPS du téléphone démarrait parfois jamais** : la carte lisait d'abord l'entité de sa configuration (souvent GPS Logger) et s'arrêtait sur « Pas de position dans … » quand celle-ci n'avait pas de position (GPS Logger arrêté), avant même d'allumer le GPS du téléphone. Sur le téléphone, le GPS démarre maintenant en premier. Sans position du traceur, la carte s'ouvre sur votre position en direct, ou sur la maison en attendant.
+- **Bouton « Ma position »** (à droite, sous la boussole et « Recentrer »), comme dans les cartes habituelles :
+  - un toucher demande la position au téléphone, ce que certains navigateurs exigent : une demande refusée à l'ouverture, avant tout toucher, ne bloquait plus rien mais ne se refaisait pas non plus ;
+  - la carte se centre alors sur vous et le suivi en direct repart ;
+  - sa couleur donne l'état : bleu en direct, clignotant pendant la recherche, rouge si la position est refusée, avec le chemin pour l'autoriser (réglages Android → Applications → Home Assistant → Autorisations → Position), grisé si la localisation est éteinte.
+
 ## 0.62.49 — « Autour » stable et plein de lieux, bus badgés, maison et voiture bien en vue
 
 - **« Autour de moi » ne saute plus.** La règle « l'inclinaison suit le zoom » se battait avec la caméra à la première personne, et chaque petit écart du GPS (quelques mètres) la déplaçait. Ces règles se mettent maintenant en pause dans « Autour », la caméra glisse doucement vers votre position (à l'arrêt, les écarts du GPS ne sont plus suivis), et les petits tremblements de la main sont ignorés.
