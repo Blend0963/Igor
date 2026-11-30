@@ -46,6 +46,12 @@ jobs:
       - name: Run tests
         run: npm test
 
+      # The delivered cards file is generated: it must be exactly the assembly
+      # of cards/src/, never edited by hand.
+      - name: Cards file is the assembly of cards/src
+        working-directory: .
+        run: node cards/build.mjs --check
+
   build:
     needs: test
     runs-on: ubuntu-latest
