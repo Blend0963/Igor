@@ -20,6 +20,9 @@ from pathlib import Path
 from typing import Any
 
 Z = 11
+# The shape of what is kept: squares kept by an older Igor (without the
+# buses) are fetched again.
+VERSION = 2
 KEEP_S = 30 * 86400
 EMPTY_KEEP_S = 30 * 86400
 MODES = ("subway", "light_rail", "tram", "train", "monorail")
@@ -34,7 +37,7 @@ IDFM = {
     ("transilien", "H"): "#8D5E2A", ("transilien", "J"): "#D5C900", ("transilien", "K"): "#9F9825", ("transilien", "L"): "#CEADD2",
     ("transilien", "N"): "#00A88F", ("transilien", "P"): "#F28E42", ("transilien", "R"): "#F3A4BA", ("transilien", "U"): "#B6134C", ("transilien", "V"): "#9F9825",
 }
-DEFAULT = {"subway": "#2f6fd6", "light_rail": "#9b59b6", "tram": "#9b59b6", "train": "#7d8796", "monorail": "#16a085"}
+DEFAULT = {"subway": "#2f6fd6", "light_rail": "#9b59b6", "tram": "#9b59b6", "train": "#7d8796", "monorail": "#16a085", "bus": "#5a7d9a", "trolleybus": "#5a7d9a"}
 
 
 def tile_bbox(z: int, x: int, y: int) -> tuple[float, float, float, float]:
@@ -48,8 +51,11 @@ def tile_bbox(z: int, x: int, y: int) -> tuple[float, float, float, float]:
 
 def query(b: tuple[float, float, float, float]) -> str:
     w, s, e, n = b
-    return (f'[out:json][timeout:150];relation["route"~"^({"|".join(MODES)})$"]({s},{w},{n},{e});'
-            f"out tags geom({s},{w},{n},{e});")
+    # The rail lines with their shape; the bus lines without (far too many
+    # to draw): their stops alone, each badged with the lines that call there.
+    return (f'[out:json][timeout:170];relation["route"~"^({"|".join(MODES)})$"]({s},{w},{n},{e});'
+            f"out tags geom({s},{w},{n},{e});"
+            f'relation["route"~"^(bus|trolleybus)$"]({s},{w},{n},{e})->.b;.b out body;node(r.b)({s},{w},{n},{e});out skel;')
 
 
 def _dist(a: list[float], b: list[float]) -> float:
@@ -74,6 +80,8 @@ def kind_of(tags: dict) -> str:
     text = " ".join(str(tags.get(k) or "") for k in ("network", "name", "operator", "service")).lower()
     if route == "subway":
         return "subway"
+    if route in ("bus", "trolleybus"):
+        return "bus"
     if route in ("tram", "light_rail") and "rer" not in text:
         return "tram"
     if "rer" in text.split() or "réseau express régional" in text or re.search(r"\brer\b", text):
@@ -105,17 +113,33 @@ def badge_of(kind: str, ref: str) -> str:
         return ref
     if kind == "tram":
         return ref if ref and len(ref) <= 4 else "T"
+    if kind == "bus":
+        return ref if ref and len(ref) <= 4 else "Bus"
     return "Gare"
 
 
 def parse(elements: list[dict]) -> dict[str, Any]:
     """Overpass' relations → {lines: [...], stations: [...]} (GeoJSON-ready)."""
     lines, stops = [], []
+    nodes = {el["id"]: [round(el["lon"], 6), round(el["lat"], 6)] for el in elements or []
+             if isinstance(el, dict) and el.get("type") == "node" and "lat" in el and "lon" in el and "id" in el}
     for el in elements or []:
         if not isinstance(el, dict) or el.get("type") != "relation":
             continue
         t = el.get("tags") or {}
         kind = kind_of(t)
+        if kind == "bus":
+            # A bus line: its stops (stop or platform nodes) known by their id.
+            ref = str(t.get("ref") or "").strip()[:8]
+            props = {"id": "r" + str(el.get("id")), "mode": "bus", "ref": ref, "colour": colour_of(t, "bus", ref),
+                     "name": str(t.get("name") or "")[:90], "net": str(t.get("network") or "")[:40]}
+            done = set()
+            for m in el.get("members") or []:
+                role = str(m.get("role") or "")
+                if m.get("type") == "node" and (role.startswith("stop") or role.startswith("platform")) and m.get("ref") in nodes and m["ref"] not in done:
+                    done.add(m["ref"])
+                    stops.append((nodes[m["ref"]], props))
+            continue
         ref = str(t.get("ref") or "").strip()[:8]
         col = colour_of(t, kind, ref)
         props = {"id": "r" + str(el.get("id")), "mode": kind, "ref": ref, "colour": col,
@@ -130,10 +154,10 @@ def parse(elements: list[dict]) -> dict[str, Any]:
                 stops.append(([round(m["lon"], 6), round(m["lat"], 6)], props))
         if geo:
             lines.append({"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": geo}, "properties": props})
-    return {"lines": lines, "stations": stations(stops)}
+    return {"v": VERSION, "lines": lines, "stations": stations(stops)}
 
 
-RANK = {"subway": 0, "rer": 1, "transilien": 2, "train": 3, "tram": 4}
+RANK = {"subway": 0, "rer": 1, "transilien": 2, "train": 3, "tram": 4, "bus": 5}
 
 
 def stations(stops: list[tuple[list[float], dict]], within: float = 90.0) -> list[dict]:
@@ -141,9 +165,11 @@ def stations(stops: list[tuple[list[float], dict]], within: float = 90.0) -> lis
     lines (metro first, then RER, Transilien, trains, trams)."""
     groups: list[dict] = []
     for ll, p in stops:
-        g = next((g for g in groups if _dist(g["ll"], ll) <= within and (g["mode"] == "tram") == (p["mode"] == "tram")), None)
+        # Buses apart (a stop is its own pole, 40 m: both sides of a street), trams apart.
+        fam = "bus" if p["mode"] == "bus" else "tram" if p["mode"] == "tram" else "rail"
+        g = next((g for g in groups if g["fam"] == fam and _dist(g["ll"], ll) <= (40.0 if fam == "bus" else within)), None)
         if g is None:
-            g = {"ll": ll, "mode": p["mode"], "lines": {}, "n": 0}
+            g = {"ll": ll, "mode": p["mode"], "fam": fam, "lines": {}, "n": 0}
             groups.append(g)
         g["n"] += 1
         g["ll"] = [g["ll"][0] + (ll[0] - g["ll"][0]) / g["n"], g["ll"][1] + (ll[1] - g["ll"][1]) / g["n"]]
@@ -152,8 +178,12 @@ def stations(stops: list[tuple[list[float], dict]], within: float = 90.0) -> lis
     for g in groups:
         ls = sorted(g["lines"].values(), key=lambda p: (RANK.get(p["mode"], 9), len(p["ref"]), p["ref"]))
         main = ls[0]
+        badge = badge_of(main["mode"], main["ref"])
+        if main["mode"] == "bus":
+            refs = [p["ref"] for p in ls if p["ref"]]
+            badge = (" ".join(refs[:2]) + ("+" if len(refs) > 2 else "")) if refs else "Bus"
         out.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(g["ll"][0], 6), round(g["ll"][1], 6)]},
-                    "properties": {"mode": main["mode"], "colour": main["colour"], "badge": badge_of(main["mode"], main["ref"]),
+                    "properties": {"mode": main["mode"], "colour": main["colour"], "badge": badge[:9],
                                    "refs": " · ".join(dict.fromkeys(p["ref"] for p in ls if p["ref"]))[:60],
                                    "lines": json.dumps([[p["mode"], p["ref"], p["colour"]] for p in ls][:12], ensure_ascii=False)}})
     return out
@@ -175,7 +205,8 @@ class TransitDB:
             r = db.execute("SELECT at, n, data FROM tiles WHERE key=?", (key,)).fetchone()
         if not r or now - r[0] > (KEEP_S if r[1] else EMPTY_KEEP_S):
             return None
-        return json.loads(gzip.decompress(r[2]))
+        data = json.loads(gzip.decompress(r[2]))
+        return data if data.get("v") == VERSION else None
 
     def stale(self, key: str) -> dict | None:
         with self._db() as db:

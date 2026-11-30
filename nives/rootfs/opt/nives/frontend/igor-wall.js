@@ -5601,7 +5601,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.48";
+  var GPS_CARD_VERSION = "0.62.49";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -7153,7 +7153,7 @@
         if (phone && !this.localAt && !this.geoTold) { this.geoTold = true; this.toast("Position en direct du téléphone", 2500); }
         this.livePos = p; this.livePosAt = Date.now();
         this.localAt = performance.now();
-        if (phone) this.publishPos(p, c.accuracy, c.speed, c.heading);
+        this.publishPos(p, c.accuracy, c.speed, c.heading);
         this.localSpeed = c.speed != null && isFinite(c.speed) ? c.speed : null;
         this.accuracy = c.accuracy || 0;
         this.onFix(p, c.heading != null && isFinite(c.heading) ? c.heading : undefined, this.localSpeed != null ? this.localSpeed : NaN, new Date(pos.timestamp || Date.now()).toISOString());
@@ -7221,13 +7221,15 @@
     // or publish_position: device_tracker.x; false: never), every 15 s at most
     // or at 25 m moved, while the map is open on the screen.
     publishPos(p, acc, speed, heading) {
-      var ent = this.config.publish_position;
-      if (ent === false || !this.phoneGps() || !this._hass || !this._hass.callApi) return;
+      // The head unit (controls: rail, its own GPS): the car's place,
+      // device_tracker.igor_voiture — Igor's server takes it before GPS Logger's.
+      var ent = this.config.publish_position, headUnit = this.config.controls === "rail" && !!this.config.local_gps;
+      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi) return;
       var now = Date.now(), last = this.pubPos;
       if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
-      if (last && now - last.t < 3000) return;
+      if (last && now - last.t < (headUnit ? 5000 : 3000)) return;   // the house's history spared
       this.pubPos = { t: now, p: p };
-      this._hass.callApi("POST", "nives/phone/position", Object.assign({ entity: typeof ent === "string" ? ent : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
+      this._hass.callApi("POST", "nives/phone/position", Object.assign({ entity: typeof ent === "string" ? ent : headUnit ? "device_tracker.igor_voiture" : "device_tracker.igor_telephone", lat: p[1], lon: p[0], acc: acc || 0,
         speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }, this.sensReport())).catch(() => { /* next fix */ });
     }
     build() {
@@ -7422,6 +7424,7 @@
         ".nav ha-icon { color: #59d0e0; flex: none; } .nav .d { font-family: 'Chakra Petch', " + MONO + "; font-size: 30px; font-weight: 500; line-height: 1; } .nav .t { font-size: 14px; color: #c9ccd1; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }" +
         ".nav.arrived { border-left-color: #5cc28f; } .nav.arrived ha-icon { color: #5cc28f; } .nav.wait { border-left-color: #d9a441; }" +
         ".eta { position: absolute; z-index: 2; bottom: 12px; left: 12px; right: 12px; display: flex; gap: 14px; align-items: baseline; justify-content: space-around; padding: 8px 12px; border-radius: var(--igor-radius, 3px); background: rgba(7,8,10,0.88); border: 1px solid #22262c; color: #e9e4da; font-family: " + MONO + "; font-size: 15px; pointer-events: none; }" +
+        ".walk .hud.sp, .walk .hud.lim { display: none !important; }" +
         ".withspeed .eta { left: 132px; } .withattr .eta { right: 52px; }" +
         ".eta { align-items: center; justify-content: flex-start; gap: 18px; }" +
         // Each figure on one line with its unit; the arrival takes what is left.
@@ -7490,7 +7493,8 @@
         ".chmk.fuel { background: #2b3445; font-size: 11px; height: 24px; border-radius: 12px; padding: 0 7px; } .chmk.fuel.best { background: #25a866; }" +
         ".chmk.toll { background: #d9a441; } .chmk.lez { background: #2e9b5f; } .chmk.ferry { background: #2f6fd6; } .chmk.wx { background: #45526a; font-size: 13px; }" +
         // The parked car.
-        ".carmk { cursor: pointer; } .carmk i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50% 50% 50% 6px; transform: rotate(-45deg); background: #2f6fd6; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45); }" +
+        ".carmk { cursor: pointer; z-index: 7; display: flex; flex-direction: column; align-items: center; } .carmk i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50% 50% 50% 6px; transform: rotate(-45deg); background: #2f6fd6; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.5); }" +
+        ".carmk span { margin-top: 4px; font: 700 12px Barlow, Roboto, sans-serif; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; }" +
         ".carmk i svg { transform: rotate(45deg); }" +
         // « Partir à l'heure » and the car parks at the arrival.
         ".leavechip { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 74px); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-radius: 12px; background: var(--ui); border: 1px solid var(--bd); box-shadow: var(--sh); color: var(--tx); --mdc-icon-size: 22px; }" +
@@ -7513,15 +7517,18 @@
         ".meblk.nobeam .beam { display: none; }" +
         "@keyframes mepulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }" +
         // The house: a warm mark, glowing while you are there.
-        ".homemk { display: flex; flex-direction: column; align-items: center; cursor: pointer; }" +
-        ".homemk .hm-ic { width: 34px; height: 34px; border-radius: 11px; background: #ffb547; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: all .4s; }" +
-        ".homemk.here .hm-ic { width: 50px; height: 50px; border-radius: 15px; box-shadow: 0 0 0 9px rgba(255,181,71,.25), 0 0 0 20px rgba(255,181,71,.1), 0 0 34px rgba(255,181,71,.8); animation: hmglow 3s ease-in-out infinite; }" +
+        ".homemk { display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 8; }" +
+        ".homemk .hm-ic { width: 44px; height: 44px; border-radius: 13px; background: #ffb547; border: 3px solid #fff; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.5); transition: all .4s; }" +
+        ".homemk .hm-n { margin-top: 3px; font: 700 12px Barlow, Roboto, sans-serif; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; }" +
+        ".homemk.here .hm-ic { width: 54px; height: 54px; border-radius: 16px; box-shadow: 0 0 0 9px rgba(255,181,71,.25), 0 0 0 20px rgba(255,181,71,.1), 0 0 34px rgba(255,181,71,.8); animation: hmglow 3s ease-in-out infinite; }" +
         ".homemk .hm-t { margin-top: 8px; font: 600 12px Barlow, Roboto, sans-serif; color: #ffd79a; background: rgba(20,14,4,.8); border: 1px solid #ffb547; border-radius: 9px; padding: 2px 8px; white-space: nowrap; }" +
         ".homemk .hm-t:empty { display: none; }" +
         "@keyframes hmglow { 50% { box-shadow: 0 0 0 12px rgba(255,181,71,.2), 0 0 0 26px rgba(255,181,71,.07), 0 0 44px rgba(255,181,71,.9); } }" +
         // « Autour de moi »: the map blurred under the places worth it.
-        // The scene blurred: only the places and their words stay sharp (they lie over it).
-        "#card.around #map { filter: blur(5px) brightness(.68) saturate(.85); }" +
+        // The scene muted (Mapbox's faded colours, a dark vignette at the edges):
+        // the streets and their names stay readable, Igor's tags stand out.
+        "#card.around #map { filter: brightness(.82) contrast(1.05); }" +
+        ".arui::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 60% at 50% 55%, rgba(0,0,0,0) 55%, rgba(4,6,12,.72) 100%), linear-gradient(rgba(4,6,12,.55), rgba(4,6,12,0) 22%, rgba(4,6,12,0) 78%, rgba(4,6,12,.6)); }" +
         "#card.around > :not(#map):not(#aroundUI):not(#toast) { visibility: hidden; }" +
         ".arui { position: absolute; inset: 0; z-index: 40; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font-family: Barlow, 'DejaVu Sans', Roboto, sans-serif; color: #eef3fb; }" +
         ".ar-comp { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 18px); height: 34px; border-bottom: 1px solid rgba(255,255,255,.22); background: linear-gradient(rgba(6,10,18,.55), rgba(6,10,18,0)); }" +
@@ -9185,7 +9192,7 @@
       // During a pinch the camera itself is set (a setPitch would stop the
       // gesture); a zoom by the buttons or a framing eases there at its end.
       map.on("zoom", (e) => {
-        if (!this.pitchOn() || !(e && e.originalEvent)) return;
+        if (this.arOn || !this.pitchOn() || !(e && e.originalEvent)) return;
         // Held after « Nord »: let go once zoomed out to the flat map.
         if (this.pitchHold != null) { if (this.pitchLaw(map.getZoom(), this.pitchBase()) < 0.5) this.pitchHold = null; else return; }
         var want = this.pitchLaw(map.getZoom(), this.pitchBase()), tr = map.transform;
@@ -9194,7 +9201,7 @@
         catch (err) { /* left as it is */ }
       });
       map.on("zoomend", (e) => {
-        if (!this.pitchOn() || (e && e.igorLaw) || (this.follow && !this.grabbed) || this.pitchHold != null) return;
+        if (this.arOn || !this.pitchOn() || (e && e.igorLaw) || (this.follow && !this.grabbed) || this.pitchHold != null) return;
         var want = this.pitchLaw(map.getZoom(), this.pitchBase());
         if (Math.abs(map.getPitch() - want) > 1) map.easeTo({ pitch: want, duration: 350 }, { igorLaw: true });
       });
@@ -9202,7 +9209,7 @@
       map.on("pitchend", () => this.refreshPois());
       // Tilted by hand (two fingers): that tilt is kept, zooming in or out,
       // until « Recentrer » or a zoom out to the flat map and back in.
-      map.on("pitchend", (e) => { if (e && e.originalEvent && this.pitchOn()) this.pitchHold = map.getPitch(); });
+      map.on("pitchend", (e) => { if (!this.arOn && e && e.originalEvent && this.pitchOn()) this.pitchHold = map.getPitch(); });
       // A tap on the map asks what to do with the place under the finger.
       // (The held finger was tried twice for the same ask; twice the radio's
       // browsers kept the question to themselves. The plain tap answers.)
@@ -9460,7 +9467,14 @@
       if (this.arrowEl) {
         var apt = Math.min(42, this.map.getPitch() || 0), arz = ((this.shown - (this.map.getBearing() || 0)) % 360 + 360) % 360, akey = Math.round(apt * 2) + "|" + Math.round(arz * 4);
         var dot = this.dotMode(speed);
-        if (dot !== this.dotOn && this.meEl) { this.dotOn = dot; this.meEl.classList.toggle("dot", dot); this.arrowKey = null; }
+        // At home (presence): no dot left at the GPS's last word; the house glows instead.
+        if (!this.homeAt || now - this.homeAt > 5000) { this.homeAt = now; try { this.homeCheck(); } catch (e) { /* as it was */ } }
+        if (this.meEl) { var vis0 = this.homeHere ? "hidden" : ""; if (this.meEl.style.visibility !== vis0) this.meEl.style.visibility = vis0; }
+        if (dot !== this.dotOn && this.meEl) {
+          this.dotOn = dot; this.meEl.classList.toggle("dot", dot); this.arrowKey = null;
+          // Off the car: no speed nor speed limit (a walker has no use for them).
+          var cd = this.$("card"); if (cd) { cd.classList.toggle("walk", dot); cd.classList.toggle("withspeed", !dot && this.config.show_speed !== false); }
+        }
         if (akey !== this.arrowKey) {
           this.arrowKey = akey;
           if (dot) { var bm = this.meEl.querySelector(".beam"); if (bm) bm.style.transform = "rotate(" + arz.toFixed(1) + "deg)"; }
@@ -11307,7 +11321,7 @@
     // across the whole town seen from afar), or always.
     mbRoadsNow() {
       var L = this.look || {}, m = L.rn || this.config.road_names || "pres";
-      if (m === "toujours" || !this.map) return true;
+      if (m === "toujours" || !this.map || this.arOn) return true;
       var z = this.map.getZoom(), was = this.mbRoadsOn !== false;
       this.mbRoadsOn = was ? z >= 14.6 : z >= 15.2;
       return this.mbRoadsOn;
@@ -11399,6 +11413,7 @@
         (this.livePosAt ? " · dernière position il y a " + ago(this.livePosAt) : " · aucune position reçue") + " · relances " + (this.geoRestarts || 0) +
         (this.geoErr ? " · dernière erreur " + ({ 1: "autorisation refusée", 2: "position indisponible", 3: "délai dépassé" }[this.geoErr.code] || this.geoErr.code) + " il y a " + ago(this.geoErr.at) : "") +
         " · écran " + (this.wakeLock ? "maintenu allumé" : navigator.wakeLock ? "non maintenu" + (this.wakeErr ? " (" + this.wakeErr + ")" : "") : "(maintien non disponible)"));
+      add("micro d'Igor", this.sttOff ? "refusé → reconnaissance du navigateur ou question écrite" : this.sttErr ? "dernière erreur : " + this.sttErr : (navigator.mediaDevices ? "enregistré par la page, écrit par Igor" : "non disponible"));
       add("maison", this.homeHere ? "présence détectée, maison en surbrillance" : "non (" + this.presenceIds().length + " détecteur(s) de présence suivis)");
       add("capteurs", !this.sensOn ? "éteints" : "activité " + ((S && S.activity) || "?") + " · pas " + ((S && S.steps) || 0) + " · boussole " + (this.sensCompass() != null ? Math.round(this.sensCompass()) + "°" : "muette") +
         " · gyroscope " + (S && S.gyroAt && performance.now() - S.gyroAt < 2000 ? "actif" + (this.config.display_only ? ", sens " + (S.sign ? "appris" : "en apprentissage (" + (S.signVotes || 0) + "/3)") : "") : "muet"));
@@ -11410,7 +11425,7 @@
       var K = V.keys || {}, names = { mapbox: "Mapbox", tomtom: "TomTom", here: "HERE", foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM (Île-de-France)", sncf: "SNCF", nextcloud: "Nextcloud" };
       add("clés", Object.keys(names).map((k) => names[k] + " " + (K[k] ? "✓" : "—")).join(" · "));
       add("agendas", (V.calendars || 0) + " entité(s) calendar");
-      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations", lignes: "Lignes de transport (Overpass)" };
+      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations", lignes: "Lignes de transport (Overpass)", micro: "Micro (transcription d'Igor)" };
       var Sv = V.services || {}, any = false;
       Object.keys(labels).forEach((k) => {
         var e = Sv[k];
@@ -12117,12 +12132,14 @@
     homeDraw(home) {
       var map = this.map, G = this.gl();
       if (!map || !G || !home) return;
+      if (this.homeMk && this.homeMkMap !== map) { try { this.homeMk.remove(); } catch (e) { /* gone */ } this.homeMk = null; }
       if (!this.homeMk) {
+        this.homeMkMap = map;
         var el = document.createElement("div");
         el.className = "homemk";
-        el.innerHTML = '<div class="hm-ic"><svg width="26" height="26" viewBox="0 0 24 24"><path fill="#1c1200" d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/></svg></div><div class="hm-t"></div>';
+        el.innerHTML = '<div class="hm-ic"><svg width="28" height="28" viewBox="0 0 24 24"><path fill="#1c1200" d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/></svg></div><div class="hm-n">Maison</div><div class="hm-t"></div>';
         el.addEventListener("click", (ev) => { ev.stopPropagation(); this.homeSheet(); });
-        this.homeMk = new G.Marker({ element: el, anchor: "center" }).setLngLat(home.ll).addTo(map);
+        this.homeMk = new G.Marker({ element: el, anchor: "bottom", offset: [0, 14] }).setLngLat(home.ll).addTo(map);
       } else this.homeMk.setLngLat(home.ll);
       var e = this.homeMk.getElement();
       e.classList.toggle("here", !!this.homeHere);
@@ -12255,11 +12272,13 @@
       var show = !!(r && r.ok && !r.moving && !mine && map && G && (!me || gpsDist(me, [r.lon, r.lat]) > 60));
       this.carAt = show ? { ll: [r.lon, r.lat], since: r.since } : null;
       if (!show) { if (this.carMk) { this.carMk.remove(); this.carMk = null; } return; }
+      if (this.carMk && this.carMkMap !== map) { try { this.carMk.remove(); } catch (e) { /* gone */ } this.carMk = null; }
       if (!this.carMk) {
+        this.carMkMap = map;
         var el = document.createElement("div"); el.className = "carmk";
-        el.innerHTML = '<i>' + gpsPlaceSvg("car", 20) + '</i>';
+        el.innerHTML = '<i>' + gpsPlaceSvg("car", 22) + '</i><span>Voiture</span>';
         el.addEventListener("click", (ev) => { ev.stopPropagation(); this.carVignette(); });
-        this.carMk = new G.Marker({ element: el, anchor: "bottom" }).setLngLat(this.carAt.ll).addTo(map);
+        this.carMk = new G.Marker({ element: el, anchor: "bottom", offset: [0, 18] }).setLngLat(this.carAt.ll).addTo(map);
       } else this.carMk.setLngLat(this.carAt.ll);
     },
     carSince() {
@@ -12564,7 +12583,7 @@
     tlLayers(map) {
       if (!map || !map.getStyle || map.getSource("igor-tl")) return;
       var font = this.mapboxCfg ? ["DIN Pro Bold", "Arial Unicode MS Bold"] : ["Noto Sans Bold"];
-      var line = ["==", ["geometry-type"], "LineString"], pt = ["==", ["geometry-type"], "Point"];
+      var line = ["==", ["geometry-type"], "LineString"], pt = ["all", ["==", ["geometry-type"], "Point"], ["any", ["!=", ["get", "mode"], "bus"], [">=", ["zoom"], 15]]];
       var wd = (k) => ["*", k, ["match", ["get", "mode"], "subway", 1, "rer", 1.2, "transilien", 1, "tram", 0.85, 0.75]];
       map.addSource("igor-tl", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "igor-tl-case", type: "line", source: "igor-tl", filter: line, minzoom: 9, layout: { "line-join": "round", "line-cap": "round", visibility: "none" },
@@ -12632,7 +12651,7 @@
         // The map's own stop icons for metro, rail and tram give way to the badges (their names stay).
         try {
           if (map.getLayer("igor-transit-stops")) map.setLayoutProperty("igor-transit-stops", "icon-image", any
-            ? ["match", ["get", "mode"], ["bus"], "igl|transport|bus", ["ferry"], "igl|transport|ferry", ""]
+            ? ["match", ["get", "mode"], ["ferry"], "igl|transport|ferry", ""]
             : ["match", ["get", "mode"], ["metro_rail"], "igl|transport|subway-variant", ["tram", "light_rail"], "igl|transport|tram", ["bus"], "igl|transport|bus", ["ferry"], "igl|transport|ferry", "igl|transport|train"]);
         } catch (e) { /* as it was */ }
       }
@@ -12817,8 +12836,17 @@
       this.arItems = []; this.arPeaks = []; this.arEls = {};
       this.follow = false; clearTimeout(this.resume); this.viewKey = null;
       try { if (map.setMaxPitch) { this.arMaxPitch = map.getMaxPitch(); map.setMaxPitch(85); } } catch (e) { /* its own limit */ }
+      try { if (this.mapboxCfg && !map.getSource("igor-mbx")) map.addSource("igor-mbx", { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" }); } catch (e) { /* none */ }
+      // The map's own place icons, blurred with the scene, give way to Igor's sharp tags.
+      this.arPoiLayers = [];
+      ["igor-mbx-poi", "igor-lieux", "igor-lieux-db", "igor-views", "igor-peaks", "igor-transit-stops", "igor-tl-stc", "igor-tl-stt", "igor-tl-sts"].forEach((id) => {
+        try { if (map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none") { map.setLayoutProperty(id, "visibility", "none"); this.arPoiLayers.push(id); } } catch (e) { /* fine */ }
+      });
+      if (this.mapboxCfg && map.setConfigProperty) {
+        [["showPointOfInterestLabels", false], ["showTransitLabels", false], ["showRoadLabels", true], ["theme", "faded"]].forEach((x) => { try { map.setConfigProperty("basemap", x[0], x[1]); } catch (e) { /* an older style */ } });
+      }
       try { if (this.arFree()) { this.arMaxZoom = map.getMaxZoom(); map.setMaxZoom(24); if (map.transform && map.transform.fov) { this.arFov0 = map.transform.fov; map.transform.fov = 60; map.triggerRepaint(); } } } catch (e) { /* its own */ }
-      this.arCamKey = null;
+      this.arCamKey = null; this.arCam = null; this.arGround = null;
       var card = this.$("card"); card.classList.add("around");
       var ui = document.createElement("div"); ui.id = "aroundUI"; ui.className = "arui";
       var sun = this.sunsetAt(), sunLeft = sun ? (sun - Date.now()) / 60000 : null;
@@ -12841,15 +12869,23 @@
       $("arCb").addEventListener("click", (ev) => { ev.stopPropagation(); this.arCompass = !this.arCompass; this.aroundSensors(this.arCompass); this.aroundCompassBtn(); });
       // The finger turns the view (the compass rests until « Boussole »).
       var drag = null;
-      ui.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button,.ar-tag")) return; drag = { x: ev.clientX, br: this.arBr, moved: false }; try { ui.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } });
+      ui.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button,.ar-tag")) return; this.arVel = 0; drag = { x: ev.clientX, br: this.arBr, moved: false, hist: [[performance.now(), ev.clientX]] }; try { ui.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } });
       ui.addEventListener("pointermove", (ev) => {
         if (!drag) return;
         var dx = ev.clientX - drag.x;
         if (!drag.moved && Math.abs(dx) < 6) return;
         if (!drag.moved) { drag.moved = true; if (this.arCompass) { this.arCompass = false; this.aroundSensors(false); this.aroundCompassBtn(); } }
         this.arBr = (drag.br - dx * this.arFov() / ui.clientWidth + 720) % 360;
+        drag.hist.push([performance.now(), ev.clientX]); if (drag.hist.length > 6) drag.hist.shift();
       });
-      var up = () => { drag = null; };
+      // Let go while moving: the view goes on turning, slowing down (the finger's speed of the last 0.1 s).
+      var up = () => {
+        if (drag && drag.moved && drag.hist.length > 1) {
+          var a = drag.hist[0], b = drag.hist[drag.hist.length - 1], dt = Math.max(16, b[0] - a[0]);
+          if (performance.now() - b[0] < 80) this.arVel = -(b[1] - a[1]) / dt * this.arFov() / ui.clientWidth;   // °/ms
+        }
+        drag = null;
+      };
       ui.addEventListener("pointerup", up); ui.addEventListener("pointercancel", up);
       setTimeout(() => { var h = $("arHint"); if (h) h.classList.add("gone"); }, 4500);
       if (!this.arFree()) map.easeTo({ center: this.arPos, zoom: 18, pitch: Math.min(this.arPitch, map.getMaxPitch ? map.getMaxPitch() : 85), bearing: this.arBr, duration: 1100 });
@@ -12857,6 +12893,8 @@
       this.aroundGeo(true);
       this.carCheck(true);
       this.aroundLoad();
+      setTimeout(() => { if (this.arOn && !(this.arItems || []).some((it) => !it.pin)) this.aroundLoad(); }, 2500);
+      setTimeout(() => { if (this.arOn && !(this.arItems || []).some((it) => !it.pin)) this.aroundLoad(); }, 6000);
       var loop = () => { if (!this.arOn) return; this.arRaf = requestAnimationFrame(loop); this.aroundFrame(); };
       this.arRaf = requestAnimationFrame(loop);
     },
@@ -12869,6 +12907,10 @@
       this.aroundSensors(false); this.aroundGeo(false);
       var ui = this.$("aroundUI"); if (ui) ui.remove();
       this.$("card").classList.remove("around");
+      try { (this.arPoiLayers || []).forEach((id) => { if (this.map && this.map.getLayer(id)) this.map.setLayoutProperty(id, "visibility", "visible"); }); } catch (e) { /* fine */ }
+      this.arPoiLayers = null; this.arVel = 0;
+      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", "default"); } catch (e) { /* fine */ }
+      this.mbLookKept = null; try { this.mbLookApply(); } catch (e) { /* fine */ }
       try { if (this.map && this.arFov0 && this.map.transform) { this.map.transform.fov = this.arFov0; this.arFov0 = null; } if (this.map && this.arMaxZoom != null) { this.map.setMaxZoom(this.arMaxZoom); this.arMaxZoom = null; } } catch (e) { /* fine */ }
       try { if (this.map && this.map.setMaxPitch && this.arMaxPitch != null) { if (this.map.getPitch() > this.arMaxPitch) this.map.jumpTo({ pitch: this.arMaxPitch }); this.map.setMaxPitch(this.arMaxPitch); } } catch (e) { /* fine */ }
       if (!keep) { this.pitchHold = null; this.setFollow(true); }
@@ -12910,7 +12952,8 @@
           var d = ((hd - this.arBr + 540) % 360) - 180;
           this.arBr = (this.arBr + d * 0.18 + 360) % 360;
           if (upA != null) {
-            this.arPitch += (Math.max(55, Math.min(85, upA)) - this.arPitch) * 0.15;
+            var pw = Math.max(55, Math.min(85, upA));
+            if (Math.abs(pw - this.arPitch) > 1.5) this.arPitch += (pw - this.arPitch) * 0.1;
             // Laid flat a moment: back to the map.
             if (upA < 22) { if (!this.arFlatAt) this.arFlatAt = Date.now(); else if (Date.now() - this.arFlatAt > 1500) { this.arFlatAt = null; this.aroundOff(); } }
             else this.arFlatAt = null;
@@ -12953,6 +12996,9 @@
       var got = [];
       try { got = await this.igorNear([here], 900, subs, 150); } catch (e) { got = []; }
       if (token !== this.arLoadTok || !this.arOn) return;
+      // Mapbox's own places in the tiles loaded around (Igor's library is
+      // no longer built: often empty).
+      got = (got || []).concat(this.aroundMbxPlaces(here, 900, subs));
       var off = this.famOffSet ? this.famOffSet() : {};
       this.arItems = (got || []).filter((p) => p && p.name && isFinite(p.lon)).map((p) => {
         var of = GPS_PLACE_OF[p.subclass] || GPS_PLACE_OF[p.class] || ["services", "map-marker"];
@@ -12964,6 +13010,25 @@
       if (hm && gpsDist(here, hm.ll) > 40) this.arItems.push({ key: "home", pin: 1, home: 1, name: "Maison", kind: "votre maison", fam: "hebergement", icon: "home", ll: hm.ll, props: { name: "Maison", subclass: "house", home: 1 }, rank: 0 });
       this.arPeaks = this.aroundPeaks();
       this.aroundMeasure();
+    },
+    // The places of Mapbox's tiles loaded around you (mapbox-streets: their
+    // name and kind), as Igor's library gives them.
+    aroundMbxPlaces(here, radius, subs) {
+      var map = this.map, out = [], seen = {};
+      if (!map || !map.getSource || !map.getSource("igor-mbx")) return out;
+      try {
+        (map.querySourceFeatures("igor-mbx", { sourceLayer: "poi_label" }) || []).forEach((f) => {
+          var p = f.properties || {}, g = f.geometry, n = p.name_fr || p.name;
+          if (!n || !g || g.type !== "Point") return;
+          var c = g.coordinates, k = n + c[0].toFixed(4) + c[1].toFixed(4);
+          if (seen[k]) return; seen[k] = 1;
+          var sub = MBX_MAKI[p.maki] || MBX_CLASS[p.class] || "";
+          if (!sub || (subs && subs.indexOf(sub) < 0)) return;
+          var d = gpsDist(here, c);
+          if (d <= radius) out.push({ id: "", lon: c[0], lat: c[1], class: sub, subclass: sub, name: n, rank: 3, d: d });
+        });
+      } catch (e) { /* tiles not there yet */ }
+      return out.sort((a, b) => a.d - b.d).slice(0, 150);
     },
     // The summits the map's tiles know (names and heights), out to 80 km.
     aroundPeaks() {
@@ -12988,26 +13053,41 @@
       var map = this.map, ui = this.$("aroundUI");
       if (!map || !ui) return;
       var now = performance.now();
+      // The swing after the finger: slowing down by itself.
+      if (this.arVel) {
+        var dtm = Math.min(50, now - (this.arVelAt || now)) || 16;
+        this.arBr = (this.arBr + this.arVel * dtm + 720) % 360;
+        this.arVel *= Math.pow(0.965, dtm / 16.7);
+        if (Math.abs(this.arVel) < 0.002) this.arVel = 0;
+      }
+      this.arVelAt = now;
       // The map follows the eyes (30 times a second at most).
       if (!this.arCamAt || now - this.arCamAt > 33) {
         var c = map.getCenter(), br = map.getBearing(), p = map.getPitch();
         var want = Math.min(this.arPitch, map.getMaxPitch ? map.getMaxPitch() : 85);
         if (!map.isEasing || !map.isEasing()) {
-          var key = this.arBr.toFixed(1) + "|" + want.toFixed(1) + "|" + this.arPos[0].toFixed(6) + "," + this.arPos[1].toFixed(6);
+          // The camera's place eased towards the GPS's (never a hop of a few
+          // metres at each fix); standing still, the GPS's wandering is not followed.
+          if (!this.arCam) this.arCam = this.arPos.slice();
+          var gap = gpsDist(this.arCam, this.arPos);
+          if (gap > 300) this.arCam = this.arPos.slice();
+          else if (gap > (this.sensStill && this.sensStill() ? 15 : 2)) { this.arCam = [this.arCam[0] + (this.arPos[0] - this.arCam[0]) * 0.08, this.arCam[1] + (this.arPos[1] - this.arCam[1]) * 0.08]; }
+          var key = this.arBr.toFixed(1) + "|" + want.toFixed(1) + "|" + this.arCam[0].toFixed(6) + "," + this.arCam[1].toFixed(6);
           if (key !== this.arCamKey) {
             this.arCamKey = key;
             // At your very place, at a walker's eyes: the view turns on the
             // spot, as a head does (Mapbox's free camera) — not round a point.
             if (this.arFree()) {
               try {
-                var cam = map.getFreeCameraOptions(), ll = { lng: this.arPos[0], lat: this.arPos[1] };
-                var ground = map.queryTerrainElevation ? map.queryTerrainElevation(ll) || 0 : 0;
+                var cam = map.getFreeCameraOptions(), ll = { lng: this.arCam[0], lat: this.arCam[1] };
+                if (this.arGround == null || gpsDist(this.arGroundAt || this.arCam, this.arCam) > 20) { this.arGround = map.queryTerrainElevation ? map.queryTerrainElevation(ll) || 0 : 0; this.arGroundAt = this.arCam.slice(); }
+                var ground = this.arGround;
                 cam.position = window.mapboxgl.MercatorCoordinate.fromLngLat(ll, ground + 2);
                 cam.setPitchBearing(want, this.arBr);
                 map.setFreeCameraOptions(cam);
               } catch (e) { this.arFreeOff = true; }
             } else if (Math.abs(((this.arBr - br + 540) % 360) - 180) > 0.2 || Math.abs(want - p) > 0.3 || gpsDist([c.lng, c.lat], this.arPos) > 0.5) {
-              map.jumpTo({ center: this.arPos, bearing: this.arBr, pitch: want, zoom: 18 });
+              map.jumpTo({ center: this.arCam, bearing: this.arBr, pitch: want, zoom: 18 });
             }
           }
         }
@@ -14075,6 +14155,10 @@
     // The bar's microphone: the phone's own speech recognition when it has
     // one (Chrome), else the question typed in the search panel.
     listenIgor() {
+      // Recorded by the page and written by Igor (its transcription, the
+      // Assist's): works in Home Assistant's app, where the browser's own
+      // speech recognition does not.
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext !== false && !this.sttOff) return this.recordIgor();
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = this.$("dmic");
       if (!SR) { this.$("panel").hidden = false; var q = this.$("pq"); q.value = ""; q.placeholder = "Demandez à Igor : un resto ouvert, qu'est-ce que c'est là…"; q.focus(); this.toast("Écrivez la question, puis « Igor »", 4000); return; }
       try {
@@ -14086,22 +14170,77 @@
         rec.start();
       } catch (e) { mic.classList.remove("on"); }
     },
+    // The voice to Igor: 16 kHz mono, stopped after 1.2 s of silence once
+    // something was said (12 s at most, or a touch on the microphone).
+    async recordIgor() {
+      var mic = this.$("dmic");
+      if (this.rec) { this.rec.stop(); return; }
+      var stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+      catch (e) { this.sttErr = "micro refusé (" + ((e && e.name) || "?") + ")"; this.toast("Micro refusé : autorisez-le pour Home Assistant, ou écrivez la question", 5000); this.sttOff = true; return this.listenIgor(); }
+      var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+      var chunks = [], spoke = false, quietAt = 0, t0 = performance.now(), done = false;
+      var stop = () => {
+        if (done) return; done = true; this.rec = null;
+        try { proc.disconnect(); src.disconnect(); } catch (e) { /* gone */ }
+        stream.getTracks().forEach((t) => t.stop());
+        var rate = ctx.sampleRate; try { ctx.close(); } catch (e) { /* gone */ }
+        mic.classList.remove("on");
+        if (!spoke) { this.toast("Igor n'a rien entendu", 2500); return; }
+        this.sttSend(chunks, rate);
+      };
+      this.rec = { stop: stop };
+      proc.onaudioprocess = (e) => {
+        var d = e.inputBuffer.getChannelData(0), sum = 0;
+        for (var i = 0; i < d.length; i++) sum += d[i] * d[i];
+        var rms = Math.sqrt(sum / d.length), now = performance.now();
+        chunks.push(new Float32Array(d));
+        if (rms > 0.02) { spoke = true; quietAt = 0; } else if (spoke && !quietAt) quietAt = now;
+        if ((spoke && quietAt && now - quietAt > 1200) || now - t0 > 12000) stop();
+      };
+      src.connect(proc); proc.connect(ctx.destination);
+      mic.classList.add("on"); this.toast("Igor vous écoute… (touchez le micro pour finir)", 4000);
+    },
+    async sttSend(chunks, rate) {
+      // Down to 16 kHz, 16-bit PCM in a WAV.
+      var n = chunks.reduce((t, c) => t + c.length, 0), all = new Float32Array(n), o = 0;
+      chunks.forEach((c) => { all.set(c, o); o += c.length; });
+      var k = rate / 16000, m = Math.floor(n / k), pcm = new DataView(new ArrayBuffer(44 + m * 2));
+      var w = (off, str) => { for (var i = 0; i < str.length; i++) pcm.setUint8(off + i, str.charCodeAt(i)); };
+      w(0, "RIFF"); pcm.setUint32(4, 36 + m * 2, true); w(8, "WAVE"); w(12, "fmt "); pcm.setUint32(16, 16, true); pcm.setUint16(20, 1, true); pcm.setUint16(22, 1, true);
+      pcm.setUint32(24, 16000, true); pcm.setUint32(28, 32000, true); pcm.setUint16(32, 2, true); pcm.setUint16(34, 16, true); w(36, "data"); pcm.setUint32(40, m * 2, true);
+      for (var j = 0; j < m; j++) { var v = Math.max(-1, Math.min(1, all[Math.floor(j * k)])); pcm.setInt16(44 + j * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+      this.toast("Igor écrit ce que vous avez dit…", 3000);
+      try {
+        var res = await (this._hass.fetchWithAuth ? this._hass.fetchWithAuth("/api/nives/stt", { method: "POST", body: pcm.buffer, headers: { "Content-Type": "audio/wav" } })
+          : fetch("/api/nives/stt", { method: "POST", body: pcm.buffer, headers: { "Content-Type": "audio/wav", Authorization: "Bearer " + (this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token) } }));
+        var r = await res.json();
+        if (r && r.ok && r.text) { this.sttErr = null; this.askIgor(r.text); }
+        else { this.sttErr = (r && r.error) || "rien compris"; this.toast("Igor n'a pas compris : " + this.sttErr, 5000); }
+      } catch (e) { this.sttErr = "transcription injoignable"; this.toast("Transcription injoignable : écrivez la question", 5000); }
+    },
     // « Igor, trouve-moi… », « qu'est-ce que c'est, là ? »: the question,
     // where the car is and goes, and the places around (the library's, the
     // ones the words speak of, each with its distance, side and hours);
     // Igor answers in a few words and names the places — pinned in cyan,
     // listed under his answer, a touch opens their vignette.
     async askIgor(question) {
-      var here = this.pos || (this.fix && this.fix.point);
-      if (!here || !this._hass) { this.toast("Position inconnue", 3000); return; }
+      // Where you are: the phone's GPS live, else the house when you are
+      // there, else the tracker's last word.
+      var here = (this.localLive() && this.livePos) || (this.homeHere && this.homeLL) || this.pos || (this.fix && this.fix.point) || (this.homeOf && this.homeOf() && this.homeOf().ll);
+      if (!here || !this._hass) { this.toast("Position inconnue : le GPS du téléphone n'a encore rien donné", 4000); return; }
       this.showIgor("Igor", question, "Igor regarde autour de vous…", []);
       var mode = { car: "en voiture", transit: "en transports", pedestrian: "à pied", bicycle: "à vélo" }[this.travelMode || "car"];
       var subs = this.igorSubs(question), pts = [here], R = this.route, radius = this.byCar() ? 6000 : 1500;
       if (R && R.cum && this.along != null) [5000, 12000, 25000].forEach((a) => { var x = gpsSlice(R.coords, R.cum, this.along + a, this.along + a + 1)[0]; if (x) pts.push(x); });
       if (/là|ici|qu.est.ce|c.est quoi|devant|droite|gauche/i.test(question)) radius = Math.min(radius, this.byCar() ? 1500 : 400);
       var cands = await this.igorNear(pts, radius, subs, 60);
+      // Mapbox's places loaded around too (Igor's library is often empty now).
+      this.aroundMbxPlaces(here, radius, subs).slice(0, 40).forEach((q, i) => { if (!cands.some((c) => c.name === q.name)) cands.push(Object.assign(q, { id: "m" + i })); });
+      cands = cands.sort((a, b) => (a.d || 0) - (b.d || 0)).slice(0, 60);
       var lines = cands.map((p) => this.igorLine(p));
       var ctx = ["Nous sommes " + this.igorWhen() + ", je me déplace " + mode + (this.speedMps() > 1.5 ? " à " + Math.round(this.speedMps() * 3.6) + " km/h" : " (arrêté)") + (this.roadName && this.roadName.name ? ", sur " + this.roadName.name : "") + "."];
+      ctx.push("Ma position : " + here[1].toFixed(5) + ", " + here[0].toFixed(5) + (this.localLive() ? " (GPS du téléphone, ±" + Math.round(this.accuracy || 0) + " m)" : "") + (this.homeHere ? ". Je suis chez moi, à la maison." : "."));
       if (this.dest && R) ctx.push("Je vais à " + this.dest.name + (R.cum && this.along != null ? ", il reste " + gpsMetres(Math.max(0, R.cum[R.cum.length - 1] - this.along)) : "") + ".");
       var txt = "Tu es Igor, mon copilote. Ma question : « " + question + " ».\n" + ctx.join(" ") +
         "\nLieux autour (id | nom | type | distance | direction | infos) :\n" + (lines.length ? lines.join("\n") : "(aucun lieu connu ici)") +
