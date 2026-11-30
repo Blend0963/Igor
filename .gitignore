@@ -6,9 +6,14 @@ dist/
 .omc/
 
 # Internal planning docs (contain pricing, architecture, internal details)
-docs/
+docs/*
+# The public architecture overview is the exception (no detail of anyone's home in it).
+!docs/ARCHITECTURE.md
 
 # Playwright / test artifacts
 .playwright-mcp/
 __pycache__/
 *.pyc
+
+# Cards test bench output (screenshots)
+cards/test/sortie/

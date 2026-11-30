@@ -1,0 +1,12 @@
+# L'ordre d'assemblage des cartes : un morceau par ligne, chemin depuis cards/src/.
+# L'ordre compte (une carte s'appuie sur ce qui est écrit avant elle).
+# Tout fichier .js de cards/src/ doit être cité ici, une seule fois.
+shared/header.js
+a-decouper/bloc-1-mur-et-systeme-a.js
+a-decouper/bloc-2-voiture-a.js
+a-decouper/bloc-3-carte-a.js
+a-decouper/bloc-4-mur-et-systeme-a.js
+a-decouper/bloc-5-voiture-a.js
+a-decouper/bloc-6-carte-a.js
+a-decouper/bloc-7-enregistrement-et-page-a.js
+shared/footer.js

@@ -1,0 +1,14 @@
+{
+  "name": "igor-cards",
+  "private": true,
+  "description": "Les cartes d'Igor : sources par famille (src/), assemblage (build.mjs) et banc d'essai (test/).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "bench": "node test/banc.mjs"
+  },
+  "devDependencies": {
+    "mapbox-gl": "3.36.0"
+  }
+}
