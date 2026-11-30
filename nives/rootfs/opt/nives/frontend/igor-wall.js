@@ -5601,7 +5601,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.50";
+  var GPS_CARD_VERSION = "0.62.51";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -7076,7 +7076,7 @@
       // the card's work for nothing.
       if (prev && !this.loading && this.watched().every(function (id) { return prev.states[id] === hass.states[id]; })) return;
       // Only when what the card shows changed (not at every change in the house).
-      if (prev && this.loading && [c.entity, c.fallback_entity, c.speed_entity, c.speed_limit_entity, c.destination, c.announce, c.route_choice, "sun.sun", "zone.home", "sensor.igor_prochain_depart"].concat(this.presenceIds()).every(function (id) { return !id || prev.states[id] === hass.states[id]; })) return;
+      if (prev && this.loading && [c.entity, c.fallback_entity, c.speed_entity, c.speed_limit_entity, c.destination, c.announce, c.route_choice, "sun.sun", "zone.home", "sensor.igor_prochain_depart", this.appTracker].concat(this.presenceIds()).every(function (id) { return !id || prev.states[id] === hass.states[id]; })) return;
       this.read();
     }
     // Every entity the card's options name (an « x.y » value), and the sun.
@@ -7088,7 +7088,7 @@
         else if (v && typeof v === "object") Object.keys(v).forEach((k) => walk(v[k]));
       };
       walk(this.config || {});
-      if (this._hass) { out.push("zone.home", "sensor.igor_prochain_depart"); out = out.concat(this.presenceIds()); }
+      if (this._hass) { out.push("zone.home", "sensor.igor_prochain_depart"); out = out.concat(this.presenceIds()); if (this.appTracker) out.push(this.appTracker); }
       return (this.watchList = out.filter((x, i, a) => a.indexOf(x) === i));
     }
     connectedCallback() {
@@ -7119,6 +7119,7 @@
       this.sensorsStop();
       clearInterval(this.geoDogT); this.geoDogT = null;
       this.keepAwake(false);
+      if (this.appMode) this.appLive(false);
     }
     // local_gps: the head unit's own GPS, straight from the browser. Every
     // tracker fix (GPSLogger → Home Assistant → this screen) arrives seconds
@@ -7136,13 +7137,16 @@
       if (!navigator.geolocation || window.isSecureContext === false) { this.geoOff = true; return; }
       if (phone && !this.geoVis) {
         this.geoVis = () => {
-          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; this.sensorsStop(); this.keepAwake(false); }
+          if (document.hidden) { if (this.geoWatch != null) { navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; } this.localAt = 0; this.sensorsStop(); this.keepAwake(false); if (this.appMode) this.appLive(false); }
+          else if (this.isConnected && this.appMode) { this.appBeat = Date.now(); this.appLive(true, true); }
           else if (this.isConnected) { this.startLocalGps(); this.keepAwake(true); }
         };
         document.addEventListener("visibilitychange", this.geoVis);
       }
       if (document.hidden) return;
       if (phone) this.sensorsStart();
+      // In Home Assistant's app the page's own GPS stays silent: the app's at once.
+      if (phone && this.inHaApp() && !this.appMode) { this.appBeat = Date.now(); this.appLive(true); this.geoDog(); }
       this.geoWatch = navigator.geolocation.watchPosition((pos) => {
         var c = pos.coords, p = [c.longitude, c.latitude];
         // A screen far from the car (a phone at home showing the head unit's
@@ -7162,7 +7166,11 @@
       }, (err) => {
         // Refused (no permission, not HTTPS): the tracker again, for good.
         this.geoErr = { code: err && err.code, msg: (err && err.message) || "", at: Date.now() };
-        if (err && err.code === 1) { this.geoOff = true; if (this.geoWatch != null) navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; this.locState = "denied"; this.locateUi(); }
+        if (err && err.code === 1) {
+          this.geoOff = true; if (this.geoWatch != null) navigator.geolocation.clearWatch(this.geoWatch); this.geoWatch = null; this.locState = "denied";
+          if (phone && !this.appMode) this.appLive(true);
+          this.locateUi();
+        }
         // A late answer (3) or no signal (2): still watching; the watchdog
         // restarts the watch if nothing comes for a while.
         if (!phone) this.localAt = 0;
@@ -7170,12 +7178,34 @@
       this.geoStartAt = Date.now();
       if (phone) { this.geoDog(); this.keepAwake(true); }
     }
+    // The Home Assistant app gives its page no position (its WebView): the
+    // app itself is asked instead — Igor's server forces its high-accuracy
+    // mode on while this map is open (a word every minute) and off after.
+    inHaApp() { return /Home ?Assistant/i.test(navigator.userAgent || ""); }
+    appLive(on, ask) {
+      if (!this._hass || !this._hass.callApi || this.config.app_location === false) return Promise.resolve(null);
+      if (on) this.appMode = true;
+      return this._hass.callApi("POST", "nives/phone/live", { on: !!on, ask: !!ask, notify: this.config.phone_notify || "" }).then((r) => {
+        this.appInfo = r;
+        if (r && r.ok && r.tracker && r.tracker !== this.appTracker) { this.appTracker = r.tracker; this.watchList = null; try { this.read(); } catch (e) { /* next change */ } }
+        if (r && !r.ok) this.appErr = r.error || "?";
+        this.locateUi();
+        return r;
+      }).catch((e) => { this.appErr = "serveur d'Igor : " + ((e && (e.status_code || e.message)) || "?"); this.locateUi(); return null; });
+    }
+    appFresh() { var st = this.appTracker && this._hass && this._hass.states[this.appTracker]; return !!(st && Date.now() - (Date.parse(st.last_updated) || 0) < 60000); }
     // « Ma position » (as the usual maps): asks the phone's position on a
     // touch — a browser that refused at the opening (no touch yet, a first
     // prompt dismissed) is asked again — then follows it. Its look says
     // the state: searching (pulsing), live (blue), refused (red).
     locateNow() {
       var G = navigator.geolocation;
+      if (this.appMode) {
+        this.pitchHold = null; this.setFollow(true);
+        this.appLive(true, true);
+        this.toast("Position demandée à l'application Home Assistant…", 2500);
+        return;
+      }
       if (!G || window.isSecureContext === false) { this.locState = "off"; this.locateUi(); this.toast("La position du téléphone demande une adresse https (Nabu Casa ou https://…)", 6000); return; }
       this.geoOff = false; this.geoErr = null; this.locState = "search"; this.locateUi();
       this.pitchHold = null; this.setFollow(true);
@@ -7192,7 +7222,11 @@
         this.geoErr = { code: err && err.code, msg: (err && err.message) || "", at: Date.now() };
         if (err && err.code === 1) {
           this.geoOff = true; this.locState = "denied";
-          this.toast("Position refusée. Autorisez-la : réglages Android → Applications → Home Assistant → Autorisations → Position, puis touchez de nouveau le bouton", 9000);
+          // The app's page: its position comes through the app itself.
+          this.appLive(true, true).then((r) => {
+            if (r && r.ok) { this.toast("Position par l'application Home Assistant (haute précision tant que la carte est ouverte)", 5000); var st = this._hass.states[r.tracker]; if (st && st.attributes.latitude != null && this.map) this.map.easeTo({ center: [st.attributes.longitude, st.attributes.latitude], zoom: Math.max(this.map.getZoom(), 16.5), duration: 700 }); }
+            else this.toast("Position refusée par la page, et l'application Home Assistant introuvable : " + ((r && r.error) || this.appErr || "?"), 9000);
+          });
         } else {
           this.locState = "off";
           this.toast(err && err.code === 3 ? "Position trop longue à venir : la localisation du téléphone est-elle activée ?" : "Position introuvable : activez la localisation du téléphone", 6000);
@@ -7204,8 +7238,9 @@
       var b = this.$ && this.$("locate");
       if (!b) return;
       var st = this.locState || (this.geoOff ? "denied" : this.localLive && this.localLive() ? "live" : this.geoWatch != null ? "search" : "off");
-      if (st === "live" && !(this.localLive && this.localLive())) st = this.geoWatch != null ? "search" : "off";
-      if (st === "search" && this.localLive && this.localLive()) st = "live";
+      if (this.appMode) st = this.appFresh() ? "live" : this.appErr && !(this.appInfo && this.appInfo.ok) ? "denied" : "search";
+      if (!this.appMode && st === "live" && !(this.localLive && this.localLive())) st = this.geoWatch != null ? "search" : "off";
+      if (!this.appMode && st === "search" && this.localLive && this.localLive()) st = "live";
       this.locState = st;
       if (b.dataset.st === st) return;
       b.dataset.st = st;
@@ -7219,7 +7254,8 @@
     geoDog() {
       if (this.geoDogT) return;
       this.geoDogT = setInterval(() => {
-        if (!this.isConnected || document.hidden || this.geoOff || !this.phoneGps()) return;
+        if (!this.isConnected || document.hidden || !this.phoneGps()) return;
+        if (this.geoOff) { if (this.appMode && (!this.appBeat || Date.now() - this.appBeat > (this.appInfo && this.appInfo.ok ? 60000 : 10000))) { this.appBeat = Date.now(); this.appLive(true); } this.locateUi(); return; }
         var silent = Date.now() - Math.max(this.livePosAt || 0, this.geoStartAt || 0);
         if (this.geoWatch == null) { this.geoRestarts = (this.geoRestarts || 0) + 1; this.startLocalGps(); }
         else if (silent > 45000) {
@@ -7229,6 +7265,7 @@
         }
         if (!this.sensOn) this.sensorsStart();
         this.keepAwake(true);
+        if (this.appMode && (!this.appBeat || Date.now() - this.appBeat > (this.appInfo && this.appInfo.ok ? 60000 : 10000))) { this.appBeat = Date.now(); this.appLive(true); }
         this.locateUi();
       }, 10000);
     }
@@ -8521,7 +8558,12 @@
     // (within 30 m, or as good as the phone); the phone takes over while the
     // head unit looks for its satellites or loses them.
     pickSource() {
-      var main = this._hass.states[this.config.entity], fb = this.config.fallback_entity && this._hass.states[this.config.fallback_entity];
+      var main0 = this._hass.states[this.config.entity];
+      // The Home Assistant app's own tracker (its high-accuracy mode, run
+      // while this map is open): taken when fresher than the card's entity.
+      var app = this.appTracker && this._hass.states[this.appTracker];
+      if (app && app.attributes.latitude != null && (!main0 || main0.attributes.latitude == null || (Date.parse(app.last_updated) || 0) > (Date.parse(main0.last_updated) || 0))) return app;
+      var main = main0, fb = this.config.fallback_entity && this._hass.states[this.config.fallback_entity];
       if (!fb || fb.attributes.latitude == null) return main;
       if (!main || main.attributes.latitude == null) return fb;
       var age = function (s) { return (Date.now() - (Date.parse(s.last_updated) || 0)) / 1000; };
@@ -8590,7 +8632,13 @@
       else {
         // How far the GPS may be off (metres), as the companion app says.
         this.accuracy = Number(a.gps_accuracy != null ? a.gps_accuracy : a.accuracy) || 0;
+        // Another source than the last (the app's tracker taking over from
+        // GPS Logger's): its first point is the truth, not a jump to doubt.
+        var sid = st.entity_id || (st === this._hass.states[this.appTracker] ? this.appTracker : this.config.entity);
+        if (this.srcId && sid !== this.srcId && this.fix) { this.fix = null; this.fixBad = 0; }
+        this.srcId = sid;
         if (!this.fix || this.fix.updated !== st.last_updated) this.onFix(p, course, speed, st.last_updated);
+        if (this.appMode) this.locateUi();
       }
       this.overlays();
       this.lostCheck();
@@ -11474,6 +11522,7 @@
         (this.geoErr ? " · dernière erreur " + ({ 1: "autorisation refusée", 2: "position indisponible", 3: "délai dépassé" }[this.geoErr.code] || this.geoErr.code) + " il y a " + ago(this.geoErr.at) : "") +
         " · écran " + (this.wakeLock ? "maintenu allumé" : navigator.wakeLock ? "non maintenu" + (this.wakeErr ? " (" + this.wakeErr + ")" : "") : "(maintien non disponible)"));
       add("micro d'Igor", this.sttOff ? "refusé → reconnaissance du navigateur ou question écrite" : this.sttErr ? "dernière erreur : " + this.sttErr : (navigator.mediaDevices ? "enregistré par la page, écrit par Igor" : "non disponible"));
+      add("application Home Assistant", this.appMode ? (this.appInfo && this.appInfo.ok ? "haute précision demandée via " + this.appInfo.notify + " · suivi " + (this.appTracker || "?") + (this.appFresh() ? " (position fraîche)" : " (en attente d'une position)") : "erreur : " + (this.appErr || "?")) : this.inHaApp() ? "page de l'application (position par l'application)" : "non utilisée (navigateur)");
       add("maison", this.homeHere ? "présence détectée, maison en surbrillance" : "non (" + this.presenceIds().length + " détecteur(s) de présence suivis)");
       add("capteurs", !this.sensOn ? "éteints" : "activité " + ((S && S.activity) || "?") + " · pas " + ((S && S.steps) || 0) + " · boussole " + (this.sensCompass() != null ? Math.round(this.sensCompass()) + "°" : "muette") +
         " · gyroscope " + (S && S.gyroAt && performance.now() - S.gyroAt < 2000 ? "actif" + (this.config.display_only ? ", sens " + (S.sign ? "appris" : "en apprentissage (" + (S.signVotes || 0) + "/3)") : "") : "muet"));
@@ -11485,7 +11534,7 @@
       var K = V.keys || {}, names = { mapbox: "Mapbox", tomtom: "TomTom", here: "HERE", foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM (Île-de-France)", sncf: "SNCF", nextcloud: "Nextcloud" };
       add("clés", Object.keys(names).map((k) => names[k] + " " + (K[k] ? "✓" : "—")).join(" · "));
       add("agendas", (V.calendars || 0) + " entité(s) calendar");
-      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations", lignes: "Lignes de transport (Overpass)", micro: "Micro (transcription d'Igor)" };
+      var labels = { foursquare: "Foursquare", tavily: "Tavily", prim: "PRIM", sncf: "SNCF", ign: "Altitudes IGN", nextcloud: "Nextcloud", agendas: "Partir à l'heure", radars_stations: "Radars et stations", lignes: "Lignes de transport (Overpass)", micro: "Micro (transcription d'Igor)", application: "Application Home Assistant (haute précision)" };
       var Sv = V.services || {}, any = false;
       Object.keys(labels).forEach((k) => {
         var e = Sv[k];

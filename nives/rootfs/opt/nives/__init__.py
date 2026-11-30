@@ -3973,6 +3973,7 @@ def _register_map_extras(hass: HomeAssistant) -> None:
                               "services": hass.data.get(DOMAIN, {}).get("map_diag", {})})
 
     hass.http.register_view(MapDiagView())
+    _register_phone_live(hass)
     _register_transit_lines(hass)
     hass.http.register_view(PlaceMoreView())
     hass.http.register_view(TransitView())
@@ -4310,3 +4311,88 @@ def _register_transit_lines(hass: HomeAssistant) -> None:
             return self.json({"ok": True, "pending": True, "data": old})
 
     hass.http.register_view(TransitLinesView())
+
+
+def _phone_of(hass: HomeAssistant, user_id: str | None, wanted: str = "") -> tuple[str, str | None] | None:
+    """The Home Assistant app of this person: its notify service
+    (mobile_app_<device>) and its device_tracker."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import slugify
+
+    services = hass.services.async_services().get("notify", {})
+    entries = hass.config_entries.async_entries("mobile_app")
+    pick = None
+    if wanted:
+        name = wanted.split(".", 1)[-1]
+        pick = next((e for e in entries if "mobile_app_" + slugify(str(e.data.get("device_name") or "")) == name), None)
+        if pick is None and name in services:
+            return name, None
+    if pick is None:
+        mine = [e for e in entries if user_id and e.data.get("user_id") == user_id]
+        pick = mine[0] if mine else (entries[0] if len(entries) == 1 else None)
+    if pick is None:
+        return None
+    name = "mobile_app_" + slugify(str(pick.data.get("device_name") or ""))
+    if name not in services:
+        return None
+    reg = er.async_get(hass)
+    tracker = next((x.entity_id for x in reg.entities.values() if x.config_entry_id == pick.entry_id and x.domain == "device_tracker"), None)
+    return name, tracker
+
+
+def _register_phone_live(hass: HomeAssistant) -> None:
+    """The map's position through the Home Assistant app, whose own page
+    (the WebView) gets no position from the browser: while Igor's map is
+    open, the app's high-accuracy mode is forced on (its position every few
+    seconds) and a fresh position asked; the map gone (no word from it for
+    3 minutes), it is forced off again — the battery spared."""
+    live: dict[str, dict] = {}
+
+    async def _send(service: str, command: str, data: dict | None = None) -> bool:
+        try:
+            await hass.services.async_call("notify", service, {"message": command, **({"data": data} if data else {})}, blocking=False)
+            return True
+        except Exception as err:  # noqa: BLE001 - the app unreachable
+            _map_diag(hass, "application", False, f"{service} : {command} refusé ({type(err).__name__} {err})")
+            return False
+
+    async def _sweep(_now=None) -> None:
+        for service, st in list(live.items()):
+            if st["on"] and time.time() - st["beat"] > 180:
+                st["on"] = False
+                await _send(service, "command_high_accuracy_mode", {"command": "force_off"})
+                _map_diag(hass, "application", True, f"{service} : haute précision éteinte (carte fermée)")
+
+    async_track_time_interval(hass, _sweep, timedelta(seconds=60))
+
+    class PhoneLiveView(HomeAssistantView):
+        url = "/api/nives/phone/live"
+        name = "api:nives:phone:live"
+        requires_auth = True
+
+        async def post(self, request: web.Request) -> web.Response:
+            try:
+                b = await request.json()
+            except ValueError:
+                b = {}
+            user = request.get("hass_user")
+            found = _phone_of(hass, user.id if user else None, str(b.get("notify") or ""))
+            if not found:
+                _map_diag(hass, "application", False, "téléphone introuvable : aucun service notify.mobile_app_… pour cet utilisateur (régler phone_notify sur la carte)")
+                return self.json({"ok": False, "error": "application Home Assistant introuvable pour cet utilisateur"})
+            service, tracker = found
+            st = live.setdefault(service, {"on": False, "beat": 0.0})
+            if b.get("on") is False:
+                st["beat"] = time.time() - 120   # off within a minute unless the map comes back
+                return self.json({"ok": True, "notify": service, "tracker": tracker})
+            st["beat"] = time.time()
+            if not st["on"]:
+                st["on"] = True
+                ok = await _send(service, "command_high_accuracy_mode", {"command": "force_on"})
+                await _send(service, "request_location_update")
+                _map_diag(hass, "application", ok, f"{service} : haute précision allumée, position demandée" + (f" ({tracker})" if tracker else ""))
+            elif b.get("ask"):
+                await _send(service, "request_location_update")
+            return self.json({"ok": True, "notify": service, "tracker": tracker})
+
+    hass.http.register_view(PhoneLiveView())

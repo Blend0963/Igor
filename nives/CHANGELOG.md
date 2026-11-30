@@ -1,3 +1,13 @@
+## 0.62.51 — La position par l'application Home Assistant
+
+- **Dans l'application Home Assistant, la carte a enfin votre position.** L'application ne transmet pas la localisation aux pages qu'elle affiche, même avec l'autorisation « Toujours » : la carte recevait « position refusée ». Dans l'application, ou dès que la page se voit refuser la position, Igor passe donc par l'application elle-même :
+  - à l'ouverture de la carte, le serveur d'Igor allume le mode « haute précision » de l'application (`command_high_accuracy_mode` : `force_on`, une position toutes les quelques secondes) et demande une position immédiate (`request_location_update`) ;
+  - la carte suit alors le traceur de l'application (son `device_tracker`, trouvé avec votre compte Home Assistant) ;
+  - la carte prévient le serveur chaque minute ; dès qu'elle est fermée, ou sans nouvelles pendant 3 minutes (application tuée), la haute précision est éteinte (`force_off`) pour ménager la batterie.
+- **Le bouton « Ma position »** demande, dans ce mode, une position fraîche à l'application ; il est bleu dès qu'elle date de moins d'une minute.
+- **Téléphone mal reconnu** : s'il y a plusieurs téléphones sur le compte, ou si le mauvais est choisi, `phone_notify: notify.mobile_app_votre_telephone` dans la carte le désigne. `app_location: false` désactive ce mode.
+- **Diagnostic** : la ligne « application Home Assistant » donne le service utilisé, le traceur suivi et l'âge de sa position. La partie serveur apparaît sous « application ».
+
 ## 0.62.50 — Bouton « Ma position », et le GPS du téléphone qui démarre vraiment
 
 - **Le GPS du téléphone démarrait parfois jamais** : la carte lisait d'abord l'entité de sa configuration (souvent GPS Logger) et s'arrêtait sur « Pas de position dans … » quand celle-ci n'avait pas de position (GPS Logger arrêté), avant même d'allumer le GPS du téléphone. Sur le téléphone, le GPS démarre maintenant en premier. Sans position du traceur, la carte s'ouvre sur votre position en direct, ou sur la maison en attendant.
