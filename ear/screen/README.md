@@ -43,6 +43,25 @@ Home Assistant should let the kiosk in without a password: a
 `trusted_networks` auth provider for the machine's address, bound to a
 dedicated non-admin user.
 
+## The wall on a Raspberry Pi
+
+The screen alone, without the ear, the sound or the graphics card: a
+Raspberry Pi (Raspberry Pi OS Lite 64-bit) that opens the wall's page of
+Igor's site in kiosk mode.
+
+```
+bash ear/screen/install-pi.sh "https://<Igor's site>/<wall page>"
+sudo reboot
+~/.local/share/igor-ear/run.sh screen --check
+```
+
+It installs sway, greetd, Chromium and ddcutil, and only the screen part of
+igor-ear on the system's Python. `[screen] theme = ""` in the settings: the
+page has its own theme, nothing is added to the address. The keyboard switch,
+the sleep and the key's lock need `[home_assistant] url` and `token`, typed
+by hand in `~/.config/igor-ear/config.toml`; without them the Pi only shows
+the page. Not tried on a real Raspberry Pi yet.
+
 ## The PC (Fedora Silverblue / secureblue, or any GNOME desktop)
 
 ```

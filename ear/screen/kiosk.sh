@@ -1,22 +1,25 @@
 #!/bin/bash
 # Chromium in kiosk mode on the wall dashboard, restarted if it closes.
 # The address is [screen] url in ~/.config/igor-ear/config.toml; the tablet
-# theme (without Home Assistant's top bar) is asked for in the address.
+# theme (without Home Assistant's top bar) is asked for in the address, unless
+# [screen] theme says another one or none ("").
 CONF="${IGOR_EAR_CONFIG:-$HOME/.config/igor-ear/config.toml}"
 PROFILE="$HOME/.local/share/igor-ear/chromium"
 URL=$(python3 -c '
-import sys, tomllib
+import sys, tomllib, urllib.parse
 try:
-    print(tomllib.load(open(sys.argv[1], "rb")).get("screen", {}).get("url", ""))
+    screen = tomllib.load(open(sys.argv[1], "rb")).get("screen", {})
 except Exception:
-    print("")
+    screen = {}
+url = str(screen.get("url", ""))
+# [screen] theme: the Home Assistant theme asked for in the address; "" for a
+# page that is not Home Assistant (Igor s own site), which has its own.
+theme = str(screen.get("theme", "Igor Journal (tablette)"))
+if url and theme and "igor_theme=" not in url and not url.startswith("about:"):
+    url += ("&" if "?" in url else "?") + "igor_theme=" + urllib.parse.quote(theme, safe="()")
+print(url)
 ' "$CONF")
 [ -n "$URL" ] || URL="about:blank"
-case "$URL" in
-    *igor_theme=*|about:*) ;;
-    *\?*) URL="$URL&igor_theme=Igor%20Journal%20(tablette)" ;;
-    *) URL="$URL?igor_theme=Igor%20Journal%20(tablette)" ;;
-esac
 mkdir -p "$PROFILE"
 # One kiosk at a time, and none without its session: a kiosk left over
 # from an earlier session (logind keeps a closed session's processes) would
