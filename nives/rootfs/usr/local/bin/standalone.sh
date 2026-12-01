@@ -4,9 +4,11 @@
 #
 #   entrypoint: ["/usr/local/bin/standalone.sh"]
 #   volumes:    a data directory on /data (memory, threads, tokens)
-#   env:        HA_URL, HA_TOKEN, and the model's settings (LLM_PROVIDER,
+#   settings:   HA_URL, HA_TOKEN, and the model's settings (LLM_PROVIDER,
 #               OPENAI_API_KEY, OPENAI_BASE_URL, LLM_MODEL, … as in
-#               options-to-env.sh, which does this job inside the add-on)
+#               options-to-env.sh, which does this job inside the add-on),
+#               given as the container's environment or written, one
+#               NAME=value per line, in /data/igor.env
 #
 # It starts the memory (Shodh) beside the server, as the add-on does, and
 # stops the container if either of them stops, so the restart policy brings
@@ -17,6 +19,15 @@ umask 077
 DATA="${IGOR_DATA_DIR:-/data}"
 SHODH_BIN="${IGOR_SHODH_BIN:-/usr/local/bin/shodh}"
 SERVER_DIR="${IGOR_SERVER_DIR:-/opt/nives}"
+
+# Settings may also come from a file kept with the data (owner-only), so that
+# tokens need not be written in a compose file or typed in a web form.
+if [ -f "$DATA/igor.env" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . "$DATA/igor.env"
+    set +a
+fi
 
 [ -n "${HA_URL:-}" ] || { echo "[igor] ERROR: HA_URL is required (the address of Home Assistant, e.g. http://homeassistant.local:8123)"; exit 1; }
 [ -n "${HA_TOKEN:-}" ] || { echo "[igor] ERROR: HA_TOKEN is required (a long-lived token of the account Igor uses)"; exit 1; }
