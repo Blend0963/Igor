@@ -3,6 +3,7 @@
 - **Rien ne change pour l'add-on.** Cela concerne le site Igor.
 - **Les cartes du mur reçoivent leurs données sur le site** : les courbes et historiques (énergie, température, débit, 24 h du serveur), les prévisions météo heure par heure et jour par jour, et ce que les cartes demandent à Igor (journal, dépêches, journal DNS, carte du réseau, Wi-Fi, schéma).
 - **La caméra et les pochettes de musique s'affichent** : l'image est servie par le site lui-même, à qui a le droit de lire l'entité. La clé d'accès de la caméra ne quitte jamais Home Assistant.
+- **Ce qui appartient à Home Assistant n'apparaît plus sur le site** : les boutons vers ses réglages, ses automatisations, son historique, son menu, son éditeur, et l'onglet qui ne contenait qu'eux. Vos tableaux de bord ne sont pas modifiés : dans Home Assistant, ces boutons sont toujours là.
 - **Toujours selon le rôle** : l'historique ou l'image d'une entité que le rôle ne lit pas sont refusés. Les données d'Igor (journal, réseau…) demandent que le rôle autorise les services `nives.*`.
 - **Pas encore sur le site** : parler à Igor, la carte Igor Explorer, le détail d'un appareil, les notifications en direct, et les cartes d'origine de Home Assistant autres que la grille.
 - Testé par les essais du serveur et sur le banc avec un Home Assistant simulé. **Non testé avec un vrai Home Assistant.**

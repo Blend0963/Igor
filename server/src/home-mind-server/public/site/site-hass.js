@@ -68,6 +68,12 @@
   function createCard(cfg) {
     cfg = cfg || {};
     var type = String(cfg.type || "");
+    // A row of buttons with none left for the site takes no room.
+    if (type === "custom:igor-buttons-card" && Array.isArray(cfg.buttons) && !cfg.buttons.length) {
+      var none = document.createElement("div");
+      none.hidden = true;
+      return none;
+    }
     var tag = type.indexOf("custom:") === 0 ? type.slice(7) : "site-" + type;
     if (!customElements.get(tag)) tag = "site-missing";
     var node = document.createElement(tag);
@@ -223,9 +229,34 @@
     viewEl = huiRoot.shadowRoot.getElementById("view");
     huiRoot.lovelace = { config: { views: [] }, mode: "yaml", editMode: false, urlPath: "" };
   }
+  // What belongs to Home Assistant itself has no place on the site: the
+  // buttons to its settings, automations, history, menu, editor. They are
+  // left out here; the dashboards themselves are not touched. A tab left
+  // with nothing but such buttons goes too.
+  function ofTheSite(button) {
+    if (!button || button.menu || button.edit) return false;
+    var to = button.navigate;
+    return !(typeof to === "string" && to.charAt(0) === "/" && !/^\/igor-[a-z0-9-]+(\/|$)/.test(to));
+  }
+  function withoutHomeAssistant(cfg) {
+    var CONTAINERS = ["custom:igor-wall", "grid", "vertical-stack", "horizontal-stack", "conditional"];
+    function walk(node, leaves) {
+      if (Array.isArray(node)) { node.forEach(function (n) { walk(n, leaves); }); return; }
+      if (!node || typeof node !== "object") return;
+      if (node.type === "custom:igor-buttons-card" && Array.isArray(node.buttons)) node.buttons = node.buttons.filter(ofTheSite);
+      if (typeof node.type === "string" && CONTAINERS.indexOf(node.type) < 0) leaves.push(node);
+      Object.keys(node).forEach(function (k) { if (k !== "bar") walk(node[k], leaves); });
+    }
+    (cfg.views || []).forEach(function (view) {
+      var leaves = [];
+      walk(view.cards, leaves);
+      if (leaves.length && leaves.every(function (c) { return c.type === "custom:igor-buttons-card" && !(c.buttons || []).length; })) view.visible = false;
+    });
+    return cfg;
+  }
   var dashboards = {};
   function dashboard(name) {
-    if (!dashboards[name]) dashboards[name] = getJson("/dashboard/" + name).catch(function () { delete dashboards[name]; return null; });
+    if (!dashboards[name]) dashboards[name] = getJson("/dashboard/" + name).then(withoutHomeAssistant).catch(function () { delete dashboards[name]; return null; });
     return dashboards[name];
   }
   function message(text) {
@@ -249,6 +280,7 @@
       var views = cfg.views, view = null;
       for (var i = 0; i < views.length; i++) if (String(views[i].path || "") === seg) view = views[i];
       if (!view) view = views[/^\d+$/.test(seg) ? Number(seg) : 0] || views[0];
+      if (view.visible === false) view = views.filter(function (v) { return v.visible !== false && !v.subview; })[0] || view;
       var path = "/" + name + "/" + String(view.path || views.indexOf(view));
       if (window.location.pathname !== path) window.history.replaceState(null, "", path + window.location.search);
       if (shown === path) return;
