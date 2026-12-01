@@ -6,6 +6,8 @@ import type { Request } from "express";
 import { parseRoles, roleOf, canRead, canCall, matches } from "./roles.js";
 import { identityOf } from "./identity.js";
 import { createSiteRouter, type SiteState } from "./router.js";
+import { liveDashboards, mdiIcon } from "./dashboards.js";
+import { createHaAsk } from "./ha-ws.js";
 
 const ROLES = parseRoles({
   roles: [
@@ -130,7 +132,21 @@ describe("gateway", () => {
     app.use(
       "/site/api",
       createSiteRouter({
-        roles: [...ROLES, ...parseRoles({ roles: [{ name: "tout", groups: ["admins"], read: ["*"] }] })],
+        roles: [
+          ...ROLES,
+          ...parseRoles({
+            roles: [
+              { name: "tout", groups: ["admins"], read: ["*"] },
+              { name: "voiture", users: ["autoradio"], read: ["sensor.*"], call: [{ services: ["script.voiture_dire"], bare: true }], dashboards: ["igor-voiture"], home: "/igor-voiture/route" },
+            ],
+          }),
+        ],
+        dashboards: async () =>
+          new Map([
+            ["igor-voiture", { title: "Voiture", views: [{ path: "route" }] }],
+            ["igor-wall", { views: [{ path: "maison" }] }],
+          ]),
+        icon: mdiIcon,
         trustedProxies: ["127.0.0.1"],
         log: (l) => lines.push(l),
         ha: {
@@ -164,7 +180,7 @@ describe("gateway", () => {
   });
 
   it("says who you are", async () => {
-    expect(await (await get("/me", invite)).json()).toEqual({ user: "zoe", name: "zoe", role: "invite", pages: ["commandes"] });
+    expect(await (await get("/me", invite)).json()).toMatchObject({ user: "zoe", name: "zoe", role: "invite", pages: ["commandes"] });
   });
 
   it("shows only the entities of the role, without the attributes that carry a key", async () => {
@@ -198,7 +214,7 @@ describe("gateway", () => {
     for (const data of [{ entity_id: "light.chambre" }, { target: { entity_id: "all" } }, { area_id: "salon" }, { device_id: "x" }, { label_id: "y" }, { floor_id: "z" }]) {
       expect((await post({ service: "light.turn_on", entity_id: "light.salon", data }, invite)).status).toBe(400);
     }
-    for (const body of [{ service: "light.turn_on" }, { service: "light.turn_on", entity_id: "all" }, { service: "light.turn_on", entity_id: ["light.salon", 3] }, { service: "turn_on", entity_id: "light.salon" }, { service: "light.turn_on", entity_id: "light.salon", data: [] }, { service: "light.turn_on", entity_id: "light.salon,light.chambre" }]) {
+    for (const body of [{ service: "light.turn_on", entity_id: "all" }, { service: "light.turn_on", entity_id: ["light.salon", 3] }, { service: "turn_on", entity_id: "light.salon" }, { service: "light.turn_on", entity_id: "light.salon", data: [] }, { service: "light.turn_on", entity_id: "light.salon,light.chambre" }]) {
       expect((await post(body, invite)).status).toBe(400);
     }
     expect(calls).toEqual([]);
@@ -214,5 +230,100 @@ describe("gateway", () => {
     expect((await get("/states", invite)).status).toBe(502);
     expect((await post({ service: "light.turn_on", entity_id: "light.salon" }, invite)).status).toBe(502);
     haDown = false;
+  });
+
+  const car = { "remote-user": "autoradio" };
+
+  it("gives a screen its own dashboard and landing page, and no other", async () => {
+    const me = (await (await get("/me", car)).json()) as { home: string; dashboards: { url_path: string }[] };
+    expect(me.home).toBe("/igor-voiture/route");
+    expect(me.dashboards).toEqual([{ url_path: "igor-voiture", title: "Voiture" }]);
+    expect((await get("/dashboard/igor-voiture", car)).status).toBe(200);
+    expect((await get("/dashboard/igor-wall", car)).status).toBe(404);
+    expect((await get("/dashboard/igor-nulle-part", car)).status).toBe(404);
+    expect((await get("/dashboard/igor-voiture", invite)).status).toBe(404);
+  });
+
+  it("lets a call without entity through only for a rule marked bare", async () => {
+    calls.length = 0;
+    expect((await post({ service: "script.voiture_dire", data: { texte: "bonjour" } }, car)).status).toBe(200);
+    expect(calls).toEqual([["script", "voiture_dire", [], { texte: "bonjour" }]]);
+    expect((await post({ service: "script.autre" }, car)).status).toBe(403);
+    expect((await post({ service: "light.turn_on" }, invite)).status).toBe(403);
+    expect((await post({ service: "light.turn_on" }, { "remote-groups": "famille", "remote-user": "zoe" })).status).toBe(403);
+  });
+
+  it("draws the icons Home Assistant draws", async () => {
+    const res = await get("/icon/mdi:ceiling-light", car);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { path: string }).path).toMatch(/^M/);
+    expect((await get("/icon/mdi:nothing-like-this", car)).status).toBe(404);
+  });
+});
+
+describe("dashboards from Home Assistant", () => {
+  it("reads those named igor-…, keeps the files as fallback and the last good answer", async () => {
+    let down = false;
+    const asked: unknown[] = [];
+    const ask = async (messages: readonly Record<string, unknown>[]) => {
+      if (down) throw new Error("down");
+      asked.push(...messages);
+      return messages.map((m) =>
+        m.type === "lovelace/dashboards/list"
+          ? [{ url_path: "igor-wall", title: "Mur" }, { url_path: "lovelace-autre" }, { url_path: "igor-vide" }]
+          : m.url_path === "igor-wall"
+            ? { views: [{ path: "maison" }] }
+            : undefined
+      );
+    };
+    let now = 0;
+    const realNow = Date.now;
+    Date.now = () => now;
+    try {
+      const read = liveDashboards(ask, new Map([["igor-fichier", { views: [{}] }]]), 1000, () => {});
+      now = 5000;
+      expect([...(await read()).keys()].sort()).toEqual(["igor-fichier", "igor-wall"]);
+      expect((await read()).get("igor-wall")!.title).toBe("Mur");
+      expect(asked.filter((m) => (m as { url_path?: string }).url_path === "lovelace-autre")).toEqual([]);
+      down = true;
+      now = 9000;
+      expect([...(await read()).keys()].sort()).toEqual(["igor-fichier", "igor-wall"]);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  it("signs in, asks, and hangs up", async () => {
+    const sent: { type?: string; id?: number }[] = [];
+    let closed = false;
+    const listeners: Record<string, (e: { data?: unknown }) => void> = {};
+    const say = (m: unknown) => queueMicrotask(() => listeners.message({ data: JSON.stringify(m) }));
+    const ask = createHaAsk("http://ha:8123/", "jeton", (url) => {
+      expect(url).toBe("ws://ha:8123/api/websocket");
+      say({ type: "auth_required" });
+      return {
+        addEventListener: (type, l) => void (listeners[type] = l),
+        close: () => void (closed = true),
+        send: (data) => {
+          const m = JSON.parse(data) as { type?: string; id?: number };
+          sent.push(m);
+          if (m.type === "auth") say({ type: "auth_ok" });
+          else if (m.id === 1) say({ type: "result", id: 1, success: false });
+          else say({ type: "result", id: m.id, success: true, result: "b" });
+        },
+      };
+    });
+    expect(await ask([{ type: "a" }, { type: "b" }])).toEqual([undefined, "b"]);
+    expect(sent[0]).toEqual({ type: "auth", access_token: "jeton" });
+    expect(closed).toBe(true);
+  });
+
+  it("fails when the token is refused", async () => {
+    const listeners: Record<string, (e: { data?: unknown }) => void> = {};
+    const ask = createHaAsk("https://ha", "x", () => {
+      queueMicrotask(() => listeners.message({ data: JSON.stringify({ type: "auth_invalid" }) }));
+      return { addEventListener: (type, l) => void (listeners[type] = l), close: () => {}, send: () => {} };
+    });
+    await expect(ask([{ type: "a" }])).rejects.toThrow(/token/);
   });
 });

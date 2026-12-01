@@ -419,8 +419,29 @@ if (siteRolesFile && siteProxies.length) {
     const { createHaGate } = await import("./site/ha-gate.js");
     const roles = parseRoles(JSON.parse(readFileSync(siteRolesFile, "utf8")));
     const siteToken = (process.env.SITE_HA_TOKEN ?? "").trim() || config.haToken;
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken) }));
-    console.log(`Site: ${roles.length} role(s), portal headers believed from ${siteProxies.join(", ")}`);
+    // The dashboards (Home Assistant's own files) and the cards that draw them.
+    const { loadDashboards, mdiIcon, themeCss } = await import("./site/dashboards.js");
+    const dashboardsDir = (process.env.SITE_DASHBOARDS_DIR ?? "").trim();
+    const { liveDashboards } = await import("./site/dashboards.js");
+    const { createHaAsk } = await import("./site/ha-ws.js");
+    const dashboardFiles = dashboardsDir && existsSync(dashboardsDir) ? loadDashboards(dashboardsDir) : new Map();
+    const dashboards = liveDashboards(createHaAsk(config.haUrl, siteToken), dashboardFiles);
+    const themeFile = (process.env.SITE_THEME_FILE ?? "").trim() || "/opt/igor-themes/igor-journal.yaml";
+    let siteTheme = "";
+    try {
+      if (existsSync(themeFile)) siteTheme = themeCss(themeFile);
+    } catch (err) {
+      console.error("Site: theme not read —", err instanceof Error ? err.message : err);
+    }
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken), dashboards, icon: mdiIcon, themeCss: siteTheme }));
+    const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
+    if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
+    // Every page of a dashboard is the same page: it reads its address.
+    app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.sendFile(path.join(publicDir, "site", "mur.html"));
+    });
+    console.log(`Site: ${roles.length} role(s), ${(await dashboards()).size} dashboard(s), portal headers believed from ${siteProxies.join(", ")}`);
   } catch (err) {
     // A wrong roles file must never open the door: no gateway at all.
     console.error("Site: not started —", err instanceof Error ? err.message : err);

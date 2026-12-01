@@ -29,9 +29,20 @@ const roleSchema = z.object({
   /** Taken back out of `read` and `call`: refused whatever they say. */
   except: z.array(pattern).default([]),
   call: z
-    .array(z.object({ services: z.array(pattern).min(1), entities: z.array(pattern).min(1) }))
+    .array(
+      z.object({
+        services: z.array(pattern).min(1),
+        entities: z.array(pattern).default([]),
+        /** The service may be called with no entity named (a script, a scene of its own). */
+        bare: z.boolean().default(false),
+      })
+    )
     .default([]),
   pages: z.array(z.string().regex(/^[a-z0-9-]+$/)).default([]),
+  /** The dashboards this role may open, by address ("igor-wall"). */
+  dashboards: z.array(z.string().regex(/^igor-[a-z0-9-]+$/)).default([]),
+  /** Where this role lands: "/igor-wall/maison". Must be in one of its dashboards. */
+  home: z.string().regex(/^\/igor-[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
 });
 
 const fileSchema = z.object({ roles: z.array(roleSchema) });
@@ -53,6 +64,8 @@ export function parseRoles(json: unknown): Role[] {
     if (names.has(role.name)) throw new Error(`role "${role.name}" is defined twice`);
     names.add(role.name);
     if (!role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
+    if (role.home && !role.dashboards.includes(role.home.split("/")[1])) throw new Error(`role "${role.name}" lands on a dashboard it may not open`);
+    for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
   return roles;
 }
@@ -71,9 +84,13 @@ export function canRead(role: Role, entityId: string): boolean {
   return matches(role.read, entityId) && !matches(role.except, entityId);
 }
 
-/** True when ONE rule of the role allows this service on EVERY entity asked. */
+/**
+ * True when ONE rule of the role allows this service on EVERY entity asked.
+ * With no entity at all, only a rule marked `bare` allows it.
+ */
 export function canCall(role: Role, service: string, entityIds: readonly string[]): boolean {
-  if (!ID.test(service) || entityIds.length === 0) return false;
+  if (!ID.test(service)) return false;
+  if (entityIds.length === 0) return role.call.some((rule) => rule.bare && matches(rule.services, service));
   if (entityIds.some((e) => matches(role.except, e))) return false;
-  return role.call.some((rule) => matches(rule.services, service) && entityIds.every((e) => matches(rule.entities, e)));
+  return role.call.some((rule) => rule.entities.length > 0 && matches(rule.services, service) && entityIds.every((e) => matches(rule.entities, e)));
 }

@@ -1,0 +1,253 @@
+// The site's stand-in for Home Assistant's front end.
+//
+// Igor's cards (igor-wall.js) are the very file Home Assistant loads. They
+// expect a few things of it: <ha-card>, <ha-icon>, a « hass » object, the
+// dashboard's configuration and its address (/dashboard/view). This file
+// gives them those, and nothing else. Every read and every command goes to
+// the site's gateway (/site/api), which answers by the visitor's role.
+(function () {
+  "use strict";
+  var API = "/site/api";
+  var NOT_HERE = "Pas encore disponible sur le site.";
+
+  function toast(msg) {
+    var t = document.getElementById("site-toast");
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add("on");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { t.classList.remove("on"); }, 3200);
+  }
+  function getJson(path) {
+    return fetch(API + path, { credentials: "same-origin" }).then(function (r) {
+      // The session ended: back through the portal.
+      if (r.status === 401) { window.location.reload(); throw new Error("401"); }
+      if (!r.ok) { var e = new Error(String(r.status)); e.status = r.status; throw e; }
+      return r.json();
+    });
+  }
+
+  // ---- <ha-card> and <ha-icon>, as the cards use them ----
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        "<style>:host{display:block;position:relative;box-sizing:border-box;color:var(--primary-text-color);" +
+        "background:var(--ha-card-background,var(--card-background-color,#12171c));" +
+        "border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#1f262e));" +
+        "border-radius:var(--ha-card-border-radius,12px);box-shadow:var(--ha-card-box-shadow,none);transition:all .3s ease-out}" +
+        ".h{font-size:var(--ha-card-header-font-size,24px);padding:12px 16px 16px;line-height:1.2}</style><div class='h' hidden></div><slot></slot>";
+    }
+    set header(v) { var h = this.shadowRoot.querySelector(".h"); h.textContent = v || ""; h.hidden = !v; }
+  });
+  var icons = {};
+  function iconPath(name) {
+    if (!icons[name]) icons[name] = getJson("/icon/" + encodeURIComponent(name)).then(function (j) { return j.path; }).catch(function () { return ""; });
+    return icons[name];
+  }
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes() { return ["icon"]; }
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        "<style>:host{display:inline-flex;align-items:center;justify-content:center;position:relative;vertical-align:middle;fill:currentColor;" +
+        "width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}svg{width:100%;height:100%;display:block;pointer-events:none}</style>" +
+        "<svg viewBox='0 0 24 24' focusable='false' aria-hidden='true'><path></path></svg>";
+    }
+    get icon() { return this._icon; }
+    set icon(v) { this._icon = v; this.draw(); }
+    attributeChangedCallback(_n, _o, v) { if (v !== this._icon) { this._icon = v; this.draw(); } }
+    draw() {
+      var self = this, name = this._icon, p = this.shadowRoot.querySelector("path");
+      if (!name) { p.setAttribute("d", ""); return; }
+      iconPath(name).then(function (d) { if (self._icon === name) p.setAttribute("d", d || ""); });
+    }
+  });
+
+  // ---- Home Assistant's own cards the dashboards use around Igor's ----
+  function createCard(cfg) {
+    cfg = cfg || {};
+    var type = String(cfg.type || "");
+    var tag = type.indexOf("custom:") === 0 ? type.slice(7) : "site-" + type;
+    if (!customElements.get(tag)) tag = "site-missing";
+    var node = document.createElement(tag);
+    try { node.setConfig(cfg); } catch (e) { node = document.createElement("site-missing"); node.setConfig({ type: type, error: e && e.message }); }
+    return node;
+  }
+  class Group extends HTMLElement {
+    setConfig(cfg) {
+      this.cfg = cfg;
+      this.kids = (cfg.cards || []).map(createCard);
+      this.style.cssText = this.layout(cfg);
+      this.replaceChildren.apply(this, this.kids);
+    }
+    set hass(h) { this.kids.forEach(function (k) { k.hass = h; }); }
+  }
+  customElements.define("site-grid", class extends Group {
+    layout(cfg) { return "display:grid;gap:8px;grid-template-columns:repeat(" + (Number(cfg.columns) || 3) + ",minmax(0,1fr))"; }
+  });
+  customElements.define("site-vertical-stack", class extends Group { layout() { return "display:flex;flex-direction:column;gap:8px"; } });
+  customElements.define("site-horizontal-stack", class extends Group { layout() { return "display:flex;gap:8px"; } });
+  customElements.define("site-conditional", class extends HTMLElement {
+    setConfig(cfg) { this.cfg = cfg; this.kid = createCard(cfg.card); this.hidden = true; this.appendChild(this.kid); }
+    set hass(h) {
+      this.kid.hass = h;
+      this.hidden = !(this.cfg.conditions || []).every(function (c) {
+        var s = h.states[c.entity];
+        var v = s ? s.state : "unavailable";
+        if (c.state !== undefined) return [].concat(c.state).map(String).indexOf(v) >= 0;
+        if (c.state_not !== undefined) return [].concat(c.state_not).map(String).indexOf(v) < 0;
+        return false;
+      });
+    }
+  });
+  customElements.define("site-missing", class extends HTMLElement {
+    setConfig(cfg) {
+      this.innerHTML = "";
+      var card = document.createElement("ha-card");
+      card.style.cssText = "padding:10px 12px;font-size:12px;color:var(--secondary-text-color)";
+      card.textContent = "Carte « " + (cfg.type || "?") + " » : pas encore sur le site.";
+      this.appendChild(card);
+    }
+    set hass(_h) {}
+  });
+  window.loadCardHelpers = function () { return Promise.resolve({ createCardElement: createCard }); };
+
+  // ---- the « hass » object ----
+  var states = {}, top = null, me = { user: "", name: "", role: "" };
+  function unavailable(what) { var e = new Error(NOT_HERE + " (" + what + ")"); e.code = "not_on_site"; return Promise.reject(e); }
+  function callService(domain, service, data, target) {
+    data = Object.assign({}, data || {});
+    var ids = (target && target.entity_id) || data.entity_id;
+    delete data.entity_id;
+    var body = { service: domain + "." + service, data: data };
+    if (ids !== undefined && ids !== null) body.entity_id = ids;
+    return fetch(API + "/service", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 403) { toast("Votre rôle ne permet pas cette commande."); throw new Error("not allowed"); }
+      if (!r.ok) { toast("La commande n'est pas passée."); throw new Error(String(r.status)); }
+      refresh();
+      return { context: {} };
+    });
+  }
+  function callWS(msg) {
+    msg = msg || {};
+    if (msg.type === "call_service") return callService(msg.domain, msg.service, msg.service_data, msg.target);
+    if (msg.type === "lovelace/dashboards/list") return getJson("/dashboards");
+    if (msg.type === "frontend/get_user_data") {
+      var v = null;
+      try { v = JSON.parse(localStorage.getItem("igor-site:" + msg.key)); } catch (e) { v = null; }
+      return Promise.resolve({ value: v });
+    }
+    if (msg.type === "frontend/set_user_data") {
+      try { localStorage.setItem("igor-site:" + msg.key, JSON.stringify(msg.value)); } catch (e) { /* private mode */ }
+      return Promise.resolve(null);
+    }
+    return unavailable(msg.type);
+  }
+  function makeHass() {
+    return {
+      states: states, entities: {}, devices: {}, areas: {}, services: {},
+      user: { id: me.user, name: me.name, is_admin: false, is_owner: false },
+      themes: { darkMode: true, theme: "Igor Journal" }, selectedTheme: { dark: true },
+      config: { unit_system: { temperature: "°C", length: "km" }, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: "fr" },
+      locale: { language: "fr", number_format: "language", time_format: "24" }, language: "fr",
+      auth: { data: { access_token: "" } },
+      callService: callService, callWS: callWS,
+      callApi: function (_m, path) { return unavailable(String(path).split("?")[0]); },
+      fetchWithAuth: function (url) { return unavailable(String(url).split("?")[0]); },
+      connection: {
+        subscribeMessage: function () { return Promise.resolve(function () {}); },
+        subscribeEvents: function () { return Promise.resolve(function () {}); },
+        sendMessagePromise: callWS,
+      },
+      formatEntityState: function (s) { return s ? s.state + (s.attributes && s.attributes.unit_of_measurement ? " " + s.attributes.unit_of_measurement : "") : ""; },
+      formatEntityAttributeValue: function (s, a) { return s && s.attributes ? String(s.attributes[a]) : ""; },
+      localize: function () { return ""; },
+    };
+  }
+  var reading = false;
+  function refresh() {
+    if (reading || document.hidden) return;
+    reading = true;
+    getJson("/states").then(function (list) {
+      var next = {};
+      list.forEach(function (s) { next[s.entity_id] = s; });
+      states = next;
+      if (top) top.hass = makeHass();
+    }).catch(function () {}).then(function () { reading = false; });
+  }
+
+  // ---- the page Home Assistant would have built around the dashboard ----
+  var huiRoot, viewEl, shown = "";
+  function shell() {
+    var names = ["home-assistant", "home-assistant-main", "ha-panel-lovelace", "hui-root"], at = document.body;
+    names.forEach(function (n) {
+      if (!customElements.get(n)) customElements.define(n, class extends HTMLElement {});
+      var node = document.createElement(n);
+      node.style.display = "block";
+      (at === document.body ? at : at.shadowRoot).appendChild(node);
+      node.attachShadow({ mode: "open" });
+      at = node;
+    });
+    huiRoot = at;
+    huiRoot.shadowRoot.innerHTML = "<div id='view' style='min-height:100vh'></div>";
+    viewEl = huiRoot.shadowRoot.getElementById("view");
+    huiRoot.lovelace = { config: { views: [] }, mode: "yaml", editMode: false, urlPath: "" };
+  }
+  var dashboards = {};
+  function dashboard(name) {
+    if (!dashboards[name]) dashboards[name] = getJson("/dashboard/" + name).catch(function () { delete dashboards[name]; return null; });
+    return dashboards[name];
+  }
+  function message(text) {
+    viewEl.innerHTML = "";
+    var p = document.createElement("p");
+    p.style.cssText = "padding:40px 20px;text-align:center;color:var(--secondary-text-color)";
+    p.textContent = text;
+    viewEl.appendChild(p);
+    top = null;
+  }
+  function route() {
+    var parts = window.location.pathname.split("/"), name = parts[1] || "", seg = decodeURIComponent(parts[2] || "");
+    if (!/^igor-[a-z0-9-]+$/.test(name)) {
+      // A page of Home Assistant itself (its settings, its history): not here.
+      toast("Cette page est dans Home Assistant : à la maison ou par le VPN.");
+      if (shown) window.history.back();
+      return;
+    }
+    dashboard(name).then(function (cfg) {
+      if (!cfg) { shown = ""; message("Ce tableau de bord n'existe pas, ou votre rôle ne le voit pas."); return; }
+      var views = cfg.views, view = null;
+      for (var i = 0; i < views.length; i++) if (String(views[i].path || "") === seg) view = views[i];
+      if (!view) view = views[/^\d+$/.test(seg) ? Number(seg) : 0] || views[0];
+      var path = "/" + name + "/" + String(view.path || views.indexOf(view));
+      if (window.location.pathname !== path) window.history.replaceState(null, "", path + window.location.search);
+      if (shown === path) return;
+      shown = path;
+      huiRoot.lovelace = { config: cfg, mode: "yaml", editMode: false, urlPath: name };
+      document.title = (view.title ? view.title + " · " : "") + "Igor";
+      var cards = view.cards || [];
+      top = cards.length === 1 ? createCard(cards[0]) : createCard({ type: "vertical-stack", cards: cards });
+      top.hass = makeHass();
+      viewEl.replaceChildren(top);
+      window.scrollTo(0, 0);
+    });
+  }
+
+  function start() {
+    shell();
+    window.addEventListener("location-changed", route);
+    window.addEventListener("popstate", route);
+    window.addEventListener("hass-notification", function (e) { if (e.detail && e.detail.message) toast(e.detail.message); });
+    window.addEventListener("hass-more-info", function () { toast("Le détail de cet appareil n'est pas encore sur le site."); });
+    window.addEventListener("hass-toggle-menu", function () { toast("Le menu de Home Assistant n'existe pas sur le site."); });
+    document.addEventListener("visibilitychange", refresh);
+    getJson("/me").then(function (j) { me = j; }).catch(function () {}).then(function () {
+      return getJson("/states").then(function (list) { list.forEach(function (s) { states[s.entity_id] = s; }); }).catch(function () {});
+    }).then(function () {
+      route();
+      setInterval(refresh, 2000);
+    });
+  }
+  window.IgorSite = { start: start };
+})();
