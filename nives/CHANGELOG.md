@@ -1,3 +1,12 @@
+## 0.62.61 — Le mur sur un Raspberry Pi
+
+- **Rien ne change pour l'add-on ni pour l'écran actuel.**
+- **Un script d'installation du mur pour Raspberry Pi** (`ear/screen/install-pi.sh`) : le Raspberry Pi ouvre la page du mur du site d'Igor en plein écran, et rien d'autre. Ni l'oreille, ni le son, ni la carte graphique n'y sont installés. On le relance pour mettre à jour ; les réglages sont gardés.
+- **La bascule de l'écran vers le PC au clavier, la veille et le verrou par la clé** restent possibles sur le Raspberry Pi, si l'on saisit soi-même l'adresse et un jeton de Home Assistant dans ses réglages. Sans eux, il affiche seulement la page.
+- **Le kiosque n'ajoute plus le thème de Home Assistant à l'adresse** quand la page n'est pas Home Assistant (`[screen] theme = ""`). Sans ce réglage, rien ne change.
+- **L'écran ne reste plus noir après un changement de nom de la machine** : le kiosque retire le verrou que le navigateur avait laissé sous l'ancien nom.
+- L'installation est passée sans échec sur un vrai Raspberry Pi 4, et la page s'est affichée. La correction du verrou a été faite à la main sur ce Raspberry Pi ; sa version automatique n'est essayée que hors du Raspberry Pi. La bascule vers le PC n'est pas encore essayée.
+
 ## 0.62.60 — Le site Igor : lui parler, l'écran qui répond, le mur en veille
 
 - **Rien ne change pour l'add-on**, sauf une carte en plus (la veille).
