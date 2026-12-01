@@ -1,0 +1,197 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import type { Request } from "express";
+import { parseRoles, roleOf, canRead, canCall, matches } from "./roles.js";
+import { identityOf } from "./identity.js";
+import { createSiteRouter, type SiteState } from "./router.js";
+
+const ROLES = parseRoles({
+  roles: [
+    { name: "mur", users: ["mur"], read: ["sensor.*", "light.salon"], pages: ["mur"] },
+    {
+      name: "invite",
+      groups: ["invites"],
+      read: ["light.salon"],
+      call: [{ services: ["light.turn_on", "light.turn_off"], entities: ["light.salon"] }],
+      pages: ["commandes"],
+    },
+    {
+      name: "famille",
+      groups: ["famille"],
+      read: ["light.*", "cover.*", "sensor.*"],
+      call: [
+        { services: ["light.*"], entities: ["light.*"] },
+        { services: ["cover.open_cover", "cover.close_cover"], entities: ["cover.*"] },
+      ],
+      pages: ["fil", "commandes"],
+    },
+  ],
+});
+
+const req = (headers: Record<string, string | string[]>, remoteAddress = "10.0.0.5") => ({ headers, socket: { remoteAddress } }) as unknown as Request;
+
+describe("roles", () => {
+  it("matches exact ids, whole domains and the star, nothing looser", () => {
+    expect(matches(["light.salon"], "light.salon")).toBe(true);
+    expect(matches(["light.salon"], "light.salon_2")).toBe(false);
+    expect(matches(["light.*"], "light.cuisine")).toBe(true);
+    expect(matches(["light.*"], "lights.cuisine")).toBe(false);
+    expect(matches(["*"], "lock.entree")).toBe(true);
+    expect(matches(["*"], "not an id")).toBe(false);
+    expect(matches([], "light.salon")).toBe(false);
+  });
+
+  it("finds a role by user first, then by group, else none", () => {
+    expect(roleOf(ROLES, { user: "mur", groups: ["famille"] })?.name).toBe("mur");
+    expect(roleOf(ROLES, { user: "zoe", groups: ["invites", "famille"] })?.name).toBe("invite");
+    expect(roleOf(ROLES, { user: "zoe", groups: ["famille"] })?.name).toBe("famille");
+    expect(roleOf(ROLES, { user: "inconnu", groups: ["autre"] })).toBeUndefined();
+  });
+
+  it("allows only what is listed", () => {
+    const invite = roleOf(ROLES, { user: "x", groups: ["invites"] })!;
+    expect(canRead(invite, "light.salon")).toBe(true);
+    expect(canRead(invite, "light.chambre")).toBe(false);
+    expect(canCall(invite, "light.turn_on", ["light.salon"])).toBe(true);
+    expect(canCall(invite, "light.toggle", ["light.salon"])).toBe(false);
+    expect(canCall(invite, "light.turn_on", ["light.salon", "light.chambre"])).toBe(false);
+    expect(canCall(invite, "light.turn_on", [])).toBe(false);
+    const famille = roleOf(ROLES, { user: "x", groups: ["famille"] })!;
+    expect(canCall(famille, "light.toggle", ["light.salon", "light.chambre"])).toBe(true);
+    expect(canCall(famille, "cover.open_cover", ["cover.salon"])).toBe(true);
+    expect(canCall(famille, "cover.set_cover_position", ["cover.salon"])).toBe(false);
+    // One rule must cover the whole call: a light service on a cover is in no rule.
+    expect(canCall(famille, "light.turn_on", ["cover.salon"])).toBe(false);
+    expect(canCall(famille, "lock.unlock", ["lock.entree"])).toBe(false);
+    expect(canCall(roleOf(ROLES, { user: "mur", groups: [] })!, "light.turn_on", ["light.salon"])).toBe(false);
+  });
+
+  it("refuses a roles file that is wrong", () => {
+    expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"], read: ["light.sal*"] }] })).toThrow();
+    expect(() => parseRoles({ roles: [{ name: "a", read: ["*"] }] })).toThrow(/neither groups nor users/);
+    expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"] }, { name: "a", groups: ["h"] }] })).toThrow(/twice/);
+    expect(() => parseRoles({})).toThrow();
+  });
+});
+
+describe("identity", () => {
+  const trusted = ["10.0.0.5"];
+  it("believes the portal's headers from the proxy only", () => {
+    expect(identityOf(req({ "remote-user": "zoe", "remote-groups": "famille, invites" }), trusted)).toEqual({ user: "zoe", groups: ["famille", "invites"], name: undefined });
+    expect(identityOf(req({ "remote-user": "zoe" }, "::ffff:10.0.0.5"), trusted)?.user).toBe("zoe");
+    expect(identityOf(req({ "remote-user": "zoe", "remote-groups": "famille" }, "10.0.0.66"), trusted)).toBeUndefined();
+    expect(identityOf(req({ "remote-user": "zoe" }), [])).toBeUndefined();
+  });
+  it("takes no identity from a missing, doubled or odd header", () => {
+    expect(identityOf(req({}), trusted)).toBeUndefined();
+    expect(identityOf(req({ "remote-user": ["zoe", "admin"] }), trusted)).toBeUndefined();
+    expect(identityOf(req({ "remote-user": "zoe admin" }), trusted)).toBeUndefined();
+    expect(identityOf(req({ "remote-user": "zoe", "remote-groups": "famille,bad group,,ok" }), trusted)?.groups).toEqual(["famille", "ok"]);
+  });
+});
+
+describe("gateway", () => {
+  let server: Server;
+  let base = "";
+  const calls: unknown[] = [];
+  const lines: string[] = [];
+  let haDown = false;
+  const STATES: SiteState[] = [
+    { entity_id: "light.salon", state: "on", attributes: { brightness: 200 }, last_changed: "t", last_updated: "t" },
+    { entity_id: "light.chambre", state: "off", attributes: {}, last_changed: "t", last_updated: "t" },
+    { entity_id: "camera.entree", state: "idle", attributes: { access_token: "secret", entity_picture: "/api/x?token=secret" }, last_changed: "t", last_updated: "t" },
+    { entity_id: "sensor.temperature", state: "21", attributes: { unit_of_measurement: "°C" }, last_changed: "t", last_updated: "t" },
+  ];
+  beforeAll(async () => {
+    const app = express();
+    app.use(
+      "/site/api",
+      createSiteRouter({
+        roles: [...ROLES, ...parseRoles({ roles: [{ name: "tout", groups: ["admins"], read: ["*"] }] })],
+        trustedProxies: ["127.0.0.1"],
+        log: (l) => lines.push(l),
+        ha: {
+          states: async () => {
+            if (haDown) throw new Error("down");
+            return STATES;
+          },
+          call: async (...args) => {
+            if (haDown) throw new Error("down");
+            calls.push(args);
+          },
+        },
+      })
+    );
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/site/api`;
+  });
+  afterAll(() => server.close());
+
+  const get = (path: string, headers: Record<string, string> = {}) => fetch(base + path, { headers });
+  const post = (body: unknown, headers: Record<string, string>) =>
+    fetch(base + "/service", { method: "POST", headers: { "content-type": "application/json", "x-igor-site": "1", ...headers }, body: JSON.stringify(body) });
+  const invite = { "remote-user": "zoe", "remote-groups": "invites" };
+
+  it("gives nothing without an identity, nor to a user with no role", async () => {
+    expect((await get("/me")).status).toBe(401);
+    expect((await get("/states")).status).toBe(401);
+    expect((await get("/me", { "remote-user": "inconnu", "remote-groups": "autre" })).status).toBe(403);
+    expect((await post({ service: "light.turn_on", entity_id: "light.salon" }, {})).status).toBe(401);
+  });
+
+  it("says who you are", async () => {
+    expect(await (await get("/me", invite)).json()).toEqual({ user: "zoe", name: "zoe", role: "invite", pages: ["commandes"] });
+  });
+
+  it("shows only the entities of the role, without the attributes that carry a key", async () => {
+    const seen = (await (await get("/states", invite)).json()) as SiteState[];
+    expect(seen.map((s) => s.entity_id)).toEqual(["light.salon"]);
+    const all = (await (await get("/states", { "remote-user": "a", "remote-groups": "admins" })).json()) as SiteState[];
+    expect(all).toHaveLength(4);
+    expect(all.find((s) => s.entity_id === "camera.entree")!.attributes).toEqual({});
+  });
+
+  it("calls what the role lists, and logs it", async () => {
+    calls.length = 0;
+    const res = await post({ service: "light.turn_on", entity_id: "light.salon", data: { brightness: 80 } }, invite);
+    expect(res.status).toBe(200);
+    expect(calls).toEqual([["light", "turn_on", ["light.salon"], { brightness: 80 }]]);
+    expect(lines.at(-1)).toContain("zoe (invite): light.turn_on on light.salon");
+  });
+
+  it("refuses what the role does not list, and logs the refusal", async () => {
+    calls.length = 0;
+    expect((await post({ service: "light.turn_on", entity_id: "light.chambre" }, invite)).status).toBe(403);
+    expect((await post({ service: "light.toggle", entity_id: "light.salon" }, invite)).status).toBe(403);
+    expect((await post({ service: "light.turn_on", entity_id: ["light.salon", "light.chambre"] }, invite)).status).toBe(403);
+    expect((await post({ service: "homeassistant.restart", entity_id: "light.salon" }, invite)).status).toBe(403);
+    expect(calls).toEqual([]);
+    expect(lines.at(-1)).toContain("REFUSED");
+  });
+
+  it("refuses a call that aims elsewhere than the entities it names", async () => {
+    calls.length = 0;
+    for (const data of [{ entity_id: "light.chambre" }, { target: { entity_id: "all" } }, { area_id: "salon" }, { device_id: "x" }, { label_id: "y" }, { floor_id: "z" }]) {
+      expect((await post({ service: "light.turn_on", entity_id: "light.salon", data }, invite)).status).toBe(400);
+    }
+    for (const body of [{ service: "light.turn_on" }, { service: "light.turn_on", entity_id: "all" }, { service: "light.turn_on", entity_id: ["light.salon", 3] }, { service: "turn_on", entity_id: "light.salon" }, { service: "light.turn_on", entity_id: "light.salon", data: [] }, { service: "light.turn_on", entity_id: "light.salon,light.chambre" }]) {
+      expect((await post(body, invite)).status).toBe(400);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a call that does not come from a page of the site", async () => {
+    const res = await fetch(base + "/service", { method: "POST", headers: { "content-type": "application/json", ...invite }, body: JSON.stringify({ service: "light.turn_on", entity_id: "light.salon" }) });
+    expect(res.status).toBe(400);
+  });
+
+  it("says so when Home Assistant does not answer, without detail", async () => {
+    haDown = true;
+    expect((await get("/states", invite)).status).toBe(502);
+    expect((await post({ service: "light.turn_on", entity_id: "light.salon" }, invite)).status).toBe(502);
+    haDown = false;
+  });
+});

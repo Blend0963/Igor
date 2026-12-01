@@ -170,6 +170,8 @@ API_JOURNAL_ENDPOINT = "/api/journal"
 # The house's locks (security.py): the key that unlocks the screens and Igor,
 # the alarm and its « in progress » sensor, and the disarm code's hash.
 CONF_KEY_ENTITY = "key_entity"
+# The key station's shared secret (keystation.py): it signs what the station says.
+CONF_KEY_SECRET = "key_station_secret"
 CONF_ALARM_ENTITY = "alarm_entity"
 CONF_ALARM_ACTIVE = "alarm_active_entity"
 CONF_NEW_CODE = "new_disarm_code"

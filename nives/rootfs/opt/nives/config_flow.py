@@ -24,6 +24,7 @@ from .const import (
     CONF_USER_ID,
     CONF_VOICE_DISPLAY,
     CONF_KEY_ENTITY,
+    CONF_KEY_SECRET,
     CONF_ALARM_ENTITY,
     CONF_ALARM_ACTIVE,
     CONF_NEW_CODE,
@@ -258,7 +259,7 @@ class OptionsFlow(config_entries.OptionsFlow):
                 if mt:
                     user_input[CONF_MAPBOX_TOKEN] = mt
                 # The map's extras' keys, kept the same way (never shown back).
-                for sk in MAP_SECRETS:
+                for sk in (*MAP_SECRETS, CONF_KEY_SECRET):
                     sv = str(user_input.pop(sk, "") or "").strip()
                     if sv == "-":
                         sv = ""
@@ -266,6 +267,9 @@ class OptionsFlow(config_entries.OptionsFlow):
                         sv = str(current.get(sk) or "")
                     if sv:
                         user_input[sk] = sv
+                # The key station's secret signs what unlocks the house: long enough to be worth it.
+                if user_input.get(CONF_KEY_SECRET) and len(user_input[CONF_KEY_SECRET]) < 24:
+                    errors[CONF_KEY_SECRET] = "key_secret"
                 nu = str(user_input.get(CONF_NC_URL) or "").strip().rstrip("/")
                 if nu and not nu.startswith("https://"):
                     errors[CONF_NC_URL] = "nextcloud_url"
@@ -304,6 +308,9 @@ class OptionsFlow(config_entries.OptionsFlow):
                         CONF_KEY_ENTITY,
                         description={"suggested_value": current.get(CONF_KEY_ENTITY)},
                     ): selector.EntitySelector(selector.EntitySelectorConfig(domain="binary_sensor")),
+                    vol.Optional(CONF_KEY_SECRET, default=""): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
                     vol.Optional(
                         CONF_ALARM_ENTITY,
                         description={"suggested_value": current.get(CONF_ALARM_ENTITY)},

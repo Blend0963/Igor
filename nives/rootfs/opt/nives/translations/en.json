@@ -39,6 +39,7 @@
           "user_id": "Memory name",
           "voice_display": "Wall-tablet display",
           "key_entity": "Key",
+          "key_station_secret": "Key station secret",
           "alarm_entity": "Alarm",
           "alarm_active_entity": "Alarm in progress",
           "new_disarm_code": "New disarm code",
@@ -69,6 +70,7 @@
           "user_id": "The memory Igor uses for the whole household, or, with shared memory off, for voice satellites and automations. Leave it as 'default' unless you have a reason to change it.",
           "voice_display": "On: the 'Igor Assist' sensor follows each voice-satellite request (question, answer, actions), and devices you switch on show it full screen, by opening Home Assistant once with ?igor_tablet=1 at the end of the address. The texts are not kept in the history. Off: no sensor, nothing is shown.",
           "key_entity": "A binary sensor that is on while the key is there (a USB key's presence). Off, unknown or unavailable: the screens lock and Igor refuses every request.",
+          "key_station_secret": "Optional. The secret shared with the key station, the small machine that reads the FIDO2 key: at least 24 characters, the same on both sides. Once set, binary_sensor.igor_cle follows the key (on: there and checked; off: taken out; unavailable: the station is silent) and can be chosen as the key above. Kept in Home Assistant only, never shown back. Leave empty to keep the current secret; a single dash (-) removes it.",
           "alarm_entity": "What arms the alarm: an input_boolean, a switch or an alarm panel. The disarm code turns it off.",
           "alarm_active_entity": "A binary sensor that is on while the alarm is going off: the screens show the alert.",
           "new_disarm_code": "Digits only, at least 4. Only a salted hash is kept, never the code. Leave empty to keep the current code.",
@@ -98,6 +100,7 @@
     },
     "error": {
       "bad_code": "The code must be at least 4 digits.",
+      "key_secret": "The key station secret must be at least 24 characters.",
       "mapbox_style": "The style must start with mapbox://styles/ or https://",
       "nextcloud_url": "The Nextcloud address must start with https://"
     }

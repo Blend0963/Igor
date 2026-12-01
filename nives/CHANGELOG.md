@@ -1,3 +1,24 @@
+## 0.62.53 — Les fondations du site Igor
+
+- **Rien ne change pour vous dans Home Assistant.** Cette version pose la première pierre du site Igor : une vitrine à part, où chaque personne et chaque écran n'a accès qu'à ce que son rôle permet. Elle reste éteinte tant qu'elle n'est pas configurée.
+- **Une passerelle vers Home Assistant, fermée par défaut** : le site ne croit l'identité d'un visiteur que si elle vient du portail d'authentification placé devant lui (jamais du navigateur), lui trouve un rôle, et ne laisse lire et commander que ce que ce rôle liste. Tout le reste est refusé, et chaque commande comme chaque refus est noté avec le nom de la personne.
+- **Une première page, « commandes »** : les lumières, volets et mesures du rôle, à l'identité d'Igor.
+- **Pour l'activer** (serveur d'Igor hors de l'add-on) : un fichier de rôles (`SITE_ROLES_FILE`) et l'adresse du proxy (`SITE_TRUSTED_PROXIES`). Sans ces deux réglages, le site n'existe pas.
+- Testé sur un banc (14 essais, et la page dans un navigateur avec un Home Assistant simulé) ; pas encore en service réel.
+- Correction d'un essai interne qui échouait les mois accentués (décembre, février, août) et empêchait de construire une mise à jour.
+
+## 0.62.52 — La clé de la maison, sans MQTT
+
+- **Une « borne de clé » peut maintenant parler directement à Igor**, sans broker MQTT entre les deux. La borne est la petite machine qui lit la clé FIDO2 de la maison et la vérifie elle-même ; elle dit ensuite à Home Assistant ce qu'elle voit.
+- **Un nouveau capteur, `binary_sensor.igor_cle`** :
+  - `on` : la clé est dans son lecteur et vérifiée ;
+  - `off` : elle a été retirée ;
+  - `indisponible` : la borne ne dit plus rien depuis 90 secondes (éteinte, débranchée, réseau coupé). **Une panne ne déverrouille jamais.**
+- **Des messages signés** : la borne et Igor partagent un secret (au moins 24 caractères), saisi dans Paramètres → Appareils et services → Igor → Configurer → « Key station secret ». Un message non signé, modifié en route ou rejoué est refusé. Le secret n'est jamais affiché ni envoyé.
+- **À faire pour s'en servir** : saisir le secret dans les options d'Igor, le même que sur la borne, puis choisir `binary_sensor.igor_cle` comme « clé » dans ces mêmes options et dans vos automatisations d'alarme. Sans secret, rien ne change : le capteur n'existe pas et l'ancienne clé continue de fonctionner.
+- **Un événement `igor_cle`** (`inserted`, `removed`, `refused`, `silent`) pour vos automatisations et notifications.
+- Testé sur un banc (messages signés, rejeu, mauvais secret, silence, avec le noyau de Home Assistant 2026.2) ; pas encore essayé avec une vraie borne.
+
 ## 0.62.51 — La position par l'application Home Assistant
 
 - **Dans l'application Home Assistant, la carte a enfin votre position.** L'application ne transmet pas la localisation aux pages qu'elle affiche, même avec l'autorisation « Toujours » : la carte recevait « position refusée ». Dans l'application, ou dès que la page se voit refuser la position, Igor passe donc par l'application elle-même :

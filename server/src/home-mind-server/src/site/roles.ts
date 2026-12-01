@@ -1,0 +1,72 @@
+/**
+ * The site's roles: who may read and do what.
+ *
+ * The site is Igor's shop window: people and screens reach it through the
+ * portal in front (Authelia), which tells who they are and which groups they
+ * belong to. A role is found from that, and with it a CLOSED list: the
+ * entities it may read, the services it may call and on what, the pages it
+ * sees. Whatever is not listed is refused; a user with no role gets nothing.
+ *
+ * Patterns: an exact id ("light.salon"), a whole domain ("light.*"), or "*".
+ * Nothing cleverer on purpose: a list a person can read and check.
+ */
+import { z } from "zod";
+
+const pattern = z.string().regex(/^(\*|[a-z_]+\.\*|[a-z_]+\.[a-z0-9_]+)$/, "exact id, domain.* or *");
+
+const roleSchema = z.object({
+  name: z.string().min(1),
+  /** Portal groups that give this role. */
+  groups: z.array(z.string().min(1)).default([]),
+  /** Portal user names that give this role (a screen's own account). */
+  users: z.array(z.string().min(1)).default([]),
+  read: z.array(pattern).default([]),
+  call: z
+    .array(z.object({ services: z.array(pattern).min(1), entities: z.array(pattern).min(1) }))
+    .default([]),
+  pages: z.array(z.string().regex(/^[a-z0-9-]+$/)).default([]),
+});
+
+const fileSchema = z.object({ roles: z.array(roleSchema) });
+
+export type Role = z.infer<typeof roleSchema>;
+export interface Identity {
+  user: string;
+  groups: string[];
+  name?: string;
+}
+
+const ID = /^[a-z_]+\.[a-z0-9_]+$/;
+
+/** Parses the roles file; throws with a readable message when it is wrong. */
+export function parseRoles(json: unknown): Role[] {
+  const roles = fileSchema.parse(json).roles;
+  const names = new Set<string>();
+  for (const role of roles) {
+    if (names.has(role.name)) throw new Error(`role "${role.name}" is defined twice`);
+    names.add(role.name);
+    if (!role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
+  }
+  return roles;
+}
+
+/** The first role that names the user, else the first that names one of their groups. */
+export function roleOf(roles: readonly Role[], who: Identity): Role | undefined {
+  return roles.find((r) => r.users.includes(who.user)) ?? roles.find((r) => r.groups.some((g) => who.groups.includes(g)));
+}
+
+export function matches(patterns: readonly string[], id: string): boolean {
+  if (!ID.test(id)) return false;
+  const domain = id.slice(0, id.indexOf("."));
+  return patterns.some((p) => p === "*" || p === id || p === `${domain}.*`);
+}
+
+export function canRead(role: Role, entityId: string): boolean {
+  return matches(role.read, entityId);
+}
+
+/** True when ONE rule of the role allows this service on EVERY entity asked. */
+export function canCall(role: Role, service: string, entityIds: readonly string[]): boolean {
+  if (!ID.test(service) || entityIds.length === 0) return false;
+  return role.call.some((rule) => matches(rule.services, service) && entityIds.every((e) => matches(rule.entities, e)));
+}
