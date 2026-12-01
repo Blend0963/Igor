@@ -34,7 +34,7 @@ export function createHaGate(haUrl: string, token: string, fetcher: typeof fetch
       const res = await fetcher(`${base}/api/services/${domain}/${service}`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ ...data, entity_id: entityIds }),
+        body: JSON.stringify(entityIds.length ? { ...data, entity_id: entityIds } : data),
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) throw new Error(`Home Assistant answered ${res.status}`);

@@ -1,3 +1,13 @@
+## 0.62.56 — Le site Igor affiche le mur, le même que dans Home Assistant
+
+- **Rien ne change pour l'add-on.** Cela concerne le site Igor, quand il est activé.
+- **Le site montre vos tableaux de bord tels qu'ils sont.** Il ne redessine rien : il charge les mêmes cartes d'Igor que Home Assistant, avec la même configuration, le même thème et les mêmes icônes. Le mur, le téléphone, la banque, la tablette et l'autoradio s'y ouvrent à leur adresse habituelle (`/igor-wall/maison`, `/igor-voiture/route`…), onglets et boutons compris.
+- **Les tableaux de bord sont lus dans Home Assistant** : tous ceux dont l'adresse commence par `igor-`. Une modification faite dans Home Assistant apparaît sur le site dans la minute. Un dossier de fichiers (`SITE_DASHBOARDS_DIR`) peut servir de secours.
+- **Chaque rôle a ses tableaux de bord et sa page de démarrage** (`dashboards`, `home`). Un écran qui n'a droit qu'à la voiture arrive sur la voiture et ne peut ouvrir rien d'autre, même en tapant une autre adresse. Sur le site, personne n'est administrateur de Home Assistant.
+- **Les commandes passent toujours par les listes du rôle.** Nouveau : une règle peut autoriser un service appelé sans entité (`"bare": true`), pour un script par exemple.
+- **Pas encore sur le site** : ce que les cartes demandent au-delà des états et des commandes (historiques et courbes, prévisions météo, journal d'Igor, caméra, réseau, parler à Igor, la carte Igor Explorer), le détail d'un appareil, et les cartes d'origine de Home Assistant autres que la grille. Ces cartes s'affichent, vides ou avec un mot d'explication.
+- Testé sur un banc dans un navigateur : les 34 pages des cinq tableaux de bord s'affichent sans erreur avec un Home Assistant simulé, et les droits sont vérifiés. **Non testé avec un vrai Home Assistant**, en particulier la lecture des tableaux de bord.
+
 ## 0.62.55 — Le site Igor : téléphone et bureau, et une liste propre
 
 - **Rien ne change pour l'add-on.** Cela concerne le site Igor, quand il est activé.

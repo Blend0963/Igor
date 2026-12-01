@@ -4,6 +4,8 @@
  *   GET  /me       who you are, your role, your pages
  *   GET  /states   the entities your role may read, nothing else
  *   POST /service  one service on named entities, if your role lists it
+ *   GET  /dashboards, /dashboard/:name   the dashboards your role may open
+ *   GET  /icon/:name   the drawing of an icon ("mdi:home")
  *
  * Home Assistant is never reachable from outside: the site holds the one
  * connection and lets through, role by role, what is written in the roles
@@ -28,8 +30,20 @@ export interface HaGate {
   call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>): Promise<void>;
 }
 
+/** A dashboard as Home Assistant writes it: a title and views of cards. */
+export interface Dashboard {
+  title?: string;
+  views: unknown[];
+}
+
 export interface SiteOptions {
   roles: readonly Role[];
+  /** Dashboards by address ("igor-wall"), as they are now. */
+  dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
+  /** The drawing (an SVG path, 24 × 24) of an icon, or undefined. */
+  icon?: (name: string) => string | undefined;
+  /** The theme's variables, as CSS. */
+  themeCss?: string;
   trustedProxies: readonly string[];
   ha: HaGate;
   log?: (line: string) => void;
@@ -65,8 +79,50 @@ export function createSiteRouter(options: SiteOptions): Router {
     next();
   });
 
-  router.get("/me", (req: Asked, res: Response) => {
-    res.json({ user: req.who!.user, name: req.who!.name ?? req.who!.user, role: req.role!.name, pages: req.role!.pages });
+  const noDashboards: ReadonlyMap<string, Dashboard> = new Map();
+  const dashboards = () => (options.dashboards ? options.dashboards().catch(() => noDashboards) : Promise.resolve(noDashboards));
+  const allowed = (role: Role, all: ReadonlyMap<string, Dashboard>) =>
+    role.dashboards.filter((d) => all.has(d)).map((d) => ({ url_path: d, title: all.get(d)!.title ?? d }));
+
+  router.get("/me", async (req: Asked, res: Response) => {
+    res.json({
+      user: req.who!.user,
+      name: req.who!.name ?? req.who!.user,
+      role: req.role!.name,
+      pages: req.role!.pages,
+      dashboards: allowed(req.role!, await dashboards()),
+      home: req.role!.home ?? null,
+    });
+  });
+
+  router.get("/dashboards", async (req: Asked, res: Response) => {
+    res.json(allowed(req.role!, await dashboards()));
+  });
+
+  router.get("/dashboard/:name", async (req: Asked, res: Response) => {
+    const name = String(req.params.name);
+    const dashboard = req.role!.dashboards.includes(name) ? (await dashboards()).get(name) : undefined;
+    if (!dashboard) {
+      // Unknown and forbidden look the same: the names of the others stay unknown.
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    res.json(dashboard);
+  });
+
+  router.get("/theme.css", (_req: Asked, res: Response) => {
+    res.type("text/css").send(options.themeCss ?? "");
+  });
+
+  // Icons are the same for everyone and never change: the browser keeps them.
+  router.get("/icon/:name", (req: Asked, res: Response) => {
+    const path = /^[a-z]+:[a-z0-9-]+$/.test(String(req.params.name)) ? options.icon?.(String(req.params.name)) : undefined;
+    if (!path) {
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    res.setHeader("Cache-Control", "private, max-age=604800, immutable");
+    res.json({ path });
   });
 
   router.get("/states", async (req: Asked, res: Response) => {
@@ -91,13 +147,13 @@ export function createSiteRouter(options: SiteOptions): Router {
     }
     const body = (req.body ?? {}) as { service?: unknown; entity_id?: unknown; data?: unknown };
     const service = typeof body.service === "string" ? body.service : "";
-    const entities = (Array.isArray(body.entity_id) ? body.entity_id : [body.entity_id]).filter((e): e is string => typeof e === "string");
+    const asked = body.entity_id === undefined || body.entity_id === null ? [] : Array.isArray(body.entity_id) ? body.entity_id : [body.entity_id];
+    const entities = asked.filter((e): e is string => typeof e === "string");
     const data = body.data === undefined ? {} : body.data;
     const wellFormed =
       ID.test(service) &&
-      entities.length > 0 &&
       entities.length <= 50 &&
-      entities.length === (Array.isArray(body.entity_id) ? body.entity_id.length : 1) &&
+      entities.length === asked.length &&
       entities.every((e) => ID.test(e)) &&
       typeof data === "object" &&
       data !== null &&
@@ -108,14 +164,14 @@ export function createSiteRouter(options: SiteOptions): Router {
       return;
     }
     if (!canCall(req.role!, service, entities)) {
-      log(`[site] ${req.who!.user} (${req.role!.name}): REFUSED ${service} on ${entities.join(",")}`);
+      log(`[site] ${req.who!.user} (${req.role!.name}): REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
     }
     const [domain, name] = service.split(".");
     try {
       await options.ha.call(domain, name, entities, data as Record<string, unknown>);
-      log(`[site] ${req.who!.user} (${req.role!.name}): ${service} on ${entities.join(",")}`);
+      log(`[site] ${req.who!.user} (${req.role!.name}): ${service} on ${entities.join(",") || "(no entity)"}`);
       res.json({ ok: true });
     } catch {
       res.status(502).json({ error: "home assistant unavailable" });
