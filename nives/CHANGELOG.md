@@ -1,3 +1,12 @@
+## 0.62.53 — Les fondations du site Igor
+
+- **Rien ne change pour vous dans Home Assistant.** Cette version pose la première pierre du site Igor : une vitrine à part, où chaque personne et chaque écran n'a accès qu'à ce que son rôle permet. Elle reste éteinte tant qu'elle n'est pas configurée.
+- **Une passerelle vers Home Assistant, fermée par défaut** : le site ne croit l'identité d'un visiteur que si elle vient du portail d'authentification placé devant lui (jamais du navigateur), lui trouve un rôle, et ne laisse lire et commander que ce que ce rôle liste. Tout le reste est refusé, et chaque commande comme chaque refus est noté avec le nom de la personne.
+- **Une première page, « commandes »** : les lumières, volets et mesures du rôle, à l'identité d'Igor.
+- **Pour l'activer** (serveur d'Igor hors de l'add-on) : un fichier de rôles (`SITE_ROLES_FILE`) et l'adresse du proxy (`SITE_TRUSTED_PROXIES`). Sans ces deux réglages, le site n'existe pas.
+- Testé sur un banc (14 essais, et la page dans un navigateur avec un Home Assistant simulé) ; pas encore en service réel.
+- Correction d'un essai interne qui échouait les mois accentués (décembre, février, août) et empêchait de construire une mise à jour.
+
 ## 0.62.52 — La clé de la maison, sans MQTT
 
 - **Une « borne de clé » peut maintenant parler directement à Igor**, sans broker MQTT entre les deux. La borne est la petite machine qui lit la clé FIDO2 de la maison et la vérifie elle-même ; elle dit ensuite à Home Assistant ce qu'elle voit.

@@ -406,6 +406,27 @@ const publicDir = path.resolve(
   "..",
   "public"
 );
+// The site (the shop window behind the portal): its gateway to Home
+// Assistant, there only when a roles file and the proxy's address are set.
+// Its pages are plain files under public/site/, served below.
+const siteRolesFile = (process.env.SITE_ROLES_FILE ?? "").trim();
+const siteProxies = (process.env.SITE_TRUSTED_PROXIES ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+if (siteRolesFile && siteProxies.length) {
+  try {
+    const { readFileSync } = await import("node:fs");
+    const { parseRoles } = await import("./site/roles.js");
+    const { createSiteRouter } = await import("./site/router.js");
+    const { createHaGate } = await import("./site/ha-gate.js");
+    const roles = parseRoles(JSON.parse(readFileSync(siteRolesFile, "utf8")));
+    const siteToken = (process.env.SITE_HA_TOKEN ?? "").trim() || config.haToken;
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken) }));
+    console.log(`Site: ${roles.length} role(s), portal headers believed from ${siteProxies.join(", ")}`);
+  } catch (err) {
+    // A wrong roles file must never open the door: no gateway at all.
+    console.error("Site: not started —", err instanceof Error ? err.message : err);
+  }
+}
+
 if (existsSync(publicDir)) {
   // The Android share menu posts here. The service worker answers it
   // (public/sw.js); this only covers the first share, before the worker is
