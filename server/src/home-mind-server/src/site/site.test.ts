@@ -43,6 +43,25 @@ describe("roles", () => {
     expect(matches([], "light.salon")).toBe(false);
   });
 
+  it("matches ids that begin alike, within one domain", () => {
+    expect(matches(["light.browser_mod_*"], "light.browser_mod_00431c8_screen")).toBe(true);
+    expect(matches(["light.browser_mod_*"], "light.salon")).toBe(false);
+    expect(matches(["light.browser_mod_*"], "switch.browser_mod_x")).toBe(false);
+    expect(matches(["light.*"], "lightx.salon")).toBe(false);
+  });
+
+  it("takes back what a role excepts, for reading and calling alike", () => {
+    const [role] = parseRoles({
+      roles: [{ name: "r", groups: ["g"], read: ["light.*"], except: ["light.browser_mod_*", "light.cave"], call: [{ services: ["light.toggle"], entities: ["light.*"] }] }],
+    });
+    expect(canRead(role, "light.salon")).toBe(true);
+    expect(canRead(role, "light.browser_mod_1_screen")).toBe(false);
+    expect(canRead(role, "light.cave")).toBe(false);
+    expect(canCall(role, "light.toggle", ["light.salon"])).toBe(true);
+    expect(canCall(role, "light.toggle", ["light.browser_mod_1_screen"])).toBe(false);
+    expect(canCall(role, "light.toggle", ["light.salon", "light.cave"])).toBe(false);
+  });
+
   it("finds a role by user first, then by group, else none", () => {
     expect(roleOf(ROLES, { user: "mur", groups: ["famille"] })?.name).toBe("mur");
     expect(roleOf(ROLES, { user: "zoe", groups: ["invites", "famille"] })?.name).toBe("invite");
@@ -69,7 +88,9 @@ describe("roles", () => {
   });
 
   it("refuses a roles file that is wrong", () => {
-    expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"], read: ["light.sal*"] }] })).toThrow();
+    expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"], read: ["light.Salon"] }] })).toThrow();
+    expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"], read: ["sal*"] }] })).toThrow();
+    expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"], except: ["*.salon"] }] })).toThrow();
     expect(() => parseRoles({ roles: [{ name: "a", read: ["*"] }] })).toThrow(/neither groups nor users/);
     expect(() => parseRoles({ roles: [{ name: "a", groups: ["g"] }, { name: "a", groups: ["h"] }] })).toThrow(/twice/);
     expect(() => parseRoles({})).toThrow();

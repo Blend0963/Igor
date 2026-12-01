@@ -1,3 +1,12 @@
+## 0.62.55 — Le site Igor : téléphone et bureau, et une liste propre
+
+- **Rien ne change pour l'add-on.** Cela concerne le site Igor, quand il est activé.
+- **Deux dispositions, choisies toutes seules** : sur un téléphone, de grandes tuiles sur deux colonnes et les pages en bas, sous le pouce ; sur un écran de bureau, les pages dans une colonne à gauche et la maison sur toute la largeur.
+- **Ce qui ne répond pas est mis de côté.** Une entité indisponible n'encombre plus la liste : une ligne « + 3 indisponibles » la fait apparaître, grisée, quand on veut la voir.
+- **Un rôle peut exclure des entités** (`except`), par exemple `light.browser_mod_*` : les écrans que d'autres intégrations déguisent en lumières. Ce qui est exclu est refusé, à la lecture comme à la commande. Les motifs acceptent maintenant un début d'identifiant suivi d'une étoile.
+- **L'icône du site** : le logo d'Igor dans l'onglet du navigateur.
+- Testé sur un banc dans un navigateur, en taille téléphone et en taille bureau, avec un Home Assistant simulé.
+
 ## 0.62.54 — Igor peut tourner hors de Home Assistant
 
 - **Rien ne change pour l'add-on.** Cette version ajoute seulement, dans la même image, une seconde façon de démarrer : sans le superviseur de Home Assistant, sur une machine à part.
