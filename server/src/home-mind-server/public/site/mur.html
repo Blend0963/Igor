@@ -6,7 +6,10 @@
 <meta name="theme-color" content="#0d1014">
 <link rel="icon" href="/site/favicon.svg" type="image/svg+xml">
 <title>Igor</title>
-<link rel="stylesheet" href="/site/api/theme.css">
+<script>
+  // Le thème dépend du tableau de bord ouvert (l'autoradio garde le sien pour l'instant).
+  document.write('<link rel="stylesheet" id="site-theme" href="/site/api/theme.css?d=' + encodeURIComponent(location.pathname.split("/")[1] || "") + '">');
+</script>
 <style>
   html, body { margin: 0; min-height: 100%; background: var(--primary-background-color, #0d1014); --igor-bg: var(--primary-background-color); color: var(--primary-text-color, #d5dbe1); font-family: var(--primary-font-family, ui-monospace, monospace); }
   #site-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: 86vw; background: #11151a; border: 1px solid #1f262e; border-radius: 3px; padding: 10px 14px; font-size: 13px; z-index: 99; opacity: 0; pointer-events: none; transition: opacity .2s; }

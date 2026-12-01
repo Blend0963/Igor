@@ -48,7 +48,7 @@
         ".land { fill: var(--track); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }",
         "svg.map { touch-action: none; cursor: grab; }",
         ".zoom { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 1; }",
-        ".zoom button { background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); color: var(--fg); font: inherit; font-size: 11px; border-radius: var(--igor-radius, 3px); padding: 2px 8px; cursor: pointer; }",
+        ".zoom button { background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); color: var(--fg); font: inherit; font-size: calc(11px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 2px 8px; cursor: pointer; }",
         ".zoom button.on { border-color: var(--acc); color: var(--acc); }",
         ".arc { fill: none; stroke: var(--acc); stroke-linecap: round; opacity: 0.75; vector-effect: non-scaling-stroke; }",
         ".arc.flow { stroke-dasharray: 4 7; vector-effect: non-scaling-stroke; animation: igor-flow 1.6s linear infinite; }",
@@ -67,9 +67,9 @@
         ".c .k { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }",
         ".c .bar { grid-column: 1 / -1; height: 2px; }",
         ".det { overflow-y: auto; min-height: 0; color: var(--fg); }",
-        ".det .h { color: var(--dim); font-size: 10.5px; letter-spacing: calc(0.1em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin-top: 6px; }",
+        ".det .h { color: var(--dim); font-size: calc(10.5px * var(--igor-zoom, 1)); letter-spacing: calc(0.1em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin-top: 6px; }",
         ".det .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-        ".foot { color: var(--faint); font-size: 10px; margin-top: 4px; flex: none; display: flex; justify-content: space-between; gap: 8px; }",
+        ".foot { color: var(--faint); font-size: calc(10px * var(--igor-zoom, 1)); margin-top: 4px; flex: none; display: flex; justify-content: space-between; gap: 8px; }",
         ".empty { color: var(--dim); padding: 8px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

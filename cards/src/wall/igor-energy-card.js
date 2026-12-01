@@ -10,7 +10,7 @@
     build() {
       this.style([
         ".now { display: flex; justify-content: space-between; align-items: baseline; flex: none; }",
-        ".big { font-size: 22px; color: var(--fg); font-weight: 500; }",
+        ".big { font-size: calc(22px * var(--igor-zoom, 1)); color: var(--fg); font-weight: 500; }",
         "rect.now { fill: rgb(var(--ok)); } rect { fill: rgba(var(--ok), 0.35); }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

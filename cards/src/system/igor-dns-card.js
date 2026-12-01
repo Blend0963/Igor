@@ -24,7 +24,7 @@
         "button.b.on { border-color: var(--acc); color: var(--acc); }",
         "input.q { flex: 1; min-width: 90px; background: var(--bg); border: 1px solid var(--line); color: var(--fg); font: inherit; padding: 3px 7px; border-radius: var(--igor-radius, 3px); }",
         ".who { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; flex: none; }",
-        ".who button { background: none; border: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; border-radius: var(--igor-radius, 3px); padding: 1px 8px; cursor: pointer; }",
+        ".who button { background: none; border: 1px solid var(--line); color: var(--dim); font: inherit; font-size: calc(11px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 1px 8px; cursor: pointer; }",
         ".who button.on { color: var(--acc); border-color: var(--acc); }",
         ".list { flex: 1; min-height: 0; overflow-y: auto; }",
         ".r { display: grid; grid-template-columns: 8ch minmax(6ch, 13ch) minmax(0, 1fr) auto; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); align-items: baseline; }",
@@ -33,7 +33,7 @@
         ".r .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         ".r.blocked .d { color: var(--bad); text-decoration: line-through; }",
         ".r.rewritten .d { color: var(--acc); }",
-        ".r .w { grid-column: 2 / -1; color: var(--dim); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+        ".r .w { grid-column: 2 / -1; color: var(--dim); font-size: calc(10.5px * var(--igor-zoom, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         ".empty { color: var(--dim); padding: 8px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

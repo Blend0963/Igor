@@ -25,7 +25,7 @@
         ".rows .v.warn { color: var(--wait); } .rows .v.bad { color: var(--bad); } .rows .v.ok { color: var(--okc); }",
         ".rows .l.tap, .rows .v.tap { cursor: pointer; }",
         // size: big: read from further away (a car's screen).
-        ".big .rows { font-size: 15px; gap: 10px 14px; } .big .top { font-size: 13px; }",
+        ".big .rows { font-size: calc(15px * var(--igor-zoom, 1)); gap: 10px 14px; } .big .top { font-size: calc(13px * var(--igor-zoom, 1)); }",
         ".empty { color: var(--dim); }"
       ].join("\n"));
       var card = el("ha-card", this.config.size === "big" ? "big" : "", this.shadowRoot);

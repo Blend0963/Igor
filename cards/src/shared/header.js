@@ -37,7 +37,9 @@
   // one), its titles (--igor-title-font), whether labels are in capitals
   // (--igor-upper) and how far apart their letters are (--igor-track, a
   // factor), the cards' padding (--igor-pad), the red mark of a column's
-  // title (--igor-mark). A theme that sets none of them changes nothing.
+  // title (--igor-mark), the size of the letters (--igor-zoom, a factor), the
+  // room between cards (--igor-gap, --igor-gap-card), a lit tile (--igor-lit-bg,
+  // --igor-lit-fg, --igor-lit-dim, --igor-lit-border). A theme that sets none of them changes nothing.
   var FONT = "var(--igor-font, " + MONO + ")";
   var TITLE = "var(--igor-title-font, 'Chakra Petch', " + MONO + ")";
   // Rubik ships with the cards; it is fetched only by a theme that names it.
@@ -56,15 +58,15 @@
     "  --line: var(--divider-color, #1d242c); --card: var(--ha-card-background, var(--card-background-color, #12171c)); --bg: var(--primary-background-color, #0d1014);",
     "  --acc: var(--primary-color, #6cc4f5); --ok: var(--rgb-green-color, 92, 194, 143); --okc: rgb(var(--ok)); --wait: #d9a441; --bad: #e0675f; --track: var(--outline-color, #1f262e);",
     "  font-family: " + FONT + "; }",
-    "ha-card { height: 100%; box-sizing: border-box; padding: var(--igor-pad, 8px 10px); display: flex; flex-direction: column; overflow: hidden; color: var(--fg); font-size: 12px; line-height: 1.35; }",
-    ".sub { color: var(--dim); font-size: 11px; }",
+    "ha-card { height: 100%; box-sizing: border-box; padding: var(--igor-pad, 8px 10px); display: flex; flex-direction: column; overflow: hidden; color: var(--fg); font-size: calc(12px * var(--igor-zoom, 1)); line-height: 1.35; }",
+    ".sub { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
     ".top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--fg); padding-bottom: 5px; border-bottom: 1px solid var(--line); margin-bottom: 4px; flex: none; }",
     ".top .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".bar { height: 4px; border-radius: var(--igor-radius, 3px); background: var(--track); overflow: hidden; }",
     ".bar i { display: block; height: 100%; background: var(--acc); }",
     ".num { font-variant-numeric: tabular-nums; }",
     ".okc { color: var(--okc); } .warn { color: var(--wait); } .bad { color: var(--bad); }",
-    ".axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 10px; margin-top: 3px; flex: none; }",
+    ".axis { display: flex; justify-content: space-between; color: var(--dim); font-size: calc(10px * var(--igor-zoom, 1)); margin-top: 3px; flex: none; }",
     "svg.chart { flex: 1; min-height: 30px; width: 100%; display: block; margin-top: 6px; }",
     ".link { color: var(--acc); cursor: pointer; background: none; border: 0; font: inherit; padding: 0; }",
     ".link:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }",

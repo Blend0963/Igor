@@ -51,7 +51,7 @@ export interface SiteOptions {
   /** Questions to Home Assistant's WebSocket (long statistics). */
   ask?: HaAsk;
   /** A theme's variables, as CSS, by its name; the site's own theme when the name is unknown or unset. */
-  themeCss?: (name?: string) => string;
+  themeCss?: (name?: string, dashboard?: string) => string;
   trustedProxies: readonly string[];
   ha: HaGate;
   log?: (line: string) => void;
@@ -134,7 +134,7 @@ export function createSiteRouter(options: SiteOptions): Router {
   });
 
   router.get("/theme.css", (req: Asked, res: Response) => {
-    res.type("text/css").send(options.themeCss?.(req.role!.theme) ?? "");
+    res.type("text/css").send(options.themeCss?.(req.role!.theme, typeof req.query.d === "string" ? req.query.d : undefined) ?? "");
   });
 
   // Icons are the same for everyone and never change: the browser keeps them.

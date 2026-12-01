@@ -9,7 +9,7 @@
  * sont inventés d'après les entités que les tableaux de bord nomment. Le banc
  * joue aussi le proxy : /igor-…/… et /nives_static/… comme en service.
  *
- * BANC_THEME="Igor Sobre" habille les pages avec ce thème.
+ * BANC_THEME="Igor Journal" habille les pages avec ce thème (par défaut : Igor Sobre, comme le site).
  * BANC_PAGES=igor-wall/maison,igor-admin/igor ne passe que ces pages.
  *
  * Il vérifie : chaque page de chaque tableau de bord s'affiche sans erreur
@@ -75,7 +75,7 @@ app.use(
     trustedProxies: ["127.0.0.1", "::1", "::ffff:127.0.0.1"],
     dashboards: async () => dashboards,
     icon: mdiIcon,
-    themeCss: themeCss(path.join(repo, "nives/rootfs/opt/igor-themes/igor-journal.yaml")),
+    themeCss: ((themed) => (name?: string, d?: string) => themed(name ?? (d === "igor-voiture" ? "Igor Journal" : undefined)))(themeCss(path.join(repo, "nives/rootfs/opt/igor-themes/igor-journal.yaml"), "Igor Sobre")),
     log: () => {},
     ha: {
       states: async () => states,

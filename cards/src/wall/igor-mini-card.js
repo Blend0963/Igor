@@ -9,7 +9,7 @@
     }
     getCardSize() { return 1; }
     build() {
-      this.style(".mini { display: grid; grid-template-columns: minmax(0, 1fr) 54px; gap: 6px; align-items: center; cursor: pointer; }\n.v { font-size: 15px; color: var(--fg); }\nsvg { width: 54px; height: 20px; display: block; }");
+      this.style(".mini { display: grid; grid-template-columns: minmax(0, 1fr) 54px; gap: 6px; align-items: center; cursor: pointer; }\n.v { font-size: calc(15px * var(--igor-zoom, 1)); color: var(--fg); }\nsvg { width: 54px; height: 20px; display: block; }");
       var card = el("ha-card", "", this.shadowRoot);
       var m = el("div", "mini", card);
       m.addEventListener("click", () => moreInfo(this, this.config.entity));

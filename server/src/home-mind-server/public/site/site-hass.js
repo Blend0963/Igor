@@ -290,6 +290,8 @@
       if (shown === path) return;
       shown = path;
       huiRoot.lovelace = { config: cfg, mode: "yaml", editMode: false, urlPath: name };
+      var theme = document.getElementById("site-theme"), href = API + "/theme.css?d=" + encodeURIComponent(name);
+      if (theme && theme.getAttribute("href") !== href) theme.setAttribute("href", href);
       document.title = (view.title ? view.title + " · " : "") + "Igor";
       var cards = view.cards || [];
       top = cards.length === 1 ? createCard(cards[0]) : createCard({ type: "vertical-stack", cards: cards });

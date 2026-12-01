@@ -1,3 +1,11 @@
+## 0.62.59 — « Igor Sobre » : plus lisible, et par défaut sur le site
+
+- **Le site Igor s'habille maintenant en « Igor Sobre » par défaut.** Pour revenir à l'ancien aspect : `SITE_THEME='Igor Journal'`, ou `"theme": "Igor Journal"` dans un rôle. Dans Home Assistant, rien ne change tout seul : le thème se choisit dans Profil → Thème.
+- **Avec « Igor Sobre »** : les textes sont un peu plus grands, les cartes plus espacées, et **une tuile allumée devient un bloc clair**, visible de loin.
+- **L'autoradio garde son habillage actuel** pour l'instant : ses cartes n'ont pas encore été reprises, et ses deux tailles d'écran ne laissent aucune marge.
+- Le thème d'origine n'est pas modifié.
+- Testé sur le banc du site, dans les deux thèmes, avec un Home Assistant simulé. **Non testé dans un vrai Home Assistant.**
+
 ## 0.62.58 — Un second habillage : « Igor Sobre »
 
 - **Rien ne change tant que vous ne le choisissez pas.** Le thème actuel reste tel quel.

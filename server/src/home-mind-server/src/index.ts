@@ -428,9 +428,15 @@ if (siteRolesFile && siteProxies.length) {
     const siteAsk = createHaAsk(config.haUrl, siteToken);
     const dashboards = liveDashboards(siteAsk, dashboardFiles);
     const themeFile = (process.env.SITE_THEME_FILE ?? "").trim() || "/opt/igor-themes/igor-journal.yaml";
-    let siteTheme: (name?: string) => string = () => "";
+    let siteTheme: (name?: string, dashboard?: string) => string = () => "";
     try {
-      if (existsSync(themeFile)) siteTheme = themeCss(themeFile, (process.env.SITE_THEME ?? "").trim() || "Igor Journal");
+      if (existsSync(themeFile)) {
+        const themed = themeCss(themeFile, (process.env.SITE_THEME ?? "").trim() || "Igor Sobre");
+        // The car's head unit keeps its own dress until its cards follow the
+        // new one: its two screen sizes are tight, nothing may spill.
+        const keep = (process.env.SITE_THEME_KEEP ?? "igor-voiture").split(",").map((d) => d.trim());
+        siteTheme = (name, dashboard) => themed(name ?? (dashboard && keep.includes(dashboard) ? "Igor Journal" : undefined));
+      }
     } catch (err) {
       console.error("Site: theme not read —", err instanceof Error ? err.message : err);
     }

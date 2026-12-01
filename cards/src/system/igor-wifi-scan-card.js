@@ -10,14 +10,14 @@
     getCardSize() { return 8; }
     build() {
       this.style([
-        ".ctl { display: flex; gap: 8px; align-items: center; margin: 2px 0 8px; flex: none; color: var(--dim); font-size: 11px; }",
+        ".ctl { display: flex; gap: 8px; align-items: center; margin: 2px 0 8px; flex: none; color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
         "button.b { background: none; border: 1px solid var(--acc); color: var(--acc); font: inherit; border-radius: var(--igor-radius, 3px); padding: 3px 10px; cursor: pointer; }",
         "button.b[disabled] { opacity: 0.5; cursor: wait; }",
         ".chan { display: flex; gap: 14px; flex-wrap: wrap; flex: none; margin-bottom: 8px; }",
         ".band { flex: 1; min-width: 240px; }",
-        ".band .h, .h { color: var(--dim); font-size: 10.5px; letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin-bottom: 3px; }",
+        ".band .h, .h { color: var(--dim); font-size: calc(10.5px * var(--igor-zoom, 1)); letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin-bottom: 3px; }",
         ".cols { display: flex; align-items: flex-end; gap: 3px; height: 46px; border-bottom: 1px solid var(--line); }",
-        ".cols div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 9px; color: var(--faint); }",
+        ".cols div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: calc(9px * var(--igor-zoom, 1)); color: var(--faint); }",
         ".cols span { line-height: 1.5; margin-top: 2px; }",
         ".cols i { display: block; width: 100%; background: var(--acc); opacity: 0.7; min-height: 1px; }",
         ".cols div.mine i { background: var(--wait); opacity: 1; }",
@@ -27,7 +27,7 @@
         ".r { display: grid; grid-template-columns: minmax(0, 1fr) 11em 26px 9em; column-gap: 14px; align-items: center; padding: 4px 0; border-bottom: 1px dashed var(--line); }",
         ".r .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         ".r .n small { color: var(--faint); margin-left: 6px; }",
-        ".r .c, .r .s { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+        ".r .c, .r .s { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         // A phone: the name on its own line, the rest under it.
         "@media (max-width: 600px) { .r { grid-template-columns: 11em 26px minmax(0, 1fr); row-gap: 2px; } .r .n { grid-column: 1 / -1; } .r .n small { display: block; margin-left: 0; } .r .s { text-align: right; } }",
         ".r .s.open { color: var(--bad); }",
