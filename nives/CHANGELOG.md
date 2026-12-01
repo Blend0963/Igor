@@ -1,3 +1,10 @@
+## 0.62.54 — Igor peut tourner hors de Home Assistant
+
+- **Rien ne change pour l'add-on.** Cette version ajoute seulement, dans la même image, une seconde façon de démarrer : sans le superviseur de Home Assistant, sur une machine à part.
+- **Pour s'en servir** : lancer l'image avec `/usr/local/bin/standalone.sh` comme point d'entrée, un dossier de données monté sur `/data`, l'adresse de Home Assistant (`HA_URL`), un jeton (`HA_TOKEN`) et les réglages du modèle. La mémoire démarre à côté du serveur, comme dans l'add-on ; si l'un des deux s'arrête, le conteneur s'arrête pour repartir entier.
+- C'est ce qui permettra au site Igor, puis au cœur d'Igor, de vivre dans leur propre machine.
+- Testé avec des programmes simulés (démarrage, réglages transmis, arrêt, mémoire en panne) ; pas encore lancé dans un vrai conteneur.
+
 ## 0.62.53 — Les fondations du site Igor
 
 - **Rien ne change pour vous dans Home Assistant.** Cette version pose la première pierre du site Igor : une vitrine à part, où chaque personne et chaque écran n'a accès qu'à ce que son rôle permet. Elle reste éteinte tant qu'elle n'est pas configurée.
