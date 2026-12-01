@@ -235,6 +235,10 @@
   // with nothing but such buttons goes too.
   function ofTheSite(button) {
     if (!button || button.menu || button.edit) return false;
+    // The audio windows of the wall's own machine (sound, equaliser, Bluetooth,
+    // and the button that closes them): that machine no longer carries the sound.
+    var act = button.service === "nives.screen" && button.data ? button.data.action : "";
+    if (act === "app" || act === "close") return false;
     var to = button.navigate;
     return !(typeof to === "string" && to.charAt(0) === "/" && !/^\/igor-[a-z0-9-]+(\/|$)/.test(to));
   }
