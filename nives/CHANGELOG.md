@@ -1,3 +1,9 @@
+## 0.62.62 — Le site : une mise à jour n'est plus masquée par un cache
+
+- **Rien ne change pour l'add-on.**
+- **Après une mise à jour du site, les écrans chargent tout de suite les nouvelles cartes.** Jusqu'ici, un écran pouvait garder l'ancien fichier de cartes et afficher « carte pas encore sur le site » pour une carte pourtant livrée ; il fallait vider le cache du navigateur à la main (vu sur le mur). La page demande maintenant ses fichiers avec le numéro de version dans leur adresse.
+- Testé par les essais du serveur. **Non testé derrière le vrai portier** : à confirmer à la prochaine mise à jour du site.
+
 ## 0.62.61 — Le mur sur un Raspberry Pi
 
 - **Rien ne change pour l'add-on ni pour l'écran actuel.**
