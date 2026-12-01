@@ -15,7 +15,7 @@
         "button.b[disabled] { opacity: 0.5; cursor: wait; }",
         ".chan { display: flex; gap: 14px; flex-wrap: wrap; flex: none; margin-bottom: 8px; }",
         ".band { flex: 1; min-width: 240px; }",
-        ".band .h, .h { color: var(--dim); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 3px; }",
+        ".band .h, .h { color: var(--dim); font-size: 10.5px; letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin-bottom: 3px; }",
         ".cols { display: flex; align-items: flex-end; gap: 3px; height: 46px; border-bottom: 1px solid var(--line); }",
         ".cols div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 9px; color: var(--faint); }",
         ".cols span { line-height: 1.5; margin-top: 2px; }",

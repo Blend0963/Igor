@@ -428,9 +428,9 @@ if (siteRolesFile && siteProxies.length) {
     const siteAsk = createHaAsk(config.haUrl, siteToken);
     const dashboards = liveDashboards(siteAsk, dashboardFiles);
     const themeFile = (process.env.SITE_THEME_FILE ?? "").trim() || "/opt/igor-themes/igor-journal.yaml";
-    let siteTheme = "";
+    let siteTheme: (name?: string) => string = () => "";
     try {
-      if (existsSync(themeFile)) siteTheme = themeCss(themeFile);
+      if (existsSync(themeFile)) siteTheme = themeCss(themeFile, (process.env.SITE_THEME ?? "").trim() || "Igor Journal");
     } catch (err) {
       console.error("Site: theme not read —", err instanceof Error ? err.message : err);
     }

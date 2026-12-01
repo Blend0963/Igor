@@ -67,7 +67,7 @@
         ".c .k { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }",
         ".c .bar { grid-column: 1 / -1; height: 2px; }",
         ".det { overflow-y: auto; min-height: 0; color: var(--fg); }",
-        ".det .h { color: var(--dim); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; margin-top: 6px; }",
+        ".det .h { color: var(--dim); font-size: 10.5px; letter-spacing: calc(0.1em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin-top: 6px; }",
         ".det .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         ".foot { color: var(--faint); font-size: 10px; margin-top: 4px; flex: none; display: flex; justify-content: space-between; gap: 8px; }",
         ".empty { color: var(--dim); padding: 8px 0; }"

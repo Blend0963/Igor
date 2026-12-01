@@ -42,7 +42,7 @@ Igor Journal: &igor_journal
   mush-card-secondary-line-height: "15px"
   mush-chip-height: "30px"
   modes:
-    dark:
+    dark: &igor_journal_dark
       primary-color: "#6cc4f5"
       accent-color: "#5cc28f"
       dark-primary-color: "#2f8fc4"
@@ -320,6 +320,53 @@ Igor Journal (tablette):
 # selected page, errors, alerts), cyan for data, amber for what is lit.
 # Thin lines, square corners, no shadow. Profile → Theme → « Igor »; on the
 # wall tablet and the desk screen « Igor (tablette) ».
+# Igor Sobre: the same wall, dressed plainly. An ordinary text face (Rubik,
+# shipped with the cards), no capitals, soft corners, filled blocks instead of
+# thin frames, a warm black. Igor's red eye stays the only bright colour.
+Igor Sobre: &igor_sobre
+  <<: *igor_journal
+  primary-font-family: &sans "'Rubik', system-ui, 'Segoe UI', Roboto, sans-serif"
+  paper-font-common-base_-_font-family: *sans
+  mdc-typography-font-family: *sans
+  ha-font-family-body: *sans
+  ha-font-family-heading: *sans
+  igor-font: *sans
+  igor-title-font: *sans
+  igor-upper: "none"
+  igor-track: "0"
+  igor-mark: "none"
+  igor-pad: "14px 16px"
+  ha-card-border-radius: "14px"
+  ha-card-border-width: "0px"
+  modes:
+    dark:
+      <<: *igor_journal_dark
+      primary-color: "#8fb4c9"
+      accent-color: "#7fb58f"
+      primary-text-color: "#ece7de"
+      secondary-text-color: "#9a948a"
+      disabled-text-color: "#6b665e"
+      divider-color: "#2c2a27"
+      outline-color: "#2c2a27"
+      primary-background-color: "#131211"
+      secondary-background-color: "#1b1a18"
+      card-background-color: "#1b1a18"
+      ha-card-background: "#1b1a18"
+      ha-card-border-color: "#1b1a18"
+      clear-background-color: "#131211"
+      app-header-background-color: "#131211"
+      app-header-text-color: "#ece7de"
+      rgb-green-color: "127, 181, 143"
+      state-active-color: "#e2a94a"
+      state-icon-active-color: "#e2a94a"
+      state-light-active-color: "#e2a94a"
+
+Igor Sobre (tablette):
+  <<: *igor_sobre
+  igor-hide-header: "1"
+  igor-bar-size: "big"
+
+
 Igor: &igor
   igor-hide-menu: "1"
   igor-swipe: "1"
