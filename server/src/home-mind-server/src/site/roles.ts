@@ -7,12 +7,17 @@
  * entities it may read, the services it may call and on what, the pages it
  * sees. Whatever is not listed is refused; a user with no role gets nothing.
  *
- * Patterns: an exact id ("light.salon"), a whole domain ("light.*"), or "*".
- * Nothing cleverer on purpose: a list a person can read and check.
+ * Patterns: an exact id ("light.salon"), a whole domain ("light.*"), the ids
+ * that begin alike ("light.browser_mod_*"), or "*". Nothing cleverer on
+ * purpose: a list a person can read and check.
+ *
+ * `except` takes things back out of a role, for reading and for calling
+ * alike: "every light, except the screens another integration dresses up as
+ * lights". What is excepted is refused whatever the other lists say.
  */
 import { z } from "zod";
 
-const pattern = z.string().regex(/^(\*|[a-z_]+\.\*|[a-z_]+\.[a-z0-9_]+)$/, "exact id, domain.* or *");
+const pattern = z.string().regex(/^(\*|[a-z_]+\.[a-z0-9_]*\*|[a-z_]+\.[a-z0-9_]+)$/, "exact id, domain.*, domain.prefix* or *");
 
 const roleSchema = z.object({
   name: z.string().min(1),
@@ -21,6 +26,8 @@ const roleSchema = z.object({
   /** Portal user names that give this role (a screen's own account). */
   users: z.array(z.string().min(1)).default([]),
   read: z.array(pattern).default([]),
+  /** Taken back out of `read` and `call`: refused whatever they say. */
+  except: z.array(pattern).default([]),
   call: z
     .array(z.object({ services: z.array(pattern).min(1), entities: z.array(pattern).min(1) }))
     .default([]),
@@ -57,16 +64,16 @@ export function roleOf(roles: readonly Role[], who: Identity): Role | undefined 
 
 export function matches(patterns: readonly string[], id: string): boolean {
   if (!ID.test(id)) return false;
-  const domain = id.slice(0, id.indexOf("."));
-  return patterns.some((p) => p === "*" || p === id || p === `${domain}.*`);
+  return patterns.some((p) => p === "*" || p === id || (p.endsWith("*") && p.includes(".") && id.startsWith(p.slice(0, -1))));
 }
 
 export function canRead(role: Role, entityId: string): boolean {
-  return matches(role.read, entityId);
+  return matches(role.read, entityId) && !matches(role.except, entityId);
 }
 
 /** True when ONE rule of the role allows this service on EVERY entity asked. */
 export function canCall(role: Role, service: string, entityIds: readonly string[]): boolean {
   if (!ID.test(service) || entityIds.length === 0) return false;
+  if (entityIds.some((e) => matches(role.except, e))) return false;
   return role.call.some((rule) => matches(rule.services, service) && entityIds.every((e) => matches(rule.entities, e)));
 }
