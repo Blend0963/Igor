@@ -275,7 +275,7 @@ async def _async_setup_capability_watch(
 
 
 def _get_platforms(
-    stt_enabled: bool = False, tts_enabled: bool = False, voice_display: bool = False
+    stt_enabled: bool = False, tts_enabled: bool = False, voice_display: bool = False, key_station: bool = False
 ) -> list[Platform]:
     """Platforms to set up. AI Task is added only on HA versions that have it
     (2025.7+), so older cores keep the conversation agent and just skip it.
@@ -298,6 +298,8 @@ def _get_platforms(
         platforms.append(Platform.TTS)
     if voice_display:
         platforms.append(Platform.SENSOR)
+    if key_station:
+        platforms.append(Platform.BINARY_SENSOR)
     return platforms
 
 
@@ -497,7 +499,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     # was created with. An option, once set, wins.
     settings = {**entry.data, **entry.options}
     voice_display = bool(settings.get(CONF_VOICE_DISPLAY, DEFAULT_VOICE_DISPLAY))
-    platforms = _get_platforms(caps["stt"], caps["tts"], voice_display)
+    # binary_sensor.igor_cle: the house's key as its station reports it
+    # (keystation.py), there once the station's secret is set. Its door never
+    # stands in Igor's way: a failure here is logged, the rest goes on.
+    key_station = False
+    if str(settings.get("key_station_secret") or "").strip():
+        try:
+            from . import keystation
+
+            await keystation.async_setup(hass)
+            key_station = True
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Key station: could not be set up")
+    platforms = _get_platforms(caps["stt"], caps["tts"], voice_display, key_station)
     # weather.igor_voiture: the weather where the car is (HERE), with a HERE
     # key (without the car's position: its last known place, else home).
     if str(settings.get(CONF_HERE_KEY) or "").strip():

@@ -1,3 +1,15 @@
+## 0.62.52 — La clé de la maison, sans MQTT
+
+- **Une « borne de clé » peut maintenant parler directement à Igor**, sans broker MQTT entre les deux. La borne est la petite machine qui lit la clé FIDO2 de la maison et la vérifie elle-même ; elle dit ensuite à Home Assistant ce qu'elle voit.
+- **Un nouveau capteur, `binary_sensor.igor_cle`** :
+  - `on` : la clé est dans son lecteur et vérifiée ;
+  - `off` : elle a été retirée ;
+  - `indisponible` : la borne ne dit plus rien depuis 90 secondes (éteinte, débranchée, réseau coupé). **Une panne ne déverrouille jamais.**
+- **Des messages signés** : la borne et Igor partagent un secret (au moins 24 caractères), saisi dans Paramètres → Appareils et services → Igor → Configurer → « Key station secret ». Un message non signé, modifié en route ou rejoué est refusé. Le secret n'est jamais affiché ni envoyé.
+- **À faire pour s'en servir** : saisir le secret dans les options d'Igor, le même que sur la borne, puis choisir `binary_sensor.igor_cle` comme « clé » dans ces mêmes options et dans vos automatisations d'alarme. Sans secret, rien ne change : le capteur n'existe pas et l'ancienne clé continue de fonctionner.
+- **Un événement `igor_cle`** (`inserted`, `removed`, `refused`, `silent`) pour vos automatisations et notifications.
+- Testé sur un banc (messages signés, rejeu, mauvais secret, silence, avec le noyau de Home Assistant 2026.2) ; pas encore essayé avec une vraie borne.
+
 ## 0.62.51 — La position par l'application Home Assistant
 
 - **Dans l'application Home Assistant, la carte a enfin votre position.** L'application ne transmet pas la localisation aux pages qu'elle affiche, même avec l'autorisation « Toujours » : la carte recevait « position refusée ». Dans l'application, ou dès que la page se voit refuser la position, Igor passe donc par l'application elle-même :
