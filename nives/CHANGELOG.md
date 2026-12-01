@@ -1,3 +1,11 @@
+## 0.62.58 — Un second habillage : « Igor Sobre »
+
+- **Rien ne change tant que vous ne le choisissez pas.** Le thème actuel reste tel quel.
+- **Un nouveau thème, « Igor Sobre »** (et « Igor Sobre (tablette) ») : une police de texte ordinaire au lieu de celle de terminal, plus de capitales espacées ni de petits carrés rouges, des blocs pleins aux coins doux, un noir chaud. L'œil rouge d'Igor reste le seul accent vif. Dans Home Assistant : Profil → Thème.
+- **Sur le site Igor**, le thème se choisit par rôle (`"theme": "Igor Sobre"` dans le fichier des rôles), ou pour tout le site (`SITE_THEME`).
+- **C'est une première étape** : la police, les couleurs de fond, les coins et les titres des cartes du mur suivent le thème. Les tailles, la densité, les couleurs vives de certaines cartes, l'autoradio et la carte Igor Explorer ne sont pas encore repris.
+- Testé sur le banc du site avec un Home Assistant simulé, dans les deux thèmes. **Non testé dans un vrai Home Assistant.**
+
 ## 0.62.57 — Le site Igor : les courbes, la météo, le journal, la caméra
 
 - **Rien ne change pour l'add-on.** Cela concerne le site Igor.

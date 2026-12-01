@@ -101,7 +101,7 @@
     build() {
       this.style([
         ".list { flex: 1; min-height: 0; overflow-y: auto; }",
-        ".sec { color: var(--faint); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; padding: 8px 0 3px; display: flex; justify-content: space-between; }",
+        ".sec { color: var(--faint); font-size: 10px; letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); padding: 8px 0 3px; display: flex; justify-content: space-between; }",
         ".n { display: grid; grid-template-columns: 6ch minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: start; }",
         ".n .h { color: var(--faint); font-variant-numeric: tabular-nums; }",
         ".n .b { min-width: 0; display: grid; gap: 2px; }",

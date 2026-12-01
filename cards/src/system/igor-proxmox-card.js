@@ -53,7 +53,7 @@
         ".cell .l { color: var(--dim); font-size: 10.5px; } .cell .v { text-align: right; }",
         ".cell .bar { grid-column: 1 / -1; } .cell .bar.warn i { background: var(--wait); } .cell .bar.bad i { background: var(--bad); }",
         ".x { color: var(--dim); font-size: 11px; text-align: right; }",
-        ".hd { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); padding: 10px 0 4px; flex: none; }",
+        ".hd { font-size: 10px; letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); color: var(--faint); padding: 10px 0 4px; flex: none; }",
         ".disks { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; flex: none; }",
         ".foot { color: var(--dim); font-size: 11px; padding-top: 7px; flex: none; }",
         "@media (max-width: 600px) { .vm { grid-template-columns: minmax(0, 1fr) 54px 74px; gap: 10px; } .vm .x { display: none; } .vm .cell .l { display: none; } .vm .cell .v { font-size: 11px; white-space: nowrap; } }"

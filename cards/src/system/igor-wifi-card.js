@@ -28,7 +28,7 @@
         ".list { flex: 1; min-height: 0; overflow-y: auto; }",
         ".net { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-bottom: 3px; border-bottom: 1px solid var(--line); }",
         ".net:first-child { margin-top: 0; }",
-        ".net .s { color: var(--fg); letter-spacing: 0.06em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".net .s { color: var(--fg); letter-spacing: calc(0.06em * var(--igor-track, 1)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
         ".net .i { color: var(--dim); font-size: 11px; white-space: nowrap; }",
         // Room for « ↓1201 ↑1201 Mb/s » and « 23 h 59 » at 11px, apart.
         ".d { display: grid; grid-template-columns: minmax(0, 1fr) 26px 11em 5.5em; column-gap: 12px; align-items: center; padding: 3px 0; border-bottom: 1px dashed var(--line); }",
@@ -39,7 +39,7 @@
         ".sig { display: flex; gap: 2px; align-items: flex-end; height: 12px; }",
         ".sig i { width: 4px; background: var(--track); }",
         ".sig.ok i.on { background: var(--okc); } .sig.warn i.on { background: var(--wait); } .sig.bad i.on { background: var(--bad); }",
-        ".ap { color: var(--dim); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; margin: 10px 0 2px; }",
+        ".ap { color: var(--dim); font-size: 10.5px; letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin: 10px 0 2px; }",
         ".empty { color: var(--dim); padding: 6px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

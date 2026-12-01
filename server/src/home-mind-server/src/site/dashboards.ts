@@ -83,12 +83,15 @@ export function mdiIcon(name: string): string | undefined {
  * Home Assistant's theme file → the same variables as plain CSS (dark mode):
  * the cards read them exactly as they do inside Home Assistant.
  */
-export function themeCss(file: string, name = "Igor Journal"): string {
-  const theme = (parse(readFileSync(file, "utf8"), { merge: true }) as Record<string, Record<string, unknown>> | null)?.[name];
-  if (!theme) return "";
-  const dark = ((theme.modes as Record<string, unknown> | undefined)?.dark ?? {}) as Record<string, unknown>;
-  const lines = Object.entries({ ...theme, ...dark })
-    .filter(([k, v]) => /^[a-zA-Z0-9_-]+$/.test(k) && (typeof v === "string" || typeof v === "number") && !/[;{}<]/.test(String(v)))
-    .map(([k, v]) => `--${k}:${v};`);
-  return `:root{${lines.join("")}}`;
+export function themeCss(file: string, fallback = "Igor Journal"): (name?: string) => string {
+  const themes = (parse(readFileSync(file, "utf8"), { merge: true }) ?? {}) as Record<string, Record<string, unknown>>;
+  const css = new Map<string, string>();
+  for (const [name, theme] of Object.entries(themes)) {
+    const dark = ((theme.modes as Record<string, unknown> | undefined)?.dark ?? {}) as Record<string, unknown>;
+    const lines = Object.entries({ ...theme, ...dark })
+      .filter(([k, v]) => /^[a-zA-Z0-9_-]+$/.test(k) && (typeof v === "string" || typeof v === "number") && !/[;{}<]/.test(String(v)))
+      .map(([k, v]) => `--${k}:${v};`);
+    css.set(name, `:root{${lines.join("")}}`);
+  }
+  return (name) => css.get(name ?? "") ?? css.get(fallback) ?? "";
 }

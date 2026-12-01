@@ -9,6 +9,7 @@
  * sont inventés d'après les entités que les tableaux de bord nomment. Le banc
  * joue aussi le proxy : /igor-…/… et /nives_static/… comme en service.
  *
+ * BANC_THEME="Igor Sobre" habille les pages avec ce thème.
  * BANC_PAGES=igor-wall/maison,igor-admin/igor ne passe que ces pages.
  *
  * Il vérifie : chaque page de chaque tableau de bord s'affiche sans erreur
@@ -55,7 +56,7 @@ if (states[0]) states.find((s) => s.entity_id.startsWith("light."))!.state = "on
 const calls: string[] = [];
 const roles = parseRoles({
   roles: [
-    { name: "tout", users: ["tout"], read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }], dashboards: names, home: "/" + names[0] },
+    { name: "tout", users: ["tout"], read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }], dashboards: names, home: "/" + names[0], ...(process.env.BANC_THEME ? { theme: process.env.BANC_THEME } : {}) },
     { name: "un-seul", users: ["un-seul"], read: ["light.*"], call: [{ services: ["light.*"], entities: ["light.*"] }], dashboards: [names[0]] },
   ],
 });

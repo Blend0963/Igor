@@ -43,7 +43,7 @@
         "button.done { border-color: var(--acc); }",
         "button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }",
         "button.giant { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; min-height: 110px; padding: 10px; --mdc-icon-size: 46px; border-radius: var(--igor-radius, 3px); transition: background 0.2s, border-color 0.2s; }",
-        "button.giant .n { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }",
+        "button.giant .n { font-size: 13px; letter-spacing: calc(0.08em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); color: var(--dim); }",
         "button.giant.on .n { color: var(--fg); }",
         "button.giant .s { display: none; }",
         "button.giant.alarm .s { display: block; font-size: 15px; margin-top: -6px; color: var(--fg); font-variant-numeric: tabular-nums; }",
@@ -54,7 +54,7 @@
         // Off is off: a faint icon, no colour; on: the bulb's colour, lit.
         "button.giant:not(.on):not(.act):not(.alarm):not(.scene) ha-icon { color: var(--faint); }",
         // Alive: the line of what it does, its colour and its motion, when on.
-        "button.giant.on .s { display: block; font-size: 11px; color: var(--fg); opacity: 0.8; margin-top: -6px; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.02em; text-transform: none; }",
+        "button.giant.on .s { display: block; font-size: 11px; color: var(--fg); opacity: 0.8; margin-top: -6px; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: calc(0.02em * var(--igor-track, 1)); text-transform: none; }",
         "button.alarm-on { border-color: var(--bad); background: rgba(224, 103, 95, 0.14); } button.alarm-on ha-icon { color: var(--bad); }",
         "button.on.k-media { --tile-on: #b48ce0; --tile-on-border: rgba(180, 140, 224, 0.65); --tile-on-bg: rgba(180, 140, 224, 0.16); }",
         "button.on.k-fan { --tile-on: #59d0e0; --tile-on-border: rgba(89, 208, 224, 0.6); --tile-on-bg: rgba(89, 208, 224, 0.14); }",

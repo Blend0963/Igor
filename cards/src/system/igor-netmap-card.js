@@ -70,7 +70,7 @@
         // screen, the detail under it, the card scrolling.
         "@media (max-width: 600px) { ha-card { overflow-y: auto; } .tool { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; } .tool > * { flex: none; }"
         + " .body { flex: none; } .stage { flex: none; height: 64vh; min-height: 320px; } .side { max-height: none; overflow: visible; } }",
-        "text { font-family: " + MONO + "; font-size: 10.5px; fill: var(--dim); pointer-events: none; }",
+        "text { font-family: " + FONT + "; font-size: 10.5px; fill: var(--dim); pointer-events: none; }",
         "text.hl { fill: var(--fg); }",
         ".blk rect.b { stroke-width: 1; }",
         ".blk .bh { cursor: move; }",
@@ -98,7 +98,7 @@
         ".nd circle.n { fill: var(--bg); stroke: var(--dim); stroke-width: 1.2; stroke-dasharray: 2 2; }",
         ".nd.sel circle { stroke: var(--igor-signal, #e5323b); stroke-width: 2.5; }",
         ".nd.hit circle { stroke: var(--wait); stroke-width: 2.5; }",
-        ".h { color: var(--dim); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; margin: 8px 0 3px; }",
+        ".h { color: var(--dim); font-size: 10.5px; letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); margin: 8px 0 3px; }",
         ".h:first-child { margin-top: 0; }",
         ".v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         ".big { color: var(--fg); font-size: 13px; margin-bottom: 2px; }",

@@ -47,7 +47,7 @@
         ".ifs.fill { flex: 1 1 0; min-height: 0; }",
         ".if { display: grid; grid-template-columns: minmax(0, 1fr) 6ch 6ch 50px; gap: 6px; align-items: center; padding: 1px 0; font-variant-numeric: tabular-nums; }",
         ".if .v { text-align: right; color: var(--dim); font-size: 11px; }",
-        ".if.h { color: var(--faint); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 1px solid var(--line); padding-bottom: 3px; margin: 6px 0 2px; }",
+        ".if.h { color: var(--faint); font-size: 10px; letter-spacing: calc(0.12em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); border-bottom: 1px solid var(--line); padding-bottom: 3px; margin: 6px 0 2px; }",
         ".if.h .v { color: var(--faint); font-size: 10px; text-transform: none; letter-spacing: 0; }",
         ".if .bar i { background: rgb(var(--ok)); }",
         "svg.chart.fixed { flex: none; height: 70px; }"

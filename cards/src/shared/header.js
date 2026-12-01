@@ -33,13 +33,30 @@
   window.__igorWall = true;
 
   var MONO = "ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, 'Roboto Mono', 'DejaVu Sans Mono', monospace";
+  // The look follows the theme: its face (--igor-font, else the monospace
+  // one), its titles (--igor-title-font), whether labels are in capitals
+  // (--igor-upper) and how far apart their letters are (--igor-track, a
+  // factor), the cards' padding (--igor-pad), the red mark of a column's
+  // title (--igor-mark). A theme that sets none of them changes nothing.
+  var FONT = "var(--igor-font, " + MONO + ")";
+  var TITLE = "var(--igor-title-font, 'Chakra Petch', " + MONO + ")";
+  // Rubik ships with the cards; it is fetched only by a theme that names it.
+  (function () {
+    if (document.getElementById("igor-faces")) return;
+    var s = document.createElement("style");
+    s.id = "igor-faces";
+    s.textContent = [300, 400, 500, 600].map(function (w) {
+      return "@font-face{font-family:'Rubik';font-style:normal;font-weight:" + w + ";font-display:swap;src:url(/nives_static/fonts/rubik-latin-" + w + "-normal.woff2) format('woff2')}";
+    }).join("");
+    document.head.appendChild(s);
+  })();
   // Colours follow the theme, with the Igor Journal values when it is not set.
   var BASE = [
     ":host { display: block; --igor-radius: var(--ha-card-border-radius, 3px); --fg: var(--primary-text-color, #d5dbe1); --dim: var(--secondary-text-color, #6b7682); --faint: var(--disabled-text-color, #3d464f);",
     "  --line: var(--divider-color, #1d242c); --card: var(--ha-card-background, var(--card-background-color, #12171c)); --bg: var(--primary-background-color, #0d1014);",
     "  --acc: var(--primary-color, #6cc4f5); --ok: var(--rgb-green-color, 92, 194, 143); --okc: rgb(var(--ok)); --wait: #d9a441; --bad: #e0675f; --track: var(--outline-color, #1f262e);",
-    "  font-family: " + MONO + "; }",
-    "ha-card { height: 100%; box-sizing: border-box; padding: 8px 10px; display: flex; flex-direction: column; overflow: hidden; color: var(--fg); font-size: 12px; line-height: 1.35; }",
+    "  font-family: " + FONT + "; }",
+    "ha-card { height: 100%; box-sizing: border-box; padding: var(--igor-pad, 8px 10px); display: flex; flex-direction: column; overflow: hidden; color: var(--fg); font-size: 12px; line-height: 1.35; }",
     ".sub { color: var(--dim); font-size: 11px; }",
     ".top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--fg); padding-bottom: 5px; border-bottom: 1px solid var(--line); margin-bottom: 4px; flex: none; }",
     ".top .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
