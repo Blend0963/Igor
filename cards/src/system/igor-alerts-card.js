@@ -10,13 +10,13 @@
     build() {
       this.style([
         ".sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; padding: 4px 0 8px; border-bottom: 1px solid var(--line); flex: none; }",
-        ".sum b { display: block; font-size: 19px; font-weight: 500; }",
-        ".sum span { color: var(--dim); font-size: 10.5px; }",
+        ".sum b { display: block; font-size: calc(19px * var(--igor-zoom, 1)); font-weight: 500; }",
+        ".sum span { color: var(--dim); font-size: calc(10.5px * var(--igor-zoom, 1)); }",
         ".al { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px dashed var(--line); --mdc-icon-size: 18px; }",
         ".al:last-child { border-bottom: 0; }",
-        ".al .t div { color: var(--dim); font-size: 11px; }",
+        ".al .t div { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
         ".al.warn ha-icon { color: var(--wait); } .al.bad ha-icon { color: var(--bad); }",
-        ".chip { font-size: 10.5px; border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); padding: 2px 9px; color: var(--dim); background: none; font-family: inherit; cursor: pointer; white-space: nowrap; }",
+        ".chip { font-size: calc(10.5px * var(--igor-zoom, 1)); border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); padding: 2px 9px; color: var(--dim); background: none; font-family: inherit; cursor: pointer; white-space: nowrap; }",
         ".ok { color: var(--okc); padding: 10px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

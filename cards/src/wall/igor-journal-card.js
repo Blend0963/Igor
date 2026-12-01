@@ -10,21 +10,21 @@
         ".e > .b { grid-column: 2 / 4; display: grid; gap: 4px; min-width: 0; }",
         ".q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
         ".a { border-left: 2px solid var(--acc); padding-left: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }",
-        ".r { font-size: 10px; border-radius: var(--igor-radius, 3px); padding: 1px 8px; border: 1px solid; white-space: nowrap; align-self: start; }",
+        ".r { font-size: calc(10px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 1px 8px; border: 1px solid; white-space: nowrap; align-self: start; }",
         ".r.local { color: var(--okc); border-color: rgba(92,194,143,0.4); } .r.online { color: var(--wait); border-color: rgba(217,164,65,0.4); } .r.fail { color: var(--bad); border-color: rgba(224,103,95,0.4); }",
         ".chips { display: flex; flex-wrap: wrap; gap: 4px; }",
-        ".chip { font-size: 11px; padding: 1px 7px; border-radius: var(--igor-radius, 3px); background: rgba(92,194,143,0.1); color: var(--okc); }",
+        ".chip { font-size: calc(11px * var(--igor-zoom, 1)); padding: 1px 7px; border-radius: var(--igor-radius, 3px); background: rgba(92,194,143,0.1); color: var(--okc); }",
         ".chip.fail { background: rgba(224,103,95,0.12); color: var(--bad); }",
         ".e:last-child { border-bottom: 0; }",
         ".h { color: var(--faint); }",
         ".q { color: var(--fg); }",
 
         ".a { color: var(--acc); }",
-        ".m { color: var(--dim); font-size: 11px; }",
+        ".m { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
         ".m .okc + span::before, .m span + span::before { content: ' · '; color: var(--faint); }",
         ".stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; padding-top: 6px; border-top: 1px solid var(--line); margin-top: 6px; flex: none; }",
-        ".stats b { display: block; color: var(--fg); font-weight: 500; font-size: 14px; }",
-        ".stats span { color: var(--dim); font-size: 10px; }",
+        ".stats b { display: block; color: var(--fg); font-weight: 500; font-size: calc(14px * var(--igor-zoom, 1)); }",
+        ".stats span { color: var(--dim); font-size: calc(10px * var(--igor-zoom, 1)); }",
         ".empty { color: var(--dim); padding: 10px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

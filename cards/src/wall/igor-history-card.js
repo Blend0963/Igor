@@ -11,8 +11,8 @@
       this.config = config;
     }
     build() {
-      this.style(".leg { display: flex; gap: 10px; font-size: 11px; flex: none; }\nsvg.chart { min-height: 50px; }\n" +
-        ".rng { display: flex; gap: 12px; flex-wrap: wrap; font-size: 10.5px; color: var(--dim); margin: -2px 0 4px; flex: none; } .rng:empty { display: none; } .rng b { font-weight: 500; }");
+      this.style(".leg { display: flex; gap: 10px; font-size: calc(11px * var(--igor-zoom, 1)); flex: none; }\nsvg.chart { min-height: 50px; }\n" +
+        ".rng { display: flex; gap: 12px; flex-wrap: wrap; font-size: calc(10.5px * var(--igor-zoom, 1)); color: var(--dim); margin: -2px 0 4px; flex: none; } .rng:empty { display: none; } .rng b { font-weight: 500; }");
       var card = el("ha-card", "", this.shadowRoot);
       var top = el("div", "top", card);
       el("span", "t", top, this.config.title || "");

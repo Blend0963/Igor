@@ -16,6 +16,8 @@ import { Router, json, type Request, type Response, type NextFunction } from "ex
 import { identityOf } from "./identity.js";
 import { canCall, canRead, roleOf, type Identity, type Role } from "./roles.js";
 import type { HaAsk } from "./ha-ws.js";
+import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
+import express from "express";
 
 export interface SiteState {
   entity_id: string;
@@ -42,16 +44,27 @@ export interface Dashboard {
   views: unknown[];
 }
 
+/** What the gateway needs of Igor to let a visitor talk to him. */
+export interface SiteIgor {
+  ask(user: string, text: string): Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  /** A short judgement of the model (which cards answer); undefined when it fails. */
+  judge?(system: string, user: string): Promise<string | undefined>;
+  transcribe?(audio: Buffer, mime: string): Promise<string>;
+  speak?(text: string): Promise<Buffer>;
+}
+
 export interface SiteOptions {
   roles: readonly Role[];
   /** Dashboards by address ("igor-wall"), as they are now. */
   dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
   /** The drawing (an SVG path, 24 × 24) of an icon, or undefined. */
   icon?: (name: string) => string | undefined;
+  /** Igor himself: asked in words, he answers in words. */
+  igor?: SiteIgor;
   /** Questions to Home Assistant's WebSocket (long statistics). */
   ask?: HaAsk;
   /** A theme's variables, as CSS, by its name; the site's own theme when the name is unknown or unset. */
-  themeCss?: (name?: string) => string;
+  themeCss?: (name?: string, dashboard?: string) => string;
   trustedProxies: readonly string[];
   ha: HaGate;
   log?: (line: string) => void;
@@ -62,6 +75,11 @@ const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 const TARGET_KEYS = ["entity_id", "target", "area_id", "device_id", "floor_id", "label_id"];
 /** Attributes that carry a key to something else (a camera's stream token). */
 const SECRET_ATTRIBUTES = ["access_token", "entity_picture"];
+/**
+ * Services no page of the site may call, whatever a role says, even « * »:
+ * they stop or rewrite the house itself. They are done in Home Assistant.
+ */
+const NEVER = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
 /** Services that only read: allowed on what the role may read. */
 const READ_SERVICES = ["weather.get_forecasts"];
 const PICTURE_PATH = /^\/api\/(camera_proxy|media_player_proxy|image_proxy)\//;
@@ -115,6 +133,8 @@ export function createSiteRouter(options: SiteOptions): Router {
       pages: req.role!.pages,
       dashboards: allowed(req.role!, await dashboards()),
       home: req.role!.home ?? null,
+      talk: req.role!.talk && !!options.igor,
+      voice: req.role!.talk && !!options.igor?.transcribe,
     });
   });
 
@@ -134,7 +154,70 @@ export function createSiteRouter(options: SiteOptions): Router {
   });
 
   router.get("/theme.css", (req: Asked, res: Response) => {
-    res.type("text/css").send(options.themeCss?.(req.role!.theme) ?? "");
+    res.type("text/css").send(options.themeCss?.(req.role!.theme, typeof req.query.d === "string" ? req.query.d : undefined) ?? "");
+  });
+
+  // Talking to Igor. He answers in words; the screen is then given the cards,
+  // among those of the visitor's own dashboards, that answer the question.
+  const mayTalk = (req: Asked, res: Response): boolean => {
+    if (req.headers["x-igor-site"] !== "1") {
+      res.status(400).json({ error: "missing X-Igor-Site" });
+      return false;
+    }
+    if (!req.role!.talk || !options.igor) {
+      res.status(403).json({ error: "not allowed" });
+      return false;
+    }
+    return true;
+  };
+
+  router.post("/igor/ask", json({ limit: "16kb" }), async (req: Asked, res: Response) => {
+    if (!mayTalk(req, res)) return;
+    const text = typeof (req.body as { text?: unknown })?.text === "string" ? (req.body as { text: string }).text.trim() : "";
+    if (!text || text.length > 2000) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    try {
+      const said = await options.igor!.ask(req.who!.user, text);
+      log(`[site] ${req.who!.user} (${req.role!.name}): asked Igor`);
+      let scene: unknown[] = [];
+      if (options.igor!.judge && said.answer) {
+        const cards = catalogue(await dashboards(), req.role!.dashboards);
+        if (cards.length) scene = parsePick(await options.igor!.judge(SCENE_SYSTEM, sceneQuestion(text, said.answer, cards)), cards).map((c) => c.config);
+      }
+      res.json({ answer: said.answer, actions: said.actions ?? [], scene });
+    } catch {
+      res.status(502).json({ error: "igor unavailable" });
+    }
+  });
+
+  router.post("/igor/stt", express.raw({ type: ["audio/*", "application/octet-stream"], limit: "8mb" }), async (req: Asked, res: Response) => {
+    if (!mayTalk(req, res)) return;
+    if (!options.igor!.transcribe || !Buffer.isBuffer(req.body) || !req.body.length) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    try {
+      res.json({ text: await options.igor!.transcribe(req.body, String(req.headers["content-type"] ?? "audio/webm").split(";")[0]) });
+    } catch {
+      res.status(502).json({ error: "igor unavailable" });
+    }
+  });
+
+  router.post("/igor/tts", json({ limit: "32kb" }), async (req: Asked, res: Response) => {
+    if (!mayTalk(req, res)) return;
+    const text = typeof (req.body as { text?: unknown })?.text === "string" ? (req.body as { text: string }).text.trim().slice(0, 1500) : "";
+    if (!options.igor!.speak || !text) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    try {
+      res.setHeader("Content-Type", "audio/mpeg");
+      res.send(await options.igor!.speak(text));
+    } catch {
+      res.status(502).json({ error: "igor unavailable" });
+    }
   });
 
   // Icons are the same for everyone and never change: the browser keeps them.
@@ -183,7 +266,7 @@ export function createSiteRouter(options: SiteOptions): Router {
       return;
     }
     const reads = READ_SERVICES.includes(service) && entities.length > 0 && entities.every((e) => canRead(req.role!, e));
-    if (!reads && !canCall(req.role!, service, entities)) {
+    if (NEVER.test(service) || (!reads && !canCall(req.role!, service, entities))) {
       log(`[site] ${req.who!.user} (${req.role!.name}): REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;

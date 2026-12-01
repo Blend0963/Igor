@@ -41,6 +41,11 @@ const roleSchema = z.object({
   pages: z.array(z.string().regex(/^[a-z0-9-]+$/)).default([]),
   /** The dashboards this role may open, by address ("igor-wall"). */
   dashboards: z.array(z.string().regex(/^igor-[a-z0-9-]+$/)).default([]),
+  /**
+   * May talk to Igor. Igor then acts with his own reach in the house, not
+   * the role's lists: give it only to who may ask him anything.
+   */
+  talk: z.boolean().default(false),
   /** The theme this role's screens wear ("Igor Sobre"); the site's own when unset. */
   theme: z.string().min(1).max(60).optional(),
   /** Where this role lands: "/igor-wall/maison". Must be in one of its dashboards. */

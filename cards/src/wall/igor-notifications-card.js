@@ -101,7 +101,7 @@
     build() {
       this.style([
         ".list { flex: 1; min-height: 0; overflow-y: auto; }",
-        ".sec { color: var(--faint); font-size: 10px; letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); padding: 8px 0 3px; display: flex; justify-content: space-between; }",
+        ".sec { color: var(--faint); font-size: calc(10px * var(--igor-zoom, 1)); letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); padding: 8px 0 3px; display: flex; justify-content: space-between; }",
         ".n { display: grid; grid-template-columns: 6ch minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: start; }",
         ".n .h { color: var(--faint); font-variant-numeric: tabular-nums; }",
         ".n .b { min-width: 0; display: grid; gap: 2px; }",
@@ -112,9 +112,9 @@
         ".n.open .m .pic { max-height: 260px; }",
         ".n.open .m { max-height: none; }",
         ".n .m a, .n .map { color: var(--acc); text-decoration: none; }",
-        ".n .map { font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 14px; }",
+        ".n .map { font-size: calc(11px * var(--igor-zoom, 1)); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 14px; }",
         ".n.wait { border-left: 2px solid var(--igor-signal, #e5323b); padding-left: 8px; }",
-        ".chip { font-size: 10px; border-radius: var(--igor-radius, 3px); padding: 1px 8px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }",
+        ".chip { font-size: calc(10px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 1px 8px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }",
         ".x { background: none; border: 1px solid var(--line); color: var(--dim); border-radius: var(--igor-radius, 3px); width: 30px; height: 30px; padding: 0; display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 16px; }",
         ".x:hover { color: var(--fg); border-color: var(--acc); }",
         ".empty { color: var(--dim); padding: 8px 0; }"

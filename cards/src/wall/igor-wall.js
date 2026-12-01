@@ -12,9 +12,9 @@
   var WALL_CSS = [
     ":host { display: block; background: var(--bg); }",
     ".wall { display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }",
-    ".cols { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 10px; box-sizing: border-box; }",
-    ".col { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }",
-    ".hd { font-size: 10.5px; letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); color: var(--faint); padding: 4px 2px 0; flex: none; }",
+    ".cols { flex: 1; min-height: 0; display: grid; gap: var(--igor-gap, 10px); padding: var(--igor-gap, 10px); box-sizing: border-box; }",
+    ".col { display: flex; flex-direction: column; gap: var(--igor-gap-card, 6px); min-height: 0; min-width: 0; }",
+    ".hd { font-size: calc(10.5px * var(--igor-zoom, 1)); letter-spacing: calc(0.14em * var(--igor-track, 1)); text-transform: var(--igor-upper, uppercase); color: var(--faint); padding: 4px 2px 0; flex: none; }",
     ".hd::before { content: ''; display: var(--igor-mark, inline-block); width: 5px; height: 5px; background: var(--igor-signal, #e5323b); margin-right: 7px; vertical-align: 1px; }",
     ".hd:first-child { padding-top: 0; }",
     ".slot { flex: none; min-width: 0; }",
@@ -25,7 +25,7 @@
     ".stack .slot.grow { flex: none; min-height: 260px; }",
     // Stacked (a phone), the bar stays on top while the page scrolls.
     ".wall.stack { overflow: visible; } .wall.stack > .ticker { position: sticky; top: 0; z-index: 3; }",
-    ".err { color: var(--bad); font-size: 12px; padding: 8px; }",
+    ".err { color: var(--bad); font-size: calc(12px * var(--igor-zoom, 1)); padding: 8px; }",
     ".band { flex: none; padding: 0 10px; }",
     ".band.above { padding-top: 10px; } .band.above:empty, .band.below:empty { display: none; }",
     ".band.below { padding-bottom: 10px; }"

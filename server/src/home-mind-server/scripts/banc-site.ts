@@ -9,7 +9,7 @@
  * sont inventés d'après les entités que les tableaux de bord nomment. Le banc
  * joue aussi le proxy : /igor-…/… et /nives_static/… comme en service.
  *
- * BANC_THEME="Igor Sobre" habille les pages avec ce thème.
+ * BANC_THEME="Igor Journal" habille les pages avec ce thème (par défaut : Igor Sobre, comme le site).
  * BANC_PAGES=igor-wall/maison,igor-admin/igor ne passe que ces pages.
  *
  * Il vérifie : chaque page de chaque tableau de bord s'affiche sans erreur
@@ -49,14 +49,14 @@ const states: SiteState[] = [...ids]
   .map((id, i) => {
     const domain = id.split(".")[0];
     const sensor = domain === "sensor";
-    return { entity_id: id, state: sensor ? String(10 + (i % 60)) : DOMAINS[domain], attributes: sensor ? { unit_of_measurement: /temp/.test(id) ? "°C" : "%" } : domain === "weather" ? { temperature: 7, temperature_unit: "°C", wind_speed: 11 } : {}, last_changed: now, last_updated: now };
+    return { entity_id: id, state: sensor ? String(10 + (i % 60)) : DOMAINS[domain], attributes: sensor ? { unit_of_measurement: /temp/.test(id) ? "°C" : "%" } : domain === "weather" ? { temperature: 7, temperature_unit: "°C", wind_speed: 11 } : domain === "light" ? { friendly_name: "Salon", brightness: 150, supported_color_modes: ["color_temp", "rgb"], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500, color_temp_kelvin: 3000 } : {}, last_changed: now, last_updated: now };
   });
 if (states[0]) states.find((s) => s.entity_id.startsWith("light."))!.state = "on";
 
 const calls: string[] = [];
 const roles = parseRoles({
   roles: [
-    { name: "tout", users: ["tout"], read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }], dashboards: names, home: "/" + names[0], ...(process.env.BANC_THEME ? { theme: process.env.BANC_THEME } : {}) },
+    { name: "tout", users: ["tout"], read: ["*"], talk: true, call: [{ services: ["*"], entities: ["*"], bare: true }], dashboards: names, home: "/" + names[0], ...(process.env.BANC_THEME ? { theme: process.env.BANC_THEME } : {}) },
     { name: "un-seul", users: ["un-seul"], read: ["light.*"], call: [{ services: ["light.*"], entities: ["light.*"] }], dashboards: [names[0]] },
   ],
 });
@@ -75,7 +75,7 @@ app.use(
     trustedProxies: ["127.0.0.1", "::1", "::ffff:127.0.0.1"],
     dashboards: async () => dashboards,
     icon: mdiIcon,
-    themeCss: themeCss(path.join(repo, "nives/rootfs/opt/igor-themes/igor-journal.yaml")),
+    themeCss: ((themed) => (name?: string, d?: string) => themed(name ?? (d === "igor-voiture" ? "Igor Journal" : undefined)))(themeCss(path.join(repo, "nives/rootfs/opt/igor-themes/igor-journal.yaml"), "Igor Sobre")),
     log: () => {},
     ha: {
       states: async () => states,
@@ -87,6 +87,8 @@ app.use(
       history: async (_start, ids) => ids.map((id, k) => Array.from({ length: 48 }, (_x, i) => ({ entity_id: id, state: String(20 + k + Math.sin(i / 4) * 5), last_changed: new Date(Date.now() - (48 - i) * 3600e3).toISOString() }))),
     },
     ask: async (messages) => messages.map(() => ({})),
+    // Igor, pour le banc : il répète, et « choisit » les deux premières cartes.
+    igor: { ask: async (_user, text) => ({ answer: `Presque. La lumière du salon est allumée. (Vous avez demandé : ${text})`, actions: [] }), judge: async () => '{"cartes":["c1","c4"]}' },
   })
 );
 app.use("/site/nives_static", express.static(path.join(repo, "nives/rootfs/opt/nives/frontend")));
@@ -105,7 +107,7 @@ const check = (ok: boolean, label: string, detail = "") => {
   if (!ok) failed++;
 };
 
-const SIZES: Record<string, [number, number]> = { "igor-voiture": [1024, 600], "igor-admin": [412, 915], "igor-tablette": [1280, 800] };
+const SIZES: Record<string, [number, number]> = { "igor-mur": [1920, 1080], "igor-voiture": [1024, 600], "igor-admin": [412, 915], "igor-tablette": [1280, 800] };
 for (const name of names) {
   const [width, height] = SIZES[name] ?? [1600, 900];
   const page = await browser.newPage({ viewport: { width, height } });
@@ -137,6 +139,31 @@ for (const name of names) {
     }
     await page.screenshot({ path: path.join(out, `${name}--${view.path ?? "0"}.png`) });
     check(!!drawn && !/ 0$/.test(drawn) && !errors.length, label, errors[0] ?? drawn);
+  }
+  await page.close();
+}
+
+// Parler à Igor : la question écrite, la réponse et les cartes choisies.
+{
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${origin}/${names.includes("igor-mur") ? "igor-mur" : names[0]}/`);
+  await page.waitForTimeout(9000);
+  await page.screenshot({ path: path.join(out, "igor--veille.png") });
+  await page.evaluate(`window.IgorVoice.ask("je pars, est-ce que tout est bon ?")`);
+  await page.waitForTimeout(3500);
+  await page.screenshot({ path: path.join(out, "igor--reponse.png") });
+  const shown = (await page.evaluate(`(() => { const r = [...document.body.children].find((n) => n.shadowRoot && n.shadowRoot.querySelector(".veil")); return r ? r.shadowRoot.querySelector(".a").textContent + " | " + r.shadowRoot.querySelectorAll(".scene > div").length : ""; })()`)) as string;
+  check(/^Presque.* \| 2$/.test(shown) && !errors.length, "Igor répond et l'écran montre les cartes choisies", errors[0] ?? shown);
+  // L'appui long : les réglages d'une lumière.
+  const light = states.find((s) => s.entity_id.startsWith("light."))?.entity_id;
+  if (light) {
+    await page.evaluate(`window.IgorVoice && document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); window.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: "${light}" } }))`);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(out, "igor--reglages.png") });
+    const sheet = (await page.evaluate(`(() => { const r = [...document.body.children].find((n) => n.shadowRoot && n.shadowRoot.querySelector(".sheet")); return r ? r.shadowRoot.querySelectorAll("input[type=range]").length + " " + r.shadowRoot.querySelectorAll(".dots button").length : ""; })()`)) as string;
+    check(sheet === "2 10" && !errors.length, "l'appui long ouvre les réglages d'une lumière (intensité, chaleur, couleurs)", errors[0] ?? sheet);
   }
   await page.close();
 }

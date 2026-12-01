@@ -19,7 +19,7 @@
         ".n .h { color: var(--faint); font-variant-numeric: tabular-nums; }",
         ".n.old { color: var(--dim); }",
         ".n.link { cursor: pointer; }",
-        ".src { color: var(--dim); font-size: 11px; }",
+        ".src { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",
         ".empty { color: var(--dim); padding: 8px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

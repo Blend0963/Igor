@@ -19,7 +19,7 @@
         "", "ha-card { justify-content: center; }",
         ".ctl { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; --mdc-icon-size: 20px; }",
         ".ctl > ha-icon { color: var(--acc); cursor: pointer; }",
-        ".n { font-size: 14px; } .s { color: var(--dim); font-size: 11.5px; }",
+        ".n { font-size: calc(14px * var(--igor-zoom, 1)); } .s { color: var(--dim); font-size: calc(11.5px * var(--igor-zoom, 1)); }",
         ".bs { display: flex; gap: 8px; }",
         ".bs button { width: 48px; height: 42px; border: 1px solid var(--line); border-radius: var(--igor-radius, 3px); background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 20px; }",
         ".bs button.done { border-color: var(--acc); }"

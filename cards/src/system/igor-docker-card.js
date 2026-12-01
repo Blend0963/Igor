@@ -78,12 +78,12 @@
       this.style([
         ".list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }",
         ".ct { display: grid; grid-template-columns: 8px minmax(0, 1fr) 7ch 40px 6ch; gap: 6px; align-items: center; padding: 2px 0; cursor: pointer; }",
-        ".hid { color: var(--faint); font-size: 10.5px; margin-top: auto; padding-top: 4px; flex: none; }",
+        ".hid { color: var(--faint); font-size: calc(10.5px * var(--igor-zoom, 1)); margin-top: auto; padding-top: 4px; flex: none; }",
         ".dot { width: 7px; height: 7px; border-radius: 50%; background: var(--okc); }",
         ".dot.off { background: var(--bad); }",
         ".nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-        ".cp { color: var(--dim); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }",
-        ".info { grid-column: 2 / -1; color: var(--faint); font-size: 10.5px; margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+        ".cp { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); text-align: right; font-variant-numeric: tabular-nums; }",
+        ".info { grid-column: 2 / -1; color: var(--faint); font-size: calc(10.5px * var(--igor-zoom, 1)); margin-top: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
         ".empty { color: var(--dim); padding: 10px 0; }"
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);

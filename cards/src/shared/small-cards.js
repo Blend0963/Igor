@@ -11,8 +11,8 @@
     ".ic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--k, var(--dim)) 16%, transparent); color: var(--k, var(--dim)); --mdc-icon-size: 17px; }",
     ".k-ok { --k: rgb(var(--ok)); } .k-acc { --k: var(--acc); } .k-wait { --k: var(--wait); } .k-bad { --k: var(--bad); }",
     ".pn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".sn { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".pill { font-size: 10.5px; border: 1px solid var(--line); color: var(--dim); border-radius: var(--igor-radius, 3px); padding: 1px 8px; cursor: pointer; background: none; font-family: inherit; }",
+    ".sn { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".pill { font-size: calc(10.5px * var(--igor-zoom, 1)); border: 1px solid var(--line); color: var(--dim); border-radius: var(--igor-radius, 3px); padding: 1px 8px; cursor: pointer; background: none; font-family: inherit; }",
     ".pill.on { border-color: rgba(var(--ok), 0.45); color: var(--okc); }",
     ".pill:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }"
   ].join("\n");
