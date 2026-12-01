@@ -162,6 +162,10 @@
   function callApi(method, path) {
     var m = /^history\/period\/([^?]+)\?filter_entity_id=([^&]+)/.exec(String(path));
     if (method === "GET" && m) return getJson("/history?start=" + m[1] + "&ids=" + encodeURIComponent(m[2]));
+    if (method === "POST" && path === "nives/ask") {
+      return postJson("/igor/ask", { text: (arguments[2] || {}).text }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+        .then(function (j) { return { ok: true, text: j.answer, answer: j.answer }; });
+    }
     return unavailable(String(path).split("?")[0]);
   }
   // A subscription Home Assistant would feed: asked again from time to time.
@@ -195,11 +199,16 @@
         subscribeEvents: function () { return Promise.resolve(function () {}); },
         sendMessagePromise: callWS,
       },
-      formatEntityState: function (s) { return s ? s.state + (s.attributes && s.attributes.unit_of_measurement ? " " + s.attributes.unit_of_measurement : "") : ""; },
+      formatEntityState: function (s) {
+        if (!s) return "";
+        var fr = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", playing: "en lecture", paused: "en pause", idle: "en veille", standby: "en veille", docked: "sur sa base", cleaning: "aspire", returning: "rentre à sa base", home: "à la maison", not_home: "absent", unavailable: "indisponible", unknown: "inconnu" };
+        return (fr[s.state] || s.state) + (s.attributes && s.attributes.unit_of_measurement ? " " + s.attributes.unit_of_measurement : "");
+      },
       formatEntityAttributeValue: function (s, a) { return s && s.attributes ? String(s.attributes[a]) : ""; },
       localize: function () { return ""; },
     };
   }
+  var watchers = [];
   var reading = false;
   function refresh() {
     if (reading || document.hidden) return;
@@ -209,6 +218,8 @@
       list.forEach(function (s) { next[s.entity_id] = s; });
       states = next;
       if (top) top.hass = makeHass();
+      var h = makeHass();
+      watchers.forEach(function (w) { try { w(h); } catch (e) { /* a watcher's fault is its own */ } });
     }).catch(function () {}).then(function () { reading = false; });
   }
 
@@ -306,15 +317,21 @@
     window.addEventListener("location-changed", route);
     window.addEventListener("popstate", route);
     window.addEventListener("hass-notification", function (e) { if (e.detail && e.detail.message) toast(e.detail.message); });
-    window.addEventListener("hass-more-info", function () { toast("Le détail de cet appareil n'est pas encore sur le site."); });
+    window.addEventListener("hass-more-info", function (e) { if (window.IgorMore && e.detail) window.IgorMore.open(e.detail.entityId); });
     window.addEventListener("hass-toggle-menu", function () { toast("Le menu de Home Assistant n'existe pas sur le site."); });
     document.addEventListener("visibilitychange", refresh);
     getJson("/me").then(function (j) { me = j; }).catch(function () {}).then(function () {
       return getJson("/states").then(function (list) { list.forEach(function (s) { states[s.entity_id] = s; }); }).catch(function () {});
     }).then(function () {
       route();
+      if (window.IgorVoice) window.IgorVoice.start();
       setInterval(refresh, 2000);
     });
   }
-  window.IgorSite = { start: start };
+  // For the page's other parts (talking to Igor): the same cards, the same « hass ».
+  window.IgorSite = {
+    start: start, createCard: createCard, hass: makeHass, toast: toast, api: API,
+    me: function () { return me; },
+    onHass: function (w) { watchers.push(w); return function () { watchers = watchers.filter(function (x) { return x !== w; }); }; },
+  };
 })();

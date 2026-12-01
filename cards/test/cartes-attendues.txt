@@ -32,6 +32,7 @@ igor-history-card
 igor-tiles-card
 igor-control-card
 igor-clock-card
+igor-standby-card
 igor-alerts-card
 igor-music-card
 igor-facts-card

@@ -1,3 +1,15 @@
+## 0.62.60 — Le site Igor : lui parler, l'écran qui répond, le mur en veille
+
+- **Rien ne change pour l'add-on**, sauf une carte en plus (la veille).
+- **Parler à Igor sur le site.** Un œil rouge, en bas à droite, ouvre l'écoute : vous parlez (ou vous écrivez), Igor répond à voix haute et sa phrase s'affiche. Ouvrir une page avec `?ecoute=1` lance l'écoute tout de suite (un bouton d'autoradio, un raccourci de téléphone).
+- **L'écran qui répond.** Pendant qu'Igor répond, le modèle (Mistral) choisit jusqu'à quatre de **vos cartes existantes** qui aident à répondre, et le site les affiche : la météo si vous demandez le temps, la caméra, les trains… Igor ne dessine rien : il pioche dans les cartes des tableaux de bord que votre rôle peut ouvrir, donc jamais rien que vous ne pourriez déjà voir. L'écran revient tout seul au bout d'une minute.
+- **Le mur en veille** : une nouvelle carte, `custom:igor-standby-card`. L'heure en très grand, une phrase sur la maison (« Tout va bien à la maison », et ce qu'il faut savoir sinon), quelques chiffres à lire d'un coup d'œil, les pièces éclairées.
+- **L'appui long ouvre les réglages de l'appareil**, sur le site aussi : pour une lumière, l'intensité, la chaleur du blanc et la couleur ; pour un ventilateur, la vitesse et le mode ; pour un volet, la position ; pour une enceinte, le volume et la source ; pour l'aspirateur, le départ, la pause, le retour et la puissance.
+- **Un rôle peut tout commander** (`"services": ["*"]`), pour le propriétaire : plus de « votre rôle ne permet pas » sur ce que vos tableaux de bord proposent. Restent refusés à tout le monde, depuis le site : l'arrêt et le redémarrage de Home Assistant, les commandes système, les purges et les sauvegardes. Cela se fait dans Home Assistant.
+- **Qui a le droit de parler** : un rôle marqué `"talk": true`. Attention : quand il agit, Igor le fait avec ses propres droits dans la maison, pas avec les listes du rôle. À ne donner qu'à qui peut tout lui demander.
+- **Pas encore** : l'affichage sans s'adresser à Igor (une question entendue dans la pièce), les boutons d'action proposés par Igor, les nouvelles cartes (recherche web, image, vidéo, minuteur), la carte Igor Explorer sur le site.
+- Testé par les essais du serveur et sur le banc, avec un Igor et un Home Assistant simulés. **Non testé avec le vrai Mistral, ni avec un vrai micro.**
+
 ## 0.62.59 — « Igor Sobre » : plus lisible, et par défaut sur le site
 
 - **Le site Igor s'habille maintenant en « Igor Sobre » par défaut.** Pour revenir à l'ancien aspect : `SITE_THEME='Igor Journal'`, ou `"theme": "Igor Journal"` dans un rôle. Dans Home Assistant, rien ne change tout seul : le thème se choisit dans Profil → Thème.

@@ -8,6 +8,7 @@ import { identityOf } from "./identity.js";
 import { createSiteRouter, type SiteState } from "./router.js";
 import { liveDashboards, mdiIcon } from "./dashboards.js";
 import { createHaAsk } from "./ha-ws.js";
+import { catalogue, parsePick } from "./scene.js";
 
 const ROLES = parseRoles({
   roles: [
@@ -139,7 +140,8 @@ describe("gateway", () => {
           ...ROLES,
           ...parseRoles({
             roles: [
-              { name: "tout", groups: ["admins"], read: ["*"] },
+              { name: "tout", groups: ["admins"], read: ["*"], talk: true, dashboards: ["igor-wall"] },
+              { name: "patron", users: ["patron"], read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }] },
               { name: "voiture", users: ["autoradio"], read: ["sensor.*"], call: [{ services: ["script.voiture_dire"], bare: true }], dashboards: ["igor-voiture"], home: "/igor-voiture/route" },
             ],
           }),
@@ -147,10 +149,16 @@ describe("gateway", () => {
         dashboards: async () =>
           new Map([
             ["igor-voiture", { title: "Voiture", views: [{ path: "route" }] }],
-            ["igor-wall", { views: [{ path: "maison" }] }],
+            ["igor-wall", { views: [{ path: "maison", cards: [{ type: "custom:igor-wall", columns: [{ cards: [{ type: "custom:igor-weather-card", entity: "weather.maison" }, { type: "custom:igor-buttons-card", buttons: [] }, { card: { type: "custom:igor-camera-card", entity: "camera.salon", title: "caméra" } }] }] }] }] }],
           ]),
         icon: mdiIcon,
         ask: async (messages) => messages.map((m) => ({ asked: m })),
+        igor: {
+          ask: async (user, text) => ({ answer: `${user} a dit ${text}`, actions: [{ kind: "light", label: "Salon · allumé" }] }),
+          judge: async (_system, question) => (question.includes("c2 — camera") ? 'Voici : {"cartes": ["c2", "c9", "c2"]}' : "{}"),
+          transcribe: async (audio, mime) => `${audio.length} octets de ${mime}`,
+          speak: async (text) => Buffer.from(text),
+        },
         trustedProxies: ["127.0.0.1"],
         log: (l) => lines.push(l),
         ha: {
@@ -260,6 +268,15 @@ describe("gateway", () => {
     expect((await post({ service: "light.turn_on" }, { "remote-groups": "famille", "remote-user": "zoe" })).status).toBe(403);
   });
 
+  it("never stops or rewrites the house, even for a role allowed everything", async () => {
+    const boss = { "remote-user": "patron" };
+    expect((await post({ service: "light.turn_on", entity_id: "light.salon" }, boss)).status).toBe(200);
+    expect((await post({ service: "script.nimporte" }, boss)).status).toBe(200);
+    for (const service of ["homeassistant.restart", "homeassistant.stop", "hassio.host_shutdown", "shell_command.x", "recorder.purge", "backup.create"]) {
+      expect((await post({ service }, boss)).status).toBe(403);
+    }
+  });
+
   it("draws the icons Home Assistant draws", async () => {
     const res = await get("/icon/mdi:ceiling-light", car);
     expect(res.status).toBe(200);
@@ -295,6 +312,23 @@ describe("gateway", () => {
     expect(res.headers.get("content-type")).toBe("image/jpeg");
     expect((await get("/picture/camera.salon", invite)).status).toBe(404);
     expect((await get("/picture/media_player.salon", all)).status).toBe(404);
+  });
+
+  it("lets a role that may talk ask Igor, and shows cards of its own dashboards only", async () => {
+    const say = (body: unknown, who: Record<string, string>, path = "/igor/ask") => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", "x-igor-site": "1", ...who }, body: JSON.stringify(body) });
+    const res = (await (await say({ text: "montre la caméra" }, all)).json()) as { answer: string; scene: { type: string }[]; actions: unknown[] };
+    expect(res.answer).toBe("corentin a dit montre la caméra");
+    expect(res.scene).toEqual([{ type: "custom:igor-camera-card", entity: "camera.salon", title: "caméra" }]);
+    expect(res.actions).toHaveLength(1);
+    expect((await say({ text: "bonjour" }, invite)).status).toBe(403);
+    expect((await say({ text: "" }, all)).status).toBe(400);
+    expect((await fetch(base + "/igor/ask", { method: "POST", headers: { "content-type": "application/json", ...all }, body: "{}" })).status).toBe(400);
+    const heard = await fetch(base + "/igor/stt", { method: "POST", headers: { "content-type": "audio/webm", "x-igor-site": "1", ...all }, body: Buffer.from("abcd") });
+    expect(await heard.json()).toEqual({ text: "4 octets de audio/webm" });
+    expect((await fetch(base + "/igor/stt", { method: "POST", headers: { "content-type": "audio/webm", "x-igor-site": "1", ...invite }, body: Buffer.from("abcd") })).status).toBe(403);
+    expect((await say({ text: "bonjour" }, all, "/igor/tts")).headers.get("content-type")).toBe("audio/mpeg");
+    expect(((await (await get("/me", all)).json()) as { talk: boolean }).talk).toBe(true);
+    expect(((await (await get("/me", invite)).json()) as { talk: boolean }).talk).toBe(false);
   });
 });
 
@@ -362,5 +396,19 @@ describe("dashboards from Home Assistant", () => {
       return { addEventListener: (type, l) => void (listeners[type] = l), close: () => {}, send: () => {} };
     });
     await expect(ask([{ type: "a" }])).rejects.toThrow(/token/);
+  });
+});
+
+describe("scene", () => {
+  const boards = new Map([["igor-a", { views: [{ title: "Maison", cards: [{ type: "custom:igor-wall", bar: { groups: [{ type: "custom:igor-x-card" }] }, columns: [{ cards: [{ type: "custom:igor-weather-card", entity: "weather.m" }, { type: "grid", cards: [{ type: "custom:igor-mini-card", entity: "sensor.t", name: "température" }] }, { type: "custom:igor-weather-card", entity: "weather.m" }, { type: "tile", entity: "light.x" }] }] }] }] }]]);
+  it("lists each card that can answer once, never the containers", () => {
+    const cards = catalogue(boards, ["igor-a", "igor-absent"]);
+    expect(cards.map((c) => c.label)).toEqual(["weather · weather.m (page Maison)", "mini · température · sensor.t (page Maison)"]);
+    expect(catalogue(boards, [])).toEqual([]);
+  });
+  it("keeps of the model's answer only ids that exist", () => {
+    const cards = catalogue(boards, ["igor-a"]);
+    expect(parsePick('```json\n{"cartes":["c2","c7","c1","c2"]}\n```', cards).map((c) => c.id)).toEqual(["c2", "c1"]);
+    for (const bad of [undefined, "", "rien", '{"cartes":"c1"}', "{oups}"]) expect(parsePick(bad, cards)).toEqual([]);
   });
 });
