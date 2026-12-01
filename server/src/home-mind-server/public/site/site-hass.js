@@ -116,22 +116,30 @@
   // ---- the « hass » object ----
   var states = {}, top = null, me = { user: "", name: "", role: "" };
   function unavailable(what) { var e = new Error(NOT_HERE + " (" + what + ")"); e.code = "not_on_site"; return Promise.reject(e); }
-  function callService(domain, service, data, target) {
+  function postJson(path, body) {
+    return fetch(API + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) });
+  }
+  function callService(domain, service, data, target, _notify, wantResponse) {
     data = Object.assign({}, data || {});
     var ids = (target && target.entity_id) || data.entity_id;
     delete data.entity_id;
     var body = { service: domain + "." + service, data: data };
     if (ids !== undefined && ids !== null) body.entity_id = ids;
-    return fetch(API + "/service", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) }).then(function (r) {
-      if (r.status === 403) { toast("Votre rôle ne permet pas cette commande."); throw new Error("not allowed"); }
-      if (!r.ok) { toast("La commande n'est pas passée."); throw new Error(String(r.status)); }
-      refresh();
-      return { context: {} };
+    if (wantResponse) body.return_response = true;
+    return postJson("/service", body).then(function (r) {
+      // What only reads fails quietly: the card says so itself.
+      if (r.status === 403) { if (!wantResponse) toast("Votre rôle ne permet pas cette commande."); throw new Error("not allowed"); }
+      if (!r.ok) { if (!wantResponse) toast("La commande n'est pas passée."); throw new Error(String(r.status)); }
+      if (!wantResponse) { refresh(); return { context: {} }; }
+      return r.json().then(function (j) { return { context: {}, response: j.response }; });
     });
   }
   function callWS(msg) {
     msg = msg || {};
-    if (msg.type === "call_service") return callService(msg.domain, msg.service, msg.service_data, msg.target);
+    if (msg.type === "call_service") return callService(msg.domain, msg.service, msg.service_data, msg.target, false, !!msg.return_response);
+    if (msg.type === "history/history_during_period" || msg.type === "recorder/statistics_during_period") {
+      return postJson("/recorder", msg).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    }
     if (msg.type === "lovelace/dashboards/list") return getJson("/dashboards");
     if (msg.type === "frontend/get_user_data") {
       var v = null;
@@ -144,6 +152,27 @@
     }
     return unavailable(msg.type);
   }
+  // Home Assistant's REST interface, as far as the cards use it here.
+  function callApi(method, path) {
+    var m = /^history\/period\/([^?]+)\?filter_entity_id=([^&]+)/.exec(String(path));
+    if (method === "GET" && m) return getJson("/history?start=" + m[1] + "&ids=" + encodeURIComponent(m[2]));
+    return unavailable(String(path).split("?")[0]);
+  }
+  // A subscription Home Assistant would feed: asked again from time to time.
+  function subscribeMessage(callback, msg) {
+    if (msg && msg.type === "weather/subscribe_forecast" && msg.entity_id) {
+      var ask = function () {
+        callService("weather", "get_forecasts", { type: msg.forecast_type }, { entity_id: msg.entity_id }, false, true).then(function (r) {
+          var f = r.response && r.response[msg.entity_id];
+          callback({ type: msg.forecast_type, forecast: (f && f.forecast) || [] });
+        }).catch(function () {});
+      };
+      ask();
+      var timer = setInterval(ask, 15 * 60 * 1000);
+      return Promise.resolve(function () { clearInterval(timer); });
+    }
+    return Promise.resolve(function () {});
+  }
   function makeHass() {
     return {
       states: states, entities: {}, devices: {}, areas: {}, services: {},
@@ -153,10 +182,10 @@
       locale: { language: "fr", number_format: "language", time_format: "24" }, language: "fr",
       auth: { data: { access_token: "" } },
       callService: callService, callWS: callWS,
-      callApi: function (_m, path) { return unavailable(String(path).split("?")[0]); },
+      callApi: callApi,
       fetchWithAuth: function (url) { return unavailable(String(url).split("?")[0]); },
       connection: {
-        subscribeMessage: function () { return Promise.resolve(function () {}); },
+        subscribeMessage: subscribeMessage,
         subscribeEvents: function () { return Promise.resolve(function () {}); },
         sendMessagePromise: callWS,
       },

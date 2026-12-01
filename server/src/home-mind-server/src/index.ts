@@ -425,7 +425,8 @@ if (siteRolesFile && siteProxies.length) {
     const { liveDashboards } = await import("./site/dashboards.js");
     const { createHaAsk } = await import("./site/ha-ws.js");
     const dashboardFiles = dashboardsDir && existsSync(dashboardsDir) ? loadDashboards(dashboardsDir) : new Map();
-    const dashboards = liveDashboards(createHaAsk(config.haUrl, siteToken), dashboardFiles);
+    const siteAsk = createHaAsk(config.haUrl, siteToken);
+    const dashboards = liveDashboards(siteAsk, dashboardFiles);
     const themeFile = (process.env.SITE_THEME_FILE ?? "").trim() || "/opt/igor-themes/igor-journal.yaml";
     let siteTheme = "";
     try {
@@ -433,7 +434,7 @@ if (siteRolesFile && siteProxies.length) {
     } catch (err) {
       console.error("Site: theme not read —", err instanceof Error ? err.message : err);
     }
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken), dashboards, icon: mdiIcon, themeCss: siteTheme }));
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken), dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk }));
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
     if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
     // Every page of a dashboard is the same page: it reads its address.

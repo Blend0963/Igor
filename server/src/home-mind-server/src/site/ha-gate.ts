@@ -30,8 +30,8 @@ export function createHaGate(haUrl: string, token: string, fetcher: typeof fetch
       });
       return reading;
     },
-    async call(domain, service, entityIds, data) {
-      const res = await fetcher(`${base}/api/services/${domain}/${service}`, {
+    async call(domain, service, entityIds, data, wantResponse) {
+      const res = await fetcher(`${base}/api/services/${domain}/${service}${wantResponse ? "?return_response" : ""}`, {
         method: "POST",
         headers,
         body: JSON.stringify(entityIds.length ? { ...data, entity_id: entityIds } : data),
@@ -39,6 +39,18 @@ export function createHaGate(haUrl: string, token: string, fetcher: typeof fetch
       });
       if (!res.ok) throw new Error(`Home Assistant answered ${res.status}`);
       cached = undefined; // the next page read sees the result
+      return wantResponse ? ((await res.json()) as { service_response?: unknown }).service_response : undefined;
+    },
+    async history(start, entityIds) {
+      const url = `${base}/api/history/period/${encodeURIComponent(start)}?filter_entity_id=${entityIds.join(",")}&minimal_response&no_attributes`;
+      const res = await fetcher(url, { headers, signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(`Home Assistant answered ${res.status}`);
+      return res.json();
+    },
+    async picture(path) {
+      const res = await fetcher(base + path, { headers: { Authorization: headers.Authorization }, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error(`Home Assistant answered ${res.status}`);
+      return { type: res.headers.get("content-type") ?? "application/octet-stream", body: Buffer.from(await res.arrayBuffer()) };
     },
   };
 }
