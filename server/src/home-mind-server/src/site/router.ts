@@ -15,6 +15,7 @@
 import { Router, json, type Request, type Response, type NextFunction } from "express";
 import { identityOf } from "./identity.js";
 import { canCall, canRead, roleOf, type Identity, type Role } from "./roles.js";
+import type { HaAsk } from "./ha-ws.js";
 
 export interface SiteState {
   entity_id: string;
@@ -27,7 +28,12 @@ export interface SiteState {
 /** What the gateway needs of Home Assistant. */
 export interface HaGate {
   states(): Promise<SiteState[]>;
-  call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>): Promise<void>;
+  /** With `wantResponse`, resolves to what the service answers (a forecast, a journal). */
+  call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>, wantResponse?: boolean): Promise<unknown>;
+  /** The states of these entities since `start` (ISO), as Home Assistant's REST history gives them. */
+  history?(start: string, entityIds: string[]): Promise<unknown>;
+  /** A picture of Home Assistant's own (a camera's image, a cover), by its /api/… path. */
+  picture?(path: string): Promise<{ type: string; body: Buffer }>;
 }
 
 /** A dashboard as Home Assistant writes it: a title and views of cards. */
@@ -42,6 +48,8 @@ export interface SiteOptions {
   dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
   /** The drawing (an SVG path, 24 × 24) of an icon, or undefined. */
   icon?: (name: string) => string | undefined;
+  /** Questions to Home Assistant's WebSocket (long statistics). */
+  ask?: HaAsk;
   /** The theme's variables, as CSS. */
   themeCss?: string;
   trustedProxies: readonly string[];
@@ -54,6 +62,21 @@ const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 const TARGET_KEYS = ["entity_id", "target", "area_id", "device_id", "floor_id", "label_id"];
 /** Attributes that carry a key to something else (a camera's stream token). */
 const SECRET_ATTRIBUTES = ["access_token", "entity_picture"];
+/** Services that only read: allowed on what the role may read. */
+const READ_SERVICES = ["weather.get_forecasts"];
+const PICTURE_PATH = /^\/api\/(camera_proxy|media_player_proxy|image_proxy)\//;
+const ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/;
+
+/** A state as the site gives it: no key to anything, pictures by the gateway's own address. */
+function publicState(s: SiteState): SiteState {
+  const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
+  const picture = s.attributes?.entity_picture;
+  if (typeof picture === "string") {
+    if (PICTURE_PATH.test(picture)) attributes.entity_picture = `/site/api/picture/${s.entity_id}?v=${encodeURIComponent(s.last_updated)}`;
+    else if (/^https:\/\//.test(picture)) attributes.entity_picture = picture;
+  }
+  return { ...s, attributes };
+}
 
 type Asked = Request & { who?: Identity; role?: Role };
 
@@ -128,11 +151,7 @@ export function createSiteRouter(options: SiteOptions): Router {
   router.get("/states", async (req: Asked, res: Response) => {
     try {
       const all = await options.ha.states();
-      res.json(
-        all
-          .filter((s) => canRead(req.role!, s.entity_id))
-          .map((s) => ({ ...s, attributes: Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k))) }))
-      );
+      res.json(all.filter((s) => canRead(req.role!, s.entity_id)).map(publicState));
     } catch {
       res.status(502).json({ error: "home assistant unavailable" });
     }
@@ -145,7 +164,7 @@ export function createSiteRouter(options: SiteOptions): Router {
       res.status(400).json({ error: "missing X-Igor-Site" });
       return;
     }
-    const body = (req.body ?? {}) as { service?: unknown; entity_id?: unknown; data?: unknown };
+    const body = (req.body ?? {}) as { service?: unknown; entity_id?: unknown; data?: unknown; return_response?: unknown };
     const service = typeof body.service === "string" ? body.service : "";
     const asked = body.entity_id === undefined || body.entity_id === null ? [] : Array.isArray(body.entity_id) ? body.entity_id : [body.entity_id];
     const entities = asked.filter((e): e is string => typeof e === "string");
@@ -163,16 +182,98 @@ export function createSiteRouter(options: SiteOptions): Router {
       res.status(400).json({ error: "bad request" });
       return;
     }
-    if (!canCall(req.role!, service, entities)) {
+    const reads = READ_SERVICES.includes(service) && entities.length > 0 && entities.every((e) => canRead(req.role!, e));
+    if (!reads && !canCall(req.role!, service, entities)) {
       log(`[site] ${req.who!.user} (${req.role!.name}): REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
     }
     const [domain, name] = service.split(".");
     try {
-      await options.ha.call(domain, name, entities, data as Record<string, unknown>);
-      log(`[site] ${req.who!.user} (${req.role!.name}): ${service} on ${entities.join(",") || "(no entity)"}`);
-      res.json({ ok: true });
+      const wantResponse = body.return_response === true;
+      const response = await options.ha.call(domain, name, entities, data as Record<string, unknown>, wantResponse);
+      // What only reads is asked again and again by the cards: not worth a line each time.
+      if (!wantResponse) log(`[site] ${req.who!.user} (${req.role!.name}): ${service} on ${entities.join(",") || "(no entity)"}`);
+      res.json(wantResponse ? { ok: true, response: response ?? null } : { ok: true });
+    } catch {
+      res.status(502).json({ error: "home assistant unavailable" });
+    }
+  });
+
+  /** The entity ids of a query, all readable by the role, or undefined. */
+  const readable = (role: Role, ids: unknown): string[] | undefined => {
+    const list = (Array.isArray(ids) ? ids : typeof ids === "string" ? ids.split(",") : []).filter((e): e is string => typeof e === "string" && ID.test(e));
+    const asked = Array.isArray(ids) ? ids.length : typeof ids === "string" ? ids.split(",").length : 0;
+    return list.length > 0 && list.length <= 50 && list.length === asked && list.every((e) => canRead(role, e)) ? list : undefined;
+  };
+
+  // The past of what the role may read: the charts.
+  router.get("/history", async (req: Asked, res: Response) => {
+    const start = String(req.query.start ?? "");
+    const ids = readable(req.role!, req.query.ids);
+    if (!ISO.test(start) || !options.ha.history) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!ids) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    try {
+      res.json(await options.ha.history(start, ids));
+    } catch {
+      res.status(502).json({ error: "home assistant unavailable" });
+    }
+  });
+
+  // Two questions of the recorder, by name: nothing else of the WebSocket.
+  router.post("/recorder", json({ limit: "16kb" }), async (req: Asked, res: Response) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const stats = b.type === "recorder/statistics_during_period";
+    if ((!stats && b.type !== "history/history_during_period") || typeof b.start_time !== "string" || !ISO.test(b.start_time) || !options.ask) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const ids = readable(req.role!, stats ? b.statistic_ids : b.entity_ids);
+    if (!ids) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const end = typeof b.end_time === "string" && ISO.test(b.end_time) ? { end_time: b.end_time } : {};
+    const message = stats
+      ? { type: b.type, start_time: b.start_time, ...end, statistic_ids: ids, period: ["5minute", "hour", "day", "week", "month"].includes(String(b.period)) ? b.period : "hour", types: (Array.isArray(b.types) ? b.types : ["mean"]).filter((x) => ["mean", "min", "max", "sum", "state", "change", "last_reset"].includes(String(x))) }
+      : { type: b.type, start_time: b.start_time, ...end, entity_ids: ids, minimal_response: b.minimal_response === true, no_attributes: b.no_attributes !== false, significant_changes_only: b.significant_changes_only === true };
+    try {
+      const [answer] = await options.ask([message]);
+      res.json(answer ?? {});
+    } catch {
+      res.status(502).json({ error: "home assistant unavailable" });
+    }
+  });
+
+  // A camera's image, a record's cover: fetched by the gateway, for who may read the entity.
+  router.get("/picture/:entity", async (req: Asked, res: Response) => {
+    const id = String(req.params.entity);
+    if (!ID.test(id) || !canRead(req.role!, id) || !options.ha.picture) {
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    try {
+      const state = (await options.ha.states()).find((s) => s.entity_id === id);
+      const path = state?.attributes?.entity_picture;
+      if (typeof path !== "string" || !PICTURE_PATH.test(path)) {
+        res.status(404).json({ error: "not found" });
+        return;
+      }
+      const picture = await options.ha.picture(path);
+      // Only an image leaves, whatever Home Assistant sent.
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(picture.type.split(";")[0].trim())) {
+        res.status(404).json({ error: "not found" });
+        return;
+      }
+      res.setHeader("Content-Type", picture.type);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.send(picture.body);
     } catch {
       res.status(502).json({ error: "home assistant unavailable" });
     }

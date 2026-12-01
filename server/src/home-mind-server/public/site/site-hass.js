@@ -68,6 +68,12 @@
   function createCard(cfg) {
     cfg = cfg || {};
     var type = String(cfg.type || "");
+    // A row of buttons with none left for the site takes no room.
+    if (type === "custom:igor-buttons-card" && Array.isArray(cfg.buttons) && !cfg.buttons.length) {
+      var none = document.createElement("div");
+      none.hidden = true;
+      return none;
+    }
     var tag = type.indexOf("custom:") === 0 ? type.slice(7) : "site-" + type;
     if (!customElements.get(tag)) tag = "site-missing";
     var node = document.createElement(tag);
@@ -116,22 +122,30 @@
   // ---- the « hass » object ----
   var states = {}, top = null, me = { user: "", name: "", role: "" };
   function unavailable(what) { var e = new Error(NOT_HERE + " (" + what + ")"); e.code = "not_on_site"; return Promise.reject(e); }
-  function callService(domain, service, data, target) {
+  function postJson(path, body) {
+    return fetch(API + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) });
+  }
+  function callService(domain, service, data, target, _notify, wantResponse) {
     data = Object.assign({}, data || {});
     var ids = (target && target.entity_id) || data.entity_id;
     delete data.entity_id;
     var body = { service: domain + "." + service, data: data };
     if (ids !== undefined && ids !== null) body.entity_id = ids;
-    return fetch(API + "/service", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) }).then(function (r) {
-      if (r.status === 403) { toast("Votre rôle ne permet pas cette commande."); throw new Error("not allowed"); }
-      if (!r.ok) { toast("La commande n'est pas passée."); throw new Error(String(r.status)); }
-      refresh();
-      return { context: {} };
+    if (wantResponse) body.return_response = true;
+    return postJson("/service", body).then(function (r) {
+      // What only reads fails quietly: the card says so itself.
+      if (r.status === 403) { if (!wantResponse) toast("Votre rôle ne permet pas cette commande."); throw new Error("not allowed"); }
+      if (!r.ok) { if (!wantResponse) toast("La commande n'est pas passée."); throw new Error(String(r.status)); }
+      if (!wantResponse) { refresh(); return { context: {} }; }
+      return r.json().then(function (j) { return { context: {}, response: j.response }; });
     });
   }
   function callWS(msg) {
     msg = msg || {};
-    if (msg.type === "call_service") return callService(msg.domain, msg.service, msg.service_data, msg.target);
+    if (msg.type === "call_service") return callService(msg.domain, msg.service, msg.service_data, msg.target, false, !!msg.return_response);
+    if (msg.type === "history/history_during_period" || msg.type === "recorder/statistics_during_period") {
+      return postJson("/recorder", msg).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    }
     if (msg.type === "lovelace/dashboards/list") return getJson("/dashboards");
     if (msg.type === "frontend/get_user_data") {
       var v = null;
@@ -144,6 +158,27 @@
     }
     return unavailable(msg.type);
   }
+  // Home Assistant's REST interface, as far as the cards use it here.
+  function callApi(method, path) {
+    var m = /^history\/period\/([^?]+)\?filter_entity_id=([^&]+)/.exec(String(path));
+    if (method === "GET" && m) return getJson("/history?start=" + m[1] + "&ids=" + encodeURIComponent(m[2]));
+    return unavailable(String(path).split("?")[0]);
+  }
+  // A subscription Home Assistant would feed: asked again from time to time.
+  function subscribeMessage(callback, msg) {
+    if (msg && msg.type === "weather/subscribe_forecast" && msg.entity_id) {
+      var ask = function () {
+        callService("weather", "get_forecasts", { type: msg.forecast_type }, { entity_id: msg.entity_id }, false, true).then(function (r) {
+          var f = r.response && r.response[msg.entity_id];
+          callback({ type: msg.forecast_type, forecast: (f && f.forecast) || [] });
+        }).catch(function () {});
+      };
+      ask();
+      var timer = setInterval(ask, 15 * 60 * 1000);
+      return Promise.resolve(function () { clearInterval(timer); });
+    }
+    return Promise.resolve(function () {});
+  }
   function makeHass() {
     return {
       states: states, entities: {}, devices: {}, areas: {}, services: {},
@@ -153,10 +188,10 @@
       locale: { language: "fr", number_format: "language", time_format: "24" }, language: "fr",
       auth: { data: { access_token: "" } },
       callService: callService, callWS: callWS,
-      callApi: function (_m, path) { return unavailable(String(path).split("?")[0]); },
+      callApi: callApi,
       fetchWithAuth: function (url) { return unavailable(String(url).split("?")[0]); },
       connection: {
-        subscribeMessage: function () { return Promise.resolve(function () {}); },
+        subscribeMessage: subscribeMessage,
         subscribeEvents: function () { return Promise.resolve(function () {}); },
         sendMessagePromise: callWS,
       },
@@ -194,9 +229,38 @@
     viewEl = huiRoot.shadowRoot.getElementById("view");
     huiRoot.lovelace = { config: { views: [] }, mode: "yaml", editMode: false, urlPath: "" };
   }
+  // What belongs to Home Assistant itself has no place on the site: the
+  // buttons to its settings, automations, history, menu, editor. They are
+  // left out here; the dashboards themselves are not touched. A tab left
+  // with nothing but such buttons goes too.
+  function ofTheSite(button) {
+    if (!button || button.menu || button.edit) return false;
+    // The audio windows of the wall's own machine (sound, equaliser, Bluetooth,
+    // and the button that closes them): that machine no longer carries the sound.
+    var act = button.service === "nives.screen" && button.data ? button.data.action : "";
+    if (act === "app" || act === "close") return false;
+    var to = button.navigate;
+    return !(typeof to === "string" && to.charAt(0) === "/" && !/^\/igor-[a-z0-9-]+(\/|$)/.test(to));
+  }
+  function withoutHomeAssistant(cfg) {
+    var CONTAINERS = ["custom:igor-wall", "grid", "vertical-stack", "horizontal-stack", "conditional"];
+    function walk(node, leaves) {
+      if (Array.isArray(node)) { node.forEach(function (n) { walk(n, leaves); }); return; }
+      if (!node || typeof node !== "object") return;
+      if (node.type === "custom:igor-buttons-card" && Array.isArray(node.buttons)) node.buttons = node.buttons.filter(ofTheSite);
+      if (typeof node.type === "string" && CONTAINERS.indexOf(node.type) < 0) leaves.push(node);
+      Object.keys(node).forEach(function (k) { if (k !== "bar") walk(node[k], leaves); });
+    }
+    (cfg.views || []).forEach(function (view) {
+      var leaves = [];
+      walk(view.cards, leaves);
+      if (leaves.length && leaves.every(function (c) { return c.type === "custom:igor-buttons-card" && !(c.buttons || []).length; })) view.visible = false;
+    });
+    return cfg;
+  }
   var dashboards = {};
   function dashboard(name) {
-    if (!dashboards[name]) dashboards[name] = getJson("/dashboard/" + name).catch(function () { delete dashboards[name]; return null; });
+    if (!dashboards[name]) dashboards[name] = getJson("/dashboard/" + name).then(withoutHomeAssistant).catch(function () { delete dashboards[name]; return null; });
     return dashboards[name];
   }
   function message(text) {
@@ -220,6 +284,7 @@
       var views = cfg.views, view = null;
       for (var i = 0; i < views.length; i++) if (String(views[i].path || "") === seg) view = views[i];
       if (!view) view = views[/^\d+$/.test(seg) ? Number(seg) : 0] || views[0];
+      if (view.visible === false) view = views.filter(function (v) { return v.visible !== false && !v.subview; })[0] || view;
       var path = "/" + name + "/" + String(view.path || views.indexOf(view));
       if (window.location.pathname !== path) window.history.replaceState(null, "", path + window.location.search);
       if (shown === path) return;

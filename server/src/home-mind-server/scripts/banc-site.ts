@@ -9,6 +9,8 @@
  * sont inventés d'après les entités que les tableaux de bord nomment. Le banc
  * joue aussi le proxy : /igor-…/… et /nives_static/… comme en service.
  *
+ * BANC_PAGES=igor-wall/maison,igor-admin/igor ne passe que ces pages.
+ *
  * Il vérifie : chaque page de chaque tableau de bord s'affiche sans erreur
  * de script ; un rôle ne voit pas le tableau de bord d'un autre ; une
  * commande hors du rôle est refusée. Une capture par page est écrite.
@@ -74,7 +76,16 @@ app.use(
     icon: mdiIcon,
     themeCss: themeCss(path.join(repo, "nives/rootfs/opt/igor-themes/igor-journal.yaml")),
     log: () => {},
-    ha: { states: async () => states, call: async (d, s, e) => void calls.push(`${d}.${s} ${e.join(",")}`) },
+    ha: {
+      states: async () => states,
+      call: async (d, s, e, _data, wantResponse) => {
+        if (!wantResponse) calls.push(`${d}.${s} ${e.join(",")}`);
+        return d === "weather" ? Object.fromEntries(e.map((id) => [id, { forecast: [1, 2, 3, 4, 5, 6].map((h) => ({ datetime: new Date(Date.now() + h * 3600e3).toISOString(), temperature: 5 + h, templow: 2, condition: "cloudy" })) }])) : {};
+      },
+      // Une courbe par entité : une valeur par heure sur deux jours.
+      history: async (_start, ids) => ids.map((id, k) => Array.from({ length: 48 }, (_x, i) => ({ entity_id: id, state: String(20 + k + Math.sin(i / 4) * 5), last_changed: new Date(Date.now() - (48 - i) * 3600e3).toISOString() }))),
+    },
+    ask: async (messages) => messages.map(() => ({})),
   })
 );
 app.use("/site/nives_static", express.static(path.join(repo, "nives/rootfs/opt/nives/frontend")));
@@ -102,6 +113,7 @@ for (const name of names) {
   let first = true;
   for (const view of dashboards.get(name)!.views as { path?: string; cards?: { type?: string }[] }[]) {
     const label = `${name}/${view.path ?? ""}`;
+    if (process.env.BANC_PAGES && !process.env.BANC_PAGES.split(",").includes(label)) continue;
     if (view.cards?.[0]?.type === "custom:igor-gps-card") {
       console.log("  --   " + label + " — la carte (Igor Explorer) n'est pas encore sur le site");
       continue;
@@ -118,6 +130,10 @@ for (const name of names) {
       const top = root?.querySelector("#view")?.firstElementChild;
       return top && location.pathname === "/${label}" ? top.localName + " " + Math.round(top.getBoundingClientRect().height) : "";
     })()`)) as string;
+    if ((await page.evaluate("location.pathname")) !== "/" + label) {
+      console.log("  --   " + label + " — onglet retiré du site (il ne mène qu'à Home Assistant)");
+      continue;
+    }
     await page.screenshot({ path: path.join(out, `${name}--${view.path ?? "0"}.png`) });
     check(!!drawn && !/ 0$/.test(drawn) && !errors.length, label, errors[0] ?? drawn);
   }

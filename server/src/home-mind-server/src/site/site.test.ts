@@ -125,6 +125,9 @@ describe("gateway", () => {
     { entity_id: "light.salon", state: "on", attributes: { brightness: 200 }, last_changed: "t", last_updated: "t" },
     { entity_id: "light.chambre", state: "off", attributes: {}, last_changed: "t", last_updated: "t" },
     { entity_id: "camera.entree", state: "idle", attributes: { access_token: "secret", entity_picture: "/api/x?token=secret" }, last_changed: "t", last_updated: "t" },
+    { entity_id: "camera.salon", state: "idle", attributes: { access_token: "secret", entity_picture: "/api/camera_proxy/camera.salon?token=secret" }, last_changed: "t", last_updated: "t2" },
+    { entity_id: "media_player.salon", state: "playing", attributes: { entity_picture: "/api/autre/chose?token=secret" }, last_changed: "t", last_updated: "t" },
+    { entity_id: "weather.maison", state: "cloudy", attributes: {}, last_changed: "t", last_updated: "t" },
     { entity_id: "sensor.temperature", state: "21", attributes: { unit_of_measurement: "°C" }, last_changed: "t", last_updated: "t" },
   ];
   beforeAll(async () => {
@@ -147,6 +150,7 @@ describe("gateway", () => {
             ["igor-wall", { views: [{ path: "maison" }] }],
           ]),
         icon: mdiIcon,
+        ask: async (messages) => messages.map((m) => ({ asked: m })),
         trustedProxies: ["127.0.0.1"],
         log: (l) => lines.push(l),
         ha: {
@@ -156,8 +160,11 @@ describe("gateway", () => {
           },
           call: async (...args) => {
             if (haDown) throw new Error("down");
-            calls.push(args);
+            calls.push(args.slice(0, 4));
+            return args[4] ? { "weather.maison": { forecast: [{ temperature: 7 }] } } : undefined;
           },
+          history: async (start, ids) => [{ start, ids }],
+          picture: async (path) => ({ type: path.includes("camera_proxy") ? "image/jpeg" : "text/html", body: Buffer.from(path) }),
         },
       })
     );
@@ -187,7 +194,7 @@ describe("gateway", () => {
     const seen = (await (await get("/states", invite)).json()) as SiteState[];
     expect(seen.map((s) => s.entity_id)).toEqual(["light.salon"]);
     const all = (await (await get("/states", { "remote-user": "a", "remote-groups": "admins" })).json()) as SiteState[];
-    expect(all).toHaveLength(4);
+    expect(all).toHaveLength(7);
     expect(all.find((s) => s.entity_id === "camera.entree")!.attributes).toEqual({});
   });
 
@@ -258,6 +265,36 @@ describe("gateway", () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as { path: string }).path).toMatch(/^M/);
     expect((await get("/icon/mdi:nothing-like-this", car)).status).toBe(404);
+  });
+
+  const all = { "remote-user": "corentin", "remote-groups": "admins" };
+
+  it("gives the past and the forecast of what the role may read, nothing else", async () => {
+    const start = "2026-12-01T00:00:00.000Z";
+    expect(await (await get(`/history?start=${encodeURIComponent(start)}&ids=sensor.temperature,sensor.autre`, { "remote-user": "mur" })).json()).toEqual([{ start, ids: ["sensor.temperature", "sensor.autre"] }]);
+    expect((await get(`/history?start=${encodeURIComponent(start)}&ids=sensor.temperature,light.chambre`, { "remote-user": "mur" })).status).toBe(403);
+    expect((await get("/history?start=hier&ids=sensor.temperature", { "remote-user": "mur" })).status).toBe(400);
+    const recorder = (body: unknown, who: Record<string, string>) => fetch(base + "/recorder", { method: "POST", headers: { "content-type": "application/json", ...who }, body: JSON.stringify(body) });
+    const answer = (await (await recorder({ type: "recorder/statistics_during_period", start_time: start, statistic_ids: ["sensor.temperature"], period: "n'importe", types: ["mean", "delete"], extra: 1 }, { "remote-user": "mur" })).json()) as { asked: Record<string, unknown> };
+    expect(answer.asked).toEqual({ type: "recorder/statistics_during_period", start_time: start, statistic_ids: ["sensor.temperature"], period: "hour", types: ["mean"] });
+    expect((await recorder({ type: "history/history_during_period", start_time: start, entity_ids: ["light.chambre"] }, { "remote-user": "mur" })).status).toBe(403);
+    expect((await recorder({ type: "config/auth/list", start_time: start, entity_ids: ["sensor.temperature"] }, all)).status).toBe(400);
+    // The forecast only reads: no call rule needed, but the entity must be readable.
+    calls.length = 0;
+    const forecast = await post({ service: "weather.get_forecasts", entity_id: "weather.maison", data: { type: "daily" }, return_response: true }, all);
+    expect(((await forecast.json()) as { response: unknown }).response).toEqual({ "weather.maison": { forecast: [{ temperature: 7 }] } });
+    expect((await post({ service: "weather.get_forecasts", entity_id: "weather.maison", return_response: true }, invite)).status).toBe(403);
+  });
+
+  it("serves a camera's image itself, and never the key to it", async () => {
+    const states = (await (await get("/states", all)).json()) as SiteState[];
+    expect(states.find((s) => s.entity_id === "camera.salon")!.attributes).toEqual({ entity_picture: "/site/api/picture/camera.salon?v=t2" });
+    expect(states.find((s) => s.entity_id === "media_player.salon")!.attributes).toEqual({});
+    expect(JSON.stringify(states)).not.toContain("secret");
+    const res = await get("/picture/camera.salon", all);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect((await get("/picture/camera.salon", invite)).status).toBe(404);
+    expect((await get("/picture/media_player.salon", all)).status).toBe(404);
   });
 });
 
