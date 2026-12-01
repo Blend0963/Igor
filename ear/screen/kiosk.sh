@@ -37,6 +37,10 @@ while alive; do
     # an update of Home Assistant: the page then reloads again and again on
     # the old one. Started without it (the frontend's files load anew).
     rm -rf "$PROFILE/Default/Service Worker" 2>/dev/null
+    # A profile locked under another machine name (the machine was renamed):
+    # Chromium would refuse to start and the screen would stay black.
+    LOCK=$(readlink "$PROFILE/SingletonLock" 2>/dev/null)
+    case "$LOCK" in ""|"$(hostname)"-*) ;; *) rm -f "$PROFILE"/Singleton* ;; esac
     # After a power cut Chromium would offer to restore the pages: told it closed cleanly.
     sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/; s/"exited_cleanly":false/"exited_cleanly":true/' \
         "$PROFILE/Default/Preferences" 2>/dev/null
