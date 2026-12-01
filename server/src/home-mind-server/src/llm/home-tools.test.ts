@@ -60,7 +60,8 @@ describe("home tools", () => {
     const at = new Date(scheduler.list("u")[0].nextRunAt).getTime();
     expect(at - before).toBeGreaterThanOrEqual(5 * 60_000);
     expect(at - before).toBeLessThan(5 * 60_000 + 5_000);
-    expect(made.when).toMatch(/^\w+ \d+ \w+ \d{4} à \d{2}:\d{2}$/u);
+    // Letters, not \w: \w knows no accent, and the test failed every « décembre », « février » and « août ».
+    expect(made.when).toMatch(/^\p{L}+ \d+ \p{L}+ \d{4} à \d{2}:\d{2}$/u);
   });
 
   it("watches an entity for notify_when, refusing what Igor may not see", async () => {
