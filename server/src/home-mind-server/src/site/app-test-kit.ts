@@ -43,7 +43,7 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
         return fetch(origin + url, {
           method,
           headers: { "x-igor-device": claimed.deviceId, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": type ?? "application/json" }) },
-          body: body === undefined ? undefined : (text as BodyInit),
+          body: body === undefined ? undefined : (text as unknown as string),
         });
       };
     },
