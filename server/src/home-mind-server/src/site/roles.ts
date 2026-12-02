@@ -50,6 +50,8 @@ const roleSchema = z.object({
   theme: z.string().min(1).max(60).optional(),
   /** Where this role lands: "/igor-wall/maison". Must be in one of its dashboards. */
   home: z.string().regex(/^\/igor-[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
+  /** Where this role lands on a narrow screen (a phone's browser): "/igor-admin". Unset: `home` everywhere. */
+  home_narrow: z.string().regex(/^\/igor-[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
   /**
    * A role for paired devices (a phone, a head unit: site/devices.ts), never
    * for people: the portal cannot give it, so it has no groups and no users.

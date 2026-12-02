@@ -140,6 +140,8 @@ export function createSiteRouter(options: SiteOptions): Router {
       pages: req.role!.pages,
       dashboards: allowed(req.role!, await dashboards()),
       home: req.role!.home ?? null,
+      home_narrow: req.role!.home_narrow ?? null,
+      edit: options.editor?.writer ? req.role!.edit : [],
       talk: req.role!.talk && !!options.igor,
       voice: req.role!.talk && !!options.igor?.transcribe,
     });
