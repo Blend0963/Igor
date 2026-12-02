@@ -1,4 +1,21 @@
 import { addChips, chipsFromServiceCall, chipsFromTool, type ActionChip } from "./action-chips.js";
+
+/**
+ * The names given in Home Assistant for what a call aimed at, read only when
+ * Home Assistant reported no changed state (the chip would otherwise show an
+ * id). Five at most; a failure just leaves the id's readable form.
+ */
+async function chipNames(ha: { getState(id: string): Promise<{ attributes?: Record<string, unknown> }> }, input: Record<string, unknown>, result: unknown) {
+  if (Array.isArray(result) && result.length) return undefined;
+  const raw = input.entity_id;
+  const ids = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map((s) => String(s).trim()).filter((s) => /^[a-z_]+\.[a-z0-9_]+$/.test(s)).slice(0, 5);
+  const found = new Map<string, string>();
+  await Promise.all(ids.map(async (id) => {
+    const name = await ha.getState(id).then((s) => s.attributes?.friendly_name).catch(() => undefined);
+    if (typeof name === "string" && name.trim()) found.set(id, name.trim());
+  }));
+  return (id: string) => found.get(id);
+}
 import { canonicalService } from "./service-aliases.js";
 import type { HomeAssistantClient, AutomationConfig } from "../ha/client.js";
 import { compactServiceResult, compactState, compactStateList } from "./compact-state.js";
@@ -371,7 +388,7 @@ async function runToolCall(
             input.data as Record<string, unknown> | undefined
           )
         );
-        if (ctx?.actions) addChips(ctx.actions, chipsFromServiceCall(input, result));
+        if (ctx?.actions) addChips(ctx.actions, chipsFromServiceCall(input, result, await chipNames(ha, input, result)));
         break;
       }
 

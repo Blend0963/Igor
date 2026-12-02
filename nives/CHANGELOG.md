@@ -1,3 +1,10 @@
+## 0.62.76 — Les noms de vos appareils dans ce qu'Igor a fait ; des tuiles à la bonne taille sur tous les écrans
+
+- **Les étiquettes de ce qu'Igor a fait** (« Salon · allumé ») portent toujours le nom que vous avez donné dans Home Assistant, jamais un identifiant technique (« light.… »). Quand Home Assistant ne dit rien de l'appareil après l'ordre, Igor va chercher son nom, et dit l'action en mots (« Volet · fermé », « film · lancé »).
+- **Les tuiles s'adaptent à la largeur de l'écran** : sur un ordinateur, elles ne s'étirent plus en longues colonnes ; il y en a davantage par ligne (chacune entre 100 et 220 px de large, à peu près carrée). Sur un téléphone, 3 par ligne, comme avant. Le mur garde ses 6 tuiles par ligne.
+- **L'écran du mur obéit sans compte administrateur** : Home Assistant ne laisse qu'un administrateur écouter les ordres `igor_screen` et écrire l'état de l'écran ; le compte du mur, volontairement, n'en est pas un. L'intégration recopie maintenant chaque ordre dans `sensor.igor_screen_ordre` (que tout compte peut surveiller) et offre `nives.screen_state` pour que l'écran publie son état. Vos automatisations ne changent pas. Il faut aussi mettre à jour l'oreille sur le mur.
+- Essayé : les essais du serveur (1 373) et la carte de tuiles dans un vrai navigateur, à 390, 820, 1280 et 1440 px de large. Pas encore vu sur votre écran.
+
 ## 0.62.75 — Modifier vos tableaux depuis le site ; l'accueil selon l'écran
 
 - **Un bouton « ✎ Modifier »** en bas à gauche des pages de `igor-pc` et `igor-admin` ouvre l'éditeur du tableau affiché : ses vues en onglets, ses colonnes et ses cartes. On monte, descend, change de colonne ou retire une carte ; on ajoute une tuile en cherchant parmi toutes les entités de Home Assistant ; on renomme une tuile, change son icône ; on ajoute une ligne, une carte, une vue. **« Annuler »** revient en arrière, **« Terminé »** ramène au tableau.

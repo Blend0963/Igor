@@ -163,6 +163,10 @@ class ScreenSettings:
     pc_entity: str = ""              # the PC's ping in Home Assistant: not sent there while it is off
     event: str = "igor_screen"
     sensor: str = "sensor.igor_screen"
+    # Without an administrator account (the wall's): the orders mirrored by the integration,
+    # and the service that publishes the state (nives' screen_bridge.py).
+    order_entity: str = "sensor.igor_screen_ordre"
+    state_service: str = "nives.screen_state"
 
 
 class Screen:
@@ -180,6 +184,10 @@ class Screen:
         self.idle_file = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "igor-idle")
         self.lock = threading.Lock()
         self.guard = guard
+        self._conn = None            # the websocket to Home Assistant, while connected
+        self._ids = 100              # ids of the service calls sent on it
+        self._order_seen: str | None = None
+        self._order_attrs: dict = {}
 
     # what can be done
     def power(self, on: bool) -> None:
@@ -334,8 +342,26 @@ class Screen:
             from .machine import post
 
             post(self.url, self.token, self.s.sensor, body)
+            return
         except Exception as err:  # noqa: BLE001
-            log.warning("Screen: state not sent: %s", err)
+            refused = getattr(err, "code", None) in (401, 403)
+            if not refused:
+                log.warning("Screen: state not sent: %s", err)
+                return
+        # Writing a state needs an administrator; the wall's account is not one: by the service.
+        conn = self._conn
+        if conn is None:
+            return
+        domain, _, service = self.s.state_service.partition(".")
+        data = {"state": body["state"], "keyboard": body["attributes"]["keyboard"],
+                "output": self.s.output, "idle": bool(self.idle)}
+        with self.lock:
+            self._ids += 1
+            msg = {"id": self._ids, "type": "call_service", "domain": domain, "service": service, "service_data": data}
+        try:
+            conn.send(json.dumps(msg))
+        except Exception as err:  # noqa: BLE001
+            log.warning("Screen: state not sent by the service: %s", err)
 
     def handle(self, msg: dict) -> None:
         """One websocket message: an order, or the PC's state."""
@@ -346,7 +372,12 @@ class Screen:
             data = event.get("data") or {}
             self.act(str(data.get("action", "")), data)
             return
-        for entity, data in ((event.get("a") or {}) | (event.get("c") or {})).items():
+        added, changed = event.get("a") or {}, event.get("c") or {}
+        if self.s.order_entity in added or self.s.order_entity in changed:
+            self.order(added.get(self.s.order_entity), changed.get(self.s.order_entity))
+        for entity, data in (added | changed).items():
+            if entity == self.s.order_entity:
+                continue
             state = data.get("s") if "s" in data else (data.get("+") or {}).get("s")
             if state is None:
                 continue
@@ -354,6 +385,29 @@ class Screen:
                 self.pc_state = str(state)
             if self.guard is not None and entity in self.guard.entities():
                 self.guard.state(entity, str(state))
+
+    def order(self, added: dict | None, changed: dict | None) -> None:
+        """An order mirrored in the order entity. The value found on connecting is the past: never obeyed."""
+        if added is not None:
+            self._order_attrs = dict(added.get("a") or {})
+            first = self._order_seen is None
+            self._order_seen = str(added.get("s"))
+            if first:
+                return
+            self.act(str(self._order_attrs.get("action", "")), self._order_attrs)
+            return
+        plus, minus = (changed or {}).get("+") or {}, (changed or {}).get("-") or {}
+        self._order_attrs.update(plus.get("a") or {})
+        for key in minus.get("a") or []:
+            self._order_attrs.pop(key, None)
+        number = plus.get("s")
+        if number is None or str(number) == self._order_seen:
+            return
+        if self._order_seen is None:
+            self._order_seen = str(number)
+            return
+        self._order_seen = str(number)
+        self.act(str(self._order_attrs.get("action", "")), self._order_attrs)
 
     def listen(self) -> None:
         from . import ha
@@ -364,6 +418,9 @@ class Screen:
                 conn = ha.connect(self.url, self.token)
                 conn.send(json.dumps({"id": 1, "type": "subscribe_events", "event_type": self.s.event}))
                 watched = ([self.s.pc_entity] if self.s.pc_entity else []) + (self.guard.entities() if self.guard else [])
+                watched.append(self.s.order_entity)
+                self._order_seen = None
+                self._conn = conn
                 if watched:
                     conn.send(json.dumps({"id": 2, "type": "subscribe_entities", "entity_ids": watched}))
                 log.info("Screen: listening to Home Assistant's %s orders", self.s.event)
@@ -373,6 +430,7 @@ class Screen:
                     self.handle(json.loads(raw))
             except Exception as err:  # noqa: BLE001
                 log.warning("Screen: Home Assistant unreachable (%s); retrying in %ss", err, delay)
+            self._conn = None
             time.sleep(delay)
             delay = min(delay * 2, 120)
 
