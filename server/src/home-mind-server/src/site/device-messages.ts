@@ -35,6 +35,7 @@ export const TITLE_MAX = 80;
 export const TEXT_MAX = 1000;
 const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
+const SAVE_LATER_MS = 30_000;
 
 /** Control characters, invisible ones and the marks that turn text around. */
 const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g;
@@ -118,6 +119,7 @@ export class DeviceMessages {
   private states = new Map<string, ReportedState>();
   private stateTimes = new Map<string, number>();
   private listeners = new Map<string, Set<(o: Outgoing) => void>>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
 
@@ -180,7 +182,23 @@ export class DeviceMessages {
     this.stateTimes.delete(deviceId);
   }
 
+  /**
+   * States and positions come every few seconds: kept in memory at once,
+   * written at most every SAVE_LATER_MS (or with the next message, or flush()).
+   */
+  private saveLater(): void {
+    if (this.timer) return;
+    this.timer = setTimeout(() => { this.timer = undefined; this.save(); }, SAVE_LATER_MS);
+    this.timer.unref?.();
+  }
+
+  /** Writes now what waits (at shutdown). */
+  flush(): void {
+    if (this.timer) this.save();
+  }
+
   private save(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     this.sweep();
     const file = this.options.file;
     if (!file) return;
@@ -314,7 +332,7 @@ export class DeviceMessages {
     if (last && now - last.receivedAt < POSITION_EVERY && now >= last.receivedAt) return "too soon";
     const kept: Kept = { ...position, receivedAt: now };
     this.positionsOf.set(deviceId, kept);
-    this.save();
+    this.saveLater();
     for (const d of this.active()) {
       if (d.id === deviceId) continue;
       if (this.roleOf(d)?.positions.includes(device.role)) this.push(d.id, { event: "position", data: positionData(device, kept) });
@@ -332,7 +350,7 @@ export class DeviceMessages {
     if (last !== undefined && now - last < STATE_EVERY && now >= last) return "too soon";
     this.stateTimes.set(deviceId, now);
     this.states.set(deviceId, { ...this.states.get(deviceId), ...parsed.data, at: now });
-    this.save();
+    this.saveLater();
     return "ok";
   }
 

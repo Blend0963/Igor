@@ -78,6 +78,8 @@ const roleSchema = z.object({
   /** The device roles whose position a device with this role receives on its stream: the head unit, ["telephone"]. */
   positions: z.array(z.string().min(1)).default([]),
 }).superRefine((role, ctx) => {
+  // The devices' API aims at « all », a device id or a role name: the first two cannot be names.
+  if (role.name === "all" || /^[0-9a-f]{24}$/.test(role.name)) ctx.addIssue({ code: "custom", message: `role "${role.name}": this name is reserved (« all » or a device id)` });
   if (role.edit.length && role.device && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": only an admin device may edit dashboards` });
   if (role.admin && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": admin is for device roles only (the portal gives the owner his own)` });
   if (role.views && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": views is for device roles only` });

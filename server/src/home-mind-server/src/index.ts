@@ -665,6 +665,7 @@ process.on("SIGTERM", () => {
   balanceJob.stop();
   conversations.close();
   memory.close();
+  deviceMessages?.flush();
   process.exit(0);
 });
 
@@ -675,5 +676,6 @@ process.on("SIGINT", () => {
   balanceJob.stop();
   conversations.close();
   memory.close();
+  deviceMessages?.flush();
   process.exit(0);
 });

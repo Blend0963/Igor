@@ -220,6 +220,9 @@ describe("the file", () => {
     first.m.postPosition(PHONE, { lat: 1, lon: 2, accuracy: 3, at: T0 });
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(() => statSync(`${file}.tmp`)).toThrow();
+    // States and positions wait to be written (at most every 30 s), flush() writes them.
+    expect(JSON.parse(readFileSync(file, "utf8")).states[PHONE]).toBeUndefined();
+    first.m.flush();
     const again = make({ file });
     expect(again.m.pending(PHONE)).toHaveLength(1);
     expect(again.m.reported(PHONE)).toMatchObject({ battery: 42, positionAt: T0 });
@@ -232,6 +235,13 @@ describe("the file", () => {
     expect(m.pending(PHONE)).toEqual([]);
     m.notify(PHONE, "t", "x");
     expect(JSON.parse(readFileSync(file, "utf8")).queues[PHONE]).toHaveLength(1);
+  });
+});
+
+describe("role names the API could not tell apart", () => {
+  it("« all » and a device id are refused as names", () => {
+    expect(() => parseRoles({ roles: [{ name: "all", device: true }] })).toThrow(/reserved/);
+    expect(() => parseRoles({ roles: [{ name: "0123456789abcdef01234567", device: true }] })).toThrow(/reserved/);
   });
 });
 
