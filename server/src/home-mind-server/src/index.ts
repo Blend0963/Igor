@@ -473,8 +473,39 @@ if (siteRolesFile && siteProxies.length) {
     // Paired devices (a phone, a head unit): the owner's page on the people's side, and their own door below.
     const { DeviceRegistry } = await import("./site/devices.js");
     const devices = dataDir ? new DeviceRegistry({ file: path.join(dataDir, "devices.json"), isDeviceRole: (name) => roles.some((r) => r.device && r.name === name) }) : undefined;
+    // The editor saves with an account of its own (an administrator of Home Assistant): without its token, it stays off.
+    const writeToken = (process.env.SITE_HA_WRITE_TOKEN ?? "").trim();
+    const { DashboardWriter } = await import("./site/dashboard-writer.js");
+    const siteEditor = {
+      read: async (name: string) => (await siteAsk([{ type: "lovelace/config", url_path: name }]))[0] as import("./site/router.js").Dashboard | undefined,
+      writer: writeToken ? new DashboardWriter({ ask: createHaAsk(config.haUrl, writeToken), dir: dataDir ? path.join(dataDir, "tableaux-versions") : undefined }) : undefined,
+      refresh: () => dashboards.invalidate(),
+      inbox: new (await import("./site/inbox.js")).Inbox({ file: dataDir ? path.join(dataDir, "inbox.json") : undefined }),
+      // The tray needs the registry (category, hidden): read with the writing account, an administrator; the
+      // states give the names and the classes of sensors.
+      registry: writeToken
+        ? async () => {
+            const [entries] = (await createHaAsk(config.haUrl, writeToken)([{ type: "config/entity_registry/list" }])) as [{ entity_id: string; name?: string | null; original_name?: string | null; entity_category?: string | null; hidden_by?: string | null; disabled_by?: string | null }[] | undefined];
+            if (!Array.isArray(entries)) throw new Error("registry not read");
+            const states = new Map((await siteHa.states()).map((st) => [st.entity_id, st]));
+            return entries
+              .filter((e) => !e.disabled_by)
+              .map((e) => {
+                const st = states.get(e.entity_id);
+                const friendly = st?.attributes?.friendly_name;
+                const cls = st?.attributes?.device_class;
+                return {
+                  entity_id: e.entity_id, entity_category: e.entity_category ?? null, hidden: !!e.hidden_by,
+                  name: e.name ?? (typeof friendly === "string" ? friendly : e.original_name ?? null),
+                  device_class: typeof cls === "string" ? cls : null,
+                };
+              });
+          }
+        : undefined,
+    };
+    console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices }));
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices }));
     // The applications' own door: there only when the site's public name is set, since devices sign it.
     // It is the one path the reverse proxy lets through without the portal (site/app-router.ts).
     const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
@@ -487,7 +518,7 @@ if (siteRolesFile && siteProxies.length) {
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
         roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost,
-        dashboards, icon: mdiIcon, protectedEntities: guarded.entities,
+        dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor,
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),

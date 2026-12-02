@@ -1,3 +1,13 @@
+## 0.62.74 — L'éditeur des tableaux (côté serveur)
+
+- **Le site sait modifier vos tableaux** `igor-pc` et `igor-admin` par petits gestes : ajouter une tuile, une ligne, une carte ou une vue, déplacer, renommer, changer une icône, retirer. Chaque modification est enregistrée dans Home Assistant et vue aussitôt par tous les écrans.
+- **Rien n'est écrasé** : si le tableau a changé ailleurs entre-temps (depuis le téléphone, par exemple), la modification est refusée et l'écran recharge la version du moment. **« Annuler »** remet la version précédente (les 30 dernières sont gardées).
+- **Le bac « À ranger »** propose ce qui est apparu dans Home Assistant depuis sa mise en service, avec la vue où le poser ; ce que vous ignorez ou posez n'y revient pas. Les milliers d'entités déjà là n'y entrent pas, ni les entités techniques.
+- **Un compte Home Assistant à part, administrateur, sert seulement à enregistrer** (et à lire le registre des entités pour le bac) ; le site garde son compte de lecture non administrateur. Sans ce compte, l'éditeur reste éteint et rien ne change.
+- Qui peut modifier : vous sur le site, et le téléphone administrateur ; ni la tablette, ni l'autoradio.
+- **Les pages pour modifier** (sur le site et dans l'application) viennent ensuite ; cette version prépare le serveur.
+- Testé par une quarantaine d'essais avec un Home Assistant simulé. Pas encore essayé avec le vrai Home Assistant (en particulier l'enregistrement et la lecture du registre avec le compte d'écriture).
+
 ## 0.62.73 — Le téléphone administrateur, la tablette des interrupteurs
 
 - **Le téléphone peut devenir administrateur** : avec le droit `admin` sur son rôle, il lit et commande ce que vous commandez sur le site (sauf arrêter ou redémarrer Home Assistant, toujours refusé), et Igor lui répond sans restriction, comme à vous.
