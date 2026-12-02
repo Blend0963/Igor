@@ -16,6 +16,8 @@ import { Router, json, type Request, type Response, type NextFunction } from "ex
 import { identityOf } from "./identity.js";
 import { canCall, canRead, roleOf, type Identity, type Role } from "./roles.js";
 import type { HaAsk } from "./ha-ws.js";
+import type { DeviceRegistry } from "./devices.js";
+import { deviceAdminRoutes } from "./devices-admin.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import express from "express";
 
@@ -66,6 +68,8 @@ export interface SiteOptions {
   /** A theme's variables, as CSS, by its name; the site's own theme when the name is unknown or unset. */
   themeCss?: (name?: string, dashboard?: string) => string;
   trustedProxies: readonly string[];
+  /** Paired devices (site/devices.ts); without it, the owner's page of devices answers 404. */
+  devices?: DeviceRegistry;
   ha: HaGate;
   log?: (line: string) => void;
 }
@@ -362,8 +366,11 @@ export function createSiteRouter(options: SiteOptions): Router {
     }
   });
 
+  deviceAdminRoutes(router, options.devices, options.roles, log);
+
   router.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "not found" });
   });
+
   return router;
 }

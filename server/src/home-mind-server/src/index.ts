@@ -470,7 +470,10 @@ if (siteRolesFile && siteProxies.length) {
     } catch (err) {
       console.error("Site: theme not read —", err instanceof Error ? err.message : err);
     }
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken), dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor }));
+    // Paired devices (a phone, a head unit): only the owner's page for now; nothing of theirs is reachable yet.
+    const { DeviceRegistry } = await import("./site/devices.js");
+    const devices = dataDir ? new DeviceRegistry({ file: path.join(dataDir, "devices.json"), isDeviceRole: (name) => roles.some((r) => r.device && r.name === name) }) : undefined;
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken), dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices }));
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
     if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
     // Every page of a dashboard is the same page: it reads its address.
