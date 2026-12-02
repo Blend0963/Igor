@@ -57,7 +57,7 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
   #statusline { color: var(--warn); font-size: 12px; display: flex; align-items: center; gap: 8px; min-height: 34px; }
   #statusline.err { color: var(--danger); }
   /* Igor working: his eye, amber, pulsing. */
-  .st-bow { flex: none; width: 14px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='107' y='20' width='44' height='216' fill='%23e9e4da'/%3E%3Ccircle cx='128' cy='96' r='48' fill='%2307080a' stroke='%23e0a33a' stroke-width='16'/%3E%3Ccircle cx='128' cy='96' r='16' fill='%23e0a33a'/%3E%3C/svg%3E") center / contain no-repeat; animation: igor-eye-pulse 1s ease-in-out infinite; }
+  .st-bow { flex: none; width: 14px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='105' fill='none' stroke='%23e0a33a' stroke-width='36'/%3E%3Ccircle cx='128' cy='128' r='46' fill='%23e0a33a'/%3E%3C/svg%3E") center / contain no-repeat; animation: igor-eye-pulse 1s ease-in-out infinite; }
   .nav button { background: none; border: 0; border-left: 2px solid transparent; color: var(--muted); font: inherit; cursor: pointer; text-align: left; }
   .nav button.on { color: var(--fg); background: var(--hover); border-left-color: var(--danger); }
   .nav button:disabled { opacity: 0.45; cursor: default; }
@@ -100,7 +100,7 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
 <div id="shell">
   <aside id="side">
     <div class="brand">
-      <span class="wordmark"><svg class="wm-bow" viewBox="0 0 256 256" aria-hidden="true"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>Igor</span>
+      <span class="wordmark"><svg class="wm-bow" viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e5323b" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e5323b"/></svg>Igor</span>
       <span class="tagline">In Igor we trust</span>
     </div>
     <nav class="nav" id="nav" aria-label="Pages"></nav>

@@ -154,7 +154,7 @@
       this.root = el("div", "ticker" + (big ? " big" : ""), host);
       var left = el("span", "fix left", this.root);
       // The eye: a monolith pierced by a red eye, Igor's logo.
-      left.insertAdjacentHTML("beforeend", '<svg class="eye" viewBox="0 0 256 256" aria-hidden="true"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>');
+      left.insertAdjacentHTML("beforeend", '<svg class="eye" viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>');
       el("span", "brand", left, "IGOR");
       // `name: 407`: what this screen is, after IGOR.
       if (this.config.name) el("span", "state", left, String(this.config.name));

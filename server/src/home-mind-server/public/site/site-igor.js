@@ -1,6 +1,6 @@
 // Talking to Igor on the site, and the screen that answers.
 //
-// The eye in the corner opens it (or ?ecoute=1 in the address, for a button
+// The eye in the middle of the bar at the bottom opens it (or ?ecoute=1 in the address, for a button
 // on a head unit or a phone's shortcut). Igor listens, answers aloud, and the
 // screen shows the cards he picked among those of the visitor's dashboards:
 // the very same cards, never a drawing of his own. Without a microphone, or
@@ -10,9 +10,13 @@
   var S, root, box, state = "closed", audio = null, recorder = null, stream = null, closeTimer = null, stopWatch = null, cards = [], wave = [];
 
   var CSS = [
-    ":host { all: initial; font-family: var(--igor-font, var(--primary-font-family, sans-serif)); color: var(--primary-text-color, #ece7de); --red: var(--igor-signal, #e5323b); }",
-    ".fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 50%; border: 6px solid var(--red); background: var(--primary-background-color, #131211); display: grid; place-items: center; cursor: pointer; z-index: 40; padding: 0; box-sizing: border-box; box-shadow: 0 8px 26px rgba(0,0,0,.5); }",
-    ".fab i, .eye i { width: 28%; height: 28%; border-radius: 50%; background: var(--red); display: block; }",
+    ":host { all: initial; --dock-h: 56px; font-family: var(--igor-font, var(--primary-font-family, sans-serif)); color: var(--primary-text-color, #ece7de); --red: var(--igor-signal, #e5323b); }",
+    // The bar at the bottom: Igor's eye in its middle, on a strip of its own, never over the cards (croquis 54, 3).
+    ".dock { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: border-box; background: var(--primary-background-color, #131211); border-top: 1px solid var(--divider-color, rgba(236, 231, 222, .08)); display: flex; align-items: center; justify-content: center; z-index: 40; }",
+    ".fab { width: 44px; height: 44px; border-radius: 50%; border: 5px solid var(--red); background: none; display: grid; place-items: center; cursor: pointer; padding: 0; box-sizing: border-box; transition: transform .15s; }",
+    ".fab:hover { transform: scale(1.06); } .fab:active { transform: scale(.94); } .fab:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }",
+    ".fab i { width: 36%; height: 36%; } .eye i { width: 28%; height: 28%; }",
+    ".fab i, .eye i { border-radius: 50%; background: var(--red); display: block; }",
     ".veil { position: fixed; inset: 0; z-index: 50; background: var(--primary-background-color, #131211); display: none; flex-direction: column; padding: 4vh 4vw calc(3vh + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; opacity: 0; transition: opacity .25s; }",
     ".veil.on { display: flex; opacity: 1; }",
     ".head { display: flex; gap: 3vh; align-items: center; flex: none; }",
@@ -235,7 +239,11 @@
     root = el("div", "", document.body);
     var sh = root.attachShadow({ mode: "open" });
     el("style", "", sh, CSS);
-    var fab = el("button", "fab", sh);
+    var dock = el("div", "dock", sh), fab = el("button", "fab", dock);
+    // The pages leave the bar its room (igor-wall reads it), and redraw at once.
+    document.documentElement.style.setProperty("--igor-dock", "56px");
+    document.body.style.paddingBottom = "calc(56px + env(safe-area-inset-bottom, 0px))";
+    window.dispatchEvent(new Event("resize"));
     fab.setAttribute("aria-label", "Parler à Igor");
     el("i", "", fab);
     fab.addEventListener("click", listen);

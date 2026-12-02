@@ -135,7 +135,7 @@
     ".sh { display: flex; justify-content: space-between; align-items: center; color: #878c95; font-size: clamp(11px, 1.4vw, 14px); letter-spacing: 0.12em; text-transform: uppercase; flex: none; }",
     ".sh .st { display: flex; align-items: center; gap: 12px; }",
     ".sh svg { width: clamp(26px, 3.6vw, 38px); height: clamp(26px, 3.6vw, 38px); display: block; }",
-    ".sh .ring { transform-origin: 128px 96px; }",
+    ".sh .ring { transform-origin: 128px 128px; }",
     ".sheet[data-p=listening] .ring { stroke: #59d0e0; animation: pulse 1.2s ease-in-out infinite; } .sheet[data-p=listening] .pupil { fill: #59d0e0; }",
     ".sheet[data-p=words] .ring, .sheet[data-p=thinking] .ring { stroke: #e0a33a; } .sheet[data-p=words] .pupil, .sheet[data-p=thinking] .pupil { fill: #e0a33a; }",
     ".sheet[data-p=thinking] .ring { animation: pulse 0.8s ease-in-out infinite; }",
@@ -183,7 +183,7 @@
     var bar = el("div", "bar", veil);
     var id = el("span", "id", bar);
     // Igor's eye and name, as on the wall's bar.
-    id.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 256 256" aria-hidden="true"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>');
+    id.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e5323b" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e5323b"/></svg>');
     el("b", "", id).textContent = "IGOR";
     el("small", "", id).textContent = "journal";
     var st = el("span", "state", bar);
@@ -207,7 +207,7 @@
     sheet.setAttribute("aria-live", "polite");
     var sh = el("div", "sh", sheet);
     var sst = el("span", "st", sh);
-    sst.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle class="ring" cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle class="pupil" cx="128" cy="96" r="16" fill="#e5323b"/></svg>';
+    sst.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true"><circle class="ring" cx="128" cy="128" r="105" fill="none" stroke="#e5323b" stroke-width="36"/><circle class="pupil" cx="128" cy="128" r="46" fill="#e5323b"/></svg>';
     sStateEl = el("span", "", sst);
     el("span", "", sh).textContent = "toucher dehors : fermer";
     sQEl = el("div", "sq", sheet);

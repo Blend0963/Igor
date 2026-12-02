@@ -40,7 +40,7 @@
     ".igor-intro svg { width: min(24vw, 34vh); height: auto; overflow: visible; }",
     ".igor-intro .pillar { transform-origin: 128px 236px; transform: scaleY(0); animation: igor-in-grow .5s cubic-bezier(.2,.8,.2,1) .2s forwards; }",
     ".igor-intro .ring { stroke-dasharray: 302; stroke-dashoffset: 302; animation: igor-in-draw .6s ease-out .55s forwards; }",
-    ".igor-intro .pupil { transform-origin: 128px 96px; transform: scale(0); animation: igor-in-pop .35s cubic-bezier(.3,1.6,.5,1) 1.05s forwards, igor-in-beat 1.2s ease-in-out 1.4s 2; }",
+    ".igor-intro .pupil { transform-origin: 128px 128px; transform: scale(0); animation: igor-in-pop .35s cubic-bezier(.3,1.6,.5,1) 1.05s forwards, igor-in-beat 1.2s ease-in-out 1.4s 2; }",
     ".igor-intro .word { color: #e9e4da; font: 500 clamp(18px, 4vh, 34px)/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: calc(1.4em * var(--igor-track, 1)); padding-left: 0.5em; opacity: 0; animation: igor-in-track .7s ease-out 1.15s forwards; }",
     // What IGOR stands for, typed under the name, initials in red.
     ".igor-intro .acr { margin-top: -2vh; min-height: 1.4em; color: #878c95; font: 400 min(clamp(9px, 1.6vh, 13px), 2.7vw)/1.4 'JetBrains Mono', ui-monospace, monospace; letter-spacing: calc(.18em * var(--igor-track, 1)); white-space: nowrap; max-width: 94vw; overflow: hidden; }",
@@ -65,8 +65,8 @@
     document.head.appendChild(st);
     var o = document.createElement("div");
     o.className = "igor-intro";
-    o.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true"><rect class="pillar" x="107" y="20" width="44" height="216" fill="#e9e4da"/>' +
-      '<circle class="ring" cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle class="pupil" cx="128" cy="96" r="16" fill="#e5323b"/></svg>' +
+    o.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true">' +
+      '<circle class="ring" cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle class="pupil" cx="128" cy="128" r="46" fill="#e0372f"/></svg>' +
       '<div class="word">IGOR</div><div class="acr"></div>';
     // « Intelligent Governance & Operations Relay », typed once the name is in.
     var acr = o.querySelector(".acr"), text = "INTELLIGENT GOVERNANCE & OPERATIONS RELAY", initials = [0, 12, 25, 36], n = 0, typer = null;
@@ -247,7 +247,9 @@
       this.wall.classList.toggle("stack", narrow);
       if (narrow) { this.wall.style.height = "auto"; return; }
       var top = this.getBoundingClientRect().top + (window.scrollY || 0);
-      this.wall.style.height = Math.max(320, window.innerHeight - Math.max(0, top)) + "px";
+      // The site's bar at the bottom (Igor's eye) takes its own room: nothing goes under it.
+      var dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--igor-dock")) || 0;
+      this.wall.style.height = Math.max(320, window.innerHeight - Math.max(0, top) - dock) + "px";
     }
   }
 

@@ -8,6 +8,10 @@
 - **Page « Appareils » du site** : chaque appareil actif montre sa batterie, son écran et l'âge de sa dernière position (jamais l'endroit), et un bouton **« Envoyer un essai »** lui envoie une notification d'essai.
 - Le journal ne garde ni le texte des notifications ni les positions.
 - Essayé : les essais du site et de l'API (41 nouveaux, dont les demandes piégées refusées : positions hors bornes, ordres inconnus, acquittement des messages d'un autre appareil, appareil retiré). Pas encore essayé avec la vraie application (elle arrive dans la prochaine version d'Igor pour Android), ni sur votre site ; le bouton de la page n'a pas d'essai dans le navigateur.
+- **Plus de tuiles blanches** (thème « Igor Sobre ») : une tuile allumée prend sa couleur, comme sur le tableau d'avant. Une lampe prend la couleur de sa lumière, un lecteur le violet, un volet le vert, un interrupteur l'ambre, une scène le bleu (croquis 54, choix B).
+- **L'œil d'Igor quitte le coin de l'écran** : il est au milieu d'une fine barre en bas de la page, qui ne recouvre plus les tuiles. Le tableau se raccourcit d'autant, y compris sur la tablette qui n'a pas d'autre barre.
+- **Le nouveau logo partout** (l'anneau rouge et sa pupille, comme l'application) : l'onglet du navigateur, les icônes de l'écran d'accueil, la barre du haut, le panneau de conversation et les cartes. L'ancien logo, avec sa barre, est retiré.
+- Essayé : le banc d'essai des cartes, une capture de la barre du bas avec les tuiles allumées, l'essai des tuiles selon la largeur. Pas encore vu sur votre site.
 
 ## 0.62.80 — Une carte « Son du salon » ; la radio depuis la tablette
 
