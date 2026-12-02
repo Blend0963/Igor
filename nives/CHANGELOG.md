@@ -1,3 +1,13 @@
+## 0.62.63 — Le mur en veille prend vie
+
+- **La veille bouge, à peine.** L'ensemble dérive de quelques pixels par minute, pour ne pas marquer l'écran ; l'œil d'Igor respire doucement.
+- **La phrase alterne.** « Tout va bien à la maison » laisse la place, tour à tour, aux phrases que vous donnez à la carte (`phrases:`), par exemple « Demain : 3° le matin. » ; chacune reste huit secondes (`phrase_seconds:`). Une phrase dont la donnée manque n'est pas affichée.
+- **Un fait qui change se voit, sans clignoter.** Quand un chiffre change (un retard de train, la température), il roule une fois et un trait se tire sous sa ligne, puis s'efface.
+- **Quand quelque chose ne va pas**, la phrase le dit et ne tourne plus : « La clé n'est pas sur son socle. » S'il y a plusieurs choses, « À regarder à la maison. » avec le détail dessous, comme avant.
+- Les mouvements se coupent sur un appareil réglé pour réduire les animations.
+- Ce sont les deux premiers des huit comportements retenus pour le mur ; l'écoute, les fenêtres qui se composent, l'affichage sans voix, l'alerte et la nuit viendront ensuite.
+- Testé par un essai automatique de la carte dans un navigateur (`node cards/test/veille.mjs`) et sur le banc. **Non testé sur le Raspberry Pi du mur** : la fluidité y reste à constater.
+
 ## 0.62.62 — Le site : une mise à jour n'est plus masquée par un cache
 
 - **Rien ne change pour l'add-on.**
