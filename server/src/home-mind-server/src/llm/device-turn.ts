@@ -12,8 +12,9 @@
  *   (site/devices.ts deviceMayCall): Igor never does more for a device than
  *   the device may do itself. No script, no scene, no automation;
  * - reading only what the role reads;
- * - nothing kept for later but a reminder said once: no task, no repeat, no
- *   memory written (the engines skip the extraction for these turns).
+ * - nothing kept for later: no task, no reminder (its words would be read
+ *   again by a later run that has no device mark), no memory written (the
+ *   engines skip the extraction for these turns).
  *
  * The alarm of a house is not always an alarm_control_panel (it can be a plain
  * input_boolean): the owner names such things in DEVICE_PROTECTED_ENTITIES,
@@ -31,7 +32,7 @@ export interface DeviceReach {
 /** The only tools of a device turn. */
 const DEVICE_TOOLS = new Set([
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
-  "car_navigate", "car_find_nearby", "car_add_stop", "car_trip_status", "schedule_task",
+  "car_navigate", "car_find_nearby", "car_add_stop", "car_trip_status",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 
@@ -57,9 +58,6 @@ export function isDeviceTool(name: string): boolean {
 export function deviceToolRefusal(name: string, input: Record<string, unknown>, reach: DeviceReach, protectedEntities: ReadonlySet<string>): string | undefined {
   if (!DEVICE_TOOLS.has(name)) return NOT_HERE;
   if (name === "call_service") return deviceCallRefusal(input, reach, protectedEntities);
-  // A reminder said once is only words sent later. A task is Igor acting later with nobody and no device
-  // mark; a repeating one outlives the device's removal.
-  if (name === "schedule_task" && (input.kind !== "reminder" || (input.repeat !== undefined && input.repeat !== "none") || input.days !== undefined)) return NOT_HERE;
   if (name === "get_state" || name === "get_history") {
     const asked = ids(input.entity_id);
     if (asked.length === 0 || asked.some((e) => !ID.test(e) || !reach.mayRead(e))) return NOT_HERE;

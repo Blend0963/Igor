@@ -91,7 +91,7 @@ describe("a turn of Igor asked by a paired device", () => {
   });
   it("has a short list of tools: every other tool that exists is refused, today's and tomorrow's", () => {
     const every = [...TOOL_DEFINITIONS, ...HOME_EXTRA_TOOLS, ...CONFIG_TOOLS].map((t) => t.name);
-    expect(every.filter(isDeviceTool).sort()).toEqual(["call_service", "car_add_stop", "car_find_nearby", "car_navigate", "car_trip_status", "get_entities", "get_history", "get_state", "get_statistics", "schedule_task", "search_entities", "web_search"]);
+    expect(every.filter(isDeviceTool).sort()).toEqual(["call_service", "car_add_stop", "car_find_nearby", "car_navigate", "car_trip_status", "get_entities", "get_history", "get_state", "get_statistics", "search_entities", "web_search"]);
     for (const t of every.filter((name) => !isDeviceTool(name))) expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
     for (const t of ["create_automation", "update_automation", "delete_automation", "write_config_file", "run_on_sandbox", "run_code", "use_connector", "notify_when", "forget_memory",
       "cancel_scheduled_task", "list_scheduled_tasks", "send_notification", "read_config_file", "get_config_item", "get_automation_traces", "look_at_camera", "search_documents", "find_contact",
@@ -99,12 +99,8 @@ describe("a turn of Igor asked by a paired device", () => {
       expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
     }
   });
-  it("keeps for later only a reminder said once", () => {
-    const later = (input: Record<string, unknown>) => deviceToolRefusal("schedule_task", input, REACH, PROTECTED);
-    expect(later({ kind: "reminder", text: "poubelles", in_minutes: 10 })).toBeUndefined();
-    expect(later({ kind: "reminder", text: "poubelles", repeat: "none" })).toBeUndefined();
-    for (const input of [{ kind: "task", text: "éteins l'alarme" }, { text: "x" }, { kind: " task ", text: "x" }, { kind: "reminder", text: "x", repeat: "daily" }, { kind: "reminder", text: "x", repeat: "weekly", days: ["mon"] }, { kind: "reminder", text: "x", days: ["mon"] }])
-      expect([input, typeof later(input)]).toEqual([input, "string"]);
+  it("keeps nothing for later, not even a reminder", () => {
+    for (const input of [{ kind: "reminder", text: "poubelles", in_minutes: 10 }, { kind: "task", text: "éteins l'alarme" }]) expect(typeof deviceToolRefusal("schedule_task", input, REACH, PROTECTED)).toBe("string");
   });
 });
 
@@ -153,6 +149,6 @@ describe("the tool handler, in a device turn", async () => {
   });
   it("the tools withheld are not even offered", () => {
     const names = ["call_service", "create_automation", "write_config_file", "notify_when", "schedule_task", "run_code", "forget_memory", "get_state"].map((name) => ({ name }));
-    expect(filterTools(names, { fromDevice: true }).map((t) => t.name)).toEqual(["call_service", "schedule_task", "get_state"]);
+    expect(filterTools(names, { fromDevice: true }).map((t) => t.name)).toEqual(["call_service", "get_state"]);
   });
 });
