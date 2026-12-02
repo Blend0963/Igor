@@ -21,7 +21,7 @@ import { raw, Router, type NextFunction, type Request, type Response } from "exp
 import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
-import { entitiesShown, viewsOf } from "./shown.js";
+import { entitiesShown, favoriteAsked, favoritesShown, viewsOf } from "./shown.js";
 import type { HaEvents } from "./ha-events.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
@@ -250,6 +250,10 @@ export function createAppRouter(options: AppOptions): Router {
     return deviceReach(role, shown, options.protectedEntities);
   };
 
+  /** The favourites its views offer, read now (a failure to read them offers none). */
+  const favoritesOf = async (role: Role): Promise<Set<string>> =>
+    options.dashboards ? await options.dashboards().then((d) => favoritesShown(d, role)).catch(() => new Set<string>()) : new Set<string>();
+
   router.get("/states", async (req: Signed, res: Response) => {
     try {
       const reach = await reachOf(req.role!);
@@ -279,7 +283,10 @@ export function createAppRouter(options: AppOptions): Router {
     }
     const who = `${req.device!.id} (${req.role!.name})`;
     // Disarming has one way for a device, counted (/alarme/desarmer): never by the ordinary way, whatever the role.
-    if (NO_DISARM.test(service) || !(await reachOf(req.role!)).mayCall(service, entities)) {
+    // A favourite of a music card in the device's views: started as written there, on that card's player.
+    const favorite = favoriteAsked(service, entities, data as Record<string, unknown>);
+    const isFavorite = favorite !== undefined && !options.protectedEntities?.has(entities[0]) && (await favoritesOf(req.role!)).has(favorite);
+    if (NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;

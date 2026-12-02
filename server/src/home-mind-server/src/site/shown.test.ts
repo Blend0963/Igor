@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
-import { entitiesShown, viewsOf } from "./shown.js";
+import { entitiesShown, favoriteAsked, favoriteKey, favoritesShown, viewsOf } from "./shown.js";
 import type { Dashboard } from "./router.js";
 
 // Shaped like igor-admin: each view one igor-wall card with columns.
@@ -78,5 +78,24 @@ describe("admin and views in the roles file", () => {
     const r = parseRoles({ roles: [{ name: "x", device: true }] })[0];
     expect(r.admin).toBe(false);
     expect(r.views).toBeUndefined();
+  });
+});
+
+describe("the favourites a role offers", () => {
+  it("each favourite of a music card in its views, on each of the card's players", () => {
+    expect([...favoritesShown(dashboards, role({ views: ["maison"] }))]).toEqual([favoriteKey("media_player.salon", "deezer://playlist/1", "music")]);
+  });
+  it("other views offer none", () => {
+    expect(favoritesShown(dashboards, role({ views: ["commandes"] })).size).toBe(0);
+  });
+  it("reads only what a request names exactly", () => {
+    const k = favoriteKey("media_player.salon", "FIP", "radio");
+    expect(favoriteAsked("media_player.play_media", ["media_player.salon"], { media_content_id: "FIP", media_content_type: "radio" })).toBe(k);
+    expect(favoriteAsked("music_assistant.play_media", ["media_player.salon"], { media_id: "FIP", media_type: "radio" })).toBe(k);
+    expect(favoriteAsked("music_assistant.play_media", ["media_player.salon"], { media_id: "FIP" })).toBe(favoriteKey("media_player.salon", "FIP", "music"));
+    expect(favoriteAsked("media_player.play_media", ["media_player.salon"], { media_content_id: "FIP", media_content_type: "radio", extra: 1 })).toBeUndefined();
+    expect(favoriteAsked("media_player.play_media", ["media_player.salon"], { media_content_id: 1, media_content_type: "radio" })).toBeUndefined();
+    expect(favoriteAsked("media_player.play_media", [], { media_content_id: "FIP", media_content_type: "radio" })).toBeUndefined();
+    expect(favoriteAsked("media_player.media_play", ["media_player.salon"], {})).toBeUndefined();
   });
 });
