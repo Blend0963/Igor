@@ -1,3 +1,13 @@
+## 0.62.67 — Une nouvelle carte : le plan de la maison en volumes
+
+- **`custom:igor-plan-card`** : le plan de la maison vu de trois quarts, une pièce par volume bas et translucide, numérotée et nommée.
+- **Une pièce s'éclaire quand sa lumière est allumée.** Un toucher sur la pièce bascule sa lumière ; un appui long ouvre ses réglages (intensité, couleur).
+- **Le volet** se dessine sur sa fenêtre et descend quand il se ferme.
+- Une pièce sans rien de connecté est dessinée, plus discrète, et ne réagit pas au toucher.
+- Le plan se décrit dans la carte : le contour de chaque pièce en points, sa lumière, sa hauteur si elle diffère. La page qui permettra de le modifier à la souris ou au doigt viendra ensuite.
+- **Légère par construction** : un seul dessin immobile de quelques dizaines de formes ; seule la couleur d'une pièce change.
+- Testé par un essai automatique de la carte (`node cards/test/plan.mjs`, 10 contrôles) et sur le banc. **Non testé sur le Raspberry Pi du mur ni avec les vraies lumières.**
+
 ## 0.62.66 — Le mur : une phrase écrite par Igor, et le compte à rebours de la clé
 
 - **La phrase de la veille peut être écrite par Igor.** Toutes les quelques minutes, le petit modèle lit quelques lignes sur la maison (la météo et ses prévisions, ce qui est ouvert ou allumé, le moment de la journée) et écrit **une** phrase courte, publiée dans l'entité `sensor.igor_phrase`. La carte de veille l'affiche parmi ses phrases : `phrases: [{ entity: sensor.igor_phrase, text: "{}" }]`. Igor ne fait qu'écrire cette phrase : aucune action, aucun outil. Si le modèle ne répond pas, la dernière phrase reste.

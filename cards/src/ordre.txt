@@ -26,6 +26,7 @@ wall/igor-tiles-card.js
 wall/igor-control-card.js
 wall/igor-clock-card.js
 wall/igor-standby-card.js
+wall/igor-plan-card.js
 wall/igor-music-card.js
 wall/igor-facts-card.js
 wall/igor-news-card.js
