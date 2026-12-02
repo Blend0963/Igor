@@ -12,8 +12,11 @@ interface Socket {
 }
 
 export interface HaEvents {
-  /** Every change from now on; returns the way to stop listening. */
-  subscribe(listener: (state: SiteState) => void): () => void;
+  /**
+   * Every change from now on; `reconnected` is told each time the line came
+   * back after a drop (changes meanwhile are lost). Returns the way to stop.
+   */
+  subscribe(listener: (state: SiteState) => void, reconnected?: () => void): () => void;
 }
 
 export function createHaEvents(
@@ -24,6 +27,8 @@ export function createHaEvents(
 ): HaEvents {
   const url = haUrl.replace(/\/+$/, "").replace(/^http/, "ws") + "/api/websocket";
   const listeners = new Set<(state: SiteState) => void>();
+  const comebacks = new Map<(state: SiteState) => void, () => void>();
+  let dropped = false;
   let socket: Socket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -32,13 +37,14 @@ export function createHaEvents(
     if (!listeners.size || socket) return;
     const ws = open(url);
     socket = ws;
-    const dropped = () => {
+    const lost = () => {
       if (socket !== ws) return;
       socket = undefined;
+      dropped = true;
       if (listeners.size && !retry) retry = setTimeout(connect, retryMs);
     };
-    ws.addEventListener("error", dropped);
-    ws.addEventListener("close", dropped);
+    ws.addEventListener("error", lost);
+    ws.addEventListener("close", lost);
     ws.addEventListener("message", (event) => {
       let msg: { type?: string; event?: { event_type?: string; data?: { new_state?: SiteState | null } } };
       try {
@@ -47,8 +53,16 @@ export function createHaEvents(
         return;
       }
       if (msg.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: token }));
-      else if (msg.type === "auth_invalid") ws.close();
-      else if (msg.type === "auth_ok") ws.send(JSON.stringify({ id: 1, type: "subscribe_events", event_type: "state_changed" }));
+      else if (msg.type === "auth_invalid") {
+        console.error("[site] Home Assistant refused the site's token: no live changes for the applications");
+        ws.close();
+      } else if (msg.type === "auth_ok") {
+        ws.send(JSON.stringify({ id: 1, type: "subscribe_events", event_type: "state_changed" }));
+        if (dropped) {
+          dropped = false;
+          for (const again of [...comebacks.values()]) again();
+        }
+      }
       else if (msg.type === "event" && msg.event?.event_type === "state_changed") {
         const state = msg.event.data?.new_state;
         if (state && typeof state.entity_id === "string") for (const l of [...listeners]) l(state);
@@ -57,12 +71,15 @@ export function createHaEvents(
   };
 
   return {
-    subscribe(listener) {
+    subscribe(listener, reconnected) {
       listeners.add(listener);
+      if (reconnected) comebacks.set(listener, reconnected);
       connect();
       return () => {
         listeners.delete(listener);
+        comebacks.delete(listener);
         if (!listeners.size) {
+          dropped = false;
           if (retry) clearTimeout(retry);
           retry = undefined;
           const ws = socket;

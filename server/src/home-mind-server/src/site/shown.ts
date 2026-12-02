@@ -14,11 +14,16 @@ const DOMAINS = new Set([
   "alarm_control_panel", "person", "device_tracker", "select", "number", "siren", "valve", "timer", "automation",
 ]);
 const ENTITY = /^([a-z_]+)\.[a-z0-9_]+$/;
+/** Where a card names things it does not show: when to appear, what a touch does elsewhere. */
+const NOT_SHOWN = new Set(["conditions", "visibility", "tap_action", "hold_action", "double_tap_action", "state_filter"]);
 
 /** The views of a dashboard this role sees: all of them, or those its `views` names, in the dashboard's order. */
 export function viewsOf(dashboard: Dashboard, role: Role): unknown[] {
   if (!role.views) return dashboard.views;
-  return dashboard.views.filter((v) => !!v && typeof v === "object" && role.views!.includes(String((v as { path?: unknown }).path)));
+  return dashboard.views.filter((v) => {
+    const path = v && typeof v === "object" ? (v as { path?: unknown }).path : undefined;
+    return typeof path === "string" && role.views!.includes(path);
+  });
 }
 
 /** Every entity id named anywhere in the role's views of its dashboards. */
@@ -29,7 +34,7 @@ export function entitiesShown(dashboards: ReadonlyMap<string, Dashboard>, role: 
       const m = ENTITY.exec(node);
       if (m && DOMAINS.has(m[1])) found.add(node);
     } else if (Array.isArray(node)) node.forEach(walk);
-    else if (node && typeof node === "object") Object.values(node).forEach(walk);
+    else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) if (!NOT_SHOWN.has(k)) walk(v);
   };
   for (const name of role.dashboards) {
     const dashboard = dashboards.get(name);

@@ -47,6 +47,18 @@ describe("what a role shows", () => {
     const odd: Dashboard = { views: [{ path: "x", cards: [{ type: "markdown", content: "fichier.txt", entity: "notadomain.thing" }] }] };
     expect(entitiesShown(new Map([["igor-admin", odd]]), role({})).size).toBe(0);
   });
+  it("an entity named only in a condition or an action of a card is not shown", () => {
+    const tricky: Dashboard = { views: [{ path: "commandes", cards: [
+      { type: "conditional", conditions: [{ entity: "input_boolean.etat_de_l_alarme", state: "on" }], card: { type: "custom:igor-mini-card", entity: "sensor.t" } },
+      { type: "custom:igor-tiles-card", tiles: [{ entity: "light.salon", tap_action: { action: "call-service", target: { entity_id: "lock.porte" } }, hold_action: { entity: "lock.porte" } }] },
+      { type: "custom:igor-mini-card", entity: "sensor.h", visibility: [{ condition: "state", entity: "alarm_control_panel.maison" }] },
+    ] }] };
+    expect([...entitiesShown(new Map([["igor-admin", tricky]]), role({ views: ["commandes"] }))].sort()).toEqual(["light.salon", "sensor.h", "sensor.t"]);
+  });
+  it("a view without a path is never one of the role's views", () => {
+    const noPath: Dashboard = { views: [{ title: "Sans chemin", cards: [{ entity: "light.x" }] }] };
+    expect(viewsOf(noPath, role({ views: ["undefined"] }))).toEqual([]);
+  });
   it("viewsOf keeps the role's views only, in the dashboard's order", () => {
     expect(viewsOf(ADMIN, role({ views: ["maison", "commandes"] })).map((v) => (v as { path: string }).path)).toEqual(["commandes", "maison"]);
     expect(viewsOf(ADMIN, role({})).length).toBe(2);

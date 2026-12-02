@@ -50,6 +50,18 @@ describe("the stream of changes, per device", () => {
     expect(text).not.toContain("TOKEN");
     expect(text).toMatch(/^: /m);
   });
+  it("a device removed while its stream is open stops listening to Home Assistant", async () => {
+    await wait(80);
+    const before = listeners.size;
+    const phone = await b.device("telephone");
+    const res = await phone("GET", "/evenements");
+    await wait(20);
+    expect(listeners.size).toBe(before + 1);
+    b.registry.revoke(b.registry.list().at(-1)!.id);
+    await wait(120);
+    expect(listeners.size).toBe(before);
+    res.body!.cancel().catch(() => {});
+  });
   it("revoked device stream closes", async () => {
     const phone = await b.device("telephone");
     const res = await phone("GET", "/evenements");
@@ -76,5 +88,52 @@ describe("the stream of changes, per device", () => {
     await res.body!.cancel();
     await wait(30);
     expect(listeners.size).toBe(before);
+  });
+});
+
+describe("the stream, when things go wrong", () => {
+  it("a device that hangs up while its stream opens leaves nothing behind", async () => {
+    const listeners = new Set<(s: SiteState) => void>();
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    const roles = parseRoles({ roles: [{ name: "tablette", device: true, views: ["commandes"], dashboards: ["igor-admin"] }] });
+    const b = await bench(roles, {
+      events: { subscribe: (l: (s: SiteState) => void) => { listeners.add(l); return () => listeners.delete(l); } },
+      dashboards: async () => { await slow; return new Map(); },
+      streamCheckMs: 30, heartbeatMs: 30,
+    });
+    const tab = await b.device("tablette");
+    const aborts = [new AbortController(), new AbortController(), new AbortController()];
+    // Three openings cut off while the dashboards are being read.
+    for (const a of aborts) void tab("GET", "/evenements", undefined, undefined, a.signal).catch(() => {});
+    await wait(20);
+    for (const a of aborts) a.abort();
+    await wait(20);
+    release();
+    await wait(80);
+    expect(listeners.size).toBe(0);
+    // And the device may open its stream again.
+    const res = await tab("GET", "/evenements");
+    expect(res.status).toBe(200);
+    res.body!.cancel().catch(() => {});
+    b.close();
+  });
+  it("tells the application to read again after Home Assistant came back", async () => {
+    let reconnected!: () => void;
+    const listeners = new Set<(s: SiteState) => void>();
+    const roles = parseRoles({ roles: [{ name: "telephone", device: true, admin: true, read: ["*"], dashboards: [] }] });
+    const b = await bench(roles, {
+      events: {
+        subscribe: (l: (s: SiteState) => void, again?: () => void) => { listeners.add(l); if (again) reconnected = again; return () => listeners.delete(l); },
+      },
+      streamCheckMs: 1000, heartbeatMs: 1000,
+    });
+    const phone = await b.device("telephone");
+    const res = await phone("GET", "/evenements");
+    const reading = listen(res, 120);
+    await wait(20);
+    reconnected();
+    expect(await reading).toContain("event: relire");
+    b.close();
   });
 });

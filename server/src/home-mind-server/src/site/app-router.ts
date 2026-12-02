@@ -91,6 +91,7 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
 const BODY_LIMIT = 16 * 1024;
 const VOICE_LIMIT = 8 * 1024 * 1024;
 const STREAMS_PER_DEVICE = 3;
+const NO_DISARM = /^(nives\.|alarm_control_panel\.alarm_disarm$)/;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 /** Questions to Igor per device and per minute: each one costs a model's answer. */
@@ -273,7 +274,8 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     const who = `${req.device!.id} (${req.role!.name})`;
-    if (!(await reachOf(req.role!)).mayCall(service, entities)) {
+    // Disarming has one way for a device, counted (/alarme/desarmer): never by the ordinary way, whatever the role.
+    if (NO_DISARM.test(service) || !(await reachOf(req.role!)).mayCall(service, entities)) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
@@ -391,25 +393,11 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     streams.set(d.id, (streams.get(d.id) ?? 0) + 1);
-    let reach = await reachOf(req.role!);
-    res.status(200);
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders();
-    res.write(": ouvert\n\n");
-    const stop = options.events.subscribe((s) => {
-      if (!reach.mayRead(s.entity_id)) return;
-      const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
-      res.write(`event: etat\ndata: ${JSON.stringify({ entity_id: s.entity_id, state: s.state, attributes })}\n\n`);
-    });
-    const heartbeat = setInterval(() => res.write(": \n\n"), options.heartbeatMs ?? 25_000);
-    const check = setInterval(async () => {
-      const still = options.devices.list().find((x) => x.id === d.id);
-      const role = still?.state === "active" ? options.roles.find((r) => r.device && r.name === still.role) : undefined;
-      if (!role) return res.end();
-      reach = await reachOf(role);
-    }, options.streamCheckMs ?? 60_000);
+    // Everything is let go once, whenever the stream ends: hung up while opening, removed, or closed.
     let closed = false;
+    let stop = () => {};
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let check: ReturnType<typeof setInterval> | undefined;
     const close = () => {
       if (closed) return;
       closed = true;
@@ -417,9 +405,36 @@ export function createAppRouter(options: AppOptions): Router {
       clearInterval(heartbeat);
       clearInterval(check);
       streams.set(d.id, (streams.get(d.id) ?? 1) - 1);
+      if (!res.writableEnded) res.end();
     };
     res.on("close", close);
-    res.on("finish", close);
+    let reach = await reachOf(req.role!);
+    if (closed || req.socket.destroyed) return close();
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+    res.write(": ouvert\n\n");
+    stop = options.events.subscribe(
+      (s) => {
+        if (!reach.mayRead(s.entity_id)) return;
+        const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
+        res.write(`event: etat\ndata: ${JSON.stringify({ entity_id: s.entity_id, state: s.state, attributes })}\n\n`);
+      },
+      // Home Assistant came back: what changed meanwhile is lost, the application reads everything again.
+      () => res.write("event: relire\ndata: {}\n\n"),
+    );
+    heartbeat = setInterval(() => res.write(": \n\n"), options.heartbeatMs ?? 25_000);
+    check = setInterval(async () => {
+      try {
+        const still = options.devices.list().find((x) => x.id === d.id);
+        const role = still?.state === "active" ? options.roles.find((r) => r.device && r.name === still.role) : undefined;
+        if (!role) return close();
+        reach = await reachOf(role);
+      } catch {
+        close();
+      }
+    }, options.streamCheckMs ?? 60_000);
   });
 
   // The application's voice: recorded on the phone, signed like the rest, transcribed here as for the site.

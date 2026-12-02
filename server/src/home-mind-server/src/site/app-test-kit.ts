@@ -14,7 +14,7 @@ export interface Bench {
   registry: DeviceRegistry;
   close(): void;
   /** Pairs and confirms a device with this role; returns a function that sends its signed requests. */
-  device(role: string): Promise<(method: string, path: string, body?: unknown, type?: string) => Promise<Response>>;
+  device(role: string): Promise<(method: string, path: string, body?: unknown, type?: string, signal?: AbortSignal) => Promise<Response>>;
 }
 
 export async function bench(roles: readonly Role[], options: Partial<AppOptions>): Promise<Bench> {
@@ -34,7 +34,7 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
       if (!claimed.ok) throw new Error("claim");
       registry.confirm(claimed.deviceId, "proprietaire");
       // A Buffer is sent as is (a recording), with its type; anything else as JSON.
-      return (method, path, body, type) => {
+      return (method, path, body, type, signal) => {
         const raw = Buffer.isBuffer(body);
         const text: string | Buffer = body === undefined ? "" : raw ? (body as Buffer) : JSON.stringify(body);
         const time = now(), nonce = randomBytes(12).toString("hex");
@@ -42,6 +42,7 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
         const signature = createSign("sha256").update(signingString({ deviceId: claimed.deviceId, method, host: HOST, url, time, nonce, bodyHash: createHash("sha256").update(text).digest("hex") })).sign(privateKey).toString("base64");
         return fetch(origin + url, {
           method,
+          signal,
           headers: { "x-igor-device": claimed.deviceId, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": type ?? "application/json" }) },
           body: body === undefined ? undefined : (text as unknown as string),
         });

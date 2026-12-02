@@ -37,6 +37,14 @@ describe("what each device reads and drives", () => {
     expect(await service(phone, "homeassistant.restart")).toBe(403);
     expect(await service(phone, "shell_command.x")).toBe(403);
   });
+  it("no device disarms by the ordinary way: the counted route stays the only one", async () => {
+    const phone = await b.device("telephone");
+    const before = calls.length;
+    expect(await service(phone, "alarm_control_panel.alarm_disarm", "alarm_control_panel.maison")).toBe(403);
+    expect(await phone("POST", "/service", { service: "nives.disarm", data: { code: "1234" } }).then((r) => r.status)).toBe(403);
+    expect(await phone("POST", "/service", { service: "nives.unlock_screen", entity_id: "input_boolean.x", data: { code: "1234" } }).then((r) => r.status)).toBe(403);
+    expect(calls.length).toBe(before);
+  });
   it("admin reads everything its role reads, without secret attributes", async () => {
     const phone = await b.device("telephone");
     const states = (await (await phone("GET", "/states")).json()) as { entity_id: string }[];

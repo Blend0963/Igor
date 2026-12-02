@@ -54,6 +54,18 @@ describe("the stream of Home Assistant's changes", () => {
     await wait(30);
     expect(sockets.length).toBe(2);
   });
+  it("says when it came back after a drop, not on the first sign-in", async () => {
+    const sockets: FakeSocket[] = [];
+    const events = createHaEvents("http://ha.example", "T", () => { const s = new FakeSocket(); sockets.push(s); return s; }, { retryMs: 10 });
+    let back = 0;
+    events.subscribe(() => {}, () => back++);
+    sockets[0].emit("message", { type: "auth_ok" });
+    expect(back).toBe(0);
+    sockets[0].emit("close");
+    await wait(30);
+    sockets[1].emit("message", { type: "auth_ok" });
+    expect(back).toBe(1);
+  });
   it("opens nothing until someone listens", () => {
     let opened = 0;
     createHaEvents("http://ha.example", "T", () => { opened++; return new FakeSocket(); });
