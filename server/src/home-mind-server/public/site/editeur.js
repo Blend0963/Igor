@@ -277,8 +277,9 @@
           ask("Sources gardées, vrai nom=nom affiché, séparées par « ; » (« - » pour toutes)", now || "HDMI 1=; HDMI 2=", function (v) {
             var sources = {};
             if (v !== "-") v.split(";").forEach(function (part) {
-              var i = part.indexOf("="); if (i < 0) return;
-              var k = part.slice(0, i).trim(), n = part.slice(i + 1).trim();
+              // A part without « = » keeps its own name: never everything erased by a forgotten « = ».
+              var i = part.indexOf("=");
+              var k = (i < 0 ? part : part.slice(0, i)).trim(), n = i < 0 ? "" : part.slice(i + 1).trim();
               if (k) sources[k] = n || k;
             });
             act({ op: "set-tile-sources", index: ti, sources: sources });
