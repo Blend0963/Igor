@@ -163,4 +163,28 @@ describe("notify_when conditions", () => {
     for (let i = 0; i < 20; i++) await scheduler.notifyNow("Igor", "m" + i);
     await expect(scheduler.notifyNow("Igor", "trop")).rejects.toThrow(/Too many/);
   });
+
+  it("also gives its notifications to the devices, whose failure never stops the usual one", async () => {
+    const notify = vi.fn().mockResolvedValue(undefined);
+    const toDevices = vi.fn();
+    const scheduler = new Scheduler({ llm: { chat: vi.fn() } as unknown as IChatEngine, notify, timeZone: async () => TZ, toDevices });
+    await scheduler.notifyNow("Igor", "Bonjour");
+    expect(toDevices).toHaveBeenCalledWith("Igor", "Bonjour");
+    expect(notify).toHaveBeenCalledWith("Igor", "Bonjour");
+    const broken = new Scheduler({ llm: { chat: vi.fn() } as unknown as IChatEngine, notify, timeZone: async () => TZ, toDevices: () => { throw new Error("appareils en panne"); } });
+    await expect(broken.notifyNow("Igor", "Encore")).resolves.toBeUndefined();
+    const rejecting = new Scheduler({ llm: { chat: vi.fn() } as unknown as IChatEngine, notify, timeZone: async () => TZ, toDevices: () => Promise.reject(new Error("non")) });
+    await expect(rejecting.notifyNow("Igor", "Toujours")).resolves.toBeUndefined();
+    expect(notify).toHaveBeenCalledWith("Igor", "Toujours");
+  });
+
+  it("gives a reminder to the devices too", async () => {
+    const notify = vi.fn().mockResolvedValue(undefined);
+    const toDevices = vi.fn();
+    const scheduler = new Scheduler({ llm: { chat: vi.fn() } as unknown as IChatEngine, notify, timeZone: async () => TZ, toDevices });
+    await scheduler.add({ userId: "u", kind: "reminder", text: "Sortir le pain", schedule: { type: "once", at: new Date(Date.now() + 60_000).toISOString() } });
+    await scheduler.tick(new Date(Date.now() + 120_000));
+    expect(toDevices).toHaveBeenCalledWith("⏰ Rappel", "Sortir le pain");
+    expect(notify).toHaveBeenCalledWith("⏰ Rappel", "Sortir le pain");
+  });
 });

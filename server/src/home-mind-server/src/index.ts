@@ -303,12 +303,24 @@ const workspace = new WorkspaceStore(dataDir ? path.join(dataDir, "workspace.db"
 // Camera snapshots are described by the chat model (look_at_camera).
 configureVision(createVisionDescriber(config));
 
+// The paired devices' notifications (site/device-messages.ts), set below when the site has devices:
+// Igor's notifications also go to the devices whose role has `notify`. Never in the way of the usual channel.
+let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefined;
+const toDevices = (title: string, message: string): void => {
+  try {
+    deviceMessages?.notifyRoles(title, message);
+  } catch {
+    console.warn("[devices] a notification could not be given to the devices");
+  }
+};
+
 // Reminders, scheduled tasks and the morning briefing, in the house's time zone.
 let houseTimeZone: string | undefined;
 const scheduler = new Scheduler({
   llm,
   conversations,
   notify: (title, message) => ha.notify(config.notifyService, title, message),
+  toDevices,
   timeZone: async () => {
     if (!houseTimeZone) {
       houseTimeZone = await ha
@@ -346,7 +358,10 @@ const houseWatch = new HouseWatch(
         return Array.isArray(res) ? undefined : res.service_response;
       }),
     judge: createOneShot(config, "watch"),
-    notify: (title, message) => ha.notify(config.notifyService, title, message),
+    notify: (title, message) => {
+      toDevices(title, message);
+      return ha.notify(config.notifyService, title, message);
+    },
     conversations,
     userId: config.briefingUserId,
     timeZone: () => scheduler.timeZone(),
@@ -473,6 +488,14 @@ if (siteRolesFile && siteProxies.length) {
     // Paired devices (a phone, a head unit): the owner's page on the people's side, and their own door below.
     const { DeviceRegistry } = await import("./site/devices.js");
     const devices = dataDir ? new DeviceRegistry({ file: path.join(dataDir, "devices.json"), isDeviceRole: (name) => roles.some((r) => r.device && r.name === name) }) : undefined;
+    // What the devices are sent (notifications, orders, positions) and report, kept next to them;
+    // Igor's API sends it (behind API_TOKEN, mounted after the auth above).
+    if (devices && dataDir) {
+      const { DeviceMessages } = await import("./site/device-messages.js");
+      const { createDevicesApiRouter } = await import("./api/devices-api.js");
+      deviceMessages = new DeviceMessages({ roles, devices, file: path.join(dataDir, "device-messages.json") });
+      app.use("/api/devices", createDevicesApiRouter({ messages: deviceMessages }));
+    }
     // The editor saves with an account of its own (an administrator of Home Assistant): without its token, it stays off.
     const writeToken = (process.env.SITE_HA_WRITE_TOKEN ?? "").trim();
     const { DashboardWriter } = await import("./site/dashboard-writer.js");
@@ -505,7 +528,7 @@ if (siteRolesFile && siteProxies.length) {
     };
     console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices }));
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages }));
     // The applications' own door: there only when the site's public name is set, since devices sign it.
     // It is the one path the reverse proxy lets through without the portal (site/app-router.ts).
     const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
@@ -517,7 +540,7 @@ if (siteRolesFile && siteProxies.length) {
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
-        roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost,
+        roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost, messages: deviceMessages,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor,
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
@@ -642,6 +665,7 @@ process.on("SIGTERM", () => {
   balanceJob.stop();
   conversations.close();
   memory.close();
+  deviceMessages?.flush();
   process.exit(0);
 });
 
@@ -652,5 +676,6 @@ process.on("SIGINT", () => {
   balanceJob.stop();
   conversations.close();
   memory.close();
+  deviceMessages?.flush();
   process.exit(0);
 });

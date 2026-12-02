@@ -339,11 +339,8 @@ Igor Sobre: &igor_sobre
   igor-zoom: "1.12"
   igor-gap: "14px"
   igor-gap-card: "12px"
-  # A lit tile is a light block: what is on shows from across the room.
-  igor-lit-bg: "#ece7de"
-  igor-lit-fg: "#161513"
-  igor-lit-dim: "#5b564e"
-  igor-lit-border: "#ece7de"
+  # A lit tile takes its own colour (a lamp its light, a player violet, a cover green…),
+  # as on the earlier dashboard: no white blocks (croquis 54, B).
   ha-card-border-radius: "14px"
   ha-card-border-width: "0px"
   modes:

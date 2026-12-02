@@ -586,7 +586,7 @@
       };
       node("router", "router", (g) => {
         svgEl("circle", { class: "r", r: 17 }, g);
-        g.insertAdjacentHTML("beforeend", '<g transform="translate(-6 -9) scale(0.047)"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></g>');
+        g.insertAdjacentHTML("beforeend", '<g transform="translate(-6 -9) scale(0.047)"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></g>');
         var t = svgEl("text", { x: 22, y: -8, class: "hl" }, g); t.textContent = "OPNsense";
       });
       if (this.showNet && P["net:hub"]) {

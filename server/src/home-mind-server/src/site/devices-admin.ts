@@ -6,7 +6,11 @@
  *   POST /devices/code          { role, name } → a pairing code (shown once, never logged)
  *   POST /devices/:id/confirm   the fingerprint was compared: the device may act
  *   POST /devices/:id/unlock    gives back the alarm's code after three wrong ones
- *   POST /devices/:id/revoke    the device is refused from its next request on
+ *   POST /devices/:id/revoke    the device is refused from its next request on (what was kept for it goes)
+ *   POST /devices/:id/essai     a test notification to an active device (site/device-messages.ts)
+ *
+ * The list also carries what each active device reported (`reported`:
+ * battery, charging, screen, and when its last position came, never where).
  *
  * The device's own side (claiming a code, signed requests) is not here: it
  * does not pass through the portal (site/app-router.ts).
@@ -14,11 +18,12 @@
 
 import { json, type Request, type Response, type Router } from "express";
 import type { DeviceRegistry } from "./devices.js";
+import type { DeviceMessages } from "./device-messages.js";
 import type { Identity, Role } from "./roles.js";
 
 type Asked = Request & { who?: Identity; role?: Role };
 
-export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | undefined, roles: readonly Role[], log: (line: string) => void): void {
+export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | undefined, roles: readonly Role[], log: (line: string) => void, messages?: DeviceMessages): void {
   const guard = (req: Asked, res: Response, post: boolean): boolean => {
     if (!registry) { res.status(404).json({ error: "no devices here" }); return false; }
     if (!req.role?.pages.includes("appareils") || req.role.device) { res.status(403).json({ error: "not allowed" }); return false; }
@@ -35,7 +40,9 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
       devices: registry!.list().map((d) => ({
         id: d.id, name: d.name, role: d.role, fingerprint: d.fingerprint, state: d.state, createdAt: d.createdAt,
         lastSeenAt: d.lastSeenAt, lastSeenIp: d.lastSeenIp, locked: (d.wrongDisarm ?? 0) >= WRONG_DISARM,
+        ...(messages && d.state === "active" ? { reported: messages.reported(d.id) } : {}),
       })),
+      messages: !!messages,
     });
   });
 
@@ -62,7 +69,10 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
       let done = false;
       if (known) {
         if (verb === "confirm") done = registry!.confirm(id, req.who!.user);
-        else if (verb === "revoke") done = registry!.revoke(id);
+        else if (verb === "revoke") {
+          done = registry!.revoke(id);
+          if (done) messages?.forget(id);
+        }
         else { registry!.unlockDisarm(id); done = true; }
       }
       if (!done) { res.status(404).json({ error: "no such device, or nothing to do" }); return; }
@@ -70,4 +80,13 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
       res.json({ ok: true });
     });
   act("confirm"); act("unlock"); act("revoke");
+
+  router.post("/devices/:id/essai", json({ limit: "1kb" }), (req: Asked, res: Response) => {
+    if (!guard(req, res, true)) return;
+    const id = String(req.params.id ?? "");
+    const sent = messages && /^[0-9a-f]{24}$/.test(id) ? messages.notify(id, "Essai d'Igor", "Ceci est une notification d'essai envoyée depuis la page « Appareils » du site. Si vous la voyez, la connexion permanente fonctionne.") : undefined;
+    if (!sent) { res.status(404).json({ error: "no such active device" }); return; }
+    log(`[site] ${req.who!.user}: devices test notification to ${id}`);
+    res.json({ ok: true });
+  });
 }

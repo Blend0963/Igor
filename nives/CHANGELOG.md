@@ -1,3 +1,18 @@
+## 0.62.81 — Igor parle à l'application : notifications, ordres, et la position du téléphone pour l'autoradio
+
+- **Les notifications d'Igor arrivent aussi dans l'application** (rappels, veille de la maison, notifications qu'il envoie lui-même), sur les appareils dont le rôle porte `"notify": true` dans le fichier des rôles. Le canal habituel ne change pas : si l'application ne répond pas, la notification habituelle part quand même.
+- **Ce que l'application n'a pas reçu l'attend** : à la reconnexion, le site renvoie les notifications de moins de 24 heures et les ordres de moins de 2 minutes qu'elle n'a pas encore acquittés (200 au plus par appareil). Un appareil retiré perd sa file.
+- **Des ordres vers les appareils** : allumer ou éteindre l'écran, régler la luminosité, revenir à l'accueil, faire sonner (pour retrouver le téléphone), ouvrir la conversation ou un tableau. Une liste fermée : rien d'autre n'est accepté.
+- **La position du téléphone peut être relayée à l'autoradio** : un rôle avec `"sendPosition": true` envoie sa position (une toutes les 5 secondes au plus), et un rôle avec `"positions": ["telephone"]` la reçoit (jamais l'appareil qui l'envoie). Les deux sont éteints par défaut.
+- **Pour vos automatisations**, l'API d'Igor (avec son jeton) a trois nouvelles adresses : `POST /api/devices/notify` (`to` : un rôle, un appareil ou `all` ; `title`, `text`), `POST /api/devices/order` (`to`, `kind`, `value`) et `GET /api/devices/positions`. Home Assistant n'est pas modifié.
+- **Page « Appareils » du site** : chaque appareil actif montre sa batterie, son écran et l'âge de sa dernière position (jamais l'endroit), et un bouton **« Envoyer un essai »** lui envoie une notification d'essai.
+- Le journal ne garde ni le texte des notifications ni les positions.
+- Essayé : les essais du site et de l'API (41 nouveaux, dont les demandes piégées refusées : positions hors bornes, ordres inconnus, acquittement des messages d'un autre appareil, appareil retiré). Pas encore essayé avec la vraie application (elle arrive dans la prochaine version d'Igor pour Android), ni sur votre site ; le bouton de la page n'a pas d'essai dans le navigateur.
+- **Plus de tuiles blanches** (thème « Igor Sobre ») : une tuile allumée prend sa couleur, comme sur le tableau d'avant. Une lampe prend la couleur de sa lumière, un lecteur le violet, un volet le vert, un interrupteur l'ambre, une scène le bleu (croquis 54, choix B).
+- **L'œil d'Igor quitte le coin de l'écran** : il est au milieu d'une fine barre en bas de la page, qui ne recouvre plus les tuiles. Le tableau se raccourcit d'autant, y compris sur la tablette qui n'a pas d'autre barre.
+- **Le nouveau logo partout** (l'anneau rouge et sa pupille, comme l'application) : l'onglet du navigateur, les icônes de l'écran d'accueil, la barre du haut, le panneau de conversation et les cartes. L'ancien logo, avec sa barre, est retiré.
+- Essayé : le banc d'essai des cartes, une capture de la barre du bas avec les tuiles allumées, l'essai des tuiles selon la largeur. Pas encore vu sur votre site.
+
 ## 0.62.80 — Une carte « Son du salon » ; la radio depuis la tablette
 
 - **Nouvelle carte « Son du salon »** (`custom:igor-sound-card`) : le curseur du volume de la télé, le bouton Bluetooth (allumé ou éteint), « Appairer » un casque, « Déconnecter », et l'appareil connecté. Elle se pose sur n'importe quel tableau, sans réglage (elle prend les cinq entrées de la 0.62.79). Le volume part quand vous lâchez le curseur, pas pendant que vous le glissez.

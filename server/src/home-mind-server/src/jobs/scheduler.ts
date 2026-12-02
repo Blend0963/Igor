@@ -222,6 +222,12 @@ export interface SchedulerDeps {
   llm: IChatEngine;
   conversations?: IConversationStore;
   notify: (title: string, message: string) => Promise<void>;
+  /**
+   * The same notification for the paired devices whose role wants it
+   * (site/device-messages.ts). Never awaited for the usual one: a failure
+   * there is written in the journal and changes nothing to it.
+   */
+  toDevices?: (title: string, message: string) => void | Promise<unknown>;
   timeZone: () => Promise<string>;
   /** An entity's current state, for "when" items; without it they cannot be added. */
   readState?: (entityId: string) => Promise<string | undefined>;
@@ -390,6 +396,19 @@ export class Scheduler {
     this.sent = this.sent.filter((t) => now - t < 3_600_000);
     if (this.sent.length >= 20) throw new Error("Too many notifications this hour; try again later.");
     this.sent.push(now);
+    await this.deliver(title, message);
+  }
+
+  /** The usual channel, and the devices beside it: their failure never fails the usual one. */
+  private async deliver(title: string, message: string): Promise<void> {
+    if (this.deps.toDevices) {
+      try {
+        const sent = this.deps.toDevices(title, message);
+        if (sent && typeof (sent as Promise<unknown>).catch === "function") (sent as Promise<unknown>).catch(() => console.warn("[scheduler] the devices could not be given a notification"));
+      } catch {
+        console.warn("[scheduler] the devices could not be given a notification");
+      }
+    }
     await this.deps.notify(title, message);
   }
 
@@ -471,7 +490,7 @@ export class Scheduler {
       console.log(`[scheduler] reminder ${task.id}`);
       this.deps.conversations?.storeMessage(thread, task.userId, "assistant", `⏰ **Rappel** : ${task.text}`);
       await this.ensureTitle(thread, task.userId, "Rappels et tâches");
-      await this.deps.notify("⏰ Rappel", task.text);
+      await this.deliver("⏰ Rappel", task.text);
       return;
     }
     console.log(`[scheduler] task ${task.id}`);
@@ -487,7 +506,7 @@ export class Scheduler {
       const title = task.builtin ? "☀️ Résumé du matin" : "Igor";
       const parts = notificationParts(response.response);
       for (const [i, part] of parts.entries()) {
-        await this.deps.notify(parts.length > 1 ? `${title} (${i + 1}/${parts.length})` : title, part);
+        await this.deliver(parts.length > 1 ? `${title} (${i + 1}/${parts.length})` : title, part);
       }
     }
   }

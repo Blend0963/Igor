@@ -59,7 +59,7 @@
     if (v !== "1" && v !== "true") return false;
     return !(root && root.lovelace && root.lovelace.editMode);
   }
-  var EYE_SVG = '<svg viewBox="0 0 256 256" aria-hidden="true" style="width:100%;height:100%;display:block"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>';
+  var EYE_SVG = '<svg viewBox="0 0 256 256" aria-hidden="true" style="width:100%;height:100%;display:block"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>';
   function headerLogo(root, on) {
     var sr = root.shadowRoot;
     var logo = sr.getElementById("igor-logo"), pad = sr.getElementById("igor-logo-pad");

@@ -327,7 +327,7 @@
       this.root = el("div", "ticker" + (big ? " big" : ""), host);
       var left = el("span", "fix left", this.root);
       // The eye: a monolith pierced by a red eye, Igor's logo.
-      left.insertAdjacentHTML("beforeend", '<svg class="eye" viewBox="0 0 256 256" aria-hidden="true"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>');
+      left.insertAdjacentHTML("beforeend", '<svg class="eye" viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>');
       el("span", "brand", left, "IGOR");
       // `name: 407`: what this screen is, after IGOR.
       if (this.config.name) el("span", "state", left, String(this.config.name));
@@ -823,7 +823,7 @@
     ".igor-intro svg { width: min(24vw, 34vh); height: auto; overflow: visible; }",
     ".igor-intro .pillar { transform-origin: 128px 236px; transform: scaleY(0); animation: igor-in-grow .5s cubic-bezier(.2,.8,.2,1) .2s forwards; }",
     ".igor-intro .ring { stroke-dasharray: 302; stroke-dashoffset: 302; animation: igor-in-draw .6s ease-out .55s forwards; }",
-    ".igor-intro .pupil { transform-origin: 128px 96px; transform: scale(0); animation: igor-in-pop .35s cubic-bezier(.3,1.6,.5,1) 1.05s forwards, igor-in-beat 1.2s ease-in-out 1.4s 2; }",
+    ".igor-intro .pupil { transform-origin: 128px 128px; transform: scale(0); animation: igor-in-pop .35s cubic-bezier(.3,1.6,.5,1) 1.05s forwards, igor-in-beat 1.2s ease-in-out 1.4s 2; }",
     ".igor-intro .word { color: #e9e4da; font: 500 clamp(18px, 4vh, 34px)/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: calc(1.4em * var(--igor-track, 1)); padding-left: 0.5em; opacity: 0; animation: igor-in-track .7s ease-out 1.15s forwards; }",
     // What IGOR stands for, typed under the name, initials in red.
     ".igor-intro .acr { margin-top: -2vh; min-height: 1.4em; color: #878c95; font: 400 min(clamp(9px, 1.6vh, 13px), 2.7vw)/1.4 'JetBrains Mono', ui-monospace, monospace; letter-spacing: calc(.18em * var(--igor-track, 1)); white-space: nowrap; max-width: 94vw; overflow: hidden; }",
@@ -848,8 +848,8 @@
     document.head.appendChild(st);
     var o = document.createElement("div");
     o.className = "igor-intro";
-    o.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true"><rect class="pillar" x="107" y="20" width="44" height="216" fill="#e9e4da"/>' +
-      '<circle class="ring" cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle class="pupil" cx="128" cy="96" r="16" fill="#e5323b"/></svg>' +
+    o.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true">' +
+      '<circle class="ring" cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle class="pupil" cx="128" cy="128" r="46" fill="#e0372f"/></svg>' +
       '<div class="word">IGOR</div><div class="acr"></div>';
     // « Intelligent Governance & Operations Relay », typed once the name is in.
     var acr = o.querySelector(".acr"), text = "INTELLIGENT GOVERNANCE & OPERATIONS RELAY", initials = [0, 12, 25, 36], n = 0, typer = null;
@@ -1030,7 +1030,9 @@
       this.wall.classList.toggle("stack", narrow);
       if (narrow) { this.wall.style.height = "auto"; return; }
       var top = this.getBoundingClientRect().top + (window.scrollY || 0);
-      this.wall.style.height = Math.max(320, window.innerHeight - Math.max(0, top)) + "px";
+      // The site's bar at the bottom (Igor's eye) takes its own room: nothing goes under it.
+      var dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--igor-dock")) || 0;
+      this.wall.style.height = Math.max(320, window.innerHeight - Math.max(0, top) - dock) + "px";
     }
   }
 
@@ -1710,12 +1712,12 @@
     setConfig(config) { this.config = config || {}; }
     getCardSize() { return 1; }
     build() {
-      this.style(CARD_CSS + "\nha-card { border-color: #24394a; cursor: pointer; }\n.lens { width: 28px; height: 28px; display: block; }\n.lens svg { width: 100%; height: 100%; display: block; overflow: visible; }\n.lens .ring { transform-origin: 128px 96px; transition: stroke 0.3s; }\n.lens.off { filter: grayscale(1) brightness(0.55); }\n.lens.lis .ring { stroke: #59d0e0; animation: igor-eye 1.2s ease-in-out infinite; }\n.lens.lis .pupil { fill: #59d0e0; }\n.lens.think .ring { stroke: #e0a33a; animation: igor-eye 0.7s ease-in-out infinite; }\n.lens.think .pupil { fill: #e0a33a; }\n.lens.say .pupil { fill: #e9e4da; }\n@keyframes igor-eye { 50% { transform: scale(1.18); } }\n@media (prefers-reduced-motion: reduce) { .lens .ring { animation: none !important; } }\n.pn { font-size: calc(14px * var(--igor-zoom, 1)); }\nha-card.bigc { padding: 14px 16px; }\n.bigc .tile { grid-template-columns: 46px minmax(0, 1fr) auto auto; gap: 14px; }\n.bigc .lens { width: 46px; height: 46px; }\n.bigc .pn { font-size: calc(18px * var(--igor-zoom, 1)); }\n.mic { width: 50px; height: 50px; border-radius: 50%; border: 1px solid #24394a; background: none; color: var(--acc); display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 26px; }");
+      this.style(CARD_CSS + "\nha-card { border-color: #24394a; cursor: pointer; }\n.lens { width: 28px; height: 28px; display: block; }\n.lens svg { width: 100%; height: 100%; display: block; overflow: visible; }\n.lens .ring { transform-origin: 128px 128px; transition: stroke 0.3s; }\n.lens.off { filter: grayscale(1) brightness(0.55); }\n.lens.lis .ring { stroke: #59d0e0; animation: igor-eye 1.2s ease-in-out infinite; }\n.lens.lis .pupil { fill: #59d0e0; }\n.lens.think .ring { stroke: #e0a33a; animation: igor-eye 0.7s ease-in-out infinite; }\n.lens.think .pupil { fill: #e0a33a; }\n.lens.say .pupil { fill: #e9e4da; }\n@keyframes igor-eye { 50% { transform: scale(1.18); } }\n@media (prefers-reduced-motion: reduce) { .lens .ring { animation: none !important; } }\n.pn { font-size: calc(14px * var(--igor-zoom, 1)); }\nha-card.bigc { padding: 14px 16px; }\n.bigc .tile { grid-template-columns: 46px minmax(0, 1fr) auto auto; gap: 14px; }\n.bigc .lens { width: 46px; height: 46px; }\n.bigc .pn { font-size: calc(18px * var(--igor-zoom, 1)); }\n.mic { width: 50px; height: 50px; border-radius: 50%; border: 1px solid #24394a; background: none; color: var(--acc); display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 26px; }");
       var card = el("ha-card", "", this.shadowRoot);
       var t = el("div", "tile", card);
       // Igor's eye: red at rest, cyan while it listens, amber while it thinks.
       this.lens = el("span", "lens", t);
-      this.lens.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle class="ring" cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle class="pupil" cx="128" cy="96" r="16" fill="#e5323b"/></svg>';
+      this.lens.innerHTML = '<svg viewBox="0 0 256 256" aria-hidden="true"><circle class="ring" cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle class="pupil" cx="128" cy="128" r="46" fill="#e0372f"/></svg>';
       var mid = el("span", "", t);
       el("div", "pn", mid, this.config.name || "Igor");
       this.sub = el("div", "sn", mid);
@@ -5091,7 +5093,7 @@
       };
       node("router", "router", (g) => {
         svgEl("circle", { class: "r", r: 17 }, g);
-        g.insertAdjacentHTML("beforeend", '<g transform="translate(-6 -9) scale(0.047)"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></g>');
+        g.insertAdjacentHTML("beforeend", '<g transform="translate(-6 -9) scale(0.047)"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></g>');
         var t = svgEl("text", { x: 22, y: -8, class: "hl" }, g); t.textContent = "OPNsense";
       });
       if (this.showNet && P["net:hub"]) {
@@ -5501,7 +5503,7 @@
   function haAction(node, action) {
     node.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { config: { tap_action: action }, action: "tap" } }));
   }
-  var EYE = '<svg viewBox="0 0 256 256" aria-hidden="true" style="width:100%;height:100%;display:block"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>';
+  var EYE = '<svg viewBox="0 0 256 256" aria-hidden="true" style="width:100%;height:100%;display:block"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>';
 
   // ----- igor-car-card: the car while it drives -----
   //   type: custom:igor-car-card
@@ -6143,7 +6145,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.80";
+  var GPS_CARD_VERSION = "0.62.81";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -20201,7 +20203,7 @@
     if (v !== "1" && v !== "true") return false;
     return !(root && root.lovelace && root.lovelace.editMode);
   }
-  var EYE_SVG = '<svg viewBox="0 0 256 256" aria-hidden="true" style="width:100%;height:100%;display:block"><rect x="107" y="20" width="44" height="216" fill="#e9e4da"/><circle cx="128" cy="96" r="48" fill="#07080a" stroke="#e5323b" stroke-width="16"/><circle cx="128" cy="96" r="16" fill="#e5323b"/></svg>';
+  var EYE_SVG = '<svg viewBox="0 0 256 256" aria-hidden="true" style="width:100%;height:100%;display:block"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>';
   function headerLogo(root, on) {
     var sr = root.shadowRoot;
     var logo = sr.getElementById("igor-logo"), pad = sr.getElementById("igor-logo-pad");
