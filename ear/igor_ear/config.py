@@ -156,6 +156,15 @@ class Settings:
     screen_key_entity: str = ""
     screen_alarm_entity: str = ""
     screen_camera: str = ""
+    # The sound machine's controls (`run.sh son`, sound.py): Home Assistant helpers.
+    sound_volume_entity: str = "input_number.volume_tele"
+    sound_bluetooth_entity: str = "input_boolean.bluetooth"
+    sound_pair_entity: str = "input_button.bluetooth_appairer"
+    sound_disconnect_entity: str = "input_button.bluetooth_deconnecter"
+    sound_device_entity: str = "input_text.bluetooth_appareil"
+    sound_loopback_source: str = ""
+    sound_pair_seconds: float = 120.0
+    sound_poll: float = 3.0
 
     @property
     def log_file(self) -> Path:
@@ -265,4 +274,15 @@ def load(path: Path = CONFIG) -> Settings:
     s.screen_key_entity = str(screen.get("key_entity", "")).strip()
     s.screen_alarm_entity = str(screen.get("alarm_entity", "")).strip()
     s.screen_camera = str(screen.get("camera", "")).strip()
+    snd = data.get("sound", {})
+    for key, domain in (("volume_entity", "input_number"), ("bluetooth_entity", "input_boolean"),
+                        ("pair_entity", "input_button"), ("disconnect_entity", "input_button"),
+                        ("device_entity", "input_text")):
+        value = str(snd.get(key, getattr(s, "sound_" + key))).strip()
+        if not value.startswith(domain + ".") or len(value) <= len(domain) + 1:
+            raise ValueError(f'[sound] {key} must be an {domain} entity, such as "{getattr(s, "sound_" + key)}"')
+        setattr(s, "sound_" + key, value)
+    s.sound_loopback_source = str(snd.get("loopback_source", "")).strip()
+    s.sound_pair_seconds = min(600.0, max(30.0, float(snd.get("pair_seconds", s.sound_pair_seconds))))
+    s.sound_poll = min(60.0, max(1.0, float(snd.get("poll", s.sound_poll))))
     return s
