@@ -1,3 +1,13 @@
+## 0.62.73 — Le téléphone administrateur, la tablette des interrupteurs
+
+- **Le téléphone peut devenir administrateur** : avec le droit `admin` sur son rôle, il lit et commande ce que vous commandez sur le site (sauf arrêter ou redémarrer Home Assistant, toujours refusé), et Igor lui répond sans restriction, comme à vous.
+- **La tablette commande ce qu'elle montre** : son rôle désigne une ou des vues (`views`) ; elle lit et commande exactement les appareils de ces vues (ce qu'une carte affiche, pas ce qu'elle cite dans une condition ou une action), jamais une serrure ni l'alarme. Ajoutez une tuile à la vue, la tablette peut s'en servir. **Attention : une scène posée sur la vue fait tout ce qu'elle contient** ; n'y mettez pas une scène qui déverrouille ou désarme.
+- **Aucun appareil ne désarme par la voie ordinaire**, téléphone administrateur compris : le désarmement passe seulement par son code, compté (trois essais).
+- **Le flux en direct prévient l'application quand Home Assistant revient** (après une mise à jour) : elle relit tout, les changements faits pendant la coupure ne sont pas perdus.
+- **L'application reçoit vos tableaux** (avec leurs icônes), **Igor lui répond avec des cartes** de ces tableaux, comme sur le site, **sa voix est transcrite par le site** (la même transcription que sur l'ordinateur), et **elle est prévenue en direct** de chaque changement d'état, au lieu de tout relire toutes les 30 secondes.
+- Pour l'autoradio, rien ne change.
+- Testé par une cinquantaine d'essais de plus, avec de vraies signatures et un Home Assistant simulé. Pas encore essayé avec l'application ni à travers le tunnel (le flux en direct, en particulier).
+
 ## 0.62.72 — Rien ne change pour vous
 
 - Les essais de la porte des applications utilisaient des adresses Internet réelles comme exemples ; elles sont remplacées par des adresses réservées à la documentation, et la vérification du contenu public du dépôt repasse.

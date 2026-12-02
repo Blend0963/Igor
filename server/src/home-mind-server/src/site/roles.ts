@@ -57,7 +57,20 @@ const roleSchema = z.object({
   device: z.boolean().default(false),
   /** A device with this role may disarm the alarm with its numeric code (its own route, counted tries). */
   disarm: z.boolean().default(false),
+  /**
+   * A device that is the owner's own (the phone): reads and drives what the
+   * role lists, like the owner on the site, and talks to Igor unbounded.
+   */
+  admin: z.boolean().default(false),
+  /**
+   * The views (by path) a device shows; it then reads and drives only the
+   * entities those views name (site/shown.ts): the tablet of switches.
+   */
+  views: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1).optional(),
 }).superRefine((role, ctx) => {
+  if (role.admin && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": admin is for device roles only (the portal gives the owner his own)` });
+  if (role.views && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": views is for device roles only` });
+  if (role.admin && role.views) ctx.addIssue({ code: "custom", message: `role "${role.name}": an admin sees every view; admin and views cannot go together` });
   if (role.device && (role.groups.length || role.users.length)) ctx.addIssue({ code: "custom", message: `role "${role.name}": a device role cannot have groups or users` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
 });

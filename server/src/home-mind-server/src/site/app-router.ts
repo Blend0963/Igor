@@ -18,9 +18,13 @@
 
 import { createHash } from "node:crypto";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
-import { deviceMayCall, type Device, type DeviceRegistry } from "./devices.js";
-import { canRead, type Role } from "./roles.js";
-import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type HaGate } from "./router.js";
+import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from "./devices.js";
+import { canCall, canRead, type Role } from "./roles.js";
+import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
+import { entitiesShown, viewsOf } from "./shown.js";
+import type { HaEvents } from "./ha-events.js";
+import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
+import type { DeviceReach } from "../llm/device-turn.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -31,16 +35,63 @@ export interface AppOptions {
   /** The site's public name, as devices sign it. Never taken from the request. */
   host: string;
   /**
-   * Igor asked by a device, with the memories of who confirmed it. Whoever
-   * gives this MUST run the turn as a device's (llm/device-turn.ts) with the
-   * role handed here: Igor then reaches no more than the device itself may.
+   * Igor asked by a device, with the memories of who confirmed it. `reach` is
+   * what Igor may do in this turn: undefined for an administrator (an
+   * unbounded turn, like the owner's), else the device's own reach, which
+   * whoever gives this MUST pass on as the turn's `fromDevice`.
    */
-  askFromDevice?: (owner: string, deviceId: string, role: Role, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
+  judge?: (system: string, question: string) => Promise<string | undefined>;
+  /** Home Assistant's changes as they happen (site/ha-events.ts): the applications' streams. */
+  events?: HaEvents;
+  /** How often a stream checks its device is still allowed, and says it is alive (tests shorten them). */
+  streamCheckMs?: number;
+  heartbeatMs?: number;
+  /** Words from a recording (the site's own transcription). */
+  transcribe?: (audio: Buffer, mime: string) => Promise<string>;
+  /** The drawing of an icon ("mdi:home"), or undefined. */
+  icon?: (name: string) => string | undefined;
+  /** The dashboards as they are now (a role with `views` reads and drives what they show). */
+  dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
+  /** What no device that is not an administrator ever drives (DEVICE_PROTECTED_ENTITIES). */
+  protectedEntities?: ReadonlySet<string>;
   now?: () => number;
   log?: (line: string) => void;
 }
 
+/** Kinds no device but an administrator ever drives, even when a view shows them. */
+const NEVER_SHOWN_DOMAINS = new Set(["lock", "alarm_control_panel"]);
+
+/**
+ * What a device reads and drives, from its role (one rule for /states,
+ * /service, the stream and Igor's turns):
+ * - admin: what the role lists, like the owner on the site, never NEVER;
+ * - views: only the entities its views show (`shown`), by the ordinary
+ *   services and scenes, never a lock, the alarm, or a protected entity;
+ *   without the dashboards (`shown` undefined), nothing;
+ * - else: the closed list of deviceMayCall (the car).
+ */
+export function deviceReach(role: Role, shown: Set<string> | undefined, protectedEntities: ReadonlySet<string> = new Set()): DeviceReach {
+  if (role.admin) {
+    return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id) };
+  }
+  if (role.views) {
+    const may = (id: string) => !!shown?.has(id) && !protectedEntities.has(id) && !NEVER_SHOWN_DOMAINS.has(id.slice(0, id.indexOf(".")));
+    return {
+      mayCall: (service, ids) =>
+        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on") &&
+        ids.every((id) => may(id) && id.slice(0, id.indexOf(".")) === service.slice(0, service.indexOf("."))),
+      mayRead: (id) => !!shown?.has(id),
+    };
+  }
+  return { mayCall: (service, ids) => !NEVER.test(service) && deviceMayCall(role, service, ids), mayRead: (id) => canRead(role, id) };
+}
+
 const BODY_LIMIT = 16 * 1024;
+const VOICE_LIMIT = 8 * 1024 * 1024;
+const STREAMS_PER_DEVICE = 3;
+const NO_DISARM = /^(nives\.|alarm_control_panel\.alarm_disarm$)/;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 /** Questions to Igor per device and per minute: each one costs a model's answer. */
@@ -75,7 +126,7 @@ export function createAppRouter(options: AppOptions): Router {
     req.ip_ = IP.test(forwarded) ? forwarded : peer;
     // Only plain addresses exist here. Anything else (« .. », « % », a doubled slash) is a path
     // meant for another part of the server: the proxy refuses it too, this is the second lock.
-    if (!/^\/site\/app\/[a-z/]+(\?.*)?$/.test(req.originalUrl)) {
+    if (!/^\/site\/app\/[a-z/-]+(\?.*)?$/.test(req.originalUrl)) {
       res.status(404).end();
       return;
     }
@@ -83,6 +134,8 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
+  // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
+  router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -148,15 +201,58 @@ export function createAppRouter(options: AppOptions): Router {
 
   router.get("/me", (req: Signed, res: Response) => {
     const d = req.device!;
-    res.json({ id: d.id, name: d.name, role: d.role, disarm: req.role!.disarm, talk: req.role!.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now() });
+    const r = req.role!;
+    res.json({
+      id: d.id, name: d.name, role: d.role, disarm: r.disarm, talk: r.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now(),
+      admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: false,
+    });
   });
+
+  const noDashboards: ReadonlyMap<string, Dashboard> = new Map();
+  const dashboards = () => (options.dashboards ? options.dashboards().catch(() => noDashboards) : Promise.resolve(noDashboards));
+
+  router.get("/tableaux", async (req: Signed, res: Response) => {
+    const all = await dashboards();
+    res.json(req.role!.dashboards.filter((n) => all.has(n)).map((n) => ({ url_path: n, title: all.get(n)!.title ?? n })));
+  });
+
+  // A dashboard as the role sees it, with the drawing of every icon it names: the application carries none.
+  router.get("/tableau/:nom", async (req: Signed, res: Response) => {
+    const name = String(req.params.nom);
+    const dashboard = req.role!.dashboards.includes(name) ? (await dashboards()).get(name) : undefined;
+    if (!dashboard) {
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    const views = viewsOf(dashboard, req.role!);
+    const icons: Record<string, string> = {};
+    const walk = (node: unknown): void => {
+      if (typeof node === "string") {
+        if (/^mdi:[a-z0-9-]{1,64}$/.test(node) && !(node in icons)) {
+          const path = options.icon?.(node);
+          if (path) icons[node] = path;
+        }
+      } else if (Array.isArray(node)) node.forEach(walk);
+      else if (node && typeof node === "object") Object.values(node).forEach(walk);
+    };
+    walk(views);
+    res.json({ title: dashboard.title ?? name, views, icons });
+  });
+
+  /** The device's reach, with what its views show read now (a failure to read them shows nothing). */
+  const reachOf = async (role: Role): Promise<DeviceReach> => {
+    let shown: Set<string> | undefined;
+    if (role.views) shown = options.dashboards ? await options.dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined;
+    return deviceReach(role, shown, options.protectedEntities);
+  };
 
   router.get("/states", async (req: Signed, res: Response) => {
     try {
+      const reach = await reachOf(req.role!);
       const all = await options.ha.states();
       res.json(
         all
-          .filter((s) => canRead(req.role!, s.entity_id))
+          .filter((s) => reach.mayRead(s.entity_id))
           .map((s) => ({ ...s, attributes: Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k))) })),
       );
     } catch {
@@ -178,7 +274,8 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     const who = `${req.device!.id} (${req.role!.name})`;
-    if (NEVER.test(service) || !deviceMayCall(req.role!, service, entities)) {
+    // Disarming has one way for a device, counted (/alarme/desarmer): never by the ordinary way, whatever the role.
+    if (NO_DISARM.test(service) || !(await reachOf(req.role!)).mayCall(service, entities)) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
@@ -266,12 +363,96 @@ export function createAppRouter(options: AppOptions): Router {
     }
     asked.set(d.id, [...all, t]);
     try {
-      const said = await options.askFromDevice(d.owner, d.id, req.role!, text.trim());
+      const reach = req.role!.admin ? undefined : await reachOf(req.role!);
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim());
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
-      res.json({ answer: said.answer, actions: said.actions ?? [] });
+      // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).
+      let scene: unknown[] = [];
+      if (options.judge && said.answer) {
+        const cards = catalogue(await dashboards(), req.role!.dashboards);
+        if (cards.length) scene = parsePick(await options.judge(SCENE_SYSTEM, sceneQuestion(text.trim(), said.answer, cards)).catch(() => undefined), cards).map((c) => c.config);
+      }
+      res.json({ answer: said.answer, actions: said.actions ?? [], scene });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
+    }
+  });
+
+  // The changes of state, as they happen, of what the device reads: the application reacts at once
+  // instead of reading everything again. Checked every minute: a device removed is cut off.
+  const streams = new Map<string, number>();
+  router.get("/evenements", async (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!options.events) {
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    if ((streams.get(d.id) ?? 0) >= STREAMS_PER_DEVICE) {
+      res.status(429).json({ error: "too many streams" });
+      return;
+    }
+    streams.set(d.id, (streams.get(d.id) ?? 0) + 1);
+    // Everything is let go once, whenever the stream ends: hung up while opening, removed, or closed.
+    let closed = false;
+    let stop = () => {};
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let check: ReturnType<typeof setInterval> | undefined;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      stop();
+      clearInterval(heartbeat);
+      clearInterval(check);
+      streams.set(d.id, (streams.get(d.id) ?? 1) - 1);
+      if (!res.writableEnded) res.end();
+    };
+    res.on("close", close);
+    let reach = await reachOf(req.role!);
+    if (closed || req.socket.destroyed) return close();
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+    res.write(": ouvert\n\n");
+    stop = options.events.subscribe(
+      (s) => {
+        if (!reach.mayRead(s.entity_id)) return;
+        const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
+        res.write(`event: etat\ndata: ${JSON.stringify({ entity_id: s.entity_id, state: s.state, attributes })}\n\n`);
+      },
+      // Home Assistant came back: what changed meanwhile is lost, the application reads everything again.
+      () => res.write("event: relire\ndata: {}\n\n"),
+    );
+    heartbeat = setInterval(() => res.write(": \n\n"), options.heartbeatMs ?? 25_000);
+    check = setInterval(async () => {
+      try {
+        const still = options.devices.list().find((x) => x.id === d.id);
+        const role = still?.state === "active" ? options.roles.find((r) => r.device && r.name === still.role) : undefined;
+        if (!role) return close();
+        reach = await reachOf(role);
+      } catch {
+        close();
+      }
+    }, options.streamCheckMs ?? 60_000);
+  });
+
+  // The application's voice: recorded on the phone, signed like the rest, transcribed here as for the site.
+  router.post("/igor/stt", async (req: Signed, res: Response) => {
+    if (!req.role!.talk || !options.transcribe || !req.device!.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    const audio = bytes(req);
+    if (!/^audio\/[a-z0-9.+-]{1,40}$/.test(mime) || audio.length === 0) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    try {
+      res.json({ text: await options.transcribe(audio, mime) });
+    } catch {
+      res.status(502).json({ error: "transcription unavailable" });
     }
   });
 

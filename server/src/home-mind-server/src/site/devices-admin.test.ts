@@ -20,6 +20,7 @@ const spki = () => generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.
 describe("the owner's page of devices", () => {
   let server: Server, base = "";
   const lines: string[] = [];
+  const codes: string[] = [];
   const registry = new DeviceRegistry({ isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
   const owner = { "remote-user": "corentin", "remote-groups": "admins" };
   const family = { "remote-user": "zoe", "remote-groups": "famille" };
@@ -52,11 +53,14 @@ describe("the owner's page of devices", () => {
     expect((await call("/devices/code", owner, { role: "proprietaire", name: "Tél" })).status).toBe(400);
     expect((await call("/devices/code", owner, { role: "telephone", name: "" })).status).toBe(400);
     const res = await call("/devices/code", owner, { role: "telephone", name: "Téléphone de Corentin" });
+    const made = res.clone();
+    codes.push(((await made.json()) as { code: string }).code);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { code: string }).code).toMatch(/^[A-Z2-9]{9}$/);
   });
   it("shows a claimed device with its fingerprint; the owner confirms, locks out, removes", async () => {
     const { code } = (await (await call("/devices/code", owner, { role: "telephone", name: "Téléphone" })).json()) as { code: string };
+    codes.push(code);
     const claimed = registry.claim(code, spki(), "192.0.2.4");
     if (!claimed.ok) throw new Error("claim");
     const devices = async () => ((await (await call("/devices", owner)).json()) as { devices: { state: string }[] }).devices;
@@ -81,7 +85,9 @@ describe("the owner's page of devices", () => {
     expect(text).toMatch(/corentin.*code.*telephone/);
     expect(text).toMatch(/corentin.*confirm/);
     expect(text).toMatch(/corentin.*revoke/);
-    expect(text).not.toMatch(/[A-Z2-9]{9}/);
+    // The codes themselves, not a pattern: a device id (hex) can hold nine digits in a row.
+    expect(codes.length).toBeGreaterThan(0);
+    for (const c of codes) expect(text).not.toContain(c);
   });
   it("answers 404 where no registry is set", async () => {
     const app = express();
