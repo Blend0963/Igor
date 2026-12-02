@@ -56,5 +56,5 @@ Des fonctionnalités s'ajouteront au fil du temps, y compris des oublis. Pour ch
 
 1. **La ranger dans l'architecture** : quelle brique la porte (cœur d'Igor, intégration HA, cartes, `igor-geo`, EAR et Hub, modèle local, infrastructure). Si elle n'entre dans aucune, le signaler au lieu de l'ajouter n'importe où.
 2. **La noter dans le journal de bord** (dans le dépôt privé de travail) : ce qui est demandé, où elle va, ce qui reste à faire.
-3. **La construire petit** : la plus petite version utile d'abord, testée, dans sa propre PR.
+3. **La construire par gros morceaux** (décision de l'utilisateur, 2 décembre 2026) : une seule PR par gros morceau et par dépôt, et un seul déploiement à la fin, plutôt qu'une suite de petites PR. On garde les essais écrits d'abord et une relecture de sécurité indépendante sur l'ensemble avant la PR.
 4. **Ne pas grossir les fichiers déjà énormes** quand c'est évitable : une nouvelle partie autonome va dans son propre module ou fichier.

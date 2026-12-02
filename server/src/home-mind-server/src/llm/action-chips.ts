@@ -36,18 +36,48 @@ const STATE_WORDS: Record<string, [string, ActionChip["kind"]]> = {
   auto: ["auto", "set"],
 };
 
-function nameOf(state: EntityState): string {
-  const name = state.attributes?.friendly_name;
-  return typeof name === "string" && name.trim() ? name.trim() : state.entity_id;
+/** The name given in Home Assistant: in the attributes, or as `name` once trimmed for the model (compact-state.ts). */
+function nameOf(state: EntityState, names?: (id: string) => string | undefined): string {
+  const name = state.attributes?.friendly_name ?? (state as { name?: unknown }).name;
+  if (typeof name === "string" && name.trim()) return name.trim();
+  return names?.(state.entity_id) ?? state.entity_id;
 }
 
-function stateChip(state: EntityState): ActionChip {
+/** A service said in words, when Home Assistant reports no state to read. */
+const SERVICE_WORDS: Record<string, [string, ActionChip["kind"]]> = {
+  turn_on: ["allumé", "on"],
+  turn_off: ["éteint", "off"],
+  toggle: ["basculé", "set"],
+  open_cover: ["ouvert", "on"],
+  close_cover: ["fermé", "off"],
+  stop_cover: ["arrêté", "set"],
+  set_cover_position: ["position réglée", "set"],
+  media_play: ["lecture", "on"],
+  media_pause: ["en pause", "off"],
+  media_play_pause: ["lecture / pause", "set"],
+  volume_set: ["volume réglé", "set"],
+  select_source: ["source changée", "set"],
+  set_temperature: ["consigne réglée", "set"],
+  set_hvac_mode: ["mode réglé", "set"],
+  set_percentage: ["vitesse réglée", "set"],
+  start: ["démarré", "on"],
+  pause: ["en pause", "off"],
+  return_to_base: ["rentre", "set"],
+  lock: ["verrouillé", "off"],
+  unlock: ["déverrouillé", "on"],
+  press: ["appuyé", "set"],
+};
+
+function stateChip(state: EntityState, names?: (id: string) => string | undefined): ActionChip {
   const known = STATE_WORDS[state.state];
-  if (known) return { kind: known[1], label: `${nameOf(state)} · ${known[0]}` };
+  if (known) return { kind: known[1], label: `${nameOf(state, names)} · ${known[0]}` };
   const unit = state.attributes?.unit_of_measurement;
   const value = typeof unit === "string" && unit ? `${state.state} ${unit}` : state.state;
-  return { kind: "set", label: `${nameOf(state)} · ${value}` };
+  return { kind: "set", label: `${nameOf(state, names)} · ${value}` };
 }
+
+/** An id without its kind, readable: « script.cafe » → « cafe ». */
+const bare = (id: string) => (id.includes(".") ? id.slice(id.indexOf(".") + 1) : id).replace(/_/g, " ");
 
 function targets(entityId: unknown, data: unknown): string[] {
   const out: string[] = [];
@@ -66,7 +96,7 @@ function targets(entityId: unknown, data: unknown): string[] {
  * reports nothing (a script, a state that changes a moment later), the call
  * itself is shown.
  */
-export function chipsFromServiceCall(input: Record<string, unknown>, result: unknown): ActionChip[] {
+export function chipsFromServiceCall(input: Record<string, unknown>, result: unknown, names?: (id: string) => string | undefined): ActionChip[] {
   const states = Array.isArray(result)
     ? (result as EntityState[])
     : result && typeof result === "object" && Array.isArray((result as { changed_states?: unknown }).changed_states)
@@ -77,9 +107,14 @@ export function chipsFromServiceCall(input: Record<string, unknown>, result: unk
   const relevant = aimed.length && !aimed.includes("all")
     ? valid.filter((s) => aimed.includes(s.entity_id))
     : valid.filter((s) => s.entity_id.startsWith(`${String(input.domain)}.`));
-  if (relevant.length) return relevant.slice(0, MAX_CHIPS).map(stateChip);
-  const what = aimed.length ? aimed.join(", ") : String(input.domain ?? "");
-  return [{ kind: "set", label: `${what} · ${String(input.service ?? "").replace(/_/g, " ")}` }];
+  if (relevant.length) return relevant.slice(0, MAX_CHIPS).map((s) => stateChip(s, names));
+  // Nothing reported (a script, a state that changes a moment later): what was aimed at, by its name, and the service in words.
+  const service = String(input.service ?? "");
+  const [word, kind] = SERVICE_WORDS[service] ?? [service === "turn_on" ? "lancé" : service.replace(/_/g, " "), "set" as const];
+  const said = input.domain === "script" || input.domain === "scene" ? (service === "turn_on" ? "lancé" : word) : word;
+  const sayKind = input.domain === "script" || input.domain === "scene" ? "set" : kind;
+  if (!aimed.length) return [{ kind: sayKind, label: `${String(input.domain ?? "")} · ${said}` }];
+  return aimed.slice(0, MAX_CHIPS).map((id) => ({ kind: sayKind, label: `${names?.(id) ?? bare(id)} · ${said}` }));
 }
 
 /** Chips for the other tools that change something, from their result. */

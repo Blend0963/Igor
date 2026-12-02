@@ -305,7 +305,7 @@
     });
     return box;
   }
-  // « light.10_45_30_3 · éteint » → « Salon · éteint »; a scene's timestamp → « activée ».
+  // « light.plafonnier_7 · éteint » → « Salon · éteint »; a scene's timestamp → « activée ».
   function niceLabel(text) {
     var hass = hassObj(), states = (hass && hass.states) || {};
     return String(text || "")

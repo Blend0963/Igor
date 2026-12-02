@@ -28,8 +28,8 @@ describe("chipsFromServiceCall", () => {
     expect(chipsFromServiceCall({ domain: "number", service: "set_value", entity_id: "number.t" }, [temp])).toEqual([{ kind: "set", label: "Consigne · 21 °C" }]);
   });
 
-  it("shows the call itself when nothing was reported", () => {
-    expect(chipsFromServiceCall({ domain: "script", service: "turn_on", entity_id: "script.film" }, [])).toEqual([{ kind: "set", label: "script.film · turn on" }]);
+  it("shows the call itself, in words, when nothing was reported", () => {
+    expect(chipsFromServiceCall({ domain: "script", service: "turn_on", entity_id: "script.film" }, [])).toEqual([{ kind: "set", label: "film · lancé" }]);
   });
 
   it("takes the domain's states for an area or 'all' target", () => {
@@ -56,5 +56,20 @@ describe("addChips", () => {
     expect(list).toEqual([{ kind: "off", label: "Salon · éteint" }]);
     addChips(list, Array.from({ length: 20 }, (_, i) => ({ kind: "off" as const, label: `L${i} · éteint` })));
     expect(list).toHaveLength(MAX_CHIPS);
+  });
+});
+
+describe("chips say the names given in Home Assistant, never an id", () => {
+  it("reads the name of a state already trimmed for the model (compactState moves friendly_name to name)", async () => {
+    const { compactServiceResult } = await import("./compact-state.js");
+    const result = compactServiceResult([st("light.plafonnier_7", "on", "Salon")]);
+    expect(chipsFromServiceCall({ domain: "light", service: "turn_on", entity_id: "light.plafonnier_7" }, result)).toEqual([{ kind: "on", label: "Salon · allumé" }]);
+  });
+
+  it("when Home Assistant reports nothing, names what was aimed at and says the service in words", () => {
+    const names = (id: string) => ({ "light.plafonnier_7": "Salon", "cover.store_3": "Volet" })[id];
+    expect(chipsFromServiceCall({ domain: "light", service: "turn_on", entity_id: "light.plafonnier_7" }, [], names)).toEqual([{ kind: "on", label: "Salon · allumé" }]);
+    expect(chipsFromServiceCall({ domain: "cover", service: "close_cover", entity_id: "cover.store_3" }, [], names)).toEqual([{ kind: "off", label: "Volet · fermé" }]);
+    expect(chipsFromServiceCall({ domain: "script", service: "turn_on", entity_id: "script.cafe" }, [], names)).toEqual([{ kind: "set", label: "cafe · lancé" }]);
   });
 });

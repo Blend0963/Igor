@@ -3012,14 +3012,35 @@
         "@media (prefers-reduced-motion: reduce) { button[class*=vac-] ha-icon, button[class*=m-] ha-icon, button.on ha-icon, button.on::after { animation: none !important; } }"
       ].join("\n"));
       var grid = el("div", "grid" + (giant && this.config.states ? " states" : ""), this.shadowRoot);
-      var cols = Number(this.config.columns) || (small ? 1 : 2);
-      grid.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
-      // A last row short of tiles: its last tile widens to the end, no hole.
-      var rest = this.config.tiles.length % cols;
+      var want = Number(this.config.columns) || (small ? 1 : 2);
+      var count = this.config.tiles.length;
+      // As many per line as the width allows: a tile stays between its least and its most width
+      // (never squeezed on a phone, never stretched on a computer), `columns` where it fits.
+      var least = small ? 180 : 100, most = small ? 360 : 220;
+      var layout = () => {
+        var w = grid.clientWidth, gap = parseFloat(getComputedStyle(grid).columnGap) || 10;
+        var cols = want;
+        if (w > 0) {
+          while (cols < count && (w - gap * (cols - 1)) / cols > most) cols++;
+          while (cols > 1 && (w - gap * (cols - 1)) / cols < least) cols--;
+        }
+        grid.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
+        // Filling a tall column, a tile stays about square: no long strips on a big screen.
+        if (!small && w > 0) {
+          var tile = (w - gap * (cols - 1)) / cols;
+          grid.style.gridAutoRows = "minmax(" + (giant ? 110 : 86) + "px, " + Math.round(Math.max(tile * 1.15, giant ? 110 : 86)) + "px)";
+          grid.style.alignContent = "start";
+        }
+        // A last row short of tiles: its last tile widens to the end, no hole.
+        var rest = count % cols;
+        (this.tiles || []).forEach((x, i) => { x.b.style.gridColumn = rest && i === count - 1 ? "span " + (cols - rest + 1) : ""; });
+      };
+      if (this._resize) this._resize.disconnect();
+      this._resize = new ResizeObserver(layout);
+      this._resize.observe(grid);
       this.tiles = this.config.tiles.map((t, i) => {
         var b = el("button", (small ? "small" : giant ? "giant" + (t.service ? " act" : "") : "big") + (t.alarm ? " alarm" : ""), grid);
         b.type = "button";
-        if (rest && i === this.config.tiles.length - 1) b.style.gridColumn = "span " + (cols - rest + 1);
         var ic = icon(b, t.icon || (t.alarm ? "mdi:alarm" : "mdi:help-circle-outline"));
         var mid = small ? el("span", "", b) : b;
         if (!(giant && this.config.labels === false)) el("span", "n", mid, t.name || t.entity);
@@ -3037,6 +3058,7 @@
         });
         return { t: t, b: b, ic: ic, sub: sub };
       });
+      layout();
       // « Cuisine · éteinte » from Igor: the tile named so flashes.
       this._acted = (ev) => {
         var labels = (ev.detail && ev.detail.labels) || [];
@@ -3063,6 +3085,8 @@
     disconnectedCallback() {
       clearInterval(this._live);
       this._live = null;
+      if (this._resize) this._resize.disconnect();
+      this._resize = null;
       if (this._acted) window.removeEventListener("igor-acted", this._acted);
       this._acted = null;
       this._built = false;
@@ -6021,7 +6045,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.67";
+  var GPS_CARD_VERSION = "0.62.76";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
