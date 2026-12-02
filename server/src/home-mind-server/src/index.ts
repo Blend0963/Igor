@@ -455,9 +455,16 @@ if (siteRolesFile && siteProxies.length) {
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
     if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
     // Every page of a dashboard is the same page: it reads its address.
+    // Its scripts carry the version and the cards file's date in their address:
+    // an update is a new address, which no cache can hide (site/page.ts).
+    const { stampPage } = await import("./site/page.js");
+    const { statSync } = await import("node:fs");
+    const cardsFile = path.join(cardsDir, "igor-wall.js");
+    const stamp = `${version}-${existsSync(cardsFile) ? Math.round(statSync(cardsFile).mtimeMs / 1000) : 0}`;
+    const sitePage = stampPage(readFileSync(path.join(publicDir, "site", "mur.html"), "utf8"), stamp);
     app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
-      res.sendFile(path.join(publicDir, "site", "mur.html"));
+      res.type("html").send(sitePage);
     });
     console.log(`Site: ${roles.length} role(s), ${(await dashboards()).size} dashboard(s), portal headers believed from ${siteProxies.join(", ")}`);
   } catch (err) {
