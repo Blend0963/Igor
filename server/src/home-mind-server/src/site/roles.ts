@@ -50,6 +50,8 @@ const roleSchema = z.object({
   theme: z.string().min(1).max(60).optional(),
   /** Where this role lands: "/igor-wall/maison". Must be in one of its dashboards. */
   home: z.string().regex(/^\/igor-[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
+  /** Where this role lands on a narrow screen (a phone's browser): "/igor-admin". Unset: `home` everywhere. */
+  home_narrow: z.string().regex(/^\/igor-[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
   /**
    * A role for paired devices (a phone, a head unit: site/devices.ts), never
    * for people: the portal cannot give it, so it has no groups and no users.
@@ -98,6 +100,7 @@ export function parseRoles(json: unknown): Role[] {
     names.add(role.name);
     if (!role.device && !role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
     if (role.home && !role.dashboards.includes(role.home.split("/")[1])) throw new Error(`role "${role.name}" lands on a dashboard it may not open`);
+    if (role.home_narrow && !role.dashboards.includes(role.home_narrow.split("/")[1])) throw new Error(`role "${role.name}": home_narrow lands on a dashboard it may not open`);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
   return roles;
