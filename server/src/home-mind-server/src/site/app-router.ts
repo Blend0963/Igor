@@ -21,7 +21,8 @@ import { raw, Router, type NextFunction, type Request, type Response } from "exp
 import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
-import { entitiesShown } from "./shown.js";
+import { entitiesShown, viewsOf } from "./shown.js";
+import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 
 export interface AppOptions {
@@ -33,11 +34,16 @@ export interface AppOptions {
   /** The site's public name, as devices sign it. Never taken from the request. */
   host: string;
   /**
-   * Igor asked by a device, with the memories of who confirmed it. Whoever
-   * gives this MUST run the turn as a device's (llm/device-turn.ts) with the
-   * role handed here: Igor then reaches no more than the device itself may.
+   * Igor asked by a device, with the memories of who confirmed it. `reach` is
+   * what Igor may do in this turn: undefined for an administrator (an
+   * unbounded turn, like the owner's), else the device's own reach, which
+   * whoever gives this MUST pass on as the turn's `fromDevice`.
    */
-  askFromDevice?: (owner: string, deviceId: string, role: Role, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
+  judge?: (system: string, question: string) => Promise<string | undefined>;
+  /** The drawing of an icon ("mdi:home"), or undefined. */
+  icon?: (name: string) => string | undefined;
   /** The dashboards as they are now (a role with `views` reads and drives what they show). */
   dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
   /** What no device that is not an administrator ever drives (DEVICE_PROTECTED_ENTITIES). */
@@ -109,7 +115,7 @@ export function createAppRouter(options: AppOptions): Router {
     req.ip_ = IP.test(forwarded) ? forwarded : peer;
     // Only plain addresses exist here. Anything else (« .. », « % », a doubled slash) is a path
     // meant for another part of the server: the proxy refuses it too, this is the second lock.
-    if (!/^\/site\/app\/[a-z/]+(\?.*)?$/.test(req.originalUrl)) {
+    if (!/^\/site\/app\/[a-z/-]+(\?.*)?$/.test(req.originalUrl)) {
       res.status(404).end();
       return;
     }
@@ -182,7 +188,42 @@ export function createAppRouter(options: AppOptions): Router {
 
   router.get("/me", (req: Signed, res: Response) => {
     const d = req.device!;
-    res.json({ id: d.id, name: d.name, role: d.role, disarm: req.role!.disarm, talk: req.role!.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now() });
+    const r = req.role!;
+    res.json({
+      id: d.id, name: d.name, role: d.role, disarm: r.disarm, talk: r.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now(),
+      admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: false,
+    });
+  });
+
+  const noDashboards: ReadonlyMap<string, Dashboard> = new Map();
+  const dashboards = () => (options.dashboards ? options.dashboards().catch(() => noDashboards) : Promise.resolve(noDashboards));
+
+  router.get("/tableaux", async (req: Signed, res: Response) => {
+    const all = await dashboards();
+    res.json(req.role!.dashboards.filter((n) => all.has(n)).map((n) => ({ url_path: n, title: all.get(n)!.title ?? n })));
+  });
+
+  // A dashboard as the role sees it, with the drawing of every icon it names: the application carries none.
+  router.get("/tableau/:nom", async (req: Signed, res: Response) => {
+    const name = String(req.params.nom);
+    const dashboard = req.role!.dashboards.includes(name) ? (await dashboards()).get(name) : undefined;
+    if (!dashboard) {
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    const views = viewsOf(dashboard, req.role!);
+    const icons: Record<string, string> = {};
+    const walk = (node: unknown): void => {
+      if (typeof node === "string") {
+        if (/^mdi:[a-z0-9-]{1,64}$/.test(node) && !(node in icons)) {
+          const path = options.icon?.(node);
+          if (path) icons[node] = path;
+        }
+      } else if (Array.isArray(node)) node.forEach(walk);
+      else if (node && typeof node === "object") Object.values(node).forEach(walk);
+    };
+    walk(views);
+    res.json({ title: dashboard.title ?? name, views, icons });
   });
 
   /** The device's reach, with what its views show read now (a failure to read them shows nothing). */
@@ -308,10 +349,17 @@ export function createAppRouter(options: AppOptions): Router {
     }
     asked.set(d.id, [...all, t]);
     try {
-      const said = await options.askFromDevice(d.owner, d.id, req.role!, text.trim());
+      const reach = req.role!.admin ? undefined : await reachOf(req.role!);
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim());
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
-      res.json({ answer: said.answer, actions: said.actions ?? [] });
+      // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).
+      let scene: unknown[] = [];
+      if (options.judge && said.answer) {
+        const cards = catalogue(await dashboards(), req.role!.dashboards);
+        if (cards.length) scene = parsePick(await options.judge(SCENE_SYSTEM, sceneQuestion(text.trim(), said.answer, cards)).catch(() => undefined), cards).map((c) => c.config);
+      }
+      res.json({ answer: said.answer, actions: said.actions ?? [], scene });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }

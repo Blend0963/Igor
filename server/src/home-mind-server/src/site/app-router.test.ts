@@ -74,7 +74,7 @@ describe("the applications' own door (/site/app)", () => {
     expect(made.fingerprint).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/);
     return { id: made.deviceId, key };
   };
-  const asks: { owner: string; deviceId: string; role: string; text: string }[] = [];
+  const asks: { owner: string; deviceId: string; bounded: boolean; text: string }[] = [];
   const active = async (role: string, name: string) => {
     const d = await claim(role, name);
     registry.confirm(d.id, "corentin");
@@ -83,7 +83,7 @@ describe("the applications' own door (/site/app)", () => {
 
   beforeAll(async () => {
     const app = express();
-    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, role, text) => { asks.push({ owner, deviceId, role: role.name, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; } }));
+    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text) => { asks.push({ owner, deviceId, bounded: !!reach, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; } }));
     server = app.listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -436,8 +436,8 @@ describe("the applications' own door (/site/app)", () => {
       const d = await active("telephone", "Parle");
       const res = await ask(d, "  allume le salon ");
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] });
-      expect(asks.at(-1)).toEqual({ owner: "corentin", deviceId: d.id, role: "telephone", text: "allume le salon" });
+      expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }], scene: [] });
+      expect(asks.at(-1)).toEqual({ owner: "corentin", deviceId: d.id, bounded: true, text: "allume le salon" });
       expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
     });
     it("a role that may not talk does not, and a device nobody answers for neither", async () => {
