@@ -29,6 +29,7 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
+import { deviceCallRefusal, deviceToolRefusal, parseProtected } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -77,6 +78,8 @@ export interface ToolContext {
   isThread?: boolean;
   /** Nobody is there to confirm (llm/tool-policy.ts). */
   unattended?: boolean;
+  /** The turn was asked by a paired device: what opens, disarms or reconfigures is refused (llm/device-turn.ts). */
+  fromDevice?: boolean;
   /** false = classic Igor thread: code/sandbox tools are refused. */
   codeMode?: boolean;
   /** What this turn really changed, for the panel's chips (llm/action-chips.ts). */
@@ -172,6 +175,12 @@ export function normalizeTimestamp(ts: string | undefined): string | undefined {
 }
 
 
+/** Things no device turn touches (DEVICE_PROTECTED_ENTITIES: the alarm when it is not an alarm_control_panel…). */
+let protectedEntities: ReadonlySet<string> = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
+export function setProtectedEntities(list: string | undefined): void {
+  protectedEntities = parseProtected(list);
+}
+
 export async function handleToolCall(
   ha: HomeAssistantClient,
   toolName: string,
@@ -184,10 +193,17 @@ export async function handleToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: ctx?.fromDevice });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
+    }
+    if (ctx?.fromDevice) {
+      const notHere = deviceToolRefusal(toolName, input) ?? (toolName === "call_service" ? deviceCallRefusal({ ...input, service: canonicalService(input.domain, input.service) }, protectedEntities) : undefined);
+      if (notHere) {
+        console.log(`[tool] ${toolName} REFUSED to a device turn`);
+        return { error: notHere };
+      }
     }
 
     if (HOME_TOOL_NAMES.has(toolName)) {

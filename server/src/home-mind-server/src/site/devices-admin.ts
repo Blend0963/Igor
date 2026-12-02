@@ -61,7 +61,7 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
       const known = /^[0-9a-f]{24}$/.test(id) && registry!.list().some((d) => d.id === id);
       let done = false;
       if (known) {
-        if (verb === "confirm") done = registry!.confirm(id);
+        if (verb === "confirm") done = registry!.confirm(id, req.who!.user);
         else if (verb === "revoke") done = registry!.revoke(id);
         else { registry!.unlockDisarm(id); done = true; }
       }

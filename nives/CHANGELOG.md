@@ -1,3 +1,12 @@
+## 0.62.71 — Parler à Igor depuis un appareil appairé, sans lui ouvrir la maison
+
+- **Une application appairée peut parler à Igor** (par écrit pour l'instant), si son rôle le permet (`"talk": true`). Igor lui répond avec la mémoire de la personne qui a confirmé l'appareil, dans une conversation propre à cet appareil.
+- **Ce qu'Igor refuse quand la demande vient d'un appareil**, sans proposer de confirmer : les serrures, l'alarme, les automatisations (en couper une peut couper l'alarme), les redémarrages et les commandes, la configuration, le code, et toute tâche qu'il exécuterait plus tard tout seul. Les rappels restent permis. Un téléphone peut être volé déverrouillé : ces gestes restent sur le site, derrière votre clé de sécurité, ou à la maison.
+- **Un nouveau réglage, `DEVICE_PROTECTED_ENTITIES`** : la liste de ce qu'aucun appareil ne touche en passant par Igor, quelle que soit la façon de le demander. Il sert quand l'alarme n'est pas une « alarme » pour Home Assistant mais un simple interrupteur virtuel, ou pour un script qui ouvre quelque chose.
+- **Limite connue** : une scène ou un script non listé qui agirait lui-même sur l'alarme n'est pas vu. À lister dans le réglage ci-dessus.
+- Rien ne change pour la voix à la maison, le site ni le fil.
+- Testé par 15 nouveaux essais (refus, y compris demandés deux fois comme pour une confirmation ; route de l'application). Pas encore essayé avec un vrai modèle ni une vraie application.
+
 ## 0.62.70 — Le site : la porte des applications (fermée tant que vous ne l'ouvrez pas)
 
 - **Rien ne change tant que deux réglages ne sont pas faits** : le nom public du site (`SITE_PUBLIC_HOST`) et, sur le serveur d'entrée, le passage de `/site/app/` sans la porte. Sans eux, cette partie n'existe pas.

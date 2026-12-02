@@ -480,7 +480,14 @@ if (siteRolesFile && siteProxies.length) {
     const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
     if (devices && /^[a-z0-9.-]{3,253}$/.test(sitePublicHost)) {
       const { createAppRouter } = await import("./site/app-router.js");
-      app.use("/site/app", createAppRouter({ roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost }));
+      app.use("/site/app", createAppRouter({
+        roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost,
+        // fromDevice is what keeps the alarm, the locks and the configuration out of these turns (llm/device-turn.ts).
+        askFromDevice: async (owner, conversation, text) => {
+          const r = await llm.chat({ message: text, userId: owner, conversationId: conversation, isVoice: false, language: "fr", fromDevice: true });
+          return { answer: r.response, actions: r.actions };
+        },
+      }));
       console.log("Site: the applications' door is open (/site/app)");
     }
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";

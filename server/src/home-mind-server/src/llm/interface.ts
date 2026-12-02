@@ -36,6 +36,12 @@ export interface ChatRequest {
    */
   unattended?: boolean;
   /**
+   * Asked by a paired device (a phone, a head unit), which did not pass the
+   * portal: what opens, disarms or reconfigures the house is refused in this
+   * turn, with no confirmation offered (llm/device-turn.ts).
+   */
+  fromDevice?: boolean;
+  /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread
    * (codeMode === false) never gets them (llm/tool-policy.ts).
