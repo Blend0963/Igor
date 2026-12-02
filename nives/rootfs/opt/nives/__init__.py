@@ -721,6 +721,10 @@ def _async_register_screen(hass: HomeAssistant) -> None:
         hass.states.async_set(ORDER_ENTITY, mirrored[0], mirrored[1])
 
     hass.bus.async_listen(SCREEN_EVENT, _mirror)
+    # Present from the start: the screen takes the value it finds on connecting as the past, so the
+    # first real order is never the one that creates the entity (it would be taken for the past).
+    start = order_state(0, {"action": "on"})
+    hass.states.async_set(ORDER_ENTITY, start[0], {k: v for k, v in start[1].items() if k != "action"})
 
     @callback
     def _screen_state(call: ServiceCall) -> None:
