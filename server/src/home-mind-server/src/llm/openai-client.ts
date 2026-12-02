@@ -393,10 +393,11 @@ export class OpenAIChatEngine implements IChatEngine {
     // A local model fine-tuned on the house knows its rooms and lights; the
     // scripts' fields it still reads (train/local-dataset.ts builds the same).
     const tuned = Boolean(local) && this.config.localLlmTuned === true;
-    const deviceCheatSheet = [this.scanner.hasProfiles() && !tuned ? this.scanner.formatCheatSheet() : undefined, scriptSection]
+    // A device's turn is told nothing of the house beyond what its role reads: no map, no cheat sheet, no scripts.
+    const deviceCheatSheet = request.fromDevice ? undefined : [this.scanner.hasProfiles() && !tuned ? this.scanner.formatCheatSheet() : undefined, scriptSection]
       .filter(Boolean)
       .join("\n\n") || undefined;
-    const homeLayout = this.topology.hasLayout() && !tuned ? this.topology.formatSection() : undefined;
+    const homeLayout = this.topology.hasLayout() && !tuned && !request.fromDevice ? this.topology.formatSection() : undefined;
     // The local model gets its own technical prompt (llm/local-protocol.ts),
     // never the persona: Igor is played by the online model, which speaks.
     const localPrompt = local
@@ -483,7 +484,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // Not for the local model: the list changes all the time, so it had to be
     // read again at every request and every minute (≈ 650 tokens, 8-12 s on
     // its card); it reads a state with get_state when a request needs it.
-    const live = liveStates && !local ? formatLiveState(liveStates) : undefined;
+    const reach = request.fromDevice;
+    const live = liveStates && !local ? formatLiveState(reach ? liveStates.filter((st) => reach.mayRead(st.entity_id)) : liveStates) : undefined;
     if (live) volatileSystemPrompt = volatileSystemPrompt ? `${volatileSystemPrompt}\n\n${live}` : live;
 
     // A spoken reply is short: said last, right before the person's words.
@@ -845,7 +847,7 @@ export class OpenAIChatEngine implements IChatEngine {
         // Continue streaming. Voice gets a hard cap: on the final allowed
         // iteration, disable tool calling so the model has to answer in words
         // rather than loop again. A chat panel thread runs unlimited rounds.
-        const forceAnswer = !scope.isThread && iterations >= MAX_TOOL_ITERATIONS;
+        const forceAnswer = (!scope.isThread || !!request.fromDevice) && iterations >= MAX_TOOL_ITERATIONS;
         if (forceAnswer) {
           console.warn(
             `[llm] tool loop hit ${MAX_TOOL_ITERATIONS} iterations — forcing a final answer`

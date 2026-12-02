@@ -31,8 +31,8 @@ export interface DeviceReach {
 
 /** The only tools of a device turn. */
 const DEVICE_TOOLS = new Set([
+  // Not the car's tools: they read where the car is and rewrite its route with Igor's own reach, outside any role.
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
-  "car_navigate", "car_find_nearby", "car_add_stop", "car_trip_status",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 
@@ -74,12 +74,18 @@ export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceR
   const domain = String(input.domain ?? "").trim().toLowerCase();
   const service = String(input.service ?? "").trim().toLowerCase();
   if (!/^[a-z_]+$/.test(domain) || !/^[a-z0-9_]+$/.test(service)) return NOT_HERE;
-  const data = (input.data && typeof input.data === "object" && !Array.isArray(input.data) ? input.data : {}) as Record<string, unknown>;
+  if (input.data !== undefined && input.data !== null && (typeof input.data !== "object" || Array.isArray(input.data))) return NOT_HERE;
+  const data = (input.data ?? {}) as Record<string, unknown>;
   // Everything named must be at the one place the role is asked about: nothing aimed through the data.
   if ("entity_id" in data || "target" in data || WIDE_TARGETS.some((k) => k in data)) return NOT_HERE;
   const named = ids(input.entity_id);
   if (named.length === 0 || named.some((e) => !ID.test(e) || protectedEntities.has(e))) return NOT_HERE;
   return reach.mayCall(`${domain}.${service}`, named) ? undefined : NOT_HERE;
+}
+
+/** The call as it is sent once allowed: exactly what was checked, not the model's own spelling of it. */
+export function normalizedCall(input: Record<string, unknown>): Record<string, unknown> {
+  return { ...input, domain: String(input.domain ?? "").trim().toLowerCase(), service: String(input.service ?? "").trim().toLowerCase(), entity_id: ids(input.entity_id), data: input.data ?? {} };
 }
 
 /** A tool's result with every listed thing the role does not read taken out (get_entities, search_entities). */

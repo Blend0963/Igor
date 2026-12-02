@@ -494,7 +494,7 @@ if (siteRolesFile && siteProxies.length) {
           // device's role as the whole of what Igor may reach in this turn (llm/device-turn.ts).
           askFromDevice: async (owner: string, deviceId: string, role: (typeof roles)[number], text: string) => {
             const r = await llm.chat({
-              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low",
+              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low", signal: AbortSignal.timeout(90_000),
               fromDevice: { mayCall: (service, entityIds) => deviceMayCall(role, service, entityIds), mayRead: (entityId) => canRead(role, entityId) },
             });
             return { answer: r.response, actions: r.actions };

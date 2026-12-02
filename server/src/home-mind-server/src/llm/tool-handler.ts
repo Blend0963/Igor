@@ -29,7 +29,7 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
-import { deviceToolRefusal, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { deviceToolRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -192,6 +192,12 @@ export async function handleToolCall(
   return ctx?.fromDevice ? onlyReadable(result, ctx.fromDevice) : result;
 }
 
+/** For a device's turn, a list holds only what its role reads, before anything is counted or cut. */
+function readableBy<T extends { entity_id: string }>(ctx: ToolContext | undefined, states: T[]): T[] {
+  const reach = ctx?.fromDevice;
+  return reach ? states.filter((st) => reach.mayRead(st.entity_id)) : states;
+}
+
 async function runToolCall(
   ha: HomeAssistantClient,
   toolName: string,
@@ -216,6 +222,7 @@ async function runToolCall(
         console.log(`[tool] ${toolName} REFUSED to a device turn`);
         return { error: notHere };
       }
+      if (toolName === "call_service") input = normalizedCall(asked);
     }
 
     if (HOME_TOOL_NAMES.has(toolName)) {
@@ -338,11 +345,11 @@ async function runToolCall(
         break;
 
       case "get_entities":
-        result = compactStateList(await ha.getEntities(input.domain as string | undefined));
+        result = compactStateList(readableBy(ctx, await ha.getEntities(input.domain as string | undefined)));
         break;
 
       case "search_entities":
-        result = compactStateList(await ha.searchEntities(input.query as string));
+        result = compactStateList(readableBy(ctx, await ha.searchEntities(input.query as string)));
         break;
 
       case "call_service": {

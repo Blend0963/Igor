@@ -128,10 +128,10 @@ export class LLMClient implements IChatEngine {
     await Promise.all([this.scanner.refreshIfStale(), this.topology.refreshIfStale()]);
     // The scripts it may run, with their fields: not in any entity's state.
     const scriptSection = formatScriptSection(await Promise.resolve().then(() => this.ha.listScripts()).catch(() => []));
-    const deviceCheatSheet = [this.scanner.hasProfiles() ? this.scanner.formatCheatSheet() : undefined, scriptSection]
+    const deviceCheatSheet = request.fromDevice ? undefined : [this.scanner.hasProfiles() ? this.scanner.formatCheatSheet() : undefined, scriptSection]
       .filter(Boolean)
       .join("\n\n") || undefined;
-    const homeLayout = this.topology.hasLayout() ? this.topology.formatSection() : undefined;
+    const homeLayout = this.topology.hasLayout() && !request.fromDevice ? this.topology.formatSection() : undefined;
     let systemPrompt = buildSystemPrompt(factContents, scope.isThread ? "thread" : isVoice, customPrompt, deviceCheatSheet, homeLayout, language, this.config.ttsVoiceGender, scope.facts);
     // Retrieve distant history strictly by semantic similarity, never by keywords or recency.
     const semanticMessages = await recallSemantically(this.config, this.conversations, userId, message, RECALL_LIMIT, scope.recall);
@@ -274,7 +274,7 @@ export class LLMClient implements IChatEngine {
       // Continue with streaming for the follow-up response. Voice gets a hard
       // cap (a spoken turn must end); a chat panel thread runs unlimited rounds,
       // so a long battery of tool calls is never cut short.
-      const forceAnswer = !scope.isThread && iterations >= MAX_TOOL_ITERATIONS;
+      const forceAnswer = (!scope.isThread || !!request.fromDevice) && iterations >= MAX_TOOL_ITERATIONS;
       if (forceAnswer) {
         console.warn(
           `[llm] tool loop hit ${MAX_TOOL_ITERATIONS} iterations — forcing a final answer`

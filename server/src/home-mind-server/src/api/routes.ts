@@ -92,6 +92,9 @@ export const ChatRequestSchema = z.object({
   conversationId: z
     .string()
     .max(CHAT_LIMITS.id)
+    // A paired device's own thread is continued by that device alone, in a turn marked as its own
+    // (site/app-router.ts): here its words would be replayed as a person's, without the mark.
+    .refine((v) => !v.startsWith("mado-thread:app-"), "This thread belongs to a paired device")
     .nullish()
     .transform((v) => v ?? undefined),
   isVoice: z.boolean().default(false),

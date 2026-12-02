@@ -91,13 +91,18 @@ describe("a turn of Igor asked by a paired device", () => {
   });
   it("has a short list of tools: every other tool that exists is refused, today's and tomorrow's", () => {
     const every = [...TOOL_DEFINITIONS, ...HOME_EXTRA_TOOLS, ...CONFIG_TOOLS].map((t) => t.name);
-    expect(every.filter(isDeviceTool).sort()).toEqual(["call_service", "car_add_stop", "car_find_nearby", "car_navigate", "car_trip_status", "get_entities", "get_history", "get_state", "get_statistics", "search_entities", "web_search"]);
+    expect(every.filter(isDeviceTool).sort()).toEqual(["call_service", "get_entities", "get_history", "get_state", "get_statistics", "search_entities", "web_search"]);
     for (const t of every.filter((name) => !isDeviceTool(name))) expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
     for (const t of ["create_automation", "update_automation", "delete_automation", "write_config_file", "run_on_sandbox", "run_code", "use_connector", "notify_when", "forget_memory",
       "cancel_scheduled_task", "list_scheduled_tasks", "send_notification", "read_config_file", "get_config_item", "get_automation_traces", "look_at_camera", "search_documents", "find_contact",
       "list_automations", "list_services", "check_ha_config", "generate_image", "create_file", "share_memory", "un_outil_de_demain"]) {
       expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
     }
+  });
+  it("refuses data that is not a plain object, and sends exactly what it checked", async () => {
+    const { normalizedCall } = await import("./device-turn.js");
+    refused("light", "turn_on", "light.salon", "brightness" as never); refused("light", "turn_on", "light.salon", ["x"] as never);
+    expect(normalizedCall({ domain: " Light ", service: "Turn_On", entity_id: " Light.Salon , light.x" })).toEqual({ domain: "light", service: "turn_on", entity_id: ["light.salon", "light.x"], data: {} });
   });
   it("keeps nothing for later, not even a reminder", () => {
     for (const input of [{ kind: "reminder", text: "poubelles", in_minutes: 10 }, { kind: "task", text: "éteins l'alarme" }]) expect(typeof deviceToolRefusal("schedule_task", input, REACH, PROTECTED)).toBe("string");
@@ -150,5 +155,14 @@ describe("the tool handler, in a device turn", async () => {
   it("the tools withheld are not even offered", () => {
     const names = ["call_service", "create_automation", "write_config_file", "notify_when", "schedule_task", "run_code", "forget_memory", "get_state"].map((name) => ({ name }));
     expect(filterTools(names, { fromDevice: true }).map((t) => t.name)).toEqual(["call_service", "get_state"]);
+  });
+});
+
+describe("a device's own thread", () => {
+  it("cannot be continued from the people's side, where its words would lose the mark", async () => {
+    const { ChatRequestSchema } = await import("../api/routes.js");
+    expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: "mado-thread:app-0123456789abcdef01234567" }).success).toBe(false);
+    expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: "mado-thread:autre" }).success).toBe(true);
+    expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: null }).success).toBe(true);
   });
 });
