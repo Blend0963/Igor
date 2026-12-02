@@ -2,9 +2,14 @@
 <html lang="fr">
 <head>
 <script>
-// Un rôle qui a un tableau de bord arrive directement dessus (sa page de démarrage).
+// Un rôle qui a un tableau de bord arrive directement dessus (sa page de démarrage) : celle des petits écrans
+// sur un téléphone, sauf si la personne a choisi l'autre version (bouton des pages de tableau, gardé ici).
 fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (me) {
-  var to = me && (me.home || (me.dashboards && me.dashboards[0] && "/" + me.dashboards[0].url_path));
+  if (!me) return;
+  var choice = null;
+  try { choice = localStorage.getItem("igor-forme"); } catch (e) { /* stockage refusé : la taille de l'écran décide */ }
+  var narrow = choice ? choice === "telephone" : window.innerWidth < 760;
+  var to = (narrow && me.home_narrow) || me.home || (me.dashboards && me.dashboards[0] && "/" + me.dashboards[0].url_path);
   if (to) window.location.replace(to);
 }).catch(function () {});
 </script>
