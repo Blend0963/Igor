@@ -26,6 +26,8 @@ export interface Suggestion {
 }
 
 interface Kept {
+  /** Set by the first reading: until then, marks are kept but nothing is « known » yet. */
+  primed: boolean;
   known: string[];
   ignored: Record<string, string[]>;
   placed: Record<string, string[]>;
@@ -41,7 +43,10 @@ export class Inbox {
   constructor(private readonly opts: { file?: string } = {}) {
     if (opts.file && existsSync(opts.file)) {
       try {
-        this.kept = JSON.parse(readFileSync(opts.file, "utf8")) as Kept;
+        const k = JSON.parse(readFileSync(opts.file, "utf8")) as Partial<Kept>;
+        const marks = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, string[]>) : {});
+        // A file of another shape is started again (nothing floods: the next reading knows everything).
+        this.kept = Array.isArray(k.known) ? { primed: k.primed !== false, known: k.known, ignored: marks(k.ignored), placed: marks(k.placed) } : undefined;
       } catch {
         // Unreadable: start again from what exists now (nothing floods the tray).
         this.kept = undefined;
@@ -51,8 +56,8 @@ export class Inbox {
 
   /** What to place on this dashboard, with the view suggested for each. */
   list(dashboard: string, all: readonly RegistryEntry[], config: Dashboard): Suggestion[] {
-    if (!this.kept) {
-      this.kept = { known: all.map((e) => e.entity_id), ignored: {}, placed: {} };
+    if (!this.kept?.primed) {
+      this.kept = { primed: true, known: all.map((e) => e.entity_id), ignored: this.kept?.ignored ?? {}, placed: this.kept?.placed ?? {} };
       this.save();
       return [];
     }
@@ -87,7 +92,7 @@ export class Inbox {
   }
 
   private mark(kind: "ignored" | "placed", dashboard: string, entityId: string): void {
-    this.kept ??= { known: [], ignored: {}, placed: {} };
+    this.kept ??= { primed: false, known: [], ignored: {}, placed: {} };
     const list = (this.kept[kind][dashboard] ??= []);
     if (!list.includes(entityId)) list.push(entityId);
     this.save();

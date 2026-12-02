@@ -132,14 +132,46 @@ function tilesOf(card: Obj): Obj[] {
   return card.tiles as Obj[];
 }
 
+/**
+ * The fields of each card the editor makes, and nothing else, at any depth:
+ * a card is drawn by the screens of the house, so a field the editor does
+ * not know (a colour, a service on a tile, an action) could make a screen
+ * run what nobody chose.
+ */
+const SIZES = new Set(["small", "big", "giant"]);
+function only(o: unknown, keys: readonly string[], what: string): Obj {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return invalid(what);
+  for (const k of Object.keys(o as Obj)) if (!keys.includes(k)) invalid(`${what}: field ${k}`);
+  return o as Obj;
+}
+function line(o: unknown, what: string): Obj {
+  const l = only(o, ["entity", "name", "icon"], what);
+  const out: Obj = { entity: entity(l.entity) };
+  if (l.name !== undefined) out.name = text(l.name);
+  if (l.icon !== undefined) out.icon = typeof l.icon === "string" && ICON.test(l.icon) ? l.icon : invalid("icon");
+  return out;
+}
 function checkCard(card: unknown): Obj {
-  if (!card || typeof card !== "object" || Array.isArray(card)) return invalid("card");
-  const c = card as Obj;
-  if (!MADE.has(String(c.type))) invalid("card type");
-  if (c.entity !== undefined) entity(c.entity);
-  if (c.name !== undefined) text(c.name);
-  if (JSON.stringify(c).length > 4000) invalid("card size");
-  return structuredClone(c);
+  const type = card && typeof card === "object" ? (card as Obj).type : undefined;
+  if (!MADE.has(String(type))) return invalid("card type");
+  if (type === "custom:igor-mini-card") {
+    const { type: _t, ...rest } = only(card, ["type", "entity", "name", "icon"], "card");
+    return { type, ...line(rest, "card") };
+  }
+  if (type === "custom:igor-facts-card") {
+    const c = only(card, ["type", "title", "rows"], "card");
+    if (!Array.isArray(c.rows) || c.rows.length > 30) invalid("rows");
+    const out: Obj = { type, rows: (c.rows as unknown[]).map((r) => line(only(r, ["entity", "name"], "row"), "row")) };
+    if (c.title !== undefined) out.title = text(c.title);
+    return out;
+  }
+  const c = only(card, ["type", "size", "columns", "states", "tiles"], "card");
+  if (!Array.isArray(c.tiles) || c.tiles.length > 40) invalid("tiles");
+  const out: Obj = { type, tiles: (c.tiles as unknown[]).map((t) => line(t, "tile")) };
+  if (c.size !== undefined) out.size = SIZES.has(String(c.size)) ? c.size : invalid("size");
+  if (c.columns !== undefined) out.columns = Number.isInteger(c.columns) && (c.columns as number) >= 1 && (c.columns as number) <= 6 ? c.columns : invalid("columns");
+  if (c.states !== undefined) out.states = typeof c.states === "boolean" ? c.states : invalid("states");
+  return out;
 }
 
 function apply(config: Dashboard, refs: Map<CardAddress, unknown>, op: Op): void {

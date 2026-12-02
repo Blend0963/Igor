@@ -51,6 +51,20 @@ describe("the tray of things to place", () => {
     expect(again.list("igor-pc", [e("light.chambre")], board).map((s) => s.entity_id)).toEqual(["light.chambre"]);
     expect(statSync(f).mode & 0o777).toBe(0o600);
   });
+  it("placed or ignored before the first reading floods nothing", () => {
+    const inbox = new Inbox({ file: file() });
+    inbox.placed("igor-admin", "light.x");
+    inbox.ignore("igor-pc", "light.y");
+    const many = Array.from({ length: 2000 }, (_, i) => e(`light.l${i}`));
+    expect(inbox.list("igor-admin", many, board)).toEqual([]);
+    expect(inbox.list("igor-admin", [...many, e("light.x"), e("light.nouvelle")], board).map((s) => s.entity_id)).toEqual(["light.nouvelle"]);
+  });
+  it("a kept file of the wrong shape starts again, quietly", () => {
+    const f = file();
+    require("node:fs").writeFileSync(f, "{}");
+    const inbox = new Inbox({ file: f });
+    expect(inbox.list("igor-admin", [e("light.a")], board)).toEqual([]);
+  });
   it("placed is not proposed again", () => {
     const inbox = new Inbox({ file: file() });
     inbox.list("igor-admin", [], board);

@@ -37,6 +37,12 @@ describe("saving a dashboard to Home Assistant", () => {
     expect(two).toMatchObject({ ok: true, config: v("A") });
     expect(saved.at(-1)).toEqual(v("A"));
   });
+  it("undo refuses when the dashboard moved on since the save it would undo", async () => {
+    const w = new DashboardWriter({ ask: async (m) => m.map(() => null), dir: dir() });
+    await w.save("igor-admin", v("A"), v("B"));
+    expect(await w.undo("igor-admin", v("changé ailleurs"))).toEqual({ ok: false, error: "moved" });
+    expect(await w.undo("igor-admin", v("B"))).toMatchObject({ ok: true, config: v("A") });
+  });
   it("nothing to undo", async () => {
     const w = new DashboardWriter({ ask: async (m) => m.map(() => null), dir: dir() });
     expect(await w.undo("igor-admin", v("A"))).toEqual({ ok: false, error: "nothing" });

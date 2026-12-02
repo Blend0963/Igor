@@ -49,6 +49,14 @@ export interface EditorMount {
 }
 
 export function editorRoutes(router: Router, m: EditorMount): void {
+  // One change at a time per dashboard: read, compare, apply, save are one step, or two screens
+  // saving at once would both be told « done » and the first change would be lost.
+  const queues = new Map<string, Promise<unknown>>();
+  const oneAtATime = <T>(name: string, work: () => Promise<T>): Promise<T> => {
+    const run = (queues.get(name) ?? Promise.resolve()).catch(() => undefined).then(work);
+    queues.set(name, run);
+    return run;
+  };
   const guard = (req: Request, res: Response, post: boolean): string | undefined => {
     const name = String(req.params.nom ?? "");
     if (!m.mayEdit(req, name)) {
@@ -82,42 +90,53 @@ export function editorRoutes(router: Router, m: EditorMount): void {
     const name = guard(req, res, true);
     if (!name) return;
     const body = m.bodyOf(req) ?? {};
-    const config = await current(name, res);
-    if (!config) return;
-    const version = dashboardVersion(config);
-    if (body.version !== version) {
-      res.status(409).json({ error: "stale", version });
-      return;
-    }
-    const applied = applyOps(config, body.ops as Op[]);
-    if (!applied.ok) {
-      res.status(applied.error === "stale" ? 409 : 400).json(applied.error === "stale" ? { error: "stale", version } : { error: "invalid", detail: applied.detail });
-      return;
-    }
-    const saved = await m.editor!.writer!.save(name, config, applied.config);
-    if (!saved.ok) {
-      res.status(saved.error === "too large" ? 413 : 502).json({ error: saved.error });
-      return;
-    }
-    m.editor!.refresh();
-    for (const id of entitiesPut(body.ops as Op[])) m.editor!.inbox?.placed(name, id);
-    m.log(`[site] ${m.who(req)}: ${name} changed (${(body.ops as Op[]).map((o) => o.op).join(", ")})`);
-    res.json({ version: dashboardVersion(applied.config) });
+    await oneAtATime(name, async () => {
+      const config = await current(name, res);
+      if (!config) return;
+      const version = dashboardVersion(config);
+      if (body.version !== version) {
+        res.status(409).json({ error: "stale", version });
+        return;
+      }
+      const applied = applyOps(config, body.ops as Op[]);
+      if (!applied.ok) {
+        res.status(applied.error === "stale" ? 409 : 400).json(applied.error === "stale" ? { error: "stale", version } : { error: "invalid", detail: applied.detail });
+        return;
+      }
+      const saved = await m.editor!.writer!.save(name, config, applied.config);
+      if (!saved.ok) {
+        res.status(saved.error === "too large" ? 413 : 502).json({ error: saved.error });
+        return;
+      }
+      m.editor!.refresh();
+      for (const id of entitiesPut(body.ops as Op[])) m.editor!.inbox?.placed(name, id);
+      m.log(`[site] ${m.who(req)}: ${name} changed (${(body.ops as Op[]).map((o) => o.op).join(", ")})`);
+      res.json({ version: dashboardVersion(applied.config) });
+    });
   });
 
+  // Undo: given the version the screen sees, refused (409) if the dashboard moved on since the last save.
   router.post("/editeur/:nom/annuler", async (req: Request, res: Response) => {
     const name = guard(req, res, true);
     if (!name) return;
-    const config = await current(name, res);
-    if (!config) return;
-    const undone = await m.editor!.writer!.undo(name, config);
-    if (!undone.ok) {
-      res.status(undone.error === "nothing" ? 404 : 502).json({ error: undone.error });
-      return;
-    }
-    m.editor!.refresh();
-    m.log(`[site] ${m.who(req)}: ${name} change undone`);
-    res.json({ version: dashboardVersion(undone.config) });
+    const asked = m.bodyOf(req)?.version;
+    await oneAtATime(name, async () => {
+      const config = await current(name, res);
+      if (!config) return;
+      const version = dashboardVersion(config);
+      if (asked !== version) {
+        res.status(409).json({ error: "stale", version });
+        return;
+      }
+      const undone = await m.editor!.writer!.undo(name, config);
+      if (!undone.ok) {
+        res.status(undone.error === "nothing" ? 404 : undone.error === "moved" ? 409 : 502).json(undone.error === "moved" ? { error: "stale", version } : { error: undone.error });
+        return;
+      }
+      m.editor!.refresh();
+      m.log(`[site] ${m.who(req)}: ${name} change undone`);
+      res.json({ version: dashboardVersion(undone.config) });
+    });
   });
 
   router.get("/editeur/:nom/a-ranger", async (req: Request, res: Response) => {

@@ -25,11 +25,12 @@ const fresh = (): Dashboard & Record<string, unknown> => ({ title: "Igor", kiosk
 describe("the editor's routes", () => {
   let stored: Dashboard & Record<string, unknown>;
   let haRefuses = false, refreshed = 0;
-  const ask = async (m: readonly Record<string, unknown>[]) => m.map((q) => {
+  // A real Home Assistant takes a moment to answer: two screens can be between a read and a save at once.
+  const ask = async (m: readonly Record<string, unknown>[]) => { await new Promise((r) => setTimeout(r, 5)); return m.map((q) => {
     if (q.type === "lovelace/config") return structuredClone(stored);
     if (q.type === "lovelace/config/save") { if (haRefuses) return undefined; stored = structuredClone(q.config as typeof stored); return null; }
     return undefined;
-  });
+  }); };
   const versions = mkdtempSync(join(tmpdir(), "igor-ed-"));
   let registry: RegistryEntry[] = [{ entity_id: "light.a" }];
   const inboxes: Inbox[] = [];
@@ -91,12 +92,26 @@ describe("the editor's routes", () => {
     await asSite("/editeur/igor-admin", owner, addTile(dashboardVersion(fresh())));
     expect(refreshed).toBe(before + 1);
   });
-  it("undo", async () => {
-    await asSite("/editeur/igor-admin", owner, addTile(dashboardVersion(fresh())));
+  it("undo undoes the last save, and only if nothing moved on since", async () => {
+    const after = (await (await asSite("/editeur/igor-admin", owner, addTile(dashboardVersion(fresh())))).json()) as { version: string };
     expect(stored).not.toEqual(fresh());
-    const res = await asSite("/editeur/igor-admin/annuler", owner, {});
+    // Someone changed it since (another screen, or Home Assistant itself): undo would erase that, refused.
+    const changed = structuredClone(stored);
+    (changed.views[0] as { title?: string }).title = "changé ailleurs";
+    const keep = stored;
+    stored = changed;
+    expect((await asSite("/editeur/igor-admin/annuler", owner, { version: after.version })).status).toBe(409);
+    stored = keep;
+    expect((await asSite("/editeur/igor-admin/annuler", owner, { version: "0".repeat(64) })).status).toBe(409);
+    const res = await asSite("/editeur/igor-admin/annuler", owner, { version: after.version });
     expect(res.status).toBe(200);
     expect(stored).toEqual(fresh());
+  });
+  it("two screens saving at once: one wins, the other is told, nothing is lost silently", async () => {
+    const v0 = dashboardVersion(fresh());
+    const rename = (title: string) => asSite("/editeur/igor-admin", owner, { version: v0, ops: [{ op: "add-view", title, path: title }] });
+    const [a, b] = await Promise.all([rename("una"), rename("dos")]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
   });
   it("the site's form needs X-Igor-Site", async () => {
     const res = await fetch(base + "/editeur/igor-admin", { method: "POST", headers: { ...owner, "content-type": "application/json" }, body: JSON.stringify(addTile(dashboardVersion(fresh()))) });

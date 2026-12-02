@@ -72,6 +72,17 @@ describe("the editor's operations", () => {
     expect(applyOps(board(), [{ op: "add-card", view: "maison", column: 0, position: 0, card: { type: "custom:igor-proxmox-card" } }])).toMatchObject({ ok: false, error: "invalid" });
     expect(applyOps(board(), [{ op: "add-card", view: "maison", column: 0, position: 0, card: { type: "custom:igor-mini-card", entity: "pas une entité" } }])).toMatchObject({ ok: false, error: "invalid" });
   });
+  it("add-card refuses fields it does not make, at any depth", () => {
+    const add = (card: Record<string, unknown>) => applyOps(board(), [{ op: "add-card", view: "maison", column: 1, position: 0, card }]);
+    expect(add({ type: "custom:igor-mini-card", entity: "sensor.t", color: '"/><img src=x onerror=alert(1)>' })).toMatchObject({ ok: false, error: "invalid" });
+    expect(add({ type: "custom:igor-tiles-card", tiles: [{ entity: "light.a", name: "Lampe", service: "lock.unlock", target: { entity_id: "lock.porte" } }] })).toMatchObject({ ok: false, error: "invalid" });
+    expect(add({ type: "custom:igor-facts-card", title: "x", rows: [{ entity: "sensor.t", text: { on: "<b>" } }] })).toMatchObject({ ok: false, error: "invalid" });
+    expect(add({ type: "custom:igor-mini-card", entity: "sensor.t", tap_action: { action: "url", url_path: "https://x" } })).toMatchObject({ ok: false, error: "invalid" });
+    expect(add({ type: "custom:igor-tiles-card", size: "giant", columns: 3, tiles: [{ entity: "light.a", name: "A", icon: "mdi:lamp" }] })).toMatchObject({ ok: true });
+    expect(add({ type: "custom:igor-facts-card", title: "état", rows: [{ entity: "sensor.t", name: "t" }] })).toMatchObject({ ok: true });
+    expect(add({ type: "custom:igor-mini-card", entity: "sensor.t", name: "t", icon: "mdi:thermometer" })).toMatchObject({ ok: true });
+    expect(add({ type: "custom:igor-tiles-card", size: "énorme", tiles: [] })).toMatchObject({ ok: false, error: "invalid" });
+  });
   it("refuses a view path already taken or not [a-z0-9-]", () => {
     expect(applyOps(board(), [{ op: "add-view", title: "x", path: "maison" }])).toMatchObject({ ok: false, error: "invalid" });
     expect(applyOps(board(), [{ op: "add-view", title: "x", path: "Pas bon" }])).toMatchObject({ ok: false, error: "invalid" });
