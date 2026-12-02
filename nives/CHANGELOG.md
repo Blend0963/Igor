@@ -1,3 +1,14 @@
+## 0.62.64 — Le site : l'écran qui répond s'anime
+
+- **Rien ne change pour l'add-on.**
+- **Quand Igor écoute, on le voit** : des barres suivent votre voix sous son œil.
+- **La question et la réponse s'écrivent mot à mot**, au lieu d'apparaître d'un bloc.
+- **Les cartes se composent** : elles arrivent l'une après l'autre, et un filet en bas de l'écran montre le temps restant avant le retour à la page d'avant.
+- **Une seconde demande réorganise l'écran** au lieu de tout effacer : les cartes restent, atténuées, pendant qu'Igor réfléchit ; celles qui servent encore glissent à leur nouvelle place, les autres partent, et la nouvelle est cernée un instant pour qu'on voie laquelle vient d'arriver.
+- Les mouvements se coupent sur un appareil réglé pour réduire les animations.
+- Ce sont les comportements 3 à 5 des huit retenus pour le mur ; restent l'affichage sans voix, l'alerte et la nuit.
+- Testé par un essai automatique de la page dans un navigateur (`node scripts/essai-ecran-igor.mjs`, Igor simulé) et sur le banc du site avec les vraies cartes. **Non testé avec un vrai micro ni le vrai Mistral**, ni sur le Raspberry Pi du mur.
+
 ## 0.62.63 — Le mur en veille prend vie
 
 - **La veille bouge, à peine.** L'ensemble dérive de quelques pixels par minute, pour ne pas marquer l'écran ; l'œil d'Igor respire doucement.
