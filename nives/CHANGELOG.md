@@ -1,11 +1,13 @@
 ## 0.62.71 — Parler à Igor depuis un appareil appairé, sans lui ouvrir la maison
 
-- **Une application appairée peut parler à Igor** (par écrit pour l'instant), si son rôle le permet (`"talk": true`). Igor lui répond avec la mémoire de la personne qui a confirmé l'appareil, dans une conversation propre à cet appareil.
-- **Ce qu'Igor refuse quand la demande vient d'un appareil**, sans proposer de confirmer : les serrures, l'alarme, les automatisations (en couper une peut couper l'alarme), les redémarrages et les commandes, la configuration, le code, et toute tâche qu'il exécuterait plus tard tout seul. Les rappels restent permis. Un téléphone peut être volé déverrouillé : ces gestes restent sur le site, derrière votre clé de sécurité, ou à la maison.
-- **Un nouveau réglage, `DEVICE_PROTECTED_ENTITIES`** : la liste de ce qu'aucun appareil ne touche en passant par Igor, quelle que soit la façon de le demander. Il sert quand l'alarme n'est pas une « alarme » pour Home Assistant mais un simple interrupteur virtuel, ou pour un script qui ouvre quelque chose.
-- **Limite connue** : une scène ou un script non listé qui agirait lui-même sur l'alarme n'est pas vu. À lister dans le réglage ci-dessus.
-- Rien ne change pour la voix à la maison, le site ni le fil.
-- Testé par 15 nouveaux essais (refus, y compris demandés deux fois comme pour une confirmation ; route de l'application). Pas encore essayé avec un vrai modèle ni une vraie application.
+- **Une application appairée peut parler à Igor** (par écrit pour l'instant), si son rôle le permet (`"talk": true`). Igor lui répond en connaissant vos souvenirs, dans un fil à part qui ne se mêle pas à vos conversations.
+- **Igor ne fait jamais plus pour un appareil que ce que l'appareil peut faire lui-même.** Dans ces tours, il n'a qu'une courte liste d'outils : lire et commander ce que le rôle de l'appareil liste (lampes, volets, musique…), l'itinéraire de la voiture, une recherche sur Internet, un rappel dit une fois. Pas de script, de scène, d'automatisation, de serrure, d'alarme, de configuration, de caméra, de fichier, de tâche différée ; il ne retient et n'oublie aucun souvenir. Un téléphone peut être volé déverrouillé : le reste se fait sur le site, derrière votre clé de sécurité, ou à la maison.
+- **Un nouveau réglage, `DEVICE_PROTECTED_ENTITIES`** : ce qu'aucun appareil ne touche en passant par Igor, même si son rôle le liste. Il sert quand l'alarme est un simple interrupteur virtuel, ou pour un portail. Si la liste est mal écrite, les appareils ne peuvent pas parler à Igor et le journal le dit.
+- **Un appareil pose au plus 12 questions par minute et 300 par jour.**
+- **Dans tous les cas** (plus seulement pour les appareils) : quand Igor lit un fichier de configuration, les valeurs des clés finissant par `code` ou `pin` (`disarm_code`…) sont masquées.
+- Rien d'autre ne change pour la voix à la maison, le site ni le fil.
+- **Relu par un relecteur indépendant** : sa première lecture a trouvé trois contournements d'une liste de refus ; elle est remplacée par cette liste d'autorisation, et chaque contournement trouvé est devenu un essai.
+- Testé par une trentaine d'essais. Pas encore essayé avec un vrai modèle ni une vraie application.
 
 ## 0.62.70 — Le site : la porte des applications (fermée tant que vous ne l'ouvrez pas)
 

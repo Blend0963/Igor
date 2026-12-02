@@ -31,11 +31,11 @@ export interface AppOptions {
   /** The site's public name, as devices sign it. Never taken from the request. */
   host: string;
   /**
-   * Igor asked by a device, with the memory of who confirmed it. Whoever gives
-   * this MUST mark the turn as a device's: Igor acts with his own reach, and
-   * only that mark keeps the alarm, the locks and the configuration out of it.
+   * Igor asked by a device, with the memories of who confirmed it. Whoever
+   * gives this MUST run the turn as a device's (llm/device-turn.ts) with the
+   * role handed here: Igor then reaches no more than the device itself may.
    */
-  askFromDevice?: (owner: string, conversation: string, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, role: Role, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -45,6 +45,7 @@ const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 /** Questions to Igor per device and per minute: each one costs a model's answer. */
 const ASKS_PER_MINUTE = 12;
+const ASKS_PER_DAY = 300;
 
 type Signed = Request & { device?: Device; role?: Role; ip_?: string };
 
@@ -258,15 +259,15 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     const t = now();
-    const recent = (asked.get(d.id) ?? []).filter((at) => t - at < 60_000);
-    if (recent.length >= ASKS_PER_MINUTE) {
+    const all = (asked.get(d.id) ?? []).filter((at) => t - at < 86_400_000);
+    if (all.length >= ASKS_PER_DAY || all.filter((at) => t - at < 60_000).length >= ASKS_PER_MINUTE) {
       res.status(429).json({ error: "too many questions" });
       return;
     }
-    asked.set(d.id, [...recent, t]);
+    asked.set(d.id, [...all, t]);
     try {
-      const said = await options.askFromDevice(d.owner, `app-${d.id}`, text.trim());
-      // What was asked is the owner's own: the journal keeps only that something was.
+      const said = await options.askFromDevice(d.owner, d.id, req.role!, text.trim());
+      // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       res.json({ answer: said.answer, actions: said.actions ?? [] });
     } catch {

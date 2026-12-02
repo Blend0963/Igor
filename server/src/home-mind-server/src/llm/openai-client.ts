@@ -312,7 +312,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ownerId: userId,
       isThread: scope.isThread,
       unattended: request.unattended === true,
-      fromDevice: request.fromDevice === true,
+      fromDevice: request.fromDevice,
       codeMode: request.codeMode,
       noLongTermMemory: !scope.facts,
       actions: [],
@@ -502,7 +502,7 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = scope.isThread ? "thread" : isVoice ? "voice" : "text";
-    const allTools = openAIToolsFor(promptMode, { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: request.fromDevice === true });
+    const allTools = openAIToolsFor(promptMode, { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice });
     // The local model also hands the online one the memories a reply needs.
     const allowed = new Set(allTools.map((t) => (t.type === "function" ? t.function.name : "")));
     const tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : allTools;
@@ -977,7 +977,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // 7. Extract and store facts (fire-and-forget). Memories a forget_memory
     // call touched this turn are filtered out of the extraction so they can't
     // be re-learned from the "forget that X" transcript.
-    if (!interrupted && !localDown && scope.facts) {
+    // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,

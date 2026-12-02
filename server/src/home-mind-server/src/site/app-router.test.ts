@@ -74,7 +74,7 @@ describe("the applications' own door (/site/app)", () => {
     expect(made.fingerprint).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/);
     return { id: made.deviceId, key };
   };
-  const asks: { owner: string; conversation: string; text: string }[] = [];
+  const asks: { owner: string; deviceId: string; role: string; text: string }[] = [];
   const active = async (role: string, name: string) => {
     const d = await claim(role, name);
     registry.confirm(d.id, "corentin");
@@ -83,7 +83,7 @@ describe("the applications' own door (/site/app)", () => {
 
   beforeAll(async () => {
     const app = express();
-    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, conversation, text) => { asks.push({ owner, conversation, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; } }));
+    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, role, text) => { asks.push({ owner, deviceId, role: role.name, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; } }));
     server = app.listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -437,7 +437,7 @@ describe("the applications' own door (/site/app)", () => {
       const res = await ask(d, "  allume le salon ");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] });
-      expect(asks.at(-1)).toEqual({ owner: "corentin", conversation: `app-${d.id}`, text: "allume le salon" });
+      expect(asks.at(-1)).toEqual({ owner: "corentin", deviceId: d.id, role: "telephone", text: "allume le salon" });
       expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
     });
     it("a role that may not talk does not, and a device nobody answers for neither", async () => {
@@ -456,6 +456,14 @@ describe("the applications' own door (/site/app)", () => {
       await ask(d, "quel est mon secret");
       expect(lines.join("\n")).not.toContain("secret");
       expect((await ask(d, "panne")).status).toBe(502);
+    });
+    it("a device asks only so many questions a day", async () => {
+      const d = await active("telephone", "Journée");
+      let last = 0;
+      for (let i = 0; i < 301; i++) { now += 6_000; last = (await ask(d, "encore")).status; }
+      expect(last).toBe(429);
+      now += 86_400_000;
+      expect((await ask(d, "encore")).status).toBe(200);
     });
     it("a device asks only so many questions a minute", async () => {
       const d = await active("telephone", "Bavard");

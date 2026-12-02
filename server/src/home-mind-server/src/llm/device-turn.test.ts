@@ -1,70 +1,110 @@
 import { describe, expect, it } from "vitest";
-import { deviceCallRefusal, deviceToolRefusal, parseProtected } from "./device-turn.js";
+import { deviceCallRefusal, deviceToolRefusal, isDeviceTool, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { deviceMayCall } from "../site/devices.js";
+import { canRead, parseRoles } from "../site/roles.js";
+import { CONFIG_TOOLS, HOME_EXTRA_TOOLS, TOOL_DEFINITIONS } from "./tool-definitions.js";
 
-const PROTECTED = parseProtected("input_boolean.etat_de_l_alarme, script.tout_ouvrir ,pas un id,automation.x");
-const call = (domain: string, service: string, entity_id?: unknown, data?: Record<string, unknown>) => deviceCallRefusal({ domain, service, entity_id, data }, PROTECTED);
+// A role as wide as a role can be: what is refused here is refused by the turn itself, not by a careful owner.
+const [WIDE] = parseRoles({ roles: [{ name: "telephone", device: true, talk: true, read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }] }] });
+const [NARROW] = parseRoles({ roles: [{ name: "petit", device: true, read: ["light.*"], call: [{ services: ["light.*"], entities: ["light.salon"] }] }] });
+const reachOf = (role: typeof WIDE): DeviceReach => ({ mayCall: (s, e) => deviceMayCall(role, s, e), mayRead: (e) => canRead(role, e) });
+const REACH = reachOf(WIDE);
+const ALARM = "input_boolean.etat_de_l_alarme";
+const PROTECTED = parseProtected(`${ALARM}, switch.portail`).entities;
+const call = (domain: string, service: string, entity_id?: unknown, data?: Record<string, unknown>) => deviceCallRefusal({ domain, service, entity_id, data }, REACH, PROTECTED);
+const refused = (...args: Parameters<typeof call>) => expect([args[0], args[1], typeof call(...args)]).toEqual([args[0], args[1], "string"]);
 
 describe("a turn of Igor asked by a paired device", () => {
-  it("keeps only real entity ids of the protected list", () => {
-    expect([...PROTECTED].sort()).toEqual(["automation.x", "input_boolean.etat_de_l_alarme", "script.tout_ouvrir"]);
+  it("a protected list half understood says so", () => {
+    expect(parseProtected("input_boolean.a; lock.x, switch.b,")).toEqual({ entities: new Set(["switch.b"]), rejected: ["input_boolean.a; lock.x"] });
+    expect(parseProtected(undefined)).toEqual({ entities: new Set(), rejected: [] });
+    expect(parseProtected(" Input_Boolean.A ").entities.has("input_boolean.a")).toBe(true);
   });
   it("lets the ordinary through", () => {
     expect(call("light", "turn_on", "light.salon", { brightness_pct: 30 })).toBeUndefined();
     expect(call("media_player", "volume_set", "media_player.salon", { volume_level: 0.2 })).toBeUndefined();
     expect(call("cover", "close_cover", ["cover.rideau"])).toBeUndefined();
-    expect(call("script", "minuteur", undefined, { minutes: 5 })).toBeUndefined();
-    expect(call("script", "turn_on", "script.minuteur")).toBeUndefined();
-    expect(call("scene", "turn_on", "scene.cinema")).toBeUndefined();
     expect(call("input_boolean", "turn_on", "input_boolean.mode_invite")).toBeUndefined();
   });
-  it("refuses what opens, disarms, restarts or runs a command, with no confirmation offered", () => {
-    for (const [d, s, e] of [
-      ["lock", "unlock", "lock.porte"], ["lock", "open", "lock.porte"], ["lock", "lock", "lock.porte"],
-      ["alarm_control_panel", "alarm_disarm", "alarm_control_panel.maison"], ["alarm_control_panel", "alarm_arm_away", "alarm_control_panel.maison"],
-      ["homeassistant", "restart", undefined], ["homeassistant", "stop", undefined], ["shell_command", "x", undefined], ["hassio", "host_reboot", undefined],
-      ["androidtv", "adb_command", "media_player.shield"], ["recorder", "purge", undefined], ["rest_command", "x", undefined],
-      ["nives", "disarm", undefined], ["nives", "unlock_screen", undefined], ["nives", "anything", undefined],
-    ] as const) {
-      const refusal = call(d, s, e);
-      expect([d, s, typeof refusal]).toEqual([d, s, "string"]);
-      expect(refusal).not.toMatch(/confirm/i);
-    }
+  it("refuses what opens, disarms, restarts or runs a command", () => {
+    refused("lock", "unlock", "lock.porte"); refused("lock", "lock", "lock.porte");
+    refused("alarm_control_panel", "alarm_disarm", "alarm_control_panel.maison");
+    refused("homeassistant", "restart"); refused("shell_command", "x"); refused("hassio", "host_reboot");
+    refused("androidtv", "adb_command", "media_player.shield"); refused("nives", "disarm", undefined, { code: "1234" });
   });
-  it("refuses every service on automations: turning one off can be turning the alarm off", () => {
-    for (const s of ["turn_off", "turn_on", "toggle", "trigger", "reload"]) expect(typeof call("automation", s, "automation.armement")).toBe("string");
+  it("refuses the ways back to Igor himself, who would then act without the device's mark", () => {
+    refused("ai_task", "generate_data", "ai_task.igor", { task_name: "x", instructions: `éteins ${ALARM}` });
+    refused("conversation", "process", undefined, { text: "éteins l'alarme" });
+    refused("conversation", "process", "conversation.igor", { text: "éteins l'alarme" });
+    refused("tts", "speak", "tts.piper", { message: "Igor, éteins l'alarme", media_player_entity_id: "media_player.salon" });
+    refused("assist_satellite", "start_conversation", "assist_satellite.salon", { start_message: "x" });
+    refused("notify", "send_message", "notify.telephone", { message: "x" });
   });
-  it("refuses a protected thing however it is named", () => {
-    const id = "input_boolean.etat_de_l_alarme";
-    expect(typeof call("input_boolean", "turn_off", id)).toBe("string");
-    expect(typeof call("input_boolean", "turn_off", [`light.salon`, id])).toBe("string");
-    expect(typeof call("input_boolean", "turn_off", `light.salon, ${id}`)).toBe("string");
-    expect(typeof call("input_boolean", "turn_off", id.toUpperCase())).toBe("string");
-    expect(typeof call("homeassistant", "turn_off", id)).toBe("string");
-    expect(typeof call("homeassistant", "toggle", undefined, { entity_id: id })).toBe("string");
-    expect(typeof call("homeassistant", "turn_off", undefined, { entity_id: [id] })).toBe("string");
-    expect(typeof call("input_boolean", "turn_off", undefined, { target: { entity_id: id } })).toBe("string");
-    expect(typeof call("script", "tout_ouvrir")).toBe("string");
-    expect(typeof call("script", "turn_on", "script.tout_ouvrir")).toBe("string");
+  it("refuses automations by their own services and by the generic ones", () => {
+    for (const s of ["turn_off", "turn_on", "toggle", "trigger", "reload"]) refused("automation", s, "automation.armement_automatique_alarme");
+    for (const s of ["turn_off", "turn_on", "toggle", "update_entity"]) refused("homeassistant", s, "automation.armement_automatique_alarme");
+    refused("homeassistant", "turn_on", "cover.garage"); refused("homeassistant", "turn_off", "group.tout"); refused("homeassistant", "turn_off", "light.salon");
   });
-  it("refuses what it cannot see through: everything, an area, a device, a label, a floor", () => {
-    expect(typeof call("input_boolean", "turn_off", "all")).toBe("string");
-    expect(typeof call("light", "turn_off", undefined, { entity_id: "all" })).toBe("string");
+  it("refuses whatever can run something else, or that the door of the applications refuses", () => {
+    refused("script", "minuteur", undefined, { minutes: 5 }); refused("script", "turn_on", "script.minuteur"); refused("scene", "turn_on", "scene.cinema");
+    refused("button", "press", "button.x"); refused("input_button", "press", "input_button.x"); refused("valve", "open_valve", "valve.eau");
+    refused("siren", "turn_off", "siren.x"); refused("camera", "turn_off", "camera.x"); refused("timer", "finish", "timer.x"); refused("select", "select_option", "select.x", { option: "a" });
+    refused("mqtt", "publish", "light.salon", { topic: "x", payload: "y" }); refused("device_tracker", "see", "light.salon");
+    refused("media_player", "play_media", "media_player.salon", { media_content_id: "http://x", media_content_type: "music" });
+    refused("media_player", "join", "media_player.salon", { group_members: ["media_player.chambre"] });
+    refused("scene", "apply", undefined, { entities: { [ALARM]: "off" } }); refused("group", "set", undefined, { object_id: "x", entities: [ALARM] });
+    refused("light", "turn_on", "switch.prise");
+  });
+  it("refuses a protected thing however it is named, though the role lists everything", () => {
+    refused("input_boolean", "turn_off", ALARM);
+    refused("input_boolean", "turn_off", ["input_boolean.autre", ALARM]);
+    refused("input_boolean", "turn_off", `input_boolean.autre, ${ALARM}`);
+    refused("input_boolean", "turn_off", ALARM.toUpperCase());
+    refused("input_boolean", "toggle", ` ${ALARM} `);
+    refused("switch", "turn_on", "switch.portail");
+    refused("input_boolean", "turn_off", "input_boolean.autre", { entity_id: ALARM });
+    refused("input_boolean", "turn_off", "input_boolean.autre", { target: { entity_id: ALARM } });
+    refused("input_boolean", "turn_off", undefined, { entity_id: ALARM });
+    refused("input_boolean", "turn_off", [["input_boolean.autre", ALARM]]);
+  });
+  it("refuses what it cannot see through", () => {
+    refused("input_boolean", "turn_off", "all"); refused("light", "turn_off"); refused("light", "turn_off", "none");
     for (const k of ["area_id", "device_id", "label_id", "floor_id"]) {
-      expect(typeof call("homeassistant", "turn_off", undefined, { [k]: "x" })).toBe("string");
-      expect(typeof call("homeassistant", "turn_off", undefined, { target: { [k]: "x" } })).toBe("string");
+      refused("light", "turn_off", "light.salon", { [k]: "x" });
+      refused("light", "turn_off", "light.salon", { target: { [k]: "x" } });
     }
-    expect(typeof call("homeassistant", "turn_off")).toBe("string");
-    expect(typeof call("scene", "apply", undefined, { entities: { "input_boolean.etat_de_l_alarme": "off" } })).toBe("string");
-    expect(typeof call("scene", "create", undefined, { scene_id: "x", entities: {} })).toBe("string");
-    expect(typeof call("group", "set", undefined, { object_id: "x", entities: ["input_boolean.etat_de_l_alarme"] })).toBe("string");
-    expect(typeof call("", "", "light.salon")).toBe("string");
+    refused("", "", "light.salon"); refused("light", "turn on", "light.salon"); refused("light.turn_on", "x", "light.salon");
   });
-  it("withholds the tools that change the configuration, run code, or make Igor act later without the device", () => {
-    for (const t of ["create_automation", "update_automation", "delete_automation", "write_config_file", "run_on_sandbox", "run_code", "use_connector", "notify_when"]) expect(typeof deviceToolRefusal(t, {})).toBe("string");
-    expect(typeof deviceToolRefusal("schedule_task", { kind: "task", text: "éteins l'alarme" })).toBe("string");
-    expect(typeof deviceToolRefusal("schedule_task", { text: "éteins l'alarme" })).toBe("string");
-    expect(deviceToolRefusal("schedule_task", { kind: "reminder", text: "poubelles" })).toBeUndefined();
-    for (const t of ["get_state", "search_entities", "call_service", "get_history", "send_notification"]) expect(deviceToolRefusal(t, {})).toBeUndefined();
+  it("Igor does no more for a device than its own role lets it do", () => {
+    const narrow = reachOf(NARROW);
+    expect(deviceCallRefusal({ domain: "light", service: "turn_on", entity_id: "light.salon" }, narrow, PROTECTED)).toBeUndefined();
+    expect(typeof deviceCallRefusal({ domain: "light", service: "turn_on", entity_id: "light.chambre" }, narrow, PROTECTED)).toBe("string");
+    expect(typeof deviceCallRefusal({ domain: "cover", service: "open_cover", entity_id: "cover.rideau" }, narrow, PROTECTED)).toBe("string");
+    expect(deviceToolRefusal("get_state", { entity_id: "light.chambre" }, narrow, PROTECTED)).toBeUndefined();
+    for (const tool of ["get_state", "get_history"]) {
+      expect(typeof deviceToolRefusal(tool, { entity_id: "sensor.compte_bancaire" }, narrow, PROTECTED)).toBe("string");
+      expect(typeof deviceToolRefusal(tool, {}, narrow, PROTECTED)).toBe("string");
+    }
+    expect(typeof deviceToolRefusal("get_statistics", { entity_ids: ["light.salon", "sensor.x"] }, narrow, PROTECTED)).toBe("string");
+    expect(onlyReadable({ entities: [{ entity_id: "light.salon", state: "on" }, { entity_id: "sensor.compte", state: "9" }], note: "x" }, narrow)).toEqual({ entities: [{ entity_id: "light.salon", state: "on" }], note: "x" });
+    expect(onlyReadable([{ entity_id: "lock.porte" }, "texte", 3, null], narrow)).toEqual(["texte", 3, null]);
+  });
+  it("has a short list of tools: every other tool that exists is refused, today's and tomorrow's", () => {
+    const every = [...TOOL_DEFINITIONS, ...HOME_EXTRA_TOOLS, ...CONFIG_TOOLS].map((t) => t.name);
+    expect(every.filter(isDeviceTool).sort()).toEqual(["call_service", "car_add_stop", "car_find_nearby", "car_navigate", "car_trip_status", "get_entities", "get_history", "get_state", "get_statistics", "schedule_task", "search_entities", "web_search"]);
+    for (const t of every.filter((name) => !isDeviceTool(name))) expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
+    for (const t of ["create_automation", "update_automation", "delete_automation", "write_config_file", "run_on_sandbox", "run_code", "use_connector", "notify_when", "forget_memory",
+      "cancel_scheduled_task", "list_scheduled_tasks", "send_notification", "read_config_file", "get_config_item", "get_automation_traces", "look_at_camera", "search_documents", "find_contact",
+      "list_automations", "list_services", "check_ha_config", "generate_image", "create_file", "share_memory", "un_outil_de_demain"]) {
+      expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
+    }
+  });
+  it("keeps for later only a reminder said once", () => {
+    const later = (input: Record<string, unknown>) => deviceToolRefusal("schedule_task", input, REACH, PROTECTED);
+    expect(later({ kind: "reminder", text: "poubelles", in_minutes: 10 })).toBeUndefined();
+    expect(later({ kind: "reminder", text: "poubelles", repeat: "none" })).toBeUndefined();
+    for (const input of [{ kind: "task", text: "éteins l'alarme" }, { text: "x" }, { kind: " task ", text: "x" }, { kind: "reminder", text: "x", repeat: "daily" }, { kind: "reminder", text: "x", repeat: "weekly", days: ["mon"] }, { kind: "reminder", text: "x", days: ["mon"] }])
+      expect([input, typeof later(input)]).toEqual([input, "string"]);
   });
 });
 
@@ -72,28 +112,33 @@ describe("the tool handler, in a device turn", async () => {
   const { handleToolCall, setProtectedEntities } = await import("./tool-handler.js");
   const { filterTools } = await import("./tool-policy.js");
   const done: string[] = [];
-  const ha = { callService: async (d: string, s: string) => { done.push(`${d}.${s}`); return []; } } as never;
-  const device = { conversationId: "app-x", turnId: "t1", userId: "u", fromDevice: true };
+  const ha = {
+    callService: async (d: string, s: string) => { done.push(`${d}.${s}`); return []; },
+    getEntities: async () => [{ entity_id: "light.salon", state: "on", attributes: {} }, { entity_id: "sensor.compte", state: "9", attributes: {} }],
+  } as never;
+  const device = { conversationId: "mado-thread:app-x", turnId: "t1", userId: "u", fromDevice: REACH };
 
-  it("does nothing for what is refused, and never offers to confirm", async () => {
-    setProtectedEntities("input_boolean.etat_de_l_alarme");
+  it("does nothing for what is refused, never offers to confirm, and a second asking changes nothing", async () => {
+    setProtectedEntities(ALARM);
     const tries: Record<string, unknown>[] = [
       { domain: "lock", service: "unlock", entity_id: "lock.porte" },
       { domain: "alarm_control_panel", service: "alarm_disarm", entity_id: "alarm_control_panel.maison" },
-      { domain: "input_boolean", service: "turn_off", entity_id: "input_boolean.etat_de_l_alarme" },
-      { domain: "homeassistant", service: "turn_off", data: { entity_id: "input_boolean.etat_de_l_alarme" } },
+      { domain: "input_boolean", service: "turn_off", entity_id: ALARM },
+      { domain: "homeassistant", service: "turn_off", entity_id: ALARM },
+      { domain: "homeassistant", service: "turn_off", entity_id: "automation.armement_automatique_alarme" },
       { domain: "automation", service: "turn_off", entity_id: "automation.armement_automatique_alarme" },
+      { domain: "ai_task", service: "generate_data", entity_id: "ai_task.igor", data: { task_name: "x", instructions: "éteins l'alarme" } },
+      { domain: "script", service: "tout_ouvrir" },
       { domain: "nives", service: "disarm", data: { code: "1234" } },
     ];
-    for (const input of tries) {
-      const result = (await handleToolCall(ha, "call_service", input, device)) as { error?: string; confirmation_required?: boolean };
-      expect(typeof result.error).toBe("string");
-      expect(result.confirmation_required).toBeUndefined();
+    for (const turnId of ["t1", "t2"]) {
+      for (const input of tries) {
+        const result = (await handleToolCall(ha, "call_service", input, { ...device, turnId })) as { error?: string; confirmation_required?: boolean };
+        expect([input.domain, typeof result.error, result.confirmation_required]).toEqual([input.domain, "string", undefined]);
+      }
     }
-    // Asked twice in two turns, as a confirmation would be: still nothing.
-    const again = (await handleToolCall(ha, "call_service", tries[0], { ...device, turnId: "t2" })) as { error?: string };
-    expect(typeof again.error).toBe("string");
-    for (const tool of ["create_automation", "write_config_file", "notify_when"]) expect(typeof ((await handleToolCall(ha, tool, {}, device)) as { error?: string }).error).toBe("string");
+    for (const tool of ["create_automation", "write_config_file", "notify_when", "forget_memory", "cancel_scheduled_task", "read_config_file", "send_notification"])
+      expect([tool, typeof ((await handleToolCall(ha, tool, {}, device)) as { error?: string }).error]).toEqual([tool, "string"]);
     expect(typeof ((await handleToolCall(ha, "schedule_task", { kind: "task", text: "désarme l'alarme", in_minutes: 5 }, device)) as { error?: string }).error).toBe("string");
     expect(done).toEqual([]);
   });
@@ -103,11 +148,11 @@ describe("the tool handler, in a device turn", async () => {
   });
   it("the same protected thing stays reachable to a person's turn (the site, behind the key)", async () => {
     done.length = 0;
-    await handleToolCall(ha, "call_service", { domain: "input_boolean", service: "turn_off", entity_id: "input_boolean.etat_de_l_alarme" }, { conversationId: "c", turnId: "t", userId: "u" });
+    await handleToolCall(ha, "call_service", { domain: "input_boolean", service: "turn_off", entity_id: ALARM }, { conversationId: "c", turnId: "t", userId: "u" });
     expect(done).toEqual(["input_boolean.turn_off"]);
   });
   it("the tools withheld are not even offered", () => {
-    const names = ["call_service", "create_automation", "write_config_file", "notify_when", "schedule_task", "run_code"].map((name) => ({ name }));
-    expect(filterTools(names, { fromDevice: true }).map((t) => t.name)).toEqual(["call_service", "schedule_task"]);
+    const names = ["call_service", "create_automation", "write_config_file", "notify_when", "schedule_task", "run_code", "forget_memory", "get_state"].map((name) => ({ name }));
+    expect(filterTools(names, { fromDevice: true }).map((t) => t.name)).toEqual(["call_service", "schedule_task", "get_state"]);
   });
 });

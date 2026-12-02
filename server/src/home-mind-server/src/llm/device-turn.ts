@@ -2,37 +2,45 @@
  * A turn of Igor asked by a paired device (a phone, a head unit: site/devices.ts).
  *
  * A person on the site passed the portal and its security key; a device only
- * proved it is the device, and a phone can be stolen unlocked. So in such a
- * turn Igor refuses, with no confirmation offered, what opens or disarms the
- * house, changes its configuration, runs a command, or would make him do any
- * of that later on his own. Refused here means refused in the handler, not
- * only left out of the tool list: a model that asks anyway gets nothing.
+ * proved it is the device, and a phone can be stolen unlocked. The model is
+ * taken as won over: it may call any tool with any arguments. So such a turn
+ * works from what is ALLOWED, never from a list of what is refused (Home
+ * Assistant has too many domains, generic services and ways back to Igor):
+ *
+ * - a short list of tools; everything else is withheld and refused;
+ * - call_service only as the device's own role could call it by its own door
+ *   (site/devices.ts deviceMayCall): Igor never does more for a device than
+ *   the device may do itself. No script, no scene, no automation;
+ * - reading only what the role reads;
+ * - nothing kept for later but a reminder said once: no task, no repeat, no
+ *   memory written (the engines skip the extraction for these turns).
  *
  * The alarm of a house is not always an alarm_control_panel (it can be a plain
  * input_boolean): the owner names such things in DEVICE_PROTECTED_ENTITIES,
- * and no device turn touches them, however the call is written.
+ * and no device turn touches them, whatever the role says.
  */
 
 const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 
-/** Whole domains a device turn never calls. */
-const REFUSED_DOMAINS = new Set([
-  "lock", "alarm_control_panel", "automation", "nives", "hassio", "shell_command", "python_script", "pyscript", "rest_command", "command_line",
-  "recorder", "backup", "system_log", "logger", "androidtv", "group", "homeassistant_alerts", "update", "person", "zone", "frontend", "config",
-]);
-/** Services refused in domains otherwise open. */
-const REFUSED_SERVICES = new Set([
-  "homeassistant.restart", "homeassistant.stop", "homeassistant.reload_all", "homeassistant.reload_core_config", "homeassistant.reload_config_entry",
-  "homeassistant.reload_custom_templates", "homeassistant.set_location", "homeassistant.check_config", "homeassistant.save_persistent_states",
-  "scene.apply", "scene.create", "scene.delete", "scene.reload", "script.reload", "input_boolean.reload",
+/** What the device's role lets it do, given by who knows the role (the site). */
+export interface DeviceReach {
+  mayCall(service: string, entityIds: readonly string[]): boolean;
+  mayRead(entityId: string): boolean;
+}
+
+/** The only tools of a device turn. */
+const DEVICE_TOOLS = new Set([
+  "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
+  "car_navigate", "car_find_nearby", "car_add_stop", "car_trip_status", "schedule_task",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
-const DEVICE_REFUSED_TOOLS = new Set(["create_automation", "update_automation", "delete_automation", "write_config_file", "run_on_sandbox", "run_code", "use_connector", "notify_when"]);
 
 const NOT_HERE = "NOTHING was done. This request comes from a paired device (a phone, a car), and this is refused from a device, whatever is answered next. Say so plainly: it is done on the site, behind the security key, or at home. Do not try another way.";
 
-export function parseProtected(list: string | undefined): ReadonlySet<string> {
-  return new Set((list ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => ID.test(e)));
+/** The protected list, and what of it could not be read: a list half understood protects nothing. */
+export function parseProtected(list: string | undefined): { entities: ReadonlySet<string>; rejected: string[] } {
+  const entries = (list ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return { entities: new Set(entries.filter((e) => ID.test(e))), rejected: entries.filter((e) => !ID.test(e)) };
 }
 
 function ids(value: unknown): string[] {
@@ -40,28 +48,49 @@ function ids(value: unknown): string[] {
   return list.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
 }
 
-/** Why this tool is withheld from a device turn, or undefined. */
-export function deviceToolRefusal(name: string, input: Record<string, unknown> = {}): string | undefined {
-  if (DEVICE_REFUSED_TOOLS.has(name)) return NOT_HERE;
-  // A reminder is only words sent later; a task is Igor acting later, with nobody and no device mark.
-  if (name === "schedule_task" && input.kind !== "reminder") return NOT_HERE;
+/** Is this tool one of a device turn's, whatever its arguments? (The list sent to the model.) */
+export function isDeviceTool(name: string): boolean {
+  return DEVICE_TOOLS.has(name);
+}
+
+/** Why this tool call is refused in a device turn, or undefined. */
+export function deviceToolRefusal(name: string, input: Record<string, unknown>, reach: DeviceReach, protectedEntities: ReadonlySet<string>): string | undefined {
+  if (!DEVICE_TOOLS.has(name)) return NOT_HERE;
+  if (name === "call_service") return deviceCallRefusal(input, reach, protectedEntities);
+  // A reminder said once is only words sent later. A task is Igor acting later with nobody and no device
+  // mark; a repeating one outlives the device's removal.
+  if (name === "schedule_task" && (input.kind !== "reminder" || (input.repeat !== undefined && input.repeat !== "none") || input.days !== undefined)) return NOT_HERE;
+  if (name === "get_state" || name === "get_history") {
+    const asked = ids(input.entity_id);
+    if (asked.length === 0 || asked.some((e) => !ID.test(e) || !reach.mayRead(e))) return NOT_HERE;
+  }
+  if (name === "get_statistics") {
+    const asked = ids(input.entity_ids);
+    if (asked.length === 0 || asked.some((e) => !ID.test(e) || !reach.mayRead(e))) return NOT_HERE;
+  }
   return undefined;
 }
 
 /** Why this call_service is refused in a device turn, or undefined. */
-export function deviceCallRefusal(input: Record<string, unknown>, protectedEntities: ReadonlySet<string>): string | undefined {
+export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceReach, protectedEntities: ReadonlySet<string>): string | undefined {
   const domain = String(input.domain ?? "").trim().toLowerCase();
   const service = String(input.service ?? "").trim().toLowerCase();
   if (!/^[a-z_]+$/.test(domain) || !/^[a-z0-9_]+$/.test(service)) return NOT_HERE;
-  if (REFUSED_DOMAINS.has(domain) || REFUSED_SERVICES.has(`${domain}.${service}`)) return NOT_HERE;
   const data = (input.data && typeof input.data === "object" && !Array.isArray(input.data) ? input.data : {}) as Record<string, unknown>;
-  const target = (data.target && typeof data.target === "object" && !Array.isArray(data.target) ? data.target : {}) as Record<string, unknown>;
-  // What cannot be seen through is not vouched for.
-  if (WIDE_TARGETS.some((k) => k in data || k in target)) return NOT_HERE;
-  const named = [...ids(input.entity_id), ...ids(data.entity_id), ...ids(target.entity_id)];
-  // A script run by its own name names itself.
-  if (domain === "script" && !["turn_on", "turn_off", "toggle"].includes(service)) named.push(`script.${service}`);
-  if (named.length === 0) return NOT_HERE;
-  if (named.some((e) => e === "all" || e === "none" || !ID.test(e) || protectedEntities.has(e))) return NOT_HERE;
-  return undefined;
+  // Everything named must be at the one place the role is asked about: nothing aimed through the data.
+  if ("entity_id" in data || "target" in data || WIDE_TARGETS.some((k) => k in data)) return NOT_HERE;
+  const named = ids(input.entity_id);
+  if (named.length === 0 || named.some((e) => !ID.test(e) || protectedEntities.has(e))) return NOT_HERE;
+  return reach.mayCall(`${domain}.${service}`, named) ? undefined : NOT_HERE;
+}
+
+/** A tool's result with every listed thing the role does not read taken out (get_entities, search_entities). */
+export function onlyReadable(result: unknown, reach: DeviceReach): unknown {
+  if (Array.isArray(result)) {
+    return result
+      .filter((item) => !(item && typeof item === "object" && typeof (item as { entity_id?: unknown }).entity_id === "string" && !reach.mayRead((item as { entity_id: string }).entity_id)))
+      .map((item) => onlyReadable(item, reach));
+  }
+  if (result && typeof result === "object") return Object.fromEntries(Object.entries(result).map(([k, v]) => [k, onlyReadable(v, reach)]));
+  return result;
 }
