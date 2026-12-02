@@ -70,9 +70,18 @@
       return r.json();
     });
   }
+  // Network down: status 0, said like any other refusal.
   function post(path, body) {
     return fetch(API + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; }); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; }); })
+      .catch(function () { return { status: 0, body: {} }; });
+  }
+  // One gesture at a time: a second touch while one is on its way is not sent (it would only be told « stale »).
+  var busy = false;
+  function once(work) {
+    if (busy) return Promise.resolve();
+    busy = true;
+    return Promise.resolve().then(work).then(function () { busy = false; }, function () { busy = false; });
   }
   function load() {
     return Promise.all([
@@ -95,14 +104,15 @@
   }
   // Un geste : envoyé avec la version vue ; puis le tableau est relu, quoi qu'il arrive.
   function send(ops) {
-    return post("/editeur/" + encodeURIComponent(board), { version: version, ops: ops }).then(function (r) {
+    return once(function () { return post("/editeur/" + encodeURIComponent(board), { version: version, ops: ops }).then(function (r) {
       if (r.status === 200) say("");
+      else if (r.status === 0) say("La maison ne répond pas : rien n'a changé.");
       else if (r.status === 409) say("Le tableau a changé ailleurs : il est rechargé, refaites le geste si besoin.");
       else if (r.status === 400) say("Ce geste n'est pas possible ici.");
       else if (r.status === 413) say("Le tableau deviendrait trop grand.");
       else say("Home Assistant n'a pas enregistré : rien n'a changé.");
       return load();
-    });
+    }); });
   }
 
   // ---- ce qui est montré ----
@@ -324,10 +334,10 @@
   }
 
   $("undo").addEventListener("click", function () {
-    post("/editeur/" + encodeURIComponent(board) + "/annuler", { version: version }).then(function (r) {
-      say(r.status === 200 ? "Annulé." : r.status === 404 ? "Rien à annuler." : r.status === 409 ? "Le tableau a changé depuis : rien n'a été annulé." : "Home Assistant n'a pas enregistré.");
+    once(function () { return post("/editeur/" + encodeURIComponent(board) + "/annuler", { version: version }).then(function (r) {
+      say(r.status === 200 ? "Annulé." : r.status === 404 ? "Rien à annuler." : r.status === 409 ? "Le tableau a changé depuis : rien n'a été annulé." : r.status === 0 ? "La maison ne répond pas." : "Home Assistant n'a pas enregistré.");
       return load();
-    });
+    }); });
   });
 
   if (!/^igor-[a-z0-9-]+$/.test(board)) { say("Aucun tableau à modifier."); return; }

@@ -26,6 +26,9 @@ describe("/me on the site", () => {
   it("gives no dashboard to edit while the editor is off", async () => {
     expect(await me(false)).toMatchObject({ edit: [] });
   });
+  it("home_narrow must be one of the role's dashboards, like home", () => {
+    expect(() => parseRoles({ roles: [{ name: "x", groups: ["g"], dashboards: ["igor-pc"], home_narrow: "/igor-admin" }] })).toThrow(/home_narrow/);
+  });
   it("home_narrow has the shape of home", () => {
     expect(() => parseRoles({ roles: [{ name: "x", groups: ["g"], home_narrow: "javascript:alert(1)" }] })).toThrow();
   });

@@ -100,6 +100,7 @@ export function parseRoles(json: unknown): Role[] {
     names.add(role.name);
     if (!role.device && !role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
     if (role.home && !role.dashboards.includes(role.home.split("/")[1])) throw new Error(`role "${role.name}" lands on a dashboard it may not open`);
+    if (role.home_narrow && !role.dashboards.includes(role.home_narrow.split("/")[1])) throw new Error(`role "${role.name}": home_narrow lands on a dashboard it may not open`);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
   return roles;

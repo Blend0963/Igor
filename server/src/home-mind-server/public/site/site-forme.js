@@ -3,7 +3,8 @@
 (function () {
   "use strict";
   var tries = 0;
-  function me() { return window.IgorSite && window.IgorSite.me && window.IgorSite.me(); }
+  // The page knows an empty « me » until the site answered: only a real one (with its user) counts.
+  function me() { var m = window.IgorSite && window.IgorSite.me && window.IgorSite.me(); return m && m.user ? m : null; }
   function draw(m) {
     var parts = window.location.pathname.split("/"), board = parts[1] || "", view = decodeURIComponent(parts[2] || "");
     var mayEdit = Array.isArray(m.edit) && m.edit.indexOf(board) >= 0;
@@ -14,7 +15,7 @@
     var root = host.attachShadow({ mode: "open" });
     var style = document.createElement("style");
     style.textContent = ":host{position:fixed;left:12px;bottom:12px;z-index:40;display:flex;gap:6px;font:13px Barlow,Rubik,system-ui,sans-serif}" +
-      "a,button{font:inherit;border:0;border-radius:16px;padding:7px 12px;min-height:32px;cursor:pointer;background:rgba(27,26,24,.82);color:#cfc9bf;text-decoration:none;backdrop-filter:blur(6px)}" +
+      "a,button{font:inherit;border:0;border-radius:22px;padding:0 14px;min-height:44px;min-width:44px;display:inline-flex;align-items:center;box-sizing:border-box;cursor:pointer;background:rgba(27,26,24,.82);color:#cfc9bf;text-decoration:none;backdrop-filter:blur(6px)}" +
       "a:hover,button:hover{color:#ece7de}";
     root.appendChild(style);
     if (mayEdit) {
@@ -41,6 +42,6 @@
   (function wait() {
     var m = me();
     if (m) return draw(m);
-    if (++tries < 50) setTimeout(wait, 200);
+    if (++tries < 150) setTimeout(wait, 200);
   })();
 })();

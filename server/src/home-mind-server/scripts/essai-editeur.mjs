@@ -86,7 +86,25 @@ check("une version dépassée : c'est dit, et le tableau est rechargé", (await 
 await page.click("#undo");
 await page.waitForTimeout(300);
 check("« Annuler » envoie la version vue", api.posts.at(-1).path.endsWith("/annuler") && typeof api.posts.at(-1).body.version === "string");
+check("les boutons de la page font au moins 44 px", (await page.$$eval("header a, header button, .card-head button, .add-tile, .tile", (b) => b.filter((x) => x.offsetParent).every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 44))));
 check("« Terminé » ramène au tableau", (await page.getAttribute("#done", "href")) === "/igor-pc/maison");
+// Un double toucher : un seul envoi part, et aucun « changé ailleurs » n'apparaît à tort.
+{
+  const n = api.posts.length;
+  await page.click(".card .add-tile");
+  await page.fill("#picker input[type=search]", "chamb");
+  await page.evaluate(() => { const b = document.querySelector('#picker .ent[data-entity="light.chambre"]'); b.click(); });
+  await page.evaluate(() => { const b = document.querySelector(".card .add-tile"); b.click(); const e = document.querySelector('#picker .ent[data-entity="light.chambre"]'); if (e) e.click(); });
+  await page.waitForTimeout(500);
+  check("un double toucher n'envoie qu'un geste", api.posts.length - n === 1 && !(await page.textContent("#msg")).includes("changé ailleurs"));
+}
+// Réseau coupé : c'est dit.
+await page.route("**/site/api/editeur/igor-pc", (r) => (r.request().method() === "POST" ? r.abort() : r.fallback()));
+await page.click(".card .add-tile");
+await page.fill("#picker input[type=search]", "chamb");
+await page.click('#picker .ent[data-entity="light.chambre"]');
+await page.waitForTimeout(400);
+check("réseau coupé : « La maison ne répond pas »", (await page.textContent("#msg")).includes("ne répond pas"));
 await page.close();
 
 ({ page, api } = await open({ tray: [{ entity_id: "light.chambre", name: "Chambre", view: "maison" }, { entity_id: "light.bureau", name: "Bureau", view: "reseau" }] }));

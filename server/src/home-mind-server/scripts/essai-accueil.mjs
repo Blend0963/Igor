@@ -42,7 +42,7 @@ async function banner(me, pathName = "/igor-pc/maison") {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><html><body></body></html>" }));
   await page.goto("http://essai.invalid" + pathName);
-  await page.evaluate((m) => { window.IgorSite = { me: () => m }; }, me);
+  await page.evaluate((m) => { window.IgorSite = { me: () => ({ user: "corentin", ...m }) }; }, me);
   await page.addScriptTag({ path: path.join(here, "../public/site/site-forme.js") });
   await page.waitForTimeout(300);
   return page;
@@ -61,6 +61,27 @@ await page.close();
 page = await banner({ home: "/igor-mur", home_narrow: null, edit: [] }, "/igor-mur/veille");
 check("le mur n'a pas de bandeau", (await page.evaluate(() => !!document.getElementById("igor-forme"))) === false);
 await page.close();
+// La vraie page des tableaux (mur.html, site-hass.js, site-forme.js…), avec un /me qui répond tard : le bandeau doit venir.
+{
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const file = (f) => readFileSync(path.join(here, "../public/site", f), "utf8");
+  await page.route("**/*", async (r) => {
+    const u = new URL(r.request().url()).pathname;
+    if (u === "/site/api/me") { await new Promise((ok) => setTimeout(ok, 400)); return r.fulfill({ json: { user: "corentin", name: "C", role: "proprietaire", ...ME, talk: false } }); }
+    if (u === "/site/api/states") return r.fulfill({ json: [] });
+    if (u === "/site/api/dashboard/igor-pc") return r.fulfill({ json: { title: "PC", views: [{ path: "maison", title: "Maison", cards: [] }] } });
+    if (u.startsWith("/site/api/")) return r.fulfill({ contentType: "text/css", body: "" });
+    if (/^\/site\/[a-z-]+\.js$/.test(u)) return r.fulfill({ contentType: "application/javascript", body: file(u.slice(6)) });
+    if (u.startsWith("/nives_static/")) return r.fulfill({ contentType: "application/javascript", body: "" });
+    if (u.startsWith("/igor-")) return r.fulfill({ contentType: "text/html", body: file("mur.html") });
+    return r.fulfill({ body: "" });
+  });
+  await page.goto("http://essai.invalid/igor-pc/maison");
+  await page.waitForTimeout(1500);
+  check("sur la vraie page, le bandeau vient une fois /me reçu", (await page.evaluate(() => { const h = document.getElementById("igor-forme"); return !!(h && h.shadowRoot.querySelector("a.edit") && h.shadowRoot.querySelector("button.forme")); })));
+  check("ses boutons font au moins 44 px", (await page.evaluate(() => [...document.getElementById("igor-forme").shadowRoot.querySelectorAll("a,button")].every((b) => b.getBoundingClientRect().height >= 44))));
+  await page.close();
+}
 await browser.close();
 console.log(failed ? `${failed} échec(s)` : "tout est bon");
 process.exit(failed ? 1 : 0);

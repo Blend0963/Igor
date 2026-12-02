@@ -13,7 +13,7 @@
   body { margin: 0; background: var(--bg); color: var(--fg); font-family: Barlow, Rubik, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   header { position: sticky; top: 0; z-index: 5; background: #16212f; color: #bcd3f5; display: flex; gap: 10px; align-items: center; padding: 10px clamp(12px, 3vw, 28px); flex-wrap: wrap; }
   header b { color: #fff; font-weight: 500; } header .sp { flex: 1; }
-  a, button { font: inherit; font-size: 14px; border: 0; border-radius: 18px; padding: 8px 14px; min-height: 40px; cursor: pointer; background: #ffffff14; color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  a, button { font: inherit; font-size: 14px; border: 0; border-radius: 22px; padding: 8px 14px; min-height: 44px; min-width: 44px; justify-content: center; cursor: pointer; background: #ffffff14; color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
   button:disabled { opacity: .35; cursor: default; }
   #tray-pill { background: #2a2116; color: var(--amber); } #tray-pill[hidden] { display: none; }
   main { padding: 14px clamp(12px, 3vw, 28px) 60px; }
@@ -24,9 +24,9 @@
   .cols { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
   .col { flex: 1 1 300px; min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
   .card { background: var(--card); border-radius: 16px; padding: 12px; outline: 1.5px dashed #6fa8ff55; outline-offset: 2px; }
-  .card-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+  .card-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
   .card-title { flex: 1; font-size: 14px; color: var(--dim); }
-  .card-head button { min-height: 32px; padding: 4px 9px; font-size: 13px; background: var(--card2); color: var(--dim); }
+  .card-head button { min-height: 44px; min-width: 44px; padding: 4px 9px; font-size: 15px; background: var(--card2); color: var(--dim); }
   .card-head button.rm { color: var(--red); }
   .tiles { display: flex; flex-wrap: wrap; gap: 6px; }
   .tile { background: var(--card2); color: var(--fg); border-radius: 12px; min-height: 44px; padding: 8px 12px; }
@@ -40,10 +40,10 @@
   .panel { width: min(560px, 100%); max-height: 80vh; overflow: auto; background: #1a1917; border-radius: 22px 22px 0 0; padding: 14px 16px 22px; }
   .panel h3 { font-weight: 500; font-size: 17px; margin: 4px 0 10px; }
   .panel input { width: 100%; font: inherit; font-size: 16px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 20px; padding: 10px 14px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chips button { background: var(--card); color: var(--dim); min-height: 32px; padding: 4px 10px; font-size: 13px; } .chips button.on { background: var(--fg); color: #161513; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chips button { background: var(--card); color: var(--dim); min-height: 44px; padding: 4px 12px; font-size: 14px; } .chips button.on { background: var(--fg); color: #161513; }
   .ent, .sug { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; color: var(--fg); border-radius: 10px; padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; }
   .sug small, .ent small { display: block; color: var(--mute); font-size: 12px; }
-  .sug .grow { flex: 1; } .sug button { min-height: 34px; } .sug .add { color: var(--edit); } .sug .ignore { color: var(--dim); }
+  .sug .grow { flex: 1; } .sug button { min-height: 44px; } .sug .add { color: var(--edit); } .sug .ignore { color: var(--dim); }
   .menu button { width: 100%; justify-content: flex-start; background: var(--card); margin-bottom: 6px; }
   .menu button.rm { color: var(--red); }
 </style>
