@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#131211">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<title>Igor · Modifier</title>
+<style>
+  :root { color-scheme: dark; --bg: #131211; --card: #1b1a18; --card2: #22201e; --line: #2c2a27; --fg: #ece7de; --dim: #9a948a; --mute: #6b665e; --red: #e0372f; --amber: #e2a94a; --edit: #6fa8ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: Barlow, Rubik, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 5; background: #16212f; color: #bcd3f5; display: flex; gap: 10px; align-items: center; padding: 10px clamp(12px, 3vw, 28px); flex-wrap: wrap; }
+  header b { color: #fff; font-weight: 500; } header .sp { flex: 1; }
+  a, button { font: inherit; font-size: 14px; border: 0; border-radius: 18px; padding: 8px 14px; min-height: 40px; cursor: pointer; background: #ffffff14; color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  button:disabled { opacity: .35; cursor: default; }
+  #tray-pill { background: #2a2116; color: var(--amber); } #tray-pill[hidden] { display: none; }
+  main { padding: 14px clamp(12px, 3vw, 28px) 60px; }
+  #msg { min-height: 1.4em; color: var(--amber); font-size: 14px; margin: 6px 0 10px; }
+  #views { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  #views .view { background: var(--card); color: var(--dim); } #views .view.on { background: var(--fg); color: #161513; }
+  #views .add-view { background: transparent; color: var(--edit); border: 1.5px dashed #6fa8ff66; }
+  .cols { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .col { flex: 1 1 300px; min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border-radius: 16px; padding: 12px; outline: 1.5px dashed #6fa8ff55; outline-offset: 2px; }
+  .card-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+  .card-title { flex: 1; font-size: 14px; color: var(--dim); }
+  .card-head button { min-height: 32px; padding: 4px 9px; font-size: 13px; background: var(--card2); color: var(--dim); }
+  .card-head button.rm { color: var(--red); }
+  .tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tile { background: var(--card2); color: var(--fg); border-radius: 12px; min-height: 44px; padding: 8px 12px; }
+  .tile.on { background: #2e2a22; }
+  .add-tile, .add-row, .add-card { background: transparent; color: var(--edit); border: 1.5px dashed #6fa8ff88; border-radius: 12px; }
+  .add-card { width: 100%; justify-content: center; border-radius: 16px; }
+  .rows div { font-size: 13.5px; padding: 3px 0; color: var(--fg); } .rows small { color: var(--mute); }
+  .note { font-size: 12.5px; color: var(--mute); }
+  .sheet { position: fixed; inset: 0; z-index: 20; background: #0009; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet[hidden] { display: none; }
+  .panel { width: min(560px, 100%); max-height: 80vh; overflow: auto; background: #1a1917; border-radius: 22px 22px 0 0; padding: 14px 16px 22px; }
+  .panel h3 { font-weight: 500; font-size: 17px; margin: 4px 0 10px; }
+  .panel input { width: 100%; font: inherit; font-size: 16px; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 20px; padding: 10px 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chips button { background: var(--card); color: var(--dim); min-height: 32px; padding: 4px 10px; font-size: 13px; } .chips button.on { background: var(--fg); color: #161513; }
+  .ent, .sug { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; color: var(--fg); border-radius: 10px; padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .sug small, .ent small { display: block; color: var(--mute); font-size: 12px; }
+  .sug .grow { flex: 1; } .sug button { min-height: 34px; } .sug .add { color: var(--edit); } .sug .ignore { color: var(--dim); }
+  .menu button { width: 100%; justify-content: flex-start; background: var(--card); margin-bottom: 6px; }
+  .menu button.rm { color: var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <span>Modifier · <b id="title">…</b></span>
+  <span class="sp"></span>
+  <button id="tray-pill" type="button" hidden>À ranger</button>
+  <button id="undo" type="button">↶ Annuler</button>
+  <a id="done" href="/site/">Terminé</a>
+</header>
+<main>
+  <div id="msg" role="status"></div>
+  <div id="views"></div>
+  <div id="board" class="cols"></div>
+</main>
+<div id="sheet" class="sheet" hidden><div class="panel" id="panel"></div></div>
+<script src="/site/editeur.js"></script>
+</body>
+</html>
