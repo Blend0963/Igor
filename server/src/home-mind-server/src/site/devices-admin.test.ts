@@ -57,7 +57,7 @@ describe("the owner's page of devices", () => {
   });
   it("shows a claimed device with its fingerprint; the owner confirms, locks out, removes", async () => {
     const { code } = (await (await call("/devices/code", owner, { role: "telephone", name: "Téléphone" })).json()) as { code: string };
-    const claimed = registry.claim(code, spki(), "1.2.3.4");
+    const claimed = registry.claim(code, spki(), "192.0.2.4");
     if (!claimed.ok) throw new Error("claim");
     const devices = async () => ((await (await call("/devices", owner)).json()) as { devices: { state: string }[] }).devices;
     let list = await devices();
