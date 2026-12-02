@@ -1,3 +1,12 @@
+## 0.62.65 — Le mur : la nuit, et ce qui ne peut pas attendre
+
+- **La nuit** (`night:` sur la carte de veille). Quand toutes les lumières que vous nommez sont éteintes, ou entre deux heures données, il ne reste que l'heure, très sombre ; le reste s'efface en quelques secondes, jamais d'un coup. **Si quelqu'un passe** (un capteur de présence, `presence:`) **ou touche l'écran**, la veille complète revient, puis s'éteint de nouveau au bout de trente secondes (`wake_seconds:`).
+- **Ce qui ne peut pas attendre** (`alerts:`). La sonnette, l'alarme, une fuite : le cadre de l'écran s'allume en rouge, bat une fois, et l'alerte prend tout l'écran avec son titre, l'image d'une caméra si vous en donnez une, et vos boutons (« Ouvrir le portail »…). « Ignorer » la referme ; elle ne revient qu'à la prochaine fois.
+- Sans ces deux réglages, la carte se comporte comme avant.
+- Sur le site, un bouton d'alerte n'agit que si le rôle de l'écran a le droit de commander l'appareil. L'image de la caméra est une image fixe, rafraîchie quand Home Assistant la renouvelle, pas un flux vidéo.
+- Avec cette version, sept des huit comportements retenus pour le mur sont codés ; il reste l'affichage sans voix, qui attend l'oreille et le modèle local.
+- Testé par l'essai automatique de la carte (`node cards/test/veille.mjs`, 22 contrôles) et sur le banc. **Non testé sur le Raspberry Pi du mur, ni avec une vraie sonnette ou un vrai capteur de présence.**
+
 ## 0.62.64 — Le site : l'écran qui répond s'anime
 
 - **Rien ne change pour l'add-on.**

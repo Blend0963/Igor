@@ -59,6 +59,51 @@ const during = new Set();
 for (let i = 0; i < 8; i++) { during.add(await q(".say .tx")); await page.waitForTimeout(250); }
 check("quand quelque chose ne va pas, la phrase le dit et ne tourne plus", during.size === 1 && [...during][0].includes("La clé n'est pas sur son socle."));
 
+// La nuit et l'alerte : une seconde carte, avec ses réglages.
+await page.evaluate(() => {
+  const st = (state, attributes = {}) => ({ state, attributes });
+  Object.assign(window.states, { "light.salon": st("on"), "binary_sensor.passage": st("off"), "binary_sensor.sonnette": st("off"),
+    "camera.entree": st("idle", { entity_picture: "/site/api/picture/camera.entree?v=1" }) });
+  window.calls = [];
+  const card = document.createElement("igor-standby-card");
+  card.setConfig({
+    night: { when_off: ["light.salon"], presence: "binary_sensor.passage", wake_seconds: 0.6 },
+    alerts: [{ entity: "binary_sensor.sonnette", state: "on", title: "On sonne", text: "Porte d'entrée", camera: "camera.entree",
+      actions: [{ name: "Ouvrir le portail", service: "cover.open_cover", entity: "cover.portail" }] }],
+  });
+  document.body.replaceChildren(card); window.card = card;
+  window.push = (changes) => { for (const k in changes) window.states[k] = typeof changes[k] === "string" ? { state: changes[k], attributes: window.states[k].attributes } : changes[k];
+    card.hass = { states: { ...window.states }, callService: (d, s, data) => window.calls.push([d, s, data]) }; };
+  window.push({});
+});
+const has = (cls) => page.evaluate((c) => window.card.shadowRoot.querySelector("ha-card").classList.contains(c), cls);
+check("lumière allumée : ce n'est pas la nuit", !(await has("night")));
+await page.evaluate(() => window.push({ "light.salon": "off" }));
+check("tout est éteint : la veille passe en nuit", await has("night"));
+await page.evaluate(() => window.push({ "binary_sensor.passage": "on" }));
+check("quelqu'un passe : la veille complète revient", !(await has("night")));
+await page.evaluate(() => window.push({ "binary_sensor.passage": "off" }));
+await page.waitForTimeout(900);
+check("puis elle s'éteint de nouveau", await has("night"));
+await page.evaluate(() => window.card.shadowRoot.querySelector("ha-card").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+check("un toucher réveille aussi", !(await has("night")));
+
+check("pas d'alerte au repos", !(await has("alert")));
+await page.evaluate(() => window.push({ "binary_sensor.sonnette": "on" }));
+check("la sonnette prend l'écran", (await has("alert")) && (await q(".al .ti")) === "On sonne" && (await q(".al .tx2")) === "Porte d'entrée");
+check("l'alerte sort de la nuit", !(await has("night")));
+check("l'image de la caméra est celle de l'entité", await page.evaluate(() => (window.card.shadowRoot.querySelector(".al img") || {}).src.endsWith("/site/api/picture/camera.entree?v=1")));
+await page.evaluate(() => window.card.shadowRoot.querySelector(".al button.act").click());
+check("le bouton appelle le service prévu", await page.evaluate(() => JSON.stringify(window.calls) === JSON.stringify([["cover", "open_cover", { entity_id: "cover.portail" }]])));
+await page.evaluate(() => window.card.shadowRoot.querySelector(".al button.no").click());
+check("« Ignorer » referme l'alerte", !(await has("alert")));
+await page.evaluate(() => window.push({}));
+check("elle ne revient pas tant que l'état n'a pas changé", !(await has("alert")));
+await page.evaluate(() => { window.push({ "binary_sensor.sonnette": "off" }); window.push({ "binary_sensor.sonnette": "on" }); });
+check("une nouvelle sonnerie la rouvre", await has("alert"));
+await page.waitForTimeout(1200);
+await page.screenshot({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "sortie/veille-alerte.png") });
+
 check("le mouvement se coupe si l'appareil le demande (prefers-reduced-motion)", await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll("style")].some((s) => s.textContent.includes("prefers-reduced-motion"))));
 await page.screenshot({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "sortie/veille.png") });
 await browser.close();
