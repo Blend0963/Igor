@@ -56,6 +56,8 @@ export interface Device {
   lastSeenAt?: number;
   lastSeenIp?: string;
   wrongDisarm?: number;
+  /** Who confirmed it, as the portal named him: Igor answers this device with that person's memory. */
+  owner?: string;
 }
 
 export interface SignedRequest {
@@ -264,11 +266,12 @@ export class DeviceRegistry {
     return { code, expiresAt };
   }
 
-  confirm(deviceId: string): boolean {
+  confirm(deviceId: string, owner?: string): boolean {
     this.prune();
     const d = this.devices.find((x) => x.id === deviceId && x.state === "pending");
     if (!d) return false;
     d.state = "active";
+    if (owner) d.owner = owner;
     this.save();
     return true;
   }

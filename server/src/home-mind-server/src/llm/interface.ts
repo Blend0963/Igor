@@ -1,3 +1,4 @@
+import type { DeviceReach } from "./device-turn.js";
 /**
  * LLM Interface
  *
@@ -35,6 +36,12 @@ export interface ChatRequest {
    * (llm/tool-policy.ts).
    */
   unattended?: boolean;
+  /**
+   * Asked by a paired device (a phone, a head unit), which did not pass the
+   * portal: the turn has a short list of tools, reaches only what the
+   * device's own role reaches, and writes no memory (llm/device-turn.ts).
+   */
+  fromDevice?: DeviceReach;
   /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread

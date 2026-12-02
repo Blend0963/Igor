@@ -480,7 +480,27 @@ if (siteRolesFile && siteProxies.length) {
     const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
     if (devices && /^[a-z0-9.-]{3,253}$/.test(sitePublicHost)) {
       const { createAppRouter } = await import("./site/app-router.js");
-      app.use("/site/app", createAppRouter({ roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost }));
+      // What no device turn touches. A list half understood protects nothing: then no device talks to Igor.
+      const { parseProtected } = await import("./llm/device-turn.js");
+      const { deviceMayCall } = await import("./site/devices.js");
+      const { canRead } = await import("./site/roles.js");
+      const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
+      if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
+      else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
+      app.use("/site/app", createAppRouter({
+        roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost,
+        ...(guarded.rejected.length ? {} : {
+          // A thread of its own (its words never enter the owner's conversation), read-only memory, and the
+          // device's role as the whole of what Igor may reach in this turn (llm/device-turn.ts).
+          askFromDevice: async (owner: string, deviceId: string, role: (typeof roles)[number], text: string) => {
+            const r = await llm.chat({
+              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low", signal: AbortSignal.timeout(90_000),
+              fromDevice: { mayCall: (service, entityIds) => deviceMayCall(role, service, entityIds), mayRead: (entityId) => canRead(role, entityId) },
+            });
+            return { answer: r.response, actions: r.actions };
+          },
+        }),
+      }));
       console.log("Site: the applications' door is open (/site/app)");
     }
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";

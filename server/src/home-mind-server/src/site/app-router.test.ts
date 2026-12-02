@@ -12,7 +12,7 @@ const ROLES = parseRoles({
   roles: [
     { name: "proprietaire", groups: ["admins"], read: ["*"], call: [{ services: ["*"], entities: ["*"] }], pages: ["commandes", "appareils"] },
     {
-      name: "telephone", device: true, disarm: true, read: ["light.*", "sensor.*", "alarm_control_panel.*", "camera.*"],
+      name: "telephone", device: true, disarm: true, talk: true, read: ["light.*", "sensor.*", "alarm_control_panel.*", "camera.*"],
       call: [{ services: ["light.*"], entities: ["light.*"] }, { services: ["alarm_control_panel.*"], entities: ["alarm_control_panel.*"] }, { services: ["script.*"], entities: ["script.*"] }],
     },
     { name: "autoradio", device: true, read: ["sensor.*"] },
@@ -74,15 +74,16 @@ describe("the applications' own door (/site/app)", () => {
     expect(made.fingerprint).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/);
     return { id: made.deviceId, key };
   };
+  const asks: { owner: string; deviceId: string; role: string; text: string }[] = [];
   const active = async (role: string, name: string) => {
     const d = await claim(role, name);
-    registry.confirm(d.id);
+    registry.confirm(d.id, "corentin");
     return d;
   };
 
   beforeAll(async () => {
     const app = express();
-    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l) }));
+    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, role, text) => { asks.push({ owner, deviceId, role: role.name, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; } }));
     server = app.listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -426,6 +427,51 @@ describe("the applications' own door (/site/app)", () => {
       const told = calls.slice(before).filter((c) => c.domain === "persistent_notification");
       expect(told.length).toBe(2);
       expect(JSON.stringify(told)).not.toMatch(/4321|0000/);
+    });
+  });
+
+  describe("talking to Igor", () => {
+    const ask = (d: Dev, text: unknown) => signed(d, "POST", "/igor/ask", { text });
+    it("a phone asks, with the memory of who confirmed it and a conversation of its own", async () => {
+      const d = await active("telephone", "Parle");
+      const res = await ask(d, "  allume le salon ");
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] });
+      expect(asks.at(-1)).toEqual({ owner: "corentin", deviceId: d.id, role: "telephone", text: "allume le salon" });
+      expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
+    });
+    it("a role that may not talk does not, and a device nobody answers for neither", async () => {
+      const before = asks.length;
+      const car = await active("autoradio", "Muet");
+      expect((await ask(car, "bonjour")).status).toBe(403);
+      const orphan = await claim("telephone", "Sans personne");
+      registry.confirm(orphan.id);
+      expect((await ask(orphan, "bonjour")).status).toBe(403);
+      expect(asks.length).toBe(before);
+    });
+    it("refuses what is not a short text, and never writes the words in the journal", async () => {
+      const d = await active("telephone", "Forme des mots");
+      for (const text of ["", "   ", 12, null, ["a"], "a".repeat(2001)]) expect((await ask(d, text)).status).toBe(400);
+      lines.length = 0;
+      await ask(d, "quel est mon secret");
+      expect(lines.join("\n")).not.toContain("secret");
+      expect((await ask(d, "panne")).status).toBe(502);
+    });
+    it("a device asks only so many questions a day", async () => {
+      const d = await active("telephone", "Journée");
+      let last = 0;
+      for (let i = 0; i < 301; i++) { now += 6_000; last = (await ask(d, "encore")).status; }
+      expect(last).toBe(429);
+      now += 86_400_000;
+      expect((await ask(d, "encore")).status).toBe(200);
+    });
+    it("a device asks only so many questions a minute", async () => {
+      const d = await active("telephone", "Bavard");
+      let last = 0;
+      for (let i = 0; i < 13; i++) last = (await ask(d, "encore")).status;
+      expect(last).toBe(429);
+      now += 61_000;
+      expect((await ask(d, "encore")).status).toBe(200);
     });
   });
 });

@@ -29,6 +29,7 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
+import { deviceToolRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -77,6 +78,8 @@ export interface ToolContext {
   isThread?: boolean;
   /** Nobody is there to confirm (llm/tool-policy.ts). */
   unattended?: boolean;
+  /** The turn was asked by a paired device: only what its own role reaches, by a short list of tools (llm/device-turn.ts). */
+  fromDevice?: DeviceReach;
   /** false = classic Igor thread: code/sandbox tools are refused. */
   codeMode?: boolean;
   /** What this turn really changed, for the panel's chips (llm/action-chips.ts). */
@@ -172,7 +175,30 @@ export function normalizeTimestamp(ts: string | undefined): string | undefined {
 }
 
 
+/** Things no device turn touches (DEVICE_PROTECTED_ENTITIES: the alarm when it is not an alarm_control_panel…). */
+let protectedEntities: ReadonlySet<string> = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES).entities;
+export function setProtectedEntities(list: string | undefined): void {
+  protectedEntities = parseProtected(list).entities;
+}
+
 export async function handleToolCall(
+  ha: HomeAssistantClient,
+  toolName: string,
+  input: Record<string, unknown>,
+  ctx?: ToolContext
+): Promise<unknown> {
+  const result = await runToolCall(ha, toolName, input, ctx);
+  // A device's turn sees, in any list, only what its role reads.
+  return ctx?.fromDevice ? onlyReadable(result, ctx.fromDevice) : result;
+}
+
+/** For a device's turn, a list holds only what its role reads, before anything is counted or cut. */
+function readableBy<T extends { entity_id: string }>(ctx: ToolContext | undefined, states: T[]): T[] {
+  const reach = ctx?.fromDevice;
+  return reach ? states.filter((st) => reach.mayRead(st.entity_id)) : states;
+}
+
+async function runToolCall(
   ha: HomeAssistantClient,
   toolName: string,
   input: Record<string, unknown>,
@@ -184,10 +210,19 @@ export async function handleToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
+    }
+    if (ctx?.fromDevice) {
+      const asked = toolName === "call_service" ? { ...input, service: canonicalService(input.domain, input.service) } : input;
+      const notHere = deviceToolRefusal(toolName, asked, ctx.fromDevice, protectedEntities);
+      if (notHere) {
+        console.log(`[tool] ${toolName} REFUSED to a device turn`);
+        return { error: notHere };
+      }
+      if (toolName === "call_service") input = normalizedCall(asked);
     }
 
     if (HOME_TOOL_NAMES.has(toolName)) {
@@ -310,11 +345,11 @@ export async function handleToolCall(
         break;
 
       case "get_entities":
-        result = compactStateList(await ha.getEntities(input.domain as string | undefined));
+        result = compactStateList(readableBy(ctx, await ha.getEntities(input.domain as string | undefined)));
         break;
 
       case "search_entities":
-        result = compactStateList(await ha.searchEntities(input.query as string));
+        result = compactStateList(readableBy(ctx, await ha.searchEntities(input.query as string)));
         break;
 
       case "call_service": {

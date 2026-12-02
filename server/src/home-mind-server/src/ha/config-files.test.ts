@@ -62,6 +62,9 @@ describe("maskSecrets", () => {
 });
 
 describe("maskSecrets, harder cases", () => {
+  it("masks a key that ends in code or pin, and leaves the others", () => {
+    expect(maskSecrets("nives:\n  disarm_code: 482913\n  alarm_pin: 1\n  postcode_area: x\n  codec: aac\n  pinned: true")).toBe("nives:\n  disarm_code: «masqué»\n  alarm_pin: «masqué»\n  postcode_area: x\n  codec: aac\n  pinned: true");
+  });
   it("masks multi-line values and lists under a secret key, and flow mappings", () => {
     const yaml = "mqtt:\n  password: |\n    line1\n    line2\n  user: bob\napi_keys:\n  - abc\n  - !secret k\nauth: {password: hunter2, user: bob}\n";
     const masked = maskSecrets(yaml);

@@ -23,7 +23,8 @@ const MAX_CHARS = 60_000;
 const SECRET_KEY = /(password|passwd|token|api_?key|secret|private_?key|access_?key|webhook_id|credentials?)/i;
 const SECRET_EXACT = new Set(["code", "pin", "passcode"]);
 
-const isSecretKey = (key: string) => SECRET_KEY.test(key) || SECRET_EXACT.has(key.toLowerCase());
+// « disarm_code », « alarm_pin »: a key that ends this way holds a code, whatever comes before.
+const isSecretKey = (key: string) => SECRET_KEY.test(key) || SECRET_EXACT.has(key.toLowerCase()) || /(^|_)(code|pin|passcode)$/i.test(key);
 const MASK_TEXT = "«masqué»";
 
 /**

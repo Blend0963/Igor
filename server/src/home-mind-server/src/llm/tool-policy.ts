@@ -14,6 +14,8 @@
  *   preview a change in one run and "confirm" it in the next.
  */
 
+import { isDeviceTool } from "./device-turn.js";
+
 export type ConfigEdits = "off" | "automations" | "yaml";
 
 const AUTOMATION_WRITE_TOOLS = new Set(["create_automation", "update_automation", "delete_automation"]);
@@ -49,6 +51,8 @@ export interface TurnPolicy {
   codeMode?: boolean;
   /** A thread without long-term memory (thread_memory "off"): nothing to forget. */
   noMemory?: boolean;
+  /** Asked by a paired device: only the short list of a device turn's tools (llm/device-turn.ts). */
+  fromDevice?: boolean;
 }
 
 /** Why a tool is not available in this turn, or undefined when it is. */
@@ -64,6 +68,9 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (turn.codeMode === false && CODE_ONLY_TOOLS.has(name)) {
     return "This is a classic Igor thread (mode Igor): code and sandbox tools are only available in mode Code.";
+  }
+  if (turn.fromDevice && !isDeviceTool(name)) {
+    return "This request comes from a paired device: this tool is not available to a device.";
   }
   if (turn.unattended && NEEDS_A_PERSON.has(name)) {
     return "This run has nobody to confirm with (a scheduled task or an automatic request), so this tool is not available. Report what should be done instead; the user can ask for it in a conversation.";

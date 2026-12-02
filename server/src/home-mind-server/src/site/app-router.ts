@@ -9,6 +9,7 @@
  *   GET  /states             what the role reads
  *   POST /service            { service, entity_id, data }: a closed list of kinds (deviceMayCall)
  *   POST /alarme/desarmer    { code }: Home Assistant checks the code; three wrong ones lock the device
+ *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -29,6 +30,12 @@ export interface AppOptions {
   ha: HaGate;
   /** The site's public name, as devices sign it. Never taken from the request. */
   host: string;
+  /**
+   * Igor asked by a device, with the memories of who confirmed it. Whoever
+   * gives this MUST run the turn as a device's (llm/device-turn.ts) with the
+   * role handed here: Igor then reaches no more than the device itself may.
+   */
+  askFromDevice?: (owner: string, deviceId: string, role: Role, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -36,6 +43,9 @@ export interface AppOptions {
 const BODY_LIMIT = 16 * 1024;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
+/** Questions to Igor per device and per minute: each one costs a model's answer. */
+const ASKS_PER_MINUTE = 12;
+const ASKS_PER_DAY = 300;
 
 type Signed = Request & { device?: Device; role?: Role; ip_?: string };
 
@@ -138,7 +148,7 @@ export function createAppRouter(options: AppOptions): Router {
 
   router.get("/me", (req: Signed, res: Response) => {
     const d = req.device!;
-    res.json({ id: d.id, name: d.name, role: d.role, disarm: req.role!.disarm, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now() });
+    res.json({ id: d.id, name: d.name, role: d.role, disarm: req.role!.disarm, talk: req.role!.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now() });
   });
 
   router.get("/states", async (req: Signed, res: Response) => {
@@ -234,6 +244,35 @@ export function createAppRouter(options: AppOptions): Router {
     log(`[app] ${d.id} (${req.role!.name}): disarm WRONG code from ${req.ip_}`);
     if (used >= DISARM_TRIES) tell(`Trois codes faux depuis « ${d.name} » : le désarmement y est bloqué. Vous le rétablissez sur la page « Appareils » du site.`);
     res.status(403).json({ error: "wrong code", left: Math.max(0, DISARM_TRIES - used) });
+  });
+
+  const asked = new Map<string, number[]>();
+  router.post("/igor/ask", async (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!req.role!.talk || !options.askFromDevice || !d.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const text = object(req)?.text;
+    if (typeof text !== "string" || !text.trim() || text.length > 2000) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const t = now();
+    const all = (asked.get(d.id) ?? []).filter((at) => t - at < 86_400_000);
+    if (all.length >= ASKS_PER_DAY || all.filter((at) => t - at < 60_000).length >= ASKS_PER_MINUTE) {
+      res.status(429).json({ error: "too many questions" });
+      return;
+    }
+    asked.set(d.id, [...all, t]);
+    try {
+      const said = await options.askFromDevice(d.owner, d.id, req.role!, text.trim());
+      // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
+      log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
+      res.json({ answer: said.answer, actions: said.actions ?? [] });
+    } catch {
+      res.status(502).json({ error: "igor unavailable" });
+    }
   });
 
   router.use((_req: Request, res: Response) => {

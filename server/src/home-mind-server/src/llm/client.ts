@@ -102,7 +102,7 @@ export class LLMClient implements IChatEngine {
     const turnId = randomUUID(); // nonce for this turn — powers the automation confirmation gate
     // ONE shared context for the whole turn — forget_memory writes
     // suppressExtraction back onto it, so per-call literals would drop the flag.
-    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [] };
+    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [] };
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.
@@ -128,10 +128,10 @@ export class LLMClient implements IChatEngine {
     await Promise.all([this.scanner.refreshIfStale(), this.topology.refreshIfStale()]);
     // The scripts it may run, with their fields: not in any entity's state.
     const scriptSection = formatScriptSection(await Promise.resolve().then(() => this.ha.listScripts()).catch(() => []));
-    const deviceCheatSheet = [this.scanner.hasProfiles() ? this.scanner.formatCheatSheet() : undefined, scriptSection]
+    const deviceCheatSheet = request.fromDevice ? undefined : [this.scanner.hasProfiles() ? this.scanner.formatCheatSheet() : undefined, scriptSection]
       .filter(Boolean)
       .join("\n\n") || undefined;
-    const homeLayout = this.topology.hasLayout() ? this.topology.formatSection() : undefined;
+    const homeLayout = this.topology.hasLayout() && !request.fromDevice ? this.topology.formatSection() : undefined;
     let systemPrompt = buildSystemPrompt(factContents, scope.isThread ? "thread" : isVoice, customPrompt, deviceCheatSheet, homeLayout, language, this.config.ttsVoiceGender, scope.facts);
     // Retrieve distant history strictly by semantic similarity, never by keywords or recency.
     const semanticMessages = await recallSemantically(this.config, this.conversations, userId, message, RECALL_LIMIT, scope.recall);
@@ -212,7 +212,7 @@ export class LLMClient implements IChatEngine {
     }
 
     events.onTurn?.();
-    const tools = filterTools(HA_TOOLS, { unattended: request.unattended === true, noMemory: !scope.facts });
+    const tools = filterTools(HA_TOOLS, { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice });
     let response = await this.streamMessage(
       systemPrompt,
       messages,
@@ -274,7 +274,7 @@ export class LLMClient implements IChatEngine {
       // Continue with streaming for the follow-up response. Voice gets a hard
       // cap (a spoken turn must end); a chat panel thread runs unlimited rounds,
       // so a long battery of tool calls is never cut short.
-      const forceAnswer = !scope.isThread && iterations >= MAX_TOOL_ITERATIONS;
+      const forceAnswer = (!scope.isThread || !!request.fromDevice) && iterations >= MAX_TOOL_ITERATIONS;
       if (forceAnswer) {
         console.warn(
           `[llm] tool loop hit ${MAX_TOOL_ITERATIONS} iterations — forcing a final answer`
@@ -313,7 +313,7 @@ export class LLMClient implements IChatEngine {
     // 7. Extract and store new facts (async, don't block response). Memories a
     // forget_memory call touched this turn are filtered out of the extraction
     // so they can't be re-learned from the "forget that X" transcript.
-    if (scope.facts) {
+    if (scope.facts && !request.fromDevice) {
       extractAndStoreFacts(
         this.memory,
         this.extractor,
