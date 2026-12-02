@@ -18,7 +18,7 @@ function setup() {
   const pair = (role = "telephone", name = "Téléphone") => {
     const p = phone();
     const { code } = reg.createCode(role, name);
-    const claimed = reg.claim(code, p.spki, "1.2.3.4");
+    const claimed = reg.claim(code, p.spki, "192.0.2.4");
     if (!claimed.ok) throw new Error(claimed.error);
     reg.confirm(claimed.deviceId);
     return { ...p, id: claimed.deviceId, fingerprint: claimed.fingerprint };
@@ -40,7 +40,7 @@ describe("pairing", () => {
   it("a claimed device waits for the owner: it cannot sign anything before being confirmed", () => {
     const { reg, request } = setup();
     const p = phone();
-    const claimed = reg.claim(reg.createCode("telephone", "T").code, p.spki, "1.2.3.4");
+    const claimed = reg.claim(reg.createCode("telephone", "T").code, p.spki, "192.0.2.4");
     expect(claimed.ok).toBe(true);
     if (!claimed.ok) return;
     expect(claimed.fingerprint).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/); // 60 bits
@@ -51,19 +51,19 @@ describe("pairing", () => {
   it("a code serves once, and not after five minutes", () => {
     const { reg, tick } = setup();
     const { code } = reg.createCode("telephone", "T");
-    expect(reg.claim(code, phone().spki, "1.2.3.4").ok).toBe(true);
-    expect(reg.claim(code, phone().spki, "1.2.3.4")).toMatchObject({ ok: false });
+    expect(reg.claim(code, phone().spki, "192.0.2.4").ok).toBe(true);
+    expect(reg.claim(code, phone().spki, "192.0.2.4")).toMatchObject({ ok: false });
     const late = reg.createCode("telephone", "T").code;
     tick(5 * 60_000 + 1);
-    expect(reg.claim(late, phone().spki, "1.2.3.4")).toMatchObject({ ok: false });
+    expect(reg.claim(late, phone().spki, "192.0.2.4")).toMatchObject({ ok: false });
   });
   it("wrong codes close pairing for that address only: strangers cannot lock the owner out", () => {
     const { reg } = setup();
     const good = reg.createCode("telephone", "T").code;
-    for (let i = 0; i < 5; i++) expect(reg.claim("AAAAAAAAA", phone().spki, "9.9.9.9")).toMatchObject({ ok: false, error: "wrong code" });
-    expect(reg.claim(good, phone().spki, "9.9.9.9")).toMatchObject({ ok: false, error: "too many attempts" });
+    for (let i = 0; i < 5; i++) expect(reg.claim("AAAAAAAAA", phone().spki, "192.0.2.9")).toMatchObject({ ok: false, error: "wrong code" });
+    expect(reg.claim(good, phone().spki, "192.0.2.9")).toMatchObject({ ok: false, error: "too many attempts" });
     for (let i = 0; i < 200; i++) reg.claim("AAAAAAAAA", phone().spki, `8.8.${i % 250}.${i}`);
-    expect(reg.claim(good, phone().spki, "7.7.7.7").ok).toBe(true);
+    expect(reg.claim(good, phone().spki, "192.0.2.7").ok).toBe(true);
   });
   it("gives a code only for a role meant for devices", () => {
     const { reg } = setup();
@@ -71,7 +71,7 @@ describe("pairing", () => {
   });
   it("a device left unconfirmed is forgotten after ten minutes", () => {
     const { reg, tick } = setup();
-    const c = reg.claim(reg.createCode("telephone", "T").code, phone().spki, "1.2.3.4");
+    const c = reg.claim(reg.createCode("telephone", "T").code, phone().spki, "192.0.2.4");
     expect(reg.list().length).toBe(1);
     tick(10 * 60_000 + 1);
     expect(reg.list().length).toBe(0);
@@ -80,8 +80,8 @@ describe("pairing", () => {
   it("refuses a key that is not an elliptic P-256 public key", () => {
     const { reg } = setup();
     const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ format: "der", type: "spki" }).toString("base64");
-    expect(reg.claim(reg.createCode("telephone", "T").code, rsa, "1.2.3.4")).toMatchObject({ ok: false, error: "bad key" });
-    expect(reg.claim(reg.createCode("telephone", "T").code, "n'importe quoi", "1.2.3.4")).toMatchObject({ ok: false, error: "bad key" });
+    expect(reg.claim(reg.createCode("telephone", "T").code, rsa, "192.0.2.4")).toMatchObject({ ok: false, error: "bad key" });
+    expect(reg.claim(reg.createCode("telephone", "T").code, "n'importe quoi", "192.0.2.4")).toMatchObject({ ok: false, error: "bad key" });
   });
   it("keeps no secret: what is stored cannot sign", () => {
     const { reg, pair } = setup();
@@ -117,7 +117,7 @@ describe("signed requests", () => {
     let now = 1_000_000_000_000;
     const reg = new DeviceRegistry({ now: () => now, startedAt: now - 60_000, isDeviceRole: () => true });
     const p = phone();
-    const c = reg.claim(reg.createCode("telephone", "T").code, p.spki, "1.2.3.4");
+    const c = reg.claim(reg.createCode("telephone", "T").code, p.spki, "192.0.2.4");
     if (!c.ok) throw new Error("claim");
     reg.confirm(c.deviceId);
     // Started a minute ago. A request accepted just before the restart could be timed up to two minutes
@@ -139,7 +139,7 @@ describe("signed requests", () => {
       let now = 1_000_000_000_000;
       const first = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true, startedAt: now - 600_000 });
       const p = phone();
-      const c = first.claim(first.createCode("telephone", "T").code, p.spki, "1.2.3.4");
+      const c = first.claim(first.createCode("telephone", "T").code, p.spki, "192.0.2.4");
       if (!c.ok) throw new Error("claim");
       first.confirm(c.deviceId);
       const url = "/site/app/x", time = now + 100_000, nonce = "abc123abc123";
@@ -161,7 +161,7 @@ describe("signed requests", () => {
       let now = 1_000_000_000_000;
       const first = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true, startedAt: now - 600_000 });
       const p = phone();
-      const c = first.claim(first.createCode("telephone", "T").code, p.spki, "1.2.3.4");
+      const c = first.claim(first.createCode("telephone", "T").code, p.spki, "192.0.2.4");
       if (!c.ok) throw new Error("claim");
       first.confirm(c.deviceId);
       const url = "/site/app/x", time = now + 100_000, nonce = "abc123abc123";
@@ -178,7 +178,7 @@ describe("signed requests", () => {
   });
   it("gives a try at the alarm's code back only when it was counted", () => {
     const reg = new DeviceRegistry({ isDeviceRole: () => true, startedAt: 0 });
-    const c = reg.claim(reg.createCode("telephone", "T").code, phone().spki, "1.2.3.4");
+    const c = reg.claim(reg.createCode("telephone", "T").code, phone().spki, "192.0.2.4");
     if (!c.ok) throw new Error("claim");
     reg.confirm(c.deviceId);
     reg.cancelDisarm(c.deviceId);
@@ -196,7 +196,7 @@ describe("signed requests", () => {
       const reg = new DeviceRegistry({ file, isDeviceRole: () => true });
       expect(reg.damaged).toBe(true);
       expect(() => reg.createCode("telephone", "T")).toThrow(/damaged/);
-      expect(reg.claim("AAAAAAAAA", phone().spki, "1.2.3.4").ok).toBe(false);
+      expect(reg.claim("AAAAAAAAA", phone().spki, "192.0.2.4").ok).toBe(false);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it("refuses a changed body, path, query, host or method", () => {
@@ -226,8 +226,8 @@ describe("signed requests", () => {
   it("remembers when and from where a device last came", () => {
     const { reg, pair, request, now } = setup();
     const d = pair();
-    reg.verify(request(d), "5.6.7.8");
-    expect(reg.list().find((x) => x.id === d.id)).toMatchObject({ lastSeenAt: now(), lastSeenIp: "5.6.7.8", state: "active" });
+    reg.verify(request(d), "192.0.2.8");
+    expect(reg.list().find((x) => x.id === d.id)).toMatchObject({ lastSeenAt: now(), lastSeenIp: "192.0.2.8", state: "active" });
   });
 });
 

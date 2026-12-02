@@ -357,7 +357,7 @@ describe("the applications' own door (/site/app)", () => {
       origin = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
       try {
         const key = pair();
-        const claimed = reg.claim(reg.createCode("large", "Large").code, key.spki, "1.1.1.1");
+        const claimed = reg.claim(reg.createCode("large", "Large").code, key.spki, "192.0.2.1");
         if (!claimed.ok) throw new Error("claim");
         reg.confirm(claimed.deviceId);
         const d = { id: claimed.deviceId, key };
@@ -388,7 +388,7 @@ describe("the applications' own door (/site/app)", () => {
       origin = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
       try {
         const key = pair();
-        const claimed = reg.claim(reg.createCode("disparu", "Sans rôle").code, key.spki, "1.1.1.1");
+        const claimed = reg.claim(reg.createCode("disparu", "Sans rôle").code, key.spki, "192.0.2.1");
         if (!claimed.ok) throw new Error("claim");
         reg.confirm(claimed.deviceId);
         expect((await signed({ id: claimed.deviceId, key }, "GET", "/states")).status).toBe(403);

@@ -1,3 +1,7 @@
+## 0.62.72 — Rien ne change pour vous
+
+- Les essais de la porte des applications utilisaient des adresses Internet réelles comme exemples ; elles sont remplacées par des adresses réservées à la documentation, et la vérification du contenu public du dépôt repasse.
+
 ## 0.62.71 — Parler à Igor depuis un appareil appairé, sans lui ouvrir la maison
 
 - **Une application appairée peut parler à Igor** (par écrit pour l'instant), si son rôle le permet (`"talk": true`). Igor lui répond en connaissant vos souvenirs, dans un fil à part qui ne se mêle pas à vos conversations.
