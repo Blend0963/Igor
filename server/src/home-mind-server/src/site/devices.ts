@@ -12,19 +12,23 @@
  *    screens. Wrong codes close pairing, per address and then for everyone.
  *  - A request: signed over the method, host, full address, time, nonce and
  *    body hash. Refused when the clock is off (the answer carries the
- *    server's time), when its nonce was seen, when it predates this start
- *    (the nonces of before are forgotten), or when the signature fails.
+ *    server's time), when its nonce was seen, or when the signature fails.
+ *    The nonces are kept on disk, so a restart opens no replay; without a
+ *    file, every time a request of before the start could carry is refused.
+ *    An unknown device, a removed one and a bad signature read the same.
  *  - A device acts with a role marked `device`, never with a person's; the
- *    alarm and the locks are refused to it whatever that role lists. The
- *    alarm's numeric code has its own counted way (three wrong codes lock it
- *    until the owner unlocks it).
+ *    it drives only a closed list of kinds of things (lights, shutters…),
+ *    always naming them: nothing that can run something else (a script, a
+ *    scene, a button), and never the alarm or a lock. The alarm's numeric
+ *    code has its own way, each try counted BEFORE it is made (three wrong
+ *    codes lock it until the owner unlocks it).
  *
  * Nothing here listens on the network: site/app-router.ts does, and checks
  * with this before anything else.
  */
 
 import { createHash, createPublicKey, createVerify, randomBytes, randomInt, timingSafeEqual, type KeyObject } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { canCall, type Role } from "./roles.js";
 
 /** No 0, O, 1, I or L: a code is read on one screen and typed on another. */
@@ -34,9 +38,10 @@ const CODE_TTL = 5 * 60_000;
 const CLOCK_WINDOW = 120_000;
 const MAX_CODES = 3;
 const WRONG_PER_ADDRESS = 5;
-const WRONG_FOR_ALL = 20;
 const WRONG_WINDOW = 10 * 60_000;
 const WRONG_DISARM = 3;
+const PENDING_TTL = 10 * 60_000;
+const SEEN_SAVE_EVERY = 5 * 60_000;
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export interface Device {
@@ -66,7 +71,7 @@ export interface SignedRequest {
   signature: string;
 }
 
-export type Verified = { ok: true; device: Device } | { ok: false; error: "unknown device" | "clock" | "replayed" | "signature" | "malformed"; serverTime?: number };
+export type Verified = { ok: true; device: Device } | { ok: false; error: "refused" | "clock" | "replayed" | "malformed"; serverTime?: number };
 export type Claimed = { ok: true; deviceId: string; fingerprint: string } | { ok: false; error: "wrong code" | "too many attempts" | "bad key" };
 
 /** What a device signs: every part of the request an attacker could want to change. */
@@ -77,12 +82,12 @@ export function signingString(r: Pick<SignedRequest, "deviceId" | "method" | "ho
 function fingerprintOf(spki: Buffer): string {
   const hash = createHash("sha256").update(spki).digest();
   let bits = 0, value = 0, out = "";
-  for (const byte of hash.subarray(0, 5)) {
-    value = (value << 8) | byte;
+  for (const byte of hash.subarray(0, 8)) {
+    value = ((value << 8) | byte) & 0xfffff;
     bits += 8;
     while (bits >= 5) { out += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
   }
-  return `${out.slice(0, 4)}-${out.slice(4, 8)}`;
+  return `${out.slice(0, 4)}-${out.slice(4, 8)}-${out.slice(8, 12)}`;
 }
 
 function publicKeyOf(base64: string): { key: KeyObject; spki: Buffer } | undefined {
@@ -97,12 +102,19 @@ function publicKeyOf(base64: string): { key: KeyObject; spki: Buffer } | undefin
   }
 }
 
-/** The alarm, the locks: never by the ordinary way from a device, whatever its role lists. */
-const DEVICE_NEVER = /^(alarm_control_panel|lock)\./;
+/**
+ * The kinds of things a device may drive, by the ordinary way. A closed list:
+ * none of them can run something else, which a script, a scene, an
+ * automation or a button can. The alarm and the locks are not in it.
+ */
+const DEVICE_DOMAINS = new Set(["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "humidifier", "input_boolean", "input_select", "input_number"]);
+const domainOf = (id: string) => id.slice(0, id.indexOf("."));
 
 export function deviceMayCall(role: Role, service: string, entityIds: readonly string[]): boolean {
-  if (!role.device || DEVICE_NEVER.test(service)) return false;
-  if (entityIds.some((e) => DEVICE_NEVER.test(e))) return false;
+  if (!role.device || entityIds.length === 0) return false;
+  if (!DEVICE_DOMAINS.has(domainOf(service))) return false;
+  // The things named are of the service's own kind: no group, no other domain behind a light's service.
+  if (entityIds.some((e) => domainOf(e) !== domainOf(service))) return false;
   return canCall(role, service, entityIds);
 }
 
@@ -110,8 +122,10 @@ export interface RegistryOptions {
   /** Where the devices are kept (mode 600). Without it, in memory only (tests). */
   file?: string;
   now?: () => number;
-  /** When this site started: requests timed before it are refused. */
+  /** When this site started (now, unless a test says otherwise). */
   startedAt?: number;
+  /** Is this the name of a role meant for devices? Codes are given for those only. */
+  isDeviceRole?: (role: string) => boolean;
 }
 
 export class DeviceRegistry {
@@ -120,39 +134,90 @@ export class DeviceRegistry {
   private codes = new Map<string, { role: string; name: string; expires: number }>();
   private nonces = new Map<string, number>();
   private wrong: { at: number; ip: string }[] = [];
+  private swept = 0;
+  private seenSaved = 0;
   private readonly now: () => number;
   private readonly startedAt: number;
   private readonly file?: string;
+  private nonceFile?: string;
+  private readonly isDeviceRole: (role: string) => boolean;
+  /** The file could not be read: nothing is accepted until it is repaired (never an open door). */
+  readonly damaged: boolean = false;
 
   constructor(options: RegistryOptions = {}) {
     this.now = options.now ?? Date.now;
     this.startedAt = options.startedAt ?? this.now();
     this.file = options.file;
+    this.nonceFile = this.file ? `${this.file}.nonces` : undefined;
+    this.isDeviceRole = options.isDeviceRole ?? (() => false);
     if (this.file && existsSync(this.file)) {
-      const stored = JSON.parse(readFileSync(this.file, "utf8")) as { devices?: Device[] };
-      for (const d of stored.devices ?? []) {
-        const pk = publicKeyOf(d.publicKey);
-        if (!pk) continue;
-        this.devices.push(d);
-        this.keys.set(d.id, pk.key);
+      try {
+        const stored = JSON.parse(readFileSync(this.file, "utf8")) as { devices?: Device[] };
+        for (const d of stored.devices ?? []) {
+          const pk = publicKeyOf(d.publicKey);
+          if (!pk || typeof d.id !== "string") continue;
+          this.devices.push(d);
+          if (d.state !== "revoked") this.keys.set(d.id, pk.key);
+        }
+      } catch (error) {
+        this.damaged = true;
+        console.error(`[site] devices: ${this.file} cannot be read, no device is accepted —`, error instanceof Error ? error.message : error);
       }
+    }
+    // The nonces of before this start, so that a request cannot be played again after a restart.
+    if (this.nonceFile && existsSync(this.nonceFile)) {
+      const now = this.now();
+      try {
+        for (const line of readFileSync(this.nonceFile, "utf8").split("\n")) {
+          const [seen, until] = line.split(" ");
+          if (seen && Number(until) > now) this.nonces.set(seen, Number(until));
+        }
+      } catch {
+        // Unreadable: verify() falls back to refusing what a request of before could carry.
+        this.nonceFile = undefined;
+      }
+      this.rewriteNonces();
     }
   }
 
   private save(): void {
-    if (!this.file) return;
+    if (!this.file || this.damaged) return;
     const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ devices: this.devices }, null, 2), { mode: 0o600 });
+    rmSync(tmp, { force: true });
+    writeFileSync(tmp, JSON.stringify({ devices: this.devices }, null, 2), { mode: 0o600, flush: true });
     renameSync(tmp, this.file);
     chmodSync(this.file, 0o600);
+    this.seenSaved = this.now();
+  }
+
+  private rewriteNonces(): void {
+    if (!this.nonceFile) return;
+    try {
+      writeFileSync(this.nonceFile, [...this.nonces].map(([seen, until]) => `${seen} ${until}\n`).join(""), { mode: 0o600 });
+    } catch {
+      this.nonceFile = undefined;
+    }
+  }
+
+  /** Devices claimed and never confirmed are forgotten. */
+  private prune(): void {
+    const now = this.now();
+    const stale = this.devices.filter((d) => d.state === "pending" && now - d.createdAt > PENDING_TTL);
+    if (!stale.length) return;
+    for (const d of stale) this.keys.delete(d.id);
+    this.devices = this.devices.filter((d) => !stale.includes(d));
+    this.save();
   }
 
   /** The owner's side, behind the portal. */
   list(): Device[] {
+    this.prune();
     return this.devices.map((d) => ({ ...d }));
   }
 
   createCode(role: string, name: string): { code: string; expiresAt: number } {
+    if (this.damaged) throw new Error("the devices file is damaged: repair it before pairing");
+    if (!this.isDeviceRole(role)) throw new Error(`"${role}" is not a device role`);
     const now = this.now();
     for (const [code, c] of this.codes) if (c.expires <= now) this.codes.delete(code);
     while (this.codes.size >= MAX_CODES) this.codes.delete(this.codes.keys().next().value as string);
@@ -164,6 +229,7 @@ export class DeviceRegistry {
   }
 
   confirm(deviceId: string): boolean {
+    this.prune();
     const d = this.devices.find((x) => x.id === deviceId && x.state === "pending");
     if (!d) return false;
     d.state = "active";
@@ -187,9 +253,13 @@ export class DeviceRegistry {
 
   /** The device's side. */
   claim(code: string, publicKey: string, ip: string): Claimed {
+    if (this.damaged) return { ok: false, error: "too many attempts" };
     const now = this.now();
-    this.wrong = this.wrong.filter((w) => now - w.at < WRONG_WINDOW);
-    if (this.wrong.length >= WRONG_FOR_ALL || this.wrong.filter((w) => w.ip === ip).length >= WRONG_PER_ADDRESS) return { ok: false, error: "too many attempts" };
+    this.prune();
+    // Counted per address only: a code has more than 44 bits, and a cap for
+    // everyone would let strangers lock the owner out of pairing.
+    this.wrong = this.wrong.filter((w) => now - w.at < WRONG_WINDOW).slice(-5000);
+    if (this.wrong.filter((w) => w.ip === ip).length >= WRONG_PER_ADDRESS) return { ok: false, error: "too many attempts" };
     const given = String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     let found: string | undefined;
     for (const [known, c] of this.codes) {
@@ -215,39 +285,64 @@ export class DeviceRegistry {
     const now = this.now();
     if (!r || typeof r.deviceId !== "string" || typeof r.signature !== "string" || typeof r.nonce !== "string" || typeof r.method !== "string" || typeof r.host !== "string" || typeof r.url !== "string" || typeof r.bodyHash !== "string")
       return { ok: false, error: "malformed" };
-    const device = this.devices.find((d) => d.id === r.deviceId && d.state === "active");
-    const key = device && this.keys.get(device.id);
-    if (!device || !key) return { ok: false, error: "unknown device" };
     if (!Number.isFinite(r.time) || !/^[A-Za-z0-9_-]{8,64}$/.test(r.nonce) || !/^[0-9a-fA-F]{64}$/.test(r.bodyHash)) return { ok: false, error: "malformed" };
-    if (Math.abs(now - r.time) > CLOCK_WINDOW || r.time < this.startedAt) return { ok: false, error: "clock", serverTime: now };
+    // The clock first: it says nothing about which devices exist, and lets an honest device set its offset.
+    if (Math.abs(now - r.time) > CLOCK_WINDOW) return { ok: false, error: "clock", serverTime: now };
+    // Without the nonces of before on disk, a request accepted just before a restart could be played
+    // again: it may be timed up to one window after the start. All of those are refused.
+    if (!this.nonceFile && r.time <= this.startedAt + CLOCK_WINDOW) return { ok: false, error: "clock", serverTime: now };
+    const device = this.damaged ? undefined : this.devices.find((d) => d.id === r.deviceId && d.state === "active");
+    const key = device && this.keys.get(device.id);
     let good = false;
-    try {
-      good = createVerify("sha256").update(signingString(r)).verify(key, Buffer.from(r.signature, "base64"));
-    } catch {
-      good = false;
+    if (device && key) {
+      try {
+        good = createVerify("sha256").update(signingString(r)).verify(key, Buffer.from(r.signature, "base64"));
+      } catch {
+        good = false;
+      }
     }
-    if (!good) return { ok: false, error: "signature" };
+    // An unknown device, a removed one and a bad signature read the same.
+    if (!device || !good) return { ok: false, error: "refused" };
     // Only a well signed request spends a nonce: a stranger cannot fill the memory.
-    for (const [n, until] of this.nonces) if (until <= now) this.nonces.delete(n);
+    if (now - this.swept > 30_000) {
+      this.swept = now;
+      for (const [n, until] of this.nonces) if (until <= now) this.nonces.delete(n);
+      this.rewriteNonces();
+    }
     const seen = `${device.id}:${r.nonce}`;
     if (this.nonces.has(seen)) return { ok: false, error: "replayed" };
-    this.nonces.set(seen, r.time + CLOCK_WINDOW + 1000);
+    const until = r.time + CLOCK_WINDOW + 1000;
+    this.nonces.set(seen, until);
+    if (this.nonceFile) {
+      try {
+        appendFileSync(this.nonceFile, `${seen} ${until}\n`, { mode: 0o600 });
+      } catch {
+        this.nonceFile = undefined;
+      }
+    }
     device.lastSeenAt = now;
     if (ip) device.lastSeenIp = ip;
+    if (now - this.seenSaved > SEEN_SAVE_EVERY) this.save();
     return { ok: true, device: { ...device } };
   }
 
-  mayTryDisarm(deviceId: string): boolean {
+  /**
+   * A try at the alarm's code: counted BEFORE Home Assistant is asked, so that
+   * many tries at once are still three tries. False: locked, do not ask.
+   */
+  beginDisarm(deviceId: string): boolean {
     const d = this.devices.find((x) => x.id === deviceId && x.state === "active");
-    return !!d && (d.wrongDisarm ?? 0) < WRONG_DISARM;
+    if (!d || (d.wrongDisarm ?? 0) >= WRONG_DISARM) return false;
+    d.wrongDisarm = (d.wrongDisarm ?? 0) + 1;
+    this.save();
+    return true;
   }
 
-  disarmResult(deviceId: string, right: boolean): void {
+  /** How that try ended: a right code forgets the wrong ones before it. */
+  endDisarm(deviceId: string, right: boolean): void {
     const d = this.devices.find((x) => x.id === deviceId);
-    if (!d) return;
-    const wrong = d.wrongDisarm ?? 0;
-    if (wrong >= WRONG_DISARM) return; // locked: only the owner unlocks
-    d.wrongDisarm = right ? 0 : wrong + 1;
+    if (!d || !right) return;
+    d.wrongDisarm = 0;
     this.save();
   }
 }
