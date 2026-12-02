@@ -106,7 +106,16 @@
   }
 
   // ---- ce qui est montré ----
-  var KINDS = { "custom:igor-tiles-card": "tuiles", "custom:igor-facts-card": "état", "custom:igor-mini-card": "mini" };
+  var KINDS = {
+    "custom:igor-tiles-card": "tuiles", "custom:igor-facts-card": "état", "custom:igor-mini-card": "mini",
+    "custom:igor-weather-card": "météo", "custom:igor-news-card": "actualités", "custom:igor-assist-card": "Igor (voix)",
+    "custom:igor-alerts-card": "alertes", "custom:igor-history-card": "historique", "custom:igor-energy-card": "énergie",
+    "custom:igor-bank-card": "banque", "custom:igor-music-card": "musique", "custom:igor-buttons-card": "boutons",
+    "custom:igor-security-card": "sécurité", "custom:igor-camera-card": "caméra", "custom:igor-notifications-card": "notifications",
+    "custom:igor-journal-card": "journal", "custom:igor-wifi-card": "wi-fi", "custom:igor-wifi-scan-card": "wi-fi voisins",
+    "custom:igor-net-card": "réseau", "custom:igor-netmap-card": "schéma réseau", "custom:igor-dns-card": "DNS",
+    "custom:igor-docker-manage-card": "docker", "custom:igor-map-card": "carte", "custom:igor-talkers-card": "qui parle",
+  };
   function kind(card) {
     var t = String(card && card.type || "carte");
     return KINDS[t] || t.replace(/^custom:igor-/, "").replace(/-card$/, "");
