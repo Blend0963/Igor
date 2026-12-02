@@ -1,3 +1,9 @@
+## 0.62.82 — Les boutons de la tablette répondent tout de suite
+
+- **Un toucher sur la tablette n'attend plus Home Assistant** : une fois par minute, une commande attendait que le site relise tous les tableaux de bord (jusqu'à plusieurs secondes). Le site répond maintenant avec la copie qu'il garde et la relit derrière. Après un enregistrement dans l'éditeur, il attend toujours la nouvelle version.
+- Va avec la version suivante d'Igor pour Android, qui corrige de son côté le projecteur qui ne s'allumait ni ne s'éteignait et le ventilateur lent à répondre.
+- Essayé : les essais du site, dont un nouveau qui rejoue chaque bouton d'un tableau de tablette (lumières, scène, enceinte, projecteur et ses réglages, ventilateur et ses réglages, volet, aspirateur) : tous passent. Pas encore essayé sur votre site ni sur la vraie tablette.
+
 ## 0.62.81 — Igor parle à l'application : notifications, ordres, et la position du téléphone pour l'autoradio
 
 - **Les notifications d'Igor arrivent aussi dans l'application** (rappels, veille de la maison, notifications qu'il envoie lui-même), sur les appareils dont le rôle porte `"notify": true` dans le fichier des rôles. Le canal habituel ne change pas : si l'application ne répond pas, la notification habituelle part quand même.
