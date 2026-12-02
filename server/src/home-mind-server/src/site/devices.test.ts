@@ -152,6 +152,40 @@ describe("signed requests", () => {
       expect(second.verify(fresh).ok).toBe(true);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+  it("devices on disk but their nonces lost: a request of before the restart is refused, not played again", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "igor-dev-")), file = join(dir, "devices.json");
+    try {
+      let now = 1_000_000_000_000;
+      const first = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true, startedAt: now - 600_000 });
+      const p = phone();
+      const c = first.claim(first.createCode("telephone", "T").code, p.spki, "1.2.3.4");
+      if (!c.ok) throw new Error("claim");
+      first.confirm(c.deviceId);
+      const url = "/site/app/x", time = now + 100_000, nonce = "abc123abc123";
+      const r = { deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash(), signature: p.sign(signingString({ deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash() })) };
+      expect(first.verify(r).ok).toBe(true);
+      rmSync(`${file}.nonces`);
+      now += 10_000;
+      const second = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true });
+      expect(second.verify(r)).toMatchObject({ ok: false, error: "clock" });
+      now += 300_000;
+      const later = { ...r, time: now, nonce: "abc123abc777", signature: p.sign(signingString({ deviceId: c.deviceId, method: "GET", host: "h", url, time: now, nonce: "abc123abc777", bodyHash: bodyHash() })) };
+      expect(second.verify(later).ok).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("gives a try at the alarm's code back only when it was counted", () => {
+    const reg = new DeviceRegistry({ isDeviceRole: () => true, startedAt: 0 });
+    const c = reg.claim(reg.createCode("telephone", "T").code, phone().spki, "1.2.3.4");
+    if (!c.ok) throw new Error("claim");
+    reg.confirm(c.deviceId);
+    reg.cancelDisarm(c.deviceId);
+    expect(reg.list()[0].wrongDisarm ?? 0).toBe(0);
+    reg.beginDisarm(c.deviceId); reg.beginDisarm(c.deviceId); reg.cancelDisarm(c.deviceId);
+    expect(reg.list()[0].wrongDisarm).toBe(1);
+  });
   it("starts closed on a damaged file instead of not starting, and says so", async () => {
     const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");

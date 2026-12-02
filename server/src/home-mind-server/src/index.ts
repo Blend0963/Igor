@@ -470,10 +470,19 @@ if (siteRolesFile && siteProxies.length) {
     } catch (err) {
       console.error("Site: theme not read —", err instanceof Error ? err.message : err);
     }
-    // Paired devices (a phone, a head unit): only the owner's page for now; nothing of theirs is reachable yet.
+    // Paired devices (a phone, a head unit): the owner's page on the people's side, and their own door below.
     const { DeviceRegistry } = await import("./site/devices.js");
     const devices = dataDir ? new DeviceRegistry({ file: path.join(dataDir, "devices.json"), isDeviceRole: (name) => roles.some((r) => r.device && r.name === name) }) : undefined;
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: createHaGate(config.haUrl, siteToken), dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices }));
+    const siteHa = createHaGate(config.haUrl, siteToken);
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices }));
+    // The applications' own door: there only when the site's public name is set, since devices sign it.
+    // It is the one path the reverse proxy lets through without the portal (site/app-router.ts).
+    const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
+    if (devices && /^[a-z0-9.-]{3,253}$/.test(sitePublicHost)) {
+      const { createAppRouter } = await import("./site/app-router.js");
+      app.use("/site/app", createAppRouter({ roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost }));
+      console.log("Site: the applications' door is open (/site/app)");
+    }
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
     if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
     // Every page of a dashboard is the same page: it reads its address.

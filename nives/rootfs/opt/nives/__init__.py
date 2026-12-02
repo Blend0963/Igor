@@ -3617,7 +3617,8 @@ UNLOCK_SCREEN_SCHEMA = vol.Schema({
 @callback
 def _async_register_disarm(hass: HomeAssistant) -> None:
     """`nives.disarm`: the alarm off with its code (security.py). Answers
-    {ok, message}; five wrong codes in ten minutes lock it for ten minutes."""
+    {ok, message}; five wrong codes in ten minutes lock it for ten minutes
+    (`locked`: the code was not checked; `unconfigured`: nothing to check it against)."""
     if hass.services.has_service(DOMAIN, SERVICE_DISARM):
         return
     from .security import DisarmGuard, async_disarm, check_code, security_event
@@ -3629,10 +3630,10 @@ def _async_register_disarm(hass: HomeAssistant) -> None:
         sec = security_settings(hass)
         stored, alarm = sec.get(CONF_CODE_HASH), sec.get(CONF_ALARM_ENTITY)
         if not stored or not alarm:
-            return {"ok": False, "message": "Aucun code ou aucune alarme configurés (options d'Igor)."}
+            return {"ok": False, "unconfigured": True, "message": "Aucun code ou aucune alarme configurés (options d'Igor)."}
         wait = guard.blocked()
         if wait:
-            return {"ok": False, "message": f"Trop d'essais : réessayez dans {int(wait // 60) + 1} min."}
+            return {"ok": False, "locked": True, "message": f"Trop d'essais : réessayez dans {int(wait // 60) + 1} min."}
         good = await hass.async_add_executor_job(check_code, str(call.data["code"]), stored)
         if not good:
             guard.failed()

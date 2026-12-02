@@ -74,16 +74,16 @@ export interface SiteOptions {
   log?: (line: string) => void;
 }
 
-const ID = /^[a-z_]+\.[a-z0-9_]+$/;
+export const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 /** Keys that would aim a call at something the role's list cannot vouch for. */
-const TARGET_KEYS = ["entity_id", "target", "area_id", "device_id", "floor_id", "label_id"];
+export const TARGET_KEYS = ["entity_id", "target", "area_id", "device_id", "floor_id", "label_id"];
 /** Attributes that carry a key to something else (a camera's stream token). */
-const SECRET_ATTRIBUTES = ["access_token", "entity_picture"];
+export const SECRET_ATTRIBUTES = ["access_token", "entity_picture"];
 /**
  * Services no page of the site may call, whatever a role says, even « * »:
  * they stop or rewrite the house itself. They are done in Home Assistant.
  */
-const NEVER = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
+export const NEVER = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
 /** Services that only read: allowed on what the role may read. */
 const READ_SERVICES = ["weather.get_forecasts"];
 const PICTURE_PATH = /^\/api\/(camera_proxy|media_player_proxy|image_proxy)\//;
