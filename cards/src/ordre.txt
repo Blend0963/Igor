@@ -17,6 +17,7 @@ wall/igor-buttons-card.js
 wall/igor-weather-card.js
 wall/igor-alarm-card.js
 wall/igor-mini-card.js
+wall/igor-sound-card.js
 shared/action-button.js
 system/igor-docker-manage-card.js
 system/igor-proxmox-card.js

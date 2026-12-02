@@ -45,6 +45,7 @@ igor-talkers-card
 igor-wifi-scan-card
 igor-news-card
 igor-mini-card
+igor-sound-card
 igor-car-card
 igor-security-card
 igor-mapbox-card

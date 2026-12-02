@@ -11,7 +11,7 @@ const ROLES = parseRoles({ roles: [
 const ADMIN: Dashboard = { views: [
   { path: "commandes", cards: [{ type: "custom:igor-tiles-card", tiles: [
     { entity: "light.salon" }, { entity: "scene.eteindre" }, { entity: "lock.porte" }, { entity: "input_boolean.etat_de_l_alarme" }, { entity: "input_boolean.mode_cinema" },
-  ] }] },
+  ] }, { type: "custom:igor-music-card", players: ["media_player.salon"], favorites: [{ name: "FIP", media_id: "FIP", media_type: "radio" }, { name: "Top", media_id: "deezer://playlist/1" }] }] },
   { path: "maison", cards: [{ type: "custom:igor-mini-card", entity: "sensor.t" }] },
 ] };
 const STATES = ["light.salon", "light.chambre", "scene.eteindre", "lock.porte", "sensor.t", "input_boolean.mode_cinema"].map((entity_id) => ({ entity_id, state: "on", attributes: { access_token: "TOKEN" }, last_changed: "", last_updated: "" }));
@@ -61,6 +61,28 @@ describe("what each device reads and drives", () => {
     expect(await service(tab, "input_boolean.turn_off", "input_boolean.etat_de_l_alarme")).toBe(403);
     expect(await service(tab, "script.turn_on", "light.salon")).toBe(403);
     expect(await service(tab, "light.turn_on")).toBe(403);
+  });
+  it("tablet starts the favourites of its music card, exactly as written, and nothing else", async () => {
+    const tab = await b.device("tablette");
+    const play = (service: string, entity_id: unknown, data: Record<string, unknown>) => tab("POST", "/service", { service, entity_id, data }).then((r) => r.status);
+    const before = calls.length;
+    expect(await play("media_player.play_media", "media_player.salon", { media_content_id: "FIP", media_content_type: "radio" })).toBe(200);
+    expect(await play("music_assistant.play_media", "media_player.salon", { media_id: "FIP", media_type: "radio" })).toBe(200);
+    expect(await play("music_assistant.play_media", "media_player.salon", { media_id: "deezer://playlist/1" })).toBe(200);
+    expect(await play("media_player.play_media", "media_player.salon", { media_content_id: "deezer://playlist/1", media_content_type: "music" })).toBe(200);
+    expect(calls.length).toBe(before + 4);
+    // An address of its own, another kind, another player, one more key, two players: refused.
+    expect(await play("media_player.play_media", "media_player.salon", { media_content_id: "http://192.0.2.9/x.mp3", media_content_type: "music" })).toBe(403);
+    expect(await play("media_player.play_media", "media_player.salon", { media_content_id: "FIP", media_content_type: "music" })).toBe(403);
+    expect(await play("media_player.play_media", "media_player.chambre", { media_content_id: "FIP", media_content_type: "radio" })).toBe(403);
+    expect(await play("media_player.play_media", "media_player.salon", { media_content_id: "FIP", media_content_type: "radio", enqueue: "add" })).toBe(403);
+    expect(await play("media_player.play_media", ["media_player.salon", "media_player.salon"], { media_content_id: "FIP", media_content_type: "radio" })).toBe(403);
+    expect(await play("media_player.join", "media_player.salon", { group_members: ["media_player.chambre"] })).toBe(403);
+    expect(calls.length).toBe(before + 4);
+  });
+  it("without the dashboards, no favourite either", async () => {
+    const tab = await down.device("tablette");
+    expect(await tab("POST", "/service", { service: "media_player.play_media", entity_id: "media_player.salon", data: { media_content_id: "FIP", media_content_type: "radio" } }).then((r) => r.status)).toBe(403);
   });
   it("tablet reads what it shows", async () => {
     const tab = await b.device("tablette");

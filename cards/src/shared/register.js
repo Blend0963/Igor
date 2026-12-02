@@ -47,6 +47,7 @@
   define("igor-wifi-scan-card", IgorWifiScanCard, "Igor · Wi-Fi voisins", "Les réseaux Wi-Fi alentour et les canaux occupés, entendus par OpenWrt (administrateurs).");
   define("igor-news-card", IgorNewsCard, "Igor · dépêches", "Les derniers titres d'un flux RSS ou Atom (dépêches, actualités).");
   define("igor-mini-card", IgorMiniCard, "Igor · capteur", "Un capteur et ses 24 heures sur une ligne.");
+  define("igor-sound-card", IgorSoundCard, "Igor · son du salon", "Le volume de la télé, le Bluetooth (allumer, appairer un casque, déconnecter) et l'appareil connecté.");
   define("igor-car-card", IgorCarCard, "Igor · voiture", "La voiture qui roule : vitesse, régime, température, batterie, trajet.");
   define("igor-security-card", IgorSecurityCard, "Igor · sécurité", "L'alarme (armer, désarmer avec le code), la caméra active ou privée, ses positions enregistrées.");
   define("igor-mapbox-card", IgorMapboxCard, "Igor · Mapbox", "Mapbox tel quel : ses couleurs, ses bâtiments 3D, sa lumière selon l'heure, son trafic, sa recherche et ses itinéraires.");

@@ -1,3 +1,9 @@
+## 0.62.80 — Une carte « Son du salon » ; la radio depuis la tablette
+
+- **Nouvelle carte « Son du salon »** (`custom:igor-sound-card`) : le curseur du volume de la télé, le bouton Bluetooth (allumé ou éteint), « Appairer » un casque, « Déconnecter », et l'appareil connecté. Elle se pose sur n'importe quel tableau, sans réglage (elle prend les cinq entrées de la 0.62.79). Le volume part quand vous lâchez le curseur, pas pendant que vous le glissez.
+- **La tablette et le téléphone peuvent lancer les favoris de la carte musique** (FIP, France Inter, une liste Deezer…) : seulement ceux écrits dans une carte musique de leurs vues, sur le lecteur de cette carte, exactement tels qu'écrits. Une autre adresse, un autre lecteur ou un réglage de plus est refusé.
+- Essayé : les essais du site (210), dont les demandes piégées refusées, et la carte au banc d'essai (13 vérifications, capture). Pas encore essayé sur votre site ni sur la vraie tablette.
+
 ## 0.62.79 — Le volume de la télé et le Bluetooth depuis tous les écrans ; les sources du projecteur à vos noms
 
 - **Une nouvelle commande de l'oreille, `run.sh son`** (service `igor-sound`), pour la machine qui joue le son de la maison : le volume de la télé et le Bluetooth se règlent depuis n'importe quel écran, par cinq entrées de Home Assistant que toutes les cartes savent afficher : `input_number.volume_tele` (0 à 100), `input_boolean.bluetooth` (allumé ou éteint), les boutons `input_button.bluetooth_appairer` et `input_button.bluetooth_deconnecter`, et `input_text.bluetooth_appareil` qui montre l'appareil connecté (ou « aucun »).
