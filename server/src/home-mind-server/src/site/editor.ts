@@ -26,6 +26,8 @@ export type Op =
   | { op: "move-tile"; at: CardAddress; from: number; to: number }
   | { op: "rename-tile"; at: CardAddress; index: number; name: string }
   | { op: "set-tile-icon"; at: CardAddress; index: number; icon: string }
+  /** The sources a player's tile shows, real name → name shown ({} forgets them). */
+  | { op: "set-tile-sources"; at: CardAddress; index: number; sources: Record<string, string> }
   | { op: "add-card"; view: string; column: number; position: number; card: Record<string, unknown> }
   | { op: "remove-card"; at: CardAddress }
   | { op: "move-card"; at: CardAddress; to: { view: string; column: number; position: number } }
@@ -202,6 +204,20 @@ function apply(config: Dashboard, refs: Map<CardAddress, unknown>, op: Op): void
     case "set-tile-icon": {
       const tiles = tilesOf(aim(config, refs, op.at).card);
       tiles[index(op.index, tiles.length)].icon = ICON.test(op.icon) ? op.icon : invalid("icon");
+      return;
+    }
+    case "set-tile-sources": {
+      const tiles = tilesOf(aim(config, refs, op.at).card);
+      const tile = tiles[index(op.index, tiles.length)];
+      const given = op.sources;
+      if (!given || typeof given !== "object" || Array.isArray(given)) invalid("sources");
+      const pairs = Object.entries(given);
+      if (pairs.length > 20) invalid("sources");
+      if (!pairs.length) {
+        delete tile.sources;
+        return;
+      }
+      tile.sources = Object.fromEntries(pairs.map(([k, v]) => [text(k), text(v)]));
       return;
     }
     case "add-card": {

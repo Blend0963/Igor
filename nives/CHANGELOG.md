@@ -1,3 +1,8 @@
+## 0.62.79 — Les sources du projecteur, à vos noms
+
+- **Dans l'éditeur du site** (✎ Modifier), une tuile de lecteur (projecteur, télé, enceinte) a un bouton **« Sources affichées »** : vous gardez seulement les sources utiles et leur donnez votre nom, par exemple `HDMI 1=Shield; HDMI 2=PS5`. L'application du téléphone ne montrera alors que ces sources, sous ces noms. « - » remet toutes les sources.
+- Essayé : les essais de l'éditeur (28), dont les noms piégés refusés. Le bouton de la page n'a pas d'essai dans le navigateur ; pas encore essayé sur votre site.
+
 ## 0.62.78 — L'écran du mur obéit, sans réglage à toucher
 
 - **Les ordres de l'écran du mur marchent toujours**, que l'affichage de la voix soit allumé ou non dans les réglages d'Igor. Avant, sans cette option, l'écran n'obéissait pas, sans rien dire, et son état n'apparaissait pas dans Home Assistant.

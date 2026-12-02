@@ -54,6 +54,22 @@ describe("the editor's operations", () => {
     next = ok(board(), [{ op: "remove-tile", at: a, index: 0 }]);
     expect(t(next).map((x) => x.entity)).toEqual(["light.b"]);
   });
+  it("keeps the sources a tile shows, by their names, and forgets them when emptied", () => {
+    const a = at("commandes", 0, 0);
+    const t = (d: Dashboard) => (cardsOf(d, "commandes", 0)[0] as { card: { tiles: { sources?: Record<string, string> }[] } }).card.tiles;
+    let next = ok(board(), [{ op: "set-tile-sources", at: a, index: 0, sources: { "HDMI 1": "Shield", "HDMI 2": "PS5" } }]);
+    expect(t(next)[0].sources).toEqual({ "HDMI 1": "Shield", "HDMI 2": "PS5" });
+    next = ok(next, [{ op: "set-tile-sources", at: at("commandes", 0, 0, next), index: 0, sources: {} }]);
+    expect(t(next)[0].sources).toBeUndefined();
+  });
+  it("refuses sources that are not short plain names", () => {
+    const a = at("commandes", 0, 0);
+    expect(applyOps(board(), [{ op: "set-tile-sources", at: a, index: 0, sources: { "HDMI 1": "<img onerror=x>" } }])).toMatchObject({ ok: false, error: "invalid" });
+    expect(applyOps(board(), [{ op: "set-tile-sources", at: a, index: 0, sources: { "": "x" } }])).toMatchObject({ ok: false, error: "invalid" });
+    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`S${i}`, `N${i}`]));
+    expect(applyOps(board(), [{ op: "set-tile-sources", at: a, index: 0, sources: many }])).toMatchObject({ ok: false, error: "invalid" });
+    expect(applyOps(board(), [{ op: "set-tile-sources", at: a, index: 0, sources: ["HDMI 1"] as unknown as Record<string, string> }])).toMatchObject({ ok: false, error: "invalid" });
+  });
   it("adds a fact line, adds and removes a card, renames and removes a view", () => {
     let next = ok(board(), [{ op: "add-fact", at: at("maison", 0, 0), entity: "binary_sensor.porte", name: "porte" }]);
     expect((cardsOf(next, "maison", 0)[0] as { rows: unknown[] }).rows.at(-1)).toEqual({ entity: "binary_sensor.porte", name: "porte" });
