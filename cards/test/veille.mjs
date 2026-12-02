@@ -104,6 +104,25 @@ check("une nouvelle sonnerie la rouvre", await has("alert"));
 await page.waitForTimeout(1200);
 await page.screenshot({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "sortie/veille-alerte.png") });
 
+// Le compte à rebours : la clé retirée, l'écran s'éteindra dans cinq minutes (c'est Home Assistant qui l'éteint).
+await page.evaluate(() => {
+  const card = document.createElement("igor-standby-card");
+  card.setConfig({ watch: [{ entity: "binary_sensor.cle", state: "off", text: "Clé retirée : l'écran s'éteint dans {}.", countdown: 5 }] });
+  document.body.replaceChildren(card); window.card = card;
+  card.hass = { states: { "binary_sensor.cle": { state: "off", attributes: {}, last_changed: new Date(Date.now() - 20000).toISOString() } } };
+});
+const c1 = await q(".say .tx");
+check("clé retirée : la phrase donne le temps restant", /^Clé retirée : l'écran s'éteint dans 4 min \d\d\.$/.test(c1 || ""));
+await page.waitForTimeout(2200);
+const c2 = await q(".say .tx");
+check("le compte à rebours descend", !!c2 && c2 !== c1 && /dans 4 min \d\d\.$/.test(c2));
+await page.evaluate(() => { window.card.hass = { states: { "binary_sensor.cle": { state: "off", attributes: {}, last_changed: new Date(Date.now() - 400000).toISOString() } } }; });
+await page.waitForTimeout(700);
+check("temps écoulé : il s'arrête à zéro", ((await q(".say .tx")) || "").endsWith("dans 0 min 00."));
+await page.evaluate(() => { window.card.hass = { states: { "binary_sensor.cle": { state: "on", attributes: {}, last_changed: new Date().toISOString() } } }; });
+await page.waitForTimeout(800);
+check("clé remise : la phrase calme revient", (await q(".say .tx")) === "Tout va bien à la maison.");
+
 check("le mouvement se coupe si l'appareil le demande (prefers-reduced-motion)", await page.evaluate(() => [...window.card.shadowRoot.querySelectorAll("style")].some((s) => s.textContent.includes("prefers-reduced-motion"))));
 await page.screenshot({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "sortie/veille.png") });
 await browser.close();

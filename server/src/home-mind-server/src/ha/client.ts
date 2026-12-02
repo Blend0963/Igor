@@ -404,6 +404,16 @@ export class HomeAssistantClient {
    * `all` the whole house (HOUSE_WATCH=all, the user's explicit choice; the
    * watch only reports, it never acts).
    */
+  /**
+   * Writes the state of an entity of Igor's own (the wall's sentence). A state
+   * written this way lives until Home Assistant restarts; whoever writes it
+   * writes it again.
+   */
+  async setState(entityId: string, state: string, attributes: Record<string, unknown> = {}): Promise<void> {
+    if (!/^[a-z_]+\.[a-z0-9_]+$/.test(entityId)) throw new Error(`Invalid entity id: ${entityId}`);
+    await this.fetch(`/api/states/${entityId}`, { method: "POST", body: JSON.stringify({ state: state.slice(0, 255), attributes }) });
+  }
+
   async getStatesForWatch(all: boolean): Promise<EntityState[]> {
     return all ? this.getAllStatesCached() : this.visibleStates();
   }

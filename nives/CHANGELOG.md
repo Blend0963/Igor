@@ -1,3 +1,10 @@
+## 0.62.66 — Le mur : une phrase écrite par Igor, et le compte à rebours de la clé
+
+- **La phrase de la veille peut être écrite par Igor.** Toutes les quelques minutes, le petit modèle lit quelques lignes sur la maison (la météo et ses prévisions, ce qui est ouvert ou allumé, le moment de la journée) et écrit **une** phrase courte, publiée dans l'entité `sensor.igor_phrase`. La carte de veille l'affiche parmi ses phrases : `phrases: [{ entity: sensor.igor_phrase, text: "{}" }]`. Igor ne fait qu'écrire cette phrase : aucune action, aucun outil. Si le modèle ne répond pas, la dernière phrase reste.
+- **À activer sur un seul Igor**, par le réglage `STANDBY_PHRASE_MINUTES` (par exemple 15) ; éteint par défaut. L'entité se choisit par `STANDBY_PHRASE_ENTITY`. Ces lignes sur la maison partent au modèle configuré (Mistral aujourd'hui), comme pour la veille de la maison.
+- **Le compte à rebours** : une chose surveillée par la carte de veille peut afficher le temps qui reste, par exemple à la clé retirée : `countdown: 5` et `text: "Clé retirée : l'écran s'éteint dans {}."` donnent « … dans 4 min 12. », qui descend chaque seconde. La carte n'éteint rien elle-même : c'est Home Assistant qui éteint l'écran.
+- Testé par les essais du serveur (8 nouveaux) et l'essai automatique de la carte (26 contrôles). **Non testé avec le vrai modèle ni sur le Raspberry Pi du mur.**
+
 ## 0.62.65 — Le mur : la nuit, et ce qui ne peut pas attendre
 
 - **La nuit** (`night:` sur la carte de veille). Quand toutes les lumières que vous nommez sont éteintes, ou entre deux heures données, il ne reste que l'heure, très sombre ; le reste s'efface en quelques secondes, jamais d'un coup. **Si quelqu'un passe** (un capteur de présence, `presence:`) **ou touche l'écran**, la veille complète revient, puis s'éteint de nouveau au bout de trente secondes (`wake_seconds:`).
