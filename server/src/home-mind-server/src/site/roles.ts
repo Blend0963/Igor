@@ -50,6 +50,16 @@ const roleSchema = z.object({
   theme: z.string().min(1).max(60).optional(),
   /** Where this role lands: "/igor-wall/maison". Must be in one of its dashboards. */
   home: z.string().regex(/^\/igor-[a-z0-9-]+(\/[a-z0-9-]+)?$/).optional(),
+  /**
+   * A role for paired devices (a phone, a head unit: site/devices.ts), never
+   * for people: the portal cannot give it, so it has no groups and no users.
+   */
+  device: z.boolean().default(false),
+  /** A device with this role may disarm the alarm with its numeric code (its own route, counted tries). */
+  disarm: z.boolean().default(false),
+}).superRefine((role, ctx) => {
+  if (role.device && (role.groups.length || role.users.length)) ctx.addIssue({ code: "custom", message: `role "${role.name}": a device role cannot have groups or users` });
+  if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
 });
 
 const fileSchema = z.object({ roles: z.array(roleSchema) });
@@ -70,7 +80,7 @@ export function parseRoles(json: unknown): Role[] {
   for (const role of roles) {
     if (names.has(role.name)) throw new Error(`role "${role.name}" is defined twice`);
     names.add(role.name);
-    if (!role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
+    if (!role.device && !role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
     if (role.home && !role.dashboards.includes(role.home.split("/")[1])) throw new Error(`role "${role.name}" lands on a dashboard it may not open`);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
