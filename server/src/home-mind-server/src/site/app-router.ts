@@ -83,7 +83,8 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
     const may = (id: string) => !!shown?.has(id) && !protectedEntities.has(id) && !NEVER_SHOWN_DOMAINS.has(id.slice(0, id.indexOf(".")));
     return {
       mayCall: (service, ids) =>
-        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on") &&
+        // A scene, a helper button: they may start anything, so only those the owner placed in the view.
+        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on" || service === "input_button.press") &&
         ids.every((id) => may(id) && id.slice(0, id.indexOf(".")) === service.slice(0, service.indexOf("."))),
       mayRead: (id) => !!shown?.has(id),
     };

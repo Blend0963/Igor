@@ -5,6 +5,7 @@
 - **« Appairer »** cherche pendant 2 minutes et prend le premier casque, écouteur ou haut-parleur qui se présente (jamais un téléphone, une souris ou un clavier), l'approuve et le connecte. **« Déconnecter »** déconnecte les appareils audio.
 - Un compte Home Assistant non administrateur suffit. Les noms des entrées se changent dans `[sound]` de la configuration de l'oreille. Les autres commandes de l'oreille ne changent pas.
 - Essayé : les essais de l'oreille (avec de faux pactl, bluetoothctl et Home Assistant), et le réglage du volume sur un vrai PipeWire 1.0 avec une boucle de test. Pas encore essayé sur votre machine du son ni avec un vrai casque Bluetooth.
+- **La tablette des interrupteurs peut appuyer sur les boutons posés dans sa vue** (par exemple « Bluetooth appairer ») et régler le volume de la télé, comme pour les scènes : seulement ce que vous y avez mis, jamais un autre bouton de la maison.
 - **Dans l'éditeur du site** (✎ Modifier), une tuile de lecteur (projecteur, télé, enceinte) a un bouton **« Sources affichées »** : vous gardez seulement les sources utiles et leur donnez votre nom, par exemple `HDMI 1=Shield; HDMI 2=PS5`. L'application du téléphone ne montrera alors que ces sources, sous ces noms. « - » remet toutes les sources.
 - Essayé : les essais de l'éditeur (28), dont les noms piégés refusés. Le bouton de la page n'a pas d'essai dans le navigateur ; pas encore essayé sur votre site.
 
