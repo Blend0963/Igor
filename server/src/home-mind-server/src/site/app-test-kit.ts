@@ -14,7 +14,7 @@ export interface Bench {
   registry: DeviceRegistry;
   close(): void;
   /** Pairs and confirms a device with this role; returns a function that sends its signed requests. */
-  device(role: string): Promise<(method: string, path: string, body?: unknown) => Promise<Response>>;
+  device(role: string): Promise<(method: string, path: string, body?: unknown, type?: string) => Promise<Response>>;
 }
 
 export async function bench(roles: readonly Role[], options: Partial<AppOptions>): Promise<Bench> {
@@ -33,15 +33,17 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
       const claimed = registry.claim(registry.createCode(role, "Banc").code, publicKey.export({ format: "der", type: "spki" }).toString("base64"), "192.0.2.1");
       if (!claimed.ok) throw new Error("claim");
       registry.confirm(claimed.deviceId, "proprietaire");
-      return (method, path, body) => {
-        const text = body === undefined ? "" : JSON.stringify(body);
+      // A Buffer is sent as is (a recording), with its type; anything else as JSON.
+      return (method, path, body, type) => {
+        const raw = Buffer.isBuffer(body);
+        const text: string | Buffer = body === undefined ? "" : raw ? (body as Buffer) : JSON.stringify(body);
         const time = now(), nonce = randomBytes(12).toString("hex");
         const url = `/site/app${path}`;
         const signature = createSign("sha256").update(signingString({ deviceId: claimed.deviceId, method, host: HOST, url, time, nonce, bodyHash: createHash("sha256").update(text).digest("hex") })).sign(privateKey).toString("base64");
         return fetch(origin + url, {
           method,
-          headers: { "x-igor-device": claimed.deviceId, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-          body: body === undefined ? undefined : text,
+          headers: { "x-igor-device": claimed.deviceId, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": type ?? "application/json" }) },
+          body: body === undefined ? undefined : (text as BodyInit),
         });
       };
     },

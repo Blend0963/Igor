@@ -488,6 +488,7 @@ if (siteRolesFile && siteProxies.length) {
       app.use("/site/app", createAppRouter({
         roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities,
+        ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
         ...(guarded.rejected.length ? {} : {
           // A thread of its own (its words never enter the owner's other conversations). An administrator's

@@ -42,6 +42,8 @@ export interface AppOptions {
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
   judge?: (system: string, question: string) => Promise<string | undefined>;
+  /** Words from a recording (the site's own transcription). */
+  transcribe?: (audio: Buffer, mime: string) => Promise<string>;
   /** The drawing of an icon ("mdi:home"), or undefined. */
   icon?: (name: string) => string | undefined;
   /** The dashboards as they are now (a role with `views` reads and drives what they show). */
@@ -81,6 +83,7 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
 }
 
 const BODY_LIMIT = 16 * 1024;
+const VOICE_LIMIT = 8 * 1024 * 1024;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 /** Questions to Igor per device and per minute: each one costs a model's answer. */
@@ -123,6 +126,8 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
+  // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
+  router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -362,6 +367,25 @@ export function createAppRouter(options: AppOptions): Router {
       res.json({ answer: said.answer, actions: said.actions ?? [], scene });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
+    }
+  });
+
+  // The application's voice: recorded on the phone, signed like the rest, transcribed here as for the site.
+  router.post("/igor/stt", async (req: Signed, res: Response) => {
+    if (!req.role!.talk || !options.transcribe || !req.device!.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    const audio = bytes(req);
+    if (!/^audio\/[a-z0-9.+-]{1,40}$/.test(mime) || audio.length === 0) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    try {
+      res.json({ text: await options.transcribe(audio, mime) });
+    } catch {
+      res.status(502).json({ error: "transcription unavailable" });
     }
   });
 
