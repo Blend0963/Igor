@@ -536,7 +536,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
         _async_register_wifi(hass)
         _async_register_net_map(hass)
         _async_register_wifi_scan(hass)
-        _async_register_screen(hass)
+    # The wall's screen has nothing to do with the voice display: its orders and state always work.
+    _async_register_screen(hass)
     _async_register_disarm(hass)
     await _async_register_notifications(hass)
     _async_register_trip_map(hass)
