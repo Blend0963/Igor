@@ -678,6 +678,16 @@ SCREEN_SCHEMA = vol.Schema(
 )
 
 
+SCREEN_STATE_SCHEMA = vol.Schema(
+    {
+        vol.Required("state"): vol.In(["on", "off"]),
+        vol.Optional("keyboard"): vol.In(["here", "away"]),
+        vol.Optional("output"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("idle"): bool,
+    }
+)
+
+
 @callback
 def _async_register_screen(hass: HomeAssistant) -> None:
     """The desk screen's orders (igor-ear's `run.sh screen` listens to the
@@ -694,6 +704,31 @@ def _async_register_screen(hass: HomeAssistant) -> None:
         hass.bus.async_fire(SCREEN_EVENT, data, context=call.context)
 
     hass.services.async_register(DOMAIN, SERVICE_SCREEN, _screen, schema=SCREEN_SCHEMA)
+
+    # The wall's account is not an administrator: it cannot listen to igor_screen nor write its
+    # state through the API. Each order is mirrored in an entity it may watch, and its state
+    # comes back through a service any user may call (screen_bridge.py).
+    from .screen_bridge import ORDER_ENTITY, SCREEN_ENTITY, order_state, screen_state
+
+    count = {"n": 0}
+
+    @callback
+    def _mirror(event) -> None:
+        mirrored = order_state(count["n"] + 1, dict(event.data))
+        if mirrored is None:
+            return
+        count["n"] += 1
+        hass.states.async_set(ORDER_ENTITY, mirrored[0], mirrored[1])
+
+    hass.bus.async_listen(SCREEN_EVENT, _mirror)
+
+    @callback
+    def _screen_state(call: ServiceCall) -> None:
+        told = screen_state(dict(call.data))
+        if told is not None:
+            hass.states.async_set(SCREEN_ENTITY, told[0], told[1])
+
+    hass.services.async_register(DOMAIN, "screen_state", _screen_state, schema=SCREEN_STATE_SCHEMA)
 
 
 JOURNAL_SCHEMA = vol.Schema(

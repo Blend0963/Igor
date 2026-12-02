@@ -84,6 +84,23 @@ screen:
       selector:
         select:
           options: [sound, equalizer, bluetooth]
+screen_state:
+  fields:
+    state:
+      required: true
+      selector:
+        select:
+          options: ["on", "off"]
+    keyboard:
+      selector:
+        select:
+          options: [here, away]
+    output:
+      selector:
+        text:
+    idle:
+      selector:
+        boolean:
 disarm:
   fields:
     code:

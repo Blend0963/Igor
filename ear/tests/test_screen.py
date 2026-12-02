@@ -152,3 +152,43 @@ def test_chromium_back_to_fullscreen_without_settings_windows(monkeypatch):
     R.stdout = __import__("json").dumps(tree)
     sc.refullscreen()
     assert len(calls) == n
+
+
+def test_orders_through_the_order_entity_without_an_administrator():
+    """A non-administrator cannot listen to the igor_screen event: the integration mirrors each order in
+    sensor.igor_screen_ordre, which any user may watch. The first value seen is the past, never obeyed."""
+    sc, calls = make()
+    ent = sc.s.order_entity
+    sc.handle({"type": "event", "event": {"a": {ent: {"s": "41", "a": {"action": "off"}}}}})
+    assert sc.on, "the last order before connecting is not replayed"
+    sc.handle({"type": "event", "event": {"c": {ent: {"+": {"s": "42", "a": {"action": "off"}}}}}})
+    assert not sc.on
+    # The same action again: the number changes, the attributes do not (the diff carries only the number).
+    sc.on = True
+    sc.handle({"type": "event", "event": {"c": {ent: {"+": {"s": "43"}}}}})
+    assert not sc.on
+    sc.handle({"type": "event", "event": {"c": {ent: {"+": {"s": "44", "a": {"action": "app", "app": "equalizer"}}}}}})
+    assert calls[-1] == ["swaymsg", "exec", "easyeffects"]
+
+
+def test_the_state_goes_by_the_service_when_writing_it_is_refused(monkeypatch):
+    import urllib.error
+
+    sc, _ = make()
+    sc.url, sc.token = "http://ha", "t"
+
+    def refused(*a, **k):
+        raise urllib.error.HTTPError("http://ha", 401, "Unauthorized", {}, None)
+
+    monkeypatch.setattr("igor_ear.machine.post", refused)
+    sent = []
+
+    class Conn:
+        def send(self, text):
+            sent.append(__import__("json").loads(text))
+
+    sc._conn = Conn()
+    sc.publish()
+    assert sent and sent[-1]["type"] == "call_service"
+    assert sent[-1]["domain"] == "nives" and sent[-1]["service"] == "screen_state"
+    assert sent[-1]["service_data"]["state"] == "on"

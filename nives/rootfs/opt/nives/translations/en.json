@@ -586,6 +586,28 @@
           "description": "Also the stations and their prices (default: yes)."
         }
       }
+    },
+    "screen_state": {
+      "name": "Desk screen state",
+      "description": "Used by the desk screen itself (igor-ear) to publish sensor.igor_screen without an administrator account.",
+      "fields": {
+        "state": {
+          "name": "State",
+          "description": "on or off."
+        },
+        "keyboard": {
+          "name": "Keyboard",
+          "description": "here or away."
+        },
+        "output": {
+          "name": "Output",
+          "description": "The screen's output name."
+        },
+        "idle": {
+          "name": "Idle",
+          "description": "No input for a minute."
+        }
+      }
     }
   }
 }
