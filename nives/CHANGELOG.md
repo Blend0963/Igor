@@ -1,3 +1,11 @@
+## 0.62.75 — Modifier vos tableaux depuis le site ; l'accueil selon l'écran
+
+- **Un bouton « ✎ Modifier »** en bas à gauche des pages de `igor-pc` et `igor-admin` ouvre l'éditeur du tableau affiché : ses vues en onglets, ses colonnes et ses cartes. On monte, descend, change de colonne ou retire une carte ; on ajoute une tuile en cherchant parmi toutes les entités de Home Assistant ; on renomme une tuile, change son icône ; on ajoute une ligne, une carte, une vue. **« Annuler »** revient en arrière, **« Terminé »** ramène au tableau.
+- **Le bac « À ranger »** (pastille orange) propose ce qui vient d'apparaître dans Home Assistant ; « Ajouter » le pose dans la vue suggérée, « Ignorer » le fait disparaître pour de bon.
+- **L'accueil choisit selon l'écran** : `igor-pc` sur un ordinateur, `igor-admin` sur un téléphone. Le bouton « Version téléphone / Version ordinateur » passe de l'un à l'autre, et le navigateur s'en souvient.
+- Les cartes réseau, Proxmox, actualités… se déplacent et se retirent ; leurs réglages se font toujours dans Home Assistant. Le glisser-déposer viendra plus tard (des boutons pour l'instant, utilisables au doigt).
+- Essayé dans un vrai navigateur, contre un site simulé (24 contrôles). Pas encore essayé contre votre Home Assistant.
+
 ## 0.62.74 — L'éditeur des tableaux (côté serveur)
 
 - **Le site sait modifier vos tableaux** `igor-pc` et `igor-admin` par petits gestes : ajouter une tuile, une ligne, une carte ou une vue, déplacer, renommer, changer une icône, retirer. Chaque modification est enregistrée dans Home Assistant et vue aussitôt par tous les écrans.
