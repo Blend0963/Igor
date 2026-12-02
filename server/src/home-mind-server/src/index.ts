@@ -480,6 +480,28 @@ if (siteRolesFile && siteProxies.length) {
       read: async (name: string) => (await siteAsk([{ type: "lovelace/config", url_path: name }]))[0] as import("./site/router.js").Dashboard | undefined,
       writer: writeToken ? new DashboardWriter({ ask: createHaAsk(config.haUrl, writeToken), dir: dataDir ? path.join(dataDir, "tableaux-versions") : undefined }) : undefined,
       refresh: () => dashboards.invalidate(),
+      inbox: new (await import("./site/inbox.js")).Inbox({ file: dataDir ? path.join(dataDir, "inbox.json") : undefined }),
+      // The tray needs the registry (category, hidden): read with the writing account, an administrator; the
+      // states give the names and the classes of sensors.
+      registry: writeToken
+        ? async () => {
+            const [entries] = (await createHaAsk(config.haUrl, writeToken)([{ type: "config/entity_registry/list" }])) as [{ entity_id: string; name?: string | null; original_name?: string | null; entity_category?: string | null; hidden_by?: string | null; disabled_by?: string | null }[] | undefined];
+            if (!Array.isArray(entries)) throw new Error("registry not read");
+            const states = new Map((await siteHa.states()).map((st) => [st.entity_id, st]));
+            return entries
+              .filter((e) => !e.disabled_by)
+              .map((e) => {
+                const st = states.get(e.entity_id);
+                const friendly = st?.attributes?.friendly_name;
+                const cls = st?.attributes?.device_class;
+                return {
+                  entity_id: e.entity_id, entity_category: e.entity_category ?? null, hidden: !!e.hidden_by,
+                  name: e.name ?? (typeof friendly === "string" ? friendly : e.original_name ?? null),
+                  device_class: typeof cls === "string" ? cls : null,
+                };
+              });
+          }
+        : undefined,
     };
     console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);

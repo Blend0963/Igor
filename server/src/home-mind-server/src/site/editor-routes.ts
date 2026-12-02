@@ -5,6 +5,8 @@
  *   GET  /editeur/:nom           the dashboard as Home Assistant holds it now, and its version
  *   POST /editeur/:nom           { version, ops }: applied to that version only (409 if it moved on)
  *   POST /editeur/:nom/annuler   the version before the last save, put back
+ *   GET  /editeur/:nom/a-ranger  what appeared in Home Assistant and is on no card yet (site/inbox.ts)
+ *   POST /editeur/:nom/a-ranger/ignorer   { entity_id }: never proposed again for this dashboard
  *
  * The dashboard is always read fresh from Home Assistant (never the site's
  * cache, which keeps only the views), changed by site/editor.ts, and saved by
@@ -14,6 +16,7 @@ import type { Request, Response, Router } from "express";
 import { applyOps, dashboardVersion, type Op } from "./editor.js";
 import type { DashboardWriter } from "./dashboard-writer.js";
 import type { Dashboard } from "./router.js";
+import type { Inbox, RegistryEntry } from "./inbox.js";
 
 export interface EditorOptions {
   /** The dashboard as Home Assistant holds it now (every field), or undefined. */
@@ -22,7 +25,15 @@ export interface EditorOptions {
   writer?: DashboardWriter;
   /** The site's own copy of the dashboards is read again after a save. */
   refresh(): void;
+  /** The tray of things to place, and Home Assistant's entities to fill it. */
+  inbox?: Inbox;
+  registry?(): Promise<RegistryEntry[]>;
 }
+
+const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
+/** The entities an operation puts on the dashboard (so they leave the tray). */
+const entitiesPut = (ops: Op[]): string[] =>
+  ops.flatMap((o) => ("entity" in o && typeof o.entity === "string" ? [o.entity] : o.op === "add-card" && typeof o.card?.entity === "string" ? [o.card.entity as string] : []));
 
 export interface EditorMount {
   editor?: EditorOptions;
@@ -89,6 +100,7 @@ export function editorRoutes(router: Router, m: EditorMount): void {
       return;
     }
     m.editor!.refresh();
+    for (const id of entitiesPut(body.ops as Op[])) m.editor!.inbox?.placed(name, id);
     m.log(`[site] ${m.who(req)}: ${name} changed (${(body.ops as Op[]).map((o) => o.op).join(", ")})`);
     res.json({ version: dashboardVersion(applied.config) });
   });
@@ -106,5 +118,34 @@ export function editorRoutes(router: Router, m: EditorMount): void {
     m.editor!.refresh();
     m.log(`[site] ${m.who(req)}: ${name} change undone`);
     res.json({ version: dashboardVersion(undone.config) });
+  });
+
+  router.get("/editeur/:nom/a-ranger", async (req: Request, res: Response) => {
+    const name = guard(req, res, false);
+    if (!name) return;
+    if (!m.editor!.inbox || !m.editor!.registry) {
+      res.json([]);
+      return;
+    }
+    const config = await current(name, res);
+    if (!config) return;
+    const all = await m.editor!.registry().catch(() => undefined);
+    if (!all) {
+      res.status(502).json({ error: "home assistant unavailable" });
+      return;
+    }
+    res.json(m.editor!.inbox.list(name, all, config));
+  });
+
+  router.post("/editeur/:nom/a-ranger/ignorer", (req: Request, res: Response) => {
+    const name = guard(req, res, true);
+    if (!name) return;
+    const id = m.bodyOf(req)?.entity_id;
+    if (typeof id !== "string" || !ENTITY.test(id)) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    m.editor!.inbox?.ignore(name, id);
+    res.json({ ok: true });
   });
 }

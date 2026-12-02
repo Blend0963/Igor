@@ -6,6 +6,7 @@ import { parseRoles } from "./roles.js";
 import { createSiteRouter, type Dashboard } from "./router.js";
 import { bench, type Bench } from "./app-test-kit.js";
 import { DashboardWriter } from "./dashboard-writer.js";
+import { Inbox, type RegistryEntry } from "./inbox.js";
 import { cardPrint, dashboardVersion } from "./editor.js";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +31,9 @@ describe("the editor's routes", () => {
     return undefined;
   });
   const versions = mkdtempSync(join(tmpdir(), "igor-ed-"));
-  const editor = () => ({ read: async (name: string) => (await ask([{ type: "lovelace/config", url_path: name }]))[0] as Dashboard, writer: new DashboardWriter({ ask, dir: versions }), refresh: () => { refreshed++; } });
+  let registry: RegistryEntry[] = [{ entity_id: "light.a" }];
+  const inboxes: Inbox[] = [];
+  const editor = () => ({ inbox: (inboxes[inboxes.length] = new Inbox()), registry: async () => registry, read: async (name: string) => (await ask([{ type: "lovelace/config", url_path: name }]))[0] as Dashboard, writer: new DashboardWriter({ ask, dir: versions }), refresh: () => { refreshed++; } });
   let site: Server, base = "", app: Bench, bare: Bench;
   beforeEach(() => { stored = fresh(); haRefuses = false; });
   beforeAll(async () => {
@@ -98,6 +101,22 @@ describe("the editor's routes", () => {
   it("the site's form needs X-Igor-Site", async () => {
     const res = await fetch(base + "/editeur/igor-admin", { method: "POST", headers: { ...owner, "content-type": "application/json" }, body: JSON.stringify(addTile(dashboardVersion(fresh()))) });
     expect(res.status).toBe(400);
+  });
+  it("the tray proposes what appeared since, and forgets what is ignored or placed", async () => {
+    registry = [{ entity_id: "light.a" }];
+    expect(await (await asSite("/editeur/igor-admin/a-ranger", owner)).json()).toEqual([]);
+    registry = [{ entity_id: "light.a" }, { entity_id: "light.veilleuse", name: "Veilleuse" }, { entity_id: "light.bureau" }];
+    expect(await (await asSite("/editeur/igor-admin/a-ranger", owner)).json()).toEqual([
+      { entity_id: "light.veilleuse", name: "Veilleuse", view: "commandes" }, { entity_id: "light.bureau", name: "light.bureau", view: "commandes" },
+    ]);
+    expect((await asSite("/editeur/igor-admin/a-ranger/ignorer", owner, { entity_id: "light.bureau" })).status).toBe(200);
+    const op = { op: "add-tile", at: { view: "commandes", column: 0, card: 0, print: cardPrint(tiles) }, entity: "light.veilleuse" };
+    expect((await asSite("/editeur/igor-admin", owner, { version: dashboardVersion(fresh()), ops: [op] })).status).toBe(200);
+    expect(await (await asSite("/editeur/igor-admin/a-ranger", owner)).json()).toEqual([]);
+    expect((await asSite("/editeur/igor-admin/a-ranger/ignorer", owner, { entity_id: "pas une entité" })).status).toBe(400);
+  });
+  it("the tray is for who may edit", async () => {
+    expect((await asSite("/editeur/igor-admin/a-ranger", { "remote-user": "zoe", "remote-groups": "famille" })).status).toBe(403);
   });
   it("no writer, 503", async () => {
     const phone = await bare.device("telephone");
