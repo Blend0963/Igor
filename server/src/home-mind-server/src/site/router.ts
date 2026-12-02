@@ -17,6 +17,7 @@ import { identityOf } from "./identity.js";
 import { canCall, canRead, roleOf, type Identity, type Role } from "./roles.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { DeviceRegistry } from "./devices.js";
+import type { DeviceMessages } from "./device-messages.js";
 import { deviceAdminRoutes } from "./devices-admin.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
@@ -73,6 +74,8 @@ export interface SiteOptions {
   editor?: EditorOptions;
   /** Paired devices (site/devices.ts); without it, the owner's page of devices answers 404. */
   devices?: DeviceRegistry;
+  /** What the devices are sent and report (site/device-messages.ts): the page shows their state and sends a test. */
+  messages?: DeviceMessages;
   ha: HaGate;
   log?: (line: string) => void;
 }
@@ -371,7 +374,7 @@ export function createSiteRouter(options: SiteOptions): Router {
     }
   });
 
-  deviceAdminRoutes(router, options.devices, options.roles, log);
+  deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   router.use("/editeur", json({ limit: "64kb" }));
   editorRoutes(router, {
     editor: options.editor,

@@ -1,0 +1,372 @@
+/**
+ * What the site sends to the paired devices besides the house's states, and
+ * what they tell it back (the contract of the permanent connection).
+ *
+ *  - Messages (notifications) and orders (screen, brightness, home, ring,
+ *    open a page) wait in a queue per device until it acknowledges them:
+ *    given again when its stream opens, notifications for 24 hours, orders
+ *    for 2 minutes (an old « screen on » must not land in the night). 200 at
+ *    most per device, the oldest forgotten.
+ *  - Positions: a role with `sendPosition` posts its own (once every 5 s at
+ *    most); it goes to the devices whose role lists the sender's role in
+ *    `positions`, never back to the sender. The last one is given at the
+ *    opening when it is less than 10 minutes old.
+ *  - States: battery, charging, screen, shown on the owner's page.
+ *
+ * Only ACTIVE devices take part: a pending, removed or unknown device gets
+ * nothing, sends nothing, and loses what was kept for it. Everything is kept
+ * in one file (mode 600, written whole then renamed). The journal never
+ * receives a notification's text nor a coordinate.
+ */
+
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { z } from "zod";
+import type { Device } from "./devices.js";
+import type { Role } from "./roles.js";
+
+export const NOTIFICATION_TTL = 24 * 3_600_000;
+export const ORDER_TTL = 2 * 60_000;
+export const POSITION_FRESH = 10 * 60_000;
+export const POSITION_EVERY = 5_000;
+export const STATE_EVERY = 2_000;
+export const QUEUE_MAX = 200;
+export const TITLE_MAX = 80;
+export const TEXT_MAX = 1000;
+const DAY = 86_400_000;
+const DEVICE_ID = /^[0-9a-f]{24}$/;
+
+/** Control characters, invisible ones and the marks that turn text around. */
+const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g;
+
+/** Plain text, cleaned: no control character, lines kept only where asked, at most `max` characters (an ellipsis when cut). */
+export function cleanText(value: string, max: number, keepLines: boolean): string {
+  let s = value.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+  s = keepLines ? s.replace(/\n{3,}/g, "\n\n") : s.replace(/\n+/g, " ");
+  const chars = Array.from(s.replace(HIDDEN, "").trim());
+  return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : chars.join("");
+}
+
+const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
+const none = z.null().optional().transform(() => null);
+const orderSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("ecran"), value: z.enum(["on", "off"]) }).strict(),
+  z.object({ kind: z.literal("luminosite"), value: z.number().int().min(0).max(100) }).strict(),
+  z.object({ kind: z.literal("accueil"), value: none }).strict(),
+  z.object({ kind: z.literal("sonner"), value: none }).strict(),
+  z.object({ kind: z.literal("ouvrir"), value: z.string().regex(PAGE) }).strict(),
+]);
+export type Order = z.infer<typeof orderSchema>;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir"] as const;
+
+/** An order of the closed list, or undefined. */
+export function parseOrder(value: unknown): Order | undefined {
+  const parsed = orderSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+const finite = (min: number, max: number) => z.number().finite().min(min).max(max);
+const positionSchema = z.object({
+  lat: finite(-90, 90),
+  lon: finite(-180, 180),
+  accuracy: finite(0, 100_000),
+  speed: finite(0, 200).nullable().optional(),
+  bearing: finite(0, 360).nullable().optional(),
+  altitude: finite(-1000, 20_000).nullable().optional(),
+  at: z.number().finite(),
+}).strict();
+
+export interface Position { lat: number; lon: number; accuracy: number; speed: number | null; bearing: number | null; altitude: number | null; at: number }
+
+/** A position within its bounds; a time more than a day away from now becomes now. */
+export function parsePosition(value: unknown, now: number): Position | undefined {
+  const parsed = positionSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const p = parsed.data;
+  return { lat: p.lat, lon: p.lon, accuracy: p.accuracy, speed: p.speed ?? null, bearing: p.bearing ?? null, altitude: p.altitude ?? null, at: Math.abs(p.at - now) > DAY ? now : p.at };
+}
+
+const stateSchema = z.object({
+  battery: finite(0, 100).optional(),
+  charging: z.boolean().optional(),
+  screen: z.enum(["on", "off"]).optional(),
+}).strict();
+
+export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; at: number }
+
+/** One event for a device's stream. */
+export interface Outgoing { event: "message" | "ordre" | "position"; data: Record<string, unknown> }
+
+interface Entry { id: string; event: "message" | "ordre"; at: number; data: Record<string, unknown> }
+interface Kept extends Position { receivedAt: number }
+
+export interface DeviceMessagesOptions {
+  roles: readonly Role[];
+  /** The paired devices (site/devices.ts): only the active ones take part. */
+  devices: { list(): Device[] };
+  /** Where everything is kept (mode 600). Without it, in memory only. */
+  file?: string;
+  now?: () => number;
+  log?: (line: string) => void;
+}
+
+export type Posted = "ok" | "not allowed" | "too soon" | "bad request";
+
+export class DeviceMessages {
+  private queues = new Map<string, Entry[]>();
+  private positionsOf = new Map<string, Kept>();
+  private states = new Map<string, ReportedState>();
+  private stateTimes = new Map<string, number>();
+  private listeners = new Map<string, Set<(o: Outgoing) => void>>();
+  private readonly now: () => number;
+  private readonly log: (line: string) => void;
+
+  constructor(private readonly options: DeviceMessagesOptions) {
+    this.now = options.now ?? Date.now;
+    this.log = options.log ?? ((line) => console.log(line));
+    const file = options.file;
+    if (file && existsSync(file)) {
+      try {
+        const stored = JSON.parse(readFileSync(file, "utf8")) as { queues?: Record<string, Entry[]>; positions?: Record<string, Kept>; states?: Record<string, ReportedState> };
+        for (const [id, entries] of Object.entries(stored.queues ?? {})) {
+          if (!DEVICE_ID.test(id) || !Array.isArray(entries)) continue;
+          const good = entries.filter((e) => e && typeof e.id === "string" && (e.event === "message" || e.event === "ordre") && Number.isFinite(e.at) && e.data && typeof e.data === "object");
+          if (good.length) this.queues.set(id, good.slice(-QUEUE_MAX));
+        }
+        for (const [id, p] of Object.entries(stored.positions ?? {})) {
+          const back = DEVICE_ID.test(id) ? parsePosition({ lat: p?.lat, lon: p?.lon, accuracy: p?.accuracy, speed: p?.speed, bearing: p?.bearing, altitude: p?.altitude, at: p?.at }, this.now()) : undefined;
+          if (back && Number.isFinite(p.receivedAt)) this.positionsOf.set(id, { ...back, receivedAt: p.receivedAt });
+        }
+        for (const [id, s] of Object.entries(stored.states ?? {})) {
+          const { at, ...rest } = s ?? ({} as ReportedState);
+          const back = stateSchema.safeParse(rest);
+          if (DEVICE_ID.test(id) && back.success && Number.isFinite(at)) this.states.set(id, { ...back.data, at });
+        }
+      } catch {
+        // Kept things only: losing them loses no right. The next write puts a sound file back.
+        this.log("[devices] device-messages.json could not be read: starting empty");
+      }
+    }
+  }
+
+  private active(): Device[] {
+    return this.options.devices.list().filter((d) => d.state === "active");
+  }
+
+  private activeDevice(deviceId: string): Device | undefined {
+    return this.active().find((d) => d.id === deviceId);
+  }
+
+  private roleOf(device: Device): Role | undefined {
+    return this.options.roles.find((r) => r.device && r.name === device.role);
+  }
+
+  /** What is kept for a device no longer active goes; what is too old goes. */
+  private sweep(): void {
+    const active = new Set(this.active().map((d) => d.id));
+    const now = this.now();
+    for (const id of [...this.queues.keys(), ...this.positionsOf.keys(), ...this.states.keys()]) if (!active.has(id)) this.drop(id);
+    for (const [id, entries] of this.queues) {
+      const left = entries.filter((e) => now - e.at < (e.event === "message" ? NOTIFICATION_TTL : ORDER_TTL));
+      if (left.length) this.queues.set(id, left);
+      else this.queues.delete(id);
+    }
+  }
+
+  private drop(deviceId: string): void {
+    this.queues.delete(deviceId);
+    this.positionsOf.delete(deviceId);
+    this.states.delete(deviceId);
+    this.stateTimes.delete(deviceId);
+  }
+
+  private save(): void {
+    this.sweep();
+    const file = this.options.file;
+    if (!file) return;
+    try {
+      const tmp = `${file}.tmp`;
+      rmSync(tmp, { force: true });
+      writeFileSync(tmp, JSON.stringify({ queues: Object.fromEntries(this.queues), positions: Object.fromEntries(this.positionsOf), states: Object.fromEntries(this.states) }), { mode: 0o600 });
+      renameSync(tmp, file);
+      chmodSync(file, 0o600);
+    } catch (error) {
+      this.log(`[devices] device-messages.json not written: ${error instanceof Error ? error.message : "error"}`);
+    }
+  }
+
+  private push(deviceId: string, out: Outgoing): void {
+    for (const listener of this.listeners.get(deviceId) ?? []) {
+      try {
+        listener(out);
+      } catch {
+        // A stream that fails to write is closed by its own side.
+      }
+    }
+  }
+
+  /**
+   * The active devices `to` names: "all", a device's id, or a device role's
+   * name. Undefined when it names nothing (an unknown id, a removed device).
+   */
+  recipients(to: string): Device[] | undefined {
+    const active = this.active();
+    if (to === "all") return active;
+    if (DEVICE_ID.test(to)) {
+      const one = active.find((d) => d.id === to);
+      return one ? [one] : undefined;
+    }
+    if (!this.options.roles.some((r) => r.device && r.name === to)) return undefined;
+    return active.filter((d) => d.role === to);
+  }
+
+  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): void {
+    const at = this.now();
+    for (const d of devices) {
+      const entry: Entry = { id: randomUUID(), event, at, data: { ...data, at } };
+      const queue = this.queues.get(d.id) ?? [];
+      queue.push(entry);
+      this.queues.set(d.id, queue.slice(-QUEUE_MAX));
+      this.push(d.id, { event, data: { id: entry.id, ...entry.data } });
+    }
+    this.save();
+  }
+
+  /** A notification to `to`; the number of devices it goes to, undefined when `to` names nothing. */
+  notify(to: string, title: string, text: string): number | undefined {
+    const devices = this.recipients(to);
+    if (!devices) return undefined;
+    const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) };
+    if (devices.length) this.enqueue(devices, "message", message);
+    return devices.length;
+  }
+
+  /** Igor's own notifications, to the devices whose role has `notify`. */
+  notifyRoles(title: string, text: string): number {
+    const roles = new Set(this.options.roles.filter((r) => r.device && r.notify).map((r) => r.name));
+    const devices = this.active().filter((d) => roles.has(d.role));
+    if (devices.length) this.enqueue(devices, "message", { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) });
+    return devices.length;
+  }
+
+  /** An order (already checked by parseOrder) to `to`; the number of devices, undefined when `to` names nothing. */
+  order(to: string, order: Order): number | undefined {
+    const checked = parseOrder(order);
+    const devices = this.recipients(to);
+    if (!devices || !checked) return undefined;
+    if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
+    return devices.length;
+  }
+
+  /** What a device's stream gives at its opening: unacknowledged messages and orders still fresh, then the positions it receives. */
+  pending(deviceId: string): Outgoing[] {
+    this.sweep();
+    const device = this.activeDevice(deviceId);
+    if (!device) return [];
+    const out: Outgoing[] = (this.queues.get(deviceId) ?? []).map((e) => ({ event: e.event, data: { id: e.id, ...e.data } }));
+    const now = this.now();
+    for (const sender of this.sendersTo(device)) {
+      const p = this.positionsOf.get(sender.id);
+      if (p && now - p.receivedAt < POSITION_FRESH && now - p.at < POSITION_FRESH) out.push({ event: "position", data: positionData(sender, p) });
+    }
+    return out;
+  }
+
+  /** The active devices whose position this one receives (never itself). */
+  private sendersTo(device: Device): Device[] {
+    const from = new Set(this.roleOf(device)?.positions ?? []);
+    return this.active().filter((d) => d.id !== device.id && from.has(d.role));
+  }
+
+  /** A device acknowledges ITS messages; the number forgotten. */
+  ack(deviceId: string, ids: readonly string[]): number {
+    const queue = this.queues.get(deviceId);
+    if (!queue || !this.activeDevice(deviceId)) return 0;
+    const gone = new Set(ids);
+    const left = queue.filter((e) => !gone.has(e.id));
+    const removed = queue.length - left.length;
+    if (!removed) return 0;
+    if (left.length) this.queues.set(deviceId, left);
+    else this.queues.delete(deviceId);
+    this.save();
+    return removed;
+  }
+
+  /** Listens to what is sent to a device from now on; returns how to stop. */
+  subscribe(deviceId: string, listener: (o: Outgoing) => void): () => void {
+    const set = this.listeners.get(deviceId) ?? new Set();
+    set.add(listener);
+    this.listeners.set(deviceId, set);
+    return () => {
+      set.delete(listener);
+      if (!set.size && this.listeners.get(deviceId) === set) this.listeners.delete(deviceId);
+    };
+  }
+
+  /** A device's own position. */
+  postPosition(deviceId: string, body: unknown): Posted {
+    const device = this.activeDevice(deviceId);
+    if (!device || !this.roleOf(device)?.sendPosition) return "not allowed";
+    const now = this.now();
+    const position = parsePosition(body, now);
+    if (!position) return "bad request";
+    const last = this.positionsOf.get(deviceId);
+    if (last && now - last.receivedAt < POSITION_EVERY && now >= last.receivedAt) return "too soon";
+    const kept: Kept = { ...position, receivedAt: now };
+    this.positionsOf.set(deviceId, kept);
+    this.save();
+    for (const d of this.active()) {
+      if (d.id === deviceId) continue;
+      if (this.roleOf(d)?.positions.includes(device.role)) this.push(d.id, { event: "position", data: positionData(device, kept) });
+    }
+    return "ok";
+  }
+
+  /** A device's battery, charging and screen. */
+  postState(deviceId: string, body: unknown): Posted {
+    if (!this.activeDevice(deviceId)) return "not allowed";
+    const now = this.now();
+    const parsed = stateSchema.safeParse(body);
+    if (!parsed.success) return "bad request";
+    const last = this.stateTimes.get(deviceId);
+    if (last !== undefined && now - last < STATE_EVERY && now >= last) return "too soon";
+    this.stateTimes.set(deviceId, now);
+    this.states.set(deviceId, { ...this.states.get(deviceId), ...parsed.data, at: now });
+    this.save();
+    return "ok";
+  }
+
+  /** What the owner's page shows of a device: its state, and when its position came (never the position). */
+  reported(deviceId: string): { battery?: number; charging?: boolean; screen?: "on" | "off"; stateAt?: number; positionAt?: number } {
+    if (!this.activeDevice(deviceId)) return {};
+    const s = this.states.get(deviceId);
+    const p = this.positionsOf.get(deviceId);
+    const out: ReturnType<DeviceMessages["reported"]> = {};
+    if (s) {
+      if (s.battery !== undefined) out.battery = s.battery;
+      if (s.charging !== undefined) out.charging = s.charging;
+      if (s.screen !== undefined) out.screen = s.screen;
+      out.stateAt = s.at;
+    }
+    if (p) out.positionAt = p.receivedAt;
+    return out;
+  }
+
+  /** The last position of every active device that sends one (Igor's API). */
+  positions(): Array<{ device: string; name: string; role: string; receivedAt: number } & Position> {
+    return this.active().flatMap((d) => {
+      const p = this.positionsOf.get(d.id);
+      return p ? [{ device: d.id, name: d.name, role: d.role, lat: p.lat, lon: p.lon, accuracy: p.accuracy, speed: p.speed, bearing: p.bearing, altitude: p.altitude, at: p.at, receivedAt: p.receivedAt }] : [];
+    });
+  }
+
+  /** A device removed: everything kept for it goes. */
+  forget(deviceId: string): void {
+    this.drop(deviceId);
+    this.save();
+  }
+}
+
+function positionData(from: Device, p: Position): Record<string, unknown> {
+  return { from: from.name, lat: p.lat, lon: p.lon, accuracy: p.accuracy, speed: p.speed, bearing: p.bearing, altitude: p.altitude, at: p.at };
+}

@@ -6,6 +6,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { parseRoles } from "./roles.js";
 import { createSiteRouter } from "./router.js";
 import { DeviceRegistry } from "./devices.js";
+import { DeviceMessages } from "./device-messages.js";
 
 const ROLES = parseRoles({
   roles: [
@@ -97,5 +98,58 @@ describe("the owner's page of devices", () => {
     const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/site/api/devices`, { headers: owner });
     s.close();
     expect(res.status).toBe(404);
+  });
+});
+
+describe("the devices' reported state and the test notification", () => {
+  let server: Server, base = "";
+  const registry = new DeviceRegistry({ isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
+  const messages = new DeviceMessages({ roles: ROLES, devices: registry, log: () => {} });
+  const owner = { "remote-user": "corentin", "remote-groups": "admins" };
+  const family = { "remote-user": "zoe", "remote-groups": "famille" };
+  const post = (path: string, headers: Record<string, string>, site = true) =>
+    fetch(base + path, { method: "POST", headers: { ...headers, "content-type": "application/json", ...(site ? { "x-igor-site": "1" } : {}) }, body: "{}" });
+  const pair = (role: string) => {
+    const claimed = registry.claim(registry.createCode(role, "Appareil").code, spki(), "192.0.2.4");
+    if (!claimed.ok) throw new Error("claim");
+    return claimed.deviceId;
+  };
+
+  beforeAll(async () => {
+    const app = express();
+    app.use("/site/api", createSiteRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, messages, log: () => {}, ha: { states: async () => [], call: async () => ({}) } as never }));
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/site/api`;
+  });
+  afterAll(() => server.close());
+
+  it("shows the battery, the screen and when the position came, never the position", async () => {
+    const id = pair("telephone");
+    registry.confirm(id, "corentin");
+    messages.postState(id, { battery: 77, charging: true, screen: "on" });
+    const list = ((await (await fetch(`${base}/devices`, { headers: owner })).json()) as { devices: { id: string; reported?: unknown }[] }).devices;
+    const d = list.find((x) => x.id === id)!;
+    expect(d.reported).toMatchObject({ battery: 77, charging: true, screen: "on" });
+    expect(JSON.stringify(list)).not.toContain("lat");
+  });
+  it("sends a test notification to an active device, through the page only", async () => {
+    const id = pair("telephone");
+    expect((await post(`/devices/${id}/essai`, owner)).status).toBe(404); // not confirmed yet
+    registry.confirm(id, "corentin");
+    expect((await post(`/devices/${id}/essai`, family)).status).toBe(403);
+    expect((await post(`/devices/${id}/essai`, owner, false)).status).toBe(400);
+    expect(messages.pending(id)).toHaveLength(0);
+    const res = await post(`/devices/${id}/essai`, owner);
+    expect(res.status).toBe(200);
+    expect(messages.pending(id)).toEqual([expect.objectContaining({ event: "message", data: expect.objectContaining({ kind: "notification" }) })]);
+    expect((await post("/devices/pas-un-id/essai", owner)).status).toBe(404);
+  });
+  it("removing a device forgets its queue", async () => {
+    const id = pair("autoradio");
+    registry.confirm(id, "corentin");
+    messages.notify(id, "t", "x");
+    expect((await post(`/devices/${id}/revoke`, owner)).status).toBe(200);
+    expect(messages.pending(id)).toEqual([]);
   });
 });

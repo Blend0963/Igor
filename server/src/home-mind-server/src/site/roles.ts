@@ -71,12 +71,19 @@ const roleSchema = z.object({
   views: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1).optional(),
   /** The dashboards this role may change with the editor (site/editor-routes.ts). */
   edit: z.array(z.string().regex(/^igor-[a-z0-9-]+$/)).default([]),
+  /** A device with this role also gets Igor's notifications (reminders, the house watch, send_notification). */
+  notify: z.boolean().default(false),
+  /** A device with this role may send its position (POST /site/app/position): the phone. */
+  sendPosition: z.boolean().default(false),
+  /** The device roles whose position a device with this role receives on its stream: the head unit, ["telephone"]. */
+  positions: z.array(z.string().min(1)).default([]),
 }).superRefine((role, ctx) => {
   if (role.edit.length && role.device && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": only an admin device may edit dashboards` });
   if (role.admin && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": admin is for device roles only (the portal gives the owner his own)` });
   if (role.views && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": views is for device roles only` });
   if (role.admin && role.views) ctx.addIssue({ code: "custom", message: `role "${role.name}": an admin sees every view; admin and views cannot go together` });
   if (role.device && (role.groups.length || role.users.length)) ctx.addIssue({ code: "custom", message: `role "${role.name}": a device role cannot have groups or users` });
+  if ((role.notify || role.sendPosition || role.positions.length) && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": notify, sendPosition and positions are for device roles only` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
 });
 
@@ -101,6 +108,7 @@ export function parseRoles(json: unknown): Role[] {
     if (!role.device && !role.groups.length && !role.users.length) throw new Error(`role "${role.name}" has neither groups nor users: nobody could have it`);
     if (role.home && !role.dashboards.includes(role.home.split("/")[1])) throw new Error(`role "${role.name}" lands on a dashboard it may not open`);
     if (role.home_narrow && !role.dashboards.includes(role.home_narrow.split("/")[1])) throw new Error(`role "${role.name}": home_narrow lands on a dashboard it may not open`);
+    for (const from of role.positions) if (!roles.some((r) => r.device && r.name === from)) throw new Error(`role "${role.name}" receives the positions of "${from}", which is not a device role`);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
   return roles;

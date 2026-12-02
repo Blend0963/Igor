@@ -10,6 +10,8 @@
  *   POST /service            { service, entity_id, data }: a closed list of kinds (deviceMayCall)
  *   POST /alarme/desarmer    { code }: Home Assistant checks the code; three wrong ones lock the device
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
+ *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
+ *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -26,6 +28,8 @@ import type { HaEvents } from "./ha-events.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
+import type { DeviceMessages } from "./device-messages.js";
+import { appMessageRoutes } from "./app-messages.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -48,6 +52,8 @@ export interface AppOptions {
   editor?: EditorOptions;
   /** Home Assistant's changes as they happen (site/ha-events.ts): the applications' streams. */
   events?: HaEvents;
+  /** Notifications, orders, positions and states of the devices (site/device-messages.ts). */
+  messages?: DeviceMessages;
   /** How often a stream checks its device is still allowed, and says it is alive (tests shorten them). */
   streamCheckMs?: number;
   heartbeatMs?: number;
@@ -395,7 +401,7 @@ export function createAppRouter(options: AppOptions): Router {
   const streams = new Map<string, number>();
   router.get("/evenements", async (req: Signed, res: Response) => {
     const d = req.device!;
-    if (!options.events) {
+    if (!options.events && !options.messages) {
       res.status(404).json({ error: "not found" });
       return;
     }
@@ -426,7 +432,12 @@ export function createAppRouter(options: AppOptions): Router {
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
     res.write(": ouvert\n\n");
-    stop = options.events.subscribe(
+    // What waits is written and the live feed taken in the same turn: nothing slips between them.
+    const messages = options.messages;
+    const send = (o: { event: string; data: unknown }) => res.write(`event: ${o.event}\ndata: ${JSON.stringify(o.data)}\n\n`);
+    if (messages) messages.pending(d.id).forEach(send);
+    const unsubscribe = messages ? messages.subscribe(d.id, send) : () => {};
+    const unlisten = !options.events ? () => {} : options.events.subscribe(
       (s) => {
         if (!reach.mayRead(s.entity_id)) return;
         const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
@@ -435,6 +446,7 @@ export function createAppRouter(options: AppOptions): Router {
       // Home Assistant came back: what changed meanwhile is lost, the application reads everything again.
       () => res.write("event: relire\ndata: {}\n\n"),
     );
+    stop = () => { unsubscribe(); unlisten(); };
     heartbeat = setInterval(() => res.write(": \n\n"), options.heartbeatMs ?? 25_000);
     check = setInterval(async () => {
       try {
@@ -466,6 +478,8 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(502).json({ error: "transcription unavailable" });
     }
   });
+
+  appMessageRoutes(router, { messages: options.messages, bodyOf: (req) => object(req), log });
 
   editorRoutes(router, {
     editor: options.editor,

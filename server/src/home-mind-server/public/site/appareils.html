@@ -66,6 +66,28 @@
       .then(function (r) { if (r.status === 403) throw new Error("Votre rôle n'ouvre pas cette page."); if (!r.ok) throw new Error("La demande a été refusée."); return r.json(); });
   }
   function when(ms) { return ms ? new Date(ms).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais"; }
+  function ago(ms) {
+    var min = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (min < 1) return "à l'instant";
+    if (min < 60) return "il y a " + min + " min";
+    var h = Math.round(min / 60);
+    return h < 48 ? "il y a " + h + " h" : "le " + when(ms);
+  }
+  function reported(r) {
+    if (!r) return "";
+    var parts = [];
+    if (typeof r.battery === "number") parts.push("batterie " + Math.round(r.battery) + " %" + (r.charging ? " (en charge)" : ""));
+    else if (r.charging) parts.push("en charge");
+    if (r.screen) parts.push("écran " + (r.screen === "on" ? "allumé" : "éteint"));
+    if (r.stateAt && parts.length) parts[parts.length - 1] += " · " + ago(r.stateAt);
+    if (r.positionAt) parts.push("dernière position " + ago(r.positionAt));
+    return parts.join(" · ");
+  }
+  function test(id, button) {
+    button.disabled = true;
+    call("/devices/" + id + "/essai", {}).then(function () { say(""); button.textContent = "Essai envoyé"; })
+      .catch(function (e) { say(e.message); button.disabled = false; });
+  }
   function act(id, verb, ask) {
     if (ask && !window.confirm(ask)) return;
     call("/devices/" + id + "/" + verb, {}).then(load).catch(function (e) { say(e.message); });
@@ -79,6 +101,8 @@
       var c = el("div", "c", list), row = el("div", "row", c), left = el("div", "grow", row);
       el("div", "n", left, d.name);
       el("div", "m", left, "Rôle " + d.role + " · ajouté le " + when(d.createdAt) + (d.state === "active" ? " · vu le " + when(d.lastSeenAt) + (d.lastSeenIp ? " depuis " + d.lastSeenIp : "") : ""));
+      var told = d.state === "active" ? reported(d.reported) : "";
+      if (told) el("div", "m", left, told);
       if (d.state === "pending") {
         el("span", "tag wait", row, "en attente");
         el("div", "m", c, "Comparez avec l'empreinte affichée par l'application. Si elles sont identiques, cet appareil est bien le vôtre.");
@@ -91,6 +115,7 @@
       } else {
         if (d.locked) el("span", "tag lock", row, "code de l'alarme bloqué");
         if (d.locked) el("button", "", row, "Rétablir le code").addEventListener("click", function () { act(d.id, "unlock"); });
+        if (data.messages) { var t = el("button", "", row, "Envoyer un essai"); t.addEventListener("click", function () { test(d.id, t); }); }
         el("button", "no", row, "Retirer").addEventListener("click", function () { act(d.id, "revoke", "Retirer « " + d.name + " » ? Il sera refusé dès sa prochaine demande."); });
       }
     });
