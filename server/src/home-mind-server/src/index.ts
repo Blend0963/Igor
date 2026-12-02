@@ -488,6 +488,7 @@ if (siteRolesFile && siteProxies.length) {
       app.use("/site/app", createAppRouter({
         roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities,
+        events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
         ...(guarded.rejected.length ? {} : {

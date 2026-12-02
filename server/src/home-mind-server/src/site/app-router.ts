@@ -22,6 +22,7 @@ import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from
 import { canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
 import { entitiesShown, viewsOf } from "./shown.js";
+import type { HaEvents } from "./ha-events.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 
@@ -42,6 +43,11 @@ export interface AppOptions {
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
   judge?: (system: string, question: string) => Promise<string | undefined>;
+  /** Home Assistant's changes as they happen (site/ha-events.ts): the applications' streams. */
+  events?: HaEvents;
+  /** How often a stream checks its device is still allowed, and says it is alive (tests shorten them). */
+  streamCheckMs?: number;
+  heartbeatMs?: number;
   /** Words from a recording (the site's own transcription). */
   transcribe?: (audio: Buffer, mime: string) => Promise<string>;
   /** The drawing of an icon ("mdi:home"), or undefined. */
@@ -84,6 +90,7 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
 
 const BODY_LIMIT = 16 * 1024;
 const VOICE_LIMIT = 8 * 1024 * 1024;
+const STREAMS_PER_DEVICE = 3;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 /** Questions to Igor per device and per minute: each one costs a model's answer. */
@@ -368,6 +375,51 @@ export function createAppRouter(options: AppOptions): Router {
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }
+  });
+
+  // The changes of state, as they happen, of what the device reads: the application reacts at once
+  // instead of reading everything again. Checked every minute: a device removed is cut off.
+  const streams = new Map<string, number>();
+  router.get("/evenements", async (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!options.events) {
+      res.status(404).json({ error: "not found" });
+      return;
+    }
+    if ((streams.get(d.id) ?? 0) >= STREAMS_PER_DEVICE) {
+      res.status(429).json({ error: "too many streams" });
+      return;
+    }
+    streams.set(d.id, (streams.get(d.id) ?? 0) + 1);
+    let reach = await reachOf(req.role!);
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+    res.write(": ouvert\n\n");
+    const stop = options.events.subscribe((s) => {
+      if (!reach.mayRead(s.entity_id)) return;
+      const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
+      res.write(`event: etat\ndata: ${JSON.stringify({ entity_id: s.entity_id, state: s.state, attributes })}\n\n`);
+    });
+    const heartbeat = setInterval(() => res.write(": \n\n"), options.heartbeatMs ?? 25_000);
+    const check = setInterval(async () => {
+      const still = options.devices.list().find((x) => x.id === d.id);
+      const role = still?.state === "active" ? options.roles.find((r) => r.device && r.name === still.role) : undefined;
+      if (!role) return res.end();
+      reach = await reachOf(role);
+    }, options.streamCheckMs ?? 60_000);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      stop();
+      clearInterval(heartbeat);
+      clearInterval(check);
+      streams.set(d.id, (streams.get(d.id) ?? 1) - 1);
+    };
+    res.on("close", close);
+    res.on("finish", close);
   });
 
   // The application's voice: recorded on the phone, signed like the rest, transcribed here as for the site.
