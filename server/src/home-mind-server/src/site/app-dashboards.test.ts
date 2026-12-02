@@ -54,7 +54,7 @@ describe("the dashboards, and Igor with his cards", () => {
   });
   it("/me says admin, views, dashboards and home", async () => {
     const phone = await b.device("telephone"), tab = await b.device("tablette");
-    expect((await json(phone("GET", "/me"))).body).toMatchObject({ admin: true, views: null, dashboards: ["igor-admin", "igor-banque"], home: "/igor-admin", edit: false });
+    expect((await json(phone("GET", "/me"))).body).toMatchObject({ admin: true, views: null, dashboards: ["igor-admin", "igor-banque"], home: "/igor-admin", edit: [] });
     expect((await json(tab("GET", "/me"))).body).toMatchObject({ admin: false, views: ["commandes"], dashboards: ["igor-admin"] });
   });
   it("igor answers with cards of the role's dashboards", async () => {

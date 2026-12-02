@@ -1,0 +1,110 @@
+/**
+ * The editor's routes, the same for the site (people, behind the portal) and
+ * for the applications (paired devices, signed requests):
+ *
+ *   GET  /editeur/:nom           the dashboard as Home Assistant holds it now, and its version
+ *   POST /editeur/:nom           { version, ops }: applied to that version only (409 if it moved on)
+ *   POST /editeur/:nom/annuler   the version before the last save, put back
+ *
+ * The dashboard is always read fresh from Home Assistant (never the site's
+ * cache, which keeps only the views), changed by site/editor.ts, and saved by
+ * the writing account (site/dashboard-writer.ts).
+ */
+import type { Request, Response, Router } from "express";
+import { applyOps, dashboardVersion, type Op } from "./editor.js";
+import type { DashboardWriter } from "./dashboard-writer.js";
+import type { Dashboard } from "./router.js";
+
+export interface EditorOptions {
+  /** The dashboard as Home Assistant holds it now (every field), or undefined. */
+  read(name: string): Promise<Dashboard | undefined>;
+  /** Without it (no writing token), the editor answers 503 and nothing else changes. */
+  writer?: DashboardWriter;
+  /** The site's own copy of the dashboards is read again after a save. */
+  refresh(): void;
+}
+
+export interface EditorMount {
+  editor?: EditorOptions;
+  /** May this request edit this dashboard? */
+  mayEdit(req: Request, name: string): boolean;
+  /** The request's JSON body, however the router read it. */
+  bodyOf(req: Request): Record<string, unknown> | undefined;
+  /** Who asked, for the journal. */
+  who(req: Request): string;
+  /** Requests that change something must carry X-Igor-Site (the site's own pages). */
+  siteHeader: boolean;
+  log(line: string): void;
+}
+
+export function editorRoutes(router: Router, m: EditorMount): void {
+  const guard = (req: Request, res: Response, post: boolean): string | undefined => {
+    const name = String(req.params.nom ?? "");
+    if (!m.mayEdit(req, name)) {
+      res.status(403).json({ error: "not allowed" });
+      return undefined;
+    }
+    if (!m.editor?.writer) {
+      res.status(503).json({ error: "editor not set up" });
+      return undefined;
+    }
+    if (post && m.siteHeader && req.headers["x-igor-site"] !== "1") {
+      res.status(400).json({ error: "missing X-Igor-Site" });
+      return undefined;
+    }
+    return name;
+  };
+  const current = async (name: string, res: Response): Promise<Dashboard | undefined> => {
+    const config = await m.editor!.read(name).catch(() => undefined);
+    if (!config || !Array.isArray(config.views)) res.status(502).json({ error: "home assistant unavailable" });
+    return config && Array.isArray(config.views) ? config : undefined;
+  };
+
+  router.get("/editeur/:nom", async (req: Request, res: Response) => {
+    const name = guard(req, res, false);
+    if (!name) return;
+    const config = await current(name, res);
+    if (config) res.json({ config, version: dashboardVersion(config) });
+  });
+
+  router.post("/editeur/:nom", async (req: Request, res: Response) => {
+    const name = guard(req, res, true);
+    if (!name) return;
+    const body = m.bodyOf(req) ?? {};
+    const config = await current(name, res);
+    if (!config) return;
+    const version = dashboardVersion(config);
+    if (body.version !== version) {
+      res.status(409).json({ error: "stale", version });
+      return;
+    }
+    const applied = applyOps(config, body.ops as Op[]);
+    if (!applied.ok) {
+      res.status(applied.error === "stale" ? 409 : 400).json(applied.error === "stale" ? { error: "stale", version } : { error: "invalid", detail: applied.detail });
+      return;
+    }
+    const saved = await m.editor!.writer!.save(name, config, applied.config);
+    if (!saved.ok) {
+      res.status(saved.error === "too large" ? 413 : 502).json({ error: saved.error });
+      return;
+    }
+    m.editor!.refresh();
+    m.log(`[site] ${m.who(req)}: ${name} changed (${(body.ops as Op[]).map((o) => o.op).join(", ")})`);
+    res.json({ version: dashboardVersion(applied.config) });
+  });
+
+  router.post("/editeur/:nom/annuler", async (req: Request, res: Response) => {
+    const name = guard(req, res, true);
+    if (!name) return;
+    const config = await current(name, res);
+    if (!config) return;
+    const undone = await m.editor!.writer!.undo(name, config);
+    if (!undone.ok) {
+      res.status(undone.error === "nothing" ? 404 : 502).json({ error: undone.error });
+      return;
+    }
+    m.editor!.refresh();
+    m.log(`[site] ${m.who(req)}: ${name} change undone`);
+    res.json({ version: dashboardVersion(undone.config) });
+  });
+}

@@ -40,7 +40,10 @@ const NAME = /^igor-[a-z0-9-]+$/;
  * `fallback` fill in for what Home Assistant does not give (or while it is
  * away); the last good answer is kept.
  */
-export function liveDashboards(ask: HaAsk, fallback: ReadonlyMap<string, Dashboard> = new Map(), ttlMs = 60000, log: (line: string) => void = console.error): () => Promise<ReadonlyMap<string, Dashboard>> {
+/** The dashboards as they are now; `invalidate()` makes the next call read them again (after the editor saved). */
+export type LiveDashboards = (() => Promise<ReadonlyMap<string, Dashboard>>) & { invalidate(): void };
+
+export function liveDashboards(ask: HaAsk, fallback: ReadonlyMap<string, Dashboard> = new Map(), ttlMs = 60000, log: (line: string) => void = console.error): LiveDashboards {
   let known: ReadonlyMap<string, Dashboard> = fallback;
   let at = 0;
   let reading: Promise<ReadonlyMap<string, Dashboard>> | undefined;
@@ -61,13 +64,14 @@ export function liveDashboards(ask: HaAsk, fallback: ReadonlyMap<string, Dashboa
     at = Date.now();
     return known;
   }
-  return () => {
+  const live = () => {
     if (Date.now() - at < ttlMs) return Promise.resolve(known);
     reading ??= read().finally(() => {
       reading = undefined;
     });
     return reading;
   };
+  return Object.assign(live, { invalidate: () => { at = 0; } });
 }
 
 /** "mdi:ceiling-light" → the SVG path of the icon, as Home Assistant draws it. */

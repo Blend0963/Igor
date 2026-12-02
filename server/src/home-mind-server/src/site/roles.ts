@@ -67,7 +67,10 @@ const roleSchema = z.object({
    * entities those views name (site/shown.ts): the tablet of switches.
    */
   views: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1).optional(),
+  /** The dashboards this role may change with the editor (site/editor-routes.ts). */
+  edit: z.array(z.string().regex(/^igor-[a-z0-9-]+$/)).default([]),
 }).superRefine((role, ctx) => {
+  if (role.edit.length && role.device && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": only an admin device may edit dashboards` });
   if (role.admin && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": admin is for device roles only (the portal gives the owner his own)` });
   if (role.views && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": views is for device roles only` });
   if (role.admin && role.views) ctx.addIssue({ code: "custom", message: `role "${role.name}": an admin sees every view; admin and views cannot go together` });

@@ -23,6 +23,7 @@ import { canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
 import { entitiesShown, viewsOf } from "./shown.js";
 import type { HaEvents } from "./ha-events.js";
+import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 
@@ -43,6 +44,8 @@ export interface AppOptions {
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
   judge?: (system: string, question: string) => Promise<string | undefined>;
+  /** The editor of dashboards (site/editor-routes.ts): for an admin device whose role may edit. */
+  editor?: EditorOptions;
   /** Home Assistant's changes as they happen (site/ha-events.ts): the applications' streams. */
   events?: HaEvents;
   /** How often a stream checks its device is still allowed, and says it is alive (tests shorten them). */
@@ -204,7 +207,7 @@ export function createAppRouter(options: AppOptions): Router {
     const r = req.role!;
     res.json({
       id: d.id, name: d.name, role: d.role, disarm: r.disarm, talk: r.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now(),
-      admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: false,
+      admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: r.admin && !!options.editor?.writer ? r.edit : [],
     });
   });
 
@@ -454,6 +457,15 @@ export function createAppRouter(options: AppOptions): Router {
     } catch {
       res.status(502).json({ error: "transcription unavailable" });
     }
+  });
+
+  editorRoutes(router, {
+    editor: options.editor,
+    mayEdit: (req, name) => !!(req as Signed).role?.admin && (req as Signed).role!.edit.includes(name),
+    bodyOf: (req) => object(req),
+    who: (req) => `${(req as Signed).device!.id} (${(req as Signed).role!.name})`,
+    siteHeader: false,
+    log,
   });
 
   router.use((_req: Request, res: Response) => {

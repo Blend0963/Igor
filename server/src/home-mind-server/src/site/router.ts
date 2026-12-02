@@ -18,6 +18,7 @@ import { canCall, canRead, roleOf, type Identity, type Role } from "./roles.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { DeviceRegistry } from "./devices.js";
 import { deviceAdminRoutes } from "./devices-admin.js";
+import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import express from "express";
 
@@ -68,6 +69,8 @@ export interface SiteOptions {
   /** A theme's variables, as CSS, by its name; the site's own theme when the name is unknown or unset. */
   themeCss?: (name?: string, dashboard?: string) => string;
   trustedProxies: readonly string[];
+  /** The editor of dashboards (site/editor-routes.ts); without it, its routes answer 503. */
+  editor?: EditorOptions;
   /** Paired devices (site/devices.ts); without it, the owner's page of devices answers 404. */
   devices?: DeviceRegistry;
   ha: HaGate;
@@ -367,6 +370,15 @@ export function createSiteRouter(options: SiteOptions): Router {
   });
 
   deviceAdminRoutes(router, options.devices, options.roles, log);
+  router.use("/editeur", json({ limit: "64kb" }));
+  editorRoutes(router, {
+    editor: options.editor,
+    mayEdit: (req, name) => !(req as Asked).role!.device && (req as Asked).role!.edit.includes(name),
+    bodyOf: (req) => (req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : undefined),
+    who: (req) => `${(req as Asked).who!.user} (${(req as Asked).role!.name})`,
+    siteHeader: true,
+    log,
+  });
 
   router.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "not found" });
