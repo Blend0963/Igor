@@ -437,3 +437,149 @@ def test_settings_from_the_config(tmp_path):
     p.write_text('[sound]\nvolume_entity = "light.salon"\n', encoding="utf-8")
     with pytest.raises(ValueError):
         load(p)
+
+
+# ----- relecture de sécurité : rien d'HID, une fenêtre bornée, des noms piégés, une boucle sûre -----
+KEYBOARD_AS_HEADSET = """Device AA:BB:CC:DD:EE:03 (public)
+\tName: Casque
+\tAlias: Casque
+\tClass: 0x00002540
+\tIcon: input-keyboard
+\tPaired: no
+\tConnected: no
+\tUUID: Audio Sink                (0000110b-0000-1000-8000-00805f9b34fb)
+\tUUID: Human Interface Device... (00001124-0000-1000-8000-00805f9b34fb)
+\tRSSI: -40
+"""
+
+BLE_HOGP_AS_HEADSET = """Device AA:BB:CC:DD:EE:04 (random)
+\tName: Casque
+\tAlias: Casque
+\tIcon: audio-headset
+\tPaired: no
+\tConnected: no
+\tUUID: Human Interface Device    (00001812-0000-1000-8000-00805f9b34fb)
+\tRSSI: -40
+"""
+
+
+def test_an_audio_device_announcing_hid_is_refused():
+    assert not sound.is_audio(KEYBOARD_AS_HEADSET)
+    assert not sound.is_audio(BLE_HOGP_AS_HEADSET)
+    assert not sound.is_audio(KEYBOARD_AS_HEADSET.replace("\tIcon: input-keyboard\n", "\tIcon: audio-headset\n"))
+    # a keyboard's class with an audio profile and an audio icon: still not audio/video
+    assert not sound.is_audio("Device X\n\tClass: 0x00002540\n\tIcon: audio-headset\n"
+                              "\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)\n")
+    assert not sound.is_audio("Device X\n\tIcon: input-gaming\n"
+                              "\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)\n")
+    assert sound.is_audio(HEADSET)
+
+
+def test_pairing_never_takes_a_disguised_keyboard():
+    so, system, _, _ = make()
+    system.devices = {"AA:BB:CC:DD:EE:03": KEYBOARD_AS_HEADSET, "AA:BB:CC:DD:EE:04": BLE_HOGP_AS_HEADSET}
+    so.pair()
+    assert not [c for c in system.calls if len(c) > 2 and c[-2] in ("pair", "trust", "connect")]
+
+
+def test_a_real_a2dp_headset_is_still_paired_trusted_connected():
+    so, system, _, _ = make()
+    system.devices = {"00:11:22:33:44:55": HEADSET}
+    assert so.pair() == "00:11:22:33:44:55"
+    verbs = [c[-2] for c in system.calls if len(c) > 2 and c[-1] == "00:11:22:33:44:55" and c[0] == "bluetoothctl"]
+    assert verbs.index("pair") < verbs.index("trust") < verbs.index("connect")
+
+
+def test_hid_appearing_after_pairing_removes_the_device_and_never_trusts_it():
+    so, system, _, _ = make()
+    mac = "00:11:22:33:44:55"
+    system.devices = {mac: HEADSET}
+    removed = []
+    real_run = system.run
+
+    def run(cmd, timeout=10):
+        if cmd[:2] == ["bluetoothctl", "remove"]:
+            system.calls.append(list(cmd))
+            removed.append(cmd[2])
+            return True, "Device has been removed"
+        if "pair" in cmd:
+            ok = real_run(cmd, timeout)
+            system.devices[mac] = HEADSET.replace(
+                "\tRSSI", "\tUUID: Human Interface Device... (00001124-0000-1000-8000-00805f9b34fb)\n\tRSSI")
+            return ok
+        return real_run(cmd, timeout)
+
+    so.run = run
+    assert so.pair() is None
+    assert removed == [mac]
+    assert ["bluetoothctl", "trust", mac] not in system.calls
+    assert not [c for c in system.calls if c[-2:] == ["connect", mac]]
+
+
+def test_the_pairing_window_is_bounded_even_with_many_devices():
+    so, system, _, clock = make()
+    many = {f"AA:BB:CC:DD:{i // 256:02X}:{i % 256:02X}": PHONE for i in range(500)}
+    system.devices = many
+    real_run = system.run
+
+    def slow_run(cmd, timeout=10):
+        if cmd[:2] == ["bluetoothctl", "info"]:
+            clock["t"] += 10  # an info that takes its whole timeout
+        return real_run(cmd, timeout)
+
+    so.run = slow_run
+    so.pair()
+    infos = [c for c in system.calls if c[:2] == ["bluetoothctl", "info"]]
+    assert len(infos) <= 13, len(infos)
+    assert clock["t"] <= 120 + 10 + 5
+
+
+def test_a_name_with_line_breaks_cannot_fake_a_profile():
+    fake = MOUSE.replace("\tName: Souris\n",
+                         "\tName: x\n\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)\n"
+                         "\tAlias: x\n\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)\n")
+    fake = fake.replace("\tIcon: input-mouse\n", "")
+    assert not sound.is_audio(fake)
+    # on one line, a name that looks like a profile or a class is only a name
+    one_line = "Device X\n\tName: UUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)\n" \
+               "\tAlias: Class: 0x00240404 Icon: audio-headset\n\tPaired: no\n"
+    assert not sound.is_audio(one_line)
+    assert sound.uuids(one_line) == set()
+    # a name that adds a class line after the alias (a device with none of its own)
+    after_alias = "Device X\n\tName: x\n\tClass: 0x00240404\n\tAlias: x\n\tClass: 0x00240404\n\tPaired: no\n"
+    assert not sound.is_audio(after_alias)
+
+
+def test_a_name_with_line_breaks_cannot_add_an_address():
+    listing = ("Device 00:11:22:33:44:55 x\nDevice AA:BB:CC:DD:EE:FF y\n"
+               "[NEW] Device AA:BB:CC:DD:EE:01 z\n Device AA:BB:CC:DD:EE:02 z\n"
+               "Device AA:BB:CC:DD:EE:0Z z\nDevice  AA:BB:CC:DD:EE:03 z\n"
+               "Device 00:11:22:33:44:66\n")
+    assert sound.macs(listing) == ["00:11:22:33:44:55", "AA:BB:CC:DD:EE:FF", "00:11:22:33:44:66"]
+    # an address added by a name, but whose info is another device's, is not taken
+    so, system, _, _ = make()
+    system.devices = {"00:11:22:33:44:55": HEADSET.replace("00:11:22:33:44:55", "00:11:22:33:44:77")}
+    so.pair()
+    assert not [c for c in system.calls if len(c) > 2 and c[-2] == "pair"]
+
+
+def test_several_loopbacks_without_a_source_are_refused(caplog):
+    so, system, _, _ = make()
+    two = MODULES + "536870915\tmodule-loopback\tsource=alsa_input.usb-other channels=1\n"
+    system.run = lambda cmd, timeout=10: (True, two) if "modules" in cmd else (True, sink_inputs("30%"))
+    so.run = system.run
+    assert so.loopback() is None
+    assert not so.set_volume(20)
+    assert "several" in caplog.text or "plusieurs" in caplog.text
+
+
+def test_several_loopbacks_by_name_are_refused():
+    so, system, _, _ = make()
+    streams = json.loads(sink_inputs("30%", owner=""))
+    streams.append({"index": 43, "owner_module": "", "volume": {"mono": {"value_percent": "80%"}},
+                    "properties": {"media.name": "loopback-99", "node.name": "output.loopback-99"}})
+    system.run = lambda cmd, timeout=10: (True, json.dumps(streams)) if "sink-inputs" in cmd else (True, MODULES)
+    so.run = system.run
+    assert so.loopback() is None
+    assert so.read_volume() is None
+    assert not so.set_volume(20)

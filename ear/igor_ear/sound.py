@@ -7,7 +7,9 @@ television's volume and the Bluetooth (`run.sh son`).
   that loopback's stream (pactl set-sink-input-volume), 0 to 100 %.
 - Bluetooth: the controller on or off; « Appairer » looks for two minutes and
   pairs, trusts and connects the first audio device that shows up (headset,
-  headphones, speaker: never a phone, a mouse or a keyboard); « Déconnecter »
+  headphones, speaker); anything that also says it is an input device (HID
+  or HID over GATT profile, « input-… » icon, a class outside Audio/Video) is
+  refused, before pairing and again after it (then removed, never trusted); « Déconnecter »
   disconnects the audio devices; the name of the one connected is published.
 
 Home Assistant holds the controls as helpers any screen can show, watched
@@ -75,31 +77,98 @@ def read_percent(volume: dict) -> int | None:
     return max(0, min(100, int(round(sum(values) / len(values)))))
 
 
-def info_fields(info: str) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {}
-    for line in info.splitlines():
-        key, sep, value = line.strip().partition(":")
-        if sep:
-            out.setdefault(key.strip(), []).append(value.strip())
+# The lines of `bluetoothctl info` / `show` read: a tab, a known key, « : ».
+# Anything else (the « Device … » header, hex dumps, a name's second line
+# that does not look like one of these) is ignored.
+INFO_KEYS = {
+    "Name", "Alias", "Class", "Appearance", "Icon", "Paired", "Bonded", "Trusted",
+    "Blocked", "Connected", "WakeAllowed", "LegacyPairing", "CablePairing", "UUID",
+    "Modalias", "RSSI", "TxPower", "Powered",
+}
+# Keys a real listing gives once: seen twice, a name has added lines.
+SINGLE_KEYS = INFO_KEYS - {"UUID"}
+INFO_LINE = re.compile(r"\t([A-Za-z]+): ?(.*)")
+# Input devices: HID (Bluetooth classic) and HID over GATT (BLE).
+HID_UUIDS = ("00001124-", "00001812-")
+
+
+def info_lines(info: str) -> list[tuple[str, str]]:
+    out = []
+    for line in str(info).splitlines():
+        m = INFO_LINE.fullmatch(line.rstrip("\r"))
+        if m and m.group(1) in INFO_KEYS:
+            out.append((m.group(1), m.group(2).strip()))
     return out
 
 
+def info_fields(info: str) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for key, value in info_lines(info):
+        out.setdefault(key, []).append(value)
+    return out
+
+
+def forged(info: str) -> bool:
+    """A listing a device's name has written lines into: a key given once seen twice,
+    or anything between the Name line and the Alias line (bluetoothctl prints them
+    one after the other; a name with line breaks lands between them)."""
+    lines = info_lines(info)
+    keys = [k for k, _ in lines]
+    if any(keys.count(k) > 1 for k in SINGLE_KEYS):
+        return True
+    if "Name" in keys and "Alias" in keys:
+        name, alias = keys.index("Name"), keys.index("Alias")
+        if alias != name + 1:
+            return True
+    return False
+
+
 def uuids(info: str) -> set[str]:
-    return {m.group(1).lower()[-4:] for m in re.finditer(r"UUID:.*\(([0-9a-fA-F]{8})-", info)}
+    """The 16-bit profiles of the UUID lines (only those: never a name's text)."""
+    out = set()
+    for value in info_fields(info).get("UUID", []):
+        m = re.search(r"\(([0-9a-fA-F]{8})-", value)
+        if m:
+            out.add(m.group(1).lower()[-4:])
+    return out
+
+
+def is_input(info: str) -> bool:
+    """A keyboard, mouse or other input device (HID, HID over GATT): never taken.
+    Looked for in the whole text, a name included: refusing too much is safe."""
+    text = str(info).lower()
+    if any(u in text for u in HID_UUIDS):
+        return True
+    fields = info_fields(info)
+    if any(icon.lower().startswith("input-") for icon in fields.get("Icon", [])):
+        return True
+    for appearance in fields.get("Appearance", []):
+        try:
+            if 0x03C0 <= int(appearance.split()[0], 16) <= 0x03CF:  # BLE « Human Interface Device »
+                return True
+        except (ValueError, IndexError):
+            continue
+    return False
 
 
 def is_audio(info: str) -> bool:
-    """An audio output (headset, headphones, speaker), by its profiles, its class or its icon."""
-    if uuids(info) & AUDIO_SINK_UUIDS:
-        return True
+    """An audio output (headset, headphones, speaker), by its profiles, its class or its icon;
+    never anything that also says it is an input device, nor a class outside Audio/Video."""
+    if forged(info) or is_input(info):
+        return False
     fields = info_fields(info)
+    classes = []
     for cls in fields.get("Class", []):
         try:
-            value = int(cls.split()[0], 16)
+            classes.append(int(cls.split()[0], 16))
         except (ValueError, IndexError):
-            continue
-        if (value >> 8) & 0x1F == 4 and (value >> 2) & 0x3F in AUDIO_MINORS:
-            return True
+            return False  # a class that cannot be read: not taken
+    if any((value >> 8) & 0x1F != 4 for value in classes):
+        return False  # a class is given and it is not Audio/Video
+    if uuids(info) & AUDIO_SINK_UUIDS:
+        return True
+    if any((value >> 2) & 0x3F in AUDIO_MINORS for value in classes):
+        return True
     return any(icon in AUDIO_ICONS for icon in fields.get("Icon", []))
 
 
@@ -118,13 +187,19 @@ def device_name(info: str, mac: str) -> str:
     return mac
 
 
+DEVICE_LINE = re.compile(r"Device ([0-9A-F]{2}(?::[0-9A-F]{2}){5})(?: .*)?", re.IGNORECASE)
+
+
 def macs(listing: str) -> list[str]:
-    """The addresses of a `bluetoothctl devices` listing; anything else is ignored."""
+    """The addresses of a `bluetoothctl devices` listing: only lines exactly
+    « Device <address> <name> », the address only; anything else is ignored.
+    A name with a line break could still add such a line: each address is
+    checked again with its own `info` (Sound.info)."""
     out = []
-    for line in listing.splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] == "Device" and MAC.fullmatch(parts[1]):
-            out.append(parts[1].upper())
+    for line in str(listing).splitlines():
+        m = DEVICE_LINE.fullmatch(line.rstrip("\r"))
+        if m and m.group(1).upper() not in out:
+            out.append(m.group(1).upper())
     return out
 
 
@@ -174,6 +249,7 @@ class Sound:
         self._ids = 100
         # Values this service wrote to Home Assistant, whose echo is not obeyed.
         self._echo: dict[str, str] = {}
+        self._warned_ambiguous = False
 
     # ----- the television's volume -----
     def stream(self) -> dict | None:
@@ -193,17 +269,28 @@ class Sound:
             streams = []
         streams = [x for x in streams if isinstance(x, dict) and isinstance(x.get("index"), int)] \
             if isinstance(streams, list) else []
-        for x in streams:
-            if str(x.get("owner_module") or "") in modules:
-                return x
-        # pipewire-pulse may not tell a stream's module: then by its name. With
-        # loopback_source set, only if that loopback is loaded.
-        if modules or not self.s.loopback_source:
+        if len(modules) > 1:
+            return self._ambiguous(f"{len(modules)} loopbacks loaded")
+        found = [x for x in streams if str(x.get("owner_module") or "") in modules]
+        if not found and (modules or not self.s.loopback_source):
+            # pipewire-pulse may not tell a stream's module: then by its name. With
+            # loopback_source set, only if that loopback is loaded.
             for x in streams:
                 props = x.get("properties") or {}
                 names = f"{props.get('node.name', '')} {props.get('media.name', '')}".lower()
                 if "loopback" in names:
-                    return x
+                    found.append(x)
+        if len(found) > 1:
+            return self._ambiguous(f"{len(found)} loopback streams")
+        self._warned_ambiguous = False
+        return found[0] if found else None
+
+    def _ambiguous(self, what: str) -> None:
+        """Several streams could be the television's: none is touched."""
+        if not self._warned_ambiguous:
+            log.warning("Sound: several possible television loopbacks (%s); nothing set. "
+                        "Set [sound] loopback_source to the right one.", what)
+            self._warned_ambiguous = True
         return None
 
     def loopback(self) -> int | None:
@@ -247,7 +334,13 @@ class Sound:
         if not MAC.fullmatch(mac):
             return ""
         ok, out = self.run(["bluetoothctl", "info", mac])
-        return out if ok else ""
+        if not ok:
+            return ""
+        # bluetoothd's answer about this very address, or nothing.
+        first = next((line for line in out.splitlines() if line.strip()), "")
+        if not re.fullmatch(r"Device " + re.escape(mac) + r"(?: .*)?", first.rstrip("\r"), re.IGNORECASE):
+            return ""
+        return out
 
     def connected_audio(self) -> list[tuple[str, str]]:
         """(address, name) of the audio devices connected."""
@@ -298,6 +391,8 @@ class Sound:
             while self.clock() < deadline and chosen is None:
                 ok, out = self.run(["bluetoothctl", "devices"])
                 for mac in macs(out) if ok else []:
+                    if self.clock() >= deadline:
+                        break  # each info may take seconds: the window stays two minutes
                     if mac in paired:
                         continue
                     info = self.info(mac)
@@ -327,12 +422,18 @@ class Sound:
             mac, name = chosen
             log.info("Sound: pairing %s", name)
             if succeeded(*self.run(["bluetoothctl", "--agent", "NoInputNoOutput", "pair", mac], timeout=40)):
-                self.run(["bluetoothctl", "trust", mac])
-                if succeeded(*self.run(["bluetoothctl", "connect", mac], timeout=30)):
-                    log.info("Sound: %s paired and connected", name)
-                    result = mac
+                # Read again once paired: its profiles are now all known. Anything
+                # that turns out to be an input device (HID) is removed, never trusted.
+                if not is_audio(self.info(mac)):
+                    log.warning("Sound: %s is not only an audio device once paired; removed", name)
+                    self.run(["bluetoothctl", "remove", mac])
                 else:
-                    log.warning("Sound: %s paired, not connected", name)
+                    self.run(["bluetoothctl", "trust", mac])
+                    if succeeded(*self.run(["bluetoothctl", "connect", mac], timeout=30)):
+                        log.info("Sound: %s paired and connected", name)
+                        result = mac
+                    else:
+                        log.warning("Sound: %s paired, not connected", name)
             else:
                 log.warning("Sound: %s not paired", name)
         self.pairing = False

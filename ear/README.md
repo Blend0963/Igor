@@ -188,7 +188,7 @@ volume and the Bluetooth, through Home Assistant helpers any card can show:
 |---|---|
 | `input_number.volume_tele` (0–100, step 1) | the television's volume |
 | `input_boolean.bluetooth` | the Bluetooth controller on or off |
-| `input_button.bluetooth_appairer` | looks for two minutes; the first audio device that shows up (headset, headphones, speaker: by its class or its A2DP « Audio Sink », « Headset », « Handsfree » profiles) is paired, trusted and connected. Phones, mice and keyboards are never taken. |
+| `input_button.bluetooth_appairer` | looks for two minutes; the first audio device that shows up (headset, headphones, speaker: by its class or its A2DP « Audio Sink », « Headset », « Handsfree » profiles) is paired, trusted and connected. Refused: a device without an audio-output profile, class or icon (a phone that only sends audio, for instance); any device whose class is given and is not Audio/Video; any device that also announces an input profile (HID `00001124-…`, HID over GATT `00001812-…`), an `input-…` icon or a BLE HID appearance. It is read again once paired: if an input profile shows up then, it is removed (`bluetoothctl remove`) and never trusted. |
 | `input_button.bluetooth_deconnecter` | disconnects the audio devices |
 | `input_text.bluetooth_appareil` | the audio device connected, or « aucun » (written by the service) |
 
@@ -200,7 +200,16 @@ to the equaliser and the card: its volume is that loopback's stream
 published back to the helper; the service never obeys its own writes, nor
 the values found when it connects. Values that are not a number from 0 to
 100 are refused. The names are set in `[sound]` (config.example.toml);
-`loopback_source` picks the loopback when several are loaded.
+`loopback_source` picks the loopback when several are loaded; when more
+than one stream could be the television's, nothing is set and the journal
+says so.
+
+On the sound machine, run `bluetoothd` without its input plugins, so that
+no Bluetooth keyboard or mouse can ever type on it, whatever gets paired:
+a systemd drop-in `/etc/systemd/system/bluetooth.service.d/igor.conf`
+with an empty `ExecStart=` then `ExecStart=<path of bluetoothd> -P input,hog`
+(the path is the one `systemctl cat bluetooth` shows), then
+`sudo systemctl daemon-reload && sudo systemctl restart bluetooth`.
 
 Only the watch of entities and service calls are used, so the
 `[home_assistant]` token may belong to an account that is not an
