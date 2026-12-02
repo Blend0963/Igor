@@ -34,11 +34,6 @@ export interface AppOptions {
 }
 
 const BODY_LIMIT = 16 * 1024;
-/** Refused requests from one address before the door closes to it, and for how long. */
-const REFUSED_MAX = 30;
-const REFUSED_WINDOW = 60_000;
-const CLOSED_FOR = 2 * 60_000;
-const ADDRESSES_KEPT = 5000;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 
@@ -52,20 +47,11 @@ function single(req: Request, name: string): string {
 export function createAppRouter(options: AppOptions): Router {
   const log = options.log ?? ((line: string) => console.log(line));
   const now = options.now ?? (() => Date.now());
-  const router = Router();
-  const refused = new Map<string, { count: number; since: number; closedUntil: number }>();
-
-  const strike = (ip: string) => {
-    const t = now();
-    let r = refused.get(ip);
-    if (!r || t - r.since > REFUSED_WINDOW) {
-      if (!r && refused.size >= ADDRESSES_KEPT) refused.delete(refused.keys().next().value as string);
-      r = { count: 0, since: t, closedUntil: 0 };
-      refused.set(ip, r);
-    }
-    if (++r.count >= REFUSED_MAX) r.closedUntil = t + CLOSED_FOR;
+  // The owner is told on Home Assistant's own board; a failure to tell changes nothing to the answer.
+  const tell = (message: string) => {
+    void options.ha.call("persistent_notification", "create", [], { title: "Igor · appareils", message }).catch(() => log("[app] the owner could not be notified"));
   };
-
+  const router = Router();
   router.use((req: Signed, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "no-store");
     const address = req.socket?.remoteAddress;
@@ -77,15 +63,16 @@ export function createAppRouter(options: AppOptions): Router {
     // The proxy writes the client's address last; what a client wrote before it is not believed.
     const forwarded = single(req, "x-forwarded-for").split(",").pop()!.trim();
     req.ip_ = IP.test(forwarded) ? forwarded : peer;
-    const r = refused.get(req.ip_);
-    if (r && r.closedUntil > now()) {
-      res.status(429).json({ error: "too many attempts" });
+    // Only plain addresses exist here. Anything else (« .. », « % », a doubled slash) is a path
+    // meant for another part of the server: the proxy refuses it too, this is the second lock.
+    if (!/^\/site\/app\/[a-z/]+(\?.*)?$/.test(req.originalUrl)) {
+      res.status(404).end();
       return;
     }
     next();
   });
 
-  // The bytes as received: the signature covers their hash.
+  // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -136,7 +123,6 @@ export function createAppRouter(options: AppOptions): Router {
         return;
       }
       if (verified.error === "replayed") log(`[app] ${req.ip_}: a request played twice (${single(req, "x-igor-device").slice(0, 24).replace(/[^0-9a-f]/g, "")})`);
-      strike(req.ip_!);
       res.status(401).json({ error: verified.error === "replayed" ? "replayed" : "refused" });
       return;
     }
@@ -227,15 +213,26 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(502).json({ error: "home assistant unavailable" });
       return;
     }
-    const right = !!answer && typeof answer === "object" && (answer as { ok?: unknown }).ok === true;
+    const said = answer && typeof answer === "object" ? (answer as { ok?: unknown; locked?: unknown; unconfigured?: unknown }) : {};
+    if (said.ok !== true && (said.locked === true || said.unconfigured === true)) {
+      // Home Assistant did not look at the code: this was not a try at it.
+      options.devices.cancelDisarm(d.id);
+      log(`[app] ${d.id} (${req.role!.name}): disarm not checked by Home Assistant (${said.locked === true ? "closed by its own guard" : "nothing configured"})`);
+      if (said.locked === true) res.status(429).json({ error: "busy" });
+      else res.status(503).json({ error: "not configured" });
+      return;
+    }
+    const right = said.ok === true;
     options.devices.endDisarm(d.id, right);
     if (right) {
       log(`[app] ${d.id} (${req.role!.name}): disarm DONE from ${req.ip_}`);
+      tell(`L'alarme a été désarmée depuis « ${d.name} ».`);
       res.json({ ok: true });
       return;
     }
     const used = options.devices.list().find((x) => x.id === d.id)?.wrongDisarm ?? DISARM_TRIES;
     log(`[app] ${d.id} (${req.role!.name}): disarm WRONG code from ${req.ip_}`);
+    if (used >= DISARM_TRIES) tell(`Trois codes faux depuis « ${d.name} » : le désarmement y est bloqué. Vous le rétablissez sur la page « Appareils » du site.`);
     res.status(403).json({ error: "wrong code", left: Math.max(0, DISARM_TRIES - used) });
   });
 

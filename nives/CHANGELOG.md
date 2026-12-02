@@ -3,9 +3,11 @@
 - **Rien ne change tant que deux réglages ne sont pas faits** : le nom public du site (`SITE_PUBLIC_HOST`) et, sur le serveur d'entrée, le passage de `/site/app/` sans la porte. Sans eux, cette partie n'existe pas.
 - **Ce qu'une application appairée pourra faire** : s'appairer avec le code de la page « Appareils », lire ce que son rôle lit, commander les appareils courants de son rôle (lampes, prises, volets, chauffage, musique…), et **désarmer l'alarme avec son code numérique** si son rôle en a le droit.
 - **Le code de l'alarme** : tapé à chaque fois, envoyé dans une demande signée, vérifié par Home Assistant seul ; le site ne le garde pas et ne l'écrit dans aucun journal. Trois codes faux bloquent ce téléphone jusqu'à ce que vous le rétablissiez sur la page « Appareils ». Chaque essai est tracé.
-- **Ce qui est refusé, et essayé** : toute demande non signée, y compris avec les en-têtes de la porte écrits à la main ; un appareil pas encore confirmé ou retiré ; une demande modifiée, rejouée ou signée pour une autre adresse ; l'alarme, les serrures, les scripts et les services interdits par la voie ordinaire, même si le rôle les liste ; une adresse qui insiste est écartée deux minutes.
+- **Ce qui est refusé, et essayé** : toute demande non signée, y compris avec les en-têtes de la porte écrits à la main ; un appareil pas encore confirmé ou retiré ; une demande modifiée, rejouée ou signée pour une autre adresse ; l'alarme, les serrures, les scripts et les services interdits par la voie ordinaire, même si le rôle les liste ; lancer un média depuis une adresse quelconque ou viser d'autres enceintes ; toute adresse tordue (« .. », « % ») qui viserait une autre partie du serveur.
 - **Pas encore là** : parler à Igor depuis une application, et l'envoi des mesures de la voiture.
-- Testé par 28 essais avec de vraies signatures, contre un Home Assistant simulé. Pas encore essayé avec une vraie application ni à travers le serveur d'entrée réel.
+- **Vous êtes prévenu** dans Home Assistant quand l'alarme est désarmée depuis un téléphone, et quand un téléphone se bloque après trois codes faux. Si Home Assistant est lui-même fermé pour dix minutes après trop d'essais (les siens), le bon code n'est pas compté comme une erreur.
+- **Relu par un relecteur indépendant avant publication** : aucun moyen trouvé d'entrer sans la clé d'un appareil ; cinq durcissements demandés, tous faits et essayés.
+- Testé par 36 essais avec de vraies signatures, contre un Home Assistant simulé, et le réglage du serveur d'entrée sur un vrai Nginx de banc. Pas encore essayé avec une vraie application ni sur le serveur d'entrée réel.
 
 ## 0.62.69 — Le site : la page « Appareils » (derrière la porte)
 

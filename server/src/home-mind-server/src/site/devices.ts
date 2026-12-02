@@ -102,19 +102,36 @@ function publicKeyOf(base64: string): { key: KeyObject; spki: Buffer } | undefin
   }
 }
 
-/**
- * The kinds of things a device may drive, by the ordinary way. A closed list:
- * none of them can run something else, which a script, a scene, an
- * automation or a button can. The alarm and the locks are not in it.
- */
-const DEVICE_DOMAINS = new Set(["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "humidifier", "input_boolean", "input_select", "input_number"]);
+const ON_OFF = ["turn_on", "turn_off", "toggle"];
+const DEVICE_SERVICES: Record<string, readonly string[]> = {
+  light: ON_OFF,
+  switch: ON_OFF,
+  input_boolean: ON_OFF,
+  fan: [...ON_OFF, "set_percentage", "set_preset_mode", "oscillate", "set_direction", "increase_speed", "decrease_speed"],
+  cover: ["open_cover", "close_cover", "stop_cover", "toggle", "set_cover_position", "open_cover_tilt", "close_cover_tilt", "stop_cover_tilt", "set_cover_tilt_position"],
+  climate: [...ON_OFF, "set_temperature", "set_hvac_mode", "set_preset_mode", "set_fan_mode", "set_humidity", "set_swing_mode"],
+  // No play_media (any address, fetched from inside the house) and no join (aims at other players through its data).
+  media_player: [...ON_OFF, "volume_up", "volume_down", "volume_set", "volume_mute", "media_play", "media_pause", "media_play_pause", "media_stop", "media_next_track", "media_previous_track", "media_seek", "select_source", "select_sound_mode", "shuffle_set", "repeat_set"],
+  vacuum: ["start", "pause", "stop", "return_to_base", "locate"],
+  humidifier: [...ON_OFF, "set_humidity", "set_mode"],
+  input_select: ["select_option", "select_next", "select_previous", "select_first", "select_last"],
+  input_number: ["set_value", "increment", "decrement"],
+};
 const domainOf = (id: string) => id.slice(0, id.indexOf("."));
 
+/**
+ * What a device may drive, by the ordinary way. A closed list of kinds AND of
+ * services by name: none of them can run something else (a script, a scene,
+ * an automation, a button can), fetch an address or aim at a thing its data
+ * names. The alarm and the locks are not in it. A group of lights still acts
+ * on its members: what a role lists is the owner's choice.
+ */
 export function deviceMayCall(role: Role, service: string, entityIds: readonly string[]): boolean {
   if (!role.device || entityIds.length === 0) return false;
-  if (!DEVICE_DOMAINS.has(domainOf(service))) return false;
-  // The things named are of the service's own kind: no group, no other domain behind a light's service.
-  if (entityIds.some((e) => domainOf(e) !== domainOf(service))) return false;
+  const domain = domainOf(service);
+  if (!Object.hasOwn(DEVICE_SERVICES, domain) || !DEVICE_SERVICES[domain].includes(service.slice(domain.length + 1))) return false;
+  // The things named are of the service's own kind: no other domain behind a light's service.
+  if (entityIds.some((e) => domainOf(e) !== domain)) return false;
   return canCall(role, service, entityIds);
 }
 
@@ -140,6 +157,8 @@ export class DeviceRegistry {
   private readonly startedAt: number;
   private readonly file?: string;
   private nonceFile?: string;
+  /** The nonces of before this start cannot be vouched for: what a request of before could carry is refused. */
+  private guard = false;
   private readonly isDeviceRole: (role: string) => boolean;
   /** The file could not be read: nothing is accepted until it is repaired (never an open door). */
   readonly damaged: boolean = false;
@@ -173,10 +192,12 @@ export class DeviceRegistry {
           if (seen && Number(until) > now) this.nonces.set(seen, Number(until));
         }
       } catch {
-        // Unreadable: verify() falls back to refusing what a request of before could carry.
-        this.nonceFile = undefined;
+        this.loseNonces();
       }
       this.rewriteNonces();
+    } else if (this.nonceFile && this.file && existsSync(this.file)) {
+      // Devices but no nonces: the file was lost, or dropped by loseNonces() in the run before.
+      this.guard = true;
     }
   }
 
@@ -193,10 +214,25 @@ export class DeviceRegistry {
   private rewriteNonces(): void {
     if (!this.nonceFile) return;
     try {
-      writeFileSync(this.nonceFile, [...this.nonces].map(([seen, until]) => `${seen} ${until}\n`).join(""), { mode: 0o600 });
+      const tmp = `${this.nonceFile}.tmp`;
+      writeFileSync(tmp, [...this.nonces].map(([seen, until]) => `${seen} ${until}\n`).join(""), { mode: 0o600 });
+      renameSync(tmp, this.nonceFile);
     } catch {
-      this.nonceFile = undefined;
+      this.loseNonces();
     }
+  }
+
+  /** The nonces can no longer be kept on disk: memory serves for this run, and the stale file must not be believed by the next. */
+  private loseNonces(): void {
+    if (!this.nonceFile) return;
+    try {
+      rmSync(this.nonceFile, { force: true });
+    } catch {
+      // Nothing more can be done here; the journal says it.
+      console.error("[site] devices: the nonces file can be neither written nor removed");
+    }
+    this.nonceFile = undefined;
+    this.guard = true;
   }
 
   /** Devices claimed and never confirmed are forgotten. */
@@ -290,7 +326,7 @@ export class DeviceRegistry {
     if (Math.abs(now - r.time) > CLOCK_WINDOW) return { ok: false, error: "clock", serverTime: now };
     // Without the nonces of before on disk, a request accepted just before a restart could be played
     // again: it may be timed up to one window after the start. All of those are refused.
-    if (!this.nonceFile && r.time <= this.startedAt + CLOCK_WINDOW) return { ok: false, error: "clock", serverTime: now };
+    if ((this.guard || !this.nonceFile) && r.time <= this.startedAt + CLOCK_WINDOW) return { ok: false, error: "clock", serverTime: now };
     const device = this.damaged ? undefined : this.devices.find((d) => d.id === r.deviceId && d.state === "active");
     const key = device && this.keys.get(device.id);
     let good = false;
@@ -317,7 +353,7 @@ export class DeviceRegistry {
       try {
         appendFileSync(this.nonceFile, `${seen} ${until}\n`, { mode: 0o600 });
       } catch {
-        this.nonceFile = undefined;
+        this.loseNonces();
       }
     }
     device.lastSeenAt = now;
@@ -336,6 +372,14 @@ export class DeviceRegistry {
     d.wrongDisarm = (d.wrongDisarm ?? 0) + 1;
     this.save();
     return true;
+  }
+
+  /** Home Assistant did not check the code (closed by its own guard, nothing configured): the try is given back. */
+  cancelDisarm(deviceId: string): void {
+    const d = this.devices.find((x) => x.id === deviceId);
+    if (!d || !d.wrongDisarm) return;
+    d.wrongDisarm -= 1;
+    this.save();
   }
 
   /** How that try ended: a right code forgets the wrong ones before it. */

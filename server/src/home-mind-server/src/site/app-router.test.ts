@@ -39,6 +39,7 @@ describe("the applications' own door (/site/app)", () => {
   const lines: string[] = [];
   const calls: { domain: string; service: string; entities: string[]; data: Record<string, unknown> }[] = [];
   let haDown = false;
+  let haSays: unknown, haSaysSet = false;
   let now = 2_000_000_000_000;
   const registry = new DeviceRegistry({ now: () => now, startedAt: now - 3_600_000, isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
   const ha = {
@@ -46,6 +47,7 @@ describe("the applications' own door (/site/app)", () => {
     call: async (domain: string, service: string, entities: string[], data: Record<string, unknown>) => {
       if (haDown) throw new Error("down");
       calls.push({ domain, service, entities, data });
+      if (domain === "nives" && service === "disarm" && (haSays !== undefined || haSaysSet)) return haSays;
       if (domain === "nives" && service === "disarm") return data.code === "4321" ? { ok: true, message: "Alarme désarmée." } : { ok: false, message: "Code erroné." };
       return undefined;
     },
@@ -254,7 +256,7 @@ describe("the applications' own door (/site/app)", () => {
       const res = await disarm(d, "4321");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true });
-      expect(calls.slice(before)).toEqual([{ domain: "nives", service: "disarm", entities: [], data: { code: "4321" } }]);
+      expect(calls.slice(before).filter((c) => c.domain === "nives")).toEqual([{ domain: "nives", service: "disarm", entities: [], data: { code: "4321" } }]);
     });
     it("a role without the right cannot even try", async () => {
       const car = await active("autoradio", "Sans droit");
@@ -282,7 +284,7 @@ describe("the applications' own door (/site/app)", () => {
       const all = await Promise.all(Array.from({ length: 12 }, (_, i) => disarm(d, String(1000 + i))));
       expect(all.filter((r) => r.status === 403).length).toBe(3);
       expect(all.filter((r) => r.status === 423).length).toBe(9);
-      expect(calls.length - before).toBe(3);
+      expect(calls.slice(before).filter((c) => c.domain === "nives").length).toBe(3);
     });
     it("a right code forgets the wrong ones before it", async () => {
       const d = await active("telephone", "Oubli");
@@ -315,18 +317,115 @@ describe("the applications' own door (/site/app)", () => {
     });
   });
 
-  describe("strangers who insist", () => {
-    it("many refused requests from one address close the door to it for a while, not to the others", async () => {
-      const d = await active("telephone", "Insistant");
-      const bad = { id: d.id, key: pair() };
-      const from = (ip: string, who: Dev) => signed(who, "GET", "/me", undefined, { headers: { "x-forwarded-for": ip } });
-      let last = 0;
-      for (let i = 0; i < 40; i++) last = (await from("203.0.113.99", bad)).status;
-      expect(last).toBe(429);
-      expect((await from("203.0.113.99", d)).status).toBe(429);
-      expect((await from("203.0.113.100", d)).status).toBe(200);
-      now += 5 * 60_000;
-      expect((await from("203.0.113.99", d)).status).toBe(200);
+  describe("after the review", () => {
+    it("a stranger who insists from the phone's own address does not keep the phone out", async () => {
+      const d = await active("telephone", "Même adresse");
+      for (let i = 0; i < 60; i++) await fetch(origin + "/site/app/me");
+      expect((await signed(d, "GET", "/me")).status).toBe(200);
+    });
+    it("a waiting device may ask again and again, and is answered once confirmed", async () => {
+      const d = await claim("telephone", "Patient");
+      for (let i = 0; i < 40; i++) expect((await signed(d, "GET", "/me")).status).toBe(401);
+      registry.confirm(d.id);
+      expect((await signed(d, "GET", "/me")).status).toBe(200);
+    });
+    it("only plain addresses exist: a path meant for another part of the server is not found, signed or not", async () => {
+      const d = await active("telephone", "Chemins tordus");
+      for (const path of ["/../api/me", "/%2e%2e/api/me", "//me", "/ME", "/me%20", "/x/..%2f..%2fapi/devices"]) {
+        const res = await signed(d, "GET", path);
+        expect([path, res.status]).toEqual([path, 404]);
+      }
+    });
+    it("a request signed for GET does not pass as HEAD", async () => {
+      const d = await active("telephone", "Méthode");
+      const time = now, nonce = randomBytes(12).toString("hex");
+      const bodyHash = createHash("sha256").update("").digest("hex");
+      const signature = d.key.sign(signingString({ deviceId: d.id, method: "GET", host: HOST, url: "/site/app/me", time, nonce, bodyHash }));
+      const res = await fetch(origin + "/site/app/me", { method: "HEAD", headers: { "x-igor-device": d.id, "x-igor-time": String(time), "x-igor-nonce": nonce, "x-igor-signature": signature } });
+      expect(res.status).toBe(401);
+    });
+    it("no fetching an address, no aiming at other players, no service outside the named ones", async () => {
+      const roles = parseRoles({ roles: [{ name: "large", device: true, read: ["*"], call: [{ services: ["*"], entities: ["*"] }] }] });
+      const reg = new DeviceRegistry({ now: () => now, startedAt: now - 3_600_000, isDeviceRole: () => true });
+      const app = express();
+      const done: string[] = [];
+      app.use("/site/app", createAppRouter({ roles, trustedProxies: ["127.0.0.1"], devices: reg, host: HOST, now: () => now, log: () => {}, ha: { states: async () => [], call: async (dom: string, svc: string) => { done.push(`${dom}.${svc}`); } } as never }));
+      const s = app.listen(0, "127.0.0.1");
+      await new Promise((r) => s.once("listening", r));
+      const saved = origin;
+      origin = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+      try {
+        const key = pair();
+        const claimed = reg.claim(reg.createCode("large", "Large").code, key.spki, "1.1.1.1");
+        if (!claimed.ok) throw new Error("claim");
+        reg.confirm(claimed.deviceId);
+        const d = { id: claimed.deviceId, key };
+        const refused: [string, string, Record<string, unknown>][] = [
+          ["media_player.play_media", "media_player.salon", { media_content_id: "http://10.0.0.1/x.mp3", media_content_type: "music" }],
+          ["media_player.join", "media_player.salon", { group_members: ["media_player.chambre"] }],
+          ["vacuum.send_command", "vacuum.robot", { command: "x" }],
+          ["input_select.set_options", "input_select.mode", { options: ["a"] }],
+          ["light.constructor", "light.salon", {}],
+          ["switch.turn_on", "light.salon", {}],
+        ];
+        for (const [service, entity_id, data] of refused) expect([service, (await signed(d, "POST", "/service", { service, entity_id, data })).status]).toEqual([service, 403]);
+        expect(done).toEqual([]);
+        expect((await signed(d, "POST", "/service", { service: "media_player.volume_set", entity_id: "media_player.salon", data: { volume_level: 0.3 } })).status).toBe(200);
+        expect(done).toEqual(["media_player.volume_set"]);
+      } finally {
+        origin = saved;
+        s.close();
+      }
+    });
+    it("a device whose role left the roles file is refused", async () => {
+      const reg = new DeviceRegistry({ now: () => now, startedAt: now - 3_600_000, isDeviceRole: () => true });
+      const app = express();
+      app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: reg, host: HOST, now: () => now, log: () => {}, ha: ha as never }));
+      const s = app.listen(0, "127.0.0.1");
+      await new Promise((r) => s.once("listening", r));
+      const saved = origin;
+      origin = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+      try {
+        const key = pair();
+        const claimed = reg.claim(reg.createCode("disparu", "Sans rôle").code, key.spki, "1.1.1.1");
+        if (!claimed.ok) throw new Error("claim");
+        reg.confirm(claimed.deviceId);
+        expect((await signed({ id: claimed.deviceId, key }, "GET", "/states")).status).toBe(403);
+      } finally {
+        origin = saved;
+        s.close();
+      }
+    });
+    it("Home Assistant closed by its own guard, or without a code: the right code is not a wrong try", async () => {
+      const d = await active("telephone", "Garde de HA");
+      for (const [flag, status] of [["locked", 429], ["unconfigured", 503]] as const) {
+        haSays = { ok: false, [flag]: true, message: "…" };
+        for (let i = 0; i < 5; i++) expect((await signed(d, "POST", "/alarme/desarmer", { code: "4321" })).status).toBe(status);
+        haSays = undefined;
+        expect(registry.list().find((x) => x.id === d.id)!.wrongDisarm ?? 0).toBe(0);
+      }
+      expect((await signed(d, "POST", "/alarme/desarmer", { code: "4321" })).status).toBe(200);
+    });
+    it("an answer of Home Assistant that says nothing is a wrong try, never a right one", async () => {
+      const d = await active("telephone", "Réponse vide");
+      for (const odd of ["ok", null, [], { ok: "true" }, { ok: 1 }]) {
+        registry.unlockDisarm(d.id);
+        haSays = odd;
+        haSaysSet = true;
+        expect((await signed(d, "POST", "/alarme/desarmer", { code: "4321" })).status).toBe(403);
+      }
+      haSays = undefined;
+      haSaysSet = false;
+    });
+    it("the owner is told of a disarming and of a lock, never with the code", async () => {
+      const d = await active("telephone", "Prévenu");
+      const before = calls.length;
+      await signed(d, "POST", "/alarme/desarmer", { code: "4321" });
+      for (let i = 0; i < 3; i++) await signed(d, "POST", "/alarme/desarmer", { code: "0000" });
+      await new Promise((r) => setTimeout(r, 20));
+      const told = calls.slice(before).filter((c) => c.domain === "persistent_notification");
+      expect(told.length).toBe(2);
+      expect(JSON.stringify(told)).not.toMatch(/4321|0000/);
     });
   });
 });
