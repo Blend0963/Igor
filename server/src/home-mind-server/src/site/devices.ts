@@ -128,6 +128,12 @@ const domainOf = (id: string) => id.slice(0, id.indexOf("."));
  * names. The alarm and the locks are not in it. A group of lights still acts
  * on its members: what a role lists is the owner's choice.
  */
+/** Is this one of the services a device may use by the ordinary way (a lamp on, a cover closed…)? */
+export function isDeviceService(service: string): boolean {
+  const domain = domainOf(service);
+  return Object.hasOwn(DEVICE_SERVICES, domain) && DEVICE_SERVICES[domain].includes(service.slice(domain.length + 1));
+}
+
 export function deviceMayCall(role: Role, service: string, entityIds: readonly string[]): boolean {
   if (!role.device || entityIds.length === 0) return false;
   const domain = domainOf(service);

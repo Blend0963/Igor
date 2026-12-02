@@ -18,9 +18,11 @@
 
 import { createHash } from "node:crypto";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
-import { deviceMayCall, type Device, type DeviceRegistry } from "./devices.js";
-import { canRead, type Role } from "./roles.js";
-import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type HaGate } from "./router.js";
+import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from "./devices.js";
+import { canCall, canRead, type Role } from "./roles.js";
+import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
+import { entitiesShown } from "./shown.js";
+import type { DeviceReach } from "../llm/device-turn.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -36,8 +38,40 @@ export interface AppOptions {
    * role handed here: Igor then reaches no more than the device itself may.
    */
   askFromDevice?: (owner: string, deviceId: string, role: Role, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  /** The dashboards as they are now (a role with `views` reads and drives what they show). */
+  dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
+  /** What no device that is not an administrator ever drives (DEVICE_PROTECTED_ENTITIES). */
+  protectedEntities?: ReadonlySet<string>;
   now?: () => number;
   log?: (line: string) => void;
+}
+
+/** Kinds no device but an administrator ever drives, even when a view shows them. */
+const NEVER_SHOWN_DOMAINS = new Set(["lock", "alarm_control_panel"]);
+
+/**
+ * What a device reads and drives, from its role (one rule for /states,
+ * /service, the stream and Igor's turns):
+ * - admin: what the role lists, like the owner on the site, never NEVER;
+ * - views: only the entities its views show (`shown`), by the ordinary
+ *   services and scenes, never a lock, the alarm, or a protected entity;
+ *   without the dashboards (`shown` undefined), nothing;
+ * - else: the closed list of deviceMayCall (the car).
+ */
+export function deviceReach(role: Role, shown: Set<string> | undefined, protectedEntities: ReadonlySet<string> = new Set()): DeviceReach {
+  if (role.admin) {
+    return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id) };
+  }
+  if (role.views) {
+    const may = (id: string) => !!shown?.has(id) && !protectedEntities.has(id) && !NEVER_SHOWN_DOMAINS.has(id.slice(0, id.indexOf(".")));
+    return {
+      mayCall: (service, ids) =>
+        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on") &&
+        ids.every((id) => may(id) && id.slice(0, id.indexOf(".")) === service.slice(0, service.indexOf("."))),
+      mayRead: (id) => !!shown?.has(id),
+    };
+  }
+  return { mayCall: (service, ids) => !NEVER.test(service) && deviceMayCall(role, service, ids), mayRead: (id) => canRead(role, id) };
 }
 
 const BODY_LIMIT = 16 * 1024;
@@ -151,12 +185,20 @@ export function createAppRouter(options: AppOptions): Router {
     res.json({ id: d.id, name: d.name, role: d.role, disarm: req.role!.disarm, talk: req.role!.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now() });
   });
 
+  /** The device's reach, with what its views show read now (a failure to read them shows nothing). */
+  const reachOf = async (role: Role): Promise<DeviceReach> => {
+    let shown: Set<string> | undefined;
+    if (role.views) shown = options.dashboards ? await options.dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined;
+    return deviceReach(role, shown, options.protectedEntities);
+  };
+
   router.get("/states", async (req: Signed, res: Response) => {
     try {
+      const reach = await reachOf(req.role!);
       const all = await options.ha.states();
       res.json(
         all
-          .filter((s) => canRead(req.role!, s.entity_id))
+          .filter((s) => reach.mayRead(s.entity_id))
           .map((s) => ({ ...s, attributes: Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k))) })),
       );
     } catch {
@@ -178,7 +220,7 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     const who = `${req.device!.id} (${req.role!.name})`;
-    if (NEVER.test(service) || !deviceMayCall(req.role!, service, entities)) {
+    if (!(await reachOf(req.role!)).mayCall(service, entities)) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
