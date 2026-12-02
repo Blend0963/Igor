@@ -1,6 +1,6 @@
 ## 0.62.77 — L'écran du mur obéit dès le premier ordre
 
-- L'entité `sensor.igor_screen_ordre` existe dès le démarrage de Home Assistant (avant, elle n'apparaissait qu'au premier ordre, et ce premier ordre était ignoré par le mur). Rappel : la partie « écran » de l'intégration n'est active que si l'affichage de la voix est allumé dans les réglages d'Igor.
+- L'entité `sensor.igor_screen_ordre` existe dès le démarrage de Home Assistant (avant, elle n'apparaissait qu'au premier ordre, et ce premier ordre était ignoré par le mur). **Les ordres de l'écran du mur marchent toujours**, que l'affichage de la voix soit allumé ou non dans les réglages d'Igor (avant, sans lui, l'écran n'obéissait pas, sans rien dire).
 - Essayé : les essais de l'intégration et de l'oreille. Pas encore essayé sur votre Home Assistant.
 
 ## 0.62.76 — Les noms de vos appareils dans ce qu'Igor a fait ; des tuiles à la bonne taille sur tous les écrans
