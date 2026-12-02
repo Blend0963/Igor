@@ -1,3 +1,12 @@
+## 0.62.69 — Le site : la page « Appareils » (derrière la porte)
+
+- **Une nouvelle page du site, « Appareils »**, pour le rôle qui la reçoit (`"pages": ["appareils"]`), donc derrière la porte et votre clé de sécurité. Vous y ajoutez un téléphone ou un autoradio : un nom, un rôle, et la page affiche un code valable cinq minutes, à saisir dans l'application.
+- **Vous confirmez vous-même chaque appareil** : il apparaît « en attente » avec une empreinte, à comparer à celle que l'application affiche. Tant que vous n'avez pas confirmé, il ne peut rien faire.
+- **Vous retirez un appareil d'un bouton** (perdu, volé, vendu), et vous **rétablissez le code de l'alarme** d'un téléphone bloqué après trois codes faux.
+- La page ne montre jamais de clé ; le code d'appairage n'est écrit dans aucun journal ; chaque geste est tracé avec votre nom.
+- **Les applications n'existent pas encore**, et rien de ce qu'elles appelleront n'est en service : cette page se prépare à les recevoir.
+- Testé par 6 essais de la page côté serveur et un passage dans un navigateur, avec des appareils simulés.
+
 ## 0.62.68 — Préparation : les appareils appairés (rien n'est encore en service)
 
 - **Rien ne change pour vous dans cette version.** Elle pose la première brique des applications Android : le registre des appareils appairés et la vérification de leurs demandes signées. Ce code n'écoute pas le réseau et n'est branché à rien.

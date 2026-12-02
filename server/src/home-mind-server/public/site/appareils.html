@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#131211">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<title>Igor · Appareils</title>
+<style>
+  :root { color-scheme: dark; --bg: #131211; --card: #1b1a18; --card2: #22201e; --line: #2c2a27; --fg: #ece7de; --dim: #9a948a; --mute: #6b665e; --red: #e0372f; --amber: #e2a94a; --green: #7fb58f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: Barlow, Rubik, system-ui, sans-serif; -webkit-font-smoothing: antialiased; padding: 28px clamp(16px, 5vw, 56px) 60px; }
+  main { max-width: 760px; margin: 0 auto; }
+  a { color: var(--dim); text-decoration: none; font-size: 14px; }
+  h1 { font-weight: 400; font-size: 28px; margin: 14px 0 4px; } p.sub { color: var(--dim); margin: 0 0 26px; line-height: 1.5; }
+  h2 { font-weight: 500; font-size: 16px; margin: 30px 0 10px; color: var(--dim); }
+  .c { background: var(--card); border-radius: 16px; padding: 18px 20px; margin-bottom: 12px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .grow { flex: 1; min-width: 180px; }
+  .n { font-size: 18px; } .m { color: var(--dim); font-size: 13.5px; margin-top: 3px; line-height: 1.45; }
+  .tag { font-size: 12.5px; border-radius: 12px; padding: 3px 10px; background: var(--card2); color: var(--dim); }
+  .tag.wait { color: var(--amber); } .tag.off { color: var(--mute); text-decoration: line-through; } .tag.lock { color: var(--red); }
+  .fp { font-family: ui-monospace, Menlo, monospace; font-size: 24px; letter-spacing: 0.08em; color: var(--amber); margin: 10px 0 4px; }
+  button { font: inherit; font-size: 15px; border: 0; border-radius: 22px; padding: 10px 18px; min-height: 44px; cursor: pointer; background: var(--card2); color: var(--fg); }
+  button.go { background: var(--fg); color: #161513; } button.no { color: var(--red); } button:disabled { opacity: 0.4; cursor: default; }
+  input, select { font: inherit; font-size: 16px; background: var(--card2); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; min-height: 44px; }
+  input { flex: 1; min-width: 180px; }
+  .code { font-family: ui-monospace, Menlo, monospace; font-size: clamp(30px, 8vw, 52px); letter-spacing: 0.14em; margin: 8px 0; }
+  .bar { height: 3px; background: var(--mute); border-radius: 2px; transform-origin: left; }
+  #msg { color: var(--red); min-height: 1.4em; margin-top: 10px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <a href="/site/">← Igor</a>
+  <h1>Appareils</h1>
+  <p class="sub">Les téléphones et autoradios qui parlent à Igor sans passer par la porte. Chacun a une clé qui ne sort jamais de lui : rien de ce qui est gardé ici ne permet de se faire passer pour un appareil.</p>
+
+  <div class="c">
+    <div class="row">
+      <input id="name" maxlength="60" placeholder="Nom de l'appareil (Téléphone de…)" autocomplete="off">
+      <select id="role" aria-label="Rôle"></select>
+      <button id="add" class="go" type="button">Ajouter</button>
+    </div>
+    <div id="pair" hidden>
+      <div class="m" style="margin-top:16px">Dans l'application, saisissez ce code. Il sert une seule fois.</div>
+      <div class="code" id="code"></div>
+      <div class="bar" id="bar"></div>
+      <div class="m" id="left"></div>
+    </div>
+    <div id="msg" role="status"></div>
+  </div>
+
+  <h2>Vos appareils</h2>
+  <div id="list"></div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var API = "/site/api", $ = function (id) { return document.getElementById(id); };
+  var until = 0, total = 0, timer = null;
+  function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
+  function say(text) { $("msg").textContent = text || ""; }
+  function call(path, body) {
+    return fetch(API + path, body === undefined ? { credentials: "same-origin" } : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) })
+      .then(function (r) { if (r.status === 403) throw new Error("Votre rôle n'ouvre pas cette page."); if (!r.ok) throw new Error("La demande a été refusée."); return r.json(); });
+  }
+  function when(ms) { return ms ? new Date(ms).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais"; }
+  function act(id, verb, ask) {
+    if (ask && !window.confirm(ask)) return;
+    call("/devices/" + id + "/" + verb, {}).then(load).catch(function (e) { say(e.message); });
+  }
+  function draw(data) {
+    var role = $("role");
+    if (!role.options.length) data.roles.forEach(function (r) { el("option", "", role, r).value = r; });
+    var list = $("list"); list.textContent = "";
+    if (!data.devices.length) el("div", "m", list, "Aucun appareil pour l'instant.");
+    data.devices.slice().sort(function (a, b) { return (a.state === "revoked") - (b.state === "revoked") || b.createdAt - a.createdAt; }).forEach(function (d) {
+      var c = el("div", "c", list), row = el("div", "row", c), left = el("div", "grow", row);
+      el("div", "n", left, d.name);
+      el("div", "m", left, "Rôle " + d.role + " · ajouté le " + when(d.createdAt) + (d.state === "active" ? " · vu le " + when(d.lastSeenAt) + (d.lastSeenIp ? " depuis " + d.lastSeenIp : "") : ""));
+      if (d.state === "pending") {
+        el("span", "tag wait", row, "en attente");
+        el("div", "m", c, "Comparez avec l'empreinte affichée par l'application. Si elles sont identiques, cet appareil est bien le vôtre.");
+        el("div", "fp", c, d.fingerprint);
+        var b = el("div", "row", c);
+        el("button", "go", b, "Ce sont les mêmes").addEventListener("click", function () { act(d.id, "confirm"); });
+        el("button", "no", b, "Ce n'est pas le mien").addEventListener("click", function () { act(d.id, "revoke"); });
+      } else if (d.state === "revoked") {
+        el("span", "tag off", row, "retiré");
+      } else {
+        if (d.locked) el("span", "tag lock", row, "code de l'alarme bloqué");
+        if (d.locked) el("button", "", row, "Rétablir le code").addEventListener("click", function () { act(d.id, "unlock"); });
+        el("button", "no", row, "Retirer").addEventListener("click", function () { act(d.id, "revoke", "Retirer « " + d.name + " » ? Il sera refusé dès sa prochaine demande."); });
+      }
+    });
+  }
+  function load() { return call("/devices").then(draw).catch(function (e) { say(e.message); }); }
+  function tick() {
+    var left = until - Date.now();
+    if (left <= 0) { clearInterval(timer); $("pair").hidden = true; load(); return; }
+    $("bar").style.transform = "scaleX(" + (left / total) + ")";
+    $("left").textContent = "Valable encore " + Math.floor(left / 60000) + " min " + String(Math.floor(left / 1000) % 60).padStart(2, "0") + " s.";
+    if (Math.floor(left / 1000) % 3 === 0) load();
+  }
+  $("add").addEventListener("click", function () {
+    say("");
+    var name = $("name").value.trim();
+    if (!name) { say("Donnez un nom à l'appareil."); return; }
+    call("/devices/code", { role: $("role").value, name: name }).then(function (made) {
+      $("code").textContent = made.code.replace(/(.{3})(?=.)/g, "$1 ");
+      until = made.expiresAt; total = until - Date.now(); $("pair").hidden = false; $("name").value = "";
+      clearInterval(timer); timer = setInterval(tick, 1000); tick();
+    }).catch(function (e) { say(e.message); });
+  });
+  load();
+})();
+</script>
+</body>
+</html>
