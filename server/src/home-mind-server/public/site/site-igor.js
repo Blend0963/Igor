@@ -7,7 +7,7 @@
 // without speech services on the server, the question is typed.
 (function () {
   "use strict";
-  var S, root, box, state = "closed", audio = null, recorder = null, stream = null, closeTimer = null, stopWatch = null, cards = [];
+  var S, root, box, state = "closed", audio = null, recorder = null, stream = null, closeTimer = null, stopWatch = null, cards = [], wave = [];
 
   var CSS = [
     ":host { all: initial; font-family: var(--igor-font, var(--primary-font-family, sans-serif)); color: var(--primary-text-color, #ece7de); --red: var(--igor-signal, #e5323b); }",
@@ -31,12 +31,35 @@
     "input { flex: 1; min-width: 0; background: var(--card-background-color, #1b1a18); color: inherit; border: 0; border-radius: 22px; padding: 13px 18px; font: inherit; font-size: 16px; outline: none; }",
     "button.b { background: var(--card-background-color, #1b1a18); color: inherit; border: 0; border-radius: 22px; padding: 0 18px; font: inherit; font-size: 15px; cursor: pointer; min-height: 46px; }",
     "button.b.x { color: var(--secondary-text-color); }",
-    "@media (max-width: 700px) { .scene { grid-template-columns: 1fr !important; } .veil { padding: 3vh 5vw; } }"
+    // What moves: the voice's bars while Igor listens, the words that come one
+    // by one, the cards that rise one after the other, the thread of time left.
+    ".wave { display: none; gap: .7vh; align-items: center; height: 7vh; margin: 2.4vh 0 0; justify-content: center; } .listening .wave { display: flex; }",
+    ".wave i { width: .7vh; min-width: 4px; height: 12%; border-radius: 1vh; background: currentColor; transition: height .12s ease-out; }",
+    ".w { display: inline-block; opacity: 0; transform: translateY(.3em); animation: word .35s ease-out forwards; white-space: pre; }",
+    "@keyframes word { to { opacity: 1; transform: none; } }",
+    ".scene > div { animation: rise .55s cubic-bezier(.2,.7,.2,1) backwards; border-radius: var(--ha-card-border-radius, 14px); }",
+    "@keyframes rise { from { opacity: 0; transform: translateY(4vh) scale(.97); } }",
+    ".scene > div.gone { animation: leave .3s ease-in forwards; }",
+    "@keyframes leave { to { opacity: 0; transform: translateY(2vh); } }",
+    ".scene > div.new { box-shadow: 0 0 0 2px var(--primary-text-color, #ece7de); animation: rise .55s cubic-bezier(.2,.7,.2,1) backwards, ring 2.4s ease-out 1s forwards; }",
+    "@keyframes ring { to { box-shadow: 0 0 0 2px transparent; } }",
+    ".scene { transition: opacity .3s; } .scene.wait { opacity: .45; }",
+    ".left { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--disabled-text-color, #6b665e); transform-origin: left; transform: scaleX(0); }",
+    "@keyframes left { from { transform: scaleX(1); } to { transform: scaleX(0); } }",
+    "@media (max-width: 700px) { .scene { grid-template-columns: 1fr !important; } .veil { padding: 3vh 5vw; } }",
+    "@media (prefers-reduced-motion: reduce) { .w, .scene > div, .scene > div.new, .scene > div.gone { animation: none; opacity: 1; transform: none; } .left { display: none; } }"
   ].join("\n");
 
   function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
   function post(path, body, type) {
     return fetch(S.api + path, { method: "POST", credentials: "same-origin", headers: Object.assign({ "X-Igor-Site": "1" }, type ? { "Content-Type": type } : {}), body: body });
+  }
+  // A sentence written word by word.
+  function words(node, text, step) {
+    node.replaceChildren();
+    String(text || "").split(/ +/).filter(Boolean).forEach(function (w, i, all) {
+      el("span", "w", node, w + (i < all.length - 1 ? " " : "")).style.animationDelay = (i * step).toFixed(2) + "s";
+    });
   }
   function set(next, center) {
     state = next;
@@ -46,6 +69,7 @@
     if (stopWatch) { stopWatch(); stopWatch = null; }
     cards = [];
     box.scene.replaceChildren();
+    box.scene.classList.remove("wait");
     box.acts.replaceChildren();
   }
   function stopSound() {
@@ -61,23 +85,62 @@
     state = "closed";
     box.className = "veil";
   }
-  function later(ms) { clearTimeout(closeTimer); closeTimer = setTimeout(close, ms); }
+  // The screen goes back to what it showed, and a thread says how long is left.
+  function hold() { clearTimeout(closeTimer); box.left.style.animation = "none"; }
+  function later(ms) {
+    hold();
+    closeTimer = setTimeout(close, ms);
+    void box.left.offsetWidth;
+    box.left.style.animation = "left " + ms + "ms linear forwards";
+  }
 
   function show(answer) {
     set("answer");
-    box.a.textContent = answer.answer || "…";
+    words(box.a, answer.answer || "…", 0.06);
     box.hint.textContent = "";
+    box.acts.replaceChildren();
     (answer.actions || []).forEach(function (act) { el("span", "", box.acts, act.label); });
-    var scene = answer.scene || [];
-    box.scene.style.gridTemplateColumns = "repeat(" + Math.min(scene.length, 3) + ", minmax(0, 1fr))";
-    var hass = S.hass();
-    scene.forEach(function (cfg) {
-      var card = S.createCard(cfg);
-      card.hass = hass;
-      el("div", "", box.scene).appendChild(card);
-      cards.push(card);
+    var scene = answer.scene || [], hass = S.hass();
+    // The cards already there that still serve stay where they are (the very
+    // same ones) and slide to their new place; the others leave; the new ones
+    // rise one after the other, ringed for a moment when they join others.
+    var before = cards.map(function (c) { return { c: c, box: c.wrap.getBoundingClientRect() }; });
+    var next = scene.map(function (cfg) {
+      var key = JSON.stringify(cfg), old = null;
+      cards.forEach(function (c) { if (!old && c.key === key && !c.taken) { old = c; c.taken = true; } });
+      return old || { key: key, cfg: cfg, fresh: true };
     });
-    stopWatch = S.onHass(function (h) { cards.forEach(function (c) { c.hass = h; }); });
+    cards.forEach(function (c) { if (!c.taken) { var w = c.wrap; w.classList.add("gone"); setTimeout(function () { w.remove(); }, 320); } });
+    var kept = next.filter(function (c) { return !c.fresh; }).length, rank = 0;
+    box.scene.classList.remove("wait");
+    box.scene.style.gridTemplateColumns = "repeat(" + Math.max(1, Math.min(scene.length, 3)) + ", minmax(0, 1fr))";
+    next.forEach(function (c) {
+      c.taken = false;
+      if (c.fresh) {
+        c.fresh = false;
+        c.card = S.createCard(c.cfg);
+        c.card.hass = hass;
+        c.wrap = el("div", kept ? "new" : "");
+        c.wrap.style.animationDelay = (rank++ * 0.25) + "s";
+        c.wrap.appendChild(c.card);
+      } else c.wrap.classList.remove("new");
+      box.scene.appendChild(c.wrap);
+    });
+    cards = next;
+    before.forEach(function (b) {
+      if (cards.indexOf(b.c) < 0) return;
+      var now = b.c.wrap.getBoundingClientRect(), w = b.c.wrap;
+      if (!b.box.width || !now.width) return;
+      w.style.animation = "none";
+      w.style.transformOrigin = "0 0";
+      w.style.transform = "translate(" + (b.box.left - now.left) + "px," + (b.box.top - now.top) + "px) scale(" + (b.box.width / now.width) + "," + (b.box.height / now.height) + ")";
+      void w.offsetWidth;
+      w.style.transition = "transform .5s cubic-bezier(.2,.7,.2,1)";
+      w.style.transform = "";
+      setTimeout(function () { w.style.transition = ""; w.style.transformOrigin = ""; }, 520);
+    });
+    if (stopWatch) stopWatch();
+    stopWatch = S.onHass(function (h) { cards.forEach(function (c) { c.card.hass = h; }); });
     if (S.me().voice && answer.answer) {
       post("/igor/tts", JSON.stringify({ text: answer.answer }), "application/json").then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
         if (!b || state !== "answer") return;
@@ -90,18 +153,22 @@
   function ask(text) {
     text = String(text || "").trim();
     if (!text) { close(); return; }
-    clearTimeout(closeTimer);
+    hold();
     stopSound();
-    clearScene();
-    box.q.textContent = "« " + text + " »";
+    // A second question while cards are shown: they stay, dimmed, until the
+    // answer says which ones still serve.
+    var follow = state === "answer" && cards.length > 0;
+    if (follow) box.scene.classList.add("wait"); else clearScene();
+    words(box.q, "«\u00a0" + text + "\u00a0»", 0.07);
     box.a.textContent = "";
     box.hint.textContent = "Igor réfléchit…";
-    set("thinking", true);
+    set("thinking", !follow);
     post("/igor/ask", JSON.stringify({ text: text }), "application/json").then(function (r) {
       if (r.status === 403) throw new Error("Votre rôle ne permet pas de parler à Igor.");
       if (!r.ok) throw new Error("Igor ne répond pas pour l'instant.");
       return r.json();
     }).then(show).catch(function (e) {
+      clearScene();
       set("answer");
       box.a.textContent = e.message || "Igor ne répond pas pour l'instant.";
       later(8000);
@@ -110,7 +177,7 @@
 
   // Listening: until a silence follows the words, or twelve seconds, or a tap.
   function listen() {
-    clearTimeout(closeTimer);
+    hold();
     stopSound();
     clearScene();
     box.q.textContent = "";
@@ -149,6 +216,9 @@
           an.getByteTimeDomainData(data);
           var peak = 0;
           for (var i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i] - 128));
+          // The bars follow the voice: the newest level in the middle, the older ones outwards.
+          wave.push(Math.min(1, peak / 60)); if (wave.length > 5) wave.shift();
+          box.bars.forEach(function (b, k) { var v = wave[wave.length - 1 - Math.abs(k - 4)] || 0; b.style.height = Math.round(12 + v * 88) + "%"; });
           if (peak > 14) { spoke++; quiet = 0; } else if (spoke > 3) quiet++;
           if (quiet > 14) stop(); // about a second and a half of silence after the words
         }, 100);
@@ -172,11 +242,15 @@
     box = el("div", "veil", sh);
     var head = el("div", "head", box), eye = el("div", "eye", head);
     el("i", "", eye);
-    var words = el("div", "", head);
-    box.q = el("div", "q", words);
-    box.a = el("div", "a", words);
-    box.hint = el("div", "hint", words);
-    box.acts = el("div", "acts", words);
+    var text = el("div", "", head);
+    box.q = el("div", "q", text);
+    box.a = el("div", "a", text);
+    box.hint = el("div", "hint", text);
+    box.acts = el("div", "acts", text);
+    var bars = el("div", "wave", text);
+    box.bars = [];
+    for (var k = 0; k < 9; k++) box.bars.push(el("i", "", bars));
+    box.left = el("div", "left", box);
     box.scene = el("div", "scene", box);
     var foot = el("form", "foot", box);
     box.input = el("input", "", foot);
@@ -185,7 +259,7 @@
     var again = el("button", "b", foot, "Parler"), shut = el("button", "b x", foot, "Fermer");
     again.type = shut.type = "button";
     foot.addEventListener("submit", function (e) { e.preventDefault(); var v = box.input.value; box.input.value = ""; ask(v); });
-    box.input.addEventListener("input", function () { clearTimeout(closeTimer); });
+    box.input.addEventListener("input", hold);
     again.addEventListener("click", listen);
     shut.addEventListener("click", close);
     eye.addEventListener("click", function () {
