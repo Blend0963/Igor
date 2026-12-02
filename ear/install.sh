@@ -102,6 +102,8 @@ if [ ! -f "$CONF/config.toml" ]; then
 fi
 mkdir -p "$HOME/.config/systemd/user"
 install -m 644 "$HERE/igor-ear.service" "$HOME/.config/systemd/user/igor-ear.service"
+# The sound controls (`run.sh son`), installed but only started on request.
+install -m 644 "$HERE/igor-sound.service" "$HOME/.config/systemd/user/igor-sound.service"
 # Keep the user's services running without a login session.
 sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload

@@ -1,3 +1,11 @@
+## 0.62.79 — Le volume de la télé et le Bluetooth depuis tous les écrans
+
+- **Une nouvelle commande de l'oreille, `run.sh son`** (service `igor-sound`), pour la machine qui joue le son de la maison : le volume de la télé et le Bluetooth se règlent depuis n'importe quel écran, par cinq entrées de Home Assistant que toutes les cartes savent afficher : `input_number.volume_tele` (0 à 100), `input_boolean.bluetooth` (allumé ou éteint), les boutons `input_button.bluetooth_appairer` et `input_button.bluetooth_deconnecter`, et `input_text.bluetooth_appareil` qui montre l'appareil connecté (ou « aucun »).
+- **La carte son ne bouge plus** : le volume de la télé est celui de la boucle qui l'amène aux enceintes. S'il est changé ailleurs (pavucontrol), l'entrée de Home Assistant suit.
+- **« Appairer »** cherche pendant 2 minutes et prend le premier casque, écouteur ou haut-parleur qui se présente (jamais un téléphone, une souris ou un clavier), l'approuve et le connecte. **« Déconnecter »** déconnecte les appareils audio.
+- Un compte Home Assistant non administrateur suffit. Les noms des entrées se changent dans `[sound]` de la configuration de l'oreille. Les autres commandes de l'oreille ne changent pas.
+- Essayé : les essais de l'oreille (avec de faux pactl, bluetoothctl et Home Assistant), et le réglage du volume sur un vrai PipeWire 1.0 avec une boucle de test. Pas encore essayé sur votre machine du son ni avec un vrai casque Bluetooth.
+
 ## 0.62.78 — L'écran du mur obéit, sans réglage à toucher
 
 - **Les ordres de l'écran du mur marchent toujours**, que l'affichage de la voix soit allumé ou non dans les réglages d'Igor. Avant, sans cette option, l'écran n'obéissait pas, sans rien dire, et son état n'apparaissait pas dans Home Assistant.
