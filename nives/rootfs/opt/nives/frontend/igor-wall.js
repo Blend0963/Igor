@@ -3212,6 +3212,8 @@
   //     - { entity: light.salon, name: Salon }
   //   watch:                         # what the sentence mentions when it is so
   //     - { entity: binary_sensor.cle, state: "off", text: "La clé n'est pas sur son socle." }
+  //     - { entity: binary_sensor.cle, state: "off", countdown: 5, text: "Clé retirée : l'écran s'éteint dans {}." }
+  //       # countdown: minutes counted down from the moment the state changed ({} is what is left)
   //   phrases:                       # sentences that take turns with « Tout va bien » ({} is the entity's state)
   //     - { entity: sensor.demain_matin, text: "Demain : {}° le matin." }
   //   phrase_seconds: 8              # how long each sentence stays
@@ -3242,6 +3244,7 @@
       clearInterval(this.turn); this.turn = null;
       clearTimeout(this.swap); this.swap = null;
       clearTimeout(this.sleep); this.sleep = null;
+      clearInterval(this.count); this.count = null;
       if (this._built) { this._built = false; this.shadowRoot.innerHTML = ""; }
     }
     build() {
@@ -3407,7 +3410,18 @@
       });
       // Something to look at: the sentence says so and stays. Otherwise the
       // calm sentence takes turns with the ones given, those that can be said.
-      if (wrong.length) {
+      // A watched thing with a countdown: its sentence is rewritten every second with what is left.
+      var timed = wrong.length === 1 && wrong[0].countdown ? wrong[0] : null;
+      clearInterval(this.count); this.count = null;
+      if (timed) {
+        var since = Date.parse((hass.states[timed.entity] || {}).last_changed) || Date.now();
+        var left = () => {
+          var s = Math.max(0, Math.round(Number(timed.countdown) * 60 - (Date.now() - since) / 1000));
+          return String(timed.text || "{}").replace("{}", Math.floor(s / 60) + " min " + pad(s % 60));
+        };
+        this.lines = [left()];
+        this.count = setInterval(() => { this.lines = [left()]; this.shown = this.lines[0]; this.tx.textContent = this.shown; }, 1000);
+      } else if (wrong.length) {
         this.lines = [wrong.length > 1 ? "À regarder à la maison." : (wrong[0].text || wrong[0].entity)];
       } else {
         this.lines = [c.calm || "Tout va bien à la maison."].concat((c.phrases || []).map((ph) => {
@@ -5874,7 +5888,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.65";
+  var GPS_CARD_VERSION = "0.62.66";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];

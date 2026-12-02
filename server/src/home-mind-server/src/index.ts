@@ -33,6 +33,7 @@ import { WorkspaceStore } from "./memory/workspace-store.js";
 import { configureVision, createVisionDescriber } from "./llm/vision.js";
 import { Scheduler, setScheduler } from "./jobs/scheduler.js";
 import { HouseWatch, houseContext } from "./jobs/house-watch.js";
+import { StandbyPhrase } from "./jobs/standby-phrase.js";
 import { leanMode } from "./llm/lean.js";
 import { createOneShot } from "./llm/one-shot.js";
 import { setConfigDir } from "./llm/home-tools.js";
@@ -367,6 +368,24 @@ const houseWatch = new HouseWatch(
   }
 );
 houseWatch.start();
+
+// The wall's sentence at rest, written by the cheap model every few minutes
+// (jobs/standby-phrase.ts). Off unless asked for, and in one Igor only.
+const phraseMinutes = Number(process.env.STANDBY_PHRASE_MINUTES ?? 0);
+if (phraseMinutes > 0) {
+  const phraseEntity = (process.env.STANDBY_PHRASE_ENTITY ?? "").trim() || "sensor.igor_phrase";
+  new StandbyPhrase({
+    readStates: () => ha.getStatesForWatch(false),
+    context: (states) =>
+      houseContext(states, async (entityId) => {
+        const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
+        return Array.isArray(res) ? undefined : res.service_response;
+      }),
+    judge: createOneShot(config, "phrase"),
+    publish: (text) => ha.setState(phraseEntity, text, { friendly_name: "Igor phrase", icon: "mdi:format-quote-close" }),
+    when: async () => new Date().toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: await scheduler.timeZone() }),
+  }).start(phraseMinutes);
+}
 
 const diagnostics = createDiagnostics({ config, ha, memory, tts: tts ?? undefined, stt: stt ?? undefined });
 
