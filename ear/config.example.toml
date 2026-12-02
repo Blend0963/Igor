@@ -103,6 +103,21 @@ key_entity = ""                # e.g. "binary_sensor.usb_key"
 alarm_entity = ""              # e.g. "binary_sensor.alarm_triggered"
 camera = ""                    # e.g. "camera.living_room", shown on the guard
 
+[sound]
+# The sound machine's controls (`run.sh son`, igor-sound.service): the
+# television's volume (the volume of its PipeWire loopback, the sound card
+# staying at its base level) and the Bluetooth, from any screen. Create these
+# helpers in Home Assistant (Settings > Devices & services > Helpers); an
+# account that is not an administrator is enough.
+volume_entity = "input_number.volume_tele"              # 0 to 100, step 1
+bluetooth_entity = "input_boolean.bluetooth"            # the controller on or off
+pair_entity = "input_button.bluetooth_appairer"         # looks for an audio device for pair_seconds
+disconnect_entity = "input_button.bluetooth_deconnecter"
+device_entity = "input_text.bluetooth_appareil"         # the audio device connected, or "aucun"
+loopback_source = ""           # the source the television's loopback reads; empty: the loopback loaded
+pair_seconds = 120
+poll = 3                       # seconds between two readings of the real state
+
 [log]
 # Notes kept in ~/.local/state/igor-ear/observations.jsonl, on this machine only.
 keep_days = 7

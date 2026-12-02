@@ -270,6 +270,22 @@
       var act = function (op) { closeSheet(); at(ci, ki).then(function (a) { op.at = a; send([op]); }); };
       button(p, "Renommer", "", function () { ask("Nouveau nom", tile.name || names[tile.entity], function (v) { act({ op: "rename-tile", index: ti, name: v }); }); });
       button(p, "Changer l'icône (mdi:…)", "", function () { ask("Icône, par exemple mdi:lamp", tile.icon || "mdi:", function (v) { act({ op: "set-tile-icon", index: ti, icon: v }); }); });
+      if (/^media_player\./.test(tile.entity || "")) {
+        // The sources this player's tile shows, by the names you give them: « HDMI 1=Shield; HDMI 2=PS5 » (« - » : all again).
+        var now = Object.keys(tile.sources || {}).map(function (k) { return k + "=" + tile.sources[k]; }).join("; ");
+        button(p, "Sources affichées", "", function () {
+          ask("Sources gardées, vrai nom=nom affiché, séparées par « ; » (« - » pour toutes)", now || "HDMI 1=; HDMI 2=", function (v) {
+            var sources = {};
+            if (v !== "-") v.split(";").forEach(function (part) {
+              // A part without « = » keeps its own name: never everything erased by a forgotten « = ».
+              var i = part.indexOf("=");
+              var k = (i < 0 ? part : part.slice(0, i)).trim(), n = i < 0 ? "" : part.slice(i + 1).trim();
+              if (k) sources[k] = n || k;
+            });
+            act({ op: "set-tile-sources", index: ti, sources: sources });
+          });
+        });
+      }
       button(p, "Avancer", "", function () { act({ op: "move-tile", from: ti, to: ti - 1 }); }).disabled = ti === 0;
       button(p, "Reculer", "", function () { act({ op: "move-tile", from: ti, to: ti + 1 }); }).disabled = ti >= count - 1;
       button(p, "Retirer la tuile", "rm", function () { act({ op: "remove-tile", index: ti }); });

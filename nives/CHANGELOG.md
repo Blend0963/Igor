@@ -1,3 +1,14 @@
+## 0.62.79 — Le volume de la télé et le Bluetooth depuis tous les écrans ; les sources du projecteur à vos noms
+
+- **Une nouvelle commande de l'oreille, `run.sh son`** (service `igor-sound`), pour la machine qui joue le son de la maison : le volume de la télé et le Bluetooth se règlent depuis n'importe quel écran, par cinq entrées de Home Assistant que toutes les cartes savent afficher : `input_number.volume_tele` (0 à 100), `input_boolean.bluetooth` (allumé ou éteint), les boutons `input_button.bluetooth_appairer` et `input_button.bluetooth_deconnecter`, et `input_text.bluetooth_appareil` qui montre l'appareil connecté (ou « aucun »).
+- **La carte son ne bouge plus** : le volume de la télé est celui de la boucle qui l'amène aux enceintes. S'il est changé ailleurs (pavucontrol), l'entrée de Home Assistant suit.
+- **« Appairer »** cherche pendant 2 minutes et prend le premier casque, écouteur ou haut-parleur qui se présente, l'approuve et le connecte. Tout appareil qui se dit aussi clavier ou souris (même déguisé en casque) est refusé, et retiré s'il se révèle tel après l'appairage. Conseillé : démarrer le Bluetooth de la machine du son sans la prise en charge des claviers et souris (voir le guide). **« Déconnecter »** déconnecte les appareils audio.
+- Un compte Home Assistant non administrateur suffit. Les noms des entrées se changent dans `[sound]` de la configuration de l'oreille. Les autres commandes de l'oreille ne changent pas.
+- Essayé : les essais de l'oreille (avec de faux pactl, bluetoothctl et Home Assistant), et le réglage du volume sur un vrai PipeWire 1.0 avec une boucle de test. Pas encore essayé sur votre machine du son ni avec un vrai casque Bluetooth.
+- **La tablette des interrupteurs peut appuyer sur les boutons posés dans sa vue** (par exemple « Bluetooth appairer ») et régler le volume de la télé, comme pour les scènes : seulement ce que vous y avez mis, jamais un autre bouton de la maison.
+- **Dans l'éditeur du site** (✎ Modifier), une tuile de lecteur (projecteur, télé, enceinte) a un bouton **« Sources affichées »** : vous gardez seulement les sources utiles et leur donnez votre nom, par exemple `HDMI 1=Shield; HDMI 2=PS5`. L'application du téléphone ne montrera alors que ces sources, sous ces noms. « - » remet toutes les sources.
+- Essayé : les essais de l'éditeur (28), dont les noms piégés refusés. Le bouton de la page n'a pas d'essai dans le navigateur ; pas encore essayé sur votre site.
+
 ## 0.62.78 — L'écran du mur obéit, sans réglage à toucher
 
 - **Les ordres de l'écran du mur marchent toujours**, que l'affichage de la voix soit allumé ou non dans les réglages d'Igor. Avant, sans cette option, l'écran n'obéissait pas, sans rien dire, et son état n'apparaissait pas dans Home Assistant.

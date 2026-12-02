@@ -1,0 +1,12 @@
+[Unit]
+Description=Igor's sound controls: the television's volume and Bluetooth, from Home Assistant
+After=pipewire-pulse.service bluetooth.target
+Wants=pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.local/share/igor-ear/run.sh son
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

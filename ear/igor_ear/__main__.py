@@ -617,6 +617,28 @@ def screen(settings: Settings, check: bool = False) -> int:
     return 0
 
 
+def sound_controls(settings: Settings, check: bool = False) -> int:
+    from .sound import Sound, SoundSettings
+
+    s = SoundSettings(volume_entity=settings.sound_volume_entity, bluetooth_entity=settings.sound_bluetooth_entity,
+                      pair_entity=settings.sound_pair_entity, disconnect_entity=settings.sound_disconnect_entity,
+                      device_entity=settings.sound_device_entity, loopback_source=settings.sound_loopback_source,
+                      pair_seconds=settings.sound_pair_seconds, poll=settings.sound_poll)
+    so = Sound(s, settings.ha_url, settings.ha_token)
+    if check:
+        stream = so.stream()
+        print(f"Loopback:   {'sink input %s' % stream['index'] if stream else 'NOT FOUND (pactl list short modules)'}")
+        print(f"Volume:     {so.read_volume() if stream else '—'} %")
+        powered = so.read_powered()
+        print(f"Bluetooth:  {'on' if powered else 'off' if powered is False else 'NO CONTROLLER (bluetoothctl show)'}")
+        print(f"Connected:  {', '.join(name for _, name in so.connected_audio()) or 'aucun'}")
+        print(f"Entities:   {s.volume_entity}, {s.bluetooth_entity}, {s.pair_entity}, {s.disconnect_entity}, {s.device_entity}")
+        print(f"Home Assistant: {'yes' if settings.ha_url and settings.ha_token else 'NO ([home_assistant] url and token)'}")
+        return 0
+    so.serve()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="igor-ear", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -631,6 +653,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("text")
     sc = sub.add_parser("screen", help="the desk screen shared with a PC (started by the kiosk session)")
     sc.add_argument("--check", action="store_true", help="show what the screen service sees, change nothing")
+    sn = sub.add_parser("son", help="the television's volume and Bluetooth, from Home Assistant ([sound])")
+    sn.add_argument("--check", action="store_true", help="show what the sound service sees, change nothing")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     # faster-whisper announces every clip it processes; only its problems matter here.
@@ -656,6 +680,8 @@ def main(argv: list[str] | None = None) -> int:
         report(settings)
     elif args.command == "screen":
         return screen(settings, args.check)
+    elif args.command == "son":
+        return sound_controls(settings, args.check)
     elif args.command == "check":
         d = Addressing(extra_targets=settings.extra_targets, names=settings.names).decide(args.text)
         print(f"{'WOULD SEND' if d.accepted else 'ignored'} ({d.reason})")
