@@ -28,9 +28,9 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
 
 from .const import (
-    API_CHAT_ENDPOINT,
     API_HEALTH_ENDPOINT,
     API_MEMORY_ENDPOINT,
+    API_PHRASE_ENDPOINT,
     CONF_API_TOKEN,
     CONF_API_URL,
     CONF_SHARED_MEMORY,
@@ -2597,32 +2597,34 @@ def _async_register_trails(hass: HomeAssistant) -> None:
 
 @callback
 def _async_register_map_ask(hass: HomeAssistant) -> None:
-    """POST /api/nives/ask {"text": …}: the map's questions to Igor, always on
-    the online model (Mistral…), never on the house's local one — a
-    « situation » rides with each, which keeps the server off the local
-    model, and no conversation is kept (a one-shot, like an AI Task). The
-    house's lock applies as for Assist."""
+    """POST /api/nives/phrase {"question"?, "contexte", "format"}: what the map
+    asks Igor about data from the web (a place's card, a station, a hike, the
+    places around). These data are written by anyone: they never go through a
+    turn of Igor (/api/chat, its tools, a conversation), only through the
+    server's /api/phrase, one call to the model WITHOUT ANY TOOL, no history,
+    no memory (phrase.py). The house's lock applies as for Assist. The old
+    /api/nives/ask (a full turn) is gone: the map was its only user."""
     store = hass.data.setdefault(DOMAIN, {})
     if store.get("map_ask_view"):
         return
     store["map_ask_view"] = True
 
-    class MapAskView(HomeAssistantView):
-        url = "/api/nives/ask"
-        name = "api:nives:ask"
+    class MapPhraseView(HomeAssistantView):
+        url = "/api/nives/phrase"
+        name = "api:nives:phrase"
         requires_auth = True
 
         async def post(self, request: web.Request) -> web.Response:
             from .const import CONF_KEY_ENTITY
+            from .phrase import phrase_answer, phrase_body
             from .security import is_locked, settings, user_allowed
 
             try:
-                body = await request.json()
+                body = phrase_body(await request.json())
             except ValueError:
-                return self.json({"ok": False, "error": "JSON attendu"}, status_code=400)
-            text = str((body or {}).get("text") or "").strip()[:12000]
-            if not text:
-                return self.json({"ok": False, "error": "question vide"}, status_code=400)
+                body = None
+            if body is None:
+                return self.json({"ok": False, "error": "bad request"}, status_code=400)
             user = request.get("hass_user")
             sec = settings(hass)
             if is_locked(hass, sec.get(CONF_KEY_ENTITY)) and not await user_allowed(hass, user.id if user else None, sec.get("allowed_users") or []):
@@ -2631,24 +2633,23 @@ def _async_register_map_ask(hass: HomeAssistant) -> None:
             if entry is None:
                 return self.json({"ok": False, "error": "Igor n'est pas prêt"}, status_code=503)
             data = entry.runtime_data
-            payload = {
-                "message": text,
-                "userId": data.user_id,
-                "situation": "The person is looking at Igor's map (Igor Explorer) on a phone. Answer exactly in the format asked, in French.",
-            }
+            # `user` only counts for the server's quota (per person).
+            payload = {**body, **({"user": user.id} if user else {})}
             headers = {"Authorization": f"Bearer {data.api_token}"} if data.api_token else {}
             try:
-                async with async_get_clientsession(hass).post(f"{data.api_url}{API_CHAT_ENDPOINT}", json=payload, headers=headers,
-                                                              timeout=aiohttp.ClientTimeout(total=90)) as r:
-                    if r.status != 200:
-                        return self.json({"ok": False, "error": f"Igor a répondu {r.status}"}, status_code=502)
-                    answer = await r.json(content_type=None)
-            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                async with async_get_clientsession(hass).post(f"{data.api_url}{API_PHRASE_ENDPOINT}", json=payload, headers=headers,
+                                                              timeout=aiohttp.ClientTimeout(total=60)) as r:
+                    status = r.status
+                    try:
+                        answer = await r.json(content_type=None)
+                    except ValueError:
+                        answer = None
+            except (aiohttp.ClientError, TimeoutError) as err:
                 return self.json({"ok": False, "error": f"Igor injoignable ({type(err).__name__})"}, status_code=502)
-            said = (answer or {}).get("response")
-            return self.json({"ok": bool(said), "text": said or ""})
+            said, code = phrase_answer(status, answer)
+            return self.json(said, status_code=code)
 
-    hass.http.register_view(MapAskView())
+    hass.http.register_view(MapPhraseView())
 
     class MapSttView(HomeAssistantView):
         """The map's microphone: a WAV recorded by the page, written by

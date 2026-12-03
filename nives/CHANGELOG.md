@@ -8,6 +8,7 @@
 - **Vos lieux gardés sont les mêmes sur le site et sur le téléphone** (rangés par igor-geo, à votre nom ; 200 au plus).
 - **Le guidage** est rangé comme le croquis : le virage en grand en haut, la vitesse et la limite dessous, l'arrivée, la durée et la distance en bas, et la barre du trajet avec les radars, péages, stations, bouchons et la pluie.
 - **Mes trajets** (téléphone et autoradio) et le **mode trajet** (gros chiffres, tracé rouge, « hors ligne » quand le réseau manque) ; la fiche d'une gare avec ses lignes et prochains passages.
+- **Ce que la carte demande à Igor sur un lieu, une gare, une randonnée ou les lieux autour ne passe plus par une vraie conversation avec lui** : ces informations viennent du web (OpenStreetMap, Foursquare, recherche web) et n'importe qui peut y glisser une fausse consigne. Igor en dit maintenant quelques mots sans aucun outil (il ne peut rien allumer, rien chercher, rien envoyer), sans rien garder ni dans sa mémoire ni dans votre conversation, et au plus 30 fois par minute. Dans Home Assistant comme sur le site ; l'application Android utilisera la même porte.
 - **À faire de votre côté** : le jeton public Mapbox (`pk.`) avec `cles-geo.sh` ; la clé TomTom si vous voulez ce fond ; le fond d'Igor ne se dessine que si ses tuiles sont téléchargées dans igor-geo.
 
 ## 0.64.0 — Igor agit sur votre téléphone, l'autoradio le pilote, et l'application dessine toutes ses cartes

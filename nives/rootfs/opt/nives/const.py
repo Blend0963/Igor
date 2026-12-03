@@ -29,6 +29,8 @@ API_HEALTH_ENDPOINT = "/api/health"
 # into per-user memories into the shared one, once (see __init__.py).
 API_MEMORY_ENDPOINT = "/api/memory"
 API_STT_ENDPOINT = "/api/stt"
+# The map's questions on data from the web: one call to the model, no tool (phrase.py).
+API_PHRASE_ENDPOINT = "/api/phrase"
 API_TTS_ENDPOINT = "/api/tts"
 
 # Transcription is quick compared with a tool-using chat turn, but it now sits

@@ -10,6 +10,7 @@
  *   POST /service            { service, entity_id, data }: a closed list of kinds (deviceMayCall)
  *   POST /alarme/desarmer    { code }: Home Assistant checks the code; three wrong ones lock the device
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
+ *   POST /igor/phrase        { question?, contexte, format } → { ok, text }: quelques mots sur des données du web, sans outil (llm/phrase.ts)
  *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
  *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
@@ -38,6 +39,7 @@ import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 import { appReadRoutes } from "./app-read.js";
 import type { HaAsk } from "./ha-ws.js";
+import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -54,6 +56,11 @@ export interface AppOptions {
    * whoever gives this MUST pass on as the turn's `fromDevice`.
    */
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  /**
+   * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
+   * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
+   */
+  phrase?: { say: Phrase; quota: PhraseQuota };
   /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
   judge?: (system: string, question: string) => Promise<string | undefined>;
   /** The editor of dashboards (site/editor-routes.ts): for an admin device whose role may edit. */
@@ -113,6 +120,8 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
 }
 
 const BODY_LIMIT = 16 * 1024;
+/** 4 000 caractères de contexte et 500 de question, en UTF-8 et échappés en JSON. */
+const PHRASE_BODY_LIMIT = 32 * 1024;
 const VOICE_LIMIT = 8 * 1024 * 1024;
 const STREAMS_PER_DEVICE = 3;
 const NO_DISARM = /^(nives\.|alarm_control_panel\.alarm_disarm$)/;
@@ -164,6 +173,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
+  router.use("/igor/phrase", raw({ type: () => true, limit: PHRASE_BODY_LIMIT }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -412,6 +422,25 @@ export function createAppRouter(options: AppOptions): Router {
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }
+  });
+
+  // Ce que l'application demande sur des données du web (la fiche d'un lieu…) : jamais
+  // un tour d'Igor, aucun outil, rien dans la conversation de l'appareil (llm/phrase.ts).
+  // Même droit que /igor/ask : un rôle qui parle, un appareil dont quelqu'un répond.
+  router.post("/igor/phrase", async (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!req.role!.talk || !d.owner) {
+      res.status(403).json({ ok: false, error: "not allowed" });
+      return;
+    }
+    if (!options.phrase) {
+      res.status(503).json({ ok: false, error: "igor unavailable" });
+      return;
+    }
+    const said = await answerPhrase(options.phrase.say, options.phrase.quota, `device:${d.id}`, object(req));
+    // Ni la question ni le contexte dans le journal.
+    log(`[app] ${d.id} (${req.role!.name}): phrase ${said.status}`);
+    res.status(said.status).json(said.body);
   });
 
   // The changes of state, as they happen, of what the device reads: the application reacts at once

@@ -7231,22 +7231,37 @@
   function gpsPlaceSvg(icon, size, color) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24"><path fill="' + (color || "#fff") + '" d="' + (GPS_PLACE_SVG[icon] || GPS_PLACE_SVG["map-marker"]) + '"/></svg>';
   }
-  // Igor on the map: always the online model (Mistral…), never the house's
-  // local one — /api/nives/ask carries a « situation », which keeps Igor's
-  // server off the local model. An older Igor without it: Assist's agent.
-  function gpsAskIgor(hass, text, agent) {
-    if (hass.callApi) return hass.callApi("POST", "nives/ask", { text: text }).then(function (r) {
+  // Igor on the map: what the map shows comes from the web (OSM, Foursquare,
+  // Tavily…), written by anyone. It never goes through a turn of Igor (his
+  // tools, his conversation): « la phrase d'Igor » is one call to the model
+  // without any tool, nothing kept. `question`: the card's own words and the
+  // user's (≤ 500); `contexte`: the data (≤ 4000); `format`: "texte" | "json".
+  // In Home Assistant: /api/nives/phrase; on the site: /site/api/igor/phrase
+  // (site-hass.js). No other way: no Assist agent behind it.
+  var GPS_PHRASE_Q = 500, GPS_PHRASE_CTX = 4000;
+  function gpsPhraseClip(text, max) {
+    text = String(text == null ? "" : text);
+    return text.length <= max ? text : text.slice(0, max - 1) + "…";
+  }
+  // The context: its lines, as many as fit (the first ones first).
+  function gpsPhraseContext(lines) {
+    var out = "";
+    for (var i = 0; i < lines.length; i++) {
+      var l = String(lines[i] == null ? "" : lines[i]);
+      if (!l) continue;
+      var next = out ? out + "\n" + l : l;
+      if (next.length > GPS_PHRASE_CTX) { if (!out) out = gpsPhraseClip(l, GPS_PHRASE_CTX); break; }
+      out = next;
+    }
+    return out;
+  }
+  function gpsPhrase(hass, question, contexte, format) {
+    if (!hass || !hass.callApi) return Promise.reject(new Error("Igor injoignable"));
+    var body = { contexte: gpsPhraseClip(contexte, GPS_PHRASE_CTX), format: format === "json" ? "json" : "texte" };
+    if (question) body.question = gpsPhraseClip(question, GPS_PHRASE_Q);
+    return hass.callApi("POST", "nives/phrase", body).then(function (r) {
       if (r && r.ok && r.text) return r.text;
       throw new Error((r && r.error) || "vide");
-    }, function (e) { if (e && (e.status_code === 404 || e.status === 404)) return gpsAskAgent(hass, text, agent); throw e; });
-    return gpsAskAgent(hass, text, agent);
-  }
-  function gpsAskAgent(hass, text, agent) {
-    var hs = hass.states, a = agent || Object.keys(hs).find(function (id) { return id.indexOf("conversation.") === 0 && /igor|nives/i.test(id + " " + ((hs[id].attributes || {}).friendly_name || "")); });
-    return hass.callWS(Object.assign({ type: "conversation/process", text: text, language: "fr" }, a ? { agent_id: a } : {})).then(function (r) {
-      var said = r && r.response && r.response.speech && r.response.speech.plain && r.response.speech.plain.speech;
-      if (!said || r.response.response_type === "error") throw new Error("vide");
-      return said;
     });
   }
   // The style expressions, made once: a feature → its family, its icon.
@@ -14625,12 +14640,14 @@
         var where = poi ? [poi.street, poi.city].filter(Boolean).join(", ") : "";
         var mo = await Promise.race([moreP, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
         var fq = mo && mo.fsq, wb = mo && mo.web;
-        var txt = "Je regarde sur la carte « " + name + " » (" + kind + (where ? ", " + where : "") + ")" + (dist != null ? ", à " + gpsMetres(dist) + " de moi" : "") +
-          ". Il est " + when + (poi && poi.opening_hours ? ", horaires : " + poi.opening_hours : "") +
-          (fq && fq.rating ? ", note Foursquare " + fq.rating + "/10" : "") + (fq && fq.price ? ", prix " + fq.price : "") + (fq && fq.open_now != null ? (fq.open_now ? ", ouvert maintenant" : ", fermé maintenant") : "") +
-          (wb && wb.answer ? ". Ce qu'on en dit sur le web : " + wb.answer : "") +
-          ". En trois phrases courtes : qu'est-ce que c'est, est-ce que ça vaut le coup d'y aller maintenant, et un conseil.";
-        try { var said = await gpsAskIgor(this._hass, txt, this.config.agent); extra.innerHTML = '<b class="pv-src">Igor</b><p>' + esc(said) + '</p>'; }
+        // The place's card is data from the web: the context, never the question.
+        var ctx = gpsPhraseContext([
+          "Lieu regardé sur la carte : « " + name + " » (" + kind + (where ? ", " + where : "") + ")" + (dist != null ? ", à " + gpsMetres(dist) + " de moi" : "") + ".",
+          "Il est " + when + (poi && poi.opening_hours ? ", horaires : " + poi.opening_hours : "") + "." +
+            (fq && fq.rating ? " Note Foursquare " + fq.rating + "/10." : "") + (fq && fq.price ? " Prix " + fq.price + "." : "") + (fq && fq.open_now != null ? (fq.open_now ? " Ouvert maintenant." : " Fermé maintenant.") : ""),
+          wb && wb.answer ? "Ce qu'on en dit sur le web : " + wb.answer : "",
+        ]);
+        try { var said = await gpsPhrase(this._hass, "En trois phrases courtes : qu'est-ce que c'est, est-ce que ça vaut le coup d'y aller maintenant, et un conseil.", ctx, "texte"); extra.innerHTML = '<b class="pv-src">Igor</b><p>' + esc(said) + '</p>'; }
         catch (err) { extra.innerHTML = '<div class="pv-wait">Igor n\'a pas répondu.</div>'; }
         place();
       });
@@ -15126,11 +15143,11 @@
       var ctx = ["Nous sommes " + this.igorWhen() + ", je me déplace " + mode + (this.speedMps() > 1.5 ? " à " + Math.round(this.speedMps() * 3.6) + " km/h" : " (arrêté)") + (this.roadName && this.roadName.name ? ", sur " + this.roadName.name : "") + "."];
       ctx.push("Ma position : " + here[1].toFixed(5) + ", " + here[0].toFixed(5) + (this.localLive() ? " (GPS du téléphone, ±" + Math.round(this.accuracy || 0) + " m)" : "") + (this.homeHere ? ". Je suis chez moi, à la maison." : "."));
       if (this.dest && R) ctx.push("Je vais à " + this.dest.name + (R.cum && this.along != null ? ", il reste " + gpsMetres(Math.max(0, R.cum[R.cum.length - 1] - this.along)) : "") + ".");
-      var txt = "Tu es Igor, mon copilote. Ma question : « " + question + " ».\n" + ctx.join(" ") +
-        "\nLieux autour (id | nom | type | distance | direction | infos) :\n" + (lines.length ? lines.join("\n") : "(aucun lieu connu ici)") +
-        "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"ta réponse, 1 à 3 phrases courtes à l'oral, en français\", \"lieux\": [\"id\", …]} — « lieux » : de 0 à 5 id de la liste, ceux que tu recommandes ou dont tu parles, le meilleur d'abord. Tiens compte de l'heure et des horaires.";
+      // The user's words and the card's own rule are the question; the places (from the web) are the context.
+      var q = "Tu es mon copilote. Ma question : « " + gpsPhraseClip(question, 220) + " ». Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"1 à 3 phrases courtes à l'oral\", \"lieux\": [\"id\", …]}, « lieux » : 0 à 5 id de la liste, le meilleur d'abord. Tiens compte de l'heure et des horaires.";
+      var ctxText = gpsPhraseContext([ctx.join(" "), "Lieux autour (id | nom | type | distance | direction | infos) :"].concat(lines.length ? lines : ["(aucun lieu connu ici)"]));
       try {
-        var said = await gpsAskIgor(this._hass, txt, this.config.agent), A = this.igorParse(said);
+        var said = await gpsPhrase(this._hass, q, ctxText, "json"), A = this.igorParse(said);
         var chosen = A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean);
         this.showIgor("Igor", question, A.say || "…", chosen);
         if (A.say) this.say(A.say, "igor", true);
@@ -15185,11 +15202,11 @@
       cands.forEach((p) => { p.km = kmOf([p.lon, p.lat]); });
       cands.sort((x, y) => x.km - y.km);
       var arr = new Date(Date.now() + R0.duration * 1000), hm = String(arr.getHours()).padStart(2, "0") + ":" + String(arr.getMinutes()).padStart(2, "0");
-      var txt = "Tu es Igor, mon copilote. Je pars " + this.igorWhen() + " vers " + (d && d.name || "ma destination") + " : " + Math.round(total / 1000) + " km, " + Math.round(R0.duration / 60) + " min, arrivée vers " + hm + ".\n" +
-        "Lieux le long du trajet (id | nom | type | km depuis le départ | infos) :\n" + (cands.length ? cands.map((p) => this.igorLine(p, p.km)).join("\n") : "(aucun)") +
-        "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"2 phrases courtes à l'oral : ce qui vaut le coup sur ce trajet" + (R0.duration > 7200 ? ", et où faire une pause vers la 2e heure (le lieu et son km)" : "") + "\", \"lieux\": [\"id\", …]} — 0 à 4 id de la liste.";
+      var q = "Tu es mon copilote, je pars en voiture. Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"2 phrases courtes à l'oral : ce qui vaut le coup sur ce trajet" + (R0.duration > 7200 ? ", et où faire une pause vers la 2e heure (le lieu et son km)" : "") + "\", \"lieux\": [\"id\", …]}, 0 à 4 id de la liste.";
+      var ctxText = gpsPhraseContext(["Départ " + this.igorWhen() + " vers " + (d && d.name || "ma destination") + " : " + Math.round(total / 1000) + " km, " + Math.round(R0.duration / 60) + " min, arrivée vers " + hm + ".",
+        "Lieux le long du trajet (id | nom | type | km depuis le départ | infos) :"].concat(cands.length ? cands.map((p) => this.igorLine(p, p.km)) : ["(aucun)"]));
       try {
-        var A = this.igorParse(await gpsAskIgor(this._hass, txt, this.config.agent));
+        var A = this.igorParse(await gpsPhrase(this._hass, q, ctxText, "json"));
         if (!A.say || this.guideKey !== key) return;
         this.showIgor("Igor · votre trajet", "", A.say, A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean));
         this.say(A.say, "igor", true);
@@ -15206,9 +15223,9 @@
       if (!pts.length) return;
       var subs = Object.keys(GPS_PLACE_OF).filter((k) => ["manger", "tourisme", "nature"].indexOf(GPS_PLACE_OF[k][0]) >= 0 || k === "toilets");
       this.igorNear(pts, 2500, subs, 40).then((cands) => {
-        var txt = "Tu es Igor, mon copilote. Je conduis depuis près de 2 heures (" + this.igorWhen() + ").\nLieux dans les 25 prochains km (id | nom | type | distance | infos) :\n" + cands.map((p) => this.igorLine(p)).join("\n") +
-          "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"1 à 2 phrases à l'oral pour me proposer une pause précise\", \"lieux\": [\"id\"]}.";
-        return gpsAskIgor(this._hass, txt, this.config.agent).then((said) => {
+        var q = "Tu es mon copilote, je conduis depuis près de 2 heures. Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"1 à 2 phrases à l'oral pour me proposer une pause précise\", \"lieux\": [\"id\"]}.";
+        var ctxText = gpsPhraseContext(["Nous sommes " + this.igorWhen() + ".", "Lieux dans les 25 prochains km (id | nom | type | distance | infos) :"].concat(cands.map((p) => this.igorLine(p))));
+        return gpsPhrase(this._hass, q, ctxText, "json").then((said) => {
           var A = this.igorParse(said);
           if (!A.say) return;
           this.showIgor("Igor · une pause ?", "", A.say, A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean));
@@ -15227,11 +15244,12 @@
       var cands = await this.igorNear(pts, 400, subs, 50);
       var hours = t.km / 4.5 + (t.up || 0) / 600, sun = this._hass.states["sun.sun"], set = sun && sun.attributes && sun.attributes.next_setting ? new Date(sun.attributes.next_setting) : null;
       var setTxt = set ? "coucher du soleil " + String(set.getHours()).padStart(2, "0") + ":" + String(set.getMinutes()).padStart(2, "0") : "";
-      var txt = "Tu es Igor. Prépare-moi cette randonnée : « " + t.name + " », " + t.km.toFixed(1) + " km, D+ " + Math.round(t.up || 0) + " m, environ " + (Math.floor(hours) + " h " + String(Math.round((hours % 1) * 60)).padStart(2, "0")) + " de marche. Il est " + this.igorWhen() + (setTxt ? ", " + setTxt : "") + ".\n" +
-        "Le long du tracé (id | nom | type | distance au point le plus proche | infos) :\n" + (cands.length ? cands.map((p) => this.igorLine(p)).join("\n") : "(rien de connu)") +
-        "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"4 phrases courtes : difficulté, heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer\", \"lieux\": [\"id\", …]} — 0 à 5 id utiles.";
+      // The track's name comes from a file or the web: in the context, with the rest.
+      var q = "Prépare-moi cette randonnée. Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"4 phrases courtes : difficulté, heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer\", \"lieux\": [\"id\", …]}, 0 à 5 id utiles.";
+      var ctxText = gpsPhraseContext(["Randonnée « " + gpsPhraseClip(t.name, 120) + " », " + t.km.toFixed(1) + " km, D+ " + Math.round(t.up || 0) + " m, environ " + (Math.floor(hours) + " h " + String(Math.round((hours % 1) * 60)).padStart(2, "0")) + " de marche. Il est " + this.igorWhen() + (setTxt ? ", " + setTxt : "") + ".",
+        "Le long du tracé (id | nom | type | distance au point le plus proche | infos) :"].concat(cands.length ? cands.map((p) => this.igorLine(p)) : ["(rien de connu)"]));
       try {
-        var A = this.igorParse(await gpsAskIgor(this._hass, txt, this.config.agent));
+        var A = this.igorParse(await gpsPhrase(this._hass, q, ctxText, "json"));
         this.showIgor("Igor · la rando", t.name, A.say || "…", A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean));
       } catch (e) { this.showIgor("Igor · la rando", t.name, "Igor n'a pas répondu.", []); }
     },

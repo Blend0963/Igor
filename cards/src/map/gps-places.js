@@ -306,22 +306,37 @@
   function gpsPlaceSvg(icon, size, color) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24"><path fill="' + (color || "#fff") + '" d="' + (GPS_PLACE_SVG[icon] || GPS_PLACE_SVG["map-marker"]) + '"/></svg>';
   }
-  // Igor on the map: always the online model (Mistral…), never the house's
-  // local one — /api/nives/ask carries a « situation », which keeps Igor's
-  // server off the local model. An older Igor without it: Assist's agent.
-  function gpsAskIgor(hass, text, agent) {
-    if (hass.callApi) return hass.callApi("POST", "nives/ask", { text: text }).then(function (r) {
+  // Igor on the map: what the map shows comes from the web (OSM, Foursquare,
+  // Tavily…), written by anyone. It never goes through a turn of Igor (his
+  // tools, his conversation): « la phrase d'Igor » is one call to the model
+  // without any tool, nothing kept. `question`: the card's own words and the
+  // user's (≤ 500); `contexte`: the data (≤ 4000); `format`: "texte" | "json".
+  // In Home Assistant: /api/nives/phrase; on the site: /site/api/igor/phrase
+  // (site-hass.js). No other way: no Assist agent behind it.
+  var GPS_PHRASE_Q = 500, GPS_PHRASE_CTX = 4000;
+  function gpsPhraseClip(text, max) {
+    text = String(text == null ? "" : text);
+    return text.length <= max ? text : text.slice(0, max - 1) + "…";
+  }
+  // The context: its lines, as many as fit (the first ones first).
+  function gpsPhraseContext(lines) {
+    var out = "";
+    for (var i = 0; i < lines.length; i++) {
+      var l = String(lines[i] == null ? "" : lines[i]);
+      if (!l) continue;
+      var next = out ? out + "\n" + l : l;
+      if (next.length > GPS_PHRASE_CTX) { if (!out) out = gpsPhraseClip(l, GPS_PHRASE_CTX); break; }
+      out = next;
+    }
+    return out;
+  }
+  function gpsPhrase(hass, question, contexte, format) {
+    if (!hass || !hass.callApi) return Promise.reject(new Error("Igor injoignable"));
+    var body = { contexte: gpsPhraseClip(contexte, GPS_PHRASE_CTX), format: format === "json" ? "json" : "texte" };
+    if (question) body.question = gpsPhraseClip(question, GPS_PHRASE_Q);
+    return hass.callApi("POST", "nives/phrase", body).then(function (r) {
       if (r && r.ok && r.text) return r.text;
       throw new Error((r && r.error) || "vide");
-    }, function (e) { if (e && (e.status_code === 404 || e.status === 404)) return gpsAskAgent(hass, text, agent); throw e; });
-    return gpsAskAgent(hass, text, agent);
-  }
-  function gpsAskAgent(hass, text, agent) {
-    var hs = hass.states, a = agent || Object.keys(hs).find(function (id) { return id.indexOf("conversation.") === 0 && /igor|nives/i.test(id + " " + ((hs[id].attributes || {}).friendly_name || "")); });
-    return hass.callWS(Object.assign({ type: "conversation/process", text: text, language: "fr" }, a ? { agent_id: a } : {})).then(function (r) {
-      var said = r && r.response && r.response.speech && r.response.speech.plain && r.response.speech.plain.speech;
-      if (!said || r.response.response_type === "error") throw new Error("vide");
-      return said;
     });
   }
   // The style expressions, made once: a feature → its family, its icon.

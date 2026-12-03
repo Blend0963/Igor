@@ -417,6 +417,15 @@ const mergeMarkerPath =
     ? path.join(path.dirname(config.conversationDbPath), MERGE_MARKER_FILENAME)
     : undefined;
 
+// La phrase d'Igor (llm/phrase.ts) : quelques mots sur des données du web (la fiche
+// d'un lieu…), un appel au modèle SANS OUTIL, sans conversation ni mémoire. Une seule
+// instance et un seul quota pour les trois portes : Home Assistant (/api/phrase),
+// le navigateur (/site/api/igor/phrase) et les appareils (/site/app/igor/phrase).
+const { createPhrase, PhraseQuota } = await import("./llm/phrase.js");
+const phraseSay = createPhrase(createOneShot(config, "phrase-web"));
+const phraseQuota = new PhraseQuota();
+app.use("/api", (await import("./api/phrase-route.js")).createPhraseRouter(phraseSay, phraseQuota));
+
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {
   voice: config.customPromptVoice,
@@ -539,7 +548,7 @@ if (siteRolesFile && siteProxies.length) {
     };
     console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages }));
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}) }));
     // The map (igor-geo): the site is its one door, for the browser here and for the devices below.
     // Without its address and secret, both doors answer « carte indisponible ».
     const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
@@ -560,6 +569,7 @@ if (siteRolesFile && siteProxies.length) {
       app.use("/site/app", createAppRouter({
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
+        ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),

@@ -198,9 +198,13 @@
   function callApi(method, path) {
     var m = /^history\/period\/([^?]+)\?filter_entity_id=([^&]+)/.exec(String(path));
     if (method === "GET" && m) return getJson("/history?start=" + m[1] + "&ids=" + encodeURIComponent(m[2]));
-    if (method === "POST" && path === "nives/ask") {
-      return postJson("/igor/ask", { text: (arguments[2] || {}).text }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-        .then(function (j) { return { ok: true, text: j.answer, answer: j.answer }; });
+    // The map's questions on data from the web: « la phrase d'Igor », one call to the model
+    // without any tool, nothing kept (never a turn of Igor: /igor/ask is for the person's own words).
+    if (method === "POST" && path === "nives/phrase") {
+      var p = arguments[2] || {};
+      return postJson("/igor/phrase", { question: p.question, contexte: p.contexte, format: p.format }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (b) { if (!r.ok) throw haError(r.status, b); return b; });
+      });
     }
     // Igor Explorer's addresses (nives/…): the map's server, except the voice (nives/stt), not there.
     if (/^nives\//.test(String(path)) && !/^nives\/stt(\?|$)/.test(String(path))) {
