@@ -179,6 +179,64 @@ def test_route_falls_back_on_here_then_mapbox(data_dir):
     run(go3())
 
 
+def test_route_mapbox_with_the_public_token_alone(data_dir):
+    """Seul le jeton public (pk.) saisi : l'itinéraire vient de Mapbox, demandé avec
+    l'adresse du site en Referer (un jeton public restreint à cette adresse l'exige)."""
+    line = [[2.26, 48.99], [2.27, 48.995], [2.28, 49.0]]
+    mb = {"routes": [{"geometry": {"coordinates": line}, "distance": 2600, "duration": 300,
+                      "legs": [{"steps": [{"maneuver": {"type": "depart", "location": line[0], "instruction": "Partez"}, "name": "Rue A"}]}]}]}
+    http = FakeHttp([("api.mapbox.com/directions", (200, mb))])
+    g = geo_with(data_dir, http, traffic_key="", mapbox_token="")
+    head = {**H("carte"), "X-Igor-Geo-Base": "https://igor.example/site/geo/"}
+
+    async def go():
+        c = await client_for(g)
+        try:
+            r = await c.post("/geo/call/route", json={"from": [48.99, 2.26], "to": [49.0, 2.28], "avoid_types": ["tollRoads"]}, headers=head)
+            b = await r.json()
+            assert r.status == 200 and b["ok"] is True and b["source"] == "mapbox" and b["route"]["coords"] == line
+            assert b["route"]["steps"][0]["text"] == "Partez"
+            method, url, params, _, headers = http.asked("api.mapbox.com")[0]
+            assert "/driving-traffic/" in url and params["access_token"] == "pk.public" and params["exclude"] == "toll"
+            assert headers.get("Referer") == "https://igor.example/"
+            assert "pk.public" not in str(b)
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_route_mapbox_refusal_is_said(data_dir):
+    """Mapbox refuse le jeton : la carte le dit, au lieu d'un itinéraire muet."""
+    http = FakeHttp([("api.mapbox.com/directions", (403, {"message": "Forbidden"}))])
+    g = geo_with(data_dir, http, traffic_key="", mapbox_token="")
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await call(c, "route", {"from": [48.99, 2.26], "to": [49.0, 2.28]})
+            assert st == 200 and b["enabled"] is True and b["ok"] is False
+            assert "Mapbox" in b["error"] and "403" in b["error"]
+            # sans Referer connu (pas d'adresse du site), rien n'est inventé
+            assert "Referer" not in http.asked("api.mapbox.com")[0][4]
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_route_without_any_key_says_disabled(data_dir):
+    """Aucune clé d'itinéraire : « enabled: false », la carte prend alors OSRM."""
+    g = geo_with(data_dir, FakeHttp(), traffic_key="", mapbox_token="", mapbox_public_token="")
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await call(c, "route", {"from": [48.99, 2.26], "to": [49.0, 2.28]})
+            assert st == 200 and b == {"enabled": False}
+        finally:
+            await c.close()
+    run(go())
+
+
 def test_transit_needs_here(data_dir):
     g = geo_with(data_dir, FakeHttp())
 

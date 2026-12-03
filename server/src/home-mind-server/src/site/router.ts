@@ -20,6 +20,8 @@ import type { DeviceRegistry } from "./devices.js";
 import type { DeviceMessages } from "./device-messages.js";
 import { deviceAdminRoutes } from "./devices-admin.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
+import { siteSettingsRouter } from "./settings-keys.js";
+import type { GeoRelay } from "./geo-relay.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
 import express from "express";
@@ -78,6 +80,8 @@ export interface SiteOptions {
   /** What the devices are sent and report (site/device-messages.ts): the page shows their state and sends a test. */
   messages?: DeviceMessages;
   ha: HaGate;
+  /** igor-geo (site/geo-relay.ts) : les clés des services de « Réglages d'Igor » (site/settings-keys.ts). */
+  geo?: GeoRelay;
   /**
    * La phrase d'Igor (llm/phrase.ts) : quelques mots sur des données du web,
    * sans outil ni conversation, avec son quota propre. Sans elle, /igor/phrase répond 503.
@@ -402,6 +406,8 @@ export function createSiteRouter(options: SiteOptions): Router {
   });
 
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
+  // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
+  router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, log }));
   router.use("/editeur", json({ limit: "64kb" }));
   editorRoutes(router, {
     editor: options.editor,

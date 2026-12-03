@@ -551,12 +551,12 @@ if (siteRolesFile && siteProxies.length) {
     };
     console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}) }));
     // The map (igor-geo): the site is its one door, for the browser here and for the devices below.
     // Without its address and secret, both doors answer « carte indisponible ».
     const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
     const geoSetup = geoConfigFromEnv(process.env);
     const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -593,18 +593,26 @@ if (siteRolesFile && siteProxies.length) {
       }));
       console.log("Site: the applications' door is open (/site/app)");
     }
+    // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
+    // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
+    app.get("/site/reglages", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.sendFile(path.join(publicDir, "site", "reglages.html"));
+    });
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
     if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
     // Every page of a dashboard is the same page: it reads its address.
     // Its scripts carry the version and the cards file's date in their address:
     // an update is a new address, which no cache can hide (site/page.ts).
-    const { stampPage } = await import("./site/page.js");
+    const { SITE_PAGE_CSP, stampPage } = await import("./site/page.js");
     const { statSync } = await import("node:fs");
     const cardsFile = path.join(cardsDir, "igor-wall.js");
     const stamp = `${version}-${existsSync(cardsFile) ? Math.round(statSync(cardsFile).mtimeMs / 1000) : 0}`;
     const sitePage = stampPage(readFileSync(path.join(publicDir, "site", "mur.html"), "utf8"), stamp);
     app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
+      // The map's own policy (Mapbox, OpenFreeMap, the free routers), in place of the panel's.
+      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
       res.type("html").send(sitePage);
     });
     console.log(`Site: ${roles.length} role(s), ${(await dashboards()).size} dashboard(s), portal headers believed from ${siteProxies.join(", ")}`);

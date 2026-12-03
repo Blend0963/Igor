@@ -656,6 +656,15 @@
         // Public transport has no free stand-in: say why.
         if (this.travelMode === "transit") { this.banner("mdi:bus-alert", "", (tt && tt.error) || "Transports en commun indisponibles", "wait"); return; }
         if (this.avoid && this.avoid.length) this.banner("mdi:road-variant", "", "Impossible d'éviter la route fermée" + (tt && tt.error ? " (" + tt.error + ")" : ""), "wait");
+      } else if (this.routeAskable()) {
+        // No traffic key (TomTom, HERE): Igor's server may still route with
+        // Mapbox (its public token is enough). Nothing there at all: OSRM
+        // below, and Igor is not asked again for ten minutes.
+        var mb = await this.askRoute(d, from, this.tripAvoid || []);
+        if (this.dest !== d) return;
+        if (mb && mb.ok && mb.route) { this.useTomTom(mb.route); return; }
+        if (!mb || mb.enabled === false) this.routeKeyless = Date.now();
+        var why = (mb && mb.error) || "";
       }
       // Through the stop(s) first, then to the destination.
       var pts = [from].concat((d.via || []).map((v) => [v.lon, v.lat]), [[d.lon, d.lat]]);
@@ -666,7 +675,7 @@
         "?overview=full&geometries=geojson&steps=true" + (this.byCar() && this.speedMps() > 2 ? "&bearings=" + Math.round(this.heading) + ",60" + ";".repeat(pts.length - 1) : "");
       var body;
       try { body = await (await fetch(url)).json(); }
-      catch (e) { this.banner("mdi:wifi-off", "", "Itinéraire indisponible (pas d'internet ?)", "wait"); return; }
+      catch (e) { this.banner("mdi:wifi-off", "", "Itinéraire indisponible" + (why ? " · " + why : " (pas d'internet ?)"), "wait"); return; }
       if (this.dest !== d) return;
       var r = body && body.routes && body.routes[0];
       if (!r || !r.geometry) { this.banner("mdi:map-marker-question", "", "Pas d'itinéraire vers " + d.name, "wait"); return; }
@@ -741,6 +750,9 @@
       tk.appendChild(me);
     },
     byCar() { return !this.travelMode || this.travelMode === "car"; },
+    // Igor's server asked for a car route even without a traffic key (its
+    // Mapbox stand-in), unless it said lately it has nothing to route with.
+    routeAskable() { return !this.offlineReady && this.config.traffic !== false && !(this.routeKeyless && Date.now() - this.routeKeyless < 600000); },
     askRoute(d, from, types, routeType, alternatives) {
       var car = this.byCar();
       return this._hass.callWS({ type: "call_service", domain: "nives", service: "route", return_response: true,
@@ -2026,7 +2038,7 @@
     // seen through them at that strength.
     mbSeeSlot() { return this.mbSee() >= 0.99 ? "top" : "middle"; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
-    wantMapbox() { return this.config.mapbox !== false && ["igor", "tomtom"].indexOf(this.fondGet()) < 0; },
+    wantMapbox() { return this.config.mapbox !== false && this.fondGet() !== "tomtom"; },
     // Mapbox's light: dawn, day, dusk or night, from the sun (Home Assistant's
     // sun.sun), or held by « Jour et nuit ».
     // « Éclairage » du panneau des calques (gps-fond.js) ; sans sun.sun, l'heure.

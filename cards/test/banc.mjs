@@ -39,11 +39,19 @@ try { maplibreDist = dirname(require.resolve("maplibre-gl/dist/maplibre-gl.js"))
 const wanted = (/GPS_MAPBOX_VER = "([\d.]+)"/.exec(readFileSync(target, "utf8")) || [])[1];
 const got = require("mapbox-gl/package.json").version;
 
+// La politique de sécurité (CSP) des pages du site, telle que le serveur d'Igor l'envoie
+// (server/…/src/site/page.ts) : la carte y est essayée sous cette politique.
+const PAGE_TS = join(here, "..", "..", "server", "src", "home-mind-server", "src", "site", "page.ts");
+const CSP = (() => { try { return JSON.parse(/SITE_PAGE_CSP = (\[[\s\S]*?\])\.join/.exec(readFileSync(PAGE_TS, "utf8"))[1]).join("; "); } catch (e) { return ""; } })();
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html" };
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://banc");
   let file = null;
-  if (url.pathname === "/") { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><meta charset=utf-8><title>banc</title><body style='margin:0;background:#0d1014'>"); return; }
+  if (url.pathname === "/" || url.pathname === "/site-csp") {
+    res.writeHead(200, Object.assign({ "content-type": "text/html" }, url.pathname === "/site-csp" ? { "content-security-policy": process.env.BANC_CSP || CSP } : {}));
+    res.end("<!doctype html><meta charset=utf-8><title>banc</title><body style='margin:0;background:#0d1014'>");
+    return;
+  }
   if (url.pathname === "/igor-wall.js") file = target;
   // MapLibre, comme l'image le met dans frontend/vendor/ (la version de son Dockerfile).
   else if (maplibreDist && /^\/nives_static\/vendor\/maplibre-gl\.(js|css)$/.test(url.pathname)) file = join(maplibreDist, url.pathname.slice("/nives_static/vendor/".length));
@@ -194,18 +202,125 @@ await site.waitForTimeout(400);
 check(await site.evaluate(() => document.fullscreenElement === document.getElementById("site")), "le bouton « Plein écran » met la carte en plein écran");
 const look = await site.evaluate(() => {
   const c = document.getElementById("site");
-  if (!c.lightSet) return { night: {}, day: {}, stored: "", choices: "(pas de réglage du fond)" };
-  c.lightSet("night");
-  const night = { preset: c.lightPreset(), land: c.mbPalette(c.lightPreset()).colorLand, theme: c.mbPalette("night").theme, spare: c.spareThemeNow() };
+  if (!c.themeGet) return { igor: {}, mapbox: {}, stored: "", choices: "(pas de thème)" };
+  // Une ancienne préférence (le fond d'Igor choisi comme thème, 0.65.0) devient le thème Igor sur Mapbox.
+  localStorage.setItem("igor-fond", "igor"); localStorage.removeItem("igor-theme");
+  const migrated = { fond: c.fondGet(), theme: c.themeGet(), kept: localStorage.getItem("igor-fond") };
   c.lightSet("day");
-  const day = { preset: c.lightPreset(), land: c.mbPalette(c.lightPreset()).colorLand, spare: c.spareThemeNow() };
-  c.lightSet("auto");
-  return { night, day, stored: localStorage.getItem("igor-eclairage"), choices: c.fondChoices().map((x) => x[0]).join(",") };
+  const igor = { preset: c.lightPreset(), land: c.mbPalette().colorLand, theme: c.mbPalette().theme, spare: c.spareThemeNow() };
+  localStorage.setItem("igor-theme", "mapbox");
+  const mapbox = { preset: c.lightPreset(), keys: Object.keys(c.mbPalette()).length, spare: c.spareThemeNow() };
+  c.lightSet("dusk");
+  mapbox.dusk = c.lightPreset();
+  c.lightSet("auto"); localStorage.removeItem("igor-theme");
+  return { migrated, igor, mapbox, stored: localStorage.getItem("igor-eclairage"), choices: c.fondChoices().map((x) => x[0]).join(",") };
 });
-check(look.night.preset === "night" && look.night.land === "#181715" && look.night.theme === "monochrome" && look.night.spare === "nuit", "Éclairage « Nuit » : Mapbox de nuit aux couleurs d'Igor, fond d'Igor de nuit", JSON.stringify(look.night));
-check(look.day.preset === "day" && look.day.land === "#E9E4DA" && look.day.spare === "jour", "Éclairage « Jour » : la colonne « jour » de la palette", JSON.stringify(look.day));
-check(look.stored === "auto" && look.choices === "mapbox,igor,tomtom", "l'éclairage est gardé dans le navigateur ; les fonds proposés : Mapbox, Igor, TomTom", look.stored + " · " + look.choices);
+check(look.migrated.fond === "" && look.migrated.theme === "igor" && look.migrated.kept === null, "un ancien « fond d'Igor » choisi devient le thème Igor sur Mapbox", JSON.stringify(look.migrated));
+check(look.igor.preset === "night" && look.igor.land === "#181715" && look.igor.theme === "monochrome" && look.igor.spare === "nuit", "thème Igor : toujours de nuit aux couleurs d'Igor, même avec l'éclairage « Jour » gardé", JSON.stringify(look.igor));
+check(look.mapbox.preset === "day" && look.mapbox.keys === 0 && look.mapbox.spare === "jour" && look.mapbox.dusk === "dusk", "thème Mapbox : aucune recoloration, l'éclairage choisi (Jour, Crépuscule…)", JSON.stringify(look.mapbox));
+check(look.stored === "auto" && look.choices === "mapbox,tomtom", "l'éclairage est gardé dans le navigateur ; les fonds proposés : Mapbox, TomTom (le fond d'Igor n'est plus qu'un secours)", look.stored + " · " + look.choices);
 await site.close();
+
+// Igor Explorer sur une page servie avec la politique de sécurité (CSP) du site :
+// le vrai mapbox-gl doit s'y charger et dessiner, ses tuiles, les lieux
+// d'OpenFreeMap et un itinéraire OSRM doivent passer, sans aucune violation.
+// (BANC_CSP=… remplace la politique, pour rejouer l'ancienne.)
+const sc = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const scErrors = [];
+sc.on("pageerror", (e) => scErrors.push(String(e && e.message || e)));
+await sc.route("**/*", (route) => {
+  const u = new URL(route.request().url());
+  if (u.origin === origin) return route.continue();
+  const m = /^\/mapbox-gl-js\/v[\d.]+\/(mapbox-gl\.(?:js|css))$/.exec(u.pathname);
+  if (u.hostname === "api.mapbox.com" && m) return route.fulfill({ path: join(mapboxDist, m[1]) });
+  if (u.hostname === "api.mapbox.com" && u.pathname.startsWith("/styles/")) return route.fulfill({ json: STYLE });
+  if (u.hostname.endsWith("mapbox.com")) return route.fulfill({ status: 204, body: "" });
+  if (u.hostname === "tiles.openfreemap.org" && u.pathname === "/planet") return route.fulfill({ json: { tilejson: "2.2.0", tiles: ["https://tiles.openfreemap.org/planet/banc/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 } });
+  if (u.hostname === "tiles.openfreemap.org") return route.fulfill({ status: 204, body: "" });
+  if (u.hostname === "router.project-osrm.org") return route.fulfill({ json: { code: "Ok", routes: [] } });
+  return route.abort();
+});
+await sc.addInitScript(() => { window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(e.violatedDirective + " " + String(e.blockedURI).slice(0, 80))); });
+await sc.goto(origin + "/site-csp");
+await sc.addScriptTag({ url: "/igor-wall.js" });
+const underCsp = await sc.evaluate(async () => {
+  const card = document.createElement("igor-gps-card");
+  card.id = "site";
+  card.style.cssText = "display:block;width:100vw;height:100vh";
+  card.setConfig({ entity: "device_tracker.banc", controls: "dock", edge_to_edge: true, zoom: 16 });
+  document.body.appendChild(card);
+  const now = new Date().toISOString();
+  card.hass = {
+    states: { "device_tracker.banc": { entity_id: "device_tracker.banc", state: "not_home", attributes: { latitude: 48.8534, longitude: 2.3488, gps_accuracy: 8 }, last_updated: now, last_changed: now } },
+    user: { id: "banc", name: "Banc" }, language: "fr", locale: { language: "fr" }, config: { unit_system: { length: "km" } },
+    nivesBase: "/site/geo/",
+    callApi: async (method, path) => { if (path === "nives/mapbox") return { ok: true, token: "pk.banc", style: "mapbox://styles/mapbox/standard" }; throw new Error("banc : pas de service"); },
+    callWS: async () => { throw new Error("banc : pas de service"); },
+    callService: async () => ({}),
+    connection: { subscribeEvents: async () => () => {}, subscribeMessage: async () => () => {}, sendMessagePromise: async () => { throw new Error("banc"); } }
+  };
+  const until = Date.now() + 25000;
+  while (Date.now() < until && !(card.map && card.mapboxCfg && card.map.loaded && card.map.loaded())) await new Promise((r) => setTimeout(r, 200));
+  await new Promise((r) => setTimeout(r, 1500));
+  let osrm = "";
+  try { osrm = (await (await fetch("https://router.project-osrm.org/route/v1/driving/2.34,48.85;2.35,48.86")).json()).code; } catch (e) { osrm = "refusé"; }
+  return { mapbox: !!card.mapboxCfg, why: card.mapboxWhy || "", loaded: !!(card.map && card.map.loaded && card.map.loaded()), osrm, ofm: !!(card.map && card.map.getSource && card.map.getSource("igor-osm")), csp: window.__csp };
+});
+check(underCsp.mapbox && underCsp.loaded, "sous la politique de sécurité du site, Explorer charge et dessine Mapbox", underCsp.why || (underCsp.loaded ? "" : "carte non chargée"));
+check(underCsp.osrm === "Ok", "sous la politique du site, un itinéraire OSRM (sans clé) peut être demandé", underCsp.osrm);
+check(underCsp.csp.length === 0, "aucune violation de la politique de sécurité du site", underCsp.csp.slice(0, 6).join(" | "));
+check(scErrors.length === 0, "aucune erreur sous la politique du site", scErrors.join(" | "));
+// Les deux thèmes, dans le panneau des calques, sur la carte Mapbox (le style est
+// vide au banc : la capture montre le panneau, pas les couleurs de Mapbox Standard).
+const panel = async (name) => {
+  await sc.evaluate(() => { const c = document.getElementById("site"); const old = c.shadowRoot.getElementById("ptypes"); if (old) old.remove(); c.placesSheet(); });
+  await sc.waitForTimeout(400);
+  await sc.evaluate(() => { const r = document.getElementById("site").shadowRoot, f = r.querySelector("#ptypes .pt-f"); if (f) f.scrollIntoView({ block: "start" }); });
+  const out = await sc.evaluate(() => {
+    const r = document.getElementById("site").shadowRoot, f = r.querySelector("#ptypes .pt-f");
+    return { secs: [...f.querySelectorAll(".lp-sec")].map((e) => e.textContent), themes: [...f.querySelectorAll(".lp-themes button")].map((b) => b.textContent + (b.className === "on" ? "*" : "")), pills: [...f.querySelectorAll(".lp-pills button")].map((b) => b.textContent) };
+  });
+  await sc.screenshot({ path: join(OUT, "explorer-theme-" + name + ".png") });
+  return out;
+};
+const tIgor = await panel("igor");
+check(tIgor.secs[0] === "Thème de la carte" && tIgor.secs.indexOf("Éclairage") < 0 && tIgor.themes.join(",") === "Igor · noir*,Mapbox · ses couleurs" && !tIgor.pills.length, "Calques, thème Igor : les deux thèmes, pas d'éclairage", JSON.stringify(tIgor));
+await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector('#ptypes .lp-themes button[data-t="mapbox"]').click());
+await sc.waitForFunction(() => { const c = document.getElementById("site"); return c.map && c.mapboxCfg && c.map.loaded && c.map.loaded(); }, null, { timeout: 20000 }).catch(() => {});
+await sc.waitForTimeout(800);
+const tMbx = await panel("mapbox");
+const tMbxState = await sc.evaluate(() => { const c = document.getElementById("site"); return { theme: localStorage.getItem("igor-theme"), keys: Object.keys(c.mbPalette()).length, loaded: !!(c.map && c.mapboxCfg && c.map.loaded()) }; });
+check(tMbx.themes.join(",") === "Igor · noir,Mapbox · ses couleurs*" && tMbx.pills.join(",") === "Auto,Aube,Jour,Crépuscule,Nuit" && tMbxState.theme === "mapbox" && tMbxState.keys === 0 && tMbxState.loaded,
+  "Calques, thème Mapbox : gardé, la carte repart sans recoloration, et les 5 éclairages", JSON.stringify(Object.assign({}, tMbx, tMbxState)));
+await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector("#ptypes .lp-pills button[data-l=dawn]").click());
+check(await sc.evaluate(() => { const c = document.getElementById("site"); return localStorage.getItem("igor-eclairage") === "dawn" && c.lightPreset() === "dawn" && c.mbPreset === "dawn"; }), "thème Mapbox : « Aube » est appliqué à la carte et gardé");
+await sc.evaluate(() => { localStorage.removeItem("igor-theme"); localStorage.removeItem("igor-eclairage"); });
+
+// Un itinéraire sans clé de trafic (ni TomTom ni HERE) : la carte demande quand
+// même au serveur d'Igor (nives.route), qui répond avec Mapbox ; « enabled: false »
+// (aucune clé) : OSRM, et le serveur n'est plus redemandé pendant dix minutes.
+const noKey = await sc.evaluate(async () => {
+  const c = document.getElementById("site"), asked = [];
+  const line = [[2.3488, 48.8534], [2.35, 48.855], [2.352, 48.857]];
+  let answer = { enabled: true, ok: true, source: "mapbox", route: { coords: line, steps: [{ at: 0, loc: line[0], maneuver: "DEPART", text: "Partez", road: "Rue A", refs: [] }], distance: 500, duration: 120, delay: 0, jams: [], limits: [], lanes: [], tolls: [], tunnels: [], ferries: [], motorways: [], lez: [], source: "mapbox" } };
+  c._hass = Object.assign({}, c._hass, { callWS: async (m) => { asked.push(m.service); if (m.service === "traffic") return { response: { enabled: false, incidents: [] } }; if (m.service === "route") return { response: answer }; throw new Error("banc"); } });
+  c.traffic = { enabled: false }; c.routeKeyless = 0;
+  c.dest = { lat: 48.857, lon: 2.352, name: "Banc" };
+  await c.routeTo();
+  const one = { asked: asked.slice(), source: c.route && c.route.source, n: c.route && c.route.coords.length };
+  answer = { enabled: false };
+  c.route = null; asked.length = 0;
+  await c.routeTo();
+  const two = { asked: asked.slice(), keyless: !!c.routeKeyless, source: c.route && c.route.source };
+  asked.length = 0;
+  await c.routeTo();
+  const three = { asked: asked.slice() };
+  c.dest = null; c.route = null; c.routeKeyless = 0;
+  return { one, two, three };
+});
+check(noKey.one.asked.indexOf("route") >= 0 && noKey.one.source === "tomtom" && noKey.one.n === 3, "sans clé de trafic, l'itinéraire est demandé au serveur d'Igor (repli Mapbox) et tracé", JSON.stringify(noKey.one));
+check(noKey.two.keyless && noKey.three.asked.indexOf("route") < 0, "aucune clé d'itinéraire du tout : OSRM, et le serveur n'est plus redemandé tout de suite", JSON.stringify({ two: noKey.two, three: noKey.three }));
+await sc.close();
 
 // Igor Explorer, écran par écran (croquis 59) : la barre du bas, Lieux, Calques,
 // Chercher, la fiche, la gare, Mes trajets, le mode trajet, le guidage et

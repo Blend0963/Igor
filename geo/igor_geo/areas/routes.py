@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 
 import aiohttp
@@ -19,7 +20,7 @@ import mapbox as MB
 import traffic as T
 
 from .. import cv
-from ..registry import REGISTRY
+from ..registry import CURRENT_BASE, REGISTRY
 
 _LOGGER = logging.getLogger("igor_geo.routes")
 NET_ERRORS = (aiohttp.ClientError, asyncio.TimeoutError, ValueError)
@@ -196,23 +197,41 @@ async def _here_route(geo, a, b, via, avoid_types, mode: str = "car") -> dict | 
     return route
 
 
-async def _mapbox_route(geo, a, b, via, avoid_types, mode: str = "car") -> dict | None:
-    """La route de Mapbox (son propre trafic), le dernier secours : le jeton secret, côté serveur seulement."""
-    token = key(geo, "mapbox_token")
+def site_origin() -> str:
+    """L'adresse du site (« https://<nom> »), d'après le préfixe complet que le site donne ; "" sinon."""
+    m = re.match(r"^(https://[a-z0-9.-]{3,253}(?::\d{1,5})?)/", CURRENT_BASE.get().lower())
+    return m.group(1) if m else ""
+
+
+async def _mapbox_route(geo, a, b, via, avoid_types, mode: str = "car") -> tuple[dict | None, str]:
+    """La route de Mapbox (son propre trafic), le dernier secours : (itinéraire, "") ou (None, pourquoi).
+    Le jeton secret s'il est là ; sinon le jeton public (pk.), le seul que beaucoup saisissent :
+    restreint aux adresses du site, Mapbox ne l'accepte qu'avec l'une d'elles en Referer.
+    Les jetons restent côté serveur : jamais dans la réponse."""
+    secret = key(geo, "mapbox_token")
+    token = secret or geo.mapbox_public_token()
     if not token:
-        return None
+        return None, ""
+    headers = {}
+    origin = "" if secret else site_origin()
+    if origin:
+        headers["Referer"] = origin + "/"
     pts = [tuple(a), *[tuple(v) for v in via], tuple(b)]
     try:
         async with geo.session().get(MB.directions_url(pts, mode), params=MB.directions_params(token, mode, avoid_types),
-                                     timeout=aiohttp.ClientTimeout(total=15)) as r:
+                                     headers=headers or None, timeout=aiohttp.ClientTimeout(total=15)) as r:
+            if r.status in (401, 403):
+                which = "le jeton secret" if secret else "le jeton public"
+                return None, f"Mapbox a refusé {which} ({r.status}) : vérifiez ses adresses autorisées et ses droits"
             if r.status != 200:
-                return None
+                return None, f"Mapbox a répondu {r.status}"
             route = MB.parse_route(await r.json(content_type=None))
     except NET_ERRORS:
-        return None
-    if route:
-        route["mode"] = mode
-    return route
+        return None, "Mapbox injoignable"
+    if not route:
+        return None, "pas d'itinéraire (Mapbox)"
+    route["mode"] = mode
+    return route, ""
 
 
 async def _transit(geo, a, b, alternatives: int) -> dict:
@@ -277,9 +296,12 @@ async def route(geo, data):
     backup = await _here_route(geo, a, b, data["via"], data["avoid_types"], mode)
     if backup:
         return {"enabled": True, "ok": True, "route": backup, "routes": [backup], "source": "here"}
-    backup = await _mapbox_route(geo, a, b, data["via"], data["avoid_types"], mode)
+    backup, why = await _mapbox_route(geo, a, b, data["via"], data["avoid_types"], mode)
     if backup:
         return {"enabled": True, "ok": True, "route": backup, "routes": [backup], "source": "mapbox"}
+    # Ce qui a été essayé et a échoué est dit (TomTom d'abord, sinon Mapbox) ; rien d'essayé : « enabled: false ».
+    if out.get("enabled") is False and why:
+        return {"enabled": True, "ok": False, "error": why}
     return out
 
 

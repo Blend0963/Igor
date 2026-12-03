@@ -16,6 +16,10 @@ LEVELS = {"carte": 1, "tout": 2, "site": 3}
 # Le niveau de la requête en cours, posé par la garde d'entrée : ce qu'un service
 # sait de la maison (la voiture…) en dépend, pas seulement l'accès à l'adresse.
 CURRENT_LEVEL: contextvars.ContextVar[str] = contextvars.ContextVar("igor_geo_level", default="carte")
+# Le préfixe que le site indique (X-Igor-Geo-Base), posé par la garde d'entrée : une adresse
+# complète (« https://<site>/site/geo/ ») donne l'adresse du site, que Mapbox attend en Referer
+# d'un jeton public restreint à cette adresse.
+CURRENT_BASE: contextvars.ContextVar[str] = contextvars.ContextVar("igor_geo_base", default="")
 
 
 def level_at_least(needed: str) -> bool:

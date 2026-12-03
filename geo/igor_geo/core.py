@@ -8,7 +8,10 @@ import json
 import logging
 import os
 import sys
+import tempfile
 import time
+import unicodedata
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
 
@@ -27,12 +30,63 @@ SECRET_KEYS = (
     "traffic_key", "here_key", "mapbox_token", "mapbox_public_token", "foursquare_key", "tavily_key",
     "prim_key", "sncf_key", "nextcloud_url", "nextcloud_user", "nextcloud_password", "nextcloud_photos",
 )
+# Les clés qu'on saisit dans « Réglages d'Igor » (site, téléphone) : la liste de cles-geo.sh,
+# avec son libellé et son groupe. Liste fermée : aucun autre nom n'est jamais écrit dans geo.env.
+KEY_INFO = (
+    ("mapbox_public_token", "Mapbox, jeton PUBLIC « pk. » restreint aux adresses d'Igor (celui que voit la carte)", "Carte"),
+    ("mapbox_token", "Mapbox, jeton secret (reste dans igor-geo)", "Carte"),
+    ("traffic_key", "TomTom (trafic, fond TomTom)", "Carte"),
+    ("here_key", "HERE (itinéraires, radars)", "Carte"),
+    ("foursquare_key", "Foursquare (lieux)", "Lieux"),
+    ("tavily_key", "Tavily (fiches des lieux)", "Lieux"),
+    ("prim_key", "PRIM, Île-de-France Mobilités (transports)", "Transports"),
+    ("sncf_key", "SNCF (trains)", "Transports"),
+    ("nextcloud_url", "Nextcloud, adresse (souvenirs)", "Souvenirs"),
+    ("nextcloud_user", "Nextcloud, utilisateur", "Souvenirs"),
+    ("nextcloud_password", "Nextcloud, mot de passe d'application", "Souvenirs"),
+    ("nextcloud_photos", "Nextcloud, dossier des photos", "Souvenirs"),
+)
+assert {n for n, _, _ in KEY_INFO} == set(SECRET_KEYS)
+KEY_MAX = 512
 MIN_SECRET = 32
 USER_AGENT = "Igor-geo/1.0 (carte de la maison)"
 
 
 class GeoConfigError(Exception):
     """igor-geo ne démarre pas : configuration manquante ou dangereuse."""
+
+
+class KeyRefused(ValueError):
+    """Une clé refusée à l'enregistrement : le message (en français) ne contient jamais la valeur."""
+
+
+def check_key(name: str, value: str | None) -> str:
+    """La valeur à écrire pour cette clé ("" : l'effacer), ou KeyRefused.
+    Une seule ligne, sans caractère de contrôle ni invisible : rien ne peut ajouter
+    une autre ligne à geo.env (str.splitlines coupe aussi sur \x0b, \x1c, \x85, \u2028…)."""
+    if name not in SECRET_KEYS:
+        raise KeyRefused("clé inconnue")
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise KeyRefused("la valeur doit être un texte")
+    if len(value) > KEY_MAX:
+        raise KeyRefused(f"valeur trop longue (au plus {KEY_MAX} caractères)")
+    if any(unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp") for ch in value):
+        raise KeyRefused("la valeur doit tenir sur une ligne, sans caractère de contrôle ni invisible")
+    value = value.strip()
+    if not value:
+        return ""
+    if name == "mapbox_public_token" and not value.startswith("pk."):
+        raise KeyRefused("le jeton public Mapbox commence par « pk. »")
+    if name == "nextcloud_url":
+        try:
+            parts = urlsplit(value)
+        except ValueError:
+            parts = None
+        if parts is None or parts.scheme != "https" or not parts.hostname:
+            raise KeyRefused("l'adresse de Nextcloud doit commencer par https://")
+    return value
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -57,7 +111,8 @@ class Geo:
     def __init__(self, data_dir: str | Path, env: dict[str, str] | None = None) -> None:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self._env = {**read_env(self.data_dir / "geo.env"), **(env or {})}
+        self._env_given = dict(env or {})  # ce que le lanceur impose (essais) : passe devant le fichier
+        self._env = {**read_env(self.data_dir / "geo.env"), **self._env_given}
         try:
             self.options: dict[str, Any] = json.loads((self.data_dir / "options.json").read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -96,6 +151,47 @@ class Geo:
     def keys_present(self) -> dict[str, bool]:
         """Pour le diagnostic : quelles clés sont là, jamais leur valeur."""
         return {k: bool(self._env.get(k)) for k in SECRET_KEYS}
+
+    def keys_state(self) -> list[dict[str, Any]]:
+        """La liste fermée des clés, réglée ou non : jamais une valeur, ni un morceau, ni sa longueur."""
+        return [{"name": n, "label": label, "group": group, "set": bool(self._env.get(n))} for n, label, group in KEY_INFO]
+
+    def reload_env(self) -> None:
+        """Relit geo.env à chaud (les adresses lisent les clés par opt() à chaque demande).
+        Le secret partagé reste celui du démarrage."""
+        self._env = {**read_env(self.data_dir / "geo.env"), **self._env_given}
+
+    def write_key(self, name: str, value: str | None) -> bool:
+        """Remplace (ou efface, valeur vide ou None) une clé de la liste fermée dans geo.env,
+        sans toucher aux autres lignes (shared_secret, commentaires…) : fichier temporaire
+        en mode 600 dans le même dossier, puis renommage ; enfin relecture à chaud.
+        Rend True si la clé est réglée ensuite. KeyRefused si la valeur ne convient pas."""
+        clean = check_key(name, value)
+        path = self.data_dir / "geo.env"
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            lines = []
+        kept = [l for l in lines if not ("=" in l and not l.strip().startswith("#") and l.split("=", 1)[0].strip() == name)]
+        if clean:
+            kept.append(f"{name}={clean}")
+        fd, tmp = tempfile.mkstemp(prefix=".geo.env.", dir=self.data_dir)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as out:
+                out.write("\n".join(kept) + ("\n" if kept else ""))
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+            raise
+        os.chmod(path, 0o600)
+        self.reload_env()
+        return bool(self._env.get(name))
 
     def mapbox_public_token(self) -> str:
         """Le jeton public Mapbox (« pk. ») : le seul donné à la carte. Un jeton secret

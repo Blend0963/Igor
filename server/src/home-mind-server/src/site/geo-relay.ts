@@ -30,6 +30,8 @@ export const GEO_MIN_SECRET = 32;
 export const GEO_MAX_BODY = 2 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const CALL_TIMEOUT_MS = 60_000;
+/** The most a question of the site's own (internal) may answer. */
+const INTERNAL_MAX_ANSWER = 64 * 1024;
 /** What of the asker's request igor-geo is given. */
 const REQUEST_HEADERS = ["range", "if-none-match", "content-type", "accept"];
 /** What of igor-geo's answer the asker is given. */
@@ -219,6 +221,39 @@ export class GeoRelay {
     }
     response.on("error", () => res.destroy());
     response.pipe(res);
+  }
+
+  /**
+   * A question of the site's own to igor-geo (level « site »), answered in full and small:
+   * the keys of « Réglages d'Igor » (site/settings-keys.ts). Never reachable by a path from
+   * outside (geoPath refuses « internal/ »). Rejects when igor-geo is off, silent or unreachable.
+   */
+  async internal(method: "GET" | "POST", path: "/geo/internal/keys", who: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+    if (!this.config) throw new Error("off");
+    const bytes = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
+    const { response, abort } = await this.open({
+      method, path, level: "site", who, base: "/site/geo/",
+      ...(bytes ? { body: bytes, headers: { "content-type": "application/json" } } : {}),
+    });
+    const parts: Buffer[] = [];
+    let size = 0;
+    await new Promise<void>((resolve, reject) => {
+      response.on("data", (c: Buffer) => {
+        size += c.length;
+        if (size > INTERNAL_MAX_ANSWER) { abort(); reject(new Error("too large")); return; }
+        parts.push(c);
+      });
+      response.on("end", () => resolve());
+      response.on("error", reject);
+      response.on("aborted", () => reject(new Error("aborted")));
+    });
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(Buffer.concat(parts).toString("utf8"));
+    } catch {
+      parsed = undefined;
+    }
+    return { status: response.statusCode ?? 502, body: parsed };
   }
 
   /** A device's position, for the parked car and the trips; never waited for, never failing. */

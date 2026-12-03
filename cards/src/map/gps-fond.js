@@ -1,29 +1,46 @@
-  // ----- Le fond de carte et son éclairage (« Lieux » → Calques) -----
-  // « Fond » : Mapbox 3D (Standard aux couleurs d'Igor, croquis 59), « Igor »
-  // (le fond d'Igor : la carte de secours, /…/spare/style.json), TomTom quand
-  // le tableau le prévoit. « Éclairage » : Auto (le soleil de sun.sun, sinon
-  // l'heure), Aube, Jour, Crépuscule, Nuit. Les deux sont gardés dans ce
-  // navigateur (localStorage) ; rien d'écrit dans la maison.
-  var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage";
+  // ----- Le thème de la carte, son éclairage et son fond (« Calques ») -----
+  // Deux thèmes (0.65.1, demande de l'utilisateur) :
+  //  - « Igor » : Mapbox Standard aux couleurs d'Igor, toujours de nuit (le noir
+  //    d'Igor), sans choix d'éclairage ;
+  //  - « Mapbox » : Mapbox Standard tel quel (ses couleurs), éclairage Auto
+  //    (le soleil de sun.sun, sinon l'heure), Aube, Jour, Crépuscule ou Nuit.
+  // Les lieux sont ceux de la carte dans les deux thèmes. Le fond d'Igor (la
+  // carte de secours, /…/spare/style.json) n'est plus un choix : il ne sert
+  // qu'au secours, quand Mapbox manque. TomTom reste un fond de plus là où le
+  // tableau le prévoit. Tout est gardé dans ce navigateur (localStorage).
+  var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage", GPS_THEME_KEY = "igor-theme";
   var GPS_LIGHTS = [["auto", "Auto"], ["dawn", "Aube"], ["day", "Jour"], ["dusk", "Crépuscule"], ["night", "Nuit"]];
-  // Mapbox Standard recoloré (croquis 59, « La palette de la carte ») : la
-  // colonne « nuit » à l'aube du soir et la nuit, la colonne « jour » le jour.
-  var GPS_MBX_PALETTE = {
-    night: { colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" },
-    day: { colorLand: "#E9E4DA", colorWater: "#B9CDD4", colorGreenspace: "#CFDDBF", colorRoads: "#FFFFFF", colorTrunks: "#F7E6C4", colorMotorways: "#EAC27A", colorBuildings: "#E6E0D6", colorPlaceLabels: "#5D574F", colorRoadLabels: "#5D574F" }
-  };
+  var GPS_THEMES = [["igor", "Igor", "noir"], ["mapbox", "Mapbox", "ses couleurs"]];
+  // Mapbox Standard recoloré (croquis 59, « La palette de la carte »), colonne « nuit » : le thème Igor.
+  var GPS_MBX_IGOR = { theme: "monochrome", colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" };
   // L'heure seule (pas de sun.sun) : aube 6-8 h, jour 8-18 h, crépuscule 18-21 h, nuit sinon.
   function gpsPresetByHour(h) { return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk"; }
   Object.assign(IgorGpsCard.prototype, {
     // Sur le site d'Igor (hass.nivesBase), pas dans Home Assistant.
     onSite() { return !!(this._hass && this._hass.nivesBase); },
-    fondGet() { try { return localStorage.getItem(GPS_FOND_KEY) || ""; } catch (e) { return ""; } },
+    // Le fond gardé : « mapbox » ou « tomtom » (un ancien « igor », le fond
+    // d'Igor choisi comme thème avant la 0.65.1, est repris comme thème Igor sur Mapbox).
+    fondGet() {
+      try {
+        var v = localStorage.getItem(GPS_FOND_KEY) || "";
+        if (v === "igor") { localStorage.removeItem(GPS_FOND_KEY); if (!localStorage.getItem(GPS_THEME_KEY)) localStorage.setItem(GPS_THEME_KEY, "igor"); return ""; }
+        return v === "mapbox" || v === "tomtom" ? v : "";
+      } catch (e) { return ""; }
+    },
+    // Le thème gardé ; rien de gardé (ou une valeur inconnue) : Igor, les couleurs de la 0.65.0.
+    themeGet() { try { var v = localStorage.getItem(GPS_THEME_KEY); return v === "mapbox" ? "mapbox" : "igor"; } catch (e) { return "igor"; } },
+    themeSet(v) {
+      if (v !== "igor" && v !== "mapbox") return;
+      try { localStorage.setItem(GPS_THEME_KEY, v); } catch (e) { /* cette fois seulement */ }
+      this.mbThemeAt = 0; this.spareThemeAt = 0; this.mbPalKept = null;
+      // Les couleurs d'Igor posées sur Mapbox ne se « dé-posent » pas : la carte repart, avec celles du thème.
+      if (this.map) this.restartMap();
+    },
     lightGet() { try { var v = localStorage.getItem(GPS_LIGHT_KEY) || "auto"; return GPS_LIGHTS.some((x) => x[0] === v) ? v : "auto"; } catch (e) { return "auto"; } },
-    // Les fonds proposés : Mapbox (sauf `mapbox: false`), Igor, TomTom s'il est le fond du tableau.
+    // Les fonds proposés : Mapbox (sauf `mapbox: false`), TomTom s'il est le fond du tableau.
     fondChoices() {
       var out = [];
       if (this.config.mapbox !== false) out.push(["mapbox", "mdi:cube-outline", "Mapbox 3D"]);
-      out.push(["igor", "mdi:eye-outline", "Igor"]);
       if (/^tomtom/.test(String(this.config.basemap || ""))) out.push(["tomtom", "mdi:map-outline", "TomTom"]);
       return out;
     },
@@ -32,11 +49,13 @@
     fondSet(v) {
       try { localStorage.setItem(GPS_FOND_KEY, v); } catch (e) { /* cette fois seulement */ }
       this.mapboxOff = false; this.ttDown = ""; this.ttFails = []; this.mbStdOnly = false;
-      this.spareOn = v === "igor"; this.spareWhy = "";
+      this.spareOn = false; this.spareWhy = "";
       this.restartMap();
     },
-    // Mapbox : sa lumière, choisie ou d'après le soleil (sun.sun), sinon l'heure.
+    // La lumière de Mapbox : thème Igor, toujours la nuit ; thème Mapbox,
+    // celle choisie, ou d'après le soleil (sun.sun), sinon l'heure.
     lightPreset() {
+      if (this.themeGet() === "igor") return "night";
       var L = this.lightGet();
       if (L !== "auto") return L;
       var sun = this._hass && this._hass.states["sun.sun"];
@@ -45,23 +64,24 @@
       if (!isFinite(el)) return sun.state === "below_horizon" ? "night" : "day";
       return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
     },
-    // Le fond d'Igor : jour ou nuit. Auto : comme avant (le soleil, « Jour et nuit » des réglages).
+    // Le fond d'Igor (secours) : de nuit avec le thème Igor ; avec Mapbox, selon l'éclairage.
     spareThemeNow() {
+      if (this.themeGet() === "igor") return "nuit";
       var L = this.lightGet();
       if (L === "day" || L === "dawn") return "jour";
       if (L === "night" || L === "dusk") return "nuit";
       return this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
     },
-    // Les couleurs d'Igor sur Mapbox Standard, selon la lumière (un style sans ces réglages les ignore).
-    mbPalette(preset) {
-      var P = GPS_MBX_PALETTE[preset === "day" || preset === "dawn" ? "day" : "night"], out = { theme: "monochrome" };
-      Object.keys(P).forEach((k) => { out[k] = P[k]; });
-      return out;
+    // Les réglages de couleur de Mapbox Standard pour le thème : Igor, sa palette
+    // de nuit ; Mapbox, aucun (ses couleurs d'origine). Un style sans ces réglages les ignore.
+    mbPalette() {
+      if (this.themeGet() !== "igor") return {};
+      return Object.assign({}, GPS_MBX_IGOR);
     },
     mbPaletteApply(force) {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty || this.arOn) return;
-      var pr = this.mbPreset || this.lightPreset(), P = this.mbPalette(pr), key = pr + "|" + (this.mbStdOnly || this.mapboxCfg.style);
+      var P = this.mbPalette(), key = this.themeGet() + "|" + (this.mbStdOnly || this.mapboxCfg.style);
       if (!force && key === this.mbPalKept) return;
       this.mbPalKept = key;
       Object.keys(P).forEach((k) => { try { map.setConfigProperty("basemap", k, P[k]); } catch (e) { /* un style sans ce réglage */ } });
@@ -98,35 +118,53 @@
       document.addEventListener("fullscreenchange", look);
       side.insertBefore(b, side.firstChild);
     },
-    // Les deux rangées du panneau des calques (croquis 59, image 7) : le fond
-    // en vignettes, l'éclairage en pastilles.
+    // Le panneau des calques (croquis 59, image 7) : le thème en vignettes,
+    // l'éclairage en pastilles (thème Mapbox seulement), puis le fond s'il y a le choix.
     fondRows(box, redraw) {
       var sec = (title) => { var h = document.createElement("div"); h.className = "lp-sec"; h.textContent = title; box.appendChild(h); };
-      var BG = { mapbox: "#302D29", igor: "#1D1C1A", tomtom: "#2A2622" };
-      var now = this.fondGet() || this.fondNow();
+      var vignette = (on, label, sub, bg, run) => {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = on ? "on" : "";
+        b.innerHTML = "<i></i><span></span>"; b.firstChild.style.background = bg;
+        b.lastChild.textContent = label + (sub ? " · " + sub : "");
+        b.addEventListener("click", (ev) => { ev.stopPropagation(); if (!on) run(); redraw(); });
+        return b;
+      };
+      var fond = this.fondGet() || (this.config.mapbox === false ? "tomtom" : "mapbox"), th = this.themeGet();
+      if (fond === "mapbox" && this.config.mapbox !== false) {
+        sec("Thème de la carte");
+        var g = document.createElement("div");
+        g.className = "lp-bases lp-themes";
+        var BG = { igor: "linear-gradient(135deg, #302D29, #181715 55%, #6B5530)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)" };
+        GPS_THEMES.forEach((x) => { var b = vignette(x[0] === th, x[1], x[2], BG[x[0]], () => this.themeSet(x[0])); b.dataset.t = x[0]; g.appendChild(b); });
+        box.appendChild(g);
+        // Mapbox absent (pas de jeton, refusé) : le fond de secours, et pourquoi.
+        if (!this.mapboxCfg && this.map) {
+          var n = document.createElement("div"); n.className = "c-note lp-note";
+          n.textContent = "Mapbox indisponible" + (this.mapboxWhy ? " (" + this.mapboxWhy + ")" : "") + " : la carte de secours est affichée.";
+          box.appendChild(n);
+        }
+        if (th === "mapbox") {
+          sec("Éclairage");
+          var pl = document.createElement("div");
+          pl.className = "lp-pills";
+          var L = this.lightGet();
+          GPS_LIGHTS.forEach((x) => {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = x[0] === L ? "on" : ""; b.textContent = x[1]; b.dataset.l = x[0];
+            b.addEventListener("click", (ev) => { ev.stopPropagation(); this.lightSet(x[0]); redraw(); });
+            pl.appendChild(b);
+          });
+          box.appendChild(pl);
+        }
+      }
+      var ch = this.fondChoices();
+      if (ch.length < 2) return;
       sec("Fond de carte");
-      var g = document.createElement("div");
-      g.className = "lp-bases";
-      this.fondChoices().forEach((x) => {
-        var b = document.createElement("button");
-        b.type = "button"; b.className = x[0] === now ? "on" : ""; b.dataset.f = x[0];
-        b.innerHTML = "<i></i><span></span>"; b.firstChild.style.setProperty("--bg", BG[x[0]] || "#302D29");
-        b.lastChild.textContent = x[2];
-        b.addEventListener("click", (ev) => { ev.stopPropagation(); if (x[0] !== now) this.fondSet(x[0]); redraw(); });
-        g.appendChild(b);
-      });
-      box.appendChild(g);
-      if (now !== "mapbox" && now !== "igor") return;
-      sec("Éclairage");
-      var pl = document.createElement("div");
-      pl.className = "lp-pills";
-      var L = this.lightGet();
-      GPS_LIGHTS.forEach((x) => {
-        var b = document.createElement("button");
-        b.type = "button"; b.className = x[0] === L ? "on" : ""; b.textContent = x[1];
-        b.addEventListener("click", (ev) => { ev.stopPropagation(); this.lightSet(x[0]); redraw(); });
-        pl.appendChild(b);
-      });
-      box.appendChild(pl);
+      var f = document.createElement("div");
+      f.className = "lp-bases";
+      var FB = { mapbox: "linear-gradient(135deg, #302D29, #2B2925)", tomtom: "linear-gradient(135deg, #2A2622, #2B2925)" };
+      ch.forEach((x) => { var b = vignette(x[0] === fond, x[2], "", FB[x[0]], () => this.fondSet(x[0])); b.dataset.f = x[0]; f.appendChild(b); });
+      box.appendChild(f);
     }
   });
