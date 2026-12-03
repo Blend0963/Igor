@@ -8,6 +8,7 @@ import { TopologyScanner } from "../ha/topology-scanner.js";
 import { formatScriptSection } from "../ha/script-catalog.js";
 import { buildSystemPromptText, formatDateTimeWithOffset } from "./prompts.js";
 import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
+import { getPhoneAccess, isPhoneTool, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
@@ -316,7 +317,10 @@ export class OpenAIChatEngine implements IChatEngine {
       codeMode: request.codeMode,
       noLongTermMemory: !scope.facts,
       actions: [],
+      deviceId: request.deviceId,
     };
+    // Something was read off the phone this turn: kept out of memory and journals (llm/phone-tools.ts).
+    let phoneRead = false;
 
     // Assist on the house's own model, when there is one (llm/local-llm.ts).
     // Images need a model that sees; none of the local ones does yet.
@@ -504,7 +508,14 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = scope.isThread ? "thread" : isVoice ? "voice" : "text";
-    const allTools = openAIToolsFor(promptMode, { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice });
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice };
+    // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
+    const allTools = withPhoneTools(
+      openAIToolsFor(promptMode, turnPolicy),
+      filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId), turnPolicy),
+      (t) => (t.type === "function" ? t.function.name : ""),
+      toOpenAITools
+    );
     // The local model also hands the online one the memories a reply needs.
     const allowed = new Set(allTools.map((t) => (t.type === "function" ? t.function.name : "")));
     const tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : allTools;
@@ -799,6 +810,7 @@ export class OpenAIChatEngine implements IChatEngine {
           }
 
           const toolStart = Date.now();
+          if (phoneReads(tc.function.name, args)) phoneRead = true;
           const toolResult = local && tc.function.name === SHARE_MEMORY
             ? shareMemory(args.facts, factContents)
             : await handleToolCall(this.ha, tc.function.name, args, toolCtx);
@@ -814,7 +826,7 @@ export class OpenAIChatEngine implements IChatEngine {
             args,
             ms: Date.now() - toolStart,
             ...(failed ? { error: true } : {}),
-            result: JSON.stringify(toolResult).slice(0, 2000),
+            ...(isPhoneTool(tc.function.name) ? {} : { result: JSON.stringify(toolResult).slice(0, 2000) }),
           });
           return {
             role: "tool" as const,
@@ -877,7 +889,7 @@ export class OpenAIChatEngine implements IChatEngine {
             .slice(-LOCAL_PROMPT_HISTORY)
             .filter((m) => m.role === "user" || m.role === "assistant")
             .map((m) => ({ role: m.role as "user" | "assistant", content: m.content, ...(m.role === "user" && historyTimestamp(m.createdAt) ? { time: historyTimestamp(m.createdAt) } : {}) })),
-          calls: localDone.map((d) => ({ name: d.name, args: d.input, ok: !needsWord([d]) })),
+          calls: localDone.map((d) => ({ name: d.name, args: phoneArgsForLog(d.name, d.input), ok: !needsWord([d]) })),
           line: tag === "silence" ? "-" : `>${tag}`,
           passes: iterations,
         });
@@ -893,7 +905,7 @@ export class OpenAIChatEngine implements IChatEngine {
           result = { text: said, finishReason: "stop", toolCalls: [], usage: undefined };
         } else {
           const brief = onlineBrief(tag, localTag?.note, localDone, message);
-          console.log(`[route] local → ${this.config.llmModel}: ${brief.replace(/\n/g, " | ").slice(0, 400)}`);
+          console.log(`[route] local → ${this.config.llmModel}: ${phoneRead ? `>${tag} (lu sur le téléphone : non journalisé)` : brief.replace(/\n/g, " | ").slice(0, 400)}`);
           const onlineStart = Date.now();
           const reply = await this.askOnline({
             instructions: ONLINE_BRIEF_INSTRUCTIONS,
@@ -980,7 +992,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // call touched this turn are filtered out of the extraction so they can't
     // be re-learned from the "forget that X" transcript.
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice) {
+    // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact")) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,
@@ -1014,7 +1027,7 @@ export class OpenAIChatEngine implements IChatEngine {
       this.journal?.record({
         user: userId,
         words: message,
-        answer: response,
+        answer: phoneRead ? "(réponse avec ce qui a été lu sur le téléphone : non gardée)" : response,
         ...(localSilent && response === "" ? { silent: true } : {}),
         done: (toolCtx.actions ?? []).map((a) => a.label),
         trace: this.fullTrace(trace, local.model, localModelMs, addresseeMs),
@@ -1466,6 +1479,7 @@ function parseArgs(tc: FunctionToolCall): Record<string, unknown> {
 
 /** A tool call in a few words for the tablet's journal: "light.turn_on light.salon". */
 export function traceDetail(name: string, args: Record<string, unknown>): string {
+  if (isPhoneTool(name)) return phoneTraceDetail(name, args);
   const target = (v: unknown) => (Array.isArray(v) ? v.join(",") : typeof v === "string" ? v : "");
   if (name === "call_service") {
     const service = `${String(args.domain ?? "")}.${String(args.service ?? "")}`;

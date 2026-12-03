@@ -30,6 +30,10 @@ const NEEDS_A_PERSON = new Set([
   "notify_when",
   "use_connector",
   "run_on_sandbox",
+  // The phone: a call, a text, an answer to a notification (llm/phone-tools.ts).
+  "phone_appeler",
+  "phone_sms",
+  "phone_notifications",
 ]);
 
 let configEdits: ConfigEdits = "automations";

@@ -568,6 +568,8 @@ if (siteRolesFile && siteProxies.length) {
           askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string) => {
             const r = await llm.chat({
               message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low", signal: AbortSignal.timeout(90_000),
+              // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
+              deviceId,
               ...(reach ? { fromDevice: reach } : {}),
             });
             return { answer: r.response, actions: r.actions };

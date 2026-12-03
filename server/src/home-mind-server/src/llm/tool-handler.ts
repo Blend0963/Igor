@@ -50,6 +50,7 @@ import { deviceToolRefusal, normalizedCall, onlyReadable, parseProtected, type D
 import { toolRefusal } from "./tool-policy.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
+import { findContactOnPhone, getPhoneAccess, isPhoneTool, phoneHas, phoneTraceDetail, runPhoneTool, type PhoneAccess } from "./phone-tools.js";
 
 /**
  * Per-request context for tools that need conversation continuity (e.g. the
@@ -101,6 +102,10 @@ export interface ToolContext {
   codeMode?: boolean;
   /** What this turn really changed, for the panel's chips (llm/action-chips.ts). */
   actions?: ActionChip[];
+  /** The paired device that asks (site/devices.ts): the phone tools aim at it when it is a phone of Igor. */
+  deviceId?: string;
+  /** The site's bridge to the phones; unset = the one set at startup (llm/phone-tools.ts setPhoneAccess). */
+  phone?: PhoneAccess;
 }
 
 /**
@@ -222,7 +227,9 @@ async function runToolCall(
   ctx?: ToolContext
 ): Promise<unknown> {
   const start = Date.now();
-  console.log(`[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  // What is said to or read on the phone never reaches the journal: the tool and its action only.
+  const phoneCall = isPhoneTool(toolName);
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;
@@ -240,6 +247,25 @@ async function runToolCall(
         return { error: notHere };
       }
       if (toolName === "call_service") input = normalizedCall(asked);
+    }
+
+    if (phoneCall || (toolName === "find_contact" && phoneHas(ctx?.phone ?? getPhoneAccess(), ctx?.deviceId, "contacts"))) {
+      const turn = { phone: ctx?.phone ?? getPhoneAccess(), deviceId: ctx?.deviceId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, unattended: ctx?.unattended };
+      // The trained local model says phone_contacts; without the phone's contacts, the Home Assistant script answers.
+      if (toolName === "phone_contacts" && !phoneHas(turn.phone, turn.deviceId, "contacts")) {
+        const found = await handleHomeTool(ha, "find_contact", { query: typeof input.requete === "string" ? input.requete : "" }, ctx ?? {});
+        console.log(`[tool] phone_contacts chercher : contacts de Home Assistant (${Date.now() - start}ms)`);
+        return found;
+      }
+      if (!phoneCall) {
+        const found = await findContactOnPhone(typeof input.query === "string" ? input.query : "", turn);
+        console.log(`[tool] ${found.log} (${Date.now() - start}ms)`);
+        return found.result;
+      }
+      const out = await runPhoneTool(toolName, input, turn);
+      if (ctx?.actions) addChips(ctx.actions, out.chips);
+      console.log(`[tool] ${out.log} (${Date.now() - start}ms)`);
+      return out.result;
     }
 
     if (HOME_TOOL_NAMES.has(toolName)) {

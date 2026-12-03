@@ -242,7 +242,7 @@ describe("aliases", () => {
   const { train } = buildLocalDataset({ devices: [
     { id: "vacuum.robot", name: "Dreamebot L10 Prime", aliases: ["Ronron"] },
     { id: "light.l1", name: "Lumière salon", area: "Salon", aliases: ["plafonnier"] },
-  ], scripts: [] }, { ...options, size: 400 });
+  ], scripts: [] }, { ...options, size: 600 });
   const words = train.map((e) => (e.messages.at(-2) as Msg).content!.toLowerCase());
 
   it("uses the owner's own words for a device", () => {
@@ -251,35 +251,64 @@ describe("aliases", () => {
   });
 });
 
-describe("the phone, through the owner's scripts", () => {
+describe("the phone", () => {
   const scriptSection = "## Scripts you can run\n- script.appeler. Fields: recipient (required)\n- script.envoyer_sms. Fields: recipient (required); message (required)\n- script.minuteur. Fields: recipient (required)";
-  const { train } = buildLocalDataset({ devices: [{ id: "light.salon", name: "Lumière salon", area: "Salon" }], scripts: [] }, { ...options, size: 600, scriptSection });
+  const { train } = buildLocalDataset({ devices: [{ id: "light.salon", name: "Lumière salon", area: "Salon" }], scripts: [] }, { ...options, size: 900, scriptSection });
   const of = (kind: string) => train.filter((e) => e.kind === kind);
+  const firstCall = (e: { messages: unknown[] }) => (e.messages.at(-1) as Msg).tool_calls?.[0]?.function;
 
-  it("finds the contact and hands over, then calls on yes with the confirmed number", () => {
+  it("finds the contact on the phone and hands over, then calls on yes with the confirmed number", () => {
     const calls = of("call");
-    expect(calls.some((e) => (e.messages.at(-1) as Msg).content === ">demande" && (e.messages.at(-1) as Msg).tool_calls![0].function.name === "find_contact")).toBe(true);
-    const yes = calls.find((e) => (e.messages.at(-1) as Msg).tool_calls?.[0]?.function.name === "call_service")!;
+    expect(calls.some((e) => (e.messages.at(-1) as Msg).content === ">demande" && firstCall(e)?.name === "phone_contacts")).toBe(true);
+    const yes = calls.find((e) => firstCall(e)?.name === "call_service")!;
     const asked = (yes.messages.find((m) => m.role === "assistant") as Msg).content!;
     const number = /au ([\d ]+), je l'appelle/.exec(asked)![1].replace(/\s/g, "");
-    expect(JSON.parse((yes.messages.at(-1) as Msg).tool_calls![0].function.arguments)).toEqual({ domain: "script", service: "appeler", data: { recipient: number } });
+    expect(JSON.parse(firstCall(yes)!.arguments)).toEqual({ domain: "script", service: "appeler", data: { recipient: number } });
   });
 
   it("sends the text the voice read back, word for word", () => {
-    const sent = of("sms").find((e) => (e.messages.at(-1) as Msg).tool_calls?.[0]?.function.name === "call_service")!;
+    const sent = of("sms").find((e) => firstCall(e)?.name === "call_service")!;
     const asked = (sent.messages.find((m) => m.role === "assistant") as Msg).content!;
     const text = /« (.*) » \?$/.exec(asked)![1];
-    expect(JSON.parse((sent.messages.at(-1) as Msg).tool_calls![0].function.arguments).data.message).toBe(text);
+    expect(JSON.parse(firstCall(sent)!.arguments).data.message).toBe(text);
   });
 
-  it("sets a timer in seconds and has it announced", () => {
+  it("sets a timer on the phone in seconds and has it announced, without the old script", () => {
     const t = of("timer")[0];
     expect((t.messages.at(-1) as Msg).content).toBe(">dire");
-    expect(JSON.parse((t.messages.at(-1) as Msg).tool_calls![0].function.arguments).data.recipient).toBeGreaterThan(0);
+    expect(firstCall(t)!.name).toBe("phone_minuteur");
+    const args = JSON.parse(firstCall(t)!.arguments);
+    expect(args.action).toBe("minuteur");
+    expect(args.secondes).toBeGreaterThan(0);
+    expect(train.some((e) => (e.messages.at(-1) as Msg).tool_calls?.some((c) => c.function.arguments.includes('"minuteur","data"')))).toBe(false);
   });
 
-  it("does none of it in a house without those scripts", () => {
-    const plain = buildLocalDataset({ devices: [{ id: "light.salon", name: "Lumière salon", area: "Salon" }], scripts: [] }, { ...options, size: 300 });
-    expect(plain.train.some((e) => ["call", "sms", "timer"].includes(e.kind))).toBe(false);
+  it("looks numbers up in the phone's contacts", () => {
+    for (const e of of("contact")) expect(firstCall(e)!.name).toBe("phone_contacts");
+  });
+
+  it("sets the sound, the flashlight and the music with the phone's tools", () => {
+    const names = new Set(["phone_sound", "phone_lamp", "phone_media"].flatMap((k) => of(k).map((e) => firstCall(e)!.name)));
+    expect(names).toEqual(new Set(["phone_son", "phone_lampe", "phone_medias"]));
+    for (const e of of("phone_sound")) {
+      const a = JSON.parse(firstCall(e)!.arguments);
+      expect(a.mode ?? a.sonnerie).toBeDefined();
+    }
+  });
+
+  it("reads the notifications with the phone's tool and answers from them", () => {
+    const n = of("notifications");
+    expect(n.length).toBeGreaterThan(0);
+    for (const e of n) {
+      expect(firstCall(e)!.name).toBe("phone_notifications");
+      expect(JSON.parse(firstCall(e)!.arguments).action).toBe("lire");
+      expect((e.messages.at(-1) as Msg).content).toBe(">rep");
+    }
+  });
+
+  it("calls and texts only in a house with those scripts; the phone's own tools everywhere", () => {
+    const plain = buildLocalDataset({ devices: [{ id: "light.salon", name: "Lumière salon", area: "Salon" }], scripts: [] }, { ...options, size: 600 });
+    expect(plain.train.some((e) => ["call", "sms"].includes(e.kind))).toBe(false);
+    expect(plain.train.some((e) => e.kind === "timer")).toBe(true);
   });
 });
