@@ -82,7 +82,7 @@
       this.$("card").classList.remove("around");
       try { (this.arPoiLayers || []).forEach((id) => { if (this.map && this.map.getLayer(id)) this.map.setLayoutProperty(id, "visibility", "visible"); }); } catch (e) { /* fine */ }
       this.arPoiLayers = null; this.arVel = 0;
-      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", this.mbPalette(this.mbPreset).theme); } catch (e) { /* fine */ }
+      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", this.mbPalette().theme || "default"); } catch (e) { /* fine */ }
       this.mbLookKept = null; try { this.mbLookApply(); } catch (e) { /* fine */ }
       try { if (this.map && this.arFov0 && this.map.transform) { this.map.transform.fov = this.arFov0; this.arFov0 = null; } if (this.map && this.arMaxZoom != null) { this.map.setMaxZoom(this.arMaxZoom); this.arMaxZoom = null; } } catch (e) { /* fine */ }
       try { if (this.map && this.map.setMaxPitch && this.arMaxPitch != null) { if (this.map.getPitch() > this.arMaxPitch) this.map.jumpTo({ pitch: this.arMaxPitch }); this.map.setMaxPitch(this.arMaxPitch); } } catch (e) { /* fine */ }

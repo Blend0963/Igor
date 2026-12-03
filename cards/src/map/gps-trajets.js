@@ -21,6 +21,10 @@
     for (var i = 0; i < most; i++) out.push(pts[Math.round(i * k)]);
     return Object.assign({}, trip, { points: out });
   }
+  // Le statut HTTP d'une erreur du site (haError : status_code), ou 0.
+  function gpsTripStatus(e) { return Number(e && (e.status_code || e.status)) || 0; }
+  // Refusé pour de bon (requête refusée, rôle sans droit) : inutile de le garder pour plus tard.
+  function gpsTripRefused(e) { var st = gpsTripStatus(e); return st === 400 || st === 403; }
   var GPS_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var GPS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   function gpsKm(m) { return (m / 1000).toFixed(m < 100000 ? 1 : 0).replace(".", ",") + " km"; }
@@ -60,7 +64,7 @@
       var list = this.tripWaiting(), keep = [];
       for (var i = 0; i < list.length; i++) {
         try { var r = await this._hass.callApi("POST", "nives/trips", list[i]); if (!r || !r.ok) keep.push(list[i]); }
-        catch (e) { if (!(e && (e.status_code === 400 || e.status === 400))) keep.push(list[i]); }
+        catch (e) { if (!gpsTripRefused(e)) keep.push(list[i]); }
       }
       this.tripWaitSet(keep);
       return !keep.length;
@@ -95,7 +99,11 @@
       if (this.tripWaiting().length) await this.tripFlush().catch(() => false);
       var trips = null, why = "";
       try { var r = await this._hass.callApi("GET", "nives/trips?limit=60"); trips = (r && r.trips) || []; }
-      catch (e) { why = this.onSite() ? "Trajets illisibles pour l'instant (pas de réseau ?)." : "Mes trajets vivent sur le site d'Igor : ouvrez la carte depuis le site."; }
+      catch (e) {
+        why = !this.onSite() ? "Mes trajets vivent sur le site d'Igor : ouvrez la carte depuis le site."
+          : gpsTripStatus(e) === 403 ? "Mes trajets : votre rôle sur le site n'y a pas accès (il faut le niveau de carte « tout »)."
+          : "Trajets illisibles pour l'instant (pas de réseau ?).";
+      }
       var waiting = this.tripWaiting().map((t) => ({ waiting: true, source: "cet écran", started_at: t.started_at, ended_at: t.ended_at, duration_s: (t.ended_at - t.started_at) / 1000,
         distance_m: t.points.slice(1).reduce((s, q, i) => s + gpsDist([t.points[i][2], t.points[i][1]], [q[2], q[1]]), 0), start: [t.points[0][2], t.points[0][1]], end: [t.points[t.points.length - 1][2], t.points[t.points.length - 1][1]],
         coords: t.points.map((q) => [q[2], q[1]]) }));
@@ -118,7 +126,8 @@
       var row = document.createElement("div"), o = t.obd || {}, bits = [gpsHm(t.started_at), gpsKm(t.distance_m || 0), gpsMinTxt(t.duration_s || 0)];
       if (isFinite(o.fuel_l)) bits.push(String(Math.round(o.fuel_l * 10) / 10).replace(".", ",") + " L");
       if (isFinite(o.cost_eur)) bits.push(Number(o.cost_eur).toFixed(2).replace(".", ",") + " €");
-      var src = t.waiting ? ["en attente", GPS_DA.ambre] : t.source === "autoradio" ? ["autoradio", GPS_DA.bleu] : ["téléphone", GPS_DA.pale];
+      // La source : le rôle qui l'a envoyé (l'autoradio, le téléphone, sinon le site depuis un navigateur).
+      var src = t.waiting ? ["en attente", GPS_DA.ambre] : t.source === "autoradio" ? ["autoradio", GPS_DA.bleu] : /t[eé]l[eé]phone|phone/i.test(String(t.source || "")) ? ["téléphone", GPS_DA.pale] : ["site", GPS_DA.pale];
       row.className = "c-row t-row";
       row.innerHTML = gpsMiniTrace(t.coords || [t.start, t.end]) + '<span><b></b><div></div></span><span class="pv-chip k"></span>';
       row.querySelector("b").textContent = this.tripTitle(t);
@@ -231,15 +240,16 @@
       if (r.points.length < 2 || Date.now() - r.started < 20000) { this.tripLine("igor-rec", [], 1); this.toast("Trajet trop court : rien d'enregistré", 3000); return; }
       var trip = { id: r.id, started_at: r.started, ended_at: Date.now(), points: r.points };
       // Envoyé entier d'abord ; seulement s'il ne part pas, il attend ici, allégé.
-      var sent = false, refused = false;
+      var sent = false, refused = false, noRight = false;
       try { var res = await this._hass.callApi("POST", "nives/trips", trip); sent = !!(res && res.ok); }
-      catch (e) { refused = !!(e && (e.status_code === 400 || e.status === 400)); }
+      catch (e) { refused = gpsTripRefused(e); noRight = gpsTripStatus(e) === 403; }
       var kept = true;
       if (!sent && !refused) { var list = this.tripWaiting(); list.push(trip); kept = this.tripWaitSet(list); }
       if (sent) this.tripFlush().catch(() => false);
       this.recFailed = !sent && !refused && kept;
       var said = (trip.ended_at - trip.started_at) / 1000;
       this.toast(sent ? "Trajet enregistré · " + gpsKm(r.dist) + " · " + gpsMinTxt(said)
+        : noRight ? "Trajet non gardé : votre rôle sur le site ne peut pas enregistrer de trajets"
         : refused ? "Trajet refusé par Igor : rien d'enregistré"
         : !kept ? "Trajet perdu : pas de réseau et plus de place dans ce navigateur pour le garder"
         : "Trajet gardé sur cet écran · il partira au retour du réseau", 6000);

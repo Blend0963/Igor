@@ -2182,11 +2182,11 @@
       // the browser really uses (a phone may not come the same road as the
       // head unit). The fetched style is handed to the map, so nothing is
       // asked twice.
-      // The spare map: is it there (its tiles on Home Assistant)? Chosen in
-      // the settings, it is used at once; otherwise it waits for TomTom to fail.
+      // The spare map: is it there (its tiles on Home Assistant)? It waits
+      // for Mapbox or TomTom to fail.
       try { this.spareStat = await this._hass.callApi("GET", "nives/spare/status"); } catch (e) { this.spareStat = null; }
-      if (this.fondGet() === "igor" && !this.spareOn) this.spareOn = true;
-      if (this.spareOn && !(this.spareStat && this.spareStat.usable)) this.toast("Fond d'Igor : ses tuiles ne sont pas encore sur le serveur de la carte (téléchargement à lancer) : la carte reste vide en dessous", 9000);
+      // The spare map is no longer a choice (0.65.1): only Mapbox or TomTom missing brings it.
+      this.fondGet();
       // Mapbox (« Fond de carte : Mapbox », or `basemap: mapbox`): its token
       // from Igor's options, its engine from Mapbox. Missing or refused: the
       // map goes on with TomTom (or Igor's), and says why.

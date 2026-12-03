@@ -154,6 +154,9 @@
       "#card .lp-bases button { font: inherit; font-size: 12.5px; color: " + C.pale + "; background: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; }",
       "#card .lp-bases button i { display: block; width: 100%; height: 64px; border-radius: 12px; background: linear-gradient(135deg, var(--bg, #302D29), #2B2925) center / cover; border: 2px solid " + C.trait + "; box-sizing: border-box; }",
       "#card .lp-bases button.on { color: " + C.texte + "; } #card .lp-bases button.on i { border-color: " + C.rouge + "; }",
+      // Les deux thèmes (Igor, Mapbox) : deux grandes vignettes, et la note quand Mapbox manque.
+      "#card .lp-bases.lp-themes { grid-template-columns: repeat(2, minmax(0, 160px)); } #card .lp-themes button i { height: 72px; }",
+      "#card .lp-note { color: " + C.sourd + "; font-size: 12.5px; margin: 8px 2px 0; }",
       "#card .lp-pills { display: flex; flex-wrap: wrap; gap: 6px; }",
       "#card .lp-pills button { font: inherit; font-size: 13.5px; padding: 7px 12px; border-radius: 10px; background: " + C.carte2 + "; border: 1px solid " + C.trait + "; color: " + C.pale + "; cursor: pointer; }",
       "#card .lp-pills button.on { " + MAIN + " }",
