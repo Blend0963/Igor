@@ -41,6 +41,7 @@ car/igor-car-card.js
 car/igor-trips-card.js
 car/igor-carmedia-card.js
 map/gps-config.js
+map/gps-theme.js
 map/gps-guidance.js
 map/gps-around-osm.js
 map/gps-places.js

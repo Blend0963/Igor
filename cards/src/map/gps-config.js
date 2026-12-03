@@ -522,19 +522,22 @@
   // a gradient is found by its id, and a second copy of the same ids
   // elsewhere on the page (hidden, or gone) left the faces transparent.
   function gpsArrow() {
+    // Igor's red (croquis 59 to 61, « dalle »): the arrow lying on the road,
+    // its rounded corners, its light left facet and dark right one, a bright
+    // ridge down the middle, its thickness underneath, a soft shadow.
     var u = "ga" + Math.random().toString(36).slice(2, 8);
+    var S = "M30 9 L49 50 L30 41 L11 50 Z", rnd = function (d, f, w) { return '<path d="' + d + '" fill="' + f + '" stroke="' + f + '" stroke-width="' + (w || 7) + '" stroke-linejoin="round" stroke-linecap="round"/>'; };
     return '<svg viewBox="0 0 60 60" width="62" height="62"><defs>' +
-      '<radialGradient id="' + u + 'g"><stop offset="0" stop-color="#4fb3ff" stop-opacity=".45"/><stop offset="1" stop-color="#4fb3ff" stop-opacity="0"/></radialGradient>' +
-      '<linearGradient id="' + u + 'l" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#4aa8f0"/></linearGradient>' +
-      '<linearGradient id="' + u + 'r" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#3d9be8"/><stop offset="1" stop-color="#1f74c9"/></linearGradient></defs>' +
-      '<ellipse cx="30" cy="36" rx="25" ry="22" fill="url(#' + u + 'g)"/>' +
-      '<path d="M30 12 L45 45 L30 37 L15 45 Z" transform="translate(0 3.2)" fill="#174f8c" stroke="#174f8c" stroke-width="7" stroke-linejoin="round"/>' +
-      '<path d="M30 12 L45 45 L30 37 L15 45 Z" fill="#ffffff" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>' +
+      '<radialGradient id="' + u + 'g"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="' + u + 'l" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#FF7A6E"/><stop offset="1" stop-color="#E0372F"/></linearGradient>' +
+      '<linearGradient id="' + u + 'r" x1="1" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C42A22"/><stop offset="1" stop-color="#8E1D17"/></linearGradient>' +
+      '<linearGradient id="' + u + 'h" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' +
+      '<ellipse cx="30" cy="38" rx="24" ry="20" fill="url(#' + u + 'g)"/>' +
+      '<g transform="translate(0 3.4)">' + rnd(S, "#6E140F") + '</g>' +
       // Plain colour first, the gradient over it: never a transparent face.
-      '<path d="M30 13.5 L30 36.4 L16.6 43.4 Z" fill="#7cc6fb" stroke="#7cc6fb" stroke-width="1.2" stroke-linejoin="round"/>' +
-      '<path d="M30 13.5 L43.4 43.4 L30 36.4 Z" fill="#2f86d6" stroke="#2f86d6" stroke-width="1.2" stroke-linejoin="round"/>' +
-      '<path d="M30 13.5 L30 36.4 L16.6 43.4 Z" fill="url(#' + u + 'l)"/>' +
-      '<path d="M30 13.5 L43.4 43.4 L30 36.4 Z" fill="url(#' + u + 'r)"/></svg>';
+      rnd("M30 9 L30 41 L11 50 Z", "#F0574C") + rnd("M30 9 L49 50 L30 41 Z", "#A8231C") +
+      rnd("M30 9 L30 41 L11 50 Z", "url(#" + u + "l)") + rnd("M30 9 L49 50 L30 41 Z", "url(#" + u + "r)") +
+      '<path d="M30 10 L30 39" stroke="url(#' + u + 'h)" stroke-width="2.2" stroke-linecap="round"/></svg>';
   }
   // The French speed limit sign (B14): kept as the real thing, readable at a glance.
   var GPS_SIGN = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49.5" fill="#fff" stroke="rgba(0,0,0,0.35)" stroke-width="1"/>' +

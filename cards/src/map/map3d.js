@@ -21,12 +21,10 @@
 
   // The phone's colours of the hour (dawn, day, dusk, night) given to the window.
   // The same four palettes as the card (ha-card.mbx.lp-*), solid for a window.
-  var MAP3D_PAL = {
-    night: { ui: "#111a2e", ui2: "#1f2c4b", bd: "#33466d", tx: "#e3eaff", dim: "#93a3c9", acc: "#62b6ff", accTx: "#061a30" },
-    dusk: { ui: "#2e1f38", ui2: "#4a3258", bd: "#6d4c72", tx: "#fbeae2", dim: "#cfaab4", acc: "#ffa35a", accTx: "#2b1404" },
-    dawn: { ui: "#fff7f5", ui2: "#f7e8e6", bd: "#e2c8c6", tx: "#3b2a35", dim: "#8b6f7b", acc: "#e0697d", accTx: "#ffffff" },
-    day: { ui: "#ffffff", ui2: "#eef2f7", bd: "#c8d0dc", tx: "#1d2733", dim: "#637087", acc: "#2f80ed", accTx: "#ffffff" }
-  };
+  // The phone's window in the application's colours (croquis 59): the
+  // panels stay dark whatever the hour, as the card's own.
+  var MAP3D_IGOR = { ui: "#1B1A18", ui2: "#22201E", bd: "#2C2A27", tx: "#ECE7DE", dim: "#9A948A", acc: "#6CC4F5", accTx: "#131211" };
+  var MAP3D_PAL = { night: MAP3D_IGOR, dusk: MAP3D_IGOR, dawn: MAP3D_IGOR, day: MAP3D_IGOR };
   function map3dTint(w, from) {
     var P = MAP3D_PAL[(from && from.mbPreset) || "night"] || MAP3D_PAL.night;
     // Through the attribute: the settings card has a `style` of its own (its CSS).
