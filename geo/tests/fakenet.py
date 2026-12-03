@@ -45,7 +45,7 @@ class FakeHttp:
 
     def request(self, method, url, params=None, data=None, json=None, headers=None, timeout=None, **kw):
         url = str(url)
-        self.calls.append((method, url, params, json if json is not None else data))
+        self.calls.append((method, url, params, json if json is not None else data, dict(headers or {})))
         for part, answer in self.rules:
             if part in url:
                 r = answer(method, url, params, json if json is not None else data) if callable(answer) else answer
