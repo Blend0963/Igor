@@ -16982,6 +16982,19 @@
   // « hors ligne » en ambre quand le réseau manque. Terminé, le trajet part vers
   // igor-geo ; sans réseau, il attend dans ce navigateur et repart plus tard.
   var GPS_TRIP_WAIT = "igor-trajets-attente";
+  // Ce qui attend dans ce navigateur est borné : 20 trajets, 2 000 points chacun
+  // (simplifié au besoin), 1 000 000 de caractères en tout (localStorage en a ~5 Mo
+  // à partager avec le reste de la carte).
+  var GPS_TRIP_WAIT_N = 20, GPS_TRIP_WAIT_PTS = 2000, GPS_TRIP_WAIT_MAX = 1000000;
+  // Un trajet allégé pour attendre : un point sur k, le premier et le dernier gardés.
+  function gpsTripLight(trip, most) {
+    var pts = (trip && Array.isArray(trip.points)) ? trip.points : [];
+    most = most || GPS_TRIP_WAIT_PTS;
+    if (pts.length <= most) return trip;
+    var k = (pts.length - 1) / (most - 1), out = [];
+    for (var i = 0; i < most; i++) out.push(pts[Math.round(i * k)]);
+    return Object.assign({}, trip, { points: out });
+  }
   var GPS_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var GPS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   function gpsKm(m) { return (m / 1000).toFixed(m < 100000 ? 1 : 0).replace(".", ",") + " km"; }
@@ -17001,7 +17014,21 @@
   }
   Object.assign(IgorGpsCard.prototype, {
     tripWaiting() { try { var v = JSON.parse(localStorage.getItem(GPS_TRIP_WAIT) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
-    tripWaitSet(list) { try { localStorage.setItem(GPS_TRIP_WAIT, JSON.stringify(list.slice(-20))); } catch (e) { /* plein : le plus ancien attendra moins */ } },
+    // Garde la liste (allégée, bornée, les plus anciens s'en vont d'abord) ; faux si même le plus récent n'a pas pu être gardé.
+    tripWaitSet(list) {
+      var keep = list.slice(-GPS_TRIP_WAIT_N).map((t) => gpsTripLight(t));
+      if (!keep.length) { try { localStorage.removeItem(GPS_TRIP_WAIT); } catch (e) { /* */ } return true; }
+      while (keep.length) {
+        var text = JSON.stringify(keep);
+        if (text.length <= GPS_TRIP_WAIT_MAX) {
+          try { localStorage.setItem(GPS_TRIP_WAIT, text); return true; }
+          catch (e) { /* plein : le plus ancien s'en va */ }
+        }
+        keep.shift();
+      }
+      try { localStorage.removeItem(GPS_TRIP_WAIT); } catch (e) { /* */ }
+      return false;
+    },
     // Les trajets en attente repartent ; vrai si tout est parti.
     async tripFlush() {
       var list = this.tripWaiting(), keep = [];
@@ -17177,10 +17204,19 @@
       this.$("card").classList.remove("recording", "rec-small");
       if (r.points.length < 2 || Date.now() - r.started < 20000) { this.tripLine("igor-rec", [], 1); this.toast("Trajet trop court : rien d'enregistré", 3000); return; }
       var trip = { id: r.id, started_at: r.started, ended_at: Date.now(), points: r.points };
-      var list = this.tripWaiting(); list.push(trip); this.tripWaitSet(list);
-      var sent = await this.tripFlush().catch(() => false);
-      this.recFailed = !sent;
-      this.toast(sent ? "Trajet enregistré · " + gpsKm(r.dist) + " · " + gpsMinTxt((trip.ended_at - trip.started_at) / 1000) : "Trajet gardé sur cet écran · il partira au retour du réseau", 5000);
+      // Envoyé entier d'abord ; seulement s'il ne part pas, il attend ici, allégé.
+      var sent = false, refused = false;
+      try { var res = await this._hass.callApi("POST", "nives/trips", trip); sent = !!(res && res.ok); }
+      catch (e) { refused = !!(e && (e.status_code === 400 || e.status === 400)); }
+      var kept = true;
+      if (!sent && !refused) { var list = this.tripWaiting(); list.push(trip); kept = this.tripWaitSet(list); }
+      if (sent) this.tripFlush().catch(() => false);
+      this.recFailed = !sent && !refused && kept;
+      var said = (trip.ended_at - trip.started_at) / 1000;
+      this.toast(sent ? "Trajet enregistré · " + gpsKm(r.dist) + " · " + gpsMinTxt(said)
+        : refused ? "Trajet refusé par Igor : rien d'enregistré"
+        : !kept ? "Trajet perdu : pas de réseau et plus de place dans ce navigateur pour le garder"
+        : "Trajet gardé sur cet écran · il partira au retour du réseau", 6000);
     }
   });
   GPS_C59_CSS.push([
