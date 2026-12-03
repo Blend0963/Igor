@@ -23,6 +23,46 @@ import type { Identity, Role } from "./roles.js";
 
 type Asked = Request & { who?: Identity; role?: Role };
 
+const WRONG_DISARM = 3;
+const DEVICE_ID = /^[0-9a-f]{24}$/;
+export const TEST_TITLE = "Essai d'Igor";
+export const TEST_TEXT = "Ceci est une notification d'essai envoyée depuis la page « Appareils » du site. Si vous la voyez, la connexion permanente fonctionne.";
+
+/** The devices as the owner sees them (never a key), with what each active one reported. Shared with site/app-devices.ts. */
+export function deviceRows(registry: DeviceRegistry, messages?: DeviceMessages) {
+  return registry.list().map((d) => ({
+    id: d.id, name: d.name, role: d.role, fingerprint: d.fingerprint, state: d.state, createdAt: d.createdAt,
+    lastSeenAt: d.lastSeenAt, lastSeenIp: d.lastSeenIp, locked: (d.wrongDisarm ?? 0) >= WRONG_DISARM,
+    ...(messages && d.state === "active" ? { reported: messages.reported(d.id) } : {}),
+  }));
+}
+
+/** A pairing code for a device role, the name cleaned; undefined when the name or the role will not do. */
+export function pairingCode(registry: DeviceRegistry, roles: readonly Role[], role: unknown, name: unknown): { code: string; expiresAt: number } | undefined {
+  const r = typeof role === "string" ? role : "";
+  const n = typeof name === "string" ? name.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60) : "";
+  if (!n || !roles.some((x) => x.device && x.name === r)) return undefined;
+  return registry.createCode(r, n);
+}
+
+/** Confirms, unlocks or revokes a known device (what was kept for a revoked one goes); false when there is nothing to do. */
+export function actOnDevice(registry: DeviceRegistry, messages: DeviceMessages | undefined, verb: "confirm" | "unlock" | "revoke", id: string, owner?: string): boolean {
+  if (!DEVICE_ID.test(id) || !registry.list().some((d) => d.id === id)) return false;
+  if (verb === "confirm") return registry.confirm(id, owner);
+  if (verb === "revoke") {
+    const done = registry.revoke(id);
+    if (done) messages?.forget(id);
+    return done;
+  }
+  registry.unlockDisarm(id);
+  return true;
+}
+
+/** A test notification to an active device; false when there is none by this id. */
+export function testNotification(messages: DeviceMessages | undefined, id: string): boolean {
+  return !!messages && DEVICE_ID.test(id) && !!messages.notify(id, TEST_TITLE, TEST_TEXT);
+}
+
 export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | undefined, roles: readonly Role[], log: (line: string) => void, messages?: DeviceMessages): void {
   const guard = (req: Asked, res: Response, post: boolean): boolean => {
     if (!registry) { res.status(404).json({ error: "no devices here" }); return false; }
@@ -31,17 +71,11 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
     if (post && req.headers["x-igor-site"] !== "1") { res.status(400).json({ error: "missing X-Igor-Site" }); return false; }
     return true;
   };
-  const WRONG_DISARM = 3;
-
   router.get("/devices", (req: Asked, res: Response) => {
     if (!guard(req, res, false)) return;
     res.json({
       roles: roles.filter((r) => r.device).map((r) => r.name),
-      devices: registry!.list().map((d) => ({
-        id: d.id, name: d.name, role: d.role, fingerprint: d.fingerprint, state: d.state, createdAt: d.createdAt,
-        lastSeenAt: d.lastSeenAt, lastSeenIp: d.lastSeenIp, locked: (d.wrongDisarm ?? 0) >= WRONG_DISARM,
-        ...(messages && d.state === "active" ? { reported: messages.reported(d.id) } : {}),
-      })),
+      devices: deviceRows(registry!, messages),
       messages: !!messages,
     });
   });
@@ -49,12 +83,10 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
   router.post("/devices/code", json({ limit: "4kb" }), (req: Asked, res: Response) => {
     if (!guard(req, res, true)) return;
     const body = (req.body ?? {}) as { role?: unknown; name?: unknown };
-    const role = typeof body.role === "string" ? body.role : "";
-    const name = typeof body.name === "string" ? body.name.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60) : "";
-    if (!name || !roles.some((r) => r.device && r.name === role)) { res.status(400).json({ error: "a name and a device role are needed" }); return; }
     try {
-      const made = registry!.createCode(role, name);
-      log(`[site] ${req.who!.user}: devices code for role ${role}`);
+      const made = pairingCode(registry!, roles, body.role, body.name);
+      if (!made) { res.status(400).json({ error: "a name and a device role are needed" }); return; }
+      log(`[site] ${req.who!.user}: devices code for role ${String(body.role)}`);
       res.json(made);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : "failed" });
@@ -65,16 +97,7 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
     router.post(`/devices/:id/${verb}`, json({ limit: "1kb" }), (req: Asked, res: Response) => {
       if (!guard(req, res, true)) return;
       const id = String(req.params.id ?? "");
-      const known = /^[0-9a-f]{24}$/.test(id) && registry!.list().some((d) => d.id === id);
-      let done = false;
-      if (known) {
-        if (verb === "confirm") done = registry!.confirm(id, req.who!.user);
-        else if (verb === "revoke") {
-          done = registry!.revoke(id);
-          if (done) messages?.forget(id);
-        }
-        else { registry!.unlockDisarm(id); done = true; }
-      }
+      const done = actOnDevice(registry!, messages, verb, id, req.who!.user);
       if (!done) { res.status(404).json({ error: "no such device, or nothing to do" }); return; }
       log(`[site] ${req.who!.user}: devices ${verb} ${id}`);
       res.json({ ok: true });
@@ -84,8 +107,7 @@ export function deviceAdminRoutes(router: Router, registry: DeviceRegistry | und
   router.post("/devices/:id/essai", json({ limit: "1kb" }), (req: Asked, res: Response) => {
     if (!guard(req, res, true)) return;
     const id = String(req.params.id ?? "");
-    const sent = messages && /^[0-9a-f]{24}$/.test(id) ? messages.notify(id, "Essai d'Igor", "Ceci est une notification d'essai envoyée depuis la page « Appareils » du site. Si vous la voyez, la connexion permanente fonctionne.") : undefined;
-    if (!sent) { res.status(404).json({ error: "no such active device" }); return; }
+    if (!testNotification(messages, id)) { res.status(404).json({ error: "no such active device" }); return; }
     log(`[site] ${req.who!.user}: devices test notification to ${id}`);
     res.json({ ok: true });
   });

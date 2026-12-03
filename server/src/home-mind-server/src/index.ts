@@ -306,6 +306,8 @@ configureVision(createVisionDescriber(config));
 // The paired devices' notifications (site/device-messages.ts), set below when the site has devices:
 // Igor's notifications also go to the devices whose role has `notify`. Never in the way of the usual channel.
 let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefined;
+// Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
+export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
 const toDevices = (title: string, message: string): void => {
   try {
     deviceMessages?.notifyRoles(title, message);
@@ -494,6 +496,15 @@ if (siteRolesFile && siteProxies.length) {
       const { DeviceMessages } = await import("./site/device-messages.js");
       const { createDevicesApiRouter } = await import("./api/devices-api.js");
       deviceMessages = new DeviceMessages({ roles, devices, file: path.join(dataDir, "device-messages.json") });
+      // The phone's triggers become binary_sensor.igor_telephone_<nom> in Home Assistant: not waited for, never failing the phone.
+      const { PhoneBridge } = await import("./site/phone-bridge.js");
+      const { publishPhoneTrigger } = await import("./site/phone-presence.js");
+      phoneBridge = new PhoneBridge({
+        roles, devices, messages: deviceMessages,
+        onTrigger: (_device, nom, actif) => void publishPhoneTrigger(ha, nom, actif).catch(() => console.warn(`[phone] trigger ${nom} not written in Home Assistant`)),
+      });
+      // Igor's phone_* tools reach the phone through the same bridge (llm/phone-tools.ts).
+      (await import("./llm/phone-tools.js")).setPhoneAccess(phoneBridge);
       app.use("/api/devices", createDevicesApiRouter({ messages: deviceMessages }));
     }
     // The editor saves with an account of its own (an administrator of Home Assistant): without its token, it stays off.
@@ -547,7 +558,7 @@ if (siteRolesFile && siteProxies.length) {
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
-        roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost, messages: deviceMessages,
+        roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
@@ -559,6 +570,8 @@ if (siteRolesFile && siteProxies.length) {
           askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string) => {
             const r = await llm.chat({
               message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low", signal: AbortSignal.timeout(90_000),
+              // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
+              deviceId,
               ...(reach ? { fromDevice: reach } : {}),
             });
             return { answer: r.response, actions: r.actions };

@@ -426,20 +426,35 @@ const SMS_TEXTS: [string, string][] = [
 const YES = ["oui", "vas-y", "oui vas-y", "c'est ça", "ok", "d'accord", "oui envoie", "parfait", "oui appelle"];
 const TIMER = ["mets un minuteur de {d}", "minuteur {d}", "lance un minuteur de {d}", "préviens-moi dans {d} avec un minuteur", "compte {d}"];
 const DURATIONS: [string, number][] = [["30 secondes", 30], ["une minute", 60], ["2 minutes", 120], ["5 minutes", 300], ["10 minutes", 600], ["12 minutes", 720], ["un quart d'heure", 900], ["20 minutes", 1200], ["une demi-heure", 1800], ["45 minutes", 2700], ["une heure", 3600], ["1 heure 20", 4800]];
-/** Phone scripts with no field: what is said, the script it runs. */
+/** Phone scripts with no field the Igor app does not replace (Android forbids the plane mode to an app): what is said, the script. */
 const PHONE_MODES: [string[], string][] = [
   [["mets le téléphone en mode avion", "active le mode avion"], "activer_le_mode_avion"],
-  [["active ne pas déranger", "mets le téléphone en ne pas déranger", "je ne veux pas être dérangé"], "activer_ne_pas_deranger"],
-  [["désactive ne pas déranger", "enlève le ne pas déranger"], "desactiver_ne_pas_deranger"],
-  [["mets le téléphone en vibreur", "active le vibreur"], "activer_le_mode_vibreur"],
-  [["enlève le vibreur", "désactive le mode vibreur"], "desactiver_le_mode_vibreur"],
   [["fais sonner mon téléphone", "je ne trouve plus mon téléphone", "fais sonner le portable"], "faire_sonner_le_telephone"],
-  [["mets la musique en pause sur le téléphone", "pause la musique"], "media_pause"],
-  [["relance la musique", "remets la musique"], "media_lecture"],
-  [["chanson suivante", "passe au morceau suivant"], "media_suivant"],
-  [["chanson précédente", "reviens au morceau d'avant"], "media_precedent"],
+];
+/** The phone's sound (phone_son): what is said, the arguments. */
+const PHONE_SOUND: [string[], Record<string, unknown>][] = [
+  [["active ne pas déranger", "mets le téléphone en ne pas déranger", "je ne veux pas être dérangé"], { mode: "ne_pas_deranger" }],
+  [["désactive ne pas déranger", "enlève le ne pas déranger", "remets le son du téléphone", "enlève le vibreur", "désactive le mode vibreur"], { mode: "normal" }],
+  [["mets le téléphone en vibreur", "active le vibreur", "passe le portable en vibreur"], { mode: "vibreur" }],
+  [["mets le téléphone en silencieux", "coupe la sonnerie du téléphone"], { mode: "silencieux" }],
+  [["mets la sonnerie du téléphone à fond", "sonnerie au maximum"], { sonnerie: 100 }],
+  [["baisse la sonnerie du téléphone à moitié", "sonnerie du portable à 50 %"], { sonnerie: 50 }],
+];
+/** The music on the phone (phone_medias): what is said, the command. */
+const PHONE_MEDIA: [string[], string][] = [
+  [["mets la musique en pause sur le téléphone", "pause la musique"], "pause"],
+  [["relance la musique", "remets la musique"], "lecture"],
+  [["chanson suivante", "passe au morceau suivant"], "suivant"],
+  [["chanson précédente", "reviens au morceau d'avant"], "precedent"],
+];
+const PHONE_LAMP: [string[], boolean][] = [
+  [["allume la lampe torche", "allume la torche du téléphone", "mets la lampe de poche du portable"], true],
+  [["éteins la lampe torche", "coupe la torche du téléphone", "éteins la lampe de poche du portable"], false],
 ];
 const NOTIFICATIONS = ["j'ai des notifications", "lis-moi mes notifications", "qu'est-ce que j'ai comme notifications", "il y a quoi sur mon téléphone"];
+const APP_NOTIFICATIONS = ["quelle est ma dernière notif {a}", "j'ai des messages {a}", "lis-moi mes notifications {a}", "qu'est-ce que j'ai reçu sur {a}"];
+const APPS = ["WhatsApp", "Signal", "Messenger", "Gmail", "Telegram"];
+const ALARM = ["mets un réveil à {h}", "réveille-moi à {h} avec le téléphone", "règle le réveil du téléphone à {h}"];
 
 const NUMBER = ["quel est le numéro de {c}", "donne-moi le numéro de {c}", "c'est quoi le téléphone de {c}", "tu as le numéro de {c}", "trouve le numéro de {c}"];
 
@@ -828,15 +843,18 @@ export function buildLocalDataset(house: HouseInventory, options: DatasetOptions
     return { kind: "notify_when", text: fill(phrase(rng, NOTIFY_ABOVE, test), { de: of(area), dans: inside(area), t: String(t) }), answer: one([{ name: "notify_when", args: { entity_id: tempIn(area)[0].device.id, condition: "above", value: String(t), text: `Plus de ${t} degrés ${inside(area)}` } }]) };
   });
   // Contacts and memories.
-  // The phone, through the owner's scripts (if the house has them): the
-  // local model finds the contact and hands over (">demande"); the voice
-  // reads the name and number back; on "oui" the local model calls or texts.
+  // The phone. Calls and texts still go through the owner's scripts (if the
+  // house has them; the app's phone_appeler and phone_sms are not local
+  // tools): the local model finds the contact on the phone and hands over
+  // (">demande"); the voice reads the name and number back; on "oui" the
+  // local model calls or texts. Everything else uses the Igor app's own
+  // phone tools (llm/phone-tools.ts), which replace the old Tasker scripts.
   const script = (name: string) => Boolean(options.scriptSection?.includes(`script.${name}`));
   const digits = (n: string) => n.replace(/\s/g, "");
   add("call", script("appeler") ? 3 : 0, (test) => {
     const c = pick(rng, PHONEBOOK);
     if (rng() < 0.5) {
-      return { kind: "call", text: fill(phrase(rng, CALL, test), { c: c.say }), answer: one([{ name: "find_contact", args: { query: c.say } }], ">demande") };
+      return { kind: "call", text: fill(phrase(rng, CALL, test), { c: c.say }), answer: one([{ name: "phone_contacts", args: { requete: c.say } }], ">demande") };
     }
     const history: PastMessage[] = [
       { role: "user", content: spoken(rng, fill(pick(rng, CALL), { c: c.say })), time: randomTime(rng) },
@@ -849,7 +867,7 @@ export function buildLocalDataset(house: HouseInventory, options: DatasetOptions
     const c = pick(rng, PHONEBOOK);
     const [t, message] = pick(rng, SMS_TEXTS);
     if (rng() < 0.5) {
-      return { kind: "sms", text: fill(phrase(rng, SMS, test), { c: c.say, t }), answer: one([{ name: "find_contact", args: { query: c.say } }], ">demande") };
+      return { kind: "sms", text: fill(phrase(rng, SMS, test), { c: c.say, t }), answer: one([{ name: "phone_contacts", args: { requete: c.say } }], ">demande") };
     }
     const history: PastMessage[] = [
       { role: "user", content: spoken(rng, fill(pick(rng, SMS), { c: c.say, t })), time: randomTime(rng) },
@@ -857,25 +875,44 @@ export function buildLocalDataset(house: HouseInventory, options: DatasetOptions
     ];
     return { kind: "sms", text: phrase(rng, YES, test), history, answer: one([service("script", "envoyer_sms", undefined, { recipient: digits(c.number), message })]) };
   });
-  add("timer", script("minuteur") ? 3 : 0, (test) => {
+  add("timer", 3, (test) => {
     const [d, seconds] = pick(rng, DURATIONS);
-    return { kind: "timer", text: fill(phrase(rng, TIMER, test), { d }), answer: one([service("script", "minuteur", undefined, { recipient: seconds })], ">dire") };
+    return { kind: "timer", text: fill(phrase(rng, TIMER, test), { d }), answer: one([{ name: "phone_minuteur", args: { action: "minuteur", secondes: seconds } }], ">dire") };
+  });
+  add("alarm", 1, (test) => {
+    const heure = 5 + Math.floor(rng() * 5);
+    const minute = pick(rng, [0, 0, 15, 30, 45]);
+    const h = minute ? `${heure}h${minute}` : `${heure}h`;
+    return { kind: "alarm", text: fill(phrase(rng, ALARM, test), { h }), answer: one([{ name: "phone_minuteur", args: { action: "reveil", heure, minute } }], ">dire") };
+  });
+  add("phone_sound", 2, (test) => {
+    const [words, args] = pick(rng, PHONE_SOUND);
+    return { kind: "phone_sound", text: phrase(rng, words, test), answer: one([{ name: "phone_son", args }]) };
+  });
+  add("phone_media", 1, (test) => {
+    const [words, commande] = pick(rng, PHONE_MEDIA);
+    return { kind: "phone_media", text: phrase(rng, words, test), answer: one([{ name: "phone_medias", args: { commande } }]) };
+  });
+  add("phone_lamp", 1, (test) => {
+    const [words, allumee] = pick(rng, PHONE_LAMP);
+    return { kind: "phone_lamp", text: phrase(rng, words, test), answer: one([{ name: "phone_lampe", args: { allumee } }]) };
   });
   const modes = PHONE_MODES.filter(([, id]) => script(id));
   add("phone_mode", modes.length ? 2 : 0, (test) => {
     const [words, id] = pick(rng, modes);
     return { kind: "phone_mode", text: phrase(rng, words, test), answer: one([service("script", id, undefined)]) };
   });
-  add("notifications", script("outil_consulter_les_notifications_du_telephone") ? 1 : 0, (test) => ({
-    kind: "notifications",
-    text: phrase(rng, NOTIFICATIONS, test),
-    question: true,
-    answer: one([service("script", "outil_consulter_les_notifications_du_telephone", undefined)], ">rep"),
-  }));
+  add("notifications", 2, (test) => {
+    if (rng() < 0.5) {
+      const a = pick(rng, APPS);
+      return { kind: "notifications", text: fill(phrase(rng, APP_NOTIFICATIONS, test), { a }), question: true, answer: one([{ name: "phone_notifications", args: { action: "lire", application: a } }], ">rep") };
+    }
+    return { kind: "notifications", text: phrase(rng, NOTIFICATIONS, test), question: true, answer: one([{ name: "phone_notifications", args: { action: "lire" } }], ">rep") };
+  });
 
   add("contact", 2, (test) => {
     const c = pick(rng, CONTACTS);
-    return { kind: "contact", text: fill(phrase(rng, NUMBER, test), { c }), question: true, answer: one([{ name: "find_contact", args: { query: c } }]) };
+    return { kind: "contact", text: fill(phrase(rng, NUMBER, test), { c }), question: true, answer: one([{ name: "phone_contacts", args: { requete: c } }]) };
   });
   add("memory", 2, (test) => {
     const m = pick(rng, MEMORY);

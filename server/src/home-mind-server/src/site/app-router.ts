@@ -12,6 +12,8 @@
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
  *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
+ *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
+ *   /appareils/*             the devices' page, for an admin device (site/app-devices.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -30,7 +32,12 @@ import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 import type { DeviceMessages } from "./device-messages.js";
 import { appMessageRoutes } from "./app-messages.js";
+import { appPhoneRoutes } from "./app-phone.js";
+import { appDeviceRoutes } from "./app-devices.js";
+import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
+import { appReadRoutes } from "./app-read.js";
+import type { HaAsk } from "./ha-ws.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -55,6 +62,8 @@ export interface AppOptions {
   events?: HaEvents;
   /** Notifications, orders, positions and states of the devices (site/device-messages.ts). */
   messages?: DeviceMessages;
+  /** Igor and the phone (site/phone-bridge.ts): /reponse, /declencheur, /telephone, /telecommande. */
+  phone?: PhoneBridge;
   /** How often a stream checks its device is still allowed, and says it is alive (tests shorten them). */
   streamCheckMs?: number;
   heartbeatMs?: number;
@@ -68,6 +77,8 @@ export interface AppOptions {
   protectedEntities?: ReadonlySet<string>;
   /** igor-geo, the map (site/geo-relay.ts): /geo/* for a role whose `geo` is not « none ». */
   geo?: GeoRelay;
+  /** Home Assistant's WebSocket: the cards' history, statistics and registry (site/app-read.ts). */
+  ask?: HaAsk;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -149,8 +160,10 @@ export function createAppRouter(options: AppOptions): Router {
 
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
   // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
+  // The phone's answers (/reponse) have their own limit, 64 KB: a list of notifications or messages.
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
+  router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -484,11 +497,16 @@ export function createAppRouter(options: AppOptions): Router {
     }
   });
 
+  appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
+
   appMessageRoutes(router, {
     messages: options.messages, bodyOf: (req) => object(req), log, now,
     // The position also goes to igor-geo (parked car, trips): not waited for, never failing the device.
     ...(options.geo?.enabled ? { onPosition: (d: Device, p: { lat: number; lon: number; at: number; speed: number | null }) => options.geo!.position({ device: d.id, role: d.role, lat: p.lat, lon: p.lon, at: p.at, ...(p.speed !== null ? { speed: p.speed } : {}) }) } : {}),
   });
+
+  appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
+  appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 
   // The map: igor-geo, at the level of the device's role.
   router.use("/geo", (req: Signed, res: Response) => {

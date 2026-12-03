@@ -36,7 +36,7 @@ RÈGLES :
 - Toutes les entités sont pilotables et lisibles. Inconnue : search_entities, puis agis ou >rep.
 - Valeur demandée : get_state puis >rep. Prévisions : weather.get_forecasts.
 - Voiture : y aller → car_navigate puis >dire ; une station, des toilettes… → car_find_nearby puis >rep (la réponse propose une étape) ; « oui, la première » → car_add_stop puis >dire.
-- Numéro : find_contact puis >rep. Souvenir utile à la réponse : share_memory (copie exacte) puis >rep.
+- Numéro : phone_contacts (sinon find_contact) puis >rep. Téléphone : phone_minuteur, phone_son, phone_lampe, phone_medias puis - ; notifications : phone_notifications puis >rep. Souvenir utile à la réponse : share_memory (copie exacte) puis >rep.
 - Suite (« vas-y », « oui », « et la cuisine ? ») : d'après l'échange précédent.
 - Micro ouvert : agis seulement sur ce qui t'est adressé. Transcription imparfaite : comprends l'intention.`;
 
@@ -113,6 +113,30 @@ export const LOCAL_TOOL_DEFS: OpenAI.ChatCompletionTool[] = [
     kind: { type: "string" },
   }, ["kind"]),
   fn("car_add_stop", "Ajouter en étape un lieu proposé et accepté (choice = son numéro, 1 = le premier).", { choice: { type: "number" } }),
+  // The phone (llm/phone-tools.ts): offered only when the targeted phone announces the capacity.
+  fn("phone_contacts", "Chercher un contact dans le téléphone et ses numéros.", { requete: { type: "string", description: "Le nom entendu, ou un numéro." } }, ["requete"]),
+  fn("phone_minuteur", "Horloge du téléphone : minuteur (secondes), reveil (heure, minute), prochain réveil.", {
+    action: { type: "string", enum: ["minuteur", "reveil", "prochain"] },
+    secondes: { type: "integer" },
+    heure: { type: "integer" },
+    minute: { type: "integer" },
+    nom: { type: "string" },
+  }, ["action"]),
+  fn("phone_son", "Son du téléphone : mode et/ou volumes en %.", {
+    mode: { type: "string", enum: ["normal", "vibreur", "silencieux", "ne_pas_deranger"] },
+    sonnerie: { type: "integer" },
+    medias: { type: "integer" },
+  }),
+  fn("phone_notifications", "Notifications du téléphone : lire (d'une application), repondre (cle, texte ; confirmée), vider.", {
+    action: { type: "string", enum: ["lire", "repondre", "vider"] },
+    application: { type: "string" },
+    cle: { type: "string" },
+    texte: { type: "string" },
+  }, ["action"]),
+  fn("phone_medias", "Musique du téléphone : lecture, pause, basculer, suivant, precedent, etat.", {
+    commande: { type: "string", enum: ["lecture", "pause", "basculer", "suivant", "precedent", "etat"] },
+  }, ["commande"]),
+  fn("phone_lampe", "Lampe torche du téléphone.", { allumee: { type: "boolean" } }, ["allumee"]),
   fn("list_scheduled_tasks", "Lister les rappels programmés.", {}),
   fn("cancel_scheduled_task", "Annuler un rappel par son id.", { id: { type: "string" } }, ["id"]),
 ];
@@ -217,6 +241,7 @@ export function onlineBrief(tag: LocalTag, note: string | undefined, calls: Brie
         other.push(`alerte : ${clip(JSON.stringify(r), 300)}`);
         break;
       case "find_contact":
+      case "phone_contacts":
         other.push(`contact : ${clip(JSON.stringify(r))}`);
         break;
       case "list_scheduled_tasks":

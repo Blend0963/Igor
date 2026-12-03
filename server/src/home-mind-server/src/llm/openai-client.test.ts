@@ -55,6 +55,7 @@ import { askIsOrder } from "./order-check.js";
 import { resetTokenCapCache } from "./token-cap.js";
 import { resetReasoningEffortCache } from "./reasoning-effort.js";
 import { handleToolCall, extractAndStoreFacts } from "./tool-handler.js";
+import { setPhoneAccess } from "./phone-tools.js";
 
 describe("OpenAIChatEngine", () => {
   let engine: OpenAIChatEngine;
@@ -131,6 +132,97 @@ describe("OpenAIChatEngine", () => {
     });
 
     expect(result.response).toBe("Hello world");
+  });
+
+  describe("the phone's tools", () => {
+    const toolCall = (name: string, args: object) =>
+      makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "p1", function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: "tool_calls" }] }]);
+    const words = (text: string) =>
+      makeStream([{ choices: [{ delta: { content: text }, finish_reason: null }] }, { choices: [{ delta: {}, finish_reason: "stop" }] }]);
+    const sentNames = (i = 0) => (mockCreate.mock.calls[i][0].tools ?? []).map((t: { function: { name: string } }) => t.function.name);
+    const phone = (capacites: string[], targets: (string | undefined)[] = []) => ({
+      target: (d?: string) => { targets.push(d); return { id: "tel-1", name: "Téléphone", owner: "user-1" }; },
+      capacites: () => capacites,
+      ask: vi.fn(),
+      order: vi.fn(),
+      where: () => ({}),
+    });
+    afterEach(() => setPhoneAccess(undefined));
+
+    it("offers none without a phone", async () => {
+      mockCreate.mockResolvedValueOnce(words("ok"));
+      await engine.chat({ message: "Salut", userId: "user-1" });
+      expect(sentNames().some((n: string) => n.startsWith("phone_"))).toBe(false);
+      expect(sentNames()).toContain("find_contact");
+    });
+
+    it("offers those of the announced capacities, aimed at the asking device, and the phone's contacts replace find_contact", async () => {
+      const targets: (string | undefined)[] = [];
+      setPhoneAccess(phone(["sms", "contacts"], targets));
+      mockCreate.mockResolvedValueOnce(toolCall("phone_sms", { action: "lire" })).mockResolvedValueOnce(words("Trois messages."));
+      await engine.chat({ message: "J'ai des SMS ?", userId: "user-1", conversationId: "mado-thread:app-dev-9", deviceId: "dev-9" });
+      expect(sentNames()).toEqual(expect.arrayContaining(["phone_sms", "phone_contacts", "phone_etat", "phone_envoyer"]));
+      expect(sentNames()).not.toContain("phone_lampe");
+      expect(sentNames()).not.toContain("find_contact");
+      expect(targets).toContain("dev-9");
+      expect(vi.mocked(handleToolCall).mock.calls[0][3]).toMatchObject({ deviceId: "dev-9" });
+    });
+
+    it("gives none to a device turn of a role with views", async () => {
+      setPhoneAccess(phone(["sms", "lampe"]));
+      mockCreate.mockResolvedValueOnce(words("ok"));
+      await engine.chat({ message: "Allume la lampe du téléphone", userId: "user-1", deviceId: "tablette-1", fromDevice: { mayCall: () => true, mayRead: () => true } });
+      expect(sentNames().some((n: string) => n.startsWith("phone_"))).toBe(false);
+    });
+
+    it("hands the person's words to the tools, and adds the exact preview when the model did not say it", async () => {
+      setPhoneAccess(phone(["sms"]));
+      const apercu = "J'envoie à Paul (06 12 34 56 78) : « J'arrive » ?";
+      vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _name, _args, ctx) => {
+        (ctx!.phonePreviews ??= []).push(apercu);
+        return { confirmation_required: true, apercu };
+      });
+      mockCreate.mockResolvedValueOnce(toolCall("phone_sms", { action: "envoyer", numero: "0612345678", texte: "J'arrive" })).mockResolvedValueOnce(words("Je l'envoie ?"));
+      const r = await engine.chat({ message: "Dis à Paul que j'arrive", userId: "user-1", conversationId: "mado-thread:abc" });
+      expect(vi.mocked(handleToolCall).mock.calls[0][3]).toMatchObject({ userMessage: "Dis à Paul que j'arrive" });
+      expect(r.response).toContain(apercu);
+      expect(r.response.startsWith("Je l'envoie ?")).toBe(true);
+    });
+
+    it("does not repeat a preview the model already said", async () => {
+      setPhoneAccess(phone(["sms"]));
+      const apercu = "J'envoie à Paul : « J'arrive » ?";
+      vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _name, _args, ctx) => {
+        (ctx!.phonePreviews ??= []).push(apercu);
+        return { confirmation_required: true, apercu };
+      });
+      mockCreate.mockResolvedValueOnce(toolCall("phone_sms", { action: "envoyer", numero: "0612345678", texte: "J'arrive" })).mockResolvedValueOnce(words(apercu));
+      const r = await engine.chat({ message: "Dis à Paul que j'arrive", userId: "user-1", conversationId: "mado-thread:abc" });
+      expect(r.response).toBe(apercu);
+    });
+
+    it("after reading the phone, takes away sending, the web and lasting tasks for the rest of the turn", async () => {
+      setPhoneAccess(phone(["sms"]));
+      vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _name, _args, ctx) => {
+        ctx!.phoneRead = true;
+        return { ok: true, sms: [] };
+      });
+      mockCreate.mockResolvedValueOnce(toolCall("phone_sms", { action: "lire" })).mockResolvedValueOnce(words("Rien de neuf."));
+      await engine.chat({ message: "Lis mes SMS", userId: "user-1", conversationId: "mado-thread:abc" });
+      const before = sentNames(0);
+      const after = sentNames(1);
+      expect(before).toEqual(expect.arrayContaining(["phone_envoyer", "schedule_task", "notify_when"]));
+      for (const gone of ["phone_envoyer", "web_search", "schedule_task", "notify_when", "use_connector"]) expect(after).not.toContain(gone);
+      expect(after).toContain("phone_sms");
+    });
+
+    it("keeps nothing of a turn that used the phone in memory", async () => {
+      setPhoneAccess(phone(["sms"]));
+      vi.mocked(handleToolCall).mockResolvedValueOnce({ ok: true, sms: [{ de: "06", texte: "Mon code est 4242", at: 1 }] });
+      mockCreate.mockResolvedValueOnce(toolCall("phone_sms", { action: "lire" })).mockResolvedValueOnce(words("Votre code est 4242."));
+      await engine.chat({ message: "Lis mes SMS", userId: "user-1", conversationId: "mado-thread:abc" });
+      expect(extractAndStoreFacts).not.toHaveBeenCalled();
+    });
   });
 
   it("sends images as image_url content blocks when provided", async () => {
@@ -901,6 +993,32 @@ describe("OpenAIChatEngine", () => {
       });
     });
 
+    it("reads the phone's notifications locally and keeps none of it in the journals", async () => {
+      setPhoneAccess({ target: () => ({ id: "tel-1", name: "Téléphone", owner: "u" }), capacites: () => ["notifications", "minuteur"], ask: vi.fn(), order: vi.fn(), where: () => ({}) });
+      vi.mocked(handleToolCall).mockResolvedValue({ ok: true, notifications: [{ cle: "k", application: "WhatsApp", titre: "Paul", texte: "Code 4242", at: 1, repondre: true }] });
+      mockCreate
+        .mockResolvedValueOnce(makeStream([{ choices: [{ delta: { content: ">rep", tool_calls: [{ index: 0, id: "c1", function: { name: "phone_notifications", arguments: '{"action":"lire","application":"WhatsApp"}' } }] }, finish_reason: "tool_calls" }] }]))
+        .mockResolvedValueOnce(reply("Paul vous écrit : code 4242."));
+      const turns = vi.fn();
+      const journal = vi.fn();
+      localEngine.setTurnLog({ record: turns } as never);
+      localEngine.setJournal({ record: journal } as never);
+      try {
+        const r = await localEngine.chat({ message: "ma dernière notif WhatsApp", userId: "u", isVoice: true });
+        const local = mockCreate.mock.calls[0][0].tools.map((t: { function: { name: string } }) => t.function.name);
+        expect(local).toEqual(expect.arrayContaining(["phone_notifications", "phone_minuteur"]));
+        expect(local).not.toContain("phone_lampe");
+        expect(r.trace?.find((t) => t.step === "ha")?.detail).toBe("phone_notifications lire");
+        expect(JSON.stringify(journal.mock.calls)).not.toContain("4242");
+        expect(JSON.stringify(turns.mock.calls)).not.toContain("4242");
+        // A turn that read the phone is not kept to train on at all.
+        expect(turns).not.toHaveBeenCalled();
+        expect(extractAndStoreFacts).not.toHaveBeenCalled();
+      } finally {
+        setPhoneAccess(undefined);
+      }
+    });
+
     it("carries out a plain order in silence by default, with no online call", async () => {
       vi.mocked(handleToolCall).mockResolvedValue({ changed_states: [{ entity_id: "light.salon", state: "on", name: "Lumière salon" }] });
       mockCreate.mockResolvedValueOnce(orderCall());
@@ -996,7 +1114,8 @@ describe("OpenAIChatEngine", () => {
       expect(sent.messages).toEqual(expected);
       expect(JSON.stringify(sent.messages)).not.toContain("LIGHT CHEAT SHEET");
       expect(JSON.stringify(sent.messages)).not.toContain("ROOM MAP");
-      expect(sent.tools).toEqual(localToolList(true));
+      // Without a phone, every local tool but the phone's (offered by its announced capacities).
+      expect(sent.tools).toEqual(localToolList(true).filter((t) => t.type !== "function" || !t.function.name.startsWith("phone_")));
     });
 
     it("hands the online model the memories the local one picked, and only real ones", async () => {
