@@ -19,7 +19,9 @@ async def health(geo, request):
 async def mapbox(geo, request):
     """Le jeton PUBLIC (pk.) et le style : la 3D de Mapbox ne marche qu'avec sa bibliothèque et un jeton
     (décision B du 3 décembre). Le jeton secret (mapbox_token) ne sort jamais d'igor-geo."""
-    return web.json_response({"token": geo.mapbox_public_token(), "style": geo.opt("mapbox_style")})
+    # Les mêmes champs que /api/nives/mapbox : la carte exige « ok » (sans lui, Mapbox était toujours refusé).
+    token = geo.mapbox_public_token()
+    return web.json_response({"ok": bool(token), "token": token, "style": geo.opt("mapbox_style") or "mapbox://styles/mapbox/standard"})
 
 
 def _num(v, lo, hi) -> float:
