@@ -6145,7 +6145,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.82";
+  var GPS_CARD_VERSION = "0.63.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -9212,7 +9212,7 @@
           if (ro) this.routeOpts.pick(ro);
         }
       }
-      var de = this.config.destination && this._hass.states[this.config.destination];
+      var de = this._hass.nivesBase ? this.geoDestState() : this.config.destination && this._hass.states[this.config.destination];
       if (de && de.state !== this.destState) {
         this.destState = de.state;
         var dd = gpsParseDest(de.state);
@@ -9680,6 +9680,30 @@
     // « /site/geo/ », the portal's session: no token).
     nivesUrl(path) {
       return ((this._hass && this._hass.nivesBase) || "/api/nives/") + path;
+    }
+    // What the card wrote in the car's input_text (destination, turn, voice):
+    // on Igor's site, igor-geo keeps it (service nives.car_set) and the card
+    // reads the destination back from /geo/car/destination every 4 s.
+    carWrite(what, entity, value) {
+      if (this._hass && this._hass.nivesBase) {
+        if (what === "destination") { this.geoDest = value; this.geoDestSeq = (this.geoDestSeq || 0) + 1; }
+        return this._hass.callService("nives", "car_set", { what: what, value: value });
+      }
+      return this._hass.callService("input_text", "set_value", { entity_id: entity, value: value });
+    }
+    geoDestState() {
+      if (!this.config.destination) return null;
+      var now = Date.now();
+      if (!this.geoDestBusy && (!this.geoDestAt || now - this.geoDestAt > 4000)) {
+        this.geoDestAt = now; this.geoDestBusy = true;
+        var seq = this.geoDestSeq || 0, url = this.nivesUrl("car/destination");
+        (this._hass.fetchWithAuth ? this._hass.fetchWithAuth(url) : fetch(url, { credentials: "same-origin" }))
+          .then((r) => (r && r.ok ? r.json() : null))
+          .then((j) => { if (j && typeof j.destination === "string" && seq === (this.geoDestSeq || 0)) this.geoDest = j.destination; })
+          .catch(() => {})
+          .then(() => { this.geoDestBusy = false; });
+      }
+      return typeof this.geoDest === "string" ? { state: this.geoDest } : null;
     }
     mapRequest(url) {
       if (!url) return undefined;
@@ -10743,7 +10767,7 @@
       if (write && this.config.destination && this._hass) {
         var v = d ? gpsFormatDest(d) : "";
         this.destState = v;
-        this._hass.callService("input_text", "set_value", { entity_id: this.config.destination, value: v }).catch(() => {});
+        this.carWrite("destination", this.config.destination, v).catch(() => {});
       }
       var jclr = this.map && this.map.getSource("routejam");
       if (jclr) jclr.setData(this.routeJamData());
@@ -12394,7 +12418,7 @@
       while (evl.length && (String(Date.now()) + "|" + head0 + evl.join(";") + tail).length > 250) evl.pop();
       var body = head0 + evl.join(";") + tail;
       // Not guiding: an arrow left by an earlier trip is wiped once, so the head unit shows none.
-      if (!guided && !this.turnWiped && this.config.publish_turn) { this.turnWiped = true; this.turnSent = ""; this._hass.callService("input_text", "set_value", { entity_id: this.config.publish_turn, value: "" }).catch(() => { this.turnWiped = false; }); }
+      if (!guided && !this.turnWiped && this.config.publish_turn) { this.turnWiped = true; this.turnSent = ""; this.carWrite("turn", this.config.publish_turn, "").catch(() => { this.turnWiped = false; }); }
       if (guided) this.turnWiped = false;
       var key = body.replace(/\d+(?=~)/g, (m) => String(Math.round(Number(m) / 100)));
       var camKey = cam ? 1 : 0, t = Date.now();
@@ -12495,7 +12519,7 @@
       var vt = this.publishing === false ? null : this.config.voice_to;
       if (vt && text && !here && this._hass && this._hass.callService && this._hass.connected !== false) {
         var sent = false, msg = (Date.now() + "|" + (kind || "nav") + "|" + String(text)).slice(0, 250);
-        this._hass.callService("input_text", "set_value", { entity_id: vt, value: msg }).then(() => { sent = true; }, () => { if (!sent) { sent = true; this.say(text, kind, true); } });
+        this.carWrite("voice", vt, msg).then(() => { sent = true; }, () => { if (!sent) { sent = true; this.say(text, kind, true); } });
         setTimeout(() => { if (!sent) { sent = true; this.say(text, kind, true); } }, 6000);
         return;
       }
@@ -12733,7 +12757,7 @@
         var tk = g ? g.icon + "|" + g.text : "", tn = Date.now();
         if (tv !== this.turnSent && (!tv || tk !== this.turnKey || !this.turnAt || tn - this.turnAt > 2000)) {
           this.turnSent = tv; this.turnKey = tk; this.turnAt = tn;
-          this._hass.callService("input_text", "set_value", { entity_id: pt, value: tv }).catch(() => { this.turnSent = null; });
+          this.carWrite("turn", pt, tv).catch(() => { this.turnSent = null; });
         }
       }
       var pg = this.publishing === false ? null : this.config.publish_guide;

@@ -158,6 +158,21 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     for (const h of ["cookie", "authorization", "x-forwarded-for", "x-forwarded-host", "x-autre", "remote-user", "remote-groups"]) expect(s.headers[h], h).toBeUndefined();
   });
 
+  it("gives igor-geo the site's full address when its public name is known (styles need it)", async () => {
+    const relay = new GeoRelay({ url: geo.origin, secret: SECRET }, { publicHost: "carte.exemple.org", log: () => {} });
+    const app = express();
+    app.use("/site/geo", createGeoSiteRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], relay, log: () => {} }));
+    const pub = app.listen(0, "127.0.0.1");
+    await new Promise((r) => pub.once("listening", r));
+    try {
+      const r = await raw(`http://127.0.0.1:${(pub.address() as AddressInfo).port}`, "GET", "/site/geo/health", who("carte"));
+      expect(r.status).toBe(200);
+      expect(geo.seen.at(-1)!.headers["x-igor-geo-base"]).toBe("https://carte.exemple.org/site/geo/");
+    } finally {
+      pub.close();
+    }
+  });
+
   it("gives the « tout » level to a role that has it", async () => {
     expect((await raw(origin, "GET", "/site/geo/trips", who("famille"))).status).toBe(200);
     expect(geo.seen.at(-1)!.headers["x-igor-geo-level"]).toBe("tout");

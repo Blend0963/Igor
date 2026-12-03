@@ -533,7 +533,7 @@ if (siteRolesFile && siteProxies.length) {
     // Without its address and secret, both doors answer « carte indisponible ».
     const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
     const geoSetup = geoConfigFromEnv(process.env);
-    const geoRelay = new GeoRelay(geoSetup.config);
+    const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.

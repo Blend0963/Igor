@@ -109,6 +109,9 @@ export interface GeoRelayOptions {
   /** For the services (/geo/call/*): they may search, route, gather. */
   callTimeoutMs?: number;
   log?: (line: string) => void;
+  /** The site's public name (SITE_PUBLIC_HOST): the base sent to igor-geo becomes
+   *  « https://<name>/site/geo/ », since the map's workers cannot read a relative URL in a style. */
+  publicHost?: string;
 }
 
 /** A header value safe to send: printable, short. */
@@ -136,7 +139,9 @@ export class GeoRelay {
     headers["x-igor-geo-key"] = config.secret;
     headers["x-igor-geo-level"] = ask.level;
     headers["x-igor-geo-who"] = clean(ask.who);
-    headers["x-igor-geo-base"] = clean(ask.base);
+    const host = this.options.publicHost;
+    const base = host && /^[a-z0-9.-]{3,253}$/.test(host) && ask.base.startsWith("/") ? `https://${host}${ask.base}` : ask.base;
+    headers["x-igor-geo-base"] = clean(base);
     const body = ask.method === "GET" || ask.method === "HEAD" ? undefined : (ask.body ?? Buffer.alloc(0));
     if (body) headers["content-length"] = String(body.length);
     const delay = ask.path.startsWith("/geo/call/") ? (this.options.callTimeoutMs ?? CALL_TIMEOUT_MS) : (this.options.timeoutMs ?? TIMEOUT_MS);

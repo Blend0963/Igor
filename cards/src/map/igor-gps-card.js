@@ -1641,7 +1641,7 @@
           if (ro) this.routeOpts.pick(ro);
         }
       }
-      var de = this.config.destination && this._hass.states[this.config.destination];
+      var de = this._hass.nivesBase ? this.geoDestState() : this.config.destination && this._hass.states[this.config.destination];
       if (de && de.state !== this.destState) {
         this.destState = de.state;
         var dd = gpsParseDest(de.state);
@@ -2109,6 +2109,30 @@
     // « /site/geo/ », the portal's session: no token).
     nivesUrl(path) {
       return ((this._hass && this._hass.nivesBase) || "/api/nives/") + path;
+    }
+    // What the card wrote in the car's input_text (destination, turn, voice):
+    // on Igor's site, igor-geo keeps it (service nives.car_set) and the card
+    // reads the destination back from /geo/car/destination every 4 s.
+    carWrite(what, entity, value) {
+      if (this._hass && this._hass.nivesBase) {
+        if (what === "destination") { this.geoDest = value; this.geoDestSeq = (this.geoDestSeq || 0) + 1; }
+        return this._hass.callService("nives", "car_set", { what: what, value: value });
+      }
+      return this._hass.callService("input_text", "set_value", { entity_id: entity, value: value });
+    }
+    geoDestState() {
+      if (!this.config.destination) return null;
+      var now = Date.now();
+      if (!this.geoDestBusy && (!this.geoDestAt || now - this.geoDestAt > 4000)) {
+        this.geoDestAt = now; this.geoDestBusy = true;
+        var seq = this.geoDestSeq || 0, url = this.nivesUrl("car/destination");
+        (this._hass.fetchWithAuth ? this._hass.fetchWithAuth(url) : fetch(url, { credentials: "same-origin" }))
+          .then((r) => (r && r.ok ? r.json() : null))
+          .then((j) => { if (j && typeof j.destination === "string" && seq === (this.geoDestSeq || 0)) this.geoDest = j.destination; })
+          .catch(() => {})
+          .then(() => { this.geoDestBusy = false; });
+      }
+      return typeof this.geoDest === "string" ? { state: this.geoDest } : null;
     }
     mapRequest(url) {
       if (!url) return undefined;

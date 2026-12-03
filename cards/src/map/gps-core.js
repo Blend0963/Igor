@@ -543,7 +543,7 @@
       if (write && this.config.destination && this._hass) {
         var v = d ? gpsFormatDest(d) : "";
         this.destState = v;
-        this._hass.callService("input_text", "set_value", { entity_id: this.config.destination, value: v }).catch(() => {});
+        this.carWrite("destination", this.config.destination, v).catch(() => {});
       }
       var jclr = this.map && this.map.getSource("routejam");
       if (jclr) jclr.setData(this.routeJamData());
@@ -2194,7 +2194,7 @@
       while (evl.length && (String(Date.now()) + "|" + head0 + evl.join(";") + tail).length > 250) evl.pop();
       var body = head0 + evl.join(";") + tail;
       // Not guiding: an arrow left by an earlier trip is wiped once, so the head unit shows none.
-      if (!guided && !this.turnWiped && this.config.publish_turn) { this.turnWiped = true; this.turnSent = ""; this._hass.callService("input_text", "set_value", { entity_id: this.config.publish_turn, value: "" }).catch(() => { this.turnWiped = false; }); }
+      if (!guided && !this.turnWiped && this.config.publish_turn) { this.turnWiped = true; this.turnSent = ""; this.carWrite("turn", this.config.publish_turn, "").catch(() => { this.turnWiped = false; }); }
       if (guided) this.turnWiped = false;
       var key = body.replace(/\d+(?=~)/g, (m) => String(Math.round(Number(m) / 100)));
       var camKey = cam ? 1 : 0, t = Date.now();
@@ -2295,7 +2295,7 @@
       var vt = this.publishing === false ? null : this.config.voice_to;
       if (vt && text && !here && this._hass && this._hass.callService && this._hass.connected !== false) {
         var sent = false, msg = (Date.now() + "|" + (kind || "nav") + "|" + String(text)).slice(0, 250);
-        this._hass.callService("input_text", "set_value", { entity_id: vt, value: msg }).then(() => { sent = true; }, () => { if (!sent) { sent = true; this.say(text, kind, true); } });
+        this.carWrite("voice", vt, msg).then(() => { sent = true; }, () => { if (!sent) { sent = true; this.say(text, kind, true); } });
         setTimeout(() => { if (!sent) { sent = true; this.say(text, kind, true); } }, 6000);
         return;
       }
@@ -2533,7 +2533,7 @@
         var tk = g ? g.icon + "|" + g.text : "", tn = Date.now();
         if (tv !== this.turnSent && (!tv || tk !== this.turnKey || !this.turnAt || tn - this.turnAt > 2000)) {
           this.turnSent = tv; this.turnKey = tk; this.turnAt = tn;
-          this._hass.callService("input_text", "set_value", { entity_id: pt, value: tv }).catch(() => { this.turnSent = null; });
+          this.carWrite("turn", pt, tv).catch(() => { this.turnSent = null; });
         }
       }
       var pg = this.publishing === false ? null : this.config.publish_guide;
