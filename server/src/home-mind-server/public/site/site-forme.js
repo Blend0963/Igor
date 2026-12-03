@@ -1,5 +1,6 @@
 // Le petit bandeau des pages de tableau : « ✎ Modifier » (si le rôle peut modifier ce tableau) et
-// « Version téléphone / ordinateur » (si le rôle a un accueil pour chaque). Rien pour le mur ni l'autoradio.
+// « Version téléphone / ordinateur » (si le rôle a un accueil pour chaque), « Carte » (Igor Explorer, si le rôle
+// ouvre le tableau igor-gps) et « Appareils » (si le rôle a cette page). Rien pour le mur ni l'autoradio.
 (function () {
   "use strict";
   var tries = 0;
@@ -9,7 +10,10 @@
     var parts = window.location.pathname.split("/"), board = parts[1] || "", view = decodeURIComponent(parts[2] || "");
     var mayEdit = Array.isArray(m.edit) && m.edit.indexOf(board) >= 0;
     var both = !!(m.home && m.home_narrow);
-    if (!mayEdit && !both) return;
+    var boards = Array.isArray(m.dashboards) ? m.dashboards.map(function (d) { return d && d.url_path; }) : [];
+    var map = boards.indexOf("igor-gps") >= 0 && board !== "igor-gps";
+    var devices = Array.isArray(m.pages) && m.pages.indexOf("appareils") >= 0;
+    if (!mayEdit && !both && !map && !devices) return;
     var host = document.createElement("div");
     host.id = "igor-forme";
     var root = host.attachShadow({ mode: "open" });
@@ -25,6 +29,9 @@
       a.setAttribute("href", "/site/editeur.html?tableau=" + encodeURIComponent(board) + (view ? "&vue=" + encodeURIComponent(view) : ""));
       root.appendChild(a);
     }
+    function link(text, href) { var l = document.createElement("a"); l.textContent = text; l.setAttribute("href", href); root.appendChild(l); }
+    if (map) link("Carte", "/igor-gps/gps");
+    if (devices) link("Appareils", "/site/appareils.html");
     if (both) {
       var onNarrow = m.home_narrow.split("/")[1] === board;
       var b = document.createElement("button");
