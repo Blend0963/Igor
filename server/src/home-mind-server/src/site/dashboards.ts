@@ -64,14 +64,21 @@ export function liveDashboards(ask: HaAsk, fallback: ReadonlyMap<string, Dashboa
     at = Date.now();
     return known;
   }
+  // Read once at least, or asked again after a save: wait for Home Assistant. Merely old: the copy
+  // kept answers at once and a reading starts behind it, so a touch on the tablet (/site/app/service
+  // reads what its views show) never waits for Home Assistant's WebSocket once a minute.
+  let mustWait = true;
+  const refresh = () => (reading ??= read().finally(() => {
+    reading = undefined;
+    mustWait = false;
+  }));
   const live = () => {
     if (Date.now() - at < ttlMs) return Promise.resolve(known);
-    reading ??= read().finally(() => {
-      reading = undefined;
-    });
-    return reading;
+    if (mustWait) return refresh();
+    void refresh();
+    return Promise.resolve(known);
   };
-  return Object.assign(live, { invalidate: () => { at = 0; } });
+  return Object.assign(live, { invalidate: () => { at = 0; mustWait = true; } });
 }
 
 /** "mdi:ceiling-light" → the SVG path of the icon, as Home Assistant draws it. */
