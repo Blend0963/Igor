@@ -2151,33 +2151,8 @@
       var kmh = (this.speedMps ? this.speedMps() : 0) * 3.6, reach = kmh > 90 ? 1000 : 500, c = this.camAhead;
       if (c && c.d <= reach) this.camKeep = c.id; else if (!c || c.id !== this.camKeep) this.camKeep = null;
       var cam = c && (c.d <= reach || c.id === this.camKeep) ? [Math.round(c.d), c.limit || "", String(c.what).replace(/[~;|]/g, " ").slice(0, 24), c.noSpeed ? 1 : 0].join("~") : "";
-      var ev = [];
-      if (guided) {
-        (this.pois || []).forEach((q) => {
-          if (q.kind !== "camera" || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
-          var d = this.routeAhead(q.p, 25); if (d != null && d <= left) ev.push(["c", d, (q.what || "radar") + (q.limit ? " " + q.limit : "")]);
-        });
-        var fuels = [];
-        (this.fluxFuel || []).forEach((q) => {
-          var pr = (q.prices || {}).gazole; if (pr == null || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
-          var d = this.routeAhead(q.p, 250); if (d != null && d <= left) fuels.push({ d: d, pr: pr, b: q.brand || q.label || "station", p: q.p });
-        });
-        fuels.sort((a, b) => a.pr - b.pr);
-        fuels.slice(0, 2).forEach((f) => ev.push(["f", f.d, f.b + " " + f.pr.toFixed(3).replace(".", ","), f.p[1].toFixed(4) + "," + f.p[0].toFixed(4)]));
-        // A jam: where it starts, its length and how bad (1 slow, 2 jammed),
-        // so the head unit's frieze colours the stretch, not just a point.
-        (R.jams || []).forEach((j) => {
-          var a = R.cum[Math.min(j.start, R.cum.length - 1)], z = R.cum[Math.min(j.end, R.cum.length - 1)];
-          if (z > here + 30) ev.push(["j", Math.max(0, a - here), j.level === 2 ? (j.delay >= 60 ? "+" + Math.round(j.delay / 60) + " min" : "bouchon") : "ralenti", Math.round(z - Math.max(a, here)), j.level === 2 ? 2 : 1]);
-        });
-        // The toll booths (where a toll stretch begins and ends), the one just
-        // passed too (down to 1.5 km behind): the head unit tells « sortie de
-        // péage » from an overtaking when the car pulls away.
-        (R.tolls || []).forEach((sp) => [sp[0], sp[1]].forEach((ix) => { var a = R.cum[Math.min(ix, R.cum.length - 1)]; if (a > here - 1500) ev.push(["p", a - here, "péage"]); }));
-        // Weather that troubles the driving, at the hour the car gets there:
-        // « w~distance~libellé~longueur~kind » (rain, snow, ice, fog, storm, wind).
-        if (this.wx && this.wxR === R) this.wx.zones.forEach((z) => { if (z.b > here) ev.push(["w", Math.max(0, z.a - here), z.label, Math.round(z.b - Math.max(z.a, here)), z.kind]); });
-      }
+      // What lies ahead on the route (cameras, cheap fuel, jams, tolls, weather): gps-guidage-vue.js.
+      var ev = guided ? this.routeEvents(R, here, left) : [];
       ev.sort((a, b) => a[1] - b[1]);
       var evl = ev.slice(0, 6).map((x) => [x[0], Math.round(x[1]), String(x[2]).replace(/[~;|]/g, " ").slice(0, 18)].concat(x.length > 3 ? [x[3], x[4]] : []).join("~"));
       // After the events: the limit of the road the car is on, and its name

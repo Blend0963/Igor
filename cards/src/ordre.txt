@@ -60,6 +60,13 @@ map/gps-sensors.js
 map/gps-around-view.js
 map/gps-layers-igor-warnings.js
 map/gps-fond.js
+map/gps-dock.js
+map/gps-horaires.js
+map/gps-mes-lieux.js
+map/gps-chercher.js
+map/gps-fiche.js
+map/gps-guidage-vue.js
+map/gps-trajets.js
 wall/igor-security-card.js
 system/igor-alerts-card.js
 wall/igor-notifications-card.js

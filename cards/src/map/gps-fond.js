@@ -98,27 +98,35 @@
       document.addEventListener("fullscreenchange", look);
       side.insertBefore(b, side.firstChild);
     },
-    // Les deux rangées du panneau des calques.
+    // Les deux rangées du panneau des calques (croquis 59, image 7) : le fond
+    // en vignettes, l'éclairage en pastilles.
     fondRows(box, redraw) {
-      var row = (title, items, current, pick) => {
-        var h = document.createElement("div");
-        h.className = "pt-h"; h.style.marginTop = "14px";
-        h.innerHTML = "<b></b>"; h.firstChild.textContent = title;
-        var g = document.createElement("div");
-        g.className = "pt-c"; g.style.gridTemplateColumns = "repeat(" + Math.min(items.length, 5) + ", minmax(0, 1fr))";
-        items.forEach((x) => {
-          var b = document.createElement("button");
-          b.type = "button"; b.className = x[0] === current ? "on" : "";
-          b.style.justifyContent = "center"; b.style.gap = "6px"; b.style.padding = "0 6px";
-          b.innerHTML = (x[2] ? '<ha-icon icon="' + x[1] + '"></ha-icon>' : "") + "<span></span>";
-          b.lastChild.textContent = x[2] || x[1];
-          b.addEventListener("click", (ev) => { ev.stopPropagation(); pick(x[0]); redraw(); });
-          g.appendChild(b);
-        });
-        box.appendChild(h); box.appendChild(g);
-      };
+      var sec = (title) => { var h = document.createElement("div"); h.className = "lp-sec"; h.textContent = title; box.appendChild(h); };
+      var BG = { mapbox: "#302D29", igor: "#1D1C1A", tomtom: "#2A2622" };
       var now = this.fondGet() || this.fondNow();
-      row("Fond de carte", this.fondChoices(), now, (v) => { if (v !== now) this.fondSet(v); });
-      if (now === "mapbox" || now === "igor") row("Éclairage", GPS_LIGHTS, this.lightGet(), (v) => this.lightSet(v));
+      sec("Fond de carte");
+      var g = document.createElement("div");
+      g.className = "lp-bases";
+      this.fondChoices().forEach((x) => {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = x[0] === now ? "on" : ""; b.dataset.f = x[0];
+        b.innerHTML = "<i></i><span></span>"; b.firstChild.style.setProperty("--bg", BG[x[0]] || "#302D29");
+        b.lastChild.textContent = x[2];
+        b.addEventListener("click", (ev) => { ev.stopPropagation(); if (x[0] !== now) this.fondSet(x[0]); redraw(); });
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+      if (now !== "mapbox" && now !== "igor") return;
+      sec("Éclairage");
+      var pl = document.createElement("div");
+      pl.className = "lp-pills";
+      var L = this.lightGet();
+      GPS_LIGHTS.forEach((x) => {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = x[0] === L ? "on" : ""; b.textContent = x[1];
+        b.addEventListener("click", (ev) => { ev.stopPropagation(); this.lightSet(x[0]); redraw(); });
+        pl.appendChild(b);
+      });
+      box.appendChild(pl);
     }
   });

@@ -9,7 +9,8 @@
 //   2. les cartes enregistrées (customElements et window.customCards) sont
 //      exactement celles de cards/test/cartes-attendues.txt, dans le même ordre ;
 //   3. chaque carte se crée (document.createElement) ;
-//   4. igor-mapbox-card démarre le vrai mapbox-gl et dessine sa carte.
+//   4. igor-mapbox-card démarre le vrai mapbox-gl et dessine sa carte ;
+//   5. Igor Explorer, écran par écran (banc-explorer.mjs), captures dans sortie/explorer-*.png.
 //
 // Ce qu'il ne vérifie pas : les données sont simulées. Pas de jeton Mapbox, pas
 // de tuiles (un style vide remplace celui de Mapbox), pas de Home Assistant.
@@ -205,6 +206,18 @@ check(look.night.preset === "night" && look.night.land === "#181715" && look.nig
 check(look.day.preset === "day" && look.day.land === "#E9E4DA" && look.day.spare === "jour", "Éclairage « Jour » : la colonne « jour » de la palette", JSON.stringify(look.day));
 check(look.stored === "auto" && look.choices === "mapbox,igor,tomtom", "l'éclairage est gardé dans le navigateur ; les fonds proposés : Mapbox, Igor, TomTom", look.stored + " · " + look.choices);
 await site.close();
+
+// Igor Explorer, écran par écran (croquis 59) : la barre du bas, Lieux, Calques,
+// Chercher, la fiche, la gare, Mes trajets, le mode trajet, le guidage et
+// l'autoradio, sur le site simulé (et une fois comme dans Home Assistant).
+// Les icônes (@mdi/js) sont dessinées si le paquet est là (cards/ ou le serveur).
+let mdi = null;
+for (const from of [join(here, "..", "package.json"), join(here, "..", "..", "server", "src", "home-mind-server", "package.json")]) {
+  try { mdi = createRequire(from)("@mdi/js"); break; } catch (e) { /* sans icônes */ }
+}
+const { ecransExplorer } = await import("./banc-explorer.mjs");
+await ecransExplorer(browser, origin, { check, out: OUT, mapboxDist, mdi });
+console.log("Captures d'Explorer : " + join(OUT, "explorer-*.png") + (mdi ? "" : " (sans icônes : @mdi/js absent)"));
 
 await browser.close();
 server.close();
