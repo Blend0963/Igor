@@ -520,7 +520,8 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(403).json({ error: "accès à la carte refusé pour ce rôle" });
       return;
     }
-    forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`);
+    // Its owner too: the person's saved places are the same on the site and on the phone.
+    forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`, req.device!.owner);
   });
 
   editorRoutes(router, {

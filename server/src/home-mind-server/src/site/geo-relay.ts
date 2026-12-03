@@ -102,6 +102,9 @@ export interface GeoAsk {
   level: GeoLevel;
   /** "device:<id>|<role>" or "user:<name>|<role>". */
   who: string;
+  /** The person behind the asker: the signed-in user, or a paired device's owner.
+   *  igor-geo keeps a person's saved places under it (shared by the site and the phone). */
+  owner?: string;
   /** The prefix the asker uses ("/site/geo/"). */
   base: string;
 }
@@ -118,6 +121,8 @@ export interface GeoRelayOptions {
 
 /** A header value safe to send: printable, short. */
 const clean = (v: string) => v.replace(/[^\x20-\x7e]/g, "_").slice(0, 200);
+/** A person's name as igor-geo takes it (else it is not sent: the device alone). */
+const OWNER = /^[A-Za-z0-9._@-]{1,64}$/;
 
 export class GeoRelay {
   private readonly log: (line: string) => void;
@@ -141,6 +146,7 @@ export class GeoRelay {
     headers["x-igor-geo-key"] = config.secret;
     headers["x-igor-geo-level"] = ask.level;
     headers["x-igor-geo-who"] = clean(ask.who);
+    if (ask.owner && OWNER.test(ask.owner)) headers["x-igor-geo-owner"] = ask.owner;
     const host = this.options.publicHost;
     const base = host && /^[a-z0-9.-]{3,253}$/.test(host) && ask.base.startsWith("/") ? `https://${host}${ask.base}` : ask.base;
     headers["x-igor-geo-base"] = clean(base);
@@ -217,7 +223,7 @@ export class GeoRelay {
 }
 
 /** The asker's headers and body, the rest decided by the door. */
-export function forwardTo(relay: GeoRelay, req: Request, res: Response, prefix: string, level: GeoLevel, who: string): void {
+export function forwardTo(relay: GeoRelay, req: Request, res: Response, prefix: string, level: GeoLevel, who: string, owner?: string): void {
   const at = geoPath(req.originalUrl, prefix);
   if (!at) {
     res.status(404).json({ error: "not found" });
@@ -229,7 +235,7 @@ export function forwardTo(relay: GeoRelay, req: Request, res: Response, prefix: 
   }
   void relay.forward({
     method: req.method, path: at.path, query: at.query, headers: req.headers,
-    body: Buffer.isBuffer(req.body) ? req.body : undefined, level, who, base: prefix,
+    body: Buffer.isBuffer(req.body) ? req.body : undefined, level, who, base: prefix, ...(owner ? { owner } : {}),
   }, res);
 }
 
@@ -273,7 +279,7 @@ export function createGeoSiteRouter(options: GeoSiteOptions): Router {
   router.use(raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use((req: Asked, res: Response) => {
     const level = req.role!.geo === "tout" ? "tout" : "carte"; // « none » was refused above
-    forwardTo(options.relay, req, res, prefix, level, `user:${req.user}|${req.role!.name}`);
+    forwardTo(options.relay, req, res, prefix, level, `user:${req.user}|${req.role!.name}`, req.user);
   });
   router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const status = (err as { status?: number })?.status === 413 ? 413 : 400;

@@ -134,7 +134,7 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     const r = await raw(origin, "GET", "/site/geo/tiles/12/2048/1365.pbf?t=1", {
       ...who("carte"), range: "bytes=0-3", "if-none-match": '"t0"', accept: "application/x-protobuf",
       cookie: "authelia_session=xyz", authorization: "Bearer abc", "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "ailleurs",
-      "x-igor-geo-level": "site", "x-igor-geo-key": "faux", "x-igor-geo-who": "user:admin|admin", "x-igor-geo-base": "/ailleurs/", "x-autre": "non",
+      "x-igor-geo-level": "site", "x-igor-geo-key": "faux", "x-igor-geo-who": "user:admin|admin", "x-igor-geo-owner": "admin", "x-igor-geo-base": "/ailleurs/", "x-autre": "non",
     });
     expect(r.status).toBe(206);
     expect(r.body).toBe("TILE");
@@ -151,6 +151,7 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     expect(s.headers["x-igor-geo-key"]).toBe(SECRET);
     expect(s.headers["x-igor-geo-level"]).toBe("carte");
     expect(s.headers["x-igor-geo-who"]).toBe("user:zoe|carte");
+    expect(s.headers["x-igor-geo-owner"]).toBe("zoe");
     expect(s.headers["x-igor-geo-base"]).toBe("/site/geo/");
     expect(s.headers.range).toBe("bytes=0-3");
     expect(s.headers["if-none-match"]).toBe('"t0"');
@@ -251,6 +252,7 @@ describe("the devices' door to igor-geo (/site/app/geo)", () => {
     expect(s.url).toBe("/geo/tiles/12/2048/1365.pbf?t=2");
     expect(s.headers["x-igor-geo-level"]).toBe("carte");
     expect(s.headers["x-igor-geo-who"]).toBe(`device:${car.id}|voiture`);
+    expect(s.headers["x-igor-geo-owner"]).toBe("proprietaire");
     expect(s.headers["x-igor-geo-base"]).toBe("/site/app/geo/");
     for (const h of ["x-igor-device", "x-igor-signature", "x-igor-nonce", "x-igor-time"]) expect(s.headers[h], h).toBeUndefined();
     const call = await car("POST", "/geo/call/car_map_status", { a: 1 });
