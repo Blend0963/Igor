@@ -5,11 +5,15 @@
  *   GET  /appareils                 { roles: [{nom, admin}], appareils: [{id, nom, role, empreinte, etat, cree, vu, verrouille, rapporte?, capacites?}] }
  *   POST /appareils/code            { nom, role } → { code, expire } (never logged)
  *   POST /appareils/confirmer       { id }: the owner noted is the administrator device's own
- *   POST /appareils/deverrouiller   { id }
+ *   POST /appareils/deverrouiller   { id }: never the asking device itself (409)
  *   POST /appareils/revoquer        { id }: never the asking device itself nor the last active administrator (409)
  *   POST /appareils/essai           { id }: a test notification
  *
- * The same rules as the site's page (site/devices-admin.ts), whose helpers these are.
+ * The same rules as the site's page (site/devices-admin.ts), whose helpers these are,
+ * with two more: a role with `admin` (or `phone: "tout"`) is never given a code
+ * nor confirmed from here (that stays on the site's page, behind the portal: a
+ * stolen phone must not make another administrator), and every gesture made
+ * here is told to the owner on Home Assistant's board (never a code).
  */
 
 import type { Request, Response, Router } from "express";
@@ -24,6 +28,8 @@ export interface AppDevicesOptions {
   messages?: DeviceMessages;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
   log: (line: string) => void;
+  /** Tells the owner on Home Assistant's board (app-router.ts's `tell`). */
+  tell?: (message: string) => void;
 }
 
 const DEVICE_ID = /^[0-9a-f]{24}$/;
@@ -31,6 +37,13 @@ const DEVICE_ID = /^[0-9a-f]{24}$/;
 export function appDeviceRoutes(router: Router, options: AppDevicesOptions): void {
   const { devices: registry, roles, messages, log } = options;
   const isAdmin = (d: Device) => !!roles.find((r) => r.device && r.name === d.role)?.admin;
+  const tell = options.tell ?? (() => {});
+  /** A role only the site's page gives: an administrator, or a phone of Igor. */
+  const siteOnly = (name: unknown) => {
+    const r = roles.find((x) => x.device && x.name === name);
+    return !!r && (r.admin || r.phone === "tout");
+  };
+  const ADMIN_ROLES = "admin roles are paired from the site";
   /** The asking device, when its role has admin; else answered 403. */
   const admin = (req: Request, res: Response): Device | undefined => {
     const signed = req as Request & { device?: Device; role?: Role };
@@ -62,10 +75,16 @@ export function appDeviceRoutes(router: Router, options: AppDevicesOptions): voi
     const me = admin(req, res);
     if (!me) return;
     const body = options.bodyOf(req) ?? {};
+    if (siteOnly(body.role)) {
+      log(`[app] ${me.id}: REFUSED a devices code for the administrator role ${String(body.role)}`);
+      res.status(403).json({ error: ADMIN_ROLES });
+      return;
+    }
     try {
       const made = pairingCode(registry, roles, body.role, body.nom);
       if (!made) { res.status(400).json({ error: "un nom et un rôle d'appareil sont nécessaires" }); return; }
       log(`[app] ${me.id}: devices code for role ${String(body.role)}`);
+      tell(`L'appareil « ${me.name} » a créé un code d'appairage pour le rôle ${String(body.role)} depuis l'application.`);
       res.json({ code: made.code, expire: made.expiresAt });
     } catch {
       res.status(500).json({ error: "failed" });
@@ -78,8 +97,14 @@ export function appDeviceRoutes(router: Router, options: AppDevicesOptions): voi
       if (!me) return;
       const id = idOf(req, res);
       if (!id) return;
+      const target = registry.list().find((d) => d.id === id);
+      if (verb === "unlock" && id === me.id) { res.status(409).json({ error: "un appareil ne se déverrouille pas lui-même" }); return; }
+      if (verb === "confirm" && target && siteOnly(target.role)) {
+        log(`[app] ${me.id}: REFUSED to confirm ${id}, of an administrator role`);
+        res.status(403).json({ error: ADMIN_ROLES });
+        return;
+      }
       if (verb === "revoke") {
-        const target = registry.list().find((d) => d.id === id);
         if (id === me.id) { res.status(409).json({ error: "un appareil ne se révoque pas lui-même" }); return; }
         if (target?.state === "active" && isAdmin(target) && !registry.list().some((d) => d.id !== id && d.state === "active" && isAdmin(d))) {
           res.status(409).json({ error: "c'est le dernier administrateur actif" });
@@ -88,6 +113,8 @@ export function appDeviceRoutes(router: Router, options: AppDevicesOptions): voi
       }
       if (!actOnDevice(registry, messages, verb, id, me.owner)) { res.status(404).json({ error: "no such device, or nothing to do" }); return; }
       log(`[app] ${me.id}: devices ${verb} ${id}`);
+      const done = verb === "confirm" ? "a confirmé l'appareil" : verb === "unlock" ? "a déverrouillé le désarmement de l'appareil" : "a révoqué l'appareil";
+      tell(`L'appareil « ${me.name} » ${done} « ${target?.name ?? id} » depuis l'application.`);
       res.json({ ok: true });
     });
   act("confirmer", "confirm");

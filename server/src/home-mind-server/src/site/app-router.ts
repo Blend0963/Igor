@@ -504,7 +504,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
-  appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log });
+  appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 
   // The map: igor-geo, at the level of the device's role.
   router.use("/geo", (req: Signed, res: Response) => {

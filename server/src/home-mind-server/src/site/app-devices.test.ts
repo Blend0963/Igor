@@ -85,4 +85,41 @@ describe("managing the devices from the application", () => {
       r.close();
     }
   });
+  it("never unlocks itself (409)", async () => {
+    const phone = await b.device("telephone");
+    expect((await phone("POST", "/appareils/deverrouiller", { id: phone.id })).status).toBe(409);
+  });
+
+  it("leaves the administrator roles to the site's page (403), and tells the owner of every gesture", async () => {
+    const told: string[] = [];
+    const ha = { states: async () => [], call: async (domain: string, service: string, _ids: string[], data: Record<string, unknown>) => { if (domain === "persistent_notification" && service === "create") told.push(String(data.message)); return undefined; } };
+    const r = await bench(ROLES, { ha: ha as never });
+    try {
+      const phone = await r.device("telephone", "Téléphone");
+      const res = await phone("POST", "/appareils/code", { nom: "Autre", role: "telephone" });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "admin roles are paired from the site" });
+      const claimed = r.registry.claim(r.registry.createCode("telephone", "Intrus").code, spki(), "192.0.2.9");
+      if (!claimed.ok) throw new Error("claim");
+      expect((await phone("POST", "/appareils/confirmer", { id: claimed.deviceId })).status).toBe(403);
+      expect(r.registry.list().find((x) => x.id === claimed.deviceId)!.state).not.toBe("active");
+      expect(told).toEqual([]);
+
+      const made = (await (await phone("POST", "/appareils/code", { nom: "Tablette", role: "tablette" })).json()) as { code: string };
+      expect(told).toEqual(["L'appareil « Téléphone » a créé un code d'appairage pour le rôle tablette depuis l'application."]);
+      expect(told.join(" ")).not.toContain(made.code);
+      const tab = r.registry.claim(made.code, spki(), "192.0.2.9");
+      if (!tab.ok) throw new Error("claim");
+      expect((await phone("POST", "/appareils/confirmer", { id: tab.deviceId })).status).toBe(200);
+      expect((await phone("POST", "/appareils/deverrouiller", { id: tab.deviceId })).status).toBe(200);
+      expect((await phone("POST", "/appareils/revoquer", { id: tab.deviceId })).status).toBe(200);
+      expect(told.slice(1)).toEqual([
+        "L'appareil « Téléphone » a confirmé l'appareil « Tablette » depuis l'application.",
+        "L'appareil « Téléphone » a déverrouillé le désarmement de l'appareil « Tablette » depuis l'application.",
+        "L'appareil « Téléphone » a révoqué l'appareil « Tablette » depuis l'application.",
+      ]);
+    } finally {
+      r.close();
+    }
+  });
 });
