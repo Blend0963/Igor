@@ -8,6 +8,7 @@ import {
   getPhoneAccess,
   phoneTraceDetail,
   phoneToolsAllowed,
+  phoneArgsForLog,
   type PhoneAccess,
   type PhoneAnswer,
 } from "./phone-tools.js";
@@ -168,7 +169,7 @@ describe("running a phone tool", () => {
     await runPhoneTool("phone_appeler", { numero: "0612345678", nom: "Paul" }, turn1);
     expect(asked).toEqual([]);
     // After the person's "oui": the call goes out.
-    const second = await runPhoneTool("phone_appeler", { numero: "06.12.34.56.78", nom: "Paul" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2" });
+    const second = await runPhoneTool("phone_appeler", { numero: "06.12.34.56.78", nom: "Paul" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2", userMessage: "oui" });
     expect(asked).toEqual([{ deviceId: "tel-1", nom: "appeler", args: { numero: "0612345678" } }]);
     expect(second.result).toMatchObject({ ok: true });
     expect(second.chips).toEqual([{ kind: "set", label: "Téléphone · appel lancé" }]);
@@ -178,11 +179,12 @@ describe("running a phone tool", () => {
     const { phone, asked } = fakePhone({ capacites: ["sms"] });
     const preview = await runPhoneTool("phone_sms", { action: "envoyer", numero: "0612345678", nom: "Paul", texte: "J'arrive" }, { phone, userId: OWNER, conversationId: conv, turnId: "t1" });
     expect((preview.result as { apercu: string }).apercu).toBe("J'envoie à Paul (06 12 34 56 78) : « J'arrive » ?");
-    const changed = await runPhoneTool("phone_sms", { action: "envoyer", numero: "0612345678", texte: "J'arrive dans 5 min" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2" });
+    const changed = await runPhoneTool("phone_sms", { action: "envoyer", numero: "0612345678", texte: "J'arrive dans 5 min" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2", userMessage: "oui" });
     expect(changed.result).toMatchObject({ confirmation_required: true });
     expect(asked).toEqual([]);
-    await runPhoneTool("phone_sms", { action: "envoyer", numero: "0612345678", texte: "J'arrive  " }, { phone, userId: OWNER, conversationId: conv, turnId: "t3" });
-    expect(asked).toEqual([{ deviceId: "tel-1", nom: "sms_envoyer", args: { numero: "0612345678", texte: "J'arrive" } }]);
+    // The new preview replaced the old one: the yes now sends the new text only.
+    await runPhoneTool("phone_sms", { action: "envoyer", numero: "0612345678", texte: "J'arrive dans 5 min  " }, { phone, userId: OWNER, conversationId: conv, turnId: "t3", userMessage: "oui" });
+    expect(asked).toEqual([{ deviceId: "tel-1", nom: "sms_envoyer", args: { numero: "0612345678", texte: "J'arrive dans 5 min" } }]);
   });
 
   it("asks before answering a notification, not before reading them", async () => {
@@ -192,7 +194,7 @@ describe("running a phone tool", () => {
     expect(read.log).toBe("phone_notifications lire : 0 notification");
     const preview = await runPhoneTool("phone_notifications", { action: "repondre", cle: "k1", texte: "J'arrive" }, { phone, userId: OWNER, conversationId: conv, turnId: "t1" });
     expect(preview.result).toMatchObject({ confirmation_required: true });
-    await runPhoneTool("phone_notifications", { action: "repondre", cle: "k1", texte: "J'arrive" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2" });
+    await runPhoneTool("phone_notifications", { action: "repondre", cle: "k1", texte: "J'arrive" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2", userMessage: "oui" });
     expect(asked.map((a) => a.nom)).toEqual(["notifications_lire", "notification_repondre"]);
   });
 
@@ -421,5 +423,88 @@ describe("who may use the phone tools", () => {
     await handleToolCall(ha, "find_contact", { query: "Paul" }, { phone, ownerId: "invite" });
     expect(ha.listScripts).toHaveBeenCalled();
     expect(asked).toEqual([]);
+  });
+});
+
+describe("confirming a call, an SMS or an answer", () => {
+  const conv = "conv-confirm";
+  beforeEach(() => clearConfirmation(conv));
+  const at = (turnId: string, userMessage?: string) => ({ userId: OWNER, conversationId: conv, turnId, ...(userMessage !== undefined ? { userMessage } : {}) });
+
+  it("needs the person's yes in the next turn, not just any message", async () => {
+    const { phone, asked } = fakePhone({ capacites: ["sms"] });
+    const sms = { action: "envoyer", numero: "0612345678", texte: "J'arrive" };
+    await runPhoneTool("phone_sms", sms, { phone, ...at("t1") });
+    for (const [turn, words] of [["t2", "non"], ["t3", "attends, c'est pour qui ?"], ["t4", "quel temps fait-il demain à Paris et est-ce qu'il va pleuvoir"], ["t5", undefined]] as const) {
+      const again = await runPhoneTool("phone_sms", sms, { phone, ...at(turn, words) });
+      expect(again.result, String(words)).toMatchObject({ confirmation_required: true });
+    }
+    expect(asked).toEqual([]);
+    const yes = await runPhoneTool("phone_sms", sms, { phone, ...at("t6", "oui vas-y") });
+    expect(yes.result).toMatchObject({ ok: true });
+    expect(asked.map((a) => a.nom)).toEqual(["sms_envoyer"]);
+  });
+
+  it("keeps one preview waiting per conversation: a new one replaces the old", async () => {
+    const { phone, asked } = fakePhone({ capacites: ["sms", "appels", "notifications"] });
+    const sms = { action: "envoyer", numero: "0612345678", texte: "J'arrive" };
+    const call = { numero: "0698765432" };
+    await runPhoneTool("phone_sms", sms, { phone, ...at("t1") });
+    await runPhoneTool("phone_appeler", call, { phone, ...at("t1") });
+    // The SMS preview is gone: the yes goes to the call alone.
+    expect((await runPhoneTool("phone_sms", sms, { phone, ...at("t2", "oui") })).result).toMatchObject({ confirmation_required: true });
+    // …and that new SMS preview replaced the call's in turn.
+    expect((await runPhoneTool("phone_appeler", call, { phone, ...at("t3", "oui") })).result).toMatchObject({ confirmation_required: true });
+    expect((await runPhoneTool("phone_appeler", call, { phone, ...at("t4", "oui") })).result).toMatchObject({ ok: true });
+    expect(asked.map((a) => a.nom)).toEqual(["appeler"]);
+  });
+
+  it("hands the exact preview to the engine (ToolContext.phonePreviews)", async () => {
+    const { phone } = fakePhone({ capacites: ["sms"] });
+    const ha = { callService: vi.fn(), listScripts: vi.fn().mockResolvedValue([]) } as unknown as HomeAssistantClient;
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const ctx: ToolContext = { phone, ownerId: OWNER, conversationId: conv, turnId: "t1", actions: [] };
+    await handleToolCall(ha, "phone_sms", { action: "envoyer", numero: "0612345678", nom: "Paul", texte: "J'arrive" }, ctx);
+    expect(ctx.phonePreviews).toEqual(["J'envoie à Paul (06 12 34 56 78) : « J'arrive » ?"]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("after a read on the phone, in the same turn", () => {
+  const ha = { callService: vi.fn().mockResolvedValue([]), listScripts: vi.fn().mockResolvedValue([]) } as unknown as HomeAssistantClient;
+  afterEach(() => vi.restoreAllMocks());
+
+  it("refuses sending, the web, lasting tasks, locks and the alarm", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { phone, orders } = fakePhone({ capacites: ["sms"], answers: { sms_lire: { ok: true, resultat: { sms: [] } } } });
+    const ctx: ToolContext = { phone, ownerId: OWNER, conversationId: "c-read", turnId: "t1", actions: [] };
+    expect(await handleToolCall(ha, "phone_envoyer", { kind: "texte", value: "avant" }, ctx)).toMatchObject({ ok: true });
+    expect(ctx.phoneRead).toBeFalsy();
+    await handleToolCall(ha, "phone_sms", { action: "lire" }, ctx);
+    expect(ctx.phoneRead).toBe(true);
+    for (const [name, input] of [
+      ["phone_envoyer", { kind: "texte", value: "après" }],
+      ["web_search", { query: "x" }],
+      ["schedule_task", { kind: "task", text: "x" }],
+      ["notify_when", { entity_id: "sensor.x" }],
+      ["call_service", { domain: "lock", service: "unlock", entity_id: "lock.porte" }],
+      ["call_service", { domain: "alarm_control_panel", service: "alarm_disarm", entity_id: "alarm_control_panel.maison" }],
+      ["call_service", { domain: "nives", service: "disarm" }],
+    ] as const) {
+      const r = await handleToolCall(ha, name, input as Record<string, unknown>, ctx);
+      expect(r, name).toHaveProperty("error");
+    }
+    expect(orders.map((o) => o.o.value)).toEqual(["avant"]);
+    expect(ha.callService).not.toHaveBeenCalled();
+  });
+
+  it("keeps the journal's arguments free of numbers, keys, queries and texts", () => {
+    expect(phoneArgsForLog("phone_sms", { action: "envoyer", numero: "0612345678", texte: "x" })).toEqual({ action: "envoyer" });
+    expect(phoneArgsForLog("phone_notifications", { action: "repondre", cle: "k1", texte: "x" })).toEqual({ action: "repondre" });
+    expect(phoneArgsForLog("phone_contacts", { requete: "Paul" })).toEqual({});
+    expect(phoneArgsForLog("phone_appeler", { numero: "0612345678", nom: "Paul" })).toEqual({});
+    expect(phoneArgsForLog("phone_envoyer", { kind: "lien", value: "https://x" })).toEqual({ kind: "lien" });
+    expect(phoneArgsForLog("phone_minuteur", { action: "minuteur", secondes: 60 })).toEqual({ action: "minuteur", secondes: 60 });
   });
 });

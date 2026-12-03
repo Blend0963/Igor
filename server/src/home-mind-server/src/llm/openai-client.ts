@@ -8,7 +8,7 @@ import { TopologyScanner } from "../ha/topology-scanner.js";
 import { formatScriptSection } from "../ha/script-catalog.js";
 import { buildSystemPromptText, formatDateTimeWithOffset } from "./prompts.js";
 import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
-import { getPhoneAccess, isPhoneTool, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, withPhoneTools } from "./phone-tools.js";
+import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
@@ -318,6 +318,7 @@ export class OpenAIChatEngine implements IChatEngine {
       noLongTermMemory: !scope.facts,
       actions: [],
       deviceId: request.deviceId,
+      userMessage: message,
     };
     // Something was read off the phone this turn: kept out of memory and journals (llm/phone-tools.ts).
     let phoneRead = false;
@@ -677,7 +678,8 @@ export class OpenAIChatEngine implements IChatEngine {
       const callStart = Date.now();
       const once = () =>
         this.streamCompletion(messages, isVoice, sink, forceAnswer, conversationId || effectiveConversationId, cacheKey, {
-          tools,
+          // Once the phone was read: no sending, no web, no lasting task for the rest of the turn (llm/phone-tools.ts).
+          tools: phoneRead || toolCtx.phoneRead ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools,
           effort,
           model,
           client: local?.client,
@@ -810,7 +812,7 @@ export class OpenAIChatEngine implements IChatEngine {
           }
 
           const toolStart = Date.now();
-          if (phoneReads(tc.function.name, args)) phoneRead = true;
+          if (phoneReads(tc.function.name, args)) phoneRead = toolCtx.phoneRead = true;
           const toolResult = local && tc.function.name === SHARE_MEMORY
             ? shareMemory(args.facts, factContents)
             : await handleToolCall(this.ha, tc.function.name, args, toolCtx);
@@ -882,8 +884,9 @@ export class OpenAIChatEngine implements IChatEngine {
         let tag: LocalTag = needsWord(localDone) ?? localTag?.tag ?? (localDone.length ? (plainSentence ? "silence" : "rep") : "libre");
         // "-" with nothing done means the person asked something: Igor answers.
         if (tag === "silence" && localDone.length === 0) tag = "libre";
-        // Kept on the house's disk to train the local model on real requests (train/turn-log.ts).
-        this.turnLog?.record({
+        // Kept on the house's disk to train the local model on real requests (train/turn-log.ts);
+        // never a turn that read the phone: its words and answer are the owner's alone.
+        if (!phoneRead && !toolCtx.phoneRead) this.turnLog?.record({
           words: message,
           history: history
             .slice(-LOCAL_PROMPT_HISTORY)
@@ -971,9 +974,12 @@ export class OpenAIChatEngine implements IChatEngine {
     // Only in a thread: a spoken answer would read the link out loud.
     const extraMedia = scope.isThread && !interrupted ? missingAttachments(result.text, toolCtx.attachments) : "";
     if (extraMedia) onChunk?.(extraMedia);
+    // A phone action waiting for a yes: its exact preview is always in the answer (llm/phone-tools.ts).
+    const extraPreview = interrupted ? "" : missingPhonePreview(result.text + extraMedia, toolCtx.phonePreviews);
+    if (extraPreview) onChunk?.(extraPreview);
     const responseText = interrupted
       ? `${result.text.trimEnd()}${result.text.trim() ? "\n\n" : ""}*[Réponse interrompue]*`
-      : result.text + extraMedia;
+      : result.text + extraMedia + extraPreview;
 
     console.log(`[usage] ${promptMode} ${turnUsage.describe()} tools=${toolsUsed.length} model=${local ? `${local.model} (acts) + ${this.answerModel(isVoice)} (answers)` : model}`);
     console.log(
@@ -1179,7 +1185,8 @@ export class OpenAIChatEngine implements IChatEngine {
     const usage = new UsageTally();
     // It searches the web itself when its own knowledge is not enough (news,
     // anything recent): only the query leaves, as with any web search.
-    const webTools = process.env.MISTRAL_API_KEY
+    // Never once the turn read the phone: the brief carries what was read.
+    const webTools = process.env.MISTRAL_API_KEY && !opts.toolCtx?.phoneRead
       ? openAIToolsFor("voice").filter((t) => t.type === "function" && t.function.name === "web_search")
       : [];
     const messages: OpenAI.ChatCompletionMessageParam[] = [

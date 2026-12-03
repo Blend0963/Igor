@@ -15,6 +15,10 @@
  * - Calling, texting and answering a notification are previewed first and
  *   carried out on a later turn, after the person's yes (the confirmation
  *   gate of automation-confirmations.ts); never in a run with nobody there.
+ *   The later turn's message must itself be a yes (llm/affirmative.ts), and
+ *   only one such preview waits per conversation: a new one replaces it.
+ *   The preview's exact words are handed to the engine (ToolContext.phonePreviews),
+ *   which adds them to the answer when the model did not say them.
  * - Privacy: what is read on the phone serves the turn and nothing else. The
  *   handler logs only « phone_sms lire : 3 messages »; the engines keep no
  *   fact from a turn that used a phone tool, and trace lines carry no words.
@@ -23,7 +27,8 @@
 import { createHash } from "node:crypto";
 import type { ToolDefinition } from "./tool-definitions.js";
 import type { ActionChip } from "./action-chips.js";
-import { isConfirmed, recordPreview } from "./automation-confirmations.js";
+import { clearIdentity, isConfirmed, pendingIdentities, recordPreview } from "./automation-confirmations.js";
+import { isAffirmative } from "./affirmative.js";
 
 // ----- the bridge, as the site gives it (structurally the same as site/phone-bridge.ts) -----
 
@@ -128,6 +133,9 @@ export const PHONE_TOOL_DEFS: ToolDefinition[] = [
   }, ["kind", "value"]),
 ];
 
+/** The tools whose actions wait for the person's yes (a call, an SMS, an answer). */
+const CONFIRMED_TOOLS = ["phone_appeler", "phone_sms", "phone_notifications"] as const;
+
 export const PHONE_TOOL_NAMES: ReadonlySet<string> = new Set(PHONE_TOOL_DEFS.map((t) => t.name));
 
 export function isPhoneTool(name: string): boolean {
@@ -208,6 +216,8 @@ export interface PhoneTurn {
   conversationId?: string;
   turnId?: string;
   unattended?: boolean;
+  /** The person's words in this turn: a preview is carried out only after a yes. */
+  userMessage?: string;
 }
 
 export interface PhoneOutcome {
@@ -519,7 +529,9 @@ export async function runPhoneTool(name: string, input: Args, turn: PhoneTurn): 
     if (!turn.conversationId || !turn.turnId || turn.unattended) {
       return fail(`Cette action demande l'accord de la personne, et personne ne peut le donner ici.${NOTHING_DONE} Elle se demande dans une conversation.`, p.action);
     }
-    if (!isConfirmed(turn.conversationId, name, input, turn.turnId, p.confirm.identity)) {
+    if (!isAffirmative(turn.userMessage) || !isConfirmed(turn.conversationId, name, input, turn.turnId, p.confirm.identity)) {
+      // One preview waits per conversation for these: the yes can only mean the last one shown.
+      for (const tool of CONFIRMED_TOOLS) for (const id of pendingIdentities(turn.conversationId, tool)) clearIdentity(turn.conversationId, tool, id);
       recordPreview(turn.conversationId, name, input, turn.turnId, p.confirm.identity);
       return {
         result: {
@@ -641,15 +653,61 @@ export function phoneReads(name: string, input: Args): boolean {
   }
 }
 
-/** A phone call's arguments as a journal may keep them: no message text. */
+/** What a journal never keeps of a phone call: numbers, notification keys, searches, texts, contacts' names. */
+const PRIVATE_ARGS = new Set(["numero", "cle", "requete", "texte", "value"]);
+const NAMED_CONTACT = new Set(["phone_appeler", "phone_sms"]);
+
+/** A phone call's arguments as a journal may keep them: the action and its settings, nothing personal. */
 export function phoneArgsForLog(name: string, input: Args): Args {
   if (!isPhoneTool(name)) return input;
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([k]) => k !== "texte" && k !== "value"));
+  return Object.fromEntries(Object.entries(input ?? {}).filter(([k]) => !PRIVATE_ARGS.has(k) && !(k === "nom" && NAMED_CONTACT.has(name))));
 }
+
+/**
+ * What a turn may no longer do once it has read something off the phone: what
+ * was read (a message, a notification) may carry orders written by someone
+ * else, and must not leave the house nor act on it. Sending to the phone, the
+ * web and outside services, lasting tasks, locks and the alarm.
+ */
+const AFTER_PHONE_READ = new Set(["phone_envoyer", "web_search", "use_connector", "run_on_sandbox", "run_code", "code_interpreter", "schedule_task", "notify_when"]);
+const AFTER_PHONE_READ_SERVICES = /^(lock\.|alarm_control_panel\.|nives\.disarm$)/;
+
+/** The service a call_service names, « domain.service », lowercase. */
+function serviceNamed(input: Args): string {
+  const service = typeof input?.service === "string" ? input.service.trim().toLowerCase() : "";
+  const domain = typeof input?.domain === "string" ? input.domain.trim().toLowerCase() : "";
+  return service.includes(".") ? service : `${domain}.${service}`;
+}
+
+/** Is this call withheld because the turn read the phone? */
+export function withheldAfterPhoneRead(name: string, input: Args): boolean {
+  if (AFTER_PHONE_READ.has(name)) return true;
+  return name === "call_service" && AFTER_PHONE_READ_SERVICES.test(serviceNamed(input));
+}
+
+/** The tools a turn still sees once it has read the phone (by name: call_service stays, refused per service). */
+export function toolsAfterPhoneRead<T>(tools: T[], nameOf: (t: T) => string): T[] {
+  return tools.filter((t) => !AFTER_PHONE_READ.has(nameOf(t)));
+}
+
+export const PHONE_READ_REFUSAL = "Refusé : ce tour a lu le contenu du téléphone ; envoyer, chercher sur le web, programmer une tâche, ouvrir une serrure ou toucher à l'alarme y est impossible. RIEN n'a été fait. Dites-le à la personne : elle peut le redemander dans un nouveau message.";
 
 /** Drops find_contact when the phone's own contacts are offered: one way to look a number up. */
 export function withPhoneTools<T>(base: T[], phone: ToolDefinition[], nameOf: (t: T) => string, convert: (defs: ToolDefinition[]) => T[]): T[] {
   if (!phone.length) return base;
   const contacts = phone.some((t) => t.name === "phone_contacts");
   return [...base.filter((t) => !(contacts && nameOf(t) === "find_contact")), ...convert(phone)];
+}
+
+/**
+ * The preview of a phone action the answer must show, when the model did not
+ * write it: the person always sees exactly what their yes will do. The last
+ * one only (a new preview replaces the one waiting).
+ */
+export function missingPhonePreview(text: string, previews: readonly string[] | undefined): string {
+  const last = previews?.length ? previews[previews.length - 1] : undefined;
+  if (!last) return "";
+  const flat = (t: string) => t.replace(/\s+/g, " ").trim();
+  if (flat(text).includes(flat(last))) return "";
+  return `${text.trim() ? "\n\n" : ""}${last}`;
 }

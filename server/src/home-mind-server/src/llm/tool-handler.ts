@@ -50,7 +50,7 @@ import { deviceToolRefusal, normalizedCall, onlyReadable, parseProtected, type D
 import { toolRefusal } from "./tool-policy.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
-import { findContactOnPhone, getPhoneAccess, isPhoneTool, phoneHas, phoneTraceDetail, runPhoneTool, type PhoneAccess } from "./phone-tools.js";
+import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
 
 /**
  * Per-request context for tools that need conversation continuity (e.g. the
@@ -106,6 +106,12 @@ export interface ToolContext {
   deviceId?: string;
   /** The site's bridge to the phones; unset = the one set at startup (llm/phone-tools.ts setPhoneAccess). */
   phone?: PhoneAccess;
+  /** The person's words in this turn: a phone action previewed earlier is carried out only after a yes. */
+  userMessage?: string;
+  /** The exact previews of phone actions shown this turn: the engine adds them to the answer when the model did not. */
+  phonePreviews?: string[];
+  /** Something was read off the phone this turn: sending, the web, lasting tasks, locks and the alarm are refused from then on. */
+  phoneRead?: boolean;
 }
 
 /**
@@ -229,6 +235,11 @@ async function runToolCall(
   const start = Date.now();
   // What is said to or read on the phone never reaches the journal: the tool and its action only.
   const phoneCall = isPhoneTool(toolName);
+  // Refused before its arguments are logged: they may carry what was read on the phone.
+  if (ctx?.phoneRead && withheldAfterPhoneRead(toolName, input)) {
+    console.log(`[tool] ${toolName} REFUSED after a read on the phone`);
+    return { error: PHONE_READ_REFUSAL };
+  }
   console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
@@ -250,7 +261,8 @@ async function runToolCall(
     }
 
     if (phoneCall || (toolName === "find_contact" && phoneHas(ctx?.phone ?? getPhoneAccess(), ctx?.deviceId, "contacts", ctx?.ownerId))) {
-      const turn = { phone: ctx?.phone ?? getPhoneAccess(), deviceId: ctx?.deviceId, userId: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, unattended: ctx?.unattended };
+      if (ctx && phoneReads(toolName, input)) ctx.phoneRead = true;
+      const turn = { phone: ctx?.phone ?? getPhoneAccess(), deviceId: ctx?.deviceId, userId: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, unattended: ctx?.unattended, userMessage: ctx?.userMessage };
       // The trained local model says phone_contacts; without the phone's contacts, the Home Assistant script answers.
       if (toolName === "phone_contacts" && !phoneHas(turn.phone, turn.deviceId, "contacts", turn.userId)) {
         const found = await handleHomeTool(ha, "find_contact", { query: typeof input.requete === "string" ? input.requete : "" }, ctx ?? {});
@@ -264,6 +276,7 @@ async function runToolCall(
       }
       const out = await runPhoneTool(toolName, input, turn);
       if (ctx?.actions) addChips(ctx.actions, out.chips);
+      if (ctx && out.result.confirmation_required === true && typeof out.result.apercu === "string") (ctx.phonePreviews ??= []).push(out.result.apercu);
       console.log(`[tool] ${out.log} (${Date.now() - start}ms)`);
       return out.result;
     }
