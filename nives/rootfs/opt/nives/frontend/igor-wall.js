@@ -8573,7 +8573,7 @@
     styleUrl() {
       // Igor's spare map (OpenStreetMap, France, served by Home Assistant):
       // when TomTom does not answer, or when chosen in the settings.
-      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + "/api/nives/spare/style.json?ff=" + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
+      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
       if (this.config.style) return this.config.style;
       // The CARTO dark PNG tiles online by default (cached by the browser):
       // the same images the offline basemap would serve, so the same drawing
@@ -8589,9 +8589,9 @@
       // download runs the raster tiles are missing: the map stays black and
       // fills in as the tiles land.
       var os = this.config.offline_style;
-      if (os === "full") return window.location.origin + "/api/nives/offline/style.json";
-      if (os === "lite") return window.location.origin + "/api/nives/offline/style-lite.json";
-      return window.location.origin + "/api/nives/offline/style-raster.json";
+      if (os === "full") return window.location.origin + this.nivesUrl("offline/style.json");
+      if (os === "lite") return window.location.origin + this.nivesUrl("offline/style-lite.json");
+      return window.location.origin + this.nivesUrl("offline/style-raster.json");
     }
     // `tiles:` (card option) — your own raster basemap, e.g. CARTO Dark Matter
     // or Stadia with your key in the URL: "https://…/{z}/{x}/{y}.png?api_key=…".
@@ -9074,12 +9074,12 @@
       // key of Igor's options (never in the dashboard). 512 px pictures.
       // `basemap: tomtom-3d` (the phone): TomTom's vector map, relayed whole
       // by Home Assistant (style, tiles, fonts, icons), buildings in relief.
-      if (this.config.basemap === "tomtom-3d") return window.location.origin + "/api/nives/tomtom/style.json";
+      if (this.config.basemap === "tomtom-3d") return window.location.origin + this.nivesUrl("tomtom/style.json");
       if (this.config.basemap === "tomtom") {
         if (!this._ttStyle) this._ttStyle = {
           version: 8, name: "Igor sombre",
           sources: { fond: { type: "raster", tileSize: 512, maxzoom: 22,
-            tiles: [window.location.origin + "/api/nives/basemap/{z}/{x}/{y}.png"], attribution: "© TomTom" } },
+            tiles: [window.location.origin + this.nivesUrl("basemap/{z}/{x}/{y}.png")], attribution: "© TomTom" } },
           layers: [GPS_ONLINE_STYLE.layers[0], { id: "fond", type: "raster", source: "fond", paint: { "raster-saturation": -0.3, "raster-fade-duration": 0 } }]
         };
         return this._ttStyle;
@@ -9675,9 +9675,15 @@
       this.jxKey = key; this.jxAt = t;
       this._hass.callService("input_text", "set_value", { entity_id: e, value: v }).catch(() => { this.jxKey = null; });
     }
+    // Where Igor's map server answers: Home Assistant's /api/nives/ (its token added
+    // below), or, on Igor's site, the site's own door to igor-geo (hass.nivesBase,
+    // « /site/geo/ », the portal's session: no token).
+    nivesUrl(path) {
+      return ((this._hass && this._hass.nivesBase) || "/api/nives/") + path;
+    }
     mapRequest(url) {
       if (!url) return undefined;
-      if (url.indexOf("/api/nives/") >= 0) this.lastNives = url;
+      if (url.indexOf("/api/nives/") >= 0 || url.indexOf(window.location.origin + this.nivesUrl("")) === 0) this.lastNives = url;
       var m = /^https?:\/\/([^/]+)(\/api\/nives\/.*)$/.exec(url);
       if (m && m[1] === window.location.host) url = window.location.origin + m[2];
       var tok = this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
@@ -9749,11 +9755,12 @@
 
       try { this.$("card").classList.toggle("spare", !!this.spareOn); } catch (e) { /* no card */ }
       var style = this.mapboxCfg ? null : (this.styleNow = this.styleUrl());
-      if (typeof style === "string" && style.indexOf(window.location.origin + "/api/nives/") === 0) {
+      if (typeof style === "string" && style.indexOf(window.location.origin + this.nivesUrl("")) === 0) {
         try {
-          var tok = this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
+          // Home Assistant's token, to Home Assistant's own addresses only.
+          var tok = style.indexOf(window.location.origin + "/api/nives/") === 0 && this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
           var r = await fetch(style, tok ? { headers: { Authorization: "Bearer " + tok } } : undefined);
-          if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && /\/api\/nives\/tomtom\//.test(style)) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
+          if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
           if (!r.ok) {
             this.message("carte : style · réponse " + r.status + (r.status === 401 ? " (session expirée — recharge la page)" : r.status === 403 ? " (accès refusé)" : ""));
             this.loading = false; return;
@@ -9781,7 +9788,7 @@
       if (kit) {
         try {
           var tt = new kit.sdk.TomTomMap({
-            commonBaseURL: window.location.origin + "/api/nives/tomtom", style: (this.ttStyle = this.sdkStyleNow()),
+            commonBaseURL: window.location.origin + this.nivesUrl("tomtom"), style: (this.ttStyle = this.sdkStyleNow()),
             transformRequest: (req) => { var t = this.mapRequest(req && req.url); return t ? Object.assign({}, req, t, { headers: Object.assign({}, req.headers || {}, t.headers || {}) }) : req; },
             mapLibre: {
               container: this.$("map"), center: p, zoom: this.config.zoom, pitch: this.config.pitch, bearing: this.headingUp ? this.heading : 0,
@@ -11930,7 +11937,7 @@
         var useMbx = !!this.ttFlowDown;
         if (!useMbx && !map.getLayer("igor-ttflow")) {
           if (map.getLayer("igor-mbxflow")) map.removeLayer("igor-mbxflow");
-          if (!map.getSource("igor-ttflow")) map.addSource("igor-ttflow", { type: "vector", tiles: [window.location.origin + "/api/nives/tomtom/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf"], minzoom: 6, maxzoom: 18 });
+          if (!map.getSource("igor-ttflow")) map.addSource("igor-ttflow", { type: "vector", tiles: [window.location.origin + this.nivesUrl("tomtom/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf")], minzoom: 6, maxzoom: 18 });
           map.addLayer({ id: "igor-ttflow", type: "line", source: "igor-ttflow", "source-layer": "Traffic flow", slot: "middle",
             filter: ["any", ["==", ["get", "road_closure"], true], ["<", ["coalesce", ["get", "traffic_level"], 1], 0.85]],
             layout: { "line-cap": "round", "line-join": "round" },
@@ -13000,7 +13007,7 @@
     souvenirThumb(id, size) {
       this.souvUrls = this.souvUrls || {};
       var k = id + "@" + size;
-      if (!this.souvUrls[k]) this.souvUrls[k] = (this._hass.fetchWithAuth ? this._hass.fetchWithAuth("/api/nives/souvenirs/thumb?id=" + id + "&s=" + size) : fetch("/api/nives/souvenirs/thumb?id=" + id + "&s=" + size))
+      if (!this.souvUrls[k]) this.souvUrls[k] = (this._hass.fetchWithAuth ? this._hass.fetchWithAuth(this.nivesUrl("souvenirs/thumb?id=" + id + "&s=" + size)) : fetch(this.nivesUrl("souvenirs/thumb?id=" + id + "&s=" + size)))
         .then((res) => (res.ok ? res.blob() : null)).then((bl) => (bl ? URL.createObjectURL(bl) : null)).catch(() => null);
       return this.souvUrls[k];
     },

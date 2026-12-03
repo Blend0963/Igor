@@ -77,6 +77,12 @@ const roleSchema = z.object({
   sendPosition: z.boolean().default(false),
   /** The device roles whose position a device with this role receives on its stream: the head unit, ["telephone"]. */
   positions: z.array(z.string().min(1)).default([]),
+  /**
+   * The map (igor-geo, through site/geo-relay.ts): "carte" sees the map, searches, goes;
+   * "tout" also the memories, the parked car, the trips, the map's settings. "none" by
+   * default: nothing. The level « site » (what only the site itself sends) is never a role's.
+   */
+  geo: z.enum(["none", "carte", "tout"]).default("none"),
 }).superRefine((role, ctx) => {
   // The devices' API aims at « all », a device id or a role name: the first two cannot be names.
   if (role.name === "all" || /^[0-9a-f]{24}$/.test(role.name)) ctx.addIssue({ code: "custom", message: `role "${role.name}": this name is reserved (« all » or a device id)` });

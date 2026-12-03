@@ -53,7 +53,7 @@
     souvenirThumb(id, size) {
       this.souvUrls = this.souvUrls || {};
       var k = id + "@" + size;
-      if (!this.souvUrls[k]) this.souvUrls[k] = (this._hass.fetchWithAuth ? this._hass.fetchWithAuth("/api/nives/souvenirs/thumb?id=" + id + "&s=" + size) : fetch("/api/nives/souvenirs/thumb?id=" + id + "&s=" + size))
+      if (!this.souvUrls[k]) this.souvUrls[k] = (this._hass.fetchWithAuth ? this._hass.fetchWithAuth(this.nivesUrl("souvenirs/thumb?id=" + id + "&s=" + size)) : fetch(this.nivesUrl("souvenirs/thumb?id=" + id + "&s=" + size)))
         .then((res) => (res.ok ? res.blob() : null)).then((bl) => (bl ? URL.createObjectURL(bl) : null)).catch(() => null);
       return this.souvUrls[k];
     },
