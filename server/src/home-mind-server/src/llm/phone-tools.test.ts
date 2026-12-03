@@ -169,7 +169,7 @@ describe("running a phone tool", () => {
     await runPhoneTool("phone_appeler", { numero: "0612345678", nom: "Paul" }, turn1);
     expect(asked).toEqual([]);
     // After the person's "oui": the call goes out.
-    const second = await runPhoneTool("phone_appeler", { numero: "06.12.34.56.78", nom: "Paul" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2", userMessage: "oui" });
+    const second = await runPhoneTool("phone_appeler", { numero: "06 12 34 56 78", nom: "Paul" }, { phone, userId: OWNER, conversationId: conv, turnId: "t2", userMessage: "oui" });
     expect(asked).toEqual([{ deviceId: "tel-1", nom: "appeler", args: { numero: "0612345678" } }]);
     expect(second.result).toMatchObject({ ok: true });
     expect(second.chips).toEqual([{ kind: "set", label: "Téléphone · appel lancé" }]);
