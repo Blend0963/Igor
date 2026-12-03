@@ -7,6 +7,11 @@
  *   checked here before anything is sent, and again by the site and the app.
  * - The model sees only the tools of the capacities the target phone
  *   announces; with no target, no phone_* tool at all.
+ * - Only for whose phone it is (phoneToolsAllowed): a turn asked from the
+ *   phone itself, by its owner (the site's user who confirmed it), or by a
+ *   user listed in PHONE_TOOLS_USERS (the owner's voice through Home
+ *   Assistant). Anyone else (a guest on the site, another Assist user) gets
+ *   no phone tool, and find_contact keeps Home Assistant's script.
  * - Calling, texting and answering a notification are previewed first and
  *   carried out on a later turn, after the person's yes (the confirmation
  *   gate of automation-confirmations.ts); never in a run with nobody there.
@@ -28,7 +33,8 @@ export type PhoneAnswer =
   | { ok: false; erreur: PhoneErrorCode; message?: string };
 
 export interface PhoneAccess {
-  target(askingDeviceId?: string): { id: string; name: string } | undefined;
+  /** `owner`: the user noted when the phone was confirmed (site/devices.ts). */
+  target(askingDeviceId?: string): { id: string; name: string; owner?: string } | undefined;
   capacites(deviceId: string): string[];
   ask(deviceId: string, nom: string, args: Record<string, unknown>): Promise<PhoneAnswer>;
   order(deviceId: string, o: { kind: "lien" | "texte"; value: string }): boolean;
@@ -152,9 +158,31 @@ function allowedOn(phone: PhoneAccess, deviceId: string, name: string): boolean 
   return needed === null || (needed !== undefined && phone.capacites(deviceId).includes(needed));
 }
 
-/** The phone tools a turn sees: those of the target's announced capacities; none without a target. */
-export function phoneToolsFor(phone: PhoneAccess | undefined, askingDeviceId?: string): ToolDefinition[] {
+/** PHONE_TOOLS_USERS: the user ids (comma-separated) that may use the owner's phone besides its owner. */
+export function phoneToolsUsers(): string[] {
+  return (process.env.PHONE_TOOLS_USERS ?? "").split(",").map((u) => u.trim()).filter(Boolean);
+}
+
+/**
+ * May this turn use that phone? Asked from the phone itself, or by its owner,
+ * or by a user listed in PHONE_TOOLS_USERS. Never anyone else: what the phone
+ * holds (messages, contacts, calls) is its owner's alone.
+ */
+export function phoneToolsAllowed(target: { id: string; owner?: string }, askingDeviceId: string | undefined, userId: string | undefined, users: readonly string[] = phoneToolsUsers()): boolean {
+  if (askingDeviceId !== undefined && askingDeviceId === target.id) return true;
+  if (!userId) return false;
+  return (!!target.owner && userId === target.owner) || users.includes(userId);
+}
+
+/** The phone this turn may aim at, or undefined (no phone, or not this person's). */
+function targetFor(phone: PhoneAccess | undefined, askingDeviceId: string | undefined, userId: string | undefined): { id: string; name: string } | undefined {
   const target = phone?.target(askingDeviceId);
+  return target && phoneToolsAllowed(target, askingDeviceId, userId) ? target : undefined;
+}
+
+/** The phone tools a turn sees: those of the target's announced capacities; none without a target, nor for another person. */
+export function phoneToolsFor(phone: PhoneAccess | undefined, askingDeviceId?: string, userId?: string): ToolDefinition[] {
+  const target = targetFor(phone, askingDeviceId, userId);
   if (!phone || !target) return [];
   const announced = new Set(phone.capacites(target.id));
   return PHONE_TOOL_DEFS.filter((t) => {
@@ -164,8 +192,8 @@ export function phoneToolsFor(phone: PhoneAccess | undefined, askingDeviceId?: s
 }
 
 /** Is this capacity on, on the phone the turn aims at? (find_contact goes to the phone then.) */
-export function phoneHas(phone: PhoneAccess | undefined, askingDeviceId: string | undefined, capacity: string): boolean {
-  const target = phone?.target(askingDeviceId);
+export function phoneHas(phone: PhoneAccess | undefined, askingDeviceId: string | undefined, capacity: string, userId?: string): boolean {
+  const target = targetFor(phone, askingDeviceId, userId);
   return Boolean(phone && target && phone.capacites(target.id).includes(capacity));
 }
 
@@ -175,6 +203,8 @@ export interface PhoneTurn {
   phone?: PhoneAccess;
   /** The device that asks: aimed at when it is a phone of Igor. */
   deviceId?: string;
+  /** Who asks (the turn's real user id): the phone tools are its owner's (phoneToolsAllowed). */
+  userId?: string;
   conversationId?: string;
   turnId?: string;
   unattended?: boolean;
@@ -472,7 +502,7 @@ export async function runPhoneTool(name: string, input: Args, turn: PhoneTurn): 
   const fail = (error: string, action = "?"): PhoneOutcome => ({ result: { error }, log: `${name} ${action} : échec`, chips: [] });
   if (!isPhoneTool(name)) return fail("Outil inconnu.");
   const phone = turn.phone ?? access;
-  const target = phone?.target(turn.deviceId);
+  const target = targetFor(phone, turn.deviceId, turn.userId);
   if (!phone || !target) return fail("Aucun téléphone d'Igor n'est relié (rôle « téléphone » sur le site)." + NOTHING_DONE);
   if (name === "phone_etat") return phoneState(phone, target);
   if (name === "phone_envoyer") return sendOrder(phone, target, input);

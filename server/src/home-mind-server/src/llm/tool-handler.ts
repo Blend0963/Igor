@@ -249,10 +249,10 @@ async function runToolCall(
       if (toolName === "call_service") input = normalizedCall(asked);
     }
 
-    if (phoneCall || (toolName === "find_contact" && phoneHas(ctx?.phone ?? getPhoneAccess(), ctx?.deviceId, "contacts"))) {
-      const turn = { phone: ctx?.phone ?? getPhoneAccess(), deviceId: ctx?.deviceId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, unattended: ctx?.unattended };
+    if (phoneCall || (toolName === "find_contact" && phoneHas(ctx?.phone ?? getPhoneAccess(), ctx?.deviceId, "contacts", ctx?.ownerId))) {
+      const turn = { phone: ctx?.phone ?? getPhoneAccess(), deviceId: ctx?.deviceId, userId: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, unattended: ctx?.unattended };
       // The trained local model says phone_contacts; without the phone's contacts, the Home Assistant script answers.
-      if (toolName === "phone_contacts" && !phoneHas(turn.phone, turn.deviceId, "contacts")) {
+      if (toolName === "phone_contacts" && !phoneHas(turn.phone, turn.deviceId, "contacts", turn.userId)) {
         const found = await handleHomeTool(ha, "find_contact", { query: typeof input.requete === "string" ? input.requete : "" }, ctx ?? {});
         console.log(`[tool] phone_contacts chercher : contacts de Home Assistant (${Date.now() - start}ms)`);
         return found;

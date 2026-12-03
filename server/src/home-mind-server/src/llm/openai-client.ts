@@ -512,7 +512,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       openAIToolsFor(promptMode, turnPolicy),
-      filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId), turnPolicy),
+      filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
     );

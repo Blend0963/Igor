@@ -48,7 +48,7 @@ export interface PhonePlace {
 /** What the AI's tools (llm/phone-tools.ts) use of the phone. */
 export interface PhoneAccess {
   /** The asking device when it is a phone of Igor, else the active phone of Igor seen last. */
-  target(askingDeviceId?: string): { id: string; name: string } | undefined;
+  target(askingDeviceId?: string): { id: string; name: string; owner?: string } | undefined;
   /** The capabilities this phone announces (closed list). */
   capacites(deviceId: string): string[];
   ask(deviceId: string, nom: string, args: Record<string, unknown>): Promise<PhoneAnswer>;
@@ -117,11 +117,11 @@ export class PhoneBridge implements PhoneAccess {
     return d && this.roleOf(d)?.phone === level ? d : undefined;
   }
 
-  target(askingDeviceId?: string): { id: string; name: string } | undefined {
+  target(askingDeviceId?: string): { id: string; name: string; owner?: string } | undefined {
     const phones = this.active().filter((d) => this.roleOf(d)?.phone === "tout");
     const chosen = phones.find((d) => d.id === askingDeviceId)
       ?? phones.sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || b.createdAt - a.createdAt)[0];
-    return chosen ? { id: chosen.id, name: chosen.name } : undefined;
+    return chosen ? { id: chosen.id, name: chosen.name, ...(chosen.owner ? { owner: chosen.owner } : {}) } : undefined;
   }
 
   capacites(deviceId: string): Capacite[] {

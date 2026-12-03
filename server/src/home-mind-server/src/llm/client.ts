@@ -216,7 +216,7 @@ export class LLMClient implements IChatEngine {
     events.onTurn?.();
     const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
-    const tools = withPhoneTools(filterTools(HA_TOOLS, turnPolicy), filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId), turnPolicy), (t) => t.name, toAnthropicTools);
+    const tools = withPhoneTools(filterTools(HA_TOOLS, turnPolicy), filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,

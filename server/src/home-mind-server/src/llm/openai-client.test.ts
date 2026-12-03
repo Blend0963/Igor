@@ -141,7 +141,7 @@ describe("OpenAIChatEngine", () => {
       makeStream([{ choices: [{ delta: { content: text }, finish_reason: null }] }, { choices: [{ delta: {}, finish_reason: "stop" }] }]);
     const sentNames = (i = 0) => (mockCreate.mock.calls[i][0].tools ?? []).map((t: { function: { name: string } }) => t.function.name);
     const phone = (capacites: string[], targets: (string | undefined)[] = []) => ({
-      target: (d?: string) => { targets.push(d); return { id: "tel-1", name: "Téléphone" }; },
+      target: (d?: string) => { targets.push(d); return { id: "tel-1", name: "Téléphone", owner: "user-1" }; },
       capacites: () => capacites,
       ask: vi.fn(),
       order: vi.fn(),
@@ -953,7 +953,7 @@ describe("OpenAIChatEngine", () => {
     });
 
     it("reads the phone's notifications locally and keeps none of it in the journals", async () => {
-      setPhoneAccess({ target: () => ({ id: "tel-1", name: "Téléphone" }), capacites: () => ["notifications", "minuteur"], ask: vi.fn(), order: vi.fn(), where: () => ({}) });
+      setPhoneAccess({ target: () => ({ id: "tel-1", name: "Téléphone", owner: "u" }), capacites: () => ["notifications", "minuteur"], ask: vi.fn(), order: vi.fn(), where: () => ({}) });
       vi.mocked(handleToolCall).mockResolvedValue({ ok: true, notifications: [{ cle: "k", application: "WhatsApp", titre: "Paul", texte: "Code 4242", at: 1, repondre: true }] });
       mockCreate
         .mockResolvedValueOnce(makeStream([{ choices: [{ delta: { content: ">rep", tool_calls: [{ index: 0, id: "c1", function: { name: "phone_notifications", arguments: '{"action":"lire","application":"WhatsApp"}' } }] }, finish_reason: "tool_calls" }] }]))

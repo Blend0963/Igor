@@ -191,14 +191,14 @@ describe("which phone, what it can do, where it is", () => {
     expect(k.bridge.target(car)).toBeUndefined();
     const a = k.pair("telephone", "Un");
     const b = k.pair("telephone", "Deux");
-    expect(k.bridge.target(a)).toEqual({ id: a, name: "Un" });
+    expect(k.bridge.target(a)).toEqual({ id: a, name: "Un", owner: "proprietaire" });
     // Seen: the registry notes it at every signed request; here by hand.
     const seen = (id: string, at: number) => { (k.registry as unknown as { devices: Array<{ id: string; lastSeenAt?: number }> }).devices.find((d) => d.id === id)!.lastSeenAt = at; };
     seen(a, T0 + 10); seen(b, T0 + 20);
-    expect(k.bridge.target(car)).toEqual({ id: b, name: "Deux" });
-    expect(k.bridge.target()).toEqual({ id: b, name: "Deux" });
+    expect(k.bridge.target(car)).toMatchObject({ id: b, name: "Deux" });
+    expect(k.bridge.target()).toMatchObject({ id: b, name: "Deux" });
     k.registry.revoke(b);
-    expect(k.bridge.target(car)).toEqual({ id: a, name: "Un" });
+    expect(k.bridge.target(car)).toMatchObject({ id: a, name: "Un" });
   });
   it("the capabilities announced, of the closed list only", () => {
     const k = make();
