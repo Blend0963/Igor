@@ -58,6 +58,7 @@ map/gps-around-me.js
 map/gps-sensors.js
 map/gps-around-view.js
 map/gps-layers-igor-warnings.js
+map/gps-fond.js
 wall/igor-security-card.js
 system/igor-alerts-card.js
 wall/igor-notifications-card.js

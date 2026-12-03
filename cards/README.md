@@ -8,7 +8,7 @@ Toute l'interface d'Igor dans Home Assistant (le mur, Igor Explorer, l'autoradio
 |---|---|
 | `src/shared/` | `header.js` (l'en-tête et le style de base), `helpers.js` (les petits outils et la carte de base `IgorCard`), `history.js`, `small-cards.js`, `action-button.js`, `tablet.js` (outils communs à plusieurs cartes), `register.js` (l'enregistrement de toutes les cartes), `footer.js` |
 | `src/wall/` | le mur (`igor-wall.js`, `status-bar.js`), ses cartes (journal, météo, réveil, horloge, musique, tuiles, boutons, banque, notifications, sécurité…) et ce qui tient à la page (barre du haut masquée, retour au mur, balayage entre onglets, thème dans l'adresse) |
-| `src/map/` | Igor Explorer : `igor-gps-card.js` (la classe), `gps-config.js` (options, constantes, **`GPS_CARD_VERSION`**, chargement des moteurs de carte), puis une partie par sujet (`gps-guidance.js`, `gps-places.js`, `gps-roads.js`, `gps-transit.js`, `gps-souvenirs.js`, `gps-walking.js`, `gps-around-*.js`…) ; `igor-mapbox-card.js` ; `map3d.js` (la fenêtre « Carte 3D ») |
+| `src/map/` | Igor Explorer : `igor-gps-card.js` (la classe), `gps-config.js` (options, constantes, **`GPS_CARD_VERSION`**, chargement des moteurs de carte), puis une partie par sujet (`gps-guidance.js`, `gps-places.js`, `gps-fond.js` (fond de carte et éclairage), `gps-roads.js`, `gps-transit.js`, `gps-souvenirs.js`, `gps-walking.js`, `gps-around-*.js`…) ; `igor-mapbox-card.js` ; `map3d.js` (la fenêtre « Carte 3D ») |
 | `src/car/` | l'autoradio : conduite, guidage, vue de carrefour, télémétrie, diagnostic, échéancier, carburant, trajets, messages, téléphone, réglages ; l'écran prêté (`maintenance-screen.js`) et l'écran verrouillé (`screen-lock.js`) |
 | `src/system/` | Docker, Proxmox, réseau, schéma réseau, Wi-Fi, DNS, « le monde », alertes |
 
@@ -53,4 +53,4 @@ L'intégration continue refuse une PR dont le fichier livré n'est pas exactemen
 
 Les données sont simulées : pas de jeton Mapbox, pas de tuiles (un style vide remplace celui de Mapbox), pas de Home Assistant, aucune requête vers l'extérieur. Le banc prouve que le fichier démarre et que le moteur de carte tourne ; il ne remplace pas un essai sur le vrai matériel (tablette, téléphone, autoradio).
 
-Il lui faut `npm install` dans `cards/` (mapbox-gl, à la version que la carte demande) et Playwright avec Chromium. Les captures vont dans `test/sortie/` (non versionné).
+Il lui faut `npm install` dans `cards/` (mapbox-gl, à la version que la carte demande, et maplibre-gl, celle que l'image installe) et Playwright avec Chromium. Les captures vont dans `test/sortie/` (non versionné).

@@ -9,6 +9,7 @@
     "bench": "node test/banc.mjs"
   },
   "devDependencies": {
-    "mapbox-gl": "3.36.0"
+    "mapbox-gl": "3.36.0",
+    "maplibre-gl": "4.7.1"
   }
 }

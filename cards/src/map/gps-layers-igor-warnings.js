@@ -141,9 +141,11 @@
       var draw = () => {
         var all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]);
         var C = this.calquesGet();
-        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div>' +
+        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div><div class="pt-f"></div>' +
           '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button></div><div class="pt-g"></div>';
         var cg = d.querySelector(".pt-c");
+        // Le fond de carte et son éclairage (gps-fond.js).
+        try { this.fondRows(d.querySelector(".pt-f"), draw); } catch (e) { console.warn("igor-gps-card: fond", e); }
         [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["gpx", "mdi:map-marker-path", "Mes tracés GPX", (this.gpxList ? this.gpxList().length : 0) + " tracé(s) · importer, afficher, préparer avec Igor"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"], ["souvenirs", "mdi:image-multiple", "Souvenirs", "vos photos Nextcloud, là où elles ont été prises"], ["ign", "mdi:map-legend", "Carte IGN", "le Plan IGN (Géoplateforme) sous la carte : chemins, lieux-dits"]].forEach((x) => {
           var on = x[0] === "trails" ? !!this.trailsOn : x[0] === "gpx" ? true : !!C[x[0]], b = document.createElement("button");
           b.type = "button"; b.className = on ? "on" : ""; b.style.setProperty("--fc", "var(--acc)");

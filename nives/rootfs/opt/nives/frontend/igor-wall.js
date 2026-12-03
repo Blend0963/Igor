@@ -7594,6 +7594,8 @@
             // The card itself in fullscreen: drawn in the page's top layer,
             // over everything and out of any container that would hold it.
             if (this.config.edge_to_edge !== true || document.fullscreenElement || !this.requestFullscreen) return;
+            // Sur le site d'Igor, jamais au premier toucher : seulement par le bouton « Plein écran ».
+            if (this.onSite()) return;
             try { this.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); } catch (e) { /* not offered here */ }
           }, { passive: true });
         }
@@ -7727,7 +7729,7 @@
     // mode on while this map is open (a word every minute) and off after.
     inHaApp() { return /Home ?Assistant/i.test(navigator.userAgent || ""); }
     appLive(on, ask) {
-      if (!this._hass || !this._hass.callApi || this.config.app_location === false) return Promise.resolve(null);
+      if (!this._hass || !this._hass.callApi || this.config.app_location === false || this.onSite()) return Promise.resolve(null);
       if (on) this.appMode = true;
       return this._hass.callApi("POST", "nives/phone/live", { on: !!on, ask: !!ask, notify: this.config.phone_notify || "" }).then((r) => {
         this.appInfo = r;
@@ -7850,7 +7852,7 @@
       // The head unit (controls: rail, its own GPS): the car's place,
       // device_tracker.igor_voiture — Igor's server takes it before GPS Logger's.
       var ent = this.config.publish_position, headUnit = this.config.controls === "rail" && !!this.config.local_gps;
-      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi) return;
+      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi || this.onSite()) return;
       var now = Date.now(), last = this.pubPos;
       if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
       if (last && now - last.t < (headUnit ? 5000 : 3000)) return;   // the house's history spared
@@ -8418,6 +8420,7 @@
       if (this.config.controls === "dock" && !this.config.display_only) {
         $("card").classList.add("dock");
         $("dside").appendChild($("orient")); $("dside").appendChild($("recenter")); $("dside").appendChild($("locate"));
+        try { this.siteFullButton(); } catch (e) { /* sans bouton */ }
         $("locate").hidden = false;
         $("dest").hidden = true; $("full").hidden = true; $("places").hidden = false;
         $("layers").setAttribute("data-l", "Réglages"); $("layers").firstElementChild.setAttribute("icon", "mdi:cog");
@@ -8573,7 +8576,7 @@
     styleUrl() {
       // Igor's spare map (OpenStreetMap, France, served by Home Assistant):
       // when TomTom does not answer, or when chosen in the settings.
-      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
+      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || this.spareThemeNow(); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
       if (this.config.style) return this.config.style;
       // The CARTO dark PNG tiles online by default (cached by the browser):
       // the same images the offline basemap would serve, so the same drawing
@@ -9070,6 +9073,7 @@
     }
     onlineStyle() {
       var t = this.config.tiles;
+      if (this.ttDown) return GPS_ONLINE_STYLE;
       // `basemap: tomtom` — TomTom's dark map through Home Assistant, with the
       // key of Igor's options (never in the dashboard). 512 px pictures.
       // `basemap: tomtom-3d` (the phone): TomTom's vector map, relayed whole
@@ -9752,6 +9756,8 @@
       // The spare map: is it there (its tiles on Home Assistant)? Chosen in
       // the settings, it is used at once; otherwise it waits for TomTom to fail.
       try { this.spareStat = await this._hass.callApi("GET", "nives/spare/status"); } catch (e) { this.spareStat = null; }
+      if (this.fondGet() === "igor" && !this.spareOn) this.spareOn = true;
+      if (this.spareOn && !(this.spareStat && this.spareStat.usable)) this.toast("Fond d'Igor : ses tuiles ne sont pas encore sur le serveur de la carte (téléchargement à lancer) : la carte reste vide en dessous", 9000);
       // Mapbox (« Fond de carte : Mapbox », or `basemap: mapbox`): its token
       // from Igor's options, its engine from Mapbox. Missing or refused: the
       // map goes on with TomTom (or Igor's), and says why.
@@ -9760,7 +9766,7 @@
         try {
           var mc = await this._hass.callApi("GET", "nives/mapbox");
           if (mc && this.mbStdOnly) mc = Object.assign({}, mc, { style: GPS_MBX_STD });
-          if (!mc || !mc.ok) throw new Error("clé Mapbox absente (options d'Igor)");
+          if (!mc || !mc.ok) throw new Error(this.onSite() ? "pas de jeton public Mapbox (pk.) sur le serveur de la carte" : "clé Mapbox absente (options d'Igor)");
           // MapLibre already in this page (another map opened before): Mapbox
           // cannot draw here until the page starts afresh — once, by itself.
           if (Set._classRegistryKey || Error._classRegistryKey) {
@@ -9773,7 +9779,7 @@
           var mbcss = this.root.querySelector("link[data-ml-css]");
           if (mbcss) mbcss.setAttribute("href", "https://api.mapbox.com/mapbox-gl-js/v" + GPS_MAPBOX_VER + "/mapbox-gl.css");
           this.spareOn = false;
-        } catch (e) { this.mapboxOff = true; this.toast("Mapbox indisponible · " + ((e && e.message) || ""), 8000); }
+        } catch (e) { this.mapboxOff = true; this.mapboxWhy = (e && e.message) || ""; this.toast("Mapbox indisponible · " + this.mapboxWhy, 8000); }
       }
       if (!this.mapboxCfg && !ml) { try { await loadML(); } catch (e) { this.message(e.message); this.loading = false; return; } }
 
@@ -9785,6 +9791,7 @@
           var tok = style.indexOf(window.location.origin + "/api/nives/") === 0 && this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
           var r = await fetch(style, tok ? { headers: { Authorization: "Bearer " + tok } } : undefined);
           if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
+          if (!r.ok && !this.spareOn && !this.ttDown && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.noKeyFallback("TomTom " + (r.status === 404 ? "sans clé" : "refuse (" + r.status + ")"), p); return; }
           if (!r.ok) {
             this.message("carte : style · réponse " + r.status + (r.status === 401 ? " (session expirée — recharge la page)" : r.status === 403 ? " (accès refusé)" : ""));
             this.loading = false; return;
@@ -9965,10 +9972,11 @@
         if (this.mapboxCfg && /api\.mapbox\.com/.test(eu) && err && (err.status === 401 || err.status === 403)) {
           this.mapboxOff = true; this.toast("Clé Mapbox refusée : retour à la carte habituelle", 9000); setTimeout(() => this.restartMap(), 0); return;
         }
-        if (!this.spareOn && /\/api\/nives\/tomtom\/|api\.tomtom\.com/.test(eu)) {
+        if (!this.spareOn && (/\/api\/nives\/tomtom\/|api\.tomtom\.com/.test(eu) || eu.indexOf(this.nivesUrl("tomtom/")) >= 0)) {
           var tn = Date.now();
           this.ttFails = (this.ttFails || []).filter((x) => tn - x < 30000).concat([tn]);
           if (this.ttFails.length >= 8 && this.spareStat && this.spareStat.usable) this.goSpare("TomTom ne répond pas");
+          else if (this.ttFails.length >= 8 && !this.ttDown) this.noKeyFallback("TomTom ne répond pas");
         }
         // A tile or an icon refused now and then: the map goes on. Said on the
         // screen only in debug (the console keeps it), never an address there.
@@ -11927,13 +11935,14 @@
           if (this.m3win && this.m3win.isConnected) map3dTint(this.m3win, this);
         } catch (e) { /* no card */ }
         if (pr !== this.mbPreset) { this.mbPreset = pr; try { this.map.setConfigProperty("basemap", "lightPreset", pr); } catch (e) { /* a style without it */ } }
+        this.mbPaletteApply();
         return;
       }
       if (this.spareOn && this.map) {
         var tn = Date.now();
         if (this.spareThemeAt && tn - this.spareThemeAt < 60000) return;
         this.spareThemeAt = tn;
-        var th = this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
+        var th = this.spareThemeNow();
         try { this.$("card").classList.toggle("day", th === "jour"); } catch (e) { /* no card */ }
         if (th !== this.spareTheme) { this.spareTheme = th; this.buildKept = null; this.tintKept = null; this.styleNow = this.styleUrl(); try { this.map.setStyle(this.styleNow, { diff: false }); } catch (e) { /* next time */ } }
         return;
@@ -12249,15 +12258,11 @@
     // seen through them at that strength.
     mbSeeSlot() { return this.mbSee() >= 0.99 ? "top" : "middle"; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
-    wantMapbox() { return this.config.mapbox !== false; },
+    wantMapbox() { return this.config.mapbox !== false && ["igor", "tomtom"].indexOf(this.fondGet()) < 0; },
     // Mapbox's light: dawn, day, dusk or night, from the sun (Home Assistant's
     // sun.sun), or held by « Jour et nuit ».
-    mapboxPreset() {
-      var L = this.look || {}, sun = this._hass && this._hass.states["sun.sun"], a = (sun && sun.attributes) || {};
-      var el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
-      if (!isFinite(el)) return sun && sun.state === "below_horizon" ? "night" : "day";
-      return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
-    },
+    // « Éclairage » du panneau des calques (gps-fond.js) ; sans sun.sun, l'heure.
+    mapboxPreset() { return this.lightPreset(); },
     // The Mapbox map: Mapbox Standard (or the style of Igor's options), its
     // 3D buildings and landmarks, its own place names; no street names nor
     // shops of its own (Igor's places, and a touch on a street, say them).
@@ -12267,8 +12272,8 @@
       var map = new mb.Map({
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
-        config: { basemap: { lightPreset: (this.mbPreset = this.mapboxPreset()), show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true } },
+        config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
+          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -12282,7 +12287,7 @@
       // shows it on small maps): its terms want it on the map, never hidden.
       var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.calquesApply(); });
+      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
@@ -13593,7 +13598,7 @@
       this.$("card").classList.remove("around");
       try { (this.arPoiLayers || []).forEach((id) => { if (this.map && this.map.getLayer(id)) this.map.setLayoutProperty(id, "visibility", "visible"); }); } catch (e) { /* fine */ }
       this.arPoiLayers = null; this.arVel = 0;
-      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", "default"); } catch (e) { /* fine */ }
+      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", this.mbPalette(this.mbPreset).theme); } catch (e) { /* fine */ }
       this.mbLookKept = null; try { this.mbLookApply(); } catch (e) { /* fine */ }
       try { if (this.map && this.arFov0 && this.map.transform) { this.map.transform.fov = this.arFov0; this.arFov0 = null; } if (this.map && this.arMaxZoom != null) { this.map.setMaxZoom(this.arMaxZoom); this.arMaxZoom = null; } } catch (e) { /* fine */ }
       try { if (this.map && this.map.setMaxPitch && this.arMaxPitch != null) { if (this.map.getPitch() > this.arMaxPitch) this.map.jumpTo({ pitch: this.arMaxPitch }); this.map.setMaxPitch(this.arMaxPitch); } } catch (e) { /* fine */ }
@@ -14056,9 +14061,11 @@
       var draw = () => {
         var all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]);
         var C = this.calquesGet();
-        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div>' +
+        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div><div class="pt-f"></div>' +
           '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button></div><div class="pt-g"></div>';
         var cg = d.querySelector(".pt-c");
+        // Le fond de carte et son éclairage (gps-fond.js).
+        try { this.fondRows(d.querySelector(".pt-f"), draw); } catch (e) { console.warn("igor-gps-card: fond", e); }
         [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["gpx", "mdi:map-marker-path", "Mes tracés GPX", (this.gpxList ? this.gpxList().length : 0) + " tracé(s) · importer, afficher, préparer avec Igor"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"], ["souvenirs", "mdi:image-multiple", "Souvenirs", "vos photos Nextcloud, là où elles ont été prises"], ["ign", "mdi:map-legend", "Carte IGN", "le Plan IGN (Géoplateforme) sous la carte : chemins, lieux-dits"]].forEach((x) => {
           var on = x[0] === "trails" ? !!this.trailsOn : x[0] === "gpx" ? true : !!C[x[0]], b = document.createElement("button");
           b.type = "button"; b.className = on ? "on" : ""; b.style.setProperty("--fc", "var(--acc)");
@@ -15758,6 +15765,130 @@
     }
   });
 
+  // ----- Le fond de carte et son éclairage (« Lieux » → Calques) -----
+  // « Fond » : Mapbox 3D (Standard aux couleurs d'Igor, croquis 59), « Igor »
+  // (le fond d'Igor : la carte de secours, /…/spare/style.json), TomTom quand
+  // le tableau le prévoit. « Éclairage » : Auto (le soleil de sun.sun, sinon
+  // l'heure), Aube, Jour, Crépuscule, Nuit. Les deux sont gardés dans ce
+  // navigateur (localStorage) ; rien d'écrit dans la maison.
+  var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage";
+  var GPS_LIGHTS = [["auto", "Auto"], ["dawn", "Aube"], ["day", "Jour"], ["dusk", "Crépuscule"], ["night", "Nuit"]];
+  // Mapbox Standard recoloré (croquis 59, « La palette de la carte ») : la
+  // colonne « nuit » à l'aube du soir et la nuit, la colonne « jour » le jour.
+  var GPS_MBX_PALETTE = {
+    night: { colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" },
+    day: { colorLand: "#E9E4DA", colorWater: "#B9CDD4", colorGreenspace: "#CFDDBF", colorRoads: "#FFFFFF", colorTrunks: "#F7E6C4", colorMotorways: "#EAC27A", colorBuildings: "#E6E0D6", colorPlaceLabels: "#5D574F", colorRoadLabels: "#5D574F" }
+  };
+  // L'heure seule (pas de sun.sun) : aube 6-8 h, jour 8-18 h, crépuscule 18-21 h, nuit sinon.
+  function gpsPresetByHour(h) { return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk"; }
+  Object.assign(IgorGpsCard.prototype, {
+    // Sur le site d'Igor (hass.nivesBase), pas dans Home Assistant.
+    onSite() { return !!(this._hass && this._hass.nivesBase); },
+    fondGet() { try { return localStorage.getItem(GPS_FOND_KEY) || ""; } catch (e) { return ""; } },
+    lightGet() { try { var v = localStorage.getItem(GPS_LIGHT_KEY) || "auto"; return GPS_LIGHTS.some((x) => x[0] === v) ? v : "auto"; } catch (e) { return "auto"; } },
+    // Les fonds proposés : Mapbox (sauf `mapbox: false`), Igor, TomTom s'il est le fond du tableau.
+    fondChoices() {
+      var out = [];
+      if (this.config.mapbox !== false) out.push(["mapbox", "mdi:cube-outline", "Mapbox 3D"]);
+      out.push(["igor", "mdi:eye-outline", "Igor"]);
+      if (/^tomtom/.test(String(this.config.basemap || ""))) out.push(["tomtom", "mdi:map-outline", "TomTom"]);
+      return out;
+    },
+    // Le fond en usage : celui choisi, sinon celui que la carte a pris d'elle-même.
+    fondNow() { return this.mapboxCfg ? "mapbox" : this.spareOn ? "igor" : this.ttDown ? "secours" : /^tomtom/.test(String(this.config.basemap || "")) ? "tomtom" : "autre"; },
+    fondSet(v) {
+      try { localStorage.setItem(GPS_FOND_KEY, v); } catch (e) { /* cette fois seulement */ }
+      this.mapboxOff = false; this.ttDown = ""; this.ttFails = []; this.mbStdOnly = false;
+      this.spareOn = v === "igor"; this.spareWhy = "";
+      this.restartMap();
+    },
+    // Mapbox : sa lumière, choisie ou d'après le soleil (sun.sun), sinon l'heure.
+    lightPreset() {
+      var L = this.lightGet();
+      if (L !== "auto") return L;
+      var sun = this._hass && this._hass.states["sun.sun"];
+      if (!sun) return gpsPresetByHour(new Date().getHours());
+      var a = sun.attributes || {}, el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
+      if (!isFinite(el)) return sun.state === "below_horizon" ? "night" : "day";
+      return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
+    },
+    // Le fond d'Igor : jour ou nuit. Auto : comme avant (le soleil, « Jour et nuit » des réglages).
+    spareThemeNow() {
+      var L = this.lightGet();
+      if (L === "day" || L === "dawn") return "jour";
+      if (L === "night" || L === "dusk") return "nuit";
+      return this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
+    },
+    // Les couleurs d'Igor sur Mapbox Standard, selon la lumière (un style sans ces réglages les ignore).
+    mbPalette(preset) {
+      var P = GPS_MBX_PALETTE[preset === "day" || preset === "dawn" ? "day" : "night"], out = { theme: "monochrome" };
+      Object.keys(P).forEach((k) => { out[k] = P[k]; });
+      return out;
+    },
+    mbPaletteApply(force) {
+      var map = this.map;
+      if (!this.mapboxCfg || !map || !map.setConfigProperty || this.arOn) return;
+      var pr = this.mbPreset || this.lightPreset(), P = this.mbPalette(pr), key = pr + "|" + (this.mbStdOnly || this.mapboxCfg.style);
+      if (!force && key === this.mbPalKept) return;
+      this.mbPalKept = key;
+      Object.keys(P).forEach((k) => { try { map.setConfigProperty("basemap", k, P[k]); } catch (e) { /* un style sans ce réglage */ } });
+    },
+    // L'éclairage changé à la main : tout de suite, sans attendre le tour d'horloge.
+    lightSet(v) {
+      try { localStorage.setItem(GPS_LIGHT_KEY, v); } catch (e) { /* cette fois seulement */ }
+      this.mbThemeAt = 0; this.spareThemeAt = 0; this.mbPalKept = null;
+      try { this.themeTick(); } catch (e) { /* pas encore de carte */ }
+    },
+    // Ni Mapbox ni TomTom ni fond d'Igor téléchargé : le fond en ligne sans clé
+    // (Esri, celui des cartes sans fond choisi), et l'écran dit pourquoi.
+    noKeyFallback(why, p) {
+      this.ttDown = why;
+      this.toast(why + (this.mapboxOff && this.mapboxWhy ? " · Mapbox : " + this.mapboxWhy : "") + " · fond en ligne sans clé (le fond d'Igor n'est pas téléchargé)", 12000);
+      this.restartMap(p);
+    },
+    // Le plein écran du navigateur, sur le site : un bouton, jamais tout seul.
+    siteFullButton() {
+      if (!this.onSite() || this.config.edge_to_edge !== true || !this.requestFullscreen || this.siteFullB) return;
+      var side = this.$("dside") && this.config.controls === "dock" ? this.$("dside") : this.root.querySelector(".btns");
+      if (!side) return;
+      var b = this.siteFullB = document.createElement("button");
+      b.type = "button"; b.id = "sitefull"; b.dataset.l = "Plein écran"; b.title = "Plein écran";
+      b.innerHTML = '<ha-icon icon="mdi:fullscreen"></ha-icon>';
+      var look = () => { var on = document.fullscreenElement === this; b.title = on ? "Quitter le plein écran" : "Plein écran"; b.firstChild.setAttribute("icon", on ? "mdi:fullscreen-exit" : "mdi:fullscreen"); };
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        try {
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          else this.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+        } catch (e) { /* pas offert ici */ }
+      });
+      document.addEventListener("fullscreenchange", look);
+      side.insertBefore(b, side.firstChild);
+    },
+    // Les deux rangées du panneau des calques.
+    fondRows(box, redraw) {
+      var row = (title, items, current, pick) => {
+        var h = document.createElement("div");
+        h.className = "pt-h"; h.style.marginTop = "14px";
+        h.innerHTML = "<b></b>"; h.firstChild.textContent = title;
+        var g = document.createElement("div");
+        g.className = "pt-c"; g.style.gridTemplateColumns = "repeat(" + Math.min(items.length, 5) + ", minmax(0, 1fr))";
+        items.forEach((x) => {
+          var b = document.createElement("button");
+          b.type = "button"; b.className = x[0] === current ? "on" : "";
+          b.style.justifyContent = "center"; b.style.gap = "6px"; b.style.padding = "0 6px";
+          b.innerHTML = (x[2] ? '<ha-icon icon="' + x[1] + '"></ha-icon>' : "") + "<span></span>";
+          b.lastChild.textContent = x[2] || x[1];
+          b.addEventListener("click", (ev) => { ev.stopPropagation(); pick(x[0]); redraw(); });
+          g.appendChild(b);
+        });
+        box.appendChild(h); box.appendChild(g);
+      };
+      var now = this.fondGet() || this.fondNow();
+      row("Fond de carte", this.fondChoices(), now, (v) => { if (v !== now) this.fondSet(v); });
+      if (now === "mapbox" || now === "igor") row("Éclairage", GPS_LIGHTS, this.lightGet(), (v) => this.lightSet(v));
+    }
+  });
   // ----- igor-security-card: the alarm, the camera, its positions -----
   //   type: custom:igor-security-card
   //   alarm: input_boolean.alarm            # or an alarm_control_panel

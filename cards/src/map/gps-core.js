@@ -1703,13 +1703,14 @@
           if (this.m3win && this.m3win.isConnected) map3dTint(this.m3win, this);
         } catch (e) { /* no card */ }
         if (pr !== this.mbPreset) { this.mbPreset = pr; try { this.map.setConfigProperty("basemap", "lightPreset", pr); } catch (e) { /* a style without it */ } }
+        this.mbPaletteApply();
         return;
       }
       if (this.spareOn && this.map) {
         var tn = Date.now();
         if (this.spareThemeAt && tn - this.spareThemeAt < 60000) return;
         this.spareThemeAt = tn;
-        var th = this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
+        var th = this.spareThemeNow();
         try { this.$("card").classList.toggle("day", th === "jour"); } catch (e) { /* no card */ }
         if (th !== this.spareTheme) { this.spareTheme = th; this.buildKept = null; this.tintKept = null; this.styleNow = this.styleUrl(); try { this.map.setStyle(this.styleNow, { diff: false }); } catch (e) { /* next time */ } }
         return;
@@ -2025,15 +2026,11 @@
     // seen through them at that strength.
     mbSeeSlot() { return this.mbSee() >= 0.99 ? "top" : "middle"; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
-    wantMapbox() { return this.config.mapbox !== false; },
+    wantMapbox() { return this.config.mapbox !== false && ["igor", "tomtom"].indexOf(this.fondGet()) < 0; },
     // Mapbox's light: dawn, day, dusk or night, from the sun (Home Assistant's
     // sun.sun), or held by « Jour et nuit ».
-    mapboxPreset() {
-      var L = this.look || {}, sun = this._hass && this._hass.states["sun.sun"], a = (sun && sun.attributes) || {};
-      var el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
-      if (!isFinite(el)) return sun && sun.state === "below_horizon" ? "night" : "day";
-      return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
-    },
+    // « Éclairage » du panneau des calques (gps-fond.js) ; sans sun.sun, l'heure.
+    mapboxPreset() { return this.lightPreset(); },
     // The Mapbox map: Mapbox Standard (or the style of Igor's options), its
     // 3D buildings and landmarks, its own place names; no street names nor
     // shops of its own (Igor's places, and a touch on a street, say them).
@@ -2043,8 +2040,8 @@
       var map = new mb.Map({
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
-        config: { basemap: { lightPreset: (this.mbPreset = this.mapboxPreset()), show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true } },
+        config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
+          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -2058,7 +2055,7 @@
       // shows it on small maps): its terms want it on the map, never hidden.
       var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.calquesApply(); });
+      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
