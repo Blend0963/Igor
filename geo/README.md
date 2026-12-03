@@ -6,6 +6,7 @@ Les cartes et les trajets d'Igor, hors de Home Assistant (conception : dépôt p
 - Les adresses d'Explorer `/api/nives/*` deviennent `/geo/*` ; les services `nives.*` deviennent `POST /geo/call/<nom>`, avec les mêmes données et les mêmes réponses.
 - Les modules purs de l'intégration (`nives/rootfs/opt/nives/*.py`, sans Home Assistant) sont importés depuis `/opt/nives` dans l'image.
 - Données : `GEO_DATA` (`/data/geo` par défaut) : `geo.env` (les clés, droits 600, jamais versionné), `options.json` (position de la maison, plafond HERE…), les bases SQLite.
+- Les styles de carte servis (TomTom 3D, carte de secours, cartes hors ligne) donnent des adresses sous le préfixe que le site indique dans `X-Igor-Geo-Base` (`/geo/` sinon) : un chemin (`/site/geo/`), complété par `X-Forwarded-Proto` et `X-Forwarded-Host` s'ils sont là, ou une adresse complète. MapLibre lit ces adresses dans ses « workers » : mieux vaut une adresse complète.
 - Seul le jeton **public** Mapbox (`pk.`) est donné à la carte ; les autres clés ne sortent jamais.
 
 Essais : `python3 -m pytest -q geo/tests`.
