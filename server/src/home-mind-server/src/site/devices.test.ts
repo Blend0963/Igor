@@ -1,6 +1,6 @@
 import { createHash, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { DeviceRegistry, deviceMayCall, signingString } from "./devices.js";
+import { DeviceRegistry, deviceMayCall, NONCE_FLUSH_MS, signingString } from "./devices.js";
 import { parseRoles } from "./roles.js";
 
 function phone() {
@@ -145,11 +145,56 @@ describe("signed requests", () => {
       const url = "/site/app/x", time = now + 100_000, nonce = "abc123abc123";
       const r = { deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash(), signature: p.sign(signingString({ deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash() })) };
       expect(first.verify(r).ok).toBe(true);
+      await first.flushNonces(); // within a second, or at the shutdown
       now += 10_000;
       const second = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true }); // restarted now
       expect(second.verify(r)).toMatchObject({ ok: false, error: "replayed" });
       const fresh = { ...r, time: now, nonce: "abc123abc999", signature: p.sign(signingString({ deviceId: c.deviceId, method: "GET", host: "h", url, time: now, nonce: "abc123abc999", bodyHash: bodyHash() })) };
       expect(second.verify(fresh).ok).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("writes the nonces in batches: checked in memory at once, on disk within a second or at the shutdown", async () => {
+    const { mkdtempSync, rmSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "igor-dev-")), file = join(dir, "devices.json");
+    try {
+      let now = 1_000_000_000_000;
+      const first = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true, startedAt: now - 600_000 });
+      const p = phone();
+      const c = first.claim(first.createCode("telephone", "T").code, p.spki, "192.0.2.4");
+      if (!c.ok) throw new Error("claim");
+      first.confirm(c.deviceId);
+      const url = "/site/app/tuile";
+      const at = (nonce: string, time = now) => ({ deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash(),
+        signature: p.sign(signingString({ deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash() })) });
+      expect(first.verify(at("warmup0000")).ok).toBe(true); // the first sweep rewrites the file
+      await first.flushNonces();
+      const before = readFileSync(`${file}.nonces`, "utf8");
+      const many = Array.from({ length: 300 }, (_, i) => `tuile${String(i).padStart(5, "0")}`);
+      for (const n of many) expect(first.verify(at(n)).ok).toBe(true);
+      // Nothing written yet, and still: a replay is refused at once, from memory.
+      expect(readFileSync(`${file}.nonces`, "utf8")).toBe(before);
+      expect(first.verify(at(many[7]))).toMatchObject({ ok: false, error: "replayed" });
+      await first.flushNonces();
+      const written = readFileSync(`${file}.nonces`, "utf8");
+      for (const n of many) expect(written).toContain(`${c.deviceId}:${n} `);
+      // The timer writes them by itself within NONCE_FLUSH_MS.
+      expect(first.verify(at("partseule1")).ok).toBe(true);
+      await new Promise((r) => setTimeout(r, NONCE_FLUSH_MS + 200));
+      await first.flushNonces();
+      expect(readFileSync(`${file}.nonces`, "utf8")).toContain(`${c.deviceId}:partseule1 `);
+      // At the shutdown, synchronously.
+      expect(first.verify(at("arret00001")).ok).toBe(true);
+      first.flushNoncesSync();
+      expect(readFileSync(`${file}.nonces`, "utf8")).toContain(`${c.deviceId}:arret00001 `);
+      now += 5_000;
+      const second = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true });
+      for (const n of [many[0], many[299], "partseule1", "arret00001"]) expect(second.verify(at(n, now - 5_000))).toMatchObject({ ok: false, error: "replayed" });
+      // A crash (no shutdown) loses at most what waited: the nonces of the last second.
+      expect(second.verify(at("crash00001")).ok).toBe(true);
+      const third = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true });
+      expect(third.verify(at("crash00001")).ok).toBe(true); // the known window, one second at most
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it("devices on disk but their nonces lost: a request of before the restart is refused, not played again", async () => {
@@ -167,6 +212,7 @@ describe("signed requests", () => {
       const url = "/site/app/x", time = now + 100_000, nonce = "abc123abc123";
       const r = { deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash(), signature: p.sign(signingString({ deviceId: c.deviceId, method: "GET", host: "h", url, time, nonce, bodyHash: bodyHash() })) };
       expect(first.verify(r).ok).toBe(true);
+      await first.flushNonces();
       rmSync(`${file}.nonces`);
       now += 10_000;
       const second = new DeviceRegistry({ now: () => now, file, isDeviceRole: () => true });

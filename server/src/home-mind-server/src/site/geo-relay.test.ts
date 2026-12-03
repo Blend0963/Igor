@@ -3,7 +3,7 @@ import express from "express";
 import http, { type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { parseRoles } from "./roles.js";
-import { createGeoSiteRouter, GeoRelay, geoConfigFromEnv, geoPath } from "./geo-relay.js";
+import { createGeoSiteRouter, encodeOwner, GeoRelay, geoConfigFromEnv, geoPath } from "./geo-relay.js";
 import { bench, type Bench } from "./app-test-kit.js";
 
 const SECRET = "s".repeat(20) + "-secret-du-banc-0123456789";
@@ -13,7 +13,10 @@ const ROLES = parseRoles({ roles: [
   { name: "famille", groups: ["famille"], geo: "tout" },
   { name: "voiture", device: true, sendPosition: true, geo: "carte" },
   { name: "tablette", device: true },
+  { name: "mur", device: true, geo: "tout" },
+  { name: "telephone", device: true, admin: true, phone: "tout", geo: "tout", read: ["*"] },
 ] });
+const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Seen { method: string; url: string; headers: IncomingMessage["headers"]; body: string }
@@ -134,7 +137,7 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     const r = await raw(origin, "GET", "/site/geo/tiles/12/2048/1365.pbf?t=1", {
       ...who("carte"), range: "bytes=0-3", "if-none-match": '"t0"', accept: "application/x-protobuf",
       cookie: "authelia_session=xyz", authorization: "Bearer abc", "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "ailleurs",
-      "x-igor-geo-level": "site", "x-igor-geo-key": "faux", "x-igor-geo-who": "user:admin|admin", "x-igor-geo-base": "/ailleurs/", "x-autre": "non",
+      "x-igor-geo-level": "site", "x-igor-geo-key": "faux", "x-igor-geo-who": "user:admin|admin", "x-igor-geo-owner": "admin", "x-igor-geo-base": "/ailleurs/", "x-autre": "non",
     });
     expect(r.status).toBe(206);
     expect(r.body).toBe("TILE");
@@ -151,6 +154,7 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     expect(s.headers["x-igor-geo-key"]).toBe(SECRET);
     expect(s.headers["x-igor-geo-level"]).toBe("carte");
     expect(s.headers["x-igor-geo-who"]).toBe("user:zoe|carte");
+    expect(s.headers["x-igor-geo-owner"]).toBe(b64("zoe"));
     expect(s.headers["x-igor-geo-base"]).toBe("/site/geo/");
     expect(s.headers.range).toBe("bytes=0-3");
     expect(s.headers["if-none-match"]).toBe('"t0"');
@@ -251,11 +255,24 @@ describe("the devices' door to igor-geo (/site/app/geo)", () => {
     expect(s.url).toBe("/geo/tiles/12/2048/1365.pbf?t=2");
     expect(s.headers["x-igor-geo-level"]).toBe("carte");
     expect(s.headers["x-igor-geo-who"]).toBe(`device:${car.id}|voiture`);
+    // A head unit is not its owner: no owner sent, igor-geo keeps the device's own places.
+    expect(s.headers["x-igor-geo-owner"]).toBeUndefined();
     expect(s.headers["x-igor-geo-base"]).toBe("/site/app/geo/");
     for (const h of ["x-igor-device", "x-igor-signature", "x-igor-nonce", "x-igor-time"]) expect(s.headers[h], h).toBeUndefined();
     const call = await car("POST", "/geo/call/car_map_status", { a: 1 });
     expect(call.status).toBe(200);
     expect(await call.json()).toMatchObject({ path: "/geo/call/car_map_status", body: { a: 1 } });
+  });
+
+  it("sends the owner only for a personal device (the phone), encoded; a wall at « tout » stays itself", async () => {
+    const phone = await b.device("telephone");
+    expect((await phone("GET", "/geo/saved")).status).toBe(200);
+    expect(geo.seen.at(-1)!.headers["x-igor-geo-owner"]).toBe(b64("proprietaire"));
+    const wall = await b.device("mur");
+    expect((await wall("GET", "/geo/saved")).status).toBe(200);
+    expect(geo.seen.at(-1)!.headers["x-igor-geo-level"]).toBe("tout");
+    expect(geo.seen.at(-1)!.headers["x-igor-geo-owner"]).toBeUndefined();
+    expect(geo.seen.at(-1)!.headers["x-igor-geo-who"]).toBe(`device:${wall.id}|mur`);
   });
 
   it("refuses a role without the map, an unsigned request and a trapped path", async () => {
@@ -297,5 +314,18 @@ describe("the devices' door to igor-geo (/site/app/geo)", () => {
   it("the device's position is taken even when igor-geo is down", async () => {
     const car = await down.device("voiture");
     expect((await car("POST", "/position", { lat: 48.85, lon: 2.35, accuracy: 12, at: 2_000_000_000_000 })).status).toBe(200);
+  });
+});
+
+describe("the owner's name, encoded for igor-geo", () => {
+  it("keeps every name apart, accents included, and refuses what is not a name", () => {
+    expect(encodeOwner("Zoé")).toBe(b64("Zoé"));
+    expect(encodeOwner("Zoë")).toBe(b64("Zoë"));
+    expect(encodeOwner("Zoé")).not.toBe(encodeOwner("Zoë"));
+    expect(encodeOwner("Zoé")).not.toBe(encodeOwner("Zoe\u0301"));
+    expect(encodeOwner("jean dupont")).toBe(b64("jean dupont"));
+    expect(encodeOwner("a".repeat(64))).toBeTruthy();
+    for (const bad of [undefined, "", " zoe", "zoe ", "a".repeat(65), "zo\ne", "zo\u200be", "zo\u0000e"]) expect(encodeOwner(bad), JSON.stringify(bad)).toBeUndefined();
+    expect(encodeOwner("Zoé")).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 });

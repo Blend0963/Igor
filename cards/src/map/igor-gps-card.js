@@ -23,6 +23,8 @@
             // The card itself in fullscreen: drawn in the page's top layer,
             // over everything and out of any container that would hold it.
             if (this.config.edge_to_edge !== true || document.fullscreenElement || !this.requestFullscreen) return;
+            // Sur le site d'Igor, jamais au premier toucher : seulement par le bouton « Plein écran ».
+            if (this.onSite()) return;
             try { this.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); } catch (e) { /* not offered here */ }
           }, { passive: true });
         }
@@ -156,7 +158,7 @@
     // mode on while this map is open (a word every minute) and off after.
     inHaApp() { return /Home ?Assistant/i.test(navigator.userAgent || ""); }
     appLive(on, ask) {
-      if (!this._hass || !this._hass.callApi || this.config.app_location === false) return Promise.resolve(null);
+      if (!this._hass || !this._hass.callApi || this.config.app_location === false || this.onSite()) return Promise.resolve(null);
       if (on) this.appMode = true;
       return this._hass.callApi("POST", "nives/phone/live", { on: !!on, ask: !!ask, notify: this.config.phone_notify || "" }).then((r) => {
         this.appInfo = r;
@@ -279,7 +281,7 @@
       // The head unit (controls: rail, its own GPS): the car's place,
       // device_tracker.igor_voiture — Igor's server takes it before GPS Logger's.
       var ent = this.config.publish_position, headUnit = this.config.controls === "rail" && !!this.config.local_gps;
-      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi) return;
+      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi || this.onSite()) return;
       var now = Date.now(), last = this.pubPos;
       if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
       if (last && now - last.t < (headUnit ? 5000 : 3000)) return;   // the house's history spared
@@ -288,7 +290,7 @@
         speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }, this.sensReport())).catch(() => { /* next fix */ });
     }
     build() {
-      try { gpsFontDeclare(); } catch (e) { /* the system's font then */ }
+      try { gpsFontDeclare(); gpsBarlowDeclare(); } catch (e) { /* the system's font then */ }
       this.root = this.attachShadow({ mode: "open" });
       this.root.innerHTML = scaled(
         '<link rel="stylesheet" href="' + GPS_MAPLIBRE + '.css" data-ml-css><style>' +
@@ -733,19 +735,19 @@
         // The map carries `no-swipe`: a finger dragging it moves the map,
         // never the dashboard's page (the swipe-between-tabs module above
         // reads this very class).
-        '</style><ha-card id="card"><div id="map" class="no-swipe"></div><div class="msg" id="msg">Chargement de la carte…</div>' +
+        "\n" + GPS_THEME_CSS + '</style><ha-card id="card"><div id="map" class="no-swipe"></div><div class="msg" id="msg">Chargement de la carte…</div>' +
         '<div class="btns"><button id="locate" data-l="Ma position" title="Ma position" hidden><ha-icon icon="mdi:crosshairs"></ha-icon></button><button id="recenter" data-l="Recentrer" title="Recentrer" hidden><ha-icon icon="mdi:crosshairs-gps"></ha-icon></button>' +
         '<button id="orient" data-l="Nord" title="Orientation"><ha-icon icon="mdi:navigation-variant"></ha-icon></button>' +
         '<button id="dest" data-l="Étape" title="Destination"><ha-icon icon="mdi:flag-checkered"></ha-icon></button>' +
         '<button id="fuel" data-l="Stations" title="Stations-service"><ha-icon icon="mdi:gas-station"></ha-icon></button>' +
         '<button id="voice" data-l="Voix" title="Voix du guidage"><ha-icon icon="mdi:volume-high"></ha-icon></button>' +
         '<button id="overview" data-l="Itinéraires" title="Choisir l’itinéraire" hidden><ha-icon icon="mdi:map-search"></ha-icon></button>' +
-        '<button id="places" data-l="Lieux" title="Lieux" hidden><ha-icon icon="mdi:map-marker-multiple"></ha-icon></button>' +
+        '<button id="places" data-l="Lieux" title="Lieux" hidden><ha-icon icon="mdi:map-marker-outline"></ha-icon></button>' +
         '<button id="hike" data-l="Rando" title="Randonnée"><ha-icon icon="mdi:hiking"></ha-icon></button>' +
         '<button id="around" data-l="Autour" title="Autour de moi" hidden><ha-icon icon="mdi:binoculars"></ha-icon></button>' +
-        '<button id="layers" data-l="Couches" title="Couches"><ha-icon icon="mdi:layers"></ha-icon></button>' +
+        '<button id="layers" data-l="Calques" title="Calques"><ha-icon icon="mdi:layers-outline"></ha-icon></button>' +
         '<button id="full" data-l="Plein écran" title="Plein écran"><ha-icon icon="mdi:fullscreen"></ha-icon></button></div>' +
-        '<div class="dbar" id="dbar"><ha-icon icon="mdi:magnify"></ha-icon><span>Où allez-vous ?</span><button type="button" class="dmic" id="dmic" title="Demander à Igor"><ha-icon icon="mdi:microphone"></ha-icon></button></div><div class="dside" id="dside"></div>' +
+        '<div class="dbar" id="dbar"><ha-icon icon="mdi:magnify"></ha-icon><span>Où allez-vous ?</span><button type="button" class="dmic" id="dmic" title="Parler à Igor">' + gpsEye(22) + '</button></div><div class="dside" id="dside"></div>' +
         '<div class="igans" id="igans" hidden></div>' +
         '<div class="jinset" id="jinset" hidden></div><div class="nav" id="nav" hidden><ha-icon id="navIcon" icon="mdi:arrow-up"></ha-icon><div style="min-width:0"><div class="d" id="navD"></div><div class="t" id="navT"></div><div class="x" id="navX" hidden></div><div class="l" id="navL" hidden></div></div></div>' +
         '<div class="glow" id="glow" hidden></div>' +
@@ -766,9 +768,9 @@
         '<div class="panel" id="panel" hidden><div class="ph"><span>destination</span><button id="pclose" class="ic" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
         '<div class="list" id="ptrip" hidden></div>' +
         '<div class="modes" id="pmodes"><button type="button" data-m="car"><ha-icon icon="mdi:car"></ha-icon><span>Voiture</span></button><button type="button" data-m="transit"><ha-icon icon="mdi:bus"></ha-icon><span>Transports</span></button><button type="button" data-m="pedestrian"><ha-icon icon="mdi:walk"></ha-icon><span>À pied</span></button><button type="button" data-m="bicycle"><ha-icon icon="mdi:bike"></ha-icon><span>Vélo</span></button></div>' +
-        '<form id="pform"><input id="pq" type="text" enterkeyhint="search" placeholder="Adresse, ville, lieu…" autocomplete="off"><button class="go" type="submit"><ha-icon icon="mdi:magnify"></ha-icon><span>Chercher</span></button><button class="igo" type="button" id="pigor" title="Demander à Igor"><ha-icon icon="mdi:robot-happy-outline"></ha-icon><span>Igor</span></button></form>' +
+        '<form id="pform"><input id="pq" type="text" enterkeyhint="search" placeholder="Adresse, ville, lieu…" autocomplete="off"><button class="go" type="submit"><ha-icon icon="mdi:magnify"></ha-icon><span>Chercher</span></button><button class="igo" type="button" id="pigor" title="Demander à Igor">' + gpsEye(20) + '<span>Igor</span></button></form>' +
         '<div class="list" id="plist"></div><div class="list" id="pfav"></div><div class="list" id="phist" hidden></div><button class="stop" id="pstop" hidden><ha-icon icon="mdi:close-octagon-outline"></ha-icon><span>Arrêter le guidage</span></button></div>' +
-        '<div class="hud sp"><div class="speed" id="speed"><b>0</b><span>KM/H</span></div></div>' +
+        '<div class="hud sp"><div class="speed" id="speed"><b>0</b><span>km/h</span></div></div>' +
         '<div class="hud lim"><div class="sign" id="limit" hidden>' + GPS_SIGN + "</div></div>" +
         '<div class="snap" id="snapEl"></div></ha-card>');
       var $ = (id) => this.root.getElementById(id);
@@ -847,9 +849,10 @@
       if (this.config.controls === "dock" && !this.config.display_only) {
         $("card").classList.add("dock");
         $("dside").appendChild($("orient")); $("dside").appendChild($("recenter")); $("dside").appendChild($("locate"));
+        try { this.siteFullButton(); } catch (e) { /* sans bouton */ }
         $("locate").hidden = false;
         $("dest").hidden = true; $("full").hidden = true; $("places").hidden = false;
-        $("layers").setAttribute("data-l", "Réglages"); $("layers").firstElementChild.setAttribute("icon", "mdi:cog");
+        $("layers").setAttribute("data-l", "Calques");
         $("overview").setAttribute("data-l", "Itinéraire");
         $("dbar").addEventListener("click", () => $("dest").click());
         $("places").classList.toggle("on", !this.poiOff);
@@ -1002,7 +1005,7 @@
     styleUrl() {
       // Igor's spare map (OpenStreetMap, France, served by Home Assistant):
       // when TomTom does not answer, or when chosen in the settings.
-      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
+      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || this.spareThemeNow(); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
       if (this.config.style) return this.config.style;
       // The CARTO dark PNG tiles online by default (cached by the browser):
       // the same images the offline basemap would serve, so the same drawing
@@ -1499,6 +1502,7 @@
     }
     onlineStyle() {
       var t = this.config.tiles;
+      if (this.ttDown) return GPS_ONLINE_STYLE;
       // `basemap: tomtom` — TomTom's dark map through Home Assistant, with the
       // key of Igor's options (never in the dashboard). 512 px pictures.
       // `basemap: tomtom-3d` (the phone): TomTom's vector map, relayed whole
@@ -2181,6 +2185,8 @@
       // The spare map: is it there (its tiles on Home Assistant)? Chosen in
       // the settings, it is used at once; otherwise it waits for TomTom to fail.
       try { this.spareStat = await this._hass.callApi("GET", "nives/spare/status"); } catch (e) { this.spareStat = null; }
+      if (this.fondGet() === "igor" && !this.spareOn) this.spareOn = true;
+      if (this.spareOn && !(this.spareStat && this.spareStat.usable)) this.toast("Fond d'Igor : ses tuiles ne sont pas encore sur le serveur de la carte (téléchargement à lancer) : la carte reste vide en dessous", 9000);
       // Mapbox (« Fond de carte : Mapbox », or `basemap: mapbox`): its token
       // from Igor's options, its engine from Mapbox. Missing or refused: the
       // map goes on with TomTom (or Igor's), and says why.
@@ -2189,7 +2195,7 @@
         try {
           var mc = await this._hass.callApi("GET", "nives/mapbox");
           if (mc && this.mbStdOnly) mc = Object.assign({}, mc, { style: GPS_MBX_STD });
-          if (!mc || !mc.ok) throw new Error("clé Mapbox absente (options d'Igor)");
+          if (!mc || !mc.ok) throw new Error(this.onSite() ? "pas de jeton public Mapbox (pk.) sur le serveur de la carte" : "clé Mapbox absente (options d'Igor)");
           // MapLibre already in this page (another map opened before): Mapbox
           // cannot draw here until the page starts afresh — once, by itself.
           if (Set._classRegistryKey || Error._classRegistryKey) {
@@ -2202,7 +2208,7 @@
           var mbcss = this.root.querySelector("link[data-ml-css]");
           if (mbcss) mbcss.setAttribute("href", "https://api.mapbox.com/mapbox-gl-js/v" + GPS_MAPBOX_VER + "/mapbox-gl.css");
           this.spareOn = false;
-        } catch (e) { this.mapboxOff = true; this.toast("Mapbox indisponible · " + ((e && e.message) || ""), 8000); }
+        } catch (e) { this.mapboxOff = true; this.mapboxWhy = (e && e.message) || ""; this.toast("Mapbox indisponible · " + this.mapboxWhy, 8000); }
       }
       if (!this.mapboxCfg && !ml) { try { await loadML(); } catch (e) { this.message(e.message); this.loading = false; return; } }
 
@@ -2214,6 +2220,7 @@
           var tok = style.indexOf(window.location.origin + "/api/nives/") === 0 && this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
           var r = await fetch(style, tok ? { headers: { Authorization: "Bearer " + tok } } : undefined);
           if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
+          if (!r.ok && !this.spareOn && !this.ttDown && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.noKeyFallback("TomTom " + (r.status === 404 ? "sans clé" : "refuse (" + r.status + ")"), p); return; }
           if (!r.ok) {
             this.message("carte : style · réponse " + r.status + (r.status === 401 ? " (session expirée — recharge la page)" : r.status === 403 ? " (accès refusé)" : ""));
             this.loading = false; return;
@@ -2394,10 +2401,11 @@
         if (this.mapboxCfg && /api\.mapbox\.com/.test(eu) && err && (err.status === 401 || err.status === 403)) {
           this.mapboxOff = true; this.toast("Clé Mapbox refusée : retour à la carte habituelle", 9000); setTimeout(() => this.restartMap(), 0); return;
         }
-        if (!this.spareOn && /\/api\/nives\/tomtom\/|api\.tomtom\.com/.test(eu)) {
+        if (!this.spareOn && (/\/api\/nives\/tomtom\/|api\.tomtom\.com/.test(eu) || eu.indexOf(this.nivesUrl("tomtom/")) >= 0)) {
           var tn = Date.now();
           this.ttFails = (this.ttFails || []).filter((x) => tn - x < 30000).concat([tn]);
           if (this.ttFails.length >= 8 && this.spareStat && this.spareStat.usable) this.goSpare("TomTom ne répond pas");
+          else if (this.ttFails.length >= 8 && !this.ttDown) this.noKeyFallback("TomTom ne répond pas");
         }
         // A tile or an icon refused now and then: the map goes on. Said on the
         // screen only in debug (the console keeps it), never an address there.

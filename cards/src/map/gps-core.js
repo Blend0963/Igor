@@ -1703,13 +1703,14 @@
           if (this.m3win && this.m3win.isConnected) map3dTint(this.m3win, this);
         } catch (e) { /* no card */ }
         if (pr !== this.mbPreset) { this.mbPreset = pr; try { this.map.setConfigProperty("basemap", "lightPreset", pr); } catch (e) { /* a style without it */ } }
+        this.mbPaletteApply();
         return;
       }
       if (this.spareOn && this.map) {
         var tn = Date.now();
         if (this.spareThemeAt && tn - this.spareThemeAt < 60000) return;
         this.spareThemeAt = tn;
-        var th = this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
+        var th = this.spareThemeNow();
         try { this.$("card").classList.toggle("day", th === "jour"); } catch (e) { /* no card */ }
         if (th !== this.spareTheme) { this.spareTheme = th; this.buildKept = null; this.tintKept = null; this.styleNow = this.styleUrl(); try { this.map.setStyle(this.styleNow, { diff: false }); } catch (e) { /* next time */ } }
         return;
@@ -2025,15 +2026,11 @@
     // seen through them at that strength.
     mbSeeSlot() { return this.mbSee() >= 0.99 ? "top" : "middle"; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
-    wantMapbox() { return this.config.mapbox !== false; },
+    wantMapbox() { return this.config.mapbox !== false && ["igor", "tomtom"].indexOf(this.fondGet()) < 0; },
     // Mapbox's light: dawn, day, dusk or night, from the sun (Home Assistant's
     // sun.sun), or held by « Jour et nuit ».
-    mapboxPreset() {
-      var L = this.look || {}, sun = this._hass && this._hass.states["sun.sun"], a = (sun && sun.attributes) || {};
-      var el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
-      if (!isFinite(el)) return sun && sun.state === "below_horizon" ? "night" : "day";
-      return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
-    },
+    // « Éclairage » du panneau des calques (gps-fond.js) ; sans sun.sun, l'heure.
+    mapboxPreset() { return this.lightPreset(); },
     // The Mapbox map: Mapbox Standard (or the style of Igor's options), its
     // 3D buildings and landmarks, its own place names; no street names nor
     // shops of its own (Igor's places, and a touch on a street, say them).
@@ -2043,8 +2040,8 @@
       var map = new mb.Map({
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
-        config: { basemap: { lightPreset: (this.mbPreset = this.mapboxPreset()), show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true } },
+        config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
+          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -2058,7 +2055,7 @@
       // shows it on small maps): its terms want it on the map, never hidden.
       var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.calquesApply(); });
+      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
@@ -2154,33 +2151,8 @@
       var kmh = (this.speedMps ? this.speedMps() : 0) * 3.6, reach = kmh > 90 ? 1000 : 500, c = this.camAhead;
       if (c && c.d <= reach) this.camKeep = c.id; else if (!c || c.id !== this.camKeep) this.camKeep = null;
       var cam = c && (c.d <= reach || c.id === this.camKeep) ? [Math.round(c.d), c.limit || "", String(c.what).replace(/[~;|]/g, " ").slice(0, 24), c.noSpeed ? 1 : 0].join("~") : "";
-      var ev = [];
-      if (guided) {
-        (this.pois || []).forEach((q) => {
-          if (q.kind !== "camera" || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
-          var d = this.routeAhead(q.p, 25); if (d != null && d <= left) ev.push(["c", d, (q.what || "radar") + (q.limit ? " " + q.limit : "")]);
-        });
-        var fuels = [];
-        (this.fluxFuel || []).forEach((q) => {
-          var pr = (q.prices || {}).gazole; if (pr == null || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
-          var d = this.routeAhead(q.p, 250); if (d != null && d <= left) fuels.push({ d: d, pr: pr, b: q.brand || q.label || "station", p: q.p });
-        });
-        fuels.sort((a, b) => a.pr - b.pr);
-        fuels.slice(0, 2).forEach((f) => ev.push(["f", f.d, f.b + " " + f.pr.toFixed(3).replace(".", ","), f.p[1].toFixed(4) + "," + f.p[0].toFixed(4)]));
-        // A jam: where it starts, its length and how bad (1 slow, 2 jammed),
-        // so the head unit's frieze colours the stretch, not just a point.
-        (R.jams || []).forEach((j) => {
-          var a = R.cum[Math.min(j.start, R.cum.length - 1)], z = R.cum[Math.min(j.end, R.cum.length - 1)];
-          if (z > here + 30) ev.push(["j", Math.max(0, a - here), j.level === 2 ? (j.delay >= 60 ? "+" + Math.round(j.delay / 60) + " min" : "bouchon") : "ralenti", Math.round(z - Math.max(a, here)), j.level === 2 ? 2 : 1]);
-        });
-        // The toll booths (where a toll stretch begins and ends), the one just
-        // passed too (down to 1.5 km behind): the head unit tells « sortie de
-        // péage » from an overtaking when the car pulls away.
-        (R.tolls || []).forEach((sp) => [sp[0], sp[1]].forEach((ix) => { var a = R.cum[Math.min(ix, R.cum.length - 1)]; if (a > here - 1500) ev.push(["p", a - here, "péage"]); }));
-        // Weather that troubles the driving, at the hour the car gets there:
-        // « w~distance~libellé~longueur~kind » (rain, snow, ice, fog, storm, wind).
-        if (this.wx && this.wxR === R) this.wx.zones.forEach((z) => { if (z.b > here) ev.push(["w", Math.max(0, z.a - here), z.label, Math.round(z.b - Math.max(z.a, here)), z.kind]); });
-      }
+      // What lies ahead on the route (cameras, cheap fuel, jams, tolls, weather): gps-guidage-vue.js.
+      var ev = guided ? this.routeEvents(R, here, left) : [];
       ev.sort((a, b) => a[1] - b[1]);
       var evl = ev.slice(0, 6).map((x) => [x[0], Math.round(x[1]), String(x[2]).replace(/[~;|]/g, " ").slice(0, 18)].concat(x.length > 3 ? [x[3], x[4]] : []).join("~"));
       // After the events: the limit of the road the car is on, and its name

@@ -9,6 +9,7 @@ import { createSiteRouter, type SiteState } from "./router.js";
 import { liveDashboards, mdiIcon } from "./dashboards.js";
 import { createHaAsk } from "./ha-ws.js";
 import { catalogue, parsePick } from "./scene.js";
+import { PhraseQuota, type PhraseRequest } from "../llm/phrase.js";
 
 const ROLES = parseRoles({
   roles: [
@@ -121,6 +122,7 @@ describe("gateway", () => {
   let base = "";
   const calls: unknown[] = [];
   const lines: string[] = [];
+  const phrased: PhraseRequest[] = [];
   let haDown = false;
   const STATES: SiteState[] = [
     { entity_id: "light.salon", state: "on", attributes: { brightness: 200 }, last_changed: "t", last_updated: "t" },
@@ -159,6 +161,7 @@ describe("gateway", () => {
           transcribe: async (audio, mime) => `${audio.length} octets de ${mime}`,
           speak: async (text) => Buffer.from(text),
         },
+        phrase: { say: async (r) => { phrased.push({ ...r }); return { ok: true, text: "Un mot." }; }, quota: new PhraseQuota(() => 0, 2, 10) },
         trustedProxies: ["127.0.0.1"],
         log: (l) => lines.push(l),
         ha: {
@@ -329,6 +332,23 @@ describe("gateway", () => {
     expect((await say({ text: "bonjour" }, all, "/igor/tts")).headers.get("content-type")).toBe("audio/mpeg");
     expect(((await (await get("/me", all)).json()) as { talk: boolean }).talk).toBe(true);
     expect(((await (await get("/me", invite)).json()) as { talk: boolean }).talk).toBe(false);
+  });
+
+  it("gives Igor's phrase (no tool) to a role that may talk, from a page of the site only", async () => {
+    const say = (body: unknown, who: Record<string, string>, site = true) =>
+      fetch(base + "/igor/phrase", { method: "POST", headers: { "content-type": "application/json", ...(site ? { "x-igor-site": "1" } : {}), ...who }, body: JSON.stringify(body) });
+    const before = calls.length;
+    const res = await say({ question: "Ça vaut le coup ?", contexte: "Fiche du lieu", format: "texte" }, all);
+    expect([res.status, await res.json()]).toEqual([200, { ok: true, text: "Un mot." }]);
+    expect(phrased.at(-1)).toEqual({ question: "Ça vaut le coup ?", contexte: "Fiche du lieu", format: "texte" });
+    expect(calls.length).toBe(before);
+    expect((await say({ contexte: "x", format: "texte" }, all, false)).status).toBe(400);
+    expect(await (await say({ contexte: "x", format: "texte" }, invite)).json()).toEqual({ ok: false, error: "not allowed" });
+    expect(await (await say({ contexte: "x" }, all)).json()).toEqual({ ok: false, error: "bad request" });
+    // Its own quota (2 a minute here): the third is refused.
+    expect((await say({ contexte: "x", format: "json" }, all)).status).toBe(200);
+    expect((await say({ contexte: "x", format: "json" }, all)).status).toBe(429);
+    expect(lines.join("\n")).not.toContain("Fiche du lieu");
   });
 });
 

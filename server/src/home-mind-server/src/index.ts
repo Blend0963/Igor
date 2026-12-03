@@ -306,6 +306,8 @@ configureVision(createVisionDescriber(config));
 // The paired devices' notifications (site/device-messages.ts), set below when the site has devices:
 // Igor's notifications also go to the devices whose role has `notify`. Never in the way of the usual channel.
 let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefined;
+/** The paired devices: their nonces waiting in memory are written at the shutdown. */
+let deviceRegistry: import("./site/devices.js").DeviceRegistry | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
 const toDevices = (title: string, message: string): void => {
@@ -417,6 +419,15 @@ const mergeMarkerPath =
     ? path.join(path.dirname(config.conversationDbPath), MERGE_MARKER_FILENAME)
     : undefined;
 
+// La phrase d'Igor (llm/phrase.ts) : quelques mots sur des données du web (la fiche
+// d'un lieu…), un appel au modèle SANS OUTIL, sans conversation ni mémoire. Une seule
+// instance et un seul quota pour les trois portes : Home Assistant (/api/phrase),
+// le navigateur (/site/api/igor/phrase) et les appareils (/site/app/igor/phrase).
+const { createPhrase, PhraseQuota } = await import("./llm/phrase.js");
+const phraseSay = createPhrase(createOneShot(config, "phrase-web"));
+const phraseQuota = new PhraseQuota();
+app.use("/api", (await import("./api/phrase-route.js")).createPhraseRouter(phraseSay, phraseQuota));
+
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {
   voice: config.customPromptVoice,
@@ -490,6 +501,7 @@ if (siteRolesFile && siteProxies.length) {
     // Paired devices (a phone, a head unit): the owner's page on the people's side, and their own door below.
     const { DeviceRegistry } = await import("./site/devices.js");
     const devices = dataDir ? new DeviceRegistry({ file: path.join(dataDir, "devices.json"), isDeviceRole: (name) => roles.some((r) => r.device && r.name === name) }) : undefined;
+    deviceRegistry = devices;
     // What the devices are sent (notifications, orders, positions) and report, kept next to them;
     // Igor's API sends it (behind API_TOKEN, mounted after the auth above).
     if (devices && dataDir) {
@@ -539,7 +551,7 @@ if (siteRolesFile && siteProxies.length) {
     };
     console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages }));
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}) }));
     // The map (igor-geo): the site is its one door, for the browser here and for the devices below.
     // Without its address and secret, both doors answer « carte indisponible ».
     const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
@@ -560,6 +572,7 @@ if (siteRolesFile && siteProxies.length) {
       app.use("/site/app", createAppRouter({
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
+        ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
@@ -686,6 +699,7 @@ process.on("SIGTERM", () => {
   conversations.close();
   memory.close();
   deviceMessages?.flush();
+  deviceRegistry?.flushNoncesSync();
   process.exit(0);
 });
 
@@ -697,5 +711,6 @@ process.on("SIGINT", () => {
   conversations.close();
   memory.close();
   deviceMessages?.flush();
+  deviceRegistry?.flushNoncesSync();
   process.exit(0);
 });

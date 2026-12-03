@@ -165,6 +165,27 @@ def test_mapbox_gives_only_the_public_token(data_dir):
     run(go())
 
 
+def test_mapbox_answers_as_home_assistant_did(data_dir, tmp_path_factory):
+    """La carte exige « ok » (comme /api/nives/mapbox) : sans lui, Mapbox était toujours refusé sur le site."""
+    from igor_geo.core import Geo
+
+    bare = tmp_path_factory.mktemp("sans-jeton")
+    (bare / "geo.env").write_text(f"shared_secret={SECRET}\n", encoding="utf-8")
+
+    async def go():
+        c = await client_for(Geo(data_dir))
+        c2 = await client_for(Geo(bare))
+        try:
+            body = await (await c.get("/geo/mapbox", headers=H("carte"))).json()
+            assert body == {"ok": True, "token": "pk.public", "style": "mapbox://styles/mapbox/standard"}
+            body = await (await c2.get("/geo/mapbox", headers=H("carte"))).json()
+            assert body["ok"] is False and body["token"] == ""
+        finally:
+            await c.close()
+            await c2.close()
+    run(go())
+
+
 def test_public_token_must_be_public(tmp_path):
     from igor_geo.core import Geo
     (tmp_path / "geo.env").write_text(f"shared_secret={SECRET}\nmapbox_public_token=sk.oups\n", encoding="utf-8")

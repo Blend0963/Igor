@@ -3,3 +3,4 @@ from . import base, trips  # noqa: F401
 from . import fonds, fonds_hors_ligne  # noqa: F401 — G1 : les fonds de carte
 from . import fiches, lieux, photos  # noqa: F401 — G2 : lieux, sentiers, transports, souvenirs
 from . import routes, voiture  # noqa: F401 — G3 : itinéraires, trafic, HERE, voiture
+from . import mes_lieux  # noqa: F401 — les lieux gardés (Garder, Mes lieux)

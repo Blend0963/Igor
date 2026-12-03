@@ -15,6 +15,11 @@
  *    server's time), when its nonce was seen, or when the signature fails.
  *    The nonces are kept on disk, so a restart opens no replay; without a
  *    file, every time a request of before the start could carry is refused.
+ *    They are checked in memory first, always, and written in batches (at
+ *    most NONCE_FLUSH_MS later, asynchronously, and at the shutdown): the
+ *    signed tiles make hundreds a second. After a crash (no shutdown), the
+ *    nonces of the last second at most are not on disk: a request accepted
+ *    in that second could be played once more after the restart.
  *    An unknown device, a removed one and a bad signature read the same.
  *  - A device acts with a role marked `device`, never with a person's; the
  *    it drives only a closed list of kinds of things (lights, shutters…),
@@ -29,6 +34,7 @@
 
 import { createHash, createPublicKey, createVerify, randomBytes, randomInt, timingSafeEqual, type KeyObject } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFile, rename, writeFile } from "node:fs/promises";
 import { canCall, type Role } from "./roles.js";
 
 /** No 0, O, 1, I or L: a code is read on one screen and typed on another. */
@@ -153,6 +159,9 @@ export interface RegistryOptions {
   isDeviceRole?: (role: string) => boolean;
 }
 
+/** How long a nonce waits in memory before it is written (one write for all of them). */
+export const NONCE_FLUSH_MS = 1000;
+
 export class DeviceRegistry {
   private devices: Device[] = [];
   private keys = new Map<string, KeyObject>();
@@ -165,6 +174,11 @@ export class DeviceRegistry {
   private readonly startedAt: number;
   private readonly file?: string;
   private nonceFile?: string;
+  /** Nonces accepted, not yet on disk (lines of the file). */
+  private pendingNonces: string[] = [];
+  private flushTimer?: ReturnType<typeof setTimeout>;
+  /** The writes to the nonces file, one after the other. */
+  private nonceWrites: Promise<void> = Promise.resolve();
   /** The nonces of before this start cannot be vouched for: what a request of before could carry is refused. */
   private guard = false;
   private readonly isDeviceRole: (role: string) => boolean;
@@ -221,10 +235,61 @@ export class DeviceRegistry {
 
   private rewriteNonces(): void {
     if (!this.nonceFile) return;
+    this.pendingNonces = [];
     try {
       const tmp = `${this.nonceFile}.tmp`;
       writeFileSync(tmp, [...this.nonces].map(([seen, until]) => `${seen} ${until}\n`).join(""), { mode: 0o600 });
       renameSync(tmp, this.nonceFile);
+    } catch {
+      this.loseNonces();
+    }
+  }
+
+  /** The whole file again from memory (the sweep), after the writes under way, off the event loop's back. */
+  private rewriteNoncesLater(): void {
+    if (!this.nonceFile) return;
+    // Memory holds every nonce, those waiting included: the rewrite carries them.
+    this.pendingNonces = [];
+    const text = [...this.nonces].map(([seen, until]) => `${seen} ${until}\n`).join("");
+    this.queueNonceWrite(async (file) => {
+      const tmp = `${file}.tmp`;
+      await writeFile(tmp, text, { mode: 0o600 });
+      await rename(tmp, file);
+    });
+  }
+
+  private queueNonceWrite(write: (file: string) => Promise<void>): void {
+    this.nonceWrites = this.nonceWrites.then(async () => {
+      if (!this.nonceFile) return;
+      try {
+        await write(this.nonceFile);
+      } catch {
+        this.loseNonces();
+      }
+    });
+  }
+
+  /** Writes the nonces waiting, asynchronously (one append for all of them). Resolves when written. */
+  flushNonces(): Promise<void> {
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    if (this.nonceFile && this.pendingNonces.length) {
+      const text = this.pendingNonces.join("");
+      this.pendingNonces = [];
+      this.queueNonceWrite((file) => appendFile(file, text, { mode: 0o600 }));
+    }
+    return this.nonceWrites;
+  }
+
+  /** At the shutdown: the nonces waiting, written before the process ends. */
+  flushNoncesSync(): void {
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    if (!this.nonceFile || !this.pendingNonces.length) return;
+    const text = this.pendingNonces.join("");
+    this.pendingNonces = [];
+    try {
+      appendFileSync(this.nonceFile, text, { mode: 0o600 });
     } catch {
       this.loseNonces();
     }
@@ -240,6 +305,9 @@ export class DeviceRegistry {
       console.error("[site] devices: the nonces file can be neither written nor removed");
     }
     this.nonceFile = undefined;
+    this.pendingNonces = [];
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
     this.guard = true;
   }
 
@@ -352,17 +420,19 @@ export class DeviceRegistry {
     if (now - this.swept > 30_000) {
       this.swept = now;
       for (const [n, until] of this.nonces) if (until <= now) this.nonces.delete(n);
-      this.rewriteNonces();
+      clearTimeout(this.flushTimer);
+      this.flushTimer = undefined;
+      this.rewriteNoncesLater();
     }
     const seen = `${device.id}:${r.nonce}`;
     if (this.nonces.has(seen)) return { ok: false, error: "replayed" };
     const until = r.time + CLOCK_WINDOW + 1000;
     this.nonces.set(seen, until);
     if (this.nonceFile) {
-      try {
-        appendFileSync(this.nonceFile, `${seen} ${until}\n`, { mode: 0o600 });
-      } catch {
-        this.loseNonces();
+      this.pendingNonces.push(`${seen} ${until}\n`);
+      if (!this.flushTimer) {
+        this.flushTimer = setTimeout(() => void this.flushNonces(), NONCE_FLUSH_MS);
+        this.flushTimer.unref?.();
       }
     }
     device.lastSeenAt = now;

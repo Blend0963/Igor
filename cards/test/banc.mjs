@@ -9,13 +9,14 @@
 //   2. les cartes enregistrées (customElements et window.customCards) sont
 //      exactement celles de cards/test/cartes-attendues.txt, dans le même ordre ;
 //   3. chaque carte se crée (document.createElement) ;
-//   4. igor-mapbox-card démarre le vrai mapbox-gl et dessine sa carte.
+//   4. igor-mapbox-card démarre le vrai mapbox-gl et dessine sa carte ;
+//   5. Igor Explorer, écran par écran (banc-explorer.mjs), captures dans sortie/explorer-*.png.
 //
 // Ce qu'il ne vérifie pas : les données sont simulées. Pas de jeton Mapbox, pas
 // de tuiles (un style vide remplace celui de Mapbox), pas de Home Assistant.
 // Aucune requête ne sort : tout ce qui n'est pas servi d'ici est refusé.
 //
-// Il faut : `npm install` dans cards/ (mapbox-gl) et Playwright avec Chromium.
+// Il faut : `npm install` dans cards/ (mapbox-gl, maplibre-gl) et Playwright avec Chromium.
 import { createServer } from "node:http";
 import { readFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve, normalize } from "node:path";
@@ -32,6 +33,9 @@ const OUT = join(here, "sortie");
 let chromium, mapboxDist;
 try { ({ chromium } = require("playwright")); } catch (e) { console.error("Playwright est absent : npm install -g playwright && npx playwright install chromium"); process.exit(2); }
 try { mapboxDist = dirname(require.resolve("mapbox-gl/dist/mapbox-gl.js")); } catch (e) { console.error("mapbox-gl est absent : lancez `npm install` dans cards/"); process.exit(2); }
+// MapLibre (le moteur des fonds TomTom et Igor) : facultatif, l'essai du site en a besoin.
+let maplibreDist = null;
+try { maplibreDist = dirname(require.resolve("maplibre-gl/dist/maplibre-gl.js")); } catch (e) { console.warn("maplibre-gl est absent (npm install dans cards/) : l'essai d'Explorer sur le site sera incomplet"); }
 const wanted = (/GPS_MAPBOX_VER = "([\d.]+)"/.exec(readFileSync(target, "utf8")) || [])[1];
 const got = require("mapbox-gl/package.json").version;
 
@@ -41,6 +45,8 @@ const server = createServer((req, res) => {
   let file = null;
   if (url.pathname === "/") { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><meta charset=utf-8><title>banc</title><body style='margin:0;background:#0d1014'>"); return; }
   if (url.pathname === "/igor-wall.js") file = target;
+  // MapLibre, comme l'image le met dans frontend/vendor/ (la version de son Dockerfile).
+  else if (maplibreDist && /^\/nives_static\/vendor\/maplibre-gl\.(js|css)$/.test(url.pathname)) file = join(maplibreDist, url.pathname.slice("/nives_static/vendor/".length));
   else if (url.pathname.startsWith("/nives_static/")) {
     file = normalize(join(FRONTEND, url.pathname.slice("/nives_static/".length)));
     if (!file.startsWith(FRONTEND)) file = null;
@@ -145,6 +151,73 @@ check(errors.length === before2, "aucune erreur pendant l'essai d'Igor Explorer"
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(OUT, "igor-gps-card.png") });
 console.log("Capture : " + join(OUT, "igor-gps-card.png"));
+
+// Igor Explorer sur le site d'Igor (hass.nivesBase), tel que le tableau igor-gps le
+// configure (edge_to_edge, TomTom 3D), sans aucune clé : jamais de plein écran tout
+// seul, un bouton pour le demander, pas d'écran noir « style · réponse 404 », et
+// le fond et l'éclairage choisis gardés dans le navigateur.
+const site = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await site.route("**/*", (route) => (new URL(route.request().url()).origin === origin ? route.continue() : route.abort()));
+await site.goto(origin + "/");
+await site.addScriptTag({ url: "/igor-wall.js" });
+await site.evaluate(() => {
+  const card = document.createElement("igor-gps-card");
+  card.id = "site";
+  card.style.cssText = "display:block;width:100vw;height:100vh";
+  card.setConfig({ entity: "device_tracker.banc", controls: "dock", edge_to_edge: true, basemap: "tomtom-3d" });
+  document.body.appendChild(card);
+  const now = new Date().toISOString();
+  card.hass = {
+    states: { "device_tracker.banc": { entity_id: "device_tracker.banc", state: "not_home", attributes: { latitude: 48.8534, longitude: 2.3488, gps_accuracy: 8 }, last_updated: now, last_changed: now } },
+    user: { id: "banc", name: "Banc" }, language: "fr", locale: { language: "fr" }, config: { unit_system: { length: "km" } },
+    nivesBase: "/site/geo/",
+    callApi: async (method, path) => { if (path === "nives/mapbox") return { ok: false, token: "" }; throw new Error("banc : pas de service"); },
+    callWS: async () => { throw new Error("banc : pas de service"); },
+    callService: async () => ({}),
+    connection: { subscribeEvents: async () => () => {}, subscribeMessage: async () => () => {}, sendMessagePromise: async () => { throw new Error("banc"); } }
+  };
+});
+await site.waitForFunction(() => { const c = document.getElementById("site"); return c && c.ttDown; }, null, { timeout: 20000 }).catch(() => {});
+await site.mouse.click(700, 360);
+await site.waitForTimeout(600);
+const onSite = await site.evaluate(() => {
+  const c = document.getElementById("site"), msg = c.shadowRoot.getElementById("msg");
+  return { fullscreen: !!document.fullscreenElement, button: !!c.shadowRoot.getElementById("sitefull"), message: msg.hidden ? "" : msg.textContent, fallback: c.ttDown || "" };
+});
+check(!onSite.fullscreen, "sur le site, un toucher sur la carte ne la met pas en plein écran");
+check(onSite.button, "sur le site, un bouton « Plein écran » est là");
+check(!!onSite.fallback && !/réponse 404/.test(onSite.message), "sur le site, sans clé Mapbox ni TomTom, la carte retombe sur un fond sans clé (pas d'écran noir)", onSite.fallback + (onSite.message ? " · " + onSite.message : ""));
+await site.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : null));
+await site.waitForTimeout(300);
+if (onSite.button) await site.locator("#site #sitefull").click();
+await site.waitForTimeout(400);
+check(await site.evaluate(() => document.fullscreenElement === document.getElementById("site")), "le bouton « Plein écran » met la carte en plein écran");
+const look = await site.evaluate(() => {
+  const c = document.getElementById("site");
+  if (!c.lightSet) return { night: {}, day: {}, stored: "", choices: "(pas de réglage du fond)" };
+  c.lightSet("night");
+  const night = { preset: c.lightPreset(), land: c.mbPalette(c.lightPreset()).colorLand, theme: c.mbPalette("night").theme, spare: c.spareThemeNow() };
+  c.lightSet("day");
+  const day = { preset: c.lightPreset(), land: c.mbPalette(c.lightPreset()).colorLand, spare: c.spareThemeNow() };
+  c.lightSet("auto");
+  return { night, day, stored: localStorage.getItem("igor-eclairage"), choices: c.fondChoices().map((x) => x[0]).join(",") };
+});
+check(look.night.preset === "night" && look.night.land === "#181715" && look.night.theme === "monochrome" && look.night.spare === "nuit", "Éclairage « Nuit » : Mapbox de nuit aux couleurs d'Igor, fond d'Igor de nuit", JSON.stringify(look.night));
+check(look.day.preset === "day" && look.day.land === "#E9E4DA" && look.day.spare === "jour", "Éclairage « Jour » : la colonne « jour » de la palette", JSON.stringify(look.day));
+check(look.stored === "auto" && look.choices === "mapbox,igor,tomtom", "l'éclairage est gardé dans le navigateur ; les fonds proposés : Mapbox, Igor, TomTom", look.stored + " · " + look.choices);
+await site.close();
+
+// Igor Explorer, écran par écran (croquis 59) : la barre du bas, Lieux, Calques,
+// Chercher, la fiche, la gare, Mes trajets, le mode trajet, le guidage et
+// l'autoradio, sur le site simulé (et une fois comme dans Home Assistant).
+// Les icônes (@mdi/js) sont dessinées si le paquet est là (cards/ ou le serveur).
+let mdi = null;
+for (const from of [join(here, "..", "package.json"), join(here, "..", "..", "server", "src", "home-mind-server", "package.json")]) {
+  try { mdi = createRequire(from)("@mdi/js"); break; } catch (e) { /* sans icônes */ }
+}
+const { ecransExplorer } = await import("./banc-explorer.mjs");
+await ecransExplorer(browser, origin, { check, out: OUT, mapboxDist, mdi });
+console.log("Captures d'Explorer : " + join(OUT, "explorer-*.png") + (mdi ? "" : " (sans icônes : @mdi/js absent)"));
 
 await browser.close();
 server.close();

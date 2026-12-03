@@ -21,6 +21,7 @@ import type { DeviceMessages } from "./device-messages.js";
 import { deviceAdminRoutes } from "./devices-admin.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
+import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
 import express from "express";
 
 export interface SiteState {
@@ -77,6 +78,11 @@ export interface SiteOptions {
   /** What the devices are sent and report (site/device-messages.ts): the page shows their state and sends a test. */
   messages?: DeviceMessages;
   ha: HaGate;
+  /**
+   * La phrase d'Igor (llm/phrase.ts) : quelques mots sur des données du web,
+   * sans outil ni conversation, avec son quota propre. Sans elle, /igor/phrase répond 503.
+   */
+  phrase?: { say: Phrase; quota: PhraseQuota };
   log?: (line: string) => void;
 }
 
@@ -202,6 +208,27 @@ export function createSiteRouter(options: SiteOptions): Router {
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }
+  });
+
+  // Ce que la carte demande sur des données du web (fiche d'un lieu, gare, randonnée) :
+  // jamais un tour d'Igor, aucun outil, rien de gardé (llm/phrase.ts).
+  router.post("/igor/phrase", json({ limit: "32kb" }), async (req: Asked, res: Response) => {
+    if (req.headers["x-igor-site"] !== "1") {
+      res.status(400).json({ ok: false, error: "missing X-Igor-Site" });
+      return;
+    }
+    if (!req.role!.talk) {
+      res.status(403).json({ ok: false, error: "not allowed" });
+      return;
+    }
+    if (!options.phrase) {
+      res.status(503).json({ ok: false, error: "igor unavailable" });
+      return;
+    }
+    const said = await answerPhrase(options.phrase.say, options.phrase.quota, `user:${req.who!.user}`, req.body);
+    // Ni la question ni le contexte dans le journal.
+    log(`[site] ${req.who!.user} (${req.role!.name}): phrase ${said.status}`);
+    res.status(said.status).json(said.body);
   });
 
   router.post("/igor/stt", express.raw({ type: ["audio/*", "application/octet-stream"], limit: "8mb" }), async (req: Asked, res: Response) => {

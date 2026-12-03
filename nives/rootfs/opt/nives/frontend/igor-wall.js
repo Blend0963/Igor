@@ -6145,7 +6145,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.63.0";
+  var GPS_CARD_VERSION = "0.65.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -6526,25 +6526,243 @@
   // a gradient is found by its id, and a second copy of the same ids
   // elsewhere on the page (hidden, or gone) left the faces transparent.
   function gpsArrow() {
+    // Igor's red (croquis 59 to 61, « dalle »): the arrow lying on the road,
+    // its rounded corners, its light left facet and dark right one, a bright
+    // ridge down the middle, its thickness underneath, a soft shadow.
     var u = "ga" + Math.random().toString(36).slice(2, 8);
+    var S = "M30 9 L49 50 L30 41 L11 50 Z", rnd = function (d, f, w) { return '<path d="' + d + '" fill="' + f + '" stroke="' + f + '" stroke-width="' + (w || 7) + '" stroke-linejoin="round" stroke-linecap="round"/>'; };
     return '<svg viewBox="0 0 60 60" width="62" height="62"><defs>' +
-      '<radialGradient id="' + u + 'g"><stop offset="0" stop-color="#4fb3ff" stop-opacity=".45"/><stop offset="1" stop-color="#4fb3ff" stop-opacity="0"/></radialGradient>' +
-      '<linearGradient id="' + u + 'l" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#4aa8f0"/></linearGradient>' +
-      '<linearGradient id="' + u + 'r" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#3d9be8"/><stop offset="1" stop-color="#1f74c9"/></linearGradient></defs>' +
-      '<ellipse cx="30" cy="36" rx="25" ry="22" fill="url(#' + u + 'g)"/>' +
-      '<path d="M30 12 L45 45 L30 37 L15 45 Z" transform="translate(0 3.2)" fill="#174f8c" stroke="#174f8c" stroke-width="7" stroke-linejoin="round"/>' +
-      '<path d="M30 12 L45 45 L30 37 L15 45 Z" fill="#ffffff" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>' +
+      '<radialGradient id="' + u + 'g"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="' + u + 'l" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#FF7A6E"/><stop offset="1" stop-color="#E0372F"/></linearGradient>' +
+      '<linearGradient id="' + u + 'r" x1="1" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C42A22"/><stop offset="1" stop-color="#8E1D17"/></linearGradient>' +
+      '<linearGradient id="' + u + 'h" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' +
+      '<ellipse cx="30" cy="38" rx="24" ry="20" fill="url(#' + u + 'g)"/>' +
+      '<g transform="translate(0 3.4)">' + rnd(S, "#6E140F") + '</g>' +
       // Plain colour first, the gradient over it: never a transparent face.
-      '<path d="M30 13.5 L30 36.4 L16.6 43.4 Z" fill="#7cc6fb" stroke="#7cc6fb" stroke-width="1.2" stroke-linejoin="round"/>' +
-      '<path d="M30 13.5 L43.4 43.4 L30 36.4 Z" fill="#2f86d6" stroke="#2f86d6" stroke-width="1.2" stroke-linejoin="round"/>' +
-      '<path d="M30 13.5 L30 36.4 L16.6 43.4 Z" fill="url(#' + u + 'l)"/>' +
-      '<path d="M30 13.5 L43.4 43.4 L30 36.4 Z" fill="url(#' + u + 'r)"/></svg>';
+      rnd("M30 9 L30 41 L11 50 Z", "#F0574C") + rnd("M30 9 L49 50 L30 41 Z", "#A8231C") +
+      rnd("M30 9 L30 41 L11 50 Z", "url(#" + u + "l)") + rnd("M30 9 L49 50 L30 41 Z", "url(#" + u + "r)") +
+      '<path d="M30 10 L30 39" stroke="url(#' + u + 'h)" stroke-width="2.2" stroke-linecap="round"/></svg>';
   }
   // The French speed limit sign (B14): kept as the real thing, readable at a glance.
   var GPS_SIGN = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49.5" fill="#fff" stroke="rgba(0,0,0,0.35)" stroke-width="1"/>' +
     '<circle cx="50" cy="50" r="42.5" fill="none" stroke="#c8102e" stroke-width="11"/>' +
     '<line class="bar" x1="27" y1="73" x2="73" y2="27" stroke="#5a5f66" stroke-width="9" stroke-linecap="round"/>' +
     '<text x="50" y="53" text-anchor="middle" dominant-baseline="middle" fill="#1a1a1a" font-family="\'Barlow Condensed\', \'Roboto Condensed\', \'Arial Narrow\', sans-serif" font-weight="700" font-size="44" letter-spacing="-1"></text></svg>';
+  // ----- Igor Explorer dressed as the application (croquis 59) -----
+  // Warm charcoal, panels #1B1A18 with soft corners, Barlow, Igor's eye to
+  // speak to him, tiles tinted by family, the route in blue, the position in
+  // red. Only the look lives here: the card's markup keeps its ids and its
+  // logic; this sheet comes after the card's own and wins over it (#card).
+  // The same values as the croquis' maquette (and the Android application).
+  var GPS_DA = { fond: "#131211", carte: "#1B1A18", carte2: "#22201E", trait: "#2C2A27", texte: "#ECE7DE", pale: "#9A948A", sourd: "#6B665E",
+    rouge: "#E0372F", ambre: "#E2A94A", vert: "#5CC28F", bleu: "#6CC4F5", violet: "#B48CE0", cyan: "#59D0E0" };
+  // Igor's eye: a ring and its pupil, in his red.
+  function gpsEye(size) {
+    return '<svg class="eye" viewBox="0 0 256 256" width="' + (size || 22) + '" height="' + (size || 22) + '" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="' + GPS_DA.rouge +
+      '" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="' + GPS_DA.rouge + '"/></svg>';
+  }
+  // Barlow (shipped in frontend/fonts, OFL): declared once by the page — a
+  // font declared inside a shadow root is not seen by the browser.
+  function gpsBarlowDeclare() {
+    if (document.getElementById("igor-barlow")) return;
+    var st = document.createElement("style"); st.id = "igor-barlow";
+    var LAT = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
+    var EXT = "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF";
+    st.textContent = [300, 400, 500].map(function (w) {
+      return [["latin", LAT], ["latin-ext", EXT]].map(function (r) {
+        return "@font-face{font-family:'Igor Barlow';font-style:normal;font-weight:" + w + ";font-display:swap;src:url(/nives_static/fonts/barlow-" + r[0] + "-" + w + "-normal.woff2) format('woff2');unicode-range:" + r[1] + "}";
+      }).join("");
+    }).join("");
+    document.head.appendChild(st);
+  }
+  var GPS_EYE_URL = "url(\"data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><circle cx="128" cy="128" r="105" fill="none" stroke="#E0372F" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#E0372F"/></svg>') + "\")";
+  // A colour mixed into the raised panel (a tinted tile): k at p %.
+  function gpsMix(k, p) { return "color-mix(in srgb, " + k + " " + (p || 17) + "%, " + GPS_DA.carte2 + ")"; }
+  var GPS_THEME_CSS = (function (C) {
+    var F = "'Igor Barlow', Barlow, 'Igor Rubik', Rubik, Roboto, sans-serif";
+    var PANEL = "background: " + C.carte + "F2; border: 1px solid " + C.trait + "; box-shadow: 0 6px 18px rgba(0,0,0,.4);";
+    var TILE = "background: " + C.carte2 + "; border: 1px solid " + C.trait + "; border-radius: 14px; color: " + C.texte + ";";
+    var MAIN = "background: " + gpsMix(C.bleu, 22) + "; border-color: color-mix(in srgb, " + C.bleu + " 65%, transparent); color: " + C.bleu + ";";
+    // A switch (croquis: « Sur la carte ») drawn without a pseudo-element: an input keeps none.
+    var SW_OFF = "radial-gradient(circle at 12px 12px, " + C.pale + " 8.5px, transparent 9px), " + C.trait;
+    var SW_ON = "radial-gradient(circle at 30px 12px, " + C.fond + " 8.5px, transparent 9px), " + C.vert;
+    return [
+      // The colours every window reads, the same by day and by night: the
+      // map follows the hour, the panels stay dark, as the whole application.
+      "#card { --ui: " + C.carte + "F5; --ui2: " + C.carte2 + "; --bd: " + C.trait + "; --tx: " + C.texte + "; --dim: " + C.pale + "; --acc: " + C.bleu + "; --accTx: " + C.fond + "; --sh: 0 6px 18px rgba(0,0,0,.45);",
+      "  --ig-sourd: " + C.sourd + "; --ig-rouge: " + C.rouge + "; --ig-ambre: " + C.ambre + "; --ig-vert: " + C.vert + "; --ig-violet: " + C.violet + "; background: " + C.fond + "; }",
+      "#card, #card *:not(ha-icon), #card .pvig, #card .pvig *:not(ha-icon), #card .mappick, #card .mappick *:not(ha-icon) { font-family: " + F + " !important; }",
+      "#card .msg { color: " + C.pale + "; font-size: 15px; }",
+      // ----- The buttons: round-cornered keys over the map -----
+      "#card .btns button { width: 48px; height: 48px; border-radius: 14px; " + PANEL + " color: " + C.pale + "; --mdc-icon-size: 22px; }",
+      "#card .btns button.on { color: " + C.texte + "; border-color: " + C.rouge + "88; }",
+      "#card.full .btns button { width: 56px; height: 56px; --mdc-icon-size: 26px; }",
+      "#card.portrait .btns button { width: 44px; height: 44px; --mdc-icon-size: 21px; }",
+      "#card.rail .btns button { width: 124px; height: 52px; font-size: 15px; letter-spacing: 0 !important; text-transform: none; color: " + C.texte + "; --mdc-icon-size: 20px; }",
+      "#card.rail .btns button ha-icon { color: " + C.pale + "; }",
+      // Igor's eye in the search bar: a touch asks him.
+      "#card .dmic { width: 38px; height: 38px; border-radius: 11px; border: 0; background: " + C.carte2 + "; color: " + C.rouge + "; }",
+      "#card .dmic .eye { display: block; } #card .dmic.on { background: " + gpsMix(C.rouge, 30) + "; } #card .dmic.on .eye { animation: igor-eye 1s ease-in-out infinite; } @keyframes igor-eye { 50% { transform: scale(.8); } }",
+      "#card .panel button.igo .eye { flex: none; }",
+      // ----- controls: dock — the phone (croquis 59, 1 to 10) -----
+      "#card.dock .dbar { height: 52px; border-radius: 16px; padding: 0 8px 0 14px; " + PANEL + " color: " + C.pale + "; font-size: 16px; } #card.dock .dbar > ha-icon { color: " + C.pale + "; }",
+      // The five entries along the bottom, flush with the screen's edge.
+      "#card.dock .btns { left: 0 !important; right: 0 !important; bottom: 0 !important; gap: 0; padding: 8px 6px env(safe-area-inset-bottom, 0px); height: calc(76px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; align-items: flex-start;",
+      "  background: " + C.carte + "; border-top: 1px solid " + C.trait + "; }",
+      "#card.dock .btns button { position: relative; height: 56px !important; border-radius: 0 !important; background: none; border: 0; box-shadow: none; color: " + C.sourd + "; gap: 5px; font-size: 12.5px; justify-content: flex-start; padding-top: 4px; }",
+      "#card.dock .btns button.on { background: none; border: 0; color: " + C.texte + "; }",
+      "#card.dock .btns button.on::before { content: ''; position: absolute; left: 50%; bottom: 4px; width: 22px; height: 2px; margin-left: -11px; border-radius: 2px; background: " + C.rouge + "; }",
+      "#card.dock #fuel { order: 1; } #card.dock #overview { order: 2; } #card.dock #places { order: 3; } #card.dock #around { order: 4; } #card.dock #layers { order: 5; } #card.dock #voice { order: 6; }",
+      // The keys on the right: compass (« Nord »), the way back, my position.
+      "#card.dock .dside { top: calc(80px + var(--st)); bottom: auto; right: calc(var(--gx) - 6px); }",
+      "#card.dock.guiding .dside { top: auto; bottom: calc(188px + var(--sb)); }",
+      "#card.dock .dside button { width: 48px; height: 48px; border-radius: 14px; " + PANEL + " color: " + C.pale + "; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; --mdc-icon-size: 20px; }",
+      "#card.dock .dside #orient::after { content: attr(data-l); font-size: 11px; color: " + C.pale + "; }",
+      "#card.dock #locate[data-st=live] { color: " + C.texte + "; background: " + C.carte + "F2; border-color: " + C.rouge + "88; } #card.dock #locate[data-st=live] ha-icon { color: " + C.rouge + "; }",
+      "#card.dock #locate[data-st=denied] { color: " + C.rouge + "; border-color: " + C.rouge + "; } #card.dock #locate[data-st=off] { color: " + C.sourd + "; }",
+      // What sits above the bar: 12 px over it.
+      "#card.dock .eta { bottom: calc(88px + var(--sb)); } #card.dock .street { bottom: calc(88px + var(--sb)); } #card.dock.guiding .street { bottom: calc(158px + var(--sb)); }",
+      "#card.dock .hud.sp { bottom: calc(130px + var(--sb)); } #card.dock.guiding .hud.sp { bottom: calc(198px + var(--sb)); }",
+      "#card.dock .hud.lim { bottom: calc(135px + var(--sb)); } #card.dock.guiding .hud.lim { bottom: calc(203px + var(--sb)); }",
+      "#card.dock .toast { bottom: calc(130px + var(--sb)) !important; } #card.dock.guiding .toast { bottom: calc(198px + var(--sb)) !important; }",
+      "#card.dock .toast { right: var(--gx) !important; }",
+      // ----- Guidance: the next turn large on top, the rest of the way below -----
+      "#card .nav { border-radius: 18px; " + PANEL + " border-left: 1px solid " + C.trait + "; padding: 12px 14px; gap: 14px; color: " + C.texte + "; --mdc-icon-size: 40px; }",
+      "#card .nav > ha-icon { width: 62px; height: 62px; border-radius: 14px; display: grid; place-items: center; background: " + gpsMix(C.ambre, 22) + "; color: " + C.ambre + "; }",
+      "#card .nav.arrived > ha-icon { background: " + gpsMix(C.vert, 22) + "; color: " + C.vert + "; } #card .nav.wait > ha-icon { background: " + C.carte2 + "; color: " + C.pale + "; }",
+      "#card .nav .d { font-size: 30px; font-weight: 300; } #card .nav .t { font-size: 18px; color: " + C.texte + "; margin-top: 3px; } #card .nav .x { font-size: 13px; color: " + C.sourd + "; }",
+      "#card.portrait .nav { --mdc-icon-size: 32px; } #card.portrait .nav > ha-icon { width: 52px; height: 52px; } #card.portrait .nav .d { font-size: 26px; } #card.portrait .nav .t { font-size: 15px; }",
+      "#card .shield { border-radius: 4px; font-family: 'Barlow Condensed', 'Igor Barlow', sans-serif !important; font-weight: 600; font-size: 0.8em; } #card .nav .shield { font-size: 14px; }",
+      "#card .eta { border-radius: 18px; " + PANEL + " color: " + C.texte + "; padding: 10px 16px; }",
+      "#card .eta b { font-size: 26px; font-weight: 300; } #card .eta b small { font-size: 13px; color: " + C.pale + "; }",
+      "#card .eta span { border-left-color: " + C.trait + "; color: " + C.pale + "; font-size: 13px; } #card .eta span i { color: " + C.texte + "; font-size: 16px; } #card .eta .st { border-left-color: " + C.trait + "; color: " + C.texte + "; }",
+      "#card.portrait .eta b { font-size: 22px; }",
+      "#card .speed { border-radius: 12px; " + PANEL + " color: " + C.texte + "; } #card .speed b { font-weight: 400; } #card .speed span { color: " + C.sourd + "; letter-spacing: 0 !important; }",
+      "#card .speed.over { color: " + C.rouge + "; border-color: " + C.rouge + "; }",
+      "#card .street { border-radius: 12px; " + PANEL + " color: " + C.texte + "; font-size: 15px; }",
+      "#card .toast { border-radius: 12px; " + PANEL + " border-left: 4px solid " + C.ambre + "; color: " + C.texte + "; font-size: 15px; } #card .toast b { color: " + C.ambre + "; } #card .toast button { border-color: " + C.trait + "; color: " + C.pale + "; border-radius: 8px; }",
+      "#card .snap { color: " + C.sourd + "; } #card .snap.dr { color: " + C.ambre + "; }",
+      // The way left as a bar: blue, the car's place a red dot.
+      "#card .tbar { border-radius: 14px; " + PANEL + " color: " + C.pale + "; } #card .tbar .tk { background: " + C.bleu + "; } #card .tbar b { color: " + C.texte + "; font-weight: 500; }",
+      "#card .tbar .tk u { background: " + C.rouge + "; border-color: " + C.texte + "; } #card .tbar.in { border-color: " + C.rouge + "; } #card .tbar.in .top { color: " + C.rouge + "; }",
+      // A warning: a tinted tile, its colour by kind (red camera, amber incident, green end).
+      "#card .alert { border-radius: 14px; background: " + gpsMix(C.rouge, 24) + "; border: 1px solid " + C.rouge + "; color: " + C.texte + "; }",
+      "#card .alert b { color: " + C.texte + "; letter-spacing: 0 !important; } #card .alert .bar2 { border-radius: 2px; } #card .alert .bar2 i { background: " + C.rouge + "; }",
+      "#card .alert.ok { background: " + gpsMix(C.vert, 22) + "; border-color: " + C.vert + "; } #card .alert.ok .bar2 i { background: " + C.vert + "; }",
+      "#card .alert.inc { background: " + gpsMix(C.ambre, 22) + "; border-color: " + C.ambre + "; } #card .alert.inc .bar2 i { background: " + C.ambre + "; }",
+      "#card .glow { border-color: " + C.rouge + "; box-shadow: inset 0 0 40px rgba(224,55,47,.5); }",
+      "#card .jinset { border-radius: 18px; border-color: " + C.trait + "; }",
+      "#card .ask { border-radius: 18px; background: " + C.carte + "; border: 1px solid " + C.rouge + "; color: " + C.texte + "; } #card .ask > ha-icon { color: " + C.rouge + "; } #card .ask b { font-size: 21px; font-weight: 500; } #card .ask .q div { color: " + C.pale + "; }",
+      "#card .ask button { " + TILE + " min-height: 52px; } #card .ask button.yes { background: " + gpsMix(C.rouge, 30) + "; border-color: " + C.rouge + "; color: " + C.texte + "; }",
+      // ----- The windows: search, routes, stations, walking -----
+      "#card .panel { background: " + C.fond + "; color: " + C.texte + "; padding: 16px; gap: 12px; }",
+      "#card .panel .ph { color: " + C.sourd + "; font-size: 12px; font-weight: 500; letter-spacing: .06em !important; text-transform: uppercase; }",
+      "#card .panel input { background: " + C.carte + "; border: 1px solid " + C.trait + "; border-radius: 16px; color: " + C.texte + "; font-size: 16px; padding: 14px; }",
+      "#card .panel input:focus { outline: none; border-color: " + C.bleu + "99; }",
+      "#card .panel button { " + TILE + " font-size: 15.5px; } #card .panel button ha-icon { color: " + C.pale + "; } #card .panel button.ic { width: 44px; height: 44px; border-radius: 12px; } #card .panel button.ic ha-icon { color: " + C.texte + "; }",
+      "#card .panel button.go { " + MAIN + " } #card .panel button.go ha-icon { color: " + C.bleu + "; }",
+      "#card .panel button.igo { background: " + C.carte2 + "; border-color: " + C.trait + "; color: " + C.texte + "; }",
+      "#card .panel button.stop { background: " + gpsMix(C.rouge, 18) + "; border-color: color-mix(in srgb, " + C.rouge + " 55%, transparent); color: " + C.rouge + "; }",
+      "#card .panel .list small, #card .panel .note { color: " + C.pale + "; }",
+      "#card .panel .row2 .via ha-icon { color: " + C.ambre + "; }",
+      "#card .modes button { border-radius: 14px; background: " + C.carte2 + "; border: 1px solid " + C.trait + "; color: " + C.pale + "; font-size: 12.5px; padding: 10px 2px; }",
+      "#card .modes button.on { " + MAIN + " }",
+      "#card .trow { border-radius: 14px; background: " + C.carte + "; border-color: " + C.trait + "; } #card .trow > ha-icon { color: " + C.rouge + "; } #card .trow.via > ha-icon { color: " + C.ambre + "; }",
+      "#card .trow .tt small { color: " + C.sourd + "; letter-spacing: .04em !important; } #card .trow .del { border-radius: 10px; background: " + C.carte2 + "; border-color: " + C.trait + "; color: " + C.pale + "; } #card .trow .tat { font-weight: 400; }",
+      "#card .hrow, #card .hgpx { border-radius: 14px; background: " + C.carte + "; border-color: " + C.trait + "; color: " + C.texte + "; } #card .hrow ha-icon { color: " + C.vert + "; } #card .hrow small, #card .hgpx small { color: " + C.pale + "; }",
+      "#card .hgpx button { border-radius: 10px; background: " + C.carte2 + "; border-color: " + C.trait + "; color: " + C.texte + "; }",
+      "#card .hsw { border-radius: 12px; border: 0; background: " + C.trait + "; color: " + C.pale + "; } #card .hsw.on { background: " + C.vert + "; color: " + C.fond + "; }",
+      // The routes: a sheet from the bottom; the one chosen blue, the others grey.
+      "#card .rpanel.sheet { background: " + C.carte + "F7; border-top: 1px solid " + C.trait + "; border-radius: 24px 24px 0 0; padding: 12px 16px 16px; box-shadow: 0 -8px 24px rgba(0,0,0,.4); }",
+      "#card .rpanel .ph { color: " + C.texte + "; text-transform: none; letter-spacing: 0 !important; font-size: 15px; font-weight: 400; }",
+      "#card .rpanel .ropt { border-radius: 16px; background: " + C.carte2 + "; border: 1px solid " + C.trait + "; padding: 12px 14px; align-items: flex-start; }",
+      "#card .rpanel .ropt.sel { background: " + gpsMix(C.bleu, 14) + "; border-color: " + C.bleu + "99; } #card .rpanel .ropt b { font-size: 24px; font-weight: 300; } #card .rpanel .ropt.sel b { color: " + C.bleu + "; }",
+      "#card .rpanel .ropt small { color: " + C.pale + "; } #card .rpanel .ropt .r { color: " + C.texte + "; } #card .rpanel .ropt .cost { color: " + C.pale + "; } #card .rpanel .ropt .cost strong { color: " + C.texte + "; } #card .rpanel .ropt .cost em { color: " + C.violet + "; }",
+      "#card .rpanel .ropt .wxl { color: " + C.bleu + "; } #card .rpanel .ropt .wxl.bad { color: " + C.ambre + "; }",
+      "#card .rpanel .seg button { height: 54px; font-size: 17px; } #card .rpanel .seg button.on { " + MAIN + " }",
+      "#card .eur { color: " + C.ambre + "; } #card .lez { color: " + C.vert + "; border-color: " + C.vert + "; border-radius: 6px; }",
+      // The stations: the cheapest green, the prices in their own card.
+      "#card .fpanel .fsort button { border-radius: 10px; color: " + C.pale + "; } #card .fpanel .fsort button.on { " + MAIN + " }",
+      "#card .fpanel .row2 .fpz { font-weight: 400; color: " + C.texte + "; } #card .fpanel .row2.best .fpz { color: " + C.vert + "; } #card .fpanel .row2.best > button:first-child { background: " + gpsMix(C.vert, 12) + "; border-color: color-mix(in srgb, " + C.vert + " 45%, transparent); }",
+      "#card .fpanel .vp, #card .fpanel .vp ha-icon { color: " + C.bleu + "; }",
+      "#card .pprice { background: rgba(10,9,8,.6); } #card .pprice .pp-card { background: " + C.carte + "F7; border-color: " + C.trait + "; border-radius: 18px; padding: 14px 16px; }",
+      "#card .pprice .pph span, #card .pprice .pp-list .fl { font-weight: 500; color: " + C.texte + "; } #card .pprice .pp-addr, #card .pprice .pp-list .fl small { color: " + C.pale + "; } #card .pprice .pp-list .fl { border-top-color: " + C.trait + "; }",
+      "#card .ftag { border-radius: 8px; background: " + C.carte + "EB; border-color: " + C.trait + "; color: " + C.texte + "; font-weight: 500; }",
+      // ----- Calques: a title, sections, a switch a line -----
+      // The scrolling windows keep a hint of transparency (F7): an opaque one
+      // was painted past its own bottom by Chromium (seen on the test bench).
+      "#card .lpanel { border-radius: 18px; background: " + C.carte + "F7; border: 1px solid " + C.trait + "; box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 14px 16px; gap: 0; min-width: 260px; }",
+      "#card .lpanel > b:first-child { color: " + C.texte + "; font-size: 21px; font-weight: 400; letter-spacing: 0 !important; text-transform: none; margin-bottom: 8px; }",
+      "#card .lpanel label { padding: 10px 0; border-bottom: 1px solid " + C.trait + "; font-size: 15.5px; color: " + C.texte + "; gap: 12px; } #card .lpanel label:last-child { border-bottom: 0; }",
+      "#card .lpanel label .dot { width: 12px; height: 12px; box-shadow: none; }",
+      "#card .lpanel input[type=checkbox] { order: 3; margin-left: auto; -webkit-appearance: none; appearance: none; width: 42px; height: 24px; border-radius: 12px; background: " + SW_OFF + "; cursor: pointer; flex: none; }",
+      "#card .lpanel input[type=checkbox]:checked { background: " + SW_ON + "; }",
+      // Room kept for « Fond de carte » (vignettes) and « Éclairage » (a row of
+      // pills), drawn by the layers' panel: .lp-sec, .lp-bases, .lp-pills.
+      "#card .lp-sec { color: " + C.sourd + "; font-size: 12px; font-weight: 500; letter-spacing: .06em !important; text-transform: uppercase; margin: 12px 2px 8px; }",
+      "#card .lp-bases { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }",
+      "#card .lp-bases button { font: inherit; font-size: 12.5px; color: " + C.pale + "; background: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; }",
+      "#card .lp-bases button i { display: block; width: 100%; height: 64px; border-radius: 12px; background: linear-gradient(135deg, var(--bg, #302D29), #2B2925) center / cover; border: 2px solid " + C.trait + "; box-sizing: border-box; }",
+      "#card .lp-bases button.on { color: " + C.texte + "; } #card .lp-bases button.on i { border-color: " + C.rouge + "; }",
+      "#card .lp-pills { display: flex; flex-wrap: wrap; gap: 6px; }",
+      "#card .lp-pills button { font: inherit; font-size: 13.5px; padding: 7px 12px; border-radius: 10px; background: " + C.carte2 + "; border: 1px solid " + C.trait + "; color: " + C.pale + "; cursor: pointer; }",
+      "#card .lp-pills button.on { " + MAIN + " }",
+      // On a phone, the layers rise from the bottom as a sheet (croquis 59, 7).
+      "#card.dock .lpanel, #card.portrait .lpanel { left: 0; right: 0; top: auto; bottom: 0; max-height: 78%; border-radius: 24px 24px 0 0; border-width: 1px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 5; box-shadow: 0 -8px 24px rgba(0,0,0,.4); }",
+      "#card.dock .lpanel::before, #card.portrait .lpanel::before { content: ''; display: block; width: 38px; height: 4px; border-radius: 2px; background: " + C.trait + "; margin: 0 auto 12px; }",
+      "#card .offbtn { border-radius: 12px; border-color: " + C.bleu + "; color: " + C.bleu + "; }",
+      // The « Calques » sheet of the phone (Lieux): switches, then the families' tiles.
+      "#card .ptypes { border-radius: 24px; background: " + C.carte + "F7; border-color: " + C.trait + "; padding: 12px 16px 16px; }",
+      "#card .ptypes .pt-h b { font-size: 21px; font-weight: 400; } #card .ptypes .pt-h + .pt-c { background: " + C.carte2 + "; border-radius: 16px; padding: 0 14px; gap: 0; }",
+      "#card .ptypes .pt-x { border-radius: 12px; } #card .ptypes .pt-all { border-radius: 10px; color: " + C.pale + "; }",
+      "#card .ptypes .pt-c button { opacity: 1; background: none; border: 0; border-bottom: 1px solid " + C.trait + "; border-radius: 0; padding: 0; min-height: 58px; color: " + C.texte + "; font-size: 15.5px; }",
+      "#card .ptypes .pt-c button:last-child { border-bottom: 0; } #card .ptypes .pt-c button ha-icon { color: " + C.pale + "; } #card .ptypes .pt-c button > span { flex: 1; } #card .ptypes .pt-c small { color: " + C.sourd + "; font-size: 12.5px; }",
+      "#card .ptypes .pt-c button::after { content: ''; flex: none; width: 42px; height: 24px; border-radius: 12px; background: " + SW_OFF + "; }",
+      "#card .ptypes .pt-c button.on { border-color: " + C.trait + "; } #card .ptypes .pt-c button.on::after { background: " + SW_ON + "; } #card .ptypes .pt-c button.on ha-icon { color: " + C.bleu + "; }",
+      "#card .ptypes .pt-c button.gpx { border-style: solid; border-color: " + C.trait + "; } #card .ptypes .pt-c button.gpx::after { content: '›'; width: auto; height: auto; background: none; color: " + C.pale + "; font-size: 26px; }",
+      "#card .ptypes .pt-g { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }",
+      "#card .ptypes .pt-g button { opacity: .55; border-radius: 14px; min-height: 52px; font-size: 14px; }",
+      "#card .ptypes .pt-g button.on { opacity: 1; background: color-mix(in srgb, var(--fc) 17%, " + C.carte2 + "); border-color: color-mix(in srgb, var(--fc) 40%, transparent); }",
+      // ----- A place: the vignette, its actions in tiles, Igor's words marked with his eye -----
+      "#card .pvig { border-radius: 20px; background: " + C.carte + "F7; border-color: " + C.trait + "; color: " + C.texte + "; }",
+      "#card .pv-h { padding: 14px 16px 10px; gap: 12px; } #card .pv-h > i { width: 46px; height: 46px; border-radius: 13px; }",
+      "#card .pv-n b { font-size: 21px; font-weight: 400; } #card .pv-n small { font-size: 13.5px; color: " + C.pale + "; } #card .pv-d b { font-size: 20px; font-weight: 400; } #card .pv-d small { color: " + C.sourd + "; }",
+      "#card .pv-c { border-radius: 11px; background: " + C.carte2 + "; border-color: " + C.trait + "; }",
+      "#card .pv-r { padding: 0 16px 10px; gap: 6px 8px; font-size: 13.5px; } #card .pv-open { color: " + C.vert + "; } #card .pv-shut { color: " + C.rouge + "; } #card .pv-star { color: " + C.ambre + "; }",
+      "#card .pv-kv { padding: 0 16px; } #card .pv-kv > div { border-top-color: " + C.trait + "; font-size: 13.5px; } #card .pv-kv span { color: " + C.sourd + "; }",
+      "#card .pv-dep { margin: 0 16px 8px; } #card .pv-dep .dp { border-top-color: " + C.trait + "; } #card .pv-dep .dp b { font-weight: 500; } #card .pv-dep .dp b.rt { color: " + C.vert + "; }",
+      "#card .pv-x, #card .pv-w { margin: 8px 16px 0; padding: 10px 12px; border-radius: 14px; background: " + C.carte2 + "; font-size: 14.5px; line-height: 1.4; }",
+      "#card .pv-x:not(:has(.pv-src)):not(:has(.pf)) { padding-left: 42px; background: " + GPS_EYE_URL + " 12px 11px / 20px 20px no-repeat, " + C.carte2 + "; }",
+      "#card .pv-x p:first-child { margin-top: 0; } #card .pv-src { color: " + C.sourd + "; letter-spacing: .06em !important; }",
+      "#card .pv-a { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 8px; padding: 12px 16px 16px; }",
+      "#card .pv-a button { height: 62px; " + TILE + " font-size: 13px; gap: 5px; } #card .pv-a button ha-icon { color: " + C.pale + "; }",
+      "#card .pv-a button.on { " + MAIN + " grid-column: span 1; } #card .pv-a button.on ha-icon { color: " + C.bleu + "; }",
+      "#card .pv-l { padding: 0 16px 12px; } #card .pv-l a { border-radius: 10px; background: " + C.carte2 + "; border-color: " + C.trait + "; }",
+      "#card .pv-t { background: " + C.carte2 + "; } #card .pv-t i { background: " + C.rouge + "; }",
+      // On a phone the vignette rises from the bottom, as the application's sheets.
+      "#card.dock .pvig, #card.portrait .pvig { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto !important; max-height: 78%; overflow-y: auto; border-radius: 24px 24px 0 0; border-width: 1px 0 0; z-index: 6 !important;",
+      "  padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 -8px 24px rgba(0,0,0,.4); }",
+      "#card.dock .pvig::before, #card.portrait .pvig::before { content: ''; display: block; width: 38px; height: 4px; border-radius: 2px; background: " + C.trait + "; margin: 10px auto 0; }",
+      // Igor's answer over the map: his eye on the left edge, in red.
+      "#card .igans { border-radius: 16px; border-left: 4px solid " + C.rouge + "; } #card .igans .ih { color: " + C.sourd + "; letter-spacing: .06em !important; } #card .igans .ih ha-icon { color: " + C.rouge + "; }",
+      "#card .igans .it { font-size: 15px; } #card .igans .ix, #card .igans .ip button { border-radius: 10px; } #card .igans .ip button { " + MAIN + " }",
+      "#card .leavechip, #card .parkbar { border-radius: 16px; } #card .leavechip .lv-go { border-radius: 12px; " + MAIN + " border: 1px solid; } #card .leavechip .lv-x, #card .parkbar .pk-x { border-radius: 10px; }",
+      "#card .parkbar .pk-h ha-icon { color: " + C.bleu + "; } #card .parkbar .pk-r i { background: " + gpsMix(C.bleu, 30) + "; color: " + C.bleu + "; border-radius: 8px; }",
+      "#card .mappick { border-radius: 16px; background: " + C.carte + "; } #card .mappick button { border-radius: 12px; } #card .mappick > button:first-of-type { " + MAIN + " } #card .mappick > button:first-of-type ha-icon { color: " + C.bleu + "; }",
+      "#card .rc-float { border-radius: 14px; " + PANEL + " color: " + C.texte + "; } #card .alttag { border-radius: 12px; background: " + C.carte + "EB; border-color: " + C.trait + "; }",
+      "#card .alttag.win { color: " + C.vert + "; border-color: " + C.vert + "; } #card .alttag.lose { color: " + C.ambre + "; border-color: " + C.ambre + "; }",
+      // « Autour de moi »: the same panels and chips.
+      "#card .ar-tag .c { background: " + C.carte + "EB; border-color: " + C.trait + "; border-radius: 14px; } #card .ar-tag small { color: " + C.pale + "; } #card .ar-tag.pin .c { border-color: " + C.ambre + "; }",
+      "#card .ar-edge { background: " + C.carte + "D9; border-color: " + C.trait + "; } #card .ar-x { background: " + C.carte + "D9; border-color: " + C.trait + "; } #card .ar-hd { color: " + C.ambre + "; } #card .ar-comp b.n { color: " + C.rouge + "; }",
+      "#card .ar-chips button, #card .ar-cb { background: " + C.carte2 + "; border-color: " + C.trait + "; color: " + C.texte + "; border-radius: 10px; } #card .ar-chips button.on { " + MAIN + " }",
+      "#card .ar-cb.on { background: " + gpsMix(C.ambre, 25) + "; border-color: " + C.ambre + "; } #card .ar-back { border-radius: 12px; " + MAIN + " border: 1px solid; }",
+      // Me: a red dot on foot (its beam: the way faced).
+      "#card .medot b { width: 18px; height: 18px; background: " + C.rouge + "; border: 3px solid " + C.texte + "; box-shadow: 0 0 0 9px rgba(224,55,47,.19), 0 3px 10px rgba(0,0,0,.6); }",
+      "#card .medot .halo { background: rgba(224,55,47,.18); }",
+      "#card .medot .beam::before { background: radial-gradient(52px 46px at 50% 100%, rgba(224,55,47,.5), rgba(224,55,47,0) 75%); }",
+      "#card .homemk .hm-ic { background: " + C.ambre + "; } #card .homemk .hm-t { color: " + C.ambre + "; border-color: " + C.ambre + "; background: " + C.carte + "D9; }"
+    ].join("\n");
+  })(GPS_DA);
   // ----- guidance: OSRM's route, its steps in French -----
   var GPS_SIDE = { left: "à gauche", right: "à droite", "slight left": "légèrement à gauche", "slight right": "légèrement à droite",
     "sharp left": "franchement à gauche", "sharp right": "franchement à droite", straight: "tout droit", uturn: "demi-tour" };
@@ -7013,22 +7231,37 @@
   function gpsPlaceSvg(icon, size, color) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24"><path fill="' + (color || "#fff") + '" d="' + (GPS_PLACE_SVG[icon] || GPS_PLACE_SVG["map-marker"]) + '"/></svg>';
   }
-  // Igor on the map: always the online model (Mistral…), never the house's
-  // local one — /api/nives/ask carries a « situation », which keeps Igor's
-  // server off the local model. An older Igor without it: Assist's agent.
-  function gpsAskIgor(hass, text, agent) {
-    if (hass.callApi) return hass.callApi("POST", "nives/ask", { text: text }).then(function (r) {
+  // Igor on the map: what the map shows comes from the web (OSM, Foursquare,
+  // Tavily…), written by anyone. It never goes through a turn of Igor (his
+  // tools, his conversation): « la phrase d'Igor » is one call to the model
+  // without any tool, nothing kept. `question`: the card's own words and the
+  // user's (≤ 500); `contexte`: the data (≤ 4000); `format`: "texte" | "json".
+  // In Home Assistant: /api/nives/phrase; on the site: /site/api/igor/phrase
+  // (site-hass.js). No other way: no Assist agent behind it.
+  var GPS_PHRASE_Q = 500, GPS_PHRASE_CTX = 4000;
+  function gpsPhraseClip(text, max) {
+    text = String(text == null ? "" : text);
+    return text.length <= max ? text : text.slice(0, max - 1) + "…";
+  }
+  // The context: its lines, as many as fit (the first ones first).
+  function gpsPhraseContext(lines) {
+    var out = "";
+    for (var i = 0; i < lines.length; i++) {
+      var l = String(lines[i] == null ? "" : lines[i]);
+      if (!l) continue;
+      var next = out ? out + "\n" + l : l;
+      if (next.length > GPS_PHRASE_CTX) { if (!out) out = gpsPhraseClip(l, GPS_PHRASE_CTX); break; }
+      out = next;
+    }
+    return out;
+  }
+  function gpsPhrase(hass, question, contexte, format) {
+    if (!hass || !hass.callApi) return Promise.reject(new Error("Igor injoignable"));
+    var body = { contexte: gpsPhraseClip(contexte, GPS_PHRASE_CTX), format: format === "json" ? "json" : "texte" };
+    if (question) body.question = gpsPhraseClip(question, GPS_PHRASE_Q);
+    return hass.callApi("POST", "nives/phrase", body).then(function (r) {
       if (r && r.ok && r.text) return r.text;
       throw new Error((r && r.error) || "vide");
-    }, function (e) { if (e && (e.status_code === 404 || e.status === 404)) return gpsAskAgent(hass, text, agent); throw e; });
-    return gpsAskAgent(hass, text, agent);
-  }
-  function gpsAskAgent(hass, text, agent) {
-    var hs = hass.states, a = agent || Object.keys(hs).find(function (id) { return id.indexOf("conversation.") === 0 && /igor|nives/i.test(id + " " + ((hs[id].attributes || {}).friendly_name || "")); });
-    return hass.callWS(Object.assign({ type: "conversation/process", text: text, language: "fr" }, a ? { agent_id: a } : {})).then(function (r) {
-      var said = r && r.response && r.response.speech && r.response.speech.plain && r.response.speech.plain.speech;
-      if (!said || r.response.response_type === "error") throw new Error("vide");
-      return said;
     });
   }
   // The style expressions, made once: a feature → its family, its icon.
@@ -7594,6 +7827,8 @@
             // The card itself in fullscreen: drawn in the page's top layer,
             // over everything and out of any container that would hold it.
             if (this.config.edge_to_edge !== true || document.fullscreenElement || !this.requestFullscreen) return;
+            // Sur le site d'Igor, jamais au premier toucher : seulement par le bouton « Plein écran ».
+            if (this.onSite()) return;
             try { this.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); } catch (e) { /* not offered here */ }
           }, { passive: true });
         }
@@ -7727,7 +7962,7 @@
     // mode on while this map is open (a word every minute) and off after.
     inHaApp() { return /Home ?Assistant/i.test(navigator.userAgent || ""); }
     appLive(on, ask) {
-      if (!this._hass || !this._hass.callApi || this.config.app_location === false) return Promise.resolve(null);
+      if (!this._hass || !this._hass.callApi || this.config.app_location === false || this.onSite()) return Promise.resolve(null);
       if (on) this.appMode = true;
       return this._hass.callApi("POST", "nives/phone/live", { on: !!on, ask: !!ask, notify: this.config.phone_notify || "" }).then((r) => {
         this.appInfo = r;
@@ -7850,7 +8085,7 @@
       // The head unit (controls: rail, its own GPS): the car's place,
       // device_tracker.igor_voiture — Igor's server takes it before GPS Logger's.
       var ent = this.config.publish_position, headUnit = this.config.controls === "rail" && !!this.config.local_gps;
-      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi) return;
+      if (ent === false || !(this.phoneGps() || headUnit) || !this._hass || !this._hass.callApi || this.onSite()) return;
       var now = Date.now(), last = this.pubPos;
       if (last && now - last.t < 15000 && gpsDist(last.p, p) < 25) return;
       if (last && now - last.t < (headUnit ? 5000 : 3000)) return;   // the house's history spared
@@ -7859,7 +8094,7 @@
         speed: speed != null && isFinite(speed) ? speed : null, heading: heading != null && isFinite(heading) ? heading : null }, this.sensReport())).catch(() => { /* next fix */ });
     }
     build() {
-      try { gpsFontDeclare(); } catch (e) { /* the system's font then */ }
+      try { gpsFontDeclare(); gpsBarlowDeclare(); } catch (e) { /* the system's font then */ }
       this.root = this.attachShadow({ mode: "open" });
       this.root.innerHTML = scaled(
         '<link rel="stylesheet" href="' + GPS_MAPLIBRE + '.css" data-ml-css><style>' +
@@ -8304,19 +8539,19 @@
         // The map carries `no-swipe`: a finger dragging it moves the map,
         // never the dashboard's page (the swipe-between-tabs module above
         // reads this very class).
-        '</style><ha-card id="card"><div id="map" class="no-swipe"></div><div class="msg" id="msg">Chargement de la carte…</div>' +
+        "\n" + GPS_THEME_CSS + '</style><ha-card id="card"><div id="map" class="no-swipe"></div><div class="msg" id="msg">Chargement de la carte…</div>' +
         '<div class="btns"><button id="locate" data-l="Ma position" title="Ma position" hidden><ha-icon icon="mdi:crosshairs"></ha-icon></button><button id="recenter" data-l="Recentrer" title="Recentrer" hidden><ha-icon icon="mdi:crosshairs-gps"></ha-icon></button>' +
         '<button id="orient" data-l="Nord" title="Orientation"><ha-icon icon="mdi:navigation-variant"></ha-icon></button>' +
         '<button id="dest" data-l="Étape" title="Destination"><ha-icon icon="mdi:flag-checkered"></ha-icon></button>' +
         '<button id="fuel" data-l="Stations" title="Stations-service"><ha-icon icon="mdi:gas-station"></ha-icon></button>' +
         '<button id="voice" data-l="Voix" title="Voix du guidage"><ha-icon icon="mdi:volume-high"></ha-icon></button>' +
         '<button id="overview" data-l="Itinéraires" title="Choisir l’itinéraire" hidden><ha-icon icon="mdi:map-search"></ha-icon></button>' +
-        '<button id="places" data-l="Lieux" title="Lieux" hidden><ha-icon icon="mdi:map-marker-multiple"></ha-icon></button>' +
+        '<button id="places" data-l="Lieux" title="Lieux" hidden><ha-icon icon="mdi:map-marker-outline"></ha-icon></button>' +
         '<button id="hike" data-l="Rando" title="Randonnée"><ha-icon icon="mdi:hiking"></ha-icon></button>' +
         '<button id="around" data-l="Autour" title="Autour de moi" hidden><ha-icon icon="mdi:binoculars"></ha-icon></button>' +
-        '<button id="layers" data-l="Couches" title="Couches"><ha-icon icon="mdi:layers"></ha-icon></button>' +
+        '<button id="layers" data-l="Calques" title="Calques"><ha-icon icon="mdi:layers-outline"></ha-icon></button>' +
         '<button id="full" data-l="Plein écran" title="Plein écran"><ha-icon icon="mdi:fullscreen"></ha-icon></button></div>' +
-        '<div class="dbar" id="dbar"><ha-icon icon="mdi:magnify"></ha-icon><span>Où allez-vous ?</span><button type="button" class="dmic" id="dmic" title="Demander à Igor"><ha-icon icon="mdi:microphone"></ha-icon></button></div><div class="dside" id="dside"></div>' +
+        '<div class="dbar" id="dbar"><ha-icon icon="mdi:magnify"></ha-icon><span>Où allez-vous ?</span><button type="button" class="dmic" id="dmic" title="Parler à Igor">' + gpsEye(22) + '</button></div><div class="dside" id="dside"></div>' +
         '<div class="igans" id="igans" hidden></div>' +
         '<div class="jinset" id="jinset" hidden></div><div class="nav" id="nav" hidden><ha-icon id="navIcon" icon="mdi:arrow-up"></ha-icon><div style="min-width:0"><div class="d" id="navD"></div><div class="t" id="navT"></div><div class="x" id="navX" hidden></div><div class="l" id="navL" hidden></div></div></div>' +
         '<div class="glow" id="glow" hidden></div>' +
@@ -8337,9 +8572,9 @@
         '<div class="panel" id="panel" hidden><div class="ph"><span>destination</span><button id="pclose" class="ic" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
         '<div class="list" id="ptrip" hidden></div>' +
         '<div class="modes" id="pmodes"><button type="button" data-m="car"><ha-icon icon="mdi:car"></ha-icon><span>Voiture</span></button><button type="button" data-m="transit"><ha-icon icon="mdi:bus"></ha-icon><span>Transports</span></button><button type="button" data-m="pedestrian"><ha-icon icon="mdi:walk"></ha-icon><span>À pied</span></button><button type="button" data-m="bicycle"><ha-icon icon="mdi:bike"></ha-icon><span>Vélo</span></button></div>' +
-        '<form id="pform"><input id="pq" type="text" enterkeyhint="search" placeholder="Adresse, ville, lieu…" autocomplete="off"><button class="go" type="submit"><ha-icon icon="mdi:magnify"></ha-icon><span>Chercher</span></button><button class="igo" type="button" id="pigor" title="Demander à Igor"><ha-icon icon="mdi:robot-happy-outline"></ha-icon><span>Igor</span></button></form>' +
+        '<form id="pform"><input id="pq" type="text" enterkeyhint="search" placeholder="Adresse, ville, lieu…" autocomplete="off"><button class="go" type="submit"><ha-icon icon="mdi:magnify"></ha-icon><span>Chercher</span></button><button class="igo" type="button" id="pigor" title="Demander à Igor">' + gpsEye(20) + '<span>Igor</span></button></form>' +
         '<div class="list" id="plist"></div><div class="list" id="pfav"></div><div class="list" id="phist" hidden></div><button class="stop" id="pstop" hidden><ha-icon icon="mdi:close-octagon-outline"></ha-icon><span>Arrêter le guidage</span></button></div>' +
-        '<div class="hud sp"><div class="speed" id="speed"><b>0</b><span>KM/H</span></div></div>' +
+        '<div class="hud sp"><div class="speed" id="speed"><b>0</b><span>km/h</span></div></div>' +
         '<div class="hud lim"><div class="sign" id="limit" hidden>' + GPS_SIGN + "</div></div>" +
         '<div class="snap" id="snapEl"></div></ha-card>');
       var $ = (id) => this.root.getElementById(id);
@@ -8418,9 +8653,10 @@
       if (this.config.controls === "dock" && !this.config.display_only) {
         $("card").classList.add("dock");
         $("dside").appendChild($("orient")); $("dside").appendChild($("recenter")); $("dside").appendChild($("locate"));
+        try { this.siteFullButton(); } catch (e) { /* sans bouton */ }
         $("locate").hidden = false;
         $("dest").hidden = true; $("full").hidden = true; $("places").hidden = false;
-        $("layers").setAttribute("data-l", "Réglages"); $("layers").firstElementChild.setAttribute("icon", "mdi:cog");
+        $("layers").setAttribute("data-l", "Calques");
         $("overview").setAttribute("data-l", "Itinéraire");
         $("dbar").addEventListener("click", () => $("dest").click());
         $("places").classList.toggle("on", !this.poiOff);
@@ -8573,7 +8809,7 @@
     styleUrl() {
       // Igor's spare map (OpenStreetMap, France, served by Home Assistant):
       // when TomTom does not answer, or when chosen in the settings.
-      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
+      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || this.spareThemeNow(); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
       if (this.config.style) return this.config.style;
       // The CARTO dark PNG tiles online by default (cached by the browser):
       // the same images the offline basemap would serve, so the same drawing
@@ -9070,6 +9306,7 @@
     }
     onlineStyle() {
       var t = this.config.tiles;
+      if (this.ttDown) return GPS_ONLINE_STYLE;
       // `basemap: tomtom` — TomTom's dark map through Home Assistant, with the
       // key of Igor's options (never in the dashboard). 512 px pictures.
       // `basemap: tomtom-3d` (the phone): TomTom's vector map, relayed whole
@@ -9752,6 +9989,8 @@
       // The spare map: is it there (its tiles on Home Assistant)? Chosen in
       // the settings, it is used at once; otherwise it waits for TomTom to fail.
       try { this.spareStat = await this._hass.callApi("GET", "nives/spare/status"); } catch (e) { this.spareStat = null; }
+      if (this.fondGet() === "igor" && !this.spareOn) this.spareOn = true;
+      if (this.spareOn && !(this.spareStat && this.spareStat.usable)) this.toast("Fond d'Igor : ses tuiles ne sont pas encore sur le serveur de la carte (téléchargement à lancer) : la carte reste vide en dessous", 9000);
       // Mapbox (« Fond de carte : Mapbox », or `basemap: mapbox`): its token
       // from Igor's options, its engine from Mapbox. Missing or refused: the
       // map goes on with TomTom (or Igor's), and says why.
@@ -9760,7 +9999,7 @@
         try {
           var mc = await this._hass.callApi("GET", "nives/mapbox");
           if (mc && this.mbStdOnly) mc = Object.assign({}, mc, { style: GPS_MBX_STD });
-          if (!mc || !mc.ok) throw new Error("clé Mapbox absente (options d'Igor)");
+          if (!mc || !mc.ok) throw new Error(this.onSite() ? "pas de jeton public Mapbox (pk.) sur le serveur de la carte" : "clé Mapbox absente (options d'Igor)");
           // MapLibre already in this page (another map opened before): Mapbox
           // cannot draw here until the page starts afresh — once, by itself.
           if (Set._classRegistryKey || Error._classRegistryKey) {
@@ -9773,7 +10012,7 @@
           var mbcss = this.root.querySelector("link[data-ml-css]");
           if (mbcss) mbcss.setAttribute("href", "https://api.mapbox.com/mapbox-gl-js/v" + GPS_MAPBOX_VER + "/mapbox-gl.css");
           this.spareOn = false;
-        } catch (e) { this.mapboxOff = true; this.toast("Mapbox indisponible · " + ((e && e.message) || ""), 8000); }
+        } catch (e) { this.mapboxOff = true; this.mapboxWhy = (e && e.message) || ""; this.toast("Mapbox indisponible · " + this.mapboxWhy, 8000); }
       }
       if (!this.mapboxCfg && !ml) { try { await loadML(); } catch (e) { this.message(e.message); this.loading = false; return; } }
 
@@ -9785,6 +10024,7 @@
           var tok = style.indexOf(window.location.origin + "/api/nives/") === 0 && this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
           var r = await fetch(style, tok ? { headers: { Authorization: "Bearer " + tok } } : undefined);
           if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
+          if (!r.ok && !this.spareOn && !this.ttDown && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.noKeyFallback("TomTom " + (r.status === 404 ? "sans clé" : "refuse (" + r.status + ")"), p); return; }
           if (!r.ok) {
             this.message("carte : style · réponse " + r.status + (r.status === 401 ? " (session expirée — recharge la page)" : r.status === 403 ? " (accès refusé)" : ""));
             this.loading = false; return;
@@ -9965,10 +10205,11 @@
         if (this.mapboxCfg && /api\.mapbox\.com/.test(eu) && err && (err.status === 401 || err.status === 403)) {
           this.mapboxOff = true; this.toast("Clé Mapbox refusée : retour à la carte habituelle", 9000); setTimeout(() => this.restartMap(), 0); return;
         }
-        if (!this.spareOn && /\/api\/nives\/tomtom\/|api\.tomtom\.com/.test(eu)) {
+        if (!this.spareOn && (/\/api\/nives\/tomtom\/|api\.tomtom\.com/.test(eu) || eu.indexOf(this.nivesUrl("tomtom/")) >= 0)) {
           var tn = Date.now();
           this.ttFails = (this.ttFails || []).filter((x) => tn - x < 30000).concat([tn]);
           if (this.ttFails.length >= 8 && this.spareStat && this.spareStat.usable) this.goSpare("TomTom ne répond pas");
+          else if (this.ttFails.length >= 8 && !this.ttDown) this.noKeyFallback("TomTom ne répond pas");
         }
         // A tile or an icon refused now and then: the map goes on. Said on the
         // screen only in debug (the console keeps it), never an address there.
@@ -11927,13 +12168,14 @@
           if (this.m3win && this.m3win.isConnected) map3dTint(this.m3win, this);
         } catch (e) { /* no card */ }
         if (pr !== this.mbPreset) { this.mbPreset = pr; try { this.map.setConfigProperty("basemap", "lightPreset", pr); } catch (e) { /* a style without it */ } }
+        this.mbPaletteApply();
         return;
       }
       if (this.spareOn && this.map) {
         var tn = Date.now();
         if (this.spareThemeAt && tn - this.spareThemeAt < 60000) return;
         this.spareThemeAt = tn;
-        var th = this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
+        var th = this.spareThemeNow();
         try { this.$("card").classList.toggle("day", th === "jour"); } catch (e) { /* no card */ }
         if (th !== this.spareTheme) { this.spareTheme = th; this.buildKept = null; this.tintKept = null; this.styleNow = this.styleUrl(); try { this.map.setStyle(this.styleNow, { diff: false }); } catch (e) { /* next time */ } }
         return;
@@ -12249,15 +12491,11 @@
     // seen through them at that strength.
     mbSeeSlot() { return this.mbSee() >= 0.99 ? "top" : "middle"; },
     gl() { return this.mapboxCfg && window.mapboxgl ? window.mapboxgl : window.maplibregl; },
-    wantMapbox() { return this.config.mapbox !== false; },
+    wantMapbox() { return this.config.mapbox !== false && ["igor", "tomtom"].indexOf(this.fondGet()) < 0; },
     // Mapbox's light: dawn, day, dusk or night, from the sun (Home Assistant's
     // sun.sun), or held by « Jour et nuit ».
-    mapboxPreset() {
-      var L = this.look || {}, sun = this._hass && this._hass.states["sun.sun"], a = (sun && sun.attributes) || {};
-      var el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
-      if (!isFinite(el)) return sun && sun.state === "below_horizon" ? "night" : "day";
-      return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
-    },
+    // « Éclairage » du panneau des calques (gps-fond.js) ; sans sun.sun, l'heure.
+    mapboxPreset() { return this.lightPreset(); },
     // The Mapbox map: Mapbox Standard (or the style of Igor's options), its
     // 3D buildings and landmarks, its own place names; no street names nor
     // shops of its own (Igor's places, and a touch on a street, say them).
@@ -12267,8 +12505,8 @@
       var map = new mb.Map({
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
-        config: { basemap: { lightPreset: (this.mbPreset = this.mapboxPreset()), show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true } },
+        config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
+          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -12282,7 +12520,7 @@
       // shows it on small maps): its terms want it on the map, never hidden.
       var compact = () => { try { var lg = this.$("map").querySelector(".mapboxgl-ctrl-logo"); if (lg) lg.classList.add("mapboxgl-compact"); } catch (e) { /* */ } };
       map.on("load", compact); map.on("styledata", compact);
-      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.calquesApply(); });
+      map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
       // A touch on one of Mapbox's own places: kept for the map's touch (the
       // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
@@ -12378,33 +12616,8 @@
       var kmh = (this.speedMps ? this.speedMps() : 0) * 3.6, reach = kmh > 90 ? 1000 : 500, c = this.camAhead;
       if (c && c.d <= reach) this.camKeep = c.id; else if (!c || c.id !== this.camKeep) this.camKeep = null;
       var cam = c && (c.d <= reach || c.id === this.camKeep) ? [Math.round(c.d), c.limit || "", String(c.what).replace(/[~;|]/g, " ").slice(0, 24), c.noSpeed ? 1 : 0].join("~") : "";
-      var ev = [];
-      if (guided) {
-        (this.pois || []).forEach((q) => {
-          if (q.kind !== "camera" || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
-          var d = this.routeAhead(q.p, 25); if (d != null && d <= left) ev.push(["c", d, (q.what || "radar") + (q.limit ? " " + q.limit : "")]);
-        });
-        var fuels = [];
-        (this.fluxFuel || []).forEach((q) => {
-          var pr = (q.prices || {}).gazole; if (pr == null || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
-          var d = this.routeAhead(q.p, 250); if (d != null && d <= left) fuels.push({ d: d, pr: pr, b: q.brand || q.label || "station", p: q.p });
-        });
-        fuels.sort((a, b) => a.pr - b.pr);
-        fuels.slice(0, 2).forEach((f) => ev.push(["f", f.d, f.b + " " + f.pr.toFixed(3).replace(".", ","), f.p[1].toFixed(4) + "," + f.p[0].toFixed(4)]));
-        // A jam: where it starts, its length and how bad (1 slow, 2 jammed),
-        // so the head unit's frieze colours the stretch, not just a point.
-        (R.jams || []).forEach((j) => {
-          var a = R.cum[Math.min(j.start, R.cum.length - 1)], z = R.cum[Math.min(j.end, R.cum.length - 1)];
-          if (z > here + 30) ev.push(["j", Math.max(0, a - here), j.level === 2 ? (j.delay >= 60 ? "+" + Math.round(j.delay / 60) + " min" : "bouchon") : "ralenti", Math.round(z - Math.max(a, here)), j.level === 2 ? 2 : 1]);
-        });
-        // The toll booths (where a toll stretch begins and ends), the one just
-        // passed too (down to 1.5 km behind): the head unit tells « sortie de
-        // péage » from an overtaking when the car pulls away.
-        (R.tolls || []).forEach((sp) => [sp[0], sp[1]].forEach((ix) => { var a = R.cum[Math.min(ix, R.cum.length - 1)]; if (a > here - 1500) ev.push(["p", a - here, "péage"]); }));
-        // Weather that troubles the driving, at the hour the car gets there:
-        // « w~distance~libellé~longueur~kind » (rain, snow, ice, fog, storm, wind).
-        if (this.wx && this.wxR === R) this.wx.zones.forEach((z) => { if (z.b > here) ev.push(["w", Math.max(0, z.a - here), z.label, Math.round(z.b - Math.max(z.a, here)), z.kind]); });
-      }
+      // What lies ahead on the route (cameras, cheap fuel, jams, tolls, weather): gps-guidage-vue.js.
+      var ev = guided ? this.routeEvents(R, here, left) : [];
       ev.sort((a, b) => a[1] - b[1]);
       var evl = ev.slice(0, 6).map((x) => [x[0], Math.round(x[1]), String(x[2]).replace(/[~;|]/g, " ").slice(0, 18)].concat(x.length > 3 ? [x[3], x[4]] : []).join("~"));
       // After the events: the limit of the road the car is on, and its name
@@ -13593,7 +13806,7 @@
       this.$("card").classList.remove("around");
       try { (this.arPoiLayers || []).forEach((id) => { if (this.map && this.map.getLayer(id)) this.map.setLayoutProperty(id, "visibility", "visible"); }); } catch (e) { /* fine */ }
       this.arPoiLayers = null; this.arVel = 0;
-      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", "default"); } catch (e) { /* fine */ }
+      try { if (this.mapboxCfg && this.map && this.map.setConfigProperty) this.map.setConfigProperty("basemap", "theme", this.mbPalette(this.mbPreset).theme); } catch (e) { /* fine */ }
       this.mbLookKept = null; try { this.mbLookApply(); } catch (e) { /* fine */ }
       try { if (this.map && this.arFov0 && this.map.transform) { this.map.transform.fov = this.arFov0; this.arFov0 = null; } if (this.map && this.arMaxZoom != null) { this.map.setMaxZoom(this.arMaxZoom); this.arMaxZoom = null; } } catch (e) { /* fine */ }
       try { if (this.map && this.map.setMaxPitch && this.arMaxPitch != null) { if (this.map.getPitch() > this.arMaxPitch) this.map.jumpTo({ pitch: this.arMaxPitch }); this.map.setMaxPitch(this.arMaxPitch); } } catch (e) { /* fine */ }
@@ -14056,9 +14269,11 @@
       var draw = () => {
         var all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]);
         var C = this.calquesGet();
-        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div>' +
+        d.innerHTML = '<div class="pt-h"><b>Calques</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="pt-c"></div><div class="pt-f"></div>' +
           '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all">' + (none ? "Tout afficher" : "Tout masquer") + '</button></div><div class="pt-g"></div>';
         var cg = d.querySelector(".pt-c");
+        // Le fond de carte et son éclairage (gps-fond.js).
+        try { this.fondRows(d.querySelector(".pt-f"), draw); } catch (e) { console.warn("igor-gps-card: fond", e); }
         [["trails", "mdi:hiking", "Sentiers de randonnée", "GR, GRP, PR"], ["gpx", "mdi:map-marker-path", "Mes tracés GPX", (this.gpxList ? this.gpxList().length : 0) + " tracé(s) · importer, afficher, préparer avec Igor"], ["relief", "mdi:terrain", "Relief et altitudes", "relief 3D, ombrage, courbes de niveau"], ["transit", "mdi:subway-variant", "Transports en commun", "métro, RER et train, tram · arrêts et gares"], ["souvenirs", "mdi:image-multiple", "Souvenirs", "vos photos Nextcloud, là où elles ont été prises"], ["ign", "mdi:map-legend", "Carte IGN", "le Plan IGN (Géoplateforme) sous la carte : chemins, lieux-dits"]].forEach((x) => {
           var on = x[0] === "trails" ? !!this.trailsOn : x[0] === "gpx" ? true : !!C[x[0]], b = document.createElement("button");
           b.type = "button"; b.className = on ? "on" : ""; b.style.setProperty("--fc", "var(--acc)");
@@ -14425,12 +14640,14 @@
         var where = poi ? [poi.street, poi.city].filter(Boolean).join(", ") : "";
         var mo = await Promise.race([moreP, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
         var fq = mo && mo.fsq, wb = mo && mo.web;
-        var txt = "Je regarde sur la carte « " + name + " » (" + kind + (where ? ", " + where : "") + ")" + (dist != null ? ", à " + gpsMetres(dist) + " de moi" : "") +
-          ". Il est " + when + (poi && poi.opening_hours ? ", horaires : " + poi.opening_hours : "") +
-          (fq && fq.rating ? ", note Foursquare " + fq.rating + "/10" : "") + (fq && fq.price ? ", prix " + fq.price : "") + (fq && fq.open_now != null ? (fq.open_now ? ", ouvert maintenant" : ", fermé maintenant") : "") +
-          (wb && wb.answer ? ". Ce qu'on en dit sur le web : " + wb.answer : "") +
-          ". En trois phrases courtes : qu'est-ce que c'est, est-ce que ça vaut le coup d'y aller maintenant, et un conseil.";
-        try { var said = await gpsAskIgor(this._hass, txt, this.config.agent); extra.innerHTML = '<b class="pv-src">Igor</b><p>' + esc(said) + '</p>'; }
+        // The place's card is data from the web: the context, never the question.
+        var ctx = gpsPhraseContext([
+          "Lieu regardé sur la carte : « " + name + " » (" + kind + (where ? ", " + where : "") + ")" + (dist != null ? ", à " + gpsMetres(dist) + " de moi" : "") + ".",
+          "Il est " + when + (poi && poi.opening_hours ? ", horaires : " + poi.opening_hours : "") + "." +
+            (fq && fq.rating ? " Note Foursquare " + fq.rating + "/10." : "") + (fq && fq.price ? " Prix " + fq.price + "." : "") + (fq && fq.open_now != null ? (fq.open_now ? " Ouvert maintenant." : " Fermé maintenant.") : ""),
+          wb && wb.answer ? "Ce qu'on en dit sur le web : " + wb.answer : "",
+        ]);
+        try { var said = await gpsPhrase(this._hass, "En trois phrases courtes : qu'est-ce que c'est, est-ce que ça vaut le coup d'y aller maintenant, et un conseil.", ctx, "texte"); extra.innerHTML = '<b class="pv-src">Igor</b><p>' + esc(said) + '</p>'; }
         catch (err) { extra.innerHTML = '<div class="pv-wait">Igor n\'a pas répondu.</div>'; }
         place();
       });
@@ -14926,11 +15143,11 @@
       var ctx = ["Nous sommes " + this.igorWhen() + ", je me déplace " + mode + (this.speedMps() > 1.5 ? " à " + Math.round(this.speedMps() * 3.6) + " km/h" : " (arrêté)") + (this.roadName && this.roadName.name ? ", sur " + this.roadName.name : "") + "."];
       ctx.push("Ma position : " + here[1].toFixed(5) + ", " + here[0].toFixed(5) + (this.localLive() ? " (GPS du téléphone, ±" + Math.round(this.accuracy || 0) + " m)" : "") + (this.homeHere ? ". Je suis chez moi, à la maison." : "."));
       if (this.dest && R) ctx.push("Je vais à " + this.dest.name + (R.cum && this.along != null ? ", il reste " + gpsMetres(Math.max(0, R.cum[R.cum.length - 1] - this.along)) : "") + ".");
-      var txt = "Tu es Igor, mon copilote. Ma question : « " + question + " ».\n" + ctx.join(" ") +
-        "\nLieux autour (id | nom | type | distance | direction | infos) :\n" + (lines.length ? lines.join("\n") : "(aucun lieu connu ici)") +
-        "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"ta réponse, 1 à 3 phrases courtes à l'oral, en français\", \"lieux\": [\"id\", …]} — « lieux » : de 0 à 5 id de la liste, ceux que tu recommandes ou dont tu parles, le meilleur d'abord. Tiens compte de l'heure et des horaires.";
+      // The user's words and the card's own rule are the question; the places (from the web) are the context.
+      var q = "Tu es mon copilote. Ma question : « " + gpsPhraseClip(question, 220) + " ». Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"1 à 3 phrases courtes à l'oral\", \"lieux\": [\"id\", …]}, « lieux » : 0 à 5 id de la liste, le meilleur d'abord. Tiens compte de l'heure et des horaires.";
+      var ctxText = gpsPhraseContext([ctx.join(" "), "Lieux autour (id | nom | type | distance | direction | infos) :"].concat(lines.length ? lines : ["(aucun lieu connu ici)"]));
       try {
-        var said = await gpsAskIgor(this._hass, txt, this.config.agent), A = this.igorParse(said);
+        var said = await gpsPhrase(this._hass, q, ctxText, "json"), A = this.igorParse(said);
         var chosen = A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean);
         this.showIgor("Igor", question, A.say || "…", chosen);
         if (A.say) this.say(A.say, "igor", true);
@@ -14985,11 +15202,11 @@
       cands.forEach((p) => { p.km = kmOf([p.lon, p.lat]); });
       cands.sort((x, y) => x.km - y.km);
       var arr = new Date(Date.now() + R0.duration * 1000), hm = String(arr.getHours()).padStart(2, "0") + ":" + String(arr.getMinutes()).padStart(2, "0");
-      var txt = "Tu es Igor, mon copilote. Je pars " + this.igorWhen() + " vers " + (d && d.name || "ma destination") + " : " + Math.round(total / 1000) + " km, " + Math.round(R0.duration / 60) + " min, arrivée vers " + hm + ".\n" +
-        "Lieux le long du trajet (id | nom | type | km depuis le départ | infos) :\n" + (cands.length ? cands.map((p) => this.igorLine(p, p.km)).join("\n") : "(aucun)") +
-        "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"2 phrases courtes à l'oral : ce qui vaut le coup sur ce trajet" + (R0.duration > 7200 ? ", et où faire une pause vers la 2e heure (le lieu et son km)" : "") + "\", \"lieux\": [\"id\", …]} — 0 à 4 id de la liste.";
+      var q = "Tu es mon copilote, je pars en voiture. Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"2 phrases courtes à l'oral : ce qui vaut le coup sur ce trajet" + (R0.duration > 7200 ? ", et où faire une pause vers la 2e heure (le lieu et son km)" : "") + "\", \"lieux\": [\"id\", …]}, 0 à 4 id de la liste.";
+      var ctxText = gpsPhraseContext(["Départ " + this.igorWhen() + " vers " + (d && d.name || "ma destination") + " : " + Math.round(total / 1000) + " km, " + Math.round(R0.duration / 60) + " min, arrivée vers " + hm + ".",
+        "Lieux le long du trajet (id | nom | type | km depuis le départ | infos) :"].concat(cands.length ? cands.map((p) => this.igorLine(p, p.km)) : ["(aucun)"]));
       try {
-        var A = this.igorParse(await gpsAskIgor(this._hass, txt, this.config.agent));
+        var A = this.igorParse(await gpsPhrase(this._hass, q, ctxText, "json"));
         if (!A.say || this.guideKey !== key) return;
         this.showIgor("Igor · votre trajet", "", A.say, A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean));
         this.say(A.say, "igor", true);
@@ -15006,9 +15223,9 @@
       if (!pts.length) return;
       var subs = Object.keys(GPS_PLACE_OF).filter((k) => ["manger", "tourisme", "nature"].indexOf(GPS_PLACE_OF[k][0]) >= 0 || k === "toilets");
       this.igorNear(pts, 2500, subs, 40).then((cands) => {
-        var txt = "Tu es Igor, mon copilote. Je conduis depuis près de 2 heures (" + this.igorWhen() + ").\nLieux dans les 25 prochains km (id | nom | type | distance | infos) :\n" + cands.map((p) => this.igorLine(p)).join("\n") +
-          "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"1 à 2 phrases à l'oral pour me proposer une pause précise\", \"lieux\": [\"id\"]}.";
-        return gpsAskIgor(this._hass, txt, this.config.agent).then((said) => {
+        var q = "Tu es mon copilote, je conduis depuis près de 2 heures. Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"1 à 2 phrases à l'oral pour me proposer une pause précise\", \"lieux\": [\"id\"]}.";
+        var ctxText = gpsPhraseContext(["Nous sommes " + this.igorWhen() + ".", "Lieux dans les 25 prochains km (id | nom | type | distance | infos) :"].concat(cands.map((p) => this.igorLine(p))));
+        return gpsPhrase(this._hass, q, ctxText, "json").then((said) => {
           var A = this.igorParse(said);
           if (!A.say) return;
           this.showIgor("Igor · une pause ?", "", A.say, A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean));
@@ -15027,11 +15244,12 @@
       var cands = await this.igorNear(pts, 400, subs, 50);
       var hours = t.km / 4.5 + (t.up || 0) / 600, sun = this._hass.states["sun.sun"], set = sun && sun.attributes && sun.attributes.next_setting ? new Date(sun.attributes.next_setting) : null;
       var setTxt = set ? "coucher du soleil " + String(set.getHours()).padStart(2, "0") + ":" + String(set.getMinutes()).padStart(2, "0") : "";
-      var txt = "Tu es Igor. Prépare-moi cette randonnée : « " + t.name + " », " + t.km.toFixed(1) + " km, D+ " + Math.round(t.up || 0) + " m, environ " + (Math.floor(hours) + " h " + String(Math.round((hours % 1) * 60)).padStart(2, "0")) + " de marche. Il est " + this.igorWhen() + (setTxt ? ", " + setTxt : "") + ".\n" +
-        "Le long du tracé (id | nom | type | distance au point le plus proche | infos) :\n" + (cands.length ? cands.map((p) => this.igorLine(p)).join("\n") : "(rien de connu)") +
-        "\nRéponds UNIQUEMENT par un objet JSON : {\"dire\": \"4 phrases courtes : difficulté, heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer\", \"lieux\": [\"id\", …]} — 0 à 5 id utiles.";
+      // The track's name comes from a file or the web: in the context, with the rest.
+      var q = "Prépare-moi cette randonnée. Réponds UNIQUEMENT par un objet JSON : {\"dire\": \"4 phrases courtes : difficulté, heure limite de départ pour rentrer avant la nuit, l'eau et les toilettes, ce qu'il ne faut pas manquer\", \"lieux\": [\"id\", …]}, 0 à 5 id utiles.";
+      var ctxText = gpsPhraseContext(["Randonnée « " + gpsPhraseClip(t.name, 120) + " », " + t.km.toFixed(1) + " km, D+ " + Math.round(t.up || 0) + " m, environ " + (Math.floor(hours) + " h " + String(Math.round((hours % 1) * 60)).padStart(2, "0")) + " de marche. Il est " + this.igorWhen() + (setTxt ? ", " + setTxt : "") + ".",
+        "Le long du tracé (id | nom | type | distance au point le plus proche | infos) :"].concat(cands.length ? cands.map((p) => this.igorLine(p)) : ["(rien de connu)"]));
       try {
-        var A = this.igorParse(await gpsAskIgor(this._hass, txt, this.config.agent));
+        var A = this.igorParse(await gpsPhrase(this._hass, q, ctxText, "json"));
         this.showIgor("Igor · la rando", t.name, A.say || "…", A.ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean));
       } catch (e) { this.showIgor("Igor · la rando", t.name, "Igor n'a pas répondu.", []); }
     },
@@ -15758,6 +15976,1270 @@
     }
   });
 
+  // ----- Le fond de carte et son éclairage (« Lieux » → Calques) -----
+  // « Fond » : Mapbox 3D (Standard aux couleurs d'Igor, croquis 59), « Igor »
+  // (le fond d'Igor : la carte de secours, /…/spare/style.json), TomTom quand
+  // le tableau le prévoit. « Éclairage » : Auto (le soleil de sun.sun, sinon
+  // l'heure), Aube, Jour, Crépuscule, Nuit. Les deux sont gardés dans ce
+  // navigateur (localStorage) ; rien d'écrit dans la maison.
+  var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage";
+  var GPS_LIGHTS = [["auto", "Auto"], ["dawn", "Aube"], ["day", "Jour"], ["dusk", "Crépuscule"], ["night", "Nuit"]];
+  // Mapbox Standard recoloré (croquis 59, « La palette de la carte ») : la
+  // colonne « nuit » à l'aube du soir et la nuit, la colonne « jour » le jour.
+  var GPS_MBX_PALETTE = {
+    night: { colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" },
+    day: { colorLand: "#E9E4DA", colorWater: "#B9CDD4", colorGreenspace: "#CFDDBF", colorRoads: "#FFFFFF", colorTrunks: "#F7E6C4", colorMotorways: "#EAC27A", colorBuildings: "#E6E0D6", colorPlaceLabels: "#5D574F", colorRoadLabels: "#5D574F" }
+  };
+  // L'heure seule (pas de sun.sun) : aube 6-8 h, jour 8-18 h, crépuscule 18-21 h, nuit sinon.
+  function gpsPresetByHour(h) { return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk"; }
+  Object.assign(IgorGpsCard.prototype, {
+    // Sur le site d'Igor (hass.nivesBase), pas dans Home Assistant.
+    onSite() { return !!(this._hass && this._hass.nivesBase); },
+    fondGet() { try { return localStorage.getItem(GPS_FOND_KEY) || ""; } catch (e) { return ""; } },
+    lightGet() { try { var v = localStorage.getItem(GPS_LIGHT_KEY) || "auto"; return GPS_LIGHTS.some((x) => x[0] === v) ? v : "auto"; } catch (e) { return "auto"; } },
+    // Les fonds proposés : Mapbox (sauf `mapbox: false`), Igor, TomTom s'il est le fond du tableau.
+    fondChoices() {
+      var out = [];
+      if (this.config.mapbox !== false) out.push(["mapbox", "mdi:cube-outline", "Mapbox 3D"]);
+      out.push(["igor", "mdi:eye-outline", "Igor"]);
+      if (/^tomtom/.test(String(this.config.basemap || ""))) out.push(["tomtom", "mdi:map-outline", "TomTom"]);
+      return out;
+    },
+    // Le fond en usage : celui choisi, sinon celui que la carte a pris d'elle-même.
+    fondNow() { return this.mapboxCfg ? "mapbox" : this.spareOn ? "igor" : this.ttDown ? "secours" : /^tomtom/.test(String(this.config.basemap || "")) ? "tomtom" : "autre"; },
+    fondSet(v) {
+      try { localStorage.setItem(GPS_FOND_KEY, v); } catch (e) { /* cette fois seulement */ }
+      this.mapboxOff = false; this.ttDown = ""; this.ttFails = []; this.mbStdOnly = false;
+      this.spareOn = v === "igor"; this.spareWhy = "";
+      this.restartMap();
+    },
+    // Mapbox : sa lumière, choisie ou d'après le soleil (sun.sun), sinon l'heure.
+    lightPreset() {
+      var L = this.lightGet();
+      if (L !== "auto") return L;
+      var sun = this._hass && this._hass.states["sun.sun"];
+      if (!sun) return gpsPresetByHour(new Date().getHours());
+      var a = sun.attributes || {}, el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
+      if (!isFinite(el)) return sun.state === "below_horizon" ? "night" : "day";
+      return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
+    },
+    // Le fond d'Igor : jour ou nuit. Auto : comme avant (le soleil, « Jour et nuit » des réglages).
+    spareThemeNow() {
+      var L = this.lightGet();
+      if (L === "day" || L === "dawn") return "jour";
+      if (L === "night" || L === "dusk") return "nuit";
+      return this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
+    },
+    // Les couleurs d'Igor sur Mapbox Standard, selon la lumière (un style sans ces réglages les ignore).
+    mbPalette(preset) {
+      var P = GPS_MBX_PALETTE[preset === "day" || preset === "dawn" ? "day" : "night"], out = { theme: "monochrome" };
+      Object.keys(P).forEach((k) => { out[k] = P[k]; });
+      return out;
+    },
+    mbPaletteApply(force) {
+      var map = this.map;
+      if (!this.mapboxCfg || !map || !map.setConfigProperty || this.arOn) return;
+      var pr = this.mbPreset || this.lightPreset(), P = this.mbPalette(pr), key = pr + "|" + (this.mbStdOnly || this.mapboxCfg.style);
+      if (!force && key === this.mbPalKept) return;
+      this.mbPalKept = key;
+      Object.keys(P).forEach((k) => { try { map.setConfigProperty("basemap", k, P[k]); } catch (e) { /* un style sans ce réglage */ } });
+    },
+    // L'éclairage changé à la main : tout de suite, sans attendre le tour d'horloge.
+    lightSet(v) {
+      try { localStorage.setItem(GPS_LIGHT_KEY, v); } catch (e) { /* cette fois seulement */ }
+      this.mbThemeAt = 0; this.spareThemeAt = 0; this.mbPalKept = null;
+      try { this.themeTick(); } catch (e) { /* pas encore de carte */ }
+    },
+    // Ni Mapbox ni TomTom ni fond d'Igor téléchargé : le fond en ligne sans clé
+    // (Esri, celui des cartes sans fond choisi), et l'écran dit pourquoi.
+    noKeyFallback(why, p) {
+      this.ttDown = why;
+      this.toast(why + (this.mapboxOff && this.mapboxWhy ? " · Mapbox : " + this.mapboxWhy : "") + " · fond en ligne sans clé (le fond d'Igor n'est pas téléchargé)", 12000);
+      this.restartMap(p);
+    },
+    // Le plein écran du navigateur, sur le site : un bouton, jamais tout seul.
+    siteFullButton() {
+      if (!this.onSite() || this.config.edge_to_edge !== true || !this.requestFullscreen || this.siteFullB) return;
+      var side = this.$("dside") && this.config.controls === "dock" ? this.$("dside") : this.root.querySelector(".btns");
+      if (!side) return;
+      var b = this.siteFullB = document.createElement("button");
+      b.type = "button"; b.id = "sitefull"; b.dataset.l = "Plein écran"; b.title = "Plein écran";
+      b.innerHTML = '<ha-icon icon="mdi:fullscreen"></ha-icon>';
+      var look = () => { var on = document.fullscreenElement === this; b.title = on ? "Quitter le plein écran" : "Plein écran"; b.firstChild.setAttribute("icon", on ? "mdi:fullscreen-exit" : "mdi:fullscreen"); };
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        try {
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          else this.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+        } catch (e) { /* pas offert ici */ }
+      });
+      document.addEventListener("fullscreenchange", look);
+      side.insertBefore(b, side.firstChild);
+    },
+    // Les deux rangées du panneau des calques (croquis 59, image 7) : le fond
+    // en vignettes, l'éclairage en pastilles.
+    fondRows(box, redraw) {
+      var sec = (title) => { var h = document.createElement("div"); h.className = "lp-sec"; h.textContent = title; box.appendChild(h); };
+      var BG = { mapbox: "#302D29", igor: "#1D1C1A", tomtom: "#2A2622" };
+      var now = this.fondGet() || this.fondNow();
+      sec("Fond de carte");
+      var g = document.createElement("div");
+      g.className = "lp-bases";
+      this.fondChoices().forEach((x) => {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = x[0] === now ? "on" : ""; b.dataset.f = x[0];
+        b.innerHTML = "<i></i><span></span>"; b.firstChild.style.setProperty("--bg", BG[x[0]] || "#302D29");
+        b.lastChild.textContent = x[2];
+        b.addEventListener("click", (ev) => { ev.stopPropagation(); if (x[0] !== now) this.fondSet(x[0]); redraw(); });
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+      if (now !== "mapbox" && now !== "igor") return;
+      sec("Éclairage");
+      var pl = document.createElement("div");
+      pl.className = "lp-pills";
+      var L = this.lightGet();
+      GPS_LIGHTS.forEach((x) => {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = x[0] === L ? "on" : ""; b.textContent = x[1];
+        b.addEventListener("click", (ev) => { ev.stopPropagation(); this.lightSet(x[0]); redraw(); });
+        pl.appendChild(b);
+      });
+      box.appendChild(pl);
+    }
+  });
+  // ----- Le téléphone comme le croquis 59 (controls: dock) -----
+  // La barre du bas : Stations, Lieux, Calques, Trajets, Voix. « Itinéraire »
+  // se trouve dans Chercher (et pendant le trajet, dans la feuille du guidage),
+  // « Autour de moi » dans Lieux. À droite : Nord, « 3D vue » (2D ou 3D), ma
+  // position. Les parties du croquis vivent dans leurs modules (gps-chercher,
+  // gps-fiche, gps-guidage-vue, gps-trajets) ; celui-ci les pose après la
+  // construction de la carte, sans toucher aux grands fichiers : une méthode
+  // existante est enveloppée (gpsWrap), elle fait toujours ce qu'elle faisait.
+  //
+  // Les feuilles de style des modules : réunies ici, posées après celle du thème.
+  var GPS_C59_CSS = [];
+  // Enveloppe une méthode de la carte : fn(this, l'originale, ses arguments).
+  function gpsWrap(name, fn) {
+    var orig = IgorGpsCard.prototype[name];
+    IgorGpsCard.prototype[name] = function () { return fn.call(this, orig, arguments); };
+  }
+  function gpsEsc(x) { return String(x == null ? "" : x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+  // Un bouton de feuille : icône et libellé.
+  function gpsBtn(icon, label, cls) {
+    var b = document.createElement("button");
+    b.type = "button"; if (cls) b.className = cls;
+    b.innerHTML = '<ha-icon icon="' + icon + '"></ha-icon><span></span>';
+    b.lastChild.textContent = label;
+    return b;
+  }
+  var GPS_VUE_KEY = "igor-vue-2d";
+
+  gpsWrap("build", function (orig, args) {
+    var out = orig.apply(this, args);
+    try {
+      var st = document.createElement("style");
+      st.id = "c59css"; st.textContent = GPS_C59_CSS.join("\n");
+      this.root.appendChild(st);
+      this.c59Build();
+    } catch (e) { console.warn("igor-gps-card: croquis 59", e); }
+    return out;
+  });
+  // Calques : après le fond et l'éclairage, les points d'intérêt de la conduite
+  // (radars, stations… : l'ancienne liste « Couches », ou les réglages de la carte).
+  gpsWrap("fondRows", function (orig, args) {
+    var out = orig.apply(this, args), box = args[0];
+    if (this.dockOn() && box) {
+      var h = document.createElement("div"); h.className = "lp-sec"; h.textContent = "Sur la route";
+      var b = gpsBtn(this.config.settings ? "mdi:map-legend" : "mdi:cctv", this.config.settings ? "Réglages de la carte" : "Radars, stations et autres repères", "c-wide");
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); var d = this.$("ptypes"); if (d) d.remove(); this.openLayers(); });
+      box.appendChild(h); box.appendChild(b);
+    }
+    return out;
+  });
+  // La 2D gardée : l'inclinaison de base vaut 0 (la loi du zoom suit).
+  gpsWrap("pitchBase", function (orig, args) { return this.flat2d ? 0 : orig.apply(this, args); });
+
+  Object.assign(IgorGpsCard.prototype, {
+    dockOn() { return this.config.controls === "dock" && !this.config.display_only; },
+    c59Build() {
+      var $ = this.$, card = $("card");
+      card.classList.add("c59");
+      try { this.flat2d = localStorage.getItem(GPS_VUE_KEY) === "1"; } catch (e) { this.flat2d = false; }
+      if (this.config.controls === "rail" && !this.config.display_only) { this.gvRailBuild(); return; }
+      if (!this.dockOn()) return;
+      // Lieux et Calques : leurs nouvelles feuilles (le bouton est remplacé par
+      // sa copie, sans l'ancien geste ; son identifiant reste).
+      var swap = (id, fn) => { var old = $(id), b = old.cloneNode(true); old.replaceWith(b); b.addEventListener("click", fn); return b; };
+      swap("places", () => this.lieuxSheet());
+      var lay = swap("layers", () => { this.closeSheets("ptypes"); this.placesSheet(); });
+      lay.setAttribute("data-l", "Calques"); lay.title = "Calques et fond de carte";
+      var li = lay.querySelector("ha-icon"); if (li) li.setAttribute("icon", "mdi:layers-outline");
+      // Trajets : le nouveau bouton, entre Calques et Voix.
+      var tr = document.createElement("button");
+      tr.id = "trips"; tr.dataset.l = "Trajets"; tr.title = "Mes trajets";
+      tr.innerHTML = '<ha-icon icon="mdi:map-marker-path"></ha-icon>';
+      tr.addEventListener("click", () => this.tripsPanel());
+      $("voice").parentNode.insertBefore(tr, $("voice"));
+      $("fuel").hidden = false;
+      // À droite : Nord, 3D vue, ma position (Recentrer reste, quand la carte a bougé).
+      var v = document.createElement("button");
+      v.type = "button"; v.id = "vue3d"; v.title = "Vue 2D ou 3D";
+      v.innerHTML = "<b></b><small>vue</small>";
+      v.addEventListener("click", () => this.vueToggle());
+      $("dside").insertBefore(v, $("recenter"));
+      this.vueDraw();
+      // Les panneaux et les feuilles : un seul ouvert à la fois.
+      $("dbar").addEventListener("click", () => this.closeSheets("panel"), true);
+      // L'entrée de la barre soulignée : celle dont la feuille est ouverte.
+      this.root.addEventListener("click", () => setTimeout(() => this.tabSync(), 0), true);
+    },
+    tabSync() {
+      var $ = this.$, open = (id) => { var e = $(id); return !!e && !e.hidden; };
+      [["fuel", open("fpanel")], ["places", open("plieux")], ["layers", open("ptypes")], ["trips", open("tpanel") || !!this.rec]].forEach((x) => { var b = $(x[0]); if (b) b.classList.toggle("cur", x[1]); });
+    },
+    // 2D ⇄ 3D : à plat (vu de dessus), ou incliné comme le réglage le veut.
+    vueToggle() {
+      this.flat2d = !this.flat2d;
+      try { localStorage.setItem(GPS_VUE_KEY, this.flat2d ? "1" : "0"); } catch (e) { /* cette fois seulement */ }
+      this.pitchHold = null;
+      var map = this.map;
+      if (map) {
+        var want = this.flat2d ? 0 : this.pitchLaw(map.getZoom(), this.pitchBase());
+        if (!this.follow) map.easeTo({ pitch: want, duration: 400 });
+      }
+      this.vueDraw();
+      this.toast(this.flat2d ? "Carte à plat (2D)" : "Carte en relief (3D)", 2000);
+    },
+    vueDraw() {
+      var v = this.$("vue3d");
+      if (!v) return;
+      v.firstChild.textContent = this.flat2d ? "2D" : "3D";
+      v.classList.toggle("on", !this.flat2d);
+    },
+    // Ferme les feuilles et les panneaux du téléphone, sauf `keep`.
+    closeSheets(keep) {
+      ["panel", "rpanel", "fpanel", "hpanel", "tpanel"].forEach((id) => { if (id !== keep && this.$(id)) this.$(id).hidden = true; });
+      ["ptypes", "plieux"].forEach((id) => { if (id !== keep && this.$(id)) this.$(id).remove(); });
+      if (keep !== "lpanel" && this.$("lpanel")) this.$("lpanel").hidden = true;
+    },
+    // « Lieux » : mes lieux (Maison, Travail, ceux gardés), Autour de moi, et
+    // les familles de lieux montrées sur la carte.
+    lieuxSheet() {
+      var old = this.$("plieux");
+      if (old) { old.remove(); return; }
+      this.closeSheets("plieux");
+      var d = document.createElement("div");
+      d.id = "plieux"; d.className = "ptypes plieux";
+      d.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      d.addEventListener("click", (ev) => ev.stopPropagation());
+      var draw = (book) => {
+        d.innerHTML = '<div class="pt-h"><b>Lieux</b><button type="button" class="pt-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
+          '<div class="c-sec">Mes lieux</div><div class="c-mine"></div><div class="c-list pl-saved"></div>' +
+          '<div class="c-sec">Autour de vous</div><div class="pl-around"></div>' +
+          '<div class="pt-h" style="margin-top:14px"><b>Lieux sur la carte</b><button type="button" class="pt-all"></button></div><div class="pt-g"></div>';
+        d.querySelector(".pt-x").addEventListener("click", () => d.remove());
+        this.mineTiles(d.querySelector(".c-mine"), book, () => d.remove());
+        var list = d.querySelector(".pl-saved");
+        (book.places || []).forEach((p) => list.appendChild(this.savedRow(p, () => d.remove(), () => this.savedLoad(true).then(draw))));
+        if (!(book.places || []).length) list.innerHTML = '<div class="c-note">Aucun lieu gardé : touchez « Garder » dans la fiche d\'un lieu.</div>';
+        var ar = gpsBtn("mdi:binoculars", "Autour de moi", "c-wide");
+        ar.lastChild.innerHTML = "Autour de moi<small>la vue à hauteur de piéton, les lieux dans la direction du téléphone</small>";
+        ar.addEventListener("click", () => { d.remove(); this.aroundOn(); });
+        d.querySelector(".pl-around").appendChild(ar);
+        var off = this.famOffSet(), all = Object.keys(GPS_PLACE_FAM), none = all.every((f) => off[f]), g = d.querySelector(".pt-g");
+        var save = () => {
+          try { localStorage.setItem("igor-place-fam-off", JSON.stringify(off)); } catch (e) { /* cette fois seulement */ }
+          this.poiOff = all.every((f) => off[f]);
+          try { this.placesApply(); } catch (e) { /* pas encore de carte */ }
+          draw(book);
+        };
+        d.querySelector(".pt-all").textContent = none ? "Tout afficher" : "Tout masquer";
+        d.querySelector(".pt-all").addEventListener("click", () => { all.forEach((f) => { if (none) delete off[f]; else off[f] = 1; }); save(); });
+        all.forEach((f) => {
+          var F = GPS_PLACE_FAM[f], b = document.createElement("button");
+          b.type = "button"; b.className = off[f] ? "" : "on"; b.style.setProperty("--fc", F.color);
+          b.innerHTML = "<i></i><span></span>"; b.lastChild.textContent = F.name;
+          b.addEventListener("click", () => { if (off[f]) delete off[f]; else off[f] = 1; save(); });
+          g.appendChild(b);
+        });
+      };
+      draw(this.savedBook || { places: [] });
+      this.$("card").appendChild(d);
+      this.savedLoad().then((b) => { if (d.isConnected) draw(b); });
+    }
+  });
+
+  GPS_C59_CSS.push([
+    // La barre du bas : cinq entrées ; Itinéraire et Autour sont rangés ailleurs.
+    "#card.dock.c59 #overview, #card.dock.c59 #around { display: none !important; }",
+    "#card.dock.c59 .btns #fuel { order: 1; display: flex !important; } #card.dock.c59 #places { order: 2; } #card.dock.c59 #layers { order: 3; } #card.dock.c59 #trips { order: 4; } #card.dock.c59 #voice { order: 5; }",
+    "#card.dock.c59 #trips::after { content: attr(data-l); }",
+    // Soulignée : l'entrée ouverte (« on » de Lieux ne dit plus que des lieux sont montrés).
+    "#card.dock.c59 .btns button.on { color: " + GPS_DA.sourd + "; } #card.dock.c59 .btns button.on::before { display: none; }",
+    "#card.dock.c59 .btns button.cur { color: " + GPS_DA.texte + "; } #card.dock.c59 .btns button.cur::before { content: ''; display: block; position: absolute; left: 50%; bottom: 4px; width: 22px; height: 2px; margin-left: -11px; border-radius: 2px; background: " + GPS_DA.rouge + "; }",
+    // « 3D vue » : le chiffre en grand, « vue » dessous ; en 3D, le bord rouge du croquis.
+    "#card.dock .dside #vue3d { display: flex; flex-direction: column; gap: 0; color: " + GPS_DA.pale + "; } #card.dock .dside #vue3d b { font-size: 16px; font-weight: 500; line-height: 1.1; color: " + GPS_DA.texte + "; }",
+    "#card.dock .dside #vue3d small { font-size: 10px; color: " + GPS_DA.pale + "; } #card.dock .dside #vue3d.on { border-color: " + GPS_DA.rouge + "88; }",
+    // Les feuilles du téléphone (Lieux, Chercher) : sections, tuiles, lignes.
+    "#card .c-sec { font-size: 12px; color: " + GPS_DA.sourd + "; font-weight: 500; letter-spacing: .06em !important; text-transform: uppercase; margin: 12px 2px 8px; }",
+    "#card .c-mine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }",
+    "#card .c-mine button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 0; height: auto; padding: 10px 12px; border-radius: 14px; background: " + GPS_DA.carte + "; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.texte + "; font: inherit; font-size: 15px; text-align: left; cursor: pointer; --mdc-icon-size: 20px; }",
+    "#card .c-mine button ha-icon { color: " + GPS_DA.pale + "; } #card .c-mine button small { display: block; color: " + GPS_DA.sourd + "; font-size: 12px; margin-top: 2px; } #card .c-mine button.unset { color: " + GPS_DA.pale + "; }",
+    "#card .c-list { background: " + GPS_DA.carte + "; border-radius: 16px; padding: 0 14px; display: block; } #card .c-list:empty { display: none; }",
+    "#card .c-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid " + GPS_DA.trait + "; font-size: 15.5px; cursor: pointer; --mdc-icon-size: 20px; } #card .c-row:last-child { border-bottom: 0; }",
+    "#card .c-row > span { flex: 1; min-width: 0; } #card .c-row > span div { font-size: 12.5px; color: " + GPS_DA.pale + "; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    "#card .c-row .v { flex: none; color: " + GPS_DA.pale + "; font-size: 14px; } #card .c-row .x { flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 10px; display: grid; place-items: center; background: " + GPS_DA.carte2 + "; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.pale + "; --mdc-icon-size: 18px; }",
+    "#card .c-note { color: " + GPS_DA.sourd + "; font-size: 13.5px; padding: 10px 0; }",
+    "#card .c-wide { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: " + GPS_DA.carte2 + "; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.texte + "; font: inherit; font-size: 15.5px; text-align: left; cursor: pointer; --mdc-icon-size: 22px; }",
+    "#card .c-wide ha-icon { color: " + GPS_DA.violet + "; } #card .c-wide small { display: block; color: " + GPS_DA.sourd + "; font-size: 12.5px; margin-top: 2px; }",
+    // La feuille Lieux : comme Calques, du bas, défilante.
+    "#card .plieux { overflow-y: auto; }",
+    // Calques (le téléphone) : les familles de lieux sont dans Lieux.
+    "#card.dock.c59 #ptypes .pt-g, #card.dock.c59 #ptypes .pt-h:has(.pt-all) { display: none; }"
+  ].join("\n"));
+  // ----- Les horaires d'OpenStreetMap, lus simplement -----
+  // « Mo-Fr 08:00-19:00; Sa 09:00-12:00 », « Mo-Su 18:00-02:00 », « 24/7 »,
+  // « Tu-Sa 12:00-14:00,19:00-22:30; Mo off ». Une règle plus loin l'emporte sur
+  // les jours qu'elle nomme. Ce qui n'est pas compris (mois, semaines, fêtes
+  // « PH », lever du soleil…) : null, et la fiche ne dit rien plutôt que faux.
+  var GPS_OH_DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+  var GPS_OH_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+  // Les intervalles de chaque jour (lundi = 0), en minutes ; la fin peut passer minuit (> 1440).
+  function gpsOhParse(oh) {
+    var s = String(oh || "").trim();
+    if (!s || s.length > 300) return null;
+    if (/^24\/7$/.test(s)) return GPS_OH_DAYS.map(() => [[0, 1440]]);
+    var week = GPS_OH_DAYS.map(() => null), any = false;
+    var rules = s.split(/\s*;\s*/).filter(Boolean);
+    for (var r = 0; r < rules.length; r++) {
+      var rule = rules[r].replace(/"[^"]*"/g, "").trim();
+      if (/^(PH|SH)\b/.test(rule)) continue;                 // les jours fériés : laissés de côté
+      var m = /^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:\s*-\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))?\s*,?\s*)+)?(.*)$/.exec(rule);
+      var daysTxt = (m[1] || "").trim().replace(/\s*,$/, ""), rest = (m[2] || "").replace(/^,?\s*PH\s*(off)?\s*,?/, "").trim();
+      var days = [];
+      if (!daysTxt) days = [0, 1, 2, 3, 4, 5, 6];
+      else daysTxt.split(/\s*,\s*/).forEach((part) => {
+        var ab = part.split(/\s*-\s*/), a = GPS_OH_DAYS.indexOf(ab[0]), b = ab[1] ? GPS_OH_DAYS.indexOf(ab[1]) : a;
+        for (var i = a, n = 0; n < 7; i = (i + 1) % 7, n++) { days.push(i); if (i === b) break; }
+      });
+      var spans;
+      if (/^(off|closed)$/i.test(rest)) spans = [];
+      else if (/^24\/7$/.test(rest) || /^00:00-24:00$/.test(rest)) spans = [[0, 1440]];
+      else {
+        spans = [];
+        var parts = rest.split(/\s*,\s*/);
+        for (var k = 0; k < parts.length; k++) {
+          var t = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\+?$/.exec(parts[k]);
+          if (!t) return null;
+          var from = +t[1] * 60 + +t[2], to = +t[3] * 60 + +t[4];
+          if (from > 1440 || to > 2880) return null;
+          if (to <= from) to += 1440;
+          spans.push([from, to]);
+        }
+      }
+      days.forEach((d) => { week[d] = spans; });
+      any = true;
+    }
+    return any ? week.map((w) => w || []) : null;
+  }
+  // « 23 h », « 20 h 30 ».
+  function gpsOhHour(min) { min = ((min % 1440) + 1440) % 1440; var h = Math.floor(min / 60), m = min % 60; return h + " h" + (m ? " " + String(m).padStart(2, "0") : ""); }
+  // L'état à l'instant `date` : {open, text, k} (k : vert ouvert, ambre bientôt fermé, sourd fermé), ou null.
+  function gpsOpenState(oh, date) {
+    var week = gpsOhParse(oh);
+    if (!week) return null;
+    var d = date || new Date(), wd = (d.getDay() + 6) % 7, now = d.getHours() * 60 + d.getMinutes();
+    if (week.every((w) => w.length === 1 && w[0][0] === 0 && w[0][1] >= 1440)) return { open: true, text: "Ouvert 24 h/24", k: "vert" };
+    var closes = null;
+    week[wd].forEach((sp) => { if (now >= sp[0] && now < sp[1]) closes = Math.max(closes || 0, sp[1]); });
+    week[(wd + 6) % 7].forEach((sp) => { if (sp[1] > 1440 && now + 1440 < sp[1]) closes = Math.max(closes || 0, sp[1] - 1440); });
+    if (closes != null) {
+      var soon = closes - now <= 45;
+      return { open: true, text: (soon ? "Ferme bientôt" : "Ouvert") + " · ferme à " + gpsOhHour(closes), k: soon ? "ambre" : "vert" };
+    }
+    for (var n = 0; n < 7; n++) {
+      var day = (wd + n) % 7, next = null;
+      week[day].forEach((sp) => { if ((n > 0 || sp[0] > now) && (next == null || sp[0] < next)) next = sp[0]; });
+      if (next != null) return { open: false, text: "Fermé · ouvre " + (n === 0 ? "à " : n === 1 ? "demain à " : GPS_OH_JOURS[day] + " à ") + gpsOhHour(next), k: "sourd" };
+    }
+    return { open: false, text: "Fermé", k: "sourd" };
+  }
+  // ----- « Garder » et « Mes lieux » -----
+  // Sur le site d'Igor : le magasin d'igor-geo (GET/POST/DELETE …/saved), le même
+  // pour la personne sur le site et sur son téléphone. Dans Home Assistant : ce
+  // navigateur (localStorage), recopié dans les données de l'utilisateur (comme
+  // les calques) ; Maison est zone.home, Travail le favori de ce nom s'il y en a un.
+  var GPS_SAVED_LOCAL = "igor-gps-saved";
+  Object.assign(IgorGpsCard.prototype, {
+    savedLocal() {
+      var b = { places: [], home: null, work: null, of: "appareil" };
+      try { var v = JSON.parse(localStorage.getItem(GPS_SAVED_LOCAL) || "{}"); if (v && Array.isArray(v.places)) b = Object.assign(b, v); } catch (e) { /* vide */ }
+      var st = this._hass && this._hass.states["zone.home"];
+      if (!b.home && st && st.attributes && st.attributes.latitude != null) b.home = { id: "home", name: "Maison", lat: Number(st.attributes.latitude), lon: Number(st.attributes.longitude) };
+      var w = (this.config.favorites || []).find((f) => /^(travail|bureau)$/i.test(String(f.name || "")));
+      var ws = w && (w.zone || w.entity) && this._hass && this._hass.states[w.zone || w.entity];
+      if (!b.work && ws && ws.attributes.latitude != null) b.work = { id: "work", name: w.name, lat: Number(ws.attributes.latitude), lon: Number(ws.attributes.longitude) };
+      else if (!b.work && w && Array.isArray(w.location)) b.work = { id: "work", name: w.name, lat: Number(w.location[0]), lon: Number(w.location[1]) };
+      return b;
+    },
+    savedLocalWrite(b) {
+      var keep = { places: (b.places || []).slice(0, 200), home: b.home && b.home.mine ? b.home : null, work: b.work && b.work.mine ? b.work : null };
+      try { localStorage.setItem(GPS_SAVED_LOCAL, JSON.stringify(keep)); } catch (e) { /* cette fois seulement */ }
+      if (this._hass && this._hass.callWS && !this.onSite()) this._hass.callWS({ type: "frontend/set_user_data", key: GPS_SAVED_LOCAL, value: keep }).catch(() => {});
+    },
+    // Le carnet (gardé 30 s ; `force` : relu).
+    async savedLoad(force) {
+      if (this.savedBook && !force && Date.now() - (this.savedAt || 0) < 30000) return this.savedBook;
+      var b = null;
+      if (this.onSite()) {
+        try { var r = await this._hass.callApi("GET", "nives/saved"); if (r && r.ok) b = { places: r.places || [], home: r.home, work: r.work, of: r.of, site: true }; } catch (e) { b = null; }
+      } else if (!this.savedPulled && this._hass && this._hass.callWS) {
+        // Une première fois : ce que l'utilisateur avait gardé sur un autre écran de Home Assistant.
+        this.savedPulled = true;
+        try { var u = await this._hass.callWS({ type: "frontend/get_user_data", key: GPS_SAVED_LOCAL }); if (u && u.value && Array.isArray(u.value.places)) localStorage.setItem(GPS_SAVED_LOCAL, JSON.stringify(u.value)); } catch (e) { /* ce navigateur seul */ }
+      }
+      this.savedBook = b || this.savedLocal();
+      this.savedAt = Date.now();
+      return this.savedBook;
+    },
+    // Garder un lieu ({name, lat, lon, address, kind}) ; `slot` : "home" ou "work".
+    async savedKeep(p, slot) {
+      var place = { name: String(p.name || "Lieu").trim().slice(0, 80) || "Lieu", lat: Math.round(p.lat * 1e6) / 1e6, lon: Math.round(p.lon * 1e6) / 1e6 };
+      if (p.address) place.address = String(p.address).slice(0, 160);
+      if (p.kind) place.kind = String(p.kind).slice(0, 40);
+      if (this.onSite()) {
+        var r = await this._hass.callApi("POST", "nives/saved", Object.assign({}, place, slot ? { slot: slot } : {}));
+        if (!r || !r.ok) throw new Error((r && r.error) || "refusé");
+        this.savedBook = { places: r.places || [], home: r.home, work: r.work, of: r.of, site: true }; this.savedAt = Date.now();
+        return r.place;
+      }
+      var b = this.savedLocal();
+      if (slot) { b[slot] = Object.assign({ id: slot, mine: 1 }, place); }
+      else {
+        var same = (b.places || []).find((x) => x.name.toLowerCase() === place.name.toLowerCase() && gpsDist([x.lon, x.lat], [place.lon, place.lat]) < 30);
+        if (!same && b.places.length >= 200) throw new Error("200 lieux gardés au plus : retirez-en un d'abord");
+        place = Object.assign({ id: same ? same.id : Math.random().toString(16).slice(2, 14) }, place, { at: Date.now() });
+        b.places = [place].concat(b.places.filter((x) => !same || x.id !== same.id));
+      }
+      this.savedLocalWrite(b);
+      this.savedBook = this.savedLocal(); this.savedAt = Date.now();
+      return place;
+    },
+    async savedDrop(id) {
+      if (this.onSite()) {
+        var r = await this._hass.callApi("DELETE", "nives/saved/" + encodeURIComponent(id));
+        if (r && r.ok) { this.savedBook = { places: r.places || [], home: r.home, work: r.work, of: r.of, site: true }; this.savedAt = Date.now(); }
+        return;
+      }
+      var b = this.savedLocal();
+      if (id === "home" || id === "work") b[id] = null; else b.places = b.places.filter((x) => x.id !== id);
+      this.savedLocalWrite(b);
+      this.savedBook = this.savedLocal(); this.savedAt = Date.now();
+    },
+    // Le lieu gardé à cet endroit (30 m, même nom), ou null.
+    savedFind(lat, lon, name) {
+      var b = this.savedBook, n = String(name || "").toLowerCase();
+      return b && (b.places || []).find((x) => gpsDist([x.lon, x.lat], [lon, lat]) < 30 && (!n || x.name.toLowerCase() === n)) || null;
+    },
+    // Partager un lieu : la feuille de partage du téléphone, sinon le lien copié.
+    sharePlace(name, lat, lon, kind) {
+      var url = "https://www.openstreetmap.org/?mlat=" + lat.toFixed(6) + "&mlon=" + lon.toFixed(6) + "#map=18/" + lat.toFixed(6) + "/" + lon.toFixed(6);
+      var text = name + (kind ? " · " + kind : "") + " — " + lat.toFixed(5) + ", " + lon.toFixed(5);
+      if (navigator.share) { navigator.share({ title: name, text: text, url: url }).catch(() => {}); return; }
+      var done = () => this.toast("Lien copié · " + name, 3000), fail = () => this.toast("Partager · " + text + " · " + url, 9000);
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text + "\n" + url).then(done, fail); else fail(); } catch (e) { fail(); }
+    },
+    // Aller à un lieu de mon carnet.
+    goSaved(p) { this.chooseNext = true; this.setDestination({ lat: p.lat, lon: p.lon, name: p.name }, true); },
+    // Les trois tuiles « Mes lieux » : Maison, Travail, Favoris (le nombre). `done` ferme la feuille.
+    mineTiles(box, book, done) {
+      var here = this.pos || (this.fix && this.fix.point);
+      var eta = (p) => { if (!here || !p) return ""; var km = gpsDist(here, [p.lon, p.lat]) / 1000; return km < 0.15 ? "ici" : Math.max(1, Math.round(km / (this.byCar() ? 30 : 4.5) * 60 * 1.3)) + " min"; };
+      box.innerHTML = "";
+      [["home", "mdi:home", "Maison"], ["work", "mdi:briefcase", "Travail"], ["fav", "mdi:heart-outline", "Favoris"]].forEach((x) => {
+        var p = x[0] === "fav" ? null : book[x[0]], b = document.createElement("button");
+        b.type = "button"; b.dataset.k = x[0];
+        var sub = x[0] === "fav" ? String((book.places || []).length) : p ? eta(p) || p.name : "à choisir";
+        b.innerHTML = '<ha-icon icon="' + x[1] + '"></ha-icon><span>' + x[2] + "<small></small></span>";
+        b.querySelector("small").textContent = sub;
+        if (x[0] !== "fav" && !p) b.classList.add("unset");
+        b.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (x[0] === "fav") { this.favList(); return; }
+          if (p) { if (done) done(); this.goSaved(p); return; }
+          // Pas encore choisi : ma position devient ce lieu (on la change en la gardant ailleurs).
+          if (!here) { this.toast("Position inconnue · touchez la carte sur ce lieu, puis « Garder »", 5000); return; }
+          this.savedKeep({ name: x[2], lat: here[1], lon: here[0] }, x[0]).then(() => { this.toast(x[2] + " · votre position est gardée", 3000); this.mineTiles(box, this.savedBook, done); })
+            .catch((e) => this.toast("Garder · " + (e && e.message || "impossible"), 5000));
+        });
+        box.appendChild(b);
+      });
+    },
+    // Une ligne du carnet : y aller d'un toucher ; × la retire.
+    savedRow(p, done, changed) {
+      var here = this.pos || (this.fix && this.fix.point), row = document.createElement("div");
+      row.className = "c-row";
+      row.innerHTML = '<ha-icon icon="mdi:bookmark" style="color:' + GPS_DA.ambre + '"></ha-icon><span><b></b><div></div></span><span class="v"></span><button type="button" class="x" title="Retirer"><ha-icon icon="mdi:close"></ha-icon></button>';
+      row.querySelector("b").textContent = p.name;
+      row.querySelector("span div").textContent = p.address || p.kind || "";
+      row.querySelector(".v").textContent = here ? gpsMetres(gpsDist(here, [p.lon, p.lat])) : "";
+      row.addEventListener("click", () => { if (done) done(); this.goSaved(p); });
+      row.querySelector(".x").addEventListener("click", (ev) => { ev.stopPropagation(); this.savedDrop(p.id).then(() => { this.toast("Retiré · " + p.name, 2500); if (changed) changed(); }); });
+      return row;
+    }
+  });
+  // ----- Chercher (croquis 59, image 4) -----
+  // En haut « Mes lieux » (Maison, Travail, Favoris), puis « Autour de vous » :
+  // douze tuiles teintées par famille ; un toucher, la liste des lieux autour
+  // (ouvert ou fermé, la distance) et leurs points sur la carte. Puis, comme
+  // avant, les résultats de la saisie, l'historique ; pendant un trajet, le
+  // trajet lui-même et « Choisir l'itinéraire ».
+  // Sources : la bibliothèque des lieux d'Igor (…/places/near), sinon la
+  // recherche de la voiture (car_nearby : OpenStreetMap, ou TomTom avec sa clé).
+  var GPS_CATS = [
+    { k: "restaurant", icon: "mdi:silverware-fork-knife", name: "Restaurants", c: "ambre", subs: ["restaurant", "fast_food", "food_court"], kind: "restaurant", place: "restaurant" },
+    { k: "cafe", icon: "mdi:coffee", name: "Cafés", c: "ambre", subs: ["cafe", "bar", "pub"], kind: "cafe", place: "cafe" },
+    { k: "fuel", icon: "mdi:gas-station", name: "Carburant", c: "bleu", subs: ["fuel"], kind: "fuel", place: "fuel" },
+    { k: "charging", icon: "mdi:ev-station", name: "Recharge", c: "bleu", subs: ["charging_station"], kind: "charging", place: "charging_station" },
+    { k: "parking", icon: "mdi:parking", name: "Parkings", c: "bleu", subs: ["parking"], kind: "parking", place: "parking" },
+    { k: "pharmacy", icon: "mdi:mortar-pestle-plus", name: "Pharmacies", c: "vert", subs: ["pharmacy", "chemist"], kind: "pharmacy", place: "pharmacy" },
+    { k: "shop", icon: "mdi:cart", name: "Courses", c: "cyan", subs: ["supermarket", "convenience", "grocery", "greengrocer", "bakery"], kind: "supermarket", place: "supermarket" },
+    { k: "toilets", icon: "mdi:human-male-female", name: "Toilettes", c: "cyan", subs: ["toilets"], kind: "toilets", place: "toilets" },
+    { k: "hotel", icon: "mdi:bed", name: "Hôtels", c: "violet", subs: ["hotel", "motel", "guest_house", "hostel"], kind: "hotel", place: "hotel" },
+    { k: "view", icon: "mdi:binoculars", name: "Points de vue", c: "violet", subs: ["viewpoint", "attraction", "monument"], kind: "attraction", place: "viewpoint" },
+    { k: "transit", icon: "mdi:subway-variant", name: "Transports", c: "cyan", subs: ["station", "halt", "subway", "tram_stop", "bus_station", "railway"], kind: "station", place: "station" },
+    { k: "hike", icon: "mdi:hiking", name: "Randos", c: "vert" }
+  ];
+  gpsWrap("openPanel", function (orig, args) {
+    var out = orig.apply(this, args);
+    if (!this.config.display_only) { try { this.chercherDraw(); } catch (e) { console.warn("igor-gps-card: chercher", e); } }
+    return out;
+  });
+  // Un point des résultats touché sur la carte : sa fiche.
+  gpsWrap("mapPick", function (orig, args) {
+    var e = args[0], map = this.map;
+    try {
+      var f = e && e.point && map && map.getLayer("igor-cat-pt") && map.queryRenderedFeatures(e.point, { layers: ["igor-cat-pt"] })[0];
+      if (f) { this.catOpen(f.properties || {}, f.geometry.coordinates); return; }
+    } catch (err) { /* la suite, comme avant */ }
+    return orig.apply(this, args);
+  });
+  Object.assign(IgorGpsCard.prototype, {
+    chercherDraw() {
+      var $ = this.$, form = $("pform");
+      var box = $("pcher");
+      if (!box) {
+        box = document.createElement("div"); box.id = "pcher";
+        box.innerHTML = '<div class="c-sec">Mes lieux</div><div class="c-mine"></div><div class="c-sec">Autour de vous</div><div class="c-cats"></div><div class="c-res" id="pcat" hidden></div>';
+        form.parentNode.insertBefore(box, form.nextSibling);
+        var cats = box.querySelector(".c-cats");
+        GPS_CATS.forEach((c) => {
+          var t = document.createElement("button");
+          t.type = "button"; t.className = "c-tile"; t.dataset.k = c.k; t.style.setProperty("--k", GPS_DA[c.c]);
+          t.innerHTML = '<ha-icon icon="' + c.icon + '"></ha-icon><span></span>'; t.lastChild.textContent = c.name;
+          t.addEventListener("click", () => this.catShow(c));
+          cats.appendChild(t);
+        });
+        var res = document.createElement("div"); res.className = "c-sec c-hres"; res.textContent = "Résultats";
+        $("plist").parentNode.insertBefore(res, $("plist"));
+      }
+      var close = () => { $("panel").hidden = true; };
+      this.mineTiles(box.querySelector(".c-mine"), this.savedBook || this.savedLocal(), close);
+      this.savedLoad().then((b) => { if (!$("panel").hidden) this.mineTiles(box.querySelector(".c-mine"), b, close); });
+      // Un trajet en cours : choisir un autre itinéraire, ici aussi.
+      if (this.dest && this.route && !$("ptrip").querySelector(".c-alt")) {
+        var alt = gpsBtn("mdi:map-search", "Choisir l'itinéraire", "c-alt");
+        alt.addEventListener("click", () => { close(); this.overview(); });
+        $("ptrip").appendChild(alt);
+      }
+    },
+    // La liste des lieux d'une famille autour de vous.
+    async catShow(c) {
+      var $ = this.$, res = $("pcat"), here = this.pos || (this.fix && this.fix.point);
+      this.$("pcher").querySelectorAll(".c-tile").forEach((t) => t.classList.toggle("on", t.dataset.k === c.k));
+      if (c.k === "hike") { this.catHike(); return; }
+      res.hidden = false;
+      res.innerHTML = '<div class="c-rh"><b></b><button type="button" class="c-x" title="Effacer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="c-list"><div class="c-note">Recherche…</div></div>';
+      res.querySelector("b").textContent = c.name + " autour de vous";
+      res.querySelector(".c-x").addEventListener("click", () => this.catClear());
+      var list = res.querySelector(".c-list");
+      if (!here) { list.innerHTML = '<div class="c-note">Position inconnue.</div>'; return; }
+      var seq = this.catSeq = (this.catSeq || 0) + 1, items = [];
+      try {
+        items = ((await this.igorNear([here], 3000, c.subs, 30)) || []).map((p) => ({ name: p.name, lat: p.lat, lon: p.lon, oh: p.opening_hours, id: p.id || "", sub: p.subclass, cls: p.class }));
+      } catch (e) { items = []; }
+      if (!items.filter((p) => p.name).length && this._hass && this._hass.callWS) {
+        try {
+          var r = await this._hass.callWS({ type: "call_service", domain: "nives", service: "car_nearby", return_response: true, service_data: { kind: c.kind, count: 15, latitude: here[1], longitude: here[0] } });
+          var rr = r && r.response;
+          items = ((rr && rr.ok && rr.places) || []).map((p) => ({ name: p.name || p.brand || c.name, lat: p.lat, lon: p.lon, oh: p.opening_hours, sub: c.place, addr: [p.address, p.city].filter(Boolean).join(", ") }));
+        } catch (e) { items = []; }
+      }
+      if (seq !== this.catSeq) return;
+      items = items.filter((p) => p.name && isFinite(p.lat) && isFinite(p.lon)).map((p) => Object.assign(p, { d: gpsDist(here, [p.lon, p.lat]), st: gpsOpenState(p.oh) }))
+        .sort((a, b) => (a.st && !a.st.open ? 1 : 0) - (b.st && !b.st.open ? 1 : 0) || a.d - b.d).slice(0, 15);
+      this.catItems = items; this.catNow = c;
+      this.catLayer(items, c);
+      list.innerHTML = "";
+      if (!items.length) { list.innerHTML = '<div class="c-note">Rien trouvé autour de vous.</div>'; return; }
+      items.forEach((p) => {
+        var row = document.createElement("div"), k = p.st ? GPS_DA[p.st.k] : GPS_DA.pale;
+        row.className = "c-row";
+        row.innerHTML = '<ha-icon icon="' + c.icon + '"></ha-icon><span><b></b><div></div></span><span class="v"></span>';
+        row.firstChild.style.color = p.st && !p.st.open ? GPS_DA.sourd : GPS_DA[c.c];
+        row.querySelector("b").textContent = p.name;
+        var sub = row.querySelector("span div");
+        sub.textContent = p.st ? p.st.text.charAt(0).toLowerCase() + p.st.text.slice(1) : p.addr || "horaires inconnus";
+        sub.style.color = p.st ? k : GPS_DA.sourd;
+        row.querySelector(".v").textContent = gpsMetres(p.d);
+        row.addEventListener("click", () => { $("panel").hidden = true; this.catOpen({ name: p.name, sub: p.sub, cls: p.cls, id: p.id, oh: p.oh }, [p.lon, p.lat]); });
+        list.appendChild(row);
+      });
+      var see = gpsBtn("mdi:map-outline", "Voir sur la carte", "c-see");
+      see.addEventListener("click", () => {
+        $("panel").hidden = true;
+        var b = items.reduce((a, p) => [Math.min(a[0], p.lon), Math.min(a[1], p.lat), Math.max(a[2], p.lon), Math.max(a[3], p.lat)], [here[0], here[1], here[0], here[1]]);
+        if (this.map) { this.setFollow(false); this.grabbed = true; this.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 120, bottom: 120, left: 40, right: 70 }, duration: 700, maxZoom: 16 }); }
+      });
+      res.appendChild(see);
+      if (c.k === "fuel") { var pr = gpsBtn("mdi:currency-eur", "Prix des carburants", "c-see"); pr.addEventListener("click", () => { $("panel").hidden = true; this.openFuel(); }); res.appendChild(pr); }
+    },
+    // La fiche d'un résultat : la carte va vers lui, sa vignette s'ouvre.
+    catOpen(p, ll) {
+      if (!this.map || !ll) return;
+      this.setFollow(false); this.grabbed = true;
+      this.map.easeTo({ center: ll, duration: 500 });
+      setTimeout(() => this.placeVignette({ ll: ll, props: { name: p.name, subclass: p.sub || "", class: p.cls || "", id: p.id || "" } }), 520);
+    },
+    catClear() {
+      this.catItems = []; this.catSeq = (this.catSeq || 0) + 1;
+      this.catLayer([], null);
+      var res = this.$("pcat"); if (res) { res.hidden = true; res.innerHTML = ""; }
+      if (this.$("pcher")) this.$("pcher").querySelectorAll(".c-tile.on").forEach((t) => t.classList.remove("on"));
+    },
+    // Les points des résultats sur la carte : un rond à la couleur de la famille.
+    catLayer(items, c) {
+      var map = this.map;
+      if (!map || !map.isStyleLoaded || !this.gl()) return;
+      var data = { type: "FeatureCollection", features: (items || []).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+        properties: { name: p.name, sub: p.sub || "", cls: p.cls || "", id: p.id || "", oh: p.oh || "", open: p.st ? (p.st.open ? 1 : 0) : 2 } })) };
+      try {
+        var src = map.getSource("igor-cat");
+        if (src) src.setData(data);
+        else {
+          map.addSource("igor-cat", { type: "geojson", data: data });
+          map.addLayer({ id: "igor-cat-pt", type: "circle", source: "igor-cat", paint: { "circle-radius": 9, "circle-color": GPS_DA.bleu, "circle-stroke-width": 3, "circle-stroke-color": GPS_DA.texte } });
+        }
+        if (c) map.setPaintProperty("igor-cat-pt", "circle-color", ["case", ["==", ["get", "open"], 0], GPS_DA.sourd, GPS_DA[c.c]]);
+      } catch (e) { /* le style se recharge : à la prochaine recherche */ }
+    },
+    // Randos : les sentiers balisés sur la carte, et la feuille des tracés.
+    catHike() {
+      this.trailsOn = true;
+      try { localStorage.setItem("igor-trails", "1"); } catch (e) { /* cette fois seulement */ }
+      try { this.hikeLayers(this.map); } catch (e) { /* pas encore de carte */ }
+      this.$("panel").hidden = true; this.$("hpanel").hidden = false;
+      if (this.hikeRedraw) this.hikeRedraw();
+      this.toast("Sentiers de randonnée affichés · GR, GRP, PR", 3000);
+    },
+    // Favoris : les lieux gardés, puis les favoris de la configuration.
+    favList() {
+      if (this.$("panel").hidden) this.openPanel();
+      var res = this.$("pcat"), close = () => { this.$("panel").hidden = true; };
+      if (this.$("plieux")) this.$("plieux").remove();
+      res.hidden = false;
+      res.innerHTML = '<div class="c-rh"><b>Favoris</b><button type="button" class="c-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div><div class="c-list"></div>';
+      res.querySelector(".c-x").addEventListener("click", () => { res.hidden = true; });
+      var list = res.querySelector(".c-list"), draw = (b) => {
+        list.innerHTML = "";
+        (b.places || []).forEach((p) => list.appendChild(this.savedRow(p, close, () => draw(this.savedBook))));
+        (this.config.favorites || []).forEach((f) => {
+          var st = (f.zone || f.entity) && this._hass.states[f.zone || f.entity], at = st && st.attributes.latitude != null ? [Number(st.attributes.longitude), Number(st.attributes.latitude)] : Array.isArray(f.location) ? [Number(f.location[1]), Number(f.location[0])] : null;
+          if (!at || (f.zone || f.entity) === "zone.home") return;
+          var row = document.createElement("div"); row.className = "c-row";
+          row.innerHTML = '<ha-icon icon="' + (f.icon || "mdi:star-outline") + '"></ha-icon><span><b></b><div>favori de la carte</div></span>';
+          row.querySelector("b").textContent = f.name || f.zone || f.entity;
+          row.addEventListener("click", () => { close(); this.goSaved({ name: f.name || "destination", lat: at[1], lon: at[0] }); });
+          list.appendChild(row);
+        });
+        if (!list.children.length) list.innerHTML = '<div class="c-note">Aucun favori : touchez « Garder » dans la fiche d\'un lieu.</div>';
+      };
+      draw(this.savedBook || { places: [] });
+      this.savedLoad().then(draw);
+    }
+  });
+  GPS_C59_CSS.push([
+    "#card #pcher { display: block; } #card .c-cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }",
+    "#card .panel .c-tile { --k: " + GPS_DA.bleu + "; height: 78px; min-height: 0; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--k) 17%, " + GPS_DA.carte2 + "); border: 1px solid color-mix(in srgb, var(--k) 40%, transparent);",
+    "  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; color: " + GPS_DA.texte + "; text-align: center; --mdc-icon-size: 24px; }",
+    "#card .panel .c-tile ha-icon { color: var(--k); } #card .panel .c-tile.on { background: color-mix(in srgb, var(--k) 32%, " + GPS_DA.carte2 + "); border-color: var(--k); }",
+    "#card .panel .c-tile span { line-height: 1.1; }",
+    "#card .c-res { margin-top: 14px; } #card .c-res[hidden] { display: none; } #card .c-rh { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 8px; } #card .c-rh b { font-weight: 500; font-size: 16px; }",
+    "#card .panel .c-x { width: 34px; height: 34px; min-height: 0; padding: 0; justify-content: center; border-radius: 10px; --mdc-icon-size: 18px; }",
+    "#card .panel .c-see { margin-top: 8px; width: 100%; justify-content: center; min-height: 46px; font-size: 14.5px; }",
+    "#card .panel .c-mine button { min-height: 0; }",
+    "#card .c-hres { display: none; } #card .c-hres:has(+ #plist:not(:empty)) { display: block; }",
+    "#card.c59 #pfav { display: none; }",
+    "#card .panel #ptrip .c-alt { justify-content: center; }"
+  ].join("\n"));
+  // ----- La fiche d'un lieu (croquis 59, images 3 et 5) -----
+  // La fiche de gps-layers-igor-warnings.js (placeVignette) reste celle qui cherche
+  // et remplit ; ici, sa présentation : des puces sous le nom (« Ouvert · ferme à
+  // 23 h », la note, le prix, le genre), les actions en tuiles — Y aller · Appeler
+  // (s'il y a un numéro) · Site (s'il y en a un) · Garder · Partager — et le reste
+  // (Wikipédia, Réserver, Avis, Uber, Citymapper, Billet…) au second rang.
+  // Une gare ou un arrêt : ses lignes en pastilles en tête, ses prochains passages,
+  // et À pied · Garder · Partager.
+  gpsWrap("placeVignette", function (orig, args) {
+    var out = orig.apply(this, args);
+    try { this.ficheDress(args[0]); } catch (e) { console.warn("igor-gps-card: fiche", e); }
+    return out;
+  });
+  Object.assign(IgorGpsCard.prototype, {
+    ficheDress(osm) {
+      var el = this._pick && this._pick.getElement && this._pick.getElement();
+      if (!el || !el.classList.contains("pvig") || !osm || !osm.ll) return;
+      var p = osm.props || {};
+      if (p.car || p.home) return;
+      var name = (el.querySelector(".pv-n b") || {}).textContent || "Lieu", kindEl = el.querySelector(".pv-n small"), kind = kindEl ? kindEl.textContent : "";
+      var at = { lat: osm.ll[1], lon: osm.ll[0] }, acts = el.querySelector(".pv-a"), links = el.querySelector(".pv-l"), kv = el.querySelector(".pv-kv"), dep = el.querySelector(".pv-dep");
+      var sub = String(p.subclass || p.class || ""), of = GPS_PLACE_OF[p.subclass] || GPS_PLACE_OF[p.class];
+      var isStop = of && of[0] === "transport" && /station|halt|subway|tram_stop|bus_stop|bus_station|train|platform|stop_position|railway|ferry/.test(sub + " " + (p.class || ""));
+      el.classList.add("c59f");
+      var btn = (label) => Array.prototype.find.call(acts.querySelectorAll("button"), (b) => (b.querySelector("span") || {}).textContent === label);
+      var tile = (icon, label, fn) => { var b = gpsBtn(icon, label); b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(b); }); acts.appendChild(b); return b; };
+      // Le second rang : Wikipédia et le billet de train y vont, en puces.
+      var toLinks = (b) => { if (!b) return; b.classList.add("pv-lb"); links.appendChild(b); links.hidden = false; };
+      toLinks(btn("Wikipédia"));
+      toLinks(btn("Billet"));
+      var call = btn("Appeler");
+      // Site : la tuile apparaît quand la fiche en trouve un (OpenStreetMap ou Foursquare).
+      var site = tile("mdi:web", "Site", () => { if (site.dataset.href) window.open(site.dataset.href, "_blank", "noopener"); });
+      site.hidden = true;
+      // Garder : dans mes lieux (le site : partagé avec le téléphone).
+      var keep = tile("mdi:bookmark-outline", "Garder", () => {
+        var had = this.savedFind(at.lat, at.lon, name);
+        var addr = this.ficheKv(kv, "Adresse");
+        (had ? this.savedDrop(had.id) : this.savedKeep({ name: name, lat: at.lat, lon: at.lon, address: addr, kind: kind }))
+          .then(() => { this.toast((had ? "Retiré de vos lieux · " : "Gardé dans vos lieux · ") + name, 2500); drawKeep(); })
+          .catch((e) => this.toast("Garder · " + ((e && e.message) || "impossible pour l'instant"), 5000));
+      });
+      var drawKeep = () => { var on = !!this.savedFind(at.lat, at.lon, name); keep.classList.toggle("kept", on); keep.querySelector("ha-icon").setAttribute("icon", on ? "mdi:bookmark-check" : "mdi:bookmark-outline"); keep.querySelector("span").textContent = on ? "Gardé" : "Garder"; };
+      drawKeep();
+      this.savedLoad().then(drawKeep);
+      tile("mdi:share-variant", "Partager", () => this.sharePlace(name, at.lat, at.lon, kind));
+      // Une gare : À pied (le trajet à pied), Garder, Partager.
+      if (isStop) {
+        el.classList.add("pv-gare");
+        var go = btn("Y aller");
+        if (go) {
+          var walk = gpsBtn("mdi:walk", "À pied", "on");
+          walk.addEventListener("click", (ev) => { ev.stopPropagation(); this.travelMode = "pedestrian"; try { localStorage.setItem("igor-travel-mode", "pedestrian"); } catch (e) { /* */ } this.closePick(); this.chooseNext = true; this.setDestination({ lat: at.lat, lon: at.lon, name: name }, true); });
+          go.replaceWith(walk);
+        }
+        if (call) call.classList.add("pv-never");
+        site.classList.add("pv-never");
+      }
+      // Les puces : l'état d'ouverture d'après les horaires (OpenStreetMap), avant la note et le prix.
+      var chips = document.createElement("div");
+      chips.className = "pv-chips"; chips.hidden = true;
+      var head = el.querySelector(".pv-h");
+      head.parentNode.insertBefore(chips, head.nextSibling);
+      var lines = null;
+      var watch = () => {
+        // Le site trouvé : la tuile ; ses puces en double au second rang s'en vont.
+        Array.prototype.forEach.call(links.querySelectorAll("a"), (a) => {
+          var t = (a.querySelector("span") || {}).textContent;
+          if (t === "Site" && !site.dataset.href) { site.dataset.href = a.href; site.hidden = isStop; a.remove(); }
+          else if (t === "Partager") a.remove();
+        });
+        links.hidden = !links.children.length;
+        var oh = this.ficheKv(kv, "Horaires"), st = oh && gpsOpenState(oh);
+        if (st && !chips.dataset.oh) {
+          chips.dataset.oh = "1"; el.classList.add("pv-hasoh");
+          var c = document.createElement("span"); c.className = "pv-chip k"; c.style.setProperty("--k", GPS_DA[st.k]);
+          c.innerHTML = '<ha-icon icon="mdi:clock-outline"></ha-icon><span></span>'; c.lastChild.textContent = st.text;
+          chips.insertBefore(c, chips.firstChild); chips.hidden = false;
+        }
+        // Une gare : ses lignes en pastilles, et « Gare · RER A, métro 1 » sous le nom.
+        if (isStop && dep && !dep.hidden && !lines) {
+          var seen = {}, pills = [];
+          dep.querySelectorAll(".dp i").forEach((i) => { var t = i.textContent.trim(); if (t && !seen[t]) { seen[t] = 1; pills.push(i); } });
+          if (pills.length) {
+            lines = document.createElement("div"); lines.className = "pv-lines";
+            pills.slice(0, 6).forEach((i) => { var q = i.cloneNode(true); lines.appendChild(q); });
+            var n = el.querySelector(".pv-n"); n.insertBefore(lines, n.firstChild);
+            if (kindEl) kindEl.textContent = (kind || "Gare") + " · " + pills.slice(0, 6).map((i) => i.textContent.trim()).join(", ");
+          }
+        }
+      };
+      watch();
+      var mo = new MutationObserver(watch);
+      [links, kv, dep].forEach((n) => { if (n) mo.observe(n, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); });
+      el.addEventListener("igor-gone", () => mo.disconnect());
+      setTimeout(() => mo.disconnect(), 120000);
+    },
+    // Une ligne de la fiche d'OpenStreetMap (Horaires, Adresse…) : sa valeur.
+    ficheKv(kv, label) {
+      var row = kv && Array.prototype.find.call(kv.querySelectorAll(":scope > div"), (d) => (d.querySelector("span") || {}).textContent === label);
+      return row && row.querySelector("b") ? row.querySelector("b").textContent : "";
+    }
+  });
+  GPS_C59_CSS.push([
+    // Les puces sous le nom : l'état, la note, le prix, le genre (la ligne de Foursquare, en puces aussi).
+    "#card .pv-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; } #card .pv-chips[hidden] { display: none; }",
+    "#card .pv-chip, #card .c59f .pv-r > span, #card .c59f .pv-r > b { display: inline-flex; align-items: center; gap: 6px; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 400; background: " + GPS_DA.carte2 + "; color: " + GPS_DA.pale + "; white-space: nowrap; --mdc-icon-size: 14px; }",
+    "#card .pv-chip.k { background: color-mix(in srgb, var(--k) 17%, " + GPS_DA.carte2 + "); color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); }",
+    "#card .c59f .pv-r { padding: 0 16px 8px; gap: 6px; align-items: center; } #card .c59f .pv-r > i, #card .c59f .pv-r > small { display: none; }",
+    "#card .c59f .pv-r > b.pv-star { color: " + GPS_DA.ambre + "; } #card .c59f .pv-r > b.pv-star::after { content: '/10'; color: " + GPS_DA.pale + "; margin-left: -2px; }",
+    "#card .c59f .pv-r > .pv-open { color: " + GPS_DA.vert + "; } #card .c59f .pv-r > .pv-shut { color: " + GPS_DA.rouge + "; } #card .c59f.pv-hasoh .pv-r > .pv-open, #card .c59f.pv-hasoh .pv-r > .pv-shut { display: none; }",
+    // Les tuiles : la principale un peu plus large, en couleur.
+    "#card .c59f .pv-a { display: flex; gap: 8px; } #card .c59f .pv-a button { flex: 1 1 0; min-width: 0; } #card .c59f .pv-a button.on { flex: 1.3 1 0; } #card .c59f .pv-a button[hidden], #card .c59f .pv-a .pv-never { display: none !important; }",
+    "#card .c59f .pv-a button.kept { color: " + GPS_DA.ambre + "; border-color: color-mix(in srgb, " + GPS_DA.ambre + " 50%, transparent); } #card .c59f .pv-a button.kept ha-icon { color: " + GPS_DA.ambre + "; }",
+    "#card .c59f .pv-a button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }",
+    // Le second rang : des puces, Wikipédia et Billet comme les liens.
+    "#card .c59f .pv-l { order: 9; } #card .c59f .pv-l .pv-lb { flex: none; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid " + GPS_DA.trait + "; background: " + GPS_DA.carte2 + "; color: " + GPS_DA.texte + "; font: inherit; font-size: 12.5px; cursor: pointer; --mdc-icon-size: 16px; }",
+    "#card .c59f .pv-l a { border-radius: 10px; color: " + GPS_DA.texte + "; } #card .c59f .pv-l ha-icon { color: " + GPS_DA.pale + "; }",
+    // Une gare : les pastilles des lignes (leurs couleurs officielles) devant le nom.
+    "#card .pv-lines { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; } #card .pv-lines i { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; display: inline-grid; place-items: center; font: 500 12px/1 'Igor Barlow', Barlow, sans-serif; font-style: normal; box-sizing: border-box; }",
+    "#card .pv-gare .pv-h > i { display: none; } #card .pv-gare .pv-dep { margin: 0 16px 8px; padding: 0 12px; border-radius: 14px; background: " + GPS_DA.carte2 + "; } #card .pv-gare .pv-dep .pv-src { display: block; padding: 10px 0 4px; font-size: 12px; color: " + GPS_DA.sourd + "; text-transform: uppercase; }",
+    "#card .pv-gare .pv-dep .dp { padding: 9px 0; font-size: 15px; } #card .pv-gare .pv-dep .dp i { border-radius: 12px; } #card .pv-gare .pv-dep .dp b.rt { color: " + GPS_DA.vert + "; font-family: inherit; }"
+  ].join("\n"));
+  // ----- Le guidage (croquis 59, images 2 et 12) -----
+  // Le téléphone : le prochain virage en grand en haut (le bandeau de toujours,
+  // la recherche s'efface), la limitation et la vitesse à gauche dessous, et en
+  // bas une feuille : l'heure d'arrivée, la durée, la distance, Voix et Arrêter,
+  // puis la barre du trajet, horizontale, avec ses repères (radars, bouchons,
+  // carburant le moins cher, péage, pluie…). Un toucher sur l'arrivée montre le
+  // reste (itinéraires, étape, stations, lieux, calques) : rien n'est perdu.
+  // L'autoradio : la même barre en bas de la carte, l'œil d'Igor à gauche,
+  // Chercher, Calques, Voix et Arrêter à droite.
+  var GPS_GV_WX = { rain: "mdi:weather-pouring", snow: "mdi:weather-snowy-heavy", ice: "mdi:snowflake-alert", fog: "mdi:weather-fog", storm: "mdi:weather-lightning-rainy", wind: "mdi:weather-windy" };
+  var GPS_GV_KIND = {
+    c: ["mdi:speedometer", "ambre", "radar"], j: ["mdi:car-brake-alert", "rouge", "bouchon"], f: ["mdi:gas-station", "vert", "carburant"],
+    p: ["mdi:boom-gate", "violet", "péage"], w: ["mdi:weather-pouring", "cyan", "météo"]
+  };
+  // Après chaque tour du guidage : la feuille et la barre suivent.
+  gpsWrap("publishGuide", function (orig, args) {
+    var out = orig.apply(this, args);
+    try { this.gvDraw(args[0]); } catch (e) { console.warn("igor-gps-card: guidage", e); }
+    return out;
+  });
+  Object.assign(IgorGpsCard.prototype, {
+    // Ce qui attend sur la route, de la voiture à l'arrivée : [type, distance, libellé, (longueur, niveau | coordonnées)].
+    // Pour la barre du trajet et pour l'autoradio (publish_ahead).
+    routeEvents(R, here, left) {
+      var ev = [];
+      (this.pois || []).forEach((q) => {
+        if (q.kind !== "camera" || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
+        var d = this.routeAhead(q.p, 25); if (d != null && d <= left) ev.push(["c", d, (q.what || "radar") + (q.limit ? " " + q.limit : "")]);
+      });
+      var fuels = [];
+      (this.fluxFuel || []).forEach((q) => {
+        var pr = (q.prices || {}).gazole; if (pr == null || gpsDist(this.pos, q.p) > Math.min(left, 15000)) return;
+        var d = this.routeAhead(q.p, 250); if (d != null && d <= left) fuels.push({ d: d, pr: pr, b: q.brand || q.label || "station", p: q.p });
+      });
+      fuels.sort((a, b) => a.pr - b.pr);
+      fuels.slice(0, 2).forEach((f) => ev.push(["f", f.d, f.b + " " + f.pr.toFixed(3).replace(".", ","), f.p[1].toFixed(4) + "," + f.p[0].toFixed(4)]));
+      // A jam: where it starts, its length and how bad (1 slow, 2 jammed),
+      // so the head unit's frieze colours the stretch, not just a point.
+      (R.jams || []).forEach((j) => {
+        var a = R.cum[Math.min(j.start, R.cum.length - 1)], z = R.cum[Math.min(j.end, R.cum.length - 1)];
+        if (z > here + 30) ev.push(["j", Math.max(0, a - here), j.level === 2 ? (j.delay >= 60 ? "+" + Math.round(j.delay / 60) + " min" : "bouchon") : "ralenti", Math.round(z - Math.max(a, here)), j.level === 2 ? 2 : 1]);
+      });
+      // The toll booths (where a toll stretch begins and ends), the one just
+      // passed too (down to 1.5 km behind): the head unit tells « sortie de
+      // péage » from an overtaking when the car pulls away.
+      (R.tolls || []).forEach((sp) => [sp[0], sp[1]].forEach((ix) => { var a = R.cum[Math.min(ix, R.cum.length - 1)]; if (a > here - 1500) ev.push(["p", a - here, "péage"]); }));
+      // Weather that troubles the driving, at the hour the car gets there:
+      // « w~distance~libellé~longueur~kind » (rain, snow, ice, fog, storm, wind).
+      if (this.wx && this.wxR === R) this.wx.zones.forEach((z) => { if (z.b > here) ev.push(["w", Math.max(0, z.a - here), z.label, Math.round(z.b - Math.max(z.a, here)), z.kind]); });
+      return ev;
+    },
+    gvDraw(g) {
+      if (!g) return;
+      if (this.dockOn()) this.gvSheet(g);
+      if (this.$("gbar")) this.gvBar(this.$("gbTrack"));
+    },
+    // La feuille du téléphone.
+    gvSheet(g) {
+      var s = this.$("gsheet");
+      if (!s) {
+        s = document.createElement("div"); s.id = "gsheet"; s.className = "gsheet";
+        s.innerHTML = '<div class="gs-top"><button type="button" class="gs-sum" title="Plus"><span class="gs-arr"><b class="gs-big"></b><small>arrivée</small></span><span class="gs-left"><b class="gs-dur"></b><small class="gs-km"></small></span></button>' +
+          '<button type="button" class="gs-k gs-voice" title="Voix"><ha-icon icon="mdi:volume-high"></ha-icon></button><button type="button" class="gs-k gs-stop" title="Arrêter le guidage"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
+          '<div class="gs-note" hidden></div><div class="gv-track" id="gsTrack"></div><div class="gs-more" hidden></div>';
+        s.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        s.querySelector(".gs-voice").addEventListener("click", () => { this.$("voice").click(); this.gvVoice(); });
+        s.querySelector(".gs-stop").addEventListener("click", () => { this.setDestination(null, true); this.toast("Guidage arrêté", 2500); });
+        var more = s.querySelector(".gs-more");
+        [["mdi:map-search", "Itinéraires", () => this.overview()], ["mdi:magnify", "Étape", () => this.openPanel()], ["mdi:gas-station", "Stations", () => this.openFuel()],
+          ["mdi:map-marker-outline", "Lieux", () => this.lieuxSheet()], ["mdi:layers-outline", "Calques", () => this.placesSheet()]].forEach((x) => {
+          var b = gpsBtn(x[0], x[1]); b.addEventListener("click", () => { more.hidden = true; x[2](); }); more.appendChild(b);
+        });
+        s.querySelector(".gs-sum").addEventListener("click", () => { more.hidden = !more.hidden; s.classList.toggle("open", !more.hidden); });
+        this.$("card").appendChild(s);
+      }
+      s.querySelector(".gs-big").textContent = g.eta || "";
+      var m = Number(g.min) || 0;
+      s.querySelector(".gs-dur").textContent = m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min";
+      s.querySelector(".gs-km").textContent = g.left || "";
+      var note = s.querySelector(".gs-note"), words = [g.dest, g.jam ? "dont " + g.jam + " min de bouchons" : ""].filter(Boolean).join(" · ");
+      note.textContent = words; note.hidden = !words;
+      this.gvVoice();
+      this.gvBar(s.querySelector(".gv-track"));
+    },
+    gvVoice() {
+      var s = this.$("gsheet"), v = this.$("voice");
+      if (!s || !v) return;
+      var i = v.querySelector("ha-icon"), b = s.querySelector(".gs-voice");
+      b.querySelector("ha-icon").setAttribute("icon", i ? i.getAttribute("icon") : "mdi:volume-high");
+      b.title = v.title; b.classList.toggle("off", this.voiceMode === "off");
+      var r = this.$("gbVoice"); if (r) { r.querySelector("ha-icon").setAttribute("icon", i ? i.getAttribute("icon") : "mdi:volume-high"); r.title = v.title; }
+    },
+    // La barre du trajet : la voiture à gauche, l'arrivée à droite, les repères entre.
+    gvBar(box) {
+      var R = this.route;
+      if (!box || !R || !R.total || !this.pos) return;
+      var here = this.along || 0, left = Math.max(1, R.total - here);
+      var ev = (this.routeEvents(R, here, left) || []).filter((e) => e[1] >= 0 && e[1] <= left);
+      var key = ev.map((e) => e[0] + Math.round(100 * e[1] / left)).join(",") + "|" + Math.round(left / 100);
+      if (key === box.dataset.k) return;
+      box.dataset.k = key;
+      var W = box.clientWidth || 360, gap = Math.min(10, 3400 / W), marks = [], pct = (d) => Math.max(0, Math.min(100, 100 * d / left));
+      // Les bouchons : leur tronçon en rouge sur la barre.
+      var segs = ev.filter((e) => e[0] === "j").map((e) => '<i class="gv-jam" style="left:' + pct(e[1]).toFixed(1) + "%;width:" + Math.max(1.5, pct(e[1] + (e[3] || 0)) - pct(e[1])).toFixed(1) + "%;background:" + (e[4] === 2 ? GPS_DA.rouge : GPS_DA.ambre) + '"></i>').join("");
+      // Un repère par type et par endroit (un péage, ses deux barrières : un seul).
+      ev.sort((a, b) => a[1] - b[1]).forEach((e) => {
+        var p = pct(e[1]), k = GPS_GV_KIND[e[0]];
+        if (!k || marks.some((m) => m.t === e[0] && Math.abs(m.p - p) < gap * 1.5)) return;
+        marks.push({ t: e[0], p: p, icon: e[0] === "w" ? GPS_GV_WX[e[4]] || k[0] : k[0], c: GPS_DA[k[1]], title: (k[2] + " · " + e[2] + " · dans " + gpsMetres(e[1])) });
+      });
+      // Pas l'un sur l'autre : chacun à `gap` % au moins du précédent ; la voiture et l'arrivée aux bouts.
+      var pos = gap;
+      marks.forEach((m) => { m.x = Math.max(m.p, pos); pos = m.x + gap; });
+      var over = pos - (100 - gap);
+      if (over > 0) marks.forEach((m, i) => { m.x = Math.max(gap * (i + 1), m.x - over * (i + 1) / marks.length); });
+      var dot = (x, icon, c, title) => '<b class="gv-m" style="left:' + x.toFixed(1) + "%;--c:" + c + '" title="' + gpsEsc(title) + '"><ha-icon icon="' + icon + '"></ha-icon></b>';
+      box.innerHTML = '<i class="gv-line"></i>' + segs + dot(0, "mdi:car", GPS_DA.texte, "vous") + marks.map((m) => dot(Math.min(100 - gap, m.x), m.icon, m.c, m.title)).join("") +
+        dot(100, "mdi:flag-checkered", GPS_DA.texte, "arrivée · " + gpsMetres(left));
+    },
+    // L'autoradio : la barre du bas, pendant le guidage.
+    gvRailBuild() {
+      var b = document.createElement("div");
+      b.id = "gbar"; b.className = "gbar";
+      b.innerHTML = '<button type="button" class="gb-eye" title="Parler à Igor">' + gpsEye(26) + '</button><div class="gv-track" id="gbTrack"></div>' +
+        '<button type="button" class="gb-k" title="Chercher"><ha-icon icon="mdi:magnify"></ha-icon></button><button type="button" class="gb-k" title="Calques"><ha-icon icon="mdi:layers-outline"></ha-icon></button>' +
+        '<button type="button" class="gb-k" id="gbVoice" title="Voix"><ha-icon icon="mdi:volume-high"></ha-icon></button><button type="button" class="gb-k gb-stop" title="Arrêter le guidage"><ha-icon icon="mdi:close"></ha-icon></button>';
+      b.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      var k = b.querySelectorAll(".gb-k");
+      b.querySelector(".gb-eye").addEventListener("click", () => this.listenIgor());
+      k[0].addEventListener("click", () => this.openPanel());
+      k[1].addEventListener("click", () => this.placesSheet());
+      k[2].addEventListener("click", () => { this.$("voice").click(); this.gvVoice(); });
+      k[3].addEventListener("click", () => { this.setDestination(null, true); this.toast("Guidage arrêté", 2500); });
+      this.$("card").appendChild(b);
+      this.gvVoice();
+    }
+  });
+  GPS_C59_CSS.push([
+    // La barre du trajet (téléphone et autoradio).
+    "#card .gv-track { position: relative; height: 30px; margin: 0 15px; } #card .gv-line { position: absolute; left: 0; right: 0; top: 13px; height: 4px; border-radius: 2px; background: " + GPS_DA.bleu + "; }",
+    "#card .gv-jam { position: absolute; top: 12px; height: 6px; border-radius: 3px; }",
+    "#card .gv-m { position: absolute; top: 0; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; box-sizing: border-box; background: " + GPS_DA.carte2 + "; border: 2px solid var(--c); color: var(--c); display: grid; place-items: center; --mdc-icon-size: 16px; }",
+    // Le téléphone en guidage : la recherche s'efface, le virage monte, la vitesse à gauche.
+    "#card.dock.c59.guiding .dbar { display: none; } #card.dock.c59.guiding .nav { top: calc(14px + var(--st)); }",
+    "#card.dock.c59.guiding .hud.lim { top: calc(132px + var(--st)); bottom: auto; left: var(--gx); right: auto; } #card.dock.c59.guiding .hud.lim .sign { width: 58px; height: 58px; }",
+    "#card.dock.c59.guiding .hud.sp { top: calc(198px + var(--st)); bottom: auto; left: var(--gx); } #card.dock.c59.guiding .speed { width: 58px; min-width: 0; padding: 6px 4px; box-sizing: border-box; }",
+    "#card.dock.c59.guiding .speed b { font-size: 22px; } #card.dock.c59.guiding .speed span { font-size: 11px; }",
+    "#card.dock.c59.guiding .btns, #card.dock.c59.guiding .eta { display: none !important; }",
+    "#card.dock.c59.guiding .street { bottom: calc(150px + var(--sb)); } #card.dock.c59.guiding .dside { bottom: calc(150px + var(--sb)); } #card.dock.c59.guiding .toast { bottom: calc(150px + var(--sb)) !important; left: var(--gx) !important; }",
+    "#card.dock.c59.guiding .side { top: calc(132px + var(--st)); }",
+    "#card .gsheet { display: none; } #card.dock.c59.guiding .gsheet { display: block; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; background: " + GPS_DA.carte + "; border-top: 1px solid " + GPS_DA.trait + "; border-radius: 24px 24px 0 0;",
+    "  padding: 14px 18px calc(16px + var(--sb)); box-shadow: 0 -8px 24px rgba(0,0,0,.4); color: " + GPS_DA.texte + "; }",
+    "#card .gs-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; } #card .gs-sum { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 16px; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }",
+    "#card .gs-sum span { display: flex; flex-direction: column; } #card .gs-sum small { font-size: 13px; color: " + GPS_DA.pale + "; } #card .gs-big { font-size: 40px; font-weight: 300; line-height: 1; } #card .gs-dur { font-size: 24px; font-weight: 300; }",
+    "#card .gs-k { width: 48px; height: 48px; border-radius: 14px; background: " + GPS_DA.carte2 + "; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.pale + "; display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 22px; flex: none; }",
+    "#card .gs-k.off { color: " + GPS_DA.sourd + "; } #card .gs-stop { color: " + GPS_DA.rouge + "; }",
+    "#card .gs-note { margin: -6px 0 10px; font-size: 13px; color: " + GPS_DA.pale + "; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #card .gs-note[hidden] { display: none; }",
+    "#card .gs-more { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; } #card .gs-more[hidden] { display: none; }",
+    "#card .gs-more button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; background: " + GPS_DA.carte2 + "; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.texte + "; font: inherit; font-size: 11.5px; cursor: pointer; --mdc-icon-size: 20px; } #card .gs-more ha-icon { color: " + GPS_DA.pale + "; }",
+    // L'autoradio en guidage : la barre du bas (croquis 59, image 12), à gauche de la colonne des boutons.
+    "#card .gbar { display: none; } #card.rail.c59.guiding .gbar { display: flex; position: absolute; z-index: 3; left: 16px; right: 150px; bottom: 14px; height: 56px; align-items: center; gap: 12px; padding: 0 14px 0 10px; box-sizing: border-box;",
+    "  background: " + GPS_DA.carte + "F5; border: 1px solid " + GPS_DA.trait + "; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }",
+    "#card .gbar .gv-track { flex: 1; margin: 0 15px; } #card .gb-eye { width: 40px; height: 40px; border: 0; border-radius: 12px; background: none; display: grid; place-items: center; cursor: pointer; padding: 0; }",
+    "#card .gb-k { width: 42px; height: 42px; flex: none; border-radius: 14px; background: " + GPS_DA.carte + "F2; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.pale + "; display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 20px; } #card .gb-stop { color: " + GPS_DA.rouge + "; }",
+    "#card.rail.c59.guiding .hud.sp, #card.rail.c59.guiding .street { bottom: 84px; } #card.rail.c59.guiding .toast { bottom: 84px; }"
+  ].join("\n"));
+  // ----- Trajets (croquis 59, images 8 et 9) -----
+  // « Mes trajets » : ceux du téléphone et de l'autoradio réunis par igor-geo
+  // (…/trips, …/trips/{clé}), par jour, chacun avec son petit tracé, sa source,
+  // et « en attente » pour ceux de cet écran pas encore reçus. Un toucher : son
+  // tracé sur la carte.
+  // Le mode trajet : la carte suit, le parcours se dessine en rouge, trois gros
+  // chiffres (vitesse, durée, distance), Recentrer · Explorer · Terminer ;
+  // « hors ligne » en ambre quand le réseau manque. Terminé, le trajet part vers
+  // igor-geo ; sans réseau, il attend dans ce navigateur et repart plus tard.
+  var GPS_TRIP_WAIT = "igor-trajets-attente";
+  // Ce qui attend dans ce navigateur est borné : 20 trajets, 2 000 points chacun
+  // (simplifié au besoin), 1 000 000 de caractères en tout (localStorage en a ~5 Mo
+  // à partager avec le reste de la carte).
+  var GPS_TRIP_WAIT_N = 20, GPS_TRIP_WAIT_PTS = 2000, GPS_TRIP_WAIT_MAX = 1000000;
+  // Un trajet allégé pour attendre : un point sur k, le premier et le dernier gardés.
+  function gpsTripLight(trip, most) {
+    var pts = (trip && Array.isArray(trip.points)) ? trip.points : [];
+    most = most || GPS_TRIP_WAIT_PTS;
+    if (pts.length <= most) return trip;
+    var k = (pts.length - 1) / (most - 1), out = [];
+    for (var i = 0; i < most; i++) out.push(pts[Math.round(i * k)]);
+    return Object.assign({}, trip, { points: out });
+  }
+  var GPS_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  var GPS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  function gpsKm(m) { return (m / 1000).toFixed(m < 100000 ? 1 : 0).replace(".", ",") + " km"; }
+  function gpsHm(t) { var d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+  function gpsMinTxt(s) { var m = Math.max(1, Math.round(s / 60)); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min"; }
+  // Un petit tracé (80 × 58) : la ligne en rouge, le départ en vert.
+  function gpsMiniTrace(coords) {
+    var svg = '<svg class="t-mini" width="80" height="58" viewBox="0 0 80 58">';
+    if (coords && coords.length > 1) {
+      var b = coords.reduce((a, c) => [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[0]), Math.max(a[3], c[1])], [180, 90, -180, -90]);
+      var k = Math.cos(((b[1] + b[3]) / 2) * Math.PI / 180), w = Math.max(1e-6, (b[2] - b[0]) * k), h = Math.max(1e-6, b[3] - b[1]), s = Math.min(64 / w, 42 / h);
+      var xy = (c) => [(8 + (64 - w * s) / 2 + (c[0] - b[0]) * k * s).toFixed(1), (50 - (42 - h * s) / 2 - (c[1] - b[1]) * s).toFixed(1)];
+      var step = Math.max(1, Math.floor(coords.length / 60)), pts = coords.filter((_, i) => i % step === 0 || i === coords.length - 1).map(xy);
+      svg += '<path d="M' + pts.map((p) => p.join(" ")).join(" L") + '" fill="none" stroke="' + GPS_DA.rouge + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="' + pts[0][0] + '" cy="' + pts[0][1] + '" r="4" fill="' + GPS_DA.vert + '"/>';
+    }
+    return svg + "</svg>";
+  }
+  Object.assign(IgorGpsCard.prototype, {
+    tripWaiting() { try { var v = JSON.parse(localStorage.getItem(GPS_TRIP_WAIT) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
+    // Garde la liste (allégée, bornée, les plus anciens s'en vont d'abord) ; faux si même le plus récent n'a pas pu être gardé.
+    tripWaitSet(list) {
+      var keep = list.slice(-GPS_TRIP_WAIT_N).map((t) => gpsTripLight(t));
+      if (!keep.length) { try { localStorage.removeItem(GPS_TRIP_WAIT); } catch (e) { /* */ } return true; }
+      while (keep.length) {
+        var text = JSON.stringify(keep);
+        if (text.length <= GPS_TRIP_WAIT_MAX) {
+          try { localStorage.setItem(GPS_TRIP_WAIT, text); return true; }
+          catch (e) { /* plein : le plus ancien s'en va */ }
+        }
+        keep.shift();
+      }
+      try { localStorage.removeItem(GPS_TRIP_WAIT); } catch (e) { /* */ }
+      return false;
+    },
+    // Les trajets en attente repartent ; vrai si tout est parti.
+    async tripFlush() {
+      var list = this.tripWaiting(), keep = [];
+      for (var i = 0; i < list.length; i++) {
+        try { var r = await this._hass.callApi("POST", "nives/trips", list[i]); if (!r || !r.ok) keep.push(list[i]); }
+        catch (e) { if (!(e && (e.status_code === 400 || e.status === 400))) keep.push(list[i]); }
+      }
+      this.tripWaitSet(keep);
+      return !keep.length;
+    },
+    // Le nom d'un bout de trajet : Maison, Travail, un lieu gardé (à 200 m), sinon rien.
+    tripPlace(ll) {
+      var b = this.savedBook || this.savedLocal(), all = [b.home, b.work].concat(b.places || []).filter(Boolean), best = null, bd = 200;
+      all.forEach((p) => { var d = gpsDist(ll, [p.lon, p.lat]); if (d < bd) { bd = d; best = p; } });
+      return best ? best.name : "";
+    },
+    tripTitle(t) {
+      var a = t.start && this.tripPlace(t.start), z = t.end && this.tripPlace(t.end);
+      return a && z && a !== z ? a + " → " + z : a && z ? "Autour de " + a : a ? a + " → …" : z ? "… → " + z : "Trajet de " + gpsHm(t.started_at);
+    },
+    // « Mes trajets ».
+    async tripsPanel() {
+      var p = this.$("tpanel");
+      if (p && !p.hidden) { p.hidden = true; return; }
+      this.closeSheets("tpanel");
+      if (!p) {
+        p = document.createElement("div"); p.id = "tpanel"; p.className = "panel tpanel";
+        p.innerHTML = '<div class="t-h"><div><b>Mes trajets</b><small class="t-sum"></small></div><button type="button" class="ic t-x" title="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
+          '<button type="button" class="go t-rec"><ha-icon icon="mdi:record-circle-outline"></ha-icon><span>Commencer un trajet</span></button><div class="t-days"><div class="c-note">Lecture des trajets…</div></div>';
+        p.querySelector(".t-x").addEventListener("click", () => { p.hidden = true; });
+        p.querySelector(".t-rec").addEventListener("click", () => { p.hidden = true; if (this.rec) this.recSheet(true); else this.recStart(); });
+        this.$("card").appendChild(p);
+      }
+      p.hidden = false;
+      p.querySelector(".t-rec span").textContent = this.rec ? "Revenir au trajet en cours" : "Commencer un trajet";
+      var days = p.querySelector(".t-days");
+      await this.savedLoad().catch(() => null);
+      if (this.tripWaiting().length) await this.tripFlush().catch(() => false);
+      var trips = null, why = "";
+      try { var r = await this._hass.callApi("GET", "nives/trips?limit=60"); trips = (r && r.trips) || []; }
+      catch (e) { why = this.onSite() ? "Trajets illisibles pour l'instant (pas de réseau ?)." : "Mes trajets vivent sur le site d'Igor : ouvrez la carte depuis le site."; }
+      var waiting = this.tripWaiting().map((t) => ({ waiting: true, source: "cet écran", started_at: t.started_at, ended_at: t.ended_at, duration_s: (t.ended_at - t.started_at) / 1000,
+        distance_m: t.points.slice(1).reduce((s, q, i) => s + gpsDist([t.points[i][2], t.points[i][1]], [q[2], q[1]]), 0), start: [t.points[0][2], t.points[0][1]], end: [t.points[t.points.length - 1][2], t.points[t.points.length - 1][1]],
+        coords: t.points.map((q) => [q[2], q[1]]) }));
+      var all = waiting.concat(trips || []).sort((a, b) => b.started_at - a.started_at);
+      var week = all.filter((t) => Date.now() - t.started_at < 7 * 864e5);
+      p.querySelector(".t-sum").textContent = "cette semaine · " + week.length + " trajet" + (week.length > 1 ? "s" : "") + " · " + gpsKm(week.reduce((s, t) => s + (t.distance_m || 0), 0));
+      days.innerHTML = "";
+      if (!all.length) { days.innerHTML = '<div class="c-note"></div>'; days.firstChild.textContent = why || "Aucun trajet enregistré pour l'instant."; return; }
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var dayOf = (t) => { var d = new Date(t); d.setHours(0, 0, 0, 0); var n = Math.round((today - d) / 864e5); return n === 0 ? "Aujourd'hui" : n === 1 ? "Hier" : GPS_JOURS[d.getDay()] + " " + d.getDate() + " " + GPS_MOIS[d.getMonth()]; };
+      var group = null, last = "";
+      all.forEach((t) => {
+        var lab = dayOf(t.started_at);
+        if (lab !== last) { last = lab; var h = document.createElement("div"); h.className = "c-sec"; h.textContent = lab; days.appendChild(h); group = document.createElement("div"); group.className = "c-list"; days.appendChild(group); }
+        group.appendChild(this.tripRow(t));
+      });
+      if (why) { var n = document.createElement("div"); n.className = "c-note"; n.textContent = why; days.appendChild(n); }
+    },
+    tripRow(t) {
+      var row = document.createElement("div"), o = t.obd || {}, bits = [gpsHm(t.started_at), gpsKm(t.distance_m || 0), gpsMinTxt(t.duration_s || 0)];
+      if (isFinite(o.fuel_l)) bits.push(String(Math.round(o.fuel_l * 10) / 10).replace(".", ",") + " L");
+      if (isFinite(o.cost_eur)) bits.push(Number(o.cost_eur).toFixed(2).replace(".", ",") + " €");
+      var src = t.waiting ? ["en attente", GPS_DA.ambre] : t.source === "autoradio" ? ["autoradio", GPS_DA.bleu] : ["téléphone", GPS_DA.pale];
+      row.className = "c-row t-row";
+      row.innerHTML = gpsMiniTrace(t.coords || [t.start, t.end]) + '<span><b></b><div></div></span><span class="pv-chip k"></span>';
+      row.querySelector("b").textContent = this.tripTitle(t);
+      row.querySelector("span div").textContent = bits.join(" · ");
+      var chip = row.querySelector(".pv-chip"); chip.textContent = src[0]; chip.style.setProperty("--k", src[1]);
+      if (t.key && !t.coords) {
+        // Le vrai tracé, une fois lu (gardé pour la suite).
+        var keep = this.tripGeo || (this.tripGeo = {});
+        var draw = (g) => { var svg = row.querySelector(".t-mini"); if (svg && g) svg.outerHTML = gpsMiniTrace(g.coordinates); };
+        if (keep[t.key]) draw(keep[t.key]);
+        else this._hass.callApi("GET", "nives/trips/" + t.key).then((d) => { keep[t.key] = d && d.geometry; draw(keep[t.key]); }).catch(() => {});
+      }
+      row.addEventListener("click", () => this.tripShow(t));
+      return row;
+    },
+    // Un trajet sur la carte : son tracé en rouge, la carte cadrée dessus.
+    async tripShow(t) {
+      var coords = t.coords;
+      if (!coords && t.key) {
+        try { var g = (this.tripGeo && this.tripGeo[t.key]) || ((await this._hass.callApi("GET", "nives/trips/" + t.key)) || {}).geometry; coords = g && g.coordinates; }
+        catch (e) { this.toast("Ce trajet ne se lit pas pour l'instant", 4000); return; }
+      }
+      if (!coords || coords.length < 2 || !this.map) return;
+      this.$("tpanel").hidden = true;
+      this.tripLine("igor-trip", coords, 0.85);
+      var b = coords.reduce((a, c) => [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[0]), Math.max(a[3], c[1])], [180, 90, -180, -90]);
+      this.setFollow(false); this.grabbed = true;
+      this.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 140, left: 40, right: 80 }, duration: 800, maxZoom: 16 });
+      this.toast(this.tripTitle(t) + " · " + gpsKm(t.distance_m || 0), 15000, { label: "Effacer", run: () => this.tripLine("igor-trip", [], 0) });
+    },
+    // Une ligne rouge sur la carte (le trajet montré, ou celui qu'on enregistre).
+    tripLine(id, coords, opacity) {
+      var map = this.map;
+      if (!map || !this.gl()) return;
+      var data = { type: "Feature", geometry: { type: "LineString", coordinates: coords.length > 1 ? coords : [] }, properties: {} };
+      try {
+        if (map.getSource(id)) map.getSource(id).setData(data);
+        else {
+          map.addSource(id, { type: "geojson", data: data });
+          map.addLayer({ id: id + "-l", type: "line", source: id, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": GPS_DA.rouge, "line-width": 6, "line-opacity": opacity || 1 } });
+        }
+      } catch (e) { /* le style se recharge : au prochain point */ }
+    },
+    // ----- Le mode trajet -----
+    recStart() {
+      var here = this.pos || (this.fix && this.fix.point);
+      this.rec = { id: "web-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), started: Date.now(), points: [], dist: 0 };
+      if (here) this.rec.points.push([Date.now(), here[1], here[0], 0]);
+      this.pitchHold = null; this.setFollow(true);
+      if (this.closeSheets) this.closeSheets();
+      this.recTimer = setInterval(() => { try { this.recTick(); } catch (e) { /* au prochain */ } }, 1000);
+      this.recNet = () => this.recDraw();
+      window.addEventListener("online", this.recNet); window.addEventListener("offline", this.recNet);
+      this.recSheet(true);
+      this.toast("Trajet en cours · la carte suit, le parcours se dessine", 3000);
+    },
+    recTick() {
+      var r = this.rec, here = this.pos;
+      if (!r || !here) return;
+      var last = r.points[r.points.length - 1], now = Date.now(), v = Math.round((this.speedMps ? this.speedMps() : 0) * 10) / 10;
+      var d = last ? gpsDist([last[2], last[1]], here) : 0;
+      if (!last || d >= 5 || now - last[0] > 15000) {
+        r.points.push([now, Math.round(here[1] * 1e6) / 1e6, Math.round(here[0] * 1e6) / 1e6, Math.max(0, Math.min(199, v))]);
+        r.dist += last && d < 2000 ? d : 0;
+        if (r.points.length > 29000) r.points.splice(1, 2);   // la borne d'igor-geo (30 000)
+        this.tripLine("igor-rec", r.points.map((q) => [q[2], q[1]]), 1);
+      }
+      this.recDraw();
+    },
+    recSheet(open) {
+      var s = this.$("trec");
+      if (!s) {
+        s = document.createElement("div"); s.id = "trec"; s.className = "trec";
+        s.innerHTML = '<div class="tr-chips"><button type="button" class="pv-chip tr-on"><ha-icon icon="mdi:record-circle" style="color:' + GPS_DA.rouge + '"></ha-icon><span>Trajet en cours</span></button><span class="pv-chip k tr-off" hidden><ha-icon icon="mdi:cloud-off-outline"></ha-icon><span>hors ligne</span></span></div>' +
+          '<div class="tr-sheet"><div class="tr-figs"><div><small>vitesse</small><b class="tr-v"></b></div><div><small>durée</small><b class="tr-t"></b></div><div><small>distance</small><b class="tr-d"></b></div></div>' +
+          '<div class="tr-bt"></div></div>';
+        s.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        var bt = s.querySelector(".tr-bt");
+        [["mdi:crosshairs-gps", "Recentrer", () => { this.pitchHold = null; this.setFollow(true); }], ["mdi:magnify", "Explorer", () => this.recSheet(false)], ["mdi:stop", "Terminer", () => this.recStop()]].forEach((x, i) => {
+          var b = gpsBtn(x[0], x[1], i === 2 ? "tr-stop" : ""); b.addEventListener("click", x[2]); bt.appendChild(b);
+        });
+        s.querySelector(".tr-on").addEventListener("click", () => this.recSheet(true));
+        this.$("card").appendChild(s);
+      }
+      s.hidden = false;
+      this.$("card").classList.toggle("recording", !!open);
+      this.$("card").classList.toggle("rec-small", !open);
+      if (!open) this.toast("Le trajet continue · touchez « Trajet en cours » pour le retrouver", 3500);
+      this.recDraw();
+    },
+    recDraw() {
+      var s = this.$("trec"), r = this.rec;
+      if (!s || !r) return;
+      var v = Math.round((this.speedMps ? this.speedMps() : 0) * 3.6), t = (Date.now() - r.started) / 1000;
+      s.querySelector(".tr-v").innerHTML = v + '<span class="u">km/h</span>';
+      s.querySelector(".tr-t").innerHTML = (t < 3600 ? Math.floor(t / 60) + '<span class="u">min</span>' : Math.floor(t / 3600) + '<span class="u">h</span> ' + String(Math.floor(t % 3600 / 60)).padStart(2, "0"));
+      s.querySelector(".tr-d").innerHTML = (r.dist / 1000).toFixed(1).replace(".", ",") + '<span class="u">km</span>';
+      var off = navigator.onLine === false, chip = s.querySelector(".tr-off");
+      chip.hidden = !off && !this.recFailed;
+      chip.style.setProperty("--k", GPS_DA.ambre);
+      chip.lastChild.textContent = off ? "hors ligne" + (this.offlineReady ? " · carte hors ligne" : "") : "en attente du réseau";
+    },
+    async recStop() {
+      var r = this.rec;
+      if (!r) return;
+      clearInterval(this.recTimer); this.rec = null;
+      window.removeEventListener("online", this.recNet); window.removeEventListener("offline", this.recNet);
+      var s = this.$("trec"); if (s) s.hidden = true;
+      this.$("card").classList.remove("recording", "rec-small");
+      if (r.points.length < 2 || Date.now() - r.started < 20000) { this.tripLine("igor-rec", [], 1); this.toast("Trajet trop court : rien d'enregistré", 3000); return; }
+      var trip = { id: r.id, started_at: r.started, ended_at: Date.now(), points: r.points };
+      // Envoyé entier d'abord ; seulement s'il ne part pas, il attend ici, allégé.
+      var sent = false, refused = false;
+      try { var res = await this._hass.callApi("POST", "nives/trips", trip); sent = !!(res && res.ok); }
+      catch (e) { refused = !!(e && (e.status_code === 400 || e.status === 400)); }
+      var kept = true;
+      if (!sent && !refused) { var list = this.tripWaiting(); list.push(trip); kept = this.tripWaitSet(list); }
+      if (sent) this.tripFlush().catch(() => false);
+      this.recFailed = !sent && !refused && kept;
+      var said = (trip.ended_at - trip.started_at) / 1000;
+      this.toast(sent ? "Trajet enregistré · " + gpsKm(r.dist) + " · " + gpsMinTxt(said)
+        : refused ? "Trajet refusé par Igor : rien d'enregistré"
+        : !kept ? "Trajet perdu : pas de réseau et plus de place dans ce navigateur pour le garder"
+        : "Trajet gardé sur cet écran · il partira au retour du réseau", 6000);
+    }
+  });
+  GPS_C59_CSS.push([
+    // « Mes trajets » : une page, la barre du bas restant dessous.
+    "#card.dock .tpanel { bottom: calc(76px + var(--sb)); padding: calc(18px + var(--st)) 22px 18px; } #card .tpanel[hidden] { display: none; }",
+    "#card .t-h { display: flex; align-items: flex-start; justify-content: space-between; } #card .t-h b { display: block; font-size: 26px; font-weight: 400; } #card .t-h small { display: block; color: " + GPS_DA.pale + "; font-size: 14px; margin-top: 2px; }",
+    "#card .panel .t-rec { justify-content: center; min-height: 48px; }",
+    "#card .t-row { justify-content: flex-start; } #card .t-mini { flex: none; border-radius: 10px; background: #181715; } #card .t-row .pv-chip { flex: none; font-size: 12px; padding: 4px 9px; }",
+    "#card.dock.c59 #trips.on, #card.dock.c59.recording #trips { color: " + GPS_DA.texte + "; }",
+    // Le mode trajet : les chips en haut, la feuille des chiffres en bas.
+    "#card .trec[hidden] { display: none; } #card .tr-chips { position: absolute; z-index: 4; top: calc(14px + var(--st, 0px)); left: var(--gx, 12px); right: var(--gx, 12px); display: flex; justify-content: space-between; pointer-events: none; }",
+    "#card .tr-chips > * { pointer-events: auto; } #card .tr-on { border: 1px solid " + GPS_DA.trait + "; background: " + GPS_DA.carte + "F2; color: " + GPS_DA.texte + "; font: inherit; font-size: 13px; cursor: pointer; --mdc-icon-size: 16px; }",
+    "#card .tr-off { --mdc-icon-size: 15px; } #card .tr-off[hidden] { display: none; }",
+    "#card .tr-sheet { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; background: " + GPS_DA.carte + "; border-top: 1px solid " + GPS_DA.trait + "; border-radius: 24px 24px 0 0; padding: 16px 18px calc(18px + var(--sb, 0px)); box-shadow: 0 -8px 24px rgba(0,0,0,.4); color: " + GPS_DA.texte + "; }",
+    "#card.rec-small .tr-sheet { display: none; } #card.recording .btns, #card.recording .dbar, #card.recording .eta { display: none !important; }",
+    "#card.recording .dside { bottom: calc(190px + var(--sb, 0px)); } #card.recording .toast { bottom: calc(190px + var(--sb, 0px)) !important; } #card.recording .hud.sp { display: none; }",
+    "#card.rec-small .tr-chips { top: calc(76px + var(--st, 0px)); }",
+    "#card .tr-figs { display: grid; grid-template-columns: 1.15fr 1fr 1fr; } #card .tr-figs small { font-size: 12px; color: " + GPS_DA.sourd + "; } #card .tr-figs b { display: block; font-size: 40px; font-weight: 300; line-height: 1; }",
+    "#card .tr-figs div:first-child b { font-size: 52px; } #card .tr-figs .u { font-size: 15px; color: " + GPS_DA.pale + "; margin-left: 3px; }",
+    "#card .tr-bt { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }",
+    "#card .tr-bt button { height: 62px; border-radius: 14px; background: " + GPS_DA.carte2 + "; border: 1px solid " + GPS_DA.trait + "; color: " + GPS_DA.texte + "; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font: inherit; font-size: 13px; cursor: pointer; --mdc-icon-size: 20px; }",
+    "#card .tr-bt button ha-icon { color: " + GPS_DA.pale + "; } #card .tr-bt .tr-stop, #card .tr-bt .tr-stop ha-icon { color: " + GPS_DA.rouge + "; }"
+  ].join("\n"));
   // ----- igor-security-card: the alarm, the camera, its positions -----
   //   type: custom:igor-security-card
   //   alarm: input_boolean.alarm            # or an alarm_control_panel
@@ -18642,12 +20124,10 @@
 
   // The phone's colours of the hour (dawn, day, dusk, night) given to the window.
   // The same four palettes as the card (ha-card.mbx.lp-*), solid for a window.
-  var MAP3D_PAL = {
-    night: { ui: "#111a2e", ui2: "#1f2c4b", bd: "#33466d", tx: "#e3eaff", dim: "#93a3c9", acc: "#62b6ff", accTx: "#061a30" },
-    dusk: { ui: "#2e1f38", ui2: "#4a3258", bd: "#6d4c72", tx: "#fbeae2", dim: "#cfaab4", acc: "#ffa35a", accTx: "#2b1404" },
-    dawn: { ui: "#fff7f5", ui2: "#f7e8e6", bd: "#e2c8c6", tx: "#3b2a35", dim: "#8b6f7b", acc: "#e0697d", accTx: "#ffffff" },
-    day: { ui: "#ffffff", ui2: "#eef2f7", bd: "#c8d0dc", tx: "#1d2733", dim: "#637087", acc: "#2f80ed", accTx: "#ffffff" }
-  };
+  // The phone's window in the application's colours (croquis 59): the
+  // panels stay dark whatever the hour, as the card's own.
+  var MAP3D_IGOR = { ui: "#1B1A18", ui2: "#22201E", bd: "#2C2A27", tx: "#ECE7DE", dim: "#9A948A", acc: "#6CC4F5", accTx: "#131211" };
+  var MAP3D_PAL = { night: MAP3D_IGOR, dusk: MAP3D_IGOR, dawn: MAP3D_IGOR, day: MAP3D_IGOR };
   function map3dTint(w, from) {
     var P = MAP3D_PAL[(from && from.mbPreset) || "night"] || MAP3D_PAL.night;
     // Through the attribute: the settings card has a `style` of its own (its CSS).
