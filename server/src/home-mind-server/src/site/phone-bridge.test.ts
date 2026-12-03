@@ -259,3 +259,37 @@ describe("the phone's rights in the roles file", () => {
     expect(parseRoles({ roles: [{ name: "autoradio", device: true, phone: "telecommande" }] })[0].phone).toBe("telecommande");
   });
 });
+
+describe("the size of an answer", () => {
+  /** A text of n characters of two bytes each (« é »): the worst a French text weighs. */
+  const heavy = (n: number) => "é".repeat(n);
+  const at = T0;
+  const biggest: Record<string, Record<string, unknown>> = {
+    notifications_lire: { notifications: Array.from({ length: 20 }, () => ({ cle: heavy(300), application: heavy(100), titre: heavy(200), texte: heavy(900), at, repondre: true })) },
+    sms_lire: { sms: Array.from({ length: 10 }, () => ({ de: "+33 6 12 34 56 78 90 12 34 56 78 90 12 3", nom: heavy(100), texte: heavy(2000), at })) },
+    agenda_lire: { evenements: Array.from({ length: 50 }, () => ({ titre: heavy(200), debut: at, fin: at, lieu: heavy(200), journee: false })) },
+    contacts_chercher: { contacts: Array.from({ length: 10 }, () => ({ nom: heavy(100), numeros: Array.from({ length: 10 }, () => ({ numero: "+33 6 12 34 56 78 90 12 34 56 78 90 12 3", type: heavy(30) })) })) },
+    appels_journal: { appels: Array.from({ length: 20 }, () => ({ numero: "+33 6 12 34 56 78 90 12 34 56 78 90 12 3", nom: heavy(100), type: "manque", at, duree_s: 99999 })) },
+  };
+
+  it("the contract's largest results hold in the 64 KB of /reponse", () => {
+    for (const [nom, resultat] of Object.entries(biggest)) {
+      expect(ACTIONS[nom as keyof typeof ACTIONS].resultat.safeParse(resultat).success, nom).toBe(true);
+      const bytes = Buffer.byteLength(JSON.stringify({ id: "00000000-0000-4000-8000-000000000000", ok: true, resultat }));
+      expect(bytes, nom).toBeLessThanOrEqual(64 * 1024);
+    }
+    // A notification's text is 900 characters at most (2000 would not hold).
+    expect(ACTIONS.notifications_lire.resultat.safeParse({ notifications: [{ cle: "k", application: "a", titre: "t", texte: "x".repeat(901), at, repondre: false }] }).success).toBe(false);
+  });
+
+  it("refuses an answer of more than 64 KB, whoever hands it", async () => {
+    const k = make();
+    const phone = k.pair("telephone");
+    const s = k.open(phone);
+    const asked = k.bridge.ask(phone, "etat", {});
+    const id = (s.got[0].data as { id: string }).id;
+    expect(k.bridge.answer(phone, { id, ok: true, resultat: { capacites: [], x: "a".repeat(65 * 1024) } })).toBe("bad request");
+    expect(k.bridge.answer(phone, { id, ok: true, resultat: { capacites: [] } })).toBe("ok");
+    await asked;
+  });
+});

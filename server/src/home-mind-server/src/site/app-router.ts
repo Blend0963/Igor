@@ -34,7 +34,7 @@ import type { DeviceMessages } from "./device-messages.js";
 import { appMessageRoutes } from "./app-messages.js";
 import { appPhoneRoutes } from "./app-phone.js";
 import { appDeviceRoutes } from "./app-devices.js";
-import type { PhoneBridge } from "./phone-bridge.js";
+import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 import { appReadRoutes } from "./app-read.js";
 import type { HaAsk } from "./ha-ws.js";
@@ -160,8 +160,10 @@ export function createAppRouter(options: AppOptions): Router {
 
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
   // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
+  // The phone's answers (/reponse) have their own limit, 64 KB: a list of notifications or messages.
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
+  router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {

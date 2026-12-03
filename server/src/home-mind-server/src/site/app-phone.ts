@@ -3,11 +3,12 @@
  * signature is checked. The rules are in site/phone-bridge.ts.
  *
  *   POST /reponse      { id, ok: true, resultat } | { id, ok: false, erreur, message? }: the answer to an
- *                      `action`, from the device asked only, once (404 « inconnu » otherwise)
+ *                      `action`, from the device asked only, once (404 « inconnu » otherwise); 64 KB at most
  *   POST /declencheur  { nom, actif, at }: a phone of Igor only (403), once every 2 s per name (429)
  *   POST /telephone    { appel?, media? }: a phone of Igor only, once a second; given to the head units
  *   POST /telecommande { nom, arguments }: a head unit (`phone: "telecommande"`) drives the owner's
- *                      phone with a short list → { ok, resultat | erreur }
+ *                      phone with a short list → { ok, resultat | erreur }, only while the phone says it is
+ *                      in the car (trigger « voiture » on): never to listen to a room by a call
  */
 
 import type { Request, Response, Router } from "express";
@@ -89,6 +90,11 @@ export function appPhoneRoutes(router: Router, options: AppPhoneOptions): void {
     const target = bridge.target(device.id);
     if (!target) { res.json({ ok: false, erreur: "hors_ligne" }); return; }
     if (!bridge.capacites(target.id).includes("telecommande")) { res.json({ ok: false, erreur: "refuse" }); return; }
+    if (bridge.triggers(target.id).voiture?.actif !== true) {
+      options.log(`[app] ${device.id} (${role.name}): REFUSED ${nom} from the remote control (the phone is not in the car)`);
+      res.json({ ok: false, erreur: "refuse", message: "Le téléphone n'est pas dans la voiture (déclencheur « voiture » éteint)." });
+      return;
+    }
     res.json(await bridge.ask(target.id, nom, args));
   });
 }

@@ -68,7 +68,8 @@ const ACTIONS_ = {
     capacite: "notifications",
     arguments: z.object({ application: said(100).optional(), limite: z.number().int().min(1).max(20).optional() }).strict(),
     resultat: z.object({
-      notifications: z.array(z.object({ cle: text(300), application: text(100), titre: text(200), texte: text(2000), at: ms, repondre: z.boolean() })).max(20),
+      // texte: 900 characters (not 2000), so that 20 of them hold in an answer's 64 KB (site/phone-bridge.ts).
+      notifications: z.array(z.object({ cle: text(300), application: text(100), titre: text(200), texte: text(900), at: ms, repondre: z.boolean() })).max(20),
     }),
   },
   notification_repondre: { capacite: "notifications", arguments: z.object({ cle: said(300), texte: said(480) }).strict(), resultat: nothing },

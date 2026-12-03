@@ -8,9 +8,9 @@
  *    waits 15 s, then answers `delai`. The arguments are checked before
  *    anything is sent, and an action whose capability the phone does not
  *    announce is refused (`refuse`) before it is sent.
- *  - answer(): the phone's answer (POST /site/app/reponse) is taken once,
- *    from the device asked only, for a question still waiting; its result
- *    is checked against the action's shape (else `echec`).
+ *  - answer(): the phone's answer (POST /site/app/reponse, 64 KB at most) is
+ *    taken once, from the device asked only, for a question still waiting;
+ *    its result is checked against the action's shape (else `echec`).
  *  - Triggers (car, charger, home Wi-Fi, home): the last state is kept and
  *    told on (`onTrigger`: Home Assistant's binary sensors, site/phone-presence.ts).
  *  - The phone's call and media state goes, as a `telephone` event, to the
@@ -33,6 +33,8 @@ export const ACTION_LIFE = 20_000;
 export const TRIGGER_EVERY = 2_000;
 export const PHONE_STATE_EVERY = 1_000;
 export const PHONE_STATE_FRESH = 10 * 60_000;
+/** The largest answer a phone may give (POST /site/app/reponse has the same limit). */
+export const ANSWER_MAX_BYTES = 64 * 1024;
 const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -165,6 +167,13 @@ export class PhoneBridge implements PhoneAccess {
 
   /** The phone's answer: "inconnu" when no question of this device waits under this id. */
   answer(deviceId: string, body: unknown): "ok" | "inconnu" | "bad request" {
+    let size: number;
+    try {
+      size = Buffer.byteLength(JSON.stringify(body) ?? "");
+    } catch {
+      return "bad request";
+    }
+    if (size > ANSWER_MAX_BYTES) return "bad request";
     const parsed = answerSchema.safeParse(body);
     if (!parsed.success) return "bad request";
     const a = parsed.data;

@@ -50,7 +50,7 @@ describe("the phone's routes", () => {
     expect((await phone("POST", "/etat", { battery: 70, autre: 1 })).status).toBe(400);
   });
 
-  it("/reponse: only the device asked, only once; 413 past 16 KB", async () => {
+  it("/reponse: only the device asked, only once; 413 past 64 KB", async () => {
     const phone = await b.device("telephone");
     const other = await b.device("telephone");
     const stream = await phone("GET", "/evenements");
@@ -67,7 +67,10 @@ describe("the phone's routes", () => {
     expect((await phone("POST", "/reponse", reponse)).status).toBe(200);
     expect((await phone("POST", "/reponse", reponse)).status).toBe(404);
     expect(await asked).toEqual({ ok: true, resultat: { capacites: [], batterie: 55 } });
-    expect((await phone("POST", "/reponse", { id, ok: true, resultat: { x: "a".repeat(17 * 1024) } })).status).toBe(413);
+    // Its own limit, 64 KB (the other routes keep 16 KB): 17 KB is read (and refused as already answered), 65 KB is not.
+    expect((await phone("POST", "/reponse", { id, ok: true, resultat: { x: "a".repeat(17 * 1024) } })).status).toBe(404);
+    expect((await phone("POST", "/reponse", { id, ok: true, resultat: { x: "a".repeat(65 * 1024) } })).status).toBe(413);
+    expect((await phone("POST", "/etat", { battery: 1, x: "a".repeat(17 * 1024) })).status).toBe(413);
     expect((await phone("POST", "/reponse", { ok: true })).status).toBe(400);
   });
 
@@ -140,6 +143,14 @@ describe("the phone's routes", () => {
       expect(await res.json()).toEqual({ ok: false, erreur: "refuse" });
       r.advance(3000);
       await phone("POST", "/etat", { capacites: ["medias", "telecommande"] });
+      // The phone is not in the car (trigger « voiture » off or never told): refused, nothing sent.
+      res = await car("POST", "/telecommande", { nom: "medias_etat", arguments: {} });
+      expect(await res.json()).toEqual({ ok: false, erreur: "refuse", message: "Le téléphone n'est pas dans la voiture (déclencheur « voiture » éteint)." });
+      expect((await phone("POST", "/declencheur", { nom: "voiture", actif: false, at: Date.now() })).status).toBe(200);
+      res = await car("POST", "/telecommande", { nom: "appeler", arguments: { numero: "0612345678" } });
+      expect(await res.json()).toMatchObject({ ok: false, erreur: "refuse", message: expect.stringMatching(/voiture/) });
+      r.advance(3000);
+      expect((await phone("POST", "/declencheur", { nom: "voiture", actif: true, at: Date.now() })).status).toBe(200);
       // No stream: offline.
       res = await car("POST", "/telecommande", { nom: "medias_etat", arguments: {} });
       expect(await res.json()).toEqual({ ok: false, erreur: "hors_ligne" });
