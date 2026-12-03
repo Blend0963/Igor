@@ -556,7 +556,7 @@ if (siteRolesFile && siteProxies.length) {
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
-        roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
+        roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),

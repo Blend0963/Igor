@@ -36,6 +36,8 @@ import { appPhoneRoutes } from "./app-phone.js";
 import { appDeviceRoutes } from "./app-devices.js";
 import type { PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
+import { appReadRoutes } from "./app-read.js";
+import type { HaAsk } from "./ha-ws.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -75,6 +77,8 @@ export interface AppOptions {
   protectedEntities?: ReadonlySet<string>;
   /** igor-geo, the map (site/geo-relay.ts): /geo/* for a role whose `geo` is not « none ». */
   geo?: GeoRelay;
+  /** Home Assistant's WebSocket: the cards' history, statistics and registry (site/app-read.ts). */
+  ask?: HaAsk;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -490,6 +494,8 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(502).json({ error: "transcription unavailable" });
     }
   });
+
+  appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
 
   appMessageRoutes(router, {
     messages: options.messages, bodyOf: (req) => object(req), log, now,
