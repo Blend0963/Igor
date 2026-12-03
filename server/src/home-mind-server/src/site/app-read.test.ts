@@ -135,6 +135,19 @@ describe("the applications' read routes (/site/app, § 7)", () => {
       expect(calls).toEqual([]);
     });
 
+    it("takes for the news only an https address of a public name, even from an administrator", async () => {
+      for (const url of [
+        "http://example.org/flux.xml", "https://192.0.2.10/flux", "https://10.0.0.1/", "https://127.0.0.1:8123/api", "https://3232235521/", "https://0x7f.1/",
+        "https://[::1]/", "https://[fd00::1]/flux", "https://localhost/", "https://localhost./", "https://nas.local/flux", "https://box.lan/", "https://routeur.home/",
+        "https://ha.internal/", "https://intranet/flux", "https://LOCALHOST/", "ftp://example.org/x",
+      ]) {
+        const res = await admin("POST", "/lire", { service: "nives.news", data: { url } });
+        expect([url, res.status]).toEqual([url, 400]);
+      }
+      expect(calls).toEqual([]);
+      expect((await admin("POST", "/lire", { service: "nives.news", data: { url: "https://www.example.org/rss?x=1" } })).status).toBe(200);
+    });
+
     it("refuses a device that is not an administrator, for what is not journal or news", async () => {
       for (const who of [radio, tab]) {
         for (const service of ["nives.notifications", "nives.dns_log", "nives.wifi_clients"]) {
@@ -147,7 +160,8 @@ describe("the applications' read routes (/site/app, § 7)", () => {
     it("gives the tablet the news its view shows, only from the feed written in its card", async () => {
       expect((await tab("POST", "/lire", { service: "nives.news", data: { url: FEED, limit: 10 } })).status).toBe(200);
       // Another address: Home Assistant would fetch it from inside the house.
-      expect((await tab("POST", "/lire", { service: "nives.news", data: { url: "http://192.0.2.10/admin" } })).status).toBe(403);
+      expect((await tab("POST", "/lire", { service: "nives.news", data: { url: "https://example.net/autre.xml" } })).status).toBe(403);
+      expect((await tab("POST", "/lire", { service: "nives.news", data: { url: "http://192.0.2.10/admin" } })).status).toBe(400);
       expect(calls.map((c) => c.data.url)).toEqual([FEED]);
     });
 
@@ -215,6 +229,8 @@ describe("the applications' read routes (/site/app, § 7)", () => {
   });
 
   describe("GET /image", () => {
+    // A new minute: the reads' count (60 a minute per device) is not what these test.
+    beforeEach(() => b.advance(61_000));
     it("gives a camera's image to whom reads it, never kept", async () => {
       const res = await radio("GET", "/image?entity=camera.route");
       expect(res.status).toBe(200);
@@ -248,6 +264,8 @@ describe("the applications' read routes (/site/app, § 7)", () => {
   });
 
   describe("GET /registre", () => {
+    // A new minute: the reads' count (60 a minute per device) is not what these test.
+    beforeEach(() => b.advance(61_000));
     it("gives rooms and entities, reduced to what the role reads, read once a minute", async () => {
       const res = await admin("GET", "/registre");
       expect(res.status).toBe(200);
@@ -268,6 +286,29 @@ describe("the applications' read routes (/site/app, § 7)", () => {
       await radio("GET", "/registre");
       expect(asked.length).toBeGreaterThan(first);
     });
+  });
+
+  it("answers 60 reads a minute per device, then 429 until the minute has passed", async () => {
+    const r = await bench(ROLES, { ha: { states: async () => STATES, call: async () => ({}), picture: async () => picture } as never, ask });
+    try {
+      const one = await r.device("telephone");
+      const other = await r.device("telephone");
+      for (let i = 0; i < 20; i++) expect((await one("GET", "/registre")).status).toBe(200);
+      for (let i = 0; i < 20; i++) expect((await one("POST", "/lire", { service: "nives.journal", data: {} })).status).toBe(200);
+      for (let i = 0; i < 10; i++) expect((await one("GET", "/historique?entites=sensor.temperature&heures=1")).status).toBe(200);
+      for (let i = 0; i < 5; i++) expect((await one("POST", "/statistiques", { entites: ["sensor.temperature"], periode: "hour", heures: 2 })).status).toBe(200);
+      for (let i = 0; i < 5; i++) expect((await one("GET", "/image?entity=camera.entree")).status).toBe(200);
+      for (const [method, path, body] of [["GET", "/registre"], ["POST", "/lire", { service: "nives.journal", data: {} }], ["GET", "/image?entity=camera.entree"]] as const) {
+        const res = await one(method, path, body);
+        expect([path, res.status]).toEqual([path, 429]);
+      }
+      // Each device its own count.
+      expect((await other("GET", "/registre")).status).toBe(200);
+      r.advance(61_000);
+      expect((await one("GET", "/registre")).status).toBe(200);
+    } finally {
+      r.close();
+    }
   });
 
   it("every new path passes the door's guard (lower case, no digit)", () => {

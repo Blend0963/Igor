@@ -11,7 +11,9 @@
  *   GET  /registre       → { pieces, entites }: rooms, names, icons and devices of what the role reads
  *
  * Home Assistant is asked with the site's own token, which never leaves the
- * server. Nothing read here is written to the journal.
+ * server. Nothing read here is written to the journal. Each device reads at
+ * most 60 times a minute, all these routes together (429). A news feed is an
+ * https address of a public name (publicFeed), even for an administrator.
  */
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
@@ -41,10 +43,35 @@ const MAX_POINTS = 500;
 const MAX_ENTITIES = 8;
 const IMAGE_MAX = 4 * 1024 * 1024;
 const REGISTRY_TTL_MS = 60_000;
+/** Reads per device and per minute, all these routes together: the cards' refreshes, not a loop. */
+export const READS_PER_MINUTE = 60;
 const HOUR = 3_600_000;
 
 const limit = (max: number) => z.number().int().min(1).max(max).optional();
-const feed = z.string().max(2000).regex(/^https?:\/\/[^\s]+$/);
+/** Names that never are a public site: Home Assistant would fetch them from inside the house. */
+const PRIVATE_NAME = /(^localhost$|\.(local|lan|home|internal|localhost|localdomain|home\.arpa)$)/;
+
+/**
+ * A news feed Home Assistant may fetch: https, and a public name (never an
+ * address written in figures, v4 or v6, nor a name of the house's network,
+ * nor a name without a dot). The address is read as a browser reads it, so
+ * « 3232235521 » or « 0x7f.1 » are seen for the addresses they are.
+ */
+export function publicFeed(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host || host.startsWith("[") || host.includes(":")) return false;
+  if (/^[\d.]+$/.test(host)) return false;
+  if (!host.includes(".") || PRIVATE_NAME.test(host)) return false;
+  return true;
+}
+const feed = z.string().max(2000).regex(/^https:\/\/[^\s]+$/).refine(publicFeed, "an https address of a public name");
 /** The reading services of nives (services.yaml, __init__.py: supports_response ONLY) and the data each takes. */
 export const READ_SERVICES = {
   "nives.journal": z.strictObject({ limit: limit(200) }),
@@ -112,6 +139,27 @@ export function appReadRoutes(router: Router, options: AppReadOptions): void {
   const { log, now } = options;
   const who = (req: Signed) => `${req.device!.id} (${req.role!.name})`;
   const noDashboards: ReadonlyMap<string, Dashboard> = new Map();
+
+  // Each read costs Home Assistant a request: at most READS_PER_MINUTE per device, then 429.
+  const reads = new Map<string, number[]>();
+  const tooMany = (req: Signed, res: Response): boolean => {
+    const t = now();
+    const id = req.device!.id;
+    const recent = (reads.get(id) ?? []).filter((at) => t - at < 60_000 && at <= t);
+    if (recent.length >= READS_PER_MINUTE) {
+      reads.set(id, recent);
+      res.status(429).json({ error: "too many requests" });
+      return true;
+    }
+    recent.push(t);
+    reads.set(id, recent);
+    return false;
+  };
+  for (const path of ["/lire", "/historique", "/statistiques", "/image", "/registre"]) {
+    router.use(path, (req: Signed, res: Response, next: () => void) => {
+      if (!tooMany(req, res)) next();
+    });
+  }
 
   router.post("/lire", async (req: Signed, res: Response) => {
     const body = options.bodyOf(req);
