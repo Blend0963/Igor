@@ -124,8 +124,14 @@ async def map_update(geo, data):
     """Long (des heures pour la France) : la réponse vient à la fin. Pas de notification
     de Home Assistant ici : le résultat va au diagnostic de la carte."""
     region = str(data.get("region") or "france")
-    maps = await _maps(geo)
-    result = await maps.update(region=region, force=bool(data.get("force")), raster=bool(data.get("raster")))
+    if geo.store.get("map_update_running"):
+        return {"ok": False, "error": "une mise à jour des cartes hors ligne tourne déjà"}
+    geo.store["map_update_running"] = True
+    try:
+        maps = await _maps(geo)
+        result = await maps.update(region=region, force=bool(data.get("force")), raster=bool(data.get("raster")))
+    finally:
+        geo.store["map_update_running"] = False
     if result.get("ok"):
         geo.diag("carte hors ligne", True, f"{region} : {result.get('pois', 0)} POI, {(result.get('tiles_bytes') or 0) / 1048576:.0f} Mo de tuiles")
     else:

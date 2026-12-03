@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import time
 import math
 import re
 import sqlite3
@@ -82,6 +83,23 @@ def thin(points: list[list], meters: float = 5.0) -> list[list]:
     return out
 
 
+DAILY_TRIPS = 200  # par appareil et par jour : une file en retard passe, un appareil fou non
+
+
+def _count_today(geo, who: str) -> bool:
+    """Compte un trajet nouveau de `who` ; faux au-delà du plafond du jour."""
+    day = time.strftime("%Y-%m-%d")
+    book = geo.store.setdefault("trips_today", {})
+    if book.get("day") != day:
+        book.clear()
+        book["day"] = day
+    n = book.get(who, 0) + 1
+    if n > DAILY_TRIPS:
+        return False
+    book[who] = n
+    return True
+
+
 def _store(geo, who: str, role: str, t: dict) -> bool:
     key = hashlib.sha256(f"{who}|{t['id']}".encode()).hexdigest()[:20]
     pts = thin(t["points"])
@@ -90,6 +108,8 @@ def _store(geo, who: str, role: str, t: dict) -> bool:
         con = _db(geo)
         if con.execute("SELECT 1 FROM trips WHERE key=?", (key,)).fetchone():
             return False
+        if not _count_today(geo, who):
+            raise GeoError("trop de trajets aujourd'hui pour cet appareil", 429)
         con.execute("INSERT INTO trips VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
             key, who, role, t["id"], t["started_at"], t["ended_at"], round(dist, 1), (t["ended_at"] - t["started_at"]) / 1000,
             json.dumps([pts[0][2], pts[0][1]]), json.dumps([pts[-1][2], pts[-1][1]]),

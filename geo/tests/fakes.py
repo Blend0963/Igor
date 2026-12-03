@@ -10,6 +10,11 @@ class FakeResp:
         self.status = status
         self.body = body.encode() if isinstance(body, str) else body
         self.headers = headers or {}
+        self.content = self  # comme aiohttp : resp.content.iter_chunked(n)
+
+    async def iter_chunked(self, n: int):
+        for i in range(0, len(self.body), n):
+            yield self.body[i:i + n]
 
     async def read(self) -> bytes:
         return self.body

@@ -35,7 +35,7 @@ import traffic as T
 
 from .. import cv
 from ..core import USER_AGENT
-from ..registry import REGISTRY
+from ..registry import REGISTRY, level_at_least
 from . import trips
 from .routes import key
 
@@ -168,7 +168,11 @@ def car_client(geo) -> C.Car:
 # ----- la position de la voiture -----
 async def car_fix(geo) -> dict | None:
     """La position la plus fraîche de la voiture : {lat, lon, at (ms), speed?, source}.
-    La position relayée par le site (l'autoradio), sinon la fin du dernier trajet de l'autoradio."""
+    La position relayée par le site (l'autoradio), sinon la fin du dernier trajet de l'autoradio.
+    Seulement au niveau « tout » : au niveau « carte », igor-geo ne sait rien de la voiture
+    (sinon une distance renvoyée par une recherche suffirait à la situer)."""
+    if not level_at_least("tout"):
+        return None
     live = geo.last_position("autoradio")
     try:
         end = await asyncio.to_thread(trips.last_end, geo, "autoradio")
@@ -219,7 +223,7 @@ def destination(geo) -> dict | None:
     return C.parse_destination(_state(geo)["destination"])
 
 
-@REGISTRY.route("GET", "/geo/car/destination")
+@REGISTRY.route("GET", "/geo/car/destination", level="tout")
 async def get_destination(geo, request):
     """Ce que lisait la carte dans les input_text : la destination (et son sens), le virage, la voix."""
     s = _state(geo)
@@ -228,7 +232,7 @@ async def get_destination(geo, request):
                              headers={"Cache-Control": "no-store"})
 
 
-@REGISTRY.call("car_set", CAR_SET_SCHEMA)
+@REGISTRY.call("car_set", CAR_SET_SCHEMA, level="tout")
 async def car_set(geo, data):
     """La carte écrit la destination, le virage ou la voix (avant : input_text.set_value)."""
     write(geo, data["what"], data["value"])
@@ -266,7 +270,7 @@ def _matches(found: list[dict]) -> list[str]:
     return [f"{i + 1}. {p['name']} ({p['address']})" for i, p in enumerate(found[:4])]
 
 
-@REGISTRY.call("car_go", CAR_GO_SCHEMA)
+@REGISTRY.call("car_go", CAR_GO_SCHEMA, level="tout")
 async def car_go(geo, data):
     car = car_client(geo)
     if data["stop"]:
@@ -335,16 +339,17 @@ async def car_nearby(geo, data):
     if not pos:
         return {"ok": False, "error": "position de la voiture inconnue"}
     try:
-        out = await car_client(geo).nearby(kind, pos, destination(geo), data["count"])
+        out = await car_client(geo).nearby(kind, pos, destination(geo) if level_at_least("tout") else None, data["count"])
     except Exception:  # noqa: BLE001 — services occupés
         return {"ok": False, "error": "recherche impossible pour l'instant (service OpenStreetMap occupé ou pas d'internet)"}
     for i, p in enumerate(out.get("places") or [], 1):
         p["choice"] = i
-    geo.store["car_last_places"] = (time.monotonic(), out.get("places") or [])
+    if level_at_least("tout"):  # le choix que reprend car_stop (niveau « tout »)
+        geo.store["car_last_places"] = (time.monotonic(), out.get("places") or [])
     return out
 
 
-@REGISTRY.call("car_stop", CAR_STOP_SCHEMA)
+@REGISTRY.call("car_stop", CAR_STOP_SCHEMA, level="tout")
 async def car_stop(geo, data):
     car = car_client(geo)
     if data.get("latitude") is not None and data.get("longitude") is not None:
@@ -441,7 +446,7 @@ async def _trip(geo, pos, dest: dict, avoid) -> dict:
             "arrival": arrival(geo, o["duration"]), "source": "osrm"}
 
 
-@REGISTRY.call("car_status", vol.Schema({}))
+@REGISTRY.call("car_status", vol.Schema({}), level="tout")
 async def car_status(geo, data):
     dest = destination(geo)
     if not dest:
@@ -671,7 +676,7 @@ def _soon(geo, w: dict) -> str:
     return ""
 
 
-@REGISTRY.route("GET", "/geo/weather/car")
+@REGISTRY.route("GET", "/geo/weather/car", level="tout")
 async def car_weather(geo, request):
     """La météo où est la voiture (HERE) : sa position, sinon la dernière connue, sinon la maison.
     Redemandée toutes les 30 minutes quand elle roule, toutes les heures à l'arrêt (à la demande de la carte)."""

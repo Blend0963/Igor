@@ -92,7 +92,7 @@ describe("igor-geo's paths", () => {
     for (const p of [
       "/site/geo/", "/site/geo/../api/x", "/site/geo/a/../b", "/site/geo/a//b", "/site/geo/a/", "/site/geo/a%2fb", "/site/geo/a%2Fb", "/site/geo/a%5cb",
       "/site/geo/%2e%2e/x", "/site/geo/{z}/1", "/site/geo/%7Bz%7D/1", "/site/geo/a%00b", "/site/geo/a%zz", "/site/geo/a b", "/site/geo/a?x=1 2",
-      "/site/geo/internal/position", "/site/geox/a", "/site/api/geo/a",
+      "/site/geo/internal/position", "/site/geo/%69nternal/position", "/site/geo/INTERNAL/position", "/site/geo/a%2Eb", "/site/geox/a", "/site/api/geo/a",
     ]) expect(geoPath(p, "/site/geo/"), p).toBeUndefined();
   });
 });

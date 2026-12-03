@@ -8,10 +8,18 @@ trajets, réglages de la carte), « site » (ce que seul le site envoie).
 Le site donne le niveau du rôle dans l'en-tête X-Igor-Geo-Level."""
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
 LEVELS = {"carte": 1, "tout": 2, "site": 3}
+# Le niveau de la requête en cours, posé par la garde d'entrée : ce qu'un service
+# sait de la maison (la voiture…) en dépend, pas seulement l'accès à l'adresse.
+CURRENT_LEVEL: contextvars.ContextVar[str] = contextvars.ContextVar("igor_geo_level", default="carte")
+
+
+def level_at_least(needed: str) -> bool:
+    return LEVELS.get(CURRENT_LEVEL.get(), 0) >= LEVELS[needed]
 
 
 @dataclass

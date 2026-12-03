@@ -4,13 +4,14 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import time
 from typing import Any
 
 import voluptuous as vol
 from aiohttp import web
 
 from .core import Geo
-from .registry import LEVELS, REGISTRY, Registry
+from .registry import CURRENT_LEVEL, LEVELS, REGISTRY, Registry
 
 _LOGGER = logging.getLogger("igor_geo")
 MAX_BODY = 2 * 1024 * 1024
@@ -34,6 +35,28 @@ def who_of(request: web.Request) -> tuple[str, str]:
     return who, role
 
 
+# Ce qui coûte un appel payant (HERE, Foursquare, Tavily, TomTom, Overpass…) : au niveau
+# « carte » (un invité), un plafond par personne et par heure, pour qu'il n'épuise pas les quotas de la maison.
+PAID_ROUTES = {"/geo/place/more", "/geo/transit", "/geo/elevation", "/geo/trails", "/geo/places/near"}
+GUEST_BUDGET = 300  # par heure
+
+
+def _over_budget(geo: Geo, request: web.Request, level: str) -> bool:
+    if level != "carte" or not (request.path.startswith("/geo/call/") or request.path in PAID_ROUTES):
+        return False
+    who = request.headers.get("X-Igor-Geo-Who", "")[:200] or "?"
+    now = time.monotonic()
+    book = geo.store.setdefault("guest_budget", {})
+    if len(book) > 1000:  # les vieilles fenêtres s'en vont
+        for k in [k for k, (t0, _) in book.items() if now - t0 > 3600]:
+            book.pop(k, None)
+    t0, n = book.get(who, (now, 0))
+    if now - t0 > 3600:
+        t0, n = now, 0
+    book[who] = (t0, n + 1)
+    return n + 1 > GUEST_BUDGET
+
+
 @web.middleware
 async def guard(request: web.Request, handler):
     """Seul le site parle à igor-geo : sans le secret partagé, rien n'existe (404)."""
@@ -41,12 +64,18 @@ async def guard(request: web.Request, handler):
     given = request.headers.get("X-Igor-Geo-Key", "")
     if not hmac.compare_digest(given.encode(), geo.shared_secret.encode()):
         raise web.HTTPNotFound()
-    if request.headers.get("X-Igor-Geo-Level", "") not in LEVELS:
+    level = request.headers.get("X-Igor-Geo-Level", "")
+    if level not in LEVELS:
         raise web.HTTPForbidden()
+    if _over_budget(geo, request, level):
+        return web.json_response({"error": "trop de demandes pour la carte : réessayez dans une heure"}, status=429)
+    token = CURRENT_LEVEL.set(level)
     try:
         return await handler(request)
     except GeoError as e:
         return web.json_response({"error": str(e)}, status=e.status)
+    finally:
+        CURRENT_LEVEL.reset(token)
 
 
 def _level_ok(request: web.Request, needed: str) -> bool:

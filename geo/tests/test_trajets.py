@@ -103,3 +103,29 @@ def test_positions_from_the_site(data_dir):
     run(go())
     assert g.last_position("autoradio")["lat"] == 48.9
     assert g.last_position("telephone") is None
+
+
+def test_a_device_has_a_daily_cap_of_new_trips(data_dir):
+    """Relecture de sécurité : un appareil ne remplit pas le disque de trajets."""
+    from igor_geo.areas import trips as TR
+    from igor_geo.core import Geo
+
+    async def go():
+        g = Geo(data_dir)
+        c = await client_for(g)
+        old = TR.DAILY_TRIPS
+        TR.DAILY_TRIPS = 2
+        try:
+            t0 = 1_760_000_000_000
+            def trip(i):
+                return {"id": f"t{i}", "started_at": t0, "ended_at": t0 + 60000,
+                        "points": [[t0, 48.9, 2.2], [t0 + 60000, 48.91, 2.21]]}
+            for i in range(2):
+                assert (await c.post("/geo/trips", json=trip(i), headers=H("tout"))).status == 200
+            assert (await c.post("/geo/trips", json=trip(0), headers=H("tout"))).status == 200  # déjà gardé : pas compté
+            assert (await c.post("/geo/trips", json=trip(9), headers=H("tout"))).status == 429
+            assert (await c.post("/geo/trips", json=trip(9), headers=H("tout", who="device:autre|autoradio"))).status == 200
+        finally:
+            TR.DAILY_TRIPS = old
+            await c.close()
+    run(go())

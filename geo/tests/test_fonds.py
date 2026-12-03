@@ -172,6 +172,10 @@ def test_tomtom_relay_tiles_json_and_refusals(data_dir):
             return FakeResp(200, '{"tiles":["https://api.tomtom.com/maps/orbis/t/{z}/{x}/{y}.pbf?key=TT"]}', {"Content-Type": "application/json; charset=utf-8"})
         if "missing" in url:
             return FakeResp(404, "")
+        if "page" in url:
+            return FakeResp(200, "<script>alert(1)</script>", {"Content-Type": "text/html"})
+        if "broken" in url:
+            return FakeResp(500, "")
         return FakeResp(200, b"\x1a\x02pbf", {"Content-Type": "application/x-protobuf"})
 
     async def go():
@@ -188,6 +192,13 @@ def test_tomtom_relay_tiles_json_and_refusals(data_dir):
             assert (await c.get("/geo/tomtom/maps/orbis/t/1/0/0.pbf", headers=HB())).status == 200 and len(g.http.urls) == n
             assert (await c.get("/geo/tomtom/search/2/search/x.json", headers=HB())).status == 403  # pas un coin des cartes
             assert (await c.get("/geo/tomtom/maps/missing.pbf", headers=HB())).status == 404
+            # relecture de sécurité : le chemin décodé est jugé aussi, jamais de HTML sous l'adresse du site
+            n = len(g.http.urls)
+            assert (await c.get("/geo/tomtom/maps/%2e%2e/search/2/x.json", headers=HB())).status == 403
+            assert len(g.http.urls) == n
+            assert (await c.get("/geo/tomtom/maps/page.pbf", headers=HB())).status == 502
+            assert (await c.get("/geo/tomtom/maps/broken.pbf", headers=HB())).status == 502
+            assert all(k.get("allow_redirects") is False for k in g.http.kwargs)
         finally:
             await c.close()
     run(go())

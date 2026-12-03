@@ -170,3 +170,28 @@ def test_public_token_must_be_public(tmp_path):
     (tmp_path / "geo.env").write_text(f"shared_secret={SECRET}\nmapbox_public_token=sk.oups\n", encoding="utf-8")
     g = Geo(tmp_path)
     assert g.mapbox_public_token() == ""  # un jeton secret n'est jamais donné, même mal rangé
+
+
+def test_a_guest_has_an_hourly_budget_for_paid_services(data_dir):
+    """Relecture de sécurité : un rôle « carte » ne peut pas épuiser les quotas de la maison."""
+    from igor_geo import app as A
+    from igor_geo.core import Geo
+
+    async def go():
+        g = Geo(data_dir)
+        c = await client_for(g)
+        old = A.GUEST_BUDGET
+        A.GUEST_BUDGET = 3
+        try:
+            for _ in range(3):
+                assert (await c.post("/geo/call/inconnu", json={}, headers=H("carte", who="user:invite|invite"))).status == 404
+            r = await c.post("/geo/call/inconnu", json={}, headers=H("carte", who="user:invite|invite"))
+            assert r.status == 429 and "heure" in (await r.json())["error"]
+            # un autre invité, le niveau « tout » et les tuiles ne sont pas comptés
+            assert (await c.post("/geo/call/inconnu", json={}, headers=H("carte", who="user:autre|invite"))).status == 404
+            assert (await c.post("/geo/call/inconnu", json={}, headers=H("tout", who="user:invite|invite"))).status == 404
+            assert (await c.get("/geo/health", headers=H("carte", who="user:invite|invite"))).status == 200
+        finally:
+            A.GUEST_BUDGET = old
+            await c.close()
+    run(go())

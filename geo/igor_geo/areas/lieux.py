@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from typing import Any
 
 import aiohttp
@@ -203,6 +204,17 @@ async def trail_fetch(geo, key: str, b) -> dict | None:
         return None
 
 
+def _in_france(x: int, y: int, z: int = 10) -> bool:
+    """Le carré (zoom 10) touche-t-il la France ? Sinon, pas de téléchargement Overpass (base bornée)."""
+    w, s_, e, n = T.FRANCE_BBOX
+    n2 = 2 ** z
+
+    def ty(lat: float) -> float:
+        r = math.radians(lat)
+        return (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n2
+    return (int((w + 180) / 360 * n2) <= x <= int((e + 180) / 360 * n2)) and (int(ty(n)) <= y <= int(ty(s_)))
+
+
 @REGISTRY.route("GET", "/geo/trails", level="carte")
 async def trails_tile(geo, request):
     t = _tile(request)
@@ -211,6 +223,8 @@ async def trails_tile(geo, request):
     z, x, y = t
     if z != 10:
         return _ok({"ok": False, "error": "zoom 10 seulement"}, 400)
+    if not _in_france(x, y):
+        return _ok({"ok": True, "geojson": None, "outside": True})
     key = f"{z}/{x}/{y}"
     st = trails_state(geo)
     db = await asyncio.to_thread(_trails_db, geo)

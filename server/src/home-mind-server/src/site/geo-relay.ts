@@ -82,8 +82,10 @@ export function geoPath(originalUrl: string, prefix: string): { path: string; qu
       return undefined;
     }
     if (decoded === "." || decoded === ".." || /[/\\{}\x00-\x1f\x7f]/.test(decoded)) return undefined;
+    // A letter, digit or « ._~- » written as %XX hides a word (« %69nternal »): never needed, refused.
+    if (/%(?:[46][1-9a-f]|[57][0-9a]|3[0-9]|2[de]|5f|7e)/i.test(s)) return undefined;
   }
-  if (segments[0] === "internal") return undefined;
+  if (decodeURIComponent(segments[0]).toLowerCase() === "internal") return undefined;
   if (!QUERY.test(query)) return undefined;
   return { path: `/geo/${rest}`, query };
 }

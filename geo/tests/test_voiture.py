@@ -20,13 +20,13 @@ def geo_with(data_dir, http, **env):
     return g
 
 
-async def call(c, name, data, level="carte"):
+async def call(c, name, data, level="tout"):
     r = await c.post(f"/geo/call/{name}", json=data, headers=H(level))
     return r.status, await r.json(content_type=None) if r.status != 403 else None
 
 
 async def dest(c):
-    r = await c.get("/geo/car/destination", headers=H("carte"))
+    r = await c.get("/geo/car/destination", headers=H("tout"))
     assert r.status == 200
     return await r.json()
 
@@ -343,7 +343,7 @@ def test_car_weather(data_dir):
     async def go0():
         c = await client_for(g0)
         try:
-            b = await (await c.get("/geo/weather/car", headers=H("carte"))).json()
+            b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
             assert b == {"enabled": False, "ok": False}
         finally:
             await c.close()
@@ -353,12 +353,12 @@ def test_car_weather(data_dir):
     async def go():
         c = await client_for(g)
         try:
-            b = await (await c.get("/geo/weather/car", headers=H("carte"))).json()
+            b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
             assert b["ok"] and b["position"] == "maison" and b["temperature"] == 12.0 and b["lieu"] == "Ermont"
             assert b["forecast"] and b["forecast"][0]["temperature"] == 9 and b["attribution"] == "HERE Destination Weather"
             assert "HK" not in json.dumps(b)
             g.set_position("autoradio", {"device": "x", "lat": 48.99, "lon": 2.26, "at": NOW_MS})
-            b = await (await c.get("/geo/weather/car", headers=H("carte"))).json()
+            b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
             assert b["position"] == "voiture"
             assert len(http.asked("weather.hereapi.com")) == 1  # même endroit, moins d'une heure : pas redemandé
         finally:
@@ -375,6 +375,33 @@ def test_fix_duplicates_stays_in_home_assistant(data_dir):
             assert (await call(c, "car_fix_duplicates", {}, level="carte"))[0] == 403
             st, b = await call(c, "car_fix_duplicates", {}, level="tout")
             assert st == 200 and b["ok"] is False and b["a_reparer"] == [] and "Home Assistant" in b["error"]
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_a_map_only_role_learns_nothing_of_the_car(data_dir):
+    """Relecture de sécurité : au niveau « carte », aucune réponse ne dépend de la position
+    de la voiture (une distance suffirait à la situer), et la voiture ne s'écrit pas."""
+    http = FakeHttp([("api.tomtom.com/search", (200, search_body(("Maison de la Radio", "Paris", 48.85, 2.28))))])
+    g = geo_with(data_dir, http)
+    g.set_position("autoradio", {"device": "x", "lat": 48.99, "lon": 2.26, "at": NOW_MS})
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await call(c, "car_search", {"query": "radio"}, level="carte")
+            assert st == 200 and b["ok"] and all("distance_km" not in p for p in b["results"])
+            st, b = await call(c, "car_nearby", {"kind": "station"}, level="carte")
+            assert b == {"ok": False, "error": "position de la voiture inconnue"}
+            for name, data in (("car_set", {"what": "destination", "value": "1,2;X"}), ("car_go", {"latitude": 1, "longitude": 2}),
+                               ("car_stop", {"query": "x"}), ("car_status", {})):
+                assert (await call(c, name, data, level="carte"))[0] == 403, name
+            for path in ("/geo/car/destination", "/geo/weather/car", "/geo/car/parked"):
+                assert (await c.get(path, headers=H("carte"))).status == 403, path
+            # au niveau « tout », la même recherche donne la distance depuis la voiture
+            st, b = await call(c, "car_search", {"query": "radio"})
+            assert "distance_km" in b["results"][0]
         finally:
             await c.close()
     run(go())

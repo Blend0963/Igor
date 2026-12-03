@@ -17,7 +17,7 @@ import re
 import time
 from collections import OrderedDict
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import aiohttp
 from aiohttp import web
@@ -26,6 +26,7 @@ import fallback as F
 import traffic as T
 
 from ..registry import REGISTRY
+from . import relais as R
 
 _LOGGER = logging.getLogger("igor_geo.fonds")
 
@@ -69,6 +70,29 @@ def _cache(geo, name: str) -> OrderedDict:
     return c
 
 
+CACHE_BYTES = 48 * 1024 * 1024  # par cache : la mémoire d'igor-geo reste bornée
+BODY_CAP = 8 * 1024 * 1024      # une réponse de TomTom plus grosse est refusée
+# Ce que le relais TomTom accepte de servir sous l'adresse du site (jamais de HTML).
+_TYPES = re.compile(r"^(application/(json|x-protobuf|vnd\.mapbox-vector-tile|octet-stream|font-woff2?)|image/(png|jpeg|webp)|font/[a-z0-9-]+)$")
+
+
+def _put(geo, name: str, key, value, size: int, max_items: int) -> None:
+    """Range une réponse dans un cache borné en nombre et en octets (les plus anciennes sortent)."""
+    if size > CACHE_BYTES // 8:
+        return
+    cache = _cache(geo, name)
+    sizes = geo.store.setdefault(name + "_sizes", {})
+    if key in cache:
+        sizes.pop(key, None)
+        cache.pop(key)
+    cache[key] = value
+    sizes[key] = size
+    total = sum(sizes.values())
+    while cache and (len(cache) > max_items or total > CACHE_BYTES):
+        old, _ = cache.popitem(last=False)
+        total -= sizes.pop(old, 0)
+
+
 def _say_once(geo, what: str, msg: str, key: str) -> None:
     """Le refus de TomTom, dit une fois par minute au plus, sans la clé."""
     st = geo.store.setdefault("fonds_logged", {})
@@ -102,17 +126,15 @@ async def basemap(geo, request):
     tried = []
     for i, url in T.basemap_urls(key, z, x, y, state["first"]):
         try:
-            async with geo.session().get(url, timeout=aiohttp.ClientTimeout(total=10)) as r:
-                body = await r.read()
+            async with geo.session().get(url, timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as r:
+                body = await R.read_capped(r, BODY_CAP, truncate=r.status != 200)
                 if r.status == 200 and body[:8] == b"\x89PNG\r\n\x1a\n":
                     state["first"] = i
-                    cache[(z, x, y)] = body
-                    while len(cache) > 600:
-                        cache.popitem(last=False)
+                    _put(geo, "basemap_cache", (z, x, y), body, len(body), 600)
                     return web.Response(body=body, headers=PNG_HEADERS)
                 why = body[:160].decode("utf-8", "replace").replace("\n", " ")
                 tried.append(f"adresse {i + 1} → {r.status} {r.headers.get('Content-Type', '')} {why}")
-        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        except (aiohttp.ClientError, asyncio.TimeoutError, R.TooLarge) as e:
             tried.append(f"adresse {i + 1} → injoignable ({type(e).__name__})")
     detail = " | ".join(tried).replace(key, "***")
     geo.diag("fond TomTom", False, detail)
@@ -140,8 +162,8 @@ async def tomtom(geo, request):
         tried = []
         for i in order:
             try:
-                async with session.get(T.with_key(T.STYLE_PATHS[i], key), timeout=aiohttp.ClientTimeout(total=10)) as r:
-                    text = await r.text()
+                async with session.get(T.with_key(T.STYLE_PATHS[i], key), timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as r:
+                    text = (await R.read_capped(r, BODY_CAP, truncate=True)).decode("utf-8", "replace")
                     if r.status == 200 and text.lstrip().startswith("{"):
                         state["first"] = i
                         geo.diag("carte 3D TomTom", True, f"style {i + 1}")
@@ -154,7 +176,8 @@ async def tomtom(geo, request):
         geo.diag("carte 3D TomTom", False, detail)
         _say_once(geo, "style", f"Carte 3D : TomTom n'a fourni aucun style : {detail}", key)
         return web.Response(status=502, text="TomTom a refusé le style 3D (voir le journal d'igor-geo)")
-    if not T.relay_ok(raw):
+    plain = unquote(raw)  # « %2e%2e » est « .. » pour TomTom : on juge le chemin décodé aussi
+    if not T.relay_ok(raw) or not T.relay_ok(plain) or ".." in plain or "\\" in plain:
         return web.Response(status=403)
     pq = raw + ("?" + T.strip_key(qs) if qs else "")
     # Le cache tient compte du préfixe : les adresses réécrites dans un JSON en dépendent.
@@ -165,18 +188,20 @@ async def tomtom(geo, request):
         cache.move_to_end(ck)
         return web.Response(body=hit[0], content_type=hit[1], headers={"Cache-Control": "private, max-age=86400"})
     try:
-        async with session.get(T.with_key(pq, key), timeout=aiohttp.ClientTimeout(total=10)) as r:
-            body = await r.read()
-            ctype = (r.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip()
+        async with session.get(T.with_key(pq, key), timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False) as r:
+            ctype = (r.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip().lower()
             if r.status != 200:
-                return web.Response(status=r.status)
+                return web.Response(status=r.status if r.status in (204, 304, 400, 403, 404, 429) else 502)
+            if not _TYPES.match(ctype):
+                return web.Response(status=502)
+            body = await R.read_capped(r, BODY_CAP)
+    except R.TooLarge:
+        return web.Response(status=502)
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return web.Response(status=504)
     if "json" in ctype:
         body = T.rewrite_json(body.decode("utf-8", "replace"), base).encode()
-    cache[ck] = (body, ctype)
-    while len(cache) > 1500:
-        cache.popitem(last=False)
+    _put(geo, "tomtom_cache", ck, (body, ctype), len(body), 1500)
     return web.Response(body=body, content_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
 
 
