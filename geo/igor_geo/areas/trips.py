@@ -114,6 +114,17 @@ def merged(rows: list[dict]) -> list[dict]:
     return [r for r in rows if r["source"] == "autoradio" or not covered(r)]
 
 
+def last_end(geo, role: str) -> dict | None:
+    """Où le dernier trajet d'un rôle (« autoradio ») s'est fini : {lat, lon, at (ms)}, ou None.
+    Bloquant (SQLite) : à appeler par asyncio.to_thread."""
+    with _LOCK:
+        row = _db(geo).execute("SELECT finish, ended FROM trips WHERE role=? ORDER BY ended DESC LIMIT 1", (role,)).fetchone()
+    if row is None:
+        return None
+    lon, lat = json.loads(row[0])
+    return {"lat": lat, "lon": lon, "at": int(row[1])}
+
+
 @REGISTRY.route("POST", "/geo/trips", level="tout")
 async def send(geo, request):
     who, role = who_of(request)
