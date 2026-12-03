@@ -1737,7 +1737,7 @@
         var useMbx = !!this.ttFlowDown;
         if (!useMbx && !map.getLayer("igor-ttflow")) {
           if (map.getLayer("igor-mbxflow")) map.removeLayer("igor-mbxflow");
-          if (!map.getSource("igor-ttflow")) map.addSource("igor-ttflow", { type: "vector", tiles: [window.location.origin + "/api/nives/tomtom/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf"], minzoom: 6, maxzoom: 18 });
+          if (!map.getSource("igor-ttflow")) map.addSource("igor-ttflow", { type: "vector", tiles: [window.location.origin + this.nivesUrl("tomtom/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf")], minzoom: 6, maxzoom: 18 });
           map.addLayer({ id: "igor-ttflow", type: "line", source: "igor-ttflow", "source-layer": "Traffic flow", slot: "middle",
             filter: ["any", ["==", ["get", "road_closure"], true], ["<", ["coalesce", ["get", "traffic_level"], 1], 0.85]],
             layout: { "line-cap": "round", "line-join": "round" },
