@@ -102,8 +102,9 @@ export interface GeoAsk {
   level: GeoLevel;
   /** "device:<id>|<role>" or "user:<name>|<role>". */
   who: string;
-  /** The person behind the asker: the signed-in user, or a paired device's owner.
-   *  igor-geo keeps a person's saved places under it (shared by the site and the phone). */
+  /** The person behind the asker: the signed-in user, or the owner of a personal device
+   *  (a role with `phone: "tout"`, the phone) — never a wall or a head unit, which keep
+   *  their own places. igor-geo keeps a person's saved places under it (encodeOwner). */
   owner?: string;
   /** The prefix the asker uses ("/site/geo/"). */
   base: string;
@@ -121,8 +122,19 @@ export interface GeoRelayOptions {
 
 /** A header value safe to send: printable, short. */
 const clean = (v: string) => v.replace(/[^\x20-\x7e]/g, "_").slice(0, 200);
-/** A person's name as igor-geo takes it (else it is not sent: the device alone). */
-const OWNER = /^[A-Za-z0-9._@-]{1,64}$/;
+/**
+ * A person's name as igor-geo takes it: its UTF-8 in base64url (no « = »), so that
+ * « Zoé » and « Zoë » stay two people (clean() would make both « Zo_ »). Undefined when
+ * the name is not one (empty, too long, spaces around, control or invisible characters):
+ * then nothing is sent and igor-geo keeps the device's own places.
+ */
+export function encodeOwner(name: string | undefined): string | undefined {
+  if (typeof name !== "string") return undefined;
+  const chars = Array.from(name);
+  if (chars.length < 1 || chars.length > 64 || name !== name.trim()) return undefined;
+  if (chars.some((ch) => ch !== " " && /[\p{C}\p{Z}]/u.test(ch))) return undefined;
+  return Buffer.from(name, "utf8").toString("base64url");
+}
 
 export class GeoRelay {
   private readonly log: (line: string) => void;
@@ -146,7 +158,8 @@ export class GeoRelay {
     headers["x-igor-geo-key"] = config.secret;
     headers["x-igor-geo-level"] = ask.level;
     headers["x-igor-geo-who"] = clean(ask.who);
-    if (ask.owner && OWNER.test(ask.owner)) headers["x-igor-geo-owner"] = ask.owner;
+    const owner = encodeOwner(ask.owner);
+    if (owner) headers["x-igor-geo-owner"] = owner;
     const host = this.options.publicHost;
     const base = host && /^[a-z0-9.-]{3,253}$/.test(host) && ask.base.startsWith("/") ? `https://${host}${ask.base}` : ask.base;
     headers["x-igor-geo-base"] = clean(base);

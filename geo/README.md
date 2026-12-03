@@ -2,7 +2,7 @@
 
 Les cartes et les trajets d'Igor, hors de Home Assistant (conception : dépôt privé de travail, `architecture/2026-12-03-igor-geo-explorer-socle.md`).
 
-- Un serveur aiohttp (`python3 -m igor_geo`), derrière le site d'Igor : seul le site lui parle, avec un secret partagé (`X-Igor-Geo-Key`), le niveau du rôle (`X-Igor-Geo-Level` : `carte`, `tout`, `site`) et qui demande (`X-Igor-Geo-Who`) ; pour les lieux gardés (`/geo/saved`), la personne à qui ils sont (`X-Igor-Geo-Owner` : l'utilisateur du site, ou celui qui a confirmé l'appareil), pour qu'ils soient les mêmes sur le site et sur son téléphone.
+- Un serveur aiohttp (`python3 -m igor_geo`), derrière le site d'Igor : seul le site lui parle, avec un secret partagé (`X-Igor-Geo-Key`), le niveau du rôle (`X-Igor-Geo-Level` : `carte`, `tout`, `site`) et qui demande (`X-Igor-Geo-Who`) ; pour les lieux gardés (`/geo/saved`), la personne à qui ils sont (`X-Igor-Geo-Owner` : son nom en UTF-8 encodé en base64url, sans « = » ; l'utilisateur connecté au site, ou le propriétaire d'un appareil personnel, rôle avec `phone: "tout"`), pour qu'ils soient les mêmes sur le site et sur son téléphone. Les autres appareils (mur, autoradio) gardent leurs propres lieux (`device:<id>`) ; une clé de personne n'est jamais tirée de `X-Igor-Geo-Who`.
 - Les adresses d'Explorer `/api/nives/*` deviennent `/geo/*` ; les services `nives.*` deviennent `POST /geo/call/<nom>`, avec les mêmes données et les mêmes réponses.
 - Les modules purs de l'intégration (`nives/rootfs/opt/nives/*.py`, sans Home Assistant) sont importés depuis `/opt/nives` dans l'image.
 - Données : `GEO_DATA` (`/data/geo` par défaut) : `geo.env` (les clés, droits 600, jamais versionné), `options.json` (position de la maison, plafond HERE…), les bases SQLite.

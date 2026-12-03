@@ -549,8 +549,11 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(403).json({ error: "accès à la carte refusé pour ce rôle" });
       return;
     }
-    // Its owner too: the person's saved places are the same on the site and on the phone.
-    forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`, req.device!.owner);
+    // The owner only for a personal device (the phone, `phone: "tout"`): the person's saved places
+    // are the same on the site and on it. A wall or a head unit, even at level « tout » and confirmed
+    // by an administrator, keeps its own (`device:<id>`): it is not that person.
+    const personal = role.phone === "tout" ? req.device!.owner : undefined;
+    forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`, personal);
   });
 
   editorRoutes(router, {
