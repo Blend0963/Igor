@@ -211,7 +211,7 @@ describe("running a phone tool", () => {
     const now = Date.now();
     const { phone, asked } = fakePhone({
       answers: { etat: { ok: false, erreur: "hors_ligne" } },
-      where: { position: { lat: 47.9, lon: 1.9, accuracy: 12, at: now - 60_000, receivedAt: now - 59_000 }, state: { battery: 41, charging: false, at: now - 60_000 } },
+      where: { position: { lat: 47.9, lon: 1.9, accuracy: 12, at: now - 60_000, receivedAt: now - 59_000 }, state: { battery: 41, charging: false, stateAt: now - 60_000 } },
     });
     const out = await runPhoneTool("phone_etat", {}, { phone });
     expect(asked.map((a) => a.nom)).toEqual(["etat"]);

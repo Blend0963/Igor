@@ -503,6 +503,8 @@ if (siteRolesFile && siteProxies.length) {
         roles, devices, messages: deviceMessages,
         onTrigger: (_device, nom, actif) => void publishPhoneTrigger(ha, nom, actif).catch(() => console.warn(`[phone] trigger ${nom} not written in Home Assistant`)),
       });
+      // Igor's phone_* tools reach the phone through the same bridge (llm/phone-tools.ts).
+      (await import("./llm/phone-tools.js")).setPhoneAccess(phoneBridge);
       app.use("/api/devices", createDevicesApiRouter({ messages: deviceMessages }));
     }
     // The editor saves with an account of its own (an administrator of Home Assistant): without its token, it stays off.

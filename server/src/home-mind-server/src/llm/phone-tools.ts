@@ -34,7 +34,7 @@ export interface PhoneAccess {
   order(deviceId: string, o: { kind: "lien" | "texte"; value: string }): boolean;
   where(deviceId: string): {
     position?: { lat: number; lon: number; accuracy: number; at: number; receivedAt: number };
-    state?: { battery?: number; charging?: boolean; at: number };
+    state?: { battery?: number; charging?: boolean; stateAt?: number };
   };
 }
 
@@ -527,7 +527,7 @@ async function phoneState(phone: PhoneAccess, target: { id: string; name: string
   for (const key of ["batterie", "en_charge", "reseau", "mode_son"]) if (own[key] !== undefined) result[key] = own[key];
   if (result.batterie === undefined && typeof kept.state?.battery === "number") result.batterie = kept.state.battery;
   if (result.en_charge === undefined && typeof kept.state?.charging === "boolean") result.en_charge = kept.state.charging;
-  if (kept.state && !answer.ok) result.etat_rapporte_il_y_a_min = Math.max(0, Math.round((now - kept.state.at) / 60_000));
+  if (kept.state?.stateAt !== undefined && !answer.ok) result.etat_rapporte_il_y_a_min = Math.max(0, Math.round((now - kept.state.stateAt) / 60_000));
   if (kept.position) {
     result.position = {
       lat: kept.position.lat,
