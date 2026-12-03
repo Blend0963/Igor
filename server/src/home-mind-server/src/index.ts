@@ -306,6 +306,8 @@ configureVision(createVisionDescriber(config));
 // The paired devices' notifications (site/device-messages.ts), set below when the site has devices:
 // Igor's notifications also go to the devices whose role has `notify`. Never in the way of the usual channel.
 let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefined;
+/** The paired devices: their nonces waiting in memory are written at the shutdown. */
+let deviceRegistry: import("./site/devices.js").DeviceRegistry | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
 const toDevices = (title: string, message: string): void => {
@@ -499,6 +501,7 @@ if (siteRolesFile && siteProxies.length) {
     // Paired devices (a phone, a head unit): the owner's page on the people's side, and their own door below.
     const { DeviceRegistry } = await import("./site/devices.js");
     const devices = dataDir ? new DeviceRegistry({ file: path.join(dataDir, "devices.json"), isDeviceRole: (name) => roles.some((r) => r.device && r.name === name) }) : undefined;
+    deviceRegistry = devices;
     // What the devices are sent (notifications, orders, positions) and report, kept next to them;
     // Igor's API sends it (behind API_TOKEN, mounted after the auth above).
     if (devices && dataDir) {
@@ -696,6 +699,7 @@ process.on("SIGTERM", () => {
   conversations.close();
   memory.close();
   deviceMessages?.flush();
+  deviceRegistry?.flushNoncesSync();
   process.exit(0);
 });
 
@@ -707,5 +711,6 @@ process.on("SIGINT", () => {
   conversations.close();
   memory.close();
   deviceMessages?.flush();
+  deviceRegistry?.flushNoncesSync();
   process.exit(0);
 });
