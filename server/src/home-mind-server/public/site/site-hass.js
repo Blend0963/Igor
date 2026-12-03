@@ -8,6 +8,12 @@
 (function () {
   "use strict";
   var API = "/site/api";
+  // The map's own server (igor-geo), through the site: Igor Explorer's /api/nives/* and nives.* services.
+  var GEO = "/site/geo/";
+  // The nives.* services that are not the map's (the wall, the network, the screen, the alarm):
+  // they keep going through the site's gateway to Home Assistant, by the role's lists.
+  var NIVES_OF_HA = ["listen", "screen", "disarm", "journal", "news", "notifications", "dns_log", "dns_map", "net_map", "wifi_clients", "wifi_scan", "unlock_screen"];
+  function isMap(domain, service) { return domain === "nives" && NIVES_OF_HA.indexOf(String(service)) < 0; }
   var NOT_HERE = "Pas encore disponible sur le site.";
 
   function toast(msg) {
@@ -125,7 +131,36 @@
   function postJson(path, body) {
     return fetch(API + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) });
   }
+  // An error as Home Assistant gives it: the message of the server's « error ».
+  function haError(status, body) {
+    var msg = body && typeof body === "object" && typeof body.error === "string" ? body.error : "Response error: " + status;
+    var e = new Error(msg);
+    e.error = msg; e.code = "home_assistant_error"; e.status_code = status; e.body = body;
+    return e;
+  }
+  // A request to the map's server. Anything but a read carries the site's own header.
+  function geoFetch(method, path, body) {
+    var init = { method: method, credentials: "same-origin", headers: {} };
+    if (method !== "GET" && method !== "HEAD") {
+      init.headers["X-Igor-Site"] = "1";
+      if (body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
+    }
+    return fetch(GEO + path, init).then(function (r) {
+      if (r.status === 401) { window.location.reload(); throw new Error("401"); }
+      var json = (r.headers.get("content-type") || "").indexOf("json") >= 0;
+      return (json ? r.json().catch(function () { return null; }) : r.text()).then(function (b) {
+        if (!r.ok) throw haError(r.status, b);
+        return b;
+      });
+    });
+  }
+  // nives.<service> (Igor Explorer's): answered by the map's server, as Home Assistant would.
+  function callNives(service, data, target) {
+    if (!/^[a-z0-9_]{1,64}$/.test(String(service))) return Promise.reject(haError(400, { error: "service inconnu" }));
+    return geoFetch("POST", "call/" + service, Object.assign({}, target || {}, data || {})).then(function (b) { return { context: {}, response: b }; });
+  }
   function callService(domain, service, data, target, _notify, wantResponse) {
+    if (isMap(domain, service)) return callNives(service, data, target);
     data = Object.assign({}, data || {});
     var ids = (target && target.entity_id) || data.entity_id;
     delete data.entity_id;
@@ -142,6 +177,7 @@
   }
   function callWS(msg) {
     msg = msg || {};
+    if (msg.type === "call_service" && isMap(msg.domain, msg.service)) return callNives(msg.service, msg.service_data, msg.target);
     if (msg.type === "call_service") return callService(msg.domain, msg.service, msg.service_data, msg.target, false, !!msg.return_response);
     if (msg.type === "history/history_during_period" || msg.type === "recorder/statistics_during_period") {
       return postJson("/recorder", msg).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
@@ -166,7 +202,21 @@
       return postJson("/igor/ask", { text: (arguments[2] || {}).text }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
         .then(function (j) { return { ok: true, text: j.answer, answer: j.answer }; });
     }
+    // Igor Explorer's addresses (nives/…): the map's server, except the voice (nives/stt), not there.
+    if (/^nives\//.test(String(path)) && !/^nives\/stt(\?|$)/.test(String(path))) {
+      var body = arguments[2];
+      return geoFetch(String(method).toUpperCase(), String(path).slice(6), method === "GET" ? undefined : body);
+    }
     return unavailable(String(path).split("?")[0]);
+  }
+  // The map's pictures (a memory's thumbnail): same origin, the portal's session.
+  function fetchWithAuth(url, init) {
+    var u = String(url), at = u.indexOf(window.location.origin + GEO) === 0 ? u.slice(window.location.origin.length) : u;
+    if (at.indexOf(GEO) !== 0) return unavailable(u.split("?")[0]);
+    init = Object.assign({}, init || {}, { credentials: "same-origin" });
+    var m = String(init.method || "GET").toUpperCase();
+    if (m !== "GET" && m !== "HEAD") init.headers = Object.assign({}, init.headers || {}, { "X-Igor-Site": "1" });
+    return fetch(at, init);
   }
   // A subscription Home Assistant would feed: asked again from time to time.
   function subscribeMessage(callback, msg) {
@@ -193,7 +243,9 @@
       auth: { data: { access_token: "" } },
       callService: callService, callWS: callWS,
       callApi: callApi,
-      fetchWithAuth: function (url) { return unavailable(String(url).split("?")[0]); },
+      fetchWithAuth: fetchWithAuth,
+      // Where Igor Explorer finds its server here (in Home Assistant: /api/nives/).
+      nivesBase: GEO,
       connection: {
         subscribeMessage: subscribeMessage,
         subscribeEvents: function () { return Promise.resolve(function () {}); },

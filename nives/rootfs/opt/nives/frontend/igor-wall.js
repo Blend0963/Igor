@@ -6145,7 +6145,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.62.82";
+  var GPS_CARD_VERSION = "0.63.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -8573,7 +8573,7 @@
     styleUrl() {
       // Igor's spare map (OpenStreetMap, France, served by Home Assistant):
       // when TomTom does not answer, or when chosen in the settings.
-      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + "/api/nives/spare/style.json?ff=" + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
+      if (this.spareOn) { var o = window.location.origin; this.spareTheme = this.spareTheme || (this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour"); var LB = this.look || {}; return o + this.nivesUrl("spare/style.json?ff=") + (window.maplibregl && window.maplibregl.Map && window.maplibregl.Map.prototype.setFontFaces ? 1 : 0) + "&t=" + this.spareTheme + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&bo=" + ((Number(LB.bo) || 90) / 100) + "&o=" + encodeURIComponent(o); }
       if (this.config.style) return this.config.style;
       // The CARTO dark PNG tiles online by default (cached by the browser):
       // the same images the offline basemap would serve, so the same drawing
@@ -8589,9 +8589,9 @@
       // download runs the raster tiles are missing: the map stays black and
       // fills in as the tiles land.
       var os = this.config.offline_style;
-      if (os === "full") return window.location.origin + "/api/nives/offline/style.json";
-      if (os === "lite") return window.location.origin + "/api/nives/offline/style-lite.json";
-      return window.location.origin + "/api/nives/offline/style-raster.json";
+      if (os === "full") return window.location.origin + this.nivesUrl("offline/style.json");
+      if (os === "lite") return window.location.origin + this.nivesUrl("offline/style-lite.json");
+      return window.location.origin + this.nivesUrl("offline/style-raster.json");
     }
     // `tiles:` (card option) — your own raster basemap, e.g. CARTO Dark Matter
     // or Stadia with your key in the URL: "https://…/{z}/{x}/{y}.png?api_key=…".
@@ -9074,12 +9074,12 @@
       // key of Igor's options (never in the dashboard). 512 px pictures.
       // `basemap: tomtom-3d` (the phone): TomTom's vector map, relayed whole
       // by Home Assistant (style, tiles, fonts, icons), buildings in relief.
-      if (this.config.basemap === "tomtom-3d") return window.location.origin + "/api/nives/tomtom/style.json";
+      if (this.config.basemap === "tomtom-3d") return window.location.origin + this.nivesUrl("tomtom/style.json");
       if (this.config.basemap === "tomtom") {
         if (!this._ttStyle) this._ttStyle = {
           version: 8, name: "Igor sombre",
           sources: { fond: { type: "raster", tileSize: 512, maxzoom: 22,
-            tiles: [window.location.origin + "/api/nives/basemap/{z}/{x}/{y}.png"], attribution: "© TomTom" } },
+            tiles: [window.location.origin + this.nivesUrl("basemap/{z}/{x}/{y}.png")], attribution: "© TomTom" } },
           layers: [GPS_ONLINE_STYLE.layers[0], { id: "fond", type: "raster", source: "fond", paint: { "raster-saturation": -0.3, "raster-fade-duration": 0 } }]
         };
         return this._ttStyle;
@@ -9212,7 +9212,7 @@
           if (ro) this.routeOpts.pick(ro);
         }
       }
-      var de = this.config.destination && this._hass.states[this.config.destination];
+      var de = this._hass.nivesBase ? this.geoDestState() : this.config.destination && this._hass.states[this.config.destination];
       if (de && de.state !== this.destState) {
         this.destState = de.state;
         var dd = gpsParseDest(de.state);
@@ -9675,9 +9675,39 @@
       this.jxKey = key; this.jxAt = t;
       this._hass.callService("input_text", "set_value", { entity_id: e, value: v }).catch(() => { this.jxKey = null; });
     }
+    // Where Igor's map server answers: Home Assistant's /api/nives/ (its token added
+    // below), or, on Igor's site, the site's own door to igor-geo (hass.nivesBase,
+    // « /site/geo/ », the portal's session: no token).
+    nivesUrl(path) {
+      return ((this._hass && this._hass.nivesBase) || "/api/nives/") + path;
+    }
+    // What the card wrote in the car's input_text (destination, turn, voice):
+    // on Igor's site, igor-geo keeps it (service nives.car_set) and the card
+    // reads the destination back from /geo/car/destination every 4 s.
+    carWrite(what, entity, value) {
+      if (this._hass && this._hass.nivesBase) {
+        if (what === "destination") { this.geoDest = value; this.geoDestSeq = (this.geoDestSeq || 0) + 1; }
+        return this._hass.callService("nives", "car_set", { what: what, value: value });
+      }
+      return this._hass.callService("input_text", "set_value", { entity_id: entity, value: value });
+    }
+    geoDestState() {
+      if (!this.config.destination) return null;
+      var now = Date.now();
+      if (!this.geoDestBusy && (!this.geoDestAt || now - this.geoDestAt > 4000)) {
+        this.geoDestAt = now; this.geoDestBusy = true;
+        var seq = this.geoDestSeq || 0, url = this.nivesUrl("car/destination");
+        (this._hass.fetchWithAuth ? this._hass.fetchWithAuth(url) : fetch(url, { credentials: "same-origin" }))
+          .then((r) => (r && r.ok ? r.json() : null))
+          .then((j) => { if (j && typeof j.destination === "string" && seq === (this.geoDestSeq || 0)) this.geoDest = j.destination; })
+          .catch(() => {})
+          .then(() => { this.geoDestBusy = false; });
+      }
+      return typeof this.geoDest === "string" ? { state: this.geoDest } : null;
+    }
     mapRequest(url) {
       if (!url) return undefined;
-      if (url.indexOf("/api/nives/") >= 0) this.lastNives = url;
+      if (url.indexOf("/api/nives/") >= 0 || url.indexOf(window.location.origin + this.nivesUrl("")) === 0) this.lastNives = url;
       var m = /^https?:\/\/([^/]+)(\/api\/nives\/.*)$/.exec(url);
       if (m && m[1] === window.location.host) url = window.location.origin + m[2];
       var tok = this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
@@ -9749,11 +9779,12 @@
 
       try { this.$("card").classList.toggle("spare", !!this.spareOn); } catch (e) { /* no card */ }
       var style = this.mapboxCfg ? null : (this.styleNow = this.styleUrl());
-      if (typeof style === "string" && style.indexOf(window.location.origin + "/api/nives/") === 0) {
+      if (typeof style === "string" && style.indexOf(window.location.origin + this.nivesUrl("")) === 0) {
         try {
-          var tok = this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
+          // Home Assistant's token, to Home Assistant's own addresses only.
+          var tok = style.indexOf(window.location.origin + "/api/nives/") === 0 && this._hass && this._hass.auth && this._hass.auth.data && this._hass.auth.data.access_token;
           var r = await fetch(style, tok ? { headers: { Authorization: "Bearer " + tok } } : undefined);
-          if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && /\/api\/nives\/tomtom\//.test(style)) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
+          if (!r.ok && !this.spareOn && this.spareStat && this.spareStat.usable && style.indexOf(this.nivesUrl("tomtom/")) >= 0) { this.loading = false; this.goSpare("TomTom ne répond pas (" + r.status + ")", p); return; }
           if (!r.ok) {
             this.message("carte : style · réponse " + r.status + (r.status === 401 ? " (session expirée — recharge la page)" : r.status === 403 ? " (accès refusé)" : ""));
             this.loading = false; return;
@@ -9781,7 +9812,7 @@
       if (kit) {
         try {
           var tt = new kit.sdk.TomTomMap({
-            commonBaseURL: window.location.origin + "/api/nives/tomtom", style: (this.ttStyle = this.sdkStyleNow()),
+            commonBaseURL: window.location.origin + this.nivesUrl("tomtom"), style: (this.ttStyle = this.sdkStyleNow()),
             transformRequest: (req) => { var t = this.mapRequest(req && req.url); return t ? Object.assign({}, req, t, { headers: Object.assign({}, req.headers || {}, t.headers || {}) }) : req; },
             mapLibre: {
               container: this.$("map"), center: p, zoom: this.config.zoom, pitch: this.config.pitch, bearing: this.headingUp ? this.heading : 0,
@@ -10736,7 +10767,7 @@
       if (write && this.config.destination && this._hass) {
         var v = d ? gpsFormatDest(d) : "";
         this.destState = v;
-        this._hass.callService("input_text", "set_value", { entity_id: this.config.destination, value: v }).catch(() => {});
+        this.carWrite("destination", this.config.destination, v).catch(() => {});
       }
       var jclr = this.map && this.map.getSource("routejam");
       if (jclr) jclr.setData(this.routeJamData());
@@ -11930,7 +11961,7 @@
         var useMbx = !!this.ttFlowDown;
         if (!useMbx && !map.getLayer("igor-ttflow")) {
           if (map.getLayer("igor-mbxflow")) map.removeLayer("igor-mbxflow");
-          if (!map.getSource("igor-ttflow")) map.addSource("igor-ttflow", { type: "vector", tiles: [window.location.origin + "/api/nives/tomtom/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf"], minzoom: 6, maxzoom: 18 });
+          if (!map.getSource("igor-ttflow")) map.addSource("igor-ttflow", { type: "vector", tiles: [window.location.origin + this.nivesUrl("tomtom/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf")], minzoom: 6, maxzoom: 18 });
           map.addLayer({ id: "igor-ttflow", type: "line", source: "igor-ttflow", "source-layer": "Traffic flow", slot: "middle",
             filter: ["any", ["==", ["get", "road_closure"], true], ["<", ["coalesce", ["get", "traffic_level"], 1], 0.85]],
             layout: { "line-cap": "round", "line-join": "round" },
@@ -12387,7 +12418,7 @@
       while (evl.length && (String(Date.now()) + "|" + head0 + evl.join(";") + tail).length > 250) evl.pop();
       var body = head0 + evl.join(";") + tail;
       // Not guiding: an arrow left by an earlier trip is wiped once, so the head unit shows none.
-      if (!guided && !this.turnWiped && this.config.publish_turn) { this.turnWiped = true; this.turnSent = ""; this._hass.callService("input_text", "set_value", { entity_id: this.config.publish_turn, value: "" }).catch(() => { this.turnWiped = false; }); }
+      if (!guided && !this.turnWiped && this.config.publish_turn) { this.turnWiped = true; this.turnSent = ""; this.carWrite("turn", this.config.publish_turn, "").catch(() => { this.turnWiped = false; }); }
       if (guided) this.turnWiped = false;
       var key = body.replace(/\d+(?=~)/g, (m) => String(Math.round(Number(m) / 100)));
       var camKey = cam ? 1 : 0, t = Date.now();
@@ -12488,7 +12519,7 @@
       var vt = this.publishing === false ? null : this.config.voice_to;
       if (vt && text && !here && this._hass && this._hass.callService && this._hass.connected !== false) {
         var sent = false, msg = (Date.now() + "|" + (kind || "nav") + "|" + String(text)).slice(0, 250);
-        this._hass.callService("input_text", "set_value", { entity_id: vt, value: msg }).then(() => { sent = true; }, () => { if (!sent) { sent = true; this.say(text, kind, true); } });
+        this.carWrite("voice", vt, msg).then(() => { sent = true; }, () => { if (!sent) { sent = true; this.say(text, kind, true); } });
         setTimeout(() => { if (!sent) { sent = true; this.say(text, kind, true); } }, 6000);
         return;
       }
@@ -12726,7 +12757,7 @@
         var tk = g ? g.icon + "|" + g.text : "", tn = Date.now();
         if (tv !== this.turnSent && (!tv || tk !== this.turnKey || !this.turnAt || tn - this.turnAt > 2000)) {
           this.turnSent = tv; this.turnKey = tk; this.turnAt = tn;
-          this._hass.callService("input_text", "set_value", { entity_id: pt, value: tv }).catch(() => { this.turnSent = null; });
+          this.carWrite("turn", pt, tv).catch(() => { this.turnSent = null; });
         }
       }
       var pg = this.publishing === false ? null : this.config.publish_guide;
@@ -13000,7 +13031,7 @@
     souvenirThumb(id, size) {
       this.souvUrls = this.souvUrls || {};
       var k = id + "@" + size;
-      if (!this.souvUrls[k]) this.souvUrls[k] = (this._hass.fetchWithAuth ? this._hass.fetchWithAuth("/api/nives/souvenirs/thumb?id=" + id + "&s=" + size) : fetch("/api/nives/souvenirs/thumb?id=" + id + "&s=" + size))
+      if (!this.souvUrls[k]) this.souvUrls[k] = (this._hass.fetchWithAuth ? this._hass.fetchWithAuth(this.nivesUrl("souvenirs/thumb?id=" + id + "&s=" + size)) : fetch(this.nivesUrl("souvenirs/thumb?id=" + id + "&s=" + size)))
         .then((res) => (res.ok ? res.blob() : null)).then((bl) => (bl ? URL.createObjectURL(bl) : null)).catch(() => null);
       return this.souvUrls[k];
     },

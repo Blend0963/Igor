@@ -529,6 +529,13 @@ if (siteRolesFile && siteProxies.length) {
     console.log(writeToken ? "Site: the editor of dashboards is on" : "Site: the editor of dashboards is off (SITE_HA_WRITE_TOKEN not set)");
     const siteHa = createHaGate(config.haUrl, siteToken);
     app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages }));
+    // The map (igor-geo): the site is its one door, for the browser here and for the devices below.
+    // Without its address and secret, both doors answer « carte indisponible ».
+    const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
+    const geoSetup = geoConfigFromEnv(process.env);
+    const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
+    app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
+    console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
     // It is the one path the reverse proxy lets through without the portal (site/app-router.ts).
     const sitePublicHost = (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
@@ -541,7 +548,7 @@ if (siteRolesFile && siteProxies.length) {
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
         roles, trustedProxies: siteProxies, devices, ha: siteHa, host: sitePublicHost, messages: deviceMessages,
-        dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor,
+        dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),

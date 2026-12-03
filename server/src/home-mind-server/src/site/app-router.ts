@@ -30,6 +30,7 @@ import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 import type { DeviceMessages } from "./device-messages.js";
 import { appMessageRoutes } from "./app-messages.js";
+import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -65,6 +66,8 @@ export interface AppOptions {
   dashboards?: () => Promise<ReadonlyMap<string, Dashboard>>;
   /** What no device that is not an administrator ever drives (DEVICE_PROTECTED_ENTITIES). */
   protectedEntities?: ReadonlySet<string>;
+  /** igor-geo, the map (site/geo-relay.ts): /geo/* for a role whose `geo` is not « none ». */
+  geo?: GeoRelay;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -136,7 +139,8 @@ export function createAppRouter(options: AppOptions): Router {
     req.ip_ = IP.test(forwarded) ? forwarded : peer;
     // Only plain addresses exist here. Anything else (« .. », « % », a doubled slash) is a path
     // meant for another part of the server: the proxy refuses it too, this is the second lock.
-    if (!/^\/site\/app\/[a-z/-]+(\?.*)?$/.test(req.originalUrl)) {
+    // The map's paths (tiles: digits and dots) have their own, as strict, check (geoPath).
+    if (req.originalUrl.startsWith("/site/app/geo/") ? !geoPath(req.originalUrl, "/site/app/geo/") : !/^\/site\/app\/[a-z/-]+(\?.*)?$/.test(req.originalUrl)) {
       res.status(404).end();
       return;
     }
@@ -146,6 +150,7 @@ export function createAppRouter(options: AppOptions): Router {
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
   // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
+  router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -479,7 +484,26 @@ export function createAppRouter(options: AppOptions): Router {
     }
   });
 
-  appMessageRoutes(router, { messages: options.messages, bodyOf: (req) => object(req), log });
+  appMessageRoutes(router, {
+    messages: options.messages, bodyOf: (req) => object(req), log, now,
+    // The position also goes to igor-geo (parked car, trips): not waited for, never failing the device.
+    ...(options.geo?.enabled ? { onPosition: (d: Device, p: { lat: number; lon: number; at: number; speed: number | null }) => options.geo!.position({ device: d.id, role: d.role, lat: p.lat, lon: p.lon, at: p.at, ...(p.speed !== null ? { speed: p.speed } : {}) }) } : {}),
+  });
+
+  // The map: igor-geo, at the level of the device's role.
+  router.use("/geo", (req: Signed, res: Response) => {
+    const role = req.role!;
+    if (!options.geo || !options.geo.enabled) {
+      res.status(503).json({ error: "carte indisponible" });
+      return;
+    }
+    if (role.geo === "none") {
+      log(`[app] ${req.device!.id} (${role.name}): REFUSED the map`);
+      res.status(403).json({ error: "accès à la carte refusé pour ce rôle" });
+      return;
+    }
+    forwardTo(options.geo, req, res, "/site/app/geo/", role.geo, `device:${req.device!.id}|${role.name}`);
+  });
 
   editorRoutes(router, {
     editor: options.editor,

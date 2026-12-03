@@ -14,7 +14,7 @@
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
 import type { Device } from "./devices.js";
-import type { DeviceMessages, Posted } from "./device-messages.js";
+import { parsePosition, type DeviceMessages, type Position, type Posted } from "./device-messages.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ackSchema = z.object({ ids: z.array(z.string().regex(UUID)).max(100) }).strict();
@@ -23,6 +23,9 @@ export interface AppMessageOptions {
   messages?: DeviceMessages;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
   log: (line: string) => void;
+  now?: () => number;
+  /** A position taken: told on (igor-geo); must neither wait nor throw. */
+  onPosition?: (device: Device, position: Position) => void;
 }
 
 const STATUS: Record<Exclude<Posted, "ok">, number> = { "not allowed": 403, "too soon": 429, "bad request": 400 };
@@ -46,6 +49,16 @@ export function appMessageRoutes(router: Router, options: AppMessageOptions): vo
     const d = deviceOf(req);
     const posted = options.messages.postPosition(d.id, options.bodyOf(req));
     if (posted === "not allowed") options.log(`[app] ${d.id} (${d.role}): REFUSED a position (role that sends none)`);
+    if (posted === "ok" && options.onPosition) {
+      const position = parsePosition(options.bodyOf(req), (options.now ?? Date.now)());
+      if (position) {
+        try {
+          options.onPosition(d, position);
+        } catch {
+          options.log(`[app] ${d.id} (${d.role}): position not told on`);
+        }
+      }
+    }
     answer(res, posted);
   });
 

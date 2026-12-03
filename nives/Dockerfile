@@ -121,6 +121,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libstdc++6 \
     osmium-tool \
     tippecanoe \
+    python3 \
+    python3-aiohttp \
+    python3-voluptuous \
     && rm -rf /var/lib/apt/lists/*
 
 # Install s6-overlay (detect architecture at build time), checked before unpacking
@@ -168,6 +171,12 @@ COPY server/src/home-mind-server/public ./public
 
 # Copy s6-overlay service definitions and scripts
 COPY nives/rootfs /
+
+# igor-geo: the maps and trips service (python3 -m igor_geo), run as its own
+# container from this same image on Igor's VM; it imports the integration's
+# pure map modules from /opt/nives (GEO_NIVES_DIR). Not started in the add-on.
+COPY geo/igor_geo /opt/igor-geo/igor_geo
+ENV PYTHONPATH=/opt/igor-geo
 
 # MapLibre for the car's GPS card, served by Home Assistant with the cards
 # (frontend/vendor/) so the map starts without internet; the card falls back

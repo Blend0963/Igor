@@ -48,6 +48,19 @@ jobs:
 
       # The delivered cards file is generated: it must be exactly the assembly
       # of cards/src/, never edited by hand.
+      # igor-geo (the maps service): its tests, on the Python of the image's
+      # Ubuntu (24.04: 3.12, aiohttp from apt there).
+      - name: Set up Python for igor-geo
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: igor-geo tests
+        working-directory: .
+        run: |
+          python -m pip install "aiohttp>=3.9,<3.10" "voluptuous>=0.14,<0.15" "pytest>=8,<9"
+          python -m pytest -q geo/tests
+
       - name: Cards file is the assembly of cards/src
         working-directory: .
         run: node cards/build.mjs --check

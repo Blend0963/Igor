@@ -1,3 +1,15 @@
+## 0.63.0 — igor-geo : la carte d'Igor ne passe plus par Home Assistant sur le site
+
+- **Un nouveau service, igor-geo**, porte tout ce qu'Explorer demandait à Home Assistant : fonds de carte (Mapbox, TomTom, la carte de secours, les cartes hors ligne), lieux, sentiers, transports, souvenirs, itinéraires, trafic, HERE, la voiture et sa météo. Il tourne dans la même image qu'Igor, comme un conteneur à part, et garde lui-même les clés : elles ne vont jamais au navigateur.
+- **Mapbox et sa 3D** : la carte reçoit seulement le jeton public `pk.` que vous aurez restreint aux adresses d'Igor (option `mapbox_public_token`), et seulement après la porte d'Igor. Le jeton secret reste dans igor-geo.
+- **Le site est la seule porte vers igor-geo** : `/site/geo/` pour le navigateur (derrière le portail) et `/site/app/geo/` pour les applications signées. Chaque rôle reçoit un droit `geo` : `none` (par défaut, rien), `carte` (voir la carte) ou `tout` (avec les souvenirs, la voiture, les cartes hors ligne et les trajets). Un rôle `carte` ne sait rien de la voiture (ni sa position, ni sa destination, ni sa météo) et ne peut pas changer son guidage ; ses recherches payantes (HERE, Foursquare, TomTom…) sont plafonnées à 300 par heure, pour qu'un invité n'épuise pas les quotas de la maison.
+- **Les trajets sont gardés** : le téléphone sur son socle et l'autoradio pourront y envoyer leur tracé (la prochaine version d'Igor pour Android). Un trajet du téléphone couvert par celui de l'autoradio n'apparaît qu'une fois.
+- **Sur le site, Explorer garde la destination, le virage et la voix dans igor-geo** au lieu des `input_text` de Home Assistant. Dans les tableaux de Home Assistant, rien ne change.
+- Restent dans Home Assistant : « Partir à l'heure », la carte des trajets de l'administrateur, le suivi en direct du téléphone, et les cartes du mur et du système.
+- À faire chez vous : la mise à jour du site (`maj-site.sh`) crée le conteneur `igor-geo` et son secret, et un script vous demande les clés sans les afficher. Sans igor-geo, la carte du site répond « carte indisponible » ; le reste du site marche comme avant.
+- Une relecture de sécurité indépendante a été faite ; ses constats sont corrigés (dont la position de la voiture, qu'un rôle `carte` pouvait déduire des distances d'une recherche).
+- Essayé : 92 essais d'igor-geo avec de faux services extérieurs (aucun vrai réseau), 27 essais nouveaux pour la porte du site, toute la suite du serveur et de l'intégration. **Pas encore essayé** : le vrai igor-geo avec vos clés, Nginx, la carte dans un vrai navigateur sur le site.
+
 ## 0.62.82 — Les boutons de la tablette répondent tout de suite
 
 - **Un toucher sur la tablette n'attend plus Home Assistant** : une fois par minute, une commande attendait que le site relise tous les tableaux de bord (jusqu'à plusieurs secondes). Le site répond maintenant avec la copie qu'il garde et la relit derrière. Après un enregistrement dans l'éditeur, il attend toujours la nouvelle version.
