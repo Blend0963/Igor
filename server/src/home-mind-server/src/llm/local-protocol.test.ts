@@ -18,6 +18,11 @@ describe("readLocalTag", () => {
 });
 
 describe("onlineBrief", () => {
+  it("reads the phone's contacts as a contact line", () => {
+    const brief = onlineBrief("demande", undefined, [{ name: "phone_contacts", input: { requete: "Paul" }, result: { ok: true, contacts: [{ nom: "Paul", numeros: [] }] } }], "appelle Paul");
+    expect(brief).toMatch(/^contact : /m);
+  });
+
   it("says what was done and read in a few terse lines, then the words", () => {
     const brief = onlineBrief("rep", undefined, [
       { name: "call_service", input: { domain: "light", service: "turn_on", entity_id: "light.salon" }, result: { changed_states: [{ entity_id: "light.salon", state: "on", name: "Lumière salon" }] } },

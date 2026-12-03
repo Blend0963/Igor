@@ -42,6 +42,8 @@ export interface ChatRequest {
    * device's own role reaches, and writes no memory (llm/device-turn.ts).
    */
   fromDevice?: DeviceReach;
+  /** The paired device that asks (site/devices.ts), if any: the phone tools aim at it when it is a phone of Igor. */
+  deviceId?: string;
   /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread
