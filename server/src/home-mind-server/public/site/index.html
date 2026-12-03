@@ -198,6 +198,13 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
       if (!BUILT[p]) { b.disabled = true; var s = document.createElement("small"); s.textContent = "bientôt"; b.appendChild(s); }
       box.appendChild(b);
     });
+    // Les réglages d'Igor : pour qui a la page « Appareils » (le même droit).
+    if (pages.indexOf("appareils") >= 0) {
+      var r = document.createElement("button"); r.type = "button"; r.textContent = "Réglages";
+      r.addEventListener("click", function () { window.location.href = "/site/reglages"; });
+      box.appendChild(r);
+      box.hidden = false;
+    }
   }
   say("Chargement…", false, true);
   get("/me").then(function (me) { document.getElementById("who").textContent = me.name + " · " + me.role; nav(me.pages || []); }).catch(function () {});

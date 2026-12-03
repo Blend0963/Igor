@@ -15,6 +15,7 @@
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
  *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
  *   /appareils/*             the devices' page, for an admin device (site/app-devices.ts)
+ *   GET/POST /reglages/cles  the keys of the services (igor-geo), for an admin device (site/settings-keys.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -38,6 +39,7 @@ import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 import { appReadRoutes } from "./app-read.js";
+import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
 
@@ -174,6 +176,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
   router.use("/igor/phrase", raw({ type: () => true, limit: PHRASE_BODY_LIMIT }));
+  router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -535,6 +538,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
+  appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 
   // The map: igor-geo, at the level of the device's role.

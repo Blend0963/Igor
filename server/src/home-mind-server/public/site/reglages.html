@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#131211">
+<link rel="icon" type="image/svg+xml" href="/site/favicon.svg">
+<title>Igor · Réglages</title>
+<style>
+  :root { color-scheme: dark; --bg: #131211; --card: #1b1a18; --card2: #22201e; --line: #2c2a27; --fg: #ece7de; --dim: #9a948a; --mute: #6b665e; --red: #e0372f; --amber: #e2a94a; --green: #7fb58f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: Barlow, Rubik, system-ui, sans-serif; -webkit-font-smoothing: antialiased; padding: 28px clamp(16px, 5vw, 56px) 60px; }
+  main { max-width: 760px; margin: 0 auto; }
+  a { color: var(--dim); text-decoration: none; font-size: 14px; }
+  h1 { font-weight: 400; font-size: 28px; margin: 14px 0 4px; } p.sub { color: var(--dim); margin: 0 0 26px; line-height: 1.5; }
+  h2 { font-weight: 500; font-size: 16px; margin: 30px 0 10px; color: var(--dim); }
+  .c { background: var(--card); border-radius: 16px; padding: 18px 20px; margin-bottom: 12px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .grow { flex: 1; min-width: 180px; }
+  .n { font-size: 18px; } .m { color: var(--dim); font-size: 13.5px; margin-top: 3px; line-height: 1.45; }
+  .tag { font-size: 12.5px; border-radius: 12px; padding: 3px 10px; background: var(--card2); color: var(--dim); }
+  .tag.wait { color: var(--amber); } .tag.off { color: var(--mute); text-decoration: line-through; } .tag.lock { color: var(--red); }
+  .fp { font-family: ui-monospace, Menlo, monospace; font-size: 24px; letter-spacing: 0.08em; color: var(--amber); margin: 10px 0 4px; }
+  button { font: inherit; font-size: 15px; border: 0; border-radius: 22px; padding: 10px 18px; min-height: 44px; cursor: pointer; background: var(--card2); color: var(--fg); }
+  button.go { background: var(--fg); color: #161513; } button.no { color: var(--red); } button:disabled { opacity: 0.4; cursor: default; }
+  input, select { font: inherit; font-size: 16px; background: var(--card2); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; min-height: 44px; }
+  input { flex: 1; min-width: 180px; }
+  .code { font-family: ui-monospace, Menlo, monospace; font-size: clamp(30px, 8vw, 52px); letter-spacing: 0.14em; margin: 8px 0; }
+  .bar { height: 3px; background: var(--mute); border-radius: 2px; transform-origin: left; }
+  #msg { color: var(--red); min-height: 1.4em; margin: 10px 0; font-size: 14px; }
+  .tag.ok { color: var(--green); }
+  .edit { margin-top: 14px; } .edit input { font-family: ui-monospace, Menlo, monospace; }
+  .err { color: var(--red); font-size: 13.5px; margin-top: 8px; min-height: 1.2em; }
+  h3 { font-weight: 500; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; margin: 22px 0 8px; color: var(--mute); }
+  h1 svg { width: 24px; height: 24px; vertical-align: -3px; margin-right: 10px; }
+  .links { display: flex; gap: 18px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+  <div class="links"><a href="/site/">← Igor</a><a href="/site/appareils.html">Appareils</a></div>
+  <h1><svg viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>Réglages d'Igor</h1>
+  <p class="sub">Les clés se saisissent ici et ne se relisent jamais : la page dit seulement si chacune est réglée. Chaque changement est noté dans le journal et signalé dans Home Assistant, sans la clé.</p>
+  <h2>Clés des services</h2>
+  <div id="msg" role="status"></div>
+  <div id="list"></div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var API = "/site/api/reglages/cles", $ = function (id) { return document.getElementById(id); };
+  var GROUPS = ["Carte", "Lieux", "Transports", "Souvenirs"];
+  function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
+  function say(text) { $("msg").textContent = text || ""; }
+  function why(r) {
+    return r.json().catch(function () { return {}; }).then(function (b) {
+      if (r.status === 403) throw new Error("Votre rôle n'ouvre pas cette page.");
+      if (r.status === 503) throw new Error("igor-geo n'est pas configuré : les clés ne peuvent pas être réglées.");
+      if (r.status === 413) throw new Error("Valeur trop longue.");
+      throw new Error(b && typeof b.error === "string" && r.status === 400 ? "Refusé : " + b.error + "." : "La demande a échoué.");
+    });
+  }
+  function send(method, name, value) {
+    var o = { method: method, credentials: "same-origin", headers: { "X-Igor-Site": "1" } };
+    if (value !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify({ value: value }); }
+    return fetch(API + "/" + encodeURIComponent(name), o).then(function (r) { return r.ok ? r.json() : why(r); });
+  }
+  function row(k, parent) {
+    var c = el("div", "c", parent), top = el("div", "row", c), left = el("div", "grow", top);
+    el("div", "n", left, k.label);
+    el("div", "m", left, k.name);
+    el("span", "tag" + (k.set ? " ok" : ""), top, k.set ? "réglée" : "pas réglée");
+    var replace = el("button", "", top, "Remplacer"); replace.type = "button";
+    var clear = el("button", "no", top, "Effacer"); clear.type = "button"; clear.disabled = !k.set;
+    var edit = el("div", "edit", c), line = el("div", "row", edit);
+    edit.hidden = true;
+    var input = el("input", "", line);
+    input.type = "password"; input.autocomplete = "new-password"; input.maxLength = 512; input.spellcheck = false;
+    input.setAttribute("autocapitalize", "off"); input.setAttribute("aria-label", "Nouvelle valeur : " + k.label);
+    input.placeholder = k.name === "nextcloud_url" ? "https://…" : k.name === "mapbox_public_token" ? "pk.…" : "Nouvelle valeur";
+    var save = el("button", "go", line, "Enregistrer"); save.type = "button";
+    var cancel = el("button", "", line, "Annuler"); cancel.type = "button";
+    var err = el("div", "err", edit);
+    function close() { input.value = ""; err.textContent = ""; edit.hidden = true; }
+    replace.addEventListener("click", function () { edit.hidden = false; input.focus(); });
+    cancel.addEventListener("click", close);
+    function go() {
+      var v = input.value;
+      if (!v.trim()) { err.textContent = "Saisissez la nouvelle valeur (pour retirer la clé : « Effacer »)."; return; }
+      save.disabled = true;
+      send("PUT", k.name, v).then(function () { close(); say(""); load(); })
+        .catch(function (e) { err.textContent = e.message; })
+        .then(function () { save.disabled = false; });
+      // La valeur ne reste pas dans la page plus que nécessaire.
+      input.value = ""; v = "";
+    }
+    save.addEventListener("click", go);
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); if (e.key === "Escape") close(); });
+    clear.addEventListener("click", function () {
+      if (!window.confirm("Effacer la clé « " + k.label + " » ? Le service qui s'en sert s'arrêtera.")) return;
+      clear.disabled = true;
+      send("DELETE", k.name).then(function () { say(""); load(); }).catch(function (e) { say(e.message); clear.disabled = false; });
+    });
+  }
+  function draw(data) {
+    var list = $("list"); list.textContent = "";
+    var keys = Array.isArray(data.keys) ? data.keys : [];
+    GROUPS.concat(keys.map(function (k) { return k.group; }).filter(function (g, i, a) { return GROUPS.indexOf(g) < 0 && a.indexOf(g) === i; })).forEach(function (g) {
+      var mine = keys.filter(function (k) { return k.group === g; });
+      if (!mine.length) return;
+      el("h3", "", list, g);
+      mine.forEach(function (k) { row(k, list); });
+    });
+  }
+  function load() {
+    return fetch(API, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : why(r); }).then(draw).catch(function (e) { say(e.message); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

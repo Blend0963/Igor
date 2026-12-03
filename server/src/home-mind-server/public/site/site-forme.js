@@ -1,6 +1,6 @@
 // Le petit bandeau des pages de tableau : « ✎ Modifier » (si le rôle peut modifier ce tableau) et
 // « Version téléphone / ordinateur » (si le rôle a un accueil pour chaque), « Carte » (Igor Explorer, si le rôle
-// ouvre le tableau igor-gps) et « Appareils » (si le rôle a cette page). Rien pour le mur ni l'autoradio.
+// ouvre le tableau igor-gps), « Appareils » et « Réglages » (si le rôle a la page « Appareils »). Rien pour le mur ni l'autoradio.
 (function () {
   "use strict";
   var tries = 0;
@@ -32,6 +32,7 @@
     function link(text, href) { var l = document.createElement("a"); l.textContent = text; l.setAttribute("href", href); root.appendChild(l); }
     if (map) link("Carte", "/igor-gps/gps");
     if (devices) link("Appareils", "/site/appareils.html");
+    if (devices) link("Réglages", "/site/reglages");
     if (both) {
       var onNarrow = m.home_narrow.split("/")[1] === board;
       var b = document.createElement("button");

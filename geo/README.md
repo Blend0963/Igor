@@ -10,4 +10,6 @@ Les cartes et les trajets d'Igor, hors de Home Assistant (conception : dépôt p
 - Seul le jeton **public** Mapbox (`pk.`) est donné à la carte ; les autres clés ne sortent jamais.
 - Itinéraire (`route`) : TomTom, sinon HERE, sinon Mapbox (le jeton secret s'il est là, sinon le jeton public, présenté avec l'adresse du site en `Referer` quand le site donne une adresse complète dans `X-Igor-Geo-Base`, pour un jeton restreint à cette adresse). Rien de tout cela : `{"enabled": false}`, et la carte prend OSRM.
 
+- Les clés des services (`/geo/internal/keys`, niveau `site` seulement : le site les relaie depuis « Réglages d'Igor », après avoir vérifié le droit) : `GET` → `{"ok": true, "keys": [{"name", "label", "group", "set"}]}`, jamais une valeur ; `POST {"name", "value"}` (`null` ou `""` efface) → `{"ok": true, "name", "set"}`. Liste fermée (`KEY_INFO` dans `core.py`, celle de `cles-geo.sh`), valeur d'au plus 512 caractères sur une ligne, sans caractère de contrôle ni invisible, `mapbox_public_token` en `pk.`, `nextcloud_url` en https ; sinon 400 `{"ok": false, "error"}`. `geo.env` est réécrit sans toucher aux autres lignes (fichier temporaire en mode 600 puis renommage), puis relu à chaud. Le journal dit le nom de la clé et qui, jamais la valeur.
+
 Essais : `python3 -m pytest -q geo/tests`.
