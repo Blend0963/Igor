@@ -12,6 +12,8 @@
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
  *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
+ *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
+ *   /appareils/*             the devices' page, for an admin device (site/app-devices.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -30,6 +32,9 @@ import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 import type { DeviceMessages } from "./device-messages.js";
 import { appMessageRoutes } from "./app-messages.js";
+import { appPhoneRoutes } from "./app-phone.js";
+import { appDeviceRoutes } from "./app-devices.js";
+import type { PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 
 export interface AppOptions {
@@ -55,6 +60,8 @@ export interface AppOptions {
   events?: HaEvents;
   /** Notifications, orders, positions and states of the devices (site/device-messages.ts). */
   messages?: DeviceMessages;
+  /** Igor and the phone (site/phone-bridge.ts): /reponse, /declencheur, /telephone, /telecommande. */
+  phone?: PhoneBridge;
   /** How often a stream checks its device is still allowed, and says it is alive (tests shorten them). */
   streamCheckMs?: number;
   heartbeatMs?: number;
@@ -489,6 +496,9 @@ export function createAppRouter(options: AppOptions): Router {
     // The position also goes to igor-geo (parked car, trips): not waited for, never failing the device.
     ...(options.geo?.enabled ? { onPosition: (d: Device, p: { lat: number; lon: number; at: number; speed: number | null }) => options.geo!.position({ device: d.id, role: d.role, lat: p.lat, lon: p.lon, at: p.at, ...(p.speed !== null ? { speed: p.speed } : {}) }) } : {}),
   });
+
+  appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
+  appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log });
 
   // The map: igor-geo, at the level of the device's role.
   router.use("/geo", (req: Signed, res: Response) => {

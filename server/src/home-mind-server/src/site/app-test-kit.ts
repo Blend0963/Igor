@@ -7,6 +7,7 @@ import { DeviceRegistry, signingString } from "./devices.js";
 import { createAppRouter, type AppOptions } from "./app-router.js";
 import type { Role } from "./roles.js";
 import { DeviceMessages } from "./device-messages.js";
+import { PhoneBridge, type PhoneBridgeOptions } from "./phone-bridge.js";
 
 export const HOST = "igor.example";
 
@@ -17,6 +18,8 @@ export interface Bench {
   registry: DeviceRegistry;
   /** The devices' messages, orders, positions and states (site/device-messages.ts). */
   messages: DeviceMessages;
+  /** Igor and the phone (site/phone-bridge.ts). */
+  phone: PhoneBridge;
   /** Moves the bench's clock on. */
   advance(ms: number): void;
   close(): void;
@@ -24,18 +27,19 @@ export interface Bench {
   device(role: string, name?: string): Promise<Send>;
 }
 
-export async function bench(roles: readonly Role[], options: Partial<AppOptions>): Promise<Bench> {
+export async function bench(roles: readonly Role[], options: Partial<AppOptions>, phoneOptions: Partial<PhoneBridgeOptions> = {}): Promise<Bench> {
   let t = 2_000_000_000_000;
   const now = () => t;
   const registry = new DeviceRegistry({ now, startedAt: now() - 3_600_000, isDeviceRole: (r) => roles.some((x) => x.name === r && x.device) });
   const messages = new DeviceMessages({ roles, devices: registry, now, log: () => {} });
+  const phone = new PhoneBridge({ roles, devices: registry, messages, now, log: () => {}, ...phoneOptions });
   const app = express();
-  app.use("/site/app", createAppRouter({ roles, trustedProxies: ["127.0.0.1"], devices: registry, host: HOST, now, log: () => {}, messages, ha: { states: async () => [], call: async () => undefined } as never, ...options }));
+  app.use("/site/app", createAppRouter({ roles, trustedProxies: ["127.0.0.1"], devices: registry, host: HOST, now, log: () => {}, messages, phone, ha: { states: async () => [], call: async () => undefined } as never, ...options }));
   const server: Server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
-    origin, registry, messages,
+    origin, registry, messages, phone,
     advance: (ms) => { t += ms; },
     close: () => server.close(),
     async device(role, name = "Banc") {

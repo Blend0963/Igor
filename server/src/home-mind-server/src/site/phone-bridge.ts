@@ -1,0 +1,261 @@
+/**
+ * Igor and his phone: a question sent, an answer waited for.
+ *
+ *  - ask(): an action of the closed list (site/phone-actions.ts) goes to a
+ *    phone of Igor (role `phone: "tout"`) as an `action` event on its open
+ *    stream. Nothing is queued nor written: without an open stream the
+ *    question fails at once (`hors_ligne`). The event lives 20 s; the site
+ *    waits 15 s, then answers `delai`. The arguments are checked before
+ *    anything is sent, and an action whose capability the phone does not
+ *    announce is refused (`refuse`) before it is sent.
+ *  - answer(): the phone's answer (POST /site/app/reponse) is taken once,
+ *    from the device asked only, for a question still waiting; its result
+ *    is checked against the action's shape (else `echec`).
+ *  - Triggers (car, charger, home Wi-Fi, home): the last state is kept and
+ *    told on (`onTrigger`: Home Assistant's binary sensors, site/phone-presence.ts).
+ *  - The phone's call and media state goes, as a `telephone` event, to the
+ *    devices with `phone: "telecommande"` (the head unit) when the phone lets
+ *    itself be driven (capability `telecommande`); the last one is given at
+ *    the opening of their stream when it is less than 10 minutes old.
+ *
+ * The journal names actions and devices, never arguments, results nor coordinates.
+ */
+
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Device } from "./devices.js";
+import type { Role } from "./roles.js";
+import { cleanText, parseOrder, type DeviceMessages, type Outgoing, type Position, type Posted } from "./device-messages.js";
+import { ACTIONS, DECLENCHEURS, ERREURS, isAction, type ActionName, type Capacite, type Declencheur, type PhoneError } from "./phone-actions.js";
+
+export const ANSWER_WAIT = 15_000;
+export const ACTION_LIFE = 20_000;
+export const TRIGGER_EVERY = 2_000;
+export const PHONE_STATE_EVERY = 1_000;
+export const PHONE_STATE_FRESH = 10 * 60_000;
+const DAY = 86_400_000;
+const DEVICE_ID = /^[0-9a-f]{24}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export type PhoneAnswer = { ok: true; resultat: Record<string, unknown> } | { ok: false; erreur: PhoneError; message?: string };
+
+/** Where a phone is and what it said of itself: the last position kept and the state reported. */
+export interface PhonePlace {
+  position?: Position & { receivedAt: number };
+  state?: ReturnType<DeviceMessages["reported"]>;
+}
+
+/** What the AI's tools (llm/phone-tools.ts) use of the phone. */
+export interface PhoneAccess {
+  /** The asking device when it is a phone of Igor, else the active phone of Igor seen last. */
+  target(askingDeviceId?: string): { id: string; name: string } | undefined;
+  /** The capabilities this phone announces (closed list). */
+  capacites(deviceId: string): string[];
+  ask(deviceId: string, nom: string, args: Record<string, unknown>): Promise<PhoneAnswer>;
+  /** A link (https) or a text, by the orders' queue (2 minutes). */
+  order(deviceId: string, o: { kind: "lien" | "texte"; value: string }): boolean;
+  where(deviceId: string): PhonePlace;
+}
+
+export interface PhoneBridgeOptions {
+  roles: readonly Role[];
+  devices: { list(): Device[] };
+  messages: DeviceMessages;
+  now?: () => number;
+  log?: (line: string) => void;
+  /** How long an answer is waited for (15 s). */
+  waitMs?: number;
+  /** A trigger changed: told on (Home Assistant); must neither wait nor throw. */
+  onTrigger?: (device: Device, nom: Declencheur, actif: boolean) => void;
+}
+
+const answerSchema = z.discriminatedUnion("ok", [
+  z.object({ id: z.string().regex(UUID), ok: z.literal(true), resultat: z.record(z.string(), z.unknown()) }).strict(),
+  z.object({ id: z.string().regex(UUID), ok: z.literal(false), erreur: z.string().max(60), message: z.string().max(1000).nullish() }).strict(),
+]);
+const triggerSchema = z.object({ nom: z.enum(DECLENCHEURS), actif: z.boolean(), at: z.number().finite() }).strict();
+const short = (max: number) => z.string().max(max).optional();
+const phoneStateSchema = z.object({
+  appel: z.object({ etat: z.enum(["aucun", "sonne", "en_cours"]), numero: short(40), nom: short(100) }).strict().optional(),
+  media: z.object({ application: short(100), titre: short(200), artiste: short(200), lecture: z.boolean() }).strict().optional(),
+}).strict();
+
+/** The phone writes null for what it does not know: dropped, so that « absent » has one form. */
+function dropNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(dropNulls);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)]));
+  return value;
+}
+
+interface Waiting { deviceId: string; nom: ActionName; done: (a: PhoneAnswer) => void; timer: ReturnType<typeof setTimeout> }
+
+export class PhoneBridge implements PhoneAccess {
+  private waiting = new Map<string, Waiting>();
+  private triggerStates = new Map<string, Map<Declencheur, { actif: boolean; at: number }>>();
+  private triggerTimes = new Map<string, number>();
+  private phoneStates = new Map<string, { data: Record<string, unknown>; receivedAt: number }>();
+  private readonly now: () => number;
+  private readonly log: (line: string) => void;
+
+  constructor(private readonly options: PhoneBridgeOptions) {
+    this.now = options.now ?? Date.now;
+    this.log = options.log ?? ((line) => console.log(line));
+    options.messages.onOpening((device) => this.atOpening(device));
+  }
+
+  private roleOf(device: Device): Role | undefined {
+    return this.options.roles.find((r) => r.device && r.name === device.role);
+  }
+
+  private active(): Device[] {
+    return this.options.devices.list().filter((d) => d.state === "active");
+  }
+
+  /** An active device whose role has this `phone` level. */
+  private deviceWith(deviceId: string, level: "tout" | "telecommande"): Device | undefined {
+    const d = DEVICE_ID.test(deviceId) ? this.active().find((x) => x.id === deviceId) : undefined;
+    return d && this.roleOf(d)?.phone === level ? d : undefined;
+  }
+
+  target(askingDeviceId?: string): { id: string; name: string } | undefined {
+    const phones = this.active().filter((d) => this.roleOf(d)?.phone === "tout");
+    const chosen = phones.find((d) => d.id === askingDeviceId)
+      ?? phones.sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || b.createdAt - a.createdAt)[0];
+    return chosen ? { id: chosen.id, name: chosen.name } : undefined;
+  }
+
+  capacites(deviceId: string): Capacite[] {
+    if (!this.deviceWith(deviceId, "tout")) return [];
+    return this.options.messages.reported(deviceId).capacites ?? [];
+  }
+
+  ask(deviceId: string, nom: string, args: Record<string, unknown>): Promise<PhoneAnswer> {
+    if (!isAction(nom)) return Promise.resolve({ ok: false, erreur: "invalide", message: "action inconnue" });
+    const device = this.deviceWith(deviceId, "tout");
+    if (!device) return Promise.resolve({ ok: false, erreur: "refuse", message: "cet appareil n'est pas un téléphone d'Igor" });
+    const action = ACTIONS[nom];
+    const parsed = action.arguments.safeParse(args ?? {});
+    if (!parsed.success) return Promise.resolve({ ok: false, erreur: "invalide", message: "arguments mal formés" });
+    if (action.capacite && !this.capacites(deviceId).includes(action.capacite)) {
+      this.log(`[phone] ${deviceId}: ${nom} refused (capability « ${action.capacite} » not announced)`);
+      return Promise.resolve({ ok: false, erreur: "refuse", message: `capacité « ${action.capacite} » éteinte sur le téléphone` });
+    }
+    const id = randomUUID();
+    const at = this.now();
+    return new Promise<PhoneAnswer>((resolve) => {
+      const done = (a: PhoneAnswer) => {
+        this.log(`[phone] ${deviceId}: ${nom} → ${a.ok ? "ok" : a.erreur}`);
+        resolve(a);
+      };
+      const timer = setTimeout(() => {
+        if (this.waiting.get(id)?.timer !== timer) return;
+        this.waiting.delete(id);
+        done({ ok: false, erreur: "delai" });
+      }, this.options.waitMs ?? ANSWER_WAIT);
+      timer.unref?.();
+      this.waiting.set(id, { deviceId, nom, done, timer });
+      const sent = this.options.messages.push(deviceId, { event: "action", data: { id, nom, arguments: parsed.data as Record<string, unknown>, at, expire: at + ACTION_LIFE } });
+      if (!sent) {
+        clearTimeout(timer);
+        this.waiting.delete(id);
+        done({ ok: false, erreur: "hors_ligne" });
+      }
+    });
+  }
+
+  /** The phone's answer: "inconnu" when no question of this device waits under this id. */
+  answer(deviceId: string, body: unknown): "ok" | "inconnu" | "bad request" {
+    const parsed = answerSchema.safeParse(body);
+    if (!parsed.success) return "bad request";
+    const a = parsed.data;
+    const w = this.waiting.get(a.id);
+    if (!w || w.deviceId !== deviceId) return "inconnu";
+    this.waiting.delete(a.id);
+    clearTimeout(w.timer);
+    if (a.ok) {
+      const result = ACTIONS[w.nom].resultat.safeParse(dropNulls(a.resultat));
+      if (!result.success) {
+        w.done({ ok: false, erreur: "echec", message: "réponse du téléphone mal formée" });
+        return "bad request";
+      }
+      w.done({ ok: true, resultat: result.data as Record<string, unknown> });
+      return "ok";
+    }
+    const erreur: PhoneError = (ERREURS as readonly string[]).includes(a.erreur) ? (a.erreur as PhoneError) : "echec";
+    const message = a.message ? cleanText(a.message, 200, false) : "";
+    w.done({ ok: false, erreur, ...(message ? { message } : {}) });
+    return "ok";
+  }
+
+  order(deviceId: string, o: { kind: "lien" | "texte"; value: string }): boolean {
+    if (!this.deviceWith(deviceId, "tout") || (o?.kind !== "lien" && o?.kind !== "texte")) return false;
+    const checked = parseOrder({ kind: o.kind, value: o.value });
+    return !!checked && this.options.messages.order(deviceId, checked) === 1;
+  }
+
+  where(deviceId: string): PhonePlace {
+    const out: PhonePlace = {};
+    const p = this.options.messages.positions().find((x) => x.device === deviceId);
+    if (p) out.position = { lat: p.lat, lon: p.lon, accuracy: p.accuracy, speed: p.speed, bearing: p.bearing, altitude: p.altitude, at: p.at, receivedAt: p.receivedAt };
+    const state = this.options.messages.reported(deviceId);
+    if (Object.keys(state).length) out.state = state;
+    return out;
+  }
+
+  /** A trigger posted by a phone of Igor (once every 2 s per name). */
+  trigger(deviceId: string, body: unknown): Posted {
+    const device = this.deviceWith(deviceId, "tout");
+    if (!device) return "not allowed";
+    const parsed = triggerSchema.safeParse(body);
+    if (!parsed.success) return "bad request";
+    const { nom, actif, at } = parsed.data;
+    const now = this.now();
+    const key = `${deviceId}:${nom}`;
+    const last = this.triggerTimes.get(key);
+    if (last !== undefined && now - last < TRIGGER_EVERY && now >= last) return "too soon";
+    this.triggerTimes.set(key, now);
+    const states = this.triggerStates.get(deviceId) ?? new Map();
+    states.set(nom, { actif, at: Math.abs(at - now) > DAY ? now : at });
+    this.triggerStates.set(deviceId, states);
+    this.log(`[phone] ${deviceId}: trigger ${nom} ${actif ? "on" : "off"}`);
+    try {
+      this.options.onTrigger?.(device, nom, actif);
+    } catch {
+      this.log(`[phone] ${deviceId}: trigger ${nom} not told on`);
+    }
+    return "ok";
+  }
+
+  /** The last state of each trigger of a phone. */
+  triggers(deviceId: string): Partial<Record<Declencheur, { actif: boolean; at: number }>> {
+    return Object.fromEntries(this.triggerStates.get(deviceId) ?? []);
+  }
+
+  /** The phone's call and media (once a second): to the head units when the phone lets itself be driven. */
+  postPhoneState(deviceId: string, body: unknown): Posted {
+    if (!this.deviceWith(deviceId, "tout")) return "not allowed";
+    const parsed = phoneStateSchema.safeParse(body);
+    if (!parsed.success) return "bad request";
+    const now = this.now();
+    const last = this.phoneStates.get(deviceId);
+    if (last && now - last.receivedAt < PHONE_STATE_EVERY && now >= last.receivedAt) return "too soon";
+    const data = parsed.data as Record<string, unknown>;
+    this.phoneStates.set(deviceId, { data, receivedAt: now });
+    if (this.capacites(deviceId).includes("telecommande")) {
+      for (const d of this.active()) if (d.id !== deviceId && this.roleOf(d)?.phone === "telecommande") this.options.messages.push(d.id, { event: "telephone", data });
+    }
+    return "ok";
+  }
+
+  /** A head unit's stream opens: the freshest state of a phone that lets itself be driven. */
+  private atOpening(device: Device): Outgoing[] {
+    if (this.roleOf(device)?.phone !== "telecommande") return [];
+    const now = this.now();
+    let best: { data: Record<string, unknown>; receivedAt: number } | undefined;
+    for (const [id, s] of this.phoneStates) {
+      if (now - s.receivedAt >= PHONE_STATE_FRESH || !this.capacites(id).includes("telecommande")) continue;
+      if (!best || s.receivedAt > best.receivedAt) best = s;
+    }
+    return best ? [{ event: "telephone", data: best.data }] : [];
+  }
+}

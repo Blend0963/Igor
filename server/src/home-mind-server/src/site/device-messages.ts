@@ -11,7 +11,9 @@
  *    most); it goes to the devices whose role lists the sender's role in
  *    `positions`, never back to the sender. The last one is given at the
  *    opening when it is less than 10 minutes old.
- *  - States: battery, charging, screen, shown on the owner's page.
+ *  - States: battery, charging, screen, shown on the owner's page; a phone
+ *    of Igor adds the capabilities and triggers it announces (closed lists,
+ *    unknown names dropped: site/phone-actions.ts).
  *
  * Only ACTIVE devices take part: a pending, removed or unknown device gets
  * nothing, sends nothing, and loses what was kept for it. Everything is kept
@@ -24,6 +26,7 @@ import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { z } from "zod";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
+import { CAPACITES, DECLENCHEURS, type Capacite, type Declencheur } from "./phone-actions.js";
 
 export const NOTIFICATION_TTL = 24 * 3_600_000;
 export const ORDER_TTL = 2 * 60_000;
@@ -48,6 +51,17 @@ export function cleanText(value: string, max: number, keepLines: boolean): strin
   return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : chars.join("");
 }
 
+/** A web address a phone may open: https only, no credentials, no space nor control character. */
+function isHttpsLink(value: string): boolean {
+  if (/[\s\u0000-\u001F\u007F-\u009F]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !!url.hostname && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
 const none = z.null().optional().transform(() => null);
 const orderSchema = z.discriminatedUnion("kind", [
@@ -56,9 +70,12 @@ const orderSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accueil"), value: none }).strict(),
   z.object({ kind: z.literal("sonner"), value: none }).strict(),
   z.object({ kind: z.literal("ouvrir"), value: z.string().regex(PAGE) }).strict(),
+  // Shown by the phone in a notification, with « Ouvrir » or « Copier ».
+  z.object({ kind: z.literal("lien"), value: z.string().max(2000).refine(isHttpsLink) }).strict(),
+  z.object({ kind: z.literal("texte"), value: z.string().refine((v) => Array.from(v).length <= TEXT_MAX).transform((v) => cleanText(v, TEXT_MAX, true)).refine((v) => v.length > 0) }).strict(),
 ]);
 export type Order = z.infer<typeof orderSchema>;
-export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir"] as const;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte"] as const;
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -91,12 +108,15 @@ const stateSchema = z.object({
   battery: finite(0, 100).optional(),
   charging: z.boolean().optional(),
   screen: z.enum(["on", "off"]).optional(),
+  /** What a phone of Igor announces it does / tells (site/phone-bridge.ts): unknown names are dropped. */
+  capacites: z.array(z.string().max(40)).max(40).transform((l) => [...new Set(l)].filter((c): c is Capacite => (CAPACITES as readonly string[]).includes(c))).optional(),
+  declencheurs: z.array(z.string().max(40)).max(40).transform((l) => [...new Set(l)].filter((c): c is Declencheur => (DECLENCHEURS as readonly string[]).includes(c))).optional(),
 }).strict();
 
-export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; at: number }
+export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone"; data: Record<string, unknown> }
 
 interface Entry { id: string; event: "message" | "ordre"; at: number; data: Record<string, unknown> }
 interface Kept extends Position { receivedAt: number }
@@ -119,6 +139,7 @@ export class DeviceMessages {
   private states = new Map<string, ReportedState>();
   private stateTimes = new Map<string, number>();
   private listeners = new Map<string, Set<(o: Outgoing) => void>>();
+  private openings: Array<(device: Device) => Outgoing[]> = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -213,14 +234,26 @@ export class DeviceMessages {
     }
   }
 
-  private push(deviceId: string, out: Outgoing): void {
-    for (const listener of this.listeners.get(deviceId) ?? []) {
+  /**
+   * Sends an event to a device's open streams, kept nowhere (site/phone-bridge.ts uses it
+   * for what must not wait in a queue). False when no stream of the device is open.
+   */
+  push(deviceId: string, out: Outgoing): boolean {
+    const listeners = this.listeners.get(deviceId);
+    if (!listeners?.size) return false;
+    for (const listener of listeners) {
       try {
         listener(out);
       } catch {
         // A stream that fails to write is closed by its own side.
       }
     }
+    return true;
+  }
+
+  /** Something else to give an active device when its stream opens, after what waits here (the phone's state). */
+  onOpening(give: (device: Device) => Outgoing[]): void {
+    this.openings.push(give);
   }
 
   /**
@@ -286,6 +319,13 @@ export class DeviceMessages {
     for (const sender of this.sendersTo(device)) {
       const p = this.positionsOf.get(sender.id);
       if (p && now - p.receivedAt < POSITION_FRESH && now - p.at < POSITION_FRESH) out.push({ event: "position", data: positionData(sender, p) });
+    }
+    for (const give of this.openings) {
+      try {
+        out.push(...give(device));
+      } catch {
+        // What another part gives is never in the way of the stream.
+      }
     }
     return out;
   }
@@ -355,7 +395,7 @@ export class DeviceMessages {
   }
 
   /** What the owner's page shows of a device: its state, and when its position came (never the position). */
-  reported(deviceId: string): { battery?: number; charging?: boolean; screen?: "on" | "off"; stateAt?: number; positionAt?: number } {
+  reported(deviceId: string): { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; stateAt?: number; positionAt?: number } {
     if (!this.activeDevice(deviceId)) return {};
     const s = this.states.get(deviceId);
     const p = this.positionsOf.get(deviceId);
@@ -364,6 +404,8 @@ export class DeviceMessages {
       if (s.battery !== undefined) out.battery = s.battery;
       if (s.charging !== undefined) out.charging = s.charging;
       if (s.screen !== undefined) out.screen = s.screen;
+      if (s.capacites !== undefined) out.capacites = [...s.capacites];
+      if (s.declencheurs !== undefined) out.declencheurs = [...s.declencheurs];
       out.stateAt = s.at;
     }
     if (p) out.positionAt = p.receivedAt;

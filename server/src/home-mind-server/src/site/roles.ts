@@ -83,6 +83,12 @@ const roleSchema = z.object({
    * default: nothing. The level « site » (what only the site itself sends) is never a role's.
    */
   geo: z.enum(["none", "carte", "tout"]).default("none"),
+  /**
+   * The phone (site/phone-bridge.ts): "tout" IS a phone of Igor (it receives his actions, announces
+   * its capabilities and triggers; admin only); "telecommande" drives the owner's phone with a short
+   * list and receives its state (the head unit). "none" by default.
+   */
+  phone: z.enum(["none", "telecommande", "tout"]).default("none"),
 }).superRefine((role, ctx) => {
   // The devices' API aims at « all », a device id or a role name: the first two cannot be names.
   if (role.name === "all" || /^[0-9a-f]{24}$/.test(role.name)) ctx.addIssue({ code: "custom", message: `role "${role.name}": this name is reserved (« all » or a device id)` });
@@ -92,6 +98,8 @@ const roleSchema = z.object({
   if (role.admin && role.views) ctx.addIssue({ code: "custom", message: `role "${role.name}": an admin sees every view; admin and views cannot go together` });
   if (role.device && (role.groups.length || role.users.length)) ctx.addIssue({ code: "custom", message: `role "${role.name}": a device role cannot have groups or users` });
   if ((role.notify || role.sendPosition || role.positions.length) && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": notify, sendPosition and positions are for device roles only` });
+  if (role.phone !== "none" && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": phone is for device roles only` });
+  if (role.phone === "tout" && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": phone « tout » needs admin` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
 });
 
