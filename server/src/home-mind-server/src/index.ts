@@ -598,13 +598,15 @@ if (siteRolesFile && siteProxies.length) {
     // Every page of a dashboard is the same page: it reads its address.
     // Its scripts carry the version and the cards file's date in their address:
     // an update is a new address, which no cache can hide (site/page.ts).
-    const { stampPage } = await import("./site/page.js");
+    const { SITE_PAGE_CSP, stampPage } = await import("./site/page.js");
     const { statSync } = await import("node:fs");
     const cardsFile = path.join(cardsDir, "igor-wall.js");
     const stamp = `${version}-${existsSync(cardsFile) ? Math.round(statSync(cardsFile).mtimeMs / 1000) : 0}`;
     const sitePage = stampPage(readFileSync(path.join(publicDir, "site", "mur.html"), "utf8"), stamp);
     app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
+      // The map's own policy (Mapbox, OpenFreeMap, the free routers), in place of the panel's.
+      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
       res.type("html").send(sitePage);
     });
     console.log(`Site: ${roles.length} role(s), ${(await dashboards()).size} dashboard(s), portal headers believed from ${siteProxies.join(", ")}`);
