@@ -138,6 +138,37 @@ def test_trails_pending_then_fetched_then_served(data_dir):
     assert len(net.calls) == 1
 
 
+def test_trails_loop_serves_a_wanted_square_without_waiting_for_its_start_pause(data_dir):
+    """Juste après le démarrage (la pause de 4 minutes de la boucle), un carré que la carte
+    demande est téléchargé tout de suite : la carte l'a à sa demande suivante."""
+    import asyncio
+
+    from aiohttp.test_utils import TestClient, TestServer
+    from igor_geo.app import build_app
+    from igor_geo.core import Geo
+    g = Geo(data_dir)
+    x, y = _tile_xy(2.26, 48.99, 10)
+    key = f"10/{x}/{y}"
+    net = install(g, lambda m, u, kw: FakeResponse(200, _trails_overpass()))
+
+    async def go():
+        c = TestClient(TestServer(build_app(g, start_loops=True)))
+        await c.start_server()
+        try:
+            b = await (await c.get(f"/geo/trails?t={key}", headers=H("carte"))).json()
+            assert b["pending"] is True
+            for _ in range(40):
+                await asyncio.sleep(0.05)
+                b = await (await c.get(f"/geo/trails?t={key}", headers=H("carte"))).json()
+                if not b.get("pending"):
+                    break
+            assert b["ok"] is True and b["geojson"]["features"][0]["properties"]["name"] == "GR 1"
+        finally:
+            await c.close()
+    run(go())
+    assert len(net.calls) == 1
+
+
 def test_trail_fetch_tries_every_mirror_then_gives_up(data_dir):
     import places as P
     import trails as T
