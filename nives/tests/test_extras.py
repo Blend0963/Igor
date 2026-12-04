@@ -27,7 +27,7 @@ def test_foursquare_request_and_match():
 
 def test_tavily():
     b = X.tavily_body("Musée Rodin", "Paris", "Musée")
-    assert b["query"] == "Musée Rodin Musée Paris" and b["include_answer"] is True
+    assert b["query"] == "En français, en bref : qu'est-ce que « Musée Rodin » (Musée) à Paris ?" and b["include_answer"] is True
     r = X.tavily_parse({"answer": "Un musée.", "results": [{"title": "T", "url": "https://a.fr", "content": "c"}, {"url": "http://insecure"}]})
     assert r["answer"] == "Un musée." and len(r["results"]) == 1
     assert X.tavily_parse({"answer": "", "results": []}) is None
