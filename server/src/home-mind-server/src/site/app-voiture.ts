@@ -8,25 +8,41 @@
  *
  * Droit : un rôle d'appareil avec `vehicle: true`, sinon 403.
  *
- * SOCLE (lot S0) : les signatures seules. Le corps de ce fichier appartient au lot S1,
- * qui n'écrit qu'ici et dans ses fichiers nouveaux (voiture-relais.ts, voiture-carnet.ts,
- * leurs essais). Le branchement est déjà fait :
+ * Le branchement :
  * - app-router.ts appelle `appVoitureRoutes(router, { ...options.voiture, ha, events, messages, now, log, bodyOf })` ;
  * - index.ts appelle `voitureDeps(contexte)` et passe le résultat en `voiture`.
- * Le corps brut de la requête est `req.body` (un Buffer, 16 Ko au plus à la porte) : le lot
- * y mesure ses 12 Ko. `req.device` et `req.role` sont posés par la porte (voir app-devices.ts).
+ * Le corps brut de la requête est `req.body` (un Buffer, 16 Ko au plus à la porte) : 12 Ko au plus ici.
+ * `req.device` et `req.role` sont posés par la porte.
+ *
+ * Ce que le site garde : les identifiants de la file déjà traités (site/voiture-relais.ts), rien
+ * d'autre. Le journal dit qui a été refusé et ce qui a été fait, jamais une mesure, un défaut, un
+ * trajet, une position, un nom d'entité ni l'identifiant du webhook.
+ *
+ * Erreurs : `{"ok":false,"error":"<mot>"}` avec les mots du contrat : 400 « requête refusée »,
+ * 403 « not allowed », 404 « geste inconnu », 409 « trop tard », 429 « too soon »,
+ * 502 « maison injoignable », 503 « non réglé ».
  */
-import type { Request, Router } from "express";
+import { join } from "node:path";
+import type { Request, Response, Router } from "express";
+import { z } from "zod";
 import type { HaGate } from "./router.js";
 import type { HaEvents } from "./ha-events.js";
 import type { DeviceMessages } from "./device-messages.js";
 import type { SiteContexte } from "./contexte.js";
+import type { Device } from "./devices.js";
+import type { Role } from "./roles.js";
+import { FileVue, lecteurReglages, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
+import { lireCarnet } from "./voiture-carnet.js";
 
 /** Les gestes du carnet (liste fermée du contrat). */
 export const VOITURE_GESTES = ["plein", "vidange", "filtre-gasoil", "filtre-air", "distribution", "controle", "reprendre"] as const;
 export type VoitureGeste = (typeof VOITURE_GESTES)[number];
 
-/** `voiture.json` (propre à la maison, jamais dans ce dépôt) une fois lu. Forme provisoire : le lot S1 la précise. */
+/**
+ * `voiture.json` (propre à la maison, jamais dans ce dépôt) une fois lu (`parseVoitureReglages`,
+ * site/voiture-relais.ts). Les entités du carnet sont des références : `domaine.nom` (l'état) ou
+ * `domaine.nom#attribut` (un attribut), voir site/voiture-carnet.ts.
+ */
 export interface VoitureReglages {
   v: 1;
   /** Le bouton de Home Assistant dont la pression demande l'effacement des défauts. */
@@ -60,12 +76,226 @@ export interface VoitureDeps {
 /** Ce que `voitureDeps` prépare ; le reste (ha, events, messages, now, log, bodyOf) vient de la porte. */
 export type VoitureOptions = Pick<VoitureDeps, "webhook" | "reglages" | "dossier">;
 
-/** Les dépendances de la voiture, tirées du site tel qu'il s'assemble (index.ts). Lot S1. */
-export function voitureDeps(_site: SiteContexte): VoitureOptions {
-  return {};
+/**
+ * Les dépendances de la voiture, tirées du site tel qu'il s'assemble (index.ts) : le relais si
+ * `VOITURE_WEBHOOK_ID` est réglé (un secret : jamais journalisé), `voiture.json` et le fichier
+ * des identifiants traités dans le dossier des données.
+ */
+export function voitureDeps(site: SiteContexte): VoitureOptions {
+  const out: VoitureOptions = {};
+  const id = (site.env.VOITURE_WEBHOOK_ID ?? "").trim();
+  if (id && WEBHOOK_ID.test(id)) out.webhook = relaisWebhook(site.haUrl, id);
+  else site.log(id ? "[voiture] VOITURE_WEBHOOK_ID mal formé : les mesures ne sont pas relayées" : "[voiture] VOITURE_WEBHOOK_ID absent : les mesures ne sont pas relayées");
+  if (site.dataDir) {
+    out.reglages = lecteurReglages(join(site.dataDir, "voiture.json"), site.log);
+    out.dossier = site.dataDir;
+  }
+  return out;
 }
 
-/** Les routes de la voiture sur la porte des applications. Lot S1. */
-export function appVoitureRoutes(_router: Router, _deps: VoitureDeps): void {
-  // Lot S1.
+export const VOITURE_CORPS_MAX = 12 * 1024;
+const JOUR = 86_400_000;
+/** Le direct : une mesure par seconde, rafale de trois. */
+const MESURES_RAFALE = 3;
+const MESURES_CHAQUE_MS = 1000;
+const FILE_PAR_MINUTE = 30;
+const FILE_PAR_JOUR = 500;
+const CARNET_PAR_MINUTE = 30;
+/** Le bouton d'effacement n'est écouté que si l'autoradio a envoyé des mesures depuis moins de 5 min. */
+export const ECOUTE_MS = 5 * 60_000;
+/** Seules les pressions de moins de 2 min comptent (comme la durée de vie d'un ordre). */
+export const PRESSION_MS = 2 * 60_000;
+
+const fini = (min: number, max: number) => z.number().min(min).max(max);
+const heureMs = z.number().int().min(0).max(1e13);
+const device = z.string().min(1).refine((v) => Array.from(v).length <= 40 && !/[\u0000-\u001F\u007F-\u009F]/.test(v));
+const texte = (max: number) => z.string().refine((v) => Array.from(v).length <= max);
+const pids = z.record(z.string().regex(/^[0-9A-F]{2,4}$/), fini(-1e7, 1e7)).refine((p) => Object.keys(p).length <= 96);
+const code = z.object({ code: z.string().regex(/^[PCBU][0-9A-F]{4}$/), description: texte(200) }).strict();
+const diag = z.object({
+  mil: z.boolean().nullable(),
+  codes: z.array(code).max(40),
+  pending: z.array(code).max(40),
+  incomplete_monitors: z.array(texte(80)).max(20),
+  monitors: z.array(z.object({ name: texte(80), complete: z.boolean() }).strict()).max(20),
+  ts: heureMs,
+  last_clear: z.object({ success: z.boolean(), message: texte(200), ts: heureMs }).strict().optional(),
+}).strict();
+/** Le trajet d'obd2mqtt : `id`, deux drapeaux, et des nombres finis ou null (32 champs au plus). */
+const trip = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,23}$/), z.union([fini(-1e13, 1e13), z.boolean(), z.null()]))
+  .refine((t) => Object.keys(t).length <= 32 && Number.isInteger(t.id) && (t.id as number) > 0 && typeof t.active === "boolean")
+  .refine((t) => Object.entries(t).every(([k, v]) => (k === "active" || k === "paused") === (typeof v === "boolean")));
+
+const mesuresSchema = z.object({
+  v: z.literal(1), at: heureMs, available: z.boolean(), device, pids,
+  diag: diag.optional(), trip: trip.optional(),
+}).strict();
+
+const ID_FILE = z.string().regex(/^[0-9a-f]{32}$/);
+const fileSchema = z.object({
+  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste"]), at: heureMs,
+  heure_douteuse: z.boolean().optional(), data: z.record(z.string(), z.unknown()),
+}).strict();
+const trajetSchema = z.object({ device, trip: trip.refine((t) => t.active === false) }).strict();
+const defautsSchema = z.object({ device, diag }).strict();
+const effacementSchema = z.object({ device, diag: diag.refine((d) => !!d.last_clear) }).strict();
+const gesteSchema = z.object({ geste: z.string().min(1).max(40) }).strict();
+
+type Signe = Request & { device?: Device; role?: Role };
+
+/** Les routes de la voiture sur la porte des applications. */
+export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
+  const now = deps.now ?? Date.now;
+  const log = deps.log;
+  const vue = new FileVue(deps.dossier ? join(deps.dossier, "voiture-file.json") : undefined, now, log);
+  const refus = (res: Response, status: number, error: string) => { res.status(status).json({ ok: false, error }); };
+
+  /** Le droit : un rôle `vehicle`. Rend l'appareil, ou répond 403 et rend undefined. */
+  const voiture = (req: Signe, res: Response): Device | undefined => {
+    const d = req.device;
+    if (!d || !req.role?.vehicle) {
+      log(`[voiture] ${d?.id ?? "?"} (${d?.role ?? "?"}) : REFUSÉ (rôle sans la voiture)`);
+      refus(res, 403, "not allowed");
+      return undefined;
+    }
+    return d;
+  };
+  const tropGros = (req: Request) => Buffer.isBuffer(req.body) && req.body.length > VOITURE_CORPS_MAX;
+
+  // Les quotas, par appareil, en mémoire.
+  const seaux = new Map<string, { jetons: number; at: number }>();
+  const direct = (id: string): boolean => {
+    const t = now();
+    const s = seaux.get(id) ?? { jetons: MESURES_RAFALE, at: t };
+    s.jetons = Math.min(MESURES_RAFALE, s.jetons + Math.max(0, t - s.at) / MESURES_CHAQUE_MS);
+    s.at = t;
+    seaux.set(id, s);
+    if (s.jetons < 1) return false;
+    s.jetons -= 1;
+    return true;
+  };
+  const fenetres = new Map<string, number[]>();
+  /** Au plus `max` par `ms` pour cette clé ; les heures plus vieilles que `garde` sont oubliées. */
+  const compte = (key: string, limites: Array<[number, number]>): boolean => {
+    const t = now();
+    const garde = Math.max(...limites.map(([, ms]) => ms));
+    const times = (fenetres.get(key) ?? []).filter((x) => t - x < garde && x <= t);
+    const ok = limites.every(([max, ms]) => times.filter((x) => t - x < ms).length < max);
+    if (ok) times.push(t);
+    fenetres.set(key, times);
+    return ok;
+  };
+
+  // ---- L'ordre « obd » : le bouton d'effacement de Home Assistant, écouté tant que la voiture envoie.
+  let derniereMesure = -Infinity;
+  let arret: (() => void) | undefined;
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  let dernierePression = 0;
+  const pression = (etat: string | undefined) => {
+    const t = typeof etat === "string" && etat.length <= 40 ? Date.parse(etat) : NaN;
+    const age = now() - t;
+    if (!Number.isFinite(t) || t <= dernierePression || age >= PRESSION_MS || age < -PRESSION_MS) return;
+    dernierePression = t;
+    const sent = deps.messages?.order("all", { kind: "obd", value: "effacer" }) ?? 0;
+    log(`[voiture] bouton d'effacement pressé : ordre « obd » envoyé à ${sent} appareil(s)`);
+  };
+  const cesse = () => {
+    if (minuteur) clearTimeout(minuteur);
+    minuteur = undefined;
+    arret?.();
+    arret = undefined;
+  };
+  /** Ce que le bouton dit maintenant (à l'abonnement et au retour de la ligne : les changements entre-temps sont perdus). */
+  const relit = () => {
+    const bouton = deps.reglages?.()?.effacer_bouton;
+    if (!bouton) return;
+    deps.ha.states().then((states) => pression(states.find((s) => s.entity_id === bouton)?.state)).catch(() => {});
+  };
+  const ecoute = () => {
+    derniereMesure = now();
+    if (!deps.events || !deps.messages || !deps.reglages?.()?.effacer_bouton) return;
+    if (minuteur) clearTimeout(minuteur);
+    minuteur = setTimeout(() => { if (now() - derniereMesure >= ECOUTE_MS) cesse(); }, ECOUTE_MS + 1000);
+    minuteur.unref?.();
+    if (arret) return;
+    arret = deps.events.subscribe((state) => {
+      if (now() - derniereMesure >= ECOUTE_MS) { cesse(); return; }
+      if (state.entity_id === deps.reglages?.()?.effacer_bouton) pression(state.state);
+    }, relit);
+    relit();
+  };
+
+  router.post("/voiture/mesures", async (req: Signe, res: Response) => {
+    const d = voiture(req, res);
+    if (!d) return;
+    const parsed = tropGros(req) ? undefined : mesuresSchema.safeParse(deps.bodyOf(req));
+    if (!parsed?.success || Math.abs(parsed.data.at - now()) >= JOUR) { refus(res, 400, "requête refusée"); return; }
+    if (!direct(d.id)) { refus(res, 429, "too soon"); return; }
+    ecoute();
+    const m = parsed.data;
+    // Le format exact d'avant : sans `v`, avec `ts`.
+    const body = { available: m.available, ts: m.at, device: m.device, pids: m.pids, ...(m.diag ? { diag: m.diag } : {}), ...(m.trip ? { trip: m.trip } : {}) };
+    const relaye = deps.webhook ? await deps.webhook(body).catch(() => false) : false;
+    res.json({ ok: true, relaye });
+  });
+
+  const enCours = new Set<string>();
+  router.post("/voiture/file", async (req: Signe, res: Response) => {
+    const d = voiture(req, res);
+    if (!d) return;
+    const parsed = tropGros(req) ? undefined : fileSchema.safeParse(deps.bodyOf(req));
+    if (!parsed?.success) { refus(res, 400, "requête refusée"); return; }
+    const { id, kind, at, data } = parsed.data;
+    const forme = kind === "trajet" ? trajetSchema.safeParse(data) : kind === "defauts" ? defautsSchema.safeParse(data) : kind === "effacement" ? effacementSchema.safeParse(data) : gesteSchema.safeParse(data);
+    if (!forme.success) { refus(res, 400, "requête refusée"); return; }
+    if (!compte(`file:${d.id}`, [[FILE_PAR_MINUTE, 60_000], [FILE_PAR_JOUR, JOUR]])) { refus(res, 429, "too soon"); return; }
+    if (vue.vu(id)) { res.json({ ok: true, deja: true }); return; }
+    // Le même élément envoyé deux fois en même temps : le second attend son tour chez l'application.
+    if (enCours.has(id)) { refus(res, 429, "too soon"); return; }
+    enCours.add(id);
+    try {
+      if (kind === "geste") {
+        const geste = (forme.data as z.infer<typeof gesteSchema>).geste;
+        if (Math.abs(now() - at) > JOUR) { log(`[voiture] ${d.id} : geste trop vieux, refusé`); refus(res, 409, "trop tard"); return; }
+        const reglages = deps.reglages?.();
+        if (!reglages) { refus(res, 503, "non réglé"); return; }
+        const bouton = (VOITURE_GESTES as readonly string[]).includes(geste) ? reglages.gestes[geste as VoitureGeste] : undefined;
+        // Deuxième verrou (le premier est au chargement de voiture.json) : rien d'autre qu'un input_button.
+        if (!bouton || !/^input_button\.[a-z0-9_]{1,80}$/.test(bouton)) { refus(res, 404, "geste inconnu"); return; }
+        try {
+          await deps.ha.call("input_button", "press", [bouton], {});
+        } catch {
+          refus(res, 502, "maison injoignable");
+          return;
+        }
+        vue.note(id);
+        log(`[voiture] ${d.id} : geste « ${geste} » fait`);
+        res.json({ ok: true, deja: false });
+        return;
+      }
+      if (!deps.webhook) { refus(res, 503, "non réglé"); return; }
+      const f = forme.data as { device: string; trip?: unknown; diag?: z.infer<typeof diag> };
+      const body = { available: false, ts: at, device: f.device, pids: {}, ...(kind === "trajet" ? { trip: f.trip } : { diag: f.diag }) };
+      if (!(await deps.webhook(body).catch(() => false))) { refus(res, 502, "maison injoignable"); return; }
+      vue.note(id);
+      if (kind === "effacement") log(`[voiture] défauts effacés depuis l'autoradio (${d.id}) : ${f.diag?.last_clear?.success ? "réussi" : "échoué"}`);
+      else log(`[voiture] ${d.id} : ${kind === "trajet" ? "trajet" : "défauts"} relayé`);
+      res.json({ ok: true, deja: false });
+    } finally {
+      enCours.delete(id);
+    }
+  });
+
+  router.get("/voiture/carnet", async (req: Signe, res: Response) => {
+    const d = voiture(req, res);
+    if (!d) return;
+    if (!compte(`carnet:${d.id}`, [[CARNET_PAR_MINUTE, 60_000]])) { refus(res, 429, "too soon"); return; }
+    const reglages = deps.reglages?.();
+    if (!reglages?.carnet) { refus(res, 503, "non réglé"); return; }
+    try {
+      res.json({ ok: true, at: now(), ...lireCarnet(await deps.ha.states(), reglages) });
+    } catch {
+      refus(res, 502, "maison injoignable");
+    }
+  });
 }
