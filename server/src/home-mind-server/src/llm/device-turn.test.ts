@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceCallRefusal, deviceToolRefusal, isDeviceTool, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { deviceCallRefusal, deviceToolRefusal, deviceUpdateRefusal, isDeviceTool, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { deviceMayCall } from "../site/devices.js";
 import { canRead, parseRoles } from "../site/roles.js";
 import { CONFIG_TOOLS, HOME_EXTRA_TOOLS, TOOL_DEFINITIONS } from "./tool-definitions.js";
@@ -164,5 +164,33 @@ describe("a device's own thread", () => {
     expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: "mado-thread:app-0123456789abcdef01234567" }).success).toBe(false);
     expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: "mado-thread:autre" }).success).toBe(true);
     expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: null }).success).toBe(true);
+  });
+});
+
+describe("les mises à jour ne s'installent pas par un tour d'Igor venu d'un appareil", () => {
+  it("un tour borné refuse tout le domaine update, même pour un rôle qui liste tout", () => {
+    refused("update", "install", "update.coeur");
+    refused("update", "skip", "update.coeur");
+    refused("homeassistant", "turn_on", "update.coeur");
+  });
+  it("le refus vaut aussi pour l'administrateur, dont le tour n'est pas borné", () => {
+    expect(typeof deviceUpdateRefusal("call_service", { domain: "update", service: "install", entity_id: "update.coeur" })).toBe("string");
+    expect(typeof deviceUpdateRefusal("call_service", { domain: " Update ", service: "install" })).toBe("string");
+    expect(typeof deviceUpdateRefusal("call_service", { domain: "homeassistant", service: "update.install", entity_id: "update.coeur" })).toBe("string");
+    expect(typeof deviceUpdateRefusal("call_service", { domain: "homeassistant", service: "turn_on", entity_id: ["light.salon", "update.coeur"] })).toBe("string");
+    expect(typeof deviceUpdateRefusal("call_service", { domain: "homeassistant", service: "turn_on", data: { entity_id: "update.coeur" } })).toBe("string");
+    expect(deviceUpdateRefusal("call_service", { domain: "light", service: "turn_on", entity_id: "light.salon" })).toBeUndefined();
+    expect(deviceUpdateRefusal("get_state", { entity_id: "update.coeur" })).toBeUndefined();
+  });
+  it("le gestionnaire d'outils l'applique à tout tour qui porte un appareil, et pas aux personnes", async () => {
+    const { handleToolCall } = await import("./tool-handler.js");
+    const done: string[] = [];
+    const ha = { callService: async (d: string, s: string) => { done.push(`${d}.${s}`); return []; } } as never;
+    const input = { domain: "update", service: "install", entity_id: "update.coeur" };
+    const admin = (await handleToolCall(ha, "call_service", { ...input }, { conversationId: "mado-thread:app-x", turnId: "t1", userId: "u", deviceId: "a".repeat(24) })) as { error?: string; confirmation_required?: boolean };
+    expect([typeof admin.error, admin.confirmation_required]).toEqual(["string", undefined]);
+    expect(done).toEqual([]);
+    await handleToolCall(ha, "call_service", { ...input }, { conversationId: "c", turnId: "t", userId: "u" });
+    expect(done).toEqual(["update.install"]);
   });
 });

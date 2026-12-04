@@ -17,6 +17,9 @@
  *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
  *   /appareils/*             the devices' page, for an admin device (site/app-devices.ts)
  *   GET/POST /reglages/cles  the keys of the services (igor-geo), for an admin device (site/settings-keys.ts)
+ *   /voiture/*               la voiture, pour un rôle `vehicle` (site/app-voiture.ts)
+ *   /maj/*                   les mises à jour, pour un appareil administrateur confirmé (site/app-maj.ts)
+ *   POST /igor/lieu          quelques mots sur un lieu touché (site/app-lieu.ts, llm/phrase-lieu.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -43,6 +46,10 @@ import { appReadRoutes } from "./app-read.js";
 import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
+import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
+import { appMajRoutes, type MajOptions } from "./app-maj.js";
+import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
+import type { PhraseLieu } from "../llm/phrase-lieu.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -94,6 +101,15 @@ export interface AppOptions {
   geo?: GeoRelay;
   /** Home Assistant's WebSocket: the cards' history, statistics and registry (site/app-read.ts). */
   ask?: HaAsk;
+  /** La voiture (site/app-voiture.ts) : ce que `voitureDeps` a préparé (le relais, les réglages). */
+  voiture?: VoitureOptions;
+  /**
+   * Les mises à jour (site/app-maj.ts) : ce que `majDeps` a préparé. Sans elles, /me dit
+   * `updates: false` et l'application ne montre pas l'écran.
+   */
+  maj?: MajOptions;
+  /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
+  lieu?: PhraseLieu;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -199,6 +215,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/phrase", raw({ type: () => true, limit: PHRASE_BODY_LIMIT }));
   router.use("/igor/tts", raw({ type: () => true, limit: TTS_BODY_LIMIT }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
+  router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -268,6 +285,8 @@ export function createAppRouter(options: AppOptions): Router {
     res.json({
       id: d.id, name: d.name, role: d.role, disarm: r.disarm, talk: r.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now(),
       admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: r.admin && !!options.editor?.writer ? r.edit : [],
+      // La voiture (l'autoradio) ; l'écran « Mises à jour » : administrateur, confirmé, et le site les a branchées.
+      vehicle: r.vehicle, updates: r.admin && !!d.owner && !!options.maj,
     });
   });
 
@@ -345,7 +364,9 @@ export function createAppRouter(options: AppOptions): Router {
     // A favourite of a music card in the device's views: started as written there, on that card's player.
     const favorite = favoriteAsked(service, entities, data as Record<string, unknown>);
     const isFavorite = favorite !== undefined && !options.protectedEntities?.has(entities[0]) && (await favoritesOf(req.role!)).has(favorite);
-    if (NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
+    // Les mises à jour ont leur seul chemin (/maj, site/app-maj.ts) : jamais par ici, quel que soit le rôle.
+    const isUpdate = service.startsWith("update.") || entities.some((e) => e.startsWith("update."));
+    if (isUpdate || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
@@ -589,6 +610,11 @@ export function createAppRouter(options: AppOptions): Router {
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
+
+  // Le morceau 7 : chaque lot écrit ses routes dans son propre fichier.
+  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, now, log, bodyOf: (req) => object(req) });
+  appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
+  appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
 
   // The map: igor-geo, at the level of the device's role.
   router.use("/geo", (req: Signed, res: Response) => {

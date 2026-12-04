@@ -1,3 +1,7 @@
+## 0.67.0 — L'autoradio dans l'application, et les mises à jour depuis l'application (titre provisoire)
+
+*(entrée à compléter à l'assemblage)*
+
 ## 0.66.1 — Igor Explorer : les lieux, la 2D/3D et les sentiers comme dans le projet d'origine
 
 - **Les épingles d'Igor reviennent avec le thème « Igor ».** Depuis la 0.65, les lieux suivaient un ancien réglage (« Style de la carte ») que le nouveau panneau des calques ne montrait plus : avec le thème Igor, la carte gardait les étiquettes de Mapbox au lieu des épingles. Maintenant : **thème Igor**, les lieux en épingles d'Igor (les neuf familles, leurs couleurs et leurs formes, sur les lieux de Mapbox, dès le zoom 15 ; les points de vue dès le zoom 12, les sommets dès le zoom 11 ; les lieux de la voiture plus gros, et une fois et demie plus gros pendant un trajet en voiture), la police Barlow ; **thème Mapbox**, les mêmes épingles (voir plus bas), avec la police de Mapbox. Les familles se choisissent toujours dans « Lieux ». Le réglage « Style de la carte » des réglages de la carte 3D disparaît : c'est le thème, dans « Calques ».

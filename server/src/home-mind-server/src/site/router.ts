@@ -24,6 +24,8 @@ import { siteSettingsRouter } from "./settings-keys.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
+import { siteLieuRoutes } from "./app-lieu.js";
+import type { PhraseLieu } from "../llm/phrase-lieu.js";
 import express from "express";
 
 export interface SiteState {
@@ -87,6 +89,8 @@ export interface SiteOptions {
    * sans outil ni conversation, avec son quota propre. Sans elle, /igor/phrase répond 503.
    */
   phrase?: { say: Phrase; quota: PhraseQuota };
+  /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
+  lieu?: PhraseLieu;
   log?: (line: string) => void;
 }
 
@@ -234,6 +238,9 @@ export function createSiteRouter(options: SiteOptions): Router {
     log(`[site] ${req.who!.user} (${req.role!.name}): phrase ${said.status}`);
     res.status(said.status).json(said.body);
   });
+
+  // Le lieu touché sur la carte (site/app-lieu.ts) : même droit que /igor/phrase.
+  siteLieuRoutes(router, { lieu: options.lieu, log });
 
   router.post("/igor/stt", express.raw({ type: ["audio/*", "application/octet-stream"], limit: "8mb" }), async (req: Asked, res: Response) => {
     if (!mayTalk(req, res)) return;

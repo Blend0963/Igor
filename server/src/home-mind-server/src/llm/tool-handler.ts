@@ -46,7 +46,7 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
-import { deviceToolRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { deviceToolRefusal, deviceUpdateRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -249,6 +249,11 @@ async function runToolCall(
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
+    }
+    // Un tour venu d'un appareil, borné ou non (l'administrateur) : jamais une mise à jour.
+    if ((ctx?.deviceId || ctx?.fromDevice) && deviceUpdateRefusal(toolName, input)) {
+      console.log(`[tool] ${toolName} REFUSED to a device turn (update)`);
+      return { error: deviceUpdateRefusal(toolName, input) };
     }
     if (ctx?.fromDevice) {
       const asked = toolName === "call_service" ? { ...input, service: canonicalService(input.domain, input.service) } : input;

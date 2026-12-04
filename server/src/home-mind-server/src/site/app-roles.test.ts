@@ -101,4 +101,28 @@ describe("what each device reads and drives", () => {
     expect(await service(car, "light.turn_on", "light.salon")).toBe(403);
     expect(((await (await car("GET", "/states")).json()) as { entity_id: string }[]).map((s) => s.entity_id)).toEqual(["sensor.t"]);
   });
+
+  // Socle du morceau 7 (autoradio et mises à jour) : les mises à jour ont leur seul chemin (/maj).
+  it("personne n'installe une mise à jour par /service, pas même l'administrateur", async () => {
+    const phone = await b.device("telephone");
+    const before = calls.length;
+    expect(await service(phone, "update.install", "update.coeur")).toBe(403);
+    expect(await service(phone, "update.skip", "update.coeur")).toBe(403);
+    expect(await service(phone, "update.install")).toBe(403);
+    // Ni par un service général visant une entité de mise à jour.
+    expect(await service(phone, "homeassistant.turn_on", "update.coeur")).toBe(403);
+    expect(await service(await b.device("tablette"), "update.install", "update.coeur")).toBe(403);
+    expect(calls.length).toBe(before);
+  });
+});
+
+describe("le droit « vehicle » (l'autoradio)", () => {
+  it("se donne à un rôle d'appareil", () => {
+    const [car] = parseRoles({ roles: [{ name: "autoradio", device: true, vehicle: true, read: ["sensor.*"] }] });
+    expect(car.vehicle).toBe(true);
+    expect(parseRoles({ roles: [{ name: "tablette", device: true, views: ["commandes"] }] })[0].vehicle).toBe(false);
+  });
+  it("est refusé sur un rôle de personne", () => {
+    expect(() => parseRoles({ roles: [{ name: "famille", groups: ["famille"], vehicle: true }] })).toThrow(/vehicle/);
+  });
 });

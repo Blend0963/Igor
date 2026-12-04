@@ -50,6 +50,10 @@ describe("orders, a closed list", () => {
     expect(parseOrder({ kind: "ouvrir", value: "tableau/igor-admin/maison" })).toBeDefined();
     for (const bad of ["tableau/", "tableau/../x", "tableau/A", "https://exemple.invalid", "tableau/a/b/c", "conversation ", "tableau/a b"])
       expect(parseOrder({ kind: "ouvrir", value: bad })).toBeUndefined();
+    expect(parseOrder({ kind: "obd", value: "effacer" })).toEqual({ kind: "obd", value: "effacer" });
+    expect(parseOrder({ kind: "obd", value: "relire" })).toEqual({ kind: "obd", value: "relire" });
+    expect(parseOrder({ kind: "obd", value: "AT Z" })).toBeUndefined();
+    expect(parseOrder({ kind: "obd" })).toBeUndefined();
     expect(parseOrder({ kind: "executer", value: "rm" })).toBeUndefined();
     expect(parseOrder({ kind: "ecran", value: "on", extra: 1 })).toBeUndefined();
   });
@@ -253,5 +257,32 @@ describe("the roles' new fields", () => {
     expect(() => parseRoles({ roles: [{ name: "famille", groups: ["f"], positions: ["telephone"] }, { name: "telephone", device: true }] })).toThrow(/device roles only/);
     expect(() => parseRoles({ roles: [{ name: "autoradio", device: true, positions: ["inconnu"] }] })).toThrow(/not a device role/);
     expect(() => parseRoles({ roles: [{ name: "autoradio", device: true, positions: ["famille"] }, { name: "famille", groups: ["f"] }] })).toThrow(/not a device role/);
+  });
+});
+
+describe("l'ordre « obd » ne va qu'à la voiture", () => {
+  const roles = parseRoles({ roles: [
+    { name: "telephone", device: true, admin: true, notify: true },
+    { name: "autoradio", device: true, vehicle: true },
+    { name: "tablette", device: true, views: ["commandes"] },
+  ] });
+  const devices = [dev(PHONE, "telephone"), dev(CAR, "autoradio"), dev(TAB, "tablette")];
+  const m = () => new DeviceMessages({ roles, devices: { list: () => devices }, now: () => T0, log: () => {} });
+  it("« all » ne le donne qu'aux appareils dont le rôle a vehicle", () => {
+    const x = m();
+    expect(x.order("all", { kind: "obd", value: "effacer" })).toBe(1);
+    expect(x.pending(CAR).map((o) => o.data)).toMatchObject([{ kind: "obd", value: "effacer" }]);
+    expect(x.pending(PHONE)).toEqual([]);
+    expect(x.pending(TAB)).toEqual([]);
+  });
+  it("visé à un téléphone, il ne part pas", () => {
+    const x = m();
+    expect(x.order(PHONE, { kind: "obd", value: "relire" })).toBe(0);
+    expect(x.order("telephone", { kind: "obd", value: "relire" })).toBe(0);
+    expect(x.pending(PHONE)).toEqual([]);
+    expect(x.order("autoradio", { kind: "obd", value: "relire" })).toBe(1);
+  });
+  it("les autres ordres vont comme avant", () => {
+    expect(m().order("all", { kind: "sonner", value: null })).toBe(3);
   });
 });
