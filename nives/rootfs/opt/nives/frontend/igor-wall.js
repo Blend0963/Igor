@@ -6145,7 +6145,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.66.1";
+  var GPS_CARD_VERSION = "0.66.2";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -7266,6 +7266,53 @@
       if (r && r.ok && r.text) return r.text;
       throw new Error((r && r.error) || "vide");
     });
+  }
+  // Un lieu touché : la carte n'écrit plus de consigne, elle envoie des FAITS au site
+  // (/site/api/igor/lieu, par site-hass.js), qui ajoute ce qu'Igor sait (horaires
+  // calculés, départs, prix, pluie, goûts…) et ne répond que s'il a quelque chose à
+  // dire. Rend le texte ("" : rien à dire) ; null là où la route n'existe pas (dans
+  // Home Assistant, sur un site ancien : 404) : l'ancien chemin sert alors.
+  var GPS_LIEU_TAGS = ["opening_hours", "cuisine", "brand", "fee", "wheelchair", "capacity", "description"];
+  // Les étiquettes d'OSM utiles au site : la liste, et les prises d'une borne (socket:*).
+  function gpsLieuTags(t) {
+    var out = {}, n = 0;
+    if (!t || typeof t !== "object") return out;
+    Object.keys(t).forEach(function (k) {
+      if (n >= 30 || !/^[a-z0-9_:-]{1,40}$/.test(k) || (GPS_LIEU_TAGS.indexOf(k) < 0 && !/^socket:[a-z0-9_]+$/.test(k))) return;
+      var v = t[k];
+      if (v == null || v === "") return;
+      out[k] = String(v).slice(0, 300); n++;
+    });
+    return out;
+  }
+  function gpsLieu(hass, faits) {
+    if (!hass || !hass.callApi) return Promise.resolve(null);
+    return hass.callApi("POST", "nives/lieu", faits).then(function (r) {
+      if (r && r.ok === true && typeof r.text === "string") return r.text.trim();
+      throw new Error((r && r.error) || "vide");
+    }, function (err) {
+      if (err && (err.status_code === 404 || err.status === 404)) return null;
+      throw err;
+    });
+  }
+  // Wikipédia, en français d'abord : igor-geo (place/wiki) choisit l'article d'après
+  // l'étiquette d'OSM, Wikidata, puis le nom. Rend {ok, lang, title, url, extract, repli}
+  // ou {ok: false} ; null là où la route n'existe pas ou ne répond pas (dans Home
+  // Assistant) : la carte demande alors à Wikipédia elle-même, comme avant.
+  function gpsWiki(hass, tag, qid, name, city) {
+    if (!hass || !hass.callApi) return Promise.resolve(null);
+    var q = [["wikipedia", tag], ["wikidata", /^Q[1-9][0-9]{0,11}$/.test(String(qid || "")) ? qid : ""], ["name", name], ["city", city]]
+      .filter(function (x) { return x[1]; }).map(function (x) { return x[0] + "=" + encodeURIComponent(String(x[1]).slice(0, 120)); }).join("&");
+    if (!q) return Promise.resolve(null);
+    return hass.callApi("GET", "nives/place/wiki?" + q).then(function (r) {
+      if (!r || typeof r !== "object" || typeof r.ok !== "boolean") return null;
+      if (r.ok && !/^https:\/\/[a-z-]+\.wikipedia\.org\/wiki\//.test(String(r.url || ""))) return null;
+      return r;
+    }, function () { return null; });
+  }
+  // « Wikipédia », ou la langue de l'article quand il n'existe pas en français.
+  function gpsWikiLabel(w) {
+    return !w || !w.repli ? "Wikipédia" : w.lang === "en" ? "Wikipédia (en anglais)" : "Wikipédia (pas en français)";
   }
   // The style expressions, made once: a feature → its family, its icon.
   var gpsPlaceExpr = null;
@@ -11630,14 +11677,17 @@
       var html = "<table class='ps-table'>" + rows.map((r) =>
         "<tr><th>" + r[0] + "</th><td>" + String(r[1]).replace(/</g, "&lt;") + "</td></tr>").join("") + "</table>";
       // Wikipédia: the OSM tag (fr:Page or a Qid) → the REST summary.
-      var wikiUrl = null, summary = null;
-      if (poi.wikipedia) {
+      var wikiUrl = null, summary = null, wikiName = "Wikipédia";
+      // En français d'abord (igor-geo choisit l'article) ; sans cette route, l'étiquette telle quelle, comme avant.
+      var wk = poi.wikipedia || poi.wikidata ? await gpsWiki(this._hass, poi.wikipedia, poi.wikidata, "", "") : null;
+      if (wk && wk.ok) { wikiUrl = wk.url; summary = wk.extract || null; wikiName = gpsWikiLabel(wk); }
+      else if (poi.wikipedia) {
         var m = String(poi.wikipedia).match(/^([a-z-]+):(.+)$/i);
         wikiUrl = m ? "https://" + m[1] + ".wikipedia.org/wiki/" + encodeURIComponent(m[2].replace(/ /g, "_")) : null;
       } else if (poi.wikidata) {
         wikiUrl = "https://www.wikidata.org/wiki/" + poi.wikidata;
       }
-      if (wikiUrl && /^https:\/\/([a-z-]+)\.wikipedia\.org\//.test(wikiUrl)) {
+      if (!(wk && wk.ok) && wikiUrl && /^https:\/\/([a-z-]+)\.wikipedia\.org\//.test(wikiUrl)) {
         var lang = wikiUrl.match(/^https:\/\/([a-z-]+)\.wikipedia\.org\//)[1];
         var page = decodeURIComponent(wikiUrl.split("/wiki/")[1]);
         try {
@@ -11649,8 +11699,8 @@
           }
         } catch (e) { /* no internet: the link still works later */ }
       }
-      if (summary) html += '<div class="ps-wiki"><b>Wikipédia</b><p>' + String(summary).replace(/</g, "&lt;") + "</p></div>";
-      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + wikiUrl + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir Wikipédia</a>';
+      if (summary) html += '<div class="ps-wiki"><b>' + wikiName + '</b><p>' + String(summary).replace(/</g, "&lt;") + "</p></div>";
+      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + wikiUrl + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir ' + wikiName + '</a>';
       sheet.querySelector(".mp-name").textContent = poi.name || poi.brand || fallbackName || "Lieu";
       sheet.querySelector(".ps-body").innerHTML = html || '<div class="ps-loading">Rien de plus.</div>';
     },
@@ -14566,7 +14616,7 @@
           if (t0) return Object.assign(poi, {
             housenumber: t0["addr:housenumber"], street: t0["addr:street"], city: t0["addr:city"], brand: t0.brand,
             opening_hours: t0.opening_hours, phone: t0.phone || t0["contact:phone"], website: t0.website || t0["contact:website"],
-            wikipedia: t0.wikipedia, wikidata: t0.wikidata
+            wikipedia: t0.wikipedia, wikidata: t0.wikidata, osm: gpsLieuTags(t0)
           });
         } catch (e) { /* Overpass, then */ }
       }
@@ -14581,7 +14631,7 @@
           if (hit) return Object.assign(poi, {
             housenumber: hit["addr:housenumber"], street: hit["addr:street"], city: hit["addr:city"], brand: hit.brand,
             opening_hours: hit.opening_hours, phone: hit.phone || hit["contact:phone"], website: hit.website || hit["contact:website"],
-            wikipedia: hit.wikipedia, wikidata: hit.wikidata
+            wikipedia: hit.wikipedia, wikidata: hit.wikidata, osm: gpsLieuTags(hit)
           });
         } catch (e) { /* Overpass, then */ }
       }
@@ -14592,7 +14642,7 @@
         if (t) Object.assign(poi, {
           housenumber: t["addr:housenumber"], street: t["addr:street"], city: t["addr:city"], brand: t.brand,
           opening_hours: t.opening_hours, phone: t.phone || t["contact:phone"], website: t.website || t["contact:website"],
-          wikipedia: t.wikipedia, wikidata: t.wikidata
+          wikipedia: t.wikipedia, wikidata: t.wikidata, osm: gpsLieuTags(t)
         });
       } catch (e) { /* the tile's word alone */ }
       return poi;
@@ -14627,6 +14677,7 @@
       var act = (icon, label, fn, on) => {
         var b = document.createElement("button"); b.type = "button"; if (on) b.className = "on";
         b.innerHTML = '<ha-icon icon="' + icon + '"></ha-icon><span>' + label + '</span>';
+        b.igorRun = (how) => fn(b, how);
         b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(b); });
         acts.appendChild(b); return b;
       };
@@ -14640,6 +14691,13 @@
       var wikiB = act("mdi:wikipedia", "Wikipédia", async () => {
         hold();
         extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Wikipédia…</div>';
+        // En français d'abord (igor-geo choisit l'article) ; sans cette route, comme avant.
+        var wk = await gpsWiki(this._hass, poi && poi.wikipedia, poi && poi.wikidata, name, poi && poi.city);
+        if (wk) {
+          extra.innerHTML = wk.ok ? '<b class="pv-src">' + gpsWikiLabel(wk) + ' · ' + esc(wk.title) + '</b><p>' + esc(wk.extract || "Pas de résumé.") + '</p><a target="_blank" rel="noopener" href="' + esc(wk.url) + '">Lire l\'article</a>'
+            : '<div class="pv-wait">Rien sur Wikipédia pour ce lieu.</div>';
+          place(); return;
+        }
         var lang = "fr", page = null, m;
         if (poi && poi.wikipedia && (m = String(poi.wikipedia).match(/^([a-z-]+):(.+)$/i))) { lang = m[1]; page = m[2]; }
         try {
@@ -14656,14 +14714,40 @@
         place();
       });
       var igorAsked = false;
-      var igorB = act("mdi:robot-happy-outline", "Igor", async () => {
+      var igorB = act("mdi:robot-happy-outline", "Igor", async (b, auto) => {
         igorAsked = true;
-        hold();
-        extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Igor réfléchit…</div>';
+        // De lui-même, Igor ne montre rien tant qu'il n'a rien à dire ; à la demande (le bouton), il dit qu'il cherche.
+        if (!auto) { hold(); extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Igor réfléchit…</div>'; }
         var hh = new Date(), when = String(hh.getHours()).padStart(2, "0") + ":" + String(hh.getMinutes()).padStart(2, "0");
         var where = poi ? [poi.street, poi.city].filter(Boolean).join(", ") : "";
         var mo = await Promise.race([moreP, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
         var fq = mo && mo.fsq, wb = mo && mo.web;
+        // Des faits, pas une consigne : le site y ajoute ce qu'Igor sait et ne répond que s'il a quelque chose à dire.
+        var faits = { v: 1, id: /^[A-Za-z0-9:_.,-]{1,80}$/.test(String(p.id || "")) ? String(p.id) : at.lat.toFixed(5) + "," + at.lon.toFixed(5), nom: name, lat: at.lat, lon: at.lon };
+        if (/^[a-z0-9_]{1,40}$/.test(sub)) faits.sous_classe = sub;
+        if (dist != null && isFinite(dist) && dist >= 0) faits.distance_m = Math.round(dist);
+        if (["car", "pedestrian", "bicycle", "transit"].indexOf(this.travelMode) >= 0) faits.mode = this.travelMode;
+        var tg = Object.assign({}, poi && poi.osm);
+        if (poi && poi.opening_hours && !tg.opening_hours) tg.opening_hours = String(poi.opening_hours).slice(0, 300);
+        if (Object.keys(tg).length) faits.tags = tg;
+        var fs = {};
+        if (fq && typeof fq.rating === "number" && fq.rating >= 0 && fq.rating <= 10) fs.note = fq.rating;
+        if (fq && /^€{1,4}$/.test(String(fq.price || ""))) fs.prix = String(fq.price).length;
+        if (fq && typeof fq.open_now === "boolean") fs.ouvert = fq.open_now;
+        if (Object.keys(fs).length) faits.fsq = fs;
+        if (wb && wb.answer) faits.web = String(wb.answer).slice(0, 1500);
+        var mot = null;
+        try { mot = await gpsLieu(this._hass, faits); } catch (err) { mot = ""; }
+        if (mot !== null) {
+          if (this._pick !== mk) return;
+          // Rien à dire : pas de bulle. Et jamais par-dessus ce que la personne a ouvert entre-temps (Wikipédia, le profil).
+          if (mot && (!auto || extra.hidden)) { hold(); extra.hidden = false; extra.innerHTML = '<b class="pv-src">Igor</b><p>' + esc(mot) + '</p>'; }
+          else if (!auto) extra.innerHTML = '<div class="pv-wait">Igor n\'a rien de particulier à dire sur ce lieu.</div>';
+          place();
+          return;
+        }
+        // Pas de route « lieu » ici (dans Home Assistant) : l'ancien chemin, la phrase d'Igor sur la fiche.
+        if (auto) { if (!extra.hidden) return; hold(); extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Igor réfléchit…</div>'; }
         // The place's card is data from the web: the context, never the question.
         var ctx = gpsPhraseContext([
           "Lieu regardé sur la carte : « " + name + " » (" + kind + (where ? ", " + where : "") + ")" + (dist != null ? ", à " + gpsMetres(dist) + " de moi" : "") + ".",
@@ -14815,10 +14899,10 @@
         if (poi.website) { addLink("site", "mdi:web", "Site", withSite(poi.website)); if (eat || sleep) addLink("resa", "mdi:calendar-check", "Réserver", withSite(poi.website)); }
         place();
         // Igor's word at once (with the hours and address just read), not behind a button.
-        if (this.config.auto_igor !== false && !igorAsked) igorB.click();
+        if (this.config.auto_igor !== false && !igorAsked) igorB.igorRun(true);
       });
       // No sheet from OpenStreetMap within 4 s: Igor is asked all the same.
-      setTimeout(() => { if (this._pick === mk && this.config.auto_igor !== false && !igorAsked) igorB.click(); }, 4000);
+      setTimeout(() => { if (this._pick === mk && this.config.auto_igor !== false && !igorAsked) igorB.igorRun(true); }, 4000);
     },
     // The marked trails (Waymarked Trails' hiking layer: every GR, GRP, PR
     // and local route of OpenStreetMap, drawn with its network's colour and
@@ -14944,6 +15028,12 @@
       });
       act("mdi:wikipedia", "Wikipédia", async () => {
         hold(); extra.hidden = false; extra.innerHTML = '<div class="pv-wait">Wikipédia…</div>';
+        var wk = await gpsWiki(this._hass, info && info.wikipedia, info && info.wikidata, title, "");
+        if (wk) {
+          extra.innerHTML = wk.ok ? '<b class="pv-src">' + gpsWikiLabel(wk) + ' · ' + esc(wk.title) + "</b><p>" + esc(wk.extract || "Pas de résumé.") + '</p><a target="_blank" rel="noopener" href="' + esc(wk.url) + '">Lire l\'article</a>'
+            : '<div class="pv-wait">Rien sur Wikipédia pour ce sentier.</div>';
+          place(); return;
+        }
         var lang = "fr", page = null, m;
         if (info && info.wikipedia && (m = String(info.wikipedia).match(/^([a-z-]+):(.+)$/i))) { lang = m[1]; page = m[2]; }
         try {

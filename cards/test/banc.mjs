@@ -400,6 +400,12 @@ await sh.route("**/site/api/igor/tts", (route) => {
   ttsAsked.push({ text: body.text, site: route.request().headers()["x-igor-site"] });
   return body.text === "refus" ? route.fulfill({ status: 403, json: { error: "not allowed" } }) : body.text === "sans" ? route.fulfill({ status: 400, json: { error: "bad request" } }) : route.fulfill({ status: 200, contentType: "audio/mpeg", body: Buffer.alloc(64) });
 });
+const lieuAsked = [];
+await sh.route("**/site/api/igor/lieu", (route) => {
+  const body = JSON.parse(route.request().postData() || "{}");
+  lieuAsked.push({ body, site: route.request().headers()["x-igor-site"] });
+  return body.id === "ancien" ? route.fulfill({ status: 404, body: "" }) : route.fulfill({ status: 200, json: { ok: true, text: "Il ferme bientôt." } });
+});
 await sh.goto(origin + "/");
 await sh.addScriptTag({ url: "/site/site-hass.js" });
 const shOut = await sh.evaluate(async () => {
@@ -408,10 +414,14 @@ const shOut = await sh.evaluate(async () => {
   out.url = /^blob:/.test(ok.url); out.size = (await (await fetch(ok.url)).blob()).size;
   for (const t of ["refus", "sans"]) { try { await h.callApi("POST", "tts_get_url", { message: t }); out[t] = "pas d'erreur"; } catch (e) { out[t] = e.error || e.message; } }
   out.base = h.nivesBase;
+  out.lieu = await h.callApi("POST", "nives/lieu", { v: 1, id: "n1", nom: "Lieu", lat: 48, lon: 2 });
+  try { await h.callApi("POST", "nives/lieu", { v: 1, id: "ancien", nom: "Lieu", lat: 48, lon: 2 }); out.ancien = "pas d'erreur"; } catch (e) { out.ancien = e.status_code; }
   return out;
 });
 check(shOut.url && shOut.size === 64 && ttsAsked[0] && ttsAsked[0].text === "Bonjour" && ttsAsked[0].site === "1", "site-hass.js : tts_get_url demande le son à la voix d'Igor du site (/site/api/igor/tts) et le rend à la carte", JSON.stringify({ ...shOut, asked: ttsAsked[0] }));
 check(/rôle/.test(shOut.refus) && /pas réglée/.test(shOut.sans), "site-hass.js : un refus ou une voix non réglée donne sa raison", JSON.stringify({ refus: shOut.refus, sans: shOut.sans }));
+check(shOut.lieu && shOut.lieu.ok === true && shOut.lieu.text === "Il ferme bientôt." && lieuAsked[0] && lieuAsked[0].site === "1" && lieuAsked[0].body.v === 1 && lieuAsked[0].body.nom === "Lieu" && shOut.ancien === 404,
+  "site-hass.js : le lieu touché va à /site/api/igor/lieu tel quel ; un site sans cette route rend 404 à la carte", JSON.stringify({ lieu: shOut.lieu, ancien: shOut.ancien, asked: lieuAsked[0] }));
 check(shErrors.length === 0, "site-hass.js : aucune erreur", shErrors.join(" | "));
 await sh.close();
 
