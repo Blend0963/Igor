@@ -1767,14 +1767,15 @@
         }
       } catch (e) { /* the route's own jams still show */ }
     },
-    // The look on Mapbox: Mapbox's own (its places, street names, font), or
-    // « Igor Signature » (Igor's pins, Rubik, no street names). `map_look`
-    // in the card, or « Style de la carte » in the settings.
-    mbIgor() { var L = this.look || {}, v = L.mb != null ? L.mb : this.config.map_look; return v === "igor"; },
+    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js) for
+    // the colours and the font only (« Igor »: Barlow; « Mapbox »: its own).
+    // The places are the same in both since 0.66.1: Igor's pins (the nine
+    // families, over Mapbox's own places), never Mapbox's own place labels.
+    mbIgor() { return this.themeGet() === "igor"; },
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
-      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), font = this.mbFontName(), roads = this.mbRoadsNow();
+      var ig = this.mbIgor(), poi = false, font = this.mbFontName(), roads = this.mbRoadsNow();
       var key = ig + "|" + poi + "|" + font + "|" + roads;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
@@ -1870,6 +1871,7 @@
       } catch (e) { add("caméra", "? " + e.message); }
       try { var pj = map.getProjection && map.getProjection(); add("projection", (pj && pj.name) || "?"); } catch (e) { /* */ }
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
+      try { add("palette", this.mbPaletteSay()); } catch (e) { /* */ }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
       L.push(""); L.push(this.mbDiagServices());
@@ -2053,7 +2055,7 @@
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
         config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
+          showPointOfInterestLabels: false, showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -2069,20 +2071,6 @@
       map.on("load", compact); map.on("styledata", compact);
       map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
-      // A touch on one of Mapbox's own places: kept for the map's touch (the
-      // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
-      try {
-        if (map.addInteraction) map.addInteraction("igor-poi", { type: "click", target: { featuresetId: "poi", importId: "basemap" }, handler: (e) => {
-          if (this.mbIgor()) return false;
-          var hit = this.mbxHit = { f: e.feature, ll: e.lngLat ? [e.lngLat.lng, e.lngLat.lat] : null, at: Date.now() };
-          setTimeout(() => {
-            if (this.mbxHit !== hit || (this.pickAt && this.pickAt >= hit.at - 80)) return;
-            var pl = e.point && this.placeAt(e.point);
-            if (pl) { if (!pl.ll) pl.ll = hit.ll; this.placeVignette(pl); }
-          }, 250);
-          return false;
-        } });
-      } catch (e) { /* older Mapbox: the map's touch alone */ }
       var add0 = map.addLayer.bind(map);
       map.addLayer = (layer, before) => {
         if (layer && !layer.slot && !before) layer = Object.assign({}, layer, { slot: GPS_MBX_SEE.test(layer.id || "") ? this.mbSeeSlot() : /^(incidents|igor-pick)/.test(layer.id || "") ? "middle" : "top" });
@@ -2262,6 +2250,9 @@
     // Igor's text-to-speech entity (`tts_entity:`, else the one Igor's integration made).
     ttsEntity() {
       if (this.config.tts_entity) return this.config.tts_entity;
+      // On Igor's site: Igor's voice comes through the site (site-hass.js answers
+      // `tts_get_url` with the sound made by Igor's server), no entity to find.
+      if (this.onSite()) return "site";
       if (this.ttsId !== undefined) return this.ttsId;
       var ids = Object.keys((this._hass && this._hass.states) || {}).filter(function (id) { return id.indexOf("tts.") === 0; });
       this.ttsId = ids.find(function (id) { return /igor|nives/.test(id); }) || null;
@@ -2270,8 +2261,9 @@
     // Spoken in Igor's own voice (its text-to-speech, made by the server and
     // played here; each sentence kept, said again at no cost), else the
     // browser's. `kind`: "nav" for a turn (only with the voice on « tout »),
-    // else a warning (also with « alertes seulement »).
-    say(text, kind, here) {
+    // else a warning (also with « alertes seulement »). `tell` (« Essayer la
+    // voix »): no voice at all is said on the screen, with the reason.
+    say(text, kind, here, tell) {
       // voice_to: input_text.x — the words go to the screen that speaks (the
       // head unit's igor-guide-card), not out of this one: « ms|kind|text ».
       // Home Assistant out of reach: said here instead — the phone is on the
@@ -2287,13 +2279,26 @@
       var mode = this.voiceMode || "all";
       if (this.config.voice === false || mode === "off" || (mode === "alerts" && kind === "nav") || !text) return;
       var seq = this.saySeq = (this.saySeq || 0) + 1, engine = this.ttsEntity();
-      var browser = () => {
-        if (!window.speechSynthesis) return;
-        try { var u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch (e) { /* no voice on this screen */ }
+      var mute = (why) => { if (tell) this.toast("Pas de voix · " + why, 10000); };
+      // `why`: what kept Igor's own voice from speaking, said only if the browser's fails too.
+      var browser = (why) => {
+        why = why ? "voix d'Igor : " + why + " ; " : "";
+        if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { mute(why + "ce navigateur n'a pas de synthèse vocale"); return; }
+        try {
+          var u = new SpeechSynthesisUtterance(text), done = false;
+          u.lang = "fr-FR";
+          if (tell) {
+            u.onstart = () => { done = true; };
+            u.onend = () => { done = true; };
+            u.onerror = (ev) => { if (done) return; done = true; mute(why + "la voix du navigateur a échoué" + (ev && ev.error ? " (" + ev.error + ")" : "")); };
+            setTimeout(() => { if (done || window.speechSynthesis.speaking) return; done = true; mute(why + "le navigateur n'a pas de voix installée (ou il attend un toucher)"); }, 5000);
+          }
+          window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+        } catch (e) { mute(why + "la voix du navigateur a échoué"); }
       };
       // The head unit unreachable: Home Assistant's voice is too — the phone's own.
       if (here && vt) { browser(); return; }
-      if (!engine || !this._hass || !this._hass.callApi || this.ttsBroken > 2) { browser(); return; }
+      if (!engine || !this._hass || !this._hass.callApi || (this.ttsBroken > 2 && !tell)) { browser(engine ? this.ttsWhy : ""); return; }
       var cache = this.ttsCache || (this.ttsCache = {});
       // An <audio> element takes Android's audio focus: Deezer pauses and
       // does not always come back. The Web Audio graph does not ask for the
@@ -2301,8 +2306,8 @@
       // fallback when Web Audio cannot play (no context, still locked).
       var element = (url) => {
         var a = this.audio || (this.audio = new Audio());
-        try { a.pause(); a.src = url; var pr = a.play(); if (pr && pr.catch) pr.catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; browser(); }); }
-        catch (e) { browser(); }
+        try { a.pause(); a.src = url; var pr = a.play(); if (pr && pr.catch) pr.catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; this.ttsWhy = "le navigateur a refusé de jouer le son"; browser(this.ttsWhy); }); }
+        catch (e) { browser("le navigateur a refusé de jouer le son"); }
       };
       var play = (url) => {
         if (seq !== this.saySeq) return;
@@ -2316,7 +2321,8 @@
           src.start(); this.voiceNode = src;
         };
         var run = () => {
-          if (ctx.state !== "running") { element(url); return; }
+          // A sound held by the page itself (the site's): played as it is, never fetched again.
+          if (ctx.state !== "running" || /^blob:/.test(url)) { element(url); return; }
           if (bufs[url]) { go(bufs[url]); return; }
           fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
             .then((ab) => new Promise((ok, ko) => ctx.decodeAudioData(ab, ok, ko)))
@@ -2335,7 +2341,11 @@
           cache[text] = url;
           play(url);
         })
-        .catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; browser(); });
+        .catch((e) => {
+          this.ttsBroken = (this.ttsBroken || 0) + 1;
+          this.ttsWhy = String((e && (e.error || e.message)) || "pas de réponse").slice(0, 120);
+          browser(this.ttsWhy);
+        });
     },
     navTick(now, moving) {
       var R = this.route, p = this.pos;

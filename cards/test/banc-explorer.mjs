@@ -176,8 +176,59 @@ export async function ecransExplorer(browser, origin, { check, out, mapboxDist, 
   check(bar.fuel && bar.places && bar.layers && bar.trips && bar.voice && !bar.overview && !bar.around, "Explorer (téléphone) : la barre du bas est Stations · Lieux · Calques · Trajets · Voix", JSON.stringify(bar));
   check(bar.vue3d && bar.orient && bar.locate, "Explorer (téléphone) : à droite, Nord, « 3D vue » et ma position", JSON.stringify({ vue3d: bar.vue3d, nord: bar.orient, position: bar.locate }));
   await shot(page, "01-carte");
-  const vue = await card(page, (c, r) => { r.getElementById("vue3d").click(); const a = { flat: !!c.flat2d, pitch: c.pitchBase() }; r.getElementById("vue3d").click(); return { ...a, back: !!c.flat2d }; });
-  check(vue.flat && vue.pitch === 0 && !vue.back, "« 3D vue » bascule la carte en 2D (inclinaison 0) et revient", JSON.stringify(vue));
+  // 2D ⇄ 3D : la loi du zoom (à plat de loin, 3D de près), le verrou 2D, le bouton.
+  // Le zoom « de l'utilisateur » est simulé : la carte déplacée, puis l'événement
+  // « zoom » avec un geste d'origine (originalEvent), comme une molette ou un pincement.
+  const userZoom = (z) => card(page, (c, r, z) => { c.follow = false; c.grabbed = true; c.map.jumpTo({ zoom: z }); c.map.fire("zoom", { originalEvent: {} }); c.map.fire("zoomend", { originalEvent: {} }); }, z);
+  const vueNow = () => card(page, (c, r) => ({ lock: !!c.flat2d, base: c.pitchBase(), pitch: Math.round(c.map.getPitch()), label: r.getElementById("vue3d").firstChild.textContent, hold: c.pitchHold == null ? null : Math.round(c.pitchHold), kept: localStorage.getItem("igor-vue-2d") }));
+  await userZoom(16); await page.waitForTimeout(500);
+  const v0 = await vueNow();
+  check(!v0.lock && v0.pitch > 20 && v0.label === "3D", "2D/3D : de près, la carte est en 3D toute seule", JSON.stringify(v0));
+  await userZoom(9); await page.waitForTimeout(500);
+  const v1 = await vueNow();
+  check(!v1.lock && v1.pitch === 0 && v1.label === "2D", "2D/3D : en dézoomant, la carte passe en 2D toute seule", JSON.stringify(v1));
+  await userZoom(16); await page.waitForTimeout(500);
+  const v2 = await vueNow();
+  check(!v2.lock && v2.pitch > 20 && v2.label === "3D", "2D/3D : en rezoomant, la 3D revient", JSON.stringify(v2));
+  await card(page, (c, r) => r.getElementById("vue3d").click()); await page.waitForTimeout(700);
+  const v3 = await vueNow();
+  check(v3.lock && v3.base === 0 && v3.pitch === 0 && v3.label === "2D" && v3.kept === "1", "verrou 2D : le bouton « 3D vue » met la carte à plat et la garde", JSON.stringify(v3));
+  await userZoom(15); await userZoom(17); await page.waitForTimeout(500);
+  const v4 = await vueNow();
+  check(v4.lock && v4.pitch === 0 && v4.label === "2D", "verrou 2D : zoomer de près ne remet pas la 3D", JSON.stringify(v4));
+  await userZoom(9); await page.waitForTimeout(300);
+  const v5 = await vueNow();
+  await userZoom(16); await page.waitForTimeout(500);
+  const v6 = await vueNow();
+  check(!v5.lock && v5.kept === "0" && !v6.lock && v6.pitch > 20 && v6.label === "3D", "verrou 2D : dézoomer jusqu'à la carte à plat le lâche, rezoomer rend la 3D", JSON.stringify({ loin: v5, pres: v6 }));
+  // Remise à plat à deux doigts : le même verrou.
+  await card(page, (c) => { c.map.jumpTo({ pitch: 0 }); c.map.fire("pitchend", { originalEvent: {} }); }); await userZoom(17); await page.waitForTimeout(400);
+  const v7 = await vueNow();
+  check(v7.lock && v7.pitch === 0 && v7.label === "2D", "verrou 2D : la carte remise à plat à deux doigts reste en 2D en zoomant", JSON.stringify(v7));
+  // Le bouton a le dernier mot : 3D tout de suite, verrou levé ; et de loin, la 3D quand même.
+  await card(page, (c, r) => r.getElementById("vue3d").click()); await page.waitForTimeout(700);
+  const v8 = await vueNow();
+  check(!v8.lock && v8.pitch > 20 && v8.label === "3D", "le bouton « 3D vue » a le dernier mot : la 3D revient tout de suite", JSON.stringify(v8));
+  await userZoom(9); await page.waitForTimeout(300);
+  await card(page, (c, r) => r.getElementById("vue3d").click()); await page.waitForTimeout(700);
+  const v9 = await vueNow();
+  check(!v9.lock && v9.pitch > 20 && v9.label === "3D" && v9.hold > 20, "le bouton « 3D vue », de loin : la 3D est donnée quand même", JSON.stringify(v9));
+  await userZoom(8.5); await page.waitForTimeout(500);
+  const v10 = await vueNow();
+  check(!v10.lock && v10.pitch === 0 && v10.label === "2D" && v10.hold === null, "puis en dézoomant encore, la 2D revient", JSON.stringify(v10));
+  await userZoom(16); await page.waitForTimeout(500);
+
+  // Le prix du carburant au-dessus de la station (thème Igor : sur l'épingle d'Igor), de près seulement.
+  await card(page, (c) => { c.follow = false; c.grabbed = true; c.map.jumpTo({ center: [2.3488, 48.8634], zoom: 15, pitch: 0 }); });
+  await page.waitForFunction(() => { const c = document.getElementById("x"); return c.fuelTags && Object.keys(c.fuelTags).length > 0; }, null, { timeout: 15000 }).catch(() => {});
+  const prix = await card(page, (c, r) => ({ on: !!(c.layers && c.layers.fuel), stations: (c.fluxFuel || []).length, tags: [...r.querySelectorAll(".ftag")].map((e) => e.textContent), igor: c.mbIgor() }));
+  await shot(page, "01b-prix-carburant");
+  await card(page, (c) => { c.map.jumpTo({ zoom: 12 }); c.refreshPois(); });
+  await page.waitForTimeout(1500);
+  const prixLoin = await card(page, (c, r) => r.querySelectorAll(".ftag").length);
+  check(prix.on && prix.stations === 1 && prix.tags.join("|") === "1,789" && prixLoin === 0, "Stations : le prix du gazole est affiché au-dessus de la station, de près ; il s'en va de loin", JSON.stringify({ ...prix, loin: prixLoin }));
+  await card(page, (c) => { c.map.jumpTo({ center: [2.3488, 48.8534], zoom: 16 }); c.grabbed = false; c.setFollow(true); });
+  await page.waitForTimeout(500);
 
   // 2. Lieux : Mes lieux, Autour de vous, les familles sur la carte.
   await card(page, (c, r) => r.getElementById("places").click());

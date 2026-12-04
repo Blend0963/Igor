@@ -251,9 +251,13 @@ async def trails_info(geo, request):
 @REGISTRY.loop
 async def trails_loop(geo) -> None:
     """Les sentiers de toute la France, carré par carré (les plus proches de la maison
-    d'abord, ceux que la carte demande avant tout), gardés 60 jours."""
-    await asyncio.sleep(240)
+    d'abord, ceux que la carte demande avant tout), gardés 60 jours. Le téléchargement
+    de fond attend 4 minutes après le démarrage, sauf si la carte demande un carré avant."""
     st = trails_state(geo)
+    try:
+        await asyncio.wait_for(st["wake"].wait(), timeout=240)
+    except asyncio.TimeoutError:
+        pass
     home = geo.home
     order = T.france_keys((home[1], home[0]) if home else None)  # trails.py : (lon, lat)
     i = 0

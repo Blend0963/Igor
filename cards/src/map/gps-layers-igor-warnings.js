@@ -98,8 +98,9 @@
       out = out.filter((k) => k === "camera" || k === "fuel");
       return out;
     },
-    // The map's own places carry the stations: Mapbox's (style « Mapbox »).
-    basePois() { return !!(this.mapboxCfg && !this.mbIgor()); },
+    // The base map's own places are never shown any more (0.66.1: Igor's pins
+    // with both themes), so the stations are always Igor's own.
+    basePois() { return false; },
     // The map's places: Igor's own (its library of OpenStreetMap's places,
     // in Igor's pins), or none. TomTom's own places are never drawn any more
     // (an old « tous » reads as Igor's): one drawing on every screen, the
@@ -212,7 +213,7 @@
           map.addLayer({ id: "igor-mbx-poi", type: "symbol", source: "igor-mbx", "source-layer": "poi_label", minzoom: 15,
             filter: ["!", ["in", ["get", "maki"], ["literal", ["fuel", "bus", "rail-light", "entrance"]]]],
             layout: { "icon-image": gpsMbxExprs(), "icon-size": sizeFor(gpsMbxExprs()), "icon-anchor": "bottom", "icon-padding": 2,
-              "symbol-sort-key": ["coalesce", ["get", "filterrank"], 5], visibility: this.placesOn() && this.mbIgor() ? "visible" : "none" } });
+              "symbol-sort-key": ["coalesce", ["get", "filterrank"], 5], visibility: this.placesOn() ? "visible" : "none" } });
         }
         // On Mapbox: the views not to miss and the summits (OpenStreetMap),
         // over Mapbox's own places — as Organic Maps shows them.
@@ -329,7 +330,7 @@
       if (map.getLayer("igor-lieux-db")) map.setLayoutProperty("igor-lieux-db", "visibility", on && db && !mbx ? "visible" : "none");
       if (mbx) {
         var fams = this.placesFamilies(), ic = gpsMbxExprs();
-        map.setLayoutProperty("igor-mbx-poi", "visibility", on && (this.mbIgor() || !this.famAll()) ? "visible" : "none");
+        map.setLayoutProperty("igor-mbx-poi", "visibility", on ? "visible" : "none");
         if (map.getLayer("igor-views")) map.setLayoutProperty("igor-views", "visibility", on && fams.indexOf("tourisme") >= 0 ? "visible" : "none");
         if (map.getLayer("igor-peaks")) map.setLayoutProperty("igor-peaks", "visibility", on && fams.indexOf("nature") >= 0 ? "visible" : "none");
         try { if (map.getLayer("igor-transit-stops")) this.stopsLayer(map); } catch (e) { /* the stops as they were */ }
@@ -364,18 +365,6 @@
     placeAt(point) {
       var map = this.map;
       if (!map || !point) return null;
-      // Mapbox's own places (style « Mapbox »): its « poi » set, read as Igor's kinds.
-      if (this.mapboxCfg && !this.mbIgor()) {
-        var mf = null, box = [[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]];
-        try { mf = (map.queryRenderedFeatures(box, { target: { featuresetId: "poi", importId: "basemap" } }) || [])[0]; } catch (e) { mf = null; }
-        if (!mf && this.mbxHit && Date.now() - this.mbxHit.at < 600) mf = this.mbxHit.f;
-        if (mf) {
-          var mp = mf.properties || {}, g = mf.geometry || {};
-          var kind = MBX_MAKI[mp.maki] || MBX_CLASS[mp.class] || MBX_CLASS[mp.group] || "";
-          return { props: { name: mp.name || mp.name_fr || "", subclass: kind, class: MBX_CLASS[mp.class] || MBX_CLASS[mp.group] || kind, mbx: 1 },
-            ll: g.type === "Point" ? g.coordinates : (this.mbxHit && this.mbxHit.ll) || null };
-        }
-      }
       if (!map.getLayer("igor-lieux")) return null;
       try {
         var f = (map.queryRenderedFeatures([[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]], { layers: ["igor-transit-stops", "igor-views", "igor-mbx-poi", "igor-lieux", "igor-lieux-db", "igor-tl-stc"].filter((id) => map.getLayer(id)) }) || [])[0];
@@ -677,16 +666,18 @@
         var firstSym = ((map.getStyle().layers || []).find((l) => l.type === "symbol") || {}).id;
         // The marked trails, as vector lines (Igor's server keeps them, from
         // OpenStreetMap): red on white for the GR, red on yellow for the GRP,
-        // yellow for the PR — or the colour the trail itself declares.
+        // yellow for the PR — or the colour the trail itself declares. Seen
+        // from far (under zoom 9.5, where no square is asked any more), they
+        // go: the map stays readable, as a walker's map does.
         if (!map.getSource("igor-trails")) {
           map.addSource("igor-trails", { type: "geojson", data: this.trailsData || { type: "FeatureCollection", features: [] }, attribution: "© OpenStreetMap" });
           var net = ["get", "net"];
           var col = ["to-color", ["get", "colour"], ["match", net, ["iwn", "nwn", "rwn"], "#e5323b", "lwn", "#f2c14e", "#c06cd8"]];
           var cas = ["match", net, ["iwn", "nwn"], "#ffffff", "rwn", "#f2c14e", "rgba(7,8,10,0.45)"];
           var wd = (a, b) => ["interpolate", ["linear"], ["zoom"], 10, a, 16, b];
-          map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
-          map.addLayer({ id: "igor-trails-case", type: "line", source: "igor-trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": cas, "line-width": wd(3, 7.5) } }, firstSym);
-          map.addLayer({ id: "igor-trails", type: "line", source: "igor-trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": col, "line-width": wd(1.6, 4.5) } }, firstSym);
+          map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", minzoom: 9.5, filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
+          map.addLayer({ id: "igor-trails-case", type: "line", source: "igor-trails", minzoom: 9.5, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": cas, "line-width": wd(3, 7.5) } }, firstSym);
+          map.addLayer({ id: "igor-trails", type: "line", source: "igor-trails", minzoom: 9.5, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": col, "line-width": wd(1.6, 4.5) } }, firstSym);
           var tfont = null;
           (map.getStyle().layers || []).some((l) => { var f = l.layout && l.layout["text-font"]; if (Array.isArray(f) && typeof f[0] === "string") { tfont = f; return true; } return false; });
           if (tfont) map.addLayer({ id: "igor-trails-ref", type: "symbol", source: "igor-trails", minzoom: 12,

@@ -47,7 +47,9 @@
     }
     return out;
   });
-  // La 2D gardée : l'inclinaison de base vaut 0 (la loi du zoom suit).
+  // La 2D gardée (le verrou) : l'inclinaison de base vaut 0 (la loi du zoom suit).
+  // `pitchBase3d` : celle du réglage, verrou ou non (pour savoir quand le lâcher).
+  IgorGpsCard.prototype.pitchBase3d = IgorGpsCard.prototype.pitchBase;
   gpsWrap("pitchBase", function (orig, args) { return this.flat2d ? 0 : orig.apply(this, args); });
 
   Object.assign(IgorGpsCard.prototype, {
@@ -55,9 +57,11 @@
     c59Build() {
       var $ = this.$, card = $("card");
       card.classList.add("c59");
-      try { this.flat2d = localStorage.getItem(GPS_VUE_KEY) === "1"; } catch (e) { this.flat2d = false; }
+      this.flat2d = false;
       if (this.config.controls === "rail" && !this.config.display_only) { this.gvRailBuild(); return; }
       if (!this.dockOn()) return;
+      // La 2D gardée (le verrou) : là où le bouton « 3D vue » permet d'en sortir.
+      try { this.flat2d = localStorage.getItem(GPS_VUE_KEY) === "1"; } catch (e) { this.flat2d = false; }
       // Lieux et Calques : leurs nouvelles feuilles (le bouton est remplacé par
       // sa copie, sans l'ancien geste ; son identifiant reste).
       var swap = (id, fn) => { var old = $(id), b = old.cloneNode(true); old.replaceWith(b); b.addEventListener("click", fn); return b; };
@@ -88,24 +92,66 @@
       var $ = this.$, open = (id) => { var e = $(id); return !!e && !e.hidden; };
       [["fuel", open("fpanel")], ["places", open("plieux")], ["layers", open("ptypes")], ["trips", open("tpanel") || !!this.rec]].forEach((x) => { var b = $(x[0]); if (b) b.classList.toggle("cur", x[1]); });
     },
-    // 2D ⇄ 3D : à plat (vu de dessus), ou incliné comme le réglage le veut.
-    vueToggle() {
-      this.flat2d = !this.flat2d;
-      try { localStorage.setItem(GPS_VUE_KEY, this.flat2d ? "1" : "0"); } catch (e) { /* cette fois seulement */ }
-      this.pitchHold = null;
+    // 2D ⇄ 3D. La règle (origine : l'inclinaison suit le zoom, à plat de loin,
+    // en 3D de près) : en dézoomant, la 2D ; en zoomant, la 3D. Remise à plat
+    // par l'utilisateur (ce bouton, ou deux doigts), la carte reste en 2D — le
+    // verrou `flat2d` — jusqu'à ce qu'il dézoome jusqu'à la carte à plat, puis
+    // rezoome. Le bouton a toujours le dernier mot : il montre la vue du moment
+    // et la change tout de suite, verrou ou loi du zoom.
+    // La vue voulue en ce moment : le verrou, sinon l'inclinaison tenue, sinon la loi du zoom.
+    vueIs3d() {
       var map = this.map;
-      if (map) {
-        var want = this.flat2d ? 0 : this.pitchLaw(map.getZoom(), this.pitchBase());
-        if (!this.follow) map.easeTo({ pitch: want, duration: 400 });
-      }
-      this.vueDraw();
-      this.toast(this.flat2d ? "Carte à plat (2D)" : "Carte en relief (3D)", 2000);
+      if (this.flat2d) return false;
+      if (this.pitchHold != null) return this.pitchHold > 1;
+      if (map && map.getZoom) return this.pitchLaw(map.getZoom(), this.pitchBase3d()) > 1;
+      return true;
     },
-    vueDraw() {
+    vueLock(on) {
+      on = !!on;
+      if (on === !!this.flat2d) return;
+      this.flat2d = on;
+      try { localStorage.setItem(GPS_VUE_KEY, on ? "1" : "0"); } catch (e) { /* cette fois seulement */ }
+      this.viewKey = null;
+      this.vueDraw();
+    },
+    // Le zoom de l'utilisateur est descendu jusqu'à la carte à plat : le verrou est lâché.
+    vueZoomed() {
+      var map = this.map;
+      if (!this.flat2d || !map || !this.pitchOn()) return;
+      if (this.pitchLaw(map.getZoom(), this.pitchBase3d()) < 0.5) this.vueLock(false);
+    },
+    // L'inclinaison donnée à deux doigts : à plat, le verrou ; inclinée, elle est tenue (comme à l'origine).
+    vueTilted() {
+      var map = this.map;
+      if (!map) return;
+      // Sans le bouton « 3D vue » (autoradio, second écran) : comme à l'origine, l'inclinaison est tenue.
+      if (!this.dockOn()) { this.pitchHold = map.getPitch(); return; }
+      if (map.getPitch() < 2) { this.pitchHold = null; this.vueLock(true); }
+      else { this.vueLock(false); this.pitchHold = map.getPitch(); }
+      this.vueDraw();
+    },
+    vueToggle() {
+      var map = this.map, to3d = !this.vueIs3d();
+      this.pitchHold = null;
+      this.vueLock(!to3d);
+      if (map) {
+        var want = to3d ? this.pitchLaw(map.getZoom(), this.pitchBase3d()) : 0;
+        // Demandée de loin, là où la loi du zoom met à plat : la 3D est tenue
+        // (jusqu'au prochain zoom de l'utilisateur à cette hauteur, ou « Recentrer »).
+        if (to3d && want < 1) { want = this.pitchBase3d() || 45; this.pitchHold = want; }
+        this.viewKey = null;
+        if (!this.follow || this.grabbed) map.easeTo({ pitch: want, duration: 400 }, { igorLaw: true });
+      }
+      this.vueDraw(to3d);
+      this.toast(to3d ? "Carte en relief (3D)" : "Carte à plat (2D) · jusqu'à ce que vous dézoomiez puis rezoomiez, ou ce bouton", 3500);
+    },
+    vueDraw(is3d) {
       var v = this.$("vue3d");
       if (!v) return;
-      v.firstChild.textContent = this.flat2d ? "2D" : "3D";
-      v.classList.toggle("on", !this.flat2d);
+      if (is3d == null) is3d = this.vueIs3d();
+      v.firstChild.textContent = is3d ? "3D" : "2D";
+      v.classList.toggle("on", !!is3d);
+      v.title = is3d ? "Vue 3D · toucher : à plat (2D)" : this.flat2d ? "Vue 2D gardée · toucher : 3D" : "Vue 2D · toucher : 3D";
     },
     // Ferme les feuilles et les panneaux du téléphone, sauf `keep`.
     closeSheets(keep) {
