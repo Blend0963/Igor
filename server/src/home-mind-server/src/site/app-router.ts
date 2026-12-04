@@ -10,6 +10,7 @@
  *   POST /service            { service, entity_id, data }: a closed list of kinds (deviceMayCall)
  *   POST /alarme/desarmer    { code }: Home Assistant checks the code; three wrong ones lock the device
  *   POST /igor/ask           { text } → { answer, actions }: Igor, in a turn marked « device » (llm/device-turn.ts)
+ *   POST /igor/tts           { text } → audio/mpeg : la voix d'Igor pour l'application (même droit que /igor/ask, quota propre)
  *   POST /igor/phrase        { question?, contexte, format } → { ok, text }: quelques mots sur des données du web, sans outil (llm/phrase.ts)
  *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
@@ -41,7 +42,7 @@ import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js"
 import { appReadRoutes } from "./app-read.js";
 import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
-import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
+import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -63,6 +64,11 @@ export interface AppOptions {
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
    */
   phrase?: { say: Phrase; quota: PhraseQuota };
+  /**
+   * La voix d'Igor (la synthèse du serveur) : le texte dit en MP3. Même droit que
+   * /igor/ask ; sans elle (TTS_PROVIDER none), /igor/tts répond 503.
+   */
+  speak?: (text: string) => Promise<Buffer>;
   /** A short judgement of the model: which cards of the dashboards answer (site/scene.ts). */
   judge?: (system: string, question: string) => Promise<string | undefined>;
   /** The editor of dashboards (site/editor-routes.ts): for an admin device whose role may edit. */
@@ -125,6 +131,21 @@ const BODY_LIMIT = 16 * 1024;
 /** 4 000 caractères de contexte et 500 de question, en UTF-8 et échappés en JSON. */
 const PHRASE_BODY_LIMIT = 32 * 1024;
 const VOICE_LIMIT = 8 * 1024 * 1024;
+/** Un texte à dire : 600 caractères au plus, en UTF-8 et échappés en JSON. */
+const TTS_BODY_LIMIT = 4 * 1024;
+const TTS_MAX_CHARS = 600;
+/** La voix par appareil : une carte en guidage dit beaucoup de phrases courtes. */
+const TTS_PER_MINUTE = 60;
+const TTS_PER_DAY = 1500;
+/** Ce qui ne se dit pas : les caractères de contrôle (retours à la ligne compris), remplacés par une espace. */
+const CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g;
+
+/** Le texte à dire, nettoyé : undefined s'il n'est pas une phrase de 1 à 600 caractères. */
+export function spokenText(text: unknown): string | undefined {
+  if (typeof text !== "string") return undefined;
+  const clean = text.replace(CONTROL, " ").replace(/ {2,}/g, " ").trim();
+  return clean && [...clean].length <= TTS_MAX_CHARS ? clean : undefined;
+}
 const STREAMS_PER_DEVICE = 3;
 const NO_DISARM = /^(nives\.|alarm_control_panel\.alarm_disarm$)/;
 const IP = /^[0-9a-fA-F.:]{3,45}$/;
@@ -176,6 +197,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
   router.use("/igor/phrase", raw({ type: () => true, limit: PHRASE_BODY_LIMIT }));
+  router.use("/igor/tts", raw({ type: () => true, limit: TTS_BODY_LIMIT }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
@@ -444,6 +466,33 @@ export function createAppRouter(options: AppOptions): Router {
     // Ni la question ni le contexte dans le journal.
     log(`[app] ${d.id} (${req.role!.name}): phrase ${said.status}`);
     res.status(said.status).json(said.body);
+  });
+
+  // La voix d'Igor pour l'application (le guidage de la carte, « Essayer la voix ») : le
+  // texte dit par la synthèse du serveur, en MP3. Même droit que /igor/ask ; un quota
+  // propre, par appareil. Aucun tour d'Igor, aucun outil, rien dans la conversation.
+  const spoken = new PhraseQuota(now, TTS_PER_MINUTE, TTS_PER_DAY);
+  router.post("/igor/tts", async (req: Signed, res: Response) => {
+    const d = req.device!;
+    // Le journal ne garde jamais le texte : seulement l'issue.
+    const end = (status: number, error: string) => {
+      log(`[app] ${d.id} (${req.role!.name}): tts ${status}`);
+      res.status(status).json({ error });
+    };
+    if (!req.role!.talk || !d.owner) return end(403, "not allowed");
+    if (!options.speak) return end(503, "tts unavailable");
+    const text = spokenText(object(req)?.text);
+    if (!text) return end(400, "bad request");
+    if (!spoken.take(d.id)) return end(429, "too many");
+    let audio: Buffer;
+    try {
+      audio = await options.speak(text);
+    } catch {
+      return end(502, "igor unavailable");
+    }
+    log(`[app] ${d.id} (${req.role!.name}): tts 200`);
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.send(audio);
   });
 
   // The changes of state, as they happen, of what the device reads: the application reacts at once

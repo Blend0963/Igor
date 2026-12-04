@@ -575,6 +575,7 @@ if (siteRolesFile && siteProxies.length) {
         ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
         events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
+        ...(siteIgor.speak ? { speak: siteIgor.speak } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
         ...(guarded.rejected.length ? {} : {
           // A thread of its own (its words never enter the owner's other conversations). An administrator's

@@ -17,6 +17,7 @@ const ROLES = parseRoles({
       call: [{ services: ["light.*"], entities: ["light.*"] }, { services: ["alarm_control_panel.*"], entities: ["alarm_control_panel.*"] }, { services: ["script.*"], entities: ["script.*"] }],
     },
     { name: "autoradio", device: true, read: ["sensor.*"] },
+    { name: "tablette", device: true, talk: true, read: ["light.*"] },
   ],
 });
 const STATES = [
@@ -77,6 +78,7 @@ describe("the applications' own door (/site/app)", () => {
   };
   const asks: { owner: string; deviceId: string; bounded: boolean; text: string }[] = [];
   const phrases: PhraseRequest[] = [];
+  const spoken: string[] = [];
   const active = async (role: string, name: string) => {
     const d = await claim(role, name);
     registry.confirm(d.id, "corentin");
@@ -86,6 +88,7 @@ describe("the applications' own door (/site/app)", () => {
   beforeAll(async () => {
     const app = express();
     app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text) => { asks.push({ owner, deviceId, bounded: !!reach, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
+      speak: async (text) => { spoken.push(text); if (text === "panne") throw new Error("x"); return Buffer.from("ID3-" + text.length); },
       phrase: { say: async (r) => { phrases.push(r); return r.contexte === "panne" ? { ok: false, error: "igor unavailable" } : { ok: true, text: r.format === "json" ? '{"dire":"Oui"}' : "Un bon café." }; }, quota: new PhraseQuota(() => now) } }));
     server = app.listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
@@ -518,6 +521,105 @@ describe("the applications' own door (/site/app)", () => {
       expect(last).toBe(429);
       now += 61_000;
       expect((await phrase(d, { contexte: "x", format: "texte" })).status).toBe(200);
+    });
+  });
+
+  describe("Igor's voice for the application (/igor/tts)", () => {
+    const tts = (d: Dev, body: unknown, over = {}) => signed(d, "POST", "/igor/tts", body, over);
+    it("says the text in MP3, cleaned, never through a turn of Igor", async () => {
+      const d = await active("telephone", "Voix");
+      const before = asks.length;
+      const res = await tts(d, { text: "  Dans 300 mètres,\n tournez\u0007 à droite. " });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("audio/mpeg");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(Buffer.from(await res.arrayBuffer()).toString()).toBe("ID3-34");
+      expect(spoken.at(-1)).toBe("Dans 300 mètres, tournez à droite.");
+      expect(asks.length).toBe(before);
+      const failed = await tts(d, { text: "panne" });
+      expect([failed.status, await failed.json()]).toEqual([502, { error: "igor unavailable" }]);
+    });
+    it("same right as /igor/ask: the phone and a tablet that talk, not the car that does not, nor a device nobody answers for", async () => {
+      expect((await tts(await active("tablette", "Tablette qui parle"), { text: "Bonjour" })).status).toBe(200);
+      expect((await tts(await active("telephone", "Téléphone qui parle"), { text: "Bonjour" })).status).toBe(200);
+      const before = spoken.length;
+      const car = await active("autoradio", "Sans voix");
+      const res = await tts(car, { text: "Bonjour" });
+      expect([res.status, await res.json()]).toEqual([403, { error: "not allowed" }]);
+      // The right is the same as /igor/ask, exactly: who may not ask may not be spoken to.
+      expect((await signed(car, "POST", "/igor/ask", { text: "Bonjour" })).status).toBe(403);
+      const orphan = await claim("telephone", "Voix de personne");
+      registry.confirm(orphan.id);
+      expect((await tts(orphan, { text: "Bonjour" })).status).toBe(403);
+      expect(spoken.length).toBe(before);
+      // Not signed: nobody.
+      expect((await fetch(origin + "/site/app/igor/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Bonjour" }) })).status).toBe(401);
+    });
+    it("refuses what is not 1 to 600 characters once cleaned, and a body over 4 KB", async () => {
+      const d = await active("telephone", "Forme de la voix");
+      const before = spoken.length;
+      for (const body of [{}, { text: "" }, { text: " \n\t\u0000 " }, { text: 12 }, { text: null }, { text: ["a"] }, { text: "a".repeat(601) }, ["a"], "a"]) {
+        const res = await tts(d, body);
+        expect([res.status, await res.json()]).toEqual([400, { error: "bad request" }]);
+      }
+      const garbled = await tts(d, { text: "x" }, { sentBody: "{" });
+      expect(garbled.status).toBeGreaterThanOrEqual(400);
+      expect(spoken.length).toBe(before);
+      expect((await tts(d, { text: "é".repeat(600) })).status).toBe(200);
+      expect((await tts(d, { text: "a".repeat(5000) })).status).toBe(413);
+      expect(spoken.length).toBe(before + 1);
+    });
+    it("never writes the text in the journal, only how it ended", async () => {
+      const d = await active("telephone", "Voix discrète");
+      lines.length = 0;
+      await tts(d, { text: "mon secret est ici" });
+      await tts(d, { text: "panne" });
+      await tts(d, { text: "secret".repeat(200) });
+      expect(lines.join("\n")).not.toMatch(/secret|panne|ici/);
+      expect(lines.filter((l) => l.includes(d.id)).map((l) => l.split(": ")[1])).toEqual(["tts 200", "tts 502", "tts 400"]);
+    });
+    it("its own quota by device: 60 a minute", async () => {
+      const d = await active("telephone", "Voix bavarde"), other = await active("tablette", "Voix voisine");
+      let last = 0;
+      for (let i = 0; i < 60; i++) last = (await tts(d, { text: "encore" })).status;
+      expect(last).toBe(200);
+      const res = await tts(d, { text: "encore" });
+      expect([res.status, await res.json()]).toEqual([429, { error: "too many" }]);
+      // Another device has its own count, and so have the questions to Igor.
+      expect((await tts(other, { text: "encore" })).status).toBe(200);
+      expect((await signed(d, "POST", "/igor/ask", { text: "encore" })).status).toBe(200);
+      now += 61_000;
+      expect((await tts(d, { text: "encore" })).status).toBe(200);
+    });
+    it("its own quota by device: 1500 a day", async () => {
+      const d = await active("telephone", "Voix du jour");
+      let last = 0;
+      for (let i = 0; i < 1500; i++) { now += 2_000; last = (await tts(d, { text: "encore" })).status; }
+      expect(last).toBe(200);
+      now += 2_000;
+      expect((await tts(d, { text: "encore" })).status).toBe(429);
+      now += 86_400_000;
+      expect((await tts(d, { text: "encore" })).status).toBe(200);
+    }, 60_000);
+  });
+
+  describe("without a voice (TTS_PROVIDER none)", () => {
+    it("/igor/tts answers 503 to who may talk, 403 to who may not", async () => {
+      const app = express();
+      app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: () => {} }));
+      const mute = app.listen(0, "127.0.0.1");
+      await new Promise((r) => mute.once("listening", r));
+      const was = origin;
+      try {
+        const d = await active("telephone", "Sans synthèse"), car = await active("autoradio", "Sans synthèse ni parole");
+        origin = `http://127.0.0.1:${(mute.address() as AddressInfo).port}`;
+        const res = await signed(d, "POST", "/igor/tts", { text: "Bonjour" });
+        expect([res.status, await res.json()]).toEqual([503, { error: "tts unavailable" }]);
+        expect((await signed(car, "POST", "/igor/tts", { text: "Bonjour" })).status).toBe(403);
+      } finally {
+        origin = was;
+        mute.close();
+      }
     });
   });
 });
