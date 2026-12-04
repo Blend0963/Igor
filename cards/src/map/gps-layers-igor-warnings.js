@@ -677,16 +677,18 @@
         var firstSym = ((map.getStyle().layers || []).find((l) => l.type === "symbol") || {}).id;
         // The marked trails, as vector lines (Igor's server keeps them, from
         // OpenStreetMap): red on white for the GR, red on yellow for the GRP,
-        // yellow for the PR — or the colour the trail itself declares.
+        // yellow for the PR — or the colour the trail itself declares. Seen
+        // from far (under zoom 9.5, where no square is asked any more), they
+        // go: the map stays readable, as a walker's map does.
         if (!map.getSource("igor-trails")) {
           map.addSource("igor-trails", { type: "geojson", data: this.trailsData || { type: "FeatureCollection", features: [] }, attribution: "© OpenStreetMap" });
           var net = ["get", "net"];
           var col = ["to-color", ["get", "colour"], ["match", net, ["iwn", "nwn", "rwn"], "#e5323b", "lwn", "#f2c14e", "#c06cd8"]];
           var cas = ["match", net, ["iwn", "nwn"], "#ffffff", "rwn", "#f2c14e", "rgba(7,8,10,0.45)"];
           var wd = (a, b) => ["interpolate", ["linear"], ["zoom"], 10, a, 16, b];
-          map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
-          map.addLayer({ id: "igor-trails-case", type: "line", source: "igor-trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": cas, "line-width": wd(3, 7.5) } }, firstSym);
-          map.addLayer({ id: "igor-trails", type: "line", source: "igor-trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": col, "line-width": wd(1.6, 4.5) } }, firstSym);
+          map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", minzoom: 9.5, filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
+          map.addLayer({ id: "igor-trails-case", type: "line", source: "igor-trails", minzoom: 9.5, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": cas, "line-width": wd(3, 7.5) } }, firstSym);
+          map.addLayer({ id: "igor-trails", type: "line", source: "igor-trails", minzoom: 9.5, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": col, "line-width": wd(1.6, 4.5) } }, firstSym);
           var tfont = null;
           (map.getStyle().layers || []).some((l) => { var f = l.layout && l.layout["text-font"]; if (Array.isArray(f) && typeof f[0] === "string") { tfont = f; return true; } return false; });
           if (tfont) map.addLayer({ id: "igor-trails-ref", type: "symbol", source: "igor-trails", minzoom: 12,

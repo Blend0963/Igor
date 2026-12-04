@@ -4,7 +4,9 @@
   //    d'Igor), sans choix d'éclairage ;
   //  - « Mapbox » : Mapbox Standard tel quel (ses couleurs), éclairage Auto
   //    (le soleil de sun.sun, sinon l'heure), Aube, Jour, Crépuscule ou Nuit.
-  // Les lieux sont ceux de la carte dans les deux thèmes. Le fond d'Igor (la
+  // Les lieux suivent le thème (gps-core.js, mbIgor) : avec « Igor », les épingles
+  // d'Igor (ses neuf familles) ; avec « Mapbox », les lieux et les étiquettes
+  // d'origine de Mapbox. Le fond d'Igor (la
   // carte de secours, /…/spare/style.json) n'est plus un choix : il ne sert
   // qu'au secours, quand Mapbox manque. TomTom reste un fond de plus là où le
   // tableau le prévoit. Tout est gardé dans ce navigateur (localStorage).

@@ -33,7 +33,7 @@
   }
   // On Mapbox: the light follows the hour by itself, the buildings, ground,
   // colours and names are Mapbox's — none of TomTom's settings apply.
-  var MAP3D_MBX = ["mb", "mf", "rn", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
+  var MAP3D_MBX = ["mf", "rn", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
 
   // ----- The 3D map's look, set from the head unit's settings -----
   // One input_text holds it, short: « p=epure;bo=80;fw=none » — the preset,
@@ -75,7 +75,6 @@
     ["wd", "Sol & nature", "Vent", "feuilles et eau", "seg", [[0, "calme"], [0.5, "léger"], [1, "fort"]]],
     ["mf", "Lumière", "Police de la carte", "DIN Pro : celle de Mapbox · Barlow : celle de la carte d'Igor, étroite et nette · Rubik : ronde", "seg", [["din", "Mapbox (DIN Pro)"], ["barlow", "Igor (Barlow)"], ["rubik", "Rubik"]]],
     ["rn", "Lumière", "Noms des rues", "de près : ils apparaissent en zoomant, disparaissent de loin", "seg", [["pres", "de près"], ["toujours", "toujours"]]],
-    ["mb", "Lumière", "Style de la carte", "Mapbox : ses lieux, ses noms de rues, sa police · Igor Signature : les épingles d'Igor, la police Rubik · la vignette d'Igor au toucher d'un lieu, dans les deux", "seg", [["mapbox", "Mapbox"], ["igor", "Igor Signature"]]],
     ["dn", "Lumière", "Jour et nuit", "", "seg", [["auto", "selon le soleil"], ["day", "toujours jour"], ["night", "toujours nuit"]]],
     ["tn", "Lumière", "Couleurs de la carte la nuit", "toute la carte (sol, eau, parcs, routes, noms) : indigo d'Igor, bleu nuit, TomTom ou celles du style", "seg", [["indigo", "indigo"], ["bleu", "bleu nuit"], ["tomtom", "TomTom"], ["gris", "du style"]]],
     ["tj", "Lumière", "Couleurs de la carte le jour", "vives : verts francs, eau turquoise, bâtiments gris-bleu · ou celles de TomTom", "seg", [["vive", "vives"], ["tomtom", "TomTom"]]],
@@ -92,7 +91,7 @@
     ["cpt", "Performance", "Compteur d'images", "affiche les images par seconde en coin de carte", "sw"]
   ];
   // Not in the presets (left to the dashboard until changed here).
-  var MAP3D_FREE = { mv: "tard", ro: 100, mb: "mapbox", dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
+  var MAP3D_FREE = { mv: "tard", ro: 100, dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
   function map3dParse(str) {
     var out = { p: "epure", o: {} };
     String(str || "").split(";").forEach((kv) => {

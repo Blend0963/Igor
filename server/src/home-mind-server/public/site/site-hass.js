@@ -206,6 +206,15 @@
         return r.json().catch(function () { return null; }).then(function (b) { if (!r.ok) throw haError(r.status, b); return b; });
       });
     }
+    // The guidance's voice: Igor's own, made by Igor's server (/igor/tts), kept by the page
+    // as a sound of its own. Refused or missing: the reason, and the card falls back on the browser's voice.
+    if (method === "POST" && path === "tts_get_url") {
+      var say = arguments[2] || {};
+      return postJson("/igor/tts", { text: String(say.message || "") }).then(function (r) {
+        if (!r.ok) throw haError(r.status, { error: r.status === 403 ? "votre rôle ne permet pas de parler avec Igor" : r.status === 400 ? "la voix d'Igor n'est pas réglée sur son serveur" : "le serveur d'Igor n'a pas donné le son (" + r.status + ")" });
+        return r.blob();
+      }).then(function (b) { return { url: URL.createObjectURL(b) }; });
+    }
     // Igor Explorer's addresses (nives/…): the map's server, except the voice (nives/stt), not there.
     if (/^nives\//.test(String(path)) && !/^nives\/stt(\?|$)/.test(String(path))) {
       var body = arguments[2];

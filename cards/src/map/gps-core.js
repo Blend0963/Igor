@@ -1767,10 +1767,12 @@
         }
       } catch (e) { /* the route's own jams still show */ }
     },
-    // The look on Mapbox: Mapbox's own (its places, street names, font), or
-    // « Igor Signature » (Igor's pins, Rubik, no street names). `map_look`
-    // in the card, or « Style de la carte » in the settings.
-    mbIgor() { var L = this.look || {}, v = L.mb != null ? L.mb : this.config.map_look; return v === "igor"; },
+    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js):
+    // theme « Igor »: Igor's pins (the nine families, over Mapbox's own
+    // places), Barlow; theme « Mapbox »: Mapbox's own places and labels, its
+    // font. The former « Style de la carte » setting and `map_look` gave the
+    // same two looks; since 0.65.1 the theme alone chooses.
+    mbIgor() { return this.themeGet() === "igor"; },
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
@@ -2262,6 +2264,9 @@
     // Igor's text-to-speech entity (`tts_entity:`, else the one Igor's integration made).
     ttsEntity() {
       if (this.config.tts_entity) return this.config.tts_entity;
+      // On Igor's site: Igor's voice comes through the site (site-hass.js answers
+      // `tts_get_url` with the sound made by Igor's server), no entity to find.
+      if (this.onSite()) return "site";
       if (this.ttsId !== undefined) return this.ttsId;
       var ids = Object.keys((this._hass && this._hass.states) || {}).filter(function (id) { return id.indexOf("tts.") === 0; });
       this.ttsId = ids.find(function (id) { return /igor|nives/.test(id); }) || null;
@@ -2270,8 +2275,9 @@
     // Spoken in Igor's own voice (its text-to-speech, made by the server and
     // played here; each sentence kept, said again at no cost), else the
     // browser's. `kind`: "nav" for a turn (only with the voice on « tout »),
-    // else a warning (also with « alertes seulement »).
-    say(text, kind, here) {
+    // else a warning (also with « alertes seulement »). `tell` (« Essayer la
+    // voix »): no voice at all is said on the screen, with the reason.
+    say(text, kind, here, tell) {
       // voice_to: input_text.x — the words go to the screen that speaks (the
       // head unit's igor-guide-card), not out of this one: « ms|kind|text ».
       // Home Assistant out of reach: said here instead — the phone is on the
@@ -2287,13 +2293,26 @@
       var mode = this.voiceMode || "all";
       if (this.config.voice === false || mode === "off" || (mode === "alerts" && kind === "nav") || !text) return;
       var seq = this.saySeq = (this.saySeq || 0) + 1, engine = this.ttsEntity();
-      var browser = () => {
-        if (!window.speechSynthesis) return;
-        try { var u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch (e) { /* no voice on this screen */ }
+      var mute = (why) => { if (tell) this.toast("Pas de voix · " + why, 10000); };
+      // `why`: what kept Igor's own voice from speaking, said only if the browser's fails too.
+      var browser = (why) => {
+        why = why ? "voix d'Igor : " + why + " ; " : "";
+        if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { mute(why + "ce navigateur n'a pas de synthèse vocale"); return; }
+        try {
+          var u = new SpeechSynthesisUtterance(text), done = false;
+          u.lang = "fr-FR";
+          if (tell) {
+            u.onstart = () => { done = true; };
+            u.onend = () => { done = true; };
+            u.onerror = (ev) => { if (done) return; done = true; mute(why + "la voix du navigateur a échoué" + (ev && ev.error ? " (" + ev.error + ")" : "")); };
+            setTimeout(() => { if (done || window.speechSynthesis.speaking) return; done = true; mute(why + "le navigateur n'a pas de voix installée (ou il attend un toucher)"); }, 5000);
+          }
+          window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+        } catch (e) { mute(why + "la voix du navigateur a échoué"); }
       };
       // The head unit unreachable: Home Assistant's voice is too — the phone's own.
       if (here && vt) { browser(); return; }
-      if (!engine || !this._hass || !this._hass.callApi || this.ttsBroken > 2) { browser(); return; }
+      if (!engine || !this._hass || !this._hass.callApi || (this.ttsBroken > 2 && !tell)) { browser(engine ? this.ttsWhy : ""); return; }
       var cache = this.ttsCache || (this.ttsCache = {});
       // An <audio> element takes Android's audio focus: Deezer pauses and
       // does not always come back. The Web Audio graph does not ask for the
@@ -2301,8 +2320,8 @@
       // fallback when Web Audio cannot play (no context, still locked).
       var element = (url) => {
         var a = this.audio || (this.audio = new Audio());
-        try { a.pause(); a.src = url; var pr = a.play(); if (pr && pr.catch) pr.catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; browser(); }); }
-        catch (e) { browser(); }
+        try { a.pause(); a.src = url; var pr = a.play(); if (pr && pr.catch) pr.catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; this.ttsWhy = "le navigateur a refusé de jouer le son"; browser(this.ttsWhy); }); }
+        catch (e) { browser("le navigateur a refusé de jouer le son"); }
       };
       var play = (url) => {
         if (seq !== this.saySeq) return;
@@ -2316,7 +2335,8 @@
           src.start(); this.voiceNode = src;
         };
         var run = () => {
-          if (ctx.state !== "running") { element(url); return; }
+          // A sound held by the page itself (the site's): played as it is, never fetched again.
+          if (ctx.state !== "running" || /^blob:/.test(url)) { element(url); return; }
           if (bufs[url]) { go(bufs[url]); return; }
           fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
             .then((ab) => new Promise((ok, ko) => ctx.decodeAudioData(ab, ok, ko)))
@@ -2335,7 +2355,11 @@
           cache[text] = url;
           play(url);
         })
-        .catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; browser(); });
+        .catch((e) => {
+          this.ttsBroken = (this.ttsBroken || 0) + 1;
+          this.ttsWhy = String((e && (e.error || e.message)) || "pas de réponse").slice(0, 120);
+          browser(this.ttsWhy);
+        });
     },
     navTick(now, moving) {
       var R = this.route, p = this.pos;

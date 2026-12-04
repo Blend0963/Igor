@@ -824,8 +824,12 @@
         if (this._hass && this._hass.callWS) this._hass.callWS({ type: "frontend/set_user_data", key: "igor-gps-voice", value: this.voiceMode }).catch(() => {});
         if (this.voiceMode === "off") this.hush();
         showVoice();
-        this.toast(LABEL[this.voiceMode], 2500);
-        if (this.voiceMode !== "off") this.say(this.voiceMode === "all" ? "Guidage vocal complet" : "Alertes seulement", "alert");
+        // « Essayer la voix » : la phrase est dite ; si rien ne peut parler ici, l'écran dit pourquoi.
+        if (this.voiceMode === "off") this.toast(LABEL[this.voiceMode], 2500);
+        else {
+          this.toast(LABEL[this.voiceMode], 6000, { label: "Essayer la voix", run: () => this.say("Voici la voix du guidage d'Igor.", "alert", false, true) });
+          this.say(this.voiceMode === "all" ? "Guidage vocal complet" : "Alertes seulement", "alert", false, true);
+        }
       });
       // A browser plays no sound before the screen was touched once: the
       // first touch anywhere opens the sound for the whole drive.
@@ -2312,6 +2316,8 @@
       // gesture); a zoom by the buttons or a framing eases there at its end.
       map.on("zoom", (e) => {
         if (this.arOn || !this.pitchOn() || !(e && e.originalEvent)) return;
+        // The 2D kept by hand (« 3D vue », gps-dock.js): let go once zoomed out to the flat map.
+        this.vueZoomed();
         // Held after « Nord »: let go once zoomed out to the flat map.
         if (this.pitchHold != null) { if (this.pitchLaw(map.getZoom(), this.pitchBase()) < 0.5) this.pitchHold = null; else return; }
         var want = this.pitchLaw(map.getZoom(), this.pitchBase()), tr = map.transform;
@@ -2328,7 +2334,12 @@
       map.on("pitchend", () => this.refreshPois());
       // Tilted by hand (two fingers): that tilt is kept, zooming in or out,
       // until « Recentrer » or a zoom out to the flat map and back in.
-      map.on("pitchend", (e) => { if (!this.arOn && e && e.originalEvent && this.pitchOn()) this.pitchHold = map.getPitch(); });
+      // Laid flat by hand: the map stays flat (the 2D lock, gps-dock.js) until
+      // a zoom out to the flat map and back in, or the « 3D vue » button.
+      map.on("pitchend", (e) => { if (!this.arOn && e && e.originalEvent && this.pitchOn()) this.vueTilted(); });
+      // « 3D vue » says the view of the moment.
+      map.on("pitchend", () => this.vueDraw());
+      map.on("zoomend", () => this.vueDraw());
       // A tap on the map asks what to do with the place under the finger.
       // (The held finger was tried twice for the same ask; twice the radio's
       // browsers kept the question to themselves. The plain tap answers.)

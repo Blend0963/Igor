@@ -43,6 +43,7 @@ const got = require("mapbox-gl/package.json").version;
 // (server/…/src/site/page.ts) : la carte y est essayée sous cette politique.
 const PAGE_TS = join(here, "..", "..", "server", "src", "home-mind-server", "src", "site", "page.ts");
 const CSP = (() => { try { return JSON.parse(/SITE_PAGE_CSP = (\[[\s\S]*?\])\.join/.exec(readFileSync(PAGE_TS, "utf8"))[1]).join("; "); } catch (e) { return ""; } })();
+const SITE_HASS = join(here, "..", "..", "server", "src", "home-mind-server", "public", "site", "site-hass.js");
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html" };
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://banc");
@@ -52,7 +53,9 @@ const server = createServer((req, res) => {
     res.end("<!doctype html><meta charset=utf-8><title>banc</title><body style='margin:0;background:#0d1014'>");
     return;
   }
-  if (url.pathname === "/igor-wall.js") file = target;
+  // Le « hass » du site (server/…/public/site/site-hass.js), pour l'essai de la voix.
+  if (url.pathname === "/site/site-hass.js") file = SITE_HASS;
+  else if (url.pathname === "/igor-wall.js") file = target;
   // MapLibre, comme l'image le met dans frontend/vendor/ (la version de son Dockerfile).
   else if (maplibreDist && /^\/nives_static\/vendor\/maplibre-gl\.(js|css)$/.test(url.pathname)) file = join(maplibreDist, url.pathname.slice("/nives_static/vendor/".length));
   else if (url.pathname.startsWith("/nives_static/")) {
@@ -75,7 +78,9 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e && e.message || e)));
 
 // Un style vide tient lieu de celui de Mapbox : le moteur est le vrai, les données non.
-const STYLE = { version: 8, name: "banc", sources: {}, layers: [{ id: "fond", type: "background", paint: { "background-color": "#1b2a4a" } }] };
+// « glyphs » : sans lui, le moteur refuse tout calque qui porte un texte (les sommets, les
+// insignes des stations) ; les polices elles-mêmes ne sont pas servies (204).
+const STYLE = { version: 8, name: "banc", glyphs: "mapbox://fonts/mapbox/{fontstack}/{range}.pbf", sources: {}, layers: [{ id: "fond", type: "background", paint: { "background-color": "#1b2a4a" } }] };
 await page.route("**/*", (route) => {
   const u = new URL(route.request().url());
   if (u.origin === origin) return route.continue();
@@ -283,6 +288,39 @@ const panel = async (name) => {
   await sc.screenshot({ path: join(OUT, "explorer-theme-" + name + ".png") });
   return out;
 };
+// Les lieux suivent le thème (comme les deux styles de l'origine) : avec « Igor », les
+// épingles d'Igor (le calque « igor-mbx-poi » sur les lieux de Mapbox, les points de vue
+// dès le zoom 12, les sommets dès le zoom 11) et les lieux de Mapbox éteints ; avec
+// « Mapbox », ses lieux et ses étiquettes d'origine, les épingles d'Igor éteintes.
+const lieux = () => sc.evaluate(() => {
+  const c = document.getElementById("site"), m = c.map, asked = {};
+  const L = (id) => (m.getLayer(id) ? { vis: m.getLayoutProperty(id, "visibility") || "visible", min: m.getLayer(id).minzoom } : null);
+  const real = m.setConfigProperty;
+  m.setConfigProperty = function (imp, k, v) { asked[k] = v; try { return real.apply(this, arguments); } catch (e) { return undefined; } };
+  c.mbLookKept = null; c.mbFont = null;
+  try { c.placesApply(); } finally { m.setConfigProperty = real; }
+  // Une épingle d'Igor : dessinée à la demande de la carte (gpsPlaceIcon), par famille.
+  const pin = "igl|manger|silverware-fork-knife", car = "igl|voiture|gas-station";
+  [pin, car].forEach((id) => { if (!m.hasImage(id)) m.fire("styleimagemissing", { id }); });
+  const size = (z, id) => { const e = m.getLayoutProperty("igor-mbx-poi", "icon-size"); return JSON.stringify(e).length; };
+  c.drvBig = null; const wasRoute = c.route, wasCar = c.byCar;
+  const sizeFree = JSON.stringify(m.getLayoutProperty("igor-mbx-poi", "icon-size"));
+  c.route = { coords: [] }; c.byCar = () => true; c.drivingSize();
+  const sizeTrip = JSON.stringify(m.getLayoutProperty("igor-mbx-poi", "icon-size"));
+  c.route = wasRoute; c.byCar = wasCar; c.drivingSize();
+  return { igor: c.mbIgor(), basePois: c.basePois(), font: c.mbFontName(), families: c.placesFamilies().length,
+    mbx: L("igor-mbx-poi"), views: L("igor-views"), peaks: L("igor-peaks"), stops: L("igor-tl-stc"),
+    poiLabels: asked.showPointOfInterestLabels, transitLabels: asked.showTransitLabels, pins: m.hasImage(pin) && m.hasImage(car),
+    carBigger: sizeFree.indexOf("1.35") > 0 && sizeFree.indexOf("0.85") > 0, tripBigger: sizeTrip !== sizeFree && sizeTrip.indexOf("1.5") > 0,
+    back: JSON.stringify(m.getLayoutProperty("igor-mbx-poi", "icon-size")) === sizeFree };
+});
+const lIgor = await lieux();
+check(lIgor.igor && !lIgor.basePois && lIgor.mbx && lIgor.mbx.vis === "visible" && lIgor.mbx.min === 15 && lIgor.poiLabels === false && lIgor.pins && lIgor.families === 9 && lIgor.font === "Barlow",
+  "thème Igor : les lieux en épingles d'Igor (9 familles) sur ceux de Mapbox, les étiquettes de Mapbox éteintes", JSON.stringify(lIgor));
+check(lIgor.views && lIgor.views.vis === "visible" && lIgor.views.min === 12 && lIgor.peaks && lIgor.peaks.vis === "visible" && lIgor.peaks.min === 11,
+  "thème Igor : les points de vue dès le zoom 12, les sommets dès le zoom 11", JSON.stringify({ views: lIgor.views, peaks: lIgor.peaks }));
+check(lIgor.carBigger && lIgor.tripBigger && lIgor.back, "les lieux de la voiture plus gros que les autres, et une fois et demie plus gros pendant un trajet en voiture", JSON.stringify({ voiture: lIgor.carBigger, trajet: lIgor.tripBigger, retour: lIgor.back }));
+check(lIgor.stops && lIgor.stops.vis === "visible" && lIgor.stops.min === 12.5 && lIgor.transitLabels === false, "les stations de transport en pastilles d'Igor (dès le zoom 12,5), celles de Mapbox éteintes", JSON.stringify({ stops: lIgor.stops, transitLabels: lIgor.transitLabels }));
 const tIgor = await panel("igor");
 check(tIgor.secs[0] === "Thème de la carte" && tIgor.secs.indexOf("Éclairage") < 0 && tIgor.themes.join(",") === "Igor · noir*,Mapbox · ses couleurs" && !tIgor.pills.length, "Calques, thème Igor : les deux thèmes, pas d'éclairage", JSON.stringify(tIgor));
 await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector('#ptypes .lp-themes button[data-t="mapbox"]').click());
@@ -292,9 +330,79 @@ const tMbx = await panel("mapbox");
 const tMbxState = await sc.evaluate(() => { const c = document.getElementById("site"); return { theme: localStorage.getItem("igor-theme"), keys: Object.keys(c.mbPalette()).length, loaded: !!(c.map && c.mapboxCfg && c.map.loaded()) }; });
 check(tMbx.themes.join(",") === "Igor · noir,Mapbox · ses couleurs*" && tMbx.pills.join(",") === "Auto,Aube,Jour,Crépuscule,Nuit" && tMbxState.theme === "mapbox" && tMbxState.keys === 0 && tMbxState.loaded,
   "Calques, thème Mapbox : gardé, la carte repart sans recoloration, et les 5 éclairages", JSON.stringify(Object.assign({}, tMbx, tMbxState)));
+const lMbx = await lieux();
+check(!lMbx.igor && lMbx.basePois && lMbx.mbx && lMbx.mbx.vis === "none" && lMbx.poiLabels === true && lMbx.font === "DIN Pro",
+  "thème Mapbox : les lieux et les étiquettes d'origine de Mapbox, les épingles d'Igor éteintes", JSON.stringify(lMbx));
 await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector("#ptypes .lp-pills button[data-l=dawn]").click());
 check(await sc.evaluate(() => { const c = document.getElementById("site"); return localStorage.getItem("igor-eclairage") === "dawn" && c.lightPreset() === "dawn" && c.mbPreset === "dawn"; }), "thème Mapbox : « Aube » est appliqué à la carte et gardé");
 await sc.evaluate(() => { localStorage.removeItem("igor-theme"); localStorage.removeItem("igor-eclairage"); });
+
+// « Essayer la voix » sur le site. La voix d'Igor passe par le site (tts_get_url → /site/api/igor/tts) ;
+// refusée ou absente, la voix du navigateur ; si rien ne parle, l'écran dit pourquoi.
+// (Le son lui-même n'est pas écouté au banc : Chromium sans écran n'a ni voix ni sortie audio.)
+const voix = await sc.evaluate(async () => {
+  const c = document.getElementById("site"), r = c.shadowRoot, asked = [];
+  const toastNow = () => { const t = r.getElementById("toast"); return t && !t.hidden ? t.textContent : ""; };
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const hass0 = c._hass;
+  // 1. Le serveur d'Igor donne le son : il est joué (un <audio> sur le son gardé par la page).
+  c.ttsBroken = 0; c.ttsCache = {}; c.voiceMode = "all";
+  c._hass = Object.assign({}, hass0, { callApi: async (m, p, b) => { if (p === "tts_get_url") { asked.push(b.message); return { url: URL.createObjectURL(new Blob([new Uint8Array(64)], { type: "audio/mpeg" })) }; } return hass0.callApi(m, p, b); } });
+  const engine = c.ttsEntity();
+  r.getElementById("voice").click(); r.getElementById("voice").click(); r.getElementById("voice").click();   // alertes → muet → tout
+  const label = toastNow();
+  const button = [...r.querySelectorAll("#toast button")].map((b) => b.textContent).join(",");
+  await wait(300);
+  const played = !!(c.audio && /^blob:/.test(c.audio.src));
+  await wait(1200);   // (le faux son du banc ne se joue pas : la carte l'a dit, on repart d'un écran net)
+  // 2. Ni la voix d'Igor (rôle sans parole) ni celle du navigateur : la raison à l'écran.
+  c.ttsBroken = 0; c.ttsCache = {}; c.audio = null;
+  c._hass = Object.assign({}, hass0, { callApi: async (m, p, b) => { if (p === "tts_get_url") throw Object.assign(new Error("votre rôle ne permet pas de parler avec Igor"), { error: "votre rôle ne permet pas de parler avec Igor", status_code: 403 }); return hass0.callApi(m, p, b); } });
+  const synth = window.speechSynthesis; let spoke = 0;
+  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { cancel() {}, speaking: false, speak(u) { spoke++; setTimeout(() => u.onerror && u.onerror({ error: "synthesis-unavailable" }), 50); } } });
+  r.getElementById("toast").hidden = true;
+  c.say("Voici la voix du guidage d'Igor.", "alert", false, true);
+  await wait(400);
+  const why = toastNow();
+  // 3. Pas de synthèse vocale du tout dans ce navigateur.
+  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined });
+  c.say("Essai", "alert", false, true); await wait(300);
+  const none = toastNow();
+  // 4. Sans « Essayer » (le guidage) : jamais de message.
+  r.getElementById("toast").hidden = true;
+  c.say("Tournez à droite", "nav"); await wait(300);
+  const quiet = toastNow();
+  Object.defineProperty(window, "speechSynthesis", { configurable: true, value: synth });
+  c._hass = hass0; c.ttsBroken = 0;
+  return { engine, asked, label, button, played, spoke, why, none, quiet };
+});
+check(voix.engine === "site" && voix.button === "Essayer la voix" && voix.asked.length >= 1 && voix.played, "la voix sur le site : la voix d'Igor est demandée au site et jouée, le bouton « Essayer la voix » est là", JSON.stringify({ engine: voix.engine, asked: voix.asked, label: voix.label, button: voix.button, played: voix.played }));
+check(voix.spoke === 1 && /^Pas de voix · voix d'Igor : votre rôle ne permet pas de parler avec Igor ; la voix du navigateur a échoué \(synthesis-unavailable\)$/.test(voix.why), "« Essayer la voix » : la voix d'Igor refusée, celle du navigateur est essayée ; si elle échoue aussi, l'écran dit pourquoi", voix.why);
+check(/^Pas de voix · .*ce navigateur n'a pas de synthèse vocale$/.test(voix.none) && voix.quiet === "", "sans synthèse vocale dans le navigateur : dit à l'essai, jamais pendant le guidage", JSON.stringify({ essai: voix.none, guidage: voix.quiet }));
+// Le « hass » du site : tts_get_url demande le son à /site/api/igor/tts et le garde ; un refus donne sa raison.
+const sh = await browser.newPage();
+const shErrors = [];
+sh.on("pageerror", (e) => shErrors.push(String(e && e.message || e)));
+const ttsAsked = [];
+await sh.route("**/site/api/igor/tts", (route) => {
+  const body = JSON.parse(route.request().postData() || "{}");
+  ttsAsked.push({ text: body.text, site: route.request().headers()["x-igor-site"] });
+  return body.text === "refus" ? route.fulfill({ status: 403, json: { error: "not allowed" } }) : body.text === "sans" ? route.fulfill({ status: 400, json: { error: "bad request" } }) : route.fulfill({ status: 200, contentType: "audio/mpeg", body: Buffer.alloc(64) });
+});
+await sh.goto(origin + "/");
+await sh.addScriptTag({ url: "/site/site-hass.js" });
+const shOut = await sh.evaluate(async () => {
+  const h = window.IgorSite.hass(), out = {};
+  const ok = await h.callApi("POST", "tts_get_url", { engine_id: "site", message: "Bonjour", language: "fr" });
+  out.url = /^blob:/.test(ok.url); out.size = (await (await fetch(ok.url)).blob()).size;
+  for (const t of ["refus", "sans"]) { try { await h.callApi("POST", "tts_get_url", { message: t }); out[t] = "pas d'erreur"; } catch (e) { out[t] = e.error || e.message; } }
+  out.base = h.nivesBase;
+  return out;
+});
+check(shOut.url && shOut.size === 64 && ttsAsked[0] && ttsAsked[0].text === "Bonjour" && ttsAsked[0].site === "1", "site-hass.js : tts_get_url demande le son à la voix d'Igor du site (/site/api/igor/tts) et le rend à la carte", JSON.stringify({ ...shOut, asked: ttsAsked[0] }));
+check(/rôle/.test(shOut.refus) && /pas réglée/.test(shOut.sans), "site-hass.js : un refus ou une voix non réglée donne sa raison", JSON.stringify({ refus: shOut.refus, sans: shOut.sans }));
+check(shErrors.length === 0, "site-hass.js : aucune erreur", shErrors.join(" | "));
+await sh.close();
 
 // Un itinéraire sans clé de trafic (ni TomTom ni HERE) : la carte demande quand
 // même au serveur d'Igor (nives.route), qui répond avec Mapbox ; « enabled: false »

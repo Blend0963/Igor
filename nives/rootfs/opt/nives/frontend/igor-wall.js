@@ -6145,7 +6145,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.65.1";
+  var GPS_CARD_VERSION = "0.66.1";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -8631,8 +8631,12 @@
         if (this._hass && this._hass.callWS) this._hass.callWS({ type: "frontend/set_user_data", key: "igor-gps-voice", value: this.voiceMode }).catch(() => {});
         if (this.voiceMode === "off") this.hush();
         showVoice();
-        this.toast(LABEL[this.voiceMode], 2500);
-        if (this.voiceMode !== "off") this.say(this.voiceMode === "all" ? "Guidage vocal complet" : "Alertes seulement", "alert");
+        // « Essayer la voix » : la phrase est dite ; si rien ne peut parler ici, l'écran dit pourquoi.
+        if (this.voiceMode === "off") this.toast(LABEL[this.voiceMode], 2500);
+        else {
+          this.toast(LABEL[this.voiceMode], 6000, { label: "Essayer la voix", run: () => this.say("Voici la voix du guidage d'Igor.", "alert", false, true) });
+          this.say(this.voiceMode === "all" ? "Guidage vocal complet" : "Alertes seulement", "alert", false, true);
+        }
       });
       // A browser plays no sound before the screen was touched once: the
       // first touch anywhere opens the sound for the whole drive.
@@ -10119,6 +10123,8 @@
       // gesture); a zoom by the buttons or a framing eases there at its end.
       map.on("zoom", (e) => {
         if (this.arOn || !this.pitchOn() || !(e && e.originalEvent)) return;
+        // The 2D kept by hand (« 3D vue », gps-dock.js): let go once zoomed out to the flat map.
+        this.vueZoomed();
         // Held after « Nord »: let go once zoomed out to the flat map.
         if (this.pitchHold != null) { if (this.pitchLaw(map.getZoom(), this.pitchBase()) < 0.5) this.pitchHold = null; else return; }
         var want = this.pitchLaw(map.getZoom(), this.pitchBase()), tr = map.transform;
@@ -10135,7 +10141,12 @@
       map.on("pitchend", () => this.refreshPois());
       // Tilted by hand (two fingers): that tilt is kept, zooming in or out,
       // until « Recentrer » or a zoom out to the flat map and back in.
-      map.on("pitchend", (e) => { if (!this.arOn && e && e.originalEvent && this.pitchOn()) this.pitchHold = map.getPitch(); });
+      // Laid flat by hand: the map stays flat (the 2D lock, gps-dock.js) until
+      // a zoom out to the flat map and back in, or the « 3D vue » button.
+      map.on("pitchend", (e) => { if (!this.arOn && e && e.originalEvent && this.pitchOn()) this.vueTilted(); });
+      // « 3D vue » says the view of the moment.
+      map.on("pitchend", () => this.vueDraw());
+      map.on("zoomend", () => this.vueDraw());
       // A tap on the map asks what to do with the place under the finger.
       // (The held finger was tried twice for the same ask; twice the radio's
       // browsers kept the question to themselves. The plain tap answers.)
@@ -12235,10 +12246,12 @@
         }
       } catch (e) { /* the route's own jams still show */ }
     },
-    // The look on Mapbox: Mapbox's own (its places, street names, font), or
-    // « Igor Signature » (Igor's pins, Rubik, no street names). `map_look`
-    // in the card, or « Style de la carte » in the settings.
-    mbIgor() { var L = this.look || {}, v = L.mb != null ? L.mb : this.config.map_look; return v === "igor"; },
+    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js):
+    // theme « Igor »: Igor's pins (the nine families, over Mapbox's own
+    // places), Barlow; theme « Mapbox »: Mapbox's own places and labels, its
+    // font. The former « Style de la carte » setting and `map_look` gave the
+    // same two looks; since 0.65.1 the theme alone chooses.
+    mbIgor() { return this.themeGet() === "igor"; },
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
@@ -12730,6 +12743,9 @@
     // Igor's text-to-speech entity (`tts_entity:`, else the one Igor's integration made).
     ttsEntity() {
       if (this.config.tts_entity) return this.config.tts_entity;
+      // On Igor's site: Igor's voice comes through the site (site-hass.js answers
+      // `tts_get_url` with the sound made by Igor's server), no entity to find.
+      if (this.onSite()) return "site";
       if (this.ttsId !== undefined) return this.ttsId;
       var ids = Object.keys((this._hass && this._hass.states) || {}).filter(function (id) { return id.indexOf("tts.") === 0; });
       this.ttsId = ids.find(function (id) { return /igor|nives/.test(id); }) || null;
@@ -12738,8 +12754,9 @@
     // Spoken in Igor's own voice (its text-to-speech, made by the server and
     // played here; each sentence kept, said again at no cost), else the
     // browser's. `kind`: "nav" for a turn (only with the voice on « tout »),
-    // else a warning (also with « alertes seulement »).
-    say(text, kind, here) {
+    // else a warning (also with « alertes seulement »). `tell` (« Essayer la
+    // voix »): no voice at all is said on the screen, with the reason.
+    say(text, kind, here, tell) {
       // voice_to: input_text.x — the words go to the screen that speaks (the
       // head unit's igor-guide-card), not out of this one: « ms|kind|text ».
       // Home Assistant out of reach: said here instead — the phone is on the
@@ -12755,13 +12772,26 @@
       var mode = this.voiceMode || "all";
       if (this.config.voice === false || mode === "off" || (mode === "alerts" && kind === "nav") || !text) return;
       var seq = this.saySeq = (this.saySeq || 0) + 1, engine = this.ttsEntity();
-      var browser = () => {
-        if (!window.speechSynthesis) return;
-        try { var u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch (e) { /* no voice on this screen */ }
+      var mute = (why) => { if (tell) this.toast("Pas de voix · " + why, 10000); };
+      // `why`: what kept Igor's own voice from speaking, said only if the browser's fails too.
+      var browser = (why) => {
+        why = why ? "voix d'Igor : " + why + " ; " : "";
+        if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { mute(why + "ce navigateur n'a pas de synthèse vocale"); return; }
+        try {
+          var u = new SpeechSynthesisUtterance(text), done = false;
+          u.lang = "fr-FR";
+          if (tell) {
+            u.onstart = () => { done = true; };
+            u.onend = () => { done = true; };
+            u.onerror = (ev) => { if (done) return; done = true; mute(why + "la voix du navigateur a échoué" + (ev && ev.error ? " (" + ev.error + ")" : "")); };
+            setTimeout(() => { if (done || window.speechSynthesis.speaking) return; done = true; mute(why + "le navigateur n'a pas de voix installée (ou il attend un toucher)"); }, 5000);
+          }
+          window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+        } catch (e) { mute(why + "la voix du navigateur a échoué"); }
       };
       // The head unit unreachable: Home Assistant's voice is too — the phone's own.
       if (here && vt) { browser(); return; }
-      if (!engine || !this._hass || !this._hass.callApi || this.ttsBroken > 2) { browser(); return; }
+      if (!engine || !this._hass || !this._hass.callApi || (this.ttsBroken > 2 && !tell)) { browser(engine ? this.ttsWhy : ""); return; }
       var cache = this.ttsCache || (this.ttsCache = {});
       // An <audio> element takes Android's audio focus: Deezer pauses and
       // does not always come back. The Web Audio graph does not ask for the
@@ -12769,8 +12799,8 @@
       // fallback when Web Audio cannot play (no context, still locked).
       var element = (url) => {
         var a = this.audio || (this.audio = new Audio());
-        try { a.pause(); a.src = url; var pr = a.play(); if (pr && pr.catch) pr.catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; browser(); }); }
-        catch (e) { browser(); }
+        try { a.pause(); a.src = url; var pr = a.play(); if (pr && pr.catch) pr.catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; this.ttsWhy = "le navigateur a refusé de jouer le son"; browser(this.ttsWhy); }); }
+        catch (e) { browser("le navigateur a refusé de jouer le son"); }
       };
       var play = (url) => {
         if (seq !== this.saySeq) return;
@@ -12784,7 +12814,8 @@
           src.start(); this.voiceNode = src;
         };
         var run = () => {
-          if (ctx.state !== "running") { element(url); return; }
+          // A sound held by the page itself (the site's): played as it is, never fetched again.
+          if (ctx.state !== "running" || /^blob:/.test(url)) { element(url); return; }
           if (bufs[url]) { go(bufs[url]); return; }
           fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
             .then((ab) => new Promise((ok, ko) => ctx.decodeAudioData(ab, ok, ko)))
@@ -12803,7 +12834,11 @@
           cache[text] = url;
           play(url);
         })
-        .catch(() => { this.ttsBroken = (this.ttsBroken || 0) + 1; browser(); });
+        .catch((e) => {
+          this.ttsBroken = (this.ttsBroken || 0) + 1;
+          this.ttsWhy = String((e && (e.error || e.message)) || "pas de réponse").slice(0, 120);
+          browser(this.ttsWhy);
+        });
     },
     navTick(now, moving) {
       var R = this.route, p = this.pos;
@@ -14820,16 +14855,18 @@
         var firstSym = ((map.getStyle().layers || []).find((l) => l.type === "symbol") || {}).id;
         // The marked trails, as vector lines (Igor's server keeps them, from
         // OpenStreetMap): red on white for the GR, red on yellow for the GRP,
-        // yellow for the PR — or the colour the trail itself declares.
+        // yellow for the PR — or the colour the trail itself declares. Seen
+        // from far (under zoom 9.5, where no square is asked any more), they
+        // go: the map stays readable, as a walker's map does.
         if (!map.getSource("igor-trails")) {
           map.addSource("igor-trails", { type: "geojson", data: this.trailsData || { type: "FeatureCollection", features: [] }, attribution: "© OpenStreetMap" });
           var net = ["get", "net"];
           var col = ["to-color", ["get", "colour"], ["match", net, ["iwn", "nwn", "rwn"], "#e5323b", "lwn", "#f2c14e", "#c06cd8"]];
           var cas = ["match", net, ["iwn", "nwn"], "#ffffff", "rwn", "#f2c14e", "rgba(7,8,10,0.45)"];
           var wd = (a, b) => ["interpolate", ["linear"], ["zoom"], 10, a, 16, b];
-          map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
-          map.addLayer({ id: "igor-trails-case", type: "line", source: "igor-trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": cas, "line-width": wd(3, 7.5) } }, firstSym);
-          map.addLayer({ id: "igor-trails", type: "line", source: "igor-trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": col, "line-width": wd(1.6, 4.5) } }, firstSym);
+          map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", minzoom: 9.5, filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
+          map.addLayer({ id: "igor-trails-case", type: "line", source: "igor-trails", minzoom: 9.5, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": cas, "line-width": wd(3, 7.5) } }, firstSym);
+          map.addLayer({ id: "igor-trails", type: "line", source: "igor-trails", minzoom: 9.5, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": col, "line-width": wd(1.6, 4.5) } }, firstSym);
           var tfont = null;
           (map.getStyle().layers || []).some((l) => { var f = l.layout && l.layout["text-font"]; if (Array.isArray(f) && typeof f[0] === "string") { tfont = f; return true; } return false; });
           if (tfont) map.addLayer({ id: "igor-trails-ref", type: "symbol", source: "igor-trails", minzoom: 12,
@@ -15997,7 +16034,9 @@
   //    d'Igor), sans choix d'éclairage ;
   //  - « Mapbox » : Mapbox Standard tel quel (ses couleurs), éclairage Auto
   //    (le soleil de sun.sun, sinon l'heure), Aube, Jour, Crépuscule ou Nuit.
-  // Les lieux sont ceux de la carte dans les deux thèmes. Le fond d'Igor (la
+  // Les lieux suivent le thème (gps-core.js, mbIgor) : avec « Igor », les épingles
+  // d'Igor (ses neuf familles) ; avec « Mapbox », les lieux et les étiquettes
+  // d'origine de Mapbox. Le fond d'Igor (la
   // carte de secours, /…/spare/style.json) n'est plus un choix : il ne sert
   // qu'au secours, quand Mapbox manque. TomTom reste un fond de plus là où le
   // tableau le prévoit. Tout est gardé dans ce navigateur (localStorage).
@@ -16210,7 +16249,9 @@
     }
     return out;
   });
-  // La 2D gardée : l'inclinaison de base vaut 0 (la loi du zoom suit).
+  // La 2D gardée (le verrou) : l'inclinaison de base vaut 0 (la loi du zoom suit).
+  // `pitchBase3d` : celle du réglage, verrou ou non (pour savoir quand le lâcher).
+  IgorGpsCard.prototype.pitchBase3d = IgorGpsCard.prototype.pitchBase;
   gpsWrap("pitchBase", function (orig, args) { return this.flat2d ? 0 : orig.apply(this, args); });
 
   Object.assign(IgorGpsCard.prototype, {
@@ -16218,9 +16259,11 @@
     c59Build() {
       var $ = this.$, card = $("card");
       card.classList.add("c59");
-      try { this.flat2d = localStorage.getItem(GPS_VUE_KEY) === "1"; } catch (e) { this.flat2d = false; }
+      this.flat2d = false;
       if (this.config.controls === "rail" && !this.config.display_only) { this.gvRailBuild(); return; }
       if (!this.dockOn()) return;
+      // La 2D gardée (le verrou) : là où le bouton « 3D vue » permet d'en sortir.
+      try { this.flat2d = localStorage.getItem(GPS_VUE_KEY) === "1"; } catch (e) { this.flat2d = false; }
       // Lieux et Calques : leurs nouvelles feuilles (le bouton est remplacé par
       // sa copie, sans l'ancien geste ; son identifiant reste).
       var swap = (id, fn) => { var old = $(id), b = old.cloneNode(true); old.replaceWith(b); b.addEventListener("click", fn); return b; };
@@ -16251,24 +16294,66 @@
       var $ = this.$, open = (id) => { var e = $(id); return !!e && !e.hidden; };
       [["fuel", open("fpanel")], ["places", open("plieux")], ["layers", open("ptypes")], ["trips", open("tpanel") || !!this.rec]].forEach((x) => { var b = $(x[0]); if (b) b.classList.toggle("cur", x[1]); });
     },
-    // 2D ⇄ 3D : à plat (vu de dessus), ou incliné comme le réglage le veut.
-    vueToggle() {
-      this.flat2d = !this.flat2d;
-      try { localStorage.setItem(GPS_VUE_KEY, this.flat2d ? "1" : "0"); } catch (e) { /* cette fois seulement */ }
-      this.pitchHold = null;
+    // 2D ⇄ 3D. La règle (origine : l'inclinaison suit le zoom, à plat de loin,
+    // en 3D de près) : en dézoomant, la 2D ; en zoomant, la 3D. Remise à plat
+    // par l'utilisateur (ce bouton, ou deux doigts), la carte reste en 2D — le
+    // verrou `flat2d` — jusqu'à ce qu'il dézoome jusqu'à la carte à plat, puis
+    // rezoome. Le bouton a toujours le dernier mot : il montre la vue du moment
+    // et la change tout de suite, verrou ou loi du zoom.
+    // La vue voulue en ce moment : le verrou, sinon l'inclinaison tenue, sinon la loi du zoom.
+    vueIs3d() {
       var map = this.map;
-      if (map) {
-        var want = this.flat2d ? 0 : this.pitchLaw(map.getZoom(), this.pitchBase());
-        if (!this.follow) map.easeTo({ pitch: want, duration: 400 });
-      }
-      this.vueDraw();
-      this.toast(this.flat2d ? "Carte à plat (2D)" : "Carte en relief (3D)", 2000);
+      if (this.flat2d) return false;
+      if (this.pitchHold != null) return this.pitchHold > 1;
+      if (map && map.getZoom) return this.pitchLaw(map.getZoom(), this.pitchBase3d()) > 1;
+      return true;
     },
-    vueDraw() {
+    vueLock(on) {
+      on = !!on;
+      if (on === !!this.flat2d) return;
+      this.flat2d = on;
+      try { localStorage.setItem(GPS_VUE_KEY, on ? "1" : "0"); } catch (e) { /* cette fois seulement */ }
+      this.viewKey = null;
+      this.vueDraw();
+    },
+    // Le zoom de l'utilisateur est descendu jusqu'à la carte à plat : le verrou est lâché.
+    vueZoomed() {
+      var map = this.map;
+      if (!this.flat2d || !map || !this.pitchOn()) return;
+      if (this.pitchLaw(map.getZoom(), this.pitchBase3d()) < 0.5) this.vueLock(false);
+    },
+    // L'inclinaison donnée à deux doigts : à plat, le verrou ; inclinée, elle est tenue (comme à l'origine).
+    vueTilted() {
+      var map = this.map;
+      if (!map) return;
+      // Sans le bouton « 3D vue » (autoradio, second écran) : comme à l'origine, l'inclinaison est tenue.
+      if (!this.dockOn()) { this.pitchHold = map.getPitch(); return; }
+      if (map.getPitch() < 2) { this.pitchHold = null; this.vueLock(true); }
+      else { this.vueLock(false); this.pitchHold = map.getPitch(); }
+      this.vueDraw();
+    },
+    vueToggle() {
+      var map = this.map, to3d = !this.vueIs3d();
+      this.pitchHold = null;
+      this.vueLock(!to3d);
+      if (map) {
+        var want = to3d ? this.pitchLaw(map.getZoom(), this.pitchBase3d()) : 0;
+        // Demandée de loin, là où la loi du zoom met à plat : la 3D est tenue
+        // (jusqu'au prochain zoom de l'utilisateur à cette hauteur, ou « Recentrer »).
+        if (to3d && want < 1) { want = this.pitchBase3d() || 45; this.pitchHold = want; }
+        this.viewKey = null;
+        if (!this.follow || this.grabbed) map.easeTo({ pitch: want, duration: 400 }, { igorLaw: true });
+      }
+      this.vueDraw(to3d);
+      this.toast(to3d ? "Carte en relief (3D)" : "Carte à plat (2D) · jusqu'à ce que vous dézoomiez puis rezoomiez, ou ce bouton", 3500);
+    },
+    vueDraw(is3d) {
       var v = this.$("vue3d");
       if (!v) return;
-      v.firstChild.textContent = this.flat2d ? "2D" : "3D";
-      v.classList.toggle("on", !this.flat2d);
+      if (is3d == null) is3d = this.vueIs3d();
+      v.firstChild.textContent = is3d ? "3D" : "2D";
+      v.classList.toggle("on", !!is3d);
+      v.title = is3d ? "Vue 3D · toucher : à plat (2D)" : this.flat2d ? "Vue 2D gardée · toucher : 3D" : "Vue 2D · toucher : 3D";
     },
     // Ferme les feuilles et les panneaux du téléphone, sauf `keep`.
     closeSheets(keep) {
@@ -20199,7 +20284,7 @@
   }
   // On Mapbox: the light follows the hour by itself, the buildings, ground,
   // colours and names are Mapbox's — none of TomTom's settings apply.
-  var MAP3D_MBX = ["mb", "mf", "rn", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
+  var MAP3D_MBX = ["mf", "rn", "mv", "ro", "rw", "rc", "md", "ms", "rc2", "gl", "tr", "tf", "jm", "pi", "zm", "zp", "az", "cy", "fl", "px", "aa", "ips", "cpt"];
 
   // ----- The 3D map's look, set from the head unit's settings -----
   // One input_text holds it, short: « p=epure;bo=80;fw=none » — the preset,
@@ -20241,7 +20326,6 @@
     ["wd", "Sol & nature", "Vent", "feuilles et eau", "seg", [[0, "calme"], [0.5, "léger"], [1, "fort"]]],
     ["mf", "Lumière", "Police de la carte", "DIN Pro : celle de Mapbox · Barlow : celle de la carte d'Igor, étroite et nette · Rubik : ronde", "seg", [["din", "Mapbox (DIN Pro)"], ["barlow", "Igor (Barlow)"], ["rubik", "Rubik"]]],
     ["rn", "Lumière", "Noms des rues", "de près : ils apparaissent en zoomant, disparaissent de loin", "seg", [["pres", "de près"], ["toujours", "toujours"]]],
-    ["mb", "Lumière", "Style de la carte", "Mapbox : ses lieux, ses noms de rues, sa police · Igor Signature : les épingles d'Igor, la police Rubik · la vignette d'Igor au toucher d'un lieu, dans les deux", "seg", [["mapbox", "Mapbox"], ["igor", "Igor Signature"]]],
     ["dn", "Lumière", "Jour et nuit", "", "seg", [["auto", "selon le soleil"], ["day", "toujours jour"], ["night", "toujours nuit"]]],
     ["tn", "Lumière", "Couleurs de la carte la nuit", "toute la carte (sol, eau, parcs, routes, noms) : indigo d'Igor, bleu nuit, TomTom ou celles du style", "seg", [["indigo", "indigo"], ["bleu", "bleu nuit"], ["tomtom", "TomTom"], ["gris", "du style"]]],
     ["tj", "Lumière", "Couleurs de la carte le jour", "vives : verts francs, eau turquoise, bâtiments gris-bleu · ou celles de TomTom", "seg", [["vive", "vives"], ["tomtom", "TomTom"]]],
@@ -20258,7 +20342,7 @@
     ["cpt", "Performance", "Compteur d'images", "affiche les images par seconde en coin de carte", "sw"]
   ];
   // Not in the presets (left to the dashboard until changed here).
-  var MAP3D_FREE = { mv: "tard", ro: 100, mb: "mapbox", dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
+  var MAP3D_FREE = { mv: "tard", ro: 100, dn: "auto", ne: 3, pi: 60, zm: 17, az: 1, cy: "milieu", tn: "indigo", tj: "vive", zp: 1 };
   function map3dParse(str) {
     var out = { p: "epure", o: {} };
     String(str || "").split(";").forEach((kv) => {
