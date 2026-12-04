@@ -277,6 +277,24 @@ describe("POST /voiture/file", () => {
     expect((await car("POST", "/voiture/file", element(23, "geste", { geste: "plein" }, { at: T0 - 23 * 3_600_000 }))).status).toBe(200);
     expect(x.appels).toHaveLength(2);
   });
+  it("un geste dont l'heure est douteuse est daté à la réception : fait une fois, jamais 409", async () => {
+    const x = await banc();
+    const car = await x.b.device("autoradio");
+    // L'horloge de l'autoradio était fausse hors ligne : des années d'écart, dans un sens ou l'autre.
+    for (const [n, at] of [[30, 0], [31, T0 - 400 * 86_400_000], [32, T0 + 30 * 86_400_000]] as const) {
+      const res = await car("POST", "/voiture/file", element(n, "geste", { geste: "plein" }, { at, heure_douteuse: true }));
+      expect([res.status, await res.json()]).toEqual([200, { ok: true, deja: false }]);
+    }
+    expect(x.appels).toHaveLength(3);
+    // Rejoué : déjà fait, le bouton n'est pas pressé de nouveau.
+    expect(await (await car("POST", "/voiture/file", element(30, "geste", { geste: "plein" }, { at: 0, heure_douteuse: true }))).json()).toEqual({ ok: true, deja: true });
+    expect(x.appels).toHaveLength(3);
+    expect(x.lines.filter((l) => l.includes("daté à la réception"))).toHaveLength(3);
+    // Le reste des verrous tient : geste inconnu 404, heure sûre et vieille 409.
+    expect((await car("POST", "/voiture/file", element(33, "geste", { geste: "klaxon" }, { at: 0, heure_douteuse: true }))).status).toBe(404);
+    expect((await car("POST", "/voiture/file", element(34, "geste", { geste: "plein" }, { at: T0 - 25 * 3_600_000, heure_douteuse: false }))).status).toBe(409);
+    expect(x.appels).toHaveLength(3);
+  });
   it("un bouton réglé qui ne serait pas un input_button n'est jamais pressé", async () => {
     const x = await banc({ reglages: () => ({ v: 1, gestes: { plein: "lock.essai_porte" } }) });
     const car = await x.b.device("autoradio");

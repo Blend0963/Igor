@@ -19,7 +19,8 @@
  * trajet, une position, un nom d'entité ni l'identifiant du webhook.
  *
  * Erreurs : `{"ok":false,"error":"<mot>"}` avec les mots du contrat : 400 « requête refusée »,
- * 403 « not allowed », 404 « geste inconnu », 409 « trop tard », 429 « too soon »,
+ * 403 « not allowed », 404 « geste inconnu », 409 « trop tard » (un geste de plus de 24 h dont
+ * l'heure est sûre ; avec `heure_douteuse`, il est daté à la réception et fait), 429 « too soon »,
  * 502 « maison injoignable », 503 « non réglé ».
  */
 import { join } from "node:path";
@@ -246,6 +247,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     const parsed = tropGros(req) ? undefined : fileSchema.safeParse(deps.bodyOf(req));
     if (!parsed?.success) { refus(res, 400, "requête refusée"); return; }
     const { id, kind, at, data } = parsed.data;
+    const douteuse = parsed.data.heure_douteuse === true;
     const forme = kind === "trajet" ? trajetSchema.safeParse(data) : kind === "defauts" ? defautsSchema.safeParse(data) : kind === "effacement" ? effacementSchema.safeParse(data) : gesteSchema.safeParse(data);
     if (!forme.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`file:${d.id}`, [[FILE_PAR_MINUTE, 60_000], [FILE_PAR_JOUR, JOUR]])) { refus(res, 429, "too soon"); return; }
@@ -256,7 +258,9 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     try {
       if (kind === "geste") {
         const geste = (forme.data as z.infer<typeof gesteSchema>).geste;
-        if (Math.abs(now() - at) > JOUR) { log(`[voiture] ${d.id} : geste trop vieux, refusé`); refus(res, 409, "trop tard"); return; }
+        // Un geste fait hors ligne avec une horloge fausse (`heure_douteuse`) ne se perd pas : le site le
+        // date à sa propre heure de réception. Son identifiant le garde d'être fait deux fois.
+        if (!douteuse && Math.abs(now() - at) > JOUR) { log(`[voiture] ${d.id} : geste trop vieux, refusé`); refus(res, 409, "trop tard"); return; }
         const reglages = deps.reglages?.();
         if (!reglages) { refus(res, 503, "non réglé"); return; }
         const bouton = (VOITURE_GESTES as readonly string[]).includes(geste) ? reglages.gestes[geste as VoitureGeste] : undefined;
@@ -269,7 +273,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
           return;
         }
         vue.note(id);
-        log(`[voiture] ${d.id} : geste « ${geste} » fait`);
+        log(`[voiture] ${d.id} : geste « ${geste} » fait${douteuse ? " (heure de l'appareil douteuse : daté à la réception)" : ""}`);
         res.json({ ok: true, deja: false });
         return;
       }

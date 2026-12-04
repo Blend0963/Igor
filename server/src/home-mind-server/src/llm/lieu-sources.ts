@@ -72,10 +72,9 @@ export function lieuSources(site: SiteContexte, options: LieuSourcesOptions = {}
 
   const geo = site.geo;
   if (geo?.enabled) {
-    // Une question du site lui-même à igor-geo (niveau « site ») : `internal` ne nomme dans son
-    // type que le chemin des clés, mais pose n'importe quel chemin /geo/… tel quel.
-    const ask = (method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; body: unknown }> =>
-      (geo.internal as (m: "GET" | "POST", p: string, who: string, b?: unknown) => Promise<{ status: number; body: unknown }>).call(geo, method, path, "site:lieu", body);
+    // Une question du site lui-même à igor-geo (niveau « site »), par un chemin écrit ici.
+    const ask = (method: "GET" | "POST", path: `/geo/${string}`, body?: unknown): Promise<{ status: number; body: unknown }> =>
+      geo.internal(method, path, "site:lieu", body);
     const ici = (f: LieuFaits) => `lat=${f.lat.toFixed(5)}&lon=${f.lon.toFixed(5)}`;
 
     sources.departs = async (f) => {

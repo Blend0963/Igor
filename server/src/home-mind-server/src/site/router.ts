@@ -316,7 +316,10 @@ export function createSiteRouter(options: SiteOptions): Router {
       return;
     }
     const reads = READ_SERVICES.includes(service) && entities.length > 0 && entities.every((e) => canRead(req.role!, e));
-    if (NEVER.test(service) || (!reads && !canCall(req.role!, service, entities))) {
+    // Les mises à jour de Home Assistant ont un seul chemin, avec confirmation (/site/app/maj, site/app-maj.ts) :
+    // jamais par ici, quel que soit le rôle. Aucune page ni carte du site ne s'en sert.
+    const isUpdate = service.startsWith("update.") || entities.some((e) => e.startsWith("update."));
+    if (isUpdate || NEVER.test(service) || (!reads && !canCall(req.role!, service, entities))) {
       log(`[site] ${req.who!.user} (${req.role!.name}): REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
