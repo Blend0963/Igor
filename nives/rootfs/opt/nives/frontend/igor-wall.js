@@ -12350,7 +12350,6 @@
       } catch (e) { add("caméra", "? " + e.message); }
       try { var pj = map.getProjection && map.getProjection(); add("projection", (pj && pj.name) || "?"); } catch (e) { /* */ }
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
-      try { add("palette", this.mbPaletteSay()); } catch (e) { /* */ }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
       L.push(""); L.push(this.mbDiagServices());
@@ -16017,18 +16016,9 @@
   var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage", GPS_THEME_KEY = "igor-theme";
   var GPS_LIGHTS = [["auto", "Auto"], ["dawn", "Aube"], ["day", "Jour"], ["dusk", "Crépuscule"], ["night", "Nuit"]];
   var GPS_THEMES = [["igor", "Igor", "noir"], ["mapbox", "Mapbox", "ses couleurs"]];
-  // Mapbox Standard recoloré : le thème Igor, palette « Atelier » (0.66.1) : routes
-  // claires sur un bâti éteint, voies rapides à l'ambre d'Igor, parcs et eau en couleur.
-  // `theme: "default"` et non plus `monochrome` : le monochrome retire leur couleur
-  // aux arbres en volume (ils prenaient le gris des rues).
-  // Standard n'a que trois classes de routes : colorRoads (rues et routes ordinaires),
-  // colorTrunks (grands axes), colorMotorways (voies rapides).
-  var GPS_MBX_IGOR = { theme: "default", colorLand: "#0B0B0A", colorWater: "#104A75", colorGreenspace: "#153A22", colorRoads: "#6F6A62", colorTrunks: "#A8A195", colorMotorways: "#E2A94A", colorBuildings: "#1F1E1C", colorPlaceLabels: "#DCD6CA", colorRoadLabels: "#DCD6CA" };
-  // En plus, à l'essai : des réglages dont on n'est pas sûr que Standard les ait
-  // (les îlots d'activité, la voie ferrée, les arbres). Posés seulement après le
-  // chargement du style ; mapbox-gl ignore sans bruit un réglage absent du schéma
-  // du style, et le diagnostic de la carte dit lesquels ont été reconnus.
-  var GPS_MBX_IGOR_PLUS = { colorCommercial: "#10100F", colorEducation: "#10100F", colorIndustrial: "#10100F", colorMedical: "#10100F", colorRailways: "#857F73", colorTrees: "#3FA052" };
+  // Mapbox Standard recoloré (croquis 59, « La palette de la carte »), colonne « nuit » : le thème Igor.
+  // (La palette « Atelier » de la 0.66.1, essayée sur le vrai Mapbox, a été refusée : retour à celle-ci.)
+  var GPS_MBX_IGOR = { theme: "monochrome", colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" };
   // L'heure seule (pas de sun.sun) : aube 6-8 h, jour 8-18 h, crépuscule 18-21 h, nuit sinon.
   function gpsPresetByHour(h) { return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk"; }
   Object.assign(IgorGpsCard.prototype, {
@@ -16089,7 +16079,7 @@
       return this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
     },
     // Les réglages de couleur de Mapbox Standard pour le thème : Igor, sa palette
-    // « Atelier » (les réglages sûrs ; ceux à l'essai sont posés par mbPaletteApply) ; Mapbox, aucun (ses couleurs d'origine). Un style sans ces réglages les ignore.
+    // de nuit ; Mapbox, aucun (ses couleurs d'origine). Un style sans ces réglages les ignore.
     mbPalette() {
       if (this.themeGet() !== "igor") return {};
       return Object.assign({}, GPS_MBX_IGOR);
@@ -16100,23 +16090,7 @@
       var P = this.mbPalette(), key = this.themeGet() + "|" + (this.mbStdOnly || this.mapboxCfg.style);
       if (!force && key === this.mbPalKept) return;
       this.mbPalKept = key;
-      var plus = this.themeGet() === "igor" ? GPS_MBX_IGOR_PLUS : {}, all = Object.assign({}, P, plus);
-      // Le schéma du style dit quels réglages existent ; illisible (ancien moteur, style sans schéma) : on ne sait pas.
-      var schema = null;
-      try { schema = map.getSchema ? map.getSchema("basemap") : null; } catch (e) { schema = null; }
-      var seen = this.mbPalSeen = { known: !!schema, set: [], missing: [] };
-      Object.keys(all).forEach((k) => {
-        if (schema && !schema[k]) { seen.missing.push(k); return; }
-        try { map.setConfigProperty("basemap", k, all[k]); seen.set.push(k); } catch (e) { seen.missing.push(k); }
-      });
-    },
-    // Pour le diagnostic : les réglages de couleur posés, et ceux que le style n'a pas.
-    mbPaletteSay() {
-      var s = this.mbPalSeen;
-      if (this.themeGet() !== "igor") return "thème Mapbox (aucune recoloration)";
-      if (!s) return "pas encore posée";
-      if (!s.known) return s.set.length + " réglages demandés, schéma du style illisible (on ne sait pas lesquels existent)";
-      return s.set.length + " réglages posés" + (s.missing.length ? " · absents du style : " + s.missing.join(", ") : "");
+      Object.keys(P).forEach((k) => { try { map.setConfigProperty("basemap", k, P[k]); } catch (e) { /* un style sans ce réglage */ } });
     },
     // L'éclairage changé à la main : tout de suite, sans attendre le tour d'horloge.
     lightSet(v) {
@@ -16167,7 +16141,7 @@
         sec("Thème de la carte");
         var g = document.createElement("div");
         g.className = "lp-bases lp-themes";
-        var BG = { igor: "linear-gradient(135deg, #1F1E1C, #0B0B0A 55%, #E2A94A)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)" };
+        var BG = { igor: "linear-gradient(135deg, #302D29, #181715 55%, #6B5530)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)" };
         GPS_THEMES.forEach((x) => { var b = vignette(x[0] === th, x[1], x[2], BG[x[0]], () => this.themeSet(x[0])); b.dataset.t = x[0]; g.appendChild(b); });
         box.appendChild(g);
         // Mapbox absent (pas de jeton, refusé) : le fond de secours, et pourquoi.
