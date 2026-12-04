@@ -212,7 +212,7 @@ const look = await site.evaluate(() => {
   localStorage.setItem("igor-fond", "igor"); localStorage.removeItem("igor-theme");
   const migrated = { fond: c.fondGet(), theme: c.themeGet(), kept: localStorage.getItem("igor-fond") };
   c.lightSet("day");
-  const igor = { preset: c.lightPreset(), land: c.mbPalette().colorLand, theme: c.mbPalette().theme, spare: c.spareThemeNow() };
+  const igor = { preset: c.lightPreset(), land: c.mbPalette().colorLand, theme: c.mbPalette().theme, spare: c.spareThemeNow(), pal: JSON.stringify(c.mbPalette()) };
   localStorage.setItem("igor-theme", "mapbox");
   const mapbox = { preset: c.lightPreset(), keys: Object.keys(c.mbPalette()).length, spare: c.spareThemeNow() };
   c.lightSet("dusk");
@@ -221,7 +221,10 @@ const look = await site.evaluate(() => {
   return { migrated, igor, mapbox, stored: localStorage.getItem("igor-eclairage"), choices: c.fondChoices().map((x) => x[0]).join(",") };
 });
 check(look.migrated.fond === "" && look.migrated.theme === "igor" && look.migrated.kept === null, "un ancien « fond d'Igor » choisi devient le thème Igor sur Mapbox", JSON.stringify(look.migrated));
-check(look.igor.preset === "night" && look.igor.land === "#181715" && look.igor.theme === "monochrome" && look.igor.spare === "nuit", "thème Igor : toujours de nuit aux couleurs d'Igor, même avec l'éclairage « Jour » gardé", JSON.stringify(look.igor));
+check(look.igor.preset === "night" && look.igor.land === "#0B0B0A" && look.igor.theme === "default" && look.igor.spare === "nuit", "thème Igor : toujours de nuit aux couleurs d'Igor, même avec l'éclairage « Jour » gardé", JSON.stringify(look.igor));
+// La palette « Atelier » (décision du 4 décembre) : les neuf réglages sûrs de Mapbox Standard, à ces couleurs exactement.
+check(look.igor.pal === JSON.stringify({ theme: "default", colorLand: "#0B0B0A", colorWater: "#104A75", colorGreenspace: "#153A22", colorRoads: "#6F6A62", colorTrunks: "#A8A195", colorMotorways: "#E2A94A", colorBuildings: "#1F1E1C", colorPlaceLabels: "#DCD6CA", colorRoadLabels: "#DCD6CA" }),
+  "thème Igor : la palette « Atelier » (fond, eau, parcs, rues, grands axes, voie rapide ambre, bâti, noms), sans le monochrome qui grisait les arbres", look.igor.pal);
 check(look.mapbox.preset === "day" && look.mapbox.keys === 0 && look.mapbox.spare === "jour" && look.mapbox.dusk === "dusk", "thème Mapbox : aucune recoloration, l'éclairage choisi (Jour, Crépuscule…)", JSON.stringify(look.mapbox));
 check(look.stored === "auto" && look.choices === "mapbox,tomtom", "l'éclairage est gardé dans le navigateur ; les fonds proposés : Mapbox, TomTom (le fond d'Igor n'est plus qu'un secours)", look.stored + " · " + look.choices);
 await site.close();
@@ -288,17 +291,18 @@ const panel = async (name) => {
   await sc.screenshot({ path: join(OUT, "explorer-theme-" + name + ".png") });
   return out;
 };
-// Les lieux suivent le thème (comme les deux styles de l'origine) : avec « Igor », les
-// épingles d'Igor (le calque « igor-mbx-poi » sur les lieux de Mapbox, les points de vue
-// dès le zoom 12, les sommets dès le zoom 11) et les lieux de Mapbox éteints ; avec
-// « Mapbox », ses lieux et ses étiquettes d'origine, les épingles d'Igor éteintes.
+// Les lieux sont les mêmes dans les deux thèmes (décision du 4 décembre) : les épingles
+// d'Igor (le calque « igor-mbx-poi » sur les lieux de Mapbox, les points de vue dès le
+// zoom 12, les sommets dès le zoom 11), les étiquettes de lieux de Mapbox éteintes. Le
+// thème ne change que les couleurs et la police. La palette demandée au style est relevée
+// aussi (le style du banc est vide : on voit ce qui est demandé, pas ce que Standard en fait).
 const lieux = () => sc.evaluate(() => {
   const c = document.getElementById("site"), m = c.map, asked = {};
   const L = (id) => (m.getLayer(id) ? { vis: m.getLayoutProperty(id, "visibility") || "visible", min: m.getLayer(id).minzoom } : null);
   const real = m.setConfigProperty;
   m.setConfigProperty = function (imp, k, v) { asked[k] = v; try { return real.apply(this, arguments); } catch (e) { return undefined; } };
   c.mbLookKept = null; c.mbFont = null;
-  try { c.placesApply(); } finally { m.setConfigProperty = real; }
+  try { c.placesApply(); c.mbPaletteApply(true); } finally { m.setConfigProperty = real; }
   // Une épingle d'Igor : dessinée à la demande de la carte (gpsPlaceIcon), par famille.
   const pin = "igl|manger|silverware-fork-knife", car = "igl|voiture|gas-station";
   [pin, car].forEach((id) => { if (!m.hasImage(id)) m.fire("styleimagemissing", { id }); });
@@ -312,11 +316,15 @@ const lieux = () => sc.evaluate(() => {
     mbx: L("igor-mbx-poi"), views: L("igor-views"), peaks: L("igor-peaks"), stops: L("igor-tl-stc"),
     poiLabels: asked.showPointOfInterestLabels, transitLabels: asked.showTransitLabels, pins: m.hasImage(pin) && m.hasImage(car),
     carBigger: sizeFree.indexOf("1.35") > 0 && sizeFree.indexOf("0.85") > 0, tripBigger: sizeTrip !== sizeFree && sizeTrip.indexOf("1.5") > 0,
-    back: JSON.stringify(m.getLayoutProperty("igor-mbx-poi", "icon-size")) === sizeFree };
+    back: JSON.stringify(m.getLayoutProperty("igor-mbx-poi", "icon-size")) === sizeFree,
+    filter: JSON.stringify(m.getFilter("igor-mbx-poi")).length, sizeFree: sizeFree.length,
+    colours: Object.keys(asked).filter((k) => /^color|^theme$/.test(k)).sort().join(","), motorways: asked.colorMotorways, trees: asked.colorTrees, say: c.mbPaletteSay() };
 });
 const lIgor = await lieux();
 check(lIgor.igor && !lIgor.basePois && lIgor.mbx && lIgor.mbx.vis === "visible" && lIgor.mbx.min === 15 && lIgor.poiLabels === false && lIgor.pins && lIgor.families === 9 && lIgor.font === "Barlow",
   "thème Igor : les lieux en épingles d'Igor (9 familles) sur ceux de Mapbox, les étiquettes de Mapbox éteintes", JSON.stringify(lIgor));
+check(lIgor.colours === "colorBuildings,colorCommercial,colorEducation,colorGreenspace,colorIndustrial,colorLand,colorMedical,colorMotorways,colorPlaceLabels,colorRailways,colorRoadLabels,colorRoads,colorTrees,colorTrunks,colorWater,theme" && lIgor.motorways === "#E2A94A" && lIgor.trees === "#3FA052",
+  "thème Igor : les neuf réglages sûrs et les six à l'essai (îlots d'activité, voie ferrée, arbres) sont demandés au style, un par un", lIgor.colours + " · " + lIgor.say);
 check(lIgor.views && lIgor.views.vis === "visible" && lIgor.views.min === 12 && lIgor.peaks && lIgor.peaks.vis === "visible" && lIgor.peaks.min === 11,
   "thème Igor : les points de vue dès le zoom 12, les sommets dès le zoom 11", JSON.stringify({ views: lIgor.views, peaks: lIgor.peaks }));
 check(lIgor.carBigger && lIgor.tripBigger && lIgor.back, "les lieux de la voiture plus gros que les autres, et une fois et demie plus gros pendant un trajet en voiture", JSON.stringify({ voiture: lIgor.carBigger, trajet: lIgor.tripBigger, retour: lIgor.back }));
@@ -331,8 +339,11 @@ const tMbxState = await sc.evaluate(() => { const c = document.getElementById("s
 check(tMbx.themes.join(",") === "Igor · noir,Mapbox · ses couleurs*" && tMbx.pills.join(",") === "Auto,Aube,Jour,Crépuscule,Nuit" && tMbxState.theme === "mapbox" && tMbxState.keys === 0 && tMbxState.loaded,
   "Calques, thème Mapbox : gardé, la carte repart sans recoloration, et les 5 éclairages", JSON.stringify(Object.assign({}, tMbx, tMbxState)));
 const lMbx = await lieux();
-check(!lMbx.igor && lMbx.basePois && lMbx.mbx && lMbx.mbx.vis === "none" && lMbx.poiLabels === true && lMbx.font === "DIN Pro",
-  "thème Mapbox : les lieux et les étiquettes d'origine de Mapbox, les épingles d'Igor éteintes", JSON.stringify(lMbx));
+check(!lMbx.igor && !lMbx.basePois && lMbx.mbx && lMbx.mbx.vis === "visible" && lMbx.mbx.min === 15 && lMbx.poiLabels === false && lMbx.transitLabels === false && lMbx.pins && lMbx.families === 9 && lMbx.font === "DIN Pro",
+  "thème Mapbox : les épingles d'Igor aussi (9 familles, dès le zoom 15), les étiquettes de lieux de Mapbox éteintes, sa police gardée", JSON.stringify(lMbx));
+check(JSON.stringify([lMbx.mbx, lMbx.views, lMbx.peaks, lMbx.stops, lMbx.filter, lMbx.sizeFree, lMbx.carBigger, lMbx.tripBigger]) === JSON.stringify([lIgor.mbx, lIgor.views, lIgor.peaks, lIgor.stops, lIgor.filter, lIgor.sizeFree, lIgor.carBigger, lIgor.tripBigger]),
+  "les deux thèmes : mêmes épingles, mêmes zooms d'apparition, mêmes familles, mêmes tailles", JSON.stringify({ igor: [lIgor.mbx, lIgor.views, lIgor.peaks, lIgor.stops], mapbox: [lMbx.mbx, lMbx.views, lMbx.peaks, lMbx.stops] }));
+check(lMbx.colours === "" && /aucune recoloration/.test(lMbx.say), "thème Mapbox : aucune couleur demandée au style", lMbx.colours + " · " + lMbx.say);
 await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector("#ptypes .lp-pills button[data-l=dawn]").click());
 check(await sc.evaluate(() => { const c = document.getElementById("site"); return localStorage.getItem("igor-eclairage") === "dawn" && c.lightPreset() === "dawn" && c.mbPreset === "dawn"; }), "thème Mapbox : « Aube » est appliqué à la carte et gardé");
 await sc.evaluate(() => { localStorage.removeItem("igor-theme"); localStorage.removeItem("igor-eclairage"); });

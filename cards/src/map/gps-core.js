@@ -1767,16 +1767,15 @@
         }
       } catch (e) { /* the route's own jams still show */ }
     },
-    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js):
-    // theme « Igor »: Igor's pins (the nine families, over Mapbox's own
-    // places), Barlow; theme « Mapbox »: Mapbox's own places and labels, its
-    // font. The former « Style de la carte » setting and `map_look` gave the
-    // same two looks; since 0.65.1 the theme alone chooses.
+    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js) for
+    // the colours and the font only (« Igor »: Barlow; « Mapbox »: its own).
+    // The places are the same in both since 0.66.1: Igor's pins (the nine
+    // families, over Mapbox's own places), never Mapbox's own place labels.
     mbIgor() { return this.themeGet() === "igor"; },
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
-      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), font = this.mbFontName(), roads = this.mbRoadsNow();
+      var ig = this.mbIgor(), poi = false, font = this.mbFontName(), roads = this.mbRoadsNow();
       var key = ig + "|" + poi + "|" + font + "|" + roads;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
@@ -1872,6 +1871,7 @@
       } catch (e) { add("caméra", "? " + e.message); }
       try { var pj = map.getProjection && map.getProjection(); add("projection", (pj && pj.name) || "?"); } catch (e) { /* */ }
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
+      try { add("palette", this.mbPaletteSay()); } catch (e) { /* */ }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
       L.push(""); L.push(this.mbDiagServices());
@@ -2055,7 +2055,7 @@
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
         config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
+          showPointOfInterestLabels: false, showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -2071,20 +2071,6 @@
       map.on("load", compact); map.on("styledata", compact);
       map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
-      // A touch on one of Mapbox's own places: kept for the map's touch (the
-      // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
-      try {
-        if (map.addInteraction) map.addInteraction("igor-poi", { type: "click", target: { featuresetId: "poi", importId: "basemap" }, handler: (e) => {
-          if (this.mbIgor()) return false;
-          var hit = this.mbxHit = { f: e.feature, ll: e.lngLat ? [e.lngLat.lng, e.lngLat.lat] : null, at: Date.now() };
-          setTimeout(() => {
-            if (this.mbxHit !== hit || (this.pickAt && this.pickAt >= hit.at - 80)) return;
-            var pl = e.point && this.placeAt(e.point);
-            if (pl) { if (!pl.ll) pl.ll = hit.ll; this.placeVignette(pl); }
-          }, 250);
-          return false;
-        } });
-      } catch (e) { /* older Mapbox: the map's touch alone */ }
       var add0 = map.addLayer.bind(map);
       map.addLayer = (layer, before) => {
         if (layer && !layer.slot && !before) layer = Object.assign({}, layer, { slot: GPS_MBX_SEE.test(layer.id || "") ? this.mbSeeSlot() : /^(incidents|igor-pick)/.test(layer.id || "") ? "middle" : "top" });

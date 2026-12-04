@@ -12246,16 +12246,15 @@
         }
       } catch (e) { /* the route's own jams still show */ }
     },
-    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js):
-    // theme « Igor »: Igor's pins (the nine families, over Mapbox's own
-    // places), Barlow; theme « Mapbox »: Mapbox's own places and labels, its
-    // font. The former « Style de la carte » setting and `map_look` gave the
-    // same two looks; since 0.65.1 the theme alone chooses.
+    // The look on Mapbox follows the map's theme (« Calques », gps-fond.js) for
+    // the colours and the font only (« Igor »: Barlow; « Mapbox »: its own).
+    // The places are the same in both since 0.66.1: Igor's pins (the nine
+    // families, over Mapbox's own places), never Mapbox's own place labels.
     mbIgor() { return this.themeGet() === "igor"; },
     mbLookApply() {
       var map = this.map;
       if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
-      var ig = this.mbIgor(), poi = !ig && this.placesOn() && this.famAll(), font = this.mbFontName(), roads = this.mbRoadsNow();
+      var ig = this.mbIgor(), poi = false, font = this.mbFontName(), roads = this.mbRoadsNow();
       var key = ig + "|" + poi + "|" + font + "|" + roads;
       if (key === this.mbLookKept) return;
       this.mbLookKept = key;
@@ -12351,6 +12350,7 @@
       } catch (e) { add("caméra", "? " + e.message); }
       try { var pj = map.getProjection && map.getProjection(); add("projection", (pj && pj.name) || "?"); } catch (e) { /* */ }
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
+      try { add("palette", this.mbPaletteSay()); } catch (e) { /* */ }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
       L.push(""); L.push(this.mbDiagServices());
@@ -12534,7 +12534,7 @@
         container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
         config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: !this.mbIgor() && this.placesOn(), showTransitLabels: false, showPedestrianRoads: true }) },
+          showPointOfInterestLabels: false, showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
       });
       // `hide_attribution: true` (the owner's choice, at their own risk under
@@ -12550,20 +12550,6 @@
       map.on("load", compact); map.on("styledata", compact);
       map.on("style.load", () => { this.zonesKey = null; this.mbLookKept = null; this.mbFont = null; this.mbLookApply(); this.mbPaletteApply(true); this.calquesApply(); });
       map.on("zoom", () => { var was = this.mbRoadsOn; this.mbRoadsNow(); if (this.mbRoadsOn !== was) this.mbLookApply(); });
-      // A touch on one of Mapbox's own places: kept for the map's touch (the
-      // vignette); if that touch never comes (Mapbox kept it), the vignette opens here.
-      try {
-        if (map.addInteraction) map.addInteraction("igor-poi", { type: "click", target: { featuresetId: "poi", importId: "basemap" }, handler: (e) => {
-          if (this.mbIgor()) return false;
-          var hit = this.mbxHit = { f: e.feature, ll: e.lngLat ? [e.lngLat.lng, e.lngLat.lat] : null, at: Date.now() };
-          setTimeout(() => {
-            if (this.mbxHit !== hit || (this.pickAt && this.pickAt >= hit.at - 80)) return;
-            var pl = e.point && this.placeAt(e.point);
-            if (pl) { if (!pl.ll) pl.ll = hit.ll; this.placeVignette(pl); }
-          }, 250);
-          return false;
-        } });
-      } catch (e) { /* older Mapbox: the map's touch alone */ }
       var add0 = map.addLayer.bind(map);
       map.addLayer = (layer, before) => {
         if (layer && !layer.slot && !before) layer = Object.assign({}, layer, { slot: GPS_MBX_SEE.test(layer.id || "") ? this.mbSeeSlot() : /^(incidents|igor-pick)/.test(layer.id || "") ? "middle" : "top" });
@@ -14276,8 +14262,9 @@
       out = out.filter((k) => k === "camera" || k === "fuel");
       return out;
     },
-    // The map's own places carry the stations: Mapbox's (style « Mapbox »).
-    basePois() { return !!(this.mapboxCfg && !this.mbIgor()); },
+    // The base map's own places are never shown any more (0.66.1: Igor's pins
+    // with both themes), so the stations are always Igor's own.
+    basePois() { return false; },
     // The map's places: Igor's own (its library of OpenStreetMap's places,
     // in Igor's pins), or none. TomTom's own places are never drawn any more
     // (an old « tous » reads as Igor's): one drawing on every screen, the
@@ -14390,7 +14377,7 @@
           map.addLayer({ id: "igor-mbx-poi", type: "symbol", source: "igor-mbx", "source-layer": "poi_label", minzoom: 15,
             filter: ["!", ["in", ["get", "maki"], ["literal", ["fuel", "bus", "rail-light", "entrance"]]]],
             layout: { "icon-image": gpsMbxExprs(), "icon-size": sizeFor(gpsMbxExprs()), "icon-anchor": "bottom", "icon-padding": 2,
-              "symbol-sort-key": ["coalesce", ["get", "filterrank"], 5], visibility: this.placesOn() && this.mbIgor() ? "visible" : "none" } });
+              "symbol-sort-key": ["coalesce", ["get", "filterrank"], 5], visibility: this.placesOn() ? "visible" : "none" } });
         }
         // On Mapbox: the views not to miss and the summits (OpenStreetMap),
         // over Mapbox's own places — as Organic Maps shows them.
@@ -14507,7 +14494,7 @@
       if (map.getLayer("igor-lieux-db")) map.setLayoutProperty("igor-lieux-db", "visibility", on && db && !mbx ? "visible" : "none");
       if (mbx) {
         var fams = this.placesFamilies(), ic = gpsMbxExprs();
-        map.setLayoutProperty("igor-mbx-poi", "visibility", on && (this.mbIgor() || !this.famAll()) ? "visible" : "none");
+        map.setLayoutProperty("igor-mbx-poi", "visibility", on ? "visible" : "none");
         if (map.getLayer("igor-views")) map.setLayoutProperty("igor-views", "visibility", on && fams.indexOf("tourisme") >= 0 ? "visible" : "none");
         if (map.getLayer("igor-peaks")) map.setLayoutProperty("igor-peaks", "visibility", on && fams.indexOf("nature") >= 0 ? "visible" : "none");
         try { if (map.getLayer("igor-transit-stops")) this.stopsLayer(map); } catch (e) { /* the stops as they were */ }
@@ -14542,18 +14529,6 @@
     placeAt(point) {
       var map = this.map;
       if (!map || !point) return null;
-      // Mapbox's own places (style « Mapbox »): its « poi » set, read as Igor's kinds.
-      if (this.mapboxCfg && !this.mbIgor()) {
-        var mf = null, box = [[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]];
-        try { mf = (map.queryRenderedFeatures(box, { target: { featuresetId: "poi", importId: "basemap" } }) || [])[0]; } catch (e) { mf = null; }
-        if (!mf && this.mbxHit && Date.now() - this.mbxHit.at < 600) mf = this.mbxHit.f;
-        if (mf) {
-          var mp = mf.properties || {}, g = mf.geometry || {};
-          var kind = MBX_MAKI[mp.maki] || MBX_CLASS[mp.class] || MBX_CLASS[mp.group] || "";
-          return { props: { name: mp.name || mp.name_fr || "", subclass: kind, class: MBX_CLASS[mp.class] || MBX_CLASS[mp.group] || kind, mbx: 1 },
-            ll: g.type === "Point" ? g.coordinates : (this.mbxHit && this.mbxHit.ll) || null };
-        }
-      }
       if (!map.getLayer("igor-lieux")) return null;
       try {
         var f = (map.queryRenderedFeatures([[point.x - 14, point.y - 14], [point.x + 14, point.y + 14]], { layers: ["igor-transit-stops", "igor-views", "igor-mbx-poi", "igor-lieux", "igor-lieux-db", "igor-tl-stc"].filter((id) => map.getLayer(id)) }) || [])[0];
@@ -16034,17 +16009,26 @@
   //    d'Igor), sans choix d'éclairage ;
   //  - « Mapbox » : Mapbox Standard tel quel (ses couleurs), éclairage Auto
   //    (le soleil de sun.sun, sinon l'heure), Aube, Jour, Crépuscule ou Nuit.
-  // Les lieux suivent le thème (gps-core.js, mbIgor) : avec « Igor », les épingles
-  // d'Igor (ses neuf familles) ; avec « Mapbox », les lieux et les étiquettes
-  // d'origine de Mapbox. Le fond d'Igor (la
+  // Les lieux sont les mêmes dans les deux thèmes (0.66.1) : les épingles d'Igor
+  // (ses neuf familles), jamais les étiquettes de lieux de Mapbox. Le fond d'Igor (la
   // carte de secours, /…/spare/style.json) n'est plus un choix : il ne sert
   // qu'au secours, quand Mapbox manque. TomTom reste un fond de plus là où le
   // tableau le prévoit. Tout est gardé dans ce navigateur (localStorage).
   var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage", GPS_THEME_KEY = "igor-theme";
   var GPS_LIGHTS = [["auto", "Auto"], ["dawn", "Aube"], ["day", "Jour"], ["dusk", "Crépuscule"], ["night", "Nuit"]];
   var GPS_THEMES = [["igor", "Igor", "noir"], ["mapbox", "Mapbox", "ses couleurs"]];
-  // Mapbox Standard recoloré (croquis 59, « La palette de la carte »), colonne « nuit » : le thème Igor.
-  var GPS_MBX_IGOR = { theme: "monochrome", colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" };
+  // Mapbox Standard recoloré : le thème Igor, palette « Atelier » (0.66.1) : routes
+  // claires sur un bâti éteint, voies rapides à l'ambre d'Igor, parcs et eau en couleur.
+  // `theme: "default"` et non plus `monochrome` : le monochrome retire leur couleur
+  // aux arbres en volume (ils prenaient le gris des rues).
+  // Standard n'a que trois classes de routes : colorRoads (rues et routes ordinaires),
+  // colorTrunks (grands axes), colorMotorways (voies rapides).
+  var GPS_MBX_IGOR = { theme: "default", colorLand: "#0B0B0A", colorWater: "#104A75", colorGreenspace: "#153A22", colorRoads: "#6F6A62", colorTrunks: "#A8A195", colorMotorways: "#E2A94A", colorBuildings: "#1F1E1C", colorPlaceLabels: "#DCD6CA", colorRoadLabels: "#DCD6CA" };
+  // En plus, à l'essai : des réglages dont on n'est pas sûr que Standard les ait
+  // (les îlots d'activité, la voie ferrée, les arbres). Posés seulement après le
+  // chargement du style ; mapbox-gl ignore sans bruit un réglage absent du schéma
+  // du style, et le diagnostic de la carte dit lesquels ont été reconnus.
+  var GPS_MBX_IGOR_PLUS = { colorCommercial: "#10100F", colorEducation: "#10100F", colorIndustrial: "#10100F", colorMedical: "#10100F", colorRailways: "#857F73", colorTrees: "#3FA052" };
   // L'heure seule (pas de sun.sun) : aube 6-8 h, jour 8-18 h, crépuscule 18-21 h, nuit sinon.
   function gpsPresetByHour(h) { return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk"; }
   Object.assign(IgorGpsCard.prototype, {
@@ -16105,7 +16089,7 @@
       return this.sdkStyleNow().indexOf("Dark") >= 0 ? "nuit" : "jour";
     },
     // Les réglages de couleur de Mapbox Standard pour le thème : Igor, sa palette
-    // de nuit ; Mapbox, aucun (ses couleurs d'origine). Un style sans ces réglages les ignore.
+    // « Atelier » (les réglages sûrs ; ceux à l'essai sont posés par mbPaletteApply) ; Mapbox, aucun (ses couleurs d'origine). Un style sans ces réglages les ignore.
     mbPalette() {
       if (this.themeGet() !== "igor") return {};
       return Object.assign({}, GPS_MBX_IGOR);
@@ -16116,7 +16100,23 @@
       var P = this.mbPalette(), key = this.themeGet() + "|" + (this.mbStdOnly || this.mapboxCfg.style);
       if (!force && key === this.mbPalKept) return;
       this.mbPalKept = key;
-      Object.keys(P).forEach((k) => { try { map.setConfigProperty("basemap", k, P[k]); } catch (e) { /* un style sans ce réglage */ } });
+      var plus = this.themeGet() === "igor" ? GPS_MBX_IGOR_PLUS : {}, all = Object.assign({}, P, plus);
+      // Le schéma du style dit quels réglages existent ; illisible (ancien moteur, style sans schéma) : on ne sait pas.
+      var schema = null;
+      try { schema = map.getSchema ? map.getSchema("basemap") : null; } catch (e) { schema = null; }
+      var seen = this.mbPalSeen = { known: !!schema, set: [], missing: [] };
+      Object.keys(all).forEach((k) => {
+        if (schema && !schema[k]) { seen.missing.push(k); return; }
+        try { map.setConfigProperty("basemap", k, all[k]); seen.set.push(k); } catch (e) { seen.missing.push(k); }
+      });
+    },
+    // Pour le diagnostic : les réglages de couleur posés, et ceux que le style n'a pas.
+    mbPaletteSay() {
+      var s = this.mbPalSeen;
+      if (this.themeGet() !== "igor") return "thème Mapbox (aucune recoloration)";
+      if (!s) return "pas encore posée";
+      if (!s.known) return s.set.length + " réglages demandés, schéma du style illisible (on ne sait pas lesquels existent)";
+      return s.set.length + " réglages posés" + (s.missing.length ? " · absents du style : " + s.missing.join(", ") : "");
     },
     // L'éclairage changé à la main : tout de suite, sans attendre le tour d'horloge.
     lightSet(v) {
@@ -16167,7 +16167,7 @@
         sec("Thème de la carte");
         var g = document.createElement("div");
         g.className = "lp-bases lp-themes";
-        var BG = { igor: "linear-gradient(135deg, #302D29, #181715 55%, #6B5530)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)" };
+        var BG = { igor: "linear-gradient(135deg, #1F1E1C, #0B0B0A 55%, #E2A94A)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)" };
         GPS_THEMES.forEach((x) => { var b = vignette(x[0] === th, x[1], x[2], BG[x[0]], () => this.themeSet(x[0])); b.dataset.t = x[0]; g.appendChild(b); });
         box.appendChild(g);
         // Mapbox absent (pas de jeton, refusé) : le fond de secours, et pourquoi.
