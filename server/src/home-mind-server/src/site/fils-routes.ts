@@ -1,0 +1,125 @@
+/**
+ * Les routes des fils (contrat K3), les mêmes pour les deux portes :
+ *
+ *   GET    /fils?q=&n=50          la liste de vos fils (recherche dans les titres et les messages)
+ *   POST   /fils                  { titre?, mode?, memoire?, projet? } → { id }
+ *   GET    /fils/:id              le fil, ses messages (étapes, pièces), `enCours` et le texte `partiel`
+ *   PATCH  /fils/:id              { titre?, epingle?, memoire?, projet?, modele?, effort? }
+ *   DELETE /fils/:id              → 204 (messages, mémoire propre au fil, fiche)
+ *   POST   /fils/:id/message      { texte, images? } → text/event-stream (`data: {type…}`)
+ *   POST   /fils/:id/arreter      → 204
+ *   POST   /fils/:id/tronquer     { messageId } : modifier le dernier message, régénérer
+ *   GET    /fils/:id/export?format=md|pdf|docx
+ *   GET    /fils/modeles          les modèles proposables (propriétaire)
+ *   GET|POST /fils/projets, PATCH|DELETE /fils/projets/:pid
+ *
+ * Porte « site » (site/router.ts, derrière le portier) : la personne est
+ * `req.who.user` ; il faut la page `fils` dans le rôle (pas un rôle d'appareil),
+ * `talk` pour écrire, et `X-Igor-Site: 1` sur toute écriture.
+ * Porte « app » (site/app-router.ts, requête signée) : un appareil dont le rôle
+ * est `admin`, et que quelqu'un a confirmé ; la personne est ce propriétaire.
+ * Le corps y est lu tel que le routeur l'a gardé (octets bruts, signés).
+ */
+import { json, type NextFunction, type Request, type Response, type Router } from "express";
+import type { Role } from "./roles.js";
+import type { Identity } from "./roles.js";
+import { Fils, FilsErreur, type Personne } from "./fils.js";
+
+/** Le plus gros corps : 4 images de 8 Mo en tout, en base64, et le texte. */
+export const FILS_MAX_BODY = 12 * 1024 * 1024;
+const HEARTBEAT_MS = 15_000;
+
+type Porte = "site" | "app";
+type Asked = Request & { who?: Identity; role?: Role; device?: { id: string; owner?: string }; personne?: Personne };
+
+export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: string) => void = (l) => console.log(l)): void {
+  if (porte === "site") router.use("/fils", json({ limit: FILS_MAX_BODY }));
+
+  const bodyOf = (req: Request): Record<string, unknown> => {
+    let b: unknown = req.body;
+    if (Buffer.isBuffer(b)) {
+      try {
+        b = b.length ? JSON.parse(b.toString("utf8")) : {};
+      } catch {
+        throw new FilsErreur(400, "requête invalide");
+      }
+    }
+    if (b === undefined) return {};
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw new FilsErreur(400, "requête invalide");
+    return b as Record<string, unknown>;
+  };
+
+  // Qui demande, et ce qu'il peut : établi une fois pour toutes les routes des fils.
+  router.use("/fils", (req: Asked, res: Response, next: NextFunction) => {
+    const role = req.role;
+    if (porte === "site") {
+      if (!req.who || !role || role.device || !role.pages.includes("fils")) return void res.status(403).json({ error: "votre rôle n'ouvre pas les fils" });
+      if (req.method !== "GET" && req.headers["x-igor-site"] !== "1") return void res.status(400).json({ error: "missing X-Igor-Site" });
+      req.personne = { user: req.who.user, parler: role.talk };
+    } else {
+      const owner = req.device?.owner;
+      if (!role || !role.admin || !owner) {
+        log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (pas administrateur ou sans propriétaire)`);
+        return void res.status(403).json({ error: "not allowed" });
+      }
+      req.personne = { user: owner, parler: role.talk };
+    }
+    next();
+  });
+
+  const handle = (work: (p: Personne, req: Request, res: Response) => Promise<unknown> | unknown, status = 200) =>
+    async (req: Asked, res: Response) => {
+      try {
+        const out = await work(req.personne!, req, res);
+        if (res.headersSent) return;
+        if (status === 204) res.status(204).end();
+        else res.status(status).json(out);
+      } catch (error) {
+        if (res.headersSent) return;
+        if (error instanceof FilsErreur) res.status(error.status).json({ error: error.message });
+        else {
+          log(`[fils] erreur : ${error instanceof Error ? error.message.slice(0, 200) : "?"}`);
+          res.status(500).json({ error: "erreur du serveur" });
+        }
+      }
+    };
+  const id = (req: Request) => String(req.params.id ?? "");
+
+  router.get("/fils", handle((p, req) => fils.liste(p, typeof req.query.q === "string" ? req.query.q : "", Number(req.query.n ?? 50))));
+  router.post("/fils", handle((p, req) => fils.creer(p, bodyOf(req))));
+  router.get("/fils/modeles", handle((p) => fils.modeles(p)));
+  router.get("/fils/projets", handle((p) => fils.projets(p)));
+  router.post("/fils/projets", handle((p, req) => fils.creerProjet(p, bodyOf(req))));
+  router.patch("/fils/projets/:pid", handle((p, req) => { fils.modifierProjet(p, String(req.params.pid), bodyOf(req)); return { ok: true }; }));
+  router.delete("/fils/projets/:pid", handle((p, req) => fils.supprimerProjet(p, String(req.params.pid)), 204));
+  router.get("/fils/:id", handle((p, req) => fils.lire(p, id(req))));
+  router.patch("/fils/:id", handle((p, req) => fils.modifier(p, id(req), bodyOf(req))));
+  router.delete("/fils/:id", handle((p, req) => fils.supprimer(p, id(req)), 204));
+  router.post("/fils/:id/arreter", handle((p, req) => fils.arreter(p, id(req)), 204));
+  router.post("/fils/:id/tronquer", handle((p, req) => fils.tronquer(p, id(req), bodyOf(req))));
+  router.get("/fils/:id/export", handle(async (p, req, res) => {
+    const file = await fils.exporter(p, id(req), String(req.query.format ?? "md"));
+    res.setHeader("Content-Type", file.type);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(file.nom)}`);
+    res.send(file.donnees);
+  }));
+
+  router.post("/fils/:id/message", handle(async (p, req, res) => {
+    const envoi = fils.verifier(p, id(req), bodyOf(req));
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+    // Une page qui part ne coupe pas la réponse : Igor la finit et la range (comme le panneau).
+    let open = true;
+    res.on("close", () => { open = false; });
+    const beat = setInterval(() => { if (open) res.write(": ping\n\n"); }, HEARTBEAT_MS);
+    try {
+      await fils.envoyer(p, id(req), envoi, (e) => { if (open) res.write(`data: ${JSON.stringify(e)}\n\n`); });
+    } finally {
+      clearInterval(beat);
+      res.end();
+    }
+  }));
+}
