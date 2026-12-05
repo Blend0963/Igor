@@ -19,6 +19,9 @@
  *    devices with `phone: "telecommande"` (the head unit) when the phone lets
  *    itself be driven (capability `telecommande`); the last one is given at
  *    the opening of their stream when it is less than 10 minutes old.
+ *  - Its messages (`messages`, site/phone-messages.ts) go only to a head unit whose `owner` is set and
+ *    equal to the phone's, while the phone is in the car (trigger `voiture`, fresh); any other head
+ *    unit gets the same state without them. In memory only, never logged.
  *
  * The journal names actions and devices, never arguments, results nor coordinates.
  */
@@ -28,6 +31,7 @@ import { z } from "zod";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import { cleanText, parseOrder, type DeviceMessages, type Outgoing, type Position, type Posted } from "./device-messages.js";
+import { messagesSchema } from "./phone-messages.js";
 import { ACTIONS, DECLENCHEURS, ERREURS, isAction, type ActionName, type Capacite, type Declencheur, type PhoneError } from "./phone-actions.js";
 
 export const ANSWER_WAIT = 15_000;
@@ -89,6 +93,7 @@ const short = (max: number) => z.string().max(max).optional();
 const phoneStateSchema = z.object({
   appel: z.object({ etat: z.enum(["aucun", "sonne", "en_cours"]), numero: short(40), nom: short(100) }).strict().optional(),
   media: z.object({ application: short(100), titre: short(200), artiste: short(200), lecture: z.boolean() }).strict().optional(),
+  messages: messagesSchema.optional(),
 }).strict();
 
 /** The phone writes null for what it does not know: dropped, so that « absent » has one form. */
@@ -298,20 +303,33 @@ export class PhoneBridge implements PhoneAccess {
     const data = parsed.data as Record<string, unknown>;
     this.phoneStates.set(deviceId, { data, receivedAt: now });
     if (this.capacites(deviceId).includes("telecommande")) {
-      for (const d of this.active()) if (d.id !== deviceId && this.roleOf(d)?.phone === "telecommande") this.options.messages.push(d.id, { event: "telephone", data });
+      for (const d of this.active()) if (d.id !== deviceId && this.roleOf(d)?.phone === "telecommande") this.options.messages.push(d.id, { event: "telephone", data: this.stateFor(deviceId, data, d) });
     }
     return "ok";
+  }
+
+  /**
+   * L'état du téléphone tel qu'un autoradio le reçoit : ses messages seulement si l'autoradio a le
+   * même propriétaire (renseigné) que le téléphone, et que le téléphone est dans la voiture.
+   */
+  private stateFor(phoneId: string, data: Record<string, unknown>, car: Device): Record<string, unknown> {
+    if (!("messages" in data)) return data;
+    const phone = this.active().find((x) => x.id === phoneId);
+    const sameOwner = !!phone?.owner && !!car.owner && phone.owner === car.owner;
+    if (sameOwner && this.triggers(phoneId).voiture?.actif === true) return data;
+    const { messages: _retires, ...rest } = data;
+    return rest;
   }
 
   /** A head unit's stream opens: the freshest state of a phone that lets itself be driven. */
   private atOpening(device: Device): Outgoing[] {
     if (this.roleOf(device)?.phone !== "telecommande") return [];
     const now = this.now();
-    let best: { data: Record<string, unknown>; receivedAt: number } | undefined;
+    let best: { id: string; data: Record<string, unknown>; receivedAt: number } | undefined;
     for (const [id, s] of this.phoneStates) {
       if (now - s.receivedAt >= PHONE_STATE_FRESH || !this.capacites(id).includes("telecommande")) continue;
-      if (!best || s.receivedAt > best.receivedAt) best = s;
+      if (!best || s.receivedAt > best.receivedAt) best = { id, ...s };
     }
-    return best ? [{ event: "telephone", data: best.data }] : [];
+    return best ? [{ event: "telephone", data: this.stateFor(best.id, best.data, device) }] : [];
   }
 }
