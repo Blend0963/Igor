@@ -1,7 +1,7 @@
 /**
  * « Réglages d'Igor », rubrique « Clés des services » : les clés de la carte et des
  * services qu'igor-geo garde dans son geo.env (Mapbox, TomTom, HERE, Foursquare,
- * Tavily, PRIM, SNCF, Nextcloud). Le site ne les garde pas : il vérifie le droit,
+ * PRIM, SNCF, Nextcloud ; la clé Tavily est retirée). Le site ne les garde pas : il vérifie le droit,
  * relaie à igor-geo au niveau « site » (GeoRelay.internal, jamais un chemin ouvert
  * au dehors) et trace le geste.
  *
@@ -31,7 +31,6 @@ export const KEY_NAMES: Readonly<Record<string, string>> = {
   traffic_key: "TomTom",
   here_key: "HERE",
   foursquare_key: "Foursquare",
-  tavily_key: "Tavily",
   prim_key: "PRIM",
   sncf_key: "SNCF",
   nextcloud_url: "Nextcloud (adresse)",
