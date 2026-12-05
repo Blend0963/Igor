@@ -100,22 +100,28 @@ export const RELAIS_DELAI_MS = 3000;
  * Le relais vers `haUrl/api/webhook/<id>` : true si Home Assistant a répondu 2xx en 3 s, false
  * sinon. Ne lève jamais, ne journalise rien : ni l'adresse ni l'identifiant ne sortent d'ici.
  */
-export function relaisWebhook(haUrl: string, id: string, fetchImpl: typeof fetch = fetch, delaiMs = RELAIS_DELAI_MS): (body: unknown) => Promise<boolean> {
+export function relaisWebhook(haUrl: string, id: string, fetchImpl: typeof fetch = fetch, delaiMs = RELAIS_DELAI_MS, raison?: (r: string) => void): (body: unknown) => Promise<boolean> {
   if (!WEBHOOK_ID.test(id)) return async () => false;
   const url = `${haUrl.replace(/\/+$/, "")}/api/webhook/${id}`;
+  // La raison d'un échec, pour le journal : un statut, « injoignable » ou « délai dépassé ». Jamais l'adresse ni l'erreur
+  // elle-même (elle peut citer l'adresse, donc l'identifiant du webhook).
+  const dit = (r: string) => { try { raison?.(r); } catch { /* le journal n'empêche rien */ } };
   return async (body) => {
+    const signal = AbortSignal.timeout(delaiMs);
     try {
       const res = await fetchImpl(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
         redirect: "manual",
-        signal: AbortSignal.timeout(delaiMs),
+        signal,
       });
       // La réponse n'est pas lue : on la referme pour ne pas garder la connexion.
       await res.body?.cancel().catch(() => {});
+      if (!res.ok) dit(`HTTP ${res.status}`);
       return res.ok;
     } catch {
+      dit(signal.aborted ? "délai dépassé" : "injoignable");
       return false;
     }
   };

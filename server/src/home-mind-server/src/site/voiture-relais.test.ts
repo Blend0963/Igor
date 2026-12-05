@@ -87,6 +87,17 @@ describe("le relais vers le webhook de Home Assistant", () => {
     const lent = (async (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("abort"))))) as never;
     expect(await relaisWebhook("http://ha.example", ID_WEBHOOK, lent, 30)({})).toBe(false);
   });
+  it("dit pourquoi il a échoué, sans l'adresse ni l'identifiant : HTTP n, injoignable, délai dépassé", async () => {
+    const raisons: string[] = [];
+    const note = (r: string) => raisons.push(r);
+    await relaisWebhook("http://ha.example", ID_WEBHOOK, (async () => new Response("", { status: 404 })) as never, 3000, note)({});
+    await relaisWebhook("http://ha.example", ID_WEBHOOK, (async () => new Response("", { status: 302, headers: { location: "https://ailleurs.example/" } })) as never, 3000, note)({});
+    await relaisWebhook("http://ha.example", ID_WEBHOOK, (async () => { throw new Error(`échec vers ${ID_WEBHOOK}`); }) as never, 3000, note)({});
+    const lent = (async (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)))) as never;
+    await relaisWebhook("http://ha.example", ID_WEBHOOK, lent, 30, note)({});
+    await relaisWebhook("http://ha.example", ID_WEBHOOK, (async () => new Response("", { status: 200 })) as never, 3000, note)({});
+    expect(raisons).toEqual(["HTTP 404", "HTTP 302", "injoignable", "délai dépassé"]);
+  });
   it("ne poste rien avec un identifiant mal formé", async () => {
     let called = 0;
     const f = (async () => { called++; return new Response(""); }) as never;

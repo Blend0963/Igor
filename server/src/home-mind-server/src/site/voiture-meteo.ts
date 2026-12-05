@@ -3,7 +3,7 @@
  * site/app-voiture.ts) : demandée à igor-geo (`GET /geo/weather/car`) par une question du site
  * lui-même (niveau « site », au-dessus de « tout » : igor-geo y connaît la voiture).
  *
- * Jamais bloquante : igor-geo absent, sans clé HERE, en panne ou plus lent que 2 s donne `null`,
+ * Jamais bloquante : igor-geo absent, sans météo (ni HERE ni Open-Meteo), en panne ou plus lent que 2 s donne `null`,
  * et le carnet répond quand même. Une réponse est gardée 5 minutes, un échec 1 minute (pour ne
  * pas faire attendre 2 s chaque lecture du carnet tant qu'igor-geo ne répond pas). Seuls la
  * température, la condition et « bientôt » sortent d'ici : ni le lieu, ni la position.

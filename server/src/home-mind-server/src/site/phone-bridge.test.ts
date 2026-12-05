@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { parseRoles } from "./roles.js";
 import { DeviceRegistry } from "./devices.js";
 import { DeviceMessages, parseOrder, type Outgoing } from "./device-messages.js";
-import { PhoneBridge, type PhoneAccess } from "./phone-bridge.js";
+import { PHONE_ABORD_MS, PhoneBridge, type PhoneAccess } from "./phone-bridge.js";
 import { ACTIONS, REMOTE_ACTIONS } from "./phone-actions.js";
 
 const ROLES = parseRoles({ roles: [
@@ -294,5 +294,63 @@ describe("the size of an answer", () => {
     expect(k.bridge.answer(phone, { id, ok: true, resultat: { capacites: [], x: "a".repeat(65 * 1024) } })).toBe("bad request");
     expect(k.bridge.answer(phone, { id, ok: true, resultat: { capacites: [] } })).toBe("ok");
     await asked;
+  });
+});
+
+describe("« téléphone à bord » se périme", () => {
+  it("le déclencheur `voiture` vaut « hors de la voiture » après 10 min sans nouvel état du téléphone", () => {
+    const k = make();
+    const phone = k.pair("telephone");
+    expect(k.bridge.trigger(phone, { nom: "voiture", actif: true, at: T0 })).toBe("ok");
+    expect(k.bridge.trigger(phone, { nom: "chargeur", actif: true, at: T0 })).toBe("ok");
+    expect(k.bridge.triggers(phone).voiture).toEqual({ actif: true, at: T0 });
+    k.advance(PHONE_ABORD_MS - 1);
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    k.advance(1);
+    expect(k.bridge.triggers(phone).voiture).toEqual({ actif: false, at: T0 });
+    // Les autres déclencheurs ne sont pas touchés.
+    expect(k.bridge.triggers(phone).chargeur?.actif).toBe(true);
+    // Et le choix du « téléphone dans la voiture » ne le compte plus.
+    expect(k.bridge.phoneOf("proprietaire")).toBeDefined();
+  });
+
+  it("tout nouvel état du téléphone le garde à bord : son état, sa position, son appel ou sa musique, un déclencheur", () => {
+    const k = make();
+    const phone = k.pair("telephone");
+    k.bridge.trigger(phone, { nom: "voiture", actif: true, at: T0 });
+    k.advance(9 * 60_000);
+    expect(k.messages.postState(phone, { battery: 80 })).toBe("ok");
+    k.advance(9 * 60_000);
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    expect(k.messages.postPosition(phone, { lat: 10.5, lon: 20.25, accuracy: 5, speed: 10, bearing: 0, altitude: null, at: T0 + 18 * 60_000 })).toBe("ok");
+    k.advance(9 * 60_000);
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    expect(k.bridge.postPhoneState(phone, { media: { lecture: true } })).toBe("ok");
+    k.advance(9 * 60_000);
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    expect(k.bridge.trigger(phone, { nom: "wifi_maison", actif: false, at: k.now() })).toBe("ok");
+    k.advance(9 * 60_000);
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    k.advance(60_000);
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(false);
+    // Le téléphone redit qu'il y est : de nouveau à bord.
+    expect(k.bridge.trigger(phone, { nom: "voiture", actif: true, at: k.now() })).toBe("ok");
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+  });
+});
+
+describe("a revoked phone leaves nothing behind", () => {
+  it("its triggers, their news and its last state go with it (the same forget as the messages)", async () => {
+    const { actOnDevice } = await import("./devices-admin.js");
+    const k = make();
+    const phone = k.pair("telephone");
+    expect(k.bridge.trigger(phone, { nom: "voiture", actif: true, at: T0 })).toBe("ok");
+    expect(k.bridge.postPhoneState(phone, { appel: { etat: "aucun" } })).not.toBe("not allowed");
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    expect(actOnDevice(k.registry, k.messages, "revoke", phone)).toBe(true);
+    const kept = k.bridge as unknown as Record<string, Map<string, unknown>>;
+    expect(k.bridge.triggers(phone)).toEqual({});
+    for (const map of ["triggerStates", "triggerNews", "phoneStates"]) expect(kept[map].has(phone), map).toBe(false);
+    expect([...kept.triggerTimes.keys()].some((key) => key.startsWith(phone))).toBe(false);
   });
 });

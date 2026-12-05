@@ -410,6 +410,20 @@ def parse_town(body: Any) -> str:
     return ""
 
 
+def parse_street(body: Any) -> str:
+    """TomTom's reverse geocoding → the street (« Rue de Paris »), else the road number
+    (« D915 »), or "" — what the head unit's street plate shows."""
+    for a in (body or {}).get("addresses") or []:
+        ad = a.get("address") or {}
+        street = str(ad.get("streetName") or "").strip()
+        if not street:
+            numbers = ad.get("routeNumbers") or []
+            street = str(numbers[0]).strip() if isinstance(numbers, list) and numbers else ""
+        if street:
+            return street[:60]
+    return ""
+
+
 def parse_nominatim(rows: Any) -> list[dict]:
     out = []
     for r in rows if isinstance(rows, list) else []:
@@ -800,6 +814,7 @@ class Car:
             params["heading"] = str(int(heading) % 360)
         body = await self.fetch("GET", TOMTOM_REVERSE.format(lat=lat, lon=lon), params, None)
         self.last_town = parse_town(body)
+        self.last_street = parse_street(body)
         return parse_speed_limit(body)
 
     async def geocode(self, query: str, near: Sequence[float] | None, limit: int = 6) -> list[dict]:

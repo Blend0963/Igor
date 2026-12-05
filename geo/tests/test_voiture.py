@@ -226,7 +226,7 @@ def test_limit_cached_and_without_key(data_dir):
         try:
             for _ in range(2):
                 st, b = await call(c, "car_limit", {"latitude": 48.99, "longitude": 2.26, "heading": 90})
-                assert b == {"enabled": True, "ok": True, "limit": 50, "town": "Ermont"}
+                assert b == {"enabled": True, "ok": True, "limit": 50, "town": "Ermont", "street": ""}
             assert len(http.asked("reverseGeocode")) == 1
         finally:
             await c.close()
@@ -343,8 +343,10 @@ def test_car_weather(data_dir):
     async def go0():
         c = await client_for(g0)
         try:
+            # sans clé HERE : Open-Meteo (tests/test_open_meteo.py), ici sans réseau
             b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
-            assert b == {"enabled": False, "ok": False}
+            assert b == {"enabled": True, "ok": False}
+            assert http.asked("api.open-meteo.com") and not http.asked("weather.hereapi.com")
         finally:
             await c.close()
     run(go0())
@@ -356,6 +358,7 @@ def test_car_weather(data_dir):
             b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
             assert b["ok"] and b["position"] == "maison" and b["temperature"] == 12.0 and b["lieu"] == "Ermont"
             assert b["forecast"] and b["forecast"][0]["temperature"] == 9 and b["attribution"] == "HERE Destination Weather"
+            assert b["source"] == "here"
             assert "HK" not in json.dumps(b)
             g.set_position("autoradio", {"device": "x", "lat": 48.99, "lon": 2.26, "at": NOW_MS})
             b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
@@ -402,6 +405,65 @@ def test_a_map_only_role_learns_nothing_of_the_car(data_dir):
             # au niveau « tout », la même recherche donne la distance depuis la voiture
             st, b = await call(c, "car_search", {"query": "radio"})
             assert "distance_km" in b["results"][0]
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_the_head_unit_reaches_its_services_at_the_map_level(data_dir):
+    """L'autoradio (rôle au niveau « carte ») : Chercher, Stations, radars, itinéraire de secours,
+    limite et rue de la plaque, en donnant SA position ; jamais la position de la voiture gardée
+    par igor-geo (car_fix reste au niveau « tout »), ni ce qui écrit la voiture."""
+    from igor_geo.registry import REGISTRY
+    for name in ("car_search", "car_nearby", "car_fuel", "car_cameras", "route", "car_limit", "route_along"):
+        assert REGISTRY.calls[name].level == "carte", name
+    for name in ("car_set", "car_go", "car_stop", "car_status"):
+        assert REGISTRY.calls[name].level == "tout", name
+    reverse = {"addresses": [{"address": {"speedLimit": "70.00KPH", "streetName": "Rue de l'Essai", "municipality": "Ville d'essai"}}]}
+    http = FakeHttp([
+        ("api.tomtom.com/search/2/reverseGeocode", (200, reverse)),
+        ("api.tomtom.com/search", (200, search_body(("Station d'essai", "Ville d'essai", 48.991, 2.261)))),
+        ("radars.securite-routiere.gouv.fr", (200, RADARS)),
+        ("data.economie.gouv.fr", (503, "occupé")),
+        ("api.tomtom.com/routing", (200, tomtom_route([(48.99, 2.26), (49.0, 2.28)]))),
+    ])
+    g = geo_with(data_dir, http)
+    g.set_position("autoradio", {"device": "x", "lat": 10.0, "lon": 20.0, "at": NOW_MS})
+
+    async def go():
+        c = await client_for(g)
+        try:
+            here = {"latitude": 48.99, "longitude": 2.26}
+            st, b = await call(c, "car_search", {"query": "station", **here}, level="carte")
+            assert st == 200 and b["ok"] and b["results"][0]["distance_km"] < 1  # depuis le point donné, pas depuis la voiture gardée
+            st, b = await call(c, "car_nearby", {"kind": "station", **here}, level="carte")
+            assert st == 200 and b != {"ok": False, "error": "position de la voiture inconnue"}
+            st, b = await call(c, "car_nearby", {"kind": "station"}, level="carte")
+            assert b == {"ok": False, "error": "position de la voiture inconnue"}
+            st, b = await call(c, "car_fuel", {**here, "radius_km": 5}, level="carte")
+            assert st == 200 and b["ok"] is False
+            st, b = await call(c, "car_cameras", {**here, "radius_km": 4}, level="carte")
+            assert st == 200 and b["ok"] and b["cameras"]
+            st, b = await call(c, "route", {"from": [48.99, 2.26], "to": [49.0, 2.28]}, level="carte")
+            assert st == 200 and b["ok"]
+            st, b = await call(c, "car_limit", here, level="carte")
+            assert b == {"enabled": True, "ok": True, "limit": 70, "town": "Ville d'essai", "street": "Rue de l'Essai"}
+            for path in ("/geo/car/parked", "/geo/weather/car", "/geo/car/destination"):
+                assert (await c.get(path, headers=H("carte"))).status == 403, path
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_the_street_of_the_plate_falls_back_on_the_road_number(data_dir):
+    body = {"addresses": [{"address": {"routeNumbers": ["D915", "N14"], "municipality": "Ville d'essai"}}]}
+    g = geo_with(data_dir, FakeHttp([("api.tomtom.com/search/2/reverseGeocode", (200, body))]))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await call(c, "car_limit", {"latitude": 48.99, "longitude": 2.26}, level="carte")
+            assert b == {"enabled": True, "ok": True, "limit": None, "town": "Ville d'essai", "street": "D915"}
         finally:
             await c.close()
     run(go())

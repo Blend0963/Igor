@@ -36,6 +36,7 @@ import traffic as T
 from .. import cv
 from ..core import USER_AGENT
 from ..registry import REGISTRY, level_at_least
+from . import open_meteo as OM
 from . import trips
 from .routes import key
 
@@ -484,7 +485,8 @@ async def car_search(geo, data):
 
 @REGISTRY.call("car_limit", CAR_LIMIT_SCHEMA)
 async def car_limit(geo, data):
-    """La limite de la route selon TomTom, là où OpenStreetMap n'en a pas, et la ville."""
+    """La limite de la route selon TomTom, là où OpenStreetMap n'en a pas, la ville et la rue
+    (ou le numéro de la route) : la plaque de rue de l'autoradio, au niveau « carte »."""
     tk = key(geo, "traffic_key")
     if not tk:
         return {"enabled": False}
@@ -500,7 +502,8 @@ async def car_limit(geo, data):
         limit = await car.speed_limit(lat, lon, heading, tk)
     except Exception:  # noqa: BLE001
         return {"enabled": True, "ok": False}
-    out = {"enabled": True, "ok": True, "limit": limit, "town": getattr(car, "last_town", "") or ""}
+    out = {"enabled": True, "ok": True, "limit": limit, "town": getattr(car, "last_town", "") or "",
+           "street": getattr(car, "last_street", "") or ""}
     if len(c) > 500:
         c.clear()
     c[where] = (now, out)
@@ -652,7 +655,7 @@ async def parked(geo, request):
 
 # ----- la météo de la voiture (avant : weather.igor_voiture) -----
 MOVING_S, PARKED_S, MOVED_M = 1800, 3600, 3000
-SOON_WORDS = {"rainy": "pluie", "pouring": "forte pluie", "snowy": "neige", "snowy-rainy": "pluie et neige", "lightning-rainy": "orage"}
+SOON_WORDS = {"rainy": "pluie", "pouring": "forte pluie", "snowy": "neige", "snowy-rainy": "pluie et neige", "lightning-rainy": "orage", "hail": "grêle"}
 
 
 def _dist(a, b) -> float:
@@ -676,14 +679,20 @@ def _soon(geo, w: dict) -> str:
     return ""
 
 
+# HERE en panne (ou à court de quota) : retenté au plus toutes les 30 min, Open-Meteo entre-temps.
+HERE_RETRY_S = 1800
+# HERE et Open-Meteo en échec tous les deux : rien avant une minute.
+WEATHER_FAIL_S = 60
+
+
 @REGISTRY.route("GET", "/geo/weather/car", level="tout")
 async def car_weather(geo, request):
-    """La météo où est la voiture (HERE) : sa position, sinon la dernière connue, sinon la maison.
-    Redemandée toutes les 30 minutes quand elle roule, toutes les heures à l'arrêt (à la demande de la carte)."""
+    """La météo où est la voiture : sa position, sinon la dernière connue, sinon la maison.
+    Redemandée toutes les 30 minutes quand elle roule, toutes les heures à l'arrêt (à la demande de la carte).
+    HERE avec sa clé ; sans clé, ou si HERE ne répond pas, Open-Meteo (gratuit, sans clé,
+    areas/open_meteo.py). Même forme de réponse ; `source` dit laquelle a répondu."""
     hk = key(geo, "here_key")
-    if not hk:
-        return web.json_response({"enabled": False, "ok": False})
-    s = geo.store.setdefault("car_weather", {"data": None, "at": 0.0, "where": None, "last_pos": None, "source": ""})
+    s = geo.store.setdefault("car_weather", {"data": None, "at": 0.0, "where": None, "last_pos": None, "source": "", "from": ""})
     pos = await car_position(geo)
     if pos:
         source = "voiture"
@@ -698,12 +707,32 @@ async def car_weather(geo, request):
     moving = bool(source == "voiture" and s["last_pos"] and _dist(s["last_pos"], pos) > 500)
     if source == "voiture":
         s["last_pos"] = pos
-    due = not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
-    if due:
-        status, body = await geo.here_get("weather", HE.WEATHER_URL, HE.weather_params(hk, pos[1], pos[0]))
-        w = HE.parse_weather(body) if status == 200 else None
-        if w:
-            s["data"], s["at"], s["where"] = w, now, pos
+    # Une seule demande à la fois : une lecture qui attend trouve celle d'avant déjà faite.
+    lock = geo.store.setdefault("car_weather_lock", asyncio.Lock())
+    async with lock:
+        now = time.monotonic()
+        # Une clé HERE ajoutée depuis (ou HERE revenu) : la prévision d'Open-Meteo gardée cède la
+        # place, mais HERE n'est retenté qu'une fois par HERE_RETRY_S (son quota est commun).
+        switched = bool(hk and s.get("from") == "open-meteo" and now - s.get("here_try", -HERE_RETRY_S) >= HERE_RETRY_S)
+        due = switched or not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
+        # Après un double échec (HERE et Open-Meteo), rien avant WEATHER_FAIL_S.
+        if due and now - s.get("fail_at", -WEATHER_FAIL_S) < WEATHER_FAIL_S:
+            due = False
+        if due:
+            w, origin = None, ""
+            if hk and (s.get("from") != "open-meteo" or now - s.get("here_try", -HERE_RETRY_S) >= HERE_RETRY_S):
+                s["here_try"] = now
+                status, body = await geo.here_get("weather", HE.WEATHER_URL, HE.weather_params(hk, pos[1], pos[0]))
+                w = HE.parse_weather(body) if status == 200 else None
+                origin = "here"
+            if not w:
+                w = await OM.weather(geo, pos[1], pos[0])
+                origin = "open-meteo"
+            if w:
+                s["data"], s["at"], s["where"], s["from"] = w, now, pos, origin
+                s.pop("fail_at", None)
+            else:
+                s["fail_at"] = now
     w = s["data"]
     if not w:
         return web.json_response({"enabled": True, "ok": False})
@@ -711,9 +740,11 @@ async def car_weather(geo, request):
     forecast = [{"datetime": h["time"], "condition": h.get("condition"), "temperature": h.get("temp"),
                  "precipitation_probability": h.get("rain_pct"), "precipitation": h.get("rain_mm"), "wind_speed": h.get("wind_kmh")}
                 for h in w.get("hours") or [] if h.get("time")]
+    origin = s.get("from") or "here"
     return web.json_response({
         "enabled": True, "ok": True, "condition": n.get("condition"), "temperature": n.get("temp"), "humidity": n.get("humidity"),
         "wind_speed": n.get("wind_kmh"), "visibility": n.get("visibility_km"),
         "lieu": w.get("place") or "", "position": source, "description": n.get("text") or "", "prochainement": _soon(geo, w),
-        "forecast": forecast, "attribution": "HERE Destination Weather",
+        "forecast": forecast, "source": origin,
+        "attribution": "HERE Destination Weather" if origin == "here" else OM.ATTRIBUTION,
     })

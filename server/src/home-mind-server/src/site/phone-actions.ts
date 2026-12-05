@@ -33,12 +33,19 @@ const numero = z.string().trim().regex(/^\+?[0-9 ().-]{2,30}$/).refine((n) => n.
 const modeSon = z.enum(["normal", "vibreur", "silencieux", "ne_pas_deranger"]);
 const empty = z.object({}).strict();
 /**
+ * Control characters, invisible ones and the marks that turn text around (bidi): U+0000–0008,
+ * U+000B–001F, U+007F–009F, U+200B–200F, U+202A–202E, U+2060–2069, U+FEFF. Shared with
+ * site/device-messages.ts (cleanText).
+ */
+export const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+/**
  * Un texte du guidage, nettoyé : retours à la ligne et tabulations en espaces, les autres caractères
- * de contrôle (U+0000–U+001F, U+007F–U+009F) retirés, espaces de début et de fin retirées. La même
- * règle que l'application (la trame de guidage, site/guidage-relais.ts).
+ * de contrôle (U+0000–U+001F, U+007F–U+009F), les caractères invisibles et ceux qui retournent le
+ * texte (HIDDEN) retirés, espaces de début et de fin retirées. La même règle que l'application
+ * (la trame de guidage, site/guidage-relais.ts).
  */
 export function texteNet(value: string): string {
-  return value.replace(/\r\n|[\r\n\t]/g, " ").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").trim();
+  return value.replace(/\r\n|[\r\n\t]/g, " ").replace(HIDDEN, "").trim();
 }
 /** Un lieu où aller, choisi sur l'autoradio : des coordonnées bornées et un nom de 1 à 60 caractères une fois nettoyé (trop long : refusé). */
 const lieu = z.object({
@@ -122,7 +129,7 @@ const ACTIONS_ = {
   trajet_aller: { capacite: "telecommande", arguments: lieu, resultat: nothing },
   trajet_etape: { capacite: "telecommande", arguments: lieu, resultat: nothing },
   /** L'itinéraire `n` (0 : le premier) de l'offre datée `a` (ms), telle que la trame de guidage l'a donnée. */
-  trajet_choisir: { capacite: "telecommande", arguments: z.object({ a: z.number().int().min(0).max(9_999_999_999_999), n: z.number().int().min(0).max(3) }).strict(), resultat: nothing },
+  trajet_choisir: { capacite: "telecommande", arguments: z.object({ a: z.number().int().min(0).max(9_999_999_999_999), n: z.number().int().min(0).max(4) }).strict(), resultat: nothing }, // 5 itinéraires au plus (GUIDAGE_CHOIX)
   trajet_arreter: { capacite: "telecommande", arguments: empty, resultat: nothing },
   etat: {
     capacite: null,

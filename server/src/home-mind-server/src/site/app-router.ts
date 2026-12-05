@@ -16,6 +16,7 @@
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
  *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
  *   POST /guidage            la trame de guidage du téléphone, pour l'autoradio du même propriétaire (site/app-guidage.ts)
+ *                            (et l'événement `igor` : les notifications du téléphone, filtrées, vers son autoradio, site/igor-autoradio.ts)
  *   /appareils/*             the devices' page, for an admin device (site/app-devices.ts)
  *   GET/POST /reglages/cles  the keys of the services (igor-geo), for an admin device (site/settings-keys.ts)
  *   /voiture/*               la voiture, pour un rôle `vehicle` (site/app-voiture.ts)
@@ -42,6 +43,7 @@ import { appMessageRoutes } from "./app-messages.js";
 import { appPhoneRoutes } from "./app-phone.js";
 import { appGuidageRoutes } from "./app-guidage.js";
 import { GUIDAGE_MAX_OCTETS, GuidageRelais } from "./guidage-relais.js";
+import { IgorAutoradio } from "./igor-autoradio.js";
 import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
@@ -50,6 +52,7 @@ import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
+import { VoitureMarche } from "./voiture-marche.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
 import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
@@ -636,7 +639,15 @@ export function createAppRouter(options: AppOptions): Router {
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 
   // Le morceau 7 : chaque lot écrit ses routes dans son propre fichier.
-  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, now, log, bodyOf: (req) => object(req) });
+  // « La voiture est en marche », pour le téléphone du même propriétaire (site/voiture-marche.ts) : en mémoire seulement.
+  const marche = options.messages ? new VoitureMarche({ roles: options.roles, devices: options.devices, messages: options.messages, now }) : undefined;
+  // Igor sur la route (site/igor-autoradio.ts) : ce qui part vers le téléphone d'un propriétaire part
+  // aussi, filtré, vers son autoradio (événement `igor`), en mémoire seulement.
+  if (options.messages) {
+    const igor = new IgorAutoradio({ roles: options.roles, devices: options.devices, messages: options.messages, now, log });
+    options.messages.onNotification((devices, note) => { igor.depuisNotification(devices, note); });
+  }
+  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, now, log, bodyOf: (req) => object(req) });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
 

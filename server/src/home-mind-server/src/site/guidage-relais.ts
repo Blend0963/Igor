@@ -37,6 +37,10 @@ export const GUIDAGE_CADENCE = 1_000;
 export const GUIDAGE_FRAIS = 20_000;
 /** Les points devant, au plus. */
 export const GUIDAGE_POINTS = 24;
+/** Les itinéraires offerts, au plus (`trajet_choisir` prend n de 0 à GUIDAGE_CHOIX - 1). */
+export const GUIDAGE_CHOIX = 5;
+/** Une jonction peut être un peu derrière (on est dedans) : jusqu'à 200 m. */
+export const JONCTION_DERRIERE = 200;
 
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 
@@ -101,10 +105,12 @@ const trameSchema = z.object({
   route: z.object({ rue: texte(60).optional(), limite: limite.optional() }).strict().optional(),
   radar: z.object({ m: metres, quoi: dit(40), limite: limite.optional(), sansVitesse: z.boolean().optional() }).strict().optional(),
   jonction: z.object({
-    modele: z.string().regex(/^[a-z0-9_]{1,32}$/), m: metres, cote: z.enum(["g", "d"]).optional(),
+    modele: z.string().regex(/^[a-z0-9_]{1,32}$/), m: entier(-JONCTION_DERRIERE, METRES), cote: z.enum(["g", "d"]).optional(),
     voies: entier(1, 12).optional(), voiesSortie: entier(0, 12).optional(), branches: entier(0, 12).optional(), sortie: entier(0, 12).optional(),
     angle: entier(-360, 360).optional(), bras: z.array(entier(-360, 360)).max(12).optional(), ville: texte(40).optional(),
     suivant: z.object({ picto, texte: dit(160), m: metres }).strict().optional(),
+    codeVoies: texte(64).optional(), sortieNumero: texte(12).optional(), numeros: z.array(dit(24)).max(4).optional(),
+    vers: texte(80).optional(), route: z.array(dit(24)).max(2).optional(),
   }).strict().optional(),
   devant: z.array(pointSchema).max(GUIDAGE_POINTS).optional(),
   meteoArrivee: z.object({ temp: entier(-80, 60), texte: dit(40), condition: z.string().regex(/^[a-z0-9-]{1,24}$/).optional() }).strict().optional(),
@@ -113,10 +119,10 @@ const trameSchema = z.object({
     choix: z.array(z.object({
       min: entier(0, 14_400), km: nombre(0, 10_000), nom: dit(40), bouchonsMin: bouchons.optional(),
       peageEur: nombre(0, 1000).optional(), totalEur: nombre(0, 10_000).optional(), estime: z.boolean().optional(), zfe: z.boolean().optional(),
-      meteo: texte(40).optional(),
-    }).strict()).min(1).max(4),
+      meteo: texte(40).optional(), peage: z.boolean().optional(),
+    }).strict()).min(1).max(GUIDAGE_CHOIX),
   }).strict().optional(),
-  dire: z.object({ id: entier(0, Number.MAX_SAFE_INTEGER), sorte: z.enum(["virage", "alerte", "info"]), texte: dit(300) }).strict().optional(),
+  dire: z.object({ id: entier(0, Number.MAX_SAFE_INTEGER), sorte: z.enum(["virage", "alerte", "info"]), texte: dit(300), a: heure.optional() }).strict().optional(),
 }).strict();
 
 export type TrameGuidage = z.infer<typeof trameSchema>;
@@ -143,7 +149,12 @@ function octets(value: unknown): number {
 export function lireTrame(body: unknown): TrameGuidage | undefined {
   if (!body || typeof body !== "object" || Array.isArray(body) || octets(body) > GUIDAGE_MAX_OCTETS) return undefined;
   const parsed = trameSchema.safeParse(body);
-  return parsed.success ? sansVides(parsed.data) : undefined;
+  if (!parsed.success) return undefined;
+  const trame = sansVides(parsed.data);
+  // Une application d'avant la 0.68 n'envoie pas l'heure de la phrase : la trame passe, sans sa
+  // phrase (l'autoradio ne dit jamais une consigne qu'il ne peut pas dater).
+  if (trame.dire && trame.dire.a === undefined) delete trame.dire;
+  return trame;
 }
 
 export type Publie = { etat: "ok"; recu: number } | { etat: "not allowed" | "too soon" | "bad request" | "conflict" };

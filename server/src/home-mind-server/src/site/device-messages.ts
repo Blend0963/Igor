@@ -26,7 +26,8 @@ import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { z } from "zod";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
-import { CAPACITES, DECLENCHEURS, type Capacite, type Declencheur } from "./phone-actions.js";
+import type { NoteIgor, SorteIgor } from "./igor-autoradio.js";
+import { CAPACITES, DECLENCHEURS, HIDDEN, type Capacite, type Declencheur } from "./phone-actions.js";
 
 export const NOTIFICATION_TTL = 24 * 3_600_000;
 export const ORDER_TTL = 2 * 60_000;
@@ -40,8 +41,6 @@ const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 const SAVE_LATER_MS = 30_000;
 
-/** Control characters, invisible ones and the marks that turn text around. */
-const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g;
 
 /** Plain text, cleaned: no control character, lines kept only where asked, at most `max` characters (an ellipsis when cut). */
 export function cleanText(value: string, max: number, keepLines: boolean): string {
@@ -118,7 +117,10 @@ const stateSchema = z.object({
 export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor"; data: Record<string, unknown> }
+
+/** What a notification may say of itself, beyond its title and text (site/igor-autoradio.ts: the head unit). */
+export interface NotificationExtra { sorte?: SorteIgor; de?: string }
 
 interface Entry { id: string; event: "message" | "ordre"; at: number; data: Record<string, unknown> }
 interface Kept extends Position { receivedAt: number }
@@ -142,6 +144,8 @@ export class DeviceMessages {
   private stateTimes = new Map<string, number>();
   private listeners = new Map<string, Set<(o: Outgoing) => void>>();
   private openings: Array<(device: Device) => Outgoing[]> = [];
+  private notified: Array<(devices: Device[], note: NoteIgor) => void> = [];
+  private forgotten: Array<(deviceId: string) => void> = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -285,20 +289,47 @@ export class DeviceMessages {
     this.save();
   }
 
-  /** A notification to `to`; the number of devices it goes to, undefined when `to` names nothing. */
-  notify(to: string, title: string, text: string): number | undefined {
+  /**
+   * Told of every notification given to devices (notify, notifyRoles), after it was queued: the
+   * head unit's `igor` event (site/igor-autoradio.ts). A listener that fails never fails the sending.
+   */
+  onNotification(listener: (devices: Device[], note: NoteIgor) => void): void {
+    this.notified.push(listener);
+  }
+
+  private tellNotified(devices: Device[], title: string, text: string, extra?: NotificationExtra): void {
+    if (!devices.length) return;
+    const note: NoteIgor = { title, text, ...(extra?.sorte !== undefined ? { sorte: extra.sorte } : {}), ...(extra?.de !== undefined ? { de: extra.de } : {}) };
+    for (const listener of this.notified) {
+      try {
+        listener(devices, { ...note });
+      } catch {
+        this.log("[devices] a notification could not be given to a head unit");
+      }
+    }
+  }
+
+  /**
+   * A notification to `to`; the number of devices it goes to, undefined when `to` names nothing.
+   * With `extra` (the API, `POST /api/devices/notify`), the owners' head units are told too
+   * (onNotification); without it (the site's own notes to one device: updates, the test), never.
+   */
+  notify(to: string, title: string, text: string, extra?: NotificationExtra): number | undefined {
     const devices = this.recipients(to);
     if (!devices) return undefined;
     const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) };
     if (devices.length) this.enqueue(devices, "message", message);
+    if (extra) this.tellNotified(devices, title, text, extra);
     return devices.length;
   }
 
   /** Igor's own notifications, to the devices whose role has `notify`. */
-  notifyRoles(title: string, text: string): number {
+  notifyRoles(title: string, text: string, extra?: NotificationExtra): number {
     const roles = new Set(this.options.roles.filter((r) => r.device && r.notify).map((r) => r.name));
     const devices = this.active().filter((d) => roles.has(d.role));
     if (devices.length) this.enqueue(devices, "message", { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) });
+    // Les notifications d'Igor lui-même : « maison », texte gardé (site/igor-autoradio.ts).
+    this.tellNotified(devices, title, text, { ...extra, sorte: extra?.sorte ?? "maison" });
     return devices.length;
   }
 
@@ -428,6 +459,18 @@ export class DeviceMessages {
   forget(deviceId: string): void {
     this.drop(deviceId);
     this.save();
+    for (const listener of this.forgotten) {
+      try {
+        listener(deviceId);
+      } catch {
+        this.log("[devices] a revoked device could not be forgotten everywhere");
+      }
+    }
+  }
+
+  /** Told when a revoked device is forgotten (site/phone-bridge.ts drops what it kept of it). */
+  onForget(listener: (deviceId: string) => void): void {
+    this.forgotten.push(listener);
   }
 }
 

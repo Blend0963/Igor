@@ -520,3 +520,69 @@ describe("l'ordre « obd »", () => {
     expect(x.abonnements).toBe(0);
   });
 });
+
+describe("le journal des pannes de la voiture (`docker logs igor | grep '[voiture]'`)", () => {
+  const FERME = { ...TRIP, active: false, end: T0 };
+  const fileEl = (n: number, kind: string, data: unknown) => ({ v: 1, id: hex(n), kind, at: T0, data });
+  const lignes = (x: Banc, mot: string) => x.lines.filter((l) => l.startsWith("[voiture]") && l.includes(mot));
+
+  it("dit chaque cause avec l'appareil, au plus une ligne par minute et par cause, puis combien ont été tues", async () => {
+    const x = await banc({ sansWebhook: true, sansReglages: true });
+    const car = await x.b.device("autoradio");
+    for (let i = 0; i < 3; i++) expect((await car("POST", "/voiture/file", fileEl(1, "trajet", { device: "Voiture d'essai", trip: FERME }))).status).toBe(503);
+    expect(lignes(x, "relais absent")).toEqual([`[voiture] ${car.id} : file (trajet) 503 « non réglé » : relais absent (VOITURE_WEBHOOK_ID absent ou mal formé)`]);
+    expect((await car("POST", "/voiture/file", fileEl(2, "geste", { geste: "plein" }))).status).toBe(503);
+    expect(lignes(x, "geste")).toEqual([`[voiture] ${car.id} : file (geste) 503 « non réglé » : voiture.json absent ou illisible`]);
+    expect((await car("GET", "/voiture/carnet")).status).toBe(503);
+    expect(lignes(x, "carnet")).toEqual([`[voiture] ${car.id} : carnet 503 « non réglé » : voiture.json absent ou illisible`]);
+    expect((await car("POST", "/voiture/mesures", mesures())).status).toBe(200);
+    expect(lignes(x, "mesures")).toEqual([`[voiture] ${car.id} : mesures non relayées : relais absent (VOITURE_WEBHOOK_ID absent ou mal formé)`]);
+    x.b.advance(60_000);
+    expect((await car("POST", "/voiture/file", fileEl(1, "trajet", { device: "Voiture d'essai", trip: FERME }))).status).toBe(503);
+    expect(lignes(x, "relais absent").at(-1)).toBe(`[voiture] ${car.id} : file (trajet) 503 « non réglé » : relais absent (VOITURE_WEBHOOK_ID absent ou mal formé) (2 de plus tues depuis la ligne précédente)`);
+  });
+
+  it("502 « maison injoignable » : le webhook (avec la raison, jamais l'adresse), les états, le bouton", async () => {
+    let raison = "HTTP 404";
+    const x = await banc({ webhookPanne: () => raison });
+    const car = await x.b.device("autoradio");
+    x.ha.repond = false;
+    x.ha.panne = true;
+    expect((await car("POST", "/voiture/file", fileEl(3, "defauts", { device: "Voiture d'essai", diag: DIAG }))).status).toBe(502);
+    expect(lignes(x, "(defauts)")).toEqual([`[voiture] ${car.id} : file (defauts) 502 « maison injoignable » : le webhook de Home Assistant n'a pas répondu (HTTP 404)`]);
+    raison = "délai dépassé";
+    expect(await (await car("POST", "/voiture/mesures", mesures())).json()).toEqual({ ok: true, relaye: false });
+    expect(lignes(x, "mesures")).toEqual([`[voiture] ${car.id} : mesures non relayées : le webhook de Home Assistant n'a pas répondu (délai dépassé)`]);
+    expect((await car("POST", "/voiture/file", fileEl(4, "geste", { geste: "plein" }))).status).toBe(502);
+    expect(lignes(x, "geste")).toEqual([`[voiture] ${car.id} : file (geste) 502 « maison injoignable » : Home Assistant n'a pas pressé le bouton`]);
+    expect((await car("GET", "/voiture/carnet")).status).toBe(502);
+    expect(lignes(x, "carnet")).toEqual([`[voiture] ${car.id} : carnet 502 « maison injoignable » : les états de Home Assistant n'ont pas été lus`]);
+    // Rien du contenu : ni mesure, ni défaut, ni entité, ni nom de voiture.
+    expect(x.lines.join("\n")).not.toMatch(/850|P1351|Voiture d'essai|input_button|sensor\.|essai_/);
+  });
+
+  it("le carnet sans bloc « carnet », et le carnet rendu sans météo", async () => {
+    const sansCarnet = await banc({ reglages: () => ({ v: 1, gestes: {} }) as VoitureReglages });
+    const c1 = await sansCarnet.b.device("autoradio");
+    expect((await c1("GET", "/voiture/carnet")).status).toBe(503);
+    expect(lignes(sansCarnet, "carnet")).toEqual([`[voiture] ${c1.id} : carnet 503 « non réglé » : voiture.json n'a pas de bloc « carnet »`]);
+    sansCarnet.b.close();
+    const sansGeo = await banc();
+    const c2 = await sansGeo.b.device("autoradio");
+    expect((await c2("GET", "/voiture/carnet")).status).toBe(200);
+    expect(lignes(sansGeo, "météo")).toEqual([`[voiture] ${c2.id} : carnet rendu sans météo : igor-geo n'est pas réglé`]);
+    sansGeo.b.close();
+    const muet = await banc({ meteo: async () => null });
+    const c3 = await muet.b.device("autoradio");
+    expect((await c3("GET", "/voiture/carnet")).status).toBe(200);
+    expect(lignes(muet, "météo")).toEqual([`[voiture] ${c3.id} : carnet rendu sans météo : igor-geo n'a pas donné de météo (voir son diagnostic)`]);
+  });
+
+  it("une requête réussie n'écrit rien de plus", async () => {
+    const x = await banc({ meteo: async () => ({ temp: 3, condition: "rainy", bientot: "" }) });
+    const car = await x.b.device("autoradio");
+    await car("POST", "/voiture/mesures", mesures());
+    await car("GET", "/voiture/carnet");
+    expect(x.lines.filter((l) => l.startsWith("[voiture]"))).toEqual([]);
+  });
+});

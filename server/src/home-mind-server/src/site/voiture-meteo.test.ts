@@ -22,6 +22,12 @@ describe("la météo de la voiture, demandée à igor-geo", () => {
     expect(await meteo()).toEqual({ temp: 12, condition: "cloudy", bientot: "pluie vers 15 h" });
     expect(f.appels).toEqual([["GET", "/geo/weather/car", "site:voiture"]]);
   });
+  it("la réponse du repli Open-Meteo (même forme, `source` en plus) se lit de même, sans rien de plus", async () => {
+    const f = faux(async () => ({ status: 200, body: { ...REPONSE, condition: "clear-night", lieu: "", source: "open-meteo", attribution: "Open-Meteo" } }));
+    expect(await meteoVoiture(f.geo, { now: f.now })()).toEqual({ temp: 12, condition: "clear-night", bientot: "pluie vers 15 h" });
+    const g = faux(async () => ({ status: 200, body: { ...REPONSE, condition: "hail", source: "open-meteo" } }));
+    expect((await meteoVoiture(g.geo, { now: g.now })())?.condition).toBe("hail");
+  });
   it("garde la réponse 5 minutes, puis redemande", async () => {
     let temperature = 11.6;
     const f = faux(async () => ({ status: 200, body: { ...REPONSE, temperature } }));
@@ -46,7 +52,7 @@ describe("la météo de la voiture, demandée à igor-geo", () => {
     body = { ok: true, condition: "sunny", temperature: 999, prochainement: "neige\u0007 bientôt" };
     expect(await meteoVoiture(f.geo, { now: f.now })()).toEqual({ temp: null, condition: "sunny", bientot: "" });
   });
-  it("null sans clé HERE, sans réponse utilisable, en cas d'erreur ou sans igor-geo ; jamais une erreur", async () => {
+  it("null sans météo (ni HERE ni Open-Meteo), sans réponse utilisable, en cas d'erreur ou sans igor-geo ; jamais une erreur", async () => {
     for (const repond of [
       async () => ({ status: 200, body: { enabled: false, ok: false } }),
       async () => ({ status: 200, body: { enabled: true, ok: false } }),

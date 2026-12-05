@@ -264,6 +264,20 @@ describe("the devices' door to igor-geo (/site/app/geo)", () => {
     expect(await call.json()).toMatchObject({ path: "/geo/call/car_map_status", body: { a: 1 } });
   });
 
+  it("lets a head unit at « carte » ask its road services, at « carte » and never more", async () => {
+    // Chercher, Stations, radars, l'itinéraire de secours, la limite et la rue de la plaque (p8).
+    // igor-geo les sert au niveau « carte » ; car_fix (la voiture gardée) reste au niveau « tout ».
+    const car = await b.device("voiture");
+    for (const name of ["car_search", "car_nearby", "car_fuel", "car_cameras", "route", "car_limit"]) {
+      const r = await car("POST", `/geo/call/${name}`, { latitude: 10.5, longitude: 20.25 });
+      expect(r.status, name).toBe(200);
+      const s = geo.seen.at(-1)!;
+      expect(s.url, name).toBe(`/geo/call/${name}`);
+      expect(s.headers["x-igor-geo-level"], name).toBe("carte");
+      expect(s.headers["x-igor-geo-owner"], name).toBeUndefined();
+    }
+  });
+
   it("sends the owner only for a personal device (the phone), encoded; a wall at « tout » stays itself", async () => {
     const phone = await b.device("telephone");
     expect((await phone("GET", "/geo/saved")).status).toBe(200);
