@@ -343,8 +343,10 @@ def test_car_weather(data_dir):
     async def go0():
         c = await client_for(g0)
         try:
+            # sans clé HERE : Open-Meteo (tests/test_open_meteo.py), ici sans réseau
             b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
-            assert b == {"enabled": False, "ok": False}
+            assert b == {"enabled": True, "ok": False}
+            assert http.asked("api.open-meteo.com") and not http.asked("weather.hereapi.com")
         finally:
             await c.close()
     run(go0())
@@ -356,6 +358,7 @@ def test_car_weather(data_dir):
             b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
             assert b["ok"] and b["position"] == "maison" and b["temperature"] == 12.0 and b["lieu"] == "Ermont"
             assert b["forecast"] and b["forecast"][0]["temperature"] == 9 and b["attribution"] == "HERE Destination Weather"
+            assert b["source"] == "here"
             assert "HK" not in json.dumps(b)
             g.set_position("autoradio", {"device": "x", "lat": 48.99, "lon": 2.26, "at": NOW_MS})
             b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()

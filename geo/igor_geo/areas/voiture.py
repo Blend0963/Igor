@@ -36,6 +36,7 @@ import traffic as T
 from .. import cv
 from ..core import USER_AGENT
 from ..registry import REGISTRY, level_at_least
+from . import open_meteo as OM
 from . import trips
 from .routes import key
 
@@ -652,7 +653,7 @@ async def parked(geo, request):
 
 # ----- la météo de la voiture (avant : weather.igor_voiture) -----
 MOVING_S, PARKED_S, MOVED_M = 1800, 3600, 3000
-SOON_WORDS = {"rainy": "pluie", "pouring": "forte pluie", "snowy": "neige", "snowy-rainy": "pluie et neige", "lightning-rainy": "orage"}
+SOON_WORDS = {"rainy": "pluie", "pouring": "forte pluie", "snowy": "neige", "snowy-rainy": "pluie et neige", "lightning-rainy": "orage", "hail": "grêle"}
 
 
 def _dist(a, b) -> float:
@@ -678,12 +679,12 @@ def _soon(geo, w: dict) -> str:
 
 @REGISTRY.route("GET", "/geo/weather/car", level="tout")
 async def car_weather(geo, request):
-    """La météo où est la voiture (HERE) : sa position, sinon la dernière connue, sinon la maison.
-    Redemandée toutes les 30 minutes quand elle roule, toutes les heures à l'arrêt (à la demande de la carte)."""
+    """La météo où est la voiture : sa position, sinon la dernière connue, sinon la maison.
+    Redemandée toutes les 30 minutes quand elle roule, toutes les heures à l'arrêt (à la demande de la carte).
+    HERE avec sa clé ; sans clé, ou si HERE ne répond pas, Open-Meteo (gratuit, sans clé,
+    areas/open_meteo.py). Même forme de réponse ; `source` dit laquelle a répondu."""
     hk = key(geo, "here_key")
-    if not hk:
-        return web.json_response({"enabled": False, "ok": False})
-    s = geo.store.setdefault("car_weather", {"data": None, "at": 0.0, "where": None, "last_pos": None, "source": ""})
+    s = geo.store.setdefault("car_weather", {"data": None, "at": 0.0, "where": None, "last_pos": None, "source": "", "from": ""})
     pos = await car_position(geo)
     if pos:
         source = "voiture"
@@ -698,12 +699,20 @@ async def car_weather(geo, request):
     moving = bool(source == "voiture" and s["last_pos"] and _dist(s["last_pos"], pos) > 500)
     if source == "voiture":
         s["last_pos"] = pos
-    due = not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
+    # Une clé HERE ajoutée depuis : la prévision d'Open-Meteo gardée cède la place.
+    switched = bool(hk and s.get("from") == "open-meteo")
+    due = switched or not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
     if due:
-        status, body = await geo.here_get("weather", HE.WEATHER_URL, HE.weather_params(hk, pos[1], pos[0]))
-        w = HE.parse_weather(body) if status == 200 else None
+        w, origin = None, ""
+        if hk:
+            status, body = await geo.here_get("weather", HE.WEATHER_URL, HE.weather_params(hk, pos[1], pos[0]))
+            w = HE.parse_weather(body) if status == 200 else None
+            origin = "here"
+        if not w:
+            w = await OM.weather(geo, pos[1], pos[0])
+            origin = "open-meteo"
         if w:
-            s["data"], s["at"], s["where"] = w, now, pos
+            s["data"], s["at"], s["where"], s["from"] = w, now, pos, origin
     w = s["data"]
     if not w:
         return web.json_response({"enabled": True, "ok": False})
@@ -711,9 +720,11 @@ async def car_weather(geo, request):
     forecast = [{"datetime": h["time"], "condition": h.get("condition"), "temperature": h.get("temp"),
                  "precipitation_probability": h.get("rain_pct"), "precipitation": h.get("rain_mm"), "wind_speed": h.get("wind_kmh")}
                 for h in w.get("hours") or [] if h.get("time")]
+    origin = s.get("from") or "here"
     return web.json_response({
         "enabled": True, "ok": True, "condition": n.get("condition"), "temperature": n.get("temp"), "humidity": n.get("humidity"),
         "wind_speed": n.get("wind_kmh"), "visibility": n.get("visibility_km"),
         "lieu": w.get("place") or "", "position": source, "description": n.get("text") or "", "prochainement": _soon(geo, w),
-        "forecast": forecast, "attribution": "HERE Destination Weather",
+        "forecast": forecast, "source": origin,
+        "attribution": "HERE Destination Weather" if origin == "here" else OM.ATTRIBUTION,
     })
