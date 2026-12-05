@@ -368,6 +368,43 @@ describe("POST /voiture/file", () => {
   });
 });
 
+describe("un effacement sans relevé", () => {
+  const element = (n: number, data: unknown) => ({ v: 1, id: hex(n), kind: "effacement", at: T0, heure_douteuse: false, data });
+  it("est accepté sans `diag` ou avec `diag: null`, noté une fois, et rien ne part vers la maison", async () => {
+    const x = await banc();
+    const car = await x.b.device("autoradio");
+    expect(await (await car("POST", "/voiture/file", element(40, { device: "Voiture d'essai" }))).json()).toEqual({ ok: true, deja: false });
+    expect(await (await car("POST", "/voiture/file", element(41, { device: "Voiture d'essai", diag: null }))).json()).toEqual({ ok: true, deja: false });
+    expect(await (await car("POST", "/voiture/file", element(40, { device: "Voiture d'essai" }))).json()).toEqual({ ok: true, deja: true });
+    // Aucun relevé inventé : ni listes vides (« 0 code »), ni envoi sans relevé (qui éteindrait les capteurs de défauts).
+    expect(x.relayes).toEqual([]);
+    expect(x.appels).toEqual([]);
+    expect(x.lines.filter((l) => l.includes("effacement sans relevé")).length).toBe(2);
+  });
+  it("est accepté même sans relais réglé ou maison injoignable (il n'y a rien à relayer)", async () => {
+    const sans = await banc({ sansWebhook: true });
+    expect(await (await (await sans.b.device("autoradio"))("POST", "/voiture/file", element(42, { device: "Voiture d'essai" }))).json()).toEqual({ ok: true, deja: false });
+    sans.b.close();
+    const x = await banc();
+    x.ha.repond = false;
+    expect(await (await (await x.b.device("autoradio"))("POST", "/voiture/file", element(43, { device: "Voiture d'essai", diag: null }))).json()).toEqual({ ok: true, deja: false });
+  });
+  it("un relevé donné doit toujours porter son compte rendu ; les autres genres exigent toujours le leur", async () => {
+    const x = await banc();
+    const car = await x.b.device("autoradio");
+    for (const body of [
+      element(44, { device: "Voiture d'essai", diag: DIAG }),
+      element(44, { device: "Voiture d'essai", diag: {} }),
+      element(44, { diag: null }),
+      { ...element(44, { device: "Voiture d'essai" }), kind: "defauts" },
+      { ...element(44, { device: "Voiture d'essai", diag: null }), kind: "defauts" },
+    ]) {
+      expect((await car("POST", "/voiture/file", body)).status).toBe(400);
+    }
+    expect(x.relayes).toEqual([]);
+  });
+});
+
 describe("GET /voiture/carnet", () => {
   it("rend le carnet lu dans Home Assistant ; un champ illisible vaut null", async () => {
     const x = await banc();

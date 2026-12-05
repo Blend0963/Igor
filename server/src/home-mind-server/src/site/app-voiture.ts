@@ -2,7 +2,8 @@
  * La voiture, pour l'application de l'autoradio (porte signée, site/app-router.ts) :
  *
  *   POST /voiture/mesures   le direct, relayé au webhook de Home Assistant
- *   POST /voiture/file      ce qui ne doit pas se perdre (trajet, défauts, effacement, geste)
+ *   POST /voiture/file      ce qui ne doit pas se perdre (trajet, défauts, effacement, geste) ;
+ *                           un effacement sans relevé (`diag` absent ou null) est noté, sans rien envoyer
  *   GET  /voiture/carnet    le carnet, lu dans Home Assistant, avec le véhicule (voiture.json) et
  *                           la météo là où est la voiture (igor-geo, site/voiture-meteo.ts ; `null`
  *                           si elle manque : elle ne retarde ni ne fait échouer le carnet)
@@ -153,7 +154,8 @@ const fileSchema = z.object({
 }).strict();
 const trajetSchema = z.object({ device, trip: trip.refine((t) => t.active === false) }).strict();
 const defautsSchema = z.object({ device, diag }).strict();
-const effacementSchema = z.object({ device, diag: diag.refine((d) => !!d.last_clear) }).strict();
+/** Un effacement : le relevé relu avec son compte rendu, ou rien (`diag` absent ou null) si rien n'a été lu. */
+const effacementSchema = z.object({ device, diag: diag.refine((d) => !!d.last_clear).nullable().optional() }).strict();
 const gesteSchema = z.object({ geste: z.string().min(1).max(40) }).strict();
 
 type Signe = Request & { device?: Device; role?: Role };
@@ -291,8 +293,16 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
         res.json({ ok: true, deja: false });
         return;
       }
+      const f = forme.data as { device: string; trip?: unknown; diag?: z.infer<typeof diag> | null };
+      // Un effacement sans relevé : rien n'est envoyé à la maison. Des listes vides diraient « 0 code »,
+      // et un envoi sans relevé éteindrait les capteurs de défauts : les dernières valeurs connues restent.
+      if (kind === "effacement" && !f.diag) {
+        vue.note(id);
+        log(`[voiture] ${d.id} : effacement sans relevé, rien à relayer`);
+        res.json({ ok: true, deja: false });
+        return;
+      }
       if (!deps.webhook) { refus(res, 503, "non réglé"); return; }
-      const f = forme.data as { device: string; trip?: unknown; diag?: z.infer<typeof diag> };
       // Une horloge douteuse, ou à plus de 30 jours de celle du site : daté à la réception.
       const ts = douteuse || Math.abs(now() - at) > HEURE_CRUE_MS ? now() : at;
       const body = { available: false, ts, device: f.device, pids: {}, ...(kind === "trajet" ? { trip: f.trip } : { diag: f.diag }) };
