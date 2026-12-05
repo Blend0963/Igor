@@ -85,7 +85,8 @@ def _num(value: Any, lo: float, hi: float) -> float | int | None:
 
 def params(lat: float, lon: float) -> dict:
     return {
-        "latitude": round(float(lat), 4), "longitude": round(float(lon), 4),
+        # ≈ 1 km : assez pour la météo, sans dire à Open-Meteo où est la voiture à quelques mètres près.
+        "latitude": round(float(lat), 2), "longitude": round(float(lon), 2),
         "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day",
         "hourly": "precipitation_probability,weather_code,is_day",
         "timezone": "auto", "forecast_hours": 3,

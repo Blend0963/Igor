@@ -679,6 +679,12 @@ def _soon(geo, w: dict) -> str:
     return ""
 
 
+# HERE en panne (ou à court de quota) : retenté au plus toutes les 30 min, Open-Meteo entre-temps.
+HERE_RETRY_S = 1800
+# HERE et Open-Meteo en échec tous les deux : rien avant une minute.
+WEATHER_FAIL_S = 60
+
+
 @REGISTRY.route("GET", "/geo/weather/car", level="tout")
 async def car_weather(geo, request):
     """La météo où est la voiture : sa position, sinon la dernière connue, sinon la maison.
@@ -701,20 +707,32 @@ async def car_weather(geo, request):
     moving = bool(source == "voiture" and s["last_pos"] and _dist(s["last_pos"], pos) > 500)
     if source == "voiture":
         s["last_pos"] = pos
-    # Une clé HERE ajoutée depuis : la prévision d'Open-Meteo gardée cède la place.
-    switched = bool(hk and s.get("from") == "open-meteo")
-    due = switched or not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
-    if due:
-        w, origin = None, ""
-        if hk:
-            status, body = await geo.here_get("weather", HE.WEATHER_URL, HE.weather_params(hk, pos[1], pos[0]))
-            w = HE.parse_weather(body) if status == 200 else None
-            origin = "here"
-        if not w:
-            w = await OM.weather(geo, pos[1], pos[0])
-            origin = "open-meteo"
-        if w:
-            s["data"], s["at"], s["where"], s["from"] = w, now, pos, origin
+    # Une seule demande à la fois : une lecture qui attend trouve celle d'avant déjà faite.
+    lock = geo.store.setdefault("car_weather_lock", asyncio.Lock())
+    async with lock:
+        now = time.monotonic()
+        # Une clé HERE ajoutée depuis (ou HERE revenu) : la prévision d'Open-Meteo gardée cède la
+        # place, mais HERE n'est retenté qu'une fois par HERE_RETRY_S (son quota est commun).
+        switched = bool(hk and s.get("from") == "open-meteo" and now - s.get("here_try", -HERE_RETRY_S) >= HERE_RETRY_S)
+        due = switched or not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
+        # Après un double échec (HERE et Open-Meteo), rien avant WEATHER_FAIL_S.
+        if due and now - s.get("fail_at", -WEATHER_FAIL_S) < WEATHER_FAIL_S:
+            due = False
+        if due:
+            w, origin = None, ""
+            if hk and (s.get("from") != "open-meteo" or now - s.get("here_try", -HERE_RETRY_S) >= HERE_RETRY_S):
+                s["here_try"] = now
+                status, body = await geo.here_get("weather", HE.WEATHER_URL, HE.weather_params(hk, pos[1], pos[0]))
+                w = HE.parse_weather(body) if status == 200 else None
+                origin = "here"
+            if not w:
+                w = await OM.weather(geo, pos[1], pos[0])
+                origin = "open-meteo"
+            if w:
+                s["data"], s["at"], s["where"], s["from"] = w, now, pos, origin
+                s.pop("fail_at", None)
+            else:
+                s["fail_at"] = now
     w = s["data"]
     if not w:
         return web.json_response({"enabled": True, "ok": False})

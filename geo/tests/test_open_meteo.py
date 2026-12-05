@@ -194,3 +194,56 @@ def test_here_failing_falls_back_on_open_meteo(data_dir):
         finally:
             await c.close()
     run(go())
+
+
+def test_params_round_the_position_to_about_a_kilometre():
+    from igor_geo.areas import open_meteo as OM
+    p = OM.params(48.98765, 2.26543)
+    assert p["latitude"] == 48.99 and p["longitude"] == 2.27
+
+
+def test_here_failing_is_retried_only_after_30_minutes(data_dir):
+    """HERE en panne : une lecture = un appel HERE + un Open-Meteo ; les lectures suivantes ne
+    redemandent ni l'un ni l'autre ; HERE n'est retenté qu'après 30 min (le quota HERE est commun)."""
+    g = _geo(data_dir, here_key="HK")
+    net = install(g, _here_or_om((500, None), FakeResponse(200, om_body())))
+    here = lambda: len([u for _, u, _ in net.calls if "weather.hereapi.com" in u])  # noqa: E731
+    om = lambda: len([u for _, u, _ in net.calls if "open-meteo" in u])  # noqa: E731
+
+    async def go():
+        c = await client_for(g)
+        try:
+            for _ in range(2):
+                b = await (await c.get("/geo/weather/car", headers=H("tout"))).json()
+                assert b["ok"] and b["source"] == "open-meteo"
+            assert (here(), om()) == (1, 1)
+            g.store["car_weather"]["here_try"] -= 1801
+            await c.get("/geo/weather/car", headers=H("tout"))
+            assert here() == 2
+        finally:
+            await c.close()
+    run(go())
+
+
+def test_double_failure_waits_a_minute_and_asks_once_at_a_time(data_dir):
+    import asyncio
+    g = _geo(data_dir, here_key="HK")
+    net = install(g, _here_or_om((500, None), FakeResponse(500, b"panne")))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            # deux lectures en même temps : une seule demande
+            rs = await asyncio.gather(*(c.get("/geo/weather/car", headers=H("tout")) for _ in range(2)))
+            for r in rs:
+                assert await r.json() == {"enabled": True, "ok": False}
+            n = len(net.calls)
+            assert n == 2  # un HERE, un Open-Meteo
+            assert await (await c.get("/geo/weather/car", headers=H("tout"))).json() == {"enabled": True, "ok": False}
+            assert len(net.calls) == n  # moins de 60 s après le double échec : rien
+            g.store["car_weather"]["fail_at"] -= 61
+            await c.get("/geo/weather/car", headers=H("tout"))
+            assert len(net.calls) > n
+        finally:
+            await c.close()
+    run(go())
