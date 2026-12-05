@@ -60,6 +60,19 @@ describe("the devices through Igor's API", () => {
     expect(Array.from(String(last.text))).toHaveLength(1000);
     expect(String(last.text).startsWith("ab")).toBe(true);
   });
+  it("takes the kind of a notification and its author, for the head unit (Igor sur la route)", async () => {
+    const vus: unknown[] = [];
+    messages.onNotification((_devices, note) => { vus.push(note); });
+    expect(await (await post("/notify", { to: "telephone", title: "Colis", text: "Devant la porte", sorte: "colis" })).json()).toEqual({ ok: true, sent: 1 });
+    expect(await (await post("/notify", { to: "telephone", title: "Zoé", text: "À ce soir", sorte: "message", de: "Zoé" })).json()).toEqual({ ok: true, sent: 1 });
+    expect(vus).toEqual([
+      { title: "Colis", text: "Devant la porte", sorte: "colis" },
+      { title: "Zoé", text: "À ce soir", sorte: "message", de: "Zoé" },
+    ]);
+    expect((await post("/notify", { to: "telephone", title: "t", text: "x", sorte: "inconnue" })).status).toBe(400);
+    expect((await post("/notify", { to: "telephone", title: "t", text: "x", de: 3 })).status).toBe(400);
+    expect((await post("/notify", { to: "telephone", title: "t", text: "x", de: "a".repeat(201) })).status).toBe(400);
+  });
   it("sends an order", async () => {
     const res = await post("/order", { to: "autoradio", kind: "ouvrir", value: "tableau/igor-voiture" });
     expect(await res.json()).toEqual({ ok: true, sent: 1 });
