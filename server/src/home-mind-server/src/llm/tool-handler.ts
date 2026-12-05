@@ -43,6 +43,7 @@ import {
 import type { Fact } from "../memory/types.js";
 import { asksToRemember, extractionGateReason, memoryLearningExplicit } from "../memory/extraction-gate.js";
 import { getOrigineFaits, porteDeConversation } from "../memory/origine.js";
+import { avecContexteDepense, jetonsDe, noterDepense, porteCouts } from "./depenses.js";
 import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
@@ -390,6 +391,11 @@ async function runToolCall(
             break;
           }
           const payload = await response.json() as { outputs?: unknown[]; conversation_id?: string; usage?: unknown };
+          // La recherche de Mistral se paie : comptée sur la page « Coûts » (K6).
+          noterDepense({
+            sorte: "recherche", recherches: 1, modele: "mistral-small-latest", ...jetonsDe(payload.usage),
+            porte: porteCouts(ctx?.conversationId), ...(ctx?.ownerId ?? ctx?.userId ? { personne: ctx?.ownerId ?? ctx?.userId } : {}),
+          });
           result = {
             query,
             provider: "Mistral web_search",
@@ -814,10 +820,10 @@ export async function extractAndStoreFacts(
   );
 
 
-  const extractedFacts = await extractor.extract(
-    userMessage,
-    assistantResponse,
-    existingFacts
+  // Ce que coûte l'extraction est compté (page « Coûts », sorte « memoire ») avec la porte du tour.
+  const extractedFacts = await avecContexteDepense(
+    { porte: porteCouts(origine?.conversationId, origine?.isVoice), personne: userId.split("@")[0] },
+    () => extractor.extract(userMessage, assistantResponse, existingFacts)
   );
 
   // Filter out garbage

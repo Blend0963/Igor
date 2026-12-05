@@ -1733,7 +1733,8 @@ describe("OpenAIChatEngine", () => {
       "user-1",
       "Remember I like 22°C",
       "Response",
-      undefined // no forget_memory in this turn → nothing to filter out
+      undefined, // no forget_memory in this turn → nothing to filter out
+      expect.objectContaining({ conversationId: "mado-user:user-1" }) // l'origine des faits (page « Mémoire »)
     );
   });
 
@@ -2141,7 +2142,8 @@ describe("OpenAIChatEngine", () => {
         "user-1",
         "forget that my name is X",
         "Shall I forget it?",
-        ["User's name is X"]
+        ["User's name is X"],
+        expect.any(Object)
       );
     });
 
@@ -2156,7 +2158,7 @@ describe("OpenAIChatEngine", () => {
       await engine.chat({ message: "Hello", userId: "user-1" });
 
       expect(extractAndStoreFacts).toHaveBeenCalledWith(
-        memory, extractor, "user-1", "Hello", "Hi", undefined
+        memory, extractor, "user-1", "Hello", "Hi", undefined, expect.any(Object)
       );
     });
 

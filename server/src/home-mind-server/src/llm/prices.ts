@@ -11,7 +11,7 @@
 
 import type { RequestUsage } from "./interface.js";
 
-const DEFAULT_PRICES: Record<string, [number, number]> = {
+export const DEFAULT_PRICES: Readonly<Record<string, [number, number]>> = {
   "mistral-large": [0.5, 1.5],
   "mistral-medium": [0.4, 2],
   "mistral-small": [0.1, 0.3],

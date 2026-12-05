@@ -5,6 +5,7 @@
  * and the /api/stt endpoint returns 501.
  */
 
+import { noterDepense } from "../llm/depenses.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 
@@ -135,6 +136,11 @@ export class OpenAISttService implements ISttService {
           model: this.model,
           ...(language ? { language } : {}),
         });
+        // La transcription se paie à la minute (page « Coûts », sorte « voix ») : la durée de l'audio
+        // quand on la connaît (WAV) ou que le fournisseur la dit.
+        const usage = (result as { usage?: { prompt_audio_seconds?: unknown; seconds?: unknown } }).usage;
+        const dite = typeof usage?.prompt_audio_seconds === "number" ? usage.prompt_audio_seconds : typeof usage?.seconds === "number" ? usage.seconds : undefined;
+        noterDepense({ sorte: "voix", modele: this.model, appels: 1, ...(seconds ?? dite ? { secondes: seconds ?? dite } : {}) });
         // Whitespace-only counts as nothing heard, for the caller as well as the log.
         const text = (result.text ?? "").trim();
         const took = ((Date.now() - started) / 1000).toFixed(1);
