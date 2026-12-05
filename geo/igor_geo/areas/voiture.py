@@ -485,7 +485,8 @@ async def car_search(geo, data):
 
 @REGISTRY.call("car_limit", CAR_LIMIT_SCHEMA)
 async def car_limit(geo, data):
-    """La limite de la route selon TomTom, là où OpenStreetMap n'en a pas, et la ville."""
+    """La limite de la route selon TomTom, là où OpenStreetMap n'en a pas, la ville et la rue
+    (ou le numéro de la route) : la plaque de rue de l'autoradio, au niveau « carte »."""
     tk = key(geo, "traffic_key")
     if not tk:
         return {"enabled": False}
@@ -501,7 +502,8 @@ async def car_limit(geo, data):
         limit = await car.speed_limit(lat, lon, heading, tk)
     except Exception:  # noqa: BLE001
         return {"enabled": True, "ok": False}
-    out = {"enabled": True, "ok": True, "limit": limit, "town": getattr(car, "last_town", "") or ""}
+    out = {"enabled": True, "ok": True, "limit": limit, "town": getattr(car, "last_town", "") or "",
+           "street": getattr(car, "last_street", "") or ""}
     if len(c) > 500:
         c.clear()
     c[where] = (now, out)
