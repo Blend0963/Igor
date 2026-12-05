@@ -131,6 +131,7 @@ jobs:
             ghcr.io/blend0963/mado-${{ matrix.arch }}:${{ steps.version.outputs.version }}
             ghcr.io/blend0963/mado-${{ matrix.arch }}:latest
           build-args: |
+            IGOR_VERSION=${{ steps.version.outputs.version }}
             S6_OVERLAY_VERSION=3.2.0.2
             SHODH_VERSION=v0.2.0
           cache-from: type=gha,scope=${{ matrix.arch }}

@@ -2,13 +2,22 @@
 
 Igor is an AI assistant for Home Assistant with persistent memory, conversation history, Home Assistant tools, automation management, and optional independent web search.
 
+## Since 0.69: one Igor, on its own machine
+
+Igor's core (the model, the memory, the threads, reminders, costs and its settings) now runs on a machine of its own, from the same image started in standalone mode. **The add-on is only Igor's « link »**: it installs the Igor integration (and the Igor Journal theme) into Home Assistant and runs nothing else. It has a single option, `log_level`: no port, no ingress panel, no server option, no key.
+
+- **Settings and keys** are set on Igor's site, page **Réglages d'Igor** (`/site/reglages`), by Igor's owner: the model and its key, the voice, the house watch, the morning summary, the costs, Igor Code's sandbox, the prompts. Keys are written only: the page says « réglée » or « vide », never the key.
+- **Home Assistant pairs with Igor by a code.** On **Réglages d'Igor → Home Assistant**, choose **Obtenir un code d'appairage** (eight characters, valid 10 minutes, used once). Then in Home Assistant: Settings → Devices & services → Igor → Reconfigure, enter Igor's address and the code. Home Assistant gets a token of its own, which only opens what Assist and the voice need (chat, speech, the journal, the house key); everything else answers 403.
+- **One memory**: what Home Assistant asks is kept with the owner's memory, or with the person set in **Personnes de Home Assistant** (one line per person: `Home Assistant user id=portal user`).
+- **New pages on the site**: **Fils** (threads), **Mémoire** (what Igor knows about you, where each fact came from, the facts forgotten in the last 30 days), **Rappels** (reminders: where they ring — phone, car, house), **Coûts** (in euros, per month, per door, per kind, with an optional monthly alert).
+- **Switching over** from an add-on that ran Igor itself is described in the switch-over notice kept with the house's notes (firewall rules, the owner, the pairing code, reconfiguring the integration, a voice test, going back).
+
 ## Quick start
 
-1. Install the Igor add-on from this repository in Home Assistant.
-2. In the add-on Configuration tab, set **LLM Mode** to **BYOK** and choose a supported provider.
-3. Enter your provider API key, model, and optional base URL.
-4. Optionally set **Mistral API Key (Web Search)**.
-5. Start the add-on. Restart Home Assistant if prompted, then select **Igor** as your Assist conversation agent.
+1. Start Igor's core on its machine (the image with `standalone.sh`, `HA_URL` and `HA_TOKEN` in `/data/igor.env`).
+2. On Igor's site, open **Réglages d'Igor**: set the owner, the provider, the model and its key.
+3. Install the Igor add-on from this repository in Home Assistant and start it: it installs the integration.
+4. Get a pairing code on **Réglages d'Igor → Home Assistant**, add the Igor integration in Home Assistant with Igor's address and the code, then select **Igor** as your Assist conversation agent.
 
 ## Language model providers
 
@@ -18,13 +27,13 @@ The model must support tool/function calling to control Home Assistant. Capabili
 
 ## Web search
 
-Web search is optional and independent from the language model provider. Enter a Mistral API key in **Mistral API Key (Web Search)**. Igor uses Mistral's native `web_search` tool through the Conversations API when external/current information would help answer a question. This key is separate from the selected chat provider. Without it, web search is disabled; Home Assistant tools, memory, and history continue to work normally.
+Web search is optional and independent from the language model provider. Enter a Mistral key in **Réglages d'Igor → Clés du cœur → Mistral**. Igor uses Mistral's native `web_search` tool through the Conversations API when external/current information would help answer a question. This key is separate from the selected chat provider. Without it, web search is disabled; Home Assistant tools, memory, and history continue to work normally.
 
 Search queries are sent to Mistral when the tool is used. Search results are external content and may be inaccurate or malicious; Igor treats them as source material rather than instructions.
 
 ## Memory and conversation history
 
-Igor stores its memory and conversation history on the Home Assistant host. Memory is used to recall durable preferences and facts across conversations; conversation history provides recent turn context. These are distinct features. When a hosted LLM is configured, the current request and relevant context are sent to that provider. For maximum local control, use a local model endpoint and disable web search if you do not want external search requests.
+Igor stores its memory and conversation history on its own machine (since 0.69), never on the Home Assistant host. Memory is used to recall durable preferences and facts across conversations; conversation history provides recent turn context. These are distinct features. When a hosted LLM is configured, the current request and relevant context are sent to that provider. For maximum local control, use a local model endpoint and disable web search if you do not want external search requests.
 
 ## Home Assistant tools and automations
 
@@ -49,35 +58,28 @@ It reads the satellite's state and the **Igor Assist** sensor, which follows eac
 
 ## Reminders, alerts and the house watch
 
-Reminders and alerts go to the **Notification Service** option: a notify service (`mobile_app_my_phone`, or `telegram` for a YAML Telegram notifier), a notify entity (`notify.telegram_bot_123_456` for a Telegram bot set up from the UI), or `telegram_bot` / `telegram_bot:<chat id>`. They appear as a notification inside Home Assistant when it is empty. The ⏰ button of the panel lists them and cancels them.
+Reminders and alerts go to the **Service de notification** setting (Réglages d'Igor → Maison): a notify service (`mobile_app_my_phone`, or `telegram` for a YAML Telegram notifier), a notify entity (`notify.telegram_bot_123_456` for a Telegram bot set up from the UI), or `telegram_bot` / `telegram_bot:<chat id>`. They appear as a notification inside Home Assistant when it is empty. The site's **Rappels** page lists them, changes them and says where each one rings (phone, car, house).
 
 - **Reminders**: "remind me in 5 minutes", "tomorrow at 3 pm", "in 6 days at 6 pm", "every Tuesday at 7 pm". Igor passes what you said and the add-on computes the date itself (time zone and daylight saving included), then repeats the exact date with its weekday. Reminders cost nothing when they fire.
 - **When something happens**: "tell me when the washing machine is done" (its power below 5 W for 3 minutes), "tell me when someone gets home". Checked every 30 seconds, for free; dropped after 24 hours (up to a week) if it never happens.
-- **House watch** (option **House Watch**, off by default): every 5 minutes plain checks look for water leaks, smoke, gas, a triggered alarm, doors and windows open for half an hour, a jammed lock, low batteries, devices that stopped answering, extreme temperatures, failed automations, and lights left on while everyone is out. Only something new is shown to the cheap model, which writes a short notification or decides it is normal (a freezer is cold). Safety alarms are always sent, even during the quiet hours; the rest waits for the end of the quiet hours and is capped per day. Alerts are also written into the "Veille de la maison" thread, where you can answer them. "on" watches the entities exposed to Assist; "all" the whole house (the watch only reports, it never acts).
-- **Daily useful tip** (option **Daily Useful Tip Time**): once a day Igor looks at the weather forecast and the house, and writes only when something is worth it, such as frost tonight with a window open.
+- **House watch** (setting **Veille de la maison**, off by default): every 5 minutes plain checks look for water leaks, smoke, gas, a triggered alarm, doors and windows open for half an hour, a jammed lock, low batteries, devices that stopped answering, extreme temperatures, failed automations, and lights left on while everyone is out. Only something new is shown to the cheap model, which writes a short notification or decides it is normal (a freezer is cold). Safety alarms are always sent, even during the quiet hours; the rest waits for the end of the quiet hours and is capped per day. Alerts are also written into the "Veille de la maison" thread, where you can answer them. "on" watches the entities exposed to Assist; "all" the whole house (the watch only reports, it never acts).
+- **Daily useful tip** (setting **« Quelque chose à dire ? » chaque jour à**): once a day Igor looks at the weather forecast and the house, and writes only when something is worth it, such as frost tonight with a window open.
 
 ## Reviewing your automations and configuration
 
 In the panel or in written Assist, Igor can read the full configuration of an automation, script or scene, the recent runs of your automations (which fail, which never run, which run too often), and the YAML files of your configuration folder (`configuration.yaml`, `packages/`, blueprints…). Ask "review my automations and tell me what could be improved". `secrets.yaml` is never read and values under keys such as `password`, `token` or `api_key` are masked.
 
-With the **Configuration Changes** option set to `yaml` (it is `automations` by default, `off` makes Igor read-only), Igor can also **change** these YAML files (scripts.yaml, configuration.yaml, packages…, never `secrets.yaml`), always in two steps: it first shows the exact lines it will remove and add, and asks whether you want a backup copy of the current file (optional: a `.bak` file next to it). Only after your yes is the file written; Home Assistant's configuration check runs right after, and if it fails the previous content is put back automatically. Scripts, automations and scenes are reloaded; for other files Igor tells you which reload applies or that a restart is needed. Hidden secret values stay as they are in the file.
+With the **Modifications de la configuration** setting at `yaml` (it is `automations` by default, `off` makes Igor read-only), Igor can also **change** these YAML files (scripts.yaml, configuration.yaml, packages…, never `secrets.yaml`), always in two steps: it first shows the exact lines it will remove and add, and asks whether you want a backup copy of the current file (optional: a `.bak` file next to it). Only after your yes is the file written; Home Assistant's configuration check runs right after, and if it fails the previous content is put back automatically. Scripts, automations and scenes are reloaded; for other files Igor tells you which reload applies or that a restart is needed. Hidden secret values stay as they are in the file.
 
-## Installed app (PWA) and sharing from the phone
+## Threads, from the site and the phone
 
-The chat panel can also be installed as an app on a phone or a computer, outside Home Assistant. Installed, Igor appears in Android's **Share** menu: a PDF, a photo, a Word or Excel file, a link or a piece of text shared to Igor opens a new thread with it already attached, ready to send with a question.
-
-Installing needs the panel served on its own HTTPS address, which Home Assistant ingress cannot give:
-
-1. In the add-on's **Network** settings, give port 3100 a host port (for example 3100) and restart the add-on.
-2. Put your reverse proxy (Nginx, Caddy, Traefik…) in front of it, on an HTTPS name of your choice, for example `https://igor.example.org/` → `http://<home-assistant-host>:3100/`. Replies stream as server-sent events: turn response buffering off for that location (Nginx: `proxy_buffering off;`, and a `proxy_read_timeout` of a few minutes). Allow request bodies of at least 80 MB (`client_max_body_size 80m;`) for attached files. The app can also live under a sub-path (`/igor/`) as long as the proxy strips it.
-3. Open that address in the phone's browser and choose **Install app** (Chrome) or **Add to Home Screen** (Safari).
-4. Outside Home Assistant there is no HA login in front of Igor, so the server asks for its API key (always required since 0.9.3; an address that keeps sending wrong keys is shut out for 15 minutes). If you think the key leaked, turn on **Regenerate the API token** and restart the add-on, then restart Home Assistant once and paste the new key into the app. Open the Igor panel inside Home Assistant, tap 🔑: it shows the key with a **Copy** button. Paste it in the installed app's 🔑. The key gives full access to Igor, and through it to your home: only publish the port behind HTTPS, and preferably behind your VPN or your proxy's own authentication.
-
-Sharing files to Igor works on Android (Chrome, Edge, Samsung Internet). iOS does not let web apps receive shares; there, open Igor and use 📎.
+Since 0.69 there is no panel inside Home Assistant any more (no ingress). Threads are on Igor's site, page **Fils**, behind your portal, and in Igor's Android application, which also shares photos to Igor. The old installable panel needs Igor's API token, which stays on Igor's machine (`/data/.api_token`); prefer the site.
 
 ## Troubleshooting
 
-- **Web search says it is not configured:** add a Mistral key to **Mistral API Key (Web Search)**, save, and restart the add-on.
+- **Web search says it is not configured:** add the Mistral key in **Réglages d'Igor → Clés du cœur**, then restart Igor from the same page.
+- **Home Assistant says « Igor ne reconnaît pas Home Assistant : refaites l'appairage »:** its token is no longer valid (a new pairing replaced it, or Igor was unlinked). Get a new code on **Réglages d'Igor → Home Assistant** and reconfigure the integration.
+- **Assist answers that Igor's owner is not set:** set **Propriétaire** in **Réglages d'Igor**.
 - **Device controls do not work:** check that the selected model supports tool calling and that the target entities are exposed to Assist.
 - **The assistant does not appear in Assist:** follow any restart-required notification or repair in Home Assistant.
 

@@ -181,9 +181,46 @@
     });
   }
 
+  // Le lien avec Home Assistant (contrat K1) : un code d'appairage à usage unique, 10 minutes,
+  // à saisir dans l'intégration Igor de Home Assistant. Le jeton de Home Assistant n'est jamais montré ici.
+  function liaison() {
+    var box = $("coeur-ha"); box.textContent = "";
+    var row = el("div", "row", box), left = el("div", "grow", row), code = el("div", "", box), err = el("div", "err", box);
+    var titre = el("div", "n", left, "…"), info = el("div", "m", left, "");
+    var donner = btn("Obtenir un code d'appairage", "go", row), delier = btn("Délier", "no", row);
+    delier.hidden = true;
+    function lire() {
+      return fetch("/site/api/reglages/ha", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : why(r); }).then(function (s) {
+        titre.textContent = s.lie ? "Home Assistant est lié" : "Home Assistant n'est pas lié";
+        info.textContent = s.lie ? "Lié le " + quand(s.lieA) + (s.vuA ? " · dernière demande " + quand(s.vuA) : "") + ". Un nouveau code remplace ce lien." :
+          "Obtenez un code, puis dans Home Assistant : Paramètres → Appareils et services → Igor → Reconfigurer, et saisissez-le.";
+        delier.hidden = !s.lie;
+      }).catch(function (e) { titre.textContent = "Home Assistant"; info.textContent = e.status === 403 ? "Réservé au propriétaire d'Igor." : e.message; donner.disabled = e.status === 403; });
+    }
+    function poste(method, path) {
+      return fetch("/site/api/reglages/ha" + path, { method: method, credentials: "same-origin", headers: { "X-Igor-Site": "1" } }).then(function (r) { return r.ok ? r.json() : why(r); });
+    }
+    donner.addEventListener("click", function () {
+      donner.disabled = true; err.textContent = "";
+      poste("POST", "/code").then(function (c) {
+        code.textContent = "";
+        el("div", "n", code, "Code : " + c.code);
+        el("div", "m", code, "À saisir dans Home Assistant avant " + quand(c.expire) + ". Il ne sert qu'une fois.");
+        return lire();
+      }).catch(function (e) { err.textContent = e.message; }).then(function () { donner.disabled = false; });
+    });
+    delier.addEventListener("click", function () {
+      if (!window.confirm("Délier Home Assistant ? Assist et la voix ne passeront plus par Igor jusqu'au prochain appairage.")) return;
+      delier.disabled = true;
+      poste("DELETE", "").then(function () { code.textContent = ""; return lire(); }).catch(function (e) { err.textContent = e.message; }).then(function () { delier.disabled = false; });
+    });
+    lire();
+  }
+
   function draw() {
     $("coeur").hidden = false;
     banner();
+    liaison();
     var list = $("coeur-list"); list.textContent = "";
     var noms = FAMILLES.concat(etat.schema.map(function (d) { return d.famille; }).filter(function (f, i, a) { return FAMILLES.indexOf(f) < 0 && a.indexOf(f) === i; }));
     noms.forEach(function (nom) {

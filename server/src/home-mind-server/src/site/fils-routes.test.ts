@@ -44,6 +44,7 @@ class FakeLlm implements IChatEngine {
       this.store.storeMessage(request.conversationId!, request.userId, "assistant", "Je cherche\n\n*[Réponse interrompue]*");
       return { response: "Je cherche", toolsUsed: [], factsLearned: 0, interrupted: true };
     }
+    if (request.message === "avec etat") ev.onStatus?.("Réflexion…");
     ev.onChunk?.("Elle était ");
     ev.onChunk?.("fermée.");
     this.store.storeMessage(request.conversationId!, request.userId, "assistant", "Elle était fermée.");
@@ -156,6 +157,20 @@ async function events(res: Response): Promise<Array<Record<string, unknown>>> {
   const text = await res.text();
   return text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)));
 }
+
+describe("ce que l'application lit en plus du contrat (assemblage)", () => {
+  it("le flux dit l'état et le titre ; la liste et le fil disent épinglé, en cours, partiel", async () => {
+    const id = await create("alex");
+    const ev = await events(await as("alex", "POST", `/fils/${id}/message`, { texte: "avec etat" }));
+    expect(ev).toContainEqual({ type: "etat", texte: "Réflexion…" });
+    expect(ev).toContainEqual({ type: "titre", titre: "Porte du garage" });
+    expect((await as("alex", "PATCH", `/fils/${id}`, { epingle: true })).status).toBe(200);
+    const liste = (await (await as("alex", "GET", "/fils")).json()) as { fils: Array<Record<string, unknown>> };
+    expect(liste.fils.find((f) => f.id === id)).toMatchObject({ epingle: true, enCours: false });
+    const fil = (await (await as("alex", "GET", `/fils/${id}`)).json()) as Record<string, unknown>;
+    expect(fil).toMatchObject({ epingle: true, enCours: false });
+  });
+});
 
 describe("K3 : la liste et la création", () => {
   it("crée un fil : mémoire du fil seul et mode fil par défaut", async () => {

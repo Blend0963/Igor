@@ -111,3 +111,104 @@ describe("le cœur sur la porte des applications", () => {
     expect(asks.at(-1)).toEqual({ text: "Sans image" });
   });
 });
+
+describe("le cœur sur /site/app avec les vraies routes (réglages, lien HA, coûts)", () => {
+  let server: Server, origin = "";
+  const now = 2_000_000_000_000;
+  const R = parseRoles({ roles: [{ name: "telephone", device: true, admin: true, talk: true }, { name: "tablette", device: true, talk: true }] });
+  const registry = new DeviceRegistry({ now: () => now, startedAt: now - 3_600_000, isDeviceRole: (r) => R.some((x) => x.name === r && x.device) });
+  let admin: { id: string; key: ReturnType<typeof pair> }, simple: { id: string; key: ReturnType<typeof pair> };
+  let store: import("../settings/store.js").ReglagesStore;
+
+  const req = (d: typeof admin, method: string, p: string, body?: unknown) => {
+    const text = body === undefined ? "" : JSON.stringify(body);
+    const nonce = randomBytes(12).toString("hex");
+    const bodyHash = createHash("sha256").update(text).digest("hex");
+    const signature = d.key.sign(signingString({ deviceId: d.id, method, host: HOST, url: `/site/app${p}`, time: now, nonce, bodyHash }));
+    // Comme l'application : PATCH part en POST avec l'en-tête, signé PATCH.
+    const sent = method === "PATCH" ? "POST" : method;
+    return fetch(origin + "/site/app" + p, {
+      method: sent,
+      headers: { "x-igor-device": d.id, "x-igor-time": String(now), "x-igor-nonce": nonce, "x-igor-signature": signature, ...(body === undefined ? {} : { "content-type": "application/json" }), ...(method === "PATCH" ? { "x-http-method-override": "PATCH" } : {}) },
+      body: body === undefined ? undefined : text,
+    });
+  };
+
+  beforeAll(async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const { ReglagesStore } = await import("../settings/store.js");
+    const { appReglagesCoeurRoutes } = await import("./reglages-coeur-routes.js");
+    const { mountHaLinkSiteRoutes } = await import("./ha-link-routes.js");
+    const { HaLink } = await import("../api/ha-link.js");
+    const { Compteur } = await import("./couts.js");
+    const { mountCouts } = await import("./couts-routes.js");
+    store = new ReglagesStore({ dir: mkdtempSync(path.join(tmpdir(), "coeur-app-")), log: () => undefined, env: {} });
+    expect(store.modifier({ proprietaire: "camille" }, "essai").ok).toBe(true);
+    const link = new HaLink({ log: () => undefined });
+    const lire = (cle: string) => store.valeur(cle);
+    const reglagesCouts = {
+      lire,
+      ecrire: async (v: Record<string, unknown>, par: string) => {
+        const c = { ...v };
+        if (c.tarifs && typeof c.tarifs === "object") c.tarifs = Object.keys(c.tarifs).length ? JSON.stringify(c.tarifs) : null;
+        const r = store.modifier(c, par);
+        if (!r.ok) throw new Error("refusé");
+      },
+    };
+    const compteur = new Compteur({ reglages: reglagesCouts, log: () => undefined });
+    const app = express();
+    app.use("/site/app", createAppRouter({
+      roles: R, trustedProxies: ["127.0.0.1"], devices: registry, ha: { states: async () => [], call: async () => undefined }, host: HOST, now: () => now, log: () => undefined,
+      coeur: (router, bodyOf) => {
+        appReglagesCoeurRoutes(router, { store, log: () => undefined, bodyOf });
+        mountHaLinkSiteRoutes(router, { link, getSetting: lire, porte: "app", log: () => undefined });
+        mountCouts(router, { compteur, reglages: reglagesCouts, proprietaire: () => "camille", log: () => undefined }, "app");
+      },
+    }));
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const make = async (role: string) => {
+      const key = pair();
+      const { code } = registry.createCode(role, role);
+      const made = (await (await fetch(origin + "/site/app/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, publicKey: key.spki }) })).json()) as { deviceId: string };
+      registry.confirm(made.deviceId, "camille");
+      return { id: made.deviceId, key };
+    };
+    admin = await make("telephone");
+    simple = await make("tablette");
+  });
+  afterAll(() => server.close());
+
+  it("les secrets s'écrivent par « cle-modele » (l'application) comme par « cle_modele »", async () => {
+    expect((await req(admin, "PUT", "/reglages/coeur/secrets/cle-modele", { valeur: "sk-essai-1" })).status).toBe(200);
+    expect(store.lireSecret("cle_modele")).toBe("sk-essai-1");
+    expect((await req(admin, "PUT", "/reglages/coeur/secrets/cle_modele", { valeur: "sk-essai-2" })).status).toBe(200);
+    expect(store.lireSecret("cle_modele")).toBe("sk-essai-2");
+    const lu = await (await req(admin, "GET", "/reglages/coeur")).text();
+    expect(lu).not.toContain("sk-essai");
+    expect((await req(admin, "DELETE", "/reglages/coeur/secrets/cle-modele")).status).toBe(200);
+    expect(store.lireSecret("cle_modele")).toBeUndefined();
+    expect((await req(simple, "PUT", "/reglages/coeur/secrets/cle-modele", { valeur: "x" })).status).toBe(403);
+  });
+
+  it("le lien de Home Assistant existe sur /site/app : état, code, délier ; administrateur seulement", async () => {
+    expect(await (await req(admin, "GET", "/reglages/ha")).json()).toEqual({ lie: false });
+    const c = (await (await req(admin, "POST", "/reglages/ha/code")).json()) as { code: string; expire: number };
+    expect(c.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect((await req(admin, "DELETE", "/reglages/ha")).status).toBe(200);
+    for (const [m, p] of [["GET", "/reglages/ha"], ["POST", "/reglages/ha/code"], ["DELETE", "/reglages/ha"]]) {
+      expect((await req(simple, m, p)).status).toBe(403);
+    }
+  });
+
+  it("les tarifs : la forme liste au GET et au PUT (celle de l'application), en euros", async () => {
+    expect((await req(admin, "PUT", "/couts/tarifs", { tarifs: [{ modele: "mistral-small", entree: 0.09, sortie: 0.28 }] })).status).toBe(200);
+    const t = (await (await req(admin, "GET", "/couts/tarifs")).json()) as { tarifs: Array<{ modele: string; entree: number; sortie: number }> };
+    expect(Array.isArray(t.tarifs)).toBe(true);
+    expect(t.tarifs.find((x) => x.modele === "mistral-small")).toMatchObject({ entree: 0.09, sortie: 0.28 });
+    expect(store.valeur("tarifs")).toBe('{"mistral-small":[0.09,0.28]}');
+  });
+});

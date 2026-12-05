@@ -5,7 +5,7 @@ Les détails techniques de chaque partie sont dans `nives/CLAUDE.md` (add-on et 
 
 ## Le projet en bref
 
-Igor est l'assistant de la maison : une IA (un modèle local entraîné pour la domotique, Mistral pour le reste) avec une mémoire, présente partout. Elle est accessible par le fil de discussion, la voix (EAR), le téléphone, la carte, la voiture et le mur. Aujourd'hui, tout est livré dans un add-on Home Assistant :
+Igor est l'assistant de la maison : une IA (un modèle local entraîné pour la domotique, Mistral pour le reste) avec une mémoire, présente partout. Elle est accessible par le fil de discussion, la voix (EAR), le téléphone, la carte, la voiture et le mur. Depuis la 0.69, le cœur d'Igor tourne sur sa propre machine (la même image, lancée par `standalone.sh`) ; l'add-on Home Assistant n'est plus que son « lien » : il installe l'intégration, qui s'appaire au cœur par un code. Le code est rangé ainsi :
 
 | Dossier | Rôle |
 |---|---|
@@ -27,7 +27,7 @@ Igor est l'assistant de la maison : une IA (un modèle local entraîné pour la 
 
 ## Secrets et vie privée (non négociable)
 
-- **Ne jamais demander, afficher, écrire dans le code ni publier** une clé ou un jeton. Cela concerne : Mapbox, TomTom, HERE, CARTO, Cesium, Mistral, Foursquare, Tavily, PRIM, SNCF, Météo-France, ntfy, le mot de passe d'application Nextcloud, les jetons Home Assistant. L'utilisateur les saisit lui-même dans les options d'Igor (Paramètres → Appareils et services → Igor → Configurer). Le code les lit côté serveur ; ils ne vont jamais à la carte ni au navigateur.
+- **Ne jamais demander, afficher, écrire dans le code ni publier** une clé ou un jeton. Cela concerne : Mapbox, TomTom, HERE, CARTO, Cesium, Mistral, Foursquare, PRIM, SNCF, Météo-France, ntfy, le mot de passe d'application Nextcloud, les jetons Home Assistant. L'utilisateur les saisit lui-même dans la page « Réglages d'Igor » du site (les clés d'`igor-geo` dans les réglages de la carte). Le code les lit côté serveur ; ils ne vont jamais à la carte ni au navigateur.
 - **Les webhooks de Tasker sont secrets** : ne jamais en écrire l'identifiant.
 - Ne pas partager l'adresse e-mail ni d'information personnelle de l'utilisateur vers un service extérieur.
 - **Ce dépôt est public** : aucune adresse interne, aucun nom d'appareil personnel, aucune configuration de la maison dans les fichiers versionnés. Les documents de travail (architecture, inventaire, croquis, configuration HA) vont dans le dépôt privé de travail, jamais ici. `livraison/` est local et non versionné : ce qu'on y met se perd avec le conteneur.
