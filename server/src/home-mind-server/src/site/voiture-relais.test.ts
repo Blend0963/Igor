@@ -19,6 +19,20 @@ describe("voiture.json", () => {
     expect(r.carnet?.echeances[0]).toEqual({ nom: "Vidange", reste_km: "sensor.essai_vidange", reste_jours: "sensor.essai_vidange#jours" });
     expect(parseVoitureReglages({ v: 1 })).toEqual({ v: 1, gestes: {} });
   });
+  it("accepte un bloc « vehicule » facultatif : le nom et les chiffres d'usine", () => {
+    const vehicule = { nom: "Voiture d'essai 2.0", chevaux: 136, regime_puissance: 4000, couple_nm: 320, regime_couple: 2000 };
+    expect(parseVoitureReglages({ v: 1, vehicule }).vehicule).toEqual(vehicule);
+    expect(parseVoitureReglages({ v: 1, vehicule: { nom: "Essai" } }).vehicule).toEqual({ nom: "Essai" });
+    expect(parseVoitureReglages({ v: 1, vehicule: {} }).vehicule).toEqual({});
+    for (const mauvais of [
+      { nom: "" }, { nom: "x".repeat(61) }, { nom: "Essai\u0007" }, { nom: 4 },
+      { chevaux: 0 }, { chevaux: 136.5 }, { chevaux: 3000 }, { chevaux: "136" },
+      { regime_puissance: 50 }, { regime_puissance: 30000 }, { couple_nm: -1 }, { couple_nm: 10000 }, { regime_couple: 2000.5 },
+      { couleur: "rouge" },
+    ]) {
+      expect(() => parseVoitureReglages({ v: 1, vehicule: mauvais })).toThrow();
+    }
+  });
   it("refuse un geste ou un effacement qui viserait autre chose qu'un input_button", () => {
     for (const cible of ["lock.essai_porte", "script.essai", "input_button.essai/../x", "input_button.", "INPUT_BUTTON.essai", "input_button.essai,lock.essai"]) {
       expect(() => parseVoitureReglages({ v: 1, gestes: { plein: cible } })).toThrow();

@@ -2,7 +2,8 @@
  * Ce que la voiture demande au site en dehors des routes (site/app-voiture.ts) :
  *
  *  - `parseVoitureReglages` : `voiture.json`, le fichier de la maison (jamais dans ce dépôt) qui
- *    nomme les entités du carnet, la table « geste → bouton » et le bouton d'effacement. Les
+ *    nomme les entités du carnet, la table « geste → bouton », le bouton d'effacement et, s'il
+ *    est donné, le véhicule (son nom, ses chiffres d'usine). Les
  *    gestes et l'effacement n'acceptent que des `input_button.*` : le site n'appuie sur rien d'autre.
  *  - `lecteurReglages` : ce fichier relu quand il change ; illisible, il vaut « non réglé ».
  *  - `relaisWebhook` : le relais vers le webhook de Home Assistant. Son identifiant est un secret :
@@ -20,6 +21,16 @@ export const REFERENCE = /^[a-z][a-z0-9_]{0,40}\.[a-z0-9_]{1,80}(#[a-z0-9_]{1,40
 
 const bouton = z.string().regex(BOUTON);
 const reference = z.string().regex(REFERENCE);
+const CONTROLE = /[\u0000-\u001F\u007F-\u009F]/;
+const entier = (min: number, max: number) => z.number().int().min(min).max(max);
+/** Le véhicule : son nom et ses chiffres d'usine, rendus tels quels par le carnet. */
+const vehicule = z.object({
+  nom: z.string().min(1).refine((n) => Array.from(n).length <= 60 && !CONTROLE.test(n)).optional(),
+  chevaux: entier(1, 2000).optional(),
+  regime_puissance: entier(100, 20000).optional(),
+  couple_nm: entier(1, 5000).optional(),
+  regime_couple: entier(100, 20000).optional(),
+}).strict();
 const reglagesSchema = z.object({
   v: z.literal(1),
   effacer_bouton: bouton.optional(),
@@ -38,6 +49,7 @@ const reglagesSchema = z.object({
     pleins: reference.optional(),
     dernier_trajet: reference.optional(),
   }).strict().optional(),
+  vehicule: vehicule.optional(),
 }).strict();
 
 /** `voiture.json` vérifié ; lève une erreur (sans rien citer du fichier) s'il n'a pas la forme attendue. */

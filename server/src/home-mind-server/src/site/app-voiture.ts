@@ -3,7 +3,9 @@
  *
  *   POST /voiture/mesures   le direct, relayé au webhook de Home Assistant
  *   POST /voiture/file      ce qui ne doit pas se perdre (trajet, défauts, effacement, geste)
- *   GET  /voiture/carnet    le carnet, lu dans Home Assistant
+ *   GET  /voiture/carnet    le carnet, lu dans Home Assistant, avec le véhicule (voiture.json) et
+ *                           la météo là où est la voiture (igor-geo, site/voiture-meteo.ts ; `null`
+ *                           si elle manque : elle ne retarde ni ne fait échouer le carnet)
  *   ordre « obd »           envoyé à l'autoradio quand le bouton d'effacement est pressé
  *
  * Droit : un rôle d'appareil avec `vehicle: true`, sinon 403.
@@ -34,6 +36,7 @@ import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import { FileVue, lecteurReglages, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
+import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
 
 /** Les gestes du carnet (liste fermée du contrat). */
 export const VOITURE_GESTES = ["plein", "vidange", "filtre-gasoil", "filtre-air", "distribution", "controle", "reprendre"] as const;
@@ -44,6 +47,9 @@ export type VoitureGeste = (typeof VOITURE_GESTES)[number];
  * site/voiture-relais.ts). Les entités du carnet sont des références : `domaine.nom` (l'état) ou
  * `domaine.nom#attribut` (un attribut), voir site/voiture-carnet.ts.
  */
+/** Le véhicule : son nom et ses chiffres d'usine (tous facultatifs). */
+export interface VoitureVehicule { nom?: string; chevaux?: number; regime_puissance?: number; couple_nm?: number; regime_couple?: number }
+
 export interface VoitureReglages {
   v: 1;
   /** Le bouton de Home Assistant dont la pression demande l'effacement des défauts. */
@@ -57,6 +63,7 @@ export interface VoitureReglages {
     pleins?: string;
     dernier_trajet?: string;
   };
+  vehicule?: VoitureVehicule;
 }
 
 export interface VoitureDeps {
@@ -69,18 +76,20 @@ export interface VoitureDeps {
   reglages?: () => VoitureReglages | undefined;
   /** Où garder les identifiants déjà traités (voiture-file.json). */
   dossier?: string;
+  /** La météo là où est la voiture (igor-geo) ; null si elle manque. Ne doit pas faire attendre. */
+  meteo?: () => Promise<MeteoVoiture | null>;
   now?: () => number;
   log: (line: string) => void;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
 }
 
 /** Ce que `voitureDeps` prépare ; le reste (ha, events, messages, now, log, bodyOf) vient de la porte. */
-export type VoitureOptions = Pick<VoitureDeps, "webhook" | "reglages" | "dossier">;
+export type VoitureOptions = Pick<VoitureDeps, "webhook" | "reglages" | "dossier" | "meteo">;
 
 /**
  * Les dépendances de la voiture, tirées du site tel qu'il s'assemble (index.ts) : le relais si
  * `VOITURE_WEBHOOK_ID` est réglé (un secret : jamais journalisé), `voiture.json` et le fichier
- * des identifiants traités dans le dossier des données.
+ * des identifiants traités dans le dossier des données, la météo de la voiture si igor-geo est réglé.
  */
 export function voitureDeps(site: SiteContexte): VoitureOptions {
   const out: VoitureOptions = {};
@@ -91,6 +100,7 @@ export function voitureDeps(site: SiteContexte): VoitureOptions {
     out.reglages = lecteurReglages(join(site.dataDir, "voiture.json"), site.log);
     out.dossier = site.dataDir;
   }
+  if (site.geo?.enabled) out.meteo = meteoVoiture(site.geo);
   return out;
 }
 
@@ -302,8 +312,10 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     if (!compte(`carnet:${d.id}`, [[CARNET_PAR_MINUTE, 60_000]])) { refus(res, 429, "too soon"); return; }
     const reglages = deps.reglages?.();
     if (!reglages?.carnet) { refus(res, 503, "non réglé"); return; }
+    // La météo est demandée en même temps que les états ; en panne, elle vaut null et le carnet répond.
+    const meteo: Promise<MeteoVoiture | null> = deps.meteo ? Promise.resolve().then(deps.meteo).catch(() => null) : Promise.resolve(null);
     try {
-      res.json({ ok: true, at: now(), ...lireCarnet(await deps.ha.states(), reglages) });
+      res.json({ ok: true, at: now(), ...lireCarnet(await deps.ha.states(), reglages), meteo: await meteo });
     } catch {
       refus(res, 502, "maison injoignable");
     }

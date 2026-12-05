@@ -15,7 +15,7 @@
  * Les listes sont rendues du plus récent au plus ancien.
  */
 import type { SiteState } from "./router.js";
-import { VOITURE_GESTES, type VoitureGeste, type VoitureReglages } from "./app-voiture.js";
+import { VOITURE_GESTES, type VoitureGeste, type VoitureReglages, type VoitureVehicule } from "./app-voiture.js";
 
 export const ECHEANCES_MAX = 12;
 export const MOIS_MAX = 12;
@@ -36,6 +36,8 @@ export interface Carnet {
   dernier_trajet: DernierTrajet | null;
   /** Les gestes réglés que le carnet propose (« reprendre » n'en est pas un : c'est la reprise d'un trajet). */
   gestes: VoitureGeste[];
+  /** Le véhicule de voiture.json (nom, chiffres d'usine), tel quel ; null s'il n'est pas donné. */
+  vehicule: VoitureVehicule | null;
 }
 
 const LIMITE = 1e9;
@@ -126,5 +128,6 @@ export function lireCarnet(states: SiteState[], r: VoitureReglages): Carnet {
     },
     dernier_trajet: trajet(trajets),
     gestes: VOITURE_GESTES.filter((g) => g !== "reprendre" && !!r.gestes[g]),
+    vehicule: r.vehicule && Object.keys(r.vehicule).length ? r.vehicule : null,
   };
 }

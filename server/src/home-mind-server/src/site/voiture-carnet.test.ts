@@ -70,7 +70,14 @@ describe("le carnet lu dans Home Assistant", () => {
     expect(c.carburant).toEqual({ mois_eur: null, mois: [], pleins: [{ date: null, litres: null, eur: null }] });
     expect(c.dernier_trajet).toBeNull();
     const vide = lireCarnet([], parseVoitureReglages({ v: 1 }));
-    expect(vide).toEqual({ km: null, echeances: [], carburant: { mois_eur: null, mois: [], pleins: [] }, dernier_trajet: null, gestes: [] });
+    expect(vide).toEqual({ km: null, echeances: [], carburant: { mois_eur: null, mois: [], pleins: [] }, dernier_trajet: null, gestes: [], vehicule: null });
+  });
+  it("rend le véhicule de voiture.json tel quel, ou null", () => {
+    const vehicule = { nom: "Voiture d'essai 2.0", chevaux: 136, regime_puissance: 4000, couple_nm: 320, regime_couple: 2000 };
+    expect(lireCarnet([], parseVoitureReglages({ v: 1, vehicule })).vehicule).toEqual(vehicule);
+    expect(lireCarnet([], parseVoitureReglages({ v: 1, vehicule: { chevaux: 136 } })).vehicule).toEqual({ chevaux: 136 });
+    expect(lireCarnet([], parseVoitureReglages({ v: 1, vehicule: {} })).vehicule).toBeNull();
+    expect(lireCarnet([], R).vehicule).toBeNull();
   });
   it("ne rend aucun nom d'entité", () => {
     const c = lireCarnet([s("sensor.essai_km", "5"), s("sensor.essai_vidange", "8800")], R);

@@ -379,8 +379,36 @@ describe("GET /voiture/carnet", () => {
       ok: true, at: T0, km: 233260,
       echeances: [{ nom: "Vidange", reste_km: null, reste_jours: null, etat: "ok" }],
       carburant: { mois_eur: null, mois: [], pleins: [] }, dernier_trajet: null, gestes: ["plein"],
+      vehicule: null, meteo: null,
     });
     expect(texte).not.toMatch(/sensor\.|input_button\./);
+  });
+  it("ajoute la météo là où est la voiture et le véhicule ; une météo en panne ne bloque pas le carnet", async () => {
+    const vehicule = { nom: "Voiture d'essai 2.0", chevaux: 136 };
+    let panne = false;
+    let demandes = 0;
+    const x = await banc({
+      reglages: () => parseVoitureReglages({ v: 1, carnet: { km: "sensor.essai_km" }, vehicule }),
+      meteo: async () => { demandes++; if (panne) throw new Error("igor-geo en panne"); return { temp: 12, condition: "cloudy", bientot: "pluie vers 15 h" }; },
+    });
+    x.ha.states = [state("sensor.essai_km", "233260")];
+    const car = await x.b.device("autoradio");
+    const res = await car("GET", "/voiture/carnet");
+    expect([res.status, await res.json()]).toEqual([200, expect.objectContaining({ ok: true, km: 233260, vehicule, meteo: { temp: 12, condition: "cloudy", bientot: "pluie vers 15 h" } })]);
+    panne = true;
+    const sans = await car("GET", "/voiture/carnet");
+    expect([sans.status, await sans.json()]).toEqual([200, expect.objectContaining({ ok: true, km: 233260, vehicule, meteo: null })]);
+    // Un rôle sans la voiture ne fait rien demander à igor-geo.
+    expect((await (await x.b.device("tablette"))("GET", "/voiture/carnet")).status).toBe(403);
+    expect(demandes).toBe(2);
+  });
+  it("voitureDeps branche la météo quand igor-geo est réglé, et seulement alors", async () => {
+    const appels: string[] = [];
+    const geo = { enabled: true, internal: async (_m: string, path: string) => { appels.push(path); return { status: 200, body: { ok: true, condition: "sunny", temperature: 20.4, prochainement: "" } }; } };
+    const deps = voitureDeps({ env: {}, haUrl: "http://ha.example", geo, log: () => {} } as never);
+    expect(await deps.meteo?.()).toEqual({ temp: 20, condition: "sunny", bientot: "" });
+    expect(appels).toEqual(["/geo/weather/car"]);
+    expect(voitureDeps({ env: {}, haUrl: "http://ha.example", geo: { enabled: false }, log: () => {} } as never).meteo).toBeUndefined();
   });
   it("503 sans voiture.json, 502 si Home Assistant ne répond pas, 429 au-delà de 30 par minute", async () => {
     const sans = await banc({ sansReglages: true });

@@ -160,7 +160,7 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     expect(await va(car, "POST", "/voiture/file", TRAJET)).toEqual([200, { ok: true, deja: false }]);
     expect(await va(car, "POST", "/voiture/file", TRAJET)).toEqual([200, { ok: true, deja: true }]);
     expect(await va(car, "POST", "/voiture/file", GESTE)).toEqual([200, { ok: true, deja: false }]);
-    expect(await va(car, "GET", "/voiture/carnet")).toEqual([200, expect.objectContaining({ ok: true, at: T0, km: 233260, echeances: [expect.objectContaining({ nom: "Vidange", reste_km: 8800, reste_jours: null })] })]);
+    expect(await va(car, "GET", "/voiture/carnet")).toEqual([200, expect.objectContaining({ ok: true, at: T0, km: 233260, echeances: [expect.objectContaining({ nom: "Vidange", reste_km: 8800, reste_jours: null })], vehicule: null, meteo: null })]);
     // Le format d'avant, à l'adresse du webhook ; le bouton du geste, et lui seul.
     expect(postes).toEqual([
       { url: `http://ha.invalid/api/webhook/${ID_WEBHOOK}`, body: { available: true, ts: T0, device: "Voiture d'essai", pids: MESURES.pids } },
