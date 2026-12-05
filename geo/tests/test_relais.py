@@ -29,7 +29,10 @@ def test_fetch_refuses_before_any_request_and_caps(data_dir):
         run(relais.fetch(g, "GET", "https://evil.exemple/", cap=10, timeout=1))
     assert net.calls == []
     with pytest.raises(relais.TooLarge):
-        run(relais.fetch(g, "GET", "https://api.tavily.com/search", cap=999, timeout=1))
-    assert run(relais.fetch(g, "GET", "https://api.tavily.com/search", cap=1000, timeout=1))[2] == b"x" * 1000
-    assert len(run(relais.fetch(g, "GET", "https://api.tavily.com/search", cap=10, timeout=1, truncate=True))[2]) == 10
+        run(relais.fetch(g, "GET", "https://places-api.foursquare.com/places/search", cap=999, timeout=1))
+    assert run(relais.fetch(g, "GET", "https://places-api.foursquare.com/places/search", cap=1000, timeout=1))[2] == b"x" * 1000
+    assert len(run(relais.fetch(g, "GET", "https://places-api.foursquare.com/places/search", cap=10, timeout=1, truncate=True))[2]) == 10
+    # Tavily est retirée (0.69) : son adresse n'est plus permise.
+    with pytest.raises(relais.Refused):
+        run(relais.fetch(g, "GET", "https://api.tavily.com/search", cap=10, timeout=1))
     assert all(kw["allow_redirects"] is False for _, _, kw in net.calls)

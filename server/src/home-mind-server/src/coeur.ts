@@ -1,0 +1,207 @@
+/**
+ * L'assemblage du cœur d'Igor (0.69) : ce que les lots P, R, F et M ont construit, relié une
+ * seule fois ici pour ne pas grossir index.ts, site/router.ts et site/app-router.ts.
+ *
+ *  - les réglages du cœur (settings/store.ts) sont la seule source de `proprietaire`,
+ *    `ha_personnes`, `maison_voix`, `couts_alerte`, `tarifs`, `prix_ocr`, `memoire_apprentissage` ;
+ *  - la porte de Home Assistant (api/ha-link.ts) lit ce magasin ;
+ *  - le compteur des coûts (site/couts.ts) reçoit toutes les dépenses (llm/depenses.ts), en euros ;
+ *  - l'origine des faits (memory/origine.ts) est posée pour l'extracteur ;
+ *  - les fils (site/fils.ts), la mémoire, les rappels et les coûts sont montés sur les deux portes
+ *    du site (`/site/api`, derrière le portier ; `/site/app`, appareils signés) par `monterCoeur`.
+ */
+import path from "node:path";
+import type { Router } from "express";
+import type { ReglagesStore } from "./settings/store.js";
+import { applySettingsToEnv } from "./settings/apply.js";
+import type { HaLink } from "./api/ha-link.js";
+import { mountHaLinkSiteRoutes } from "./site/ha-link-routes.js";
+import { Compteur, prevenirProprietaire, type ReglagesCouts } from "./site/couts.js";
+import { mountCouts, type CoutsDeps } from "./site/couts-routes.js";
+import { jetonsDeTour, noterDepense, setPuitsDepenses, type PorteCouts } from "./llm/depenses.js";
+import { OrigineFaits, setOrigineFaits } from "./memory/origine.js";
+import { Fils, FilsRegistre } from "./site/fils.js";
+import { mountFils } from "./site/fils-routes.js";
+import { mountMemoire } from "./site/memoire-routes.js";
+import type { MemoireDeps } from "./site/memoire.js";
+import { mountRappels } from "./site/rappels-routes.js";
+import { livraisonRappels, type RappelsDeps } from "./site/rappels.js";
+import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
+import type { RunningTurns } from "./api/running-turns.js";
+import type { IChatEngine, RequestUsage } from "./llm/interface.js";
+import type { IConversationStore } from "./memory/types.js";
+import type { IMemoryStore } from "./memory/interface.js";
+import type { WorkspaceStore } from "./memory/workspace-store.js";
+import type { TitleGenerator } from "./llm/thread-title.js";
+import type { ModelChoices } from "./llm/model-list.js";
+import type { Scheduler } from "./jobs/scheduler.js";
+import type { Role } from "./site/roles.js";
+import type { DeviceRegistry } from "./site/devices.js";
+import type { DeviceMessages } from "./site/device-messages.js";
+import type { HaGate } from "./site/router.js";
+import type { IgorAutoradio } from "./site/igor-autoradio.js";
+
+export interface CoeurOptions {
+  reglages?: ReglagesStore;
+  /** La porte de Home Assistant, créée tôt (l'authentification de /api en a besoin). */
+  haLink: HaLink;
+  /** Le dossier des données (à côté de la base des conversations) ; sans lui, tout reste en mémoire. */
+  dataDir?: string;
+  llm: IChatEngine;
+  memory: IMemoryStore;
+  conversations: IConversationStore;
+  workspace?: WorkspaceStore;
+  running: RunningTurns;
+  generateTitle?: TitleGenerator;
+  models?: () => Promise<ModelChoices>;
+  /** Les consignes : commune (CUSTOM_PROMPT), des fils (prompt_fil), d'Igor Code (prompt_code). */
+  prompts: { commune?: string; fil?: string; code?: string };
+  scheduler: Scheduler;
+  log?: (line: string) => void;
+}
+
+/** Ce que le site donne au cœur quand il démarre (ses appareils, ses rôles, Home Assistant). */
+export interface CoeurSite {
+  roles: readonly Role[];
+  devices?: DeviceRegistry;
+  messages?: DeviceMessages;
+  autoradio?: IgorAutoradio;
+  ha: HaGate;
+  /** La notification habituelle (le canal de secours des rappels et de l'alerte des coûts). */
+  repli: (titre: string, texte: string) => Promise<void>;
+  /** L'entité de synthèse de la voix d'Igor dans Home Assistant (`tts.*`), pour les rappels « maison ». */
+  ttsEntite?: string;
+}
+
+export type Lecteur = (cle: string) => unknown;
+
+export class Coeur {
+  readonly getSetting: Lecteur;
+  readonly haLink: HaLink;
+  readonly compteur: Compteur;
+  readonly fils: Fils;
+  private readonly log: (line: string) => void;
+  private fuseauMaison?: string;
+  private prevenir?: (titre: string, texte: string) => void;
+  private memoireDeps?: MemoireDeps;
+  private rappelsDeps?: RappelsDeps;
+  private coutsDeps?: CoutsDeps;
+  private readonly origines: OrigineFaits;
+
+  constructor(private readonly o: CoeurOptions) {
+    this.log = o.log ?? ((line) => console.log(line));
+    const store = o.reglages;
+    this.getSetting = (cle) => store?.valeur(cle);
+    const dans = (fichier: string) => (o.dataDir ? path.join(o.dataDir, fichier) : undefined);
+
+    this.haLink = o.haLink;
+
+    // Le fuseau de la maison (Home Assistant) : lu une fois, le système en attendant.
+    void o.scheduler.timeZone().then((tz) => { this.fuseauMaison = tz; }).catch(() => undefined);
+    this.compteur = new Compteur({
+      chemin: dans("couts.db"),
+      reglages: this.reglagesCouts(),
+      fuseau: () => this.fuseauMaison ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC",
+      prevenir: (titre, texte) => this.prevenir?.(titre, texte),
+      log: this.log,
+    });
+    setPuitsDepenses((d) => this.compteur.noter(d));
+    this.origines = new OrigineFaits(dans("memoire-origine.db") ?? ":memory:");
+    setOrigineFaits(this.origines);
+
+    this.fils = new Fils({
+      conversations: o.conversations,
+      llm: o.llm,
+      memory: o.memory,
+      running: o.running,
+      registre: new FilsRegistre({ file: dans("fils.json") }),
+      workspace: o.workspace,
+      generateTitle: o.generateTitle,
+      models: o.models,
+      // Un fil : la consigne commune puis celle des fils ; Igor Code : la sienne (sinon celle d'origine, CODE_PROMPT).
+      persona: (mode) => (mode === "code" ? o.prompts.code : [o.prompts.commune, o.prompts.fil].map((p) => p?.trim()).filter(Boolean).join("\n\n")),
+      proprietaire: () => this.proprietaire(),
+      log: this.log,
+    });
+  }
+
+  /** Le propriétaire d'Igor (réglage `proprietaire`), ou undefined tant qu'il n'est pas réglé. */
+  proprietaire(): string | undefined {
+    const v = this.getSetting("proprietaire");
+    return typeof v === "string" && v.trim() ? v.trim() : undefined;
+  }
+
+  /**
+   * Ce que les Coûts lisent et écrivent du magasin (une seule vérité, en euros) : `tarifs` y est
+   * gardé en JSON `{"modèle": [entrée, sortie]}` (la forme de settings/schema.ts, et de
+   * MODEL_PRICES lu par llm/prices.ts) ; une table vide revient au défaut.
+   */
+  private reglagesCouts(): ReglagesCouts {
+    const store = this.o.reglages;
+    return {
+      lire: (cle) => store?.valeur(cle),
+      ecrire: async (valeurs, par) => {
+        if (!store) throw new Error("réglages indisponibles");
+        const changes: Record<string, unknown> = { ...valeurs };
+        if ("tarifs" in changes && changes.tarifs && typeof changes.tarifs === "object") {
+          changes.tarifs = Object.keys(changes.tarifs as object).length ? JSON.stringify(changes.tarifs) : null;
+        }
+        const r = store.modifier(changes, par);
+        if (!r.ok) throw new Error(Object.values(r.erreurs)[0] ?? "valeur refusée");
+        applySettingsToEnv(store);
+      },
+    };
+  }
+
+  /** Une réponse d'Igor hors des routes de /api (site, appareils) : comptée sur la page Coûts. */
+  compterTour(porte: PorteCouts, personne: string, usage: RequestUsage | undefined): void {
+    if (!usage?.calls) return;
+    noterDepense({ sorte: "conversation", porte, personne, ...jetonsDeTour(usage) });
+  }
+
+  /** Branche ce qui a besoin des appareils du site (rappels, alerte des coûts). */
+  brancherSite(s: CoeurSite): void {
+    const appareils = { list: () => s.devices?.list() ?? [] };
+    this.prevenir = prevenirProprietaire({ proprietaire: () => this.proprietaire(), appareils, roles: s.roles, messages: s.messages, repli: s.repli });
+    const maisonVoix = () => {
+      const v = this.getSetting("maison_voix");
+      return typeof v === "string" && v ? v : undefined;
+    };
+    this.rappelsDeps = {
+      scheduler: this.o.scheduler, proprietaire: () => this.proprietaire(), appareils, roles: s.roles,
+      messages: s.messages, autoradio: s.autoradio, ha: s.ha, maisonVoix, ttsEntite: () => s.ttsEntite,
+      repli: s.repli, log: this.log,
+    };
+    this.o.scheduler.setTaskDelivery(livraisonRappels(this.rappelsDeps));
+    this.memoireDeps = {
+      memoire: this.o.memory,
+      origines: this.origines,
+      conversations: this.o.conversations,
+      proprietaire: () => this.proprietaire(),
+      apprentissage: () => (this.getSetting("memoire_apprentissage") === "auto" ? "auto" : "explicit"),
+      log: this.log,
+    };
+    this.coutsDeps = {
+      compteur: this.compteur, reglages: this.reglagesCouts(), proprietaire: () => this.proprietaire(),
+      fuseau: () => this.fuseauMaison ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC", log: this.log,
+    };
+  }
+
+  /**
+   * Les routes du cœur sur une porte du site, à monter AVANT `/reglages` (settings-keys.ts) :
+   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`.
+   * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
+   */
+  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
+    const store = this.o.reglages;
+    const appliquer = store ? () => applySettingsToEnv(store) : undefined;
+    const reglages = { store, ha: opts.ha, log: this.log, arreter: opts.arreter, appliquer };
+    if (porte === "site") router.use("/reglages/coeur", reglagesCoeurSiteRouter(reglages));
+    else appReglagesCoeurRoutes(router, { ...reglages, bodyOf: opts.bodyOf ?? (() => undefined) });
+    mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
+    mountFils(router, this.fils, porte, this.log);
+    if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
+    if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
+    if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
+  }
+}

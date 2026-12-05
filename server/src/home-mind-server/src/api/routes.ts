@@ -136,7 +136,7 @@ type ParsedChatRequest = z.infer<typeof ChatRequestSchema>;
 export interface OcrConfirmation {
   files: { name: string; pages: number; cost: number }[];
   pages: number;
-  /** Estimated total, in USD, at `pricePer1000Pages`. */
+  /** Estimated total, in euros, at `pricePer1000Pages`. */
   cost: number;
   pricePer1000Pages: number;
 }
@@ -242,6 +242,8 @@ export function describePersonaSource(
 export interface PersonaOptions {
   voice?: string;
   thread?: string;
+  /** La consigne d'Igor Code (CUSTOM_PROMPT_CODE, réglage `prompt_code`) : en mode Code, elle remplace celle du panneau. */
+  code?: string;
   assistMode?: "auto" | "voice" | "text";
 }
 
@@ -258,7 +260,7 @@ export function composePersona(common?: string, specific?: string): string | und
  * with the request (AI Task, API clients) still replaces the configured ones.
  */
 export function resolveChatStyle(
-  request: { isVoice: boolean; conversationId?: string; customPrompt?: string },
+  request: { isVoice: boolean; conversationId?: string; customPrompt?: string; codeMode?: boolean },
   commonPrompt?: string,
   personas: PersonaOptions = {}
 ): { isVoice: boolean; mode: "voice" | "text" | "thread"; customPrompt?: string } {
@@ -274,7 +276,10 @@ export function resolveChatStyle(
   return {
     isVoice,
     mode,
-    customPrompt: request.customPrompt ?? composePersona(commonPrompt, specific),
+    customPrompt:
+      isThread && request.codeMode === true && personas.code?.trim()
+        ? personas.code.trim()
+        : request.customPrompt ?? composePersona(commonPrompt, specific),
   };
 }
 
@@ -1061,7 +1066,7 @@ export function createRouter(
       : new Map<string, string>();
     const byDay = workspace.usageByDay(userId, days);
     res.json({
-      currency: "USD",
+      currency: "EUR",
       days,
       byDay,
       byModel: workspace.usageByModel(userId, days),

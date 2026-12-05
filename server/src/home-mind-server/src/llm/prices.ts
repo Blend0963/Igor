@@ -1,10 +1,13 @@
 /**
  * Estimated price of a request, for the panel's cost counter.
  *
- * List prices in USD per million tokens, matched by model-name prefix
- * (longest first). They are indicative: providers change them, and a model
- * missing here is shown as "not priced" rather than as free. MODEL_PRICES
- * (JSON, e.g. {"mistral-large": [0.5, 1.5]}) overrides or adds entries.
+ * List prices in EUROS per million tokens (since 0.69: one truth for the
+ * whole server, the same as the « Coûts » page, site/couts.ts; Mistral's public
+ * prices have the same figures in euros and in dollars), matched by model-name
+ * prefix (longest first). They are indicative: providers change them, and a
+ * model missing here is shown as "not priced" rather than as free.
+ * MODEL_PRICES (JSON, e.g. {"mistral-large": [0.5, 1.5]}, in euros; written by
+ * the `tarifs` setting of « Réglages d'Igor ») overrides or adds entries.
  * Cached prompt tokens are counted at 10% of the input price (Mistral's
  * prompt-cache rate).
  */
@@ -46,7 +49,7 @@ function table(): Record<string, [number, number]> {
   return out;
 }
 
-/** [input, output] USD per million tokens, or undefined when unknown. */
+/** [input, output] euros per million tokens, or undefined when unknown. */
 export function priceOf(model: string): [number, number] | undefined {
   const name = model.toLowerCase().replace(/^.*\//, "");
   const prices = table();

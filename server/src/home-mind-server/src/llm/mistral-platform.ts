@@ -230,7 +230,7 @@ export async function withDocuments(
   return { message: blocks.length ? `${message}\n\n${blocks.join("\n\n")}` : message, ocrRequests };
 }
 
-/** Mistral's OCR list price per 1000 pages, in USD (OCR_PRICE_PER_1000_PAGES). */
+/** Mistral's OCR list price per 1000 pages, in euros (OCR_PRICE_PER_1000_PAGES, the `prix_ocr` setting). */
 export function ocrPricePer1000Pages(): number {
   const n = Number(process.env.OCR_PRICE_PER_1000_PAGES);
   return Number.isFinite(n) && n >= 0 ? n : 4;

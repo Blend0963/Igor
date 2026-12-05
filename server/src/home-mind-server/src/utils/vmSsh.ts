@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import path from "node:path";
 
 export interface VmExecResult {
   ok: boolean;
@@ -16,15 +17,20 @@ export interface VmSshOptions {
   port: number;
   user: string;
   keyPath: string;
+  /** Les clés des hôtes déjà vus : un fichier persistant (le dossier des secrets), pas ~/.ssh du conteneur. */
+  knownHosts: string;
   timeoutSec: number;
 }
 
 export function getVmSshOptionsFromEnv(): VmSshOptions {
+  const keyPath = process.env.VM_SSH_KEY_PATH || "/data/secrets/sandbox_ed25519";
   return {
-    host: process.env.VM_SSH_HOST ?? "10.45.100.1",
+    // Réglés dans « Réglages d'Igor » (famille Igor Code) ; aucune adresse par défaut.
+    host: (process.env.VM_SSH_HOST ?? "").trim(),
     port: clampPort(Number(process.env.VM_SSH_PORT ?? 22)),
-    user: process.env.VM_SSH_USER ?? "agent",
-    keyPath: process.env.VM_SSH_KEY_PATH ?? "/run/secrets/vm_ssh_key",
+    user: process.env.VM_SSH_USER || "sandbox",
+    keyPath,
+    knownHosts: (process.env.VM_SSH_KNOWN_HOSTS ?? "").trim() || path.join(path.dirname(keyPath), "known_hosts"),
     timeoutSec: clampTimeout(Number(process.env.VM_SSH_TIMEOUT_SEC ?? 120)),
   };
 }
@@ -46,11 +52,14 @@ export function runVmCommand(command: string, timeoutSec?: number): Promise<VmEx
   const timeout = clampTimeout(timeoutSec ?? opts.timeoutSec);
   const started = Date.now();
 
+  if (!opts.host) {
+    return Promise.resolve({ ok: false, exitCode: null, stdout: "", stderr: "La Sandbox n'est pas réglée (Réglages d'Igor → Igor Code → adresse).", durationMs: 0 });
+  }
   if (!existsSync(opts.keyPath) && !warnedMissingKeys.has(opts.keyPath)) {
     warnedMissingKeys.add(opts.keyPath);
     console.warn(
-      `[vmSsh] Clé SSH introuvable : ${opts.keyPath}. Dépose la clé privée dans /config ` +
-        `et règle vm_ssh_key_path dans la configuration de l'add-on.`
+      `[vmSsh] Clé SSH introuvable : ${opts.keyPath}. Elle est fabriquée sur la machine d'Igor ` +
+        `par le script de la Sandbox (sa clé publique va sur la Sandbox).`
     );
   }
 
@@ -58,16 +67,7 @@ export function runVmCommand(command: string, timeoutSec?: number): Promise<VmEx
     // execFile = pas de shell local : la commande n'est jamais réinterprétée côté serveur
     execFile(
       "ssh",
-      [
-        "-i", opts.keyPath,
-        "-o", "BatchMode=yes",               // jamais de prompt interactif
-        "-o", "StrictHostKeyChecking=accept-new",
-        "-o", "ConnectTimeout=10",
-        "-o", "ServerAliveInterval=15",
-        "-p", String(opts.port),
-        `${opts.user}@${opts.host}`,
-        command,                              // exécutée par le shell distant (voulu)
-      ],
+      sshArgs(opts, command),
       { timeout: timeout * 1000, maxBuffer: 4 * 1024 * 1024, killSignal: "SIGKILL" },
       (error, stdout, stderr) => {
         const code = error && typeof (error as any).code === "number" ? (error as any).code : null;
@@ -87,4 +87,19 @@ function truncate(s: string): string {
   return s.length > MAX_OUTPUT
     ? s.slice(0, MAX_OUTPUT) + `\n…[tronqué — ${s.length} caractères au total]`
     : s;
+}
+/** Les arguments de ssh (sans shell local) ; exportés pour les essais. */
+export function sshArgs(opts: VmSshOptions, command: string): string[] {
+  return [
+    "-i", opts.keyPath,
+    "-o", "BatchMode=yes",               // jamais de prompt interactif
+    // La première clé vue est gardée, puis exigée : dans un fichier qui survit au conteneur.
+    "-o", "StrictHostKeyChecking=accept-new",
+    "-o", `UserKnownHostsFile=${opts.knownHosts}`,
+    "-o", "ConnectTimeout=10",
+    "-o", "ServerAliveInterval=15",
+    "-p", String(opts.port),
+    `${opts.user}@${opts.host}`,
+    command,                              // exécutée par le shell distant (voulu)
+  ];
 }

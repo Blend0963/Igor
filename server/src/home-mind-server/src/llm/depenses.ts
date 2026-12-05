@@ -80,3 +80,8 @@ export function jetonsDe(usage: unknown): { entree?: number; cache?: number; sor
   const cache = n(details.cached_tokens) ?? n(u.cache_read_input_tokens);
   return { ...(entree !== undefined ? { entree } : {}), ...(cache !== undefined ? { cache } : {}), ...(sortie !== undefined ? { sortie } : {}) };
 }
+
+/** Une réponse d'Igor (`ChatResponse.usage`) en dépense : le modèle, les appels et les jetons. */
+export function jetonsDeTour(usage: { model?: string; calls?: number; promptTokens?: number; cachedTokens?: number; completionTokens?: number }): Pick<Depense, "modele" | "appels" | "entree" | "cache" | "sortie"> {
+  return { modele: usage.model, appels: usage.calls, entree: usage.promptTokens, cache: usage.cachedTokens, sortie: usage.completionTokens };
+}

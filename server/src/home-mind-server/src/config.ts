@@ -133,6 +133,8 @@ const ConfigSchema = z
     customPrompt: z.string().optional(),
     customPromptVoice: z.string().optional(),
     customPromptThread: z.string().optional(),
+    // La consigne d'Igor Code (réglage `prompt_code`) : remplace celle que le panneau envoie en mode Code.
+    customPromptCode: z.string().optional(),
     // How to treat an Assist request. "auto" trusts the integration, which
     // only knows a request is spoken when it comes from a satellite; voice
     // from the phone app arrives as text. "voice" / "text" force one style
@@ -167,12 +169,6 @@ const ConfigSchema = z
     // App / API access
     corsOrigins: z.string().optional(), // Comma-separated origins, e.g. "http://localhost:5173,https://app.example.com"
     apiToken: z.string().optional(), // Bearer token for API auth (when unset, no auth enforced)
-    // The token handoff to the companion integration is not confirmed yet:
-    // Home Assistant Core alone may call without the token meanwhile.
-    apiAuthGrace: z
-      .string()
-      .transform((v) => v === "true" || v === "1")
-      .prefault("false"),
     // How far Igor may change the configuration: off (read only), automations
     // (the automation tools, the default) or yaml (also write_config_file).
     configEdits: z.enum(["off", "automations", "yaml"]).default("automations"),
@@ -282,6 +278,7 @@ export function loadConfig(): Config {
     customPrompt: emptyToUndefined(process.env.CUSTOM_PROMPT),
     customPromptVoice: emptyToUndefined(process.env.CUSTOM_PROMPT_VOICE),
     customPromptThread: emptyToUndefined(process.env.CUSTOM_PROMPT_THREAD),
+    customPromptCode: emptyToUndefined(process.env.CUSTOM_PROMPT_CODE),
     assistMode: emptyToUndefined(process.env.ASSIST_MODE),
     threadMemory: emptyToUndefined(process.env.THREAD_MEMORY),
     deviceOverrides: emptyToUndefined(process.env.DEVICE_OVERRIDES),
@@ -290,7 +287,6 @@ export function loadConfig(): Config {
     toolsFromExposed: emptyToUndefined(process.env.TOOLS_FROM_EXPOSED),
     corsOrigins: emptyToUndefined(process.env.CORS_ORIGINS),
     apiToken: emptyToUndefined(process.env.API_TOKEN),
-    apiAuthGrace: emptyToUndefined(process.env.API_AUTH_GRACE),
     configEdits: emptyToUndefined(process.env.CONFIG_EDITS),
     sttProvider: emptyToUndefined(process.env.STT_PROVIDER),
     sttApiKey: emptyToUndefined(process.env.STT_API_KEY),

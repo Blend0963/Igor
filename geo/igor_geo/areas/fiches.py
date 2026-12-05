@@ -1,4 +1,4 @@
-"""La vignette d'un lieu (Foursquare, Tavily), les départs d'un arrêt (PRIM, SNCF)
+"""La vignette d'un lieu (Foursquare ; Tavily est retirée en 0.69), les départs d'un arrêt (PRIM, SNCF)
 l'article de Wikipédia d'un lieu, en français d'abord (place/wiki),
 et l'altitude le long d'une ligne (IGN) : reprise de `_register_map_extras` de
 l'intégration (place/more, transit, elevation). Les clés restent ici ; les
@@ -67,7 +67,7 @@ async def place_more(geo, request):
     lat, lon, name = num(q, "lat"), num(q, "lon"), str(q.get("name") or "").strip()[:80]
     if lat is None or lon is None or not name:
         return _ok({"ok": False, "error": "lat, lon, name"}, 400)
-    fk, tk = geo.opt("foursquare_key"), geo.opt("tavily_key")
+    fk = geo.opt("foursquare_key")
     ck = f"{lat:.4f},{lon:.4f},{X.norm(name)}"
     hit = cached(geo, ck, 12 * 3600)
     if hit is not None:
@@ -89,26 +89,11 @@ async def place_more(geo, request):
             geo.diag("foursquare", False, f"injoignable : {type(err).__name__} {err}")
             return None
 
-    async def web_() -> Any:
-        if not tk:
-            return None
-        try:
-            status, body, raw = await _get_json(geo, "POST", X.TAVILY_URL, 9, json=X.tavily_body(name, str(q.get("city") or "")[:80], str(q.get("kind") or "")[:80]),
-                                                headers={"Authorization": f"Bearer {tk}"})
-            if status != 200:
-                geo.diag("tavily", False, f"HTTP {status} : {relais.short(raw)}")
-                return {"error": status}
-            got = X.tavily_parse(body)
-            geo.diag("tavily", True, f"« {name} » : " + (f"{len(got['results'])} source(s)" if got else "rien trouvé"))
-            return got
-        except NET_ERRORS as err:
-            geo.diag("tavily", False, f"injoignable : {type(err).__name__} {err}")
-            return None
-
-    f, w = await asyncio.gather(fsq(), web_())
-    out = {"ok": True, "fsq": f if isinstance(f, dict) and "error" not in f else None, "web": w if isinstance(w, dict) and "error" not in w else None,
-           "keys": {"foursquare": bool(fk), "tavily": bool(tk)}}
-    if (f is None or "error" not in (f or {})) and (w is None or "error" not in (w or {})):
+    f = await fsq()
+    # « web » reste (toujours vide) pour les cartes d'avant : Tavily est retirée.
+    out = {"ok": True, "fsq": f if isinstance(f, dict) and "error" not in f else None, "web": None,
+           "keys": {"foursquare": bool(fk)}}
+    if f is None or "error" not in (f or {}):
         keep(geo, ck, out)
     return _ok(out)
 

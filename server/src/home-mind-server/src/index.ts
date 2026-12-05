@@ -6,12 +6,18 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
-import { createAuthMiddleware, HA_CORE_ADDRESSES, isIngressRequest } from "./api/auth.js";
+import { createAuthMiddleware, isIngressRequest } from "./api/auth.js";
+import { HaLink, mountHaLink } from "./api/ha-link.js";
+import { igorVersion } from "./api/igor-version.js";
+import { openAndApplySettings } from "./settings/apply.js";
+import { Coeur } from "./coeur.js";
+import { RunningTurns } from "./api/running-turns.js";
 import { HouseLock } from "./api/house-lock.js";
 
 // Read version from package.json
 const require = createRequire(import.meta.url);
-const { version } = require("../package.json");
+// La version de l'image qui tourne (IGOR_VERSION, posée par standalone.sh), sinon celle du paquet.
+const version = igorVersion(process.env, require("../package.json").version);
 import { ShodhMemoryStore } from "./memory/shodh-client.js";
 import { createConversationStore } from "./memory/conversation-factory.js";
 import { MERGE_MARKER_FILENAME } from "./memory/shared-memory.js";
@@ -42,6 +48,10 @@ import { createDiagnostics } from "./api/diagnostics.js";
 import { createModelLister } from "./llm/model-list.js";
 import { MemoryCleanupJob } from "./jobs/memory-cleanup.js";
 import { BalanceWatchJob } from "./jobs/balance-watch.js";
+
+// Les réglages du cœur (« Réglages d'Igor », /data/reglages.json) passent dans l'environnement
+// AVANT la lecture de la configuration : le magasin l'emporte, igor.env ne sert qu'à l'amorçage.
+const reglages = openAndApplySettings();
 
 // Load configuration
 const config = loadConfig();
@@ -176,17 +186,16 @@ if (config.corsOrigins) {
 }
 
 // API token auth, before any body is read: an unauthenticated caller cannot
-// make the server parse anything. While the integration has not confirmed it
-// holds the token (API_AUTH_GRACE), Home Assistant Core alone may call without
-// it; nothing else on the network may.
+// make the server parse anything. Home Assistant has a token of its own,
+// obtained by pairing with a code (api/ha-link.ts) and bounded to its routes.
 if (!config.apiToken) {
   console.warn("  WARNING: no API_TOKEN: the API is open to anything that can reach this port.");
-} else if (config.apiAuthGrace) {
-  console.warn("  API auth: token required, except from Home Assistant Core until the integration confirms the token.");
 }
-const authMiddleware = createAuthMiddleware(config.apiToken, {
-  gracePeers: config.apiAuthGrace ? HA_CORE_ADDRESSES : [],
+const haLink = new HaLink({
+  file: config.conversationStorage === "sqlite" ? path.join(path.dirname(config.conversationDbPath), "ha-link.json") : undefined,
 });
+const getSetting = (cle: string): unknown => reglages?.valeur(cle);
+const authMiddleware = createAuthMiddleware(config.apiToken, { haLink });
 app.use("/api", authMiddleware);
 
 // Room for what /api/chat may carry in base64: up to 10 images and 5 attached
@@ -194,6 +203,9 @@ app.use("/api", authMiddleware);
 // small bodies only.
 app.use("/api/chat", express.json({ limit: "80mb" }));
 app.use("/api", express.json({ limit: "1mb" }));
+// Home Assistant's door: pairing by code, /api/auth/check, and its requests stored with the
+// right person (one memory: the owner's, or the one `ha_personnes` names).
+mountHaLink(app, { link: haLink, getSetting });
 
 // The installed app (the panel opened outside Home Assistant, through the
 // user's own reverse proxy) has no HA login in front of it, so it needs the
@@ -428,17 +440,29 @@ const phraseSay = createPhrase(createOneShot(config, "phrase-web"));
 const phraseQuota = new PhraseQuota();
 app.use("/api", (await import("./api/phrase-route.js")).createPhraseRouter(phraseSay, phraseQuota));
 
+// The replies being written, shared by the panel's routes and the threads (site/fils.ts).
+const running = new RunningTurns();
+const generateTitle = createTitleGenerator(config);
+const models = createModelLister(config, config.openaiApiKey);
+// Le cœur (coeur.ts) : réglages, porte de Home Assistant, fils, mémoire, rappels, coûts.
+const coeur = new Coeur({
+  reglages, haLink, dataDir, llm, memory, conversations, workspace, running, generateTitle, models, scheduler,
+  prompts: { commune: config.customPrompt, fil: config.customPromptThread, code: config.customPromptCode },
+});
+
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {
   voice: config.customPromptVoice,
   thread: config.customPromptThread,
+  code: config.customPromptCode,
   assistMode: config.assistMode,
 }, {
-  generateTitle: createTitleGenerator(config),
+  generateTitle,
   workspace,
   scheduler,
   diagnostics,
-  models: createModelLister(config, config.openaiApiKey),
+  models,
+  running,
 }));
 
 // The built-in thread panel: plain static files next to the compiled server
@@ -478,13 +502,16 @@ if (siteRolesFile && siteProxies.length) {
     const siteIgor = {
       ask: async (user: string, text: string) => {
         const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr" });
+        coeur.compterTour("site", user, r.usage);
         return { answer: r.response, actions: r.actions };
       },
       ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
       ...(stt ? { transcribe: (audio: Buffer, mime: string) => stt.transcribe(audio, mime, mime.includes("wav") ? "audio.wav" : mime.includes("mp4") ? "audio.mp4" : "audio.webm", "fr") } : {}),
       ...(tts ? { speak: (text: string) => tts.synthesize(text, "fr") } : {}),
     };
-    const dashboards = liveDashboards(siteAsk, dashboardFiles);
+    // Sans les boutons « ↗ » vers les pages de Home Assistant (site/ha-pages-filter.ts) : le site et l'application n'y mènent pas.
+    const { filterHaPages } = await import("./site/ha-pages-filter.js");
+    const dashboards = filterHaPages(liveDashboards(siteAsk, dashboardFiles));
     const themeFile = (process.env.SITE_THEME_FILE ?? "").trim() || "/opt/igor-themes/igor-journal.yaml";
     let siteTheme: (name?: string, dashboard?: string) => string = () => "";
     try {
@@ -567,7 +594,19 @@ if (siteRolesFile && siteProxies.length) {
     const maj = (await import("./site/app-maj.js")).majDeps(contexte);
     const { createPhraseLieu, lieuDeps } = await import("./llm/phrase-lieu.js");
     const lieu = createPhraseLieu(lieuDeps(contexte));
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}) }));
+    // Igor sur la route : une seule instance pour les notifications du téléphone et les rappels (site/igor-autoradio.ts).
+    const igorAutoradio = deviceMessages && devices
+      ? new (await import("./site/igor-autoradio.js")).IgorAutoradio({ roles, devices, messages: deviceMessages })
+      : undefined;
+    // Les rappels et l'alerte des coûts ont besoin des appareils ; puis les routes du cœur sur les deux portes.
+    coeur.brancherSite({
+      roles, devices, messages: deviceMessages, autoradio: igorAutoradio, ha: siteHa,
+      repli: (titre, texte) => ha.notify(config.notifyService, titre, texte),
+      ttsEntite: (process.env.IGOR_TTS_ENTITY ?? "").trim() || undefined,
+    });
+    // « Redémarrer » des Réglages d'Igor : un arrêt propre ; le conteneur est relancé (restart unless-stopped).
+    const arreter = () => void process.kill(process.pid, "SIGTERM");
+    app.use("/site/api", createSiteRouter({ coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }), roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -581,6 +620,8 @@ if (siteRolesFile && siteProxies.length) {
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
+        coeur: (router, bodyOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf }),
+        ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
@@ -592,13 +633,17 @@ if (siteRolesFile && siteProxies.length) {
           // A thread of its own (its words never enter the owner's other conversations). An administrator's
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
-          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string) => {
+          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[]) => {
             const r = await llm.chat({
+              // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
+              ...(images?.length ? { images } : {}),
               message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low", signal: AbortSignal.timeout(90_000),
               // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
               deviceId,
               ...(reach ? { fromDevice: reach } : {}),
             });
+            const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
+            coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
             return { answer: r.response, actions: r.actions };
           },
         }),
@@ -607,10 +652,13 @@ if (siteRolesFile && siteProxies.length) {
     }
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
-    app.get("/site/reglages", (_req, res) => {
-      res.setHeader("Cache-Control", "no-store");
-      res.sendFile(path.join(publicDir, "site", "reglages.html"));
-    });
+    // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts"]) {
+      app.get(`/site/${page}`, (_req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        res.sendFile(path.join(publicDir, "site", `${page}.html`));
+      });
+    }
     const cardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
     if (existsSync(cardsDir)) app.use("/site/nives_static", express.static(cardsDir, { setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
     // Every page of a dashboard is the same page: it reads its address.

@@ -5,7 +5,7 @@
  *   GET /couts?mois=YYYY-MM     le mois (par défaut, celui en cours)
  *   PUT /couts/alerte           { eur: <nombre> | null }
  *   GET /couts/tarifs           les tarifs utilisés (euros par million de jetons)
- *   PUT /couts/tarifs           { tarifs: { <modèle>: [entrée, sortie] | null } }
+ *   PUT /couts/tarifs           { tarifs: { <modèle>: [entrée, sortie] | null } } ou { tarifs: [ { modele, entree, sortie } ] }
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import { z } from "zod";
@@ -25,8 +25,18 @@ export interface CoutsDeps {
 
 const prix = z.number().finite().min(0).max(1000);
 const alerteSchema = z.object({ eur: z.number().finite().positive().max(100_000).nullable() }).strict();
+/**
+ * Deux formes, la même chose : l'objet `{ <modèle>: [entrée, sortie] | null }` (la page du site) ou
+ * la liste `[{ modele, entree, sortie }]` (l'application, la forme de la réponse du GET).
+ */
+const ligneTarif = z.object({ modele: z.string().regex(MODELE_NOM), entree: prix, sortie: prix }).strict();
 const tarifsSchema = z
-  .object({ tarifs: z.record(z.string().regex(MODELE_NOM), z.tuple([prix, prix]).nullable()).refine((t) => Object.keys(t).length <= 50) })
+  .object({
+    tarifs: z.union([
+      z.record(z.string().regex(MODELE_NOM), z.tuple([prix, prix]).nullable()).refine((t) => Object.keys(t).length <= 50),
+      z.array(ligneTarif).max(50).transform((l) => Object.fromEntries(l.map((x) => [x.modele, [x.entree, x.sortie] as [number, number]]))),
+    ]),
+  })
   .strict();
 
 export function mountCouts(router: Router, deps: CoutsDeps, porte: PorteCoeur): void {

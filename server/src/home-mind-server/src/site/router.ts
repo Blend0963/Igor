@@ -91,6 +91,11 @@ export interface SiteOptions {
   phrase?: { say: Phrase; quota: PhraseQuota };
   /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
   lieu?: PhraseLieu;
+  /**
+   * Les routes du cœur (coeur.ts) : /reglages/coeur, /reglages/ha, /fils, /memoire, /rappels, /couts.
+   * Montées avant /reglages (les clés des services), qui répond 404 au reste.
+   */
+  coeur?: (router: Router) => void;
   log?: (line: string) => void;
 }
 
@@ -415,6 +420,7 @@ export function createSiteRouter(options: SiteOptions): Router {
     }
   });
 
+  options.coeur?.(router);
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
   router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, log }));

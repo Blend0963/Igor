@@ -56,6 +56,12 @@ import { VoitureMarche } from "./voiture-marche.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
 import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
+import { ASK_BODY_LIMIT, readAskImages } from "./app-ask-image.js";
+import { REGLAGES_COEUR_MAX_BODY } from "./reglages-coeur-routes.js";
+import { FILS_MAX_BODY } from "./fils-routes.js";
+import { MEMOIRE_CORPS_MAX } from "./memoire-routes.js";
+import { RAPPELS_CORPS_MAX } from "./rappels-routes.js";
+import { COUTS_CORPS_MAX } from "./couts-routes.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -71,7 +77,7 @@ export interface AppOptions {
    * unbounded turn, like the owner's), else the device's own reach, which
    * whoever gives this MUST pass on as the turn's `fromDevice`.
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[]) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
@@ -116,6 +122,13 @@ export interface AppOptions {
   maj?: MajOptions;
   /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
   lieu?: PhraseLieu;
+  /**
+   * Les routes du cœur (coeur.ts) pour un appareil signé : /reglages/coeur, /reglages/ha, /fils,
+   * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature).
+   */
+  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined) => void;
+  /** Igor sur la route (site/igor-autoradio.ts), partagé avec les rappels ; sans lui, le routeur crée le sien. */
+  autoradio?: IgorAutoradio;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -205,7 +218,7 @@ export function createAppRouter(options: AppOptions): Router {
     // Only plain addresses exist here. Anything else (« .. », « % », a doubled slash) is a path
     // meant for another part of the server: the proxy refuses it too, this is the second lock.
     // The map's paths (tiles: digits and dots) have their own, as strict, check (geoPath).
-    if (req.originalUrl.startsWith("/site/app/geo/") ? !geoPath(req.originalUrl, "/site/app/geo/") : !/^\/site\/app\/[a-z/-]+(\?.*)?$/.test(req.originalUrl)) {
+    if (req.originalUrl.startsWith("/site/app/geo/") ? !geoPath(req.originalUrl, "/site/app/geo/") : !/^\/site\/app\/[a-z0-9/_-]+(\?.*)?$/.test(req.originalUrl)) {
       res.status(404).end();
       return;
     }
@@ -220,6 +233,13 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
   router.use("/igor/phrase", raw({ type: () => true, limit: PHRASE_BODY_LIMIT }));
   router.use("/igor/tts", raw({ type: () => true, limit: TTS_BODY_LIMIT }));
+  // Le cœur : ses corps, avant la limite de /reglages (les clés) et la limite commune.
+  router.use("/reglages/coeur", raw({ type: () => true, limit: REGLAGES_COEUR_MAX_BODY }));
+  router.use("/fils", raw({ type: () => true, limit: FILS_MAX_BODY }));
+  router.use("/igor/ask", raw({ type: () => true, limit: ASK_BODY_LIMIT }));
+  router.use("/memoire", raw({ type: () => true, limit: MEMOIRE_CORPS_MAX }));
+  router.use("/rappels", raw({ type: () => true, limit: RAPPELS_CORPS_MAX }));
+  router.use("/couts", raw({ type: () => true, limit: COUTS_CORPS_MAX }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
@@ -250,6 +270,21 @@ export function createAppRouter(options: AppOptions): Router {
     if (claimed.error === "too many attempts") res.status(429).json({ error: claimed.error });
     else if (claimed.error === "bad key") res.status(400).json({ error: "bad request" });
     else res.status(403).json({ error: "refused" });
+  });
+
+  // Une application dont la plateforme n'envoie pas PATCH (HttpURLConnection) l'envoie en POST avec
+  // « X-HTTP-Method-Override » ; elle SIGNE la méthode voulue. La méthode est donc remise AVANT la
+  // vérification : la signature porte sur elle, un en-tête changé en route ne passe pas. Seulement
+  // POST → PATCH ou DELETE ; jamais l'inverse, jamais vers GET (un GET ne doit rien changer).
+  router.use((req: Signed, res: Response, next: NextFunction) => {
+    const override = req.headers["x-http-method-override"];
+    if (override === undefined) return next();
+    if (req.method !== "POST" || (override !== "PATCH" && override !== "DELETE")) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    req.method = override;
+    next();
   });
 
   // From here on, nothing is done for who did not sign.
@@ -453,6 +488,12 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(400).json({ error: "bad request" });
       return;
     }
+    // Des images jointes (K3) : 4 au plus, 8 Mo en tout, jpeg, png ou webp (site/app-ask-image.ts).
+    const imgs = readAskImages(object(req));
+    if (!imgs.ok) {
+      res.status(imgs.status).json({ error: imgs.error });
+      return;
+    }
     const t = now();
     const all = (asked.get(d.id) ?? []).filter((at) => t - at < 86_400_000);
     if (all.length >= ASKS_PER_DAY || all.filter((at) => t - at < 60_000).length >= ASKS_PER_MINUTE) {
@@ -462,7 +503,7 @@ export function createAppRouter(options: AppOptions): Router {
     asked.set(d.id, [...all, t]);
     try {
       const reach = req.role!.admin ? undefined : await reachOf(req.role!);
-      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim());
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined);
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).
@@ -635,6 +676,8 @@ export function createAppRouter(options: AppOptions): Router {
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appGuidageRoutes(router, { guidage, bodyOf: (req) => object(req), log });
+  // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
+  options.coeur?.(router, (req) => object(req));
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 
@@ -644,7 +687,7 @@ export function createAppRouter(options: AppOptions): Router {
   // Igor sur la route (site/igor-autoradio.ts) : ce qui part vers le téléphone d'un propriétaire part
   // aussi, filtré, vers son autoradio (événement `igor`), en mémoire seulement.
   if (options.messages) {
-    const igor = new IgorAutoradio({ roles: options.roles, devices: options.devices, messages: options.messages, now, log });
+    const igor = options.autoradio ?? new IgorAutoradio({ roles: options.roles, devices: options.devices, messages: options.messages, now, log });
     options.messages.onNotification((devices, note) => { igor.depuisNotification(devices, note); });
   }
   appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, now, log, bodyOf: (req) => object(req) });

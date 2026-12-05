@@ -191,5 +191,9 @@ describe("routes des Coûts : propriétaire seul", () => {
     expect((await b.site("PUT", "/couts/tarifs", "camille", "admins", { tarifs: { "mon-modele": [-1, 3] } })).status).toBe(400);
     expect((await b.site("PUT", "/couts/tarifs", "camille", "admins", { tarifs: { "mon-modele": null } })).status).toBe(200);
     expect(r.valeurs.tarifs).toEqual({});
+    // La forme de l'application (une liste, comme la réponse du GET) vaut la même chose.
+    expect((await b.site("PUT", "/couts/tarifs", "camille", "admins", { tarifs: [{ modele: "mon-modele", entree: 0.5, sortie: 1.5 }] })).status).toBe(200);
+    expect(r.valeurs.tarifs).toEqual({ "mon-modele": [0.5, 1.5] });
+    expect((await b.site("PUT", "/couts/tarifs", "camille", "admins", { tarifs: [{ modele: "mon-modele", entree: -1, sortie: 1 }] })).status).toBe(400);
   });
 });
