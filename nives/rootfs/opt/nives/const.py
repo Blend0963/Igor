@@ -10,13 +10,12 @@ CONF_USER_ID = "user_id"
 # automations) use user_id: the only behaviour before 2.7.0, which quietly
 # split one install into memories that could not see each other.
 CONF_SHARED_MEMORY = "shared_memory"
-# The persona ("Custom Prompt") is configured in ONE place: the add-on's
-# Configuration tab. The integration had its own "Custom system prompt"
+# The persona ("Custom Prompt") is configured in ONE place: Igor's settings
+# (on its site since 0.69; the add-on's Configuration tab before). The integration had its own "Custom system prompt"
 # options field until 2.4.23; it was sent per request and silently overrode
 # the add-on's — two fields, one invisible winner (nives#54). Any value still
 # stored in old config entries is ignored.
 
-DEFAULT_API_URL = "http://localhost:3100"
 DEFAULT_USER_ID = "default"
 DEFAULT_SHARED_MEMORY = True
 DEFAULT_TIMEOUT = 120  # Claude with tool use can take 60+ seconds
@@ -25,9 +24,10 @@ API_CHAT_ENDPOINT = "/api/chat"
 # Same request, answered as Server-Sent Events while the reply is produced.
 API_CHAT_STREAM_ENDPOINT = "/api/chat/stream"
 API_HEALTH_ENDPOINT = "/api/health"
-# POST {API_MEMORY_ENDPOINT}/<user_id>/merge copies facts older versions wrote
-# into per-user memories into the shared one, once (see __init__.py).
-API_MEMORY_ENDPOINT = "/api/memory"
+# Pairing (contract K1): a one-time code from Igor's site traded for Home
+# Assistant's own token, then the token checked.
+API_PAIR_ENDPOINT = "/api/ha/pair"
+API_AUTH_CHECK_ENDPOINT = "/api/auth/check"
 API_STT_ENDPOINT = "/api/stt"
 # The map's questions on data from the web: one call to the model, no tool (phrase.py).
 API_PHRASE_ENDPOINT = "/api/phrase"
@@ -84,23 +84,11 @@ TTS_DEFAULT_LANGUAGE = "en"
 # Home Assistant language codes that the transcription model spells otherwise.
 LANGUAGE_ALIASES = {"nb": "no"}
 
-# Where the add-on leaves its API token for us, relative to the Home Assistant
-# config directory. The add-on has config:rw, so it writes into the very
-# directory Home Assistant reads its own configuration from.
-#
-# This is read on every setup, which is the whole point: it works for config
-# entries that already exist. The Supervisor discovery message does not —
-# Supervisor deduplicates discovery, so re-announcing raises no new event and an
-# existing entry never learns the token. That is what broke Assist in 2.4.0.
-TOKEN_FILE_RELPATH = "nives/.api_token"
-
-# Our receipt back to the add-on: the SHA-256 of the token we actually managed
-# to read. The add-on only starts REQUIRING the token once it sees a receipt
-# matching the token it handed over, so it can never lock out an integration
-# that — for whatever reason — cannot read the file. Rotating the token
-# invalidates the receipt until we write a new one, which is the intended
-# behaviour: auth falls back to off rather than to broken.
-TOKEN_ACK_RELPATH = "nives/.api_token.ack"
+# The integration's own mark that Home Assistant has loaded the files on disk
+# (the version it runs), relative to the config directory. The add-on's
+# ha-restart service reads its date to stop reminding the user to restart.
+# Not a secret: a version number. (Until 0.69 the token receipt served this.)
+LOADED_MARK_RELPATH = "nives/.chargee"
 
 
 # The "Restart required" repair issue raised when the add-on has copied newer

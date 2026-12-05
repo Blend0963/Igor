@@ -5,16 +5,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 
 from .const import (
     DOMAIN,
@@ -51,75 +48,52 @@ from .const import (
     CONF_CAR_DESTINATION,
     CONF_CAR_USERS,
     CONF_LOCK_THREADS,
-    DEFAULT_API_URL,
     DEFAULT_SHARED_MEMORY,
     DEFAULT_USER_ID,
     DEFAULT_VOICE_DISPLAY,
-    API_HEALTH_ENDPOINT,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_API_URL, default=DEFAULT_API_URL): str,
-        vol.Optional(CONF_API_TOKEN): str,
-        vol.Optional(CONF_USER_ID, default=DEFAULT_USER_ID): str,
-    }
-)
+CONF_CODE = "code"
 
 
-async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
-    """Validate the user input allows us to connect."""
-    session = async_get_clientsession(hass)
-    api_url = data[CONF_API_URL].rstrip("/")
-    api_token = data.get(CONF_API_TOKEN, "").strip() or None
+def _link_schema(api_url: str | None = None) -> vol.Schema:
+    """The pairing form: the core's address and the code from Igor's site."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_API_URL, description={"suggested_value": api_url or ""}): str,
+            vol.Required(CONF_CODE): str,
+        }
+    )
 
-    headers = {}
-    if api_token:
-        headers["Authorization"] = f"Bearer {api_token}"
+
+async def _async_pair(hass: HomeAssistant, user_input: dict[str, Any]) -> tuple[str | None, str | None, dict[str, str]]:
+    """Pair with the core: (address, token, errors). The code is used once
+    and kept nowhere; the token is never logged."""
+    from .link import PairingError, async_pair, normalize_url
 
     try:
-        # First check that the server is reachable via unauthenticated health endpoint
-        async with session.get(
-            f"{api_url}{API_HEALTH_ENDPOINT}",
-            timeout=aiohttp.ClientTimeout(total=10),
-        ) as response:
-            if response.status != 200:
-                raise CannotConnect(f"API returned status {response.status}")
-            result = await response.json()
-            if result.get("status") != "ok":
-                raise CannotConnect("API health check failed")
-
-        # If a token was provided, verify it against a protected endpoint
-        if api_token:
-            user_id = data.get(CONF_USER_ID, DEFAULT_USER_ID)
-            async with session.get(
-                f"{api_url}/api/memory/{user_id}",
-                headers=headers,
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as response:
-                if response.status in (401, 403):
-                    raise InvalidAuth("Invalid API token")
-                if response.status != 200:
-                    raise CannotConnect(
-                        f"Token verification returned status {response.status}"
-                    )
-    except aiohttp.ClientError as err:
-        _LOGGER.error("Error connecting to Igor API: %s", err)
-        raise CannotConnect from err
-
-    return {"title": "Igor"}
+        api_url = normalize_url(user_input.get(CONF_API_URL))
+        token = await async_pair(async_get_clientsession(hass), api_url, user_input.get(CONF_CODE))
+    except PairingError as err:
+        return None, None, {err.field: err.reason}
+    except Exception:  # pylint: disable=broad-except
+        _LOGGER.exception("Unexpected error while pairing with Igor")
+        return None, None, {"base": "unknown"}
+    return api_url, token, {}
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for Igor."""
+    """Handle a config flow for Igor: pairing with Igor's core (contract K1).
+
+    Igor's core runs on its own machine since 0.69: the add-on no longer
+    announces itself nor hands a token over through /config. The owner asks
+    Igor's site for a pairing code (Réglages → Home Assistant) and types it
+    here with the core's address.
+    """
 
     VERSION = 1
-
-    def __init__(self) -> None:
-        """Initialize the config flow."""
-        self._hassio_discovery: dict[str, Any] | None = None
 
     @staticmethod
     @callback
@@ -129,75 +103,51 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Get the options flow for this handler."""
         return OptionsFlow()
 
-    async def async_step_hassio(
-        self, discovery_info: HassioServiceInfo
-    ) -> ConfigFlowResult:
-        """Handle discovery from the Igor add-on."""
-        config = discovery_info.config
-        host = config.get("host", "")
-        port = config.get("port", 3100)
-        api_token = (config.get("api_token") or "").strip()
-        api_url = f"http://{host}:{port}"
-
-        self._hassio_discovery = {"host": host, "port": port, "api_token": api_token}
-
-        await self.async_set_unique_id(f"nives_addon_{host}")
-
-        # Note: this only ever runs for a NEW entry. Supervisor deduplicates
-        # discovery messages, so an add-on that re-announces itself raises no
-        # new event and this flow is not re-entered — updates= below will not
-        # reach an install that already exists. Assuming otherwise is what broke
-        # Assist in 2.4.0. The token an existing entry actually uses comes from
-        # the file the add-on writes (see const.TOKEN_FILE_RELPATH), which is
-        # re-read on every setup.
-        updates: dict[str, Any] = {CONF_API_URL: api_url}
-        if api_token:
-            updates[CONF_API_TOKEN] = api_token
-        self._abort_if_unique_id_configured(updates=updates)
-
-        return await self.async_step_hassio_confirm()
-
-    async def async_step_hassio_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Confirm Igor add-on discovery."""
-        if user_input is not None:
-            assert self._hassio_discovery is not None
-            host = self._hassio_discovery["host"]
-            port = self._hassio_discovery["port"]
-            api_token = self._hassio_discovery.get("api_token", "")
-            data: dict[str, Any] = {
-                CONF_API_URL: f"http://{host}:{port}",
-                CONF_USER_ID: DEFAULT_USER_ID,
-            }
-            if api_token:
-                data[CONF_API_TOKEN] = api_token
-            return self.async_create_entry(title="Igor", data=data)
-
-        return self.async_show_form(step_id="hassio_confirm")
-
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle the initial step."""
+        """The core's address and a pairing code."""
         errors: dict[str, str] = {}
-
         if user_input is not None:
-            try:
-                info = await validate_input(self.hass, user_input)
-            except InvalidAuth:
-                errors["base"] = "invalid_auth"
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
-                return self.async_create_entry(title=info["title"], data=user_input)
+            api_url, token, errors = await _async_pair(self.hass, user_input)
+            if not errors:
+                from .link import report_status
 
+                report_status(self.hass, 200)
+                return self.async_create_entry(
+                    title="Igor",
+                    data={CONF_API_URL: api_url, CONF_API_TOKEN: token, CONF_USER_ID: DEFAULT_USER_ID},
+                )
         return self.async_show_form(
             step_id="user",
-            data_schema=STEP_USER_DATA_SCHEMA,
+            data_schema=_link_schema((user_input or {}).get(CONF_API_URL)),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pair again, or with a core at a new address. Only the address and
+        the token change: the entry's other data and all its options (key,
+        alarm, car, map keys…) stay as they are."""
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="unknown")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            api_url, token, errors = await _async_pair(self.hass, user_input)
+            if not errors:
+                from .link import report_status
+
+                self.hass.config_entries.async_update_entry(
+                    entry, data={**entry.data, CONF_API_URL: api_url, CONF_API_TOKEN: token}
+                )
+                report_status(self.hass, 200)
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_link_schema((user_input or {}).get(CONF_API_URL) or entry.data.get(CONF_API_URL)),
             errors=errors,
         )
 
@@ -205,10 +155,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class OptionsFlow(config_entries.OptionsFlow):
     """Memory and wall-tablet settings, changeable after setup.
 
-    Add-on installs are created by discovery and never see the manual form, so
-    until this existed their user_id could only be changed by deleting and
-    re-adding the integration (nives#65). Saving reloads the entry through the
-    update listener in __init__.py.
+    The core's address and token are not here: they change by pairing again
+    (« Reconfigure », async_step_reconfigure), which keeps these options.
+    Saving reloads the entry through the update listener in __init__.py.
     """
 
     async def async_step_init(
@@ -376,11 +325,3 @@ class OptionsFlow(config_entries.OptionsFlow):
             ),
             errors=errors,
         )
-
-
-class CannotConnect(HomeAssistantError):
-    """Error to indicate we cannot connect."""
-
-
-class InvalidAuth(HomeAssistantError):
-    """Error to indicate invalid authentication."""

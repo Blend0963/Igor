@@ -37,6 +37,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.json import json_loads
 
 from . import IgorConfigEntry
+from .link import report_status
 from .const import AI_TASK_CUSTOM_PROMPT, API_CHAT_ENDPOINT, DEFAULT_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
@@ -187,6 +188,11 @@ class IgorAITaskEntity(ai_task.AITaskEntity):
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=DEFAULT_TIMEOUT),
             ) as response:
+                report_status(self.hass, response.status)
+                if response.status == 401:
+                    raise HomeAssistantError(
+                        "Igor does not recognise Home Assistant: pair it again (Settings, Devices & services, Igor, Reconfigure)."
+                    )
                 if response.status == 402:
                     raise HomeAssistantError(
                         "Igor: the AI provider has run out of credit. Add credit to its account."
