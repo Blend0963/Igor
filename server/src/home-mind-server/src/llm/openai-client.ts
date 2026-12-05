@@ -1006,7 +1006,9 @@ export class OpenAIChatEngine implements IChatEngine {
         scope.factBucket,
         message,
         responseText,
-        toolCtx.forgetTargets
+        toolCtx.forgetTargets,
+        // D'où vient le tour : l'origine des faits appris (page « Mémoire », memory/origine.ts).
+        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId }
       ).catch((err) => console.error("Fact extraction failed:", err));
     }
 

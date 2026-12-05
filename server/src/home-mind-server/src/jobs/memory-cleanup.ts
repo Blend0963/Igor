@@ -8,6 +8,8 @@
 import type { IMemoryStore } from "../memory/interface.js";
 import type { IConversationStore } from "../memory/types.js";
 import { matchesGarbagePattern } from "../memory/fact-patterns.js";
+import { getOrigineFaits } from "../memory/origine.js";
+import type { Fact } from "../memory/types.js";
 
 // A fact reinforced by repeated recall is load-bearing for the user, even
 // if the LLM gave it a low extraction confidence. At/above this useCount,
@@ -30,7 +32,14 @@ export class MemoryCleanupJob {
   constructor(
     private memory: IMemoryStore,
     private conversations: IConversationStore,
-    private intervalHours: number
+    private intervalHours: number,
+    /**
+     * Ce que le nettoyage efface est noté pour la page « Mémoire » (rendu possible 30 jours) :
+     * par défaut dans le magasin des origines partagé (memory/origine.ts), s'il est posé.
+     */
+    private onForgotten: (userId: string, fact: Fact) => void = (userId, fact) => {
+      getOrigineFaits()?.oublier(userId, fact, "nettoyage");
+    }
   ) {}
 
   /**
@@ -103,6 +112,11 @@ export class MemoryCleanupJob {
             const deleted = await this.memory.deleteFact(userId, fact.id);
             if (deleted) {
               result.factsDeleted++;
+              try {
+                this.onForgotten(userId, fact);
+              } catch {
+                console.warn(`[cleanup] a forgotten fact of ${userId} could not be kept for the page`);
+              }
               console.log(`[cleanup] Deleted fact for ${userId}: "${fact.content}" — ${reason}`);
             }
           }
@@ -112,6 +126,13 @@ export class MemoryCleanupJob {
       } catch (err) {
         console.error(`[cleanup] Failed to clean facts for ${userId}:`, err);
       }
+    }
+
+    // Ce qui a été oublié il y a plus de 30 jours part pour de bon.
+    try {
+      getOrigineFaits()?.purger();
+    } catch {
+      console.warn("[cleanup] the forgotten facts could not be purged");
     }
 
     // Clean up stale conversations
