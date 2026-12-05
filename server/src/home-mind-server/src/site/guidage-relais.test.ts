@@ -25,7 +25,8 @@ const TRAME = {
   reste: { m: 14200, s: 1320, arrivee: T0 + 1_320_000, bouchonsMin: 6, etape: { nom: "Station d'essai", arrivee: T0 + 700_000 } },
   route: { rue: "Rue de l'Essai", limite: 50 },
   radar: { m: 420, limite: 80, quoi: "Radar fixe", sansVitesse: false },
-  jonction: { modele: "rond_point", m: 380, cote: "d", voies: 2, voiesSortie: 1, branches: 4, sortie: 2, angle: 90, bras: [0, 90, 180, 270], ville: "Ville d'essai", suivant: { picto: "arrow-left-top", texte: "Tournez à gauche", m: 220 } },
+  jonction: { modele: "rond_point", m: 380, cote: "d", voies: 2, voiesSortie: 1, branches: 4, sortie: 2, angle: 90, bras: [0, 90, 180, 270], ville: "Ville d'essai", suivant: { picto: "arrow-left-top", texte: "Tournez à gauche", m: 220 },
+    codeVoies: "l,s*s,sr*r", sortieNumero: "12", numeros: ["A 15", "E 5"], vers: "Ville d'essai", route: ["N 14", "D 915"] },
   devant: [
     { t: "c", m: 2300, nom: "Radar fixe 80" },
     { t: "f", m: 5100, nom: "Station d'essai", prix: 1.689, lat: 10.41, lon: 20.21 },
@@ -35,8 +36,8 @@ const TRAME = {
     { t: "e", m: 6000, nom: "Station d'essai" },
   ],
   meteoArrivee: { temp: 7, texte: "pluie", condition: "rainy" },
-  itineraires: { a: T0, choix: [{ min: 38, km: 21.7, bouchonsMin: 0, nom: "Le plus rapide", peageEur: 3.4, totalEur: 6.1, estime: false, zfe: false, meteo: "pluie vers 18 h" }] },
-  dire: { id: 87, sorte: "virage", texte: "Dans 400 mètres, tournez à droite" },
+  itineraires: { a: T0, choix: [{ min: 38, km: 21.7, bouchonsMin: 0, nom: "Le plus rapide", peageEur: 3.4, totalEur: 6.1, estime: false, zfe: false, meteo: "pluie vers 18 h", peage: true }] },
+  dire: { id: 87, sorte: "virage", texte: "Dans 400 mètres, tournez à droite", a: T0 - 500 },
 };
 const BATTEMENT = { v: 1, seq: 1, a: T0, guide: false };
 
@@ -85,7 +86,10 @@ describe("le schéma de la trame", () => {
     expect(sans({ virage: { ...TRAME.virage, mdi: "x" } })).toBeUndefined();
     expect(sans({ destination: { ...TRAME.destination, etapes: [{ nom: "x", lat: 1, lon: 1, id: 3 }] } })).toBeUndefined();
     expect(sans({ jonction: { ...TRAME.jonction, suivant: { picto: "arrow-up", texte: "x", m: 1, z: 1 } } })).toBeUndefined();
-    expect(sans({ itineraires: { a: T0, choix: [{ ...TRAME.itineraires.choix[0], peage: true }] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...TRAME.itineraires.choix[0], peages: true }] } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, voiesCode: "l" } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, route: null } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, a: null } })).toBeUndefined();
     expect(sans({ virage: null })).toBeUndefined();
     expect(sans({ virage: { ...TRAME.virage, puis: null } })).toBeUndefined();
     expect(sans({ devant: [{ t: "f", m: 10, nom: "x", prix: null }] })).toBeUndefined();
@@ -120,7 +124,14 @@ describe("le schéma de la trame", () => {
     expect(sans({ route: { limite: 151 } })).toBeUndefined();
     expect(sans({ route: { limite: 5 } })).toBeDefined();
     expect(sans({ radar: { ...TRAME.radar, limite: 0.5 } })).toBeUndefined();
-    expect(sans({ jonction: { ...TRAME.jonction, m: -1 } })).toBeUndefined();
+    // La jonction peut être un peu derrière (on est dedans) : jusqu'à -200 m.
+    expect(sans({ jonction: { ...TRAME.jonction, m: -200 } })).toBeDefined();
+    expect(sans({ jonction: { ...TRAME.jonction, m: -201 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, m: 10_000_000 } })).toBeDefined();
+    expect(sans({ jonction: { ...TRAME.jonction, m: 10_000_001 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, m: -0.5 } })).toBeUndefined();
+    // Les autres distances restent positives.
+    expect(sans({ jonction: { ...TRAME.jonction, suivant: { ...TRAME.jonction.suivant, m: -1 } } })).toBeUndefined();
     expect(sans({ jonction: { ...TRAME.jonction, voies: 0 } })).toBeUndefined();
     expect(sans({ jonction: { ...TRAME.jonction, voiesSortie: 13 } })).toBeUndefined();
     expect(sans({ jonction: { ...TRAME.jonction, angle: 361 } })).toBeUndefined();
@@ -135,6 +146,18 @@ describe("le schéma de la trame", () => {
     expect(sans({ itineraires: { a: T0, choix: [{ ...choix, peageEur: 1000.01 }] } })).toBeUndefined();
     expect(sans({ itineraires: { a: T0, choix: [{ ...choix, totalEur: 10_000.01 }] } })).toBeUndefined();
     expect(sans({ dire: { ...TRAME.dire, id: -1 } })).toBeUndefined();
+    // L'heure de naissance de la phrase : obligatoire, en ms.
+    const { a: _a, ...sansHeure } = TRAME.dire;
+    expect(sans({ dire: sansHeure })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, a: -1 } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, a: 10_000_000_000_000 } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, a: 1.5 } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, a: "1" } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, a: 0 } })).toBeDefined();
+    // Le péage d'un itinéraire : un booléen.
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, peage: 1 }] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, peage: "oui" }] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, peage: false }] } })).toBeDefined();
     // JSON n'écrit ni NaN ni l'infini, mais le schéma ne s'y fie pas.
     expect(sans({ destination: { nom: "x", lat: Number.NaN, lon: 0 } })).toBeUndefined();
     expect(sans({ itineraires: { a: T0, choix: [{ ...choix, km: Number.POSITIVE_INFINITY }] } })).toBeUndefined();
@@ -156,7 +179,7 @@ describe("le schéma de la trame", () => {
     expect(sans({ dire: { ...TRAME.dire, sorte: "nav" } })).toBeUndefined();
   });
 
-  it("les listes : 24 points devant, 8 étapes, 4 numéros de route, 12 bras, 1 à 4 itinéraires", () => {
+  it("les listes : 24 points devant, 8 étapes, 4 numéros de route, 12 bras, 2 routes de jonction, 1 à 5 itinéraires", () => {
     const point = { t: "c", m: 100, nom: "Radar" };
     expect(lireTrame({ ...BATTEMENT, devant: Array.from({ length: 24 }, () => point) })).toBeDefined();
     expect(lireTrame({ ...BATTEMENT, devant: Array.from({ length: 25 }, () => point) })).toBeUndefined();
@@ -167,8 +190,14 @@ describe("le schéma de la trame", () => {
     expect(sans({ jonction: { ...TRAME.jonction, bras: Array.from({ length: 13 }, () => 0) } })).toBeUndefined();
     const choix = TRAME.itineraires.choix[0];
     expect(sans({ itineraires: { a: T0, choix: [] } })).toBeUndefined();
-    expect(sans({ itineraires: { a: T0, choix: Array.from({ length: 4 }, () => choix) } })).toBeDefined();
-    expect(sans({ itineraires: { a: T0, choix: Array.from({ length: 5 }, () => choix) } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: Array.from({ length: 5 }, () => choix) } })).toBeDefined();
+    expect(sans({ itineraires: { a: T0, choix: Array.from({ length: 6 }, () => choix) } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, numeros: Array.from({ length: 4 }, () => "A 1") } })).toBeDefined();
+    expect(sans({ jonction: { ...TRAME.jonction, numeros: Array.from({ length: 5 }, () => "A 1") } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, route: ["N 14"] } })).toBeDefined();
+    expect(sans({ jonction: { ...TRAME.jonction, route: ["N 14", "D 915", "A 1"] } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, route: "N 14" } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, numeros: [14] } })).toBeUndefined();
   });
 
   it("les points devant : les clés permises dépendent de la sorte ; m peut être négatif", () => {
@@ -202,6 +231,9 @@ describe("le schéma de la trame", () => {
     expect(virage.texte).toBe("Tournez à droite ici");
     expect(virage.rue).toBe("a".repeat(60));
     expect((lue.dire as { texte: string }).texte).toBe("é".repeat(300));
+    // Les compléments de la jonction : coupés à 64, 12, 24, 80 et 24 caractères.
+    const j = sans({ jonction: { ...TRAME.jonction, codeVoies: "l".repeat(70), sortieNumero: "1".repeat(20), numeros: ["A".repeat(30)], vers: "v".repeat(90), route: ["N".repeat(30), "D 1"] } })!.jonction as Record<string, unknown>;
+    expect(j).toMatchObject({ codeVoies: "l".repeat(64), sortieNumero: "1".repeat(12), numeros: ["A".repeat(24)], vers: "v".repeat(80), route: ["N".repeat(24), "D 1"] });
     // Coupé sans laisser la moitié d'un caractère double.
     expect((sans({ route: { rue: `${"a".repeat(59)}😀` } })!.route as { rue: string }).rue).toBe("a".repeat(59));
   });
@@ -214,6 +246,12 @@ describe("le schéma de la trame", () => {
     expect(sans({ meteoArrivee: { temp: 7, texte: "" } })).toBeUndefined();
     expect(lireTrame({ ...BATTEMENT, devant: [{ t: "c", m: 1, nom: " " }] })).toBeUndefined();
     expect(sans({ virage: { ...TRAME.virage, numeros: ["D 14", " "] } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, numeros: ["A 15", "\t"] } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, route: ["N 14", ""] } })).toBeUndefined();
+    const j = sans({ jonction: { ...TRAME.jonction, codeVoies: " ", sortieNumero: "", vers: "\n" } })!.jonction as Record<string, unknown>;
+    expect(Object.keys(j)).not.toContain("codeVoies");
+    expect(Object.keys(j)).not.toContain("sortieNumero");
+    expect(Object.keys(j)).not.toContain("vers");
     const lue = sans({ virage: { ...TRAME.virage, puis: " ", rue: "", sortie: "\t" }, route: { rue: " ", limite: 50 } })!;
     expect(lue.virage).toEqual({ ...TRAME.virage, puis: undefined, rue: undefined, sortie: undefined });
     expect(Object.keys(lue.virage as object)).not.toContain("puis");
@@ -222,7 +260,7 @@ describe("le schéma de la trame", () => {
 
   it("refuse ce qui n'est pas un objet, et ce qui pèse plus de 8192 octets", () => {
     for (const mauvais of [undefined, null, 3, "x", []]) expect(lireTrame(mauvais)).toBeUndefined();
-    const pese = (n: number) => ({ ...BATTEMENT, dire: { id: 1, sorte: "info", texte: "a".repeat(n) } });
+    const pese = (n: number) => ({ ...BATTEMENT, dire: { id: 1, sorte: "info", texte: "a".repeat(n), a: T0 } });
     const vide = Buffer.byteLength(JSON.stringify(pese(0)));
     expect(lireTrame(pese(GUIDAGE_MAX_OCTETS - vide))).toBeDefined();
     expect(lireTrame(pese(GUIDAGE_MAX_OCTETS - vide + 1))).toBeUndefined();
@@ -433,8 +471,8 @@ describe("les gestes du trajet, par la télécommande", () => {
     }
     const c = ACTIONS.trajet_choisir.arguments;
     expect(c.safeParse({ a: T0, n: 0 }).success).toBe(true);
-    expect(c.safeParse({ a: T0, n: 3 }).success).toBe(true);
-    expect(c.safeParse({ a: T0, n: 4 }).success).toBe(false);
+    expect(c.safeParse({ a: T0, n: 4 }).success).toBe(true);
+    expect(c.safeParse({ a: T0, n: 5 }).success).toBe(false);
     expect(c.safeParse({ a: T0, n: -1 }).success).toBe(false);
     expect(c.safeParse({ a: T0, n: 0.5 }).success).toBe(false);
     expect(c.safeParse({ a: 10_000_000_000_000, n: 0 }).success).toBe(false);

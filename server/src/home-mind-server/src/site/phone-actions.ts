@@ -122,7 +122,7 @@ const ACTIONS_ = {
   trajet_aller: { capacite: "telecommande", arguments: lieu, resultat: nothing },
   trajet_etape: { capacite: "telecommande", arguments: lieu, resultat: nothing },
   /** L'itinéraire `n` (0 : le premier) de l'offre datée `a` (ms), telle que la trame de guidage l'a donnée. */
-  trajet_choisir: { capacite: "telecommande", arguments: z.object({ a: z.number().int().min(0).max(9_999_999_999_999), n: z.number().int().min(0).max(3) }).strict(), resultat: nothing },
+  trajet_choisir: { capacite: "telecommande", arguments: z.object({ a: z.number().int().min(0).max(9_999_999_999_999), n: z.number().int().min(0).max(4) }).strict(), resultat: nothing }, // 5 itinéraires au plus (GUIDAGE_CHOIX)
   trajet_arreter: { capacite: "telecommande", arguments: empty, resultat: nothing },
   etat: {
     capacite: null,

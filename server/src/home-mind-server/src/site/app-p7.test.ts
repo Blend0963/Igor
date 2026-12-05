@@ -285,7 +285,7 @@ describe("le guidage du téléphone sur la porte entière", () => {
     virage: { picto: "arrow-right-top", m: 300, texte: "Tournez à droite", rue: "Rue de l'Essai" },
     reste: { m: 14200, s: 1320, arrivee: T0 + 1_320_000 },
     devant: [{ t: "c", m: 2300, nom: "Radar fixe 80" }],
-    dire: { id: 1, sorte: "virage", texte: "Dans 400 mètres, tournez à droite" },
+    dire: { id: 1, sorte: "virage", texte: "Dans 400 mètres, tournez à droite", a: 1 },
   };
   /** Ce qu'un flux dit pendant un moment : ses événements `guidage`. */
   async function ecoute(qui: Send, ms: number): Promise<() => Promise<unknown[]>> {
