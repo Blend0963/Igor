@@ -3,7 +3,7 @@ import { PhraseQuota } from "./phrase.js";
 import { LIEU_SYSTEM, boundLieu, createPhraseLieu, distanceRonde, lieuPrompt, parseLieu, type LieuDemandeur, type LieuSourceFn, type PhraseLieuDeps } from "./phrase-lieu.js";
 
 const LIEU = { v: 1, id: "n42", nom: "Chez Igor", sous_classe: "restaurant", lat: 48.123456, lon: 2.654321, distance_m: 187, mode: "pedestrian", tags: { opening_hours: "Mo-Su 12:00-19:00", cuisine: "sushi" }, fsq: { note: 8.4, prix: 2, ouvert: true }, web: "Un bon restaurant." };
-const MOI: LieuDemandeur = { cle: "device:abc", personne: "proprietaire", partage: false, court: false };
+const MOI: LieuDemandeur = { cle: "device:abc", personne: "proprietaire", partage: false, court: false, carte: "tout" };
 
 function banc(sources: PhraseLieuDeps["sources"], answer: string | undefined | (() => Promise<string | undefined>) = "Il ferme dans 25 minutes.", more: Partial<PhraseLieuDeps> = {}) {
   const calls: Array<{ system: string; user: string; max?: number }> = [];
@@ -128,14 +128,14 @@ describe("la phrase du lieu", () => {
     expect(c.calls).toEqual([]);
   });
 
-  it("un appareil partagé : ni mémoire, ni agenda, ni courses, et personne n'est nommé aux sources", async () => {
+  it("un appareil partagé : ni mémoire, ni agenda, ni courses, ni trajet, et personne n'est nommé aux sources", async () => {
     const vus: Array<string | undefined> = [];
-    const b = banc({ gouts: dit("Aime les sushis."), agenda: dit("Un rendez-vous dans 30 min."), courses: dit("3 articles."), horaires: async (_f, qui) => { vus.push(qui.personne); return "Fermé en ce moment."; } });
-    await b.lieu(LIEU, { cle: "device:tab", personne: "proprietaire", partage: true, court: false });
+    const b = banc({ gouts: dit("Aime les sushis."), agenda: dit("Un rendez-vous dans 30 min."), courses: dit("3 articles."), trajet: dit("Ce lieu est la destination du trajet en cours."), horaires: async (_f, qui) => { vus.push(qui.personne); return "Fermé en ce moment."; } });
+    await b.lieu(LIEU, { cle: "device:tab", personne: "proprietaire", partage: true, court: false, carte: "tout" });
     expect(vus).toEqual([undefined]);
-    for (const w of ["sushis", "rendez-vous", "articles"]) expect(b.calls[0].user).not.toContain(w);
+    for (const w of ["sushis", "rendez-vous", "articles", "destination"]) expect(b.calls[0].user).not.toContain(w);
     const seul = banc({ gouts: dit("Aime les sushis."), agenda: dit("Un rendez-vous dans 30 min.") });
-    expect(await seul.lieu(LIEU, { cle: "user:mur", partage: true, court: false })).toEqual({ status: 200, body: { ok: true, text: "" } });
+    expect(await seul.lieu(LIEU, { cle: "user:mur", partage: true, court: false, carte: "none" })).toEqual({ status: 200, body: { ok: true, text: "" } });
     expect(seul.calls).toEqual([]);
   });
 

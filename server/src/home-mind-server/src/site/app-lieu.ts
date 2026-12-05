@@ -14,7 +14,8 @@
  *   503 {"ok":false,"error":"non réglé"}        le serveur n'a pas de modèle
  * Qui demande est dit par la porte, jamais par le corps : un appareil qui n'est ni
  * administrateur (le téléphone) ni la voiture est partagé (la tablette) ; au navigateur,
- * le compte propre d'un écran (un rôle donné par `users` : le mur) est partagé.
+ * un rôle d'écran (un rôle qui nomme des comptes par `users` : le mur) est partagé, que
+ * le compte y soit nommé ou qu'il le tienne d'un groupe. Le niveau de carte du rôle suit.
  * Le journal dit qui et le statut, jamais le lieu ni la phrase.
  *
  * Le branchement (lot S0) :
@@ -52,13 +53,17 @@ type Asked = Request & { who?: Identity; role?: Role };
 /** Un appareil : la voiture a la phrase courte ; ni téléphone ni voiture, il est partagé. */
 export function demandeurAppareil(device: Device, role: Role): LieuDemandeur {
   const partage = !(role.admin || role.vehicle);
-  return { cle: `device:${device.id}`, partage, court: role.vehicle, ...(!partage && device.owner ? { personne: device.owner } : {}) };
+  return { cle: `device:${device.id}`, partage, court: role.vehicle, carte: role.geo, ...(!partage && device.owner ? { personne: device.owner } : {}) };
 }
 
-/** Le navigateur : le compte propre d'un écran (le mur) est partagé ; sinon, la personne connectée. */
+/**
+ * Le navigateur : un rôle d'écran (il nomme des comptes : le mur) est partagé, même pour un compte
+ * qui le tient d'un groupe ; sinon, la personne connectée. Un rôle donné seulement par des groupes
+ * reste celui d'une personne : les rôles ne savent pas dire autrement qu'un compte est un écran.
+ */
 export function demandeurNavigateur(who: Identity, role: Role): LieuDemandeur {
-  const partage = role.users.includes(who.user);
-  return { cle: `user:${who.user}`, partage, court: false, ...(partage ? {} : { personne: who.user }) };
+  const partage = role.users.length > 0;
+  return { cle: `user:${who.user}`, partage, court: false, carte: role.geo, ...(partage ? {} : { personne: who.user }) };
 }
 
 /** POST /igor/lieu sur la porte des applications. */

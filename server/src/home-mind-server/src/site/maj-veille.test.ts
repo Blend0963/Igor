@@ -15,8 +15,8 @@ const ROLES = parseRoles({ roles: [
   { name: "admin-muet", device: true, admin: true, read: ["*"] },
   { name: "tablette", device: true, notify: true, views: ["commandes"] },
 ] });
-const appareil = (id: string, role: string, state: Device["state"] = "active"): Device => ({ id: id.repeat(24), name: role, role, publicKey: "", fingerprint: "", state, createdAt: 0 });
-const A = appareil("a", "telephone"), B = appareil("b", "telephone"), MUET = appareil("c", "admin-muet"), TAB = appareil("d", "tablette"), PARTI = appareil("e", "telephone", "revoked");
+const appareil = (id: string, role: string, state: Device["state"] = "active", owner: string | null = "proprietaire"): Device => ({ id: id.repeat(24), name: role, role, publicKey: "", fingerprint: "", state, createdAt: 0, ...(owner ? { owner } : {}) });
+const A = appareil("a", "telephone"), B = appareil("b", "telephone"), MUET = appareil("c", "admin-muet"), TAB = appareil("d", "tablette"), PARTI = appareil("e", "telephone", "revoked"), ORPHELIN = appareil("f", "telephone", "active", null);
 
 let dossier: string;
 let messages: DeviceMessages;
@@ -24,7 +24,7 @@ const textes = (d: Device) => messages.pending(d.id).map((m) => m.data.text);
 
 beforeEach(() => {
   dossier = mkdtempSync(join(tmpdir(), "maj-veille-"));
-  messages = new DeviceMessages({ roles: ROLES, devices: { list: () => [A, B, MUET, TAB, PARTI] }, log: () => {} });
+  messages = new DeviceMessages({ roles: ROLES, devices: { list: () => [A, B, MUET, TAB, PARTI, ORPHELIN] }, log: () => {} });
 });
 afterEach(() => rmSync(dossier, { recursive: true, force: true }));
 
@@ -103,10 +103,10 @@ describe("les sources", () => {
 });
 
 describe("annonceAdmins", () => {
-  it("va aux appareils actifs dont le rôle a admin et notify, sauf celui qui a fait le geste", () => {
+  it("va aux appareils actifs dont le rôle a admin et notify et dont quelqu'un répond, sauf celui qui a fait le geste", () => {
     expect(annonceAdmins(messages, ROLES, "Texte", A.id)).toBe(1);
     expect(textes(B)).toEqual(["Texte"]);
-    for (const d of [A, MUET, TAB, PARTI]) expect(textes(d)).toEqual([]);
+    for (const d of [A, MUET, TAB, PARTI, ORPHELIN]) expect(textes(d)).toEqual([]);
     expect(messages.pending(B.id)[0].data).toMatchObject({ kind: "notification", title: "Mises à jour" });
     expect(annonceAdmins(undefined, ROLES, "Texte")).toBe(0);
   });

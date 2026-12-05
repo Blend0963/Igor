@@ -105,6 +105,13 @@ describe("POST /voiture/mesures", () => {
       mesures({ diag: { ...DIAG, pending: Array.from({ length: 41 }, () => ({ code: "P0001", description: "" })) } }),
       mesures({ diag: { ...DIAG, monitors: Array.from({ length: 21 }, () => ({ name: "x", complete: true })) } }),
       mesures({ diag: { ...DIAG, autre: 1 } }),
+      // Les caractères de contrôle sont refusés dans tous les textes, comme dans `device`.
+      mesures({ device: "Voiture\nd'essai" }),
+      mesures({ diag: { ...DIAG, codes: [{ code: "P1351", description: "Essai\u0000" }] } }),
+      mesures({ diag: { ...DIAG, pending: [{ code: "P1351", description: "Essai\u001b[2J" }] } }),
+      mesures({ diag: { ...DIAG, incomplete_monitors: ["Essai\r\nautre"] } }),
+      mesures({ diag: { ...DIAG, monitors: [{ name: "Essai\u0085", complete: true }] } }),
+      mesures({ diag: { ...DIAG, last_clear: { success: true, message: "Fait\u007f", ts: T0 } } }),
       mesures({ trip: { ...TRIP, id: -1 } }),
       mesures({ trip: { ...TRIP, id: 1.5 } }),
       mesures({ trip: { ...TRIP, distance_km: "loin" } }),
@@ -211,12 +218,30 @@ describe("POST /voiture/file", () => {
     expect(await (await car("POST", "/voiture/file", element(1, "trajet", { device: "Voiture d'essai", trip: FERME }, { at, heure_douteuse: true }))).json()).toEqual({ ok: true, deja: false });
     expect(await (await car("POST", "/voiture/file", element(2, "defauts", { device: "Voiture d'essai", diag: DIAG }))).json()).toEqual({ ok: true, deja: false });
     expect(await (await car("POST", "/voiture/file", element(3, "effacement", { device: "Voiture d'essai", diag: clear }))).json()).toEqual({ ok: true, deja: false });
+    // Trois jours de retard, horloge sûre : l'heure de l'autoradio est gardée.
+    expect(await (await car("POST", "/voiture/file", element(4, "trajet", { device: "Voiture d'essai", trip: { ...FERME, id: FERME.id + 1 } }, { at }))).json()).toEqual({ ok: true, deja: false });
     expect(x.relayes).toEqual([
-      { available: false, ts: at, device: "Voiture d'essai", pids: {}, trip: FERME },
+      // Heure douteuse : daté à la réception.
+      { available: false, ts: T0, device: "Voiture d'essai", pids: {}, trip: FERME },
       { available: false, ts: T0, device: "Voiture d'essai", pids: {}, diag: DIAG },
       { available: false, ts: T0, device: "Voiture d'essai", pids: {}, diag: clear },
+      { available: false, ts: at, device: "Voiture d'essai", pids: {}, trip: { ...FERME, id: FERME.id + 1 } },
     ]);
     expect(x.lines.filter((l) => l.includes("défauts effacés depuis l'autoradio"))).toHaveLength(1);
+  });
+  it("une heure à plus de 30 jours de celle du site, dans un sens ou dans l'autre, est remplacée par celle de la réception", async () => {
+    const x = await banc();
+    const car = await x.b.device("autoradio");
+    const clear = { ...DIAG, last_clear: { success: true, message: "Fait", ts: T0 } };
+    const MOIS = 30 * 86_400_000;
+    const envois: Array<[string, unknown, number]> = [
+      ["trajet", { device: "Voiture d'essai", trip: FERME }, T0 - MOIS - 1],
+      ["defauts", { device: "Voiture d'essai", diag: DIAG }, T0 + MOIS + 1],
+      ["effacement", { device: "Voiture d'essai", diag: clear }, 0],
+      ["defauts", { device: "Voiture d'essai", diag: DIAG }, T0 - MOIS],
+    ];
+    for (const [i, [kind, data, at]] of envois.entries()) expect((await car("POST", "/voiture/file", element(40 + i, kind, data, { at }))).status).toBe(200);
+    expect(x.relayes.map((r) => (r as { ts: number }).ts)).toEqual([T0, T0, T0, T0 - MOIS]);
   });
   it("un identifiant déjà traité n'est pas relayé deux fois (`deja: true`), même après un redémarrage du site", async () => {
     const dossier = mkdtempSync(join(tmpdir(), "voiture-"));
@@ -318,6 +343,8 @@ describe("POST /voiture/file", () => {
       element(30, "trajet", { device: "Voiture d'essai", trip: FERME, diag: DIAG }),
       element(30, "defauts", { device: "Voiture d'essai", diag: { ...DIAG, codes: [{ code: "p1351", description: "" }] } }),
       element(30, "effacement", { device: "Voiture d'essai", diag: DIAG }), // sans compte rendu
+      element(30, "effacement", { device: "Voiture d'essai", diag: { ...DIAG, last_clear: { success: true, message: "Fait\nautre", ts: T0 } } }),
+      element(30, "defauts", { device: "Voiture d'essai", diag: { ...DIAG, codes: [{ code: "P1351", description: "Essai\tautre" }] } }),
       element(30, "defauts", { device: "Voiture d'essai", diag: DIAG }, { at: -1 }),
     ];
     for (const body of faux) {

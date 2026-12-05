@@ -222,9 +222,9 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     // Les annonces : à l'autre administrateur seulement ; ni à qui a lancé, ni à l'autoradio, ni à la tablette (qui a `notify`).
     expect(b.messages.pending(autre.id).map((m) => m.data.title)).toEqual(["Mises à jour", "Mises à jour"]);
     for (const x of [tel, car, tab]) expect(b.messages.pending(x.id)).toEqual([]);
-    // Un téléphone administrateur actif mais sans propriétaire les reçoit, comme toute notification de son rôle
-    // (le contrat : « rôle admin et notify ») ; il ne peut rien lancer pour autant (403 plus haut).
-    expect(b.messages.pending(orphelin.id).map((m) => m.data.title)).toEqual(["Mises à jour", "Mises à jour"]);
+    // Un téléphone administrateur actif mais sans propriétaire ne les reçoit pas : personne n'en répond,
+    // il ne voit pas l'écran « Mises à jour » (403 plus haut) et n'apprend donc pas ce qui s'y fait.
+    expect(b.messages.pending(orphelin.id)).toEqual([]);
     // Aucun jeton dans les journaux.
     expect(lignes.join("\n")).not.toContain(pret.jeton);
     expect(lignes.join("\n")).not.toContain(pretMaison.jeton);
@@ -248,9 +248,9 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     expect(await va(car, "POST", "/igor/lieu", LIEU)).toEqual([200, { ok: true, text: "Il ferme bientôt." }]);
     expect(await va(tab, "POST", "/igor/lieu", LIEU)).toEqual([200, { ok: true, text: "Il ferme bientôt." }]);
     expect(demandeurs).toEqual([
-      { cle: `device:${tel.id}`, personne: "proprietaire", partage: false, court: false },
-      { cle: `device:${car.id}`, personne: "proprietaire", partage: false, court: true },
-      { cle: `device:${tab.id}`, partage: true, court: false },
+      { cle: `device:${tel.id}`, personne: "proprietaire", partage: false, court: false, carte: "none" },
+      { cle: `device:${car.id}`, personne: "proprietaire", partage: false, court: true, carte: "none" },
+      { cle: `device:${tab.id}`, partage: true, court: false, carte: "none" },
     ]);
     // Un appareil dont personne ne répond ne parle pas à Igor ; un corps qui porte autre chose que des faits est refusé.
     expect(await va(orphelin, "POST", "/igor/lieu", LIEU)).toEqual([403, { ok: false, error: "not allowed" }]);

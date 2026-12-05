@@ -25,8 +25,8 @@ function vraie(perMinute = 30) {
 
 describe("POST /site/app/igor/lieu (appareils)", () => {
   const ROLES = parseRoles({ roles: [
-    { name: "telephone", device: true, admin: true, talk: true, read: ["*"] },
-    { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"] },
+    { name: "telephone", device: true, admin: true, talk: true, read: ["*"], geo: "tout" },
+    { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"], geo: "carte" },
     { name: "tablette", device: true, talk: true, views: ["commandes"] },
     { name: "muet", device: true, views: ["commandes"] },
   ] });
@@ -43,13 +43,13 @@ describe("POST /site/app/igor/lieu (appareils)", () => {
     const tel = await b.device("telephone");
     const res = await tel("POST", "/igor/lieu", LIEU);
     expect([res.status, await res.json(), res.headers.get("cache-control")]).toEqual([200, { ok: true, text: "Il ferme bientôt, dépêchez-vous." }, "no-store"]);
-    expect(v.vus.at(-1)).toEqual({ cle: `device:${tel.id}`, personne: "proprietaire", partage: false, court: false });
+    expect(v.vus.at(-1)).toEqual({ cle: `device:${tel.id}`, personne: "proprietaire", partage: false, court: false, carte: "tout" });
     const car = await b.device("autoradio");
     await car("POST", "/igor/lieu", LIEU);
-    expect(v.vus.at(-1)).toEqual({ cle: `device:${car.id}`, personne: "proprietaire", partage: false, court: true });
+    expect(v.vus.at(-1)).toEqual({ cle: `device:${car.id}`, personne: "proprietaire", partage: false, court: true, carte: "carte" });
     const tab = await b.device("tablette");
     await tab("POST", "/igor/lieu", LIEU);
-    expect(v.vus.at(-1)).toEqual({ cle: `device:${tab.id}`, personne: undefined, partage: true, court: false });
+    expect(v.vus.at(-1)).toEqual({ cle: `device:${tab.id}`, personne: undefined, partage: true, court: false, carte: "none" });
   });
 
   it("même droit que /igor/phrase : un rôle qui parle, un appareil dont quelqu'un répond", async () => {
@@ -95,8 +95,8 @@ describe("POST /site/app/igor/lieu (appareils)", () => {
 
 describe("POST /site/api/igor/lieu (navigateur)", () => {
   const ROLES = parseRoles({ roles: [
-    { name: "mur", users: ["mur"], talk: true, read: ["sensor.*"], pages: ["mur"] },
-    { name: "famille", groups: ["famille"], talk: true, read: ["light.*"], pages: ["fil"] },
+    { name: "mur", users: ["mur"], groups: ["ecrans"], talk: true, read: ["sensor.*"], pages: ["mur"] },
+    { name: "famille", groups: ["famille"], talk: true, read: ["light.*"], pages: ["fil"], geo: "tout" },
     { name: "invite", groups: ["invites"], read: ["light.salon"], pages: ["commandes"] },
   ] });
   const journal: string[] = [];
@@ -119,9 +119,14 @@ describe("POST /site/api/igor/lieu (navigateur)", () => {
   it("une personne a sa mémoire, le compte d'un écran (le mur) est partagé", async () => {
     const res = await post(base, "zoe", "famille", LIEU);
     expect([res.status, await res.json(), res.headers.get("cache-control")]).toEqual([200, { ok: true, text: "Il ferme bientôt, dépêchez-vous." }, "no-store"]);
-    expect(v.vus.at(-1)).toEqual({ cle: "user:zoe", personne: "zoe", partage: false, court: false });
+    expect(v.vus.at(-1)).toEqual({ cle: "user:zoe", personne: "zoe", partage: false, court: false, carte: "tout" });
     expect((await post(base, "mur", "", LIEU)).status).toBe(200);
-    expect(v.vus.at(-1)).toEqual({ cle: "user:mur", personne: undefined, partage: true, court: false });
+    expect(v.vus.at(-1)).toEqual({ cle: "user:mur", personne: undefined, partage: true, court: false, carte: "none" });
+  });
+
+  it("un écran qui tient son rôle d'écran d'un groupe, et non de son nom, est partagé lui aussi", async () => {
+    expect((await post(base, "cuisine", "ecrans", LIEU)).status).toBe(200);
+    expect(v.vus.at(-1)).toEqual({ cle: "user:cuisine", personne: undefined, partage: true, court: false, carte: "none" });
   });
 
   it("refuse : sans l'en-tête de la page, sans le droit de parler, hors contrat, illisible, trop gros", async () => {

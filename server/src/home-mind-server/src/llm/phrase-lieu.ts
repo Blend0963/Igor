@@ -59,6 +59,8 @@ export interface LieuDemandeur {
   partage: boolean;
   /** L'autoradio : 120 caractères au plus. */
   court: boolean;
+  /** Le niveau de carte du rôle (`geo`) : la destination du trajet n'est lue que pour « tout ». */
+  carte: "none" | "carte" | "tout";
 }
 
 export type LieuResult = { ok: true; text: string } | { ok: false; error: string };
@@ -95,7 +97,7 @@ export const LIEU_TEXT_MAX = 280;
 export const LIEU_TEXT_COURT = 120;
 export const LIEU_SOURCE_TIMEOUT_MS = 1500;
 /** Les sources qui parlent de la personne : jamais pour un appareil partagé. */
-const PERSONNELLES: ReadonlySet<LieuSource> = new Set(["gouts", "courses", "agenda"]);
+const PERSONNELLES: ReadonlySet<LieuSource> = new Set(["gouts", "courses", "agenda", "trajet"]);
 
 /** La consigne, toujours la même : rien de ce qui arrive ne la change. */
 export const LIEU_SYSTEM =

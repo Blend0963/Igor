@@ -326,6 +326,44 @@ describe("installer", () => {
     expect(await maison.installer(A, jeton, true)).toEqual({ ok: false, status: 502, error: "maison injoignable" });
   });
 
+  it("le quota est compté avant d'attendre Home Assistant : sept demandes en même temps, six lancées", async () => {
+    let ouvre!: () => void;
+    const porte = new Promise<void>((r) => { ouvre = r; });
+    let lent = false;
+    const maison = fabrique({ ha: {
+      states: async () => { if (lent) await porte; return etats; },
+      call: async (domain, service, ids, data) => { appels.push({ domain, service, ids, data }); return undefined; },
+    } });
+    const appareils = Array.from({ length: 7 }, (_, i) => i.toString(16).repeat(24));
+    const jetons: string[] = [];
+    for (const a of appareils) jetons.push(await pret(maison, ["update.un_module_update"], a));
+    lent = true;
+    const ensemble = appareils.map((a, i) => maison.installer(a, jetons[i], false));
+    ouvre();
+    const rendus = await Promise.all(ensemble);
+    expect(rendus.filter((r) => r.ok)).toHaveLength(6);
+    expect(rendus.filter((r) => !r.ok)).toEqual([{ ok: false, status: 429, error: "too soon" }]);
+    await calme();
+    expect(appels).toHaveLength(6);
+  });
+
+  it("un passage qui ne lance rien (rien à installer, maison injoignable) est rendu au quota", async () => {
+    const maison = fabrique();
+    const appareils = Array.from({ length: 8 }, (_, i) => i.toString(16).repeat(24));
+    const garde = etats;
+    for (let i = 0; i < 8; i++) {
+      const jeton = await pret(maison, ["update.un_module_update"], appareils[i]);
+      if (i % 2) panne = true;
+      else etats = etats.filter((e) => e.entity_id !== "update.un_module_update");
+      const rendu = await maison.installer(appareils[i], jeton, true);
+      expect(rendu).toMatchObject(i % 2 ? { ok: false, status: 502 } : { ok: true, lancees: [] });
+      panne = false;
+      etats = garde;
+    }
+    for (let i = 0; i < 6; i++) expect((await maison.installer(appareils[i], await pret(maison, ["update.un_module_update"], appareils[i]), true)).ok).toBe(true);
+    expect(await maison.installer(appareils[6], await pret(maison, ["update.un_module_update"], appareils[6]), true)).toEqual({ ok: false, status: 429, error: "too soon" });
+  });
+
   it("quota : 6 par heure, 20 par jour", async () => {
     const maison = fabrique();
     const appareils = Array.from({ length: 8 }, (_, i) => i.toString(16).repeat(24));

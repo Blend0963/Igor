@@ -212,11 +212,19 @@ export function createMajMaison(o: MajMaisonOptions): MajMaison {
       const confirmees = jetons.prend(deviceId, jeton);
       if (!confirmees) return refus(403, "jeton refusé");
       const t = now();
-      if (!parHeure.libre("tous", t) || !parJour.libre("tous", t)) return refus(429, "too soon");
+      // Compté avant d'attendre Home Assistant : deux demandes en même temps ne passent pas à la place d'une.
+      if (!parHeure.prend("tous", t)) return refus(429, "too soon");
+      if (!parJour.prend("tous", t)) {
+        parHeure.rend("tous", t);
+        return refus(429, "too soon");
+      }
+      /** Rien n'a été lancé : le passage est rendu. */
+      const rends = () => { parHeure.rend("tous", t); parJour.rend("tous", t); };
       let lues: Map<string, Lue>;
       try {
         lues = await toutes();
       } catch {
+        rends();
         return refus(502, "maison injoignable");
       }
       const aLancer: Array<{ id: string; backup: boolean }> = [];
@@ -230,11 +238,8 @@ export function createMajMaison(o: MajMaisonOptions): MajMaison {
         else if (l.nouvelle !== c.nouvelle || !l.installable) refusees.push({ id: c.id, raison: "version changée" });
         else aLancer.push({ id: l.id, backup: sauvegarde === true && l.sauvegarde });
       }
-      if (aLancer.length) {
-        parHeure.prend("tous", t);
-        parJour.prend("tous", t);
-        void lance(aLancer);
-      }
+      if (aLancer.length) void lance(aLancer);
+      else rends();
       return { ok: true, lancees: aLancer.map((l) => l.id), refusees };
     },
   };

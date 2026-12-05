@@ -98,15 +98,16 @@ export function garde<T>(lis: () => Promise<T | null>, ms: number, now: () => nu
 }
 
 /**
- * Une notification « Mises à jour » aux appareils actifs dont le rôle a `admin` et `notify`,
- * sauf `sauf` (celui qui vient de faire le geste). Rend le nombre d'appareils prévenus.
+ * Une notification « Mises à jour » aux appareils actifs dont le rôle a `admin` et `notify` et
+ * dont quelqu'un répond (`owner` : les autres n'ont pas l'écran), sauf `sauf` (celui qui vient
+ * de faire le geste). Rend le nombre d'appareils prévenus.
  */
 export function annonceAdmins(messages: DeviceMessages | undefined, roles: readonly Role[], texte: string, sauf?: string): number {
   if (!messages) return 0;
   let n = 0;
   for (const role of roles.filter((r) => r.device && r.admin && r.notify)) {
     for (const d of messages.recipients(role.name) ?? []) {
-      if (d.id === sauf) continue;
+      if (d.id === sauf || !d.owner) continue;
       if (messages.notify(d.id, "Mises à jour", texte)) n++;
     }
   }

@@ -96,6 +96,8 @@ export function voitureDeps(site: SiteContexte): VoitureOptions {
 
 export const VOITURE_CORPS_MAX = 12 * 1024;
 const JOUR = 86_400_000;
+/** Au-delà de cet écart avec l'horloge du site, l'heure d'un élément de la file n'est pas crue. */
+const HEURE_CRUE_MS = 30 * JOUR;
 /** Le direct : une mesure par seconde, rafale de trois. */
 const MESURES_RAFALE = 3;
 const MESURES_CHAQUE_MS = 1000;
@@ -109,8 +111,10 @@ export const PRESSION_MS = 2 * 60_000;
 
 const fini = (min: number, max: number) => z.number().min(min).max(max);
 const heureMs = z.number().int().min(0).max(1e13);
-const device = z.string().min(1).refine((v) => Array.from(v).length <= 40 && !/[\u0000-\u001F\u007F-\u009F]/.test(v));
-const texte = (max: number) => z.string().refine((v) => Array.from(v).length <= max);
+/** Aucun caractère de contrôle dans un texte qui part vers Home Assistant et ses écrans. */
+const CONTROLE = /[\u0000-\u001F\u007F-\u009F]/;
+const device = z.string().min(1).refine((v) => Array.from(v).length <= 40 && !CONTROLE.test(v));
+const texte = (max: number) => z.string().refine((v) => Array.from(v).length <= max && !CONTROLE.test(v));
 const pids = z.record(z.string().regex(/^[0-9A-F]{2,4}$/), fini(-1e7, 1e7)).refine((p) => Object.keys(p).length <= 96);
 const code = z.object({ code: z.string().regex(/^[PCBU][0-9A-F]{4}$/), description: texte(200) }).strict();
 const diag = z.object({
@@ -279,7 +283,9 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
       }
       if (!deps.webhook) { refus(res, 503, "non réglé"); return; }
       const f = forme.data as { device: string; trip?: unknown; diag?: z.infer<typeof diag> };
-      const body = { available: false, ts: at, device: f.device, pids: {}, ...(kind === "trajet" ? { trip: f.trip } : { diag: f.diag }) };
+      // Une horloge douteuse, ou à plus de 30 jours de celle du site : daté à la réception.
+      const ts = douteuse || Math.abs(now() - at) > HEURE_CRUE_MS ? now() : at;
+      const body = { available: false, ts, device: f.device, pids: {}, ...(kind === "trajet" ? { trip: f.trip } : { diag: f.diag }) };
       if (!(await deps.webhook(body).catch(() => false))) { refus(res, 502, "maison injoignable"); return; }
       vue.note(id);
       if (kind === "effacement") log(`[voiture] défauts effacés depuis l'autoradio (${d.id}) : ${f.diag?.last_clear?.success ? "réussi" : "échoué"}`);

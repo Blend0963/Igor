@@ -114,7 +114,9 @@ export function lieuSources(site: SiteContexte, options: LieuSourcesOptions = {}
       return `Prix relevés à cette station (flux officiel des prix des carburants) : ${dits.join(", ") || "aucun"}${vides.length ? ` ; en rupture : ${vides.join(", ")}` : ""}.`;
     };
 
-    sources.trajet = async (f) => {
+    sources.trajet = async (f, qui) => {
+      // La destination est du niveau « tout » de la carte, comme par la porte d'igor-geo.
+      if (qui.carte !== "tout") return undefined;
       const r = await ask("GET", "/geo/car/destination");
       const dest = r.status === 200 && objet(r.body) ? point(r.body.parsed) : undefined;
       if (!dest) return undefined;

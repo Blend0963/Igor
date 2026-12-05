@@ -5,7 +5,7 @@ import type { LieuDemandeur, LieuFaits } from "./phrase-lieu.js";
 import type { SiteContexte } from "../site/contexte.js";
 import type { Fact } from "../memory/types.js";
 
-const MOI: LieuDemandeur = { cle: "device:abc", personne: "proprietaire", partage: false, court: false };
+const MOI: LieuDemandeur = { cle: "device:abc", personne: "proprietaire", partage: false, court: false, carte: "tout" };
 const lieu = (more: Partial<LieuFaits> = {}): LieuFaits => ({ id: "n1", nom: "Lieu", lat: 48.9, lon: 2.3, ...more });
 /** Vendredi 4 décembre 2026, 18 h 40 à Paris. */
 const NOW = Date.UTC(2026, 11, 4, 17, 40);
@@ -80,6 +80,10 @@ describe("les sources de faits du lieu touché", () => {
     expect(await s.sources.trajet!(lieu({ lat: 48.92 }), MOI)).toBe("Un trajet est en cours : ce lieu est à environ 2 km de sa destination.");
     expect(await s.sources.trajet!(lieu({ lat: 49.5 }), MOI)).toBeUndefined();
     expect(await site({ geo: () => ({ status: 200, body: { destination: "", parsed: null } }) }).sources.trajet!(lieu(), MOI)).toBeUndefined();
+    // La destination est du niveau « tout » de la carte : sans lui, elle n'est même pas demandée.
+    const avant = s.asked.length;
+    for (const carte of ["carte", "none"] as const) expect(await s.sources.trajet!(lieu(), { ...MOI, carte })).toBeUndefined();
+    expect(s.asked).toHaveLength(avant);
   });
 
   it("pluie : un lieu de plein air, près de la maison, s'il pleut ou va pleuvoir", async () => {

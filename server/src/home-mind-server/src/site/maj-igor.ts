@@ -81,6 +81,12 @@ export class Quota {
     this.vus.set(cle, frais);
     return true;
   }
+  /** Rend un passage compté à `now` (rien n'a été fait). */
+  rend(cle: string, now: number): void {
+    const vus = this.vus.get(cle);
+    const i = vus ? vus.lastIndexOf(now) : -1;
+    if (i >= 0) vus!.splice(i, 1);
+  }
 }
 
 /**
