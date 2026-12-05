@@ -8,7 +8,7 @@ import { parseRoles } from "./roles.js";
 import type { Device } from "./devices.js";
 import { DeviceMessages, type Outgoing } from "./device-messages.js";
 import {
-  IGOR_EXPIRE_MAX, IGOR_GARDES, IGOR_PAR_MINUTE, IgorAutoradio, messageIgor, SORTES_IGOR, URGENCES_IGOR,
+  IGOR_ALERTES_PAR_MINUTE, IGOR_EXPIRE_MAX, IGOR_GARDES, IGOR_PAR_MINUTE, IgorAutoradio, messageIgor, SORTES_IGOR, URGENCES_IGOR,
 } from "./igor-autoradio.js";
 
 const ROLES = parseRoles({ roles: [
@@ -139,6 +139,11 @@ describe("IgorAutoradio : à qui, quand, combien", () => {
     for (let i = 0; i < IGOR_PAR_MINUTE + 3; i++) b.igor.pousser("proprietaire", { sorte: "maison", titre: `Secret ${i}`, texte: "texte privé" });
     expect(b.recus("b")).toHaveLength(IGOR_PAR_MINUTE);
     expect(b.igor.pousser("autre", { sorte: "maison", titre: "x" })).toBe(1); // l'autre propriétaire n'est pas gêné
+    // Une alerte n'est jamais retenue par les messages ordinaires : elle a sa propre réserve (bornée).
+    expect(b.igor.pousser("proprietaire", { sorte: "alarme", titre: "Alarme" })).toBe(1);
+    expect(b.igor.pousser("proprietaire", { sorte: "maison", titre: "x", urgence: "alerte" })).toBe(1);
+    for (let i = 2; i < IGOR_ALERTES_PAR_MINUTE; i++) expect(b.igor.pousser("proprietaire", { sorte: "alerte", titre: `a${i}` })).toBe(1);
+    expect(b.igor.pousser("proprietaire", { sorte: "alerte", titre: "de trop" })).toBe(0);
     b.avance(61_000);
     expect(b.igor.pousser("proprietaire", { sorte: "maison", titre: "x" })).toBe(1);
     expect(b.lignes.length).toBeGreaterThan(0);
@@ -149,7 +154,7 @@ describe("IgorAutoradio : à qui, quand, combien", () => {
     const deux = [...appareils, dev("g", "telephone", "proprietaire"), dev("h", "telephone", "autre"), dev("i", "telephone")];
     const b = banc(deux);
     const destinataires = deux.filter((d) => d.role === "telephone" || d.role === "tablette");
-    expect(b.igor.depuisNotification(destinataires, { title: "Rappel", text: "Sortir les poubelles" })).toBe(2);
+    expect(b.igor.depuisNotification(destinataires, { title: "Rappel", text: "Sortir les poubelles", sorte: "maison" })).toBe(2);
     expect(b.recus("b")).toHaveLength(1); // deux téléphones du même propriétaire : un seul message
     expect(b.recus("b")[0]).toMatchObject({ sorte: "maison", titre: "Rappel", texte: "Sortir les poubelles", urgence: "info" });
     expect(b.recus("c")).toHaveLength(1);
@@ -157,6 +162,9 @@ describe("IgorAutoradio : à qui, quand, combien", () => {
     // Une notification qui ne va qu'à une tablette ou à un autoradio ne fait rien de plus.
     expect(b.igor.depuisNotification([deux[4]], { title: "x", text: "y" })).toBe(0);
     expect(b.igor.depuisNotification([deux[1]], { title: "x", text: "y" })).toBe(0);
+    // Sans sorte dite (l'API sans `sorte`) : on ne sait pas si c'est une personne qui écrit, le titre seul part.
+    b.igor.depuisNotification([deux[0]], { title: "Zoé", text: "Le code est 1234" });
+    expect(b.recus("b").at(-1)).toMatchObject({ sorte: "maison", titre: "Zoé", texte: "" });
     // La sorte et l'auteur donnés passent ; un message de tiers perd son texte.
     b.igor.depuisNotification([deux[0]], { title: "Zoé", text: "Le code est 1234", sorte: "message", de: "Zoé" });
     expect(b.recus("b").at(-1)).toMatchObject({ sorte: "message", titre: "Message de Zoé", texte: "" });
@@ -178,7 +186,7 @@ describe("DeviceMessages : les notifications passent aussi par l'autoradio", () 
     expect(messages.notify(id("a"), "Mises à jour", "Igor 9.9.9 est prêt")).toBe(1);
     expect(vus).toEqual([
       [[id("a")], { title: "Colis", text: "Devant la porte", sorte: "colis" }],
-      [[id("a")], { title: "Rappel", text: "Sortir les poubelles" }],
+      [[id("a")], { title: "Rappel", text: "Sortir les poubelles", sorte: "maison" }],
       [[id("b")], { title: "x", text: "y" }],
     ]);
   });

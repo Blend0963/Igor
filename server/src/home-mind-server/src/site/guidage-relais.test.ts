@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench, type Send } from "./app-test-kit.js";
 import { GUIDAGE_FRAIS, GUIDAGE_MAX_OCTETS, lireTrame, PICTOS } from "./guidage-relais.js";
-import { ACTIONS, REMOTE_ACTIONS } from "./phone-actions.js";
+import { ACTIONS, REMOTE_ACTIONS, texteNet } from "./phone-actions.js";
 
 const ROLES = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, read: ["*"], phone: "tout", sendPosition: true },
@@ -239,6 +239,10 @@ describe("le schéma de la trame", () => {
     // Les compléments de la jonction : coupés à 64, 12, 24, 80 et 24 caractères.
     const j = sans({ jonction: { ...TRAME.jonction, codeVoies: "l".repeat(70), sortieNumero: "1".repeat(20), numeros: ["A".repeat(30)], vers: "v".repeat(90), route: ["N".repeat(30), "D 1"] } })!.jonction as Record<string, unknown>;
     expect(j).toMatchObject({ codeVoies: "l".repeat(64), sortieNumero: "1".repeat(12), numeros: ["A".repeat(24)], vers: "v".repeat(80), route: ["N".repeat(24), "D 1"] });
+    // Les caractères invisibles et ceux qui retournent le texte (bidi) sont retirés, comme ailleurs sur le site.
+    expect(texteNet("Rue\u200B de\u202E l'Essai\u2066\uFEFF\u200F\u2060")).toBe("Rue de l'Essai");
+    expect((sans({ route: { rue: "\u202ERue\u200D" } })!.route as { rue: string }).rue).toBe("Rue");
+    expect(sans({ dire: { ...TRAME.dire, texte: "\u200B\u202E" } })).toBeUndefined();
     // Coupé sans laisser la moitié d'un caractère double.
     expect((sans({ route: { rue: `${"a".repeat(59)}😀` } })!.route as { rue: string }).rue).toBe("a".repeat(59));
   });

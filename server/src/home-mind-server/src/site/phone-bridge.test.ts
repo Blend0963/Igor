@@ -338,3 +338,19 @@ describe("« téléphone à bord » se périme", () => {
     expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
   });
 });
+
+describe("a revoked phone leaves nothing behind", () => {
+  it("its triggers, their news and its last state go with it (the same forget as the messages)", async () => {
+    const { actOnDevice } = await import("./devices-admin.js");
+    const k = make();
+    const phone = k.pair("telephone");
+    expect(k.bridge.trigger(phone, { nom: "voiture", actif: true, at: T0 })).toBe("ok");
+    expect(k.bridge.postPhoneState(phone, { appel: { etat: "aucun" } })).not.toBe("not allowed");
+    expect(k.bridge.triggers(phone).voiture?.actif).toBe(true);
+    expect(actOnDevice(k.registry, k.messages, "revoke", phone)).toBe(true);
+    const kept = k.bridge as unknown as Record<string, Map<string, unknown>>;
+    expect(k.bridge.triggers(phone)).toEqual({});
+    for (const map of ["triggerStates", "triggerNews", "phoneStates"]) expect(kept[map].has(phone), map).toBe(false);
+    expect([...kept.triggerTimes.keys()].some((key) => key.startsWith(phone))).toBe(false);
+  });
+});

@@ -27,7 +27,7 @@ import { z } from "zod";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import type { NoteIgor, SorteIgor } from "./igor-autoradio.js";
-import { CAPACITES, DECLENCHEURS, type Capacite, type Declencheur } from "./phone-actions.js";
+import { CAPACITES, DECLENCHEURS, HIDDEN, type Capacite, type Declencheur } from "./phone-actions.js";
 
 export const NOTIFICATION_TTL = 24 * 3_600_000;
 export const ORDER_TTL = 2 * 60_000;
@@ -41,8 +41,6 @@ const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 const SAVE_LATER_MS = 30_000;
 
-/** Control characters, invisible ones and the marks that turn text around. */
-const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g;
 
 /** Plain text, cleaned: no control character, lines kept only where asked, at most `max` characters (an ellipsis when cut). */
 export function cleanText(value: string, max: number, keepLines: boolean): string {
@@ -147,6 +145,7 @@ export class DeviceMessages {
   private listeners = new Map<string, Set<(o: Outgoing) => void>>();
   private openings: Array<(device: Device) => Outgoing[]> = [];
   private notified: Array<(devices: Device[], note: NoteIgor) => void> = [];
+  private forgotten: Array<(deviceId: string) => void> = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -329,7 +328,8 @@ export class DeviceMessages {
     const roles = new Set(this.options.roles.filter((r) => r.device && r.notify).map((r) => r.name));
     const devices = this.active().filter((d) => roles.has(d.role));
     if (devices.length) this.enqueue(devices, "message", { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) });
-    this.tellNotified(devices, title, text, extra);
+    // Les notifications d'Igor lui-même : « maison », texte gardé (site/igor-autoradio.ts).
+    this.tellNotified(devices, title, text, { ...extra, sorte: extra?.sorte ?? "maison" });
     return devices.length;
   }
 
@@ -459,6 +459,18 @@ export class DeviceMessages {
   forget(deviceId: string): void {
     this.drop(deviceId);
     this.save();
+    for (const listener of this.forgotten) {
+      try {
+        listener(deviceId);
+      } catch {
+        this.log("[devices] a revoked device could not be forgotten everywhere");
+      }
+    }
+  }
+
+  /** Told when a revoked device is forgotten (site/phone-bridge.ts drops what it kept of it). */
+  onForget(listener: (deviceId: string) => void): void {
+    this.forgotten.push(listener);
   }
 }
 

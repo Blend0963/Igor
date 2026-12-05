@@ -114,6 +114,16 @@ export class PhoneBridge implements PhoneAccess {
     this.now = options.now ?? Date.now;
     this.log = options.log ?? ((line) => console.log(line));
     options.messages.onOpening((device) => this.atOpening(device));
+    // A revoked device: what was kept of it goes with its messages.
+    options.messages.onForget?.((deviceId) => this.forget(deviceId));
+  }
+
+  /** Drops what is kept of a device (its triggers, their news, its last state). */
+  forget(deviceId: string): void {
+    this.triggerStates.delete(deviceId);
+    this.triggerNews.delete(deviceId);
+    this.phoneStates.delete(deviceId);
+    for (const key of [...this.triggerTimes.keys()]) if (key.startsWith(`${deviceId}:`)) this.triggerTimes.delete(key);
   }
 
   private roleOf(device: Device): Role | undefined {

@@ -20,7 +20,10 @@
  *    ni son texte.
  *  - En mémoire seulement : les derniers messages non périmés de chaque propriétaire (IGOR_GARDES)
  *    sont donnés à l'ouverture du flux de son autoradio, jamais écrits sur disque.
- *  - Débit borné : IGOR_PAR_MINUTE messages par minute et par propriétaire ; au-delà, retenus.
+ *  - Débit borné : IGOR_PAR_MINUTE messages par minute et par propriétaire ; au-delà, retenus. Les
+ *    alertes (urgence « alerte ») ont leur propre réserve, IGOR_ALERTES_PAR_MINUTE.
+ *  - Une notification sans sorte dite (l'API sans `sorte`) ne porte que son titre : texte vide.
+ *    `notifyRoles` (les notifications d'Igor) dit « maison » et garde son texte.
  *  - Le journal ne dit jamais ni titre, ni texte, ni propriétaire.
  */
 import { randomUUID } from "node:crypto";
@@ -43,6 +46,8 @@ export const IGOR_EXPIRE_MAX = 24 * 3_600_000;
 export const IGOR_GARDES = 20;
 /** Le débit, par propriétaire. */
 export const IGOR_PAR_MINUTE = 10;
+/** Les alertes ont leur propre réserve, jamais prise par les messages ordinaires. */
+export const IGOR_ALERTES_PAR_MINUTE = 10;
 const MINUTE = 60_000;
 
 /** La durée de vie par sorte, quand on ne la donne pas. */
@@ -115,8 +120,9 @@ export interface IgorAutoradioOptions {
 export class IgorAutoradio {
   /** Par propriétaire : les derniers messages, en mémoire seulement. */
   private gardes = new Map<string, MessageIgor[]>();
-  /** Par propriétaire : les heures des derniers envois (le débit). */
+  /** Par propriétaire (et à part pour les alertes) : les heures des derniers envois (le débit). */
   private envois = new Map<string, number[]>();
+  private alertes = new Map<string, number[]>();
   private retenusDepuis = 0;
   private dernierMot = Number.NEGATIVE_INFINITY;
   private readonly now: () => number;
@@ -147,13 +153,15 @@ export class IgorAutoradio {
     if (!message) return 0;
     const autoradios = this.autoradiosDe(owner);
     if (!autoradios.length) return 0;
-    const recents = (this.envois.get(owner) ?? []).filter((t) => now - t < MINUTE && t <= now);
-    if (recents.length >= IGOR_PAR_MINUTE) {
+    const alerte = message.urgence === "alerte";
+    const fenetres = alerte ? this.alertes : this.envois;
+    const recents = (fenetres.get(owner) ?? []).filter((t) => now - t < MINUTE && t <= now);
+    if (recents.length >= (alerte ? IGOR_ALERTES_PAR_MINUTE : IGOR_PAR_MINUTE)) {
       this.retenu(now);
       return 0;
     }
     recents.push(now);
-    this.envois.set(owner, recents);
+    fenetres.set(owner, recents);
     const gardes = this.frais(owner, now);
     gardes.push(message);
     this.gardes.set(owner, gardes.slice(-IGOR_GARDES));
@@ -171,7 +179,9 @@ export class IgorAutoradio {
     for (const d of destinataires) if (d.owner && this.roleDe(d)?.phone === "tout") owners.add(d.owner);
     let recu = 0;
     for (const owner of owners) {
-      recu += this.pousser(owner, { sorte: note.sorte ?? "maison", titre: note.title, texte: note.text, ...(note.de !== undefined ? { de: note.de } : {}) });
+      // Sans sorte dite (l'API sans `sorte`), on ne sait pas qui a écrit : le titre seul part,
+      // jamais un texte qui pourrait être celui d'une personne.
+      recu += this.pousser(owner, { sorte: note.sorte ?? "maison", titre: note.title, texte: note.sorte ? note.text : "", ...(note.de !== undefined ? { de: note.de } : {}) });
     }
     return recu;
   }
