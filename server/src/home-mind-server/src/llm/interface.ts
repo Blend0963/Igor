@@ -1,4 +1,5 @@
 import type { DeviceReach } from "./device-turn.js";
+import type { ThreadMemory } from "../memory/memory-scope.js";
 /**
  * LLM Interface
  *
@@ -56,6 +57,11 @@ export interface ChatRequest {
    * stored, nothing is learned.
    */
   prewarm?: boolean;
+  /**
+   * The memory of this thread, chosen thread by thread on the site (site/fils.ts):
+   * overrides THREAD_MEMORY for a `mado-thread:` conversation. Ignored for Assist.
+   */
+  threadMemory?: ThreadMemory;
 }
 
 /** The tokens one request spent, for the cost counter. */

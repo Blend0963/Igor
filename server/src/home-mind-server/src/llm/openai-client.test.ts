@@ -1481,6 +1481,17 @@ describe("OpenAIChatEngine", () => {
       );
     });
 
+    it("a thread's own memory choice (site/fils.ts) overrides THREAD_MEMORY, both ways", async () => {
+      config.threadMemory = "off";
+      answer();
+      await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc", threadMemory: "isolated" });
+      expect(memory.getFactsWithinTokenLimit).toHaveBeenLastCalledWith("user-1@mado-thread.abc", 1500, "hello");
+      config.threadMemory = "isolated";
+      answer();
+      await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc", threadMemory: "shared" });
+      expect(memory.getFactsWithinTokenLimit).toHaveBeenLastCalledWith("user-1", 1500, "hello");
+    });
+
     it("builds a thread's system prompt in thread mode, Assist's in Assist mode", async () => {
       answer();
       await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc" });
