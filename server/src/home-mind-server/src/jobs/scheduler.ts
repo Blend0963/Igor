@@ -23,6 +23,8 @@ export type Schedule =
   | { type: "once"; at: string }
   | { type: "daily"; time: string }
   | { type: "weekly"; days: number[]; time: string }
+  /** Chaque mois, ce jour-là (le dernier jour du mois quand il est plus court). */
+  | { type: "monthly"; day: number; time: string }
   /**
    * "Préviens-moi quand la machine à laver a fini": fires once, the first
    * time the entity's state meets the condition for `forMinutes` in a row,
@@ -44,10 +46,26 @@ export interface ScheduledTask {
   lastError?: string;
   /** "when" items: since when the condition has held. */
   metSince?: string;
+  /** Où il sonne (page « Rappels », K5) ; absent : le téléphone. */
+  where?: WhereRing[];
+  /** Un rappel commun : chacun le voit (créé par le propriétaire). */
+  shared?: boolean;
+  /** Suspendu : il ne sonne pas ; jusqu'à `pausedUntil` s'il est donné. */
+  paused?: boolean;
+  pausedUntil?: string;
+  /** Passé (il ne sonnera plus) : gardé PASSES_JOURS jours pour la page, hors de la liste du modèle. */
+  doneAt?: string;
 }
+
+export const WHERE_RING = ["telephone", "autoradio", "maison"] as const;
+export type WhereRing = (typeof WHERE_RING)[number];
+/** La livraison de la page (site/rappels.ts) : remplace le canal unique quand elle est posée. */
+export type TaskDelivery = (task: ScheduledTask, title: string, message: string) => Promise<unknown>;
 
 export const TASKS_THREAD = "mado-thread:scheduled-tasks";
 export const BRIEFING_THREAD = "mado-thread:morning-briefing";
+/** Les rappels passés restent visibles 30 jours. */
+export const PASSES_JOURS = 30;
 /** Tasks one user may keep, so a loop of the model cannot fill the store. */
 export const MAX_TASKS_PER_USER = 50;
 const TICK_MS = 30_000;
@@ -192,6 +210,17 @@ export function nextRun(schedule: Schedule, after: Date, tz: string): Date | und
   }
   const { h, mi } = parseTime(schedule.time);
   const today = localParts(after, tz);
+  if (schedule.type === "monthly") {
+    for (let offset = 0; offset <= 13; offset++) {
+      const first = new Date(Date.UTC(today.y, today.m - 1 + offset, 1));
+      const y = first.getUTCFullYear();
+      const m = first.getUTCMonth() + 1;
+      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const candidate = zonedTime(y, m, Math.min(Math.max(1, schedule.day), last), h, mi, tz);
+      if (candidate.getTime() > after.getTime()) return candidate;
+    }
+    return undefined;
+  }
   for (let offset = 0; offset <= 8; offset++) {
     const day = new Date(Date.UTC(today.y, today.m - 1, today.d + offset));
     const wd = day.getUTCDay();
@@ -213,6 +242,7 @@ export function describeSchedule(s: Schedule, tz: string): string {
     return `quand ${s.entityId} ${ops[s.op]} ${s.value}${held} (jusqu'au ${formatLocal(new Date(s.until), tz)})`;
   }
   if (s.type === "daily") return `tous les jours à ${s.time}`;
+  if (s.type === "monthly") return `chaque mois, le ${s.day}, à ${s.time}`;
   return `chaque ${s.days.map((d) => names[d]).join(", ")} à ${s.time}`;
 }
 
@@ -285,6 +315,7 @@ export class Scheduler {
   private tasks: ScheduledTask[] = [];
   private timer?: NodeJS.Timeout;
   private running = new Set<string>();
+  private delivery?: TaskDelivery;
 
   constructor(private deps: SchedulerDeps) {
     if (deps.storePath && existsSync(deps.storePath)) {
@@ -344,7 +375,12 @@ export class Scheduler {
     console.log(`[scheduler] morning briefing every day at ${options.time} (${tz})`);
   }
 
-  async add(input: { userId: string; kind: "reminder" | "task"; text: string; schedule: Schedule }): Promise<ScheduledTask> {
+  /** La livraison de la page « Rappels » (posée quand le site a ses appareils). */
+  setTaskDelivery(delivery: TaskDelivery | undefined): void {
+    this.delivery = delivery;
+  }
+
+  async add(input: { userId: string; kind: "reminder" | "task"; text: string; schedule: Schedule; where?: WhereRing[]; shared?: boolean }): Promise<ScheduledTask> {
     const text = input.text.trim().slice(0, 2000);
     if (!text) throw new Error("The reminder or task needs a text.");
     if (this.list(input.userId).filter((t) => !t.builtin).length >= MAX_TASKS_PER_USER) {
@@ -361,14 +397,79 @@ export class Scheduler {
       schedule: input.schedule,
       nextRunAt: next.toISOString(),
       createdAt: new Date().toISOString(),
+      ...(input.where ? { where: [...input.where] } : {}),
+      ...(input.shared ? { shared: true } : {}),
     };
     this.tasks.push(task);
     this.save();
     return task;
   }
 
+  /** Ce qui sonnera encore (le modèle et la limite par personne) : sans les passés. */
   list(userId: string): ScheduledTask[] {
-    return this.tasks.filter((t) => t.userId === userId).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+    return this.tasks.filter((t) => t.userId === userId && !t.doneAt).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+  }
+
+  /** La page : ceux de la personne et les communs, passés compris. */
+  allFor(userId: string): ScheduledTask[] {
+    return this.tasks.filter((t) => t.userId === userId || t.shared).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+  }
+
+  get(id: string): ScheduledTask | undefined {
+    return this.tasks.find((t) => t.id === id);
+  }
+
+  /**
+   * Change un rappel depuis la page : texte, programmation, lieux, commun, suspendu. La prochaine
+   * fois est recalculée ; reprendre un rappel « une fois » dont l'heure est passée le rend passé.
+   */
+  async update(
+    id: string,
+    changes: { text?: string; schedule?: Schedule; where?: WhereRing[]; shared?: boolean; paused?: boolean; pausedUntil?: string | null }
+  ): Promise<ScheduledTask | undefined> {
+    const task = this.get(id);
+    if (!task) return undefined;
+    const now = new Date();
+    if (changes.text !== undefined) {
+      const text = changes.text.trim().slice(0, 2000);
+      if (!text) throw new Error("The reminder or task needs a text.");
+      task.text = text;
+    }
+    if (changes.where !== undefined) task.where = [...changes.where];
+    if (changes.shared !== undefined) {
+      if (changes.shared) task.shared = true;
+      else delete task.shared;
+    }
+    const wasPaused = !!task.paused;
+    if (changes.paused !== undefined) task.paused = changes.paused;
+    if (changes.pausedUntil !== undefined) {
+      if (changes.pausedUntil && task.paused) task.pausedUntil = changes.pausedUntil;
+      else delete task.pausedUntil;
+    }
+    if (!task.paused) delete task.pausedUntil;
+    if (changes.schedule !== undefined || (wasPaused && !task.paused)) {
+      const schedule = changes.schedule ?? task.schedule;
+      const next = nextRun(schedule, now, await this.deps.timeZone());
+      if (!next && changes.schedule) throw new Error("That time is already past.");
+      task.schedule = schedule;
+      task.metSince = undefined;
+      if (next) {
+        task.nextRunAt = next.toISOString();
+        delete task.doneAt;
+      } else {
+        task.doneAt = now.toISOString();
+        task.lastError = "l'heure est passée pendant la suspension";
+      }
+    }
+    this.save();
+    return task;
+  }
+
+  /** Fait sonner tout de suite, là où il est réglé (« essai ») : le texte seul, sans appel au modèle. */
+  async ringNow(id: string): Promise<void> {
+    const task = this.get(id);
+    if (!task) throw new Error("No such reminder.");
+    await this.deliverFor(task, task.kind === "reminder" ? "⏰ Rappel (essai)" : "Igor (essai)", task.text);
   }
 
   /** Removes one; the built-in briefing only through `allowBuiltin` (the panel), never the model. */
@@ -399,6 +500,15 @@ export class Scheduler {
     await this.deliver(title, message);
   }
 
+  /** La livraison d'un rappel ou d'une tâche : celle de la page quand elle est posée, sinon le canal habituel. */
+  private async deliverFor(task: ScheduledTask, title: string, message: string): Promise<void> {
+    if (this.delivery) {
+      await this.delivery(task, title, message);
+      return;
+    }
+    await this.deliver(title, message);
+  }
+
   /** The usual channel, and the devices beside it: their failure never fails the usual one. */
   private async deliver(title: string, message: string): Promise<void> {
     if (this.deps.toDevices) {
@@ -418,12 +528,13 @@ export class Scheduler {
 
   /** "when" items: fire the ones whose condition has held long enough, drop the expired. */
   private async checkConditions(now: Date): Promise<void> {
-    const watching = this.tasks.filter((t) => t.schedule.type === "when" && !this.running.has(t.id));
+    const watching = this.tasks.filter((t) => t.schedule.type === "when" && !t.doneAt && !t.paused && !this.running.has(t.id));
     for (const task of watching) {
       const s = task.schedule as Extract<Schedule, { type: "when" }>;
       if (new Date(s.until).getTime() <= now.getTime()) {
         console.log(`[scheduler] ${task.id} expired unfired`);
-        this.tasks = this.tasks.filter((t) => t !== task);
+        task.doneAt = now.toISOString();
+        task.lastError = "l'état n'a pas changé avant l'heure limite";
         this.save();
         continue;
       }
@@ -449,21 +560,26 @@ export class Scheduler {
       this.running.add(task.id);
       try {
         await this.run(task);
+        task.lastError = undefined;
       } catch (error) {
-        console.warn(`[scheduler] ${task.id} failed: ${error instanceof Error ? error.message : error}`);
+        task.lastError = error instanceof Error ? error.message : String(error);
+        console.warn(`[scheduler] ${task.id} failed: ${task.lastError}`);
       } finally {
         this.running.delete(task.id);
       }
-      this.tasks = this.tasks.filter((t) => t !== task);
+      task.lastRunAt = now.toISOString();
+      task.doneAt = now.toISOString();
       this.save();
     }
   }
 
   /** Runs everything due now. Public for tests. */
   async tick(now = new Date()): Promise<void> {
+    this.housekeep(now);
+    await this.resume(now);
     await this.checkConditions(now);
     const due = this.tasks.filter(
-      (t) => t.schedule.type !== "when" && new Date(t.nextRunAt).getTime() <= now.getTime() && !this.running.has(t.id)
+      (t) => t.schedule.type !== "when" && !t.doneAt && !t.paused && new Date(t.nextRunAt).getTime() <= now.getTime() && !this.running.has(t.id)
     );
     for (const task of due) {
       this.running.add(task.id);
@@ -479,7 +595,32 @@ export class Scheduler {
       task.lastRunAt = now.toISOString();
       const next = nextRun(task.schedule, now, await this.deps.timeZone());
       if (next) task.nextRunAt = next.toISOString();
-      else this.tasks = this.tasks.filter((t) => t !== task);
+      else task.doneAt = now.toISOString();
+      this.save();
+    }
+  }
+
+  /** Les passés de plus de PASSES_JOURS jours partent. */
+  private housekeep(now: Date): void {
+    const limit = now.getTime() - PASSES_JOURS * 86_400_000;
+    const kept = this.tasks.filter((t) => !t.doneAt || new Date(t.doneAt).getTime() >= limit);
+    if (kept.length !== this.tasks.length) {
+      this.tasks = kept;
+      this.save();
+    }
+  }
+
+  /** Les suspendus jusqu'à une date reprennent quand elle est passée. */
+  private async resume(now: Date): Promise<void> {
+    for (const task of this.tasks.filter((t) => t.paused && t.pausedUntil && new Date(t.pausedUntil).getTime() <= now.getTime())) {
+      task.paused = false;
+      delete task.pausedUntil;
+      const next = nextRun(task.schedule, now, await this.deps.timeZone());
+      if (next) task.nextRunAt = next.toISOString();
+      else {
+        task.doneAt = now.toISOString();
+        task.lastError = "l'heure est passée pendant la suspension";
+      }
       this.save();
     }
   }
@@ -490,7 +631,7 @@ export class Scheduler {
       console.log(`[scheduler] reminder ${task.id}`);
       this.deps.conversations?.storeMessage(thread, task.userId, "assistant", `⏰ **Rappel** : ${task.text}`);
       await this.ensureTitle(thread, task.userId, "Rappels et tâches");
-      await this.deliver("⏰ Rappel", task.text);
+      await this.deliverFor(task, "⏰ Rappel", task.text);
       return;
     }
     console.log(`[scheduler] task ${task.id}`);
@@ -506,7 +647,7 @@ export class Scheduler {
       const title = task.builtin ? "☀️ Résumé du matin" : "Igor";
       const parts = notificationParts(response.response);
       for (const [i, part] of parts.entries()) {
-        await this.deliver(parts.length > 1 ? `${title} (${i + 1}/${parts.length})` : title, part);
+        await this.deliverFor(task, parts.length > 1 ? `${title} (${i + 1}/${parts.length})` : title, part);
       }
     }
   }
