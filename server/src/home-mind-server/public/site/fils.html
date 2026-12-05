@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#131211">
+<link rel="icon" type="image/svg+xml" href="/site/favicon.svg">
+<title>Igor · Fils</title>
+<style>
+  /* Les polices d'Igor, livrées avec les cartes (/site/nives_static) ; sans elles, celles du système. */
+  @font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(/site/nives_static/fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(/site/nives_static/fonts/barlow-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: Rubik; font-weight: 400; font-display: swap; src: url(/site/nives_static/fonts/rubik-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: Rubik; font-weight: 500; font-display: swap; src: url(/site/nives_static/fonts/rubik-latin-500-normal.woff2) format("woff2"); }
+  :root { color-scheme: dark; --bg: #131211; --side: #161513; --card: #1b1a18; --card2: #22201e; --line: #2c2a27; --fg: #ece7de; --dim: #9a948a; --mute: #6b665e; --red: #e0372f; --amber: #e2a94a; --green: #7fb58f; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: Barlow, Rubik, system-ui, sans-serif; -webkit-font-smoothing: antialiased; font-size: 15px; overflow: hidden; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  input, textarea, select { font: inherit; color: var(--fg); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; }
+  .num { font-family: Rubik, Barlow, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+  .eye { width: 22px; height: 22px; flex: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 22px; padding: 9px 16px; min-height: 40px; background: var(--card2); }
+  .pill.go { background: var(--fg); color: #161513; }
+  .pill.danger { background: var(--red); color: #fff; }
+  .ico { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 18px; color: var(--dim); }
+  .ico:hover { background: var(--card2); color: var(--fg); }
+
+  /* La page : la colonne des fils et le fil ouvert. */
+  #app { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+  #side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  #side header { padding: 16px 16px 8px; }
+  .top { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 13.5px; }
+  .top a { color: var(--dim); text-decoration: none; }
+  h1 { display: flex; align-items: center; gap: 10px; font-weight: 400; font-size: 24px; margin: 12px 0 14px; }
+  #nouveau { width: 100%; justify-content: center; }
+  #recherche { width: 100%; margin: 12px 0 10px; padding: 9px 12px 9px 34px; min-height: 40px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b665e' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") no-repeat 11px 50% / 16px; border-color: transparent; }
+  #filtres { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 13px; padding: 5px 11px; border-radius: 14px; background: var(--card); color: var(--dim); display: inline-flex; gap: 5px; align-items: center; }
+  .chip.on { background: var(--fg); color: #161513; }
+  #liste { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+  .groupe { font-size: 11.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--mute); margin: 16px 8px 6px; }
+  .ligne { display: block; width: 100%; text-align: left; padding: 9px 10px; border-radius: 10px; position: relative; }
+  .ligne:hover { background: var(--card); }
+  .ligne.ouvert { background: var(--card2); box-shadow: inset 3px 0 0 var(--red); }
+  .ligne .t { display: flex; gap: 7px; align-items: center; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 18px; }
+  .ligne .t span { overflow: hidden; text-overflow: ellipsis; }
+  .ligne .m { font-size: 12.5px; color: var(--mute); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ligne .m .seule { color: var(--amber); }
+  .ligne .m.ecrit { color: var(--amber); }
+  .ligne .pin { position: absolute; right: 10px; top: 12px; color: var(--mute); }
+  .ligne input { width: 100%; padding: 6px 8px; font-size: 14px; }
+  .points { display: inline-flex; gap: 3px; } .points i { width: 4px; height: 4px; border-radius: 2px; background: var(--amber); animation: p 1.2s infinite; } .points i:nth-child(2) { animation-delay: .2s; } .points i:nth-child(3) { animation-delay: .4s; }
+  @keyframes p { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  #side footer { border-top: 1px solid var(--line); padding: 10px 14px 12px; font-size: 13px; color: var(--dim); }
+  #side footer nav { display: flex; gap: 14px; } #side footer a { color: var(--dim); text-decoration: none; display: inline-flex; gap: 5px; align-items: center; }
+  #qui { color: var(--mute); font-size: 12px; margin-top: 6px; }
+
+  #main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+  #tete { display: flex; align-items: center; gap: 8px; padding: 12px 18px 10px; border-bottom: 1px solid var(--line); min-height: 64px; }
+  #retour { display: none; }
+  #titre-bloc { flex: 1; min-width: 0; }
+  #titre { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; display: inline-flex; gap: 8px; align-items: center; max-width: 100%; }
+  #titre.vide { font-style: italic; color: var(--dim); }
+  #titre-edit { width: min(420px, 100%); padding: 6px 8px; font-size: 16px; }
+  #badges { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+  .badge { font-size: 11.5px; padding: 2px 9px; border-radius: 10px; background: var(--card2); color: var(--dim); display: inline-flex; gap: 5px; align-items: center; }
+  .badge.seule { color: var(--amber); background: rgba(226, 169, 74, 0.12); }
+  #bandeau { margin: 12px 18px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(224, 55, 47, 0.5); background: rgba(224, 55, 47, 0.1); display: flex; gap: 12px; align-items: center; }
+  #bandeau .grow { flex: 1; } #bandeau b { font-weight: 500; } #bandeau small { display: block; color: var(--dim); margin-top: 2px; }
+
+  #fil { flex: 1; overflow-y: auto; padding: 20px 18px 30px; }
+  #messages { max-width: 860px; margin: 0 auto; }
+  .msg { margin: 18px 0; line-height: 1.55; }
+  .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
+  .bulle { background: var(--card2); border-radius: 16px 16px 4px 16px; padding: 10px 14px; max-width: 78%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user .pieces { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .msg.user .pieces img { max-height: 120px; border-radius: 10px; }
+  .msg.user .pieces .badge { font-size: 12px; }
+  .msg.user .perdu { color: var(--red); font-size: 12.5px; margin-top: 5px; }
+  .msg.user .perdu button { color: var(--red); text-decoration: underline; padding: 0; }
+  .qui { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--mute); margin-bottom: 6px; }
+  .qui svg { width: 14px; height: 14px; }
+  .corps { overflow-wrap: anywhere; }
+  .corps p { margin: 0 0 10px; } .corps h3, .corps h4, .corps h5 { font-weight: 600; margin: 16px 0 8px; font-size: 15px; }
+  .corps ul, .corps ol { margin: 0 0 10px; padding-left: 22px; } .corps li { margin: 3px 0; }
+  .corps a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--mute); }
+  .corps code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--card2); padding: 1px 5px; border-radius: 5px; }
+  .corps blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--line); color: var(--dim); }
+  .corps hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+  .corps img { max-width: 100%; border-radius: 10px; }
+  .code { background: #0f0e0d; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; overflow: hidden; }
+  .code .h { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; font-size: 12px; color: var(--mute); border-bottom: 1px solid var(--line); }
+  .code pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-family: ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.45; }
+  .tableau { overflow-x: auto; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; position: relative; }
+  .tableau table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  .tableau th, .tableau td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  .tableau th { color: var(--dim); font-weight: 500; font-size: 13px; } .tableau tr:last-child td { border-bottom: 0; }
+  .tableau td { font-family: Rubik, Barlow, sans-serif; }
+  .graph { background: var(--card); border-radius: 12px; padding: 10px 12px 6px; margin: 0 0 12px; }
+  .graph .h { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--dim); margin-bottom: 4px; gap: 10px; flex-wrap: wrap; }
+  .graph .leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; }
+  .graph svg { width: 100%; height: auto; display: block; }
+  .graph text { fill: var(--mute); font-size: 11px; font-family: Rubik, Barlow, sans-serif; }
+  .outils { display: flex; gap: 2px; margin-top: 4px; color: var(--mute); }
+  .outils .ico { width: 30px; height: 30px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+  .actions .badge { color: var(--fg); }
+  .haut { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; height: 0; }
+  .haut button { transform: translateY(-6px); font-size: 12.5px; padding: 5px 12px; border-radius: 14px; background: var(--card2); color: var(--fg); box-shadow: 0 2px 10px #0008; display: inline-flex; gap: 5px; align-items: center; }
+  .lecture { color: var(--amber); }
+
+  /* Igor au travail. */
+  .travail { margin: 16px 0; }
+  .travail .phrase { display: flex; align-items: center; gap: 9px; color: var(--amber); }
+  .travail .phrase .t { color: var(--mute); font-size: 12.5px; }
+  .oeil-vif circle:last-child { animation: oeil 1.4s ease-in-out infinite; transform-origin: center; }
+  @keyframes oeil { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .etapes { list-style: none; margin: 6px 0 0 30px; padding: 0; font-size: 13px; color: var(--mute); }
+  .etapes li { display: flex; gap: 7px; align-items: center; margin: 2px 0; } .etapes li.fait::before { content: "✓"; color: var(--green); } .etapes li.encours::before { content: "⋯"; color: var(--amber); }
+  details.etapes-fin { font-size: 12.5px; color: var(--mute); margin: 0 0 6px; } details.etapes-fin summary { cursor: pointer; list-style: none; } details.etapes-fin ul { margin: 4px 0 0 14px; padding: 0; }
+
+  /* Fil vide. */
+  #accueil { text-align: center; padding: 10vh 20px 20px; max-width: 560px; margin: 0 auto; }
+  #accueil h2 { font-weight: 400; font-size: 22px; margin: 18px 0 6px; }
+  #accueil p { color: var(--dim); margin: 0 0 18px; font-size: 14px; line-height: 1.5; }
+  #accueil .idees { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  #accueil .idees button { font-size: 13px; padding: 7px 13px; border-radius: 16px; background: var(--card2); }
+  .depot { margin: 22px auto 0; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; color: var(--mute); font-size: 13px; }
+  #vide { text-align: center; color: var(--dim); padding: 22vh 30px 0; } #vide h2 { font-weight: 400; color: var(--fg); margin: 16px 0 8px; }
+
+  /* La saisie. */
+  #saisie { padding: 0 18px 10px; }
+  #boite { max-width: 860px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 8px 14px; }
+  #boite.depose { border-color: var(--amber); }
+  #jointes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  #jointes:empty { display: none; }
+  .jointe { position: relative; } .jointe img { height: 56px; border-radius: 8px; display: block; } .jointe button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 10px; background: var(--card2); font-size: 12px; line-height: 20px; }
+  #texte { width: 100%; border: 0; background: none; resize: none; padding: 4px 0; min-height: 28px; max-height: 40vh; outline: none; font-size: 15px; line-height: 1.45; }
+  #barre { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+  #barre .grow { flex: 1; }
+  .choix { font-size: 12.5px; color: var(--dim); background: none; border: 0; padding: 5px 4px; max-width: 160px; }
+  #envoyer { width: 36px; height: 36px; border-radius: 18px; background: var(--card2); display: grid; place-items: center; }
+  #envoyer.pret { background: var(--fg); color: #161513; }
+  #envoyer.stop { background: var(--fg); color: #161513; }
+  #dictee { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  #dictee .rec { width: 9px; height: 9px; border-radius: 5px; background: var(--red); animation: p 1s infinite; }
+  #onde { flex: 1; height: 26px; }
+  #aide { max-width: 860px; margin: 6px auto 0; text-align: center; font-size: 11.5px; color: var(--mute); min-height: 14px; }
+  #aide.err { color: var(--red); }
+
+  /* Fenêtres (feuilles qui montent du bas sur un téléphone). */
+  .voile { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 20; }
+  .fenetre { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; width: min(520px, calc(100vw - 32px)); max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px #000a; }
+  .fenetre h2 { font-weight: 400; font-size: 19px; margin: 0 0 4px; }
+  .fenetre .sous { color: var(--dim); font-size: 13.5px; margin: 0 0 14px; line-height: 1.45; }
+  .fenetre label.l { display: block; font-size: 12.5px; color: var(--dim); margin: 14px 0 6px; }
+  .fenetre input[type=text], .fenetre textarea, .fenetre select { width: 100%; padding: 10px 12px; min-height: 42px; }
+  .fenetre textarea { min-height: 110px; resize: vertical; }
+  .memoires { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .memoire { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; background: var(--card2); }
+  .memoire.on { border-color: var(--fg); }
+  .memoire b { font-weight: 500; display: flex; gap: 7px; align-items: center; font-size: 14px; }
+  .memoire b::before { content: ""; width: 12px; height: 12px; border-radius: 7px; border: 2px solid var(--mute); flex: none; }
+  .memoire.on b::before { border-color: var(--fg); background: radial-gradient(var(--fg) 40%, transparent 46%); }
+  .memoire small { display: block; color: var(--dim); font-size: 12.5px; margin-top: 5px; line-height: 1.4; }
+  .note { font-size: 12px; color: var(--mute); margin-top: 8px; }
+  .bas { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
+  .bas .gauche { margin-right: auto; }
+  .rangee { display: flex; gap: 12px; } .rangee > div { flex: 1; min-width: 0; }
+  .segment { display: inline-flex; background: var(--card2); border-radius: 18px; padding: 3px; } .segment button { padding: 6px 12px; border-radius: 15px; font-size: 13px; color: var(--dim); } .segment button.on { background: var(--fg); color: #161513; }
+  .menu { position: absolute; z-index: 15; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; min-width: 240px; box-shadow: 0 12px 40px #000a; }
+  .menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
+  .menu button:hover { background: var(--card2); } .menu button .d { margin-left: auto; color: var(--mute); font-size: 12px; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 2px; } .menu .rouge { color: var(--red); }
+
+  #nouveau-bas { display: none; margin: 8px 14px calc(12px + env(safe-area-inset-bottom)); justify-content: center; }
+  @media (max-width: 760px) {
+    #app { grid-template-columns: 1fr; }
+    body.vue-liste #main, body.vue-fil #side { display: none; }
+    #side { border-right: 0; }
+    #nouveau-bas { display: flex; }
+    #retour { display: inline-grid; }
+    #tete { padding: 10px 8px; }
+    #fil { padding: 14px 12px 24px; }
+    #saisie { padding: 0 10px calc(8px + env(safe-area-inset-bottom)); }
+    .bulle { max-width: 88%; }
+    #side footer { display: none; }
+    .voile { place-items: end center; }
+    .fenetre { width: 100%; border-radius: 18px 18px 0 0; padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); border-bottom: 0; }
+    .fenetre::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--mute); margin: 0 auto 14px; }
+    .memoires { grid-template-columns: 1fr; }
+    .rangee { flex-direction: column; }
+    .bas .pill { flex: 1; justify-content: center; }
+    .choix.effort { display: none; }
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="vue-liste">
+<div id="app">
+  <aside id="side">
+    <header>
+      <div class="top"><a href="/site/">← Igor</a></div>
+      <h1><svg class="eye" viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>Fils</h1>
+      <button id="nouveau" class="pill go" type="button">+ Nouveau fil</button>
+      <input id="recherche" type="search" placeholder="Rechercher dans les fils…" autocomplete="off" aria-label="Rechercher dans les fils">
+      <div id="filtres"></div>
+    </header>
+    <div id="liste" role="list"></div>
+    <button id="nouveau-bas" class="pill go" type="button">+ Nouveau fil</button>
+    <footer>
+      <nav id="liens" hidden><a href="/site/memoire">Mémoire</a><a href="/site/rappels">Rappels</a><a href="/site/couts">Coûts</a></nav>
+      <div id="qui"></div>
+    </footer>
+  </aside>
+  <main id="main">
+    <div id="tete" hidden>
+      <button id="retour" class="ico" type="button" aria-label="Retour à la liste"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <div id="titre-bloc"><div id="titre" title="Renommer"></div><div id="badges"></div></div>
+      <button id="b-epingle" class="ico" type="button" title="Épingler"><svg class="i" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg></button>
+      <button id="b-export" class="ico" type="button" title="Exporter"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg></button>
+      <button id="b-menu" class="ico" type="button" title="Menu du fil" aria-haspopup="menu"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+    </div>
+    <div id="bandeau" role="alert" hidden><svg class="i" viewBox="0 0 24 24" style="color:var(--red)"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div class="grow"><b>Igor ne répond pas.</b><small id="bandeau-t">Le cœur d'Igor est peut-être en train de redémarrer. Nouvel essai automatique.</small></div><button id="reessayer" class="pill" type="button">Réessayer</button></div>
+    <div id="fil">
+      <div id="vide" hidden><svg class="eye" style="width:56px;height:56px" viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#6b665e" stroke-width="30"/><circle cx="128" cy="128" r="46" fill="#6b665e"/></svg><h2>Aucun fil pour le moment</h2><p>Un fil est une conversation qu'on reprend quand on veut, d'ici ou du téléphone. Commencez-en un, ou partagez une photo vers Igor depuis une autre application.</p></div>
+      <div id="accueil" hidden></div>
+      <div id="messages"></div>
+    </div>
+    <div id="saisie" hidden>
+      <div id="boite">
+        <div id="jointes"></div>
+        <div id="dictee" hidden><span class="rec"></span><span id="duree" class="num">0:00</span><canvas id="onde" height="26"></canvas><button id="d-relire" class="pill" type="button" style="min-height:32px;padding:5px 12px;font-size:13px">■ Arrêter et relire</button></div>
+        <textarea id="texte" rows="1" placeholder="Écrivez à Igor…" aria-label="Votre message"></textarea>
+        <div id="barre">
+          <button id="b-joindre" class="ico" type="button" title="Joindre des images"><svg class="i" viewBox="0 0 24 24"><path d="m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg></button>
+          <input id="fichiers" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          <select id="c-modele" class="choix" title="Modèle" hidden></select>
+          <select id="c-effort" class="choix effort" title="Réflexion" hidden><option value="">Réflexion : auto</option><option value="none">Réflexion : aucune</option><option value="low">Réflexion : courte</option><option value="medium">Réflexion : moyenne</option><option value="high">Réflexion : longue</option></select>
+          <span class="grow"></span>
+          <button id="b-micro" class="ico" type="button" title="Dicter" hidden><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button id="envoyer" type="button" title="Envoyer" aria-label="Envoyer"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+        </div>
+      </div>
+      <div id="aide" role="status"></div>
+    </div>
+  </main>
+</div>
+<script src="/site/fils.js"></script>
+</body>
+</html>

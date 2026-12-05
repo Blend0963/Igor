@@ -63,6 +63,7 @@ interface Bench {
 }
 
 let proprietaire: string | undefined = "alex";
+const MEDIA = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const dir = mkdtempSync(path.join(tmpdir(), "fils-"));
 
 async function bench(): Promise<Bench> {
@@ -82,6 +83,7 @@ async function bench(): Promise<Bench> {
     persona: (mode) => (mode === "code" ? "PERSONA CODE" : "PERSONA FIL"),
     proprietaire: () => proprietaire,
     models: async () => ({ main: "m", models: [{ id: "m" }, { id: "grand" }] }),
+    media: (mid) => (mid === MEDIA ? { data: Buffer.from("png"), mime: "image/png", inline: true } : undefined),
     log: () => {},
   };
   const fils = new Fils(deps);
@@ -391,6 +393,21 @@ describe("K3 : modifier, supprimer", () => {
     b.store.storeMessage("mado-thread:ancien", "alex", "user", "vieux");
     expect(((await (await as("alex", "GET", "/fils")).json()) as { fils: unknown[] }).fils).toHaveLength(0);
     expect((await as("alex", "GET", "/fils/ancien")).status).toBe(404);
+  });
+});
+
+describe("les images produites par les outils", () => {
+  it("se lisent par le fil qui les cite, pas par un autre ni par une autre personne", async () => {
+    const id = await create("alex");
+    const autre = await create("alex");
+    b.store.storeMessage(`mado-thread:${id}`, "alex", "assistant", `Voici : ![graphique](api/media/${MEDIA})`);
+    const ok = await as("alex", "GET", `/fils/${id}/media/${MEDIA}`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/png");
+    expect(ok.headers.get("content-security-policy")).toMatch(/sandbox/);
+    expect((await as("alex", "GET", `/fils/${autre}/media/${MEDIA}`)).status).toBe(404);
+    expect((await as("sam", "GET", `/fils/${id}/media/${MEDIA}`)).status).toBe(404);
+    expect((await as("alex", "GET", `/fils/${id}/media/..%2F..%2Fetc`)).status).toBe(404);
   });
 });
 

@@ -28,6 +28,7 @@ import { PROJECT_LIMITS } from "../memory/workspace-store.js";
 import type { TitleGenerator } from "../llm/thread-title.js";
 import type { ModelChoices } from "../llm/model-list.js";
 import { createFile } from "../files/create.js";
+import { getMediaStore, type StoredMedia } from "../llm/media-store.js";
 
 export type Mode = "fil" | "code";
 export type Memoire = "seule" | "partagee";
@@ -219,6 +220,8 @@ export interface FilsDeps {
   proprietaire: () => string | undefined;
   /** Les modèles proposables (llm/model-list.ts). */
   models?: () => Promise<ModelChoices>;
+  /** Un fichier produit par un outil (llm/media-store.ts) ; par défaut, le magasin du serveur. */
+  media?: (id: string) => StoredMedia | undefined;
   /** Compte une réponse (coûts) ; par défaut, le compteur du panneau (workspace). */
   compter?: (user: string, conversationId: string, usage: RequestUsage) => void;
   now?: () => number;
@@ -483,6 +486,19 @@ export class Fils {
     return { nom: file.filename, type: file.mime, donnees: file.data };
   }
 
+  /**
+   * GET /fils/:id/media/:mid : un fichier qu'un outil a produit, seulement s'il
+   * est cité dans un message de ce fil, à cette personne.
+   */
+  async media(p: Personne, id: string, mid: string): Promise<StoredMedia> {
+    this.fiche(p, id);
+    if (!UUID.test(mid)) throw new FilsErreur(404, "introuvable");
+    const cite = (await this.messagesDe(p, id)).some((m) => m.content.includes(`api/media/${mid}`));
+    const file = cite ? (this.deps.media ?? ((x: string) => getMediaStore().get(x)))(mid) : undefined;
+    if (!file) throw new FilsErreur(404, "introuvable");
+    return file;
+  }
+
   /** GET /fils/modeles : le propriétaire seulement. */
   async modeles(p: Personne): Promise<{ modeles: string[]; principal?: string }> {
     if (!this.estProprietaire(p)) throw new FilsErreur(403, "réservé au propriétaire");
@@ -605,7 +621,7 @@ export class Fils {
     } catch (error) {
       const status = (error as { status?: number })?.status;
       this.log(`[fils] ${p.user} : réponse en échec (${status ?? "?"}) ${error instanceof Error ? error.message.slice(0, 200) : ""}`);
-      dire({ type: "erreur", message: status === 402 ? "Le crédit du modèle est épuisé : Igor ne peut pas répondre." : "Igor n'a pas pu répondre. Votre message est gardé : réessayez." });
+      dire({ type: "erreur", message: status === 402 ? "Le crédit du modèle est épuisé : Igor ne peut pas répondre." : "Igor n'a pas pu répondre." });
     } finally {
       live.finish();
     }

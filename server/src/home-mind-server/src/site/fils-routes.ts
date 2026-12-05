@@ -10,6 +10,7 @@
  *   POST   /fils/:id/arreter      → 204
  *   POST   /fils/:id/tronquer     { messageId } : modifier le dernier message, régénérer
  *   GET    /fils/:id/export?format=md|pdf|docx
+ *   GET    /fils/:id/media/:mid   un fichier produit par un outil, cité dans ce fil
  *   GET    /fils/modeles          les modèles proposables (propriétaire)
  *   GET|POST /fils/projets, PATCH|DELETE /fils/projets/:pid
  *
@@ -103,6 +104,16 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(file.nom)}`);
     res.send(file.donnees);
+  }));
+
+  router.get("/fils/:id/media/:mid", handle(async (p, req, res) => {
+    const file = await fils.media(p, id(req), String(req.params.mid ?? ""));
+    res.setHeader("Content-Type", file.mime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.setHeader("Cache-Control", "private, max-age=86400");
+    if (!file.inline) res.setHeader("Content-Disposition", "attachment");
+    res.send(file.data);
   }));
 
   router.post("/fils/:id/message", handle(async (p, req, res) => {
