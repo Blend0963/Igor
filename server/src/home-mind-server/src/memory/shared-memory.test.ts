@@ -245,9 +245,17 @@ describe("createEmptyBucketCheck (nives#65)", () => {
     vi.restoreAllMocks();
   });
 
+  it("is off by default: the automatic merge story is cut (one memory, the owner's)", async () => {
+    const { memory } = fakeMemory({ "ha-user-1": ["User prefers 72 degrees"] });
+    const getFacts = vi.spyOn(memory, "getFacts");
+    await createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"))("default");
+    expect(getFacts).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it("says so when the request's memory is empty and another holds facts", async () => {
     const { memory } = fakeMemory({ "ha-user-1": ["User prefers 72 degrees", "User wakes at 6:30"] });
-    const check = createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"));
+    const check = createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"), { enabled: true });
 
     await check("default");
 
@@ -260,19 +268,19 @@ describe("createEmptyBucketCheck (nives#65)", () => {
 
   it("stays quiet when the request's memory has facts", async () => {
     const { memory } = fakeMemory({ default: ["x"], "ha-user-1": ["y"] });
-    await createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"))("default");
+    await createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"), { enabled: true })("default");
     expect(log).not.toHaveBeenCalled();
   });
 
   it("stays quiet on a fresh install where no memory has facts yet", async () => {
     const { memory } = fakeMemory();
-    await createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"))("default");
+    await createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"), { enabled: true })("default");
     expect(log).not.toHaveBeenCalled();
   });
 
   it("looks at each user id once per process", async () => {
     const { memory } = fakeMemory({ "ha-user-1": ["y"] });
-    const check = createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"));
+    const check = createEmptyBucketCheck(memory, knownUsers("default", "ha-user-1"), { enabled: true });
 
     await check("default");
     await check("default");
@@ -297,7 +305,7 @@ describe("createEmptyBucketCheck (nives#65)", () => {
     const { memory } = fakeMemory();
     memory.getFacts.mockRejectedValueOnce(new Error("Shodh down"));
 
-    await expect(createEmptyBucketCheck(memory, knownUsers("default"))("default")).resolves.toBeUndefined();
+    await expect(createEmptyBucketCheck(memory, knownUsers("default"), { enabled: true })("default")).resolves.toBeUndefined();
 
     expect(debug).toHaveBeenCalledTimes(1);
     expect(log).not.toHaveBeenCalled();
