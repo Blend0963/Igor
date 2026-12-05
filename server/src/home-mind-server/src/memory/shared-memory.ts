@@ -58,11 +58,18 @@ export function summarizeTitle(text: string, maxLength: number = 60): string {
  * Each user id is looked at once per process, so the cost is a handful of
  * memory reads per id per restart. Errors are logged at debug and never reach
  * the request: this is a diagnostic, not part of answering.
+ *
+ * Off by default since the core moved out of the add-on (contract K1): Home
+ * Assistant's requests all land in the owner's memory (memory/person.ts), the
+ * integration no longer asks for a merge, and this hint pointed at an option
+ * that no longer exists. `{ enabled: true }` brings it back for diagnosis.
  */
 export function createEmptyBucketCheck(
   memory: IMemoryStore,
-  conversations: IConversationStore
+  conversations: IConversationStore,
+  options: { enabled?: boolean } = {}
 ): (userId: string) => Promise<void> {
+  if (!options.enabled) return async () => {};
   const checked = new Set<string>();
 
   return async (userId: string) => {

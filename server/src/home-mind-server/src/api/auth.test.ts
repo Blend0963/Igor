@@ -77,15 +77,15 @@ describe("createAuthMiddleware", () => {
       expect(res.statusCode).toBe(401);
     });
 
-    it("rejects a wrong token of the same length (403)", () => {
+    it("rejects a wrong token of the same length (401)", () => {
       const next = vi.fn() as unknown as NextFunction;
       const res = mockRes();
       mw(mockReq({ headers: { authorization: `Bearer ${"b".repeat(64)}` } }), res, next);
       expect(next).not.toHaveBeenCalled();
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(401);
     });
 
-    it("rejects a wrong token of a different length without throwing (403)", () => {
+    it("rejects a wrong token of a different length without throwing (401)", () => {
       // timingSafeEqual throws on length mismatch, so the length guard has to
       // come first or this is a 500 — and a crash loop instead of a rejection.
       const next = vi.fn() as unknown as NextFunction;
@@ -94,15 +94,15 @@ describe("createAuthMiddleware", () => {
         mw(mockReq({ headers: { authorization: "Bearer short" } }), res, next)
       ).not.toThrow();
       expect(next).not.toHaveBeenCalled();
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(401);
     });
 
-    it("rejects a token that is a prefix of the real one (403)", () => {
+    it("rejects a token that is a prefix of the real one (401)", () => {
       const next = vi.fn() as unknown as NextFunction;
       const res = mockRes();
       mw(mockReq({ headers: { authorization: `Bearer ${TOKEN.slice(0, 32)}` } }), res, next);
       expect(next).not.toHaveBeenCalled();
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(401);
     });
 
     it("accepts the correct token", () => {
