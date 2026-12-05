@@ -12,6 +12,7 @@ import OpenAI from "openai";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Config } from "../config.js";
 import { withReasoningEffort } from "./reasoning-effort.js";
+import { jetonsDe, noterDepense } from "./depenses.js";
 
 const INSTRUCTION =
   "Write a title for a chat conversation that starts with the message below. " +
@@ -58,6 +59,7 @@ export function createTitleGenerator(config: Config): TitleGenerator | undefined
           system: INSTRUCTION,
           messages: [{ role: "user", content: titleInput(message) }],
         });
+        noterDepense({ sorte: "titres", porte: "site", modele: model, appels: 1, ...jetonsDe(res.usage) });
         return cleanTitle(res.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
       } catch (error) {
         console.warn("[title] failed:", error instanceof Error ? error.message : error);
@@ -87,6 +89,7 @@ export function createTitleGenerator(config: Config): TitleGenerator | undefined
           }),
         client.baseURL
       );
+      noterDepense({ sorte: "titres", porte: "site", modele: model, appels: 1, ...jetonsDe(res.usage) });
       const content = res.choices[0]?.message?.content as unknown;
       const text = typeof content === "string"
         ? content

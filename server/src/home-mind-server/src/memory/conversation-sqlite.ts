@@ -319,6 +319,16 @@ export class SqliteConversationStore implements IConversationStore {
       .run(conversationId, userId, target.r).changes;
   }
 
+  deleteMessage(conversationId: string, userId: string, messageId: string): number {
+    const found = this.db
+      .prepare(`SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND user_id = ?`)
+      .get(messageId, conversationId, userId) as { id: string } | undefined;
+    if (!found) return 0;
+    this.db.prepare(`DELETE FROM message_actions WHERE message_id = ?`).run(messageId);
+    this.db.prepare(`DELETE FROM message_embeddings WHERE message_id = ?`).run(messageId);
+    return this.db.prepare(`DELETE FROM messages WHERE id = ?`).run(messageId).changes;
+  }
+
   setConversationPinned(conversationId: string, userId: string, pinned: boolean): void {
     if (pinned) {
       this.db
