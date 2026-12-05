@@ -69,7 +69,20 @@ _RANK4 = {"toilets", "drinking_water", "atm", "parking", "charging_station", "bi
 INFO_KEYS = (
     "opening_hours", "phone", "contact:phone", "website", "contact:website", "addr:housenumber", "addr:street",
     "addr:postcode", "addr:city", "brand", "cuisine", "wikipedia", "wikidata", "ele", "description",
+    "wheelchair", "fee", "capacity",
 )
+# Kept too, by prefix: a charging station's sockets (socket:type2, socket:type2:output…), a dozen at most.
+INFO_PREFIXES = ("socket:",)
+INFO_PREFIX_MAX = 12
+
+
+def info_of(t: dict) -> dict[str, str]:
+    """The tags kept on a place's sheet: the listed ones, and the sockets."""
+    info = {k: str(t[k])[:200] for k in INFO_KEYS if t.get(k)}
+    more = sorted(k for k in t if isinstance(k, str) and len(k) <= 40 and k.startswith(INFO_PREFIXES) and t.get(k))[:INFO_PREFIX_MAX]
+    for k in more:
+        info[k] = str(t[k])[:60]
+    return info
 
 
 def cells(bbox: tuple[float, float, float, float] = FRANCE_BBOX, step: float = CELL) -> list[tuple[float, float, float, float]]:
@@ -206,7 +219,7 @@ def parse(elements: list[dict]) -> list[tuple]:
         if pid in seen:
             continue
         seen.add(pid)
-        info = {k: str(t[k])[:200] for k in INFO_KEYS if t.get(k)}
+        info = info_of(t)
         rows.append((pid, round(float(lon), 6), round(float(lat), 6), cs[0], cs[1], str(t.get("name") or "")[:80],
                      rank(t, cs[1]), json.dumps(info, ensure_ascii=False, separators=(",", ":")) if info else ""))
     return rows

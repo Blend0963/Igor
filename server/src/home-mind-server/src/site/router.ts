@@ -24,6 +24,8 @@ import { siteSettingsRouter } from "./settings-keys.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
+import { siteLieuRoutes } from "./app-lieu.js";
+import type { PhraseLieu } from "../llm/phrase-lieu.js";
 import express from "express";
 
 export interface SiteState {
@@ -87,6 +89,8 @@ export interface SiteOptions {
    * sans outil ni conversation, avec son quota propre. Sans elle, /igor/phrase répond 503.
    */
   phrase?: { say: Phrase; quota: PhraseQuota };
+  /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
+  lieu?: PhraseLieu;
   log?: (line: string) => void;
 }
 
@@ -235,6 +239,9 @@ export function createSiteRouter(options: SiteOptions): Router {
     res.status(said.status).json(said.body);
   });
 
+  // Le lieu touché sur la carte (site/app-lieu.ts) : même droit que /igor/phrase.
+  siteLieuRoutes(router, { lieu: options.lieu, log });
+
   router.post("/igor/stt", express.raw({ type: ["audio/*", "application/octet-stream"], limit: "8mb" }), async (req: Asked, res: Response) => {
     if (!mayTalk(req, res)) return;
     if (!options.igor!.transcribe || !Buffer.isBuffer(req.body) || !req.body.length) {
@@ -309,7 +316,10 @@ export function createSiteRouter(options: SiteOptions): Router {
       return;
     }
     const reads = READ_SERVICES.includes(service) && entities.length > 0 && entities.every((e) => canRead(req.role!, e));
-    if (NEVER.test(service) || (!reads && !canCall(req.role!, service, entities))) {
+    // Les mises à jour de Home Assistant ont un seul chemin, avec confirmation (/site/app/maj, site/app-maj.ts) :
+    // jamais par ici, quel que soit le rôle. Aucune page ni carte du site ne s'en sert.
+    const isUpdate = service.startsWith("update.") || entities.some((e) => e.startsWith("update."));
+    if (isUpdate || NEVER.test(service) || (!reads && !canCall(req.role!, service, entities))) {
       log(`[site] ${req.who!.user} (${req.role!.name}): REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;

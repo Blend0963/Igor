@@ -50,7 +50,7 @@ L'intégration continue refuse une PR dont le fichier livré n'est pas exactemen
 - les cartes enregistrées sont exactement celles de `test/cartes-attendues.txt`, dans le même ordre ;
 - chaque carte se crée ;
 - `igor-mapbox-card` et `igor-gps-card` (Igor Explorer) dessinent leur carte avec **le vrai moteur mapbox-gl**.
-- dans Igor Explorer : les lieux sont les mêmes dans les deux thèmes (épingles d'Igor, étiquettes de lieux de Mapbox éteintes), la palette « Atelier » demandée au style avec le thème Igor, les zooms d'apparition, les pastilles des stations, le prix du carburant, le passage 2D/3D selon le zoom et son verrou, « Essayer la voix » et ses messages (avec le `site-hass.js` du site).
+- dans Igor Explorer : les lieux sont les mêmes dans les deux thèmes (épingles d'Igor, étiquettes de lieux de Mapbox éteintes), l'ancienne palette du thème Igor (monochrome, sans réglage à l'essai), les zooms d'apparition, les pastilles des stations, le prix du carburant, le passage 2D/3D selon le zoom et son verrou, « Essayer la voix » et ses messages (avec le `site-hass.js` du site), le lieu touché (des faits envoyés au site, pas de bulle quand Igor n'a rien à dire, l'ancienne phrase sur un site sans la route ou dans Home Assistant) et Wikipédia par `place/wiki` (« Wikipédia (en anglais) » quand l'article n'existe pas en français).
 
 Les données sont simulées : pas de jeton Mapbox, pas de tuiles (un style vide remplace celui de Mapbox), pas de Home Assistant, aucune requête vers l'extérieur. Le banc prouve que le fichier démarre et que le moteur de carte tourne ; il ne remplace pas un essai sur le vrai matériel (tablette, téléphone, autoradio).
 

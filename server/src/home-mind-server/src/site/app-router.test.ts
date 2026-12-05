@@ -113,6 +113,18 @@ describe("the applications' own door (/site/app)", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ id: d.id, name: "Autoradio", role: "autoradio", disarm: false });
     });
+    it("/me dit si l'appareil est la voiture et s'il voit les mises à jour (faux ici : rien n'est branché)", async () => {
+      const d = await active("autoradio", "Autoradio");
+      expect(await (await signed(d, "GET", "/me")).json()).toMatchObject({ vehicle: false, updates: false });
+      const p = await active("telephone", "Téléphone");
+      expect(await (await signed(p, "GET", "/me")).json()).toMatchObject({ vehicle: false, updates: false });
+    });
+    it("personne n'installe une mise à jour par /service", async () => {
+      const d = await active("telephone", "Téléphone");
+      const before = calls.length;
+      expect((await signed(d, "POST", "/service", { service: "update.install", entity_id: "update.coeur" })).status).toBe(403);
+      expect(calls.length).toBe(before);
+    });
     it("a claimed device is refused until the owner has confirmed it", async () => {
       const d = await claim("telephone", "En attente");
       expect((await signed(d, "GET", "/me")).status).toBe(401);

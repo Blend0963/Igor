@@ -221,10 +221,10 @@ const look = await site.evaluate(() => {
   return { migrated, igor, mapbox, stored: localStorage.getItem("igor-eclairage"), choices: c.fondChoices().map((x) => x[0]).join(",") };
 });
 check(look.migrated.fond === "" && look.migrated.theme === "igor" && look.migrated.kept === null, "un ancien « fond d'Igor » choisi devient le thème Igor sur Mapbox", JSON.stringify(look.migrated));
-check(look.igor.preset === "night" && look.igor.land === "#0B0B0A" && look.igor.theme === "default" && look.igor.spare === "nuit", "thème Igor : toujours de nuit aux couleurs d'Igor, même avec l'éclairage « Jour » gardé", JSON.stringify(look.igor));
-// La palette « Atelier » (décision du 4 décembre) : les neuf réglages sûrs de Mapbox Standard, à ces couleurs exactement.
-check(look.igor.pal === JSON.stringify({ theme: "default", colorLand: "#0B0B0A", colorWater: "#104A75", colorGreenspace: "#153A22", colorRoads: "#6F6A62", colorTrunks: "#A8A195", colorMotorways: "#E2A94A", colorBuildings: "#1F1E1C", colorPlaceLabels: "#DCD6CA", colorRoadLabels: "#DCD6CA" }),
-  "thème Igor : la palette « Atelier » (fond, eau, parcs, rues, grands axes, voie rapide ambre, bâti, noms), sans le monochrome qui grisait les arbres", look.igor.pal);
+check(look.igor.preset === "night" && look.igor.land === "#181715" && look.igor.theme === "monochrome" && look.igor.spare === "nuit", "thème Igor : toujours de nuit aux couleurs d'Igor, même avec l'éclairage « Jour » gardé", JSON.stringify(look.igor));
+// L'ancienne palette du thème Igor (la palette « Atelier » a été refusée sur le vrai Mapbox) : ces neuf réglages exactement.
+check(look.igor.pal === JSON.stringify({ theme: "monochrome", colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" }),
+  "thème Igor : l'ancienne palette (thème monochrome de Mapbox, couleurs d'avant la 0.66.1)", look.igor.pal);
 check(look.mapbox.preset === "day" && look.mapbox.keys === 0 && look.mapbox.spare === "jour" && look.mapbox.dusk === "dusk", "thème Mapbox : aucune recoloration, l'éclairage choisi (Jour, Crépuscule…)", JSON.stringify(look.mapbox));
 check(look.stored === "auto" && look.choices === "mapbox,tomtom", "l'éclairage est gardé dans le navigateur ; les fonds proposés : Mapbox, TomTom (le fond d'Igor n'est plus qu'un secours)", look.stored + " · " + look.choices);
 await site.close();
@@ -318,13 +318,13 @@ const lieux = () => sc.evaluate(() => {
     carBigger: sizeFree.indexOf("1.35") > 0 && sizeFree.indexOf("0.85") > 0, tripBigger: sizeTrip !== sizeFree && sizeTrip.indexOf("1.5") > 0,
     back: JSON.stringify(m.getLayoutProperty("igor-mbx-poi", "icon-size")) === sizeFree,
     filter: JSON.stringify(m.getFilter("igor-mbx-poi")).length, sizeFree: sizeFree.length,
-    colours: Object.keys(asked).filter((k) => /^color|^theme$/.test(k)).sort().join(","), motorways: asked.colorMotorways, trees: asked.colorTrees, say: c.mbPaletteSay() };
+    colours: Object.keys(asked).filter((k) => /^color|^theme$/.test(k)).sort().join(","), motorways: asked.colorMotorways };
 });
 const lIgor = await lieux();
 check(lIgor.igor && !lIgor.basePois && lIgor.mbx && lIgor.mbx.vis === "visible" && lIgor.mbx.min === 15 && lIgor.poiLabels === false && lIgor.pins && lIgor.families === 9 && lIgor.font === "Barlow",
   "thème Igor : les lieux en épingles d'Igor (9 familles) sur ceux de Mapbox, les étiquettes de Mapbox éteintes", JSON.stringify(lIgor));
-check(lIgor.colours === "colorBuildings,colorCommercial,colorEducation,colorGreenspace,colorIndustrial,colorLand,colorMedical,colorMotorways,colorPlaceLabels,colorRailways,colorRoadLabels,colorRoads,colorTrees,colorTrunks,colorWater,theme" && lIgor.motorways === "#E2A94A" && lIgor.trees === "#3FA052",
-  "thème Igor : les neuf réglages sûrs et les six à l'essai (îlots d'activité, voie ferrée, arbres) sont demandés au style, un par un", lIgor.colours + " · " + lIgor.say);
+check(lIgor.colours === "colorBuildings,colorGreenspace,colorLand,colorMotorways,colorPlaceLabels,colorRoadLabels,colorRoads,colorTrunks,colorWater,theme" && lIgor.motorways === "#6B5530",
+  "thème Igor : les neuf réglages de l'ancienne palette sont demandés au style, et aucun réglage à l'essai (arbres, voie ferrée, îlots d'activité)", lIgor.colours);
 check(lIgor.views && lIgor.views.vis === "visible" && lIgor.views.min === 12 && lIgor.peaks && lIgor.peaks.vis === "visible" && lIgor.peaks.min === 11,
   "thème Igor : les points de vue dès le zoom 12, les sommets dès le zoom 11", JSON.stringify({ views: lIgor.views, peaks: lIgor.peaks }));
 check(lIgor.carBigger && lIgor.tripBigger && lIgor.back, "les lieux de la voiture plus gros que les autres, et une fois et demie plus gros pendant un trajet en voiture", JSON.stringify({ voiture: lIgor.carBigger, trajet: lIgor.tripBigger, retour: lIgor.back }));
@@ -343,7 +343,7 @@ check(!lMbx.igor && !lMbx.basePois && lMbx.mbx && lMbx.mbx.vis === "visible" && 
   "thème Mapbox : les épingles d'Igor aussi (9 familles, dès le zoom 15), les étiquettes de lieux de Mapbox éteintes, sa police gardée", JSON.stringify(lMbx));
 check(JSON.stringify([lMbx.mbx, lMbx.views, lMbx.peaks, lMbx.stops, lMbx.filter, lMbx.sizeFree, lMbx.carBigger, lMbx.tripBigger]) === JSON.stringify([lIgor.mbx, lIgor.views, lIgor.peaks, lIgor.stops, lIgor.filter, lIgor.sizeFree, lIgor.carBigger, lIgor.tripBigger]),
   "les deux thèmes : mêmes épingles, mêmes zooms d'apparition, mêmes familles, mêmes tailles", JSON.stringify({ igor: [lIgor.mbx, lIgor.views, lIgor.peaks, lIgor.stops], mapbox: [lMbx.mbx, lMbx.views, lMbx.peaks, lMbx.stops] }));
-check(lMbx.colours === "" && /aucune recoloration/.test(lMbx.say), "thème Mapbox : aucune couleur demandée au style", lMbx.colours + " · " + lMbx.say);
+check(lMbx.colours === "", "thème Mapbox : aucune couleur demandée au style", lMbx.colours);
 await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector("#ptypes .lp-pills button[data-l=dawn]").click());
 check(await sc.evaluate(() => { const c = document.getElementById("site"); return localStorage.getItem("igor-eclairage") === "dawn" && c.lightPreset() === "dawn" && c.mbPreset === "dawn"; }), "thème Mapbox : « Aube » est appliqué à la carte et gardé");
 await sc.evaluate(() => { localStorage.removeItem("igor-theme"); localStorage.removeItem("igor-eclairage"); });
@@ -400,6 +400,12 @@ await sh.route("**/site/api/igor/tts", (route) => {
   ttsAsked.push({ text: body.text, site: route.request().headers()["x-igor-site"] });
   return body.text === "refus" ? route.fulfill({ status: 403, json: { error: "not allowed" } }) : body.text === "sans" ? route.fulfill({ status: 400, json: { error: "bad request" } }) : route.fulfill({ status: 200, contentType: "audio/mpeg", body: Buffer.alloc(64) });
 });
+const lieuAsked = [];
+await sh.route("**/site/api/igor/lieu", (route) => {
+  const body = JSON.parse(route.request().postData() || "{}");
+  lieuAsked.push({ body, site: route.request().headers()["x-igor-site"] });
+  return body.id === "ancien" ? route.fulfill({ status: 404, body: "" }) : route.fulfill({ status: 200, json: { ok: true, text: "Il ferme bientôt." } });
+});
 await sh.goto(origin + "/");
 await sh.addScriptTag({ url: "/site/site-hass.js" });
 const shOut = await sh.evaluate(async () => {
@@ -408,10 +414,14 @@ const shOut = await sh.evaluate(async () => {
   out.url = /^blob:/.test(ok.url); out.size = (await (await fetch(ok.url)).blob()).size;
   for (const t of ["refus", "sans"]) { try { await h.callApi("POST", "tts_get_url", { message: t }); out[t] = "pas d'erreur"; } catch (e) { out[t] = e.error || e.message; } }
   out.base = h.nivesBase;
+  out.lieu = await h.callApi("POST", "nives/lieu", { v: 1, id: "n1", nom: "Lieu", lat: 48, lon: 2 });
+  try { await h.callApi("POST", "nives/lieu", { v: 1, id: "ancien", nom: "Lieu", lat: 48, lon: 2 }); out.ancien = "pas d'erreur"; } catch (e) { out.ancien = e.status_code; }
   return out;
 });
 check(shOut.url && shOut.size === 64 && ttsAsked[0] && ttsAsked[0].text === "Bonjour" && ttsAsked[0].site === "1", "site-hass.js : tts_get_url demande le son à la voix d'Igor du site (/site/api/igor/tts) et le rend à la carte", JSON.stringify({ ...shOut, asked: ttsAsked[0] }));
 check(/rôle/.test(shOut.refus) && /pas réglée/.test(shOut.sans), "site-hass.js : un refus ou une voix non réglée donne sa raison", JSON.stringify({ refus: shOut.refus, sans: shOut.sans }));
+check(shOut.lieu && shOut.lieu.ok === true && shOut.lieu.text === "Il ferme bientôt." && lieuAsked[0] && lieuAsked[0].site === "1" && lieuAsked[0].body.v === 1 && lieuAsked[0].body.nom === "Lieu" && shOut.ancien === 404,
+  "site-hass.js : le lieu touché va à /site/api/igor/lieu tel quel ; un site sans cette route rend 404 à la carte", JSON.stringify({ lieu: shOut.lieu, ancien: shOut.ancien, asked: lieuAsked[0] }));
 check(shErrors.length === 0, "site-hass.js : aucune erreur", shErrors.join(" | "));
 await sh.close();
 

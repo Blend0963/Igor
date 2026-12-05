@@ -1,5 +1,5 @@
 """Les demandes d'igor-geo aux services extérieurs (Overpass, Foursquare, Tavily,
-PRIM, SNCF, IGN, Nextcloud) : jamais un relais ouvert.
+PRIM, SNCF, IGN, Wikipédia, Wikidata, Nextcloud) : jamais un relais ouvert.
 
 - Seules les adresses prévues sont jointes (https, hôte de la liste ; Nextcloud :
   l'hôte de l'option `nextcloud_url`), sans suivre de redirection (une clé ou le
@@ -9,6 +9,7 @@ PRIM, SNCF, IGN, Nextcloud) : jamais un relais ouvert.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -43,9 +44,26 @@ def _host(url: str) -> tuple[str, str] | None:
 FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (*P.OVERPASS, X.FSQ_URL, X.TAVILY_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL)) if h)
 
 
+# Wikipédia : un hôte par langue (« fr », « zh-min-nan »), rien d'autre de Wikimedia ; Wikidata : son seul site.
+WIKI_LANG = re.compile(r"^[a-z]{2,10}(-[a-z]{2,10}){0,2}$")
+WIKIDATA_HOST = "www.wikidata.org"
+
+
+def wiki_host(lang: str) -> str | None:
+    """L'hôte de Wikipédia dans cette langue ; None si ce n'est pas un code de langue."""
+    return f"{lang}.wikipedia.org" if isinstance(lang, str) and WIKI_LANG.match(lang) else None
+
+
+def _wiki(netloc: str) -> bool:
+    if netloc == WIKIDATA_HOST:
+        return True
+    lang, dot, rest = netloc.partition(".")
+    return bool(dot) and rest == "wikipedia.org" and WIKI_LANG.match(lang) is not None
+
+
 def allowed(url: str, extra_host: str | None = None) -> bool:
     h = _host(url)
-    return h is not None and (h[1] in FIXED_HOSTS or (extra_host is not None and h[1] == extra_host.lower()))
+    return h is not None and (h[1] in FIXED_HOSTS or _wiki(h[1]) or (extra_host is not None and h[1] == extra_host.lower()))
 
 
 def nextcloud_host(base_url: str) -> str | None:

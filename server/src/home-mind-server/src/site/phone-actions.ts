@@ -32,6 +32,20 @@ const percent = z.number().int().min(0).max(100);
 const numero = z.string().trim().regex(/^\+?[0-9 ().-]{2,30}$/).refine((n) => n.replace(/\D/g, "").length >= 2, "a phone number");
 const modeSon = z.enum(["normal", "vibreur", "silencieux", "ne_pas_deranger"]);
 const empty = z.object({}).strict();
+/**
+ * Un texte du guidage, nettoyé : retours à la ligne et tabulations en espaces, les autres caractères
+ * de contrôle (U+0000–U+001F, U+007F–U+009F) retirés, espaces de début et de fin retirées. La même
+ * règle que l'application (la trame de guidage, site/guidage-relais.ts).
+ */
+export function texteNet(value: string): string {
+  return value.replace(/\r\n|[\r\n\t]/g, " ").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").trim();
+}
+/** Un lieu où aller, choisi sur l'autoradio : des coordonnées bornées et un nom de 1 à 60 caractères une fois nettoyé (trop long : refusé). */
+const lieu = z.object({
+  lat: z.number().finite().min(-90).max(90),
+  lon: z.number().finite().min(-180).max(180),
+  nom: z.string().max(1000).transform(texteNet).refine((v) => v.length >= 1 && v.length <= 60),
+}).strict();
 const nothing = z.object({});
 
 /** What a phone answers about a number it knows (never checked as a number: « Inconnu » happens). */
@@ -104,6 +118,12 @@ const ACTIONS_ = {
   },
   lampe: { capacite: "lampe", arguments: z.object({ allumee: z.boolean() }).strict(), resultat: nothing },
   application_ouvrir: { capacite: "applications", arguments: z.object({ nom: said(40) }).strict(), resultat: z.object({ ouverte: text(100) }) },
+  // Le trajet, piloté depuis l'autoradio (site/guidage-relais.ts) : le téléphone calcule, l'autoradio choisit.
+  trajet_aller: { capacite: "telecommande", arguments: lieu, resultat: nothing },
+  trajet_etape: { capacite: "telecommande", arguments: lieu, resultat: nothing },
+  /** L'itinéraire `n` (0 : le premier) de l'offre datée `a` (ms), telle que la trame de guidage l'a donnée. */
+  trajet_choisir: { capacite: "telecommande", arguments: z.object({ a: z.number().int().min(0).max(9_999_999_999_999), n: z.number().int().min(0).max(3) }).strict(), resultat: nothing },
+  trajet_arreter: { capacite: "telecommande", arguments: empty, resultat: nothing },
   etat: {
     capacite: null,
     arguments: empty,
@@ -122,7 +142,12 @@ export const ACTIONS: { readonly [K in ActionName]: (typeof ACTIONS_)[K] } = ACT
 export const ACTION_NAMES = Object.keys(ACTIONS_) as ActionName[];
 
 /** What the head unit may ask the owner's phone (POST /site/app/telecommande). */
-export const REMOTE_ACTIONS = ["contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal"] as const satisfies readonly ActionName[];
+export const REMOTE_ACTIONS = [
+  "contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
+  "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter",
+] as const satisfies readonly ActionName[];
+/** Celles qui disent où va la personne : seulement au téléphone du MÊME propriétaire que l'autoradio. */
+export const TRAJET_ACTIONS = ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter"] as const satisfies readonly ActionName[];
 
 export function isAction(name: string): name is ActionName {
   return Object.hasOwn(ACTIONS_, name);

@@ -1151,14 +1151,17 @@
       var html = "<table class='ps-table'>" + rows.map((r) =>
         "<tr><th>" + r[0] + "</th><td>" + String(r[1]).replace(/</g, "&lt;") + "</td></tr>").join("") + "</table>";
       // Wikipédia: the OSM tag (fr:Page or a Qid) → the REST summary.
-      var wikiUrl = null, summary = null;
-      if (poi.wikipedia) {
+      var wikiUrl = null, summary = null, wikiName = "Wikipédia";
+      // En français d'abord (igor-geo choisit l'article) ; sans cette route, l'étiquette telle quelle, comme avant.
+      var wk = poi.wikipedia || poi.wikidata ? await gpsWiki(this._hass, poi.wikipedia, poi.wikidata, "", "") : null;
+      if (wk && wk.ok) { wikiUrl = wk.url; summary = wk.extract || null; wikiName = gpsWikiLabel(wk); }
+      else if (poi.wikipedia) {
         var m = String(poi.wikipedia).match(/^([a-z-]+):(.+)$/i);
         wikiUrl = m ? "https://" + m[1] + ".wikipedia.org/wiki/" + encodeURIComponent(m[2].replace(/ /g, "_")) : null;
       } else if (poi.wikidata) {
         wikiUrl = "https://www.wikidata.org/wiki/" + poi.wikidata;
       }
-      if (wikiUrl && /^https:\/\/([a-z-]+)\.wikipedia\.org\//.test(wikiUrl)) {
+      if (!(wk && wk.ok) && wikiUrl && /^https:\/\/([a-z-]+)\.wikipedia\.org\//.test(wikiUrl)) {
         var lang = wikiUrl.match(/^https:\/\/([a-z-]+)\.wikipedia\.org\//)[1];
         var page = decodeURIComponent(wikiUrl.split("/wiki/")[1]);
         try {
@@ -1170,8 +1173,8 @@
           }
         } catch (e) { /* no internet: the link still works later */ }
       }
-      if (summary) html += '<div class="ps-wiki"><b>Wikipédia</b><p>' + String(summary).replace(/</g, "&lt;") + "</p></div>";
-      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + wikiUrl + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir Wikipédia</a>';
+      if (summary) html += '<div class="ps-wiki"><b>' + wikiName + '</b><p>' + String(summary).replace(/</g, "&lt;") + "</p></div>";
+      if (wikiUrl) html += '<a class="ps-link" target="_blank" rel="noopener" href="' + wikiUrl + '"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir ' + wikiName + '</a>';
       sheet.querySelector(".mp-name").textContent = poi.name || poi.brand || fallbackName || "Lieu";
       sheet.querySelector(".ps-body").innerHTML = html || '<div class="ps-loading">Rien de plus.</div>';
     },
@@ -1871,7 +1874,6 @@
       } catch (e) { add("caméra", "? " + e.message); }
       try { var pj = map.getProjection && map.getProjection(); add("projection", (pj && pj.name) || "?"); } catch (e) { /* */ }
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
-      try { add("palette", this.mbPaletteSay()); } catch (e) { /* */ }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
       L.push(""); L.push(this.mbDiagServices());

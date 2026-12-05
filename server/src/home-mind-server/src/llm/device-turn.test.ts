@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceCallRefusal, deviceToolRefusal, isDeviceTool, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { deviceCallRefusal, deviceToolRefusal, updateRefusal, isDeviceTool, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { deviceMayCall } from "../site/devices.js";
 import { canRead, parseRoles } from "../site/roles.js";
 import { CONFIG_TOOLS, HOME_EXTRA_TOOLS, TOOL_DEFINITIONS } from "./tool-definitions.js";
@@ -164,5 +164,70 @@ describe("a device's own thread", () => {
     expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: "mado-thread:app-0123456789abcdef01234567" }).success).toBe(false);
     expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: "mado-thread:autre" }).success).toBe(true);
     expect(ChatRequestSchema.safeParse({ message: "continue", conversationId: null }).success).toBe(true);
+  });
+});
+
+describe("les mises à jour ne s'installent par aucun tour d'Igor", () => {
+  it("un tour borné refuse tout le domaine update, même pour un rôle qui liste tout", () => {
+    refused("update", "install", "update.coeur");
+    refused("update", "skip", "update.coeur");
+    refused("homeassistant", "turn_on", "update.coeur");
+  });
+  it("le refus vaut aussi pour l'administrateur, dont le tour n'est pas borné", () => {
+    expect(typeof updateRefusal("call_service", { domain: "update", service: "install", entity_id: "update.coeur" })).toBe("string");
+    expect(typeof updateRefusal("call_service", { domain: " Update ", service: "install" })).toBe("string");
+    expect(typeof updateRefusal("call_service", { domain: "homeassistant", service: "update.install", entity_id: "update.coeur" })).toBe("string");
+    expect(typeof updateRefusal("call_service", { domain: "homeassistant", service: "turn_on", entity_id: ["light.salon", "update.coeur"] })).toBe("string");
+    expect(typeof updateRefusal("call_service", { domain: "homeassistant", service: "turn_on", data: { entity_id: "update.coeur" } })).toBe("string");
+    expect(updateRefusal("call_service", { domain: "light", service: "turn_on", entity_id: "light.salon" })).toBeUndefined();
+    expect(updateRefusal("get_state", { entity_id: "update.coeur" })).toBeUndefined();
+  });
+  it("le refus dit de passer par l'écran « Mises à jour »", () => {
+    expect(updateRefusal("call_service", { domain: "update", service: "install", entity_id: "update.coeur" })).toContain("« Mises à jour »");
+  });
+  it("une automatisation qui installerait, ignorerait ou réarmerait une mise à jour est refusée, où que soit le service", () => {
+    const base = { alias: "Essai", trigger: [{ platform: "time", at: "03:00" }] };
+    const refusees: unknown[] = [
+      { ...base, action: [{ service: "update.install", target: { entity_id: "update.coeur" } }] },
+      { ...base, action: [{ action: "update.skip", target: { entity_id: "update.coeur" } }] },
+      { ...base, action: { service: " Update.Clear_Skipped " } },
+      { ...base, action: [{ choose: [{ conditions: [], sequence: [{ repeat: { count: 2, sequence: [{ action: "update.install" }] } }] }] }] },
+      { ...base, action: [{ if: [], then: [{ parallel: [{ service: "light.turn_on" }, { service: "update.install" }] }] }] },
+      { entity_id: "automation.essai", action: [{ service: "update.install" }] },
+    ];
+    for (const input of refusees) {
+      for (const outil of ["create_automation", "update_automation"]) expect(updateRefusal(outil, input as Record<string, unknown>), JSON.stringify(input)).toContain("« Mises à jour »");
+    }
+    expect(updateRefusal("create_automation", { ...base, action: [{ service: "light.turn_on", target: { entity_id: "light.salon" } }] })).toBeUndefined();
+    // Le nom ou la description peuvent en parler : seul un service compte.
+    expect(updateRefusal("create_automation", { ...base, alias: "update.install", description: "update.install", action: [{ service: "notify.notify", data: { message: "update.install" } }] })).toBeUndefined();
+    expect(updateRefusal("delete_automation", { entity_id: "automation.essai", action: [{ service: "update.install" }] })).toBeUndefined();
+  });
+  it("le gestionnaire d'outils l'applique à tous les tours : appareil, navigateur, tâche planifiée", async () => {
+    const { handleToolCall } = await import("./tool-handler.js");
+    const done: string[] = [];
+    const ha = { callService: async (d: string, s: string) => { done.push(`${d}.${s}`); return []; } } as never;
+    const input = { domain: "update", service: "install", entity_id: "update.coeur" };
+    const admin = (await handleToolCall(ha, "call_service", { ...input }, { conversationId: "mado-thread:app-x", turnId: "t1", userId: "u", deviceId: "a".repeat(24) })) as { error?: string; confirmation_required?: boolean };
+    expect([typeof admin.error, admin.confirmation_required]).toEqual(["string", undefined]);
+    expect(done).toEqual([]);
+    for (const ctx of [{ conversationId: "c", turnId: "t", userId: "u" }, { conversationId: "c", turnId: "t2", userId: "u", unattended: true }, undefined]) {
+      const dit = (await handleToolCall(ha, "call_service", { ...input }, ctx)) as { error?: string; confirmation_required?: boolean };
+      expect(dit.error).toContain("« Mises à jour »");
+      expect(dit.confirmation_required).toBeUndefined();
+    }
+    expect(done).toEqual([]);
+  });
+  it("le gestionnaire d'outils refuse l'automatisation avant toute confirmation et toute écriture", async () => {
+    const { handleToolCall } = await import("./tool-handler.js");
+    const ecrit: string[] = [];
+    const ha = { createAutomation: async () => { ecrit.push("create"); return {}; }, updateAutomation: async () => { ecrit.push("update"); return {}; }, listAutomations: async () => [] } as never;
+    const action = [{ service: "update.install", target: { entity_id: "update.coeur" } }];
+    const cree = (await handleToolCall(ha, "create_automation", { alias: "Essai", trigger: [{ platform: "time", at: "03:00" }], action }, { conversationId: "c", turnId: "t", userId: "u" })) as { error?: string; confirmation_required?: boolean };
+    expect(cree.error).toContain("« Mises à jour »");
+    expect(cree.confirmation_required).toBeUndefined();
+    const change = (await handleToolCall(ha, "update_automation", { entity_id: "automation.essai", action })) as { error?: string };
+    expect(change.error).toContain("« Mises à jour »");
+    expect(ecrit).toEqual([]);
   });
 });

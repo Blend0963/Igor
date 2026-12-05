@@ -556,7 +556,18 @@ if (siteRolesFile && siteProxies.length) {
     const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
     const geoSetup = geoConfigFromEnv(process.env);
     const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
-    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}) }));
+    // Le morceau 7 (voiture, mises à jour, lieu touché) : chaque lot prépare ses dépendances lui-même,
+    // dans son propre fichier, à partir de ce que le site a déjà (site/contexte.ts).
+    const siteEvents = (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken);
+    const contexte: import("./site/contexte.js").SiteContexte = {
+      env: process.env, haUrl: config.haUrl, roles, ha: siteHa, ask: siteAsk, events: siteEvents, messages: deviceMessages, devices, geo: geoRelay,
+      memory, oneShot: (label) => createOneShot(config, label), phraseQuota, dataDir, timeZone: () => scheduler.timeZone(), log: (line) => console.log(line),
+    };
+    const voiture = (await import("./site/app-voiture.js")).voitureDeps(contexte);
+    const maj = (await import("./site/app-maj.js")).majDeps(contexte);
+    const { createPhraseLieu, lieuDeps } = await import("./llm/phrase-lieu.js");
+    const lieu = createPhraseLieu(lieuDeps(contexte));
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -573,7 +584,7 @@ if (siteRolesFile && siteProxies.length) {
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
-        events: (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken),
+        events: siteEvents, voiture, ...(maj ? { maj } : {}), ...(lieu ? { lieu } : {}),
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(siteIgor.speak ? { speak: siteIgor.speak } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),

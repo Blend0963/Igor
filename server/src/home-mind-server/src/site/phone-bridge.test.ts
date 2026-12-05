@@ -41,9 +41,12 @@ describe("the closed list of actions", () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([
       "agenda_creer", "agenda_lire", "appel_en_cours", "appel_raccrocher", "appel_repondre", "appeler", "appels_journal", "application_ouvrir",
       "contacts_chercher", "etat", "lampe", "medias", "medias_etat", "minuteur", "notification_repondre", "notifications_lire", "notifications_vider",
-      "reveil_prochain", "reveil_regler", "sms_envoyer", "sms_lire", "son_regler",
+      "reveil_prochain", "reveil_regler", "sms_envoyer", "sms_lire", "son_regler", "trajet_aller", "trajet_arreter", "trajet_choisir", "trajet_etape",
     ]);
-    expect([...REMOTE_ACTIONS].sort()).toEqual(["appel_en_cours", "appel_raccrocher", "appel_repondre", "appeler", "appels_journal", "contacts_chercher", "medias", "medias_etat"]);
+    expect([...REMOTE_ACTIONS].sort()).toEqual([
+      "appel_en_cours", "appel_raccrocher", "appel_repondre", "appeler", "appels_journal", "contacts_chercher", "medias", "medias_etat",
+      "trajet_aller", "trajet_arreter", "trajet_choisir", "trajet_etape",
+    ]);
   });
   it("checks the arguments strictly", () => {
     expect(ACTIONS.sms_envoyer.arguments.safeParse({ numero: "+33 6 12 34 56 78", texte: "Bonjour" }).success).toBe(true);

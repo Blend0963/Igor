@@ -112,6 +112,18 @@ Le cœur d'Igor quitte Home Assistant pour sa propre machine. Home Assistant gar
 | `infra` | Ce qui fait tourner le reste : fiches des machines, fichiers compose, sauvegardes, runbooks. Sa partie propre à une maison reste hors de ce dépôt public. | à écrire |
 | l'atelier (sandbox) | Là où Igor développe : il y exécute des commandes et teste du code, sans secret et sans accès à la maison. | à créer |
 
+### Le site d'Igor et les applications
+
+`igor-core` sert aussi **le site d'Igor** : la porte par laquelle les navigateurs (derrière un portail d'identité) et les applications Android (téléphone, tablette, autoradio) atteignent Igor et, à travers lui, la maison. Les applications ne parlent jamais à Home Assistant directement : chaque appareil est appairé, signe ses requêtes avec une clé qui ne le quitte pas, et son **rôle** dit ce qu'il lit, ce qu'il commande et ce qu'il reçoit. Le site est aussi le seul client d'`igor-geo`.
+
+Depuis la 0.67 :
+
+- **L'autoradio passe par le site.** L'application de la voiture lit le véhicule (OBD) et envoie ses mesures, ses trajets, ses défauts et les gestes du carnet d'entretien au site, qui les relaie à Home Assistant. Ce qui ne doit pas se perdre attend dans une file sur l'appareil et n'est fait qu'une fois (chaque élément a son identifiant). Seul un rôle marqué « véhicule » a ces routes ; le site ne garde rien des mesures.
+- **Les mises à jour se lancent depuis l'application**, pour un appareil administrateur confirmé seulement, en deux temps : préparer (le site dit exactement ce qui sera installé et rend un jeton à usage unique), puis confirmer. Pour Home Assistant, le site appelle l'installation des mises à jour que l'appareil a vues. Pour Igor, il ne fait que **déposer une demande** (un identifiant et une version validée) dans un dossier partagé ; c'est un petit service de la machine, hors du conteneur, qui télécharge, redémarre, vérifie la santé et revient en arrière si besoin. Le site n'a ni Docker ni accès à la machine. Aucun autre chemin n'installe une mise à jour : ni les commandes ordinaires du site, ni un tour d'Igor venu d'un appareil.
+- **Le lieu touché sur la carte** : la carte envoie des faits sur le lieu, jamais une consigne ; Igor calcule ce qu'il sait d'utile (horaires, prochains départs, prix du carburant, pluie…) et ne dit une phrase que s'il a quelque chose à dire.
+
+Ce qui est propre à une maison (les entités du carnet, l'identifiant du relais, les rôles) vit dans des fichiers de données de la machine, jamais dans ce dépôt.
+
 ### Les étapes
 
 Chacune est indépendante, testable et réversible.

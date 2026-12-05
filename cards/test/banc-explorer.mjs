@@ -28,6 +28,7 @@ function fakeSite(HERE, NOW) {
     { key: "c".repeat(20), source: "telephone", started_at: NOW - 26 * 3600e3, ended_at: NOW - 26 * 3600e3 + 11 * 60e3, distance_m: 4200, duration_s: 660, start: [2.3488, 48.8534], end: [2.36, 48.86], obd: null },
   ];
   const calls = [];
+  const says = { lieu: "", bodies: [], phrases: [], wikis: [], wiki: { ok: true, lang: "en", title: "Little Zinc", url: "https://en.wikipedia.org/wiki/Little_Zinc", extract: "A bistro.", repli: true } };
   const api = (method, path, body) => {
     const [p, q = ""] = path.replace(/^nives\//, "").split("?");
     calls.push(method + " " + p);
@@ -54,6 +55,14 @@ function fakeSite(HERE, NOW) {
     if (p === "places/near") return { ok: true, places: Q.get("s") && /pharmacy/.test(Q.get("s")) ? places : [] };
     if (p === "places/info") return { ok: false };
     if (p === "place/more") return { ok: true, fsq: { rating: 8.8, price: "€€", open_now: true, category: "Bistrot", tel: "+33 1 00 00 00 00", website: "https://exemple.fr" }, web: null };
+    // Le lieu touché : des faits envoyés au site, qui répond `says.lieu` ("" : rien à dire ; 404 : un site ancien).
+    if (p === "lieu" && method === "POST") {
+      says.bodies.push(body);
+      if (says.lieu === 404) throw Object.assign(new Error("404"), { status_code: 404 });
+      return { ok: true, text: says.lieu };
+    }
+    if (p === "phrase" && method === "POST") { says.phrases.push(body); return { ok: true, text: "L'ancienne phrase." }; }
+    if (p === "place/wiki") { says.wikis.push(q); return says.wiki; }
     if (p === "transit") return { enabled: true, ok: true, stop: { name: "La Défense" }, departures: [
       { mode: "RER", line: "A", color: "#E2231A", text_color: "#FFFFFF", direction: "Cergy-le-Haut", min: 3, time: "17:45", realtime: true },
       { mode: "RER", line: "A", color: "#E2231A", text_color: "#FFFFFF", direction: "Boissy-Saint-Léger", min: 6, time: "17:48", realtime: true },
@@ -68,7 +77,7 @@ function fakeSite(HERE, NOW) {
       { name: "La Cantine", lat: HERE.lat + 0.006, lon: HERE.lon - 0.002, city: "Paris" }].map((x) => ({ ...x, kind: d.kind })) }),
     car_fuel: () => ({ ok: true, stations: [{ id: 1, lat: HERE.lat + 0.01, lon: HERE.lon, brand: "Total", address: "quai", city: "Paris", prices: { gazole: 1.789 } }] }),
   };
-  return { api, services, saved, calls };
+  return { api, services, saved, calls, says };
 }
 
 // Une page avec la carte : la configuration donnée, le site simulé.
@@ -120,7 +129,7 @@ export async function openExplorer(browser, origin, { width = 420, height = 880,
       },
       user: { id: "banc", name: "Banc" }, language: "fr", locale: { language: "fr" }, config: { unit_system: { length: "km" } },
       // Dans Home Assistant, les chemins du site (lieux gardés, trajets) n'existent pas.
-      callApi: async (method, path, body) => { if (!onSite && /^nives\/(saved|trips)/.test(path)) throw Object.assign(new Error("404"), { status_code: 404 }); return site.api(method, path, body); },
+      callApi: async (method, path, body) => { if (!onSite && /^nives\/(saved|trips|lieu|place\/wiki)/.test(path)) throw Object.assign(new Error("404"), { status_code: 404 }); return site.api(method, path, body); },
       callWS: async (msg) => {
         if (msg && msg.type === "call_service" && msg.domain === "nives" && site.services[msg.service]) return { context: {}, response: site.services[msg.service](msg.service_data || {}) };
         throw new Error("banc : pas de service");
@@ -274,6 +283,40 @@ export async function ecransExplorer(browser, origin, { check, out, mapboxDist, 
   check(kept.calls.includes("POST saved") && kept.n === 1 && kept.tile.includes("Gardé"), "Garder : le lieu va au magasin du site (POST …/saved) et la tuile devient « Gardé »", JSON.stringify(kept));
   await page.close();
 
+  // 5 bis. Le lieu touché : la carte envoie des faits (jamais une consigne) ; rien à dire → pas de bulle ;
+  // quelque chose à dire → la bulle d'Igor ; un site ancien (404) → l'ancienne phrase. Wikipédia par place/wiki.
+  ({ page, errors } = await open({}));
+  const touche = async (says) => {
+    await card(page, (c) => c.closePick());
+    await page.evaluate((v) => { const s = window.__site.says; s.lieu = v; s.bodies.length = 0; s.phrases.length = 0; }, says);
+    await card(page, (c) => c.placeVignette({ ll: [2.3498, 48.8544], props: { id: "n77", name: "Le Petit Zinc", subclass: "restaurant", class: "restaurant" } }));
+    await page.waitForTimeout(5200);
+    return page.evaluate(() => { const s = window.__site.says, x = document.getElementById("x")._pick.getElement().querySelector(".pv-x"); return { shown: !x.hidden, text: x.textContent, bodies: s.bodies.slice(), phrases: s.phrases.length }; });
+  };
+  const rien = await touche("");
+  const corps = rien.bodies[0] || {};
+  check(rien.bodies.length === 1 && rien.phrases === 0 && !rien.shown, "Le lieu touché : Igor n'a rien à dire → aucune bulle, et l'ancienne phrase n'est pas demandée", JSON.stringify({ shown: rien.shown, text: rien.text, lieu: rien.bodies.length, phrases: rien.phrases }));
+  check(corps.v === 1 && corps.id === "n77" && corps.nom === "Le Petit Zinc" && corps.sous_classe === "restaurant" && typeof corps.lat === "number" && Number.isInteger(corps.distance_m) && corps.mode === "car"
+    && JSON.stringify(corps.fsq) === JSON.stringify({ note: 8.8, prix: 2, ouvert: true }) && !("question" in corps) && !("contexte" in corps)
+    && Object.keys(corps).every((k) => ["v", "id", "nom", "sous_classe", "lat", "lon", "distance_m", "mode", "tags", "fsq", "web"].includes(k)),
+    "Le lieu touché : la carte envoie des faits (nom, genre, distance, Foursquare), aucune consigne", JSON.stringify(corps));
+  const dit = await touche("Il ferme dans vingt minutes.");
+  check(dit.shown && /^Igor/.test(dit.text) && /Il ferme dans vingt minutes\./.test(dit.text) && dit.phrases === 0, "Le lieu touché : Igor a quelque chose à dire → sa bulle", JSON.stringify(dit.text));
+  await shot(page, "05b-lieu-touche");
+  const ancien = await touche(404);
+  check(ancien.bodies.length === 1 && ancien.phrases === 1 && ancien.shown && /L'ancienne phrase\./.test(ancien.text), "Le lieu touché : un site sans cette route (404) → l'ancienne phrase d'Igor", JSON.stringify({ text: ancien.text, phrases: ancien.phrases }));
+  await card(page, (c) => Array.from(c._pick.getElement().querySelectorAll("button")).find((b) => (b.querySelector("span") || {}).textContent === "Wikipédia").click());
+  await page.waitForTimeout(400);
+  const wiki = await page.evaluate(() => { const x = document.getElementById("x")._pick.getElement().querySelector(".pv-x"), a = x.querySelector("a"); return { text: x.textContent, href: a && a.getAttribute("href"), asked: window.__site.says.wikis.slice() }; });
+  check(/^Wikipédia \(en anglais\) · Little Zinc/.test(wiki.text) && /A bistro\./.test(wiki.text) && wiki.href === "https://en.wikipedia.org/wiki/Little_Zinc" && /name=Le%20Petit%20Zinc/.test(wiki.asked[0] || ""),
+    "Wikipédia : l'article vient de place/wiki ; pas en français → « Wikipédia (en anglais) »", JSON.stringify(wiki));
+  await page.evaluate(() => { window.__site.says.wiki = { ok: true, lang: "fr", title: "Le Petit Zinc", url: "https://fr.wikipedia.org/wiki/Le_Petit_Zinc", extract: "Un bistrot.", repli: false }; });
+  await card(page, (c) => Array.from(c._pick.getElement().querySelectorAll("button")).find((b) => (b.querySelector("span") || {}).textContent === "Wikipédia").click());
+  await page.waitForTimeout(400);
+  const wikiFr = await page.evaluate(() => document.getElementById("x")._pick.getElement().querySelector(".pv-x").textContent);
+  check(/^Wikipédia · Le Petit Zinc/.test(wikiFr) && /Un bistrot\./.test(wikiFr), "Wikipédia : en français quand l'article existe", wikiFr);
+  await page.close();
+
   // 6. Une gare : les lignes en pastilles, les passages, À pied · Garder · Partager.
   ({ page, errors } = await open({}));
   await card(page, (c) => c.placeVignette({ ll: [2.3498, 48.8544], props: { name: "La Défense", subclass: "station", class: "railway" } }));
@@ -329,6 +372,12 @@ export async function ecransExplorer(browser, origin, { check, out, mapboxDist, 
   await card(page, (c, r) => { c.closePick(); r.getElementById("trips").click(); });
   await page.waitForTimeout(600);
   const ha = await page.evaluate(() => ({ local: JSON.parse(localStorage.getItem("igor-gps-saved") || "{}").places?.length || 0, site: window.__site.calls.filter((x) => /saved/.test(x)).length, note: (document.getElementById("x").shadowRoot.querySelector("#tpanel .c-note") || {}).textContent || "" }));
+  // Dans Home Assistant, ni « lieu » ni « place/wiki » : l'ancienne phrase d'Igor, comme avant.
+  await card(page, (c) => { c.closePick(); c.placeVignette({ ll: [2.3498, 48.8544], props: { name: "Le Petit Zinc", subclass: "restaurant", class: "restaurant" } }); });
+  await page.waitForTimeout(5200);
+  const haLieu = await page.evaluate(() => ({ text: document.getElementById("x")._pick.getElement().querySelector(".pv-x").textContent, phrases: window.__site.says.phrases.length, lieu: window.__site.says.bodies.length }));
+  check(haLieu.phrases >= 1 && haLieu.lieu === 0 && /L'ancienne phrase\./.test(haLieu.text), "Dans Home Assistant : la phrase d'Igor comme avant (pas de route « lieu »)", JSON.stringify(haLieu));
+  await card(page, (c) => c.closePick());
   check(ha.local === 1 && ha.site === 0 && /site/.test(ha.note), "Dans Home Assistant : Garder reste dans le navigateur, Mes trajets renvoie au site", JSON.stringify(ha));
   // 11. Le second écran (display_only : le téléphone sous l'autoradio) : ni barre, ni feuille ajoutées.
   ({ page, errors } = await open({ config: { display_only: true } }));

@@ -72,10 +72,12 @@ const orderSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ouvrir"), value: z.string().regex(PAGE) }).strict(),
   // Shown by the phone in a notification, with « Ouvrir » or « Copier ».
   z.object({ kind: z.literal("lien"), value: z.string().max(2000).refine(isHttpsLink) }).strict(),
+  // La voiture (l'autoradio) : effacer ou relire les défauts. Ne part qu'aux rôles `vehicle`.
+  z.object({ kind: z.literal("obd"), value: z.enum(["effacer", "relire"]) }).strict(),
   z.object({ kind: z.literal("texte"), value: z.string().refine((v) => Array.from(v).length <= TEXT_MAX).transform((v) => cleanText(v, TEXT_MAX, true)).refine((v) => v.length > 0) }).strict(),
 ]);
 export type Order = z.infer<typeof orderSchema>;
-export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte"] as const;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd"] as const;
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -116,7 +118,7 @@ const stateSchema = z.object({
 export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage"; data: Record<string, unknown> }
 
 interface Entry { id: string; event: "message" | "ordre"; at: number; data: Record<string, unknown> }
 interface Kept extends Position { receivedAt: number }
@@ -303,8 +305,10 @@ export class DeviceMessages {
   /** An order (already checked by parseOrder) to `to`; the number of devices, undefined when `to` names nothing. */
   order(to: string, order: Order): number | undefined {
     const checked = parseOrder(order);
-    const devices = this.recipients(to);
-    if (!devices || !checked) return undefined;
+    const named = this.recipients(to);
+    if (!named || !checked) return undefined;
+    // « obd » n'a de sens que pour la voiture : jamais dans la file d'un téléphone ou d'une tablette.
+    const devices = checked.kind === "obd" ? named.filter((d) => this.options.roles.some((r) => r.device && r.vehicle && r.name === d.role)) : named;
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
     return devices.length;
   }

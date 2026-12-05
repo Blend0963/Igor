@@ -78,9 +78,42 @@ export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceR
   const data = (input.data ?? {}) as Record<string, unknown>;
   // Everything named must be at the one place the role is asked about: nothing aimed through the data.
   if ("entity_id" in data || "target" in data || WIDE_TARGETS.some((k) => k in data)) return NOT_HERE;
+  // Les mises à jour ont leur seul chemin (site/app-maj.ts) : jamais par un tour d'Igor.
+  if (domain === "update") return NOT_HERE;
   const named = ids(input.entity_id);
+  if (named.some((e) => e.startsWith("update."))) return NOT_HERE;
   if (named.length === 0 || named.some((e) => !ID.test(e) || protectedEntities.has(e))) return NOT_HERE;
   return reach.mayCall(`${domain}.${service}`, named) ? undefined : NOT_HERE;
+}
+
+const UPDATE_REFUSAL = "NOTHING was done. Home Assistant updates (update.*) are never installed, skipped or automated by Igor, whatever is answered next. Say so plainly: updates are done on the screen « Mises à jour », with a confirmation. Do not try another way.";
+const UPDATE_SERVICE = /^update\.(install|skip|clear_skipped)$/;
+
+/** Un service de mise à jour quelque part dans une configuration d'automatisation (`service` ou `action`, à toute profondeur). */
+function appelleUpdate(v: unknown, profondeur = 0): boolean {
+  if (!v || typeof v !== "object") return false;
+  // Trop profond pour être lu : refusé plutôt que deviné.
+  if (profondeur > 40) return true;
+  if (Array.isArray(v)) return v.some((x) => appelleUpdate(x, profondeur + 1));
+  return Object.entries(v as Record<string, unknown>).some(([k, x]) =>
+    (k === "service" || k === "action") && typeof x === "string" ? UPDATE_SERVICE.test(x.trim().toLowerCase()) : appelleUpdate(x, profondeur + 1));
+}
+
+/**
+ * Les mises à jour de Home Assistant (update.*) ne s'installent jamais par un tour d'Igor, d'où
+ * qu'il vienne (appareil, navigateur, tâche planifiée, Assist) : le seul chemin est l'écran
+ * « Mises à jour » (site/app-maj.ts), avec confirmation et journal. Ni par call_service, ni par
+ * une automatisation qu'Igor écrirait pour le faire plus tard. Rend le refus, ou undefined.
+ */
+export function updateRefusal(name: string, input: Record<string, unknown>): string | undefined {
+  if (name === "create_automation" || name === "update_automation") return appelleUpdate(input) ? UPDATE_REFUSAL : undefined;
+  if (name !== "call_service") return undefined;
+  const domain = String(input.domain ?? "").trim().toLowerCase();
+  const service = String(input.service ?? "").trim().toLowerCase();
+  const data = input.data && typeof input.data === "object" && !Array.isArray(input.data) ? (input.data as Record<string, unknown>) : {};
+  const target = data.target && typeof data.target === "object" && !Array.isArray(data.target) ? (data.target as Record<string, unknown>) : {};
+  const named = [...ids(input.entity_id), ...ids(data.entity_id), ...ids(target.entity_id)];
+  return domain === "update" || service.startsWith("update.") || named.some((e) => e.startsWith("update.")) ? UPDATE_REFUSAL : undefined;
 }
 
 /** The call as it is sent once allowed: exactly what was checked, not the model's own spelling of it. */

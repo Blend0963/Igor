@@ -89,6 +89,11 @@ const roleSchema = z.object({
    * list and receives its state (the head unit). "none" by default.
    */
   phone: z.enum(["none", "telecommande", "tout"]).default("none"),
+  /**
+   * La voiture (site/app-voiture.ts) : un appareil de ce rôle envoie ses mesures et sa file, lit le
+   * carnet et reçoit les ordres « obd ». Pour l'autoradio ; jamais pour une personne.
+   */
+  vehicle: z.boolean().default(false),
 }).superRefine((role, ctx) => {
   // The devices' API aims at « all », a device id or a role name: the first two cannot be names.
   if (role.name === "all" || /^[0-9a-f]{24}$/.test(role.name)) ctx.addIssue({ code: "custom", message: `role "${role.name}": this name is reserved (« all » or a device id)` });
@@ -100,6 +105,7 @@ const roleSchema = z.object({
   if ((role.notify || role.sendPosition || role.positions.length) && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": notify, sendPosition and positions are for device roles only` });
   if (role.phone !== "none" && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": phone is for device roles only` });
   if (role.phone === "tout" && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": phone « tout » needs admin` });
+  if (role.vehicle && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": vehicle is for device roles only` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
 });
 

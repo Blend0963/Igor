@@ -1,0 +1,475 @@
+/**
+ * Le guidage du téléphone vers l'autoradio : le schéma de la trame, puis la route sur la porte
+ * entière (qui publie, qui reçoit, la cadence, la main, l'ouverture du flux, la position de la
+ * voiture). Tout est inventé : ni lieu, ni appareil, ni personne de la maison.
+ */
+import { describe, expect, it } from "vitest";
+import { parseRoles } from "./roles.js";
+import { bench, type Bench, type Send } from "./app-test-kit.js";
+import { GUIDAGE_FRAIS, GUIDAGE_MAX_OCTETS, lireTrame, PICTOS } from "./guidage-relais.js";
+import { ACTIONS, REMOTE_ACTIONS } from "./phone-actions.js";
+
+const ROLES = parseRoles({ roles: [
+  { name: "telephone", device: true, admin: true, read: ["*"], phone: "tout", sendPosition: true },
+  { name: "autoradio", device: true, read: ["sensor.*"], phone: "telecommande" },
+  { name: "tablette", device: true, read: ["light.*"] },
+] });
+const T0 = 2_000_000_000_000;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** L'exemple du contrat (§ 5.1), avec des lieux inventés. */
+const TRAME = {
+  v: 1, seq: 412, a: T0, guide: true,
+  destination: { nom: "Place d'essai", lat: 10.5, lon: 20.25, etapes: [{ nom: "Station d'essai", lat: 10.4, lon: 20.2 }] },
+  virage: { picto: "arrow-right-top", m: 300, texte: "Tournez à droite", puis: "puis à gauche", puisM: 150, rue: "Rue de l'Essai", direction: "Ville d'essai", numeros: ["D 14"], sortie: "12", voies: "g|d*", voiesM: 250, continuez: false },
+  reste: { m: 14200, s: 1320, arrivee: T0 + 1_320_000, bouchonsMin: 6, etape: { nom: "Station d'essai", arrivee: T0 + 700_000 } },
+  route: { rue: "Rue de l'Essai", limite: 50 },
+  radar: { m: 420, limite: 80, quoi: "Radar fixe", sansVitesse: false },
+  jonction: { modele: "rond_point", m: 380, cote: "d", voies: 2, voiesSortie: 1, branches: 4, sortie: 2, angle: 90, bras: [0, 90, 180, 270], ville: "Ville d'essai", suivant: { picto: "arrow-left-top", texte: "Tournez à gauche", m: 220 } },
+  devant: [
+    { t: "c", m: 2300, nom: "Radar fixe 80" },
+    { t: "f", m: 5100, nom: "Station d'essai", prix: 1.689, lat: 10.41, lon: 20.21 },
+    { t: "j", m: 7400, nom: "+6 min", long: 1800, niveau: 2 },
+    { t: "p", m: 12000, nom: "péage" },
+    { t: "w", m: 9000, nom: "Forte pluie", long: 12000, sorte: "rain", conseil: "distances doublées" },
+    { t: "e", m: 6000, nom: "Station d'essai" },
+  ],
+  meteoArrivee: { temp: 7, texte: "pluie", condition: "rainy" },
+  itineraires: { a: T0, choix: [{ min: 38, km: 21.7, bouchonsMin: 0, nom: "Le plus rapide", peageEur: 3.4, totalEur: 6.1, estime: false, zfe: false, meteo: "pluie vers 18 h" }] },
+  dire: { id: 87, sorte: "virage", texte: "Dans 400 mètres, tournez à droite" },
+};
+const BATTEMENT = { v: 1, seq: 1, a: T0, guide: false };
+
+async function listen(res: Response, ms: number): Promise<string> {
+  const reader = res.body!.getReader();
+  let text = "";
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const part = await Promise.race([reader.read(), wait(end - Date.now()).then(() => null)]);
+    if (!part || part.done) break;
+    text += new TextDecoder().decode(part.value);
+  }
+  reader.cancel().catch(() => {});
+  return text;
+}
+const guidages = (text: string) =>
+  [...text.matchAll(/event: (\w+)\ndata: (.*)\n\n/g)].filter((m) => m[1] === "guidage").map((m) => JSON.parse(m[2]) as Record<string, unknown>);
+
+/** Un téléphone posé dans la voiture : il se laisse piloter et dit qu'il y est. */
+async function dansLaVoiture(b: Bench, tel: Send): Promise<void> {
+  expect((await tel("POST", "/etat", { capacites: ["telecommande"] })).status).toBe(200);
+  expect((await tel("POST", "/declencheur", { nom: "voiture", actif: true, at: T0 })).status).toBe(200);
+  b.advance(2500);
+}
+const banc = (options = {}) => bench(ROLES, { events: { subscribe: () => () => {} }, streamCheckMs: 1000, heartbeatMs: 1000, ...options });
+const publie = async (qui: Send, corps: unknown): Promise<[number, unknown]> => {
+  const res = await qui("POST", "/guidage", corps);
+  return [res.status, await res.json()];
+};
+
+describe("le schéma de la trame", () => {
+  const sans = (patch: Record<string, unknown>) => lireTrame({ ...TRAME, ...patch });
+
+  it("prend l'exemple du contrat tel quel, et le battement hors guidage", () => {
+    expect(lireTrame(TRAME)).toEqual(TRAME);
+    expect(lireTrame(BATTEMENT)).toEqual(BATTEMENT);
+    // Aucune règle croisée avec `guide` : une offre d'itinéraires arrive avant le guidage.
+    expect(lireTrame({ ...BATTEMENT, itineraires: TRAME.itineraires })).toEqual({ ...BATTEMENT, itineraires: TRAME.itineraires });
+    // Un objet `route` vide est permis ; un entier écrit 300.0 est un entier.
+    expect(lireTrame({ ...BATTEMENT, route: {} })).toEqual({ ...BATTEMENT, route: {} });
+    expect(lireTrame(JSON.parse('{"v":1,"seq":7,"a":1796480000000,"guide":false,"radar":{"m":300.0,"quoi":"Radar"}}'))).toBeDefined();
+  });
+
+  it("refuse une clé inconnue et null, à tous les étages", () => {
+    expect(sans({ consigne: "x" })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, mdi: "x" } })).toBeUndefined();
+    expect(sans({ destination: { ...TRAME.destination, etapes: [{ nom: "x", lat: 1, lon: 1, id: 3 }] } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, suivant: { picto: "arrow-up", texte: "x", m: 1, z: 1 } } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...TRAME.itineraires.choix[0], peage: true }] } })).toBeUndefined();
+    expect(sans({ virage: null })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, puis: null } })).toBeUndefined();
+    expect(sans({ devant: [{ t: "f", m: 10, nom: "x", prix: null }] })).toBeUndefined();
+  });
+
+  it("types stricts : un nombre n'est pas une chaîne, un booléen n'est pas un nombre", () => {
+    expect(sans({ seq: "412" })).toBeUndefined();
+    expect(sans({ guide: 1 })).toBeUndefined();
+    expect(sans({ guide: "oui" })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, m: "300" } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, continuez: 0 } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, texte: 3 } })).toBeUndefined();
+  });
+
+  it("borne chaque nombre : fini, dans ses limites (bornes comprises)", () => {
+    expect(sans({ v: 2 })).toBeUndefined();
+    expect(sans({ seq: -1 })).toBeUndefined();
+    expect(sans({ seq: 1.5 })).toBeUndefined();
+    expect(sans({ seq: Number.MAX_SAFE_INTEGER })).toBeDefined();
+    expect(sans({ a: 9_999_999_999_999 })).toBeDefined();
+    expect(sans({ a: 10_000_000_000_000 })).toBeUndefined();
+    expect(sans({ destination: { nom: "x", lat: 90, lon: -180 } })).toBeDefined();
+    expect(sans({ destination: { nom: "x", lat: 90.01, lon: 0 } })).toBeUndefined();
+    expect(sans({ destination: { nom: "x", lat: 0, lon: 180.01 } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, m: -1 } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, m: 10_000_000 } })).toBeDefined();
+    expect(sans({ virage: { ...TRAME.virage, m: 10_000_001 } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, m: 300.5 } })).toBeUndefined();
+    expect(sans({ reste: { ...TRAME.reste, s: 864_001 } })).toBeUndefined();
+    expect(sans({ reste: { ...TRAME.reste, bouchonsMin: 1441 } })).toBeUndefined();
+    expect(sans({ route: { limite: 4 } })).toBeUndefined();
+    expect(sans({ route: { limite: 151 } })).toBeUndefined();
+    expect(sans({ route: { limite: 5 } })).toBeDefined();
+    expect(sans({ radar: { ...TRAME.radar, limite: 0.5 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, m: -1 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, voies: 0 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, voiesSortie: 13 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, angle: 361 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, angle: 90.5 } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, bras: [0, 361] } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: 61, texte: "x" } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: -81, texte: "x" } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: 7.5, texte: "x" } })).toBeUndefined();
+    const choix = TRAME.itineraires.choix[0];
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, min: 14_401 }] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, km: 10_000.5 }] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, peageEur: 1000.01 }] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, totalEur: 10_000.01 }] } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, id: -1 } })).toBeUndefined();
+    // JSON n'écrit ni NaN ni l'infini, mais le schéma ne s'y fie pas.
+    expect(sans({ destination: { nom: "x", lat: Number.NaN, lon: 0 } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: [{ ...choix, km: Number.POSITIVE_INFINITY }] } })).toBeUndefined();
+  });
+
+  it("les listes fermées : pictogrammes, côté, modèle, condition, genre de phrase", () => {
+    expect(PICTOS).toHaveLength(15);
+    for (const picto of PICTOS) expect(sans({ virage: { ...TRAME.virage, picto } }), picto).toBeDefined();
+    for (const picto of ["droite", "mdi:arrow-up", "Arrow-up", ""]) expect(sans({ virage: { ...TRAME.virage, picto } }), picto).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, suivant: { picto: "gauche", texte: "x", m: 1 } } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, cote: "c" } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, modele: "Rond-point" } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, modele: "a".repeat(33) } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: 7, texte: "pluie", condition: "partly_cloudy" } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: 7, texte: "pluie", condition: "a".repeat(25) } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: 7, texte: "pluie", condition: "clear-night" } })).toBeDefined();
+    expect(sans({ meteoArrivee: { texte: "pluie" } })).toBeUndefined();
+    for (const sorte of ["virage", "alerte", "info"]) expect(sans({ dire: { ...TRAME.dire, sorte } })).toBeDefined();
+    expect(sans({ dire: { ...TRAME.dire, sorte: "nav" } })).toBeUndefined();
+  });
+
+  it("les listes : 24 points devant, 8 étapes, 4 numéros de route, 12 bras, 1 à 4 itinéraires", () => {
+    const point = { t: "c", m: 100, nom: "Radar" };
+    expect(lireTrame({ ...BATTEMENT, devant: Array.from({ length: 24 }, () => point) })).toBeDefined();
+    expect(lireTrame({ ...BATTEMENT, devant: Array.from({ length: 25 }, () => point) })).toBeUndefined();
+    const etape = { nom: "x", lat: 1, lon: 1 };
+    expect(sans({ destination: { ...etape, etapes: Array.from({ length: 8 }, () => etape) } })).toBeDefined();
+    expect(sans({ destination: { ...etape, etapes: Array.from({ length: 9 }, () => etape) } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, numeros: Array.from({ length: 5 }, () => "A 1") } })).toBeUndefined();
+    expect(sans({ jonction: { ...TRAME.jonction, bras: Array.from({ length: 13 }, () => 0) } })).toBeUndefined();
+    const choix = TRAME.itineraires.choix[0];
+    expect(sans({ itineraires: { a: T0, choix: [] } })).toBeUndefined();
+    expect(sans({ itineraires: { a: T0, choix: Array.from({ length: 4 }, () => choix) } })).toBeDefined();
+    expect(sans({ itineraires: { a: T0, choix: Array.from({ length: 5 }, () => choix) } })).toBeUndefined();
+  });
+
+  it("les points devant : les clés permises dépendent de la sorte ; m peut être négatif", () => {
+    const d = (p: Record<string, unknown>) => lireTrame({ ...BATTEMENT, devant: [p] });
+    for (const t of ["c", "f", "j", "p", "w", "e"]) expect(d({ t, m: -10_000_000, nom: "x" }), t).toBeDefined();
+    expect(d({ t: "x", m: 1, nom: "x" })).toBeUndefined();
+    expect(d({ t: "c", m: 10_000_001, nom: "x" })).toBeUndefined();
+    expect(d({ t: "c", m: -10_000_001, nom: "x" })).toBeUndefined();
+    expect(d({ t: "c", m: 1 })).toBeUndefined();
+    // Une clé d'une autre sorte fait refuser la trame.
+    expect(d({ t: "c", m: 1, nom: "x", prix: 1.5 })).toBeUndefined();
+    expect(d({ t: "p", m: 1, nom: "x", long: 10 })).toBeUndefined();
+    expect(d({ t: "e", m: 1, nom: "x", lat: 1, lon: 1 })).toBeUndefined();
+    expect(d({ t: "j", m: 1, nom: "x", sorte: "rain" })).toBeUndefined();
+    expect(d({ t: "w", m: 1, nom: "x", niveau: 1 })).toBeUndefined();
+    expect(d({ t: "f", m: 1, nom: "x", conseil: "x" })).toBeUndefined();
+    // La station : un prix de 0 à 10, la position entière ou pas du tout.
+    expect(d({ t: "f", m: 1, nom: "x", prix: 10 })).toBeDefined();
+    expect(d({ t: "f", m: 1, nom: "x", prix: 10.01 })).toBeUndefined();
+    expect(d({ t: "f", m: 1, nom: "x", lat: 1 })).toBeUndefined();
+    expect(d({ t: "f", m: 1, nom: "x", lon: 1 })).toBeUndefined();
+    expect(d({ t: "f", m: 1, nom: "x", lat: 1, lon: 1 })).toBeDefined();
+    expect(d({ t: "j", m: 1, nom: "x", niveau: 3 })).toBeUndefined();
+    expect(d({ t: "j", m: 1, nom: "x", long: -1 })).toBeUndefined();
+    expect(d({ t: "w", m: 1, nom: "x", sorte: "grêle" })).toBeUndefined();
+  });
+
+  it("nettoie les textes puis les coupe à leur borne, sans jamais les refuser pour leur longueur", () => {
+    const lue = sans({ virage: { ...TRAME.virage, texte: "  Tournez\u0007 à\r\ndroite\tici\u0085 ", rue: "a".repeat(100) }, dire: { ...TRAME.dire, texte: `  ${"é".repeat(400)}` } })!;
+    const virage = lue.virage as { texte: string; rue: string };
+    expect(virage.texte).toBe("Tournez à droite ici");
+    expect(virage.rue).toBe("a".repeat(60));
+    expect((lue.dire as { texte: string }).texte).toBe("é".repeat(300));
+    // Coupé sans laisser la moitié d'un caractère double.
+    expect((sans({ route: { rue: `${"a".repeat(59)}😀` } })!.route as { rue: string }).rue).toBe("a".repeat(59));
+  });
+
+  it("un texte vide une fois nettoyé : obligatoire, la trame est refusée ; facultatif, il vaut absent ; dans une liste, refusée", () => {
+    expect(sans({ destination: { nom: " \n ", lat: 1, lon: 1 } })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, texte: "\u0007" } })).toBeUndefined();
+    expect(sans({ radar: { m: 1, quoi: "" } })).toBeUndefined();
+    expect(sans({ dire: { ...TRAME.dire, texte: "  " } })).toBeUndefined();
+    expect(sans({ meteoArrivee: { temp: 7, texte: "" } })).toBeUndefined();
+    expect(lireTrame({ ...BATTEMENT, devant: [{ t: "c", m: 1, nom: " " }] })).toBeUndefined();
+    expect(sans({ virage: { ...TRAME.virage, numeros: ["D 14", " "] } })).toBeUndefined();
+    const lue = sans({ virage: { ...TRAME.virage, puis: " ", rue: "", sortie: "\t" }, route: { rue: " ", limite: 50 } })!;
+    expect(lue.virage).toEqual({ ...TRAME.virage, puis: undefined, rue: undefined, sortie: undefined });
+    expect(Object.keys(lue.virage as object)).not.toContain("puis");
+    expect(lue.route).toEqual({ limite: 50 });
+  });
+
+  it("refuse ce qui n'est pas un objet, et ce qui pèse plus de 8192 octets", () => {
+    for (const mauvais of [undefined, null, 3, "x", []]) expect(lireTrame(mauvais)).toBeUndefined();
+    const pese = (n: number) => ({ ...BATTEMENT, dire: { id: 1, sorte: "info", texte: "a".repeat(n) } });
+    const vide = Buffer.byteLength(JSON.stringify(pese(0)));
+    expect(lireTrame(pese(GUIDAGE_MAX_OCTETS - vide))).toBeDefined();
+    expect(lireTrame(pese(GUIDAGE_MAX_OCTETS - vide + 1))).toBeUndefined();
+  });
+});
+
+describe("POST /site/app/guidage", () => {
+  it("seul un téléphone d'Igor publie ; l'autoradio et la tablette sont refusés (403)", async () => {
+    const b = await banc();
+    try {
+      const car = await b.device("autoradio"), tab = await b.device("tablette");
+      expect(await publie(car, TRAME)).toEqual([403, { error: "not allowed" }]);
+      expect(await publie(tab, BATTEMENT)).toEqual([403, { error: "not allowed" }]);
+    } finally { b.close(); }
+  });
+
+  it("va à l'autoradio du même propriétaire, pas à l'émetteur, pas à l'autoradio d'un autre, pas à la tablette", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone", "Téléphone"), car = await b.device("autoradio", "Voiture"), autre = await b.device("autoradio", "Autre voiture", "quelqu-un-d-autre");
+      const orpheline = await b.device("autoradio", "Sans personne", null), tab = await b.device("tablette");
+      await dansLaVoiture(b, tel);
+      const ouverts = await Promise.all([car, autre, orpheline, tab, tel].map((d) => d("GET", "/evenements")));
+      const flux = ouverts.map((res) => listen(res, 300));
+      await wait(40);
+      expect(await publie(tel, TRAME)).toEqual([200, { ok: true, recu: 1 }]);
+      const [vuCar, vuAutre, vuOrpheline, vuTab, vuTel] = (await Promise.all(flux)).map(guidages);
+      expect(vuCar).toEqual([TRAME]);
+      expect(vuAutre).toEqual([]);
+      expect(vuOrpheline).toEqual([]);
+      expect(vuTab).toEqual([]);
+      expect(vuTel).toEqual([]);
+    } finally { b.close(); }
+  });
+
+  it("recu: 0 quand aucun flux d'autoradio n'est ouvert, quand le téléphone n'a pas de propriétaire, ne se laisse pas piloter ou n'est pas dans la voiture", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone"), car = await b.device("autoradio"), orphelin = await b.device("telephone", "Orphelin", null);
+      // Pas encore dans la voiture : accepté, donné à personne, et rien n'attend l'ouverture d'un flux.
+      const ecoute = listen(await car("GET", "/evenements"), 1500);
+      await wait(40);
+      expect(await publie(tel, TRAME)).toEqual([200, { ok: true, recu: 0 }]);
+      await dansLaVoiture(b, orphelin);
+      expect(await publie(orphelin, TRAME)).toEqual([200, { ok: true, recu: 0 }]);
+      expect(guidages(await listen(await car("GET", "/evenements"), 120))).toEqual([]);
+      await dansLaVoiture(b, tel);
+      expect(await publie(tel, { ...TRAME, seq: 413 })).toEqual([200, { ok: true, recu: 1 }]);
+      expect(guidages(await ecoute)).toEqual([{ ...TRAME, seq: 413 }]);
+      // Le flux fermé : plus personne n'affiche, le téléphone le sait.
+      await wait(60);
+      b.advance(1500);
+      expect(await publie(tel, { ...TRAME, seq: 414 })).toEqual([200, { ok: true, recu: 0 }]);
+    } finally { b.close(); }
+  });
+
+  it("une trame par seconde au plus (429 too soon) ; une trame mal formée est refusée (400) ; plus de 8 Ko, 413", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone");
+      await dansLaVoiture(b, tel);
+      expect((await publie(tel, BATTEMENT))[0]).toBe(200);
+      expect(await publie(tel, { ...BATTEMENT, seq: 2 })).toEqual([429, { error: "too soon" }]);
+      b.advance(999);
+      expect((await publie(tel, { ...BATTEMENT, seq: 2 }))[0]).toBe(429);
+      b.advance(1);
+      expect((await publie(tel, { ...BATTEMENT, seq: 2 }))[0]).toBe(200);
+      b.advance(1000);
+      expect(await publie(tel, { ...BATTEMENT, autre: 1 })).toEqual([400, { error: "bad request" }]);
+      expect(await publie(tel, [BATTEMENT])).toEqual([400, { error: "bad request" }]);
+      expect((await tel("POST", "/guidage", { ...BATTEMENT, x: "a".repeat(GUIDAGE_MAX_OCTETS) })).status).toBe(413);
+      // Les autres routes gardent leurs 16 Ko.
+      expect((await tel("POST", "/etat", { battery: 1, x: "a".repeat(9 * 1024) })).status).toBe(400);
+    } finally { b.close(); }
+  });
+
+  it("deux téléphones du même propriétaire : le dernier qui a publié depuis moins de 20 s garde la main (409 pour l'autre)", async () => {
+    const b = await banc();
+    try {
+      const un = await b.device("telephone", "Un"), deux = await b.device("telephone", "Deux"), car = await b.device("autoradio");
+      const ailleurs = await b.device("telephone", "Ailleurs", "quelqu-un-d-autre");
+      for (const t of [un, deux, ailleurs]) await dansLaVoiture(b, t);
+      const ecoute = listen(await car("GET", "/evenements"), 1000);
+      await wait(40);
+      expect(await publie(un, { ...TRAME, seq: 1 })).toEqual([200, { ok: true, recu: 1 }]);
+      expect(await publie(deux, { ...TRAME, seq: 100 })).toEqual([409, { error: "conflict" }]);
+      // Le téléphone d'un autre propriétaire n'est pas en concurrence : il publie, pour personne ici.
+      expect(await publie(ailleurs, { ...TRAME, seq: 900 })).toEqual([200, { ok: true, recu: 0 }]);
+      b.advance(GUIDAGE_FRAIS - 1);
+      expect((await publie(deux, { ...TRAME, seq: 101 }))[0]).toBe(409);
+      b.advance(1);
+      // Le premier s'est tu 20 s : le second prend la main, et c'est au premier d'attendre.
+      expect(await publie(deux, { ...TRAME, seq: 102 })).toEqual([200, { ok: true, recu: 1 }]);
+      expect(await publie(un, { ...TRAME, seq: 2 })).toEqual([409, { error: "conflict" }]);
+      expect(guidages(await ecoute).map((t) => t.seq)).toEqual([1, 102]);
+    } finally { b.close(); }
+  });
+
+  it("à l'ouverture du flux d'un autoradio : la dernière trame de son propriétaire si elle a moins de 20 s, sinon rien", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone"), car = await b.device("autoradio"), autre = await b.device("autoradio", "Autre", "quelqu-un-d-autre"), tab = await b.device("tablette");
+      await dansLaVoiture(b, tel);
+      expect(await publie(tel, TRAME)).toEqual([200, { ok: true, recu: 0 }]);
+      b.advance(GUIDAGE_FRAIS - 1);
+      expect(guidages(await listen(await car("GET", "/evenements"), 120))).toEqual([TRAME]);
+      for (const d of [autre, tab, tel]) expect(guidages(await listen(await d("GET", "/evenements"), 120))).toEqual([]);
+      b.advance(1);
+      expect(guidages(await listen(await car("GET", "/evenements"), 120))).toEqual([]);
+    } finally { b.close(); }
+  });
+
+  it("à l'ouverture, rien si le téléphone a quitté la voiture entre-temps", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone"), car = await b.device("autoradio");
+      await dansLaVoiture(b, tel);
+      expect((await publie(tel, TRAME))[0]).toBe(200);
+      expect((await tel("POST", "/declencheur", { nom: "voiture", actif: false, at: T0 })).status).toBe(200);
+      expect(guidages(await listen(await car("GET", "/evenements"), 120))).toEqual([]);
+    } finally { b.close(); }
+  });
+
+  it("le journal ne porte ni coordonnée, ni destination, ni rue, ni phrase", async () => {
+    const lignes: string[] = [];
+    const b = await banc({ log: (l: string) => lignes.push(l) });
+    try {
+      const tel = await b.device("telephone"), car = await b.device("autoradio"), deux = await b.device("telephone", "Deux");
+      await dansLaVoiture(b, tel);
+      await dansLaVoiture(b, deux);
+      await publie(tel, TRAME);
+      await publie(deux, TRAME);
+      await publie(car, TRAME);
+      await publie(tel, { ...TRAME, x: 1 });
+      const dit = lignes.join("\n");
+      expect(dit).toMatch(/REFUSED the guidance/);
+      for (const mot of ["Essai", "essai", "10.5", "20.25", "Tournez", "mètres", "Radar"]) expect(dit).not.toContain(mot);
+    } finally { b.close(); }
+  });
+});
+
+describe("où est la voiture : la position du téléphone, redite à la carte sous le rôle de l'autoradio", () => {
+  const POSITION = { lat: 10.5, lon: 20.25, accuracy: 8, speed: 13.5, at: T0 };
+  async function avecCarte() {
+    const dites: Array<Record<string, unknown>> = [];
+    const b = await banc({ geo: { enabled: true, position: (p: Record<string, unknown>) => { dites.push(p); } } as never });
+    return { b, dites };
+  }
+
+  it("téléphone dans la voiture, autoradio du même propriétaire : une seconde fois, sous le rôle et l'identifiant de l'autoradio", async () => {
+    const { b, dites } = await avecCarte();
+    try {
+      const tel = await b.device("telephone"), car = await b.device("autoradio");
+      await b.device("autoradio", "Autre", "quelqu-un-d-autre");
+      await b.device("autoradio", "Sans personne", null);
+      await dansLaVoiture(b, tel);
+      expect((await tel("POST", "/position", POSITION)).status).toBe(200);
+      expect(dites).toEqual([
+        { device: tel.id, role: "telephone", lat: 10.5, lon: 20.25, at: T0, speed: 13.5 },
+        { device: car.id, role: "autoradio", lat: 10.5, lon: 20.25, at: T0, speed: 13.5 },
+      ]);
+    } finally { b.close(); }
+  });
+
+  it("hors de la voiture, sans propriétaire, ou sans autoradio du même propriétaire : une seule fois, sous son propre rôle", async () => {
+    const { b, dites } = await avecCarte();
+    try {
+      const tel = await b.device("telephone"), orphelin = await b.device("telephone", "Orphelin", null), seul = await b.device("telephone", "Seul", "personne-sans-voiture");
+      await b.device("autoradio");
+      // Pas dans la voiture.
+      expect((await tel("POST", "/position", POSITION)).status).toBe(200);
+      await dansLaVoiture(b, orphelin);
+      await dansLaVoiture(b, seul);
+      expect((await orphelin("POST", "/position", POSITION)).status).toBe(200);
+      expect((await seul("POST", "/position", POSITION)).status).toBe(200);
+      expect(dites.map((p) => [p.device, p.role])).toEqual([[tel.id, "telephone"], [orphelin.id, "telephone"], [seul.id, "telephone"]]);
+      // Le déclencheur éteint : la voiture reste où elle était.
+      await dansLaVoiture(b, tel);
+      b.advance(5000);
+      expect((await tel("POST", "/declencheur", { nom: "voiture", actif: false, at: T0 })).status).toBe(200);
+      expect((await tel("POST", "/position", POSITION)).status).toBe(200);
+      expect(dites.filter((p) => p.role === "autoradio")).toEqual([]);
+    } finally { b.close(); }
+  });
+});
+
+describe("les gestes du trajet, par la télécommande", () => {
+  it("sont dans la liste de l'autoradio, demandent la capacité « telecommande », et vérifient leurs arguments strictement", () => {
+    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter"] as const) {
+      expect(REMOTE_ACTIONS).toContain(nom);
+      expect(ACTIONS[nom].capacite).toBe("telecommande");
+    }
+    const lieu = { lat: 10.5, lon: 20.25, nom: "Place d'essai" };
+    for (const nom of ["trajet_aller", "trajet_etape"] as const) {
+      const a = ACTIONS[nom].arguments;
+      expect(a.safeParse(lieu)).toMatchObject({ success: true, data: lieu });
+      expect(a.safeParse({ ...lieu, nom: " Place\u0007 d'essai\n" })).toMatchObject({ success: true, data: lieu });
+      expect(a.safeParse({ ...lieu, lat: 90.1 }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, lon: -180.1 }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, lat: "10.5" }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, nom: "" }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, nom: "a".repeat(61) }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, nom: ` ${"a".repeat(60)} ` }).success).toBe(true);
+      expect(a.safeParse({ ...lieu, nom: " \n" }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, nom: null }).success).toBe(false);
+      expect(a.safeParse({ lat: 1, lon: 1 }).success).toBe(false);
+      expect(a.safeParse({ ...lieu, via: [] }).success).toBe(false);
+    }
+    const c = ACTIONS.trajet_choisir.arguments;
+    expect(c.safeParse({ a: T0, n: 0 }).success).toBe(true);
+    expect(c.safeParse({ a: T0, n: 3 }).success).toBe(true);
+    expect(c.safeParse({ a: T0, n: 4 }).success).toBe(false);
+    expect(c.safeParse({ a: T0, n: -1 }).success).toBe(false);
+    expect(c.safeParse({ a: T0, n: 0.5 }).success).toBe(false);
+    expect(c.safeParse({ a: 10_000_000_000_000, n: 0 }).success).toBe(false);
+    expect(c.safeParse({ a: "1", n: 0 }).success).toBe(false);
+    expect(c.safeParse({ n: 0 }).success).toBe(false);
+    expect(ACTIONS.trajet_arreter.arguments.safeParse({}).success).toBe(true);
+    expect(ACTIONS.trajet_arreter.arguments.safeParse({ tout: true }).success).toBe(false);
+  });
+
+  it("vont au téléphone du MÊME propriétaire, celui qui est dans la voiture ; jamais à celui d'un autre", async () => {
+    const b = await banc();
+    try {
+      const tel = await b.device("telephone", "Téléphone"), car = await b.device("autoradio", "Voiture");
+      const etranger = await b.device("telephone", "Étranger", "quelqu-un-d-autre"), carOrpheline = await b.device("autoradio", "Sans personne", null);
+      await dansLaVoiture(b, tel);
+      // L'étranger est vu en dernier, dans une voiture lui aussi, son flux ouvert : il ne reçoit rien.
+      await dansLaVoiture(b, etranger);
+      const chezLui = listen(await etranger("GET", "/evenements"), 400);
+      const flux = await tel("GET", "/evenements");
+      const reader = flux.body!.getReader();
+      await wait(40);
+      const lieu = { lat: 10.5, lon: 20.25, nom: "Place d'essai" };
+      const demande = car("POST", "/telecommande", { nom: "trajet_aller", arguments: lieu });
+      let text = "";
+      while (!/event: action/.test(text)) text += new TextDecoder().decode((await reader.read()).value);
+      const action = JSON.parse(/event: action\ndata: (.*)\n/.exec(text)![1]) as { id: string; nom: string; arguments: unknown };
+      expect([action.nom, action.arguments]).toEqual(["trajet_aller", lieu]);
+      expect((await tel("POST", "/reponse", { id: action.id, ok: true, resultat: {} })).status).toBe(200);
+      expect(await (await demande).json()).toEqual({ ok: true, resultat: {} });
+      reader.cancel().catch(() => {});
+      expect(await chezLui).not.toMatch(/event: action/);
+      // Des arguments mal formés ne partent pas.
+      expect(await (await car("POST", "/telecommande", { nom: "trajet_choisir", arguments: { a: T0, n: 9 } })).json()).toMatchObject({ ok: false, erreur: "invalide" });
+      // Un autoradio dont personne ne répond : aucun téléphone n'est « le sien ».
+      expect(await (await carOrpheline("POST", "/telecommande", { nom: "trajet_arreter", arguments: {} })).json()).toEqual({ ok: false, erreur: "hors_ligne" });
+    } finally { b.close(); }
+  });
+});

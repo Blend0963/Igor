@@ -23,8 +23,8 @@ export interface Bench {
   /** Moves the bench's clock on. */
   advance(ms: number): void;
   close(): void;
-  /** Pairs and confirms a device with this role; returns a function that sends its signed requests (its id on it). */
-  device(role: string, name?: string): Promise<Send>;
+  /** Pairs and confirms a device with this role; returns a function that sends its signed requests (its id on it). `owner: null`: confirmed with nobody answering for it. */
+  device(role: string, name?: string, owner?: string | null): Promise<Send>;
 }
 
 export async function bench(roles: readonly Role[], options: Partial<AppOptions>, phoneOptions: Partial<PhoneBridgeOptions> = {}): Promise<Bench> {
@@ -42,11 +42,11 @@ export async function bench(roles: readonly Role[], options: Partial<AppOptions>
     origin, registry, messages, phone,
     advance: (ms) => { t += ms; },
     close: () => server.close(),
-    async device(role, name = "Banc") {
+    async device(role, name = "Banc", owner = "proprietaire") {
       const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
       const claimed = registry.claim(registry.createCode(role, name).code, publicKey.export({ format: "der", type: "spki" }).toString("base64"), "192.0.2.1");
       if (!claimed.ok) throw new Error("claim");
-      registry.confirm(claimed.deviceId, "proprietaire");
+      registry.confirm(claimed.deviceId, owner ?? undefined);
       // A Buffer is sent as is (a recording), with its type; anything else as JSON.
       const send = (method: string, path: string, body?: unknown, type?: string, signal?: AbortSignal) => {
         const raw = Buffer.isBuffer(body);

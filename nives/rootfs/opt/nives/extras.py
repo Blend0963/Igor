@@ -93,7 +93,9 @@ def fsq_parse(body: Any, name: str) -> dict[str, Any] | None:
 # ----- Tavily -----
 
 def tavily_body(name: str, city: str = "", kind: str = "") -> dict[str, Any]:
-    q = " ".join(x for x in (str(name), str(kind), str(city)) if x).strip()
+    # Asked in French, so the answer comes in French (the place's name alone drew English answers).
+    name, kind, city = str(name).strip()[:70], str(kind).strip()[:40], str(city).strip()[:40]
+    q = f"En français, en bref : qu'est-ce que « {name} »" + (f" ({kind})" if kind else "") + (f" à {city}" if city else "") + " ?"
     return {"query": q[:200], "search_depth": "basic", "include_answer": True, "max_results": 5, "country": "france"}
 
 

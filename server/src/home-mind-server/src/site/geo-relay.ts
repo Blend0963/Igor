@@ -225,11 +225,14 @@ export class GeoRelay {
 
   /**
    * A question of the site's own to igor-geo (level « site »), answered in full and small:
-   * the keys of « Réglages d'Igor » (site/settings-keys.ts). Never reachable by a path from
-   * outside (geoPath refuses « internal/ »). Rejects when igor-geo is off, silent or unreachable.
+   * the keys of « Réglages d'Igor » (site/settings-keys.ts), and what the site itself asks for
+   * the touched place (llm/lieu-sources.ts: departures, fuel, the trip). The path is written by
+   * the site's own code, never taken from a request (geoPath refuses « internal/ » from outside);
+   * it may carry its query. Rejects when igor-geo is off, silent or unreachable.
    */
-  async internal(method: "GET" | "POST", path: "/geo/internal/keys", who: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+  async internal(method: "GET" | "POST", path: `/geo/${string}`, who: string, body?: unknown): Promise<{ status: number; body: unknown }> {
     if (!this.config) throw new Error("off");
+    if (!path.startsWith("/geo/") || path.includes("..") || /[\s\\]/.test(path)) throw new Error("bad path");
     const bytes = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
     const { response, abort } = await this.open({
       method, path, level: "site", who, base: "/site/geo/",

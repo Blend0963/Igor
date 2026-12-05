@@ -1,4 +1,5 @@
 """La vignette d'un lieu (Foursquare, Tavily), les départs d'un arrêt (PRIM, SNCF)
+l'article de Wikipédia d'un lieu, en français d'abord (place/wiki),
 et l'altitude le long d'une ligne (IGN) : reprise de `_register_map_extras` de
 l'intégration (place/more, transit, elevation). Les clés restent ici ; les
 réponses sont gardées un temps (un lieu 12 h, un arrêt 30 s, une altitude 30 jours)."""
@@ -10,6 +11,7 @@ import math
 import re
 import time
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 from aiohttp import web
@@ -109,6 +111,111 @@ async def place_more(geo, request):
     if (f is None or "error" not in (f or {})) and (w is None or "error" not in (w or {})):
         keep(geo, ck, out)
     return _ok(out)
+
+
+# ----- Wikipédia, en français d'abord -----
+
+WIKI_TAG = re.compile(r"^([A-Za-z-]{2,32}):(.{1,200})$")
+WIKIDATA_ID = re.compile(r"^Q[1-9][0-9]{0,11}$")
+WIKI_KEEP, WIKI_NOTHING = 7 * 86400, 86400
+WIKI_EXTRACT_MAX = 1200
+
+
+class _WikiDown(Exception):
+    """Wikipédia ou Wikidata n'a pas répondu : rien n'est gardé."""
+
+
+async def _wiki_ask(geo, host: str, params: dict[str, str]) -> Any:
+    try:
+        status, body, _raw = await _get_json(geo, "GET", f"https://{host}/w/api.php", 6, params={**params, "format": "json", "formatversion": "2"})
+    except (*NET_ERRORS, relais.Refused) as err:
+        raise _WikiDown(type(err).__name__) from err
+    if status != 200 or not isinstance(body, dict):
+        raise _WikiDown(f"HTTP {status}")
+    return body
+
+
+def _first_page(body: Any) -> dict | None:
+    pages = (body.get("query") or {}).get("pages") if isinstance(body.get("query"), dict) else None
+    page = pages[0] if isinstance(pages, list) and pages and isinstance(pages[0], dict) else None
+    return page if page and not page.get("missing") and not page.get("invalid") and isinstance(page.get("title"), str) else None
+
+
+async def _wiki_article(geo, lang: str, title: str, repli: bool) -> dict | None:
+    """Le début de l'article (redirections suivies par Wikipédia) ; None s'il n'existe pas."""
+    host = relais.wiki_host(lang)
+    if not host:
+        return None
+    page = _first_page(await _wiki_ask(geo, host, {"action": "query", "prop": "extracts", "exintro": "1", "explaintext": "1", "exsentences": "4",
+                                                   "redirects": "1", "titles": title}))
+    if not page:
+        return None
+    name = page["title"][:200]
+    extract = " ".join(str(page.get("extract") or "").split())[:WIKI_EXTRACT_MAX]
+    # L'adresse est écrite ici, jamais reprise d'une réponse.
+    return {"ok": True, "lang": lang, "title": name, "url": f"https://{host}/wiki/{quote(name.replace(' ', '_'), safe='')}", "extract": extract, "repli": repli}
+
+
+async def _wiki_find(geo, tag: tuple[str, str] | None, qid: str, name: str, city: str) -> dict | None:
+    """L'ordre : l'étiquette en français ; Wikidata (frwiki) ; le lien de langue vers le français ;
+    la langue de l'étiquette (repli) ; la recherche sur Wikipédia en français."""
+    if tag and tag[0] == "fr":
+        got = await _wiki_article(geo, "fr", tag[1], False)
+        if got:
+            return got
+    if qid:
+        body = await _wiki_ask(geo, relais.WIKIDATA_HOST, {"action": "wbgetentities", "ids": qid, "props": "sitelinks", "sitefilter": "frwiki"})
+        ent = (body.get("entities") or {}).get(qid) if isinstance(body.get("entities"), dict) else None
+        title = (((ent or {}).get("sitelinks") or {}).get("frwiki") or {}).get("title") if isinstance(ent, dict) else None
+        if isinstance(title, str) and title.strip():
+            got = await _wiki_article(geo, "fr", title[:200], False)
+            if got:
+                return got
+    if tag and tag[0] != "fr":
+        page = _first_page(await _wiki_ask(geo, relais.wiki_host(tag[0]), {"action": "query", "prop": "langlinks", "lllang": "fr", "redirects": "1", "titles": tag[1]}))
+        links = (page or {}).get("langlinks")
+        title = links[0].get("title") if isinstance(links, list) and links and isinstance(links[0], dict) else None
+        if isinstance(title, str) and title.strip():
+            got = await _wiki_article(geo, "fr", title[:200], False)
+            if got:
+                return got
+        if page:
+            got = await _wiki_article(geo, tag[0], tag[1], True)
+            if got:
+                return got
+    if name:
+        body = await _wiki_ask(geo, "fr.wikipedia.org", {"action": "query", "list": "search", "srlimit": "1", "srsearch": f"{name} {city}".strip()})
+        found = (body.get("query") or {}).get("search") if isinstance(body.get("query"), dict) else None
+        title = found[0].get("title") if isinstance(found, list) and found and isinstance(found[0], dict) else None
+        if isinstance(title, str) and title.strip():
+            return await _wiki_article(geo, "fr", title[:200], False)
+    return None
+
+
+@REGISTRY.route("GET", "/geo/place/wiki", level="carte")
+async def place_wiki(geo, request):
+    """L'article de Wikipédia d'un lieu, en français quand il existe (`repli: true` : dans une autre langue)."""
+    q = request.query
+    raw_tag, qid = str(q.get("wikipedia") or "").strip(), str(q.get("wikidata") or "").strip()
+    name, city = str(q.get("name") or "").strip(), str(q.get("city") or "").strip()[:80]
+    bad = len(raw_tag) > 240 or len(name) > 120 or (qid and not WIKIDATA_ID.match(qid)) or not (raw_tag or qid or name)
+    if bad:
+        return _ok({"ok": False, "error": "wikipedia, wikidata ou name"}, 400)
+    # Une étiquette dont la langue n'est pas un code de langue est ignorée : elle ne devient jamais un hôte.
+    m = WIKI_TAG.match(raw_tag)
+    lang = m.group(1).lower() if m else ""
+    tag = (lang, m.group(2).strip()) if m and relais.wiki_host(lang) and m.group(2).strip() else None
+    ck = "wiki" + json.dumps([list(tag) if tag else None, qid, X.norm(name), X.norm(city)], ensure_ascii=False)
+    hit = cached(geo, ck, WIKI_KEEP)
+    if hit is not None and (hit.get("ok") or time.time() - _cache(geo)[ck][0] < WIKI_NOTHING):
+        return _ok(hit)
+    try:
+        got = await _wiki_find(geo, tag, qid, name, city)
+    except _WikiDown as err:
+        geo.diag("wikipedia", False, f"injoignable : {err}")
+        return _ok({"ok": False, "error": "injoignable"})
+    geo.diag("wikipedia", True, "article trouvé" + (" (pas en français)" if got and got["repli"] else "") if got else "rien trouvé")
+    return _ok(keep(geo, ck, got or {"ok": False, "error": "rien"}))
 
 
 class _Upstream(Exception):

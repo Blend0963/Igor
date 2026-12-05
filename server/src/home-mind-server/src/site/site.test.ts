@@ -227,6 +227,26 @@ describe("gateway", () => {
     expect(lines.at(-1)).toContain("REFUSED");
   });
 
+  it("les mises à jour ne passent jamais par ici, même pour qui a tous les services", async () => {
+    calls.length = 0;
+    const admin = { "remote-user": "patron", "remote-groups": "" };
+    for (const body of [
+      { service: "update.install", entity_id: "update.un_module" },
+      { service: "update.install", entity_id: "update.un_module", data: { backup: true } },
+      { service: "update.skip", entity_id: "update.un_module" },
+      { service: "update.clear_skipped", entity_id: "update.un_module" },
+      { service: "update.install" },
+      { service: "homeassistant.turn_on", entity_id: ["light.salon", "update.un_module"] },
+    ]) {
+      const res = await post(body, admin);
+      expect([res.status, await res.json()]).toEqual([403, { error: "not allowed" }]);
+    }
+    expect(calls).toEqual([]);
+    expect(lines.at(-1)).toContain("REFUSED");
+    // Le reste lui reste ouvert.
+    expect((await post({ service: "light.turn_on", entity_id: "light.salon" }, admin)).status).toBe(200);
+  });
+
   it("refuses a call that aims elsewhere than the entities it names", async () => {
     calls.length = 0;
     for (const data of [{ entity_id: "light.chambre" }, { target: { entity_id: "all" } }, { area_id: "salon" }, { device_id: "x" }, { label_id: "y" }, { floor_id: "z" }]) {

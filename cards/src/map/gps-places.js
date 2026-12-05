@@ -339,6 +339,53 @@
       throw new Error((r && r.error) || "vide");
     });
   }
+  // Un lieu touché : la carte n'écrit plus de consigne, elle envoie des FAITS au site
+  // (/site/api/igor/lieu, par site-hass.js), qui ajoute ce qu'Igor sait (horaires
+  // calculés, départs, prix, pluie, goûts…) et ne répond que s'il a quelque chose à
+  // dire. Rend le texte ("" : rien à dire) ; null là où la route n'existe pas (dans
+  // Home Assistant, sur un site ancien : 404) : l'ancien chemin sert alors.
+  var GPS_LIEU_TAGS = ["opening_hours", "cuisine", "brand", "fee", "wheelchair", "capacity", "description"];
+  // Les étiquettes d'OSM utiles au site : la liste, et les prises d'une borne (socket:*).
+  function gpsLieuTags(t) {
+    var out = {}, n = 0;
+    if (!t || typeof t !== "object") return out;
+    Object.keys(t).forEach(function (k) {
+      if (n >= 30 || !/^[a-z0-9_:-]{1,40}$/.test(k) || (GPS_LIEU_TAGS.indexOf(k) < 0 && !/^socket:[a-z0-9_]+$/.test(k))) return;
+      var v = t[k];
+      if (v == null || v === "") return;
+      out[k] = String(v).slice(0, 300); n++;
+    });
+    return out;
+  }
+  function gpsLieu(hass, faits) {
+    if (!hass || !hass.callApi) return Promise.resolve(null);
+    return hass.callApi("POST", "nives/lieu", faits).then(function (r) {
+      if (r && r.ok === true && typeof r.text === "string") return r.text.trim();
+      throw new Error((r && r.error) || "vide");
+    }, function (err) {
+      if (err && (err.status_code === 404 || err.status === 404)) return null;
+      throw err;
+    });
+  }
+  // Wikipédia, en français d'abord : igor-geo (place/wiki) choisit l'article d'après
+  // l'étiquette d'OSM, Wikidata, puis le nom. Rend {ok, lang, title, url, extract, repli}
+  // ou {ok: false} ; null là où la route n'existe pas ou ne répond pas (dans Home
+  // Assistant) : la carte demande alors à Wikipédia elle-même, comme avant.
+  function gpsWiki(hass, tag, qid, name, city) {
+    if (!hass || !hass.callApi) return Promise.resolve(null);
+    var q = [["wikipedia", tag], ["wikidata", /^Q[1-9][0-9]{0,11}$/.test(String(qid || "")) ? qid : ""], ["name", name], ["city", city]]
+      .filter(function (x) { return x[1]; }).map(function (x) { return x[0] + "=" + encodeURIComponent(String(x[1]).slice(0, 120)); }).join("&");
+    if (!q) return Promise.resolve(null);
+    return hass.callApi("GET", "nives/place/wiki?" + q).then(function (r) {
+      if (!r || typeof r !== "object" || typeof r.ok !== "boolean") return null;
+      if (r.ok && !/^https:\/\/[a-z-]+\.wikipedia\.org\/wiki\//.test(String(r.url || ""))) return null;
+      return r;
+    }, function () { return null; });
+  }
+  // « Wikipédia », ou la langue de l'article quand il n'existe pas en français.
+  function gpsWikiLabel(w) {
+    return !w || !w.repli ? "Wikipédia" : w.lang === "en" ? "Wikipédia (en anglais)" : "Wikipédia (pas en français)";
+  }
   // The style expressions, made once: a feature → its family, its icon.
   var gpsPlaceExpr = null;
   function gpsPlaceExprs() {
