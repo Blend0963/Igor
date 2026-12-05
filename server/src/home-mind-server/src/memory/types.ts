@@ -85,6 +85,11 @@ export interface IConversationStore {
    * conversation (edit and regenerate in the panel). Returns how many went.
    */
   deleteMessagesFrom?(conversationId: string, userId: string, messageId: string): number | Promise<number>;
+  /**
+   * Efface UN message de cette personne (le message d'origine d'un fait effacé depuis la page
+   * « Mémoire ») ; les suivants restent. Rend le nombre effacé (0 ou 1).
+   */
+  deleteMessage?(conversationId: string, userId: string, messageId: string): number | Promise<number>;
   /** Marks the conversation as a favourite, or not. Kept until it is deleted. */
   setConversationPinned?(conversationId: string, userId: string, pinned: boolean): void | Promise<void>;
   /**

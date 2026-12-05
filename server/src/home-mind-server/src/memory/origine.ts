@@ -36,6 +36,8 @@ export interface Origine {
   demande?: boolean;
   /** Corrigé par la personne depuis la page. */
   corrige?: boolean;
+  /** Ajouté à la main sur la page (pas appris dans une conversation). */
+  main?: boolean;
 }
 
 export type RaisonOubli = "nettoyage" | "vous";
@@ -62,7 +64,7 @@ export function porteDeConversation(conversationId: string | undefined, isVoice:
 
 interface LigneOrigine {
   fait_id: string; personne: string; porte: string; fil_id: string | null; conversation_id: string | null;
-  message_id: string | null; a: number; phrase: string | null; demande: number; corrige: number;
+  message_id: string | null; a: number; phrase: string | null; demande: number; corrige: number; main: number;
 }
 interface LigneOubli {
   id: string; personne: string; texte: string; categorie: string; confiance: number; oublie_a: number; raison: string; origine: string | null;
@@ -78,6 +80,7 @@ function versOrigine(l: LigneOrigine): Origine {
     ...(l.conversation_id ? { conversationId: l.conversation_id } : {}),
     ...(l.demande ? { demande: true } : {}),
     ...(l.corrige ? { corrige: true } : {}),
+    ...(l.main ? { main: true } : {}),
   };
 }
 
@@ -100,7 +103,8 @@ export class OrigineFaits {
         a INTEGER NOT NULL,
         phrase TEXT,
         demande INTEGER NOT NULL DEFAULT 0,
-        corrige INTEGER NOT NULL DEFAULT 0
+        corrige INTEGER NOT NULL DEFAULT 0,
+        main INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS idx_origine_personne ON origine(personne);
       CREATE TABLE IF NOT EXISTS oublies (
@@ -127,12 +131,12 @@ export class OrigineFaits {
     if (!(PORTES as readonly string[]).includes(o.porte)) throw new Error(`porte inconnue : ${String(o.porte)}`);
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO origine (fait_id, personne, porte, fil_id, conversation_id, message_id, a, phrase, demande, corrige)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT OR REPLACE INTO origine (fait_id, personne, porte, fil_id, conversation_id, message_id, a, phrase, demande, corrige, main)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         faitId, personne, o.porte, o.filId ?? null, o.conversationId ?? null, o.messageId ?? null,
-        Math.floor(o.a), o.phrase ? o.phrase.slice(0, PHRASE_MAX) : null, o.demande ? 1 : 0, o.corrige ? 1 : 0
+        Math.floor(o.a), o.phrase ? o.phrase.slice(0, PHRASE_MAX) : null, o.demande ? 1 : 0, o.corrige ? 1 : 0, o.main ? 1 : 0
       );
   }
 
