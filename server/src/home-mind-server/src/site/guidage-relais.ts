@@ -122,7 +122,7 @@ const trameSchema = z.object({
       meteo: texte(40).optional(), peage: z.boolean().optional(),
     }).strict()).min(1).max(GUIDAGE_CHOIX),
   }).strict().optional(),
-  dire: z.object({ id: entier(0, Number.MAX_SAFE_INTEGER), sorte: z.enum(["virage", "alerte", "info"]), texte: dit(300), a: heure }).strict().optional(),
+  dire: z.object({ id: entier(0, Number.MAX_SAFE_INTEGER), sorte: z.enum(["virage", "alerte", "info"]), texte: dit(300), a: heure.optional() }).strict().optional(),
 }).strict();
 
 export type TrameGuidage = z.infer<typeof trameSchema>;
@@ -149,7 +149,12 @@ function octets(value: unknown): number {
 export function lireTrame(body: unknown): TrameGuidage | undefined {
   if (!body || typeof body !== "object" || Array.isArray(body) || octets(body) > GUIDAGE_MAX_OCTETS) return undefined;
   const parsed = trameSchema.safeParse(body);
-  return parsed.success ? sansVides(parsed.data) : undefined;
+  if (!parsed.success) return undefined;
+  const trame = sansVides(parsed.data);
+  // Une application d'avant la 0.68 n'envoie pas l'heure de la phrase : la trame passe, sans sa
+  // phrase (l'autoradio ne dit jamais une consigne qu'il ne peut pas dater).
+  if (trame.dire && trame.dire.a === undefined) delete trame.dire;
+  return trame;
 }
 
 export type Publie = { etat: "ok"; recu: number } | { etat: "not allowed" | "too soon" | "bad request" | "conflict" };

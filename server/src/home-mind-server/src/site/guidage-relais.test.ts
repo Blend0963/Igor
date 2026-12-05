@@ -147,8 +147,13 @@ describe("le schéma de la trame", () => {
     expect(sans({ itineraires: { a: T0, choix: [{ ...choix, totalEur: 10_000.01 }] } })).toBeUndefined();
     expect(sans({ dire: { ...TRAME.dire, id: -1 } })).toBeUndefined();
     // L'heure de naissance de la phrase : obligatoire, en ms.
+    // Sans elle (une application d'avant la 0.68) : la trame passe, sans sa phrase.
     const { a: _a, ...sansHeure } = TRAME.dire;
-    expect(sans({ dire: sansHeure })).toBeUndefined();
+    const ancienne = sans({ dire: sansHeure })!;
+    expect(ancienne).toBeDefined();
+    expect(Object.keys(ancienne)).not.toContain("dire");
+    const { dire: _dire, ...sansDire } = TRAME;
+    expect(ancienne).toEqual(sansDire);
     expect(sans({ dire: { ...TRAME.dire, a: -1 } })).toBeUndefined();
     expect(sans({ dire: { ...TRAME.dire, a: 10_000_000_000_000 } })).toBeUndefined();
     expect(sans({ dire: { ...TRAME.dire, a: 1.5 } })).toBeUndefined();
