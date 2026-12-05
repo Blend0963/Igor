@@ -181,7 +181,8 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     change!(etat("input_button.essai_effacer", new Date(T0 - 1000).toISOString()));
     expect(b.messages.order("all", { kind: "obd", value: "relire" })).toBe(1);
     expect(b.messages.pending(car.id).map((m) => [m.event, m.data.kind, m.data.value])).toEqual([["ordre", "obd", "effacer"], ["ordre", "obd", "relire"]]);
-    expect(b.messages.pending(tel.id)).toEqual([]);
+    // Le téléphone du même propriétaire n'a que « la voiture est en marche » (site/voiture-marche.ts), aucun ordre.
+    expect(b.messages.pending(tel.id).map((m) => m.event)).toEqual(["voiture"]);
     expect(b.messages.pending(tab.id)).toEqual([]);
   });
 

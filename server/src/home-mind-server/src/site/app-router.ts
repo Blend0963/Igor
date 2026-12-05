@@ -50,6 +50,7 @@ import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
+import { VoitureMarche } from "./voiture-marche.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
 import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
@@ -636,7 +637,9 @@ export function createAppRouter(options: AppOptions): Router {
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 
   // Le morceau 7 : chaque lot écrit ses routes dans son propre fichier.
-  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, now, log, bodyOf: (req) => object(req) });
+  // « La voiture est en marche », pour le téléphone du même propriétaire (site/voiture-marche.ts) : en mémoire seulement.
+  const marche = options.messages ? new VoitureMarche({ roles: options.roles, devices: options.devices, messages: options.messages, now }) : undefined;
+  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, now, log, bodyOf: (req) => object(req) });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
 

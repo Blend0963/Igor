@@ -13,6 +13,8 @@
  *    its result is checked against the action's shape (else `echec`).
  *  - Triggers (car, charger, home Wi-Fi, home): the last state is kept and
  *    told on (`onTrigger`: Home Assistant's binary sensors, site/phone-presence.ts).
+ *    `voiture` goes stale: after 10 minutes without news of the phone (a trigger,
+ *    its state, its position, its call or media state) it reads as off.
  *  - The phone's call and media state goes, as a `telephone` event, to the
  *    devices with `phone: "telecommande"` (the head unit) when the phone lets
  *    itself be driven (capability `telecommande`); the last one is given at
@@ -33,6 +35,13 @@ export const ACTION_LIFE = 20_000;
 export const TRIGGER_EVERY = 2_000;
 export const PHONE_STATE_EVERY = 1_000;
 export const PHONE_STATE_FRESH = 10 * 60_000;
+/**
+ * « Téléphone à bord » : le déclencheur `voiture` actif ne vaut que tant que le téléphone donne de
+ * ses nouvelles (un déclencheur, son état, sa position, son appel ou sa musique). Au-delà de 10 min
+ * de silence, il vaut « hors de la voiture » : il ne déplace plus « la voiture » dans igor-geo, ne
+ * reçoit plus le relais du guidage ni les gestes du trajet en priorité.
+ */
+export const PHONE_ABORD_MS = 10 * 60_000;
 /** The largest answer a phone may give (POST /site/app/reponse has the same limit). */
 export const ANSWER_MAX_BYTES = 64 * 1024;
 const DAY = 86_400_000;
@@ -95,6 +104,8 @@ export class PhoneBridge implements PhoneAccess {
   private waiting = new Map<string, Waiting>();
   private triggerStates = new Map<string, Map<Declencheur, { actif: boolean; at: number }>>();
   private triggerTimes = new Map<string, number>();
+  /** When each phone last posted a trigger (the site's clock). */
+  private triggerNews = new Map<string, number>();
   private phoneStates = new Map<string, { data: Record<string, unknown>; receivedAt: number }>();
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -236,6 +247,7 @@ export class PhoneBridge implements PhoneAccess {
     const last = this.triggerTimes.get(key);
     if (last !== undefined && now - last < TRIGGER_EVERY && now >= last) return "too soon";
     this.triggerTimes.set(key, now);
+    this.triggerNews.set(deviceId, now);
     const states = this.triggerStates.get(deviceId) ?? new Map();
     states.set(nom, { actif, at: Math.abs(at - now) > DAY ? now : at });
     this.triggerStates.set(deviceId, states);
@@ -248,9 +260,21 @@ export class PhoneBridge implements PhoneAccess {
     return "ok";
   }
 
-  /** The last state of each trigger of a phone. */
+  /** The last news of a phone (site's clock): a trigger, its state, its position, its call or media state. */
+  private lastNews(deviceId: string): number {
+    const reported = this.options.messages.reported(deviceId);
+    return Math.max(this.triggerNews.get(deviceId) ?? -Infinity, this.phoneStates.get(deviceId)?.receivedAt ?? -Infinity, reported.stateAt ?? -Infinity, reported.positionAt ?? -Infinity);
+  }
+
+  /** The last state of each trigger of a phone; `voiture` reads as off after 10 minutes without news of it. */
   triggers(deviceId: string): Partial<Record<Declencheur, { actif: boolean; at: number }>> {
-    return Object.fromEntries(this.triggerStates.get(deviceId) ?? []);
+    const out: Partial<Record<Declencheur, { actif: boolean; at: number }>> = Object.fromEntries(this.triggerStates.get(deviceId) ?? []);
+    const car = out.voiture;
+    if (car?.actif) {
+      const age = this.now() - this.lastNews(deviceId);
+      if (!(age < PHONE_ABORD_MS)) out.voiture = { actif: false, at: car.at };
+    }
+    return out;
   }
 
   /** The phone's call and media (once a second): to the head units when the phone lets itself be driven. */
