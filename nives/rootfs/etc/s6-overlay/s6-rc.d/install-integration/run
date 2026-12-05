@@ -70,9 +70,7 @@ if [ "$NEEDS_UPDATE" = "true" ]; then
     # Assistant crashing. Instead the flag makes the ha-restart service post a
     # persistent notification once the add-on is up, and the user restarts at
     # a moment of their choosing. Until then Home Assistant keeps running the
-    # previous integration version, which the server stays compatible with;
-    # the token-receipt handshake simply waits for that restart too (until the
-    # receipt, Home Assistant Core alone may call without the token).
+    # previous integration version.
     if [ "$FRESH_INSTALL" = "true" ]; then
         echo "install" > /data/.ha_restart_needed
     else

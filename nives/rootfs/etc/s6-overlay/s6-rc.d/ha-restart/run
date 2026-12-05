@@ -24,14 +24,15 @@
 # install-integration writes the flag (containing "install" or "update") when
 # it copies new files. This service runs at the end of the startup chain and
 # turns the flag into a persistent notification in Home Assistant. The
-# integration rewrites its token receipt on every setup, so a receipt newer
-# than the integration files on disk means Home Assistant has loaded them —
-# then the flag is cleared and the notification dismissed. Persistent
+# integration rewrites its loaded mark (/config/nives/.chargee, its version,
+# no secret) on every setup, so a mark newer than the integration files on
+# disk means Home Assistant has loaded them — then the flag is cleared and
+# the notification dismissed. (Until 0.69 the token receipt served this.) Persistent
 # notifications don't survive a Core restart anyway, so the reminder
 # disappears the moment the user acts on it.
 
 FLAG="/data/.ha_restart_needed"
-ACK="/config/nives/.api_token.ack"
+LOADED="/config/nives/.chargee"
 MANIFEST="/config/custom_components/nives/manifest.json"
 NOTIFY_ID="nives_restart_needed"
 
@@ -52,7 +53,7 @@ notify() {
         "http://supervisor/core/api/services/persistent_notification/$1"
 }
 
-if [ -f "$ACK" ] && [ -f "$MANIFEST" ] && [ "$ACK" -nt "$MANIFEST" ]; then
+if [ -f "$LOADED" ] && [ -f "$MANIFEST" ] && [ "$LOADED" -nt "$MANIFEST" ]; then
     rm -f "$FLAG"
     notify dismiss "{\"notification_id\": \"${NOTIFY_ID}\"}"
     echo "[ha-restart] Home Assistant has already loaded the updated integration"

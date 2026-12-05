@@ -2,31 +2,42 @@
   "config": {
     "step": {
       "user": {
-        "title": "Configure Igor",
-        "description": "Enter the URL of your self-hosted Igor API server.",
+        "title": "Pair Igor",
+        "description": "Igor's core runs on its own machine. On Igor's site, open Settings → Home Assistant and ask for a pairing code (valid 10 minutes, used once), then enter it here with the core's address.",
         "data": {
-          "api_url": "API URL",
-          "api_token": "API Token (optional)",
-          "user_id": "Memory name (optional)"
+          "api_url": "Igor's address",
+          "code": "Pairing code"
         },
         "data_description": {
-          "api_token": "Required when the Igor server has API authentication enabled.",
-          "user_id": "The name of the memory Igor keeps for your household. Leave it as 'default'. You can change it later, and choose whether everyone shares one memory, under Configure."
+          "api_url": "For example http://192.0.2.10:3100 (the address Home Assistant reaches Igor's core at).",
+          "code": "Eight characters, as XXXX-XXXX."
         }
       },
-      "hassio_confirm": {
-        "title": "Igor Detected",
-        "description": "The Igor add-on has been detected. Would you like to set it up?"
+      "reconfigure": {
+        "title": "Pair Igor again",
+        "description": "Ask Igor's site for a new pairing code (Settings → Home Assistant). Only the address and the token change: every option of this integration is kept.",
+        "data": {
+          "api_url": "Igor's address",
+          "code": "Pairing code"
+        },
+        "data_description": {
+          "api_url": "The address Home Assistant reaches Igor's core at.",
+          "code": "Eight characters, as XXXX-XXXX."
+        }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the Igor API. Make sure it's running and accessible.",
-      "invalid_auth": "Invalid API token. Check your token on the Igor dashboard.",
-      "unknown": "Unexpected error occurred."
+      "cannot_connect": "Igor's core cannot be reached at this address.",
+      "invalid_code": "This code is wrong, expired or already used. Ask Igor's site for a new one.",
+      "invalid_auth": "Igor did not accept the token it just gave. Pair again.",
+      "too_many_tries": "Too many tries: Igor's door is closed for 15 minutes.",
+      "invalid_url": "Enter an address starting with http:// or https://.",
+      "unknown": "Unexpected error."
     },
     "abort": {
       "already_configured": "Igor is already configured.",
-      "cannot_connect": "Could not connect to the Igor add-on. Make sure it's running."
+      "reconfigure_successful": "Igor is paired again. Your options are kept.",
+      "unknown": "Unexpected error."
     }
   },
   "options": {
@@ -136,6 +147,10 @@
           }
         }
       }
+    },
+    "pairing_needed": {
+      "title": "Igor does not recognise Home Assistant: pair again",
+      "description": "Igor's core refuses Home Assistant's token (HTTP 401): it was paired again elsewhere, or the core was reinstalled. On Igor's site, ask for a pairing code (Settings → Home Assistant), then in Home Assistant open Settings → Devices & services → Igor → ⋮ → Reconfigure. Your options are kept."
     }
   },
   "services": {

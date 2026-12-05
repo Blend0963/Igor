@@ -28,6 +28,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import IgorConfigEntry
+from .link import report_status
 from .const import (
     API_TTS_ENDPOINT,
     TTS_DEFAULT_LANGUAGE,
@@ -125,6 +126,7 @@ class IgorTtsEntity(tts.TextToSpeechEntity):
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=TTS_TIMEOUT),
             ) as response:
+                report_status(self.hass, response.status)
                 if response.status != 200:
                     body = await response.text()
                     _LOGGER.error(
