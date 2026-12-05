@@ -118,7 +118,7 @@ const stateSchema = z.object({
 export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage"; data: Record<string, unknown> }
 
 interface Entry { id: string; event: "message" | "ordre"; at: number; data: Record<string, unknown> }
 interface Kept extends Position { receivedAt: number }

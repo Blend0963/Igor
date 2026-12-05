@@ -15,6 +15,7 @@
  *   GET  /evenements         SSE: `etat` / `relire` (the house), `message` / `ordre` / `position` (site/device-messages.ts)
  *   POST /recu, /position, /etat   what the device tells back (site/app-messages.ts)
  *   POST /reponse, /declencheur, /telephone, /telecommande   the phone (site/app-phone.ts)
+ *   POST /guidage            la trame de guidage du téléphone, pour l'autoradio du même propriétaire (site/app-guidage.ts)
  *   /appareils/*             the devices' page, for an admin device (site/app-devices.ts)
  *   GET/POST /reglages/cles  the keys of the services (igor-geo), for an admin device (site/settings-keys.ts)
  *   /voiture/*               la voiture, pour un rôle `vehicle` (site/app-voiture.ts)
@@ -39,6 +40,8 @@ import type { DeviceReach } from "../llm/device-turn.js";
 import type { DeviceMessages } from "./device-messages.js";
 import { appMessageRoutes } from "./app-messages.js";
 import { appPhoneRoutes } from "./app-phone.js";
+import { appGuidageRoutes } from "./app-guidage.js";
+import { GUIDAGE_MAX_OCTETS, GuidageRelais } from "./guidage-relais.js";
 import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
@@ -216,6 +219,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/tts", raw({ type: () => true, limit: TTS_BODY_LIMIT }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
+  router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -601,13 +605,33 @@ export function createAppRouter(options: AppOptions): Router {
 
   appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
 
+  // Le guidage du téléphone vers l'autoradio (site/guidage-relais.ts) : en mémoire seulement.
+  const guidage = options.messages && options.phone
+    ? new GuidageRelais({ roles: options.roles, devices: options.devices, messages: options.messages, phone: options.phone, now, log })
+    : undefined;
+
   appMessageRoutes(router, {
     messages: options.messages, bodyOf: (req) => object(req), log, now,
     // The position also goes to igor-geo (parked car, trips): not waited for, never failing the device.
-    ...(options.geo?.enabled ? { onPosition: (d: Device, p: { lat: number; lon: number; at: number; speed: number | null }) => options.geo!.position({ device: d.id, role: d.role, lat: p.lat, lon: p.lon, at: p.at, ...(p.speed !== null ? { speed: p.speed } : {}) }) } : {}),
+    ...(options.geo?.enabled ? {
+      onPosition: (d: Device, p: { lat: number; lon: number; at: number; speed: number | null }) => {
+        const fix = { lat: p.lat, lon: p.lon, at: p.at, ...(p.speed !== null ? { speed: p.speed } : {}) };
+        options.geo!.position({ device: d.id, role: d.role, ...fix });
+        // Où est la voiture : l'autoradio ne sait pas donner sa position. Tant que le téléphone de son
+        // propriétaire est dans la voiture, sa position vaut celle de la voiture : redite sous le rôle
+        // de l'autoradio (une fois par rôle), pour la météo de la voiture et la voiture garée.
+        const dits = new Set<string>();
+        for (const voiture of guidage?.voitures(d.id) ?? []) {
+          if (voiture.role === d.role || dits.has(voiture.role)) continue;
+          dits.add(voiture.role);
+          options.geo!.position({ device: voiture.id, role: voiture.role, ...fix });
+        }
+      },
+    } : {}),
   });
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
+  appGuidageRoutes(router, { guidage, bodyOf: (req) => object(req), log });
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 

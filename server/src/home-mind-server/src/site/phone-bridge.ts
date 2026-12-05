@@ -126,6 +126,19 @@ export class PhoneBridge implements PhoneAccess {
     return chosen ? { id: chosen.id, name: chosen.name, ...(chosen.owner ? { owner: chosen.owner } : {}) } : undefined;
   }
 
+  /**
+   * The phone of this owner, for what must stay between a person's own devices (the trip, driven
+   * from the head unit): the one that says it is in the car first, then the one seen last.
+   * Undefined without an owner: a device nobody answers for has no phone of its own.
+   */
+  phoneOf(owner: string | undefined): { id: string; name: string } | undefined {
+    if (!owner) return undefined;
+    const inCar = (d: Device) => (this.triggers(d.id).voiture?.actif === true ? 1 : 0);
+    const chosen = this.active().filter((d) => d.owner === owner && this.roleOf(d)?.phone === "tout")
+      .sort((a, b) => inCar(b) - inCar(a) || (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || b.createdAt - a.createdAt)[0];
+    return chosen ? { id: chosen.id, name: chosen.name } : undefined;
+  }
+
   capacites(deviceId: string): Capacite[] {
     if (!this.deviceWith(deviceId, "tout")) return [];
     return this.options.messages.reported(deviceId).capacites ?? [];

@@ -8,7 +8,9 @@
  *   POST /telephone    { appel?, media? }: a phone of Igor only, once a second; given to the head units
  *   POST /telecommande { nom, arguments }: a head unit (`phone: "telecommande"`) drives the owner's
  *                      phone with a short list → { ok, resultat | erreur }, only while the phone says it is
- *                      in the car (trigger « voiture » on): never to listen to a room by a call
+ *                      in the car (trigger « voiture » on): never to listen to a room by a call.
+ *                      Les gestes du trajet (`trajet_aller`, `trajet_etape`, `trajet_choisir`,
+ *                      `trajet_arreter`) ne vont qu'au téléphone du MÊME propriétaire que l'autoradio
  */
 
 import type { Request, Response, Router } from "express";
@@ -17,7 +19,7 @@ import type { Device } from "./devices.js";
 import type { Posted } from "./device-messages.js";
 import type { Role } from "./roles.js";
 import type { PhoneBridge } from "./phone-bridge.js";
-import { REMOTE_ACTIONS } from "./phone-actions.js";
+import { REMOTE_ACTIONS, TRAJET_ACTIONS } from "./phone-actions.js";
 
 export interface AppPhoneOptions {
   phone?: PhoneBridge;
@@ -87,7 +89,8 @@ export function appPhoneRoutes(router: Router, options: AppPhoneOptions): void {
     if (recent.length >= REMOTE_PER_MINUTE) { res.status(429).json({ error: "too many requests" }); return; }
     remoteTimes.set(device.id, [...recent, t]);
     const bridge = options.phone!;
-    const target = bridge.target(device.id);
+    // Le trajet dit où va la personne : au téléphone du même propriétaire que l'autoradio, ou à personne.
+    const target = (TRAJET_ACTIONS as readonly string[]).includes(nom) ? bridge.phoneOf(device.owner) : bridge.target(device.id);
     if (!target) { res.json({ ok: false, erreur: "hors_ligne" }); return; }
     if (!bridge.capacites(target.id).includes("telecommande")) { res.json({ ok: false, erreur: "refuse" }); return; }
     if (bridge.triggers(target.id).voiture?.actif !== true) {

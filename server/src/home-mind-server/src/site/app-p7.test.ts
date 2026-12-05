@@ -4,6 +4,7 @@
  * (voiture, mises à jour, lieu touché), branchées comme index.ts les branche (`voiture`, `maj`,
  * `lieu`). Chaque route répond ce que dit le contrat à qui y a droit, et rien ne passe d'un rôle
  * à l'autre. Les essais de chaque lot (app-voiture, app-maj, app-lieu) regardent le détail.
+ * Le guidage (téléphone → autoradio du même propriétaire) y passe aussi, à la fin.
  *
  * Tout ici est inventé : ni identifiant de webhook, ni entité, ni appareil de la maison.
  */
@@ -28,7 +29,7 @@ import { createPhraseLieu, type LieuDemandeur } from "../llm/phrase-lieu.js";
 const ID_WEBHOOK = "identifiant-invente-0007";
 const ROLES = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, talk: true, notify: true, read: ["*"], call: [{ services: ["*"], entities: ["*"] }], phone: "tout" },
-  { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"] },
+  { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"], phone: "telecommande" },
   { name: "tablette", device: true, talk: true, notify: true, views: ["commandes"] },
 ] });
 const T0 = 2_000_000_000_000;
@@ -273,6 +274,86 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     expect(dit).not.toMatch(/input_button\.|sensor\.essai/);
     // Ce que le téléphone lit des mises à jour ne dit rien de la voiture, et l'inverse.
     expect(reponses.filter((r) => r.includes("pids") || r.includes("233260")).length).toBe(1); // le carnet de l'autoradio
+  });
+});
+
+describe("le guidage du téléphone sur la porte entière", () => {
+  const TRAME = {
+    v: 1, seq: 7, a: T0, guide: true,
+    destination: { nom: "Place d'essai", lat: 10.5, lon: 20.25 },
+    virage: { picto: "arrow-right-top", m: 300, texte: "Tournez à droite", rue: "Rue de l'Essai" },
+    reste: { m: 14200, s: 1320, arrivee: T0 + 1_320_000 },
+    devant: [{ t: "c", m: 2300, nom: "Radar fixe 80" }],
+    dire: { id: 1, sorte: "virage", texte: "Dans 400 mètres, tournez à droite" },
+  };
+  /** Ce qu'un flux dit pendant un moment : ses événements `guidage`. */
+  async function ecoute(qui: Send, ms: number): Promise<() => Promise<unknown[]>> {
+    const res = await qui("GET", "/evenements");
+    const reader = res.body!.getReader();
+    let texte = "";
+    const fin = Date.now() + ms;
+    const lu = (async () => {
+      while (Date.now() < fin) {
+        const part = await Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, fin - Date.now())))]);
+        if (!part || part.done) break;
+        texte += new TextDecoder().decode(part.value);
+      }
+      reader.cancel().catch(() => {});
+      reponses.push(texte);
+      return [...texte.matchAll(/event: guidage\ndata: (.*)\n\n/g)].map((m) => JSON.parse(m[1]) as unknown);
+    })();
+    return () => lu;
+  }
+
+  it("le téléphone publie, l'autoradio du même propriétaire reçoit ; la tablette et l'autoradio d'un autre, rien ; l'autoradio ne publie pas", async () => {
+    await monte();
+    const tel = await b.device("telephone"), car = await b.device("autoradio"), tab = await b.device("tablette");
+    const carAutre = await b.device("autoradio", "Autre voiture", "quelqu-un-d-autre"), orphelin = await b.device("telephone", "Orphelin", null);
+    // Personne d'autre que le téléphone ne publie, et rien n'est gardé de ce qui est refusé.
+    for (const refuse of [car, carAutre, tab]) expect(await va(refuse, "POST", "/guidage", TRAME)).toEqual([403, { error: "not allowed" }]);
+    // Le téléphone se laisse piloter et dit qu'il est dans la voiture.
+    for (const t of [tel, orphelin]) {
+      expect((await va(t, "POST", "/etat", { capacites: ["telecommande"] }))[0]).toBe(200);
+      expect((await va(t, "POST", "/declencheur", { nom: "voiture", actif: true, at: T0 }))[0]).toBe(200);
+    }
+    const flux = [await ecoute(car, 400), await ecoute(carAutre, 400), await ecoute(tab, 400), await ecoute(tel, 400)];
+    await calme();
+    // Un téléphone dont personne ne répond : accepté, donné à personne.
+    expect(await va(orphelin, "POST", "/guidage", TRAME)).toEqual([200, { ok: true, recu: 0 }]);
+    expect(await va(tel, "POST", "/guidage", TRAME)).toEqual([200, { ok: true, recu: 1 }]);
+    expect(await va(tel, "POST", "/guidage", { ...TRAME, seq: 8 })).toEqual([429, { error: "too soon" }]);
+    expect(await va(tel, "POST", "/guidage", { ...TRAME, mdi: "x" })).toEqual([400, { error: "bad request" }]);
+    const [vuCar, vuAutre, vuTab, vuTel] = await Promise.all(flux.map((f) => f()));
+    expect(vuCar).toEqual([TRAME]);
+    expect(vuAutre).toEqual([]);
+    expect(vuTab).toEqual([]);
+    expect(vuTel).toEqual([]);
+    // Le flux de l'autoradio se rouvre : la dernière trame (moins de 20 s) revient, à lui seul.
+    expect(await (await ecoute(car, 120))()).toEqual([TRAME]);
+    expect(await (await ecoute(carAutre, 120))()).toEqual([]);
+    expect(await (await ecoute(tab, 120))()).toEqual([]);
+    // Ni Home Assistant ni le webhook de la voiture n'en ont rien su ; rien dans le dossier du site.
+    expect(appels).toEqual([]);
+    expect(postes).toEqual([]);
+    expect(existsSync(join(dossier, "device-messages.json"))).toBe(false);
+    // Le journal ne dit rien de la trame.
+    const dit = lignes.join("\n");
+    for (const mot of ["Place", "Essai", "10.5", "20.25", "Tournez", "mètres", "Radar"]) expect(dit).not.toContain(mot);
+    expect(dit).toMatch(/REFUSED the guidance/);
+  });
+
+  it("l'autoradio pilote le trajet du téléphone de son propriétaire ; la tablette, non ; un autoradio d'un autre ne l'atteint pas", async () => {
+    await monte();
+    const tel = await b.device("telephone"), car = await b.device("autoradio"), tab = await b.device("tablette"), carAutre = await b.device("autoradio", "Autre voiture", "quelqu-un-d-autre");
+    await va(tel, "POST", "/etat", { capacites: ["telecommande"] });
+    await va(tel, "POST", "/declencheur", { nom: "voiture", actif: true, at: T0 });
+    const geste = { nom: "trajet_aller", arguments: { lat: 10.5, lon: 20.25, nom: "Place d'essai" } };
+    expect(await va(tab, "POST", "/telecommande", geste)).toEqual([403, { error: "not allowed" }]);
+    // Le flux du téléphone est fermé : l'autoradio du propriétaire l'apprend, celui d'un autre ne trouve aucun téléphone.
+    expect(await va(car, "POST", "/telecommande", geste)).toEqual([200, { ok: false, erreur: "hors_ligne" }]);
+    expect(await va(carAutre, "POST", "/telecommande", geste)).toEqual([200, { ok: false, erreur: "hors_ligne" }]);
+    expect(await va(car, "POST", "/telecommande", { nom: "trajet_aller", arguments: { lat: 91, lon: 0, nom: "x" } })).toEqual([200, expect.objectContaining({ ok: false, erreur: "invalide" })]);
+    expect(lignes.join("\n")).not.toContain("Place");
   });
 });
 
