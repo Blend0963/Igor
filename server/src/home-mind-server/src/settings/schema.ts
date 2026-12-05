@@ -1,0 +1,174 @@
+/**
+ * Les réglages du cœur d'Igor (contrat K2) : la liste fermée, avec pour chacun sa
+ * famille, son titre et son aide (en français, pour la page et l'application), son
+ * type, sa valeur par défaut, s'il faut redémarrer pour qu'il prenne effet, et la
+ * variable d'environnement qu'il pose (settings/apply.ts) avant la lecture de config.ts.
+ *
+ * Chaque valeur est vérifiée ici (zod) AVANT d'être écrite : une valeur qui ferait
+ * refuser la configuration au démarrage (config.ts sort du processus) est refusée à
+ * l'enregistrement. Les secrets ont leur propre liste (SECRETS) : jamais une valeur
+ * ordinaire, jamais relus vers l'extérieur.
+ */
+import { z } from "zod";
+
+export type TypeReglage = "texte" | "long" | "choix" | "nombre" | "interrupteur" | "heure" | "liste";
+
+export interface DefReglage {
+  cle: string;
+  famille: string;
+  titre: string;
+  aide: string;
+  type: TypeReglage;
+  choix?: readonly string[];
+  defaut: unknown;
+  /** Vrai : lu au démarrage (config.ts) ; faux : lu à chaud (process.env à chaque appel, ou le magasin). */
+  redemarrage: boolean;
+  /** La variable posée ; absente pour un réglage lu dans le magasin lui-même (proprietaire…). */
+  env?: string;
+  /** Interrupteur : les mots écrits dans la variable (défaut "true" / "false"). */
+  mots?: readonly [string, string];
+  valider: z.ZodType<unknown>;
+}
+
+export interface DefSecret {
+  cle: string;
+  titre: string;
+  aide: string;
+  env: string;
+}
+
+const HEURE = /^([01]?\d|2[0-3]):[0-5]\d$/;
+const PERSONNE = /^[A-Za-z0-9._@-]{1,64}$/;
+const MODELE = /^[A-Za-z0-9._:/@-]{1,100}$/;
+const MOTIF_ENTITE = /^[a-z0-9_]+\.[a-z0-9_*]+$|^[a-z0-9_*]+\.\*$/;
+
+const texte = (max: number) => z.string().max(max, `au plus ${max} caractères`).refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), "caractères de contrôle refusés");
+const ligne = (max: number, motif: RegExp, quoi: string) => z.string().max(max).regex(motif, quoi);
+const entier = (min: number, max: number) => z.number().int("un nombre entier").min(min, `au moins ${min}`).max(max, `au plus ${max}`);
+const choix = (valeurs: readonly string[]) => z.enum(valeurs as [string, ...string[]], { message: `un de : ${valeurs.join(", ")}` });
+const liste = (motif: RegExp, quoi: string, max = 200) => z.array(z.string().max(200).regex(motif, quoi)).max(max, `au plus ${max} éléments`);
+const adresse = z.string().max(300).url("une adresse comme http://192.0.2.20:8180/v1").refine((v) => /^https?:\/\//i.test(v), "http:// ou https:// seulement");
+const tarifs = z.string().max(8000).refine((v) => {
+  try {
+    const o = JSON.parse(v) as unknown;
+    return !!o && typeof o === "object" && !Array.isArray(o)
+      && Object.entries(o as Record<string, unknown>).every(([k, p]) => MODELE.test(k) && Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0));
+  } catch {
+    return false;
+  }
+}, "du JSON : {\"modèle\": [entrée, sortie]} en euros par million de jetons");
+
+const IGOR = "Igor", MODELES = "Modèles", VOIX = "Voix", MAISON = "Maison", RESUME = "Résumé du matin", COUTS = "Coûts", CODE = "Igor Code", JOURNAL = "Journal";
+
+export const REGLAGES: readonly DefReglage[] = [
+  // Igor
+  { cle: "proprietaire", famille: IGOR, titre: "Propriétaire", aide: "Le nom d'utilisateur du portier à qui Igor appartient : sa mémoire est celle d'Igor, et lui seul ouvre ces réglages.", type: "texte", defaut: "", redemarrage: false, valider: ligne(64, PERSONNE, "lettres, chiffres, . _ @ -") },
+  { cle: "ha_personnes", famille: IGOR, titre: "Personnes de Home Assistant", aide: "Une ligne par personne : « identifiant Home Assistant=utilisateur du portier ». Les autres parlent avec la mémoire du propriétaire.", type: "liste", defaut: [], redemarrage: false, valider: liste(/^[A-Za-z0-9._@-]{1,64}=[A-Za-z0-9._@-]{1,64}$/, "identifiant=utilisateur", 50) },
+  { cle: "prompt", famille: IGOR, titre: "Consigne commune", aide: "Ajoutée à toutes les façons de parler à Igor. Vide : le texte d'origine.", type: "long", defaut: "", redemarrage: true, env: "CUSTOM_PROMPT", valider: texte(8000) },
+  { cle: "prompt_voix", famille: IGOR, titre: "Consigne de la voix", aide: "À l'oral : court, sans mise en forme.", type: "long", defaut: "", redemarrage: true, env: "CUSTOM_PROMPT_VOICE", valider: texte(8000) },
+  { cle: "prompt_fil", famille: IGOR, titre: "Consigne des fils", aide: "Dans un fil : mise en forme, tableaux, documents, images.", type: "long", defaut: "", redemarrage: true, env: "CUSTOM_PROMPT_THREAD", valider: texte(8000) },
+  { cle: "prompt_code", famille: IGOR, titre: "Consigne d'Igor Code", aide: "Avec la Sandbox : lit, écrit, exécute, essaie, rend compte.", type: "long", defaut: "", redemarrage: true, env: "CUSTOM_PROMPT_CODE", valider: texte(8000) },
+  { cle: "memoire_apprentissage", famille: IGOR, titre: "Ce qu'Igor retient", aide: "« explicit » : seulement ce que vous lui demandez de retenir ; « auto » : aussi ce qu'il comprend en parlant.", type: "choix", choix: ["explicit", "auto"], defaut: "explicit", redemarrage: false, env: "MEMORY_LEARNING", valider: choix(["explicit", "auto"]) },
+  { cle: "memoire_fil", famille: IGOR, titre: "Mémoire des anciens fils", aide: "off : aucune ; shared : partagée ; isolated : propre à chaque fil.", type: "choix", choix: ["off", "shared", "isolated"], defaut: "off", redemarrage: true, env: "THREAD_MEMORY", valider: choix(["off", "shared", "isolated"]) },
+  { cle: "modele_extraction", famille: IGOR, titre: "Modèle de la mémoire", aide: "Le modèle qui relit les conversations pour la mémoire. Vide : le modèle principal.", type: "texte", defaut: "", redemarrage: true, env: "EXTRACTION_MODEL", valider: ligne(100, MODELE, "un nom de modèle") },
+  { cle: "filtre_extraction", famille: IGOR, titre: "Ne relire que ce qui apprend quelque chose", aide: "Saute la relecture d'un ordre ou d'une question simple.", type: "interrupteur", defaut: true, redemarrage: false, env: "EXTRACTION_GATE", mots: ["on", "off"], valider: z.boolean() },
+  // Modèles
+  { cle: "fournisseur", famille: MODELES, titre: "Fournisseur", aide: "Qui fait tourner le modèle principal. Mistral et OpenAI demandent leur clé (plus bas).", type: "choix", choix: ["mistral", "openai", "anthropic", "ollama"], defaut: "anthropic", redemarrage: true, env: "LLM_PROVIDER", valider: choix(["mistral", "openai", "anthropic", "ollama"]) },
+  { cle: "modele", famille: MODELES, titre: "Modèle principal", aide: "Par exemple mistral-medium-latest.", type: "texte", defaut: "", redemarrage: true, env: "LLM_MODEL", valider: ligne(100, MODELE, "un nom de modèle") },
+  { cle: "modele_rapide", famille: MODELES, titre: "Modèle rapide", aide: "Pour les ordres simples. Vide : tout sur le modèle principal.", type: "texte", defaut: "", redemarrage: true, env: "FAST_MODEL", valider: ligne(100, MODELE, "un nom de modèle") },
+  { cle: "modele_voix", famille: MODELES, titre: "Modèle des réponses parlées", aide: "Celui qui formule ce que le modèle local a fait. Vide : le modèle principal.", type: "texte", defaut: "", redemarrage: true, env: "VOICE_REPLY_MODEL", valider: ligne(100, MODELE, "un nom de modèle") },
+  { cle: "effort", famille: MODELES, titre: "Réflexion (voix et Assist)", aide: "Vide : le modèle décide.", type: "choix", choix: ["none", "minimal", "low", "medium", "high"], defaut: "", redemarrage: true, env: "REASONING_EFFORT", valider: choix(["none", "minimal", "low", "medium", "high"]) },
+  { cle: "effort_fil", famille: MODELES, titre: "Réflexion dans les fils", aide: "", type: "choix", choix: ["none", "low", "medium", "high"], defaut: "high", redemarrage: true, env: "THREAD_REASONING", valider: choix(["none", "low", "medium", "high"]) },
+  { cle: "jetons_max", famille: MODELES, titre: "Longueur maximale d'une réponse", aide: "En jetons, de 256 à 32768. Vide : Igor choisit.", type: "nombre", defaut: "", redemarrage: true, env: "MAX_OUTPUT_TOKENS", valider: entier(256, 32768) },
+  { cle: "assist", famille: MODELES, titre: "Style d'Assist", aide: "auto : la voix pour les satellites ; voice ou text : toujours ce style.", type: "choix", choix: ["auto", "voice", "text"], defaut: "auto", redemarrage: true, env: "ASSIST_MODE", valider: choix(["auto", "voice", "text"]) },
+  { cle: "sobre", famille: MODELES, titre: "Mode sobre", aide: "Saute les étapes qui ne valent pas leur temps.", type: "interrupteur", defaut: true, redemarrage: false, env: "LEAN_MODE", valider: z.boolean() },
+  { cle: "local_url", famille: MODELES, titre: "Modèle local : adresse", aide: "Le serveur llama.cpp de la maison. Vide : pas de modèle local.", type: "texte", defaut: "", redemarrage: true, env: "LOCAL_LLM_URL", valider: adresse },
+  { cle: "local_reponse", famille: MODELES, titre: "Modèle local : après un ordre", aide: "silent : rien ; sentence : une phrase courte ; online : le modèle en ligne répond.", type: "choix", choix: ["silent", "sentence", "online"], defaut: "silent", redemarrage: true, env: "LOCAL_ORDER_REPLY", valider: choix(["silent", "sentence", "online"]) },
+  { cle: "local_entraine", famille: MODELES, titre: "Modèle local entraîné sur la maison", aide: "Il connaît les pièces et les lumières : sa consigne est plus courte.", type: "interrupteur", defaut: false, redemarrage: true, env: "LOCAL_LLM_TUNED", valider: z.boolean() },
+  { cle: "local_journal", famille: MODELES, titre: "Modèle local : garder ses demandes", aide: "Pour l'entraîner sur votre façon de parler.", type: "interrupteur", defaut: true, redemarrage: true, env: "LOCAL_TURN_LOG", valider: z.boolean() },
+  // Voix
+  { cle: "stt", famille: VOIX, titre: "Transcription", aide: "", type: "choix", choix: ["mistral", "openai", "none"], defaut: "none", redemarrage: true, env: "STT_PROVIDER", valider: choix(["mistral", "openai", "none"]) },
+  { cle: "tts", famille: VOIX, titre: "Synthèse vocale", aide: "", type: "choix", choix: ["mistral", "openai", "none"], defaut: "none", redemarrage: true, env: "TTS_PROVIDER", valider: choix(["mistral", "openai", "none"]) },
+  { cle: "voix", famille: VOIX, titre: "Voix d'Igor", aide: "Le nom de la voix chez le fournisseur.", type: "texte", defaut: "alloy", redemarrage: true, env: "TTS_VOICE", valider: ligne(100, /^[\p{L}\p{N} ._:-]{1,100}$/u, "lettres, chiffres, espaces, . _ : -") },
+  // Maison
+  { cle: "veille", famille: MAISON, titre: "Veille de la maison", aide: "off ; on : les entités qu'Igor voit ; all : toute la maison.", type: "choix", choix: ["off", "on", "all"], defaut: "off", redemarrage: true, env: "HOUSE_WATCH", valider: choix(["off", "on", "all"]) },
+  { cle: "veille_calme", famille: MAISON, titre: "Heures calmes", aide: "HH:MM-HH:MM : seules les alarmes passent.", type: "texte", defaut: "22:00-07:00", redemarrage: true, env: "WATCH_QUIET_HOURS", valider: ligne(20, /^([01]?\d|2[0-3]):[0-5]\d\s*-\s*([01]?\d|2[0-3]):[0-5]\d$/, "HH:MM-HH:MM") },
+  { cle: "veille_max", famille: MAISON, titre: "Alertes par jour", aide: "De 1 à 50, hors alarmes.", type: "nombre", defaut: 5, redemarrage: true, env: "WATCH_MAX_PER_DAY", valider: entier(1, 50) },
+  { cle: "veille_vivante", famille: MAISON, titre: "« Quelque chose à dire ? » chaque jour à", aide: "Vide : jamais.", type: "heure", defaut: "", redemarrage: true, env: "WATCH_LIVELY_TIME", valider: ligne(5, HEURE, "HH:MM") },
+  { cle: "veille_entites", famille: MAISON, titre: "Ne veiller que sur", aide: "Une entité ou un motif par ligne (sensor.*_batterie). Vide : tout.", type: "liste", defaut: [], redemarrage: true, env: "WATCH_ENTITIES", valider: liste(MOTIF_ENTITE, "domaine.nom, motifs avec *") },
+  { cle: "veille_exclues", famille: MAISON, titre: "Ne jamais veiller sur", aide: "Une entité ou un motif par ligne.", type: "liste", defaut: [], redemarrage: true, env: "WATCH_EXCLUDE", valider: liste(MOTIF_ENTITE, "domaine.nom, motifs avec *") },
+  { cle: "modifs_config", famille: MAISON, titre: "Modifications de la configuration", aide: "off : lecture seule ; automations ; yaml : aussi les fichiers.", type: "choix", choix: ["off", "automations", "yaml"], defaut: "automations", redemarrage: true, env: "CONFIG_EDITS", valider: choix(["off", "automations", "yaml"]) },
+  { cle: "notifier", famille: MAISON, titre: "Service de notification", aide: "Par exemple mobile_app_telephone. Vide : une notification dans Home Assistant.", type: "texte", defaut: "", redemarrage: true, env: "NOTIFY_SERVICE", valider: ligne(100, /^(notify\.)?[a-z0-9_]+$/, "un service notify") },
+  { cle: "contacts", famille: MAISON, titre: "Script des contacts", aide: "Vide : le premier script exposé qui parle de contacts.", type: "texte", defaut: "", redemarrage: false, env: "CONTACTS_SCRIPT", valider: ligne(100, /^(script\.)?[a-z0-9_]+$/, "un script") },
+  { cle: "outils_exposes", famille: MAISON, titre: "Igor ne touche qu'aux entités exposées", aide: "Éteint : il atteint toute la maison.", type: "interrupteur", defaut: true, redemarrage: true, env: "TOOLS_FROM_EXPOSED", valider: z.boolean() },
+  { cle: "plan_expose", famille: MAISON, titre: "Plan de la maison : entités exposées", aide: "", type: "interrupteur", defaut: true, redemarrage: true, env: "LAYOUT_FROM_EXPOSED", valider: z.boolean() },
+  { cle: "plan_domaines", famille: MAISON, titre: "Plan de la maison : domaines", aide: "Un domaine par ligne (light, switch…), ou « all ». Sert quand la liste exposée manque.", type: "liste", defaut: [], redemarrage: true, env: "LAYOUT_DOMAINS", valider: liste(/^[a-z_]+$/, "un domaine", 60) },
+  { cle: "maison_voix", famille: MAISON, titre: "Lecteur de la voix d'Igor", aide: "Le media_player qui dit les rappels « maison ».", type: "texte", defaut: "", redemarrage: false, valider: ligne(120, /^media_player\.[a-z0-9_]+$/, "media_player.nom") },
+  // Résumé du matin
+  { cle: "resume_heure", famille: RESUME, titre: "Heure du résumé", aide: "Vide : pas de résumé.", type: "heure", defaut: "", redemarrage: true, env: "DAILY_BRIEFING_TIME", valider: ligne(5, HEURE, "HH:MM") },
+  { cle: "resume_consigne", famille: RESUME, titre: "Ce que dit le résumé", aide: "", type: "long", defaut: "", redemarrage: true, env: "DAILY_BRIEFING_PROMPT", valider: texte(4000) },
+  // Coûts
+  { cle: "couts_alerte", famille: COUTS, titre: "Alerte au-delà de (€ par mois)", aide: "Vide : pas d'alerte.", type: "nombre", defaut: "", redemarrage: false, valider: z.number().finite().min(0).max(100000) },
+  { cle: "tarifs", famille: COUTS, titre: "Tarifs des modèles", aide: "JSON, en euros par million de jetons : {\"mistral-small\": [0.1, 0.3]}.", type: "long", defaut: "", redemarrage: false, env: "MODEL_PRICES", valider: tarifs },
+  { cle: "prix_ocr", famille: COUTS, titre: "Prix de l'OCR (€ pour 1000 pages)", aide: "", type: "nombre", defaut: 4, redemarrage: false, env: "OCR_PRICE_PER_1000_PAGES", valider: z.number().finite().min(0).max(1000) },
+  // Igor Code
+  { cle: "sandbox_hote", famille: CODE, titre: "Sandbox : adresse", aide: "Le nom ou l'adresse de la VM Sandbox.", type: "texte", defaut: "", redemarrage: false, env: "VM_SSH_HOST", valider: ligne(253, /^[A-Za-z0-9.:-]+$/, "un nom ou une adresse") },
+  { cle: "sandbox_port", famille: CODE, titre: "Sandbox : port SSH", aide: "", type: "nombre", defaut: 22, redemarrage: false, env: "VM_SSH_PORT", valider: entier(1, 65535) },
+  { cle: "sandbox_utilisateur", famille: CODE, titre: "Sandbox : utilisateur", aide: "", type: "texte", defaut: "sandbox", redemarrage: false, env: "VM_SSH_USER", valider: ligne(32, /^[a-z_][a-z0-9_-]{0,31}$/, "un nom d'utilisateur Linux") },
+  { cle: "sandbox_delai", famille: CODE, titre: "Sandbox : délai d'une commande (s)", aide: "De 10 à 600.", type: "nombre", defaut: 120, redemarrage: false, env: "VM_SSH_TIMEOUT_SEC", valider: entier(10, 600) },
+  // Journal
+  { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
+];
+
+export const SECRETS: readonly DefSecret[] = [
+  { cle: "mistral", titre: "Mistral", aide: "Recherche web, voix, transcription, OCR ; et le modèle si le fournisseur est Mistral.", env: "MISTRAL_API_KEY" },
+  { cle: "cle_modele", titre: "Clé du modèle", aide: "La clé du fournisseur du modèle principal (OpenAI ou compatible).", env: "OPENAI_API_KEY" },
+  { cle: "local_cle", titre: "Modèle local", aide: "Si le serveur du modèle local en demande une.", env: "LOCAL_LLM_KEY" },
+];
+
+/** La clé SSH de la Sandbox, fabriquée sur la VM par le script de l'atelier ; jamais réglée par une route. */
+export const CLE_SANDBOX = "sandbox_ed25519";
+
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+const PAR_CLE: ReadonlyMap<string, DefReglage> = new Map(REGLAGES.map((r) => [r.cle, r]));
+const SECRET_PAR_CLE: ReadonlyMap<string, DefSecret> = new Map(SECRETS.map((s) => [s.cle, s]));
+
+export const reglage = (cle: string): DefReglage | undefined => PAR_CLE.get(cle);
+export const secret = (cle: string): DefSecret | undefined => SECRET_PAR_CLE.get(cle);
+
+export type Verdict = { ok: true; valeur: unknown } | { ok: false; raison: string };
+
+/**
+ * Vérifie une valeur. `null`, "" et [] veulent dire « revenir au défaut » : `valeur` undefined.
+ */
+export function verifierValeur(cle: string, valeur: unknown): Verdict {
+  const def = PAR_CLE.get(cle);
+  if (!def) return { ok: false, raison: SECRET_PAR_CLE.has(cle) ? "un secret se règle à part (Remplacer / Effacer)" : "réglage inconnu" };
+  if (valeur === null || valeur === "" || (Array.isArray(valeur) && valeur.length === 0)) return { ok: true, valeur: undefined };
+  const got = def.valider.safeParse(typeof valeur === "string" && def.type !== "long" ? valeur.trim() : valeur);
+  if (!got.success) return { ok: false, raison: got.error.issues[0]?.message ?? "valeur refusée" };
+  return { ok: true, valeur: got.data };
+}
+
+/** La valeur telle qu'elle part dans la variable d'environnement. */
+export function versEnv(def: DefReglage, valeur: unknown): string {
+  if (def.type === "interrupteur") return valeur ? (def.mots?.[0] ?? "true") : (def.mots?.[1] ?? "false");
+  if (def.type === "liste") return (valeur as string[]).join(",");
+  return String(valeur);
+}
+
+/** Le schéma pour la page et l'application : sans variable ni validateur. */
+export function schemaPublic(): Array<{ cle: string; famille: string; titre: string; aide: string; type: TypeReglage; choix?: string[]; defaut: unknown; redemarrage: boolean }> {
+  return REGLAGES.map((r) => ({
+    cle: r.cle, famille: r.famille, titre: r.titre, aide: r.aide, type: r.type,
+    ...(r.choix ? { choix: [...r.choix] } : {}),
+    defaut: r.defaut, redemarrage: r.redemarrage,
+  }));
+}
+
+/** Les secrets pour la page : nom, titre, aide (jamais une valeur). */
+export function secretsPublics(): Array<{ cle: string; titre: string; aide: string }> {
+  return SECRETS.map((s) => ({ cle: s.cle, titre: s.titre, aide: s.aide }));
+}
+
+export { own };

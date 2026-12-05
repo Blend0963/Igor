@@ -34,6 +34,17 @@
   h3 { font-weight: 500; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; margin: 22px 0 8px; color: var(--mute); }
   h1 svg { width: 24px; height: 24px; vertical-align: -3px; margin-right: 10px; }
   .links { display: flex; gap: 18px; flex-wrap: wrap; }
+  textarea { font: inherit; font-size: 15px; background: var(--card2); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; width: 100%; min-height: 110px; resize: vertical; line-height: 1.45; }
+  .f { padding: 14px 0; border-top: 1px solid var(--line); } .f:first-child { border-top: 0; padding-top: 0; }
+  .f label { display: block; font-size: 16px; margin-bottom: 4px; } .f .m { margin: 0 0 8px; }
+  .f input, .f select { width: 100%; } .f.court input, .f.court select { max-width: 260px; }
+  .f .err:empty { display: none; }
+  .tag.small { font-size: 11.5px; padding: 2px 8px; vertical-align: 2px; margin-left: 6px; }
+  .foot { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+  .foot .ok { color: var(--green); font-size: 14px; }
+  .banner { border: 1px solid var(--amber); }
+  .hist { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; } .hist:first-child { border-top: 0; }
+  .hist .when { font-family: Rubik, Barlow, sans-serif; color: var(--dim); font-size: 13.5px; min-width: 120px; }
 </style>
 </head>
 <body>
@@ -41,6 +52,15 @@
   <div class="links"><a href="/site/">← Igor</a><a href="/site/appareils.html">Appareils</a></div>
   <h1><svg viewBox="0 0 256 256" aria-hidden="true"><circle cx="128" cy="128" r="105" fill="none" stroke="#e0372f" stroke-width="36"/><circle cx="128" cy="128" r="46" fill="#e0372f"/></svg>Réglages d'Igor</h1>
   <p class="sub">Les clés se saisissent ici et ne se relisent jamais : la page dit seulement si chacune est réglée. Chaque changement est noté dans le journal et signalé dans Home Assistant, sans la clé.</p>
+  <section id="coeur" hidden>
+    <div id="coeur-banner"></div>
+    <div id="coeur-msg" class="err" role="status"></div>
+    <div id="coeur-list"></div>
+    <h2>Clés du cœur</h2>
+    <div id="coeur-secrets"></div>
+    <h2>Changements récents</h2>
+    <div class="c" id="coeur-hist"></div>
+  </section>
   <h2>Clés des services</h2>
   <div id="msg" role="status"></div>
   <div id="list"></div>
@@ -118,5 +138,6 @@
   load();
 })();
 </script>
+<script src="/site/reglages-coeur.js"></script>
 </body>
 </html>

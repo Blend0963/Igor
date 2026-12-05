@@ -89,7 +89,7 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     expect(r.status).toBe(200);
     const b = (await r.json()) as { ok: boolean; keys: Array<Record<string, unknown>> };
     expect(b.ok).toBe(true);
-    expect(b.keys).toHaveLength(12);
+    expect(b.keys).toHaveLength(11);
     expect(b.keys.find((k) => k.name === "traffic_key")).toEqual({ name: "traffic_key", label: "Libellé traffic_key", group: "Carte", set: true });
     expect(JSON.stringify(b)).not.toContain("jamais rendu");
     const seen = geo.seen.at(-1)!;
@@ -141,6 +141,15 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     expect(lines.join("\n")).not.toContain("sk.not-public");
   });
 
+  it("no longer lists nor writes the Tavily key (retired)", async () => {
+    const r = await call("GET", "/reglages/cles", owner, undefined, false);
+    const b = (await r.json()) as { keys: Array<{ name: string }> };
+    expect(b.keys.map((k) => k.name)).not.toContain("tavily_key");
+    const before = geo.seen.length;
+    expect((await call("PUT", "/reglages/cles/tavily_key", owner, { value: VALUE })).status).toBe(404);
+    expect(geo.seen).toHaveLength(before);
+  });
+
   it("answers « carte indisponible » without igor-geo", async () => {
     const r = await ask(offBase, "GET", "/reglages/cles", owner);
     expect(r.status).toBe(503);
@@ -177,7 +186,7 @@ describe("Réglages d'Igor, the keys, from the application", () => {
     lines.length = 0; told.length = 0;
     let r = await phone("GET", "/reglages/cles");
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { keys: unknown[] }).keys).toHaveLength(12);
+    expect(((await r.json()) as { keys: unknown[] }).keys).toHaveLength(11);
     expect(geo.seen.at(-1)!.headers["x-igor-geo-who"]).toBe(`device:${phone.id}|telephone`);
     r = await phone("POST", "/reglages/cles", { name: "here_key", value: VALUE });
     let text = await r.text();
