@@ -1,3 +1,0 @@
-#!/command/with-contenv bash
-echo "[server] Process exited with code $1, restarting in 3s..."
-sleep 3
