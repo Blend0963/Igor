@@ -14,7 +14,9 @@
  * Droits (croquis 70) : chacun ne voit que ses fils, tout autre identifiant
  * répond 404 (comme un fil qui n'existe pas). Le propriétaire d'Igor (réglage
  * `proprietaire`) seul choisit la mémoire partagée, Igor Code, le modèle et la
- * réflexion ; une autre personne a la mémoire du fil seul, imposée.
+ * réflexion ; une autre personne a la mémoire du fil seul, imposée. Igor Code est revérifié à
+ * chaque envoi (403 si la personne n'est plus le propriétaire) ; trois réponses en cours au plus
+ * par personne (429).
  */
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -72,6 +74,8 @@ export const FILS_LIMITES = {
   parPersonne: 500,
   etapesParMessage: 40,
   liste: 200,
+  /** Réponses en cours en même temps, par personne (tous fils confondus). */
+  reponsesEnCours: 3,
 } as const;
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -554,8 +558,14 @@ export class Fils {
    * (400, 403, 404, 413) ; rien n'est parti.
    */
   verifier(p: Personne, id: string, body: Record<string, unknown>): Envoi {
-    this.fiche(p, id);
+    const f = this.fiche(p, id);
     if (!p.parler) throw new FilsErreur(403, "votre rôle ne peut pas écrire à Igor");
+    // Igor Code revérifié à chaque envoi : la personne a pu cesser d'être le propriétaire.
+    if (f.mode === "code" && !this.estProprietaire(p)) throw new FilsErreur(403, "Igor Code est réservé au propriétaire");
+    // Chaque réponse coûte une requête au modèle : trois en cours au plus par personne. Relancer un
+    // fil déjà en cours ne compte pas (l'ancienne réponse s'arrête, RunningTurns.start).
+    const autres = this.deps.running.list(p.user).filter((t) => t.conversationId !== convId(id));
+    if (autres.length >= FILS_LIMITES.reponsesEnCours) throw new FilsErreur(429, "Trois réponses sont déjà en cours : attendez qu'une se termine");
     if (typeof body.texte !== "string" || !body.texte.trim() || body.texte.length > FILS_LIMITES.texte) throw new FilsErreur(400, "message vide ou trop long");
     const images = body.images === undefined ? [] : body.images;
     if (!Array.isArray(images) || images.length > FILS_LIMITES.images) throw new FilsErreur(400, "4 images au plus");
@@ -582,10 +592,23 @@ export class Fils {
     const f = this.fiche(p, id);
     const c = convId(id);
     const proprio = this.estProprietaire(p);
-    const premier = (await this.messagesDe(p, id)).length === 0;
+    // Igor Code au moment même de l'envoi (verifier l'a déjà dit ; ceci est la seconde serrure).
+    if (f.mode === "code" && !proprio) {
+      dire({ type: "erreur", message: "Igor Code est réservé au propriétaire" });
+      return;
+    }
+    // La réponse est « en cours » avant toute attente : la limite de `verifier` voit les envois
+    // simultanés (rien ne s'intercale entre verifier et ici).
+    const live = this.deps.running.start(p.user, c);
+    let premier: boolean;
+    try {
+      premier = (await this.messagesDe(p, id)).length === 0;
+    } catch (error) {
+      live.finish();
+      throw error;
+    }
     const titre = premier && !f.titreDonne && this.deps.generateTitle ? this.deps.generateTitle(envoi.texte).catch(() => undefined) : undefined;
     const etapes: Etape[] = [];
-    const live = this.deps.running.start(p.user, c);
     let persona = this.deps.persona?.(f.mode)?.trim() || undefined;
     if (f.mode === "code" && !persona) persona = CODE_PROMPT;
     const projet = this.deps.workspace?.projectOf(p.user, c);
@@ -597,7 +620,7 @@ export class Fils {
       conversationId: c,
       isVoice: false,
       language: "fr",
-      codeMode: f.mode === "code",
+      codeMode: proprio && f.mode === "code",
       threadMemory: f.memoire === "partagee" ? "shared" : "isolated",
       signal: live.signal,
       ...(persona ? { customPrompt: persona } : {}),

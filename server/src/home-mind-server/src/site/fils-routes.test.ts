@@ -349,6 +349,39 @@ describe("K3 : écrire à Igor", () => {
     expect(String(err!.message)).toMatch(/Igor/);
   });
 
+  it("Igor Code revérifié à l'envoi : un fil « code » d'un ancien propriétaire → 403, rien ne part", async () => {
+    const id = await create("alex", { mode: "code" });
+    proprietaire = "sam";
+    const r = await as("alex", "POST", `/fils/${id}/message`, { texte: "ls" });
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ error: "Igor Code est réservé au propriétaire" });
+    expect(b.llm.asked).toEqual([]);
+    // Le même fil, de nouveau au propriétaire : il repart en Igor Code.
+    proprietaire = "alex";
+    await (await as("alex", "POST", `/fils/${id}/message`, { texte: "ls" })).text();
+    expect(b.llm.asked[0]).toMatchObject({ codeMode: true });
+  });
+
+  it("au plus trois réponses en cours par personne : la quatrième → 429", async () => {
+    const ids = [await create("alex"), await create("alex"), await create("alex"), await create("alex")];
+    const ouverts = await Promise.all(ids.slice(0, 3).map((id) => as("alex", "POST", `/fils/${id}/message`, { texte: "lent" })));
+    for (const o of ouverts) expect(o.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 50));
+    const trop = await as("alex", "POST", `/fils/${ids[3]}/message`, { texte: "lent" });
+    expect(trop.status).toBe(429);
+    expect(await trop.json()).toEqual({ error: "Trois réponses sont déjà en cours : attendez qu'une se termine" });
+    // Une autre personne n'est pas gênée ; et un fil déjà en cours peut être relancé (l'ancienne réponse s'arrête).
+    const samId = await create("sam");
+    const sam = await as("sam", "POST", `/fils/${samId}/message`, { texte: "bonjour" });
+    expect(sam.status).toBe(200);
+    await sam.text();
+    const relance = await as("alex", "POST", `/fils/${ids[0]}/message`, { texte: "bonjour" });
+    expect(relance.status).toBe(200);
+    await relance.text();
+    for (const id of ids.slice(1, 3)) await as("alex", "POST", `/fils/${id}/arreter`);
+    await Promise.all(ouverts.map((o) => o.text()));
+  });
+
   it("arrêter : la réponse en cours s'arrête, le fil le dit en cours tant qu'elle court", async () => {
     const id = await create("alex");
     const pending = as("alex", "POST", `/fils/${id}/message`, { texte: "lent" });
