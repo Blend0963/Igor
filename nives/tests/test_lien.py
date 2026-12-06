@@ -102,6 +102,36 @@ def test_appairage_reussi_ecrit_le_jeton():
     assert ("GET", "/api/auth/check", {"auth": f"Bearer {JETON}"}) in coeur.demandes
 
 
+def test_adresse_en_http_un_avertissement_clair(caplog):
+    """Le cœur en http:// : appairé quand même (le VLAN est isolé), mais le journal le dit."""
+    link = faux_ha.charger("link")
+    assert link.is_plain_http("http://192.0.2.10:3100") is True
+    assert link.is_plain_http("HTTP://igor.lan") is True
+    assert link.is_plain_http("https://igor.example") is False
+    coeur = FauxCoeur()
+
+    async def essai(session, url):
+        flux = _flux(faux_ha.FauxHass(session))
+        return await flux.async_step_user({"api_url": url, "code": CODE})
+
+    with caplog.at_level("WARNING"):
+        res = faux_ha.lancer(_avec_coeur(coeur, essai))
+    assert res["type"] == "create_entry"  # pas de refus
+    avertis = [r.getMessage() for r in caplog.records if "http://" in r.getMessage()]
+    assert avertis and "not encrypted" in avertis[0]
+    # Ni le code ni le jeton dans le journal.
+    for r in caplog.records:
+        assert JETON not in r.getMessage() and CODE not in r.getMessage()
+
+
+def test_la_notice_du_formulaire_parle_du_http():
+    for fichier in ("strings.json", "translations/en.json", "translations/fr.json"):
+        textes = json.loads((SRC / fichier).read_text(encoding="utf-8"))
+        for etape in ("user", "reconfigure"):
+            aide = textes["config"]["step"][etape]["data_description"]["api_url"]
+            assert "http://" in aide and ("chiffr" in aide or "encrypt" in aide), (fichier, etape)
+
+
 def test_appairage_code_faux_affiche_erreur():
     coeur = FauxCoeur()
 

@@ -9,7 +9,7 @@
           "code": "Pairing code"
         },
         "data_description": {
-          "api_url": "For example http://192.0.2.10:3100 (the address Home Assistant reaches Igor's core at).",
+          "api_url": "For example http://192.0.2.10:3100 (the address Home Assistant reaches Igor's core at). An http:// address is not encrypted (the token and the conversations travel in clear text): keep the core and Home Assistant on an isolated network, or use https://.",
           "code": "Eight characters, as XXXX-XXXX."
         }
       },
@@ -21,7 +21,7 @@
           "code": "Pairing code"
         },
         "data_description": {
-          "api_url": "The address Home Assistant reaches Igor's core at.",
+          "api_url": "The address Home Assistant reaches Igor's core at. An http:// address is not encrypted (the token and the conversations travel in clear text): keep the core and Home Assistant on an isolated network, or use https://.",
           "code": "Eight characters, as XXXX-XXXX."
         }
       }

@@ -54,6 +54,23 @@ def normalize_url(url: Any) -> str:
     return text
 
 
+def is_plain_http(url: Any) -> bool:
+    """The core's address is plain http:// (not encrypted)."""
+    return str(url or "").strip().lower().startswith("http://")
+
+
+def warn_if_plain_http(url: Any) -> None:
+    """A clear warning in Home Assistant's log for a plain http:// address. Not a
+    refusal: the core usually sits on an isolated network (VLAN) next to Home
+    Assistant; but the token and the conversations then travel unencrypted."""
+    if is_plain_http(url):
+        _LOGGER.warning(
+            "Igor: the core's address is http:// (not encrypted): the token and the "
+            "conversations travel in clear text. Keep the core and Home Assistant on an "
+            "isolated network, or use https://."
+        )
+
+
 def normalize_code(code: Any) -> str:
     """« abcd ef23 » → « ABCD-EF23 »; anything else is refused before it is sent
     (a mistyped code would count among the core's five allowed errors)."""
@@ -76,6 +93,7 @@ async def async_pair(session: aiohttp.ClientSession, api_url: str, code: str) ->
     """
     url = normalize_url(api_url)
     code = normalize_code(code)
+    warn_if_plain_http(url)
     timeout = aiohttp.ClientTimeout(total=PAIR_TIMEOUT)
     try:
         async with session.post(f"{url}{API_PAIR_ENDPOINT}", json={"code": code}, timeout=timeout) as response:

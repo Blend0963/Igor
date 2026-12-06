@@ -389,6 +389,10 @@ type IgorConfigEntry = ConfigEntry[IgorData]
 async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool:
     """Set up Igor from a config entry."""
     api_url = entry.data.get(CONF_API_URL, "").rstrip("/")
+    # A plain http:// core: said once per start in the log (not refused, see link.py).
+    from .link import warn_if_plain_http
+
+    warn_if_plain_http(api_url)
     caps = await _async_server_capabilities(hass, api_url)
     # The options flow writes entry.options; entry.data holds what the entry
     # was created with. An option, once set, wins.

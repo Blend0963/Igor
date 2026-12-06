@@ -9,7 +9,7 @@
           "code": "Code d'appairage"
         },
         "data_description": {
-          "api_url": "Par exemple http://192.0.2.10:3100 (l'adresse à laquelle Home Assistant joint le cœur d'Igor).",
+          "api_url": "Par exemple http://192.0.2.10:3100 (l'adresse à laquelle Home Assistant joint le cœur d'Igor). Une adresse en http:// n'est pas chiffrée (le jeton et les conversations passent en clair) : gardez le cœur et Home Assistant sur un réseau isolé, ou utilisez https://.",
           "code": "Huit caractères, sous la forme XXXX-XXXX."
         }
       },
@@ -21,7 +21,7 @@
           "code": "Code d'appairage"
         },
         "data_description": {
-          "api_url": "L'adresse à laquelle Home Assistant joint le cœur d'Igor.",
+          "api_url": "L'adresse à laquelle Home Assistant joint le cœur d'Igor. Une adresse en http:// n'est pas chiffrée (le jeton et les conversations passent en clair) : gardez le cœur et Home Assistant sur un réseau isolé, ou utilisez https://.",
           "code": "Huit caractères, sous la forme XXXX-XXXX."
         }
       }
