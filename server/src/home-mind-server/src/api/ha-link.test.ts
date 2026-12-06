@@ -335,9 +335,33 @@ describe("la porte de Home Assistant (montée avec l'authentification)", () => {
     expect(r.body).not.toHaveProperty("codeMode");
     expect(r.body).not.toHaveProperty("model");
     expect(r.body).not.toHaveProperty("reasoning");
-    // Une conversation d'Assist ordinaire passe telle quelle.
+    // Une conversation d'Assist ordinaire passe, rangée sous la porte de HA et sa personne.
     const ok = (await (await call("POST", "/api/chat", token, { message: "x", conversationId: "01HXYZ" })).json()) as { body: Record<string, unknown> };
-    expect(ok.body.conversationId).toBe("01HXYZ");
+    expect(ok.body.conversationId).toBe("ha:alice:01HXYZ");
+  });
+
+  it("l'identifiant de conversation de HA ne désigne jamais celle d'une autre personne", async () => {
+    const token = await pairNow();
+    const conv = async (conversationId: unknown, userId = "ha-bob") =>
+      ((await (await call("POST", "/api/chat", token, { message: "x", userId, conversationId })).json()) as { body: { conversationId: unknown } }).body.conversationId;
+    // Ni l'Assist du propriétaire, ni la page d'Igor du propriétaire.
+    expect(await conv("mado-user:alice")).toBe("ha:bob:mado-user_alice");
+    expect(await conv("site-alice")).toBe("ha:bob:site-alice");
+    // Déjà préfixé pour une autre personne : préfixé de nouveau, pour la bonne.
+    expect(await conv("ha:alice:01HXYZ")).toBe("ha:bob:ha_alice_01HXYZ");
+    // Borné et nettoyé.
+    const long = (await conv("a/b c\n".repeat(40))) as string;
+    expect(long).toMatch(/^ha:bob:[A-Za-z0-9_.-]{1,64}$/);
+    // Sans identifiant : rien (une demande sans conversation reste « sans personne pour confirmer »).
+    expect(await conv(null)).toBeNull();
+    expect(await conv("")).toBeNull();
+    // Autre chose qu'un texte : laissé tel quel, la validation de /api/chat le refusera.
+    expect(await conv(42)).toBe(42);
+  });
+
+  it("le jeton complet garde son identifiant de conversation tel quel", async () => {
+    const r = (await (await call("POST", "/api/chat", FULL, { message: "x", conversationId: "mado-user:alice" })).json()) as { body: { conversationId: string } };
+    expect(r.body.conversationId).toBe("mado-user:alice");
   });
 
   it("le jeton complet garde son userId tel quel", async () => {

@@ -160,7 +160,7 @@ export class LLMClient implements IChatEngine {
       // A thread id is chosen by the caller, so only this user's own turns in
       // it are history; another user's thread under the same id stays theirs.
       const history = (
-        await this.conversations.getConversationHistory(effectiveConversationId, scope.historyWindow)
+        await this.conversations.getConversationHistory(effectiveConversationId, scope.historyWindow, userId)
       ).filter((msg) => msg.userId === userId);
       history.forEach((msg, index) => {
         // Files attached long ago keep only an excerpt (see files/extract.ts).

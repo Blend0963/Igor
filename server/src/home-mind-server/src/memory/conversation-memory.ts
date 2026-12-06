@@ -98,10 +98,12 @@ export class InMemoryConversationStore implements IConversationStore {
 
   getConversationHistory(
     conversationId: string,
-    limit: number = 10
+    limit: number = 10,
+    userId?: string
   ): ConversationMessage[] {
     const messages = this.conversations.get(conversationId) || [];
-    return messages.slice(-limit);
+    // Avec `userId`, seulement les messages de cette personne (filtrés avant la limite).
+    return (userId === undefined ? messages : messages.filter((m) => m.userId === userId)).slice(-limit);
   }
 
   setMessageActions(messageId: string, actions: Array<{ kind: string; label: string }>): void {

@@ -374,7 +374,7 @@ export class OpenAIChatEngine implements IChatEngine {
       timed("house", () => Promise.all([this.scanner.refreshIfStale(), this.topology.refreshIfStale()])),
       // The scripts it may run, with their fields: not in any entity's state.
       timed("scripts", () => this.ha.listScripts()).catch(() => []),
-      timed("history", () => this.conversations.getConversationHistory(effectiveConversationId, historyWindow)),
+      timed("history", () => this.conversations.getConversationHistory(effectiveConversationId, historyWindow, userId)),
       useRecall
         ? timed("recall", () =>
             recallSemantically(this.config, this.conversations, userId, message, RECALL_LIMIT + historyWindow, scope.recall)

@@ -285,7 +285,7 @@ export class Fils {
   }
 
   private async messagesDe(p: Personne, id: string): Promise<ConversationMessage[]> {
-    return (await this.deps.conversations.getConversationHistory(convId(id), THREAD_MESSAGE_CAP)).filter((m) => m.userId === p.user);
+    return (await this.deps.conversations.getConversationHistory(convId(id), THREAD_MESSAGE_CAP, p.user)).filter((m) => m.userId === p.user);
   }
 
   /** GET /fils?q=&n= */

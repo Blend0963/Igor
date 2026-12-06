@@ -63,9 +63,11 @@ export interface IConversationStore {
     role: "user" | "assistant",
     content: string
   ): string;
+  /** L'historique d'une conversation ; avec `userId`, seulement les messages de cette personne. */
   getConversationHistory(
     conversationId: string,
-    limit?: number
+    limit?: number,
+    userId?: string
   ): ConversationMessage[] | Promise<ConversationMessage[]>;
   /** Attaches the turn's action chips to a stored assistant message. */
   setMessageActions?(messageId: string, actions: Array<{ kind: string; label: string }>): void | Promise<void>;

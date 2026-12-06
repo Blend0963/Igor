@@ -17,12 +17,14 @@
  *
  * Une seule mémoire : une demande de Home Assistant sur /api/chat* est rangée chez la
  * personne que donne `resolvePerson` (memory/person.ts) ; sans propriétaire réglé, 503.
+ * Son identifiant de conversation devient `ha:<personne>:<id>` (`haConversationId`) : Home
+ * Assistant ne peut pas nommer la conversation d'une autre personne ni d'une autre porte.
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { resolvePerson, type SettingsReader } from "../memory/person.js";
-import { isThreadId } from "../memory/memory-scope.js";
+import { THREAD_PREFIX } from "../memory/memory-scope.js";
 
 /** Les routes permises au jeton de Home Assistant : méthode + chemin exacts. */
 export const HA_SCOPE: ReadonlySet<string> = new Set([
@@ -219,6 +221,27 @@ export function porteOf(res: Response): "ha" | "complet" {
   return res.locals?.porte === "ha" ? "ha" : "complet";
 }
 
+/** Longueur gardée de l'identifiant de conversation envoyé par Home Assistant. */
+export const HA_CONVERSATION_ID_MAX = 64;
+
+/**
+ * L'identifiant de conversation d'une demande de Home Assistant, rangé sous sa porte et sa
+ * personne : `ha:<personne>:<identifiant nettoyé>`. Home Assistant choisit cet identifiant ;
+ * sans préfixe, une demande rangée chez « bob » pourrait nommer `mado-user:<propriétaire>` ou
+ * `site-<propriétaire>` et passer pour une conversation d'une autre personne ou d'une autre porte.
+ * Assist garde son comportement : le moteur range toute conversation qui n'est pas un fil dans
+ * `mado-user:<personne>` (memory/memory-scope.ts), calculé par le serveur pour la bonne personne.
+ * Un fil (`mado-thread:`), un texte vide ou absent → null (pas de conversation) ; autre chose
+ * qu'un texte est laissé tel quel (la validation de /api/chat le refuse).
+ */
+export function haConversationId(person: string, conversationId: unknown): unknown {
+  if (conversationId === undefined || conversationId === null) return conversationId ?? null;
+  if (typeof conversationId !== "string") return conversationId;
+  if (!conversationId || conversationId.startsWith(THREAD_PREFIX)) return null;
+  const propre = conversationId.replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, HA_CONVERSATION_ID_MAX);
+  return `ha:${person}:${propre}`;
+}
+
 /**
  * Une demande de Home Assistant sur /api/chat* : rangée chez sa personne (une seule mémoire),
  * sans fil, sans modèle ni mode Code (réservés au propriétaire, sur le site).
@@ -234,7 +257,7 @@ export function haPersonMiddleware(getSetting: SettingsReader) {
       return;
     }
     body.userId = person;
-    if (typeof body.conversationId === "string" && isThreadId(body.conversationId)) body.conversationId = null;
+    body.conversationId = haConversationId(person, body.conversationId);
     delete body.codeMode;
     delete body.model;
     delete body.reasoning;
