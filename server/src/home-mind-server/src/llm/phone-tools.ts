@@ -32,7 +32,7 @@ import { isAffirmative } from "./affirmative.js";
 
 // ----- the bridge, as the site gives it (structurally the same as site/phone-bridge.ts) -----
 
-export type PhoneErrorCode = "hors_ligne" | "delai" | "refuse" | "introuvable" | "invalide" | "limite" | "echec";
+export type PhoneErrorCode = "hors_ligne" | "delai" | "refuse" | "introuvable" | "invalide" | "limite" | "echec" | "pas_de_reponse";
 export type PhoneAnswer =
   | { ok: true; resultat: Record<string, unknown> }
   | { ok: false; erreur: PhoneErrorCode; message?: string };
@@ -328,6 +328,7 @@ const ERRORS: Record<PhoneErrorCode, string> = {
   invalide: "Le téléphone a refusé la demande, qu'il juge invalide.",
   limite: "Limite atteinte sur le téléphone : 10 SMS par heure au plus.",
   echec: "Le téléphone n'a pas pu le faire.",
+  pas_de_reponse: "Cette application ne propose pas de réponse rapide : on ne peut pas y répondre depuis Igor.",
 };
 
 const NOTHING_DONE = " RIEN n'a été fait. Dites-le simplement à la personne ; ne réessayez pas autrement.";

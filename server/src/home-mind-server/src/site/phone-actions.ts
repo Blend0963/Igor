@@ -20,7 +20,7 @@ export const DECLENCHEURS = ["voiture", "chargeur", "wifi_maison", "maison"] as 
 export type Declencheur = (typeof DECLENCHEURS)[number];
 
 /** The only error codes an answer carries. */
-export const ERREURS = ["hors_ligne", "delai", "refuse", "introuvable", "invalide", "limite", "echec"] as const;
+export const ERREURS = ["hors_ligne", "delai", "refuse", "introuvable", "invalide", "limite", "echec", "pas_de_reponse"] as const;
 export type PhoneError = (typeof ERREURS)[number];
 
 const DAY = 86_400_000;
@@ -54,6 +54,9 @@ const lieu = z.object({
   nom: z.string().max(1000).transform(texteNet).refine((v) => v.length >= 1 && v.length <= 60),
 }).strict();
 const nothing = z.object({});
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** L'identifiant d'un message tel que le téléphone l'a donné à l'autoradio (site/phone-messages.ts). */
+const idMessage = z.string().regex(UUID);
 
 /** What a phone answers about a number it knows (never checked as a number: « Inconnu » happens). */
 const numeroLu = text(40);
@@ -131,6 +134,14 @@ const ACTIONS_ = {
   /** L'itinéraire `n` (0 : le premier) de l'offre datée `a` (ms), telle que la trame de guidage l'a donnée. */
   trajet_choisir: { capacite: "telecommande", arguments: z.object({ a: z.number().int().min(0).max(9_999_999_999_999), n: z.number().int().min(0).max(4) }).strict(), resultat: nothing }, // 5 itinéraires au plus (GUIDAGE_CHOIX)
   trajet_arreter: { capacite: "telecommande", arguments: empty, resultat: nothing },
+  // Les messages lus par l'autoradio (site/phone-messages.ts) : y répondre par la réponse rapide du téléphone,
+  // ou les marquer lus. Le téléphone retrouve la notification par l'id ; `introuvable`, `pas_de_reponse`, `refuse`.
+  message_repondre: {
+    capacite: "notifications",
+    arguments: z.object({ id: idMessage, texte: z.string().max(2000).transform(texteNet).refine((v) => v.length >= 1 && v.length <= 500) }).strict(),
+    resultat: nothing,
+  },
+  message_lu: { capacite: "notifications", arguments: z.object({ id: idMessage }).strict(), resultat: nothing },
   etat: {
     capacite: null,
     arguments: empty,
@@ -151,10 +162,14 @@ export const ACTION_NAMES = Object.keys(ACTIONS_) as ActionName[];
 /** What the head unit may ask the owner's phone (POST /site/app/telecommande). */
 export const REMOTE_ACTIONS = [
   "contacts_chercher", "appeler", "appel_repondre", "appel_raccrocher", "appel_en_cours", "medias", "medias_etat", "appels_journal",
-  "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter",
+  "trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "message_repondre", "message_lu",
 ] as const satisfies readonly ActionName[];
 /** Celles qui disent où va la personne : seulement au téléphone du MÊME propriétaire que l'autoradio. */
 export const TRAJET_ACTIONS = ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter"] as const satisfies readonly ActionName[];
+/** Les messages de la personne (y répondre, les marquer lus) : de même, au téléphone du MÊME propriétaire seulement. */
+export const MESSAGE_ACTIONS = ["message_repondre", "message_lu"] as const satisfies readonly ActionName[];
+/** Tout ce qui ne va qu'au téléphone du même propriétaire que l'autoradio. */
+export const PROPRIETAIRE_ACTIONS: readonly ActionName[] = [...TRAJET_ACTIONS, ...MESSAGE_ACTIONS];
 
 export function isAction(name: string): name is ActionName {
   return Object.hasOwn(ACTIONS_, name);
