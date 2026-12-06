@@ -632,11 +632,13 @@ if (siteRolesFile && siteProxies.length) {
           // A thread of its own (its words never enter the owner's other conversations). An administrator's
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
-          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[]) => {
+          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean) => {
             const r = await llm.chat({
               // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
               ...(images?.length ? { images } : {}),
-              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: false, language: "fr", reasoning: "low", signal: AbortSignal.timeout(90_000),
+              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: spoken === true, ...(spoken ? { spoken: true } : {}), language: "fr",
+              // Spoken: the « Réflexion (voix et Assist) » setting applies, as for the house's voice.
+              ...(spoken ? {} : { reasoning: "low" as const }), signal: AbortSignal.timeout(90_000),
               // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
               deviceId,
               ...(reach ? { fromDevice: reach } : {}),

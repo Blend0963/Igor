@@ -1,3 +1,8 @@
+## 0.70.1 — À l'oral, Igor parle comme quelqu'un qui parle
+
+- **L'assistant vocal du téléphone et l'autoradio répondent comme la voix de la maison** : des phrases courtes, sans tableau, sans titre, sans gras ni liste. Jusqu'ici, ils recevaient les réponses écrites d'un fil (avec tableaux et mise en forme). Les fils, eux, gardent toute leur mise en forme.
+- La conversation de l'appareil reste la sienne : elle ne se mêle pas à vos autres conversations.
+
 ## 0.70.0 — Les thèmes de la carte : la vôtre, couche par couche
 
 - **Vous donnez son allure à la carte.** Un nouvel éditeur de thème (sur le site, et sur le téléphone pour les retouches) : réglez chaque couche — l'eau, les routes, les bâtiments, les noms, le tracé et les repères d'Igor — en couleur, en taille et en police, en deux variantes **nuit** et **jour**, avec un aperçu en direct. Partez d'un des **six thèmes fournis** (Igor, Sobre, Contraste de nuit, Papier, Relief, Mapbox Standard) ou du vôtre.

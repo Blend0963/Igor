@@ -78,7 +78,7 @@ export interface AppOptions {
    * unbounded turn, like the owner's), else the device's own reach, which
    * whoever gives this MUST pass on as the turn's `fromDevice`.
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[]) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
@@ -531,7 +531,11 @@ export function createAppRouter(options: AppOptions): Router {
     asked.set(d.id, [...all, t]);
     try {
       const reach = req.role!.admin ? undefined : await reachOf(req.role!);
-      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined);
+      // « voix: true » : l'assistant vocal du téléphone ; un autoradio (rôle `vehicle`) parle toujours. La
+      // réponse prend alors le style de la voix de la maison (phrases courtes, aucune mise en forme). Seul le
+      // booléen vrai compte ; toute autre valeur : le style écrit d'un fil.
+      const spoken = object(req)?.voix === true || req.role!.vehicle === true;
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken);
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).

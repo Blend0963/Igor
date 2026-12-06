@@ -300,6 +300,9 @@ export class OpenAIChatEngine implements IChatEngine {
     // history, facts and recall. See memory/memory-scope.ts.
     const scope = resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory);
     const effectiveConversationId = scope.conversationId;
+    // A thread written to (the site, the panel): Markdown, any length. A device's thread said aloud
+    // (request.spoken) keeps its history but is answered in the voice's style.
+    const written = scope.isThread && request.spoken !== true;
     const toolsUsed: string[] = [];
     let announced = false;
     const turnId = randomUUID(); // nonce for this turn — powers the automation confirmation gate
@@ -410,7 +413,7 @@ export class OpenAIChatEngine implements IChatEngine {
       : undefined;
     const systemPrompt = localPrompt
       ? ""
-      : buildSystemPromptText(factContents, scope.isThread ? "thread" : isVoice, customPrompt, deviceCheatSheet, homeLayout, language, this.config.ttsVoiceGender, scope.facts) +
+      : buildSystemPromptText(factContents, written ? "thread" : isVoice, customPrompt, deviceCheatSheet, homeLayout, language, this.config.ttsVoiceGender, scope.facts) +
         (request.situation ? `\n\n## Right now\n${request.situation}` : "");
 
     // Split the system prompt for prefix caching (#66 follow-up).
@@ -494,7 +497,7 @@ export class OpenAIChatEngine implements IChatEngine {
     if (live) volatileSystemPrompt = volatileSystemPrompt ? `${volatileSystemPrompt}\n\n${live}` : live;
 
     // A spoken reply is short: said last, right before the person's words.
-    const sentenceCap = isVoice && !scope.isThread ? spokenSentenceCap(message) : undefined;
+    const sentenceCap = isVoice && !written ? spokenSentenceCap(message) : undefined;
     if (sentenceCap !== undefined && !local) {
       volatileSystemPrompt = volatileSystemPrompt ? `${volatileSystemPrompt}\n\n${SPOKEN_LENGTH_REMINDER}` : SPOKEN_LENGTH_REMINDER;
     }
@@ -508,7 +511,7 @@ export class OpenAIChatEngine implements IChatEngine {
       messages.push({ role: "system", content: volatileSystemPrompt });
     }
 
-    const promptMode = scope.isThread ? "thread" : isVoice ? "voice" : "text";
+    const promptMode = written ? "thread" : isVoice ? "voice" : "text";
     const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
@@ -601,14 +604,14 @@ export class OpenAIChatEngine implements IChatEngine {
     // An explicit reasoning level chosen in the panel wins. Otherwise,
     // threadReasoning is the ceiling and ordinary chat adapts down to avoid
     // paying for deep reasoning on greetings and straightforward questions.
-    const threadEffort = scope.isThread
+    const threadEffort = written
       ? selectThreadReasoning(message, this.config.threadReasoning)
       : undefined;
     // The local server runs with thinking off (ear/tools/llm/install.sh).
     let effort = local ? undefined : request.reasoning
       ?? (fastModel
         ? "none"
-        : scope.isThread
+        : written
           ? threadEffort
           : this.config.reasoningEffort ?? (isVoice ? "none" : undefined));
     if (fastModel) console.log(`[route] fast model ${fastModel} for: ${message.slice(0, 60)}`);
@@ -685,7 +688,7 @@ export class OpenAIChatEngine implements IChatEngine {
           client: local?.client,
           signal,
           toolChoice,
-          isThread: scope.isThread,
+          isThread: written,
           maxSentences: local ? undefined : sentenceCap,
           onThinking: () => {
             if (thinkingShown) return;
@@ -704,7 +707,7 @@ export class OpenAIChatEngine implements IChatEngine {
         if (local || model === this.config.llmModel || signal?.aborted) throw error;
         console.warn(`[route] ${model} failed (${error instanceof Error ? error.message : error}); using ${this.config.llmModel}`);
         model = this.config.llmModel;
-        effort = scope.isThread ? threadEffort : this.config.reasoningEffort ?? (isVoice ? "none" : undefined);
+        effort = written ? threadEffort : this.config.reasoningEffort ?? (isVoice ? "none" : undefined);
         turnText = "";
         return once();
       }
@@ -861,7 +864,7 @@ export class OpenAIChatEngine implements IChatEngine {
         // Continue streaming. Voice gets a hard cap: on the final allowed
         // iteration, disable tool calling so the model has to answer in words
         // rather than loop again. A chat panel thread runs unlimited rounds.
-        const forceAnswer = (!scope.isThread || !!request.fromDevice) && iterations >= MAX_TOOL_ITERATIONS;
+        const forceAnswer = (!written || !!request.fromDevice) && iterations >= MAX_TOOL_ITERATIONS;
         if (forceAnswer) {
           console.warn(
             `[llm] tool loop hit ${MAX_TOOL_ITERATIONS} iterations — forcing a final answer`
@@ -932,7 +935,7 @@ export class OpenAIChatEngine implements IChatEngine {
       }
       // A thread reply that reached the output cap goes on by itself, as one
       // message: a long table or text must not stop halfway.
-      for (let more = 0; scope.isThread && more < THREAD_CONTINUATIONS; more++) {
+      for (let more = 0; written && more < THREAD_CONTINUATIONS; more++) {
         if (result.finishReason !== "length" || result.toolCalls.length || !result.text.trim()) break;
         const sofar = result.text;
         console.log(`[llm] thread reply hit the output cap after ${sofar.length} characters; continuing (${more + 1}/${THREAD_CONTINUATIONS})`);

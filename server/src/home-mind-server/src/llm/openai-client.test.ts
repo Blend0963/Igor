@@ -168,6 +168,24 @@ describe("OpenAIChatEngine", () => {
       expect(vi.mocked(handleToolCall).mock.calls[0][3]).toMatchObject({ deviceId: "dev-9" });
     });
 
+    it("answers a device's thread in the voice's style when the question was said aloud, and keeps the thread", async () => {
+      mockCreate.mockResolvedValueOnce(words("Deux notifications."));
+      await engine.chat({ message: "Mes dernières notifications ?", userId: "user-1", conversationId: "mado-thread:app-dev-9", deviceId: "dev-9", isVoice: true, spoken: true });
+      const sent = JSON.stringify(mockCreate.mock.calls[0][0].messages);
+      expect(sent).toContain("YOUR NAME, MISHEARD");
+      expect(sent).not.toContain("A CHAT THREAD");
+      expect(sent).not.toContain("The panel renders Markdown");
+      expect(conversations.storeMessage).toHaveBeenLastCalledWith("mado-thread:app-dev-9", "user-1", "assistant", "Deux notifications.");
+    });
+
+    it("keeps the written style for a device's thread typed on the keyboard", async () => {
+      mockCreate.mockResolvedValueOnce(words("ok"));
+      await engine.chat({ message: "Mes dernières notifications ?", userId: "user-1", conversationId: "mado-thread:app-dev-9", deviceId: "dev-9" });
+      const sent = JSON.stringify(mockCreate.mock.calls[0][0].messages);
+      expect(sent).toContain("A CHAT THREAD");
+      expect(sent).not.toContain("YOUR NAME, MISHEARD");
+    });
+
     it("gives none to a device turn of a role with views", async () => {
       setPhoneAccess(phone(["sms", "lampe"]));
       mockCreate.mockResolvedValueOnce(words("ok"));

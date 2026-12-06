@@ -62,6 +62,12 @@ export interface ChatRequest {
    * overrides THREAD_MEMORY for a `mado-thread:` conversation. Ignored for Assist.
    */
   threadMemory?: ThreadMemory;
+  /**
+   * Said aloud in a device's own thread (the phone's voice assistant, the head unit's « Parler »):
+   * the thread keeps its own history, but the answer takes the voice's style (short, no
+   * formatting, no table), like the house's voice. Goes with isVoice.
+   */
+  spoken?: boolean;
 }
 
 /** The tokens one request spent, for the cost counter. */
