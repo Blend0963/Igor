@@ -22,6 +22,7 @@
  *   /voiture/*               la voiture, pour un rôle `vehicle` (site/app-voiture.ts)
  *   /maj/*                   les mises à jour, pour un appareil administrateur confirmé (site/app-maj.ts)
  *   POST /igor/lieu          quelques mots sur un lieu touché (site/app-lieu.ts, llm/phrase-lieu.ts)
+ *   POST /igor/musique       « c'est quoi cette chanson ? » : un extrait → { phrase } (site/app-musique.ts, musique/)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -57,6 +58,8 @@ import { AutoradioEnLigne } from "./autoradio-en-ligne.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
 import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
+import { appMusiqueRoutes, MUSIQUE_CORPS_MAX } from "./app-musique.js";
+import type { Musique } from "../musique/service.js";
 import { ASK_BODY_LIMIT, readAskImages } from "./app-ask-image.js";
 import { REGLAGES_COEUR_MAX_BODY } from "./reglages-coeur-routes.js";
 import { FILS_MAX_BODY } from "./fils-routes.js";
@@ -123,6 +126,8 @@ export interface AppOptions {
   maj?: MajOptions;
   /** Quelques mots sur un lieu touché (llm/phrase-lieu.ts) ; sans elle, /igor/lieu n'existe pas. */
   lieu?: PhraseLieu;
+  /** La reconnaissance musicale (musique/service.ts) ; sans elle, /igor/musique répond 503 `non_reglee`. */
+  musique?: Musique;
   /**
    * Les routes du cœur (coeur.ts) pour un appareil signé : /reglages/coeur, /reglages/ha, /fils,
    * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature).
@@ -270,6 +275,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/couts", raw({ type: () => true, limit: COUTS_CORPS_MAX }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
+  router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
@@ -727,6 +733,7 @@ export function createAppRouter(options: AppOptions): Router {
   appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, now, log, bodyOf: (req) => object(req) });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
+  appMusiqueRoutes(router, { musique: options.musique, log, bodyOf: (req) => object(req) });
 
   // The map: igor-geo, at the level of the device's role.
   router.use("/geo", (req: Signed, res: Response) => {

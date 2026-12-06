@@ -80,7 +80,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     expect(text).not.toContain(SECRET);
     const b = JSON.parse(text);
     expect(b.valeurs).toEqual({ voix: "Paul" });
-    expect(b.secrets).toEqual({ mistral: "reglee", cle_modele: "vide", local_cle: "vide" });
+    expect(b.secrets).toEqual({ mistral: "reglee", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide" });
     expect(b.schema.find((x: { cle: string }) => x.cle === "voix")).toMatchObject({ famille: "Voix", type: "texte", redemarrage: true });
     expect(b.historique).toEqual([{ a: expect.any(Number), par: "camille", cles: ["voix"] }]);
     expect(b.redemarrageAttendu).toBe(true);
@@ -198,7 +198,7 @@ describe("Réglages du cœur, depuis l'application (/site/app/reglages/coeur)", 
   it("le téléphone administrateur lit et règle, noté « depuis le téléphone »", async () => {
     let r = await send("telephone", "GET", "/reglages/coeur");
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { secrets: unknown }).secrets).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide" });
+    expect(((await r.json()) as { secrets: unknown }).secrets).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide" });
     r = await send("telephone", "PUT", "/reglages/coeur", { voix: "Paul" });
     expect(r.status).toBe(200);
     expect(lines.join("\n")).toContain("réglages du cœur modifiés par « Téléphone » (camille) depuis le téléphone : voix");
@@ -214,6 +214,13 @@ describe("Réglages du cœur, depuis l'application (/site/app/reglages/coeur)", 
     r = await send("telephone", "DELETE", "/reglages/coeur/secrets/cle-modele");
     expect(r.status).toBe(200);
     expect(store.secrets().cle_modele).toBe("vide");
+    // Les clés d'ACRCloud (reconnaissance musicale), de même.
+    for (const nom of ["acrcloud-cle", "acrcloud-secret"]) {
+      r = await send("telephone", "PUT", `/reglages/coeur/secrets/${nom}`, { valeur: SECRET });
+      expect(r.status).toBe(200);
+      expect(await r.text()).not.toContain(SECRET);
+    }
+    expect([store.secrets().acrcloud_cle, store.secrets().acrcloud_secret]).toEqual(["reglee", "reglee"]);
     for (const l of lines) expect(l).not.toContain(SECRET);
   });
 

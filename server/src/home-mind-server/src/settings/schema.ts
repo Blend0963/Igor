@@ -10,6 +10,7 @@
  * ordinaire, jamais relus vers l'extérieur.
  */
 import { z } from "zod";
+import { HOTE_ACR } from "../musique/acrcloud.js";
 
 export type TypeReglage = "texte" | "long" | "choix" | "nombre" | "interrupteur" | "heure" | "liste";
 
@@ -59,6 +60,7 @@ const tarifs = z.string().max(8000).refine((v) => {
 }, "du JSON : {\"modèle\": [entrée, sortie]} en euros par million de jetons");
 
 const IGOR = "Igor", MODELES = "Modèles", VOIX = "Voix", MAISON = "Maison", RESUME = "Résumé du matin", COUTS = "Coûts", CODE = "Igor Code", JOURNAL = "Journal";
+const MUSIQUE = "Reconnaissance musicale";
 
 export const REGLAGES: readonly DefReglage[] = [
   // Igor
@@ -116,6 +118,9 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "sandbox_port", famille: CODE, titre: "Sandbox : port SSH", aide: "", type: "nombre", defaut: 22, redemarrage: false, env: "VM_SSH_PORT", valider: entier(1, 65535) },
   { cle: "sandbox_utilisateur", famille: CODE, titre: "Sandbox : utilisateur", aide: "", type: "texte", defaut: "sandbox", redemarrage: false, env: "VM_SSH_USER", valider: ligne(32, /^[a-z_][a-z0-9_-]{0,31}$/, "un nom d'utilisateur Linux") },
   { cle: "sandbox_delai", famille: CODE, titre: "Sandbox : délai d'une commande (s)", aide: "De 10 à 600.", type: "nombre", defaut: 120, redemarrage: false, env: "VM_SSH_TIMEOUT_SEC", valider: entier(10, 600) },
+  // Reconnaissance musicale (musique/acrcloud.ts) : l'hôte n'est pas un secret, c'est le nom public de la région.
+  { cle: "musique_hote", famille: MUSIQUE, titre: "ACRCloud : hôte", aide: "L'hôte de votre projet ACRCloud, de la forme identify-<région>.acrcloud.com. La clé et le secret se saisissent plus bas. Vide : pas de reconnaissance musicale.", type: "texte", defaut: "", redemarrage: false, env: "ACRCLOUD_HOST", valider: ligne(80, HOTE_ACR, "identify-<région>.acrcloud.com (ou .cn), sans https:// ni chemin") },
+  { cle: "musique_par_jour", famille: MUSIQUE, titre: "Reconnaissances par jour", aide: "Pour toute la maison, de 1 à 1000 (chaque appareil : 30 au plus).", type: "nombre", defaut: 50, redemarrage: false, env: "ACRCLOUD_DAILY_MAX", valider: entier(1, 1000) },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];
@@ -124,6 +129,8 @@ export const SECRETS: readonly DefSecret[] = [
   { cle: "mistral", titre: "Mistral", aide: "Recherche web, voix, transcription, OCR ; et le modèle si le fournisseur est Mistral.", env: "MISTRAL_API_KEY" },
   { cle: "cle_modele", titre: "Clé du modèle", aide: "La clé du fournisseur du modèle principal (OpenAI ou compatible).", env: "OPENAI_API_KEY" },
   { cle: "local_cle", titre: "Modèle local", aide: "Si le serveur du modèle local en demande une.", env: "LOCAL_LLM_KEY" },
+  { cle: "acrcloud_cle", titre: "ACRCloud : clé", aide: "La clé d'accès (access key) du projet ACRCloud, pour « c'est quoi cette chanson ? ».", env: "ACRCLOUD_ACCESS_KEY" },
+  { cle: "acrcloud_secret", titre: "ACRCloud : secret", aide: "Le secret d'accès (access secret) du même projet.", env: "ACRCLOUD_ACCESS_SECRET" },
 ];
 
 /** La clé SSH de la Sandbox, fabriquée sur la VM par le script de l'atelier ; jamais réglée par une route. */

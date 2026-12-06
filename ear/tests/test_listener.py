@@ -509,3 +509,60 @@ def test_wall_button_silence_is_not_a_request():
     clock.t = 2
     e = listener.handle(audio())
     assert not e["accepted"] and sent == []
+
+
+def make_music(texts, act=True):
+    """Un écouteur avec la reconnaissance musicale branchée."""
+    clock = Clock()
+    heard = iter(texts)
+    sent, asked = [], []
+
+    def stt(audio):
+        return Transcript(next(heard), 0.3, 0.1, -0.2)
+
+    def do(audio, conversation):
+        sent.append((len(audio), conversation))
+        return Outcome(heard="(voxtral)", speech="Fait.")
+
+    def music(text):
+        asked.append(text)
+        return Outcome(heard="(musique)", speech="C'est Titre Secret, de Artiste Caché.")
+
+    listener = Listener(stt, Addressing(), do if act else None, clock=clock, music=music)
+    return listener, sent, asked
+
+
+def test_music_question_calls_music_not_act():
+    listener, sent, asked = make_music(["Igor, c'est quoi cette chanson ?"])
+    e = listener.handle(audio())
+    assert e["accepted"] and e["music"] and e["sent"]
+    assert asked == ["Igor, c'est quoi cette chanson ?"] and sent == []
+    # Jamais le titre dans l'entrée (observations.jsonl) : la réponse reste « (musique) ».
+    assert e["answer"] == "(musique)" and "voxtral" not in e
+    assert "Titre" not in str(e) and "Artiste" not in str(e)
+
+
+def test_music_after_name_alone():
+    listener, sent, asked = make_music(["Igor ?", "qui chante"])
+    listener.handle(audio(0.5))
+    e = listener.handle(audio())
+    assert e["reason"] == "after_name" and e["music"] and asked == ["qui chante"] and sent == []
+
+
+def test_other_orders_still_go_to_act():
+    listener, sent, asked = make_music(["Igor, mets de la musique"])
+    e = listener.handle(audio())
+    assert e["sent"] and "music" not in e and asked == [] and len(sent) == 1
+
+
+def test_music_in_observation_mode_records_nothing():
+    listener, sent, asked = make_music(["c'est quoi cette chanson Igor"], act=False)
+    e = listener.handle(audio())
+    assert e["accepted"] and e["music"] and not e.get("sent")
+    assert asked == [] and sent == []
+
+
+def test_music_without_the_feature_goes_to_act():
+    listener, _, sent = make(["Igor, c'est quoi cette chanson ?"])
+    e = listener.handle(audio())
+    assert e["sent"] and "music" not in e and len(sent) == 1

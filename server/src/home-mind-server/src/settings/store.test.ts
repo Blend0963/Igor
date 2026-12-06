@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ReglagesStore } from "./store.js";
-import { REGLAGES, SECRETS, schemaPublic, verifierValeur } from "./schema.js";
+import { REGLAGES, SECRETS, schemaPublic, secretsPublics, verifierValeur } from "./schema.js";
 
 const SECRET = "SECRET-DU-BANC-0123456789abcdef";
 
@@ -18,10 +18,30 @@ describe("le schéma des réglages du cœur (K2)", () => {
       "veille", "veille_calme", "veille_max", "veille_vivante", "veille_entites", "veille_exclues", "modifs_config", "notifier", "contacts", "outils_exposes", "plan_expose", "plan_domaines", "maison_voix",
       "resume_heure", "resume_consigne", "couts_alerte", "tarifs", "prix_ocr",
       "sandbox_hote", "sandbox_port", "sandbox_utilisateur", "sandbox_delai", "journal",
+      "musique_hote", "musique_par_jour",
     ]) expect(cles).toContain(c);
     expect(REGLAGES.find((r) => r.cle === "voix")!.env).toBe("TTS_VOICE");
     expect(REGLAGES.find((r) => r.cle === "memoire_apprentissage")!.defaut).toBe("explicit");
-    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"]]);
+    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"]]);
+  });
+
+  it("la reconnaissance musicale : l'hôte validé, le plafond borné, les secrets listés sans valeur", () => {
+    const hote = REGLAGES.find((r) => r.cle === "musique_hote")!;
+    expect([hote.famille, hote.env, hote.redemarrage]).toEqual(["Reconnaissance musicale", "ACRCLOUD_HOST", false]);
+    const plafond = REGLAGES.find((r) => r.cle === "musique_par_jour")!;
+    expect([plafond.famille, plafond.env, plafond.defaut, plafond.redemarrage]).toEqual(["Reconnaissance musicale", "ACRCLOUD_DAILY_MAX", 50, false]);
+    for (const bon of ["identify-banc-ouest-1.acrcloud.com", "identify-banc-nord-1.acrcloud.cn", " identify-banc-ouest-1.acrcloud.com "]) expect(verifierValeur("musique_hote", bon).ok, bon).toBe(true);
+    for (const mauvais of ["evil.com", "identify-x.acrcloud.com.evil.com", "192.0.2.1", "https://identify-banc-ouest-1.acrcloud.com", "identify-banc-ouest-1.acrcloud.com/v1", "identify-banc-ouest-1.acrcloud.com:443"]) {
+      expect(verifierValeur("musique_hote", mauvais).ok, mauvais).toBe(false);
+    }
+    expect(verifierValeur("musique_par_jour", 0).ok).toBe(false);
+    expect(verifierValeur("musique_par_jour", 1001).ok).toBe(false);
+    expect(verifierValeur("musique_par_jour", 50).ok).toBe(true);
+    // Un secret ne se règle pas comme une valeur ordinaire.
+    expect(verifierValeur("acrcloud_secret", "x").ok).toBe(false);
+    const publics = secretsPublics();
+    expect(publics.map((s) => s.cle)).toEqual(expect.arrayContaining(["acrcloud_cle", "acrcloud_secret"]));
+    expect(JSON.stringify(publics)).not.toMatch(/ACRCLOUD_|"env"|valeur/);
   });
 
   it("donne le schéma public sans variable d'environnement, et aucune clé Tavily", () => {
@@ -98,7 +118,7 @@ describe("le magasin des réglages du cœur", () => {
 
   it("les secrets : un fichier 600 par clé, « reglee » ou « vide », jamais dans reglages.json ni l'historique ni le journal", () => {
     const s = open();
-    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide" });
+    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide" });
     expect(s.ecrireSecret("mistral", SECRET, "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("reglee");
     const f = path.join(dir, "secrets", "mistral");

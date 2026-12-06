@@ -135,7 +135,7 @@ def run(settings: Settings) -> None:
     watcher = None
     if connected:
         watched = [settings.satellite, settings.presence_entity]
-        if watch_sound and settings.sound_from in {"players", "both"}:
+        if (watch_sound and settings.sound_from in {"players", "both"}) or settings.music:
             watched += settings.media_players
         watcher = ha.Watcher(settings.ha_url, settings.ha_token, watched, changed)
         watcher.start()
@@ -268,6 +268,39 @@ def run(settings: Settings) -> None:
                 r.error = r.error or f"announce: {err}"
         return Outcome(r.heard, r.speech, r.conversation_id, r.continue_conversation, r.error)
 
+    # « C'est quoi cette chanson ? » (music.py) : l'extrait est pris au micro déjà lu, par la
+    # boucle plus bas (capture.feed) ; jamais le titre ni l'artiste dans le journal.
+    from .music import LISTENING, NO_MUSIC, NOT_HEARD, Capture, from_players, identify, level_db, phrase, to_wav
+
+    capture = Capture()
+
+    def music(text: str) -> Outcome:
+        started = time.monotonic()
+        found = from_players(watcher, settings.media_players)
+        if found is not None:
+            said, how = phrase(*found), "from a media player"
+        else:
+            try:
+                voice.say(lambda: ha.announce(settings.ha_url, settings.ha_token, settings.satellite, LISTENING))
+            except Exception as err:  # noqa: BLE001 - écouter compte davantage
+                log.info("Could not say it listens: %s", err)
+            capture.arm(settings.music_seconds)
+            pcm = capture.take(settings.music_seconds + 5)
+            if pcm is None:
+                said, how = NOT_HEARD, "no sound from the microphone"
+            elif level_db(pcm) < settings.quiet_db:
+                said, how = NO_MUSIC, "too quiet, nothing sent"
+            else:
+                said, how = identify(settings.ha_url, settings.ha_token, to_wav(pcm)), "recognised by Igor"
+        log.info("Music: answered in %.1f s (%s)", time.monotonic() - started, how)
+        try:
+            # Pas par say() : ces mots ne sont pas gardés pour reconnaître la voix d'Igor,
+            # le titre n'atteint donc jamais les notes (observations.jsonl).
+            voice.say(lambda: ha.announce(settings.ha_url, settings.ha_token, settings.satellite, said))
+        except Exception as err:  # noqa: BLE001
+            return Outcome(heard="(musique)", speech="(musique)", error=f"announce: {err}")
+        return Outcome(heard="(musique)", speech="(musique)")
+
     heard_failed = [False]
 
     def on_heard(waiting: bool, seconds: float | None) -> None:
@@ -334,6 +367,7 @@ def run(settings: Settings) -> None:
         spotter=make_spotter(settings),
         # Unknown (monitor unreadable) is not taken as sounding: the name works.
         strict=lambda: settings.when_media == "strict" and media_sounding(False),
+        music=music if settings.music else None,
     )
     utterances: queue.Queue[Utterance] = queue.Queue(maxsize=8)
     pending: deque[Utterance] = deque()
@@ -396,13 +430,14 @@ def run(settings: Settings) -> None:
                          entry["reason"], entry["audio_s"], float(np.max(np.abs(u.audio))) if u.audio.size else 0.0,
                          entry.get("text", ""), entry.get("no_speech", "?"), entry.get("vosk", "nothing"))
             if shown or entry.get("accepted"):
-                label = "SENT" if entry.get("sent") else ("WOULD SEND" if entry["accepted"] else
+                label = ("MUSIC" if entry.get("sent") else "WOULD LISTEN (music)") if entry.get("music") else \
+                    "SENT" if entry.get("sent") else ("WOULD SEND" if entry["accepted"] else
                                                           ("WOULD ACT " if entry["reason"] == "smart_would_act" else "ignored   "))
                 doubt = f"  (no_speech {entry['no_speech']}, logprob {entry['logprob']})" if entry["reason"] == "noise" else ""
                 vosk = " (name heard by Vosk only)" if entry.get("vosk_only") else ""
                 log.info("%s %-18s %s%s%s%s", label,
                          entry["reason"], entry.get("text", ""), vosk,
-                         sent_summary(entry) if entry.get("sent") else "", doubt)
+                         sent_summary(entry) if entry.get("sent") and not entry.get("music") else "", doubt)
             if time.monotonic() - last_prune > 86400:
                 prune(settings)
                 last_prune = time.monotonic()
@@ -411,6 +446,7 @@ def run(settings: Settings) -> None:
     away = False
     closed = False
     deaf = False
+    capturing = False
     def mic_back() -> None:
         # The satellite read the old source too: it starts again on the new one.
         import subprocess
@@ -428,6 +464,15 @@ def run(settings: Settings) -> None:
             deaf = True
             continue
         deaf = False
+        # « C'est quoi cette chanson ? » : l'extrait n'est pas une phrase ; Whisper et le
+        # détecteur de voix ne le voient pas, puis repartent de zéro.
+        if capture.feed(frame):
+            capturing = True
+            continue
+        if capturing:
+            capturing = False
+            segmenter.reset()
+            vad.reset()
         # [media] when_media = "closed": nothing at all is heard while a
         # television or radio makes sound, not even the name. Except while
         # Igor waits for an answer: its own voice has just played.

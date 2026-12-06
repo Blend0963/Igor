@@ -438,6 +438,11 @@ const { createPhrase, PhraseQuota } = await import("./llm/phrase.js");
 const phraseSay = createPhrase(createOneShot(config, "phrase-web"));
 const phraseQuota = new PhraseQuota();
 app.use("/api", (await import("./api/phrase-route.js")).createPhraseRouter(phraseSay, phraseQuota));
+// « C'est quoi cette chanson ? » (musique/) : une seule instance, ses quotas et sa demande en vol,
+// pour les deux portes, Home Assistant (/api/musique) et les appareils (/site/app/igor/musique).
+// Les clés d'ACRCloud sont relues dans process.env à chaque appel (réglages à chaud).
+const musique = new (await import("./musique/service.js")).Musique();
+app.use("/api", (await import("./api/musique-route.js")).createMusiqueRouter(musique));
 
 // The replies being written, shared by the panel's routes and the threads (site/fils.ts).
 const running = new RunningTurns();
@@ -625,6 +630,7 @@ if (siteRolesFile && siteProxies.length) {
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
         events: siteEvents, voiture, ...(maj ? { maj } : {}), ...(lieu ? { lieu } : {}),
+        musique,
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(siteIgor.speak ? { speak: siteIgor.speak } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
