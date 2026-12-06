@@ -1,3 +1,10 @@
+## 0.70.0 — Les thèmes de la carte : la vôtre, couche par couche
+
+- **Vous donnez son allure à la carte.** Un nouvel éditeur de thème (sur le site, et sur le téléphone pour les retouches) : réglez chaque couche — l'eau, les routes, les bâtiments, les noms, le tracé et les repères d'Igor — en couleur, en taille et en police, en deux variantes **nuit** et **jour**, avec un aperçu en direct. Partez d'un des **six thèmes fournis** (Igor, Sobre, Contraste de nuit, Papier, Relief, Mapbox Standard) ou du vôtre.
+- **Deux bases.** Un **style d'Igor** se règle entièrement, couche par couche (la carte de secours d'Igor peut en prendre les couleurs). Sur **Mapbox Standard**, on règle ses propriétés, avec le tracé et les repères d'Igor par-dessus, et « Copier en thème d'Igor » pour aller plus loin.
+- **Le même thème partout** : téléphone, écran déporté et site. L'autoradio permet seulement de choisir (de grandes tuiles), sans Mapbox Standard. Vos thèmes restent à vous, gardés par Igor avec un historique de vos dernières versions.
+- **Un garde-fou de lecture.** Igor vérifie qu'un thème reste lisible (le tracé, votre position, les noms, les radars) et **vous prévient** s'il devient difficile à lire en roulant — sans jamais changer votre carte à votre place. Un fichier de thème importé est vérifié strictement : aucune adresse, aucune clé, aucun script, rien que des couleurs, des tailles et des polices.
+
 ## 0.69.0 — Un seul Igor, sur sa propre machine : Home Assistant s'appaire par un code, et le site gagne les Fils, la Mémoire, les Rappels et les Coûts
 
 Cette version change la façon dont Igor est installé. **Avant de mettre à jour, suivez la notice de bascule** : elle dit, pas à pas, comment déplacer Igor (sa mémoire, ses fils, ses réglages) sur sa propre machine, puis appairer Home Assistant.
