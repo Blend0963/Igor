@@ -1,3 +1,11 @@
+## 0.71.0 — « C'est quoi cette chanson ? »
+
+- **Igor reconnaît la musique qui passe.** Demandez « Igor, c'est quoi cette chanson ? » (ou « qui chante ? », « c'est quoi ce morceau ? », « shazam ») : Igor écoute une dizaine de secondes et vous répond « C'est <titre>, de <artiste>. ». Si un lecteur de la maison qui joue connaît déjà le titre et l'artiste, il répond tout de suite, sans écouter.
+- **À régler une fois.** La reconnaissance passe par le service ACRCloud (un compte à vous). Sur le site, « Réglages d'Igor » → **Reconnaissance musicale** : saisissez l'hôte de votre projet (de la forme `identify-<région>.acrcloud.com`), puis, plus bas avec les autres clés, la **clé** et le **secret** ACRCloud. Ils restent dans Igor : ils ne vont jamais au téléphone, à l'autoradio, au navigateur ni à Home Assistant. Le même écran règle le nombre de reconnaissances par jour pour toute la maison (50 par défaut ; chaque appareil en a 30 au plus).
+- **À la maison (l'oreille EAR)** : c'est éteint par défaut. Pour l'allumer, ajoutez `[music]` puis `enabled = true` dans la configuration d'igor-ear (en mode « act »). L'extrait passe par Home Assistant jusqu'à Igor, sans nouvelle clé dans EAR.
+- **Votre vie privée** : rien n'est écouté avant la question, rien n'est gardé, et le titre n'entre ni dans un fil, ni dans la mémoire, ni dans les journaux. À l'oral, Igor n'invente jamais un titre : s'il ne peut pas écouter, il vous le dit.
+- Le téléphone et l'autoradio le feront à partir de la prochaine version de l'application Android.
+
 ## 0.70.3 — La voiture sans webhook
 
 - **Plus besoin de l'identifiant secret du webhook de la voiture.** Sans lui, Igor remet les mesures de l'autoradio à Home Assistant par sa propre liaison, sous la forme de l'événement `igor_voiture`. Il faut seulement adapter le paquet `voiture` de Home Assistant (le déclencheur `webhook` devient un déclencheur d'événement). Si un webhook est encore réglé, il reste utilisé : rien ne change tant que vous ne l'enlevez pas.

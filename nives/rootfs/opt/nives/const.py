@@ -31,6 +31,8 @@ API_AUTH_CHECK_ENDPOINT = "/api/auth/check"
 API_STT_ENDPOINT = "/api/stt"
 # The map's questions on data from the web: one call to the model, no tool (phrase.py).
 API_PHRASE_ENDPOINT = "/api/phrase"
+# « C'est quoi cette chanson ? » (musique.py) : l'extrait d'EAR relayé au cœur.
+API_MUSIQUE_ENDPOINT = "/api/musique"
 API_TTS_ENDPOINT = "/api/tts"
 
 # Transcription is quick compared with a tool-using chat turn, but it now sits

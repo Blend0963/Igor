@@ -27,6 +27,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
 
+from . import musique
 from .link import entry_token, report_status
 from .const import (
     API_HEALTH_ENDPOINT,
@@ -451,6 +452,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     _async_register_places(hass)
     _async_register_spare_map(hass)
     _async_register_map_ask(hass)
+    musique.async_register(hass)
     _async_register_trails(hass)
     _async_register_mapbox(hass)
     # No automatic offline-map download any more (0.39.10): France is a 4.5 GB

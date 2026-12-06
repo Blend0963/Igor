@@ -165,6 +165,11 @@ class Settings:
     sound_loopback_source: str = ""
     sound_pair_seconds: float = 120.0
     sound_poll: float = 3.0
+    # « C'est quoi cette chanson ? » (music.py) : éteinte par défaut ; l'extrait, de 6 à 12 s,
+    # est pris au micro déjà lu (« speakers », le moniteur de la sortie, n'est pas fait).
+    music: bool = False
+    music_seconds: float = 10.0
+    music_source: str = "micro"
 
     @property
     def log_file(self) -> Path:
@@ -285,4 +290,10 @@ def load(path: Path = CONFIG) -> Settings:
     s.sound_loopback_source = str(snd.get("loopback_source", "")).strip()
     s.sound_pair_seconds = min(600.0, max(30.0, float(snd.get("pair_seconds", s.sound_pair_seconds))))
     s.sound_poll = min(60.0, max(1.0, float(snd.get("poll", s.sound_poll))))
+    mus = data.get("music", {})
+    s.music = bool(mus.get("enabled", s.music))
+    s.music_seconds = min(12.0, max(6.0, float(mus.get("seconds", s.music_seconds))))
+    s.music_source = str(mus.get("source", s.music_source)).strip().lower()
+    if s.music_source != "micro":
+        raise ValueError(f'[music] source must be "micro" (the speakers\' monitor is not built yet), not "{s.music_source}"')
     return s

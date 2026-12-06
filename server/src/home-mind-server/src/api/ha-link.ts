@@ -37,6 +37,8 @@ export const HA_SCOPE: ReadonlySet<string> = new Set([
   "POST /api/stt",
   "POST /api/tts",
   "POST /api/phrase",
+  // La reconnaissance musicale de l'oreille EAR, relayée par la vue nives /api/nives/musique.
+  "POST /api/musique",
   "GET /api/journal",
   "POST /api/security",
 ]);

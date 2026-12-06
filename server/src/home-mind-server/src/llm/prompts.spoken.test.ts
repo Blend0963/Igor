@@ -138,3 +138,14 @@ describe("the pointer in an assembled prompt", () => {
     expect(text).toContain('"Ugasnil sem"');
   });
 });
+
+describe("la musique, à la voix", () => {
+  it("Igor n'entend pas la musique et n'invente jamais un titre", () => {
+    const text = buildSystemPromptText([], true);
+    expect(text).toContain("## MUSIC");
+    expect(text).toMatch(/NEVER guess or invent a song title/);
+    expect(text).toMatch(/c'est quoi cette chanson/);
+    // Le fil écrit n'en a pas besoin.
+    expect(buildSystemPromptText([], "thread")).not.toContain("## MUSIC");
+  });
+});

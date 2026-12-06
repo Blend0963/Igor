@@ -224,6 +224,27 @@ journalctl --user -u igor-sound -f
 Note: `run.sh sound` (without « son ») is another, older command: it
 measures the speakers' level for `[media] quiet_db`.
 
+## « C'est quoi cette chanson ? »
+
+With `[music] enabled = true` (act mode), « Igor, c'est quoi cette chanson ? », « qui chante ? »
+or « shazam » is recognised here, by a closed list of sentences (`igor_ear/music.py`, the same
+list as the Android app), and never goes to the Assist pipeline:
+
+1. a media player of `[media] media_players` that plays, with a title and an artist: Igor says
+   « C'est <titre>, de <artiste>. » at once;
+2. otherwise Igor says « J'écoute. », the main loop hands the next `[music] seconds` (10, from 6
+   to 12) of the microphone it already reads to the question instead of Whisper, and the excerpt,
+   as a WAV in memory, goes to Home Assistant (`POST /api/nives/musique`, the token igor-ear
+   already has), which passes it to Igor's core. Only the core holds ACRCloud's host, key and
+   secret (« Réglages d'Igor » → Reconnaissance musicale). Below `[media] quiet_db`, nothing is
+   sent: « Je n'entends pas de musique. »
+
+Nothing is recorded before the question. The notes and the journal say `MUSIC` (or
+`WOULD LISTEN (music)` in observation mode), never the title. Limits: with
+`[media] when_media = "closed"` the ear hears nothing while music plays, so not the question
+either (the wall's « parler » button still opens it); in "name" or "strict" mode « Igor » must
+be said.
+
 ## Resources
 
 **On an AMD card, or any machine running whisper-server** (the Radeon VII

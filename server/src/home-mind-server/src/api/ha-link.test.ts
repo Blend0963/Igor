@@ -18,6 +18,7 @@ describe("haScopeAllows (liste fermée K1)", () => {
     ["POST", "/api/stt"],
     ["POST", "/api/tts"],
     ["POST", "/api/phrase"],
+    ["POST", "/api/musique"],
     ["GET", "/api/journal"],
     ["POST", "/api/security"],
   ])("permet %s %s", (method, path) => {
@@ -51,8 +52,8 @@ describe("haScopeAllows (liste fermée K1)", () => {
     expect(haScopeAllows(method, path)).toBe(false);
   });
 
-  it("la liste compte exactement neuf routes", () => {
-    expect(HA_SCOPE.size).toBe(9);
+  it("la liste compte exactement dix routes", () => {
+    expect(HA_SCOPE.size).toBe(10);
   });
 });
 
@@ -250,7 +251,7 @@ describe("la porte de Home Assistant (montée avec l'authentification)", () => {
       res.json({ ok: true, body: req.body });
     };
     app.get("/api/health", echo);
-    app.post(["/api/chat", "/api/chat/stream", "/api/stt", "/api/tts", "/api/phrase", "/api/security"], echo);
+    app.post(["/api/chat", "/api/chat/stream", "/api/stt", "/api/tts", "/api/phrase", "/api/musique", "/api/security"], echo);
     app.get("/api/journal", echo);
     app.get("/api/memory/:u", echo);
     app.post("/api/memory/:u/merge", echo);
@@ -324,6 +325,7 @@ describe("la porte de Home Assistant (montée avec l'authentification)", () => {
     ["POST", "/api/stt"],
     ["POST", "/api/tts"],
     ["POST", "/api/phrase"],
+    ["POST", "/api/musique"],
     ["GET", "/api/journal?limit=5"],
     ["POST", "/api/security"],
   ])("jeton de HA sur %s %s → permis", async (method, path) => {

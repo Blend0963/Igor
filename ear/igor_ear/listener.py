@@ -34,6 +34,7 @@ from typing import Callable
 
 import numpy as np
 
+from . import music as music_words
 from .addressing import HALLUCINATIONS, Addressing, normalize
 from .spotter import Spot
 
@@ -53,6 +54,8 @@ PREVIOUS_GAP = 2.0
 # While a television sounds, what Igor's listening window takes without the
 # name: an order, a question, or an answer this short.
 SHORT_ANSWER_WORDS = 3
+# La musique ne s'écoute que si Igor est nommé (pas la fenêtre après une réponse, pas le juge).
+MUSIC_REASONS = frozenset({"name", "after_name"})
 
 # What the smart judge is shown of the conversation before a sentence.
 CONTEXT_SENTENCES = 4
@@ -106,6 +109,7 @@ class Listener:
         judge_acts: bool = False,
         spotter: Callable[[np.ndarray], Spot] | None = None,
         strict: Callable[[], bool] = lambda: False,
+        music: Callable[[str], Outcome] | None = None,
     ) -> None:
         self.stt, self.rules, self.act, self.busy = stt, rules, act, busy
         self.followup, self.followup_seconds, self.name_wait = followup, followup_seconds, name_wait
@@ -130,6 +134,9 @@ class Listener:
         # without the name only an order, a question or a short answer
         # ("oui", "le salon") is taken.
         self.strict = strict
+        # « C'est quoi cette chanson ? » (music.py), quand [music] enabled : la question
+        # reconnue par la liste de phrases va à `music`, jamais au pipeline d'Assist.
+        self.music = music
         self._spotting = ThreadPoolExecutor(1, "spotter") if spotter is not None else None
         self._recent: deque[tuple[float, str]] = deque(maxlen=CONTEXT_SENTENCES)
         # What Igor said aloud lately, to know its own voice if it comes back.
@@ -387,7 +394,25 @@ class Listener:
         entry.update(accepted=accepted, reason=reason)
         if accepted or self.keep_rejected_text:
             entry["text"] = text
+        # Seulement si Igor est nommé : ni la fenêtre après une réponse, ni le juge ne déclenchent l'écoute.
+        music = (accepted and reason in MUSIC_REASONS and self.music is not None
+                 and music_words.asked(text, self.rules.names))
+        if music:
+            # Observation : rien n'est enregistré, le journal dit WOULD LISTEN (music).
+            entry["music"] = True
         if not accepted or self.act is None:
+            return entry
+
+        if music:
+            if self.on_heard is not None:
+                self.on_heard(False, None)
+            outcome = self.music(text)
+            # Jamais le titre ni l'artiste ici : cette entrée va dans observations.jsonl.
+            entry.update(sent=True, answer="(musique)")
+            if outcome.error:
+                entry["error"] = outcome.error[:200]
+            self._followup_until = float("-inf")
+            self._conversation = None
             return entry
 
         if self.on_heard is not None:
