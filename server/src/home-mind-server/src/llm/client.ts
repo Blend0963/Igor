@@ -97,7 +97,7 @@ export class LLMClient implements IChatEngine {
     // Assist (every device) shares one conversation and one fact bucket per
     // user; a panel thread ("mado-thread:") is sealed off with its own
     // history, facts and recall. See memory/memory-scope.ts.
-    const scope = resolveMemoryScope(userId, conversationId, this.config.threadMemory);
+    const scope = resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory);
     const effectiveConversationId = scope.conversationId;
     const toolsUsed: string[] = [];
     let announced = false;
@@ -160,7 +160,7 @@ export class LLMClient implements IChatEngine {
       // A thread id is chosen by the caller, so only this user's own turns in
       // it are history; another user's thread under the same id stays theirs.
       const history = (
-        await this.conversations.getConversationHistory(effectiveConversationId, scope.historyWindow)
+        await this.conversations.getConversationHistory(effectiveConversationId, scope.historyWindow, userId)
       ).filter((msg) => msg.userId === userId);
       history.forEach((msg, index) => {
         // Files attached long ago keep only an excerpt (see files/extract.ts).
@@ -330,7 +330,9 @@ export class LLMClient implements IChatEngine {
         scope.factBucket,
         message,
         responseText,
-        toolCtx.forgetTargets
+        toolCtx.forgetTargets,
+        // D'où vient le tour : l'origine des faits appris (page « Mémoire », memory/origine.ts).
+        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId }
       ).catch((err) => console.error("Fact extraction failed:", err));
     }
 

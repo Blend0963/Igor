@@ -52,7 +52,7 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
   let offServer: Server, offBase = "";
   const lines: string[] = [];
   const told: Told[] = [];
-  const owner = { "remote-user": "corentin", "remote-groups": "admins" };
+  const owner = { "remote-user": "camille", "remote-groups": "admins" };
   const guest = { "remote-user": "zoe", "remote-groups": "invites" };
   const ask = (b: string, method: string, path: string, headers: Record<string, string>, body?: unknown, site = true) =>
     fetch(b + path, { method, headers: { ...headers, ...(site ? { "x-igor-site": "1" } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
@@ -89,12 +89,12 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     expect(r.status).toBe(200);
     const b = (await r.json()) as { ok: boolean; keys: Array<Record<string, unknown>> };
     expect(b.ok).toBe(true);
-    expect(b.keys).toHaveLength(12);
+    expect(b.keys).toHaveLength(11);
     expect(b.keys.find((k) => k.name === "traffic_key")).toEqual({ name: "traffic_key", label: "Libellé traffic_key", group: "Carte", set: true });
     expect(JSON.stringify(b)).not.toContain("jamais rendu");
     const seen = geo.seen.at(-1)!;
     expect(seen.headers["x-igor-geo-level"]).toBe("site");
-    expect(seen.headers["x-igor-geo-who"]).toBe("user:corentin|proprietaire");
+    expect(seen.headers["x-igor-geo-who"]).toBe("user:camille|proprietaire");
   });
 
   it("writes only from a page of the site (X-Igor-Site)", async () => {
@@ -113,11 +113,11 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     text += await r.text();
     expect(JSON.parse(text.slice(text.lastIndexOf("{")))).toEqual({ ok: true, name: "traffic_key", set: false });
     expect(JSON.parse(geo.seen.at(-1)!.body)).toEqual({ name: "traffic_key", value: null });
-    expect(lines).toContain("[site] clé TomTom remplacée par corentin depuis le site");
-    expect(lines).toContain("[site] clé TomTom effacée par corentin depuis le site");
+    expect(lines).toContain("[site] clé TomTom remplacée par camille depuis le site");
+    expect(lines).toContain("[site] clé TomTom effacée par camille depuis le site");
     await new Promise((res) => setTimeout(res, 20));
     expect(told).toHaveLength(2);
-    expect(told[0]).toMatchObject({ domain: "persistent_notification", service: "create", data: { title: "Igor · réglages", message: "La clé TomTom a été remplacée par corentin depuis le site." } });
+    expect(told[0]).toMatchObject({ domain: "persistent_notification", service: "create", data: { title: "Igor · réglages", message: "La clé TomTom a été remplacée par camille depuis le site." } });
     for (const s of [text, ...lines, JSON.stringify(told)]) {
       expect(s).not.toContain(VALUE);
       expect(s).not.toContain(String(VALUE.length));
@@ -139,6 +139,15 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     expect(said.ok).toBe(false);
     expect(said.error).toContain("pk.");
     expect(lines.join("\n")).not.toContain("sk.not-public");
+  });
+
+  it("no longer lists nor writes the Tavily key (retired)", async () => {
+    const r = await call("GET", "/reglages/cles", owner, undefined, false);
+    const b = (await r.json()) as { keys: Array<{ name: string }> };
+    expect(b.keys.map((k) => k.name)).not.toContain("tavily_key");
+    const before = geo.seen.length;
+    expect((await call("PUT", "/reglages/cles/tavily_key", owner, { value: VALUE })).status).toBe(404);
+    expect(geo.seen).toHaveLength(before);
   });
 
   it("answers « carte indisponible » without igor-geo", async () => {
@@ -177,7 +186,7 @@ describe("Réglages d'Igor, the keys, from the application", () => {
     lines.length = 0; told.length = 0;
     let r = await phone("GET", "/reglages/cles");
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { keys: unknown[] }).keys).toHaveLength(12);
+    expect(((await r.json()) as { keys: unknown[] }).keys).toHaveLength(11);
     expect(geo.seen.at(-1)!.headers["x-igor-geo-who"]).toBe(`device:${phone.id}|telephone`);
     r = await phone("POST", "/reglages/cles", { name: "here_key", value: VALUE });
     let text = await r.text();

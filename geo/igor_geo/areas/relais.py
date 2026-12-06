@@ -1,4 +1,4 @@
-"""Les demandes d'igor-geo aux services extérieurs (Overpass, Foursquare, Tavily,
+"""Les demandes d'igor-geo aux services extérieurs (Overpass, Foursquare,
 PRIM, SNCF, IGN, Open-Meteo, Wikipédia, Wikidata, Nextcloud) : jamais un relais ouvert.
 
 - Seules les adresses prévues sont jointes (https, hôte de la liste ; Nextcloud :
@@ -44,7 +44,7 @@ def _host(url: str) -> tuple[str, str] | None:
 # La météo sans clé (repli de HERE pour la voiture, areas/open_meteo.py).
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
-FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (*P.OVERPASS, X.FSQ_URL, X.TAVILY_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL)) if h)
+FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (*P.OVERPASS, X.FSQ_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL)) if h)
 
 
 # Wikipédia : un hôte par langue (« fr », « zh-min-nan »), rien d'autre de Wikimedia ; Wikidata : son seul site.

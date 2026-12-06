@@ -26,6 +26,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import IgorConfigEntry
+from .link import report_status
 from .phantom import SILENCE_DBFS, is_phantom, loudest_dbfs
 from .const import (
     API_STT_ENDPOINT,
@@ -199,6 +200,7 @@ class IgorSttEntity(stt.SpeechToTextEntity):
             headers=headers,
             timeout=aiohttp.ClientTimeout(total=STT_TIMEOUT),
         ) as response:
+            report_status(self.hass, response.status)
             if response.status != 200:
                 body = await response.text()
                 _LOGGER.error(

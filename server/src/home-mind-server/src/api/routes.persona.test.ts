@@ -87,6 +87,16 @@ describe("resolveChatStyle", () => {
     ).toBe("Task mode.");
   });
 
+  it("Igor Code : la consigne réglée (prompt_code) remplace celle que le panneau envoie", () => {
+    const thread = "mado-thread:0f8fa0d2-6c6e-4a43-9a43-111111111111";
+    expect(
+      resolveChatStyle({ isVoice: false, conversationId: thread, codeMode: true, customPrompt: "Panneau." }, COMMON, { ...personas, code: "Consigne du code." }).customPrompt
+    ).toBe("Consigne du code.");
+    // Sans consigne réglée, celle du panneau reste ; hors mode Code, rien ne change.
+    expect(resolveChatStyle({ isVoice: false, conversationId: thread, codeMode: true, customPrompt: "Panneau." }, COMMON, personas).customPrompt).toBe("Panneau.");
+    expect(resolveChatStyle({ isVoice: false, conversationId: thread, customPrompt: "Tâche." }, COMMON, { ...personas, code: "Consigne du code." }).customPrompt).toBe("Tâche.");
+  });
+
   it("works with only a per-mode persona, or none at all", () => {
     expect(composePersona(undefined, "Style vocal.")).toBe("Style vocal.");
     expect(composePersona("  ", "")).toBeUndefined();

@@ -42,6 +42,8 @@ import {
 } from "../memory/fact-resolution.js";
 import type { Fact } from "../memory/types.js";
 import { asksToRemember, extractionGateReason, memoryLearningExplicit } from "../memory/extraction-gate.js";
+import { getOrigineFaits, porteDeConversation } from "../memory/origine.js";
+import { avecContexteDepense, jetonsDe, noterDepense, porteCouts } from "./depenses.js";
 import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
@@ -389,6 +391,11 @@ async function runToolCall(
             break;
           }
           const payload = await response.json() as { outputs?: unknown[]; conversation_id?: string; usage?: unknown };
+          // La recherche de Mistral se paie : comptée sur la page « Coûts » (K6).
+          noterDepense({
+            sorte: "recherche", recherches: 1, modele: "mistral-small-latest", ...jetonsDe(payload.usage),
+            porte: porteCouts(ctx?.conversationId), ...(ctx?.ownerId ?? ctx?.userId ? { personne: ctx?.ownerId ?? ctx?.userId } : {}),
+          });
           result = {
             query,
             provider: "Mistral web_search",
@@ -765,8 +772,15 @@ export async function extractAndStoreFacts(
    * id, and the user watches a deleted memory reappear. Everything else in the
    * same turn ("…my name is now HAL 9000") is stored as usual.
    */
-  forgetTargets?: string[]
+  forgetTargets?: string[],
+  /**
+   * D'où vient ce tour (page « Mémoire », memory/origine.ts) : la conversation, la voix, le
+   * message de la personne. Écrit à côté de chaque fait créé quand le magasin des origines est posé.
+   */
+  origine?: { conversationId?: string; isVoice?: boolean; messageId?: string }
 ): Promise<number> {
+  // La phrase de la personne telle qu'elle l'a dite (avant les ajouts ci-dessous).
+  const phrase = userMessage.replace(/<document name="([^"]*)">[\s\S]*?<\/document>/g, "[document : $1]").trim();
   // An attached PDF's text is material for this conversation, not facts about
   // the user: the extraction pass sees only that a document was attached.
   userMessage = userMessage.replace(/<document name="([^"]*)">[\s\S]*?<\/document>/g, "[attached document: $1]");
@@ -806,10 +820,10 @@ export async function extractAndStoreFacts(
   );
 
 
-  const extractedFacts = await extractor.extract(
-    userMessage,
-    assistantResponse,
-    existingFacts
+  // Ce que coûte l'extraction est compté (page « Coûts », sorte « memoire ») avec la porte du tour.
+  const extractedFacts = await avecContexteDepense(
+    { porte: porteCouts(origine?.conversationId, origine?.isVoice), personne: userId.split("@")[0] },
+    () => extractor.extract(userMessage, assistantResponse, existingFacts)
   );
 
   // Filter out garbage
@@ -856,6 +870,24 @@ export async function extractAndStoreFacts(
 
   for (const fact of survivors) {
     console.log(`Stored new fact for ${userId}: ${fact.content}`);
+  }
+
+  const origines = getOrigineFaits();
+  if (origines && origine) {
+    const { porte, filId } = porteDeConversation(origine.conversationId, origine.isVoice);
+    const a = origines.maintenant();
+    for (const id of ids) {
+      try {
+        origines.noter(userId, id, {
+          porte, ...(filId ? { filId } : {}), a, phrase,
+          ...(origine.messageId ? { messageId: origine.messageId } : {}),
+          ...(origine.conversationId ? { conversationId: origine.conversationId } : {}),
+          ...(explicit ? { demande: true } : {}),
+        });
+      } catch {
+        console.warn("[memory] l'origine d'un fait n'a pas pu être écrite");
+      }
+    }
   }
 
   return ids.length;

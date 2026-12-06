@@ -45,6 +45,7 @@ from .const import (
     API_CHAT_STREAM_ENDPOINT,
     DEFAULT_TIMEOUT,
 )
+from .link import error_speech, report_status
 from .stream import DeltaBuilder, SseParser
 
 _LOGGER = logging.getLogger(__name__)
@@ -287,11 +288,13 @@ class IgorConversationAgent(ConversationEntity):
             return await self._usage_limit_result(user_input, conversation_id)
         except aiohttp.ClientResponseError as err:
             _LOGGER.error("Igor server returned an error: %s", err.message)
+            report_status(self.hass, err.status)
             return self._error_result(
                 user_input,
                 conversation_id,
-                f"Sorry, the Igor server returned an error (HTTP {err.status}). "
-                "The add-on log has the details.",
+                error_speech(err.status, user_input.language, err.message)
+                or f"Sorry, the Igor server returned an error (HTTP {err.status}). "
+                "Igor's log has the details.",
             )
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.error("Error calling Igor API: %s", err)
@@ -556,11 +559,13 @@ class IgorConversationAgent(ConversationEntity):
             # reach the server" here sends people debugging connectivity when
             # the log already names the real problem (#63, and #1 before it).
             _LOGGER.error("Igor server returned an error: %s", err.message)
+            report_status(self.hass, err.status)
             intent_response = intent.IntentResponse(language=user_input.language)
             intent_response.async_set_error(
                 intent.IntentResponseErrorCode.UNKNOWN,
-                f"Sorry, the Igor server returned an error (HTTP {err.status}). "
-                "The add-on log has the details.",
+                error_speech(err.status, user_input.language, err.message)
+                or f"Sorry, the Igor server returned an error (HTTP {err.status}). "
+                "Igor's log has the details.",
             )
             return ConversationResult(
                 response=intent_response,

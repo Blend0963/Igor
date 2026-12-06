@@ -1,12 +1,12 @@
 # Igor contributor notes
 
-Igor is a Home Assistant add-on for an AI assistant with persistent memory, conversation history, Home Assistant tools, and optional Tavily web search.
+Igor is an AI assistant for Home Assistant with persistent memory, conversation history, Home Assistant tools, and optional web search (Mistral). Since 0.69 its core runs on a machine of its own (the same image, `standalone.sh`); the add-on is only its « link »: it installs the integration and runs nothing else.
 
 ## Layout
 
-- `nives/config.yaml`: Home Assistant add-on metadata and configuration schema. The directory name is retained for compatibility with the inherited build layout.
+- `nives/config.yaml`: Home Assistant add-on metadata. Its only option is `log_level` (no port, no ingress, no server option). The directory name is retained for compatibility with the inherited build layout.
 - `nives/Dockerfile`: multi-stage image build for the Node.js server and Shodh memory service.
-- `nives/rootfs/`: s6 service definitions, configuration-to-environment mapping, and the companion Home Assistant integration.
+- `nives/rootfs/`: the add-on's s6 services (`install-integration`, the theme, `ha-restart`; `options-to-env.sh` only passes `log_level` and removes the old `/config/nives/.api_token` files), `usr/local/bin/standalone.sh` (the core on its own machine: Shodh, its watchdog — every 4 h, a Shodh above 512 MB is restarted alone — and the server; `IGOR_VERSION` exported), and the companion Home Assistant integration (`opt/nives/`).
 - `server/src/home-mind-server/`: TypeScript API and LLM engine, Home Assistant tools, memory, and conversation history.
 - `README.md` and `nives/DOCS.md`: user-facing documentation.
 
@@ -24,7 +24,9 @@ The GitHub Actions workflow runs the server build and tests, then builds amd64 a
 
 ## Configuration
 
-New installs use BYOK mode. Supported providers are Anthropic, OpenAI, OpenRouter, and Ollama. `WEB_SEARCH_API_KEY` is optional; it enables the `web_search` tool using Tavily. Search results are untrusted source material and should be returned with source URLs.
+The core's settings live in its own store (`/data/reglages.json`, keys in `/data/secrets/`, `server/.../settings/`), set on the site's « Réglages d'Igor » page; `/data/igor.env` only bootstraps (`HA_URL`, `HA_TOKEN`). Supported providers are Mistral, Anthropic, OpenAI (and compatible) and Ollama. Web search is Mistral's `web_search` (the Mistral key); Tavily is gone. Search results are untrusted source material.
+
+The integration pairs with the core by a code (`POST /api/ha/pair`, contract K1): config flow steps `user` and `reconfigure` take `api_url` and `code`, keep `api_token` in the entry's data and keep the options on reconfigure. A 401 from the core raises a repair issue « Igor ne reconnaît pas Home Assistant : refaites l'appairage ». No token file, no `.ack`, no `hassio` discovery step, no memory merge any more.
 
 The companion integration still uses the internal `nives` domain, directory, and discovery identifier for compatibility with the inherited integration layout. User-visible branding is Igor.
 

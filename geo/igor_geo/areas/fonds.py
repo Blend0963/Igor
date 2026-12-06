@@ -393,7 +393,7 @@ async def map_diag(geo, request):
 
     k = geo.keys_present()
     keys = {"mapbox": k["mapbox_token"] or k["mapbox_public_token"], "tomtom": k["traffic_key"], "here": k["here_key"],
-            "foursquare": k["foursquare_key"], "tavily": k["tavily_key"], "prim": k["prim_key"], "sncf": k["sncf_key"],
+            "foursquare": k["foursquare_key"], "prim": k["prim_key"], "sncf": k["sncf_key"],
             "nextcloud": k["nextcloud_url"] and k["nextcloud_user"] and k["nextcloud_password"]}
     spare = await _spare(geo)
     maps = geo.store.get("offline_maps") or await asyncio.to_thread(offline_maps, geo)

@@ -26,6 +26,18 @@ describe("SqliteConversationStore", () => {
     expect(history[1].role).toBe("assistant");
   });
 
+  it("reads only the named person's messages when a userId is given (before the limit)", () => {
+    store.storeMessage("mado-user:alice", "alice", "user", "a1");
+    store.storeMessage("mado-user:alice", "bob", "user", "b1");
+    store.storeMessage("mado-user:alice", "bob", "assistant", "b2");
+
+    expect(store.getConversationHistory("mado-user:alice", 2, "alice").map((m) => m.content)).toEqual(["a1"]);
+    expect(store.getConversationHistory("mado-user:alice", 10, "bob").map((m) => m.content)).toEqual(["b1", "b2"]);
+    expect(store.getConversationHistory("mado-user:alice", 10, "carole")).toEqual([]);
+    // Sans userId : comme avant, toute la conversation.
+    expect(store.getConversationHistory("mado-user:alice", 10)).toHaveLength(3);
+  });
+
   it("deletes only the named user's messages when a userId is given", () => {
     store.storeMessage("mado-thread:x", "user-1", "user", "mine");
     store.storeMessage("mado-thread:x", "user-2", "user", "theirs");

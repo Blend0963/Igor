@@ -105,6 +105,10 @@ ARG BASHIO_SHA256="d0f0c780c4badd103c00c572b1bf9645520d15a8a8070d6e3d64e35cb9f58
 ENV DEBIAN_FRONTEND=noninteractive
 # Express and its dependencies run in production mode (no stack traces in answers).
 ENV NODE_ENV=production
+# The image's version (nives/config.yaml, given by the build), for /api/health in the VM;
+# empty when unknown (the server then gives its package's version).
+ARG IGOR_VERSION=""
+ENV IGOR_VERSION=${IGOR_VERSION}
 
 # Install base packages (xz-utils only for unpacking s6-overlay, removed after)
 # osmium-tool + tippecanoe: the offline map's build chain (nives.car_map_update

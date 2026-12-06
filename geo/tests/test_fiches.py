@@ -1,11 +1,11 @@
-"""La vignette d'un lieu (Foursquare, Tavily), les départs d'un arrêt (PRIM, SNCF)
+"""La vignette d'un lieu (Foursquare ; Tavily est retirée en 0.69), les départs d'un arrêt (PRIM, SNCF)
 et l'altitude le long d'un sentier (IGN) : services extérieurs simulés."""
 from __future__ import annotations
 
 from conftest import H, client_for, run
 from fake_net import FakeResponse, install
 
-KEYS = {"foursquare_key": "FSQKEY", "tavily_key": "TAVKEY", "sncf_key": "SNCFKEY", "prim_key": "PRIMKEY"}
+KEYS = {"foursquare_key": "FSQKEY", "sncf_key": "SNCFKEY", "prim_key": "PRIMKEY"}
 
 
 def _geo(data_dir, **env):
@@ -21,7 +21,7 @@ def test_place_more_without_keys_asks_nobody(data_dir):
         c = await client_for(g)
         try:
             r = await c.get("/geo/place/more?lat=48.99&lon=2.26&name=Chez%20Igor", headers=H("carte"))
-            assert r.status == 200 and await r.json() == {"ok": True, "fsq": None, "web": None, "keys": {"foursquare": False, "tavily": False}}
+            assert r.status == 200 and await r.json() == {"ok": True, "fsq": None, "web": None, "keys": {"foursquare": False}}
             for q in ("lat=48.99&lon=2.26", "lat=x&lon=2&name=a", "lon=2&name=a", "lat=nan&lon=2&name=a"):
                 r = await c.get("/geo/place/more?" + q, headers=H("carte"))
                 assert r.status == 400 and await r.json() == {"ok": False, "error": "lat, lon, name"}
@@ -31,18 +31,15 @@ def test_place_more_without_keys_asks_nobody(data_dir):
     assert net.calls == []
 
 
-def test_place_more_asks_both_and_keeps_the_answer(data_dir):
+def test_place_more_asks_foursquare_and_keeps_the_answer(data_dir):
     import extras as X
-    g = _geo(data_dir, **KEYS)
+    # Une clé Tavily laissée dans geo.env par une version d'avant n'est plus jamais envoyée.
+    g = _geo(data_dir, **KEYS, tavily_key="TAVKEY")
 
     def answer(m, u, kw):
         if u == X.FSQ_URL:
             assert kw["headers"]["Authorization"] == "Bearer FSQKEY"
             return FakeResponse(200, {"results": [{"name": "Chez Igor", "distance": 12, "rating": 8.4, "categories": []}]})
-        if u == X.TAVILY_URL:
-            assert kw["headers"]["Authorization"] == "Bearer TAVKEY"
-            return FakeResponse(200, {"answer": "Un bon restaurant.", "results": [{"url": "https://ex.fr/a", "title": "A", "content": "x"},
-                                                                                  {"url": "http://pas-sur.fr", "title": "B"}]})
         raise AssertionError(u)
     net = install(g, answer)
 
@@ -51,16 +48,16 @@ def test_place_more_asks_both_and_keeps_the_answer(data_dir):
         try:
             for _ in range(2):
                 b = await (await c.get("/geo/place/more?lat=48.99&lon=2.26&name=Chez%20Igor&city=Ville&kind=restaurant", headers=H("carte"))).json()
-                assert b["ok"] is True and b["keys"] == {"foursquare": True, "tavily": True}
+                assert b["ok"] is True and b["keys"] == {"foursquare": True}
                 assert b["fsq"]["rating"] == 8.4
-                assert b["web"]["answer"] == "Un bon restaurant." and [x["url"] for x in b["web"]["results"]] == ["https://ex.fr/a"]
+                assert b["web"] is None
                 assert "FSQKEY" not in str(b) and "TAVKEY" not in str(b)
         finally:
             await c.close()
     run(go())
-    assert len(net.calls) == 2  # la deuxième fois : gardée 12 h
+    assert len(net.calls) == 1  # la deuxième fois : gardée 12 h ; jamais Tavily
     assert all(kw["allow_redirects"] is False for _, _, kw in net.calls)
-    assert g.diag_all()["foursquare"]["ok"] and g.diag_all()["tavily"]["ok"]
+    assert g.diag_all()["foursquare"]["ok"] and "tavily" not in g.diag_all()
 
 
 def test_place_more_errors_are_not_kept(data_dir):

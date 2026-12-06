@@ -142,15 +142,19 @@ export class SqliteConversationStore implements IConversationStore {
 
   getConversationHistory(
     conversationId: string,
-    limit: number = 10
+    limit: number = 10,
+    userId?: string
   ): ConversationMessage[] {
+    // Avec `userId`, seulement les messages de cette personne (filtrés avant la limite) :
+    // un identifiant de conversation choisi par un appelant ne lit jamais ceux d'un autre.
+    const parUser = userId !== undefined;
     const rows = this.db.prepare(
       `SELECT m.id, m.conversation_id, m.user_id, m.role, m.content, m.created_at, a.actions
        FROM messages m LEFT JOIN message_actions a ON a.message_id = m.id
-       WHERE m.conversation_id = ?
+       WHERE m.conversation_id = ?${parUser ? " AND m.user_id = ?" : ""}
        ORDER BY m.rowid DESC
        LIMIT ?`
-    ).all(conversationId, limit) as Array<{
+    ).all(...(parUser ? [conversationId, userId, limit] : [conversationId, limit])) as Array<{
       id: string;
       conversation_id: string;
       user_id: string;
@@ -317,6 +321,16 @@ export class SqliteConversationStore implements IConversationStore {
     return this.db
       .prepare(`DELETE FROM messages WHERE conversation_id = ? AND user_id = ? AND rowid >= ?`)
       .run(conversationId, userId, target.r).changes;
+  }
+
+  deleteMessage(conversationId: string, userId: string, messageId: string): number {
+    const found = this.db
+      .prepare(`SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND user_id = ?`)
+      .get(messageId, conversationId, userId) as { id: string } | undefined;
+    if (!found) return 0;
+    this.db.prepare(`DELETE FROM message_actions WHERE message_id = ?`).run(messageId);
+    this.db.prepare(`DELETE FROM message_embeddings WHERE message_id = ?`).run(messageId);
+    return this.db.prepare(`DELETE FROM messages WHERE id = ?`).run(messageId).changes;
   }
 
   setConversationPinned(conversationId: string, userId: string, pinned: boolean): void {

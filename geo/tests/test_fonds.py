@@ -354,7 +354,7 @@ def test_map_diag_says_which_keys_never_their_value(data_dir):
             text = await r.text()
             d = json.loads(text)
             assert d["ok"] is True
-            assert d["keys"] == {"mapbox": True, "tomtom": True, "here": True, "foursquare": False, "tavily": False,
+            assert d["keys"] == {"mapbox": True, "tomtom": True, "here": True, "foursquare": False,
                                  "prim": False, "sncf": False, "nextcloud": False}
             assert d["services"]["itinéraire"]["ok"] is True
             assert d["here"]["n"] == 1 and d["here"]["cap"] == 2

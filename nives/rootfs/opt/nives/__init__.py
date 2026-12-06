@@ -27,9 +27,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
 
+from .link import entry_token, report_status
 from .const import (
     API_HEALTH_ENDPOINT,
-    API_MEMORY_ENDPOINT,
     API_PHRASE_ENDPOINT,
     CONF_API_TOKEN,
     CONF_API_URL,
@@ -66,8 +66,7 @@ from .const import (
     CONF_CODE_HASH,
     SERVICE_SCREEN,
     API_JOURNAL_ENDPOINT,
-    TOKEN_ACK_RELPATH,
-    TOKEN_FILE_RELPATH,
+    LOADED_MARK_RELPATH,
     SERVICE_NOTIFICATIONS,
     NOTIFICATIONS_KEY,
     SERVICE_TRIP_MAP,
@@ -117,74 +116,20 @@ UPDATE_CHECK_INTERVAL = timedelta(minutes=5)
 # cost of one small request against a service running on the same machine.
 CAPABILITY_CHECK_INTERVAL = timedelta(minutes=2)
 
-# The add-on starts after Home Assistant Core, so at boot this entry is set up
-# before the server answers. The one-time memory merge keeps trying for about
-# ten minutes rather than giving up on a server that is simply still starting.
-MERGE_RETRY_DELAY = 30  # seconds
-MERGE_ATTEMPTS = 20
-
 def _no_capabilities() -> dict:
     """What a server that cannot be read is assumed to offer: nothing beyond
     chat. Built fresh each time so a caller can never mutate a shared default."""
     return {"stt": False, "tts": False, "tts_language": None}
 
 
-def _read_token_file(path: str) -> str | None:
-    """Read the token the add-on left for us. Blocking — call in an executor."""
+def _write_loaded_mark(path: str, version: str) -> None:
+    """Note that Home Assistant runs this integration (its version), for the
+    add-on's ha-restart reminder. Not a secret. Blocking — call in an executor."""
     try:
-        with open(path, encoding="utf-8") as handle:
-            return handle.read().strip() or None
-    except FileNotFoundError:
-        return None
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(version, encoding="utf-8")
     except OSError as err:
-        _LOGGER.warning("Could not read the Igor API token at %s: %s", path, err)
-        return None
-
-
-def _write_token_ack(path: str, token: str) -> None:
-    """Tell the add-on we read its token, and keep it ourselves (the "v2:"
-    prefix): the add-on then removes the token file, so the token no longer
-    sits in plain sight in the config folder. Blocking — call in an executor."""
-    try:
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write("v2:" + hashlib.sha256(token.encode()).hexdigest())
-    except OSError as err:
-        # Not fatal: the add-on simply keeps auth switched off.
-        _LOGGER.warning("Could not confirm the Igor API token at %s: %s", path, err)
-
-
-async def _async_resolve_token(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> str | None:
-    """Resolve the API token for this entry.
-
-    The file the add-on writes wins over anything stored in the entry, so
-    rotating the token only takes a restart. The entry value remains the
-    fallback for setups where the integration talks to an Igor server it does
-    not share a filesystem with (manual install against a remote add-on).
-    """
-    token = await hass.async_add_executor_job(
-        _read_token_file, hass.config.path(TOKEN_FILE_RELPATH)
-    )
-    if token:
-        # Kept in the entry first, receipt second: the add-on deletes the file
-        # once it sees the receipt, and from then on the entry is the source.
-        if entry.data.get(CONF_API_TOKEN) != token:
-            hass.config_entries.async_update_entry(
-                entry, data={**entry.data, CONF_API_TOKEN: token}
-            )
-        await hass.async_add_executor_job(
-            _write_token_ack, hass.config.path(TOKEN_ACK_RELPATH), token
-        )
-        _LOGGER.info("Using the Igor API token handed over by the add-on")
-        return token
-
-    entry_token = entry.data.get(CONF_API_TOKEN, "").strip() or None
-    _LOGGER.info(
-        "No API token file from the add-on; using the %s",
-        "token stored in the config entry" if entry_token else "API without a token",
-    )
-    return entry_token
+        _LOGGER.debug("Could not write Igor's loaded mark at %s: %s", path, err)
 
 
 def _read_disk_version() -> str | None:
@@ -408,56 +353,6 @@ async def _async_server_capabilities(hass: HomeAssistant, api_url: str) -> dict:
     }
 
 
-async def _async_merge_memory(hass: HomeAssistant, entry: IgorConfigEntry) -> None:
-    """Copy facts older versions wrote into per-user memories into the shared one.
-
-    Before 2.7.0 every Home Assistant user who spoke to Igor from the
-    dashboard or the app got a memory of their own, separate from the one
-    voice satellites used (nives#65). Switching everyone to one memory without
-    this would make those facts look forgotten, which is the very failure
-    being fixed. The server copies them across once, skips what the shared
-    memory already holds, records that it ran, and never touches the
-    originals, so turning shared memory off later brings them back as they
-    were. Never fails setup: this runs in the background and only logs.
-    """
-    data = entry.runtime_data
-    url = f"{data.api_url}{API_MEMORY_ENDPOINT}/{quote(data.user_id, safe='')}/merge"
-    headers = {"Authorization": f"Bearer {data.api_token}"} if data.api_token else {}
-    session = async_get_clientsession(hass)
-    for attempt in range(1, MERGE_ATTEMPTS + 1):
-        try:
-            async with session.post(
-                url, headers=headers, timeout=aiohttp.ClientTimeout(total=120)
-            ) as response:
-                if response.status != 200:
-                    _LOGGER.warning(
-                        "Could not merge older memories into the shared memory: "
-                        "the Igor server answered HTTP %s: %s",
-                        response.status,
-                        (await response.text())[:300],
-                    )
-                    return
-                result = await response.json()
-        except (aiohttp.ClientError, TimeoutError) as err:
-            _LOGGER.debug(
-                "Memory merge attempt %s/%s could not reach the Igor server: %s",
-                attempt, MERGE_ATTEMPTS, err,
-            )
-            if attempt < MERGE_ATTEMPTS:
-                await asyncio.sleep(MERGE_RETRY_DELAY)
-            continue
-        if result.get("merged"):
-            _LOGGER.info(
-                "Copied %s facts from older per-user memories into the shared memory '%s'",
-                result["merged"], data.user_id,
-            )
-        return
-    _LOGGER.warning(
-        "Could not reach the Igor server to merge older memories into the shared "
-        "memory. Igor will try again the next time it is loaded."
-    )
-
-
 def _base_language(language: str) -> str | None:
     """Reduce a language tag like "sl-SI" to the bare code Assist matches."""
     code = str(language).replace("_", "-").split("-", 1)[0].strip().lower()
@@ -494,6 +389,10 @@ type IgorConfigEntry = ConfigEntry[IgorData]
 async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool:
     """Set up Igor from a config entry."""
     api_url = entry.data.get(CONF_API_URL, "").rstrip("/")
+    # A plain http:// core: said once per start in the log (not refused, see link.py).
+    from .link import warn_if_plain_http
+
+    warn_if_plain_http(api_url)
     caps = await _async_server_capabilities(hass, api_url)
     # The options flow writes entry.options; entry.data holds what the entry
     # was created with. An option, once set, wins.
@@ -518,7 +417,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
         platforms.append(Platform.WEATHER)
     entry.runtime_data = IgorData(
         api_url=api_url,
-        api_token=await _async_resolve_token(hass, entry),
+        # The token comes from pairing (config_flow.py), kept in the entry only.
+        api_token=entry_token(entry.data),
         user_id=str(settings.get(CONF_USER_ID) or "").strip() or DEFAULT_USER_ID,
         shared_memory=bool(settings.get(CONF_SHARED_MEMORY, DEFAULT_SHARED_MEMORY)),
         platforms=platforms,
@@ -560,10 +460,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await _async_setup_update_watch(hass, entry)
     await _async_setup_capability_watch(hass, entry)
-    if entry.runtime_data.shared_memory:
-        entry.async_create_background_task(
-            hass, _async_merge_memory(hass, entry), "nives_memory_merge"
-        )
+    # No memory merge any more (0.69): Igor's core resolves who is speaking
+    # (contract K1) and keeps one memory per person.
+    hass.async_create_task(_async_note_loaded(hass))
     # The key, on the server's side too: its thread panel refuses while the
     # key is away, as Assist does here. Sent now and every five minutes (the
     # server may have restarted since).
@@ -588,6 +487,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool
 LOCK_PUSH_INTERVAL = timedelta(minutes=5)
 
 
+async def _async_note_loaded(hass: HomeAssistant) -> None:
+    """Leave the loaded mark (const.LOADED_MARK_RELPATH) for the add-on."""
+    integration = await async_get_integration(hass, DOMAIN)
+    await hass.async_add_executor_job(
+        _write_loaded_mark, hass.config.path(LOADED_MARK_RELPATH), str(integration.version)
+    )
+
+
 async def _async_push_lock(hass: HomeAssistant, entry: IgorConfigEntry) -> None:
     """Tell the Igor server which entity is the key and who is still answered
     while it is away (`POST /api/security`). Never fails setup: logs only."""
@@ -608,6 +515,9 @@ async def _async_push_lock(hass: HomeAssistant, entry: IgorConfigEntry) -> None:
         async with async_get_clientsession(hass).post(
             f"{data.api_url}/api/security", json=body, headers=headers, timeout=aiohttp.ClientTimeout(total=15)
         ) as response:
+            # Every five minutes: also how a token the core no longer knows
+            # (401) is noticed without waiting for someone to speak.
+            report_status(hass, response.status)
             if response.status == 404:
                 return  # an older server
             if response.status != 200:
@@ -762,6 +672,7 @@ def _async_register_journal(hass: HomeAssistant) -> None:
                     url, params={"limit": call.data["limit"]}, headers=headers,
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as response:
+                    report_status(hass, response.status)
                     if response.status != 200:
                         _LOGGER.warning("Igor's journal at %s: HTTP %s", data.api_url, response.status)
                         continue
@@ -2640,6 +2551,7 @@ def _async_register_map_ask(hass: HomeAssistant) -> None:
                 async with async_get_clientsession(hass).post(f"{data.api_url}{API_PHRASE_ENDPOINT}", json=payload, headers=headers,
                                                               timeout=aiohttp.ClientTimeout(total=60)) as r:
                     status = r.status
+                    report_status(hass, status)
                     try:
                         answer = await r.json(content_type=None)
                     except ValueError:
@@ -2676,6 +2588,7 @@ def _async_register_map_ask(hass: HomeAssistant) -> None:
                 async with async_get_clientsession(hass).post(f"{data.api_url}{API_STT_ENDPOINT}", data=form, headers=headers,
                                                               timeout=aiohttp.ClientTimeout(total=30)) as r:
                     body = await r.text()
+                    report_status(hass, r.status)
                     if r.status != 200:
                         _map_diag(hass, "micro", False, f"transcription : HTTP {r.status} {body[:160]}")
                         return self.json({"ok": False, "error": "transcription désactivée ou en échec (" + str(r.status) + ")"})
@@ -3728,7 +3641,7 @@ def _async_register_disarm(hass: HomeAssistant) -> None:
 
 async def _async_update_listener(hass: HomeAssistant, entry: IgorConfigEntry) -> None:
     """Reload the config entry when options change, so a changed memory
-    setting applies at once (and runs the merge when shared memory is on)."""
+    setting applies at once."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 

@@ -120,10 +120,10 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
   var TOUCH = { light: "toggle", switch: "toggle", input_boolean: "toggle", fan: "toggle", cover: null, scene: "turn_on", script: "turn_on" };
   var TITLES = { light: "Lumières", switch: "Prises et interrupteurs", input_boolean: "Interrupteurs", fan: "Ventilation", cover: "Volets", scene: "Scènes", script: "Scripts", climate: "Chauffage", media_player: "Médias", weather: "Météo", sensor: "Mesures", binary_sensor: "Capteurs" };
   // The pages a role may be given; only those built so far can be opened.
-  var PAGES = { commandes: "Commandes", fil: "Fil", mur: "Mur", voiture: "Voiture", carte: "Carte", appareils: "Appareils" };
-  var BUILT = { commandes: true, appareils: true };
+  var PAGES = { commandes: "Commandes", fil: "Fil", fils: "Fils", mur: "Mur", voiture: "Voiture", carte: "Carte", rappels: "Rappels", memoire: "Mémoire", couts: "Coûts", appareils: "Appareils" };
+  var BUILT = { commandes: true, appareils: true, fils: true, rappels: true, memoire: true, couts: true };
   // Pages that are files of their own.
-  var LINKS = { appareils: "appareils.html" };
+  var LINKS = { appareils: "appareils.html", fils: "/site/fils", rappels: "/site/rappels", memoire: "/site/memoire", couts: "/site/couts" };
   var main = document.getElementById("main"), msg = document.getElementById("msg");
   var line = document.getElementById("statusline"), eye = document.getElementById("eye");
   var known = {}, shown = {}, failed = false;
@@ -198,8 +198,15 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
       if (!BUILT[p]) { b.disabled = true; var s = document.createElement("small"); s.textContent = "bientôt"; b.appendChild(s); }
       box.appendChild(b);
     });
-    // Les réglages d'Igor : pour qui a la page « Appareils » (le même droit).
+    // Les réglages d'Igor : pour qui a la page « Appareils » (le même droit) ; avec eux, la Mémoire et
+    // les Coûts du propriétaire (ces pages disent elles-mêmes « réservé au propriétaire » à un autre).
     if (pages.indexOf("appareils") >= 0) {
+      ["memoire", "couts"].forEach(function (p) {
+        if (list.indexOf(p) >= 0) return;
+        var c = document.createElement("button"); c.type = "button"; c.textContent = PAGES[p];
+        c.addEventListener("click", function () { window.location.href = LINKS[p]; });
+        box.appendChild(c);
+      });
       var r = document.createElement("button"); r.type = "button"; r.textContent = "Réglages";
       r.addEventListener("click", function () { window.location.href = "/site/reglages"; });
       box.appendChild(r);

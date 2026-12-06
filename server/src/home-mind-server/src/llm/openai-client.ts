@@ -298,7 +298,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // Assist (every device) shares one conversation and one fact bucket per
     // user; a panel thread ("mado-thread:") is sealed off with its own
     // history, facts and recall. See memory/memory-scope.ts.
-    const scope = resolveMemoryScope(userId, conversationId, this.config.threadMemory);
+    const scope = resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory);
     const effectiveConversationId = scope.conversationId;
     const toolsUsed: string[] = [];
     let announced = false;
@@ -374,7 +374,7 @@ export class OpenAIChatEngine implements IChatEngine {
       timed("house", () => Promise.all([this.scanner.refreshIfStale(), this.topology.refreshIfStale()])),
       // The scripts it may run, with their fields: not in any entity's state.
       timed("scripts", () => this.ha.listScripts()).catch(() => []),
-      timed("history", () => this.conversations.getConversationHistory(effectiveConversationId, historyWindow)),
+      timed("history", () => this.conversations.getConversationHistory(effectiveConversationId, historyWindow, userId)),
       useRecall
         ? timed("recall", () =>
             recallSemantically(this.config, this.conversations, userId, message, RECALL_LIMIT + historyWindow, scope.recall)
@@ -1006,7 +1006,9 @@ export class OpenAIChatEngine implements IChatEngine {
         scope.factBucket,
         message,
         responseText,
-        toolCtx.forgetTargets
+        toolCtx.forgetTargets,
+        // D'où vient le tour : l'origine des faits appris (page « Mémoire », memory/origine.ts).
+        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId }
       ).catch((err) => console.error("Fact extraction failed:", err));
     }
 

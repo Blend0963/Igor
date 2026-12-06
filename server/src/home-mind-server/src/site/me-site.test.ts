@@ -14,7 +14,7 @@ async function me(writer: boolean) {
   app.use("/site/api", createSiteRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], ha: { states: async () => [], call: async () => ({}) } as never, editor }));
   const s = app.listen(0, "127.0.0.1");
   await new Promise((r) => s.once("listening", r));
-  const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/site/api/me`, { headers: { "remote-user": "corentin", "remote-groups": "admins" } });
+  const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/site/api/me`, { headers: { "remote-user": "camille", "remote-groups": "admins" } });
   s.close();
   return (await res.json()) as Record<string, unknown>;
 }

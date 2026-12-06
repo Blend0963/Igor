@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { HA_SCOPE_REFUSAL, haScopeAllows } from "./ha-link.js";
 
 /**
  * Creates a bearer token auth middleware.
@@ -21,6 +22,15 @@ import { timingSafeEqual } from "node:crypto";
 const INGRESS_USER_HEADER = "x-remote-user-id";
 export const INGRESS_PROXY_ADDRESSES = ["172.30.32.2"] as const;
 
+/**
+ * Les adresses d'ingress à croire par défaut. Le cœur sur sa propre machine (standalone.sh pose
+ * `IGOR_AUTONOME=1`) n'a pas de Supervisor devant lui : l'ingress y est dormant, aucune adresse
+ * n'est crue (n'importe qui sur le réseau pourrait sinon prendre 172.30.32.2 et l'en-tête).
+ */
+export function ingressParDefaut(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return env.IGOR_AUTONOME === "1" ? [] : INGRESS_PROXY_ADDRESSES;
+}
+
 /** The peer address with any IPv4-mapped IPv6 prefix ("::ffff:") removed. */
 function peerAddress(req: Request): string | undefined {
   const address = req.socket?.remoteAddress;
@@ -30,7 +40,7 @@ function peerAddress(req: Request): string | undefined {
 /** True when Home Assistant ingress authenticated this request. */
 export function isIngressRequest(
   req: Request,
-  ingressProxies: readonly string[] = INGRESS_PROXY_ADDRESSES
+  ingressProxies: readonly string[] = ingressParDefaut()
 ): boolean {
   const peer = peerAddress(req);
   return req.headers[INGRESS_USER_HEADER] !== undefined && peer !== undefined && ingressProxies.includes(peer);
@@ -53,6 +63,13 @@ export interface AuthOptions {
   maxFailures?: number;
   failureWindowMs?: number;
   blockMs?: number;
+  /**
+   * The Home Assistant link (api/ha-link.ts): its own token, bounded to the closed list
+   * `HA_SCOPE`. A request carrying it is marked `res.locals.porte = "ha"`; any other
+   * route answers 403 « route non permise à Home Assistant » and nothing runs.
+   */
+  haLink?: { check(token: string): boolean };
+  log?: (line: string) => void;
 }
 
 interface FailureRecord {
@@ -66,11 +83,16 @@ export function createAuthMiddleware(
   options: AuthOptions | readonly string[] = {}
 ): (req: Request, res: Response, next: NextFunction) => void {
   const opts: AuthOptions = Array.isArray(options) ? { ingressProxies: options as readonly string[] } : (options as AuthOptions);
-  const ingressProxies = opts.ingressProxies ?? INGRESS_PROXY_ADDRESSES;
+  const ingressProxies = opts.ingressProxies ?? ingressParDefaut();
   const gracePeers = opts.gracePeers ?? [];
   const maxFailures = opts.maxFailures ?? 20;
   const windowMs = opts.failureWindowMs ?? 10 * 60_000;
   const blockMs = opts.blockMs ?? 15 * 60_000;
+  const haLink = opts.haLink;
+  const log = opts.log ?? ((line: string) => console.warn(line));
+  const porte = (res: Response, value: "ha" | "complet") => {
+    if (res.locals) res.locals.porte = value;
+  };
   // Guessing the token is hopeless (256 bits), but a flood of wrong ones still
   // costs work and fills logs: an address that keeps failing is shut out.
   const failures = new Map<string, FailureRecord>();
@@ -88,14 +110,30 @@ export function createAuthMiddleware(
   };
 
   return (req: Request, res: Response, next: NextFunction) => {
-    // No token configured = no auth enforced (standalone development only:
-    // the add-on always sets one).
-    if (!token) {
+    // Health endpoint is always public; so is pairing (Home Assistant has no token yet:
+    // api/ha-link.ts bounds the tries itself).
+    if (req.path === "/health" || (req.method === "POST" && req.path === "/ha/pair")) {
       return next();
     }
 
-    // Health endpoint is always public
-    if (req.path === "/health") {
+    const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined;
+
+    // Home Assistant's own token: recognised even without a full token configured, and
+    // always bounded to its closed list.
+    if (bearer !== undefined && haLink?.check(bearer)) {
+      porte(res, "ha");
+      const full = (req.originalUrl ?? `${req.baseUrl ?? ""}${req.path}`).split("?")[0];
+      if (!haScopeAllows(req.method, full)) {
+        log(`[ha] route refusée au jeton de Home Assistant : ${String(req.method).slice(0, 10)} ${full.slice(0, 120)}`);
+        return res.status(403).json(HA_SCOPE_REFUSAL);
+      }
+      return next();
+    }
+
+    // No token configured = no auth enforced (standalone development only:
+    // the add-on always sets one).
+    if (!token) {
+      porte(res, "complet");
       return next();
     }
 
@@ -103,33 +141,63 @@ export function createAuthMiddleware(
     // the Supervisor stamps the user header the browser cannot set itself.
     // Anyone else on the network can set it too, hence the address check.
     if (isIngressRequest(req, ingressProxies)) {
+      porte(res, "complet");
       return next();
     }
 
     const peer = peerAddress(req);
     // During the handoff Home Assistant Core passes whatever it sends: right
     // after a rotation it still holds the previous token until it restarts.
-    if (peer !== undefined && gracePeers.includes(peer)) return next();
+    if (peer !== undefined && gracePeers.includes(peer)) {
+      porte(res, "complet");
+      return next();
+    }
     const rec = peer ? failures.get(peer) : undefined;
     if (rec && rec.blockedUntil > Date.now()) {
       return res.status(429).json({ error: "Too many failed attempts; try again later." });
     }
 
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    if (bearer === undefined) {
       fail(peer);
       return res.status(401).json({ error: "Missing or invalid Authorization header" });
     }
 
-    const provided = authHeader.slice(7);
-    const providedBuf = Buffer.from(provided);
-    const tokenBuf = Buffer.from(token);
+    // Compared through their SHA-256 (same length whatever was sent): neither the content
+    // nor the length of the token leaks through timing.
+    const providedBuf = createHash("sha256").update(bearer, "utf8").digest();
+    const tokenBuf = createHash("sha256").update(token, "utf8").digest();
 
-    if (providedBuf.length !== tokenBuf.length || !timingSafeEqual(providedBuf, tokenBuf)) {
+    // 401, not 403: an old token (Home Assistant after a new pairing) must read as
+    // « refaites l'appairage », while 403 means « not your route ».
+    if (!timingSafeEqual(providedBuf, tokenBuf)) {
       fail(peer);
-      return res.status(403).json({ error: "Invalid API token" });
+      return res.status(401).json({ error: "Invalid API token" });
     }
 
+    porte(res, "complet");
     next();
+  };
+}
+
+/**
+ * GET /api/app-token : le jeton de l'API, montré une fois au panneau DANS Home Assistant (ingress)
+ * pour l'application installée. En mode autonome (pas d'ingress), la route n'existe pas : 404.
+ */
+export function appTokenHandler(apiToken: string | undefined) {
+  return (req: Request, res: Response): void => {
+    if (ingressParDefaut().length === 0) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (!apiToken) {
+      res.json({ token: null });
+      return;
+    }
+    if (!isIngressRequest(req)) {
+      res.status(403).json({ error: "Only from the Home Assistant panel." });
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ token: apiToken });
   };
 }

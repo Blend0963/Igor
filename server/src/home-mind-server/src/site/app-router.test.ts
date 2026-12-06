@@ -81,7 +81,7 @@ describe("the applications' own door (/site/app)", () => {
   const spoken: string[] = [];
   const active = async (role: string, name: string) => {
     const d = await claim(role, name);
-    registry.confirm(d.id, "corentin");
+    registry.confirm(d.id, "camille");
     return d;
   };
 
@@ -98,7 +98,7 @@ describe("the applications' own door (/site/app)", () => {
 
   describe("who is asking", () => {
     it("the portal's headers mean nothing here: a stranger who writes them is nobody", async () => {
-      const forged = { "remote-user": "corentin", "remote-groups": "admins", "remote-name": "Corentin" };
+      const forged = { "remote-user": "camille", "remote-groups": "admins", "remote-name": "Camille" };
       for (const path of ["/me", "/states"]) {
         const res = await fetch(origin + "/site/app" + path, { headers: forged });
         expect(res.status).toBe(401);
@@ -109,7 +109,7 @@ describe("the applications' own door (/site/app)", () => {
     });
     it("a device that signs is itself, with its role, whatever portal headers ride along", async () => {
       const d = await active("autoradio", "Autoradio");
-      const res = await signed(d, "GET", "/me", undefined, { headers: { "remote-user": "corentin", "remote-groups": "admins" } });
+      const res = await signed(d, "GET", "/me", undefined, { headers: { "remote-user": "camille", "remote-groups": "admins" } });
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ id: d.id, name: "Autoradio", role: "autoradio", disarm: false });
     });
@@ -173,6 +173,33 @@ describe("the applications' own door (/site/app)", () => {
       const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/site/app/me`);
       expect(res.status).toBe(404);
       s.close();
+    });
+    it("sans en-têtes de signature, ou d'un appareil inconnu ou en attente : 401 avant de lire un gros corps", async () => {
+      const { request } = await import("node:http");
+      const port = (server.address() as AddressInfo).port;
+      /** Annonce 10 Mo, n'en envoie qu'1 ko : un serveur qui lirait le corps ne répondrait jamais. */
+      const partiel = (path: string, headers: Record<string, string>) =>
+        new Promise<number>((resolve, reject) => {
+          const req = request({ host: "127.0.0.1", port, method: "POST", path, headers: { "content-type": "application/json", "content-length": String(10 * 1024 * 1024), ...headers } }, (res) => {
+            resolve(res.statusCode ?? 0);
+            res.resume();
+            req.destroy();
+          });
+          req.on("error", (e) => (/ECONNRESET|socket hang up|EPIPE/.test(String(e)) ? undefined : reject(e)));
+          req.write("{" + " ".repeat(1023));
+          setTimeout(() => reject(new Error("le serveur attend le corps entier")), 3000).unref();
+        });
+      const bien = (id: string) => ({ "x-igor-device": id, "x-igor-time": String(now), "x-igor-nonce": randomBytes(12).toString("hex"), "x-igor-signature": "A".repeat(88) });
+      for (const path of ["/site/app/fils/0f0e0d0c-0b0a-4908-8706-050403020100/message", "/site/app/igor/ask", "/site/app/igor/stt"]) {
+        expect(await partiel(path, {})).toBe(401);
+        expect(await partiel(path, { ...bien("0".repeat(24)) })).toBe(401);
+        expect(await partiel(path, { ...bien("zz"), "x-igor-time": "demain" })).toBe(401);
+      }
+      const attente = await claim("telephone", "Pas encore confirmé");
+      expect(await partiel("/site/app/igor/ask", bien(attente.id))).toBe(401);
+      // L'appairage, lui, n'est pas signé : il passe (et garde sa limite de corps).
+      const p = await fetch(origin + "/site/app/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "XXXX", publicKey: "x" }) });
+      expect(p.status).not.toBe(401);
     });
     it("refuses a body too large before reading it whole", async () => {
       const d = await active("telephone", "Gros");
@@ -455,7 +482,7 @@ describe("the applications' own door (/site/app)", () => {
       const res = await ask(d, "  allume le salon ");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }], scene: [] });
-      expect(asks.at(-1)).toEqual({ owner: "corentin", deviceId: d.id, bounded: true, text: "allume le salon" });
+      expect(asks.at(-1)).toEqual({ owner: "camille", deviceId: d.id, bounded: true, text: "allume le salon" });
       expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
     });
     it("a role that may not talk does not, and a device nobody answers for neither", async () => {

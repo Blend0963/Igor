@@ -136,7 +136,7 @@ type ParsedChatRequest = z.infer<typeof ChatRequestSchema>;
 export interface OcrConfirmation {
   files: { name: string; pages: number; cost: number }[];
   pages: number;
-  /** Estimated total, in USD, at `pricePer1000Pages`. */
+  /** Estimated total, in euros, at `pricePer1000Pages`. */
   cost: number;
   pricePer1000Pages: number;
 }
@@ -242,6 +242,8 @@ export function describePersonaSource(
 export interface PersonaOptions {
   voice?: string;
   thread?: string;
+  /** La consigne d'Igor Code (CUSTOM_PROMPT_CODE, réglage `prompt_code`) : en mode Code, elle remplace celle du panneau. */
+  code?: string;
   assistMode?: "auto" | "voice" | "text";
 }
 
@@ -258,7 +260,7 @@ export function composePersona(common?: string, specific?: string): string | und
  * with the request (AI Task, API clients) still replaces the configured ones.
  */
 export function resolveChatStyle(
-  request: { isVoice: boolean; conversationId?: string; customPrompt?: string },
+  request: { isVoice: boolean; conversationId?: string; customPrompt?: string; codeMode?: boolean },
   commonPrompt?: string,
   personas: PersonaOptions = {}
 ): { isVoice: boolean; mode: "voice" | "text" | "thread"; customPrompt?: string } {
@@ -274,7 +276,10 @@ export function resolveChatStyle(
   return {
     isVoice,
     mode,
-    customPrompt: request.customPrompt ?? composePersona(commonPrompt, specific),
+    customPrompt:
+      isThread && request.codeMode === true && personas.code?.trim()
+        ? personas.code.trim()
+        : request.customPrompt ?? composePersona(commonPrompt, specific),
   };
 }
 
@@ -746,7 +751,7 @@ export function createRouter(
       // The path names the user; a conversation id alone must not open
       // somebody else's thread.
       const limit = isThreadId(conversationId) ? THREAD_MESSAGE_CAP : DEFAULT_MESSAGE_CAP;
-      const messages = (await conversations.getConversationHistory(conversationId, limit)).filter(
+      const messages = (await conversations.getConversationHistory(conversationId, limit, userId)).filter(
         (m) => m.userId === userId
       );
       res.json({ conversationId, messages });
@@ -774,7 +779,7 @@ export function createRouter(
     try {
       const userId = req.params.userId as string;
       const conversationId = req.params.conversationId as string;
-      const owned = (await conversations.getConversationHistory(conversationId, 1)).some(
+      const owned = (await conversations.getConversationHistory(conversationId, 1, userId)).some(
         (m) => m.userId === userId
       );
       if (!owned) {
@@ -963,7 +968,7 @@ export function createRouter(
     const userId = String(req.params.userId);
     const conversationId = String(req.params.conversationId);
     const format = ["md", "pdf", "docx"].includes(String(req.query.format)) ? String(req.query.format) : "md";
-    const messages = (await conversations.getConversationHistory(conversationId, THREAD_MESSAGE_CAP)).filter((m) => m.userId === userId);
+    const messages = (await conversations.getConversationHistory(conversationId, THREAD_MESSAGE_CAP, userId)).filter((m) => m.userId === userId);
     if (!messages.length) return res.status(404).json({ error: "Conversation not found" });
     const title = (await conversations.listConversations(userId)).find((c) => c.conversationId === conversationId)?.title || "Fil Igor";
     const body = messages
@@ -1061,7 +1066,7 @@ export function createRouter(
       : new Map<string, string>();
     const byDay = workspace.usageByDay(userId, days);
     res.json({
-      currency: "USD",
+      currency: "EUR",
       days,
       byDay,
       byModel: workspace.usageByModel(userId, days),

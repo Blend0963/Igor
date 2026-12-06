@@ -9,6 +9,7 @@ import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import type { RequestUsage } from "../llm/interface.js";
 import { estimateCost } from "../llm/prices.js";
+import { noterDepense, porteCouts } from "../llm/depenses.js";
 
 export interface Project {
   id: string;
@@ -146,6 +147,11 @@ export class WorkspaceStore {
 
   recordUsage(userId: string, conversationId: string, usage: RequestUsage, now = new Date()): void {
     if (!usage.calls) return;
+    // La page « Coûts » (K6) a son propre compteur, en euros : il reçoit la même dépense.
+    noterDepense({
+      sorte: "conversation", porte: porteCouts(conversationId), personne: userId, modele: usage.model,
+      appels: usage.calls, entree: usage.promptTokens, cache: usage.cachedTokens, sortie: usage.completionTokens,
+    });
     const cost = estimateCost(usage);
     this.db
       .prepare(

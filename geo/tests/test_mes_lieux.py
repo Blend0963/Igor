@@ -7,7 +7,7 @@ import json
 
 from conftest import H, client_for, run
 
-SITE = "user:corentin|proprietaire"
+SITE = "user:camille|proprietaire"
 PHONE = "device:tel1|telephone"
 
 
@@ -16,7 +16,7 @@ def b64(name: str) -> str:
     return base64.urlsafe_b64encode(name.encode("utf-8")).decode("ascii").rstrip("=")
 
 
-def S(who=SITE, owner="corentin", **extra):
+def S(who=SITE, owner="camille", **extra):
     """Le site, pour une personne connectée (il dit toujours qui elle est dans X-Igor-Geo-Owner)."""
     return {**H(who=who, **extra), "X-Igor-Geo-Owner": b64(owner)}
 
@@ -83,14 +83,14 @@ def test_home_and_work_are_named_places(data_dir):
 
 
 def test_shared_by_the_person_site_and_phone(data_dir):
-    """Le téléphone appairé de Corentin (le site dit son propriétaire) voit ce que Corentin a gardé sur le site."""
+    """Le téléphone appairé de Camille (le site dit son propriétaire) voit ce que Camille a gardé sur le site."""
     from igor_geo.core import Geo
 
     async def go():
         c = await client_for(Geo(data_dir))
         try:
             await c.post("/geo/saved", json=P(), headers=S())
-            phone = {**H(who=PHONE), "X-Igor-Geo-Owner": b64("corentin")}
+            phone = {**H(who=PHONE), "X-Igor-Geo-Owner": b64("camille")}
             j = await (await c.get("/geo/saved", headers=phone)).json()
             assert j["of"] == "personne" and [x["name"] for x in j["places"]] == ["Le Petit Zinc"]
             await c.post("/geo/saved", json=P("Boulangerie", 48.85, 2.35), headers=phone)
@@ -102,7 +102,7 @@ def test_shared_by_the_person_site_and_phone(data_dir):
             j = await (await c.get("/geo/saved", headers=S("user:alice|famille", "alice"))).json()
             assert j["places"] == []
             # Un propriétaire mal écrit ne vaut rien : l'appareil seul.
-            for bad in ["a b/../x", "corentin", b64("corentin") + "==", b64(" corentin"), b64("x" * 65), b64("zo\u200be"), "_w"]:
+            for bad in ["a b/../x", "camille", b64("camille") + "==", b64(" camille"), b64("x" * 65), b64("zo\u200be"), "_w"]:
                 j = await (await c.get("/geo/saved", headers={**H(who=PHONE), "X-Igor-Geo-Owner": bad})).json()
                 assert j["of"] == "appareil" and j["places"] == [], bad
         finally:
@@ -129,7 +129,7 @@ def test_bounds_and_refusals(data_dir):
             assert (await c.get("/geo/saved", headers=S(level="carte"))).status == 403
             assert (await c.post("/geo/saved", json=P(), headers=S(level="carte"))).status == 403
             # Sans « qui » : refusé.
-            assert (await c.get("/geo/saved", headers={**H(who=""), "X-Igor-Geo-Owner": b64("corentin")})).status == 400
+            assert (await c.get("/geo/saved", headers={**H(who=""), "X-Igor-Geo-Owner": b64("camille")})).status == 400
             assert (await c.delete("/geo/saved/../../x", headers=S())).status in (400, 404)
             # 200 lieux au plus : le 201e est refusé, rien n'est perdu.
             for i in range(200):
@@ -179,11 +179,11 @@ def test_names_never_collide_and_never_come_from_who(data_dir):
             # Sans propriétaire, une personne n'a rien (jamais « user:Zo_ » tiré de who).
             r = await c.get("/geo/saved", headers=H(who="user:Zo_|famille"))
             assert r.status == 400
-            r = await c.post("/geo/saved", json=P(), headers=H(who="user:corentin|proprietaire"))
+            r = await c.post("/geo/saved", json=P(), headers=H(who="user:camille|proprietaire"))
             assert r.status == 400
             # Un mur (pas de propriétaire envoyé par le site) garde ses lieux à lui.
             await c.post("/geo/saved", json=P("Pour le mur"), headers=H(who="device:mur1|mur"))
-            j = await (await c.get("/geo/saved", headers=S("user:corentin|proprietaire", "corentin"))).json()
+            j = await (await c.get("/geo/saved", headers=S("user:camille|proprietaire", "camille"))).json()
             assert j["places"] == []
             book = json.loads((data_dir / "lieux_gardes.json").read_text(encoding="utf-8"))
             assert set(book) == {"user:Zoé", "device:mur1"}
@@ -216,7 +216,7 @@ def test_damaged_entries_are_left_without_an_error(data_dir):
 
     good = {"id": "0123456789ab", "name": "Bon", "lat": 48.0, "lon": 2.0, "at": 5}
     book = {
-        "user:corentin": {"home": {"id": "home", "name": "Maison", "lat": 48.9, "lon": 2.2, "at": 1}, "work": "nimporte",
+        "user:camille": {"home": {"id": "home", "name": "Maison", "lat": 48.9, "lon": 2.2, "at": 1}, "work": "nimporte",
                           "places": [good, 1, None, {"id": "zz", "name": "x", "lat": 1, "lon": 1}, {"id": "0123456789ac", "name": "", "lat": 1, "lon": 1},
                                      {"id": "0123456789ad", "name": "Loin", "lat": 200, "lon": 1}], "at": 3},
         "user:alice": "pas un dict",
@@ -256,4 +256,4 @@ def test_many_writes_at_once_keep_the_last(data_dir):
             await c.close()
     run(go())
     book = json.loads((data_dir / "lieux_gardes.json").read_text(encoding="utf-8"))
-    assert len(book["user:corentin"]["places"]) == 30
+    assert len(book["user:camille"]["places"]) == 30

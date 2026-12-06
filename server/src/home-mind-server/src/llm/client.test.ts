@@ -264,7 +264,7 @@ describe("LLMClient (Anthropic engine)", () => {
     );
     await engine.chat({ message: "Hi", userId: "u", conversationId: "mado-thread:t-1" });
 
-    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:t-1", 20);
+    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:t-1", 20, "u");
     expect(conversations.storeMessage).toHaveBeenCalledWith("mado-thread:t-1", "u", "user", "Hi");
     expect(conversations.storeMessage).toHaveBeenCalledWith("mado-thread:t-1", "u", "assistant", "Hello");
   });
@@ -277,7 +277,7 @@ describe("LLMClient (Anthropic engine)", () => {
     );
     await engine.chat({ message: "Hi", userId: "u", conversationId: "01JDWG7QTQXQF8J1XQ" });
 
-    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:u", 12);
+    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:u", 12, "u");
     expect(conversations.storeMessage).toHaveBeenCalledWith("mado-user:u", "u", "user", "Hi");
   });
 });

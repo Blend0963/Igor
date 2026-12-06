@@ -42,7 +42,7 @@ async function banner(me, pathName = "/igor-pc/maison") {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><html><body></body></html>" }));
   await page.goto("http://essai.invalid" + pathName);
-  await page.evaluate((m) => { window.IgorSite = { me: () => ({ user: "corentin", ...m }) }; }, me);
+  await page.evaluate((m) => { window.IgorSite = { me: () => ({ user: "camille", ...m }) }; }, me);
   await page.addScriptTag({ path: path.join(here, "../public/site/site-forme.js") });
   await page.waitForTimeout(300);
   return page;
@@ -67,7 +67,7 @@ await page.close();
   const file = (f) => readFileSync(path.join(here, "../public/site", f), "utf8");
   await page.route("**/*", async (r) => {
     const u = new URL(r.request().url()).pathname;
-    if (u === "/site/api/me") { await new Promise((ok) => setTimeout(ok, 400)); return r.fulfill({ json: { user: "corentin", name: "C", role: "proprietaire", ...ME, talk: false } }); }
+    if (u === "/site/api/me") { await new Promise((ok) => setTimeout(ok, 400)); return r.fulfill({ json: { user: "camille", name: "C", role: "proprietaire", ...ME, talk: false } }); }
     if (u === "/site/api/states") return r.fulfill({ json: [] });
     if (u === "/site/api/dashboard/igor-pc") return r.fulfill({ json: { title: "PC", views: [{ path: "maison", title: "Maison", cards: [] }] } });
     if (u.startsWith("/site/api/")) return r.fulfill({ contentType: "text/css", body: "" });

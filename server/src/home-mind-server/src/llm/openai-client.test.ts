@@ -1400,14 +1400,14 @@ describe("OpenAIChatEngine", () => {
     it("gives Assist its whole stored conversation and reads facts by tag only", async () => {
       answer();
       await engine.chat({ message: "hello", userId: "user-1", isVoice: true });
-      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:user-1", 20);
+      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:user-1", 20, "user-1");
       expect(memory.getFactsWithinTokenLimit).toHaveBeenCalledWith("user-1", 1500, undefined);
     });
 
     it("reads the morning briefing's last two messages only", async () => {
       answer();
       await engine.chat({ message: "résumé", userId: "user-1", conversationId: "mado-thread:morning-briefing", unattended: true });
-      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:morning-briefing", 2);
+      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:morning-briefing", 2, "user-1");
     });
 
     it("reminds a spoken turn to stay short, right before the person's words, unless detail is asked", async () => {
@@ -1457,7 +1457,7 @@ describe("OpenAIChatEngine", () => {
       answer();
       await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc" });
 
-      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:abc", 20);
+      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:abc", 20, "user-1");
       expect(memory.getFactsWithinTokenLimit).toHaveBeenCalledWith("user-1", 1500, "hello");
       expect(vi.mocked(extractAndStoreFacts).mock.calls[0][2]).toBe("user-1");
     });
@@ -1481,6 +1481,17 @@ describe("OpenAIChatEngine", () => {
       );
     });
 
+    it("a thread's own memory choice (site/fils.ts) overrides THREAD_MEMORY, both ways", async () => {
+      config.threadMemory = "off";
+      answer();
+      await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc", threadMemory: "isolated" });
+      expect(memory.getFactsWithinTokenLimit).toHaveBeenLastCalledWith("user-1@mado-thread.abc", 1500, "hello");
+      config.threadMemory = "isolated";
+      answer();
+      await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc", threadMemory: "shared" });
+      expect(memory.getFactsWithinTokenLimit).toHaveBeenLastCalledWith("user-1", 1500, "hello");
+    });
+
     it("builds a thread's system prompt in thread mode, Assist's in Assist mode", async () => {
       answer();
       await engine.chat({ message: "hello", userId: "user-1", conversationId: "mado-thread:abc" });
@@ -1497,7 +1508,7 @@ describe("OpenAIChatEngine", () => {
       answer();
       await engine.chat({ message: "hello", userId: "user-1", conversationId: "01HXYZ" });
 
-      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:user-1", 12);
+      expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:user-1", 12, "user-1");
       expect(memory.getFactsWithinTokenLimit).toHaveBeenCalledWith("user-1", 1500, "hello");
       expect(vi.mocked(extractAndStoreFacts).mock.calls[0][2]).toBe("user-1");
     });
@@ -1523,7 +1534,7 @@ describe("OpenAIChatEngine", () => {
       conversationId: "conv-1",
     });
 
-    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:user-1", 12);
+    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-user:user-1", 12, "user-1");
 
     // Check messages passed to OpenAI include history
     const createCall = mockCreate.mock.calls[0][0];
@@ -1631,7 +1642,7 @@ describe("OpenAIChatEngine", () => {
       conversationId: "mado-thread:t-1",
     });
 
-    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:t-1", 20);
+    expect(conversations.getConversationHistory).toHaveBeenCalledWith("mado-thread:t-1", 20, "user-1");
     expect(conversations.storeMessage).toHaveBeenCalledWith(
       "mado-thread:t-1",
       "user-1",
@@ -1733,7 +1744,8 @@ describe("OpenAIChatEngine", () => {
       "user-1",
       "Remember I like 22°C",
       "Response",
-      undefined // no forget_memory in this turn → nothing to filter out
+      undefined, // no forget_memory in this turn → nothing to filter out
+      expect.objectContaining({ conversationId: "mado-user:user-1" }) // l'origine des faits (page « Mémoire »)
     );
   });
 
@@ -2141,7 +2153,8 @@ describe("OpenAIChatEngine", () => {
         "user-1",
         "forget that my name is X",
         "Shall I forget it?",
-        ["User's name is X"]
+        ["User's name is X"],
+        expect.any(Object)
       );
     });
 
@@ -2156,7 +2169,7 @@ describe("OpenAIChatEngine", () => {
       await engine.chat({ message: "Hello", userId: "user-1" });
 
       expect(extractAndStoreFacts).toHaveBeenCalledWith(
-        memory, extractor, "user-1", "Hello", "Hi", undefined
+        memory, extractor, "user-1", "Hello", "Hi", undefined, expect.any(Object)
       );
     });
 

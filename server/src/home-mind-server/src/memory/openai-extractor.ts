@@ -1,3 +1,4 @@
+import { jetonsDe, noterDepense } from "../llm/depenses.js";
 import OpenAI from "openai";
 import type { ExtractedFact, Fact } from "./types.js";
 import type { IFactExtractor } from "../llm/interface.js";
@@ -90,6 +91,7 @@ ${JSON.stringify(factsJson)}`;
         )
       );
 
+      noterDepense({ sorte: "memoire", modele: this.model, appels: 1, ...jetonsDe((response as { usage?: unknown }).usage) });
       const text = contentToText(response.choices[0]?.message?.content);
 
       // Strip reasoning-model <think>...</think> blocks (Qwen3, DeepSeek-R1, etc.)

@@ -1,7 +1,7 @@
 /**
  * « Réglages d'Igor », rubrique « Clés des services » : les clés de la carte et des
  * services qu'igor-geo garde dans son geo.env (Mapbox, TomTom, HERE, Foursquare,
- * Tavily, PRIM, SNCF, Nextcloud). Le site ne les garde pas : il vérifie le droit,
+ * PRIM, SNCF, Nextcloud ; la clé Tavily est retirée). Le site ne les garde pas : il vérifie le droit,
  * relaie à igor-geo au niveau « site » (GeoRelay.internal, jamais un chemin ouvert
  * au dehors) et trace le geste.
  *
@@ -31,7 +31,6 @@ export const KEY_NAMES: Readonly<Record<string, string>> = {
   traffic_key: "TomTom",
   here_key: "HERE",
   foursquare_key: "Foursquare",
-  tavily_key: "Tavily",
   prim_key: "PRIM",
   sncf_key: "SNCF",
   nextcloud_url: "Nextcloud (adresse)",
@@ -78,7 +77,7 @@ export async function listKeys(deps: KeysDeps, who: string): Promise<Answer> {
 
 /**
  * Remplace (`value` texte) ou efface (`value` null ou "") une clé, puis le note :
- * `actor` dit qui (« corentin », « « Téléphone » (corentin) »), `from` d'où (« le site », « le téléphone »).
+ * `actor` dit qui (« camille », « « Téléphone » (camille) »), `from` d'où (« le site », « le téléphone »).
  */
 export async function changeKey(deps: KeysDeps, name: unknown, value: unknown, who: string, actor: string, from: string, prefix: string): Promise<Answer> {
   if (!known(name)) return refused(404, "clé inconnue");

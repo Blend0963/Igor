@@ -43,7 +43,7 @@ def test_list_says_set_or_not_never_a_value(data_dir):
             assert body["ok"] is True
             names = [k["name"] for k in body["keys"]]
             assert names[:4] == ["mapbox_public_token", "mapbox_token", "traffic_key", "here_key"]
-            assert len(names) == 12
+            assert len(names) == 11 and "tavily_key" not in names  # Tavily retirée en 0.69
             by = {k["name"]: k for k in body["keys"]}
             assert by["traffic_key"]["set"] is True and by["here_key"]["set"] is False
             assert by["traffic_key"]["label"].startswith("TomTom")
@@ -64,7 +64,7 @@ def test_replace_and_clear_keep_the_other_lines_and_reload_at_once(data_dir, cap
         c = await client_for(geo)
         try:
             with caplog.at_level(logging.INFO, logger="igor_geo"):
-                r = await c.post(URL, json={"name": "here_key", "value": "  NOUVELLE-CLE-HERE  "}, headers=H("site", who="user:corentin|proprietaire"))
+                r = await c.post(URL, json={"name": "here_key", "value": "  NOUVELLE-CLE-HERE  "}, headers=H("site", who="user:camille|proprietaire"))
                 assert r.status == 200
                 body = await r.json()
                 assert body == {"ok": True, "name": "here_key", "set": True}
@@ -83,7 +83,7 @@ def test_replace_and_clear_keep_the_other_lines_and_reload_at_once(data_dir, cap
             assert stat.S_IMODE(os.stat(env).st_mode) == 0o600
             assert not [p for p in data_dir.iterdir() if p.name.startswith(".geo.env.")]  # pas de fichier temporaire laissé
             log = caplog.text
-            assert "here_key remplacée" in log and "mapbox_token effacée" in log and "user:corentin" in log
+            assert "here_key remplacée" in log and "mapbox_token effacée" in log and "user:camille" in log
             for secret in ("NOUVELLE-CLE-HERE", "TT2", "sk.secret", "pk.public"):
                 assert secret not in log
             assert geo.shared_secret == SECRET

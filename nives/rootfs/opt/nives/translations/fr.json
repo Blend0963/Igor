@@ -1,0 +1,60 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Appairer Igor",
+        "description": "Le cœur d'Igor tourne sur sa propre machine. Sur le site d'Igor, ouvrez Réglages → Home Assistant et demandez un code d'appairage (valable 10 minutes, une seule fois), puis saisissez-le ici avec l'adresse du cœur.",
+        "data": {
+          "api_url": "Adresse d'Igor",
+          "code": "Code d'appairage"
+        },
+        "data_description": {
+          "api_url": "Par exemple http://192.0.2.10:3100 (l'adresse à laquelle Home Assistant joint le cœur d'Igor). Une adresse en http:// n'est pas chiffrée (le jeton et les conversations passent en clair) : gardez le cœur et Home Assistant sur un réseau isolé, ou utilisez https://.",
+          "code": "Huit caractères, sous la forme XXXX-XXXX."
+        }
+      },
+      "reconfigure": {
+        "title": "Refaire l'appairage",
+        "description": "Demandez un nouveau code d'appairage sur le site d'Igor (Réglages → Home Assistant). Seuls l'adresse et le jeton changent : toutes les options de l'intégration sont gardées.",
+        "data": {
+          "api_url": "Adresse d'Igor",
+          "code": "Code d'appairage"
+        },
+        "data_description": {
+          "api_url": "L'adresse à laquelle Home Assistant joint le cœur d'Igor. Une adresse en http:// n'est pas chiffrée (le jeton et les conversations passent en clair) : gardez le cœur et Home Assistant sur un réseau isolé, ou utilisez https://.",
+          "code": "Huit caractères, sous la forme XXXX-XXXX."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Le cœur d'Igor est injoignable à cette adresse.",
+      "invalid_code": "Ce code est faux, expiré ou déjà utilisé. Demandez-en un nouveau sur le site d'Igor.",
+      "invalid_auth": "Igor n'a pas accepté le jeton qu'il vient de donner. Refaites l'appairage.",
+      "too_many_tries": "Trop d'essais : la porte d'Igor est fermée pendant 15 minutes.",
+      "invalid_url": "Saisissez une adresse qui commence par http:// ou https://.",
+      "unknown": "Erreur inattendue."
+    },
+    "abort": {
+      "already_configured": "Igor est déjà configuré.",
+      "reconfigure_successful": "Igor est appairé de nouveau. Vos options sont gardées.",
+      "unknown": "Erreur inattendue."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Redémarrage nécessaire",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Redémarrage nécessaire",
+            "description": "Home Assistant doit redémarrer pour finir la mise à jour d'Igor ({running_version} → {installed_version}). Validez pour redémarrer maintenant, ou fermez et redémarrez plus tard, au moment qui vous convient. Igor continue de fonctionner en attendant."
+          }
+        }
+      }
+    },
+    "pairing_needed": {
+      "title": "Igor ne reconnaît pas Home Assistant : refaites l'appairage",
+      "description": "Le cœur d'Igor refuse le jeton de Home Assistant (HTTP 401) : un autre appairage l'a remplacé, ou le cœur a été réinstallé. Sur le site d'Igor, demandez un code d'appairage (Réglages → Home Assistant), puis dans Home Assistant ouvrez Paramètres → Appareils et services → Igor → ⋮ → Reconfigurer. Vos options sont gardées."
+    }
+  }
+}

@@ -50,6 +50,14 @@ export class InMemoryConversationStore implements IConversationStore {
     return messages.length - kept.length;
   }
 
+  deleteMessage(conversationId: string, userId: string, messageId: string): number {
+    const messages = this.conversations.get(conversationId);
+    if (!messages) return 0;
+    const kept = messages.filter((m) => !(m.id === messageId && m.userId === userId));
+    this.conversations.set(conversationId, kept);
+    return messages.length - kept.length;
+  }
+
   setConversationPinned(conversationId: string, userId: string, pinned: boolean): void {
     if (pinned) this.pins.add(this.titleKey(conversationId, userId));
     else this.pins.delete(this.titleKey(conversationId, userId));
@@ -90,10 +98,12 @@ export class InMemoryConversationStore implements IConversationStore {
 
   getConversationHistory(
     conversationId: string,
-    limit: number = 10
+    limit: number = 10,
+    userId?: string
   ): ConversationMessage[] {
     const messages = this.conversations.get(conversationId) || [];
-    return messages.slice(-limit);
+    // Avec `userId`, seulement les messages de cette personne (filtrés avant la limite).
+    return (userId === undefined ? messages : messages.filter((m) => m.userId === userId)).slice(-limit);
   }
 
   setMessageActions(messageId: string, actions: Array<{ kind: string; label: string }>): void {

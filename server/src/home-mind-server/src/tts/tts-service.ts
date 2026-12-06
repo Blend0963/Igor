@@ -5,6 +5,7 @@
  * and the /api/tts endpoint returns 501.
  */
 
+import { noterDepense } from "../llm/depenses.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import { spellNumbersForSpeech } from "./number-words.js";
@@ -59,6 +60,7 @@ export class OpenAITtsService implements ITtsService {
       response_format: "mp3",
     });
     const arrayBuffer = await response.arrayBuffer();
+    noterDepense({ sorte: "voix", modele: this.model, appels: 1, caracteres: spoken.length });
     return Buffer.from(arrayBuffer);
   }
 }
@@ -97,6 +99,8 @@ export class MistralTtsService implements ITtsService {
       const detail = (await response.text().catch(() => "")).slice(0, 300);
       throw new Error(`Mistral TTS returned HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
     }
+    // La synthèse se paie au caractère (page « Coûts », sorte « voix »).
+    noterDepense({ sorte: "voix", modele: this.model, appels: 1, caracteres: Math.min(spoken.length, 4000) });
     const type = response.headers.get("content-type") ?? "";
     if (type.includes("json")) {
       const payload = (await response.json()) as { audio_data?: unknown; audio?: unknown };

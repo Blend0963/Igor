@@ -23,7 +23,7 @@ describe("the owner's page of devices", () => {
   const lines: string[] = [];
   const codes: string[] = [];
   const registry = new DeviceRegistry({ isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
-  const owner = { "remote-user": "corentin", "remote-groups": "admins" };
+  const owner = { "remote-user": "camille", "remote-groups": "admins" };
   const family = { "remote-user": "zoe", "remote-groups": "famille" };
   const call = (path: string, headers: Record<string, string>, body?: unknown, site = true) =>
     fetch(base + path, { method: body === undefined ? "GET" : "POST", headers: { ...headers, ...(body === undefined ? {} : { "content-type": "application/json", ...(site ? { "x-igor-site": "1" } : {}) }) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -53,7 +53,7 @@ describe("the owner's page of devices", () => {
     expect((await call("/devices/code", owner, { role: "telephone", name: "Tél" }, false)).status).toBe(400);
     expect((await call("/devices/code", owner, { role: "proprietaire", name: "Tél" })).status).toBe(400);
     expect((await call("/devices/code", owner, { role: "telephone", name: "" })).status).toBe(400);
-    const res = await call("/devices/code", owner, { role: "telephone", name: "Téléphone de Corentin" });
+    const res = await call("/devices/code", owner, { role: "telephone", name: "Téléphone de Camille" });
     const made = res.clone();
     codes.push(((await made.json()) as { code: string }).code);
     expect(res.status).toBe(200);
@@ -83,9 +83,9 @@ describe("the owner's page of devices", () => {
   });
   it("keeps a trace of who did what, without the code", async () => {
     const text = lines.join("\n");
-    expect(text).toMatch(/corentin.*code.*telephone/);
-    expect(text).toMatch(/corentin.*confirm/);
-    expect(text).toMatch(/corentin.*revoke/);
+    expect(text).toMatch(/camille.*code.*telephone/);
+    expect(text).toMatch(/camille.*confirm/);
+    expect(text).toMatch(/camille.*revoke/);
     // The codes themselves, not a pattern: a device id (hex) can hold nine digits in a row.
     expect(codes.length).toBeGreaterThan(0);
     for (const c of codes) expect(text).not.toContain(c);
@@ -105,7 +105,7 @@ describe("the devices' reported state and the test notification", () => {
   let server: Server, base = "";
   const registry = new DeviceRegistry({ isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
   const messages = new DeviceMessages({ roles: ROLES, devices: registry, log: () => {} });
-  const owner = { "remote-user": "corentin", "remote-groups": "admins" };
+  const owner = { "remote-user": "camille", "remote-groups": "admins" };
   const family = { "remote-user": "zoe", "remote-groups": "famille" };
   const post = (path: string, headers: Record<string, string>, site = true) =>
     fetch(base + path, { method: "POST", headers: { ...headers, "content-type": "application/json", ...(site ? { "x-igor-site": "1" } : {}) }, body: "{}" });
@@ -126,7 +126,7 @@ describe("the devices' reported state and the test notification", () => {
 
   it("shows the battery, the screen and when the position came, never the position", async () => {
     const id = pair("telephone");
-    registry.confirm(id, "corentin");
+    registry.confirm(id, "camille");
     messages.postState(id, { battery: 77, charging: true, screen: "on" });
     const list = ((await (await fetch(`${base}/devices`, { headers: owner })).json()) as { devices: { id: string; reported?: unknown }[] }).devices;
     const d = list.find((x) => x.id === id)!;
@@ -136,7 +136,7 @@ describe("the devices' reported state and the test notification", () => {
   it("sends a test notification to an active device, through the page only", async () => {
     const id = pair("telephone");
     expect((await post(`/devices/${id}/essai`, owner)).status).toBe(404); // not confirmed yet
-    registry.confirm(id, "corentin");
+    registry.confirm(id, "camille");
     expect((await post(`/devices/${id}/essai`, family)).status).toBe(403);
     expect((await post(`/devices/${id}/essai`, owner, false)).status).toBe(400);
     expect(messages.pending(id)).toHaveLength(0);
@@ -147,7 +147,7 @@ describe("the devices' reported state and the test notification", () => {
   });
   it("removing a device forgets its queue", async () => {
     const id = pair("autoradio");
-    registry.confirm(id, "corentin");
+    registry.confirm(id, "camille");
     messages.notify(id, "t", "x");
     expect((await post(`/devices/${id}/revoke`, owner)).status).toBe(200);
     expect(messages.pending(id)).toEqual([]);

@@ -25,9 +25,10 @@ NIVES_DIR = os.environ.get("GEO_NIVES_DIR", "/opt/nives")
 if os.path.isdir(NIVES_DIR) and NIVES_DIR not in sys.path:
     sys.path.append(NIVES_DIR)
 
-# Les noms des clés : ceux des options d'Igor dans Home Assistant (const.py).
+# Les noms des clés : ceux des options d'Igor dans Home Assistant (const.py). La clé Tavily
+# est retirée en 0.69 : la recherche sur le web est celle de Mistral, dans le cœur d'Igor.
 SECRET_KEYS = (
-    "traffic_key", "here_key", "mapbox_token", "mapbox_public_token", "foursquare_key", "tavily_key",
+    "traffic_key", "here_key", "mapbox_token", "mapbox_public_token", "foursquare_key",
     "prim_key", "sncf_key", "nextcloud_url", "nextcloud_user", "nextcloud_password", "nextcloud_photos",
 )
 # Les clés qu'on saisit dans « Réglages d'Igor » (site, téléphone) : la liste de cles-geo.sh,
@@ -38,7 +39,6 @@ KEY_INFO = (
     ("traffic_key", "TomTom (trafic, fond TomTom)", "Carte"),
     ("here_key", "HERE (itinéraires, radars)", "Carte"),
     ("foursquare_key", "Foursquare (lieux)", "Lieux"),
-    ("tavily_key", "Tavily (fiches des lieux)", "Lieux"),
     ("prim_key", "PRIM, Île-de-France Mobilités (transports)", "Transports"),
     ("sncf_key", "SNCF (trains)", "Transports"),
     ("nextcloud_url", "Nextcloud, adresse (souvenirs)", "Souvenirs"),

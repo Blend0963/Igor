@@ -408,15 +408,15 @@ describe("un effacement sans relevé", () => {
 describe("GET /voiture/carnet", () => {
   it("rend le carnet lu dans Home Assistant ; un champ illisible vaut null", async () => {
     const x = await banc();
-    x.ha.states = [state("sensor.essai_km", "233260"), state("sensor.essai_vidange", "unavailable")];
+    x.ha.states = [state("sensor.essai_km", "123456"), state("sensor.essai_vidange", "unavailable")];
     const res = await (await x.b.device("autoradio"))("GET", "/voiture/carnet");
     expect(res.status).toBe(200);
     const texte = await res.text();
     expect(JSON.parse(texte)).toEqual({
-      ok: true, at: T0, km: 233260,
+      ok: true, at: T0, km: 123456,
       echeances: [{ nom: "Vidange", reste_km: null, reste_jours: null, etat: "ok" }],
       carburant: { mois_eur: null, mois: [], pleins: [] }, dernier_trajet: null, gestes: ["plein"],
-      vehicule: null, meteo: null,
+      vehicule: null, recalage: false, meteo: null,
     });
     expect(texte).not.toMatch(/sensor\.|input_button\./);
   });
@@ -428,13 +428,13 @@ describe("GET /voiture/carnet", () => {
       reglages: () => parseVoitureReglages({ v: 1, carnet: { km: "sensor.essai_km" }, vehicule }),
       meteo: async () => { demandes++; if (panne) throw new Error("igor-geo en panne"); return { temp: 12, condition: "cloudy", bientot: "pluie vers 15 h" }; },
     });
-    x.ha.states = [state("sensor.essai_km", "233260")];
+    x.ha.states = [state("sensor.essai_km", "123456")];
     const car = await x.b.device("autoradio");
     const res = await car("GET", "/voiture/carnet");
-    expect([res.status, await res.json()]).toEqual([200, expect.objectContaining({ ok: true, km: 233260, vehicule, meteo: { temp: 12, condition: "cloudy", bientot: "pluie vers 15 h" } })]);
+    expect([res.status, await res.json()]).toEqual([200, expect.objectContaining({ ok: true, km: 123456, vehicule, meteo: { temp: 12, condition: "cloudy", bientot: "pluie vers 15 h" } })]);
     panne = true;
     const sans = await car("GET", "/voiture/carnet");
-    expect([sans.status, await sans.json()]).toEqual([200, expect.objectContaining({ ok: true, km: 233260, vehicule, meteo: null })]);
+    expect([sans.status, await sans.json()]).toEqual([200, expect.objectContaining({ ok: true, km: 123456, vehicule, meteo: null })]);
     // Un rôle sans la voiture ne fait rien demander à igor-geo.
     expect((await (await x.b.device("tablette"))("GET", "/voiture/carnet")).status).toBe(403);
     expect(demandes).toBe(2);

@@ -15,6 +15,7 @@
  * degrade to "no text" rather than throw.
  */
 
+import { noterDepense } from "./depenses.js";
 import { extractFileText, type OcrRequest } from "../files/extract.js";
 
 const API = "https://api.mistral.ai/v1";
@@ -156,8 +157,11 @@ export async function ocrDocument(apiKey: string, dataUrl: string): Promise<stri
       document: { type: "document_url", document_url: dataUrl },
     },
     120000
-  )) as { pages?: { markdown?: unknown }[] };
+  )) as { pages?: { markdown?: unknown }[]; usage_info?: { pages_processed?: unknown } };
   const pages = Array.isArray(payload.pages) ? payload.pages : [];
+  // La lecture d'un document se paie à la page (page « Coûts », sorte « ocr »).
+  const lues = typeof payload.usage_info?.pages_processed === "number" ? payload.usage_info.pages_processed : pages.length;
+  noterDepense({ sorte: "ocr", modele: "mistral-ocr-latest", pages: lues });
   const text = pages
     .map((p, i) => (typeof p?.markdown === "string" ? `--- page ${i + 1} ---\n${p.markdown}` : ""))
     .filter(Boolean)
@@ -226,7 +230,7 @@ export async function withDocuments(
   return { message: blocks.length ? `${message}\n\n${blocks.join("\n\n")}` : message, ocrRequests };
 }
 
-/** Mistral's OCR list price per 1000 pages, in USD (OCR_PRICE_PER_1000_PAGES). */
+/** Mistral's OCR list price per 1000 pages, in euros (OCR_PRICE_PER_1000_PAGES, the `prix_ocr` setting). */
 export function ocrPricePer1000Pages(): number {
   const n = Number(process.env.OCR_PRICE_PER_1000_PAGES);
   return Number.isFinite(n) && n >= 0 ? n : 4;
