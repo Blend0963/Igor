@@ -5,7 +5,8 @@
  *
  * Qui : le propriétaire ; une autre personne du site si son rôle a `talk` et la page « rappels » ;
  * un appareil administrateur, pour son propriétaire. Seul le propriétaire crée un rappel commun ou
- * une tâche (une tâche coûte une requête au modèle).
+ * une tâche (une tâche coûte une requête au modèle), et règle un rappel « maison » (la voix et le
+ * mur de toute la maison). « Essayer » : trois fois par minute et par personne au plus (429).
  *
  *   GET    /rappels                 { rappels: [K5…] }
  *   POST   /rappels                 { texte, quand, repete?, ou?, commun?, sorte? } → { id }
@@ -15,15 +16,37 @@
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import { corpsDe, demandeur, ID_ADRESSE, type Demandeur, type PorteCoeur } from "./coeur-acces.js";
-import { aSoi, creationSchema, lister, livraisonRappels, modificationSchema, programmation, versRappel, type RappelsDeps } from "./rappels.js";
+import { aSoi, creationSchema, lister, livraisonRappels, MAISON_RESERVEE, modificationSchema, programmation, versRappel, type RappelsDeps } from "./rappels.js";
 import type { ScheduledTask } from "../jobs/scheduler.js";
 
 export const RAPPELS_CORPS_MAX = 8 * 1024;
+/** « Essayer » fait sonner tout de suite : trois fois par minute et par personne au plus. */
+export const ESSAIS_PAR_MINUTE = 3;
 
 export function mountRappels(router: Router, deps: RappelsDeps, porte: PorteCoeur): void {
   const log = deps.log;
   if (porte === "site") router.use("/rappels", json({ limit: RAPPELS_CORPS_MAX }));
   const livrer = livraisonRappels(deps);
+  /** Les essais récents (ms), par personne. */
+  const essais = new Map<string, number[]>();
+  const essaiPermis = (personne: string): boolean => {
+    const t = Date.now();
+    if (essais.size > 1000) essais.clear();
+    const recents = (essais.get(personne) ?? []).filter((a) => t - a < 60_000);
+    if (recents.length >= ESSAIS_PAR_MINUTE) {
+      essais.set(personne, recents);
+      return false;
+    }
+    recents.push(t);
+    essais.set(personne, recents);
+    return true;
+  };
+  /** « maison » demandé par une autre personne que le propriétaire : 403. */
+  const maisonRefusee = (d: Demandeur, ou: readonly string[] | undefined, res: Response): boolean => {
+    if (!ou?.includes("maison") || d.personne === deps.proprietaire()?.trim()) return false;
+    res.status(403).json({ error: MAISON_RESERVEE });
+    return true;
+  };
 
   const qui = (req: Request, res: Response): Demandeur | undefined => {
     const d = demandeur(req, res, porte, log);
@@ -70,6 +93,7 @@ export function mountRappels(router: Router, deps: RappelsDeps, porte: PorteCoeu
       res.status(403).json({ error: "réservé au propriétaire" });
       return;
     }
+    if (maisonRefusee(d, v.ou, res)) return;
     if (v.quand <= Date.now() && !v.repete) {
       res.status(400).json({ error: "cette heure est déjà passée" });
       return;
@@ -106,6 +130,7 @@ export function mountRappels(router: Router, deps: RappelsDeps, porte: PorteCoeu
       res.status(403).json({ error: "réservé au propriétaire" });
       return;
     }
+    if (maisonRefusee(d, v.ou, res)) return;
     if (t.schedule.type === "when" && (v.quand !== undefined || v.repete !== undefined)) {
       res.status(400).json({ error: "un rappel « quand un état change » se redit à Igor" });
       return;
@@ -155,6 +180,10 @@ export function mountRappels(router: Router, deps: RappelsDeps, porte: PorteCoeu
     const d = qui(req, res);
     const t = d && sien(req, res, d);
     if (!d || !t) return;
+    if (!essaiPermis(d.personne)) {
+      res.status(429).json({ error: "trois essais par minute au plus : réessayez dans un instant" });
+      return;
+    }
     try {
       const titre = t.kind === "reminder" ? "⏰ Rappel (essai)" : "Igor (essai)";
       const fait = await livrer(t, titre, t.text);

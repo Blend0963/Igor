@@ -12,6 +12,9 @@
  *    notification de Home Assistant.
  * Si rien n'a pu partir (aucun appareil, maison non réglée), le canal de secours (`repli` : la
  * notification habituelle de Home Assistant) le dit quand même : un rappel n'est jamais perdu.
+ * Ce canal et « maison » sont ceux du propriétaire (son téléphone, la voix et le mur de toute la
+ * maison) : seulement pour un rappel dont l'auteur est le propriétaire (`estDuProprietaire`) ;
+ * celui d'une autre personne n'y va jamais, même réglé « maison » par un autre chemin.
  * Le journal ne porte jamais le texte d'un rappel.
  */
 import { z } from "zod";
@@ -159,10 +162,21 @@ function telephones(deps: RappelsDeps, task: ScheduledTask): Device[] {
   return deps.appareils.list().filter((d) => d.state === "active" && notifient.has(d.role) && !!d.owner && (task.shared || d.owner === task.userId));
 }
 
+/** Le rappel est-il du propriétaire d'Igor ? (sans propriétaire réglé : non) */
+export function estDuProprietaire(deps: Pick<RappelsDeps, "proprietaire">, task: Pick<ScheduledTask, "userId">): boolean {
+  const proprio = deps.proprietaire()?.trim();
+  return !!proprio && task.userId === proprio;
+}
+
+/** Le message de refus de « maison » pour une autre personne que le propriétaire. */
+export const MAISON_RESERVEE = "« Maison » est réservé au propriétaire d'Igor";
+
 /** La livraison d'un rappel là où il est réglé (voir l'en-tête). Rend ce qui est parti. */
 export function livraisonRappels(deps: RappelsDeps) {
   return async (task: ScheduledTask, titre: string, texte: string): Promise<{ telephone: number; autoradio: number; maison: boolean }> => {
-    const ou = task.where?.length ? task.where : (["telephone"] as WhereRing[]);
+    const duProprio = estDuProprietaire(deps, task);
+    // « maison » (la voix et le mur de toute la maison) : seulement pour un rappel du propriétaire.
+    const ou = (task.where?.length ? task.where : (["telephone"] as WhereRing[])).filter((o) => o !== "maison" || duProprio);
     const fait = { telephone: 0, autoradio: 0, maison: false };
     if (ou.includes("telephone") && deps.messages) {
       for (const d of telephones(deps, task)) {
@@ -201,7 +215,8 @@ export function livraisonRappels(deps: RappelsDeps) {
     }
     // Un appareil dont le flux est fermé reçoit le message à sa réouverture : `notify` le compte quand même.
     // Rien n'est parti du tout : le canal de secours, pour qu'aucun rappel ne se perde.
-    if (!fait.telephone && !fait.maison && !fait.autoradio && deps.repli) await deps.repli(titre, texte);
+    // Le canal de secours est la notification du propriétaire : jamais pour le rappel d'une autre personne.
+    if (!fait.telephone && !fait.maison && !fait.autoradio && deps.repli && duProprio) await deps.repli(titre, texte);
     deps.log(`[rappels] ${task.id} : téléphones ${fait.telephone}, autoradio ${fait.autoradio}, maison ${fait.maison ? "oui" : "non"}`);
     return fait;
   };

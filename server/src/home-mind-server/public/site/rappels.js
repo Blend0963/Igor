@@ -8,7 +8,7 @@
   var C = window.Coeur, el = C.el, ico = C.ico, bouton = C.bouton;
   var OU = [["telephone", "Téléphone", "cellphone", "L'application Igor : notification et sonnerie."],
     ["autoradio", "Autoradio", "car", "Si la voiture roule ; sinon, le téléphone."],
-    ["maison", "Maison", "home-outline", "Igor le dit dans la maison et Home Assistant l'affiche."]];
+    ["maison", "Maison", "home-outline", "Igor le dit dans la maison et Home Assistant l'affiche (propriétaire seulement)."]];
   var OU_DE = {}; OU.forEach(function (o) { OU_DE[o[0]] = o; });
   var LETTRES = ["L", "M", "M", "J", "V", "S", "D"];
   var NOMS_JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
@@ -141,7 +141,7 @@
       if (x.telephone) parts.push(x.telephone > 1 ? x.telephone + " téléphones" : "le téléphone");
       if (x.autoradio) parts.push("l'autoradio");
       if (x.maison) parts.push("la maison");
-      C.toast(parts.length ? "Essai envoyé : " + parts.join(", ") + "." : "Essai envoyé, mais aucun endroit ne l'a reçu (notification de Home Assistant).");
+      C.toast(parts.length ? "Essai envoyé : " + parts.join(", ") + "." : "Essai envoyé, mais aucun endroit ne l'a reçu.");
     }, function (e) { C.toast(e.message); });
   }
 

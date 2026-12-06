@@ -140,6 +140,39 @@ describe("Rappels (K5) : chacun les siens, les communs, où ils sonnent", () => 
     expect(repli).toHaveBeenCalledWith("⏰ Rappel", "Seul");
   });
 
+  it("le rappel d'une autre personne ne part jamais par le canal de secours du propriétaire", async () => {
+    const livrer = livraisonRappels({ ...deps, appareils: { list: () => [] } });
+    await livrer({ id: "y", userId: "lea", kind: "reminder", text: "Privé", schedule: { type: "once", at: "" }, nextRunAt: "", createdAt: "" } as ScheduledTask, "⏰ Rappel", "Privé");
+    expect(repli).not.toHaveBeenCalled();
+  });
+
+  it("« maison » est réservé au propriétaire : refusé à la création et à la modification, ignoré à la livraison", async () => {
+    const cree = await site("POST", "/rappels", { texte: "Chez tout le monde", quand: demain(), ou: ["maison"] }, FAMILLE);
+    expect(cree.status).toBe(403);
+    expect(await cree.json()).toEqual({ error: "« Maison » est réservé au propriétaire d'Igor" });
+    const { id } = (await (await site("POST", "/rappels", { texte: "Piano", quand: demain() }, FAMILLE)).json()) as { id: string };
+    const modifie = await site("PATCH", `/rappels/${id}`, { ou: ["telephone", "maison"] }, FAMILLE);
+    expect(modifie.status).toBe(403);
+    expect(scheduler.get(id)?.where).toEqual(["telephone"]);
+    // Un rappel de Léa réglé « maison » par un autre chemin (dit à Igor) : la maison n'est pas utilisée.
+    const livrer = livraisonRappels(deps);
+    const fait = await livrer({ id: "z", userId: "lea", kind: "reminder", text: "Maison", where: ["telephone", "maison"], schedule: { type: "once", at: "" }, nextRunAt: "", createdAt: "" } as ScheduledTask, "⏰ Rappel", "Maison");
+    expect(fait.maison).toBe(false);
+    expect(ha).toEqual([]);
+    expect(notifies.map((n) => n.to)).toEqual([TEL_LEA]);
+  });
+
+  it("« Essayer » : trois par minute et par personne, puis 429", async () => {
+    const { id } = (await (await site("POST", "/rappels", { texte: "Essai répété", quand: demain() }, FAMILLE)).json()) as { id: string };
+    for (let i = 0; i < 3; i++) expect((await site("POST", `/rappels/${id}/essai`, undefined, FAMILLE)).status).toBe(200);
+    const trop = await site("POST", `/rappels/${id}/essai`, undefined, FAMILLE);
+    expect(trop.status).toBe(429);
+    expect(await trop.json()).toEqual({ error: "trois essais par minute au plus : réessayez dans un instant" });
+    // Les autres personnes ne sont pas gênées.
+    const { id: autre } = (await (await site("POST", "/rappels", { texte: "Le mien", quand: demain() })).json()) as { id: string };
+    expect((await site("POST", `/rappels/${autre}/essai`)).status).toBe(200);
+  });
+
   it("les passés restent 30 jours, avec leur heure", async () => {
     const t0 = Date.now();
     const t = await scheduler.add({ userId: "camille", kind: "reminder", text: "Passé", schedule: { type: "once", at: new Date(t0 + 60_000).toISOString() } });
