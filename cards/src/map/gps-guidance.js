@@ -3,6 +3,11 @@
     "sharp left": "franchement à gauche", "sharp right": "franchement à droite", straight: "tout droit", uturn: "demi-tour" };
   var GPS_ICON = { left: "mdi:arrow-left-top", right: "mdi:arrow-right-top", "slight left": "mdi:arrow-top-left", "slight right": "mdi:arrow-top-right",
     "sharp left": "mdi:arrow-left-bottom", "sharp right": "mdi:arrow-right-bottom", straight: "mdi:arrow-up", uturn: "mdi:arrow-u-left-top" };
+  // Croquis 78 : la flèche d'Igor de chaque manœuvre (`picto` d'une étape, cards/src/shared/fleches.js), la même que
+  // celle de l'application (commun/explorer/guidage/Manoeuvres.kt) ; `icon` reste pour ce qui la reconnaît encore.
+  var GPS_PICTO = { left: "tourner-gauche", right: "tourner-droite", "slight left": "leger-gauche", "slight right": "leger-droite",
+    "sharp left": "fort-gauche", "sharp right": "fort-droite", straight: "tout-droit", uturn: "demi-tour" };
+  var GPS_CAP = { left: -90, right: 90, "slight left": -45, "slight right": 45, "sharp left": -135, "sharp right": 135, straight: 0, uturn: 180 };
   // The instruction, with the road's name and the sign's places (`names`),
   // or short: what to do only, the names shown just before the turn.
   function gpsStep(st) {
@@ -14,29 +19,29 @@
     var m = st.maneuver || {}, type = m.type || "", mod = m.modifier || "straight", side = GPS_SIDE[mod] || "";
     var road = names ? st.name || st.ref || "" : "";
     var on = road ? " sur " + road : "";
-    var text, ic = GPS_ICON[mod] || "mdi:arrow-up";
-    if (type === "depart") { text = "Partez" + (road ? " par " + road : ""); ic = "mdi:navigation-variant"; }
-    else if (type === "arrive") { text = "Arrivée à destination" + (mod === "left" ? ", sur la gauche" : mod === "right" ? ", sur la droite" : ""); ic = "mdi:flag-checkered"; }
+    var text, ic = GPS_ICON[mod] || "mdi:arrow-up", pic = GPS_PICTO[mod] || "tout-droit", rang = null, cap = null;
+    if (type === "depart") { text = "Partez" + (road ? " par " + road : ""); ic = "mdi:navigation-variant"; pic = "depart"; }
+    else if (type === "arrive") { text = "Arrivée à destination" + (mod === "left" ? ", sur la gauche" : mod === "right" ? ", sur la droite" : ""); ic = "mdi:flag-checkered"; pic = mod === "left" ? "arrivee-gauche" : mod === "right" ? "arrivee-droite" : "arrivee"; }
     else if (type === "roundabout" || type === "rotary" || type === "roundabout turn") {
       var n = m.exit || 1;
-      text = "Au rond-point, prenez la " + (n === 1 ? "1re" : n + "e") + " sortie" + on; ic = "mdi:rotate-left";
-    } else if (type === "exit roundabout" || type === "exit rotary") { text = "Sortez du rond-point" + on; ic = "mdi:rotate-left"; }
+      text = "Au rond-point, prenez la " + (n === 1 ? "1re" : n + "e") + " sortie" + on; ic = "mdi:rotate-left"; pic = "rond-point"; rang = n; cap = GPS_CAP[mod];
+    } else if (type === "exit roundabout" || type === "exit rotary") { text = "Sortez du rond-point" + on; ic = "mdi:rotate-left"; pic = "rond-point"; cap = GPS_CAP[mod]; }
     else if (mod === "uturn") { text = "Faites demi-tour" + on; }
-    else if (type === "merge") { text = "Insérez-vous" + (side && mod !== "straight" ? " " + side : "") + on; ic = "mdi:call-merge"; }
+    else if (type === "merge") { text = "Insérez-vous" + (side && mod !== "straight" ? " " + side : "") + on; ic = "mdi:call-merge"; pic = /right/.test(mod) ? "insertion-gauche" : "insertion-droite"; }
     else if (type === "on ramp") { text = "Prenez la bretelle" + (mod !== "straight" ? " " + side : "") + on; }
     else if (type === "off ramp") {
       // As the sign says: « Sortie 12 », or « Sortie Porte Dauphine » when it has no number.
       var dx = gpsDirections(st), first = names ? dx.to.split(", ")[0] : "";
       text = "Prenez la sortie" + (st.exits ? " " + String(st.exits).split(";")[0] : first ? " " + first : mod !== "straight" ? " " + side : "") + (st.exits || !first ? on : "");
-      ic = /left/.test(mod) ? "mdi:arrow-top-left" : "mdi:arrow-top-right";
+      ic = /left/.test(mod) ? "mdi:arrow-top-left" : "mdi:arrow-top-right"; pic = /left/.test(mod) ? "sortie-gauche" : "sortie-droite";
     }
-    else if (type === "fork") { text = "Restez " + (/left/.test(mod) ? "à gauche" : /right/.test(mod) ? "à droite" : "tout droit") + on; ic = "mdi:call-split"; }
+    else if (type === "fork") { text = "Restez " + (/left/.test(mod) ? "à gauche" : /right/.test(mod) ? "à droite" : "tout droit") + on; ic = "mdi:call-split"; pic = /left/.test(mod) ? "fourche-gauche" : "fourche-droite"; }
     else if (type === "continue" || type === "new name" || mod === "straight") { text = "Continuez" + (mod === "straight" ? " tout droit" : " " + side) + on; }
     else { text = "Tournez " + side + on; }
     // The signs over the road: its numbers and « direction … ».
     var x = gpsDirections(st);
     if (type === "arrive" || type === "depart") x = { refs: [], to: "" };
-    return { text: text, icon: ic, road: road, loc: m.location, refs: x.refs, to: x.to, exit: st.exits ? String(st.exits).split(";")[0] : "" };
+    return { text: text, icon: ic, picto: flecheCode(pic, rang, cap), road: road, loc: m.location, refs: x.refs, to: x.to, exit: st.exits ? String(st.exits).split(";")[0] : "" };
   }
   // A TomTom instruction (nives.route) → the card's step: its own French
   // sentence, an icon from its manoeuvre.
@@ -47,6 +52,14 @@
     MOTORWAY_EXIT_LEFT: "mdi:arrow-top-left", MOTORWAY_EXIT_RIGHT: "mdi:arrow-top-right", TAKE_EXIT: "mdi:arrow-top-right",
     SWITCH_PARALLEL_ROAD: "mdi:call-split", SWITCH_MAIN_ROAD: "mdi:call-split", ENTRANCE_RAMP: "mdi:call-merge", ENTER_MOTORWAY: "mdi:call-merge",
     ENTER_FREEWAY: "mdi:call-merge", ENTER_HIGHWAY: "mdi:call-merge", TAKE_FERRY: "mdi:ferry" };
+  var GPS_TT_PICTO = { TURN_LEFT: "tourner-gauche", TURN_RIGHT: "tourner-droite", KEEP_LEFT: "fourche-gauche", KEEP_RIGHT: "fourche-droite",
+    BEAR_LEFT: "leger-gauche", BEAR_RIGHT: "leger-droite", SHARP_LEFT: "fort-gauche", SHARP_RIGHT: "fort-droite",
+    MAKE_UTURN: "demi-tour", TRY_MAKE_UTURN: "demi-tour", STRAIGHT: "tout-droit", FOLLOW: "tout-droit", DEPART: "depart", TRANSIT: "tout-droit",
+    ARRIVE: "arrivee", ARRIVE_LEFT: "arrivee-gauche", ARRIVE_RIGHT: "arrivee-droite", WAYPOINT_REACHED: "etape", WAYPOINT_LEFT: "etape", WAYPOINT_RIGHT: "etape",
+    MOTORWAY_EXIT_LEFT: "sortie-gauche", MOTORWAY_EXIT_RIGHT: "sortie-droite", TAKE_EXIT: "sortie-droite",
+    SWITCH_PARALLEL_ROAD: "fourche-droite", SWITCH_MAIN_ROAD: "fourche-gauche", ENTRANCE_RAMP: "insertion-droite", ENTER_MOTORWAY: "insertion-droite",
+    ENTER_FREEWAY: "insertion-droite", ENTER_HIGHWAY: "insertion-droite", TAKE_FERRY: "ferry" };
+  var GPS_TT_CAP = { ROUNDABOUT_CROSS: 0, ROUNDABOUT_RIGHT: 90, ROUNDABOUT_LEFT: -90, ROUNDABOUT_BACK: 180 };
   function gpsTomTomStep(x) {
     var m = String(x.maneuver || "");
     var ic = GPS_TT_ICON[m] || (/^ROUNDABOUT/.test(m) ? "mdi:rotate-left" : /LEFT/.test(m) ? "mdi:arrow-left-top" : /RIGHT/.test(m) ? "mdi:arrow-right-top" : "mdi:arrow-up");
@@ -64,7 +77,10 @@
       : /ENTER|ENTRANCE/.test(m) ? "Insérez-vous"
       : m === "STRAIGHT" ? "Continuez tout droit"
       : text;
-    return { text: text, short: short, icon: ic, road: x.road || "", refs: x.refs || [], to: x.to || "", exit: x.exit || "", m: m, angle: x.angle, junction: x.junction || "" };
+    // La flèche d'Igor : un rond-point dit son rang (la sortie) et son cap (l'angle de l'étape, sinon la manœuvre).
+    var rond = /^ROUNDABOUT/.test(m), pic = GPS_TT_PICTO[m] || (rond ? "rond-point" : /TOLL/.test(m) ? "peage" : /LEFT/.test(m) ? "tourner-gauche" : /RIGHT/.test(m) ? "tourner-droite" : "tout-droit");
+    var cap = rond ? (isFinite(Number(x.angle)) && x.angle !== null && x.angle !== "" ? Number(x.angle) : GPS_TT_CAP[m]) : null;
+    return { text: text, short: short, icon: ic, picto: flecheCode(pic, rond && n >= 1 && n <= 12 ? n : null, cap), road: x.road || "", refs: x.refs || [], to: x.to || "", exit: x.exit || "", m: m, angle: x.angle, junction: x.junction || "" };
   }
   function gpsMetres(m) {
     if (m >= 1000) return (m >= 10000 ? Math.round(m / 1000) : (Math.round(m / 100) / 10).toString().replace(".", ",")) + " km";

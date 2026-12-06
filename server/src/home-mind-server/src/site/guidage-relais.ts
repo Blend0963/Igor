@@ -47,8 +47,17 @@ const DEVICE_ID = /^[0-9a-f]{24}$/;
 // Le schéma, champ par champ : celui de l'application (le même, lu aussi strictement des deux côtés).
 // Toute clé inconnue, tout `null`, tout nombre hors bornes fait refuser la trame entière.
 
-/** Les pictogrammes : la liste fermée de l'application, sans `mdi:`. */
+/**
+ * Les pictogrammes : la liste fermée de l'application (`commun/guidage/Fleches.kt`, `Pictos`), sans `mdi:`.
+ * D'abord la famille d'Igor (croquis 78), puis les quinze noms d'avant, toujours lus (« ferry » est des deux).
+ */
+export const PICTOS_IGOR = [
+  "tout-droit", "leger-gauche", "leger-droite", "tourner-gauche", "tourner-droite", "fort-gauche", "fort-droite", "demi-tour",
+  "sortie-gauche", "sortie-droite", "insertion-gauche", "insertion-droite", "fourche-gauche", "fourche-droite", "fin-de-voie",
+  "depart", "arrivee", "arrivee-gauche", "arrivee-droite", "etape", "peage", "ferry", "rond-point",
+] as const;
 export const PICTOS = [
+  ...PICTOS_IGOR.filter((p) => p !== "ferry"),
   "arrow-up", "arrow-left-top", "arrow-right-top", "arrow-top-left", "arrow-top-right", "arrow-left-bottom", "arrow-right-bottom",
   "arrow-u-left-top", "rotate-left", "call-split", "call-merge", "navigation-variant", "flag-checkered", "ferry", "bus-clock",
 ] as const;
@@ -95,6 +104,8 @@ const trameSchema = z.object({
   destination: z.object({ ...lieu, etapes: z.array(z.object(lieu).strict()).max(8).optional() }).strict().optional(),
   virage: z.object({
     picto, m: metres, texte: dit(160), puis: texte(80).optional(), puisM: metres.optional(),
+    // Croquis 78 : le pictogramme du « puis … » ; rond-point : le rang de la sortie et son cap (0 en face, 90 à droite) ; étape : son numéro.
+    puisPicto: picto.optional(), rang: entier(1, 12).optional(), angle: entier(-360, 360).optional(),
     rue: texte(60).optional(), direction: texte(80).optional(), numeros: z.array(dit(24)).max(4).optional(), sortie: texte(12).optional(),
     voies: texte(64).optional(), voiesM: metres.optional(), continuez: z.boolean().optional(),
   }).strict().optional(),

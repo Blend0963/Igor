@@ -1,3 +1,12 @@
+## 0.72.0 — Les flèches et les voies d'Igor
+
+- **Une seule famille de flèches, dessinée par Igor**, sur le téléphone (Igor Explorer), l'autoradio et l'application : tourner, légèrement, franchement, demi-tour, sortie, bretelle d'insertion, fourche, péage, ferry, départ, étape numérotée, arrivée à gauche ou à droite. Les anciennes icônes génériques disparaissent.
+- **Le rond-point dit sa sortie** : la flèche part à l'angle réel de la sortie, avec son numéro dans l'îlot.
+- **Les voies redeviennent visibles** sur le bandeau du téléphone (elles ne s'affichaient plus depuis la 0.60.1) : une case par voie, toutes ses flèches, celle à suivre en cyan ; jusqu'à 12 voies sans rien couper (au-delà de la place, les voies conseillées et un compteur « ‹ 3 » pour les autres). La vue de carrefour de l'autoradio montre les mêmes voies.
+- **Le téléphone passe au cyan**, comme l'autoradio ; l'ambre reste au calcul de l'itinéraire et à la route déviée.
+- Les textes des panneaux de la vue de carrefour sont maintenant protégés comme le reste (un nom de ville étrange s'affiche tel quel).
+- **À déployer avant ou avec la prochaine version de l'application Android** : elle envoie ces nouvelles flèches au site, qui les accepte à partir de cette version (les anciennes restent acceptées).
+
 ## 0.71.0 — « C'est quoi cette chanson ? »
 
 - **Igor reconnaît la musique qui passe.** Demandez « Igor, c'est quoi cette chanson ? » (ou « qui chante ? », « c'est quoi ce morceau ? », « shazam ») : Igor écoute une dizaine de secondes et vous répond « C'est <titre>, de <artiste>. ». Si un lecteur de la maison qui joue connaît déjà le titre et l'artiste, il répond tout de suite, sans écouter.

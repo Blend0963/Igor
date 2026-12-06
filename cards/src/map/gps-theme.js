@@ -78,10 +78,11 @@
       "#card.dock .toast { right: var(--gx) !important; }",
       // ----- Guidance: the next turn large on top, the rest of the way below -----
       "#card .nav { border-radius: 18px; " + PANEL + " border-left: 1px solid " + C.trait + "; padding: 12px 14px; gap: 14px; color: " + C.texte + "; --mdc-icon-size: 40px; }",
-      "#card .nav > ha-icon { width: 62px; height: 62px; border-radius: 14px; display: grid; place-items: center; background: " + gpsMix(C.ambre, 22) + "; color: " + C.ambre + "; }",
-      "#card .nav.arrived > ha-icon { background: " + gpsMix(C.vert, 22) + "; color: " + C.vert + "; } #card .nav.wait > ha-icon { background: " + C.carte2 + "; color: " + C.pale + "; }",
+      // Croquis 78 : la flèche d'Igor en cyan, comme sur l'autoradio (l'ambre reste au calcul et à la route déviée).
+      "#card .nav > .fl { width: 62px; height: 62px; border-radius: 14px; display: grid; place-items: center; background: " + gpsMix(C.cyan, 22) + "; color: " + C.cyan + "; --fleche-fond: " + gpsMix(C.cyan, 22) + "; }",
+      "#card .nav.arrived > .fl { background: " + gpsMix(C.vert, 22) + "; color: " + C.vert + "; --fleche-fond: " + gpsMix(C.vert, 22) + "; } #card .nav.wait > .fl { background: " + gpsMix(C.ambre, 22) + "; color: " + C.ambre + "; } #card .nav .fl ha-icon { color: inherit; }",
       "#card .nav .d { font-size: 30px; font-weight: 300; } #card .nav .t { font-size: 18px; color: " + C.texte + "; margin-top: 3px; } #card .nav .x { font-size: 13px; color: " + C.sourd + "; }",
-      "#card.portrait .nav { --mdc-icon-size: 32px; } #card.portrait .nav > ha-icon { width: 52px; height: 52px; } #card.portrait .nav .d { font-size: 26px; } #card.portrait .nav .t { font-size: 15px; }",
+      "#card.portrait .nav { --mdc-icon-size: 32px; } #card.portrait .nav > .fl { width: 52px; height: 52px; } #card.portrait .nav .d { font-size: 26px; } #card.portrait .nav .t { font-size: 15px; }",
       "#card .shield { border-radius: 4px; font-family: 'Barlow Condensed', 'Igor Barlow', sans-serif !important; font-weight: 600; font-size: 0.8em; } #card .nav .shield { font-size: 14px; }",
       "#card .eta { border-radius: 18px; " + PANEL + " color: " + C.texte + "; padding: 10px 16px; }",
       "#card .eta b { font-size: 26px; font-weight: 300; } #card .eta b small { font-size: 13px; color: " + C.pale + "; }",

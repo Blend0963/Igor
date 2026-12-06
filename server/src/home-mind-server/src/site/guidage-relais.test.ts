@@ -168,8 +168,41 @@ describe("le schéma de la trame", () => {
     expect(sans({ itineraires: { a: T0, choix: [{ ...choix, km: Number.POSITIVE_INFINITY }] } })).toBeUndefined();
   });
 
+  it("croquis 78 : les pictos de la famille d'Igor (les mêmes noms que l'application), les anciens toujours lus", () => {
+    const nouveaux = [
+      "tout-droit", "leger-gauche", "leger-droite", "tourner-gauche", "tourner-droite", "fort-gauche", "fort-droite", "demi-tour",
+      "sortie-gauche", "sortie-droite", "insertion-gauche", "insertion-droite", "fourche-gauche", "fourche-droite", "fin-de-voie",
+      "depart", "arrivee", "arrivee-gauche", "arrivee-droite", "etape", "peage", "ferry", "rond-point",
+    ];
+    const anciens = [
+      "arrow-up", "arrow-left-top", "arrow-right-top", "arrow-top-left", "arrow-top-right", "arrow-left-bottom", "arrow-right-bottom",
+      "arrow-u-left-top", "rotate-left", "call-split", "call-merge", "navigation-variant", "flag-checkered", "ferry", "bus-clock",
+    ];
+    // « ferry » est des deux listes : 37 noms.
+    expect([...PICTOS].sort()).toEqual([...new Set([...nouveaux, ...anciens])].sort());
+    for (const picto of nouveaux) {
+      expect(sans({ virage: { ...TRAME.virage, picto } }), picto).toBeDefined();
+      expect(sans({ virage: { ...TRAME.virage, puisPicto: picto } }), picto).toBeDefined();
+      expect(sans({ jonction: { ...TRAME.jonction, suivant: { ...TRAME.jonction.suivant, picto } } }), picto).toBeDefined();
+    }
+    for (const picto of ["Rond-point", "rond_point", "<svg>", "tout-droit ", "mdi:tout-droit", ""]) {
+      expect(sans({ virage: { ...TRAME.virage, puisPicto: picto } }), picto).toBeUndefined();
+    }
+  });
+
+  it("croquis 78 : virage.rang (1 à 12) et virage.angle (-360 à 360), entiers et facultatifs", () => {
+    const lu = sans({ virage: { ...TRAME.virage, picto: "rond-point", puisPicto: "tourner-gauche", rang: 3, angle: -45 } })!;
+    expect(lu.virage).toMatchObject({ picto: "rond-point", puisPicto: "tourner-gauche", rang: 3, angle: -45 });
+    for (const rang of [1, 12]) expect(sans({ virage: { ...TRAME.virage, rang } }), String(rang)).toBeDefined();
+    for (const rang of [0, 13, 2.5, -1, "3", null, Number.NaN]) expect(sans({ virage: { ...TRAME.virage, rang } }), String(rang)).toBeUndefined();
+    for (const angle of [-360, 0, 360]) expect(sans({ virage: { ...TRAME.virage, angle } }), String(angle)).toBeDefined();
+    for (const angle of [-361, 361, 90.5, "90", null, Number.POSITIVE_INFINITY]) expect(sans({ virage: { ...TRAME.virage, angle } }), String(angle)).toBeUndefined();
+    // Une trame d'avant (sans ces champs) reste lue telle quelle.
+    expect(sans({})).toBeDefined();
+  });
+
   it("les listes fermées : pictogrammes, côté, modèle, condition, genre de phrase", () => {
-    expect(PICTOS).toHaveLength(15);
+    expect(PICTOS).toHaveLength(37);
     for (const picto of PICTOS) expect(sans({ virage: { ...TRAME.virage, picto } }), picto).toBeDefined();
     for (const picto of ["droite", "mdi:arrow-up", "Arrow-up", ""]) expect(sans({ virage: { ...TRAME.virage, picto } }), picto).toBeUndefined();
     expect(sans({ jonction: { ...TRAME.jonction, suivant: { picto: "gauche", texte: "x", m: 1 } } })).toBeUndefined();
