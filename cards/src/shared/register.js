@@ -52,5 +52,6 @@
   define("igor-security-card", IgorSecurityCard, "Igor · sécurité", "L'alarme (armer, désarmer avec le code), la caméra active ou privée, ses positions enregistrées.");
   define("igor-mapbox-card", IgorMapboxCard, "Igor · Mapbox", "Mapbox tel quel : ses couleurs, ses bâtiments 3D, sa lumière selon l'heure, son trafic, sa recherche et ses itinéraires.");
   define("igor-gps-card", IgorGpsCard, "Igor Explorer", "La carte d'Igor : guidage, radars, lieux d'OpenStreetMap, carte à explorer.");
+  define("igor-theme-editor", IgorThemeEditor, "Igor · thème de la carte", "L'éditeur du thème de la carte (croquis 75) : les couches par famille, couleur, taille et police, nuit et jour, la lisibilité, exporter et importer.");
   define("igor-carmedia-card", IgorCarMediaCard, "Igor · musique de la voiture", "Le titre en cours sur l'autoradio et trois gros boutons.");
 
