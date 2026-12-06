@@ -117,7 +117,7 @@ const stateSchema = z.object({
 export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor" | "autoradio"; data: Record<string, unknown> }
 
 /** What a notification may say of itself, beyond its title and text (site/igor-autoradio.ts: the head unit). */
 export interface NotificationExtra { sorte?: SorteIgor; de?: string }
@@ -144,6 +144,8 @@ export class DeviceMessages {
   private stateTimes = new Map<string, number>();
   private listeners = new Map<string, Set<(o: Outgoing) => void>>();
   private openings: Array<(device: Device) => Outgoing[]> = [];
+  /** Ceux qui veulent savoir quand le premier flux d'un appareil s'ouvre et quand le dernier se ferme. */
+  private streamWatchers: Array<(deviceId: string, open: boolean) => void> = [];
   private notified: Array<(devices: Device[], note: NoteIgor) => void> = [];
   private forgotten: Array<(deviceId: string) => void> = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -237,6 +239,21 @@ export class DeviceMessages {
       chmodSync(file, 0o600);
     } catch (error) {
       this.log(`[devices] device-messages.json not written: ${error instanceof Error ? error.message : "error"}`);
+    }
+  }
+
+  /** Told when a device's first stream opens (true) and its last one closes (false) (site/autoradio-en-ligne.ts). */
+  onStreams(watch: (deviceId: string, open: boolean) => void): void {
+    this.streamWatchers.push(watch);
+  }
+
+  private streamsChanged(deviceId: string, open: boolean): void {
+    for (const watch of this.streamWatchers) {
+      try {
+        watch(deviceId, open);
+      } catch {
+        // A watcher's failure is never in the way of the stream.
+      }
     }
   }
 
@@ -388,11 +405,19 @@ export class DeviceMessages {
   /** Listens to what is sent to a device from now on; returns how to stop. */
   subscribe(deviceId: string, listener: (o: Outgoing) => void): () => void {
     const set = this.listeners.get(deviceId) ?? new Set();
+    const first = !set.size;
     set.add(listener);
     this.listeners.set(deviceId, set);
+    if (first) this.streamsChanged(deviceId, true);
+    let gone = false;
     return () => {
+      if (gone) return;
+      gone = true;
       set.delete(listener);
-      if (!set.size && this.listeners.get(deviceId) === set) this.listeners.delete(deviceId);
+      if (!set.size && this.listeners.get(deviceId) === set) {
+        this.listeners.delete(deviceId);
+        this.streamsChanged(deviceId, false);
+      }
     };
   }
 
