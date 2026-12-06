@@ -243,8 +243,10 @@
     var gone = Math.max(0, (t - at) / 1000) * Math.max(0, v || 0) / 3.6, d = Number(a[2]) - gone, model = a[1];
     var reach = (v || 0) > 70 ? 1500 : 800, after = model === "rond_point" ? -100 : -70;
     if (d > reach || d < after) return null;
-    return { raw: raw, model: model, d: d, side: a[3], lanes: Number(a[4]) || 0, exitLanes: Number(a[5]) || 1, branches: Number(a[6]) || 0, exit: Number(a[7]) || 0,
-      angle: a[8] === "" ? null : Number(a[8]), arms: a[9] ? a[9].split(",").map(Number) : null, laneCode: a[10] || "", exitNo: a[11] || "", refs: a[12] || "", to: a[13] || "",
+    // Les nombres lus dans l'état sont bornés (12 voies, 12 branches) : une valeur folle ne fige jamais le dessin.
+    var borne = function (v, min, max, def) { v = Math.round(Number(v)); return isFinite(v) && v >= min ? Math.min(max, v) : def; };
+    return { raw: raw, model: model, d: d, side: a[3], lanes: borne(a[4], 0, 12, 0), exitLanes: borne(a[5], 1, 12, 1), branches: borne(a[6], 0, 12, 0), exit: borne(a[7], 0, 12, 0),
+      angle: a[8] === "" || !isFinite(Number(a[8])) ? null : Math.max(-360, Math.min(360, Number(a[8]))), arms: a[9] ? a[9].split(",").slice(0, 12).map(Number).filter(isFinite) : null, laneCode: a[10] || "", exitNo: a[11] || "", refs: a[12] || "", to: a[13] || "",
       road: a[14] || "", town: a[15] || "", nextIcon: a[16] || "", nextText: a[17] || "", nextM: a[18] === "" || a[18] == null ? null : Number(a[18]) };
   }
   // Its drawing options: the model's settings, the signs (the exit's, and
