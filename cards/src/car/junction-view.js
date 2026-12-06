@@ -14,6 +14,8 @@
       jour:    { bg0: "#c9ced3", bg1: "#dfe3e6", ground: "#d4d8d2", road: "#8d939b", edge: "#f4f5f6", dash: "#f4f5f6", island: "#b9c3ad", route: "#2f8fe0", glow: "rgba(47,143,224,.45)", head: "#ffffff", text: "#14171b", dim: "#5a6069", grid: null }
     };
     var LW = 3.5;
+    // Tout texte posé dans le SVG (panneaux, distance, phrase) est échappé : il vient de la carte du téléphone.
+    function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
     function rad(d) { return d * Math.PI / 180; }
     function dir(b) { return [Math.sin(rad(b)), Math.cos(rad(b))]; }      // bearing: 0 ahead, 90 right
     function add(a, b, k) { return [a[0] + b[0] * (k == null ? 1 : k), a[1] + b[1] * (k == null ? 1 : k)]; }
@@ -203,9 +205,9 @@
           var x = x0 + n * (sw + gap), hh = fs * 1.5 + fs * 1.25 * (g.text || []).length + 12, col = g.color || "#1d4b9b", on = g.on;
           s += '<rect x="' + x + '" y="' + y0 + '" width="' + sw + '" height="' + hh + '" rx="5" fill="' + col + '" stroke="' + (on ? T.route : "rgba(255,255,255,.85)") + '" stroke-width="' + (on ? 3 : 1.5) + '" opacity="' + (on ? 1 : 0.55) + '"/>';
           var rx = x + 10, ry = y0 + 8;
-          if (g.num) { s += '<rect x="' + rx + '" y="' + ry + '" width="' + fs * 2.3 + '" height="' + fs * 1.15 + '" rx="2" fill="#fff"/><text x="' + (rx + fs * 1.15) + '" y="' + (ry + fs * 0.93) + '" text-anchor="middle" font-size="' + fs * 0.9 + '" font-weight="700" fill="#111" dx="' + fs * 0.3 + '">' + g.num + '</text><path d="M' + (rx + fs * 0.3) + " " + (ry + fs * 0.9) + " l" + fs * 0.5 + " " + -fs * 0.55 + " m" + -fs * 0.3 + " 0 h" + fs * 0.3 + " v" + fs * 0.3 + '" stroke="#111" stroke-width="2" fill="none"/>'; rx += fs * 2.5; }
-          (g.refs || []).forEach(function (rf) { var c = /^E/.test(rf) ? "#0f6b3a" : /^D/.test(rf) ? "#f4c542" : "#c8102e", w = fs * (0.6 + 0.55 * rf.length); s += '<rect x="' + rx + '" y="' + ry + '" width="' + w + '" height="' + fs * 1.15 + '" rx="2" fill="' + c + '"/><text x="' + (rx + w / 2) + '" y="' + (ry + fs * 0.93) + '" text-anchor="middle" font-size="' + fs * 0.9 + '" font-weight="700" fill="' + (/^D/.test(rf) ? "#111" : "#fff") + '">' + rf + "</text>"; rx += w + 5; });
-          (g.text || []).forEach(function (t, k) { s += '<text x="' + (x + 10) + '" y="' + (y0 + 8 + fs * 1.15 + fs * 1.2 * (k + 1)) + '" font-size="' + fs * 1.05 + '" fill="#fff" opacity="' + (on ? 1 : 0.8) + '">' + t + "</text>"; });
+          if (g.num) { s += '<rect x="' + rx + '" y="' + ry + '" width="' + fs * 2.3 + '" height="' + fs * 1.15 + '" rx="2" fill="#fff"/><text x="' + (rx + fs * 1.15) + '" y="' + (ry + fs * 0.93) + '" text-anchor="middle" font-size="' + fs * 0.9 + '" font-weight="700" fill="#111" dx="' + fs * 0.3 + '">' + esc(g.num) + '</text><path d="M' + (rx + fs * 0.3) + " " + (ry + fs * 0.9) + " l" + fs * 0.5 + " " + -fs * 0.55 + " m" + -fs * 0.3 + " 0 h" + fs * 0.3 + " v" + fs * 0.3 + '" stroke="#111" stroke-width="2" fill="none"/>'; rx += fs * 2.5; }
+          (g.refs || []).forEach(function (rf) { var c = /^E/.test(rf) ? "#0f6b3a" : /^D/.test(rf) ? "#f4c542" : "#c8102e", w = fs * (0.6 + 0.55 * rf.length); s += '<rect x="' + rx + '" y="' + ry + '" width="' + w + '" height="' + fs * 1.15 + '" rx="2" fill="' + c + '"/><text x="' + (rx + w / 2) + '" y="' + (ry + fs * 0.93) + '" text-anchor="middle" font-size="' + fs * 0.9 + '" font-weight="700" fill="' + (/^D/.test(rf) ? "#111" : "#fff") + '">' + esc(rf) + "</text>"; rx += w + 5; });
+          (g.text || []).forEach(function (t, k) { s += '<text x="' + (x + 10) + '" y="' + (y0 + 8 + fs * 1.15 + fs * 1.2 * (k + 1)) + '" font-size="' + fs * 1.05 + '" fill="#fff" opacity="' + (on ? 1 : 0.8) + '">' + esc(t) + "</text>"; });
           var ax = x + sw - 18, ay = y0 + hh - 12, sd = g.arrow || 0;
           s += sd ? '<path d="M' + (ax - 5 * sd) + " " + ay + " l" + 10 * sd + " -12 m" + -6 * sd + " 0 h" + 6 * sd + ' v6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>' : '<path d="M' + ax + " " + (ay - 13) + ' v12 m-5 -5 l5 5 l5 -5" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
         });
@@ -214,14 +216,16 @@
       if (opt.bar !== false) {
         var bh = Math.max(46, Math.min(62, H * 0.15)), by = H - bh - 8, bw = Math.min(W - 16, W * 0.74), bx0 = (W - bw) / 2, dark = opt.theme !== "jour";
         s += '<rect x="' + bx0 + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="6" fill="' + (dark ? "rgba(8,9,11,.9)" : "rgba(255,255,255,.92)") + '" stroke="' + (dark ? "#2c323a" : "#c9ced3") + '"/>';
-        var lx = bx0 + 14, lanes = opt.lanes || [], ah = bh * 0.56, ay2 = by + (bh - ah) / 2;
-        lanes.forEach(function (ln, i) {
-          var c = ln.go ? T.route : T.dim, x = lx + i * ah * 0.55 + ah * 0.2, bend = (ln.d || 0) * ah * 0.24;
-          s += '<path d="M' + x + " " + (ay2 + ah) + " V" + (ay2 + ah * 0.45) + " Q" + x + " " + (ay2 + ah * 0.18) + " " + (x + bend) + " " + (ay2 + ah * 0.14) + '" stroke="' + c + '" stroke-width="' + (ah * 0.11).toFixed(1) + '" fill="none" stroke-linecap="round"/><path d="M' + (x + bend - ah * 0.14) + " " + (ay2 + ah * 0.2) + " L" + (x + bend) + " " + ay2 + " L" + (x + bend + ah * 0.14) + " " + (ay2 + ah * 0.2) + 'Z" fill="' + c + '"/>';
-        });
-        var tx = lanes.length ? lx + lanes.length * ah * 0.55 + 22 : bx0 + 16, dist = String(opt.dist || "").split(" ");
-        s += '<text x="' + tx + '" y="' + (by + bh * 0.68) + '" font-size="' + bh * 0.55 + '" fill="' + T.text + '" font-family="JetBrains Mono, ui-monospace, monospace">' + dist[0] + '<tspan font-size="' + bh * 0.24 + '" fill="' + T.dim + '"> ' + (dist[1] || "") + "</tspan></text>";
-        if (opt.say) s += '<text x="' + (bx0 + bw - 14) + '" y="' + (by + bh * 0.6) + '" text-anchor="end" font-size="' + bh * 0.22 + '" letter-spacing="2" fill="' + T.dim + '">' + String(opt.say).toUpperCase() + "</text>";
+        // Les voies d'Igor (croquis 78) : toutes, avec toutes leurs flèches, dans un peu moins de la moitié de la
+        // barre, à sa hauteur ; la distance commence après.
+        var lx = bx0 + 8, lanes = (opt.lanes || []).map(function (l) { return l && l.dirs ? l : { dirs: [l && l.d < 0 ? "l" : l && l.d > 0 ? "r" : "s"], go: l && l.go ? (l.d < 0 ? "l" : l.d > 0 ? "r" : "s") : "" }; }), tx = bx0 + 16;
+        if (lanes.length) {
+          var LB = laneBarre(lanes, bw * 0.46), lk = Math.min(1, (bh - 10) / LB.h), lsv = laneSvg(lanes, { place: bw * 0.46, couleur: T.route });
+          if (lsv) { s += '<g transform="translate(' + lx.toFixed(1) + " " + (by + (bh - LB.h * lk) / 2).toFixed(1) + ") scale(" + lk.toFixed(3) + ')">' + lsv + "</g>"; tx = lx + LB.largeur * lk + 16; }
+        }
+        var dist = String(opt.dist || "").split(" ");
+        s += '<text x="' + tx.toFixed(1) + '" y="' + (by + bh * 0.68) + '" font-size="' + bh * 0.55 + '" fill="' + T.text + '" font-family="Barlow, \'Igor Barlow\', sans-serif">' + esc(dist[0]) + '<tspan font-size="' + bh * 0.24 + '" fill="' + T.dim + '"> ' + esc(dist[1] || "") + "</tspan></text>";
+        if (opt.say) s += '<text x="' + (bx0 + bw - 14) + '" y="' + (by + bh * 0.6) + '" text-anchor="end" font-size="' + bh * 0.22 + '" letter-spacing="2" fill="' + T.dim + '">' + esc(String(opt.say).toUpperCase()) + "</text>";
       }
       return s + "</svg>";
     }
@@ -248,7 +252,7 @@
   function carJunctionOpts(J, W, H, theme) {
     var p = { lanes: J.lanes || undefined, exitLanes: J.exitLanes, side: J.side === "l" ? "left" : J.side === "r" ? "right" : J.side, angle: J.angle, arms: J.arms, exit: J.exit, branches: J.branches || undefined };
     if (/^sortie/.test(J.model)) p.side = undefined;
-    var lanes = String(J.laneCode || "").split(",").filter(Boolean).map((q) => { var p2 = q.split("*"); return { dirs: p2[0].split(""), go: p2[1] || "" }; }).map((l) => ({ go: !!l.go, d: /[rbd]/.test(l.go || l.dirs[0]) ? 1 : /[lac]/.test(l.go || l.dirs[0]) ? -1 : 0 }));
+    var lanes = laneDecode(J.laneCode);
     if (J.model === "preselection") { p.go = lanes.findIndex((l) => l.go); p.lanes = undefined; }
     var signs = [], left = J.side === "l" || J.side === "left";
     var towns = String(J.to || "").split(/,\s*|\s*\/\s*/).filter(Boolean).slice(0, 2).join(" · ");

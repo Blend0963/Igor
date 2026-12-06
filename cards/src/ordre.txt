@@ -3,6 +3,7 @@
 # Tout fichier .js de cards/src/ doit être cité ici, une seule fois.
 shared/header.js
 shared/helpers.js
+shared/fleches.js
 wall/status-bar.js
 wall/igor-wall.js
 wall/igor-journal-card.js

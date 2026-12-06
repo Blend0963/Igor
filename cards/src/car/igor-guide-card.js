@@ -158,7 +158,7 @@
       // The same rule as the phone's: the turn shown about 12 s before it, « Continuez » until then.
       if (next && dn <= gpsReveal(this.speed(), 1)) next.huShown = true;
       var hush = !!(next && !next.huShown && this.card.config.turn_reveal !== "avant");
-      return { icon: hush ? "mdi:arrow-up" : next ? next.icon : "mdi:flag-checkered", dist: "≈ " + gpsMetres(dn), text: hush ? "Continuez" : next ? (next.short || next.text) : (this.dest.name !== "destination" ? this.dest.name : "Arrivée"),
+      return { icon: hush ? "tout-droit" : next ? next.picto || next.icon : "arrivee", dist: "≈ " + gpsMetres(dn), text: hush ? "Continuez" : next ? (next.short || next.text) : (this.dest.name !== "destination" ? this.dest.name : "Arrivée"),
         then: hush ? "" : nx2 && !/^ARRIVE/.test(nx2.m) && nx2.at - next.at <= 200 ? "puis " + (nx2.short || nx2.text).replace(/^./, (x) => x.toLowerCase()) : next && next.road ? next.road : "",
         eta: hhmm(new Date(Date.now() + secs * 1000)), left: gpsMetres(left), min: Math.max(1, Math.round(secs / 60)), jam: R.delay >= 60 ? Math.round(R.delay / 60) : 0,
         dest: this.dest.name !== "destination" ? this.dest.name : "", relay: true, _i: i, _dn: dn, _next: next, _left: left };
@@ -292,7 +292,7 @@
       this.style(CAR_HEAD + "\n" + [
         "ha-card { gap: 6px; }",
         ".turn { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px; align-items: center; --mdc-icon-size: 50px; }",
-        ".turn ha-icon { color: #59d0e0; }",
+        ".turn ha-icon, .turn .fl { color: #59d0e0; } .turn .fl { display: block; width: var(--mdc-icon-size); height: var(--mdc-icon-size); --fleche-fond: #111418; } .turn .fl > svg, .turn .fl > ha-icon { display: block; width: 100%; height: 100%; }",
         ".dist { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }",
         ".tx { font-size: 13px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }",
         ".then { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
@@ -392,7 +392,8 @@
         this.relayTag.style.cssText = "font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:" + CAR_WARN + ";border:1px solid " + CAR_WARN + ";padding:2px 6px";
       }
       var t = el("div", "turn", this.guide);
-      this.gIcon = icon(t, "mdi:arrow-up");
+      // La flèche d'Igor (croquis 78), la même que sur le téléphone et l'application.
+      this.gIcon = el("span", "fl", t); flechePose(this.gIcon, "tout-droit");
       var tt = el("div", "", t);
       this.gDist = el("div", "dist", tt); this.gText = el("div", "tx", tt); this.gThen = el("div", "then", tt);
       // Mode dégradé: what the driver should know, and Waze a touch away.
@@ -831,7 +832,7 @@
         var after = Jx.model === "rond_point" ? "après le rond-point" : /^(sortie|echangeur)/.test(Jx.model) ? "après la sortie" : Jx.model === "bifurcation" ? "après la bifurcation" : "ensuite";
         g = Object.assign({}, g, { icon: Jx.nextIcon || g.icon, dist: Jx.nextM != null ? gpsMetres(Math.max(0, Jx.d) + Jx.nextM) : "", text: after + " · " + Jx.nextText, then: "" });
       }
-      this.gIcon.setAttribute("icon", g.icon || "mdi:arrow-up");
+      flechePose(this.gIcon, g.icon || "tout-droit");
       // « ≈ » (mode dégradé) small before the figure: the distance stays on one line.
       var gd = String(g.dist || ""), approx = gd.indexOf("≈ ") === 0;
       this.gDist.textContent = approx ? gd.slice(2) : gd;

@@ -683,7 +683,7 @@
       legs.forEach((leg, li) => (leg.steps || []).forEach((st) => {
         var x = gpsStep(st);
         // The end of a leg before the last: the stop, not the destination.
-        if (li < legs.length - 1 && (st.maneuver || {}).type === "arrive") { var v = (d.via || [])[li]; x.text = "Étape" + (v ? " : " + v.name : ""); x.icon = "mdi:flag-variant"; }
+        if (li < legs.length - 1 && (st.maneuver || {}).type === "arrive") { var v = (d.via || [])[li]; x.text = "Étape" + (v ? " : " + v.name : ""); x.icon = "mdi:flag-variant"; x.picto = flecheCode("etape", li + 1); }
         raw.push(x);
       }));
       this.useRoute(r.geometry.coordinates, raw, r.duration || 0, "osrm");
@@ -702,7 +702,8 @@
       if (key !== this.laneKey) {
         this.laneKey = key;
         box.innerHTML = "";
-        if (ln) box.innerHTML = laneSvg(laneDecode(laneEncode(ln.lanes)), { color: "#59d0e0", glow: "rgba(89,208,224,.7)" });
+        // Les voies d'Igor (croquis 78) : jamais plus larges que le bandeau, rien de coupé jusqu'à 12 voies.
+        if (ln) box.innerHTML = laneSvg(laneDecode(laneEncode(ln.lanes)), { couleur: "#59D0E0", place: Math.max(160, ((this.$("nav") || {}).clientWidth || 340) - 110) });
         box.hidden = !ln;
       }
       // For the head unit: the lanes and how far their stretch begins.
@@ -2212,7 +2213,8 @@
       var $ = this.$;
       $("nav").hidden = false;
       $("nav").className = "nav" + (cls ? " " + cls : "");
-      $("navIcon").setAttribute("icon", icon);
+      // La flèche d'Igor (croquis 78) ; ce qui n'est pas une manœuvre (« calcul… ») reste une icône.
+      flechePose($("navIcon"), icon);
       $("navD").textContent = dist;
       $("navT").textContent = text;
       // Under it, as the blue signs: the roads' numbers, « direction … ».
@@ -2435,7 +2437,7 @@
         // places (« direction Fleury-les-Aubrais ») only when the turn comes
         // (about 25 s ahead: 250 m in town, up to 1.5 km on a motorway).
         var soon = dn < Math.max(250, Math.min(1500, this.speedMps() * 25));
-        if (!(this.bannerHold > now)) this.banner(next.icon, gpsMetres(dn), soon ? next.text : next.short || next.text, "", soon ? next : null);
+        if (!(this.bannerHold > now)) this.banner(next.picto || next.icon, gpsMetres(dn), soon ? next.text : next.short || next.text, "", soon ? next : null);
         // Spoken at 1 km on fast roads, 400 m, 100 m, and at the turn.
         var key = next.at.toFixed(0), sp = this.spoken[key] || 0;
         var stage = dn < 40 ? 3 : dn < 130 ? 2 : dn < 450 ? 1 : 0;
@@ -2493,7 +2495,7 @@
           lanes: "", laneD: "", turnD: "", exit: "", to: "", refs: "" });
         return;
       }
-      this.publishGuide({ icon: next ? next.icon : "mdi:flag-checkered", dist: next ? gpsMetres(next.at - along) : gpsMetres(left),
+      this.publishGuide({ icon: next ? next.picto || next.icon : "arrivee", dist: next ? gpsMetres(next.at - along) : gpsMetres(left),
         text: next ? (next.short || next.text) : (d && d.name) || "destination", then: this.thenText ? this.thenText(R, along, next) : "",
         eta: hhmm(eta), left: gpsMetres(left), min: Math.max(1, Math.round(secs / 60)), jam: jamMin, dest: d && d.name !== "destination" ? d.name : "",
         // The junction: the lanes (and how far), the exit's number, the sign's places and road numbers.

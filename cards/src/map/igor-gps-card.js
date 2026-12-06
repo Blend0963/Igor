@@ -478,7 +478,7 @@
         // guidance: the next turn on top, the rest of the way at the bottom, the destination panel
         ".nav { position: absolute; z-index: 2; top: 10px; left: 64px; right: 142px; display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: var(--igor-radius, 3px); background: rgba(7,8,10,0.92); border: 1px solid #22262c; border-left: 4px solid #59d0e0; color: #e9e4da; font-family: " + MONO + "; --mdc-icon-size: 44px; }" +
         ".nav[hidden], .eta[hidden], .panel[hidden] { display: none; }" +
-        ".nav ha-icon { color: #59d0e0; flex: none; } .nav .d { font-family: 'Chakra Petch', " + MONO + "; font-size: 30px; font-weight: 500; line-height: 1; } .nav .t { font-size: 14px; color: #c9ccd1; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }" +
+        ".nav ha-icon, .nav > .fl { color: #59d0e0; flex: none; } .nav > .fl { display: grid; place-items: center; } .nav > .fl > svg { width: var(--mdc-icon-size, 44px); height: var(--mdc-icon-size, 44px); } .nav .d { font-family: 'Chakra Petch', " + MONO + "; font-size: 30px; font-weight: 500; line-height: 1; } .nav .t { font-size: 14px; color: #c9ccd1; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }" +
         ".nav.arrived { border-left-color: #5cc28f; } .nav.arrived ha-icon { color: #5cc28f; } .nav.wait { border-left-color: #d9a441; }" +
         ".eta { position: absolute; z-index: 2; bottom: 12px; left: 12px; right: 12px; display: flex; gap: 14px; align-items: baseline; justify-content: space-around; padding: 8px 12px; border-radius: var(--igor-radius, 3px); background: rgba(7,8,10,0.88); border: 1px solid #22262c; color: #e9e4da; font-family: " + MONO + "; font-size: 15px; pointer-events: none; }" +
         ".walk .hud.sp, .walk .hud.lim { display: none !important; }" +
@@ -660,7 +660,7 @@
         ".dock #locate[data-st=live] { color: #fff; background: #2f8bff; border-color: #2f8bff; } .dock #locate[data-st=denied] { color: #e5534b; border-color: #e5534b; } .dock #locate[data-st=off] { color: var(--dim); }" +
         ".dock #locate[data-st=search] ha-icon { animation: locpulse 1.1s ease-in-out infinite; } @keyframes locpulse { 50% { opacity: .3; } }" +
         ".dock .dside button { width: 48px; height: 48px; border-radius: 6px; background: var(--ui); border: 1px solid var(--bd); color: var(--tx); box-shadow: var(--sh); display: grid; place-items: center; cursor: pointer; --mdc-icon-size: 22px; } .dock .dside button[hidden] { display: none; }" +
-        ".dock .nav { top: calc(68px + env(safe-area-inset-top, 0px)); left: 10px !important; right: 10px; background: var(--ui); border-color: var(--bd); border-left-color: var(--acc); color: var(--tx); box-shadow: var(--sh); } .dock .nav ha-icon { color: var(--acc); } .dock .nav .t { color: var(--dim); }" +
+        ".dock .nav { top: calc(68px + env(safe-area-inset-top, 0px)); left: 10px !important; right: 10px; background: var(--ui); border-color: var(--bd); border-left-color: var(--acc); color: var(--tx); box-shadow: var(--sh); } .dock .nav ha-icon, .dock .nav > .fl { color: var(--acc); } .dock .nav .t { color: var(--dim); }" +
         ".dock .snap { top: calc(130px + env(safe-area-inset-top, 0px)); }" +
         ".dock .jinset { top: calc(150px + env(safe-area-inset-top, 0px)); left: 10px; right: 10px; }" +
         ".dock .side { top: calc(150px + env(safe-area-inset-top, 0px)); }" +
@@ -749,7 +749,7 @@
         '<button id="full" data-l="Plein écran" title="Plein écran"><ha-icon icon="mdi:fullscreen"></ha-icon></button></div>' +
         '<div class="dbar" id="dbar"><ha-icon icon="mdi:magnify"></ha-icon><span>Où allez-vous ?</span><button type="button" class="dmic" id="dmic" title="Parler à Igor">' + gpsEye(22) + '</button></div><div class="dside" id="dside"></div>' +
         '<div class="igans" id="igans" hidden></div>' +
-        '<div class="jinset" id="jinset" hidden></div><div class="nav" id="nav" hidden><ha-icon id="navIcon" icon="mdi:arrow-up"></ha-icon><div style="min-width:0"><div class="d" id="navD"></div><div class="t" id="navT"></div><div class="x" id="navX" hidden></div><div class="l" id="navL" hidden></div></div></div>' +
+        '<div class="jinset" id="jinset" hidden></div><div class="nav" id="nav" hidden><span id="navIcon" class="fl"></span><div style="min-width:0"><div class="d" id="navD"></div><div class="t" id="navT"></div><div class="x" id="navX" hidden></div><div class="l" id="navL" hidden></div></div></div>' +
         '<div class="glow" id="glow" hidden></div>' +
         '<div class="side"><div class="alert" id="alert" hidden><ha-icon id="alIcon" icon="mdi:cctv"></ha-icon><div id="alS"></div><b id="alT"></b><div class="bar2"><i id="alBar"></i></div></div>' +
         '<div class="tbar" id="tbar" hidden><span class="top" id="tbTop"></span><div class="tk" id="tbTrack"></div><b id="tbMain"></b><span id="tbSub"></span></div></div>' +
@@ -2103,7 +2103,7 @@
         var i = R.steps.indexOf(next), nx = i >= 0 ? R.steps[i + 1] : null, rn = this.roadName;
         v = [Date.now(), J.model, Math.round(next.at - along), J.side || "", J.lanes || "", J.exitLanes || "", J.branches || "", J.exit || "", J.angle != null ? Math.round(J.angle) : "",
           (J.arms || []).join(","), this.laneNow ? this.laneNow.code : "", next.exit || "", (next.refs || []).join(" ").slice(0, 16), String(next.to || "").slice(0, 40),
-          rn ? (rn.refs || []).join(" ").slice(0, 14) : "", String(J.town || "").slice(0, 28), nx ? nx.icon : "", nx ? String(nx.short || nx.text || "").slice(0, 40) : "", nx ? Math.round(nx.at - next.at) : ""].map(clean).join("|").slice(0, 255);
+          rn ? (rn.refs || []).join(" ").slice(0, 14) : "", String(J.town || "").slice(0, 28), nx ? nx.picto || nx.icon : "", nx ? String(nx.short || nx.text || "").slice(0, 40) : "", nx ? Math.round(nx.at - next.at) : ""].map(clean).join("|").slice(0, 255);
       }
       var key = v.replace(/^\d+\|/, "").replace(/^([^|]*\|)(\d+)/, (m0, a, d) => a + Math.round(Number(d) / 50));
       var t = Date.now();
