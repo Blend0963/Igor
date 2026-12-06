@@ -131,6 +131,40 @@ export function relaisWebhook(haUrl: string, id: string, fetchImpl: typeof fetch
   };
 }
 
+/** L'événement de Home Assistant par lequel passent les mesures quand aucun webhook n'est réglé. */
+export const EVENEMENT_VOITURE = "igor_voiture";
+
+/**
+ * Le relais sans webhook : l'événement `igor_voiture` créé par l'API de Home Assistant
+ * (`POST haUrl/api/events/igor_voiture`), avec le jeton du cœur (un administrateur : seul un
+ * administrateur peut créer un événement). Le corps est le même que pour le webhook ; dans
+ * Home Assistant, `trigger.event.data` remplace `trigger.json`. true si Home Assistant a répondu
+ * 2xx en 3 s. Ne lève jamais, ne journalise rien : ni l'adresse ni le jeton ne sortent d'ici.
+ */
+export function relaisEvenement(haUrl: string, jeton: string, fetchImpl: typeof fetch = fetch, delaiMs = RELAIS_DELAI_MS, raison?: (r: string) => void): (body: unknown) => Promise<boolean> {
+  if (!jeton) return async () => false;
+  const url = `${haUrl.replace(/\/+$/, "")}/api/events/${EVENEMENT_VOITURE}`;
+  const dit = (r: string) => { try { raison?.(r); } catch { /* le journal n'empêche rien */ } };
+  return async (body) => {
+    const signal = AbortSignal.timeout(delaiMs);
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${jeton}` },
+        body: JSON.stringify(body),
+        redirect: "manual",
+        signal,
+      });
+      await res.body?.cancel().catch(() => {});
+      if (!res.ok) dit(`HTTP ${res.status}`);
+      return res.ok;
+    } catch {
+      dit(signal.aborted ? "délai dépassé" : "injoignable");
+      return false;
+    }
+  };
+}
+
 export const FILE_VUE_MAX = 2000;
 export const FILE_VUE_JOURS = 30;
 const ID = /^[0-9a-f]{32}$/;

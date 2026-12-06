@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FileVue, lecteurReglages, parseVoitureReglages, relaisWebhook } from "./voiture-relais.js";
+import { FileVue, lecteurReglages, parseVoitureReglages, relaisEvenement, relaisWebhook, EVENEMENT_VOITURE } from "./voiture-relais.js";
 
 // Des valeurs inventées : ni le vrai identifiant, ni les vraies entités ne sont dans ce dépôt.
 const ID_WEBHOOK = "identifiant-invente-0001";
@@ -69,6 +69,35 @@ describe("voiture.json", () => {
     utimesSync(file, new Date(), new Date(Date.now() + 9000));
     expect(lit()).toBeUndefined();
     expect(lines.join("\n")).not.toMatch(/essai_|input_button|lock\./);
+  });
+});
+
+describe("le relais par un événement de Home Assistant (sans webhook)", () => {
+  const JETON = "jeton-du-coeur-0123456789";
+  it("crée l'événement igor_voiture avec le corps tel quel, par le jeton du cœur", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const relais = relaisEvenement("http://ha.example:8123/", JETON, (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response("{}", { status: 200 }); }) as never);
+    expect(await relais({ available: true, ts: 5, device: "Essai", pids: { "0C": 850 } })).toBe(true);
+    expect(EVENEMENT_VOITURE).toBe("igor_voiture");
+    expect(calls[0].url).toBe("http://ha.example:8123/api/events/igor_voiture");
+    expect(calls[0].init.method).toBe("POST");
+    expect((calls[0].init.headers as Record<string, string>).authorization).toBe(`Bearer ${JETON}`);
+    expect(calls[0].init.redirect).toBe("manual");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ available: true, ts: 5, device: "Essai", pids: { "0C": 850 } });
+  });
+  it("rend false sans lever et dit pourquoi, sans le jeton ni l'adresse", async () => {
+    const raisons: string[] = [];
+    const note = (r: string) => raisons.push(r);
+    expect(await relaisEvenement("http://ha.example", JETON, (async () => new Response("", { status: 401 })) as never, 3000, note)({})).toBe(false);
+    expect(await relaisEvenement("http://ha.example", JETON, (async () => { throw new Error(`échec ${JETON}`); }) as never, 3000, note)({})).toBe(false);
+    const lent = (async (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)))) as never;
+    expect(await relaisEvenement("http://ha.example", JETON, lent, 30, note)({})).toBe(false);
+    expect(raisons).toEqual(["HTTP 401", "injoignable", "délai dépassé"]);
+  });
+  it("sans jeton, ne relaie rien", async () => {
+    let appele = false;
+    expect(await relaisEvenement("http://ha.example", "", (async () => { appele = true; return new Response("", { status: 200 }); }) as never)({})).toBe(false);
+    expect(appele).toBe(false);
   });
 });
 
