@@ -1,3 +1,11 @@
+## 0.72.1 — Les sources du vidéoprojecteur, depuis tous les appareils
+
+- **Choisir les sources affichées d'un lecteur sans passer par le site.** Dans l'application (téléphone, tablette du mur, autoradio), un appui long sur la tuile d'un lecteur qui a des sources (le vidéoprojecteur, la télévision) montre une nouvelle ligne **« Sources affichées › »** : toutes les sources de l'appareil, chacune avec un interrupteur. Gardez par exemple HDMI 1 et HDMI 2, masquez le reste.
+- **Le réglage vaut pour tous les écrans** : il est gardé sur la tuile, sur le site, et chaque tuile de ce lecteur, sur chaque tableau d'Igor, le suit. Une source masquée disparaît des gros boutons partout. Une source au moins reste affichée, vingt au plus.
+- **Qui peut le faire** : un appareil qui commande déjà ce lecteur (la tablette pour les lecteurs de ses vues, un téléphone administrateur), et seulement pour un lecteur posé sur une tuile de ses tableaux. Le changement s'annule depuis l'éditeur du site, comme les autres.
+- Les noms des sources se donnent toujours sur le site, sur la tuile ; ils sont gardés quand vous masquez ou réaffichez une source.
+- **À déployer avant la prochaine version de l'application Android**, qui utilise cette nouvelle possibilité du site. Il faut que le compte d'écriture des tableaux soit réglé (le même que pour l'éditeur du site).
+
 ## 0.72.0 — Les flèches et les voies d'Igor
 
 - **Une seule famille de flèches, dessinée par Igor**, sur le téléphone (Igor Explorer), l'autoradio et l'application : tourner, légèrement, franchement, demi-tour, sortie, bretelle d'insertion, fourche, péage, ferry, départ, étape numérotée, arrivée à gauche ou à droite. Les anciennes icônes génériques disparaissent.

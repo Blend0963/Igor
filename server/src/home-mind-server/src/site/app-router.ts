@@ -49,6 +49,7 @@ import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 import { appReadRoutes } from "./app-read.js";
+import { appSourceRoutes } from "./app-sources.js";
 import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
@@ -686,6 +687,8 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
+  // Les sources affichées d'un lecteur, sur ses tuiles (site/app-sources.ts) : pour tout appareil qui le commande.
+  appSourceRoutes(router, { ha: options.ha, dashboards: options.dashboards, editor: options.editor, reach: reachOf, bodyOf: (req) => object(req), log, now });
 
   // Le guidage du téléphone vers l'autoradio (site/guidage-relais.ts) : en mémoire seulement.
   const guidage = options.messages && options.phone
