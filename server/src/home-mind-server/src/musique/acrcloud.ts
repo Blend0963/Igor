@@ -27,7 +27,7 @@ export const DELAI_ACR_MS = 8_000;
 const REPONSE_MAX = 256 * 1024;
 
 export type ResultatAcr =
-  | { statut: "trouvee"; titre: string; artistes: string[] }
+  | { statut: "trouvee"; titre: string; artistes: string[]; deezer?: string }
   | { statut: "inconnue" | "limite" | "indisponible" | "non_reglee" };
 
 export interface OptionsAcr {
@@ -70,7 +70,22 @@ function morceau(corps: Record<string, unknown>): ResultatAcr {
     .map((a) => (a && typeof a === "object" ? (a as { name?: unknown }).name : undefined))
     .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
     .slice(0, 10);
-  return { statut: "trouvee", titre: title, artistes };
+  const deezer = numeroDeezer((premier as { external_metadata?: unknown }).external_metadata);
+  return deezer ? { statut: "trouvee", titre: title, artistes, deezer } : { statut: "trouvee", titre: title, artistes };
+}
+
+/**
+ * Le numéro du morceau chez Deezer (`external_metadata.deezer.track.id`), quand le projet ACRCloud
+ * a coché Deezer : seulement des chiffres (texte ou entier positif), 20 au plus. Il ne sert qu'à
+ * l'appareil, pour « Ouvrir dans Deezer » (https://www.deezer.com/track/<numéro>).
+ */
+function numeroDeezer(externe: unknown): string | undefined {
+  if (!externe || typeof externe !== "object") return undefined;
+  const deezer = (externe as { deezer?: unknown }).deezer;
+  const track = deezer && typeof deezer === "object" ? (deezer as { track?: unknown }).track : undefined;
+  const id = track && typeof track === "object" ? (track as { id?: unknown }).id : undefined;
+  const texte = typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? String(id) : id;
+  return typeof texte === "string" && /^[0-9]{1,20}$/.test(texte) ? texte : undefined;
 }
 
 export async function identifier(audio: Buffer, format: "m4a" | "wav", o: OptionsAcr): Promise<ResultatAcr> {

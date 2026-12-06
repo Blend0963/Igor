@@ -96,6 +96,16 @@ describe("identifier", () => {
     expect(await identifier(AUDIO, "m4a", { env: ENV, fetch: f })).toEqual({ statut: "trouvee", titre: "T", artistes: ["Z"] });
   });
 
+  it("le numéro Deezer du morceau, quand ACRCloud le donne, et seulement des chiffres", async () => {
+    const avec = (deezer: unknown) => json({ status: { code: 0 }, metadata: { music: [{ title: "T", artists: [{ name: "A" }], external_metadata: { deezer } }] } });
+    const lit = async (deezer: unknown) => identifier(AUDIO, "m4a", { env: ENV, fetch: faux(() => avec(deezer)).f });
+    expect(await lit({ track: { id: "3135556" } })).toEqual({ statut: "trouvee", titre: "T", artistes: ["A"], deezer: "3135556" });
+    expect(await lit({ track: { id: 3135556 } })).toEqual({ statut: "trouvee", titre: "T", artistes: ["A"], deezer: "3135556" });
+    for (const mauvais of [{ track: { id: "../x" } }, { track: { id: "12 34" } }, { track: { id: -5 } }, { track: { id: 1.5 } }, { track: { id: "1".repeat(21) } }, { track: {} }, "3135556", null]) {
+      expect(await lit(mauvais), JSON.stringify(mauvais)).toEqual({ statut: "trouvee", titre: "T", artistes: ["A"] });
+    }
+  });
+
   it("une réponse trop grosse est coupée en route : indisponible, sans tout lire", async () => {
     // Annoncée trop grosse : refusée sur l'en-tête.
     const annoncee = faux(() => new Response("{}", { status: 200, headers: { "content-length": String(10 * 1024 * 1024) } }));

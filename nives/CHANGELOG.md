@@ -1,10 +1,11 @@
-## 0.72.1 — Les sources du vidéoprojecteur, depuis tous les appareils
+## 0.72.1 — Les sources du vidéoprojecteur, depuis tous les appareils ; « Ouvrir dans Deezer »
 
 - **Choisir les sources affichées d'un lecteur sans passer par le site.** Dans l'application (téléphone, tablette du mur, autoradio), un appui long sur la tuile d'un lecteur qui a des sources (le vidéoprojecteur, la télévision) montre une nouvelle ligne **« Sources affichées › »** : toutes les sources de l'appareil, chacune avec un interrupteur. Gardez par exemple HDMI 1 et HDMI 2, masquez le reste.
 - **Le réglage vaut pour tous les écrans** : il est gardé sur la tuile, sur le site, et chaque tuile de ce lecteur, sur les tableaux de l'appareil qui le règle, le suit. Une source masquée disparaît des gros boutons partout. Une source au moins reste affichée, vingt au plus.
 - **Qui peut le faire** : un appareil qui commande déjà ce lecteur (la tablette pour les lecteurs de ses vues, un téléphone administrateur), et seulement pour un lecteur posé sur une tuile de ses tableaux. Le changement s'annule depuis l'éditeur du site, comme les autres.
 - Les noms des sources se donnent toujours sur le site, sur la tuile ; ils sont gardés quand vous masquez ou réaffichez une source.
-- **À déployer avant la prochaine version de l'application Android**, qui utilise cette nouvelle possibilité du site. Il faut que le compte d'écriture des tableaux soit réglé (le même que pour l'éditeur du site).
+- **« Ouvrir dans Deezer »** après « C'est quoi cette chanson ? » : si vous avez coché Deezer dans votre projet ACRCloud (« third party IDs »), Igor renvoie avec la réponse le numéro du morceau chez Deezer, et l'application (autoradio, téléphone) affiche un bouton qui ouvre le morceau dans Deezer. Sans Deezer coché, ou pour un morceau absent de Deezer, rien ne change.
+- **À déployer avant la prochaine version de l'application Android**, qui utilise ces nouvelles possibilités du site. Il faut que le compte d'écriture des tableaux soit réglé (le même que pour l'éditeur du site).
 
 ## 0.72.0 — Les flèches et les voies d'Igor
 
