@@ -95,7 +95,7 @@ export async function identifier(audio: Buffer, format: "m4a" | "wav", o: Option
       log(`[musique] ACRCloud indisponible (HTTP ${res.status})`);
       return { statut: "indisponible" };
     }
-    texte = await res.text();
+    texte = await lireBorne(res, REPONSE_MAX);
   } catch (err) {
     const nom = err instanceof Error ? err.name : "";
     log(`[musique] ACRCloud indisponible (${nom === "TimeoutError" || nom === "AbortError" ? "délai dépassé" : "injoignable"})`);
@@ -124,4 +124,28 @@ export async function identifier(audio: Buffer, format: "m4a" | "wav", o: Option
   }
   log(`[musique] ACRCloud indisponible (code ${typeof code === "number" && Number.isInteger(code) ? code : "illisible"})`);
   return { statut: "indisponible" };
+}
+
+/** Le corps de la réponse, coupé dès qu'il dépasse `max` octets (rien d'énorme n'est gardé en mémoire). */
+async function lireBorne(res: Response, max: number): Promise<string> {
+  const annonce = Number(res.headers?.get?.("content-length") ?? NaN);
+  if (Number.isFinite(annonce) && annonce > max) {
+    await res.body?.cancel().catch(() => undefined);
+    return "";
+  }
+  if (!res.body) return (await res.text()).slice(0, max + 1);
+  const lecteur = res.body.getReader();
+  const morceaux: Uint8Array[] = [];
+  let taille = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    taille += value.byteLength;
+    if (taille > max) {
+      await lecteur.cancel().catch(() => undefined);
+      return "";
+    }
+    morceaux.push(value);
+  }
+  return Buffer.concat(morceaux).toString("utf8");
 }

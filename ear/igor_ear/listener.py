@@ -54,6 +54,8 @@ PREVIOUS_GAP = 2.0
 # While a television sounds, what Igor's listening window takes without the
 # name: an order, a question, or an answer this short.
 SHORT_ANSWER_WORDS = 3
+# La musique ne s'écoute que si Igor est nommé (pas la fenêtre après une réponse, pas le juge).
+MUSIC_REASONS = frozenset({"name", "after_name"})
 
 # What the smart judge is shown of the conversation before a sentence.
 CONTEXT_SENTENCES = 4
@@ -392,7 +394,9 @@ class Listener:
         entry.update(accepted=accepted, reason=reason)
         if accepted or self.keep_rejected_text:
             entry["text"] = text
-        music = accepted and self.music is not None and music_words.asked(text, self.rules.names)
+        # Seulement si Igor est nommé : ni la fenêtre après une réponse, ni le juge ne déclenchent l'écoute.
+        music = (accepted and reason in MUSIC_REASONS and self.music is not None
+                 and music_words.asked(text, self.rules.names))
         if music:
             # Observation : rien n'est enregistré, le journal dit WOULD LISTEN (music).
             entry["music"] = True

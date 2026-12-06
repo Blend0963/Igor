@@ -96,6 +96,18 @@ describe("identifier", () => {
     expect(await identifier(AUDIO, "m4a", { env: ENV, fetch: f })).toEqual({ statut: "trouvee", titre: "T", artistes: ["Z"] });
   });
 
+  it("une réponse trop grosse est coupée en route : indisponible, sans tout lire", async () => {
+    // Annoncée trop grosse : refusée sur l'en-tête.
+    const annoncee = faux(() => new Response("{}", { status: 200, headers: { "content-length": String(10 * 1024 * 1024) } }));
+    expect(await identifier(AUDIO, "m4a", { env: ENV, fetch: annoncee.f })).toEqual({ statut: "indisponible" });
+    // Sans en-tête : le flux est arrêté passé 256 Ko, la suite n'est jamais demandée.
+    let tires = 0;
+    const flux = new ReadableStream<Uint8Array>({ pull(c) { tires++; c.enqueue(new Uint8Array(64 * 1024).fill(32)); } });
+    const sansFin = faux(() => new Response(flux, { status: 200 }));
+    expect(await identifier(AUDIO, "m4a", { env: ENV, fetch: sansFin.f })).toEqual({ statut: "indisponible" });
+    expect(tires).toBeLessThan(10);
+  });
+
   it("JSON illisible, statut HTTP d'erreur, réseau coupé, délai dépassé : indisponible", async () => {
     const illisible = faux(() => new Response("<html>pas du json", { status: 200 }));
     expect(await identifier(AUDIO, "m4a", { env: ENV, fetch: illisible.f })).toEqual({ statut: "indisponible" });

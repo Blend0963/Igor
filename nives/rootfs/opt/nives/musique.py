@@ -127,6 +127,12 @@ def async_register(hass: Any) -> None:
     from .link import report_status
     from .security import is_locked, settings, user_allowed
 
+    # Une seule fois par démarrage : un rechargement de l'entrée ne la réenregistre pas.
+    store = hass.data.setdefault(DOMAIN, {})
+    if store.get("musique_view"):
+        return
+    store["musique_view"] = True
+
     class MusiqueView(HomeAssistantView):
         url = "/api/nives/musique"
         name = "api:nives:musique"

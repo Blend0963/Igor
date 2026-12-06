@@ -566,3 +566,27 @@ def test_music_without_the_feature_goes_to_act():
     listener, _, sent = make(["Igor, c'est quoi cette chanson ?"])
     e = listener.handle(audio())
     assert e["sent"] and "music" not in e and len(sent) == 1
+
+
+def test_music_in_the_followup_window_without_the_name_is_not_listened():
+    # Après une réponse d'Igor, « c'est quoi cette chanson ? » dit à quelqu'un d'autre n'ouvre pas le micro.
+    clock = Clock()
+    heard = iter(["Igor baisse les volets", "c'est quoi cette chanson"])
+    sent, asked = [], []
+
+    def stt(a):
+        return Transcript(next(heard), 0.3, 0.1, -0.2)
+
+    def do(a, conversation):
+        sent.append(conversation)
+        return Outcome(heard="(voxtral)", speech="D'accord ?", conversation_id="c1", continue_conversation=True)
+
+    def music(text):
+        asked.append(text)
+        return Outcome(heard="(musique)", speech="C'est Titre.")
+
+    listener = Listener(stt, Addressing(), do, clock=clock, music=music)
+    listener.handle(audio())
+    clock.t = 3
+    e = listener.handle(audio())
+    assert e["reason"] == "followup" and "music" not in e and asked == []
