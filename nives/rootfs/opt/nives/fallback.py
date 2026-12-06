@@ -358,8 +358,15 @@ rubik_faces = igor_faces
 
 
 def style(tiles_url: str, glyphs_url: str, theme: str = "nuit", buildings_3d: bool = True, opacity: float = 0.9,
-          fonts_url: str | None = None) -> dict[str, Any]:
-    c = PAL.get(theme, PAL["nuit"])
+          fonts_url: str | None = None, palette: dict[str, str] | None = None, height_factor: float = 1.0) -> dict[str, Any]:
+    # Un thème d'Igor (igor-geo) remplace, couche par couche, les couleurs du fond :
+    # on part de la palette de secours et on écrase ce que le thème donne (liste
+    # fermée des clés : une clé inconnue est ignorée ici aussi).
+    c = dict(PAL.get(theme, PAL["nuit"]))
+    if palette:
+        for k, v in palette.items():
+            if k in c:
+                c[k] = v
     w = lambda a, b, d: ["interpolate", ["exponential", 1.6], ["zoom"], a, b, 18, d]  # noqa: E731
     kind = lambda kinds: ["in", ["get", "kind"], ["literal", kinds]]  # noqa: E731
     name = ["coalesce", ["get", "name:fr"], ["get", "name"]]
@@ -414,7 +421,8 @@ def style(tiles_url: str, glyphs_url: str, theme: str = "nuit", buildings_3d: bo
          "paint": {"fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "height"], 9], 4, c["bld"], 40, c["bld2"]],
                    "fill-extrusion-opacity": max(0.3, min(1.0, opacity)), "fill-extrusion-vertical-gradient": True,
                    "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 15,
-                                             ["coalesce", ["get", "height"], ["*", ["coalesce", ["get", "building:levels"], 0], 3], 9]],
+                                             ["*", round(float(height_factor), 3),
+                                              ["coalesce", ["get", "height"], ["*", ["coalesce", ["get", "building:levels"], 0], 3], 9]]],
                    "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 13, 0, 15, ["coalesce", ["get", "min_height"], 0]]}}
         if buildings_3d else
         {"id": "buildings", "type": "fill", "source": src, "source-layer": "buildings", "minzoom": 13, "paint": {"fill-color": c["bld"], "fill-opacity": 0.9}})

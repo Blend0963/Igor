@@ -5,3 +5,4 @@ from . import fiches, lieux, photos  # noqa: F401 — G2 : lieux, sentiers, tran
 from . import routes, voiture  # noqa: F401 — G3 : itinéraires, trafic, HERE, voiture
 from . import mes_lieux  # noqa: F401 — les lieux gardés (Garder, Mes lieux)
 from . import cles  # noqa: F401 — les clés des services (Réglages d'Igor)
+from . import themes  # noqa: F401 — les thèmes de carte (croquis 75)
