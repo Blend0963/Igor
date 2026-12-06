@@ -67,6 +67,7 @@ map/gps-chercher.js
 map/gps-fiche.js
 map/gps-guidage-vue.js
 map/gps-trajets.js
+map/gps-theme-editor.js
 wall/igor-security-card.js
 system/igor-alerts-card.js
 wall/igor-notifications-card.js

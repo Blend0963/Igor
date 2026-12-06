@@ -338,11 +338,28 @@ def ecart_teinte(a: str, b: str) -> float:
     return round(math.hypot(a1 - a2, b1 - b2), 3)
 
 
-def _distingue(avant: str, fond: str, clarte_min: float, teinte_min: float = 0.15) -> dict[str, Any]:
+# Trois niveaux, comme la maquette du croquis 75 : 2 « lisible », 1 « limite »
+# (on avertit), 0 « illisible en roulant » (on avertit fort). On n'agit jamais.
+MOTS = ("illisible en roulant", "limite", "lisible")
+
+
+def _niveau_ligne(clarte: float, teinte: float) -> int:
+    if clarte >= 3.0 or teinte >= 0.15:
+        return 2
+    if clarte >= 1.8 or teinte >= 0.08:
+        return 1
+    return 0
+
+
+def _niveau_texte(clarte: float) -> int:
+    return 2 if clarte >= 4.5 else (1 if clarte >= 3.0 else 0)
+
+
+def _distingue(avant: str, fond: str, clarte_min: float = 3.0) -> dict[str, Any]:
     c = contraste(avant, fond)
     t = ecart_teinte(avant, fond)
-    ok = c >= clarte_min or (c >= 1.0 and t >= teinte_min)
-    return {"clarte": c, "teinte": t, "ok": ok, "seuil": clarte_min}
+    n = _niveau_ligne(c, t)
+    return {"clarte": c, "teinte": t, "niveau": n, "ok": n == 2, "seuil": clarte_min}
 
 
 def controle_lisibilite(theme: dict[str, Any], variante: str) -> dict[str, Any]:
@@ -380,35 +397,41 @@ def controle_lisibilite(theme: dict[str, Any], variante: str) -> dict[str, Any]:
     def ajoute(nom: str, avant: str, fond: str, seuil: float) -> None:
         d = _distingue(avant, fond, seuil)
         d["nom"] = nom
-        # Le liseré compte : si le tracé passe mal, on réessaie avec son bord.
-        if not d["ok"] and nom.startswith("tracé") and trace_bord:
+        # Le liseré compte : si le tracé passe mieux avec son bord, on le prend.
+        if nom.startswith("tracé") and trace_bord:
             d2 = _distingue(trace_bord, fond, seuil)
-            if d2["ok"]:
+            if d2["niveau"] > d["niveau"]:
                 d = {**d2, "nom": nom, "par_lisere": True}
         controles.append(d)
 
     ajoute("tracé / routes", trace, route, 3.0)
     ajoute("tracé / sol", trace, sol, 3.0)
     ajoute("position / routes", position, route, 3.0)
-    ajoute("radars", radar, route, 3.0)
-    # Les noms : chacun contre son halo (le halo porte la lisibilité des symboles).
+    # Les radars sont des repères posés sur le fond : on les juge sur le sol (comme la maquette).
+    ajoute("radars", radar, sol, 3.0)
+    # Les noms : chacun contre son halo (le halo porte la lisibilité des symboles) ;
+    # les noms de villes ont leur propre halo (cityhalo).
     halo = c.get("halo", "#000000")
-    for nom_c, cle in (("noms des lieux", "city"), ("noms de l'eau", "wlabel"), ("noms de la nature", "glabel")):
+    for nom_c, cle, cle_halo in (("noms des lieux", "city", "cityhalo"), ("noms de l'eau", "wlabel", "halo"), ("noms de la nature", "glabel", "halo")):
         if cle in c:
-            d = _distingue(c[cle], halo, 4.5)
-            d["nom"] = nom_c
-            controles.append(d)
+            clarte = contraste(c[cle], c.get(cle_halo, halo))
+            n = _niveau_texte(clarte)
+            controles.append({"nom": nom_c, "clarte": clarte, "niveau": n, "ok": n == 2, "seuil": 4.5, "texte": True})
 
-    # L'épaisseur du tracé : une règle de taille, pas de couleur.
+    # L'épaisseur du tracé : une règle de taille, pas de couleur (≥ 6 px lisible, ≥ 4 limite).
     trace_px = tails.get("trace_px")
     if trace_px is not None:
-        controles.append({"nom": "épaisseur du tracé", "ok": trace_px >= 6.0, "px": trace_px, "seuil": 6.0})
+        n = 2 if trace_px >= 6.0 else (1 if trace_px >= 4.0 else 0)
+        controles.append({"nom": "épaisseur du tracé", "niveau": n, "ok": n == 2, "px": trace_px, "seuil": 6.0})
 
-    limites = [co["nom"] for co in controles if not co["ok"]]
-    return {"lisible": not limites, "variante": variante, "controles": controles, "limites": limites}
+    niveau = min((co["niveau"] for co in controles), default=2)
+    limites = [co["nom"] for co in controles if co["niveau"] < 2]
+    return {"lisible": niveau == 2, "niveau": niveau, "mot": MOTS[niveau], "variante": variante,
+            "controles": controles, "limites": limites}
 
 
 def controle_theme(theme: dict[str, Any]) -> dict[str, Any]:
-    """Les deux variantes d'un coup : lisible seulement si les deux le sont."""
+    """Les deux variantes d'un coup : le niveau d'ensemble est le plus bas des deux."""
     par_variante = {nom_v: controle_lisibilite(theme, nom_v) for nom_v in MAX_VARIANTES}
-    return {"lisible": all(r["lisible"] for r in par_variante.values()), "variantes": par_variante}
+    niveau = min(r["niveau"] for r in par_variante.values())
+    return {"lisible": niveau == 2, "niveau": niveau, "mot": MOTS[niveau], "variantes": par_variante}

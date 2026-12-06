@@ -158,6 +158,22 @@ def _resume(tid: str, entry: dict) -> dict:
     return {"id": tid, "nom": cur["nom"], "base": cur["base"], "versions": len(entry["versions"]), "at": entry["at"]}
 
 
+@REGISTRY.route("GET", "/geo/themes/defauts", level="tout")
+async def defauts(geo, request):
+    """Les six thèmes de départ (croquis 75, §3), les mêmes partout : on les COPIE,
+    ils ne se modifient pas. Vérifiés une fois, au chargement."""
+    cache = geo.store.get("themes_defauts")
+    if cache is None:
+        from .. import themes_defauts as D
+
+        cache = []
+        for d in D.defauts():
+            clean, _ = TH.verifier_theme(d["theme"])
+            cache.append({"id": d["id"], "ligne": d["ligne"], "theme": clean, "controle": TH.controle_theme(clean)})
+        geo.store["themes_defauts"] = cache
+    return web.json_response({"ok": True, "defauts": cache})
+
+
 @REGISTRY.route("GET", "/geo/themes", level="tout")
 async def listing(geo, request):
     key, of = owner_of(request)

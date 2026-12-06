@@ -251,12 +251,22 @@ export function ecartTeinte(a: string, b: string): number {
   return Math.round(Math.hypot(a1 - a2, b1 - b2) * 1e3) / 1e3;
 }
 
-export interface Controle { nom: string; ok: boolean; clarte?: number; teinte?: number; px?: number; seuil: number; par_lisere?: boolean; }
-export interface ControleVariante { lisible: boolean; variante: Variante; controles: Controle[]; limites: string[]; }
+// Trois niveaux, comme la maquette (croquis 75) : 2 « lisible », 1 « limite » (on
+// avertit), 0 « illisible en roulant » (on avertit fort). On n'agit jamais.
+export const MOTS = ["illisible en roulant", "limite", "lisible"] as const;
+function niveauLigne(clarte: number, teinte: number): number {
+  if (clarte >= 3 || teinte >= 0.15) return 2;
+  if (clarte >= 1.8 || teinte >= 0.08) return 1;
+  return 0;
+}
+function niveauTexte(clarte: number): number { return clarte >= 4.5 ? 2 : clarte >= 3 ? 1 : 0; }
 
-function distingue(avant: string, fond: string, seuil: number): { clarte: number; teinte: number; ok: boolean; seuil: number } {
-  const c = contraste(avant, fond), t = ecartTeinte(avant, fond);
-  return { clarte: c, teinte: t, ok: c >= seuil || (c >= 1 && t >= 0.15), seuil };
+export interface Controle { nom: string; niveau: number; ok: boolean; clarte?: number; teinte?: number; px?: number; seuil: number; par_lisere?: boolean; texte?: boolean; }
+export interface ControleVariante { lisible: boolean; niveau: number; mot: string; variante: Variante; controles: Controle[]; limites: string[]; }
+
+function distingue(avant: string, fond: string, seuil: number): Omit<Controle, "nom"> {
+  const c = contraste(avant, fond), t = ecartTeinte(avant, fond), n = niveauLigne(c, t);
+  return { clarte: c, teinte: t, niveau: n, ok: n === 2, seuil };
 }
 
 /** Comme Python : juge le tracé, la position, les noms, les radars ; n'agit jamais, avertit. */
@@ -285,27 +295,36 @@ export function controleLisibilite(theme: Theme, variante: Variante): ControleVa
 
   const ajoute = (nom: string, avant: string, fond: string, seuil: number): void => {
     let d: Controle = { nom, ...distingue(avant, fond, seuil) };
-    if (!d.ok && nom.startsWith("tracé") && traceBord) {
+    if (nom.startsWith("tracé") && traceBord) {
       const d2 = distingue(traceBord, fond, seuil);
-      if (d2.ok) d = { nom, ...d2, par_lisere: true };
+      if (d2.niveau > d.niveau) d = { nom, ...d2, par_lisere: true };
     }
     controles.push(d);
   };
   ajoute("tracé / routes", trace, route, 3);
   ajoute("tracé / sol", trace, sol, 3);
   ajoute("position / routes", c.position ?? "#E0372F", route, 3);
-  ajoute("radars", c.radar ?? "#E0372F", route, 3);
+  // Les radars sont posés sur le fond : on les juge sur le sol (comme la maquette).
+  ajoute("radars", c.radar ?? "#E0372F", sol, 3);
   const halo = c.halo ?? "#000000";
-  for (const [nomC, cle] of [["noms des lieux", "city"], ["noms de l'eau", "wlabel"], ["noms de la nature", "glabel"]] as const) {
-    if (cle in c) controles.push({ nom: nomC, ...distingue(c[cle], halo, 4.5) });
+  for (const [nomC, cle, cleHalo] of [["noms des lieux", "city", "cityhalo"], ["noms de l'eau", "wlabel", "halo"], ["noms de la nature", "glabel", "halo"]] as const) {
+    if (cle in c) {
+      const clarte = contraste(c[cle], c[cleHalo] ?? halo), n = niveauTexte(clarte);
+      controles.push({ nom: nomC, clarte, niveau: n, ok: n === 2, seuil: 4.5, texte: true });
+    }
   }
-  if (typeof tails.trace_px === "number") controles.push({ nom: "épaisseur du tracé", ok: tails.trace_px >= 6, px: tails.trace_px, seuil: 6 });
+  if (typeof tails.trace_px === "number") {
+    const n = tails.trace_px >= 6 ? 2 : tails.trace_px >= 4 ? 1 : 0;
+    controles.push({ nom: "épaisseur du tracé", niveau: n, ok: n === 2, px: tails.trace_px, seuil: 6 });
+  }
 
-  const limites = controles.filter((co) => !co.ok).map((co) => co.nom);
-  return { lisible: limites.length === 0, variante, controles, limites };
+  const niveau = controles.reduce((m, co) => Math.min(m, co.niveau), 2);
+  const limites = controles.filter((co) => co.niveau < 2).map((co) => co.nom);
+  return { lisible: niveau === 2, niveau, mot: MOTS[niveau], variante, controles, limites };
 }
 
-export function controleTheme(theme: Theme): { lisible: boolean; variantes: Record<Variante, ControleVariante> } {
+export function controleTheme(theme: Theme): { lisible: boolean; niveau: number; mot: string; variantes: Record<Variante, ControleVariante> } {
   const variantes = { nuit: controleLisibilite(theme, "nuit"), jour: controleLisibilite(theme, "jour") };
-  return { lisible: variantes.nuit.lisible && variantes.jour.lisible, variantes };
+  const niveau = Math.min(variantes.nuit.niveau, variantes.jour.niveau);
+  return { lisible: niveau === 2, niveau, mot: MOTS[niveau], variantes };
 }

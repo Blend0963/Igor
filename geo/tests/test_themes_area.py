@@ -119,6 +119,48 @@ def test_un_invite_carte_ne_garde_rien(data_dir):
     run(go())
 
 
+def test_six_themes_de_depart(data_dir):
+    from igor_geo.core import Geo
+
+    async def go():
+        c = await client_for(Geo(data_dir))
+        try:
+            j = await (await c.get("/geo/themes/defauts", headers=S())).json()
+            assert j["ok"] is True
+            ids = [d["id"] for d in j["defauts"]]
+            assert ids == ["depart:igor", "depart:sobre", "depart:contraste", "depart:papier", "depart:relief", "depart:standard"]
+            # Chacun est déjà vérifié (format strict) et porte son contrôle de lisibilité.
+            for d in j["defauts"]:
+                assert d["theme"]["v"] == 1 and d["theme"]["base"] in ("igor", "standard")
+                assert "lisible" in d["controle"]
+            # La variante NUIT de chaque thème de départ est « lisible » (niveau 2) ; aucune
+            # variante n'est « illisible » (niveau 0) : le contrôle avertit (« limite »), il ne
+            # décide pas ; les valeurs fines se règlent en voiture (croquis 75, §4).
+            for d in j["defauts"]:
+                assert d["controle"]["variantes"]["nuit"]["lisible"] is True, d["id"]
+                for var in ("nuit", "jour"):
+                    assert d["controle"]["variantes"][var]["niveau"] >= 1, (d["id"], var)
+            # On peut copier un thème de départ chez soi (le POST le revérifie).
+            igor = next(d for d in j["defauts"] if d["id"] == "depart:igor")["theme"]
+            r = await c.post("/geo/themes", json={"theme": igor}, headers=S())
+            assert r.status == 200
+        finally:
+            await c.close()
+
+    run(go())
+
+
+def test_les_defauts_valident_tous():
+    """Hors réseau : les six thèmes de départ passent la vérification stricte."""
+    from igor_geo import themes as T
+    from igor_geo import themes_defauts as D
+
+    for d in D.defauts():
+        clean, notices = T.verifier_theme(d["theme"])
+        assert notices == [], f"{d['id']} : {notices}"
+        assert clean["nom"]
+
+
 def test_style_de_secours_thematise(data_dir):
     from igor_geo.core import Geo
 
