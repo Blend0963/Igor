@@ -9,7 +9,7 @@ import { parseRoles } from "./roles.js";
 import type { Device } from "./devices.js";
 import { DeviceMessages, type Outgoing } from "./device-messages.js";
 import { bench } from "./app-test-kit.js";
-import { AutoradioEnLigne } from "./autoradio-en-ligne.js";
+import { AutoradioEnLigne, REGARDE_MS, SIGNE_DE_VIE_MS } from "./autoradio-en-ligne.js";
 
 const ROLES = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, read: ["*"], phone: "tout" },
@@ -117,6 +117,66 @@ describe("l'autoradio en ligne : la logique", () => {
     vi.advanceTimersByTime(3000);
     flux(car.id, false);
     expect(ouverture(tel)).toEqual([{ event: "autoradio", data: { enLigne: false, a: t + 3000 } }]);
+  });
+
+  // --- le signe de vie : une coupure brutale (contact coupé) laisse le flux « ouvert » côté site de longues minutes ---
+
+  it("les délais : 90 s sans signe de vie, regardé toutes les 15 s", () => {
+    expect(SIGNE_DE_VIE_MS).toBe(90_000);
+    expect(REGARDE_MS).toBe(15_000);
+  });
+
+  it("le flux reste ouvert mais l'autoradio ne dit plus rien depuis 90 s : hors ligne, sans attendre la fermeture", () => {
+    const radio = appareil("7".repeat(24), "autoradio", "proprietaire");
+    liste = [radio, tel];
+    const a = nouvelle();
+    const t = Date.now();
+    flux(radio.id, true);
+    vi.advanceTimersByTime(SIGNE_DE_VIE_MS - 1);
+    expect(poussés.map((p) => p[1].data.enLigne)).toEqual([true]);
+    vi.advanceTimersByTime(REGARDE_MS + 1);
+    expect(poussés.map((p) => p[1].data.enLigne)).toEqual([true, false]);
+    const hors = poussés[1][1].data.a as number;
+    expect(hors - t).toBeGreaterThanOrEqual(SIGNE_DE_VIE_MS);
+    expect(hors - t).toBeLessThanOrEqual(SIGNE_DE_VIE_MS + REGARDE_MS);
+    expect(a.etat("proprietaire")?.enLigne).toBe(false);
+    // La vraie fermeture, bien plus tard : rien de plus.
+    vi.advanceTimersByTime(15 * 60_000);
+    flux(radio.id, false);
+    expect(poussés).toHaveLength(2);
+  });
+
+  it("une demande signée de l'autoradio (mesures, état…) est un signe de vie : il reste en ligne", () => {
+    const radio = appareil("7".repeat(24), "autoradio", "proprietaire");
+    liste = [radio, tel];
+    nouvelle();
+    flux(radio.id, true);
+    for (let i = 0; i < 20; i++) {
+      vi.advanceTimersByTime(60_000);
+      (radio as { lastSeenAt?: number }).lastSeenAt = Date.now();
+    }
+    expect(poussés.map((p) => p[1].data.enLigne)).toEqual([true]);
+  });
+
+  it("coupé net puis revenu avant que le site ne voie la fermeture : de nouveau en ligne (la montée se déclenche)", () => {
+    const radio = appareil("7".repeat(24), "autoradio", "proprietaire");
+    liste = [radio, tel];
+    nouvelle();
+    flux(radio.id, true);
+    vi.advanceTimersByTime(5 * 60_000); // contact coupé : l'ancien flux reste « ouvert », muet
+    expect(poussés.map((p) => p[1].data.enLigne)).toEqual([true, false]);
+    // Contact remis : le nouveau flux est une demande signée ; le premier flux n'étant pas fermé, seule l'heure le dit.
+    (radio as { lastSeenAt?: number }).lastSeenAt = Date.now();
+    vi.advanceTimersByTime(REGARDE_MS);
+    expect(poussés.map((p) => p[1].data.enLigne)).toEqual([true, false, true]);
+  });
+
+  it("plus aucun flux d'autoradio : la minuterie s'arrête", () => {
+    nouvelle();
+    flux(car.id, true);
+    expect(vi.getTimerCount()).toBe(1);
+    flux(car.id, false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("le journal dit le changement, jamais le propriétaire ni l'appareil", () => {

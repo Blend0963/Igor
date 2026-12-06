@@ -14,6 +14,19 @@
  *    l'ouverture du flux d'un tel téléphone (l'état connu ; rien si aucun autoradio de ce
  *    propriétaire n'a ouvert de flux depuis que le site tourne).
  *
+ * Le signe de vie : une coupure brutale (contact coupé, l'autoradio s'éteint sans fermer sa connexion) laisse le
+ * flux « ouvert » côté site jusqu'à ce que TCP abandonne (~15 min) : les signaux de vie que le site écrit
+ * (`: \n\n` toutes les 25 s) partent sans erreur dans le tampon du système, et derrière un relais (proxy) la
+ * connexion du site ne tombe même jamais. Une écriture réussie ne prouve donc rien. Ce qui prouve que l'autoradio
+ * est là, c'est ce qu'il envoie : l'ouverture de son flux et toute demande signée (mesures de la voiture, état,
+ * position…), que le registre des appareils note (`lastSeenAt`). Sans rien de cela depuis [SIGNE_DE_VIE_MS] (90 s),
+ * l'autoradio compte hors ligne, même son flux encore ouvert ; regardé toutes les [REGARDE_MS] (15 s) tant qu'un
+ * flux d'autoradio est ouvert. Un nouveau signe de vie (le flux rouvert après la coupure, qui ne passe pas par
+ * l'ouverture puisque l'ancien n'est pas fermé) le remet en ligne au regard suivant.
+ *
+ * Limite : un autoradio en ligne qui n'envoie rien (ni lecture de la voiture, ni changement d'état) passe aussi hors
+ * ligne après 90 s ; il redevient en ligne à sa demande suivante.
+ *
  * En mémoire seulement ; le journal dit « en ligne » / « hors ligne », jamais le propriétaire ni l'appareil.
  */
 import type { Device } from "./devices.js";
@@ -30,11 +43,17 @@ export interface AutoradioEnLigneOptions {
 
 interface Etat { enLigne: boolean; a: number }
 
+/** Sans signe de vie de l'autoradio (ouverture du flux, demande signée) depuis 90 s : hors ligne. */
+export const SIGNE_DE_VIE_MS = 90_000;
+/** Le signe de vie regardé toutes les 15 s, tant qu'un flux d'autoradio est ouvert. */
+export const REGARDE_MS = 15_000;
+
 export class AutoradioEnLigne {
   /** Par propriétaire : l'état et l'heure de son changement. */
   private etats = new Map<string, Etat>();
   /** Les autoradios dont un flux est ouvert, et leur propriétaire (retenu à l'ouverture : l'appareil peut être retiré avant la fermeture). */
-  private ouverts = new Map<string, string>();
+  private ouverts = new Map<string, { owner: string; depuis: number }>();
+  private minuterie: ReturnType<typeof setInterval> | undefined;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
 
@@ -53,21 +72,49 @@ export class AutoradioEnLigne {
     if (ouvert) {
       const d = this.options.devices.list().find((x) => x.id === deviceId);
       if (!d || d.state !== "active" || !d.owner || !this.roleDe(d)?.vehicle) return;
-      this.ouverts.set(deviceId, d.owner);
+      this.ouverts.set(deviceId, { owner: d.owner, depuis: this.now() });
+      this.minute();
       this.change(d.owner);
     } else {
-      const owner = this.ouverts.get(deviceId);
-      if (owner === undefined) return;
+      const o = this.ouverts.get(deviceId);
+      if (o === undefined) return;
       this.ouverts.delete(deviceId);
-      this.change(owner);
+      this.minute();
+      this.change(o.owner);
     }
   }
 
+  /** La minuterie du signe de vie : seulement tant qu'un flux d'autoradio est ouvert. */
+  private minute(): void {
+    if (this.ouverts.size && !this.minuterie) {
+      this.minuterie = setInterval(() => this.regarde(), REGARDE_MS);
+      this.minuterie.unref?.();
+    } else if (!this.ouverts.size && this.minuterie) {
+      clearInterval(this.minuterie);
+      this.minuterie = undefined;
+    }
+  }
+
+  private regarde(): void {
+    try {
+      for (const owner of new Set([...this.ouverts.values()].map((o) => o.owner))) this.change(owner);
+    } catch {
+      // Le registre illisible un instant : on regardera au tour suivant.
+    }
+  }
+
+  /** Un flux ouvert dont l'autoradio a donné signe de vie depuis moins de 90 s (ouverture, ou demande signée). */
+  private vivant(deviceId: string, depuis: number, maintenant: number, vus: Map<string, number>): boolean {
+    return maintenant - Math.max(depuis, vus.get(deviceId) ?? 0) < SIGNE_DE_VIE_MS;
+  }
+
   private change(owner: string): void {
-    const enLigne = [...this.ouverts.values()].includes(owner);
+    const maintenant = this.now();
+    const vus = new Map(this.options.devices.list().map((d) => [d.id, d.lastSeenAt ?? 0]));
+    const enLigne = [...this.ouverts].some(([id, o]) => o.owner === owner && this.vivant(id, o.depuis, maintenant, vus));
     const avant = this.etats.get(owner);
     if (avant?.enLigne === enLigne) return;
-    const e = { enLigne, a: this.now() };
+    const e = { enLigne, a: maintenant };
     this.etats.set(owner, e);
     this.log(`[autoradio] ${enLigne ? "en ligne" : "hors ligne"}`);
     for (const d of this.telephonesDe(owner)) this.options.messages.push(d.id, { event: "autoradio", data: { ...e } });
