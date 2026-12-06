@@ -1,3 +1,7 @@
+## 0.70.3 — La voiture sans webhook
+
+- **Plus besoin de l'identifiant secret du webhook de la voiture.** Sans lui, Igor remet les mesures de l'autoradio à Home Assistant par sa propre liaison, sous la forme de l'événement `igor_voiture`. Il faut seulement adapter le paquet `voiture` de Home Assistant (le déclencheur `webhook` devient un déclencheur d'événement). Si un webhook est encore réglé, il reste utilisé : rien ne change tant que vous ne l'enlevez pas.
+
 ## 0.70.2 — Des fils riches : tableaux, graphiques, sondages
 
 - **De vrais graphiques dans les fils** : en plus des barres et des courbes, Igor dessine maintenant un **camembert** (avec les pourcentages), une **aire** (une courbe remplie) et des **barres empilées**. Passez la souris sur une barre, un point ou une part pour lire sa valeur.
