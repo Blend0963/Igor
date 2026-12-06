@@ -41,7 +41,7 @@ const VOITURE_JSON = {
 const ETAT = { v: 1, generation: 1, installee: "0.66.1", id: "0123456789abcdef", phase: "repos", code: "ok", de: "0.66.0", vers: "0.66.1", depuis: 1_764_990_000, retour: "aucun" };
 const etat = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): SiteState => ({ entity_id, state, attributes, last_changed: "", last_updated: "" });
 const ETATS: SiteState[] = [
-  etat("sensor.essai_km", "233260"), etat("sensor.essai_vidange", "8800"),
+  etat("sensor.essai_km", "123450"), etat("sensor.essai_vidange", "8800"),
   etat("update.un_module", "on", { installed_version: "1.0.0", latest_version: "1.1.0", in_progress: false, supported_features: 1 | 8 | 16, friendly_name: "Un module" }),
 ];
 const hex = (n: number) => n.toString(16).padStart(32, "0");
@@ -161,7 +161,7 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     expect(await va(car, "POST", "/voiture/file", TRAJET)).toEqual([200, { ok: true, deja: false }]);
     expect(await va(car, "POST", "/voiture/file", TRAJET)).toEqual([200, { ok: true, deja: true }]);
     expect(await va(car, "POST", "/voiture/file", GESTE)).toEqual([200, { ok: true, deja: false }]);
-    expect(await va(car, "GET", "/voiture/carnet")).toEqual([200, expect.objectContaining({ ok: true, at: T0, km: 233260, echeances: [expect.objectContaining({ nom: "Vidange", reste_km: 8800, reste_jours: null })], vehicule: null, meteo: null })]);
+    expect(await va(car, "GET", "/voiture/carnet")).toEqual([200, expect.objectContaining({ ok: true, at: T0, km: 123450, echeances: [expect.objectContaining({ nom: "Vidange", reste_km: 8800, reste_jours: null })], vehicule: null, meteo: null })]);
     // Le format d'avant, à l'adresse du webhook ; le bouton du geste, et lui seul.
     expect(postes).toEqual([
       { url: `http://ha.invalid/api/webhook/${ID_WEBHOOK}`, body: { available: true, ts: T0, device: "Voiture d'essai", pids: MESURES.pids } },
@@ -274,7 +274,7 @@ describe("le morceau 7 sur la porte entière : trois rôles, les mêmes routes",
     expect(dit).not.toMatch(/api\/webhook/);
     expect(dit).not.toMatch(/input_button\.|sensor\.essai/);
     // Ce que le téléphone lit des mises à jour ne dit rien de la voiture, et l'inverse.
-    expect(reponses.filter((r) => r.includes("pids") || r.includes("233260")).length).toBe(1); // le carnet de l'autoradio
+    expect(reponses.filter((r) => r.includes("pids") || r.includes("123450")).length).toBe(1); // le carnet de l'autoradio
   });
 });
 

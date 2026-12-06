@@ -23,12 +23,12 @@ const R = parseVoitureReglages({
 describe("le carnet lu dans Home Assistant", () => {
   it("rend le kilométrage, les échéances et leur état", () => {
     const c = lireCarnet([
-      s("sensor.essai_km", "233260.4"),
+      s("sensor.essai_km", "123456.4"),
       s("sensor.essai_vidange", "8800", { jours_restants: 12 }),
       s("sensor.essai_filtre", "-150"),
       s("sensor.essai_controle", "400"),
     ], R);
-    expect(c.km).toBe(233260.4);
+    expect(c.km).toBe(123456.4);
     expect(c.echeances).toEqual([
       { nom: "Vidange", reste_km: 8800, reste_jours: 12, etat: "bientot" },
       { nom: "Filtre à air", reste_km: -150, reste_jours: null, etat: "depasse" },

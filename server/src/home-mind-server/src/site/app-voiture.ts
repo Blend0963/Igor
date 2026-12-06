@@ -28,7 +28,8 @@
  * Erreurs : `{"ok":false,"error":"<mot>"}` avec les mots du contrat : 400 « requête refusée »,
  * 403 « not allowed », 404 « geste inconnu », 409 « trop tard » (un geste de plus de 24 h dont
  * l'heure est sûre ; avec `heure_douteuse`, il est daté à la réception et fait), 400 « hors bornes »
- * (un kilométrage hors des bornes de l'entité de Home Assistant), 429 « too soon »,
+ * (un kilométrage hors des bornes de l'entité de Home Assistant), 400 « non réglé » (un kilométrage
+ * quand le recalage n'est pas réglé : refus durable, pour ne pas bloquer la file), 429 « too soon »,
  * 502 « maison injoignable », 503 « non réglé ».
  */
 import { join } from "node:path";
@@ -42,7 +43,7 @@ import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import { FileVue, lecteurReglages, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
-import { KILOMETRAGE_QUOTAS, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
+import { KILOMETRAGE_PAR_JOUR, KILOMETRAGE_PAR_MINUTE, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
 import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
 import type { VoitureMarche } from "./voiture-marche.js";
 
@@ -228,16 +229,20 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     return true;
   };
   const fenetres = new Map<string, number[]>();
-  /** Au plus `max` par `ms` pour cette clé ; les heures plus vieilles que `garde` sont oubliées. */
-  const compte = (key: string, limites: Array<[number, number]>): boolean => {
+  /**
+   * Au plus `max` par `ms` pour cette clé ; les heures plus vieilles que `garde` sont oubliées.
+   * `noter: false` regarde seulement (le recalage ne décompte son jour qu'après un succès, avec `note`).
+   */
+  const compte = (key: string, limites: Array<[number, number]>, noter = true): boolean => {
     const t = now();
     const garde = Math.max(...limites.map(([, ms]) => ms));
     const times = (fenetres.get(key) ?? []).filter((x) => t - x < garde && x <= t);
     const ok = limites.every(([max, ms]) => times.filter((x) => t - x < ms).length < max);
-    if (ok) times.push(t);
+    if (ok && noter) times.push(t);
     fenetres.set(key, times);
     return ok;
   };
+  const note = (key: string) => { fenetres.set(key, [...(fenetres.get(key) ?? []), now()]); };
 
   // ---- L'ordre « obd » : le bouton d'effacement de Home Assistant, écouté tant que la voiture envoie.
   let derniereMesure = -Infinity;
@@ -307,7 +312,11 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
       : kind === "kilometrage" ? kilometrageSchema.safeParse(data) : gesteSchema.safeParse(data);
     if (!forme.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`file:${d.id}`, [[FILE_PAR_MINUTE, 60_000], [FILE_PAR_JOUR, JOUR]])) { refus(res, 429, "too soon"); return; }
-    if (kind === "kilometrage" && !vue.vu(id) && !compte(`km:${d.id}`, KILOMETRAGE_QUOTAS)) { refus(res, 429, "too soon"); return; }
+    // Le recalage : trois essais par minute comptés ici ; le jour n'est décompté qu'après un succès.
+    if (kind === "kilometrage" && !vue.vu(id) && !(compte(`km-jour:${d.id}`, KILOMETRAGE_PAR_JOUR, false) && compte(`km:${d.id}`, KILOMETRAGE_PAR_MINUTE))) {
+      refus(res, 429, "too soon");
+      return;
+    }
     if (vue.vu(id)) { res.json({ ok: true, deja: true }); return; }
     // Le même élément envoyé deux fois en même temps : le second attend son tour chez l'application.
     if (enCours.has(id)) { refus(res, 429, "too soon"); return; }
@@ -322,6 +331,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
           return;
         }
         vue.note(id);
+        note(`km-jour:${d.id}`);
         log(`[voiture] ${d.id} : kilométrage recalé`);
         res.json({ ok: true, deja: false });
         return;

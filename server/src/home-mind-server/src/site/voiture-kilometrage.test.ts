@@ -84,7 +84,7 @@ describe("POST /voiture/file, kind « kilometrage »", () => {
     expect([res.status, await res.json()]).toEqual([400, { ok: false, error: "hors bornes" }]);
     expect(x.appels).toEqual([]);
   });
-  it("503 « non réglé » sans voiture.json, sans « recaler_km », ou si l'entité n'existe pas ; rien n'est noté", async () => {
+  it("400 « non réglé » (refus durable : l'application met l'élément de côté) sans voiture.json, sans « recaler_km », ou si l'entité n'existe pas ; rien n'est noté", async () => {
     for (const [reglages, states] of [
       [null, undefined],
       [parseVoitureReglages({ v: 1, carnet: { echeances: [] } }), undefined],
@@ -95,7 +95,7 @@ describe("POST /voiture/file, kind « kilometrage »", () => {
       const car = await x.b.device("autoradio");
       for (let i = 0; i < 2; i++) {
         const res = await car("POST", "/voiture/file", element(5, { km: 1000 }));
-        expect([res.status, await res.json()]).toEqual([503, { ok: false, error: "non réglé" }]);
+        expect([res.status, await res.json()]).toEqual([400, { ok: false, error: "non réglé" }]);
       }
       expect(x.appels).toEqual([]);
       x.b.close();
@@ -105,7 +105,7 @@ describe("POST /voiture/file, kind « kilometrage »", () => {
     const x = await banc({ v: 1, gestes: {}, recaler_km: "lock.essai_porte" } as VoitureReglages);
     x.ha.states = [state("lock.essai_porte", "locked")];
     const car = await x.b.device("autoradio");
-    expect((await car("POST", "/voiture/file", element(6, { km: 1000 }))).status).toBe(503);
+    expect((await car("POST", "/voiture/file", element(6, { km: 1000 }))).status).toBe(400);
     expect(x.appels).toEqual([]);
   });
   it("502 « maison injoignable » si les états ou l'appel échouent : rien n'est noté, l'élément repasse ensuite", async () => {
@@ -139,6 +139,27 @@ describe("POST /voiture/file, kind « kilometrage »", () => {
     }
     expect(faits).toBe(20);
   });
+  it("le quota du jour ne compte que les recalages faits : des 502 répétés ne l'épuisent pas (le plafond par minute, lui, compte chaque essai)", async () => {
+    const x = await banc();
+    const car = await x.b.device("autoradio");
+    x.ha.appelEnPanne = true;
+    for (let m = 0; m < 30; m++) {
+      expect((await car("POST", "/voiture/file", element(500, { km: 1000 }))).status).toBe(502);
+      x.b.advance(60_000);
+    }
+    x.ha.appelEnPanne = false;
+    let faits = 0;
+    for (let m = 0; m < 10; m++) {
+      for (let i = 0; i < 3; i++) if ((await car("POST", "/voiture/file", element(600 + m * 10 + i, { km: 1000 }))).status === 200) faits++;
+      x.b.advance(60_000);
+    }
+    expect(faits).toBe(20);
+    // Le plafond par minute compte aussi les essais manqués.
+    x.b.advance(86_400_000);
+    x.ha.appelEnPanne = true;
+    for (let i = 0; i < 3; i++) expect((await car("POST", "/voiture/file", element(700, { km: 1000 }))).status).toBe(502);
+    expect((await car("POST", "/voiture/file", element(700, { km: 1000 }))).status).toBe(429);
+  });
   it("le journal dit qui a recalé, jamais la valeur ni l'entité ; les pannes une fois par minute", async () => {
     const x = await banc();
     const car = await x.b.device("autoradio");
@@ -154,11 +175,11 @@ describe("POST /voiture/file, kind « kilometrage »", () => {
     ]);
     expect(x.lines.join("\n")).not.toMatch(/123456|1500000|654321|123 456|essai_compteur|input_number/);
   });
-  it("503 sans « recaler_km » journalisé avec sa cause", async () => {
+  it("400 « non réglé » sans « recaler_km » journalisé avec sa cause", async () => {
     const x = await banc(parseVoitureReglages({ v: 1 }));
     const car = await x.b.device("autoradio");
     await car("POST", "/voiture/file", element(400, { km: 1 }));
-    expect(x.lines.filter((l) => l.startsWith("[voiture]"))).toEqual([`[voiture] ${car.id} : file (kilometrage) 503 « non réglé » : voiture.json n'a pas « recaler_km »`]);
+    expect(x.lines.filter((l) => l.startsWith("[voiture]"))).toEqual([`[voiture] ${car.id} : file (kilometrage) 400 « non réglé » : voiture.json n'a pas « recaler_km »`]);
   });
 });
 
