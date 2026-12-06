@@ -2,7 +2,7 @@
  * La voiture, pour l'application de l'autoradio (porte signée, site/app-router.ts) :
  *
  *   POST /voiture/mesures   le direct, relayé au webhook de Home Assistant
- *   POST /voiture/file      ce qui ne doit pas se perdre (trajet, défauts, effacement, geste) ;
+ *   POST /voiture/file      ce qui ne doit pas se perdre (trajet, défauts, effacement, geste, kilométrage) ;
  *                           un effacement sans relevé (`diag` absent ou null) est noté, sans rien envoyer
  *   GET  /voiture/carnet    le carnet, lu dans Home Assistant, avec le véhicule (voiture.json) et
  *                           la météo là où est la voiture (igor-geo, site/voiture-meteo.ts ; `null`
@@ -27,7 +27,8 @@
  *
  * Erreurs : `{"ok":false,"error":"<mot>"}` avec les mots du contrat : 400 « requête refusée »,
  * 403 « not allowed », 404 « geste inconnu », 409 « trop tard » (un geste de plus de 24 h dont
- * l'heure est sûre ; avec `heure_douteuse`, il est daté à la réception et fait), 429 « too soon »,
+ * l'heure est sûre ; avec `heure_douteuse`, il est daté à la réception et fait), 400 « hors bornes »
+ * (un kilométrage hors des bornes de l'entité de Home Assistant), 429 « too soon »,
  * 502 « maison injoignable », 503 « non réglé ».
  */
 import { join } from "node:path";
@@ -41,6 +42,7 @@ import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import { FileVue, lecteurReglages, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
+import { KILOMETRAGE_QUOTAS, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
 import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
 import type { VoitureMarche } from "./voiture-marche.js";
 
@@ -60,6 +62,8 @@ export interface VoitureReglages {
   v: 1;
   /** Le bouton de Home Assistant dont la pression demande l'effacement des défauts. */
   effacer_bouton?: string;
+  /** L'entité du kilométrage que l'autoradio peut recaler (input_number.* seulement, site/voiture-kilometrage.ts). */
+  recaler_km?: string;
   /** Geste → bouton de Home Assistant (input_button.* seulement). */
   gestes: Partial<Record<VoitureGeste, string>>;
   carnet?: {
@@ -166,7 +170,7 @@ const mesuresSchema = z.object({
 
 const ID_FILE = z.string().regex(/^[0-9a-f]{32}$/);
 const fileSchema = z.object({
-  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste"]), at: heureMs,
+  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste", "kilometrage"]), at: heureMs,
   heure_douteuse: z.boolean().optional(), data: z.record(z.string(), z.unknown()),
 }).strict();
 const trajetSchema = z.object({ device, trip: trip.refine((t) => t.active === false) }).strict();
@@ -299,14 +303,29 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     if (!parsed?.success) { refus(res, 400, "requête refusée"); return; }
     const { id, kind, at, data } = parsed.data;
     const douteuse = parsed.data.heure_douteuse === true;
-    const forme = kind === "trajet" ? trajetSchema.safeParse(data) : kind === "defauts" ? defautsSchema.safeParse(data) : kind === "effacement" ? effacementSchema.safeParse(data) : gesteSchema.safeParse(data);
+    const forme = kind === "trajet" ? trajetSchema.safeParse(data) : kind === "defauts" ? defautsSchema.safeParse(data) : kind === "effacement" ? effacementSchema.safeParse(data)
+      : kind === "kilometrage" ? kilometrageSchema.safeParse(data) : gesteSchema.safeParse(data);
     if (!forme.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`file:${d.id}`, [[FILE_PAR_MINUTE, 60_000], [FILE_PAR_JOUR, JOUR]])) { refus(res, 429, "too soon"); return; }
+    if (kind === "kilometrage" && !vue.vu(id) && !compte(`km:${d.id}`, KILOMETRAGE_QUOTAS)) { refus(res, 429, "too soon"); return; }
     if (vue.vu(id)) { res.json({ ok: true, deja: true }); return; }
     // Le même élément envoyé deux fois en même temps : le second attend son tour chez l'application.
     if (enCours.has(id)) { refus(res, 429, "too soon"); return; }
     enCours.add(id);
     try {
+      if (kind === "kilometrage") {
+        // Le recalage : son heure ne compte pas (son ordre dans la file le place parmi les trajets).
+        const r = await recaleKilometrage(deps.ha, deps.reglages?.(), (forme.data as z.infer<typeof kilometrageSchema>).km);
+        if (!r.ok) {
+          panne(`kilometrage:${r.status}:${r.cause}`, d, `file (kilometrage) ${r.status} « ${r.error} » : ${r.cause}`);
+          refus(res, r.status, r.error);
+          return;
+        }
+        vue.note(id);
+        log(`[voiture] ${d.id} : kilométrage recalé`);
+        res.json({ ok: true, deja: false });
+        return;
+      }
       if (kind === "geste") {
         const geste = (forme.data as z.infer<typeof gesteSchema>).geste;
         // Un geste fait hors ligne avec une horloge fausse (`heure_douteuse`) ne se perd pas : le site le

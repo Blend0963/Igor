@@ -2,9 +2,10 @@
  * Ce que la voiture demande au site en dehors des routes (site/app-voiture.ts) :
  *
  *  - `parseVoitureReglages` : `voiture.json`, le fichier de la maison (jamais dans ce dépôt) qui
- *    nomme les entités du carnet, la table « geste → bouton », le bouton d'effacement et, s'il
- *    est donné, le véhicule (son nom, ses chiffres d'usine). Les
- *    gestes et l'effacement n'acceptent que des `input_button.*` : le site n'appuie sur rien d'autre.
+ *    nomme les entités du carnet, la table « geste → bouton », le bouton d'effacement, l'entité du
+ *    kilométrage à recaler (`recaler_km`) et, s'il est donné, le véhicule (son nom, ses chiffres
+ *    d'usine). Les gestes et l'effacement n'acceptent que des `input_button.*`, le recalage qu'un
+ *    `input_number.*` : le site n'appuie ni ne règle rien d'autre.
  *  - `lecteurReglages` : ce fichier relu quand il change ; illisible, il vaut « non réglé ».
  *  - `relaisWebhook` : le relais vers le webhook de Home Assistant. Son identifiant est un secret :
  *    il n'est rendu nulle part, ni dans une erreur, ni dans le journal.
@@ -16,6 +17,8 @@ import { z } from "zod";
 import type { VoitureReglages } from "./app-voiture.js";
 
 const BOUTON = /^input_button\.[a-z0-9_]{1,80}$/;
+/** L'entité du kilométrage que l'autoradio peut recaler : un `input_number.*`, rien d'autre. */
+export const KILOMETRAGE = /^input_number\.[a-z0-9_]{1,80}$/;
 /** Une entité lue par le carnet, ou l'un de ses attributs : `sensor.nom` ou `sensor.nom#attribut`. */
 export const REFERENCE = /^[a-z][a-z0-9_]{0,40}\.[a-z0-9_]{1,80}(#[a-z0-9_]{1,40})?$/;
 
@@ -34,6 +37,7 @@ const vehicule = z.object({
 const reglagesSchema = z.object({
   v: z.literal(1),
   effacer_bouton: bouton.optional(),
+  recaler_km: z.string().regex(KILOMETRAGE).optional(),
   gestes: z.object({
     plein: bouton.optional(), vidange: bouton.optional(), "filtre-gasoil": bouton.optional(), "filtre-air": bouton.optional(),
     distribution: bouton.optional(), controle: bouton.optional(), reprendre: bouton.optional(),
