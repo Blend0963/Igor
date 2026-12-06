@@ -23,6 +23,16 @@ describe("prompt modes", () => {
     expect(thread).toMatch(/copy button/);
   });
 
+  it("teaches charts and polls in a thread only, never to the voice or to Assist", () => {
+    expect(thread).toContain("```sondage");
+    expect(thread).toMatch(/"stacked"/);
+    expect(thread).toMatch(/"area"/);
+    for (const p of [voice, text]) {
+      expect(p).not.toContain("```sondage");
+      expect(p).not.toContain("```chart");
+    }
+  });
+
   it("keeps the home tools and confirm-first flows in a thread", () => {
     for (const section of [
       "WHEN TO USE TOOLS vs ANSWER DIRECTLY",
