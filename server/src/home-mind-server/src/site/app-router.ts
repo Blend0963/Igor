@@ -191,6 +191,14 @@ const ASKS_PER_DAY = 300;
 
 type Signed = Request & { device?: Device; role?: Role; ip_?: string };
 
+/** La forme des en-têtes de signature (devices.ts : 12 octets en hex, ms, nonce, ECDSA en base64). */
+const SIGNED_HEADER = {
+  device: /^[0-9a-f]{24}$/,
+  time: /^\d{1,16}$/,
+  nonce: /^[A-Za-z0-9_-]{8,64}$/,
+  signature: /^[A-Za-z0-9+/]{16,1024}={0,2}$/,
+};
+
 function single(req: Request, name: string): string {
   const value = req.headers[name];
   return typeof value === "string" ? value : "";
@@ -223,6 +231,25 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     next();
+  });
+
+  // Avant de lire le moindre corps (jusqu'à 12 Mo pour /fils, 11 Mo pour /igor/ask) : une demande
+  // sans les quatre en-têtes de signature bien formés, ou d'un appareil inconnu ou pas encore
+  // confirmé, est refusée tout de suite, connexion fermée. Une vérification légère (ni clé ni
+  // corps) ; la vraie reste plus bas. Même réponse que la vraie (« refused ») : rien n'est révélé.
+  // L'appairage (POST /pair) n'est pas signé : il passe, avec sa petite limite.
+  router.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method === "POST" && req.path === "/pair") return next();
+    const device = single(req, "x-igor-device");
+    const ok =
+      SIGNED_HEADER.device.test(device) &&
+      SIGNED_HEADER.time.test(single(req, "x-igor-time")) &&
+      SIGNED_HEADER.nonce.test(single(req, "x-igor-nonce")) &&
+      SIGNED_HEADER.signature.test(single(req, "x-igor-signature")) &&
+      (options.devices.isActive?.(device) ?? true);
+    if (ok) return next();
+    res.setHeader("Connection", "close");
+    res.status(401).json({ error: "refused" });
   });
 
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.

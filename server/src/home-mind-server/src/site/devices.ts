@@ -327,6 +327,14 @@ export class DeviceRegistry {
     return this.devices.map((d) => ({ ...d }));
   }
 
+  /**
+   * Un appareil actif de ce nom ? Une vérification légère, sans clé ni signature, pour refuser
+   * avant de lire le corps (site/app-router.ts) ; `verify` reste la seule vraie vérification.
+   */
+  isActive(deviceId: string): boolean {
+    return !this.damaged && this.devices.some((d) => d.id === deviceId && d.state === "active");
+  }
+
   createCode(role: string, name: string): { code: string; expiresAt: number } {
     if (this.damaged) throw new Error("the devices file is damaged: repair it before pairing");
     if (!this.isDeviceRole(role)) throw new Error(`"${role}" is not a device role`);

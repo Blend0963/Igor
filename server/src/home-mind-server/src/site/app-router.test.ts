@@ -174,6 +174,33 @@ describe("the applications' own door (/site/app)", () => {
       expect(res.status).toBe(404);
       s.close();
     });
+    it("sans en-têtes de signature, ou d'un appareil inconnu ou en attente : 401 avant de lire un gros corps", async () => {
+      const { request } = await import("node:http");
+      const port = (server.address() as AddressInfo).port;
+      /** Annonce 10 Mo, n'en envoie qu'1 ko : un serveur qui lirait le corps ne répondrait jamais. */
+      const partiel = (path: string, headers: Record<string, string>) =>
+        new Promise<number>((resolve, reject) => {
+          const req = request({ host: "127.0.0.1", port, method: "POST", path, headers: { "content-type": "application/json", "content-length": String(10 * 1024 * 1024), ...headers } }, (res) => {
+            resolve(res.statusCode ?? 0);
+            res.resume();
+            req.destroy();
+          });
+          req.on("error", (e) => (/ECONNRESET|socket hang up|EPIPE/.test(String(e)) ? undefined : reject(e)));
+          req.write("{" + " ".repeat(1023));
+          setTimeout(() => reject(new Error("le serveur attend le corps entier")), 3000).unref();
+        });
+      const bien = (id: string) => ({ "x-igor-device": id, "x-igor-time": String(now), "x-igor-nonce": randomBytes(12).toString("hex"), "x-igor-signature": "A".repeat(88) });
+      for (const path of ["/site/app/fils/0f0e0d0c-0b0a-4908-8706-050403020100/message", "/site/app/igor/ask", "/site/app/igor/stt"]) {
+        expect(await partiel(path, {})).toBe(401);
+        expect(await partiel(path, { ...bien("0".repeat(24)) })).toBe(401);
+        expect(await partiel(path, { ...bien("zz"), "x-igor-time": "demain" })).toBe(401);
+      }
+      const attente = await claim("telephone", "Pas encore confirmé");
+      expect(await partiel("/site/app/igor/ask", bien(attente.id))).toBe(401);
+      // L'appairage, lui, n'est pas signé : il passe (et garde sa limite de corps).
+      const p = await fetch(origin + "/site/app/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "XXXX", publicKey: "x" }) });
+      expect(p.status).not.toBe(401);
+    });
     it("refuses a body too large before reading it whole", async () => {
       const d = await active("telephone", "Gros");
       const res = await signed(d, "POST", "/service", { service: "light.turn_on", entity_id: "light.salon", data: { x: "a".repeat(40_000) } });
