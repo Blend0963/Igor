@@ -12,7 +12,9 @@
  * (`{ empreinte, lieA, par }`, mode 600), jamais le jeton ; le code vivant n'existe qu'en
  * mémoire, lui aussi par son empreinte. Les comparaisons se font à temps constant.
  * Code : 8 caractères de `CODE_ALPHABET`, 10 min, usage unique, un seul vivant ; 5 erreurs
- * l'invalident ; 20 essais (toutes adresses confondues) en 10 min ferment la porte 15 min.
+ * l'invalident. Essais : 5 en 10 min par adresse (puis 429 pour elle seule), et 100 en 10 min
+ * toutes adresses confondues ferment la porte 15 min (une machine seule ne bloque plus
+ * l'appairage de tout le monde).
  * Le journal dit ce qui s'est passé, jamais le code ni le jeton.
  *
  * Une seule mémoire : une demande de Home Assistant sur /api/chat* est rangée chez la
@@ -57,7 +59,10 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 8;
 export const CODE_TTL_MS = 10 * 60_000;
 export const CODE_MAX_ERRORS = 5;
-export const PAIR_MAX_TRIES = 20;
+/** Essais en 10 min, toutes adresses confondues, avant de fermer la porte 15 min. */
+export const PAIR_MAX_TRIES = 100;
+/** Essais en 10 min par adresse (au-delà : 429 pour elle seule, rien n'est fermé). */
+export const PAIR_MAX_TRIES_PER_ADDRESS = 5;
 export const PAIR_WINDOW_MS = 10 * 60_000;
 export const PAIR_BLOCK_MS = 15 * 60_000;
 
@@ -94,6 +99,7 @@ export class HaLink {
   private seenAt?: number;
   private code?: { hash: Buffer; expire: number; errors: number; par: string };
   private tries: number[] = [];
+  private triesByAddress = new Map<string, number[]>();
   private blockedUntil = 0;
 
   constructor(options: HaLinkOptions = {}) {
@@ -138,18 +144,37 @@ export class HaLink {
     return { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, expire };
   }
 
-  /** Home Assistant présente un code. */
-  pair(input: unknown): PairResult {
+  /**
+   * Home Assistant présente un code, depuis `adresse` (celle de la connexion).
+   *
+   * Compromis assumé : les 5 erreurs qui invalident le code comptent toutes adresses confondues.
+   * Quelqu'un sur le réseau peut donc, en 5 essais faux, faire tomber le code vivant (le
+   * propriétaire en refait un sur le site) ; mais personne ne peut deviner un code en en essayant
+   * beaucoup, depuis une adresse ou depuis plusieurs. La sécurité passe avant ce confort.
+   */
+  pair(input: unknown, adresse = "?"): PairResult {
     const now = this.now();
-    if (this.blockedUntil > now) return { status: 429, error: "trop d'essais : réessayez plus tard" };
+    const tooMany: PairResult = { status: 429, error: "trop d'essais : réessayez plus tard" };
+    if (this.blockedUntil > now) return tooMany;
     this.tries = this.tries.filter((at) => now - at < PAIR_WINDOW_MS);
     if (this.tries.length >= PAIR_MAX_TRIES) {
       this.blockedUntil = now + PAIR_BLOCK_MS;
       this.tries = [];
+      this.triesByAddress.clear();
       this.code = undefined;
       this.log("[ha] trop d'essais d'appairage : la porte est fermée 15 min");
-      return { status: 429, error: "trop d'essais : réessayez plus tard" };
+      return tooMany;
     }
+    const key = String(adresse).slice(0, 64);
+    if (this.triesByAddress.size > 10_000) this.triesByAddress.clear();
+    const mine = (this.triesByAddress.get(key) ?? []).filter((at) => now - at < PAIR_WINDOW_MS);
+    if (mine.length >= PAIR_MAX_TRIES_PER_ADDRESS) {
+      this.triesByAddress.set(key, mine);
+      this.log("[ha] trop d'essais d'appairage depuis une même adresse : refusés 10 min");
+      return tooMany;
+    }
+    mine.push(now);
+    this.triesByAddress.set(key, mine);
     this.tries.push(now);
     const refused: PairResult = { status: 403, error: "code d'appairage refusé" };
     const live = this.code;
@@ -211,6 +236,8 @@ export class HaLink {
 
 export interface HaLinkDeps {
   link: HaLink;
+  /** L'appairage est déjà monté par `mountHaPair`, avant les parseurs de /api (index.ts). */
+  sansAppairage?: boolean;
   /** Lecture des réglages du cœur (magasin du lot R) : `proprietaire`, `ha_personnes`. */
   getSetting: SettingsReader;
   log?: (line: string) => void;
@@ -265,19 +292,52 @@ export function haPersonMiddleware(getSetting: SettingsReader) {
   };
 }
 
+/** Le corps de `POST /api/ha/pair` : `{ code }`, rien de plus. */
+export const PAIR_BODY_LIMIT = "1kb";
+const PAIR_BODY_BYTES = 1024;
+
 /**
- * Monte la porte de Home Assistant : `POST /api/ha/pair`, `GET /api/auth/check` et la
- * traduction des personnes sur /api/chat*. À appeler après `express.json` de /api et avant
- * le routeur de /api (api/routes.ts) ; l'authentification doit avoir reçu `haLink: deps.link`.
+ * `POST /api/ha/pair` (sans jeton), avec son propre parseur d'1 ko. À monter AVANT les
+ * parseurs de /api (`express.json` 1 Mo, 80 Mo pour /api/chat) : sinon un inconnu leur ferait
+ * lire jusqu'à 1 Mo avant d'arriver ici. Un corps annoncé trop gros → 413 sans être lu.
  */
-export function mountHaLink(app: Express, deps: HaLinkDeps): void {
-  app.post("/api/ha/pair", express.json({ limit: "1kb" }), (req: Request, res: Response) => {
+export function mountHaPair(app: Express, link: HaLink): void {
+  // Le parseur d'Express lit (et jette) tout un corps trop gros avant de répondre : la taille
+  // annoncée est donc vérifiée d'abord, et la connexion fermée sans rien lire. Home Assistant
+  // (aiohttp, `json=`) annonce toujours la sienne ; un corps sans taille annoncée est refusé.
+  const refuserGros = (req: Request, res: Response, next: NextFunction): void => {
+    const annonce = Number(req.headers["content-length"]);
+    if (req.headers["transfer-encoding"] === undefined && Number.isFinite(annonce) && annonce <= PAIR_BODY_BYTES) return next();
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Connection", "close");
+    res.status(413).json({ error: "trop gros" });
+  };
+  app.post("/api/ha/pair", refuserGros, express.json({ limit: PAIR_BODY_LIMIT }), (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     const code = (req.body as { code?: unknown } | undefined)?.code;
-    const r = deps.link.pair(code);
+    // L'adresse de la connexion (jamais un X-Forwarded-For écrit par le client).
+    const raw = req.socket?.remoteAddress ?? "?";
+    const r = link.pair(code, raw.startsWith("::ffff:") ? raw.slice(7) : raw);
     if (r.status === 200) res.json({ token: r.token });
     else res.status(r.status).json({ error: r.error });
   });
+  // Un corps refusé par le parseur (trop gros, illisible) : une réponse courte, sans détail.
+  app.use("/api/ha/pair", (err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (!err) return next();
+    const status = (err as { status?: number }).status === 413 ? 413 : 400;
+    res.setHeader("Cache-Control", "no-store");
+    res.status(status).json({ error: status === 413 ? "trop gros" : "requête illisible" });
+  });
+}
+
+/**
+ * Monte la porte de Home Assistant : `POST /api/ha/pair` (sauf `sansAppairage`), `GET
+ * /api/auth/check` et la traduction des personnes sur /api/chat*. À appeler après
+ * `express.json` de /api et avant le routeur de /api (api/routes.ts) ; l'authentification doit
+ * avoir reçu `haLink: deps.link`. index.ts monte l'appairage plus tôt, par `mountHaPair`.
+ */
+export function mountHaLink(app: Express, deps: HaLinkDeps): void {
+  if (!deps.sansAppairage) mountHaPair(app, deps.link);
   app.get("/api/auth/check", (_req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     res.json({ porte: porteOf(res) });

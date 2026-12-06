@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Server } from "node:http";
-import { HaLink, haScopeAllows, mountHaLink, CODE_ALPHABET, HA_SCOPE } from "./ha-link.js";
+import { HaLink, haScopeAllows, mountHaLink, mountHaPair, CODE_ALPHABET, HA_SCOPE } from "./ha-link.js";
 import { createAuthMiddleware } from "./auth.js";
 
 const FULL = "f".repeat(64);
@@ -147,26 +147,43 @@ describe("HaLink (empreinte, codes)", () => {
     expect(link.pair(second).status).toBe(200);
   });
 
-  it("5 erreurs invalident le code", () => {
+  it("5 erreurs invalident le code (même venues de plusieurs adresses)", () => {
     const link = make();
     const { code } = link.newCode("alice");
-    for (let i = 0; i < 5; i++) expect(link.pair("ZZZZ-ZZZZ").status).toBe(403);
-    expect(link.pair(code).status).toBe(403);
+    for (let i = 0; i < 5; i++) expect(link.pair("ZZZZ-ZZZZ", `10.0.0.${i}`).status).toBe(403);
+    expect(link.pair(code, "10.0.0.99").status).toBe(403);
   });
 
-  it("20 essais en 10 min → 429 pendant 15 min, même avec le bon code", () => {
+  it("5 essais d'une même adresse en 10 min → 429 pour elle seule ; les autres appairent", () => {
     const link = make();
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 4; i++) {
       link.newCode("alice");
-      expect(link.pair("ZZZZ-ZZZZ").status).toBe(403);
+      expect(link.pair("ZZZZ-ZZZZ", "10.0.0.66").status).toBe(403);
+    }
+    let { code } = link.newCode("alice");
+    expect(link.pair("ZZZZ-ZZZZ", "10.0.0.66").status).toBe(403);
+    // Le sixième, même avec le bon code : 429, le code reste valable pour les autres.
+    expect(link.pair(code, "10.0.0.66").status).toBe(429);
+    expect(link.pair(code, "10.0.0.7").status).toBe(200);
+    // Dix minutes plus tard, l'adresse peut de nouveau essayer.
+    t += 10 * 60_000 + 1;
+    code = link.newCode("alice").code;
+    expect(link.pair(code, "10.0.0.66").status).toBe(200);
+  });
+
+  it("100 essais en 10 min, toutes adresses → la porte se ferme 15 min, même avec le bon code", () => {
+    const link = make();
+    for (let i = 0; i < 100; i++) {
+      if (i % 4 === 0) link.newCode("alice");
+      expect(link.pair("ZZZZ-ZZZZ", `10.1.${Math.floor(i / 4)}.1`).status).toBe(403);
     }
     const { code } = link.newCode("alice");
-    expect(link.pair(code).status).toBe(429);
+    expect(link.pair(code, "10.9.9.9").status).toBe(429);
     t += 14 * 60_000;
-    expect(link.pair(code).status).toBe(429);
+    expect(link.pair(code, "10.9.9.9").status).toBe(429);
     t += 60_000 + 1;
     const fresh = link.newCode("alice").code;
-    expect(link.pair(fresh).status).toBe(200);
+    expect(link.pair(fresh, "10.9.9.9").status).toBe(200);
   });
 
   it("un second appairage invalide le premier jeton", () => {
@@ -392,12 +409,63 @@ describe("la porte de Home Assistant (montée avec l'authentification)", () => {
     }
   });
 
-  it("20 essais d'appairage → 429", async () => {
-    for (let i = 0; i < 20; i++) {
+  it("5 essais d'appairage depuis une adresse → 429", async () => {
+    for (let i = 0; i < 5; i++) {
       await fetch(`${base}/api/ha/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: "ZZZZ-ZZZZ" }) });
     }
     const { code } = link.newCode("alice");
     const r = await fetch(`${base}/api/ha/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
     expect(r.status).toBe(429);
+    // L'adresse vue est celle de la connexion, pas un X-Forwarded-For écrit par le client.
+    const r2 = await fetch(`${base}/api/ha/pair`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "10.0.0.1" }, body: JSON.stringify({ code }) });
+    expect(r2.status).toBe(429);
+  });
+});
+
+describe("l'appairage avant les parseurs de /api (son corps borné à 1 ko)", () => {
+  let server: Server;
+  let port: number;
+  let dir: string;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "ha-pair-"));
+    const link = new HaLink({ file: join(dir, "ha-link.json"), log: () => {} });
+    // L'ordre d'index.ts : l'authentification, l'appairage, puis les parseurs de /api, puis le reste de la porte.
+    const app = express();
+    app.use("/api", createAuthMiddleware(FULL, { haLink: link }));
+    mountHaPair(app, link);
+    app.use("/api/chat", express.json({ limit: "80mb" }));
+    app.use("/api", express.json({ limit: "1mb" }));
+    mountHaLink(app, { link, getSetting: () => "alice", sansAppairage: true });
+    server = app.listen(0);
+    port = (server.address() as { port: number }).port;
+  });
+  afterEach(() => {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("un corps annoncé de 900 Ko → 413 sans attendre qu'il soit envoyé", async () => {
+    const { request } = await import("node:http");
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port, method: "POST", path: "/api/ha/pair", headers: { "content-type": "application/json", "content-length": String(900 * 1024) } }, (res) => {
+        resolve(res.statusCode ?? 0);
+        res.resume();
+        req.destroy();
+      });
+      req.on("error", (e) => (String(e).includes("ECONNRESET") || String(e).includes("socket hang up") ? undefined : reject(e)));
+      // Seulement 1 ko est envoyé : si le serveur attendait les 900 Ko, il ne répondrait jamais.
+      req.write("{" + " ".repeat(1023));
+      setTimeout(() => reject(new Error("le serveur attend le corps entier")), 3000).unref();
+    });
+    expect(status).toBe(413);
+  });
+
+  it("index.ts monte l'appairage avant les parseurs de /api", () => {
+    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    const pair = index.indexOf("mountHaPair(app");
+    expect(pair).toBeGreaterThan(0);
+    expect(pair).toBeLessThan(index.indexOf('app.use("/api/chat", express.json('));
+    expect(pair).toBeLessThan(index.indexOf('app.use("/api", express.json('));
+    expect(index).toMatch(/mountHaLink\(app, \{[^}]*sansAppairage: true/);
   });
 });

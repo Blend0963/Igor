@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
 import { appTokenHandler, createAuthMiddleware, isIngressRequest } from "./api/auth.js";
-import { HaLink, mountHaLink } from "./api/ha-link.js";
+import { HaLink, mountHaLink, mountHaPair } from "./api/ha-link.js";
 import { igorVersion } from "./api/igor-version.js";
 import { openAndApplySettings } from "./settings/apply.js";
 import { Coeur } from "./coeur.js";
@@ -197,6 +197,9 @@ const haLink = new HaLink({
 const getSetting = (cle: string): unknown => reglages?.valeur(cle);
 const authMiddleware = createAuthMiddleware(config.apiToken, { haLink });
 app.use("/api", authMiddleware);
+// Pairing has no token: it comes before the /api body parsers, with its own 1 KB parser, so a
+// stranger cannot make the server read a 1 MB body (api/ha-link.ts).
+mountHaPair(app, haLink);
 
 // Room for what /api/chat may carry in base64: up to 10 images and 5 attached
 // files of 10 MB each (CHAT_LIMITS in api/routes.ts); every other route gets
@@ -205,7 +208,7 @@ app.use("/api/chat", express.json({ limit: "80mb" }));
 app.use("/api", express.json({ limit: "1mb" }));
 // Home Assistant's door: pairing by code, /api/auth/check, and its requests stored with the
 // right person (one memory: the owner's, or the one `ha_personnes` names).
-mountHaLink(app, { link: haLink, getSetting });
+mountHaLink(app, { link: haLink, getSetting, sansAppairage: true });
 
 // The installed app (the panel opened outside Home Assistant, through the
 // user's own reverse proxy) has no HA login in front of it, so it needs the
