@@ -53,6 +53,7 @@ import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
 import { VoitureMarche } from "./voiture-marche.js";
+import { AutoradioEnLigne } from "./autoradio-en-ligne.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
 import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
@@ -711,6 +712,8 @@ export function createAppRouter(options: AppOptions): Router {
   // Le morceau 7 : chaque lot écrit ses routes dans son propre fichier.
   // « La voiture est en marche », pour le téléphone du même propriétaire (site/voiture-marche.ts) : en mémoire seulement.
   const marche = options.messages ? new VoitureMarche({ roles: options.roles, devices: options.devices, messages: options.messages, now }) : undefined;
+  // « L'autoradio est en ligne » (son flux ouvert), pour le téléphone du même propriétaire (site/autoradio-en-ligne.ts).
+  if (options.messages) new AutoradioEnLigne({ roles: options.roles, devices: options.devices, messages: options.messages, now, log });
   // Igor sur la route (site/igor-autoradio.ts) : ce qui part vers le téléphone d'un propriétaire part
   // aussi, filtré, vers son autoradio (événement `igor`), en mémoire seulement.
   if (options.messages) {
