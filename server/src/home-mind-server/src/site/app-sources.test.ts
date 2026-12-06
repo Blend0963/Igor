@@ -19,6 +19,7 @@ const SOURCES = ["HDMI 1", "HDMI 2", "Wi-Fi", "USB"];
 const STATES = [
   { entity_id: VP, state: "on", attributes: { friendly_name: "Vidéoprojecteur", source: "HDMI 1", source_list: SOURCES } },
   { entity_id: "media_player.cache", state: "on", attributes: { source_list: SOURCES } },
+  { entity_id: "media_player.etrange", state: "on", attributes: { source_list: ["HDMI 1", "Box<1>", " USB", "A\u0007"] } },
   { entity_id: "media_player.autre", state: "on", attributes: { source_list: SOURCES } },
   { entity_id: "light.a", state: "on", attributes: {} },
 ];
@@ -27,7 +28,7 @@ const wall = (cards: unknown[]) => ({ type: "custom:igor-wall", columns: [{ card
 const fresh = (): Record<string, Dashboard & Obj> => ({
   "igor-admin": { title: "Igor", kiosk_mode: { hide: true }, views: [
     { path: "commandes", cards: [wall([
-      { type: "custom:igor-tiles-card", size: "big", tiles: [{ entity: "light.a" }, { entity: VP, name: "Vidéoprojecteur", icon: "mdi:projector", sources: { "HDMI 2": "Console", "USB": "USB" } }] },
+      { type: "custom:igor-tiles-card", size: "big", tiles: [{ entity: "light.a" }, { entity: VP, name: "Vidéoprojecteur", icon: "mdi:projector", sources: { "HDMI 2": "Console", "USB": "USB" } }, { entity: "media_player.etrange" }] },
     ])] },
     { path: "cachee", cards: [wall([{ type: "custom:igor-tiles-card", tiles: [{ entity: "media_player.autre" }] }])] },
   ] },
@@ -74,13 +75,14 @@ describe("POST /site/app/sources", () => {
   });
   afterAll(() => { b.close(); bare.close(); });
 
-  it("la tablette (sans administration) masque des sources : chaque tuile du lecteur, sur chaque tableau, est réécrite", async () => {
+  it("la tablette (sans administration) masque des sources : chaque tuile du lecteur, sur les tableaux de son rôle, est réécrite", async () => {
     const tab = await b.device("tablette");
     const res = await tab("POST", "/sources", { entity_id: VP, visibles: ["HDMI 1", "HDMI 2"] });
-    expect([res.status, await res.json()]).toEqual([200, { ok: true, tuiles: 2 }]);
+    expect([res.status, await res.json()]).toEqual([200, { ok: true, tuiles: 1 }]);
     const admin = tileOf(stored["igor-admin"], 0, 0, 1);
     expect(admin).toEqual({ entity: VP, name: "Vidéoprojecteur", icon: "mdi:projector", sources: { "HDMI 1": "HDMI 1", "HDMI 2": "Console" } });
-    expect(tileOf(stored["igor-salon"], 0, 0, 0).sources).toEqual({ "HDMI 1": "HDMI 1", "HDMI 2": "HDMI 2" });
+    // Le mur du salon n'est pas dans les tableaux de la tablette : il n'est pas touché.
+    expect(stored["igor-salon"]).toEqual(fresh()["igor-salon"]);
     expect(tileOf(stored["igor-admin"], 0, 0, 0)).toEqual({ entity: "light.a" });
     expect(stored["igor-admin"].kiosk_mode).toEqual({ hide: true });
     expect(refreshed).toBeGreaterThan(0);
@@ -131,6 +133,20 @@ describe("POST /site/app/sources", () => {
       { entity_id: VP, visibles: ["__proto__"] },
     ];
     for (const body of bad) expect([JSON.stringify(body).slice(0, 60), (await tel("POST", "/sources", body)).status]).toEqual([JSON.stringify(body).slice(0, 60), 400]);
+    expect(stored).toEqual(fresh());
+  });
+
+  it("400 : une source de source_list que l'éditeur refuserait (< >, contrôle, espace en bordure), sans rien écrire", async () => {
+    const tel = await b.device("telephone", "Tel etrange");
+    for (const v of ["Box<1>", " USB", "A\u0007"]) expect((await tel("POST", "/sources", { entity_id: "media_player.etrange", visibles: [v] })).status).toBe(400);
+    expect((await tel("POST", "/sources", { entity_id: "media_player.etrange", visibles: ["HDMI 1"] })).status).toBe(200);
+    expect(stored["igor-salon"]).toEqual(fresh()["igor-salon"]);
+  });
+
+  it("les refus comptent aussi dans la limite de débit", async () => {
+    const tel = await b.device("telephone", "Tel refus");
+    for (let i = 0; i < SOURCES_PAR_FENETRE; i++) expect((await tel("POST", "/sources", { entity_id: "media_player.cache", visibles: ["HDMI 1"] })).status).toBe(404);
+    expect((await tel("POST", "/sources", { entity_id: VP, visibles: ["HDMI 1"] })).status).toBe(429);
     expect(stored).toEqual(fresh());
   });
 

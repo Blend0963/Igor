@@ -7,17 +7,18 @@
  *
  * Le réglage est celui de la tuile (`sources` : vrai nom → nom montré, le même
  * que l'éditeur du site écrit par `set-tile-sources`) : il vaut pour tous les
- * écrans. Chaque tuile de ce lecteur, sur chaque tableau d'Igor, est réécrite,
+ * écrans. Chaque tuile de ce lecteur, sur les tableaux du rôle, est réécrite,
  * par le compte d'écriture des tableaux (site/dashboard-writer.ts, donc avec
- * l'annulation de l'éditeur) et une écriture à la fois par tableau.
+ * l'annulation de l'éditeur) et une écriture à la fois par tableau. Seuls
+ * les tableaux du rôle de l'appareil sont touchés.
  *
  * Qui peut écrire : un appareil signé dont le rôle commande déjà ce lecteur
  * (`media_player.select_source` permis par `deviceReach` : les vues de la
  * tablette, les droits d'un administrateur), et seulement pour un lecteur posé
  * sur une tuile des tableaux de ce rôle. Rien d'autre n'est écrit que la clé
  * `sources` de ces tuiles. Les sources doivent être dans `source_list` du
- * lecteur (20 au plus, une au moins) ; un nom fait 1 à 40 caractères, sans
- * caractère de contrôle ni `<` `>`. 30 réglages par appareil en dix minutes.
+ * lecteur (20 au plus, une au moins), sans `<` `>`, contrôle ni espace en bordure ; un nom fait 1 à 40 caractères, sans
+ * caractère de contrôle ni `<` `>`. 30 demandes par appareil en dix minutes, refus compris.
  */
 import type { Request, Response, Router } from "express";
 import type { Device } from "./devices.js";
@@ -113,7 +114,8 @@ function readBody(body: Obj | undefined): { entity: string; visibles: string[]; 
   const { entity_id: entity, visibles, noms } = body;
   if (typeof entity !== "string" || !PLAYER.test(entity)) return undefined;
   if (!Array.isArray(visibles) || visibles.length < 1 || visibles.length > MAX_SOURCES) return undefined;
-  if (!visibles.every((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 60)) return undefined;
+  // Le même filtre que `text()` de l'éditeur (editor.ts), qui refuserait sinon l'écriture.
+  if (!visibles.every((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 60 && s === s.trim() && !INTERDIT.test(s))) return undefined;
   if (new Set(visibles).size !== visibles.length) return undefined;
   const clean: Record<string, string> = Object.create(null);
   if (noms !== undefined) {
@@ -144,6 +146,8 @@ export function appSourceRoutes(router: Router, o: AppSourcesOptions): void {
     const asked = readBody(o.bodyOf(req));
     if (!asked) { res.status(400).json({ error: "bad request" }); return; }
     const { entity, visibles, noms } = asked;
+    // Compté avant toute lecture : les refus aussi.
+    if (tooMany(req.device!.id)) { res.status(429).json({ error: "too many" }); return; }
     if (!(await o.reach(req.role!)).mayCall("media_player.select_source", [entity])) {
       o.log(`[app] ${who}: REFUSED the sources of ${entity}`);
       res.status(403).json({ error: "not allowed" });
@@ -165,10 +169,9 @@ export function appSourceRoutes(router: Router, o: AppSourcesOptions): void {
     if (!visibles.every((s) => sourceList.includes(s))) { res.status(400).json({ error: "bad request" }); return; }
     const writer = o.editor?.writer;
     if (!o.editor || !writer) { res.status(503).json({ error: "editor not set up" }); return; }
-    if (tooMany(req.device!.id)) { res.status(429).json({ error: "too many" }); return; }
 
     let tuiles = 0;
-    for (const name of [...all.keys()].filter((n) => BOARD.test(n))) {
+    for (const name of [...all.keys()].filter((n) => BOARD.test(n) && req.role!.dashboards.includes(n))) {
       const outcome = await oneAtATime(name, async (): Promise<"ok" | "fail"> => {
         const config = await o.editor!.read(name).catch(() => undefined);
         if (!config || !Array.isArray(config.views)) return "fail";
