@@ -241,7 +241,7 @@
     if (!f) { $("vide").hidden = !!S.fils.length; return; }
     $("vide").hidden = true;
     if (!f.messages.length && !(S.envoi && S.envoi.id === f.id)) accueil();
-    f.messages.forEach(function (m, i) { message(box, m, i === f.messages.length - 1); });
+    f.messages.forEach(function (m, i) { message(box, m, i === f.messages.length - 1, f.messages[i + 1]); });
     if (S.envoi && S.envoi.id === f.id) box.appendChild(S.envoi.el);
     else if (f.messages.length && f.messages[f.messages.length - 1].role === "user" && !f.enCours && S.parler) {
       // Une question restée sans réponse (une panne, une page fermée trop tôt) : on peut la renvoyer.
@@ -273,7 +273,7 @@
     el("div", "depot", a, "Déposez ici une image (JPEG, PNG ou WebP), ou joignez-la avec le trombone.");
   }
 
-  function message(box, m, dernier) {
+  function message(box, m, dernier, suivant) {
     var d = el("div", "msg " + m.role, box);
     if (m.role === "user") {
       if (m.pieces && m.pieces.length) {
@@ -298,7 +298,9 @@
       m.actions.forEach(function (a) { el("span", "badge", ac, a.label); });
     }
     var corps = el("div", "corps", d);
-    rendre(corps, m.texte);
+    // Un sondage ne répond que dans la dernière réponse, quand personne n'a encore écrit et qu'Igor ne travaille pas.
+    var actif = !!(dernier && S.parler && S.fil && !S.fil.enCours && !S.envoi);
+    rendre(corps, m.texte, { actif: actif, suivant: suivant && suivant.role === "user" ? suivant.texte : null });
     outilsReponse(d, m, dernier);
     if (m.texte.length > 2500) {
       var h = el("div", "haut"); d.insertBefore(h, corps);
@@ -337,20 +339,105 @@
   // ----- le rendu (Markdown, tableaux, graphiques), en nœuds DOM -----
   var FENCE = /```([^\n`]*)\n?([\s\S]*?)(?:```|$)/g;
   function sansDocuments(t) { return String(t || "").replace(/<document name="([^"]*)">[\s\S]*?(<\/document>|$)/g, "📄 $1"); }
-  function rendre(box, texte) {
+  function rendre(box, texte, ctx) {
     box.textContent = "";
     texte = sansDocuments(texte);
+    ctx = ctx || {};
+    var sondages = [];
     var last = 0, m;
     FENCE.lastIndex = 0;
     while ((m = FENCE.exec(texte)) !== null) {
       if (m[0] === "") { FENCE.lastIndex++; continue; }
       markdown(box, texte.slice(last, m.index));
       var lang = m[1].trim().toLowerCase(), corps = m[2].replace(/\n$/, "");
+      var spec = lang === "sondage" && sondages.length < SONDAGES_MAX ? lireSondage(corps) : null;
       if (lang === "chart") box.appendChild(graphiqueOuCode(corps));
+      else if (spec) sondages.push({ spec: spec, el: box.appendChild(el("div", "sondage")), choisis: [] });
       else box.appendChild(blocCode(lang, corps));
       last = m.index + m[0].length;
     }
     markdown(box, texte.slice(last));
+    if (sondages.length) dessinerSondages(sondages, ctx);
+  }
+
+  // ----- les sondages (croquis 77) -----
+  var SONDAGES_MAX = 4;
+  // Rien d'invisible ne doit partir dans la réponse de la personne : contrôles, formats (bidi, largeur nulle,
+  // « Tag »), usage privé, non attribués, sélecteurs de variante, séparateurs de ligne.
+  var INVISIBLES = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u2028\u2029]+/gu;
+  function propre(t, n) { return Array.from(String(t).replace(INVISIBLES, " ").replace(/\s+/g, " ").trim()).slice(0, n).join("").trim(); }
+  function lireSondage(corps) {
+    var s; try { s = JSON.parse(corps); } catch (e) { return null; }
+    if (!s || typeof s !== "object" || typeof s.question !== "string") return null;
+    var q = propre(s.question, 200), vus = {}, choix = [];
+    (Array.isArray(s.choix) ? s.choix : []).forEach(function (c) {
+      if (typeof c !== "string" || choix.length >= 8) return;
+      c = propre(c, 80); var k = c.toLowerCase();
+      if (c && !vus[k]) { vus[k] = 1; choix.push(c); }
+    });
+    if (!q || choix.length < 2) return null;
+    return { question: q, choix: choix, multiple: s.multiple === true, autre: s.autre === true };
+  }
+  // Les choix nommés par la réponse de la personne (« question : a, b »), ou null sans ligne pour ce sondage.
+  function choixLus(spec, texte) {
+    if (!texte) return null;
+    var q = spec.question.toLowerCase(), lignes = String(texte).split("\n");
+    for (var i = 0; i < lignes.length; i++) {
+      var l = lignes[i].trim(), b = l.toLowerCase();
+      if (b.indexOf(q) !== 0 || !/^\s*:/.test(l.slice(q.length))) continue;
+      var reste = l.slice(q.length).replace(/^\s*:\s*/, "").trim().toLowerCase();
+      var morceaux = reste.split(",").map(function (x) { return x.trim(); });
+      return spec.choix.filter(function (c) { c = c.toLowerCase(); return c === reste || morceaux.indexOf(c) !== -1; });
+    }
+    return null;
+  }
+  function dessinerSondages(sondages, ctx) {
+    var direct = sondages.length === 1 && !sondages[0].spec.multiple, envoi = null, fini = false;
+    function repondre() {
+      if (fini) return; fini = true;
+      sondages.forEach(function (s) { s.el.classList.add("fige"); });
+      if (envoi) envoi.disabled = true;
+      envoyer(sondages.map(function (s) { return s.spec.question + " : " + s.choisis.join(", "); }).join("\n"), []);
+    }
+    function pret() { if (envoi) envoi.disabled = !sondages.every(function (s) { return s.choisis.length; }); }
+    sondages.forEach(function (s) {
+      var sp = s.spec, w = s.el, lus = ctx.actif ? null : choixLus(sp, ctx.suivant);
+      el("div", "q", w, sp.question);
+      if (ctx.actif) el("div", "m", w, sp.multiple ? "Plusieurs choix possibles" : "Un seul choix");
+      sp.choix.forEach(function (c) {
+        var b = el("button", "ch" + (sp.multiple ? " multi" : ""), w); b.type = "button";
+        el("span", "rd", b); el("span", "t", b, c);
+        if (!ctx.actif) {
+          b.disabled = true;
+          if (lus && lus.indexOf(c) !== -1) { b.classList.add("on"); el("span", "vc", b, "votre choix"); }
+          else b.classList.add("off");
+          return;
+        }
+        b.setAttribute("aria-pressed", "false");
+        b.onclick = function () {
+          if (fini) return;
+          var i = s.choisis.indexOf(c);
+          if (sp.multiple) { if (i === -1) s.choisis.push(c); else s.choisis.splice(i, 1); }
+          else s.choisis = [c];
+          Array.prototype.forEach.call(w.querySelectorAll(".ch"), function (x) {
+            var on = s.choisis.indexOf(x.querySelector(".t").textContent) !== -1;
+            x.classList.toggle("on", on); x.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+          if (direct) repondre(); else pret();
+        };
+      });
+      if (ctx.actif && sp.autre) {
+        var a = el("button", "ch autre", w); a.type = "button";
+        el("span", "rd", a); el("span", "t", a, "Autre… (écrire)");
+        a.onclick = function () { var t = $("texte"); t.value = sp.question + " : "; t.focus(); t.setSelectionRange(t.value.length, t.value.length); taille(); };
+      }
+    });
+    if (ctx.actif && !direct) {
+      var bas = el("div", "envoi-sondage");
+      envoi = el("button", null, bas, "Envoyer"); envoi.type = "button"; envoi.onclick = repondre;
+      var der = sondages[sondages.length - 1].el; der.parentNode.insertBefore(bas, der.nextSibling);
+      pret();
+    }
   }
   function blocCode(lang, corps) {
     var w = el("div", "code"), h = el("div", "h", w);
@@ -431,41 +518,94 @@
     if (last < texte.length) parent.appendChild(document.createTextNode(texte.slice(last)));
   }
   var COULEURS = ["#8a8278", "#e2a94a", "#7fb58f", "#c9c2b6", "#e0372f", "#6b8fb5"];
-  function nombre(v) { return v === null || v === undefined ? "—" : (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100).toLocaleString("fr-FR"); }
+  function nombre(v) { return v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100).toLocaleString("fr-FR"); }
   function graphiqueOuCode(corps) {
     var spec;
     try { spec = JSON.parse(corps); } catch (e) { return blocCode("chart", corps); }
     if (!spec || !Array.isArray(spec.labels) || !Array.isArray(spec.series) || !spec.series.length) return blocCode("chart", corps);
-    var labels = spec.labels.slice(0, 200).map(String), series = spec.series.slice(0, 6);
+    var type = ["line", "bar", "pie", "area", "stacked"].indexOf(spec.type) !== -1 ? spec.type : "bar";
+    var labels = spec.labels.slice(0, 200).map(function (l) { return propre(l, 40); });
+    // Une valeur par étiquette : un data plus court se complète par null, plus long se coupe.
+    var series = spec.series.slice(0, type === "pie" ? 1 : 6).map(function (x) {
+      x = x || {}; var d = Array.isArray(x.data) ? x.data : [];
+      return { name: propre(x.name == null ? "" : x.name, 40), data: labels.map(function (_, i) { var v = d[i]; return typeof v === "number" && isFinite(v) && Math.abs(v) <= 1e15 ? v : null; }) };
+    });
+    var unite = spec.unit ? " " + propre(spec.unit, 12) : "";
+    function bulle(l, s, v) { return l + (s ? " · " + s : "") + " : " + nombre(v) + unite; }
     var w = el("figure", "graph"); w.style.margin = "0 0 12px";
     var h = el("div", "h", w);
-    el("span", null, h, (spec.title || "Graphique") + (spec.unit ? " (" + spec.unit + ")" : ""));
-    var leg = el("span", "leg", h);
-    series.forEach(function (s, k) { var i = el("i", null, leg); i.style.background = COULEURS[k % 6]; leg.appendChild(document.createTextNode(String(s.name || ""))); });
-    var W = narrow.matches ? 360 : 640, H = narrow.matches ? 200 : 220, L = 34, B = 22, ns = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); w.appendChild(svg);
-    function n(tag, at, txt) { var x = document.createElementNS(ns, tag); for (var k in at) x.setAttribute(k, at[k]); if (txt != null) x.textContent = txt; svg.appendChild(x); return x; }
-    var vals = []; series.forEach(function (s) { (s.data || []).forEach(function (v) { if (typeof v === "number" && isFinite(v)) vals.push(v); }); });
+    el("span", null, h, (spec.title ? propre(spec.title, 80) : "Graphique") + (spec.unit ? " (" + propre(spec.unit, 12) + ")" : ""));
+    var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    function n(tag, at, txt, parent) { var x = document.createElementNS(ns, tag); for (var k in at) x.setAttribute(k, at[k]); if (txt != null) x.textContent = txt; (parent || svg).appendChild(x); return x; }
+    function titre(x, t) { n("title", {}, t, x); }
+
+    if (type === "pie") {
+      var parts = [], total = 0;
+      series[0].data.forEach(function (v, i) { if (v !== null && v > 0) { parts.push({ l: labels[i], v: v, k: parts.length }); total += v; } });
+      if (!parts.length) return blocCode("chart", corps);
+      var ligne = el("div", "camembert", w);
+      svg.setAttribute("viewBox", "0 0 120 120"); svg.setAttribute("width", "120"); svg.setAttribute("height", "120"); ligne.appendChild(svg);
+      var leg = el("div", "leg-cam", ligne), a = -Math.PI / 2;
+      parts.forEach(function (p) {
+        var c = COULEURS[p.k % 6], part = p.v / total, b = a + part * 2 * Math.PI, f;
+        if (parts.length === 1) f = n("circle", { cx: 60, cy: 60, r: 55, fill: c });
+        else {
+          var x1 = 60 + 55 * Math.cos(a), y1 = 60 + 55 * Math.sin(a), x2 = 60 + 55 * Math.cos(b), y2 = 60 + 55 * Math.sin(b);
+          f = n("path", { d: "M60 60L" + x1.toFixed(2) + " " + y1.toFixed(2) + "A55 55 0 " + (part > 0.5 ? 1 : 0) + " 1 " + x2.toFixed(2) + " " + y2.toFixed(2) + "Z", fill: c, stroke: "var(--card)", "stroke-width": 2 });
+        }
+        titre(f, bulle(p.l, series[0].name, p.v));
+        a = b;
+        var r = el("div", null, leg), i = el("i", null, r); i.style.background = c;
+        r.appendChild(document.createTextNode(p.l + " ")); el("span", null, r, Math.round(part * 100) + " %");
+      });
+      n("circle", { cx: 60, cy: 60, r: 27, fill: "var(--card)" });
+      return w;
+    }
+
+    var leg2 = el("span", "leg", h);
+    series.forEach(function (x, k) { var i = el("i", null, leg2); i.style.background = COULEURS[k % 6]; leg2.appendChild(document.createTextNode(x.name)); });
+    var W = narrow.matches ? 360 : 640, H = narrow.matches ? 200 : 220, L = 34, B = 22;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H); w.appendChild(svg);
+    var vals = [];
+    if (type === "stacked") labels.forEach(function (_, i) { var t = 0, ok = false; series.forEach(function (x) { var v = x.data[i]; if (v !== null && v > 0) { t += v; ok = true; } }); if (ok) vals.push(t); });
+    else series.forEach(function (x) { x.data.forEach(function (v) { if (v !== null) vals.push(v); }); });
     if (!vals.length) return blocCode("chart", corps);
     var max = Math.max.apply(null, vals.concat([0])), min = Math.min.apply(null, vals.concat([0]));
-    if (max === min) max = min + 1;
+    if (!isFinite(max - min) || max === min) { min = 0; max = 1; }
     var y = function (v) { return H - B - ((v - min) / (max - min)) * (H - B - 10); };
     for (var t = 0; t <= 2; t++) { var v = min + ((max - min) * t) / 2, yy = y(v); n("line", { x1: L, x2: W, y1: yy, y2: yy, stroke: "#2c2a27" }); n("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, nombre(v)); }
     var pas = (W - L) / Math.max(1, labels.length), every = Math.ceil(labels.length / 12);
     labels.forEach(function (l, i) { if (i % every === 0) n("text", { x: L + pas * (i + 0.5), y: H - 6, "text-anchor": "middle" }, l.length > 12 ? l.slice(0, 11) + "…" : l); });
-    if (spec.type === "line") {
-      series.forEach(function (s, k) {
-        var d = ""; (s.data || []).forEach(function (v, i) { if (typeof v === "number") d += (d ? "L" : "M") + (L + pas * (i + 0.5)).toFixed(1) + " " + y(v).toFixed(1); });
-        n("path", { d: d, fill: "none", stroke: COULEURS[k % 6], "stroke-width": 2 });
+    if (type === "line" || type === "area") {
+      series.forEach(function (x, k) {
+        var c = COULEURS[k % 6], troncons = [], cur = [];
+        x.data.forEach(function (v, i) { if (v === null) { if (cur.length) troncons.push(cur); cur = []; } else cur.push([L + pas * (i + 0.5), y(v), i, v]); });
+        if (cur.length) troncons.push(cur);
+        troncons.forEach(function (tr) {
+          var d = tr.map(function (p, j) { return (j ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("");
+          if (type === "area") n("path", { d: d + "L" + tr[tr.length - 1][0].toFixed(1) + " " + y(0).toFixed(1) + "L" + tr[0][0].toFixed(1) + " " + y(0).toFixed(1) + "Z", fill: c, "fill-opacity": 0.25 });
+          n("path", { d: d, fill: "none", stroke: c, "stroke-width": 2 });
+          if (labels.length <= 60) tr.forEach(function (p) { titre(n("circle", { cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: 3, fill: c }), bulle(labels[p[2]], x.name, p[3])); });
+        });
+      });
+    } else if (type === "stacked") {
+      var bw = Math.max(1, pas * 0.6);
+      labels.forEach(function (l, i) {
+        var base = 0;
+        series.forEach(function (x, k) {
+          var v = x.data[i]; if (v === null || v <= 0) return;
+          var y0 = y(base), y1 = y(base + v);
+          titre(n("rect", { x: (L + pas * i + pas * 0.2).toFixed(1), y: y1.toFixed(1), width: bw.toFixed(1), height: Math.max(0.5, y0 - y1).toFixed(1), fill: COULEURS[k % 6] }), bulle(l, x.name, v));
+          base += v;
+        });
       });
     } else {
-      var bw = (pas * 0.7) / series.length;
-      series.forEach(function (s, k) {
-        (s.data || []).forEach(function (v, i) {
-          if (typeof v !== "number") return;
-          var x = L + pas * i + pas * 0.15 + bw * k, y0 = y(0), yv = y(v);
-          var r = n("rect", { x: x.toFixed(1), y: Math.min(y0, yv).toFixed(1), width: Math.max(1, bw - 2).toFixed(1), height: Math.abs(y0 - yv).toFixed(1), fill: COULEURS[k % 6], rx: 2 });
-          var tt = document.createElementNS(ns, "title"); tt.textContent = labels[i] + " · " + (s.name || "") + " : " + nombre(v) + (spec.unit ? " " + spec.unit : ""); r.appendChild(tt);
+      var bw2 = (pas * 0.7) / series.length;
+      series.forEach(function (x, k) {
+        x.data.forEach(function (v, i) {
+          if (v === null) return;
+          var bx = L + pas * i + pas * 0.15 + bw2 * k, y0 = y(0), yv = y(v);
+          titre(n("rect", { x: bx.toFixed(1), y: Math.min(y0, yv).toFixed(1), width: Math.max(1, bw2 - 2).toFixed(1), height: Math.abs(y0 - yv).toFixed(1), fill: COULEURS[k % 6], rx: 2 }), bulle(labels[i], x.name, v));
         });
       });
     }
@@ -541,6 +681,11 @@
       clearInterval(tick);
       S.envoi = null;
       if (w.el.parentNode) w.el.parentNode.removeChild(w.el);
+      // Un message de la personne suit maintenant la dernière réponse : ses sondages ne répondent plus.
+      Array.prototype.forEach.call(document.querySelectorAll("#messages .sondage"), function (x) {
+        x.classList.add("fige"); Array.prototype.forEach.call(x.querySelectorAll("button"), function (b) { b.disabled = true; });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("#messages .envoi-sondage button"), function (b) { b.disabled = true; });
       // Rien n'est perdu : le message reste dans la saisie, et le dit sous la bulle.
       if (!e.igor || !envoi.texte) {
         if (S.fil && S.fil.id === envoi.id && !$("texte").value) { $("texte").value = texte; S.jointes = images; dessinerJointes(); taille(); }
@@ -696,7 +841,9 @@
   function lire(texte, bouton) {
     if (lecture) { lecture.audio.pause(); var b = lecture.bouton; lecture = null; b.classList.remove("lecture"); if (b === bouton) return; }
     // La voix saute le code, les graphiques et les liens.
-    var dit = sansDocuments(texte).replace(/```[\s\S]*?(```|$)/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[#*_`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+    var dit = sansDocuments(texte).replace(/```sondage[^\n]*\n([\s\S]*?)(```|$)/g, function (x, corps) {
+      var sp = lireSondage(corps); return sp ? " " + sp.question + " " + sp.choix.join(", ") + ". " : " ";
+    }).replace(/```[\s\S]*?(```|$)/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "").replace(/[#*_`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
     if (!dit) return;
     bouton.classList.add("lecture");
     fetch("/site/api/igor/tts", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify({ text: dit }) })

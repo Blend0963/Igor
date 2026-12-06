@@ -1,3 +1,10 @@
+## 0.70.2 — Des fils riches : tableaux, graphiques, sondages
+
+- **De vrais graphiques dans les fils** : en plus des barres et des courbes, Igor dessine maintenant un **camembert** (avec les pourcentages), une **aire** (une courbe remplie) et des **barres empilées**. Passez la souris sur une barre, un point ou une part pour lire sa valeur.
+- **Les sondages** : quand Igor a besoin de votre avis avant d'agir (un réglage, un plan, une préférence), il vous propose des choix à toucher : un seul, ou plusieurs avec « Envoyer », et « Autre… » pour écrire votre propre réponse. Votre choix part comme un message normal, gardé dans le fil ; ensuite le sondage se fige et montre ce que vous avez choisi.
+- Tout cela seulement dans les fils écrits : jamais à la voix de la maison, à l'autoradio ni dans l'assistant vocal du téléphone. « Lire à voix haute » lit la question d'un sondage et ses choix, et saute les graphiques.
+- L'application Android affiche la même chose à partir de sa prochaine version.
+
 ## 0.70.1 — À l'oral, Igor parle comme quelqu'un qui parle
 
 - **L'assistant vocal du téléphone et l'autoradio répondent comme la voix de la maison** : des phrases courtes, sans tableau, sans titre, sans gras ni liste. Jusqu'ici, ils recevaient les réponses écrites d'un fil (avec tableaux et mise en forme). Les fils, eux, gardent toute leur mise en forme.
