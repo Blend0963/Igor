@@ -52,7 +52,7 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
   let offServer: Server, offBase = "";
   const lines: string[] = [];
   const told: Told[] = [];
-  const owner = { "remote-user": "corentin", "remote-groups": "admins" };
+  const owner = { "remote-user": "camille", "remote-groups": "admins" };
   const guest = { "remote-user": "zoe", "remote-groups": "invites" };
   const ask = (b: string, method: string, path: string, headers: Record<string, string>, body?: unknown, site = true) =>
     fetch(b + path, { method, headers: { ...headers, ...(site ? { "x-igor-site": "1" } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
@@ -94,7 +94,7 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     expect(JSON.stringify(b)).not.toContain("jamais rendu");
     const seen = geo.seen.at(-1)!;
     expect(seen.headers["x-igor-geo-level"]).toBe("site");
-    expect(seen.headers["x-igor-geo-who"]).toBe("user:corentin|proprietaire");
+    expect(seen.headers["x-igor-geo-who"]).toBe("user:camille|proprietaire");
   });
 
   it("writes only from a page of the site (X-Igor-Site)", async () => {
@@ -113,11 +113,11 @@ describe("Réglages d'Igor, the keys, from the browser", () => {
     text += await r.text();
     expect(JSON.parse(text.slice(text.lastIndexOf("{")))).toEqual({ ok: true, name: "traffic_key", set: false });
     expect(JSON.parse(geo.seen.at(-1)!.body)).toEqual({ name: "traffic_key", value: null });
-    expect(lines).toContain("[site] clé TomTom remplacée par corentin depuis le site");
-    expect(lines).toContain("[site] clé TomTom effacée par corentin depuis le site");
+    expect(lines).toContain("[site] clé TomTom remplacée par camille depuis le site");
+    expect(lines).toContain("[site] clé TomTom effacée par camille depuis le site");
     await new Promise((res) => setTimeout(res, 20));
     expect(told).toHaveLength(2);
-    expect(told[0]).toMatchObject({ domain: "persistent_notification", service: "create", data: { title: "Igor · réglages", message: "La clé TomTom a été remplacée par corentin depuis le site." } });
+    expect(told[0]).toMatchObject({ domain: "persistent_notification", service: "create", data: { title: "Igor · réglages", message: "La clé TomTom a été remplacée par camille depuis le site." } });
     for (const s of [text, ...lines, JSON.stringify(told)]) {
       expect(s).not.toContain(VALUE);
       expect(s).not.toContain(String(VALUE.length));

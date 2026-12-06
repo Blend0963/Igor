@@ -20,7 +20,7 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
       voix: "Paul", prompt_voix: "Parle court.", prompt: "Tu es Igor.", prompt_code: "Essaie avant de dire.", veille: "on", veille_calme: "22:30-07:00", veille_max: 3,
       veille_entites: ["sensor.*_batterie", "binary_sensor.fuite_*"], plan_domaines: ["light", "switch"], sobre: false, outils_exposes: true, filtre_extraction: false,
       jetons_max: 2048, resume_heure: "7:30", journal: "debug", sandbox_port: 2222, tarifs: "{\"mistral-small\": [0.1, 0.3]}", prix_ocr: 3,
-    }, "corentin").ok).toBe(true);
+    }, "camille").ok).toBe(true);
     applySettingsToEnv(s, env);
     expect(env).toMatchObject({
       TTS_VOICE: "Paul", CUSTOM_PROMPT_VOICE: "Parle court.", CUSTOM_PROMPT: "Tu es Igor.", CUSTOM_PROMPT_CODE: "Essaie avant de dire.", HOUSE_WATCH: "on", WATCH_QUIET_HOURS: "22:30-07:00", WATCH_MAX_PER_DAY: "3",
@@ -32,7 +32,7 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
   it("le magasin l'emporte sur igor.env ; un réglage absent laisse igor.env (l'amorçage) tel quel", () => {
     const env: NodeJS.ProcessEnv = { TTS_VOICE: "alloy", STT_PROVIDER: "mistral", HA_URL: "http://192.0.2.5:8123" };
     const s = open(env);
-    s.modifier({ voix: "Marie" }, "corentin");
+    s.modifier({ voix: "Marie" }, "camille");
     applySettingsToEnv(s, env);
     expect(env.TTS_VOICE).toBe("Marie");
     expect(env.STT_PROVIDER).toBe("mistral");
@@ -42,10 +42,10 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
   it("rejoué après une écriture : un réglage retiré rend la valeur d'igor.env (ou rien)", () => {
     const env: NodeJS.ProcessEnv = { CONTACTS_SCRIPT: "script.amorce" };
     const s = open(env);
-    s.modifier({ contacts: "script.contacts", sobre: false }, "corentin");
+    s.modifier({ contacts: "script.contacts", sobre: false }, "camille");
     applySettingsToEnv(s, env);
     expect(env).toMatchObject({ CONTACTS_SCRIPT: "script.contacts", LEAN_MODE: "false" });
-    s.modifier({ contacts: null, sobre: null }, "corentin");
+    s.modifier({ contacts: null, sobre: null }, "camille");
     applySettingsToEnv(s, env);
     expect(env.CONTACTS_SCRIPT).toBe("script.amorce");
     expect("LEAN_MODE" in env).toBe(false);
@@ -54,8 +54,8 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
   it("les secrets sont lus de leur fichier ; la clé de la Sandbox a son chemin par défaut", () => {
     const env: NodeJS.ProcessEnv = { MISTRAL_API_KEY: "ancienne" };
     const s = open(env);
-    s.ecrireSecret("mistral", SECRET, "corentin");
-    s.ecrireSecret("local_cle", "cle-locale-du-banc", "corentin");
+    s.ecrireSecret("mistral", SECRET, "camille");
+    s.ecrireSecret("local_cle", "cle-locale-du-banc", "camille");
     applySettingsToEnv(s, env);
     expect(env.MISTRAL_API_KEY).toBe(SECRET);
     expect(env.LOCAL_LLM_KEY).toBe("cle-locale-du-banc");
@@ -69,8 +69,8 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
   it("fournisseur mistral : un moteur compatible OpenAI vers l'API de Mistral, la clé Mistral à défaut de clé du modèle", () => {
     const env: NodeJS.ProcessEnv = {};
     const s = open(env);
-    s.ecrireSecret("mistral", SECRET, "corentin");
-    s.modifier({ fournisseur: "mistral", modele: "mistral-small-latest" }, "corentin");
+    s.ecrireSecret("mistral", SECRET, "camille");
+    s.modifier({ fournisseur: "mistral", modele: "mistral-small-latest" }, "camille");
     applySettingsToEnv(s, env);
     expect(env.LLM_PROVIDER).toBe("openai");
     expect(env.OPENAI_BASE_URL).toBe("https://api.mistral.ai/v1");
@@ -82,7 +82,7 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
     const env: NodeJS.ProcessEnv = { OPENAI_API_KEY: "de-igor-env" };
     const s = open(env);
     applySettingsToEnv(s, env);
-    expect(s.modifier({ fournisseur: "openai" }, "corentin").ok).toBe(true);
+    expect(s.modifier({ fournisseur: "openai" }, "camille").ok).toBe(true);
   });
 
   it("openAndApplySettings : un fichier illisible n'empêche jamais le démarrage", () => {

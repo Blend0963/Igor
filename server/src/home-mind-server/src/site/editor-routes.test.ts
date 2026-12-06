@@ -47,7 +47,7 @@ describe("the editor's routes", () => {
     bare = await bench(ROLES, { editor: { read: editor().read, refresh: () => {} } });
   });
   afterAll(() => { site.close(); app.close(); bare.close(); });
-  const owner = { "remote-user": "corentin", "remote-groups": "admins" };
+  const owner = { "remote-user": "camille", "remote-groups": "admins" };
   const asSite = (path: string, who: Record<string, string>, body?: unknown) => fetch(base + path, { method: body === undefined ? "GET" : "POST", headers: { ...who, ...(body === undefined ? {} : { "content-type": "application/json", "x-igor-site": "1" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const addTile = (version: string) => ({ version, ops: [{ op: "add-tile", at: { view: "commandes", column: 0, card: 0, print: cardPrint(tiles) }, entity: "light.chambre" }] });
 

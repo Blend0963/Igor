@@ -57,7 +57,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     base += "/site/api/reglages/coeur";
   });
   afterAll(() => server.close());
-  const owner = { "remote-user": "corentin" };
+  const owner = { "remote-user": "camille" };
   const call = (method: string, p: string, headers: Record<string, string>, body?: unknown, site = true) =>
     fetch(base + p, { method, headers: { ...headers, ...(site ? { "x-igor-site": "1" } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
 
@@ -65,15 +65,15 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     expect((await call("GET", "", {})).status).toBe(403);
     expect((await call("GET", "", { "remote-user": "zoe" })).status).toBe(403);
     expect((await call("PUT", "", { "remote-user": "zoe" }, { voix: "Paul" })).status).toBe(403);
-    store.modifier({ proprietaire: "corentin" }, "amorce");
+    store.modifier({ proprietaire: "camille" }, "amorce");
     expect((await call("GET", "", { "remote-user": "alex" })).status).toBe(403);
     expect((await call("GET", "", owner)).status).toBe(200);
-    expect(store.valeurs()).toEqual({ proprietaire: "corentin" });
+    expect(store.valeurs()).toEqual({ proprietaire: "camille" });
   });
 
   it("GET : valeurs, état des secrets, schéma, historique, redémarrage attendu ; jamais un secret", async () => {
-    store.ecrireSecret("mistral", SECRET, "corentin");
-    store.modifier({ voix: "Paul" }, "corentin");
+    store.ecrireSecret("mistral", SECRET, "camille");
+    store.modifier({ voix: "Paul" }, "camille");
     const r = await call("GET", "", owner, undefined, false);
     expect(r.status).toBe(200);
     const text = await r.text();
@@ -82,7 +82,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     expect(b.valeurs).toEqual({ voix: "Paul" });
     expect(b.secrets).toEqual({ mistral: "reglee", cle_modele: "vide", local_cle: "vide" });
     expect(b.schema.find((x: { cle: string }) => x.cle === "voix")).toMatchObject({ famille: "Voix", type: "texte", redemarrage: true });
-    expect(b.historique).toEqual([{ a: expect.any(Number), par: "corentin", cles: ["voix"] }]);
+    expect(b.historique).toEqual([{ a: expect.any(Number), par: "camille", cles: ["voix"] }]);
     expect(b.redemarrageAttendu).toBe(true);
     expect(text).not.toMatch(/tavily/i);
     expect(r.headers.get("cache-control")).toBe("no-store");
@@ -99,7 +99,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     r = await call("PUT", "", owner, { voix: "Paul", veille: "on" });
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ valeurs: { voix: "Paul", veille: "on" }, redemarrageAttendu: true });
-    expect(lines.join("\n")).toContain("réglages du cœur modifiés par corentin depuis le site : veille, voix");
+    expect(lines.join("\n")).toContain("réglages du cœur modifiés par camille depuis le site : veille, voix");
     expect(lines.join("\n")).not.toContain("Paul");
     await new Promise((res) => setTimeout(res, 10));
     expect(told[0]).toMatchObject({ domain: "persistent_notification", service: "create", data: { title: "Igor · réglages" } });
@@ -111,11 +111,11 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     const r = await call("PUT", "", owner, { proprietaire: "quelquun" });
     expect(r.status).toBe(400);
     expect(((await r.json()) as { erreurs: Record<string, string> }).erreurs.proprietaire).toBeDefined();
-    expect((await call("PUT", "", owner, { proprietaire: "corentin" })).status).toBe(200);
+    expect((await call("PUT", "", owner, { proprietaire: "camille" })).status).toBe(200);
   });
 
   it("secrets : écrits, effacés, jamais relus, jamais dans le journal ni dans Home Assistant", async () => {
-    store.modifier({ voix: "Paul" }, "corentin");
+    store.modifier({ voix: "Paul" }, "camille");
     let r = await call("PUT", "/secrets/mistral", owner, { valeur: SECRET });
     expect(r.status).toBe(200);
     let text = await r.text();
@@ -127,7 +127,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     expect(store.secrets().mistral).toBe("vide");
     await new Promise((res) => setTimeout(res, 10));
     for (const s of [text, ...lines, JSON.stringify(told), readFileSync(path.join(dir, "reglages.json"), "utf8").toString()]) expect(s).not.toContain(SECRET);
-    expect(lines.join("\n")).toContain("clé Mistral remplacée par corentin depuis le site");
+    expect(lines.join("\n")).toContain("clé Mistral remplacée par camille depuis le site");
     expect((await call("PUT", "/secrets/tavily", owner, { valeur: SECRET })).status).toBe(404);
     expect((await call("PUT", "/secrets/__proto__", owner, { valeur: SECRET })).status).toBe(404);
     expect((await call("PUT", "/secrets/mistral", owner, { valeur: "" })).status).toBe(400);
@@ -153,7 +153,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     expect(r.status).toBe(202);
     await new Promise((res) => setTimeout(res, 30));
     expect(stops).toBe(1);
-    expect(lines.join("\n")).toContain("redémarrage demandé par corentin depuis le site");
+    expect(lines.join("\n")).toContain("redémarrage demandé par camille depuis le site");
   });
 
   it("un corps trop gros : 413, sans le corps", async () => {
@@ -171,7 +171,7 @@ describe("Réglages du cœur, depuis l'application (/site/app/reglages/coeur)", 
     app.use("/site/app", raw({ type: () => true, limit: REGLAGES_COEUR_MAX_BODY }), (req: Request & { device?: unknown; role?: Role }, _res: Response, next: NextFunction) => {
       const r = String(req.headers["x-role"] ?? "");
       req.role = role(r);
-      req.device = { id: `dev-${r}`, name: r === "telephone" ? "Téléphone" : r, owner: String(req.headers["x-owner"] ?? "corentin") };
+      req.device = { id: `dev-${r}`, name: r === "telephone" ? "Téléphone" : r, owner: String(req.headers["x-owner"] ?? "camille") };
       next();
     });
     const bodyOf = (req: Request) => { try { const o = JSON.parse((req.body as Buffer).toString("utf8")); return o && typeof o === "object" && !Array.isArray(o) ? o : undefined; } catch { return undefined; } };
@@ -180,7 +180,7 @@ describe("Réglages du cœur, depuis l'application (/site/app/reglages/coeur)", 
     base += "/site/app";
   });
   afterAll(() => server.close());
-  const send = (who: string, method: string, p: string, body?: unknown, owner = "corentin") =>
+  const send = (who: string, method: string, p: string, body?: unknown, owner = "camille") =>
     fetch(base + p, { method, headers: { "x-role": who, "x-owner": owner, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
 
   it("refusé à tout appareil sans `admin` : tablette, autoradio", async () => {
@@ -201,7 +201,7 @@ describe("Réglages du cœur, depuis l'application (/site/app/reglages/coeur)", 
     expect(((await r.json()) as { secrets: unknown }).secrets).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide" });
     r = await send("telephone", "PUT", "/reglages/coeur", { voix: "Paul" });
     expect(r.status).toBe(200);
-    expect(lines.join("\n")).toContain("réglages du cœur modifiés par « Téléphone » (corentin) depuis le téléphone : voix");
+    expect(lines.join("\n")).toContain("réglages du cœur modifiés par « Téléphone » (camille) depuis le téléphone : voix");
     r = await send("telephone", "PUT", "/reglages/coeur", { jetons_max: 3 });
     expect(r.status).toBe(400);
   });
@@ -218,7 +218,7 @@ describe("Réglages du cœur, depuis l'application (/site/app/reglages/coeur)", 
   });
 
   it("un téléphone administrateur d'une autre personne que le propriétaire réglé : 403", async () => {
-    store.modifier({ proprietaire: "corentin" }, "amorce");
+    store.modifier({ proprietaire: "camille" }, "amorce");
     expect((await send("telephone", "GET", "/reglages/coeur", undefined, "alex")).status).toBe(403);
     expect((await send("telephone", "GET", "/reglages/coeur")).status).toBe(200);
   });

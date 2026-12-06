@@ -42,7 +42,7 @@ export interface ReglagesCoeurDeps {
 type Answer = { status: number; body: unknown };
 const indisponible: Answer = { status: 503, body: { error: "réglages indisponibles" } };
 
-/** Qui écrit, d'où : « corentin depuis le site », « « Téléphone » (corentin) depuis le téléphone ». */
+/** Qui écrit, d'où : « camille depuis le site », « « Téléphone » (camille) depuis le téléphone ». */
 interface Auteur { par: string; prefix: string; moi?: string }
 
 function prevenir(deps: ReglagesCoeurDeps, prefix: string, message: string): void {

@@ -77,7 +77,7 @@ export async function listKeys(deps: KeysDeps, who: string): Promise<Answer> {
 
 /**
  * Remplace (`value` texte) ou efface (`value` null ou "") une clé, puis le note :
- * `actor` dit qui (« corentin », « « Téléphone » (corentin) »), `from` d'où (« le site », « le téléphone »).
+ * `actor` dit qui (« camille », « « Téléphone » (camille) »), `from` d'où (« le site », « le téléphone »).
  */
 export async function changeKey(deps: KeysDeps, name: unknown, value: unknown, who: string, actor: string, from: string, prefix: string): Promise<Answer> {
   if (!known(name)) return refused(404, "clé inconnue");

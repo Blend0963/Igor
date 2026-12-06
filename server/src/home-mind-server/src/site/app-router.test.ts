@@ -81,7 +81,7 @@ describe("the applications' own door (/site/app)", () => {
   const spoken: string[] = [];
   const active = async (role: string, name: string) => {
     const d = await claim(role, name);
-    registry.confirm(d.id, "corentin");
+    registry.confirm(d.id, "camille");
     return d;
   };
 
@@ -98,7 +98,7 @@ describe("the applications' own door (/site/app)", () => {
 
   describe("who is asking", () => {
     it("the portal's headers mean nothing here: a stranger who writes them is nobody", async () => {
-      const forged = { "remote-user": "corentin", "remote-groups": "admins", "remote-name": "Corentin" };
+      const forged = { "remote-user": "camille", "remote-groups": "admins", "remote-name": "Camille" };
       for (const path of ["/me", "/states"]) {
         const res = await fetch(origin + "/site/app" + path, { headers: forged });
         expect(res.status).toBe(401);
@@ -109,7 +109,7 @@ describe("the applications' own door (/site/app)", () => {
     });
     it("a device that signs is itself, with its role, whatever portal headers ride along", async () => {
       const d = await active("autoradio", "Autoradio");
-      const res = await signed(d, "GET", "/me", undefined, { headers: { "remote-user": "corentin", "remote-groups": "admins" } });
+      const res = await signed(d, "GET", "/me", undefined, { headers: { "remote-user": "camille", "remote-groups": "admins" } });
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ id: d.id, name: "Autoradio", role: "autoradio", disarm: false });
     });
@@ -455,7 +455,7 @@ describe("the applications' own door (/site/app)", () => {
       const res = await ask(d, "  allume le salon ");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }], scene: [] });
-      expect(asks.at(-1)).toEqual({ owner: "corentin", deviceId: d.id, bounded: true, text: "allume le salon" });
+      expect(asks.at(-1)).toEqual({ owner: "camille", deviceId: d.id, bounded: true, text: "allume le salon" });
       expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
     });
     it("a role that may not talk does not, and a device nobody answers for neither", async () => {

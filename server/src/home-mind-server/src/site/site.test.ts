@@ -307,7 +307,7 @@ describe("gateway", () => {
     expect((await get("/icon/mdi:nothing-like-this", car)).status).toBe(404);
   });
 
-  const all = { "remote-user": "corentin", "remote-groups": "admins" };
+  const all = { "remote-user": "camille", "remote-groups": "admins" };
 
   it("gives the past and the forecast of what the role may read, nothing else", async () => {
     const start = "2026-12-01T00:00:00.000Z";
@@ -340,7 +340,7 @@ describe("gateway", () => {
   it("lets a role that may talk ask Igor, and shows cards of its own dashboards only", async () => {
     const say = (body: unknown, who: Record<string, string>, path = "/igor/ask") => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", "x-igor-site": "1", ...who }, body: JSON.stringify(body) });
     const res = (await (await say({ text: "montre la caméra" }, all)).json()) as { answer: string; scene: { type: string }[]; actions: unknown[] };
-    expect(res.answer).toBe("corentin a dit montre la caméra");
+    expect(res.answer).toBe("camille a dit montre la caméra");
     expect(res.scene).toEqual([{ type: "custom:igor-camera-card", entity: "camera.salon", title: "caméra" }]);
     expect(res.actions).toHaveLength(1);
     expect((await say({ text: "bonjour" }, invite)).status).toBe(403);

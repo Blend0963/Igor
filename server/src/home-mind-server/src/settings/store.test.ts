@@ -44,7 +44,7 @@ describe("le schéma des réglages du cœur (K2)", () => {
     expect(verifierValeur("sobre", "oui").ok).toBe(false);
     expect(verifierValeur("tarifs", "{pas du json").ok).toBe(false);
     expect(verifierValeur("tarifs", "{\"mistral-small\": [0.1, 0.3]}").ok).toBe(true);
-    expect(verifierValeur("ha_personnes", ["abc123=corentin"]).ok).toBe(true);
+    expect(verifierValeur("ha_personnes", ["abc123=camille"]).ok).toBe(true);
     expect(verifierValeur("ha_personnes", ["sans signe égal"]).ok).toBe(false);
     expect(verifierValeur("inconnue", "x").ok).toBe(false);
     expect(verifierValeur("__proto__", "x").ok).toBe(false);
@@ -62,7 +62,7 @@ describe("le magasin des réglages du cœur", () => {
   it("démarre vide sans fichier, puis écrit reglages.json en mode 600", () => {
     const s = open();
     expect(s.valeurs()).toEqual({});
-    const r = s.modifier({ voix: "Paul", veille: "on" }, "corentin");
+    const r = s.modifier({ voix: "Paul", veille: "on" }, "camille");
     expect(r).toEqual({ ok: true, cles: ["veille", "voix"] });
     const file = path.join(dir, "reglages.json");
     expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -74,9 +74,9 @@ describe("le magasin des réglages du cœur", () => {
 
   it("une valeur refusée : 400 sans rien écrire, même les valeurs justes de la même demande", () => {
     const s = open();
-    s.modifier({ voix: "Paul" }, "corentin");
+    s.modifier({ voix: "Paul" }, "camille");
     const before = readFileSync(path.join(dir, "reglages.json"), "utf8");
-    const r = s.modifier({ voix: "Marie", local_url: "pas une adresse", inconnue: 1 }, "corentin");
+    const r = s.modifier({ voix: "Marie", local_url: "pas une adresse", inconnue: 1 }, "camille");
     expect(r.ok).toBe(false);
     expect(Object.keys((r as { erreurs: Record<string, string> }).erreurs).sort()).toEqual(["inconnue", "local_url"]);
     expect(readFileSync(path.join(dir, "reglages.json"), "utf8")).toBe(before);
@@ -84,37 +84,37 @@ describe("le magasin des réglages du cœur", () => {
   });
 
   it("un secret ne passe pas par les réglages ordinaires", () => {
-    const r = open().modifier({ mistral: SECRET }, "corentin");
+    const r = open().modifier({ mistral: SECRET }, "camille");
     expect(r.ok).toBe(false);
     expect(JSON.stringify(r)).not.toContain(SECRET);
   });
 
   it("null ou vide remet le défaut (le texte d'origine)", () => {
     const s = open();
-    s.modifier({ prompt_voix: "Parle court.", veille_entites: ["sensor.*_batterie"] }, "corentin");
-    expect(s.modifier({ prompt_voix: null, veille_entites: [] }, "corentin").ok).toBe(true);
+    s.modifier({ prompt_voix: "Parle court.", veille_entites: ["sensor.*_batterie"] }, "camille");
+    expect(s.modifier({ prompt_voix: null, veille_entites: [] }, "camille").ok).toBe(true);
     expect(s.valeurs()).toEqual({});
   });
 
   it("les secrets : un fichier 600 par clé, « reglee » ou « vide », jamais dans reglages.json ni l'historique ni le journal", () => {
     const s = open();
     expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide" });
-    expect(s.ecrireSecret("mistral", SECRET, "corentin")).toEqual({ ok: true });
+    expect(s.ecrireSecret("mistral", SECRET, "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("reglee");
     const f = path.join(dir, "secrets", "mistral");
     expect(statSync(f).mode & 0o777).toBe(0o600);
     expect(statSync(path.join(dir, "secrets")).mode & 0o777).toBe(0o700);
     expect(s.lireSecret("mistral")).toBe(SECRET);
-    s.modifier({ voix: "Paul" }, "corentin");
+    s.modifier({ voix: "Paul" }, "camille");
     const all = [readFileSync(path.join(dir, "reglages.json"), "utf8"), JSON.stringify(s.historique()), JSON.stringify(s.valeurs()), ...lines].join("\n");
     expect(all).not.toContain(SECRET);
-    expect(s.effacerSecret("mistral", "corentin")).toEqual({ ok: true });
+    expect(s.effacerSecret("mistral", "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("vide");
     expect(existsSync(f)).toBe(false);
-    expect(s.ecrireSecret("inconnu", SECRET, "corentin").ok).toBe(false);
-    expect(s.ecrireSecret("../reglages.json", SECRET, "corentin").ok).toBe(false);
-    expect(s.ecrireSecret("mistral", "", "corentin").ok).toBe(false);
-    expect(s.ecrireSecret("mistral", "a\nb", "corentin").ok).toBe(false);
+    expect(s.ecrireSecret("inconnu", SECRET, "camille").ok).toBe(false);
+    expect(s.ecrireSecret("../reglages.json", SECRET, "camille").ok).toBe(false);
+    expect(s.ecrireSecret("mistral", "", "camille").ok).toBe(false);
+    expect(s.ecrireSecret("mistral", "a\nb", "camille").ok).toBe(false);
   });
 
   it("un reglages.json illisible est mis de côté, et Igor part des défauts", () => {
@@ -144,49 +144,49 @@ describe("le magasin des réglages du cœur", () => {
 
   it("revenir : remet l'état d'avant le changement n° index, sans toucher aux secrets, et peut être annulé à son tour", () => {
     const s = open();
-    s.ecrireSecret("mistral", SECRET, "corentin");
+    s.ecrireSecret("mistral", SECRET, "camille");
     s.modifier({ voix: "Paul" }, "a");
     s.modifier({ voix: "Marie", veille: "on" }, "b");
     s.modifier({ veille_max: 3 }, "c");
     // index 1 = le changement de « b » : on revient à ce qu'il y avait avant lui.
-    expect(s.revenir(1, "corentin")).toEqual({ ok: true, cles: ["veille", "veille_max", "voix"] });
+    expect(s.revenir(1, "camille")).toEqual({ ok: true, cles: ["veille", "veille_max", "voix"] });
     expect(s.valeurs()).toEqual({ voix: "Paul" });
     expect(s.secrets().mistral).toBe("reglee");
-    expect(s.historique()[0].par).toBe("corentin");
-    expect(s.revenir(0, "corentin").ok).toBe(true);
+    expect(s.historique()[0].par).toBe("camille");
+    expect(s.revenir(0, "camille").ok).toBe(true);
     expect(s.valeurs()).toEqual({ voix: "Marie", veille: "on", veille_max: 3 });
-    expect(s.revenir(42, "corentin").ok).toBe(false);
-    expect(s.revenir(-1, "corentin").ok).toBe(false);
+    expect(s.revenir(42, "camille").ok).toBe(false);
+    expect(s.revenir(-1, "camille").ok).toBe(false);
   });
 
   it("redemarrageAttendu : vrai après un réglage lu au démarrage, faux pour un réglage lu à chaud", () => {
     const s = open();
-    s.modifier({ sobre: false, contacts: "script.contacts" }, "corentin");
+    s.modifier({ sobre: false, contacts: "script.contacts" }, "camille");
     expect(s.redemarrageAttendu()).toBe(false);
-    s.modifier({ voix: "Paul" }, "corentin");
+    s.modifier({ voix: "Paul" }, "camille");
     expect(s.redemarrageAttendu()).toBe(true);
-    s.modifier({ voix: null }, "corentin");
+    s.modifier({ voix: null }, "camille");
     expect(s.redemarrageAttendu()).toBe(false);
-    s.ecrireSecret("mistral", SECRET, "corentin");
+    s.ecrireSecret("mistral", SECRET, "camille");
     expect(s.redemarrageAttendu()).toBe(true);
   });
 
   it("refuse un fournisseur sans sa clé (Igor ne redémarrerait pas)", () => {
     const s = open();
-    const r = s.modifier({ fournisseur: "anthropic" }, "corentin");
+    const r = s.modifier({ fournisseur: "anthropic" }, "camille");
     expect(r.ok).toBe(false);
     expect((r as { erreurs: Record<string, string> }).erreurs.fournisseur).toMatch(/clé/);
-    expect(s.modifier({ fournisseur: "openai" }, "corentin").ok).toBe(false);
-    s.ecrireSecret("cle_modele", SECRET, "corentin");
-    expect(s.modifier({ fournisseur: "openai" }, "corentin").ok).toBe(true);
+    expect(s.modifier({ fournisseur: "openai" }, "camille").ok).toBe(false);
+    s.ecrireSecret("cle_modele", SECRET, "camille");
+    expect(s.modifier({ fournisseur: "openai" }, "camille").ok).toBe(true);
     // La clé du modèle ne s'efface plus tant que le fournisseur en a besoin.
-    expect(s.effacerSecret("cle_modele", "corentin").ok).toBe(false);
+    expect(s.effacerSecret("cle_modele", "camille").ok).toBe(false);
     expect(s.secrets().cle_modele).toBe("reglee");
   });
 
   it("mistral comme fournisseur : la clé Mistral suffit", () => {
     const s = open();
-    s.ecrireSecret("mistral", SECRET, "corentin");
-    expect(s.modifier({ fournisseur: "mistral" }, "corentin").ok).toBe(true);
+    s.ecrireSecret("mistral", SECRET, "camille");
+    expect(s.modifier({ fournisseur: "mistral" }, "camille").ok).toBe(true);
   });
 });
