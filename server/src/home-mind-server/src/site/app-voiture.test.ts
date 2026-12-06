@@ -416,7 +416,7 @@ describe("GET /voiture/carnet", () => {
       ok: true, at: T0, km: 233260,
       echeances: [{ nom: "Vidange", reste_km: null, reste_jours: null, etat: "ok" }],
       carburant: { mois_eur: null, mois: [], pleins: [] }, dernier_trajet: null, gestes: ["plein"],
-      vehicule: null, meteo: null,
+      vehicule: null, recalage: false, meteo: null,
     });
     expect(texte).not.toMatch(/sensor\.|input_button\./);
   });

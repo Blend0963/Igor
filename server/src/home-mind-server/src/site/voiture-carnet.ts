@@ -38,6 +38,8 @@ export interface Carnet {
   gestes: VoitureGeste[];
   /** Le véhicule de voiture.json (nom, chiffres d'usine), tel quel ; null s'il n'est pas donné. */
   vehicule: VoitureVehicule | null;
+  /** L'autoradio peut-il recaler le kilométrage (`recaler_km` réglé) ; jamais le nom de l'entité. */
+  recalage: boolean;
 }
 
 const LIMITE = 1e9;
@@ -129,5 +131,6 @@ export function lireCarnet(states: SiteState[], r: VoitureReglages): Carnet {
     dernier_trajet: trajet(trajets),
     gestes: VOITURE_GESTES.filter((g) => g !== "reprendre" && !!r.gestes[g]),
     vehicule: r.vehicule && Object.keys(r.vehicule).length ? r.vehicule : null,
+    recalage: !!r.recaler_km,
   };
 }
