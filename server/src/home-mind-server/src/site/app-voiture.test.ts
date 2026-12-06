@@ -204,6 +204,23 @@ describe("POST /voiture/mesures", () => {
     expect(voitureDeps({ env: {}, haUrl: "http://ha.example", log: (l: string) => mauvais.push(l) } as never)).toEqual({});
     expect(mauvais.join("\n")).not.toContain("secret");
   });
+  it("sans identifiant de webhook, relaie par l'événement igor_voiture avec le jeton du cœur ; un webhook réglé reste prioritaire", async () => {
+    const lines: string[] = [];
+    const par = voitureDeps({ env: { HA_TOKEN: "jeton-du-coeur-0123456789" }, haUrl: "http://ha.example", log: (l: string) => lines.push(l) } as never);
+    expect(par.webhook).toBeTypeOf("function");
+    expect(lines.join("\n")).toContain("événement igor_voiture");
+    expect(lines.join("\n")).not.toContain("jeton-du-coeur");
+    const urls: string[] = [];
+    const fauxFetch = (async (url: string) => { urls.push(url); return new Response("", { status: 200 }); }) as never;
+    const orig = globalThis.fetch; globalThis.fetch = fauxFetch;
+    try {
+      await voitureDeps({ env: { HA_TOKEN: "jeton-du-coeur-0123456789" }, haUrl: "http://ha.example", log: () => {} } as never).webhook!({ a: 1 });
+      await voitureDeps({ env: { HA_TOKEN: "jeton-du-coeur-0123456789", VOITURE_WEBHOOK_ID: ID_WEBHOOK }, haUrl: "http://ha.example", log: () => {} } as never).webhook!({ a: 1 });
+    } finally { globalThis.fetch = orig; }
+    expect(urls).toEqual(["http://ha.example/api/events/igor_voiture", `http://ha.example/api/webhook/${ID_WEBHOOK}`]);
+    // Un identifiant mal formé : ni webhook ni événement (on ne change pas de chemin en silence).
+    expect(voitureDeps({ env: { HA_TOKEN: "jeton-du-coeur-0123456789", VOITURE_WEBHOOK_ID: "mal formé" }, haUrl: "http://ha.example", log: () => {} } as never).webhook).toBeUndefined();
+  });
 });
 
 describe("POST /voiture/file", () => {
@@ -530,16 +547,16 @@ describe("le journal des pannes de la voiture (`docker logs igor | grep '[voitur
     const x = await banc({ sansWebhook: true, sansReglages: true });
     const car = await x.b.device("autoradio");
     for (let i = 0; i < 3; i++) expect((await car("POST", "/voiture/file", fileEl(1, "trajet", { device: "Voiture d'essai", trip: FERME }))).status).toBe(503);
-    expect(lignes(x, "relais absent")).toEqual([`[voiture] ${car.id} : file (trajet) 503 « non réglé » : relais absent (VOITURE_WEBHOOK_ID absent ou mal formé)`]);
+    expect(lignes(x, "relais absent")).toEqual([`[voiture] ${car.id} : file (trajet) 503 « non réglé » : relais absent (VOITURE_WEBHOOK_ID mal formé, ou ni webhook ni jeton de Home Assistant)`]);
     expect((await car("POST", "/voiture/file", fileEl(2, "geste", { geste: "plein" }))).status).toBe(503);
     expect(lignes(x, "geste")).toEqual([`[voiture] ${car.id} : file (geste) 503 « non réglé » : voiture.json absent ou illisible`]);
     expect((await car("GET", "/voiture/carnet")).status).toBe(503);
     expect(lignes(x, "carnet")).toEqual([`[voiture] ${car.id} : carnet 503 « non réglé » : voiture.json absent ou illisible`]);
     expect((await car("POST", "/voiture/mesures", mesures())).status).toBe(200);
-    expect(lignes(x, "mesures")).toEqual([`[voiture] ${car.id} : mesures non relayées : relais absent (VOITURE_WEBHOOK_ID absent ou mal formé)`]);
+    expect(lignes(x, "mesures")).toEqual([`[voiture] ${car.id} : mesures non relayées : relais absent (VOITURE_WEBHOOK_ID mal formé, ou ni webhook ni jeton de Home Assistant)`]);
     x.b.advance(60_000);
     expect((await car("POST", "/voiture/file", fileEl(1, "trajet", { device: "Voiture d'essai", trip: FERME }))).status).toBe(503);
-    expect(lignes(x, "relais absent").at(-1)).toBe(`[voiture] ${car.id} : file (trajet) 503 « non réglé » : relais absent (VOITURE_WEBHOOK_ID absent ou mal formé) (2 de plus tues depuis la ligne précédente)`);
+    expect(lignes(x, "relais absent").at(-1)).toBe(`[voiture] ${car.id} : file (trajet) 503 « non réglé » : relais absent (VOITURE_WEBHOOK_ID mal formé, ou ni webhook ni jeton de Home Assistant) (2 de plus tues depuis la ligne précédente)`);
   });
 
   it("502 « maison injoignable » : le webhook (avec la raison, jamais l'adresse), les états, le bouton", async () => {

@@ -41,7 +41,7 @@ import type { DeviceMessages } from "./device-messages.js";
 import type { SiteContexte } from "./contexte.js";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
-import { FileVue, lecteurReglages, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
+import { EVENEMENT_VOITURE, FileVue, lecteurReglages, relaisEvenement, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
 import { KILOMETRAGE_PAR_JOUR, KILOMETRAGE_PAR_MINUTE, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
 import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
@@ -114,7 +114,15 @@ export function voitureDeps(site: SiteContexte): VoitureOptions {
     out.webhook = relaisWebhook(site.haUrl, id, fetch, undefined, (r) => { panne = r; });
     out.webhookPanne = () => panne;
   }
-  else site.log(id ? "[voiture] VOITURE_WEBHOOK_ID mal formé : les mesures ne sont pas relayées" : "[voiture] VOITURE_WEBHOOK_ID absent : les mesures ne sont pas relayées");
+  else if (id) site.log("[voiture] VOITURE_WEBHOOK_ID mal formé : les mesures ne sont pas relayées");
+  else if ((site.env.HA_TOKEN ?? "").trim()) {
+    // Sans webhook : l'événement igor_voiture, par la liaison du cœur avec Home Assistant (aucun secret de plus).
+    let panne: string | undefined;
+    out.webhook = relaisEvenement(site.haUrl, (site.env.HA_TOKEN ?? "").trim(), fetch, undefined, (r) => { panne = r; });
+    out.webhookPanne = () => panne;
+    site.log(`[voiture] les mesures passent par l'événement ${EVENEMENT_VOITURE} de Home Assistant`);
+  }
+  else site.log("[voiture] ni VOITURE_WEBHOOK_ID ni jeton de Home Assistant : les mesures ne sont pas relayées");
   if (site.dataDir) {
     out.reglages = lecteurReglages(join(site.dataDir, "voiture.json"), site.log);
     out.dossier = site.dataDir;
@@ -135,7 +143,7 @@ const FILE_PAR_JOUR = 500;
 const CARNET_PAR_MINUTE = 30;
 /** Une panne (503, 502, mesures non relayées, carnet sans météo) : une ligne au plus par minute et par cause. */
 export const PANNE_JOURNAL_MS = 60_000;
-const RELAIS_ABSENT = "relais absent (VOITURE_WEBHOOK_ID absent ou mal formé)";
+const RELAIS_ABSENT = "relais absent (VOITURE_WEBHOOK_ID mal formé, ou ni webhook ni jeton de Home Assistant)";
 const REGLAGES_ABSENTS = "voiture.json absent ou illisible";
 /** Le bouton d'effacement n'est écouté que si l'autoradio a envoyé des mesures depuis moins de 5 min. */
 export const ECOUTE_MS = 5 * 60_000;

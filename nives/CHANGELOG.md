@@ -5,6 +5,10 @@
 - Tout cela seulement dans les fils écrits : jamais à la voix de la maison, à l'autoradio ni dans l'assistant vocal du téléphone. « Lire à voix haute » lit la question d'un sondage et ses choix, et saute les graphiques.
 - L'application Android affiche la même chose à partir de sa prochaine version.
 
+### La voiture sans webhook
+
+- **Plus besoin de l'identifiant secret du webhook de la voiture.** Sans lui, Igor remet les mesures de l'autoradio à Home Assistant par sa propre liaison, sous la forme de l'événement `igor_voiture`. Il faut seulement adapter le paquet `voiture` de Home Assistant (le déclencheur `webhook` devient un déclencheur d'événement). Si un webhook est encore réglé, il reste utilisé : rien ne change tant que vous ne l'enlevez pas.
+
 ## 0.70.1 — À l'oral, Igor parle comme quelqu'un qui parle
 
 - **L'assistant vocal du téléphone et l'autoradio répondent comme la voix de la maison** : des phrases courtes, sans tableau, sans titre, sans gras ni liste. Jusqu'ici, ils recevaient les réponses écrites d'un fil (avec tableaux et mise en forme). Les fils, eux, gardent toute leur mise en forme.
