@@ -362,7 +362,10 @@
 
   // ----- les sondages (croquis 77) -----
   var SONDAGES_MAX = 4;
-  function propre(t, n) { return String(t).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n).trim(); }
+  // Rien d'invisible ne doit partir dans la réponse de la personne : contrôles, formats (bidi, largeur nulle,
+  // « Tag »), usage privé, non attribués, sélecteurs de variante, séparateurs de ligne.
+  var INVISIBLES = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u2028\u2029]+/gu;
+  function propre(t, n) { return Array.from(String(t).replace(INVISIBLES, " ").replace(/\s+/g, " ").trim()).slice(0, n).join("").trim(); }
   function lireSondage(corps) {
     var s; try { s = JSON.parse(corps); } catch (e) { return null; }
     if (!s || typeof s !== "object" || typeof s.question !== "string") return null;
@@ -515,7 +518,7 @@
     if (last < texte.length) parent.appendChild(document.createTextNode(texte.slice(last)));
   }
   var COULEURS = ["#8a8278", "#e2a94a", "#7fb58f", "#c9c2b6", "#e0372f", "#6b8fb5"];
-  function nombre(v) { return v === null || v === undefined ? "—" : (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100).toLocaleString("fr-FR"); }
+  function nombre(v) { return v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100).toLocaleString("fr-FR"); }
   function graphiqueOuCode(corps) {
     var spec;
     try { spec = JSON.parse(corps); } catch (e) { return blocCode("chart", corps); }
@@ -525,7 +528,7 @@
     // Une valeur par étiquette : un data plus court se complète par null, plus long se coupe.
     var series = spec.series.slice(0, type === "pie" ? 1 : 6).map(function (x) {
       x = x || {}; var d = Array.isArray(x.data) ? x.data : [];
-      return { name: propre(x.name == null ? "" : x.name, 40), data: labels.map(function (_, i) { var v = d[i]; return typeof v === "number" && isFinite(v) ? v : null; }) };
+      return { name: propre(x.name == null ? "" : x.name, 40), data: labels.map(function (_, i) { var v = d[i]; return typeof v === "number" && isFinite(v) && Math.abs(v) <= 1e15 ? v : null; }) };
     });
     var unite = spec.unit ? " " + propre(spec.unit, 12) : "";
     function bulle(l, s, v) { return l + (s ? " · " + s : "") + " : " + nombre(v) + unite; }
@@ -568,7 +571,7 @@
     else series.forEach(function (x) { x.data.forEach(function (v) { if (v !== null) vals.push(v); }); });
     if (!vals.length) return blocCode("chart", corps);
     var max = Math.max.apply(null, vals.concat([0])), min = Math.min.apply(null, vals.concat([0]));
-    if (max === min) max = min + 1;
+    if (!isFinite(max - min) || max === min) { min = 0; max = 1; }
     var y = function (v) { return H - B - ((v - min) / (max - min)) * (H - B - 10); };
     for (var t = 0; t <= 2; t++) { var v = min + ((max - min) * t) / 2, yy = y(v); n("line", { x1: L, x2: W, y1: yy, y2: yy, stroke: "#2c2a27" }); n("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, nombre(v)); }
     var pas = (W - L) / Math.max(1, labels.length), every = Math.ceil(labels.length / 12);
@@ -678,6 +681,11 @@
       clearInterval(tick);
       S.envoi = null;
       if (w.el.parentNode) w.el.parentNode.removeChild(w.el);
+      // Un message de la personne suit maintenant la dernière réponse : ses sondages ne répondent plus.
+      Array.prototype.forEach.call(document.querySelectorAll("#messages .sondage"), function (x) {
+        x.classList.add("fige"); Array.prototype.forEach.call(x.querySelectorAll("button"), function (b) { b.disabled = true; });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("#messages .envoi-sondage button"), function (b) { b.disabled = true; });
       // Rien n'est perdu : le message reste dans la saisie, et le dit sous la bulle.
       if (!e.igor || !envoi.texte) {
         if (S.fil && S.fil.id === envoi.id && !$("texte").value) { $("texte").value = texte; S.jointes = images; dessinerJointes(); taille(); }
