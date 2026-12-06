@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import type { Request, Response, NextFunction } from "express";
-import { createAuthMiddleware, isIngressRequest } from "./auth.js";
+import { appTokenHandler, createAuthMiddleware, ingressParDefaut, isIngressRequest } from "./auth.js";
 
 /**
  * The add-on has required a token since 2.4.0, so this middleware is the only
@@ -245,5 +245,44 @@ describe("createAuthMiddleware (0.9.3)", () => {
     const other = vi.fn();
     mw(req("10.0.0.10", `Bearer ${TOKEN}`), mockRes(), other);
     expect(other).toHaveBeenCalled();
+  });
+});
+
+describe("ingress dormant en mode autonome (standalone.sh pose IGOR_AUTONOME=1)", () => {
+  const fromProxy = () =>
+    mockReq({ headers: { "x-remote-user-id": "u1" }, socket: { remoteAddress: "172.30.32.2" } } as unknown as Partial<Request>);
+  afterEach(() => {
+    delete process.env.IGOR_AUTONOME;
+  });
+
+  it("ingressParDefaut : l'adresse du Supervisor dans l'add-on, aucune en autonome", () => {
+    expect(ingressParDefaut({})).toEqual(["172.30.32.2"]);
+    expect(ingressParDefaut({ IGOR_AUTONOME: "1" })).toEqual([]);
+  });
+
+  it("en autonome, l'en-tête d'ingress depuis l'adresse du Supervisor n'ouvre rien", () => {
+    process.env.IGOR_AUTONOME = "1";
+    expect(isIngressRequest(fromProxy())).toBe(false);
+    const res = mockRes();
+    const next = vi.fn();
+    createAuthMiddleware(TOKEN, {})(fromProxy(), res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("GET /api/app-token : 404 en autonome ; dans l'add-on, seulement depuis l'ingress", () => {
+    const res = () => Object.assign(mockRes(), { setHeader: vi.fn() });
+    process.env.IGOR_AUTONOME = "1";
+    const r1 = res();
+    appTokenHandler(TOKEN)(fromProxy(), r1);
+    expect(r1.statusCode).toBe(404);
+    expect(JSON.stringify(r1.body ?? "")).not.toContain(TOKEN);
+    delete process.env.IGOR_AUTONOME;
+    const r2 = res();
+    appTokenHandler(TOKEN)(fromProxy(), r2);
+    expect(r2.body).toEqual({ token: TOKEN });
+    const r3 = res();
+    appTokenHandler(TOKEN)(mockReq({ headers: {}, socket: { remoteAddress: "10.0.0.2" } } as unknown as Partial<Request>), r3);
+    expect(r3.statusCode).toBe(403);
   });
 });

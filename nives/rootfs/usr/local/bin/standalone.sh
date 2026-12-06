@@ -58,6 +58,9 @@ export LLM_MODE="${LLM_MODE:-byok}"
 export CONVERSATION_STORAGE="${CONVERSATION_STORAGE:-sqlite}"
 export CONVERSATION_DB_PATH="${CONVERSATION_DB_PATH:-$DATA/conversations.db}"
 export MEMORY_CLEANUP_INTERVAL_HOURS="${MEMORY_CLEANUP_INTERVAL_HOURS:-6}"
+# Igor on its own machine: no Supervisor in front, so Home Assistant's ingress
+# is dormant (no address is trusted for it, /api/app-token does not exist).
+export IGOR_AUTONOME=1
 # The running version, for /api/health: the update service names the image
 # it started (IGOR_IMAGE_VERSION). Left unset when unknown, so the server
 # falls back to its own package version.

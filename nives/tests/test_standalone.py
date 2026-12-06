@@ -47,7 +47,7 @@ while True:
 
 FAUX_SERVEUR = r'''
 const fs = require("fs");
-fs.writeFileSync(process.env.FAUX_SERVEUR, JSON.stringify({ pid: process.pid, version: process.env.IGOR_VERSION ?? null }));
+fs.writeFileSync(process.env.FAUX_SERVEUR, JSON.stringify({ pid: process.pid, version: process.env.IGOR_VERSION ?? null, autonome: process.env.IGOR_AUTONOME ?? null }));
 setInterval(() => {}, 1000);
 process.on("SIGTERM", () => process.exit(0));
 '''
@@ -111,6 +111,8 @@ def test_le_chien_de_garde_relance_shodh_sans_arreter_le_serveur(tmp_path):
 
         premier = json.loads(note.read_text())
         assert premier["version"] == "0.69.0"  # IGOR_VERSION exporté depuis la version de l'image
+        # Le serveur sait qu'il tourne seul : l'ingress de Home Assistant y est dormant.
+        assert premier["autonome"] == "1"
         # Shodh grossit, le chien de garde le relance au moins une fois.
         assert _attendre(lambda: journal.read_text().count("demarre") >= 2, 40), "Shodh n'a pas été relancé"
         time.sleep(1)

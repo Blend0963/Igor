@@ -6,7 +6,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
-import { createAuthMiddleware, isIngressRequest } from "./api/auth.js";
+import { appTokenHandler, createAuthMiddleware, isIngressRequest } from "./api/auth.js";
 import { HaLink, mountHaLink } from "./api/ha-link.js";
 import { igorVersion } from "./api/igor-version.js";
 import { openAndApplySettings } from "./settings/apply.js";
@@ -211,12 +211,8 @@ mountHaLink(app, { link: haLink, getSetting });
 // user's own reverse proxy) has no HA login in front of it, so it needs the
 // API token. Only a page that HA already authenticated, the panel inside
 // ingress, may read it, to show it once for copying into the app.
-app.get("/api/app-token", (req, res) => {
-  if (!config.apiToken) return res.json({ token: null });
-  if (!isIngressRequest(req)) return res.status(403).json({ error: "Only from the Home Assistant panel." });
-  res.setHeader("Cache-Control", "no-store");
-  res.json({ token: config.apiToken });
-});
+// On Igor's own machine (standalone.sh, IGOR_AUTONOME=1) there is no ingress: 404 (api/auth.ts).
+app.get("/api/app-token", appTokenHandler(config.apiToken));
 
 // The house's key (api/house-lock.ts): the integration sends the key entity
 // and the users still answered while it is away; a panel request (ingress)

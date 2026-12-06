@@ -22,6 +22,15 @@ import { HA_SCOPE_REFUSAL, haScopeAllows } from "./ha-link.js";
 const INGRESS_USER_HEADER = "x-remote-user-id";
 export const INGRESS_PROXY_ADDRESSES = ["172.30.32.2"] as const;
 
+/**
+ * Les adresses d'ingress à croire par défaut. Le cœur sur sa propre machine (standalone.sh pose
+ * `IGOR_AUTONOME=1`) n'a pas de Supervisor devant lui : l'ingress y est dormant, aucune adresse
+ * n'est crue (n'importe qui sur le réseau pourrait sinon prendre 172.30.32.2 et l'en-tête).
+ */
+export function ingressParDefaut(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return env.IGOR_AUTONOME === "1" ? [] : INGRESS_PROXY_ADDRESSES;
+}
+
 /** The peer address with any IPv4-mapped IPv6 prefix ("::ffff:") removed. */
 function peerAddress(req: Request): string | undefined {
   const address = req.socket?.remoteAddress;
@@ -31,7 +40,7 @@ function peerAddress(req: Request): string | undefined {
 /** True when Home Assistant ingress authenticated this request. */
 export function isIngressRequest(
   req: Request,
-  ingressProxies: readonly string[] = INGRESS_PROXY_ADDRESSES
+  ingressProxies: readonly string[] = ingressParDefaut()
 ): boolean {
   const peer = peerAddress(req);
   return req.headers[INGRESS_USER_HEADER] !== undefined && peer !== undefined && ingressProxies.includes(peer);
@@ -74,7 +83,7 @@ export function createAuthMiddleware(
   options: AuthOptions | readonly string[] = {}
 ): (req: Request, res: Response, next: NextFunction) => void {
   const opts: AuthOptions = Array.isArray(options) ? { ingressProxies: options as readonly string[] } : (options as AuthOptions);
-  const ingressProxies = opts.ingressProxies ?? INGRESS_PROXY_ADDRESSES;
+  const ingressProxies = opts.ingressProxies ?? ingressParDefaut();
   const gracePeers = opts.gracePeers ?? [];
   const maxFailures = opts.maxFailures ?? 20;
   const windowMs = opts.failureWindowMs ?? 10 * 60_000;
@@ -167,5 +176,28 @@ export function createAuthMiddleware(
 
     porte(res, "complet");
     next();
+  };
+}
+
+/**
+ * GET /api/app-token : le jeton de l'API, montré une fois au panneau DANS Home Assistant (ingress)
+ * pour l'application installée. En mode autonome (pas d'ingress), la route n'existe pas : 404.
+ */
+export function appTokenHandler(apiToken: string | undefined) {
+  return (req: Request, res: Response): void => {
+    if (ingressParDefaut().length === 0) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (!apiToken) {
+      res.json({ token: null });
+      return;
+    }
+    if (!isIngressRequest(req)) {
+      res.status(403).json({ error: "Only from the Home Assistant panel." });
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ token: apiToken });
   };
 }
