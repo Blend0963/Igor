@@ -18,6 +18,7 @@ const ROLES = parseRoles({
     },
     { name: "autoradio", device: true, read: ["sensor.*"] },
     { name: "tablette", device: true, talk: true, read: ["light.*"] },
+    { name: "voiture", device: true, vehicle: true, talk: true, read: ["sensor.*"] },
   ],
 });
 const STATES = [
@@ -76,7 +77,7 @@ describe("the applications' own door (/site/app)", () => {
     expect(made.fingerprint).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/);
     return { id: made.deviceId, key };
   };
-  const asks: { owner: string; deviceId: string; bounded: boolean; text: string }[] = [];
+  const asks: { owner: string; deviceId: string; bounded: boolean; text: string; spoken?: boolean }[] = [];
   const phrases: PhraseRequest[] = [];
   const spoken: string[] = [];
   const active = async (role: string, name: string) => {
@@ -87,7 +88,7 @@ describe("the applications' own door (/site/app)", () => {
 
   beforeAll(async () => {
     const app = express();
-    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text) => { asks.push({ owner, deviceId, bounded: !!reach, text }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
+    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text, _images, spoken) => { asks.push({ owner, deviceId, bounded: !!reach, text, ...(spoken ? { spoken } : {}) }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
       speak: async (text) => { spoken.push(text); if (text === "panne") throw new Error("x"); return Buffer.from("ID3-" + text.length); },
       phrase: { say: async (r) => { phrases.push(r); return r.contexte === "panne" ? { ok: false, error: "igor unavailable" } : { ok: true, text: r.format === "json" ? '{"dire":"Oui"}' : "Un bon café." }; }, quota: new PhraseQuota(() => now) } }));
     server = app.listen(0, "127.0.0.1");
@@ -484,6 +485,20 @@ describe("the applications' own door (/site/app)", () => {
       expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }], scene: [] });
       expect(asks.at(-1)).toEqual({ owner: "camille", deviceId: d.id, bounded: true, text: "allume le salon" });
       expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
+    });
+    it("a question said aloud is marked spoken; only the boolean true counts", async () => {
+      const d = await active("telephone", "Voix");
+      expect((await signed(d, "POST", "/igor/ask", { text: "mes notifications", voix: true })).status).toBe(200);
+      expect(asks.at(-1)).toMatchObject({ text: "mes notifications", spoken: true });
+      for (const voix of [false, "true", 1, null]) {
+        expect((await signed(d, "POST", "/igor/ask", { text: "écrit", voix })).status).toBe(200);
+        expect(asks.at(-1)!.spoken).toBeUndefined();
+      }
+    });
+    it("a head unit's question always takes the voice's style", async () => {
+      const d = await active("voiture", "Autoradio parlant");
+      expect((await signed(d, "POST", "/igor/ask", { text: "on va où" })).status).toBe(200);
+      expect(asks.at(-1)).toMatchObject({ text: "on va où", spoken: true });
     });
     it("a role that may not talk does not, and a device nobody answers for neither", async () => {
       const before = asks.length;
