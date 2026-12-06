@@ -57,6 +57,8 @@ export interface TurnPolicy {
   noMemory?: boolean;
   /** Asked by a paired device: only the short list of a device turn's tools (llm/device-turn.ts). */
   fromDevice?: boolean;
+  /** Asked by a paired device that can listen to the music around it (llm/musique-outil.ts). */
+  ecouteMusique?: boolean;
 }
 
 /** Why a tool is not available in this turn, or undefined when it is. */
@@ -72,6 +74,9 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (turn.codeMode === false && CODE_ONLY_TOOLS.has(name)) {
     return "This is a classic Igor thread (mode Igor): code and sandbox tools are only available in mode Code.";
+  }
+  if (name === "ecouter_musique" && !turn.ecouteMusique) {
+    return "Only a paired device (a phone, a car) can listen to the music around it: this tool is not available here.";
   }
   if (turn.fromDevice && !isDeviceTool(name)) {
     return "This request comes from a paired device: this tool is not available to a device.";

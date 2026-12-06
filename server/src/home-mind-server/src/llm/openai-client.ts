@@ -10,6 +10,7 @@ import { buildSystemPromptText, formatDateTimeWithOffset } from "./prompts.js";
 import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
+import { outilsMusique } from "./musique-outil.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
 import { formatLiveState } from "./live-state.js";
@@ -322,6 +323,7 @@ export class OpenAIChatEngine implements IChatEngine {
       actions: [],
       deviceId: request.deviceId,
       userMessage: message,
+      ecouteMusique: request.ecouteMusique === true,
     };
     // Something was read off the phone this turn: kept out of memory and journals (llm/phone-tools.ts).
     let phoneRead = false;
@@ -512,10 +514,11 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
-      openAIToolsFor(promptMode, turnPolicy),
+      // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools

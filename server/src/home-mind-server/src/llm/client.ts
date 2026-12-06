@@ -10,6 +10,7 @@ import { formatScriptSection } from "../ha/script-catalog.js";
 import { buildSystemPrompt, type CachedSystemPrompt } from "./prompts.js";
 import { HA_TOOLS } from "./tools.js";
 import { filterTools } from "./tool-policy.js";
+import { outilsMusique } from "./musique-outil.js";
 import { toAnthropicTools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneToolsFor, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { randomUUID } from "node:crypto";
@@ -104,7 +105,7 @@ export class LLMClient implements IChatEngine {
     const turnId = randomUUID(); // nonce for this turn — powers the automation confirmation gate
     // ONE shared context for the whole turn — forget_memory writes
     // suppressExtraction back onto it, so per-call literals would drop the flag.
-    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message };
+    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true };
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.
@@ -216,9 +217,10 @@ export class LLMClient implements IChatEngine {
     }
 
     events.onTurn?.();
-    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice };
+    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
-    const tools = withPhoneTools(filterTools(HA_TOOLS, turnPolicy), filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
+    // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
+    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,

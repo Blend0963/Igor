@@ -8,8 +8,11 @@ import type { EntityState } from "../ha/client.js";
  * words: a reply that says "c'est éteint" without acting shows no chip.
  */
 export interface ActionChip {
-  /** on: something is now on/open; off: off/closed/locked; set: anything else; reminder; automation. */
-  kind: "on" | "off" | "set" | "reminder" | "automation";
+  /**
+   * on: something is now on/open; off: off/closed/locked; set: anything else; reminder; automation;
+   * musique: the asking device must listen to the music and recognise it (llm/musique-outil.ts).
+   */
+  kind: "on" | "off" | "set" | "reminder" | "automation" | "musique";
   label: string;
 }
 
