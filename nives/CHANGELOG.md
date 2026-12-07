@@ -1,3 +1,9 @@
+## 0.73.2 — Les onglets Santé et Sport
+
+- **Sur le site**, Santé et Sport sont deux onglets du menu, juste après le premier (la 0.73.1 les avait réunis en un seul, au bout du menu).
+- **Dans l'application Igor du téléphone**, Santé et Sport deviennent deux onglets du tableau, en deuxième et troisième place : on les touche ou on passe de l'un à l'autre en glissant le doigt, comme les onglets de la maison. Une séance s'ouvre dans l'onglet Sport, le retour la referme. Ils n'apparaissent jamais sur la tablette, le mur ni l'autoradio.
+- **L'installation, l'appairage et les réglages de la montre** sont dans les options de l'application (« ⋯ ») : « La montre (Igor Connect) ».
+
 ## 0.73.1 — Un seul onglet « Santé »
 
 - **Le menu du site a un seul onglet « Santé »** au lieu de deux (Santé et Sport). Le sport se trouve dans cet onglet : en haut de la page, choisissez « Santé » ou « Sport ».
