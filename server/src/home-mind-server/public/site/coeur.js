@@ -123,14 +123,15 @@
 
   /* ---- la colonne de gauche et la page ---- */
   var PAGES = [["fils", "Fils", "/site/fils"], ["memoire", "Mémoire", "/site/memoire"], ["rappels", "Rappels", "/site/rappels"], ["couts", "Coûts", "/site/couts"]];
-  function cadre(page, titre) {
+  /** `onglets` : les pages du bandeau ([nom, titre, adresse]) ; par défaut celles du cœur. */
+  function cadre(page, titre, onglets) {
     var racine = el("div", "ecran", document.body);
     var side = el("aside", "side", racine);
     var sh = el("div", "sh", side);
     var r = el("a", "retour", sh); r.href = "/site/"; ico("arrow-left", 15, r); el("span", "", r, "Igor");
     var tt = el("h1", "tt", sh); oeil(22, tt); el("span", "", tt, titre);
     var tabs = el("nav", "ptabs", sh); tabs.setAttribute("aria-label", "Pages");
-    PAGES.forEach(function (p) {
+    (onglets || PAGES).forEach(function (p) {
       var a = el("a", p[0] === page ? "on" : "", tabs, p[1]); a.href = p[2];
       if (p[0] === page) a.setAttribute("aria-current", "page");
     });

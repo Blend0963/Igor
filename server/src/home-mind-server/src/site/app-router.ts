@@ -23,6 +23,7 @@
  *   /maj/*                   les mises à jour, pour un appareil administrateur confirmé (site/app-maj.ts)
  *   POST /igor/lieu          quelques mots sur un lieu touché (site/app-lieu.ts, llm/phrase-lieu.ts)
  *   POST /igor/musique       « c'est quoi cette chanson ? » : un extrait → { phrase } (site/app-musique.ts, musique/)
+ *   /montre/*                la montre : le carnet de santé et de sport du propriétaire, pour un rôle `phone: "tout"` (site/app-montre.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -67,6 +68,7 @@ import { FILS_MAX_BODY } from "./fils-routes.js";
 import { MEMOIRE_CORPS_MAX } from "./memoire-routes.js";
 import { RAPPELS_CORPS_MAX } from "./rappels-routes.js";
 import { COUTS_CORPS_MAX } from "./couts-routes.js";
+import { appMontreRoutes, MONTRE_MAX_BODY, type MontreOptions } from "./app-montre.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -80,9 +82,10 @@ export interface AppOptions {
    * Igor asked by a device, with the memories of who confirmed it. `reach` is
    * what Igor may do in this turn: undefined for an administrator (an
    * unbounded turn, like the owner's), else the device's own reach, which
-   * whoever gives this MUST pass on as the turn's `fromDevice`.
+   * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
+   * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
@@ -136,6 +139,8 @@ export interface AppOptions {
   coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined) => void;
   /** Igor sur la route (site/igor-autoradio.ts), partagé avec les rappels ; sans lui, le routeur crée le sien. */
   autoradio?: IgorAutoradio;
+  /** La montre (site/app-montre.ts) : ce que `montreDeps` a préparé ; sans elle, /montre/* répond 503 `non réglé`. */
+  montre?: MontreOptions;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -278,6 +283,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
+  router.use("/montre", raw({ type: () => true, limit: MONTRE_MAX_BODY }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   const object = (req: Request): Record<string, unknown> | undefined => {
@@ -542,7 +548,7 @@ export function createAppRouter(options: AppOptions): Router {
       // réponse prend alors le style de la voix de la maison (phrases courtes, aucune mise en forme). Seul le
       // booléen vrai compte ; toute autre valeur : le style écrit d'un fil.
       const spoken = object(req)?.voix === true || req.role!.vehicle === true;
-      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken);
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout");
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).
@@ -737,6 +743,7 @@ export function createAppRouter(options: AppOptions): Router {
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
   appMusiqueRoutes(router, { musique: options.musique, log, bodyOf: (req) => object(req) });
+  appMontreRoutes(router, { montre: options.montre, now, log, bodyOf: (req) => object(req), bytesOf: bytes });
 
   // The map: igor-geo, at the level of the device's role.
   router.use("/geo", (req: Signed, res: Response) => {

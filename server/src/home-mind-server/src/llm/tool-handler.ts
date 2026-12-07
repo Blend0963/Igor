@@ -51,6 +51,7 @@ import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
+import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
@@ -122,6 +123,8 @@ export interface ToolContext {
   phoneRead?: boolean;
   /** The asking device can listen to the music around it (llm/musique-outil.ts). */
   ecouteMusique?: boolean;
+  /** The person whose watch's health log this turn may read (llm/sante-outils.ts); unset = none. */
+  santePour?: string;
 }
 
 /**
@@ -258,7 +261,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -277,6 +280,14 @@ async function runToolCall(
         return { error: notHere };
       }
       if (toolName === "call_service") input = normalizedCall(asked);
+    }
+
+    // Le carnet de la montre (llm/sante-outils.ts) : lu pour la personne du tour seulement ; le journal ne dit
+    // jamais une valeur, seulement la taille du résultat.
+    if (isSanteOutil(toolName)) {
+      const out = lireSanteOuActivites(toolName, input, ctx?.santePour);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${JSON.stringify(out).length} caractères`} (${Date.now() - start}ms)`);
+      return out;
     }
 
     // L'appareil écoute lui-même : une puce, aucun appel au dehors (llm/musique-outil.ts).

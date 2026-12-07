@@ -11,6 +11,7 @@ import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
+import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
 import { formatLiveState } from "./live-state.js";
@@ -309,6 +310,8 @@ export class OpenAIChatEngine implements IChatEngine {
     const turnId = randomUUID(); // nonce for this turn — powers the automation confirmation gate
     // ONE shared context for the whole turn — forget_memory writes
     // suppressExtraction back onto it, so per-call literals would drop the flag.
+    // Le carnet de la montre : seulement pour la personne du tour elle-même (llm/sante-outils.ts).
+    const santePour = request.santePour && request.santePour === userId && !request.unattended && !request.fromDevice ? request.santePour : undefined;
     const toolCtx: ToolContext = {
       conversationId: effectiveConversationId,
       turnId,
@@ -324,6 +327,7 @@ export class OpenAIChatEngine implements IChatEngine {
       deviceId: request.deviceId,
       userMessage: message,
       ecouteMusique: request.ecouteMusique === true,
+      ...(santePour ? { santePour } : {}),
     };
     // Something was read off the phone this turn: kept out of memory and journals (llm/phone-tools.ts).
     let phoneRead = false;
@@ -514,11 +518,11 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
@@ -1005,7 +1009,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // be re-learned from the "forget that X" transcript.
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact")) {
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,

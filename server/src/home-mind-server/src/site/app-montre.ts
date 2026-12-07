@@ -1,0 +1,377 @@
+/**
+ * La montre dans Igor (lot G d'Igor Connect) : le carnet de santé et de sport, PAR PERSONNE
+ * (site/montre-carnet.ts). Deux portes :
+ *
+ *  - l'application du téléphone, signée (`/site/app/montre/*`, branchée par app-router.ts) :
+ *    seul un appareil dont le rôle a `phone: "tout"` ET dont un propriétaire a répondu ; la
+ *    personne est ce propriétaire (`device.owner`). Sinon 403 `not allowed` (journalisé) ;
+ *  - le navigateur, derrière le portail (`/site/api/montre/*`, branchée par router.ts) : la
+ *    personne connectée, jamais un rôle d'appareil (site/coeur-acces.ts) ; lectures, réglages,
+ *    effacements, mais AUCUN envoi de données de la montre (seul le téléphone en envoie).
+ *
+ * Chacun ne lit et n'écrit que SON carnet : un appareil d'un autre propriétaire reçoit 404 pour une
+ * séance qui n'est pas dans le sien. Rien de ce carnet ne va à Home Assistant, au mur, à la
+ * tablette, à l'autoradio ni à la mémoire longue. Le journal dit « séance reçue », « jour reçu »,
+ * « nuit reçue », « FIT reçu », un refus ; jamais une valeur, une position ni un sport.
+ *
+ * ── Écritures (téléphone seulement ; corps ≤ MONTRE_MAX_BODY = 4 Mo, 413 au-delà) ──────────────
+ *
+ *   POST /montre/jour     un Jour du contrat (Wire.kt : `"v":1,"type":"jour"`) → {"ok":true} | {"ok":true,"deja":true}
+ *   POST /montre/nuit     une Nuit                                              → idem
+ *   POST /montre/seance   une Seance (flux ≤ 50 000 points)                     → idem ; une séance n'est jamais
+ *                         remplacée. Avec des positions, la météo du milieu de la séance est demandée à
+ *                         igor-geo (`GET /geo/weather/at`, 5 s au plus) ; une panne n'empêche pas l'écriture.
+ *   PUT  /montre/fit/:id  les octets du FIT (« .FIT » aux octets 8–11)          → idem
+ *
+ * ── Lectures (les deux portes ; JSON simple, sans `ok`) ─────────────────────────────────────────
+ *
+ *   GET /montre/resume?de=AAAA-MM-JJ&a=AAAA-MM-JJ   (de ≤ a, 93 jours au plus)
+ *     {
+ *       de, a,
+ *       jours: [{ date, repos, pas, calories, bpmMin, bpmMax, bpmMoy, stressMoy, energieMin, energieMax,
+ *                 energieFin, spo2Min, spo2Moy, respirationMoy,          (nombres ou null)
+ *                 points: [{ t, bpm, stress, energie, spo2, respiration, pas }] }],   (par 5 min, t en ms)
+ *       nuits: [{ id, debut, fin, score, dureeMin, profondMin, legerMin, paradoxalMin, eveilMin,
+ *                 phases: [{ debut, fin, type: "Profond"|"Leger"|"Paradoxal"|"Eveil" }] }],
+ *                 (une nuit compte pour la date locale de sa fin)
+ *       charge: { j7, j28, ratio },                   (charge à `a` ; ratio = j7 / (j28 / 4), ou null)
+ *       objectifs: { pas: { objectif, fait, date } | null, kmSemaine: { objectif, fait, debut } | null },
+ *       semaine: [{ date, pas, repos, sommeilMin }] × 7   (les 7 jours finissant à `a`)
+ *     }
+ *   GET /montre/seances?avant=<ms>&n=<1..50>    (avant : par défaut maintenant ; n : 20)
+ *     { seances: [Resume], suite: <ms à passer en `avant`> | null, records: [Record] }
+ *     Resume = { id, sport, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy,
+ *                fitId, gps, allureMoyS, apercu: [[lat, lon]] (64 au plus), meilleurs: {"1000","5000","10000"}
+ *                (secondes ou null), zonesS: [5 nombres], zonesMax, meteo: Meteo | null }
+ *     Record = { sport, distanceM: {valeur, seance} | null, dureeS: idem, dPlus: idem,
+ *                temps: {"1000": idem, "5000": idem, "10000": idem} }
+ *     Meteo = { temp, condition, vent, pluie, source }   (°C, mot de Home Assistant, km/h, mm)
+ *   GET /montre/seance/:id
+ *     Resume + { tours: [{ debut, dureeS, distanceM }], flux: { t, lat, lon, alt, bpm, cadence, vitesse, temp },
+ *                portions: [{ id, longueurM, debut: [lat, lon], fin: [lat, lon],
+ *                             passages: [{ seance, tempsS, de, a }], meilleur }] }   (404 « introuvable »)
+ *   GET /montre/fit/:id                 application/octet-stream, en pièce jointe (404 « introuvable »)
+ *   GET /montre/reglages                { seuilHaut, seuilBas, minutes, zonesMax?, objectifPas?, objectifKmSemaine? }
+ *
+ * ── Gestes (les deux portes ; le navigateur exige X-Igor-Site: 1) ────────────────────────────────
+ *
+ *   POST   /montre/reglages        un changement strict (null retire un champ facultatif) → les réglages obtenus
+ *   DELETE /montre/seance/:id      → {"ok":true} (la séance et son FIT) | 404 « introuvable »
+ *   POST   /montre/effacer-tout    {"confirmer": true} → {"ok":true} : tout le carnet de cette personne
+ *
+ * Erreurs : `{"ok":false,"error":"<mot>"}` : 400 « requête refusée », 403 « not allowed »,
+ * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet).
+ */
+import { json, type NextFunction, type Request, type Response, type Router } from "express";
+import type { Device } from "./devices.js";
+import type { Role } from "./roles.js";
+import type { SiteContexte } from "./contexte.js";
+import { demandeur } from "./coeur-acces.js";
+import { Carnets, type CarnetMontre, type MeteoSortie } from "./montre-carnet.js";
+import { DATE, ID_SEANCE, lireJour, lireNuit, lireSeance, reglagesSchema, type SeanceContrat } from "./montre-contrat.js";
+import { charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
+
+/** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
+export const MONTRE_MAX_BODY = 4 * 1024 * 1024;
+/** La météo d'une sortie n'est pas attendue plus longtemps. */
+export const METEO_SORTIE_DELAI_MS = 5_000;
+const RESUME_MAX_JOURS = 93;
+const SEANCES_MAX = 50;
+const ECRITURES_PAR_MINUTE = 120;
+const LECTURES_PAR_MINUTE = 240;
+const PORTIONS_SEANCES = 60;
+
+export interface MontreOptions {
+  carnets: Carnets;
+  /** La météo à (lat, lon) à l'instant t (ms) ; peut lever ou rendre null. */
+  meteo?: (lat: number, lon: number, t: number) => Promise<MeteoSortie | null>;
+  /** Le fuseau de la maison (les jours locaux). */
+  fuseau?: () => string;
+}
+
+interface Porte {
+  montre?: MontreOptions;
+  now?: () => number;
+  log: (line: string) => void;
+}
+
+type Signee = Request & { device?: Device; role?: Role };
+
+const erreur = (res: Response, status: number, mot: string) => res.status(status).json({ ok: false, error: mot });
+const fuseauSysteme = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** Un compteur par clé et par minute. */
+function quota(par: number, now: () => number) {
+  const vus = new Map<string, number[]>();
+  return (cle: string): boolean => {
+    const t = now();
+    const l = (vus.get(cle) ?? []).filter((x) => t - x < 60_000);
+    if (l.length >= par) { vus.set(cle, l); return false; }
+    l.push(t);
+    vus.set(cle, l);
+    if (vus.size > 1000) for (const [k, v] of vus) if (!v.some((x) => t - x < 60_000)) vus.delete(k);
+    return true;
+  };
+}
+
+/** Le point de la trace le plus proche du milieu de la séance, arrondi au centième ; undefined sans position. */
+export function milieu(s: SeanceContrat): { lat: number; lon: number; t: number } | undefined {
+  const { t, lat, lon } = s.flux;
+  if (!lat.length || !lon.length) return undefined;
+  const mi = s.dureeS / 2;
+  let best: number | undefined;
+  for (let i = 0; i < t.length; i++) {
+    const a = lat[i], o = lon[i];
+    if (a == null || o == null) continue;
+    if (best === undefined || Math.abs(t[i] - mi) < Math.abs(t[best] - mi)) best = i;
+  }
+  if (best === undefined) return undefined;
+  const r = (x: number) => Math.round(x * 100) / 100;
+  return { lat: r(lat[best]!), lon: r(lon[best]!), t: s.debut + Math.round(s.dureeS * 500) };
+}
+
+/** Les lectures et les gestes, communs aux deux portes ; `personne` rend la personne ou a déjà répondu. */
+function lectures(router: Router, p: Porte, personne: (req: Request, res: Response) => string | undefined, cleQuota: (req: Request) => string, corps: (req: Request) => unknown) {
+  const now = p.now ?? Date.now;
+  const lire = quota(LECTURES_PAR_MINUTE, now);
+  const fuseau = () => p.montre?.fuseau?.() ?? fuseauSysteme();
+  const carnet = (req: Request, res: Response): CarnetMontre | undefined => {
+    const qui = personne(req, res);
+    if (!qui) return undefined;
+    if (!p.montre) { erreur(res, 503, "non réglé"); return undefined; }
+    if (!lire(cleQuota(req))) { erreur(res, 429, "too soon"); return undefined; }
+    try {
+      return p.montre.carnets.pour(qui);
+    } catch {
+      erreur(res, 400, "requête refusée");
+      return undefined;
+    }
+  };
+  const texte = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+  router.get("/montre/resume", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const de = texte(req.query.de), a = texte(req.query.a);
+    if (!de || !a || !DATE.test(de) || !DATE.test(a) || Number.isNaN(Date.parse(de)) || Number.isNaN(Date.parse(a))) return void erreur(res, 400, "requête refusée");
+    const ecart = ecartJours(de, a);
+    if (ecart < 0 || ecart >= RESUME_MAX_JOURS) return void erreur(res, 400, "requête refusée");
+    const tz = fuseau();
+    const { jours, nuits } = c.lireResume(de, a);
+    const sept = c.lireResume(decalerDate(a, -6), a);
+    const debut28 = Date.parse(`${decalerDate(a, -30)}T00:00:00Z`);
+    const resumes = c.resumes(debut28);
+    res.json({
+      de, a, jours, nuits,
+      charge: charge(resumes, a, tz),
+      objectifs: objectifs(c.lireReglages(), resumes, sept.jours, a, tz),
+      semaine: semaine(sept.jours, sept.nuits, a, tz),
+    });
+  });
+
+  router.get("/montre/seances", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const av = texte(req.query.avant), nn = texte(req.query.n);
+    const avant = av === undefined ? now() + 1 : /^\d{1,14}$/.test(av) ? Number(av) : NaN;
+    const n = nn === undefined ? 20 : /^\d{1,2}$/.test(nn) ? Number(nn) : NaN;
+    if (!Number.isFinite(avant) || !Number.isInteger(n) || n < 1 || n > SEANCES_MAX) return void erreur(res, 400, "requête refusée");
+    const seances = c.lireSeances(avant, n);
+    res.json({ seances, suite: seances.length === n ? seances[seances.length - 1].debut : null, records: records(c.resumes()) });
+  });
+
+  router.get("/montre/seance/:id", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const s = ID_SEANCE.test(id) ? c.lireSeance(id) : undefined;
+    if (!s) return void erreur(res, 404, "introuvable");
+    res.json({ ...s, portions: s.gps ? portions(c.seancesAvecTrace(PORTIONS_SEANCES), id) : [] });
+  });
+
+  router.get("/montre/fit/:id", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const octets = ID_SEANCE.test(id) ? c.lireFit(id) : undefined;
+    if (!octets) return void erreur(res, 404, "introuvable");
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${id}.fit"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(octets);
+  });
+
+  router.get("/montre/reglages", (req, res) => {
+    const c = carnet(req, res);
+    if (c) res.json(c.lireReglages());
+  });
+
+  router.post("/montre/reglages", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const r = reglagesSchema.safeParse(corps(req));
+    if (!r.success) return void erreur(res, 400, "requête refusée");
+    res.json(c.ecrireReglages(r.data));
+  });
+
+  router.delete("/montre/seance/:id", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    if (!ID_SEANCE.test(id) || !c.effacerSeance(id)) return void erreur(res, 404, "introuvable");
+    p.log(`[montre] ${cleQuota(req)} : séance effacée`);
+    res.json({ ok: true });
+  });
+
+  router.post("/montre/effacer-tout", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const b = corps(req) as Record<string, unknown> | undefined;
+    if (!b || typeof b !== "object" || Object.keys(b).length !== 1 || b.confirmer !== true) return void erreur(res, 400, "requête refusée");
+    c.effacerTout();
+    p.log(`[montre] ${cleQuota(req)} : carnet effacé`);
+    res.json({ ok: true });
+  });
+}
+
+/** La porte du téléphone (signée) : app-router.ts l'appelle avec ses propres `bodyOf` / `bytesOf`. */
+export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Request) => unknown; bytesOf: (req: Request) => Buffer }): void {
+  const now = p.now ?? Date.now;
+  const ecrire = quota(ECRITURES_PAR_MINUTE, now);
+  const nom = (req: Request) => `« ${(req as Signee).device?.name ?? "?"} »`;
+  // Le droit, avant toute route de la montre : un téléphone « tout » dont un propriétaire a répondu.
+  router.use("/montre", (req: Request, res: Response, next: NextFunction) => {
+    const d = (req as Signee).device, role = (req as Signee).role;
+    if (!d || !role || role.phone !== "tout" || !d.owner) {
+      p.log(`[montre] ${nom(req)} (${role?.name ?? "?"}) : REFUSÉ`);
+      return void erreur(res, 403, "not allowed");
+    }
+    next();
+  });
+  const personne = (req: Request) => (req as Signee).device!.owner!;
+  const carnet = (req: Request, res: Response): CarnetMontre | undefined => {
+    if (!p.montre) { erreur(res, 503, "non réglé"); return undefined; }
+    if (!ecrire(nom(req))) { erreur(res, 429, "too soon"); return undefined; }
+    try {
+      return p.montre.carnets.pour(personne(req));
+    } catch {
+      erreur(res, 400, "requête refusée");
+      return undefined;
+    }
+  };
+  const repondre = (res: Response, deja: boolean) => res.json(deja ? { ok: true, deja: true } : { ok: true });
+
+  router.post("/montre/jour", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const j = lireJour(p.bodyOf(req));
+    if (!j) { p.log(`[montre] ${nom(req)} : jour refusé (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
+    const r = c.ecrireJour(j);
+    p.log(`[montre] ${nom(req)} : jour reçu${r.deja ? " (déjà là)" : ""}`);
+    repondre(res, r.deja);
+  });
+
+  router.post("/montre/nuit", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const n = lireNuit(p.bodyOf(req));
+    if (!n) { p.log(`[montre] ${nom(req)} : nuit refusée (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
+    const r = c.ecrireNuit(n);
+    p.log(`[montre] ${nom(req)} : nuit reçue${r.deja ? " (déjà là)" : ""}`);
+    repondre(res, r.deja);
+  });
+
+  router.post("/montre/seance", async (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const s = lireSeance(p.bodyOf(req));
+    if (!s) { p.log(`[montre] ${nom(req)} : séance refusée (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
+    const r = c.ecrireSeance(s);
+    if (!r.deja) {
+      // La météo de la sortie : après l'écriture, jamais bloquante (5 s au plus, une panne ne change rien).
+      const m = milieu(s);
+      if (m && p.montre!.meteo) {
+        let minuteur: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const demande = p.montre!.meteo(m.lat, m.lon, m.t);
+          demande.catch(() => {});
+          const meteo = await Promise.race([demande, new Promise<null>((ok) => { minuteur = setTimeout(() => ok(null), METEO_SORTIE_DELAI_MS); minuteur.unref?.(); })]);
+          if (meteo) c.majMeteo(s.id, meteo);
+        } catch {
+          p.log(`[montre] ${nom(req)} : séance sans météo (igor-geo injoignable)`);
+        } finally {
+          if (minuteur) clearTimeout(minuteur);
+        }
+      }
+    }
+    p.log(`[montre] ${nom(req)} : séance reçue${r.deja ? " (déjà là)" : ""}`);
+    repondre(res, r.deja);
+  });
+
+  router.put("/montre/fit/:id", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const octets = p.bytesOf(req);
+    if (!ID_SEANCE.test(id) || octets.length < 14 || octets.subarray(8, 12).toString("latin1") !== ".FIT") {
+      p.log(`[montre] ${nom(req)} : FIT refusé (requête refusée)`);
+      return void erreur(res, 400, "requête refusée");
+    }
+    const r = c.ecrireFit(id, octets);
+    p.log(`[montre] ${nom(req)} : FIT reçu${r.deja ? " (déjà là)" : ""}`);
+    repondre(res, r.deja);
+  });
+
+  lectures(router, p, (req) => personne(req), nom, p.bodyOf);
+}
+
+/** La porte du navigateur (le portail) : router.ts l'appelle. Lectures et gestes, aucun envoi de la montre. */
+export function siteMontreRoutes(router: Router, p: Porte): void {
+  router.use("/montre", json({ limit: "16kb" }));
+  const personne = (req: Request, res: Response) => demandeur(req, res, "site", p.log)?.personne;
+  const qui = (req: Request) => `${String((req as Request & { who?: { user: string } }).who?.user ?? "?")} (site)`;
+  lectures(router, p, personne, qui, (req) => req.body);
+}
+
+/**
+ * Ce que index.ts prépare : les carnets sous `<dataDir>/sante/`, le fuseau de la maison (relu
+ * toutes les 30 min) et la météo d'une sortie par igor-geo (niveau « site »). Sans dossier de
+ * données, rien (la montre répond 503 « non réglé »).
+ */
+export function montreDeps(site: SiteContexte): MontreOptions | undefined {
+  if (!site.dataDir) return undefined;
+  let tz = fuseauSysteme();
+  let lu = 0;
+  const fuseau = () => {
+    const t = Date.now();
+    if (site.timeZone && t - lu > 30 * 60_000) {
+      lu = t;
+      site.timeZone().then((x) => { if (x) tz = x; }).catch(() => {});
+    }
+    return tz;
+  };
+  fuseau();
+  const carnets = new Carnets({ dossier: site.dataDir, fuseau });
+  const geo = site.geo;
+  const meteo = geo?.enabled
+    ? async (lat: number, lon: number, t: number): Promise<MeteoSortie | null> => {
+        const r = await geo.internal("GET", `/geo/weather/at?lat=${lat}&lon=${lon}&t=${t}`, "site:montre");
+        return lireMeteo(r.status, r.body);
+      }
+    : undefined;
+  return { carnets, fuseau, ...(meteo ? { meteo } : {}) };
+}
+
+const CONDITION = /^[a-z][a-z-]{0,29}$/;
+const nombre = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : null);
+
+/** La réponse d'igor-geo réduite aux champs attendus ; null si rien n'y est lisible. */
+export function lireMeteo(status: number, body: unknown): MeteoSortie | null {
+  if (status !== 200 || !body || typeof body !== "object" || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  if (b.ok !== true) return null;
+  const temp = nombre(b.temp, -90, 70);
+  const condition = typeof b.condition === "string" && CONDITION.test(b.condition) ? b.condition : null;
+  if (temp === null && condition === null) return null;
+  return { temp, condition, vent: nombre(b.vent, 0, 500), pluie: nombre(b.pluie, 0, 500), source: "open-meteo" };
+}

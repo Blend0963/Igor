@@ -11,6 +11,7 @@ import { buildSystemPrompt, type CachedSystemPrompt } from "./prompts.js";
 import { HA_TOOLS } from "./tools.js";
 import { filterTools } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
+import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { toAnthropicTools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneToolsFor, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { randomUUID } from "node:crypto";
@@ -105,7 +106,9 @@ export class LLMClient implements IChatEngine {
     const turnId = randomUUID(); // nonce for this turn — powers the automation confirmation gate
     // ONE shared context for the whole turn — forget_memory writes
     // suppressExtraction back onto it, so per-call literals would drop the flag.
-    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true };
+    // Le carnet de la montre : seulement pour la personne du tour elle-même (llm/sante-outils.ts).
+    const santePour = request.santePour && request.santePour === userId && !request.unattended && !request.fromDevice ? request.santePour : undefined;
+    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true, ...(santePour ? { santePour } : {}) };
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.
@@ -217,10 +220,10 @@ export class LLMClient implements IChatEngine {
     }
 
     events.onTurn?.();
-    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true };
+    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
-    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
+    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,
@@ -327,7 +330,7 @@ export class LLMClient implements IChatEngine {
     // forget_memory call touched this turn are filtered out of the extraction
     // so they can't be re-learned from the "forget that X" transcript.
     // Nor a turn that used the phone: what was read there is never learned.
-    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact")) {
+    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t))) {
       extractAndStoreFacts(
         this.memory,
         this.extractor,

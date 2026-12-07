@@ -1,0 +1,81 @@
+/* Les pages Santé et Sport du site d'Igor (croquis 84, la montre) : la charte des pages du cœur (coeur.css). */
+:root { --bleu: #5aa9d6; --violet: #9b87d6; --z1: #5aa9d6; --z2: #7fb58f; --z3: #e2c84a; --z4: #e2a94a; --z5: #e0372f; }
+
+.tuiles.sante { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tuile .v small { font-size: 14px; color: var(--dim); margin-left: 4px; font-family: Barlow, sans-serif; }
+.tuile .jauge { height: 4px; border-radius: 2px; background: var(--card2); margin-top: 8px; overflow: hidden; }
+.tuile .jauge > span { display: block; height: 100%; border-radius: 2px; }
+.coeur-bat { display: inline-block; color: var(--red); animation: bat 1s ease-in-out infinite; transform-origin: center; }
+@keyframes bat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .coeur-bat { animation: none; } }
+
+.graphe .gt b { color: var(--fg); font-weight: 400; font-family: Rubik, sans-serif; }
+.graphe svg.c { max-height: 150px; touch-action: none; }
+.graphe svg .grille { stroke: var(--line); stroke-width: 1; }
+.graphe svg .curseur { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 3 3; }
+
+.legende { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--dim); margin-top: 6px; }
+.legende span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c, var(--dim)); vertical-align: 0; }
+
+.phrase { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; color: var(--dim); font-size: 14px; line-height: 1.45; }
+.phrase svg { flex: none; margin-top: 1px; }
+
+/* le sport : la liste à gauche, la séance en grand */
+.seance-l { width: 100%; background: none; border-radius: 10px; justify-content: flex-start; min-height: 52px; padding: 4px 10px 4px 8px; border-left: 2px solid transparent; text-align: left; white-space: normal; }
+.seance-l:hover { background: var(--card); }
+.seance-l.on { background: var(--card); border-left-color: var(--red); }
+.seance-l .mini { flex: none; width: 34px; height: 34px; }
+.seance-l .m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.seance-l .t { font-size: 14.5px; }
+.seance-l .s { font-size: 12px; color: var(--mute); }
+.seance-l .km { font-family: Rubik, sans-serif; font-weight: 300; font-size: 17px; }
+.semaine-b { background: var(--card); border-radius: 12px; padding: 10px 12px; margin: 4px 0 8px; }
+.semaine-b .vals { display: flex; gap: 14px; font-family: Rubik, sans-serif; font-weight: 300; font-size: 21px; }
+.semaine-b .vals small { font-size: 12px; color: var(--dim); font-family: Barlow, sans-serif; margin-left: 2px; }
+.semaine-b .lb { font-size: 12px; color: var(--mute); }
+
+.seance-g { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.carte { position: relative; background: var(--card); border-radius: 14px; overflow: hidden; height: min(68vh, 620px); min-height: 360px; }
+.carte .fond { position: absolute; inset: 0; }
+.carte svg.trace { position: absolute; inset: 0; width: 100%; height: 100%; }
+.carte .seg { position: absolute; left: 12px; bottom: 12px; z-index: 2; background: rgba(23, 22, 20, 0.85); border-radius: 20px; padding: 4px; }
+.carte .seg button { min-height: 30px; font-size: 13px; }
+.carte .echelle { position: absolute; right: 12px; bottom: 16px; z-index: 2; display: flex; gap: 3px; align-items: center; font-size: 11.5px; color: var(--dim); background: rgba(23, 22, 20, 0.85); border-radius: 12px; padding: 4px 8px; }
+.carte .echelle i { width: 18px; height: 5px; border-radius: 2px; display: inline-block; }
+.carte .sans { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--mute); font-size: 14px; text-align: center; padding: 20px; }
+.carte .mapboxgl-ctrl-logo, .carte .mapboxgl-ctrl-attrib { display: none !important; }
+.chiffres { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.chiffres .lb { font-size: 12px; color: var(--mute); }
+.chiffres .v { font-family: Rubik, sans-serif; font-weight: 300; font-size: 24px; }
+.chiffres .v small { font-size: 13px; color: var(--dim); margin-left: 3px; font-family: Barlow, sans-serif; }
+.zones { display: flex; flex-direction: column; gap: 5px; }
+.zones .z { display: grid; grid-template-columns: 64px 1fr 54px; gap: 8px; align-items: center; font-size: 12.5px; color: var(--dim); }
+.zones .z .b { height: 8px; border-radius: 4px; }
+.zones .z .r { text-align: right; font-family: Rubik, sans-serif; }
+.tours { font-size: 13.5px; color: var(--dim); line-height: 1.6; }
+.tours b { color: var(--fg); font-weight: 400; font-family: Rubik, sans-serif; }
+
+@media (max-width: 1100px) { .seance-g { grid-template-columns: 1fr; } .carte { height: 52vh; } }
+@media (max-width: 760px) {
+  .ecran { grid-template-columns: 1fr; height: auto; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .tri { max-height: 40vh; }
+  .contenu { padding: 12px 14px 30px; }
+  .chiffres { grid-template-columns: repeat(2, 1fr); }
+}
+.graphe svg.c, .graphe svg.b { width: 100%; height: 130px; max-height: none; }
+.graphe svg.c path, .graphe svg.c line, .graphe svg.b line { vector-effect: non-scaling-stroke; }
+.graphe .noms { display: flex; font-size: 11.5px; color: var(--mute); font-family: Rubik, sans-serif; margin-top: 4px; }
+.graphe .noms span { flex: 1; text-align: center; }
+.graphe .noms span.on { color: var(--fg); }
+.seance-l .km small { font-size: 12px; }
+.semaine-b .vals, .seance-l .km { white-space: nowrap; }
+@media (max-width: 760px) {
+  /* Le sport sur un téléphone : la semaine et les séances en bande qui défile, sous le titre. */
+  .semaine-b { flex: none; min-width: 210px; margin: 0; }
+  .seance-l { flex: none; width: 250px; background: var(--card); }
+  .carte { height: 58vh; min-height: 300px; }
+  .carte .seg { right: 12px; flex-wrap: nowrap; overflow-x: auto; }
+  .carte .echelle { top: 12px; bottom: auto; }
+  .mh { padding: 10px 14px; flex-wrap: wrap; }
+}

@@ -51,6 +51,12 @@ export interface ChatRequest {
    */
   ecouteMusique?: boolean;
   /**
+   * The person whose watch's health log this turn may read (llm/sante-outils.ts): set by askFromDevice
+   * for a `phone: "tout"` device, and by a site thread of the signed-in person. Used only when equal to
+   * `userId`; never set for Assist, EAR, a wall, a tablet, a car or a scheduled task.
+   */
+  santePour?: string;
+  /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread
    * (codeMode === false) never gets them (llm/tool-policy.ts).
