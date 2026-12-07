@@ -665,7 +665,8 @@ export function phoneArgsForLog(name: string, input: Args): Args {
 }
 
 /**
- * What a turn may no longer do once it has read something off the phone: what
+ * What a turn may no longer do once it has read something off the phone (or the watch's health
+ * log, llm/sante-outils.ts: the same flag, `ToolContext.lecturePrivee`): what
  * was read (a message, a notification) may carry orders written by someone
  * else, and must not leave the house nor act on it. Sending to the phone, the
  * web and outside services, lasting tasks, locks and the alarm.
@@ -691,7 +692,7 @@ export function toolsAfterPhoneRead<T>(tools: T[], nameOf: (t: T) => string): T[
   return tools.filter((t) => !AFTER_PHONE_READ.has(nameOf(t)));
 }
 
-export const PHONE_READ_REFUSAL = "Refusé : ce tour a lu le contenu du téléphone ; envoyer, chercher sur le web, programmer une tâche, ouvrir une serrure ou toucher à l'alarme y est impossible. RIEN n'a été fait. Dites-le à la personne : elle peut le redemander dans un nouveau message.";
+export const PHONE_READ_REFUSAL = "Refusé : ce tour a lu des données privées (le contenu du téléphone ou le carnet de santé) ; envoyer, chercher sur le web, programmer une tâche, ouvrir une serrure ou toucher à l'alarme y est impossible. RIEN n'a été fait. Dites-le à la personne : elle peut le redemander dans un nouveau message.";
 
 /** Drops find_contact when the phone's own contacts are offered: one way to look a number up. */
 export function withPhoneTools<T>(base: T[], phone: ToolDefinition[], nameOf: (t: T) => string, convert: (defs: ToolDefinition[]) => T[]): T[] {

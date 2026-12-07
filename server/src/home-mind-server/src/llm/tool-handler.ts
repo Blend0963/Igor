@@ -119,8 +119,11 @@ export interface ToolContext {
   userMessage?: string;
   /** The exact previews of phone actions shown this turn: the engine adds them to the answer when the model did not. */
   phonePreviews?: string[];
-  /** Something was read off the phone this turn: sending, the web, lasting tasks, locks and the alarm are refused from then on. */
-  phoneRead?: boolean;
+  /**
+   * Something private was read this turn (the phone, the watch's health log): sending, the web, lasting
+   * tasks, locks and the alarm are refused from then on (llm/phone-tools.ts `withheldAfterPhoneRead`).
+   */
+  lecturePrivee?: boolean;
   /** The asking device can listen to the music around it (llm/musique-outil.ts). */
   ecouteMusique?: boolean;
   /** The person whose watch's health log this turn may read (llm/sante-outils.ts); unset = none. */
@@ -252,8 +255,8 @@ async function runToolCall(
   // What is said to or read on the phone never reaches the journal: the tool and its action only.
   const phoneCall = isPhoneTool(toolName);
   // Refused before its arguments are logged: they may carry what was read on the phone.
-  if (ctx?.phoneRead && withheldAfterPhoneRead(toolName, input)) {
-    console.log(`[tool] ${toolName} REFUSED after a read on the phone`);
+  if (ctx?.lecturePrivee && withheldAfterPhoneRead(toolName, input)) {
+    console.log(`[tool] ${toolName} REFUSED after a private read (phone, health log)`);
     return { error: PHONE_READ_REFUSAL };
   }
   console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
@@ -285,6 +288,8 @@ async function runToolCall(
     // Le carnet de la montre (llm/sante-outils.ts) : lu pour la personne du tour seulement ; le journal ne dit
     // jamais une valeur, seulement la taille du résultat.
     if (isSanteOutil(toolName)) {
+      // Lu dans le carnet : comme une lecture du téléphone, plus rien ne sort de la maison pendant ce tour.
+      if (ctx) ctx.lecturePrivee = true;
       const out = lireSanteOuActivites(toolName, input, ctx?.santePour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${JSON.stringify(out).length} caractères`} (${Date.now() - start}ms)`);
       return out;
@@ -302,7 +307,7 @@ async function runToolCall(
     }
 
     if (phoneCall || (toolName === "find_contact" && phoneHas(ctx?.phone ?? getPhoneAccess(), ctx?.deviceId, "contacts", ctx?.ownerId))) {
-      if (ctx && phoneReads(toolName, input)) ctx.phoneRead = true;
+      if (ctx && phoneReads(toolName, input)) ctx.lecturePrivee = true;
       const turn = { phone: ctx?.phone ?? getPhoneAccess(), deviceId: ctx?.deviceId, userId: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, unattended: ctx?.unattended, userMessage: ctx?.userMessage };
       // The trained local model says phone_contacts; without the phone's contacts, the Home Assistant script answers.
       if (toolName === "phone_contacts" && !phoneHas(turn.phone, turn.deviceId, "contacts", turn.userId)) {

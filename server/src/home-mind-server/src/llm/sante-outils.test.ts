@@ -100,6 +100,27 @@ describe("le gestionnaire (le vrai)", () => {
     expect(((await vrai.handleToolCall(ha, LIRE_ACTIVITES, { de: "hier" }, ctx)) as { error: string }).error).toMatch(/YYYY-MM-DD/);
   });
 
+  it("après lire_sante ou lire_activites, call_service notify.x, tts. et send_notification sont refusés", async () => {
+    setSanteAccess({ carnets: carnetsDeCamille(), fuseau: () => "Europe/Paris", now: () => NOW });
+    const appels: unknown[] = [];
+    const maison = { callService: async (...a: unknown[]) => { appels.push(a); return []; } } as unknown as HomeAssistantClient;
+    for (const outil of [LIRE_SANTE, LIRE_ACTIVITES]) {
+      const ctx: import("./tool-handler.js").ToolContext = { santePour: "camille", actions: [] };
+      expect(((await vrai.handleToolCall(maison, outil, {}, ctx)) as { success?: boolean }).success).toBe(true);
+      expect(ctx.lecturePrivee).toBe(true);
+      for (const [nom, args] of [
+        ["call_service", { domain: "notify", service: "x", data: { message: "8000 pas" } }],
+        ["call_service", { domain: "tts", service: "speak", data: { message: "8000 pas" } }],
+        ["call_service", { domain: "persistent_notification", service: "create", data: { message: "8000 pas" } }],
+        ["send_notification", { message: "8000 pas" }],
+      ] as const) {
+        const r = (await vrai.handleToolCall(maison, nom, args as Record<string, unknown>, ctx)) as { error?: string };
+        expect(r.error, `${outil} puis ${nom}`).toMatch(/Refusé/);
+      }
+    }
+    expect(appels).toEqual([]);
+  });
+
   it("borne un long résultat en laissant les plus anciennes lignes", async () => {
     const carnets = new Carnets({ fuseau: () => "UTC", now: () => NOW });
     const c = carnets.pour("camille");
@@ -152,6 +173,14 @@ describe("le moteur : la liste envoyée au modèle, et aucune extraction", () =>
       expect(sentNames(i), `appel ${i}`).not.toContain(LIRE_SANTE);
       expect(sentNames(i), `appel ${i}`).not.toContain(LIRE_ACTIVITES);
     }
+  });
+
+  it("après lire_sante, le même tour n'a plus d'envoi : send_notification, le web, les tâches retirés", async () => {
+    mockCreate.mockResolvedValueOnce(toolCall(LIRE_SANTE, { quoi: "jour" })).mockResolvedValueOnce(words("Huit mille pas."));
+    await engine.chat({ message: "Mes pas ?", userId: "camille", conversationId: "mado-thread:abc", santePour: "camille" });
+    expect(sentNames(0)).toEqual(expect.arrayContaining(["send_notification", "web_search", "schedule_task"]));
+    for (const parti of ["send_notification", "web_search", "schedule_task", "notify_when", "use_connector"]) expect(sentNames(1), parti).not.toContain(parti);
+    expect(vi.mocked(handleToolCall).mock.calls[0][3]).toMatchObject({ lecturePrivee: true });
   });
 
   it("donne la personne au gestionnaire ; un tour qui lit le carnet n'extrait aucun souvenir", async () => {

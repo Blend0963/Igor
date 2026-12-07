@@ -13,7 +13,7 @@ import { filterTools } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { toAnthropicTools } from "./tool-definitions.js";
-import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneToolsFor, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
+import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneReads, phoneToolsFor, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { randomUUID } from "node:crypto";
 import { handleToolCall, extractAndStoreFacts, type ToolContext } from "./tool-handler.js";
 import { describeLongBatch } from "./long-task.js";
@@ -262,6 +262,10 @@ export class LLMClient implements IChatEngine {
         }
       }
 
+      // A private read anywhere in the batch (the phone, the health log) withholds sending for the whole
+      // batch: calls run in parallel, so one listed before the read must not slip through (llm/phone-tools.ts).
+      if (toolBlocks.some((b) => isSanteOutil(b.name) || phoneReads(b.name, b.input as Record<string, unknown>))) toolCtx.lecturePrivee = true;
+
       const toolPromises = toolBlocks.map(async (block) => {
         toolsUsed.push(block.name);
         const result = await handleToolCall(
@@ -298,8 +302,8 @@ export class LLMClient implements IChatEngine {
         isVoice,
         onChunk,
         forceAnswer,
-        // Once the phone was read (tool-handler sets it): no sending, no web, no lasting task (llm/phone-tools.ts).
-        toolCtx.phoneRead ? toolsAfterPhoneRead(tools, (t) => t.name) : tools
+        // Once the phone or the health log was read: no sending, no web, no lasting task (llm/phone-tools.ts).
+        toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => t.name) : tools
       );
       if (forceAnswer) break;
     }

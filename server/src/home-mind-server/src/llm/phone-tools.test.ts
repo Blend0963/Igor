@@ -480,9 +480,9 @@ describe("after a read on the phone, in the same turn", () => {
     const { phone, orders } = fakePhone({ capacites: ["sms"], answers: { sms_lire: { ok: true, resultat: { sms: [] } } } });
     const ctx: ToolContext = { phone, ownerId: OWNER, conversationId: "c-read", turnId: "t1", actions: [] };
     expect(await handleToolCall(ha, "phone_envoyer", { kind: "texte", value: "avant" }, ctx)).toMatchObject({ ok: true });
-    expect(ctx.phoneRead).toBeFalsy();
+    expect(ctx.lecturePrivee).toBeFalsy();
     await handleToolCall(ha, "phone_sms", { action: "lire" }, ctx);
-    expect(ctx.phoneRead).toBe(true);
+    expect(ctx.lecturePrivee).toBe(true);
     for (const [name, input] of [
       ["phone_envoyer", { kind: "texte", value: "après" }],
       ["web_search", { query: "x" }],
