@@ -31,7 +31,7 @@
 
 import { createHash } from "node:crypto";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
-import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from "./devices.js";
+import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
 import { entitiesShown, favoriteAsked, favoritesShown, viewsOf } from "./shown.js";
@@ -161,7 +161,7 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
     return {
       mayCall: (service, ids) =>
         // A scene, a helper button: they may start anything, so only those the owner placed in the view.
-        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on" || service === "input_button.press") &&
+        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on" || service === "input_button.press") && isDeviceTarget(ids) &&
         ids.every((id) => may(id) && id.slice(0, id.indexOf(".")) === service.slice(0, service.indexOf("."))),
       mayRead: (id) => !!shown?.has(id),
     };

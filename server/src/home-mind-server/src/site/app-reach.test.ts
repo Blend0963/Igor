@@ -26,4 +26,10 @@ describe("what the tablet of switches may press", () => {
   it("a device without views (the car) still never presses a button", () => {
     expect(deviceReach(car, undefined).mayCall("input_button.press", ["input_button.bluetooth_appairer"])).toBe(false);
   });
+  it("a select in its view: only a vacuum's cleaning mode, never another select", () => {
+    const withSelects = deviceReach(tablet, new Set(["select.robot_cleaning_mode", "select.chauffage_mode"]));
+    expect(withSelects.mayCall("select.select_option", ["select.robot_cleaning_mode"])).toBe(true);
+    expect(withSelects.mayCall("select.select_option", ["select.chauffage_mode"])).toBe(false);
+    expect(withSelects.mayCall("select.select_option", ["select.robot_cleaning_mode", "select.chauffage_mode"])).toBe(false);
+  });
 });

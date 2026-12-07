@@ -330,6 +330,9 @@ describe("what a device may call", () => {
     expect(deviceMayCall(tel, "select.select_option", ["select.robot_cleaning_mode"])).toBe(true);
     expect(deviceMayCall(tel, "select.select_option", ["light.salon"])).toBe(false);
     expect(deviceMayCall(tel, "select.set_options", ["select.robot_cleaning_mode"])).toBe(false);
+    // Any other select (a heater's mode, a plug's power-on behaviour): never by a device.
+    expect(deviceMayCall(tel, "select.select_option", ["select.prise_power_on_behavior"])).toBe(false);
+    expect(deviceMayCall(tel, "select.select_option", ["select.robot_cleaning_mode", "select.chauffage_mode"])).toBe(false);
   });
   it("never a service without the thing it acts on", () => {
     expect(deviceMayCall(tel, "light.turn_off", [])).toBe(false);
