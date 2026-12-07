@@ -51,6 +51,16 @@ describe("ecouter_musique : l'IA comprend qu'il faut écouter, l'appareil écout
     expect(actions).toEqual([MUSIQUE_CHIP]);
   });
 
+  it("refusé après un autre outil du même tour : un texte lu (web, message, état) ne fait jamais ouvrir le micro", async () => {
+    const actions: ActionChip[] = [];
+    const ctx = { actions, ecouteMusique: true, fromDevice: REACH };
+    // Un autre outil d'abord (ici refusé, peu importe : il a pu lire quelque chose).
+    await handleToolCall(ha, "outil_inconnu", {}, ctx).catch(() => undefined);
+    const out = (await handleToolCall(ha, ECOUTER_MUSIQUE, {}, ctx)) as { error?: string };
+    expect(out.error).toMatch(/first/);
+    expect(actions).toEqual([]);
+  });
+
   it("le prompt vocal dit d'appeler l'outil quand il est offert, et de ne jamais inventer un titre", () => {
     const text = buildSystemPromptText([], true);
     expect(text).toContain(ECOUTER_MUSIQUE);
