@@ -2,9 +2,10 @@ import { mkdtempSync, statSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Carnets, CarnetMontre, cleDePersonne } from "./montre-carnet.js";
+import { Carnets, CarnetMontre, CARNET_MAX_OCTETS, FITS_EN_ATTENTE_MAX, JOUR_MAX_CRENEAUX, PORTIONS_POINTS_MAX, cleDePersonne } from "./montre-carnet.js";
+import { dateLocale } from "./montre-calculs.js";
 import { lireJour, lireNuit, lireSeance } from "./montre-contrat.js";
-import { jour, nuit, seance, seanceSalle } from "./montre-test-kit.js";
+import { jour, nuit, seance, seanceSalle, trace } from "./montre-test-kit.js";
 
 const AN = 365 * 86_400_000;
 const T = Date.UTC(2026, 11, 7, 12);
@@ -119,5 +120,88 @@ describe("le carnet de la montre, par personne", () => {
     expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, zonesMax: 188, objectifPas: 10000 });
     c.ecrireReglages({ zonesMax: null });
     expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, objectifPas: 10000 });
+  });
+
+  it("un jour : au plus 288 créneaux de 5 min ; au-delà, seuls ceux de la journée restent", () => {
+    const c = new CarnetMontre(":memory:", { now: () => T, fuseau: () => "Europe/Paris" });
+    expect(JOUR_MAX_CRENEAUX).toBe(288);
+    // Trois jours de points, un toutes les 5 minutes, de minuit (Paris) la veille au surlendemain.
+    const debut = Date.parse("2026-12-04T23:00:00Z");
+    c.ecrireJour(lireJour({ ...jour("2026-12-06", debut, 0, { pas: 0 }), points: Array.from({ length: 3 * 288 }, (_, i) => ({ t: debut + i * 300_000, bpm: 60 })) })!);
+    const { jours } = c.lireResume("2026-12-06", "2026-12-06");
+    expect(jours[0].points).toHaveLength(288);
+    expect(jours[0].points.every((p) => dateLocale(p.t, "Europe/Paris") === "2026-12-06")).toBe(true);
+    // En dessous de la borne, rien n'est jeté (même un point de la veille).
+    c.ecrireJour(lireJour(jour("2026-12-03", Date.parse("2026-12-02T22:00:00Z"), 60))!);
+    expect(c.lireResume("2026-12-03", "2026-12-03").jours[0].points).toHaveLength(12);
+  });
+
+  it("un FIT nommé par une séance est gardé ; sans séance, au plus 3 attendent la leur, le plus vieux part", () => {
+    const c = new CarnetMontre(":memory:", { now: () => T });
+    c.ecrireSeance(s()); // nomme f-3999999999-1100000000
+    expect(c.ecrireFit("f-3999999999-1100000000", Buffer.from([1]))).toEqual({ deja: false });
+    expect(FITS_EN_ATTENTE_MAX).toBe(3);
+    for (let i = 1; i <= 5; i++) expect(c.ecrireFit(`f-orphelin-${i}`, Buffer.from([i]))).toEqual({ deja: false });
+    expect(c.lireFit("f-orphelin-1")).toBeUndefined();
+    expect(c.lireFit("f-orphelin-2")).toBeUndefined();
+    for (const i of [3, 4, 5]) expect(c.lireFit(`f-orphelin-${i}`)).toBeDefined();
+    expect(c.lireFit("f-3999999999-1100000000")).toBeDefined();
+    // La séance arrive après son FIT (Connect annonce le FIT d'abord) : il n'est plus « en attente ».
+    c.ecrireSeance(lireSeance(seance({ id: "s-3999999999-1100000003", fitId: "f-orphelin-3" }))!);
+    for (let i = 6; i <= 9; i++) c.ecrireFit(`f-orphelin-${i}`, Buffer.from([i]));
+    expect(c.lireFit("f-orphelin-3")).toBeDefined();
+    expect(c.lireFit("f-orphelin-5")).toBeUndefined();
+  });
+
+  it("le quota : plein au-delà de la borne ; effacer libère ; 2 Go par défaut", () => {
+    expect(CARNET_MAX_OCTETS).toBe(2 * 1024 ** 3);
+    expect(new CarnetMontre(":memory:", { now: () => T }).plein()).toBe(false);
+    const c = new CarnetMontre(":memory:", { now: () => T, maxOctets: 200_000 });
+    let n = 0;
+    while (!c.plein() && n < 100) c.ecrireSeance(lireSeance(seance({ id: `s-1-${n++}`, fitId: null }))!);
+    expect(c.plein()).toBe(true);
+    for (let i = 0; i < n; i++) c.effacerSeance(`s-1-${i}`);
+    expect(c.plein()).toBe(false);
+  });
+
+  it("les portions ne décompressent que les séances qui croisent la trace, et dans un budget de points", () => {
+    const c = new CarnetMontre(":memory:", { now: () => T });
+    const ici = (id: string, debut: number, over: Record<string, unknown> = {}) => lireSeance(seance({ id, debut, fitId: null, ...over }))!;
+    c.ecrireSeance(ici("s-1-1", 1_796_000_000_000));
+    c.ecrireSeance(ici("s-1-2", 1_796_100_000_000));
+    // Loin (Paris) : jamais décompressée pour une trace de Grenoble.
+    c.ecrireSeance(lireSeance(seance({ id: "s-1-3", debut: 1_796_200_000_000, fitId: null }, trace({ secondes: 1800, lat0: 48.85, lon0: 2.35 })))!);
+    c.ecrireSeance(lireSeance(seanceSalle({ id: "s-1-4", debut: 1_796_300_000_000 }))!);
+    expect(c.seancesAvecTrace("s-1-1", 60).map((x) => x.resume.id).sort()).toEqual(["s-1-1", "s-1-2"]);
+    expect(c.seancesAvecTrace("s-1-3", 60).map((x) => x.resume.id)).toEqual(["s-1-3"]);
+    expect(c.seancesAvecTrace("s-1-4", 60)).toEqual([]);
+    expect(c.seancesAvecTrace("s-inconnue", 60)).toEqual([]);
+    // Douze longues sorties au même endroit (50 000 points chacune) : le budget borne ce qui est décompressé.
+    const longue = trace({ secondes: 49_999, vitesse: 0.1 });
+    for (let i = 0; i < 12; i++) c.ecrireSeance(lireSeance(seance({ id: `s-2-${i}`, debut: 1_797_000_000_000 + i * 86_400_000, dureeS: 50_000, fitId: null }, longue))!);
+    const lues = c.seancesAvecTrace("s-1-1", 60);
+    expect(lues[0].resume.id).toBe("s-1-1");
+    const total = lues.reduce((a, x) => a + x.flux.t.length, 0);
+    expect(total).toBeLessThanOrEqual(PORTIONS_POINTS_MAX + 50_000);
+    expect(lues.length).toBeLessThan(14);
+    // Les plus récentes d'abord après la séance elle-même.
+    expect(lues[1].resume.id).toBe("s-2-11");
+  });
+
+  it("un carnet d'avant les boîtes : les colonnes sont ajoutées et remplies depuis les flux", async () => {
+    const Database = (await import("better-sqlite3")).default;
+    const { gzipSync } = await import("node:zlib");
+    const chemin = join(mkdtempSync(join(tmpdir(), "carnet-")), "ancien.db");
+    const vieux = new Database(chemin);
+    vieux.exec("CREATE TABLE seances (id TEXT PRIMARY KEY, debut INTEGER NOT NULL, sport TEXT NOT NULL, resume_json TEXT NOT NULL, flux_gz BLOB NOT NULL, meteo_json TEXT)");
+    const tmp = new CarnetMontre(":memory:", { now: () => T });
+    tmp.ecrireSeance(s());
+    const resume = JSON.stringify(tmp.lireSeances(Number.MAX_SAFE_INTEGER, 1)[0]);
+    vieux.prepare("INSERT INTO seances VALUES (?, ?, ?, ?, ?, NULL)").run(s().id, s().debut, "course", resume, gzipSync(JSON.stringify(s().flux)));
+    vieux.prepare("INSERT INTO seances VALUES (?, ?, ?, ?, ?, NULL)").run("s-1-9", s().debut + 1, "course", resume.replace(s().id, "s-1-9"), gzipSync(JSON.stringify(s().flux)));
+    vieux.close();
+    const c = new CarnetMontre(chemin, { now: () => T });
+    expect(c.seancesAvecTrace(s().id, 60).map((x) => x.resume.id)).toEqual([s().id, "s-1-9"]);
+    c.fermer();
   });
 });

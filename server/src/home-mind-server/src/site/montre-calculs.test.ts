@@ -155,3 +155,20 @@ describe("objectifs et semaine", () => {
     void J;
   });
 });
+
+describe("les bornes des points d'un jour", () => {
+  it("de minuit local de la veille à minuit local du surlendemain, dans le fuseau de la maison", async () => {
+    const { jourDansSesBornes, minuitLocal } = await import("./montre-calculs.js");
+    // Paris en hiver : minuit local du 6 décembre = 5 décembre 23 h UTC.
+    expect(minuitLocal("2026-12-06", TZ)).toBe(Date.parse("2026-12-05T23:00:00Z"));
+    // Paris en été : UTC+2.
+    expect(minuitLocal("2026-07-14", TZ)).toBe(Date.parse("2026-07-13T22:00:00Z"));
+    const debut = minuitLocal("2026-12-05", TZ), fin = minuitLocal("2026-12-08", TZ);
+    const p = (t: number) => ({ t, bpm: 60, stress: null, energie: null, spo2: null, respiration: null, pas: null });
+    expect(jourDansSesBornes("2026-12-06", [p(debut), p(fin), p(midi("2026-12-06"))], TZ)).toBe(true);
+    expect(jourDansSesBornes("2026-12-06", [p(debut - 1)], TZ)).toBe(false);
+    expect(jourDansSesBornes("2026-12-06", [p(fin + 1)], TZ)).toBe(false);
+    expect(jourDansSesBornes("2026-12-06", [p(0)], TZ)).toBe(false);
+    expect(jourDansSesBornes("2026-12-06", [], TZ)).toBe(true);
+  });
+});

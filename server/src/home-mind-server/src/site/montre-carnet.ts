@@ -9,12 +9,23 @@
  * Tables :
  *   jours(date PK, json, maj)          le résumé et les points par 5 minutes ; gardés 2 ans
  *   nuits(id PK, debut, json)          la nuit telle que reçue ; gardées 2 ans
- *   seances(id PK, debut, sport, resume_json, flux_gz, meteo_json)   sans limite de durée
+ *   seances(id PK, debut, sport, resume_json, flux_gz, meteo_json,   sans limite de durée
+ *           lat_min, lat_max, lon_min, lon_max, points)              la boîte de la trace et le nombre
+ *                                      de points du flux : les portions ne décompressent que ce qui croise
  *   fits(id PK, octets)                le FIT brut, pour l'export
  *   reglages(cle PK, json)             seuils, zones, objectifs
  *
  * Un jour reçu plusieurs fois (la montre en donne des morceaux) est fusionné ; une nuit, remplacée si
  * elle a changé ; une séance n'est jamais remplacée (son identifiant vient du FIT : un renvoi dit « déjà »).
+ *
+ * Les bornes (relecture de sécurité) :
+ *  - un jour garde au plus 288 créneaux de 5 min après fusion ; au-delà, seulement ceux de la journée ;
+ *  - un FIT qu'aucune séance ne nomme encore (Igor Connect annonce le FIT AVANT sa séance) attend la
+ *    sienne ; ils sont 3 au plus, le plus ancien part ;
+ *  - le carnet est « plein » au-delà de 2 Go de pages utilisées : app-montre.ts refuse alors toute
+ *    écriture (507), lire et effacer restent possibles ;
+ *  - les portions d'une séance ne décompressent que les séances dont la trace croise la sienne, les
+ *    plus récentes d'abord, dans un budget de points.
  */
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -28,6 +39,17 @@ import {
   cinqMinutes, dateLocale, fusionnerCinq, poulsMaxZones, resumeDe, resumeJour, resumeNuit,
   type PointCinq, type ResumeJour, type ResumeNuit, type ResumeSeance, type SeanceCalcul,
 } from "./montre-calculs.js";
+
+/** Le plus gros carnet d'une personne (pages utilisées du fichier .db). */
+export const CARNET_MAX_OCTETS = 2 * 1024 ** 3;
+/** Les créneaux de 5 minutes d'une journée. */
+export const JOUR_MAX_CRENEAUX = 288;
+/** Les FIT qui attendent leur séance. */
+export const FITS_EN_ATTENTE_MAX = 3;
+/** Les points de flux décompressés au plus pour les portions d'une séance (sans compter la sienne). */
+export const PORTIONS_POINTS_MAX = 500_000;
+/** La marge autour de la boîte d'une trace (degrés) : bien plus que les cellules de 50 m des portions. */
+const MARGE_BOITE = 0.01;
 
 /** Jours et nuits : 2 ans. */
 export const CONSERVATION_MS = 2 * 365 * 86_400_000;
@@ -50,6 +72,22 @@ export interface CarnetOptions {
   now?: () => number;
   /** Le fuseau de la maison (les jours locaux des nuits). */
   fuseau?: () => string;
+  /** La taille au-delà de laquelle le carnet est plein (essais) ; CARNET_MAX_OCTETS par défaut. */
+  maxOctets?: number;
+}
+
+type Boite = { latMin: number; latMax: number; lonMin: number; lonMax: number };
+
+/** La boîte des positions d'un flux, ou undefined sans position. */
+function boiteDe(flux: FluxContrat): Boite | undefined {
+  let b: Boite | undefined;
+  for (let i = 0; i < flux.t.length; i++) {
+    const la = flux.lat[i], lo = flux.lon[i];
+    if (la == null || lo == null) continue;
+    if (!b) b = { latMin: la, latMax: la, lonMin: lo, lonMax: lo };
+    else { b.latMin = Math.min(b.latMin, la); b.latMax = Math.max(b.latMax, la); b.lonMin = Math.min(b.lonMin, lo); b.lonMax = Math.max(b.lonMax, lo); }
+  }
+  return b;
 }
 
 const fuseauSysteme = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -65,11 +103,13 @@ export class CarnetMontre {
   private readonly db: Database.Database;
   private readonly now: () => number;
   private readonly fuseau: () => string;
+  private readonly maxOctets: number;
   private purgeA = 0;
 
   constructor(chemin: string, options: CarnetOptions = {}) {
     this.now = options.now ?? Date.now;
     this.fuseau = options.fuseau ?? fuseauSysteme;
+    this.maxOctets = options.maxOctets ?? CARNET_MAX_OCTETS;
     this.db = new Database(chemin);
     if (chemin !== ":memory:") chmodSync(chemin, 0o600);
     this.db.exec(`
@@ -81,6 +121,35 @@ export class CarnetMontre {
       CREATE TABLE IF NOT EXISTS fits (id TEXT PRIMARY KEY, octets BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, json TEXT NOT NULL);
     `);
+    this.migrerBoites();
+  }
+
+  /** Un carnet d'avant les boîtes : les colonnes ajoutées, puis remplies une fois depuis les flux. */
+  private migrerBoites(): void {
+    const colonnes = new Set((this.db.prepare("PRAGMA table_info(seances)").all() as Array<{ name: string }>).map((c) => c.name));
+    if (colonnes.has("points")) return;
+    this.db.transaction(() => this.remplirBoites())();
+  }
+
+  private remplirBoites(): void {
+    this.db.exec(`
+      ALTER TABLE seances ADD COLUMN lat_min REAL; ALTER TABLE seances ADD COLUMN lat_max REAL;
+      ALTER TABLE seances ADD COLUMN lon_min REAL; ALTER TABLE seances ADD COLUMN lon_max REAL;
+      ALTER TABLE seances ADD COLUMN points INTEGER NOT NULL DEFAULT 0;
+    `);
+    const maj = this.db.prepare("UPDATE seances SET lat_min = ?, lat_max = ?, lon_min = ?, lon_max = ?, points = ? WHERE id = ?");
+    const lire = this.db.prepare("SELECT flux_gz FROM seances WHERE id = ?");
+    for (const r of this.db.prepare("SELECT id FROM seances").all() as Array<{ id: string }>) {
+      const flux = JSON.parse(gunzipSync((lire.get(r.id) as { flux_gz: Buffer }).flux_gz).toString("utf8")) as FluxContrat;
+      const b = boiteDe(flux);
+      maj.run(b?.latMin ?? null, b?.latMax ?? null, b?.lonMin ?? null, b?.lonMax ?? null, flux.t.length, r.id);
+    }
+  }
+
+  /** Les pages utilisées du fichier dépassent la borne : plus aucune écriture (effacer libère des pages). */
+  plein(): boolean {
+    const n = (p: string) => Number(this.db.pragma(p, { simple: true }));
+    return (n("page_count") - n("freelist_count")) * n("page_size") > this.maxOctets;
   }
 
   /** Purge une fois par jour au plus (appelé à chaque ouverture du carnet par Carnets.pour). */
@@ -103,7 +172,11 @@ export class CarnetMontre {
   ecrireJour(j: JourContrat): { deja: boolean } {
     const avant = this.db.prepare("SELECT json FROM jours WHERE date = ?").get(j.date) as { json: string } | undefined;
     const ancien = avant ? (JSON.parse(avant.json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null }) : undefined;
-    const points = fusionnerCinq(ancien?.points ?? [], cinqMinutes(j.points));
+    let points = fusionnerCinq(ancien?.points ?? [], cinqMinutes(j.points));
+    if (points.length > JOUR_MAX_CRENEAUX) {
+      const tz = this.fuseau();
+      points = points.filter((p) => dateLocale(p.t, tz) === j.date).slice(0, JOUR_MAX_CRENEAUX);
+    }
     const pas = j.pas !== null || ancien?.pas != null ? Math.max(j.pas ?? 0, ancien?.pas ?? 0) : null;
     const garde = { points, repos: j.repos ?? ancien?.repos ?? null, pas, calories: j.calories ?? ancien?.calories ?? null };
     const json = JSON.stringify(garde);
@@ -151,8 +224,10 @@ export class CarnetMontre {
   ecrireSeance(s: SeanceContrat, meteo: MeteoSortie | null = null): { deja: boolean } {
     if (this.db.prepare("SELECT 1 FROM seances WHERE id = ?").get(s.id)) return { deja: true };
     const resume = { ...resumeDe(s, this.zonesMax(s.debut, s.poulsMax)), tours: s.tours };
-    this.db.prepare("INSERT INTO seances (id, debut, sport, resume_json, flux_gz, meteo_json) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(s.id, s.debut, s.sport, JSON.stringify(resume), gzipSync(JSON.stringify(s.flux)), meteo ? JSON.stringify(meteo) : null);
+    const b = resume.gps ? boiteDe(s.flux) : undefined;
+    this.db.prepare("INSERT INTO seances (id, debut, sport, resume_json, flux_gz, meteo_json, lat_min, lat_max, lon_min, lon_max, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(s.id, s.debut, s.sport, JSON.stringify(resume), gzipSync(JSON.stringify(s.flux)), meteo ? JSON.stringify(meteo) : null,
+        b?.latMin ?? null, b?.latMax ?? null, b?.lonMin ?? null, b?.lonMax ?? null, s.flux.t.length);
     return { deja: false };
   }
 
@@ -183,13 +258,29 @@ export class CarnetMontre {
     return { ...this.lue(r), flux: JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat };
   }
 
-  /** Les séances avec positions, les plus récentes d'abord (`n` au plus), avec leur flux : pour les portions. */
-  seancesAvecTrace(n: number): SeanceCalcul[] {
-    return (this.db.prepare("SELECT resume_json, flux_gz FROM seances ORDER BY debut DESC LIMIT ?").all(n * 3) as Array<{ resume_json: string; flux_gz: Buffer }>)
-      .map((r) => ({ resume: JSON.parse(r.resume_json) as ResumeSeance, gz: r.flux_gz }))
-      .filter((x) => x.resume.gps)
-      .slice(0, n)
-      .map((x) => ({ resume: x.resume, flux: JSON.parse(gunzipSync(x.gz).toString("utf8")) as FluxContrat }));
+  /**
+   * Pour les portions de la séance `pour` : elle d'abord, puis les séances dont la trace croise la sienne
+   * (boîtes, marge comprise), les plus récentes d'abord, `n` au plus et PORTIONS_POINTS_MAX points au
+   * plus en tout ; seules celles-là sont décompressées. Vide si `pour` n'a pas de positions.
+   */
+  seancesAvecTrace(pour: string, n: number): SeanceCalcul[] {
+    const ref = this.db.prepare("SELECT lat_min, lat_max, lon_min, lon_max FROM seances WHERE id = ? AND lat_min IS NOT NULL").get(pour) as { lat_min: number; lat_max: number; lon_min: number; lon_max: number } | undefined;
+    if (!ref) return [];
+    const voisines = this.db.prepare(`SELECT id, points FROM seances WHERE id != ? AND lat_min IS NOT NULL
+      AND lat_min <= ? AND lat_max >= ? AND lon_min <= ? AND lon_max >= ? ORDER BY debut DESC LIMIT ?`)
+      .all(pour, ref.lat_max + MARGE_BOITE, ref.lat_min - MARGE_BOITE, ref.lon_max + MARGE_BOITE, ref.lon_min - MARGE_BOITE, n) as Array<{ id: string; points: number }>;
+    const ids = [pour];
+    let budget = PORTIONS_POINTS_MAX;
+    for (const v of voisines) {
+      if (v.points > budget) break;
+      budget -= v.points;
+      ids.push(v.id);
+    }
+    const lire = this.db.prepare("SELECT resume_json, flux_gz FROM seances WHERE id = ?");
+    return ids.map((id) => {
+      const r = lire.get(id) as { resume_json: string; flux_gz: Buffer };
+      return { resume: JSON.parse(r.resume_json) as ResumeSeance, flux: JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat };
+    });
   }
 
   /** Efface une séance et son FIT ; false si elle n'existe pas. */
@@ -204,9 +295,20 @@ export class CarnetMontre {
 
   // ---------- FIT ----------
 
+  /**
+   * Un FIT : gardé s'il est nommé par une séance de ce carnet ; sinon il attend la sienne (Igor Connect
+   * l'annonce avant elle), FITS_EN_ATTENTE_MAX au plus : le plus ancien de ceux qui attendent part.
+   */
   ecrireFit(id: string, octets: Buffer): { deja: boolean } {
     if (this.db.prepare("SELECT 1 FROM fits WHERE id = ?").get(id)) return { deja: true };
-    this.db.prepare("INSERT INTO fits (id, octets) VALUES (?, ?)").run(id, octets);
+    this.db.transaction(() => {
+      this.db.prepare("INSERT INTO fits (id, octets) VALUES (?, ?)").run(id, octets);
+      const enAttente = (this.db.prepare(`SELECT id FROM fits WHERE id NOT IN
+        (SELECT json_extract(resume_json, '$.fitId') FROM seances WHERE json_extract(resume_json, '$.fitId') IS NOT NULL)
+        ORDER BY rowid DESC`).all() as Array<{ id: string }>).map((r) => r.id);
+      const effacer = this.db.prepare("DELETE FROM fits WHERE id = ?");
+      for (const vieux of enAttente.slice(FITS_EN_ATTENTE_MAX)) effacer.run(vieux);
+    })();
     return { deja: false };
   }
 

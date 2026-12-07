@@ -25,8 +25,8 @@ interface Banc { b: Bench; lignes: string[]; meteo: Array<[number, number, numbe
 let ouvert: Bench | undefined;
 afterEach(() => { ouvert?.close(); ouvert = undefined; });
 
-async function banc(meteo: "ok" | "panne" | "absente" = "ok"): Promise<Banc> {
-  const x: Banc = { b: undefined as never, lignes: [], meteo: [], carnets: new Carnets({ fuseau: () => "Europe/Paris" }) };
+async function banc(meteo: "ok" | "panne" | "absente" = "ok", maxOctets?: number): Promise<Banc> {
+  const x: Banc = { b: undefined as never, lignes: [], meteo: [], carnets: new Carnets({ fuseau: () => "Europe/Paris", ...(maxOctets ? { maxOctets } : {}) }) };
   const montre: MontreOptions = {
     carnets: x.carnets, fuseau: () => "Europe/Paris",
     ...(meteo === "absente" ? {} : {
@@ -207,6 +207,49 @@ describe("la montre : jours, nuits, résumé, réglages, tout effacer", () => {
     const r = await tel("GET", "/montre/seances");
     expect(r.status).toBe(503);
     expect(await r.json() as Lu).toEqual({ ok: false, error: "non réglé" });
+  });
+});
+
+describe("la montre : les bornes du carnet", () => {
+  it("un jour dont un point sort de [minuit local la veille, minuit local le surlendemain] : 400", async () => {
+    const x = await banc();
+    const tel = await x.b.device("telephone");
+    const debut = Date.parse("2026-12-04T23:00:00Z"); // minuit à Paris, le 5
+    const fin = Date.parse("2026-12-07T23:00:00Z"); // minuit à Paris, le 8
+    const avec = (t: number) => ({ ...jour("2026-12-06", Date.parse("2026-12-06T08:00:00Z"), 10), points: [...jour("2026-12-06", Date.parse("2026-12-06T08:00:00Z"), 10).points, { t, bpm: 60 }] });
+    for (const t of [debut - 1, fin + 1, 0]) {
+      const r = await tel("POST", "/montre/jour", avec(t));
+      expect(r.status, String(t)).toBe(400);
+      expect(await r.json() as Lu).toEqual({ ok: false, error: "requête refusée" });
+    }
+    expect((await tel("POST", "/montre/jour", avec(debut))).status).toBe(200);
+    expect((await tel("POST", "/montre/jour", avec(fin))).status).toBe(200);
+  });
+
+  it("le FIT avant sa séance (l'ordre d'Igor Connect) est accepté, puis rattaché à sa séance", async () => {
+    const x = await banc();
+    const tel = await x.b.device("telephone");
+    expect(await (await tel("PUT", "/montre/fit/f-3999999999-1100000000", FIT, "application/octet-stream")).json() as Lu).toEqual({ ok: true });
+    expect((await tel("POST", "/montre/seance", seance())).status).toBe(200);
+    expect((await tel("GET", "/montre/fit/f-3999999999-1100000000")).status).toBe(200);
+  });
+
+  it("carnet plein : toute écriture rend 507 « carnet plein » ; lire et effacer restent possibles", async () => {
+    const x = await banc("absente", 200_000);
+    const tel = await x.b.device("telephone");
+    let n = 0, r: Response | undefined;
+    do { r = await tel("POST", "/montre/seance", seance({ id: `s-1-${n++}`, fitId: null })); } while (r.status === 200 && n < 100);
+    expect(r.status).toBe(507);
+    expect(await r.json() as Lu).toEqual({ ok: false, error: "carnet plein" });
+    for (const [m, p, body] of [["POST", "/montre/jour", jour("2026-12-06", Date.parse("2026-12-06T08:00:00Z"), 10)], ["POST", "/montre/nuit", nuit("n-1", Date.parse("2026-12-05T22:00:00Z"))], ["POST", "/montre/reglages", { objectifPas: 9000 }]] as const) {
+      const w = await tel(m, p, body);
+      expect(w.status, p).toBe(507);
+      expect(await w.json() as Lu).toEqual({ ok: false, error: "carnet plein" });
+    }
+    expect((await tel("PUT", "/montre/fit/f-1", FIT, "application/octet-stream")).status).toBe(507);
+    expect((await tel("GET", "/montre/seances")).status).toBe(200);
+    expect(await (await tel("POST", "/montre/effacer-tout", { confirmer: true })).json() as Lu).toEqual({ ok: true });
+    expect((await tel("POST", "/montre/seance", seance())).status).toBe(200);
   });
 });
 

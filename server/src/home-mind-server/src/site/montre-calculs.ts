@@ -18,7 +18,7 @@
  *
  * Jamais un diagnostic : des sommes, des moyennes, des maximums.
  */
-import { localParts } from "../jobs/scheduler.js";
+import { localParts, zonedTime } from "../jobs/scheduler.js";
 import type { FluxContrat, NuitContrat, PointJourContrat, ReglagesMontre, SeanceContrat, Sport, TypePhase } from "./montre-contrat.js";
 
 /** Le maximum de pouls par défaut, sans réglage ni séance des 90 derniers jours. */
@@ -76,6 +76,21 @@ const arrondi = (n: number, d = 0) => Math.round(n * 10 ** d) / 10 ** d;
 export function dateLocale(ms: number, tz: string): string {
   const p = localParts(new Date(ms), tz);
   return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+}
+
+/** L'instant (ms) de minuit local de cette date (AAAA-MM-JJ), dans ce fuseau. */
+export function minuitLocal(date: string, tz: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  return zonedTime(y, m, d, 0, 0, tz).getTime();
+}
+
+/**
+ * Les points d'un jour restent dans [minuit local de la veille, minuit local du surlendemain] : la
+ * montre en donne un peu autour de la journée, jamais des semaines plus loin.
+ */
+export function jourDansSesBornes(date: string, points: ReadonlyArray<{ t: number }>, tz: string): boolean {
+  const debut = minuitLocal(decalerDate(date, -1), tz), fin = minuitLocal(decalerDate(date, 2), tz);
+  return points.every((p) => p.t >= debut && p.t <= fin);
 }
 
 /** La date `n` jours après (ou avant) celle-ci. */

@@ -17,11 +17,17 @@
  * ── Écritures (téléphone seulement ; corps ≤ MONTRE_MAX_BODY = 4 Mo, 413 au-delà) ──────────────
  *
  *   POST /montre/jour     un Jour du contrat (Wire.kt : `"v":1,"type":"jour"`) → {"ok":true} | {"ok":true,"deja":true}
+ *                         ses points restent dans [minuit local de la veille, minuit local du surlendemain]
+ *                         (400 sinon) ; 288 créneaux de 5 min au plus après fusion (montre-carnet.ts)
  *   POST /montre/nuit     une Nuit                                              → idem
  *   POST /montre/seance   une Seance (flux ≤ 50 000 points)                     → idem ; une séance n'est jamais
  *                         remplacée. Avec des positions, la météo du milieu de la séance est demandée à
  *                         igor-geo (`GET /geo/weather/at`, 5 s au plus) ; une panne n'empêche pas l'écriture.
- *   PUT  /montre/fit/:id  les octets du FIT (« .FIT » aux octets 8–11)          → idem
+ *   PUT  /montre/fit/:id  les octets du FIT (« .FIT » aux octets 8–11)          → idem ; un FIT qu'aucune séance
+ *                         ne nomme encore attend la sienne (Igor Connect annonce le FIT AVANT sa séance :
+ *                         un 404 bloquerait la file du téléphone) ; 3 au plus, le plus ancien part.
+ *   Un carnet plein (2 Go, montre-carnet.ts) : toute écriture rend 507 `{"ok":false,"error":"carnet plein"}`
+ *   (réglages compris) ; lire et effacer restent possibles.
  *
  * ── Lectures (les deux portes ; JSON simple, sans `ok`) ─────────────────────────────────────────
  *
@@ -60,7 +66,8 @@
  *   POST   /montre/effacer-tout    {"confirmer": true} → {"ok":true} : tout le carnet de cette personne
  *
  * Erreurs : `{"ok":false,"error":"<mot>"}` : 400 « requête refusée », 403 « not allowed »,
- * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet).
+ * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet),
+ * 507 « carnet plein ».
  */
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Device } from "./devices.js";
@@ -69,7 +76,7 @@ import type { SiteContexte } from "./contexte.js";
 import { demandeur } from "./coeur-acces.js";
 import { Carnets, type CarnetMontre, type MeteoSortie } from "./montre-carnet.js";
 import { DATE, ID_SEANCE, lireJour, lireNuit, lireSeance, reglagesSchema, type SeanceContrat } from "./montre-contrat.js";
-import { charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
+import { charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
 export const MONTRE_MAX_BODY = 4 * 1024 * 1024;
@@ -98,6 +105,8 @@ interface Porte {
 type Signee = Request & { device?: Device; role?: Role };
 
 const erreur = (res: Response, status: number, mot: string) => res.status(status).json({ ok: false, error: mot });
+/** Le carnet de cette personne a atteint sa borne (montre-carnet.ts CARNET_MAX_OCTETS) : 507. */
+export const CARNET_PLEIN = "carnet plein";
 const fuseauSysteme = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 /** Un compteur par clé et par minute. */
@@ -186,7 +195,7 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     const id = String(req.params.id);
     const s = ID_SEANCE.test(id) ? c.lireSeance(id) : undefined;
     if (!s) return void erreur(res, 404, "introuvable");
-    res.json({ ...s, portions: s.gps ? portions(c.seancesAvecTrace(PORTIONS_SEANCES), id) : [] });
+    res.json({ ...s, portions: s.gps ? portions(c.seancesAvecTrace(id, PORTIONS_SEANCES), id) : [] });
   });
 
   router.get("/montre/fit/:id", (req, res) => {
@@ -211,6 +220,7 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     if (!c) return;
     const r = reglagesSchema.safeParse(corps(req));
     if (!r.success) return void erreur(res, 400, "requête refusée");
+    if (c.plein()) return void erreur(res, 507, CARNET_PLEIN);
     res.json(c.ecrireReglages(r.data));
   });
 
@@ -249,22 +259,32 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
     next();
   });
   const personne = (req: Request) => (req as Signee).device!.owner!;
+  const fuseau = () => p.montre?.fuseau?.() ?? fuseauSysteme();
+  // Chaque envoi de la montre passe ici : un carnet plein n'en reçoit plus aucun (507).
   const carnet = (req: Request, res: Response): CarnetMontre | undefined => {
     if (!p.montre) { erreur(res, 503, "non réglé"); return undefined; }
     if (!ecrire(nom(req))) { erreur(res, 429, "too soon"); return undefined; }
+    let c: CarnetMontre;
     try {
-      return p.montre.carnets.pour(personne(req));
+      c = p.montre.carnets.pour(personne(req));
     } catch {
       erreur(res, 400, "requête refusée");
       return undefined;
     }
+    if (c.plein()) {
+      p.log(`[montre] ${nom(req)} : envoi refusé (carnet plein)`);
+      erreur(res, 507, CARNET_PLEIN);
+      return undefined;
+    }
+    return c;
   };
   const repondre = (res: Response, deja: boolean) => res.json(deja ? { ok: true, deja: true } : { ok: true });
 
   router.post("/montre/jour", (req, res) => {
     const c = carnet(req, res);
     if (!c) return;
-    const j = lireJour(p.bodyOf(req));
+    const lu = lireJour(p.bodyOf(req));
+    const j = lu && jourDansSesBornes(lu.date, lu.points, fuseau()) ? lu : undefined;
     if (!j) { p.log(`[montre] ${nom(req)} : jour refusé (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
     const r = c.ecrireJour(j);
     p.log(`[montre] ${nom(req)} : jour reçu${r.deja ? " (déjà là)" : ""}`);
