@@ -598,6 +598,10 @@ if (siteRolesFile && siteProxies.length) {
     const maj = (await import("./site/app-maj.js")).majDeps(contexte);
     const { createPhraseLieu, lieuDeps } = await import("./llm/phrase-lieu.js");
     const lieu = createPhraseLieu(lieuDeps(contexte));
+    // La montre (lot G d'Igor Connect) : le carnet de santé et de sport de chaque personne, sous
+    // <données du site>/sante/ ; lu par les deux portes et par les outils d'Igor (llm/sante-outils.ts).
+    const montre = (await import("./site/app-montre.js")).montreDeps(contexte);
+    (await import("./llm/sante-outils.js")).setSanteAccess(montre ? { carnets: montre.carnets, fuseau: montre.fuseau } : undefined);
     // Igor sur la route : une seule instance pour les notifications du téléphone et les rappels (site/igor-autoradio.ts).
     const igorAutoradio = deviceMessages && devices
       ? new (await import("./site/igor-autoradio.js")).IgorAutoradio({ roles, devices, messages: deviceMessages })
@@ -610,7 +614,7 @@ if (siteRolesFile && siteProxies.length) {
     });
     // « Redémarrer » des Réglages d'Igor : un arrêt propre ; le conteneur est relancé (restart unless-stopped).
     const arreter = () => void process.kill(process.pid, "SIGTERM");
-    app.use("/site/api", createSiteRouter({ coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }), roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}) }));
+    app.use("/site/api", createSiteRouter({ coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }), roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -629,7 +633,7 @@ if (siteRolesFile && siteProxies.length) {
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
         ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}),
-        events: siteEvents, voiture, ...(maj ? { maj } : {}), ...(lieu ? { lieu } : {}),
+        events: siteEvents, voiture, ...(maj ? { maj } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}),
         musique,
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
         ...(siteIgor.speak ? { speak: siteIgor.speak } : {}),
@@ -638,7 +642,7 @@ if (siteRolesFile && siteProxies.length) {
           // A thread of its own (its words never enter the owner's other conversations). An administrator's
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
-          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean) => {
+          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => {
             const r = await llm.chat({
               // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
               ...(images?.length ? { images } : {}),
@@ -650,6 +654,9 @@ if (siteRolesFile && siteProxies.length) {
               // L'appareil peut écouter la musique autour de lui : l'IA comprend « écoute cette musique »
               // et le lui demande par une puce `musique` (llm/musique-outil.ts).
               ecouteMusique: true,
+              // Le téléphone de son propriétaire (`phone: "tout"`) : Igor peut lire le carnet de sa montre
+              // (llm/sante-outils.ts). Jamais le mur, la tablette ni l'autoradio.
+              ...(sante && !reach ? { santePour: owner } : {}),
               ...(reach ? { fromDevice: reach } : {}),
             });
             const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -663,7 +670,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));
@@ -679,6 +686,12 @@ if (siteRolesFile && siteProxies.length) {
     const cardsFile = path.join(cardsDir, "igor-wall.js");
     const stamp = `${version}-${existsSync(cardsFile) ? Math.round(statSync(cardsFile).mtimeMs / 1000) : 0}`;
     const sitePage = stampPage(readFileSync(path.join(publicDir, "site", "mur.html"), "utf8"), stamp);
+    // La page Sport dessine les traces sur la carte (Mapbox) : la politique de la carte, comme les tableaux.
+    app.get("/site/sport", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Security-Policy", SITE_PAGE_CSP);
+      res.sendFile(path.join(publicDir, "site", "sport.html"));
+    });
     app.get(/^\/site\/t\/igor-[a-z0-9-]+(\/[A-Za-z0-9_-]*)?$/, (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
       // The map's own policy (Mapbox, OpenFreeMap, the free routers), in place of the panel's.

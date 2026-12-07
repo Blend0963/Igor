@@ -256,6 +256,18 @@ describe("LLMClient (Anthropic engine)", () => {
     expect(mockStream.mock.calls[7][0]).not.toHaveProperty("tool_choice");
   });
 
+  it("après lire_sante, le même tour n'a plus d'envoi : send_notification, le web, les tâches retirés", async () => {
+    const { handleToolCall } = await import("./tool-handler.js");
+    mockStream
+      .mockReturnValueOnce(finalMessage({ content: [{ type: "tool_use", id: "t1", name: "lire_sante", input: {} }], stop_reason: "tool_use" }))
+      .mockReturnValueOnce(finalMessage({ content: [{ type: "text", text: "Huit mille pas." }], stop_reason: "end_turn" }));
+    await engine.chat({ message: "Mes pas ?", userId: "camille", conversationId: "mado-thread:abc", santePour: "camille" });
+    const noms = (i: number) => (mockStream.mock.calls[i][0].tools ?? []).map((t: { name: string }) => t.name);
+    expect(noms(0)).toEqual(expect.arrayContaining(["lire_sante", "send_notification", "web_search"]));
+    for (const parti of ["send_notification", "web_search", "schedule_task", "notify_when"]) expect(noms(1), parti).not.toContain(parti);
+    expect(vi.mocked(handleToolCall).mock.calls.at(-1)![3]).toMatchObject({ lecturePrivee: true });
+  });
+
   it("gives a mado-thread: id its own conversation, isolated from Assist", async () => {
     // The thread panel sends "mado-thread:" ids: short-term history must be
     // segmented per thread, or every thread shares one stream.

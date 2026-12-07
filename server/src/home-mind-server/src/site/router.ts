@@ -26,6 +26,7 @@ import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
 import { siteLieuRoutes } from "./app-lieu.js";
 import type { PhraseLieu } from "../llm/phrase-lieu.js";
+import { siteMontreRoutes, type MontreOptions } from "./app-montre.js";
 import express from "express";
 
 export interface SiteState {
@@ -96,6 +97,8 @@ export interface SiteOptions {
    * Montées avant /reglages (les clés des services), qui répond 404 au reste.
    */
   coeur?: (router: Router) => void;
+  /** La montre (site/app-montre.ts) : le carnet de la personne connectée, en lecture et gestes. */
+  montre?: MontreOptions;
   log?: (line: string) => void;
 }
 
@@ -421,6 +424,7 @@ export function createSiteRouter(options: SiteOptions): Router {
   });
 
   options.coeur?.(router);
+  siteMontreRoutes(router, { montre: options.montre, log });
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
   router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, log }));

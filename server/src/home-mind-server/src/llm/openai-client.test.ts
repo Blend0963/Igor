@@ -237,7 +237,7 @@ describe("OpenAIChatEngine", () => {
     it("after reading the phone, takes away sending, the web and lasting tasks for the rest of the turn", async () => {
       setPhoneAccess(phone(["sms"]));
       vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _name, _args, ctx) => {
-        ctx!.phoneRead = true;
+        ctx!.lecturePrivee = true;
         return { ok: true, sms: [] };
       });
       mockCreate.mockResolvedValueOnce(toolCall("phone_sms", { action: "lire" })).mockResolvedValueOnce(words("Rien de neuf."));
@@ -1024,6 +1024,19 @@ describe("OpenAIChatEngine", () => {
         line: "-",
         passes: 1,
       });
+    });
+
+    it("keeps no turn that carries `santePour` for training, and none of its answer in the tablet's journal", async () => {
+      vi.mocked(handleToolCall).mockResolvedValue({ changed_states: [{ entity_id: "light.salon", state: "on", name: "Lumière salon" }] });
+      mockCreate.mockResolvedValueOnce(makeStream([{ choices: [{ delta: { content: ">rep", tool_calls: [{ index: 0, id: "c1", function: { name: "call_service", arguments: '{"domain":"light","service":"turn_on","entity_id":"light.salon"}' } }] }, finish_reason: "tool_calls" }] }]))
+        .mockResolvedValueOnce(reply("Vous avez fait 8123 pas."));
+      const turns = vi.fn();
+      const journal = vi.fn();
+      localEngine.setTurnLog({ record: turns } as never);
+      localEngine.setJournal({ record: journal } as never);
+      await localEngine.chat({ message: "allume le salon", userId: "u", isVoice: true, santePour: "u" });
+      expect(turns).not.toHaveBeenCalled();
+      expect(JSON.stringify(journal.mock.calls)).not.toContain("8123");
     });
 
     it("reads the phone's notifications locally and keeps none of it in the journals", async () => {

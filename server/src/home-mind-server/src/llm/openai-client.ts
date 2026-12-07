@@ -11,6 +11,7 @@ import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
+import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
 import { formatLiveState } from "./live-state.js";
@@ -309,6 +310,8 @@ export class OpenAIChatEngine implements IChatEngine {
     const turnId = randomUUID(); // nonce for this turn — powers the automation confirmation gate
     // ONE shared context for the whole turn — forget_memory writes
     // suppressExtraction back onto it, so per-call literals would drop the flag.
+    // Le carnet de la montre : seulement pour la personne du tour elle-même (llm/sante-outils.ts).
+    const santePour = request.santePour && request.santePour === userId && !request.unattended && !request.fromDevice ? request.santePour : undefined;
     const toolCtx: ToolContext = {
       conversationId: effectiveConversationId,
       turnId,
@@ -324,9 +327,11 @@ export class OpenAIChatEngine implements IChatEngine {
       deviceId: request.deviceId,
       userMessage: message,
       ecouteMusique: request.ecouteMusique === true,
+      ...(santePour ? { santePour } : {}),
     };
-    // Something was read off the phone this turn: kept out of memory and journals (llm/phone-tools.ts).
-    let phoneRead = false;
+    // Something private was read this turn (the phone, the watch's health log): kept out of memory and
+    // journals, and nothing leaves the house afterwards (llm/phone-tools.ts, llm/sante-outils.ts).
+    let lecturePrivee = false;
 
     // Assist on the house's own model, when there is one (llm/local-llm.ts).
     // Images need a model that sees; none of the local ones does yet.
@@ -514,11 +519,11 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
@@ -526,6 +531,10 @@ export class OpenAIChatEngine implements IChatEngine {
     // The local model also hands the online one the memories a reply needs.
     const allowed = new Set(allTools.map((t) => (t.type === "function" ? t.function.name : "")));
     const tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : allTools;
+    // A turn that may read the watch's health log (offered, called, or `santePour` set) is kept out of the
+    // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
+    const santeEnJeu = (): boolean =>
+      !!santePour || tools.some((t) => t.type === "function" && isSanteOutil(t.function.name)) || toolsUsed.some(isSanteOutil);
 
     if (request.prewarm) {
       // Everything a spoken request sends before the person's words, read
@@ -685,7 +694,7 @@ export class OpenAIChatEngine implements IChatEngine {
       const once = () =>
         this.streamCompletion(messages, isVoice, sink, forceAnswer, conversationId || effectiveConversationId, cacheKey, {
           // Once the phone was read: no sending, no web, no lasting task for the rest of the turn (llm/phone-tools.ts).
-          tools: phoneRead || toolCtx.phoneRead ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools,
+          tools: lecturePrivee || toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools,
           effort,
           model,
           client: local?.client,
@@ -791,6 +800,10 @@ export class OpenAIChatEngine implements IChatEngine {
           }
         }
 
+        // A private read anywhere in the batch (the phone, the health log) withholds sending for the
+        // whole batch: calls run in parallel, so one listed before the read must not slip through.
+        if (result.toolCalls.some((tc) => isSanteOutil(tc.function.name) || phoneReads(tc.function.name, parseArgs(tc)))) lecturePrivee = toolCtx.lecturePrivee = true;
+
         // Execute all tool calls in parallel
         const done: DoneCall[] = [];
         const toolPromises = result.toolCalls.map(async (tc: FunctionToolCall) => {
@@ -818,7 +831,6 @@ export class OpenAIChatEngine implements IChatEngine {
           }
 
           const toolStart = Date.now();
-          if (phoneReads(tc.function.name, args)) phoneRead = toolCtx.phoneRead = true;
           const toolResult = local && tc.function.name === SHARE_MEMORY
             ? shareMemory(args.facts, factContents)
             : await handleToolCall(this.ha, tc.function.name, args, toolCtx);
@@ -891,8 +903,8 @@ export class OpenAIChatEngine implements IChatEngine {
         // "-" with nothing done means the person asked something: Igor answers.
         if (tag === "silence" && localDone.length === 0) tag = "libre";
         // Kept on the house's disk to train the local model on real requests (train/turn-log.ts);
-        // never a turn that read the phone: its words and answer are the owner's alone.
-        if (!phoneRead && !toolCtx.phoneRead) this.turnLog?.record({
+        // never a turn that read the phone or may read the health log: its words and answer are the owner's alone.
+        if (!lecturePrivee && !toolCtx.lecturePrivee && !santeEnJeu()) this.turnLog?.record({
           words: message,
           history: history
             .slice(-LOCAL_PROMPT_HISTORY)
@@ -914,7 +926,7 @@ export class OpenAIChatEngine implements IChatEngine {
           result = { text: said, finishReason: "stop", toolCalls: [], usage: undefined };
         } else {
           const brief = onlineBrief(tag, localTag?.note, localDone, message);
-          console.log(`[route] local → ${this.config.llmModel}: ${phoneRead ? `>${tag} (lu sur le téléphone : non journalisé)` : brief.replace(/\n/g, " | ").slice(0, 400)}`);
+          console.log(`[route] local → ${this.config.llmModel}: ${lecturePrivee || santeEnJeu() ? `>${tag} (lecture privée : non journalisé)` : brief.replace(/\n/g, " | ").slice(0, 400)}`);
           const onlineStart = Date.now();
           const reply = await this.askOnline({
             instructions: ONLINE_BRIEF_INSTRUCTIONS,
@@ -1005,7 +1017,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // be re-learned from the "forget that X" transcript.
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact")) {
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,
@@ -1041,7 +1053,7 @@ export class OpenAIChatEngine implements IChatEngine {
       this.journal?.record({
         user: userId,
         words: message,
-        answer: phoneRead ? "(réponse avec ce qui a été lu sur le téléphone : non gardée)" : response,
+        answer: lecturePrivee || toolCtx.lecturePrivee || santeEnJeu() ? "(réponse avec une lecture privée, téléphone ou carnet de santé : non gardée)" : response,
         ...(localSilent && response === "" ? { silent: true } : {}),
         done: (toolCtx.actions ?? []).map((a) => a.label),
         trace: this.fullTrace(trace, local.model, localModelMs, addresseeMs),
@@ -1194,7 +1206,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // It searches the web itself when its own knowledge is not enough (news,
     // anything recent): only the query leaves, as with any web search.
     // Never once the turn read the phone: the brief carries what was read.
-    const webTools = process.env.MISTRAL_API_KEY && !opts.toolCtx?.phoneRead
+    const webTools = process.env.MISTRAL_API_KEY && !opts.toolCtx?.lecturePrivee
       ? openAIToolsFor("voice").filter((t) => t.type === "function" && t.function.name === "web_search")
       : [];
     const messages: OpenAI.ChatCompletionMessageParam[] = [

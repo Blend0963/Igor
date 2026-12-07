@@ -63,6 +63,11 @@ export interface Personne {
   user: string;
   /** Peut écrire à Igor (`talk` du rôle). */
   parler: boolean;
+  /**
+   * Igor peut lire le carnet de la montre de cette personne dans ses fils (llm/sante-outils.ts) :
+   * la personne connectée au site, ou le téléphone `phone: "tout"` de son propriétaire ; jamais un autre appareil.
+   */
+  sante?: boolean;
 }
 
 export const FILS_LIMITES = {
@@ -113,6 +118,7 @@ export const CODE_PROMPT = [
 // ----- les étapes, en mots simples -----
 
 const OUTILS: Record<string, string> = {
+  lire_sante: "Santé", lire_activites: "Sport",
   get_state: "État", get_entities: "Liste des appareils", search_entities: "Recherche", call_service: "Action",
   get_history: "Historique", get_statistics: "Statistiques", list_services: "Services", web_search: "Recherche sur le web",
   create_automation: "Automatisation", update_automation: "Automatisation", delete_automation: "Automatisation",
@@ -627,6 +633,7 @@ export class Fils {
       ...(envoi.images.length ? { images: envoi.images.map((i) => `data:${i.type};base64,${i.donnees}`) } : {}),
       ...(modele ? { model: modele } : {}),
       ...(proprio && f.effort ? { reasoning: f.effort } : {}),
+      ...(p.sante ? { santePour: p.user } : {}),
     };
     let response: ChatResponse | undefined;
     try {
