@@ -10,7 +10,7 @@
  * pour m4a, `RIFF…WAVE` pour wav), sans aucun transcodage.
  *
  * Les réponses sont fermées et portent toutes une phrase prête à dire (musique/phrase.ts) :
- *   200 {ok: true, phrase} | 200 inconnue | 400 invalide | 429 limite | 502 indisponible | 503 non_reglee
+ *   200 {ok: true, phrase, deezer?} | 200 inconnue | 400 invalide | 429 limite | 502 indisponible | 503 non_reglee
  * (403 refuse : dit par la porte.)
  *
  * L'ordre : le corps d'abord (400), puis le réglage (503, aucun appel), puis la demande en vol
@@ -38,7 +38,7 @@ export const MUSIQUES_PAR_JOUR = 30;
 export const MAISON_PAR_JOUR = 50;
 const JOUR = 86_400_000;
 
-export type ReponseMusique = { ok: true; phrase: string } | { ok: false; erreur: ErreurMusique; phrase: string };
+export type ReponseMusique = { ok: true; phrase: string; deezer?: string } | { ok: false; erreur: ErreurMusique; phrase: string };
 
 const corpsSchema = z.object({
   v: z.literal(1),
@@ -125,7 +125,8 @@ export class Musique {
     }
     if (r.statut === "trouvee") {
       const phrase = phraseMusique(r.titre, r.artistes);
-      return phrase ? fin({ ok: true, phrase }, "reconnue") : erreur("inconnue");
+      // Le numéro Deezer (« Ouvrir dans Deezer » sur l'appareil) suit la phrase, jamais le journal.
+      return phrase ? fin(r.deezer ? { ok: true, phrase, deezer: r.deezer } : { ok: true, phrase }, "reconnue") : erreur("inconnue");
     }
     return erreur(r.statut);
   }

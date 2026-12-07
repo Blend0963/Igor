@@ -48,15 +48,18 @@ export interface EditorMount {
   log(line: string): void;
 }
 
+// One change at a time per dashboard: read, compare, apply, save are one step, or two screens
+// saving at once would both be told « done » and the first change would be lost. Shared by every
+// way that writes a dashboard (this editor, the players' sources of site/app-sources.ts).
+const queues = new Map<string, Promise<unknown>>();
+export function oneAtATime<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const run = (queues.get(name) ?? Promise.resolve()).catch(() => undefined).then(work);
+  queues.set(name, run);
+  void run.finally(() => { if (queues.get(name) === run) queues.delete(name); }).catch(() => undefined);
+  return run;
+}
+
 export function editorRoutes(router: Router, m: EditorMount): void {
-  // One change at a time per dashboard: read, compare, apply, save are one step, or two screens
-  // saving at once would both be told « done » and the first change would be lost.
-  const queues = new Map<string, Promise<unknown>>();
-  const oneAtATime = <T>(name: string, work: () => Promise<T>): Promise<T> => {
-    const run = (queues.get(name) ?? Promise.resolve()).catch(() => undefined).then(work);
-    queues.set(name, run);
-    return run;
-  };
   const guard = (req: Request, res: Response, post: boolean): string | undefined => {
     const name = String(req.params.nom ?? "");
     if (!m.mayEdit(req, name)) {

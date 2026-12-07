@@ -123,6 +123,8 @@ const DEVICE_SERVICES: Record<string, readonly string[]> = {
   vacuum: ["start", "pause", "stop", "return_to_base", "locate"],
   humidifier: [...ON_OFF, "set_humidity", "set_mode"],
   input_select: ["select_option", "select_next", "select_previous", "select_first", "select_last"],
+  // An option of the select's own list only, and on a vacuum's cleaning mode only (isDeviceTarget): never set_options.
+  select: ["select_option"],
   input_number: ["set_value", "increment", "decrement"],
 };
 const domainOf = (id: string) => id.slice(0, id.indexOf("."));
@@ -140,12 +142,22 @@ export function isDeviceService(service: string): boolean {
   return Object.hasOwn(DEVICE_SERVICES, domain) && DEVICE_SERVICES[domain].includes(service.slice(domain.length + 1));
 }
 
+/**
+ * The things a device's service may aim at, by their kind: a select is a vacuum's cleaning mode
+ * (`select.<name>_cleaning_mode`) and nothing else — a select can be a heater's mode or a plug's
+ * power-on behaviour, which no device should change because a view shows it.
+ */
+const CLEANING_MODE = /^select\.[a-z0-9_]+_cleaning_mode$/;
+export function isDeviceTarget(entityIds: readonly string[]): boolean {
+  return entityIds.every((e) => domainOf(e) !== "select" || CLEANING_MODE.test(e));
+}
+
 export function deviceMayCall(role: Role, service: string, entityIds: readonly string[]): boolean {
   if (!role.device || entityIds.length === 0) return false;
   const domain = domainOf(service);
   if (!Object.hasOwn(DEVICE_SERVICES, domain) || !DEVICE_SERVICES[domain].includes(service.slice(domain.length + 1))) return false;
   // The things named are of the service's own kind: no other domain behind a light's service.
-  if (entityIds.some((e) => domainOf(e) !== domain)) return false;
+  if (entityIds.some((e) => domainOf(e) !== domain) || !isDeviceTarget(entityIds)) return false;
   return canCall(role, service, entityIds);
 }
 

@@ -46,6 +46,11 @@ export interface ChatRequest {
   /** The paired device that asks (site/devices.ts), if any: the phone tools aim at it when it is a phone of Igor. */
   deviceId?: string;
   /**
+   * The asking device can listen to the music around it and recognise it (a signed device whose role
+   * talks: site/app-router.ts /igor/ask). Only then is `ecouter_musique` offered (llm/musique-outil.ts).
+   */
+  ecouteMusique?: boolean;
+  /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread
    * (codeMode === false) never gets them (llm/tool-policy.ts).

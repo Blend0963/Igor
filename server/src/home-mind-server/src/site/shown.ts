@@ -26,13 +26,25 @@ export function viewsOf(dashboard: Dashboard, role: Role): unknown[] {
   });
 }
 
-/** Every entity id named anywhere in the role's views of its dashboards. */
+/**
+ * What comes with a thing shown, so that its sheet works: a vacuum's cleaning mode
+ * (sweeping, mopping, both), which Home Assistant keeps in a select of the same name
+ * (`select.<name>_cleaning_mode`, the Dreame integration). Nothing else.
+ */
+function companions(id: string): string[] {
+  return id.startsWith("vacuum.") ? [`select.${id.slice("vacuum.".length)}_cleaning_mode`] : [];
+}
+
+/** Every entity id named anywhere in the role's views of its dashboards, and their companions. */
 export function entitiesShown(dashboards: ReadonlyMap<string, Dashboard>, role: Role): Set<string> {
   const found = new Set<string>();
   const walk = (node: unknown): void => {
     if (typeof node === "string") {
       const m = ENTITY.exec(node);
-      if (m && DOMAINS.has(m[1])) found.add(node);
+      if (m && DOMAINS.has(m[1])) {
+        found.add(node);
+        for (const c of companions(node)) found.add(c);
+      }
     } else if (Array.isArray(node)) node.forEach(walk);
     else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) if (!NOT_SHOWN.has(k)) walk(v);
   };

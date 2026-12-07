@@ -647,6 +647,9 @@ if (siteRolesFile && siteProxies.length) {
               ...(spoken ? {} : { reasoning: "low" as const }), signal: AbortSignal.timeout(90_000),
               // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
               deviceId,
+              // L'appareil peut écouter la musique autour de lui : l'IA comprend « écoute cette musique »
+              // et le lui demande par une puce `musique` (llm/musique-outil.ts).
+              ecouteMusique: true,
               ...(reach ? { fromDevice: reach } : {}),
             });
             const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);

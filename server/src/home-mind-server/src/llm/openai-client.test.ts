@@ -186,6 +186,21 @@ describe("OpenAIChatEngine", () => {
       expect(sent).not.toContain("YOUR NAME, MISHEARD");
     });
 
+    it("offers ecouter_musique only to a turn of a device that can listen", async () => {
+      mockCreate.mockResolvedValueOnce(words("J'écoute.")).mockResolvedValueOnce(words("ok"));
+      await engine.chat({ message: "Tu sais ce que c'est, ce son ?", userId: "user-1", conversationId: "mado-thread:app-dev-9", deviceId: "dev-9", isVoice: true, spoken: true, ecouteMusique: true, fromDevice: { mayCall: () => true, mayRead: () => true } });
+      expect(sentNames(0)).toContain("ecouter_musique");
+      await engine.chat({ message: "Tu sais ce que c'est, ce son ?", userId: "user-1", isVoice: true });
+      expect(sentNames(1)).not.toContain("ecouter_musique");
+    });
+
+    it("hands the device's listening right to the tools", async () => {
+      mockCreate.mockResolvedValueOnce(toolCall("ecouter_musique", {})).mockResolvedValueOnce(words("J'écoute."));
+      await engine.chat({ message: "Écoute cette musique", userId: "user-1", conversationId: "mado-thread:app-dev-9", deviceId: "dev-9", ecouteMusique: true });
+      expect(vi.mocked(handleToolCall).mock.calls[0][1]).toBe("ecouter_musique");
+      expect(vi.mocked(handleToolCall).mock.calls[0][3]).toMatchObject({ ecouteMusique: true });
+    });
+
     it("gives none to a device turn of a role with views", async () => {
       setPhoneAccess(phone(["sms", "lampe"]));
       mockCreate.mockResolvedValueOnce(words("ok"));

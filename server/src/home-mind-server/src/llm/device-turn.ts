@@ -33,6 +33,8 @@ export interface DeviceReach {
 const DEVICE_TOOLS = new Set([
   // Not the car's tools: they read where the car is and rewrite its route with Igor's own reach, outside any role.
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
+  // Asks the device itself to listen; nothing in the house is read or changed (llm/musique-outil.ts).
+  "ecouter_musique",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 

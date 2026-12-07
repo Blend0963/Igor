@@ -31,7 +31,7 @@
 
 import { createHash } from "node:crypto";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
-import { deviceMayCall, isDeviceService, type Device, type DeviceRegistry } from "./devices.js";
+import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
 import { ID, NEVER, SECRET_ATTRIBUTES, TARGET_KEYS, type Dashboard, type HaGate } from "./router.js";
 import { entitiesShown, favoriteAsked, favoritesShown, viewsOf } from "./shown.js";
@@ -49,6 +49,7 @@ import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
 import { forwardTo, GEO_MAX_BODY, geoPath, type GeoRelay } from "./geo-relay.js";
 import { appReadRoutes } from "./app-read.js";
+import { appSourceRoutes } from "./app-sources.js";
 import { appSettingsRoutes, KEYS_MAX_BODY } from "./settings-keys.js";
 import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
@@ -160,7 +161,7 @@ export function deviceReach(role: Role, shown: Set<string> | undefined, protecte
     return {
       mayCall: (service, ids) =>
         // A scene, a helper button: they may start anything, so only those the owner placed in the view.
-        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on" || service === "input_button.press") &&
+        ids.length > 0 && (isDeviceService(service) || service === "scene.turn_on" || service === "input_button.press") && isDeviceTarget(ids) &&
         ids.every((id) => may(id) && id.slice(0, id.indexOf(".")) === service.slice(0, service.indexOf("."))),
       mayRead: (id) => !!shown?.has(id),
     };
@@ -686,6 +687,8 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
+  // Les sources affichées d'un lecteur, sur ses tuiles (site/app-sources.ts) : pour tout appareil qui le commande.
+  appSourceRoutes(router, { ha: options.ha, dashboards: options.dashboards, editor: options.editor, reach: reachOf, bodyOf: (req) => object(req), log, now });
 
   // Le guidage du téléphone vers l'autoradio (site/guidage-relais.ts) : en mémoire seulement.
   const guidage = options.messages && options.phone

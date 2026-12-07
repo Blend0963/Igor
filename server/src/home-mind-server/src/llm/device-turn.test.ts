@@ -25,6 +25,8 @@ describe("a turn of Igor asked by a paired device", () => {
     expect(call("media_player", "volume_set", "media_player.salon", { volume_level: 0.2 })).toBeUndefined();
     expect(call("cover", "close_cover", ["cover.rideau"])).toBeUndefined();
     expect(call("input_boolean", "turn_on", "input_boolean.mode_invite")).toBeUndefined();
+    // A select's option (a vacuum's cleaning mode), as the device may choose it itself.
+    expect(call("select", "select_option", "select.robot_cleaning_mode", { option: "mopping" })).toBeUndefined();
   });
   it("refuses what opens, disarms, restarts or runs a command", () => {
     refused("lock", "unlock", "lock.porte"); refused("lock", "lock", "lock.porte");
@@ -48,7 +50,7 @@ describe("a turn of Igor asked by a paired device", () => {
   it("refuses whatever can run something else, or that the door of the applications refuses", () => {
     refused("script", "minuteur", undefined, { minutes: 5 }); refused("script", "turn_on", "script.minuteur"); refused("scene", "turn_on", "scene.cinema");
     refused("button", "press", "button.x"); refused("input_button", "press", "input_button.x"); refused("valve", "open_valve", "valve.eau");
-    refused("siren", "turn_off", "siren.x"); refused("camera", "turn_off", "camera.x"); refused("timer", "finish", "timer.x"); refused("select", "select_option", "select.x", { option: "a" });
+    refused("siren", "turn_off", "siren.x"); refused("camera", "turn_off", "camera.x"); refused("timer", "finish", "timer.x"); refused("select", "set_options", "select.x", { options: ["a"] });
     refused("mqtt", "publish", "light.salon", { topic: "x", payload: "y" }); refused("device_tracker", "see", "light.salon");
     refused("media_player", "play_media", "media_player.salon", { media_content_id: "http://x", media_content_type: "music" });
     refused("media_player", "join", "media_player.salon", { group_members: ["media_player.chambre"] });

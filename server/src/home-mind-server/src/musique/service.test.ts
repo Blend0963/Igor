@@ -53,6 +53,13 @@ describe("Musique.identifie", () => {
     expect(b.journal.join("\n")).not.toMatch(/Chanson|Secrète|Artiste|Caché|SECRET|CLE-DU/);
   });
 
+  it("rend le numéro Deezer avec la phrase ; le journal ne le dit pas", async () => {
+    const reponse = { status: { code: 0 }, metadata: { music: [{ title: "Chanson", artists: [{ name: "Artiste" }], external_metadata: { deezer: { track: { id: "987654" } } } }] } };
+    const b = banc({ reponse });
+    expect(await b.musique.identifie("device:abc", corps(m4a()), "abc (telephone)")).toEqual({ status: 200, body: { ok: true, phrase: "C'est Chanson, de Artiste.", deezer: "987654" } });
+    expect(b.journal.join("\n")).not.toMatch(/987654/);
+  });
+
   it("chaque statut d'ACRCloud a son statut HTTP et sa phrase", async () => {
     const cas: Array<[unknown, number, string]> = [
       [{ status: { code: 1001 } }, 200, "inconnue"],

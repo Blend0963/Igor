@@ -326,6 +326,14 @@ describe("what a device may call", () => {
       ["homeassistant.turn_off", ["group.serrures"]], ["homeassistant.turn_off", ["light.salon"]], ["light.turn_on", ["group.tout"]], ["hassio.host_reboot", []],
     ] as [string, string[]][]) expect(deviceMayCall(tel, service, entities)).toBe(false);
   });
+  it("a select's option (a vacuum's cleaning mode), and nothing else of a select", () => {
+    expect(deviceMayCall(tel, "select.select_option", ["select.robot_cleaning_mode"])).toBe(true);
+    expect(deviceMayCall(tel, "select.select_option", ["light.salon"])).toBe(false);
+    expect(deviceMayCall(tel, "select.set_options", ["select.robot_cleaning_mode"])).toBe(false);
+    // Any other select (a heater's mode, a plug's power-on behaviour): never by a device.
+    expect(deviceMayCall(tel, "select.select_option", ["select.prise_power_on_behavior"])).toBe(false);
+    expect(deviceMayCall(tel, "select.select_option", ["select.robot_cleaning_mode", "select.chauffage_mode"])).toBe(false);
+  });
   it("never a service without the thing it acts on", () => {
     expect(deviceMayCall(tel, "light.turn_off", [])).toBe(false);
   });

@@ -50,6 +50,7 @@ import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
+import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
@@ -106,6 +107,11 @@ export interface ToolContext {
   actions?: ActionChip[];
   /** The paired device that asks (site/devices.ts): the phone tools aim at it when it is a phone of Igor. */
   deviceId?: string;
+  /**
+   * Another tool than `ecouter_musique` already ran in this turn: from then on `ecouter_musique` is refused, so text
+   * a tool read (the web, a message, an entity's name) can never make the device open its microphone.
+   */
+  otherToolRan?: boolean;
   /** The site's bridge to the phones; unset = the one set at startup (llm/phone-tools.ts setPhoneAccess). */
   phone?: PhoneAccess;
   /** The person's words in this turn: a phone action previewed earlier is carried out only after a yes. */
@@ -114,6 +120,8 @@ export interface ToolContext {
   phonePreviews?: string[];
   /** Something was read off the phone this turn: sending, the web, lasting tasks, locks and the alarm are refused from then on. */
   phoneRead?: boolean;
+  /** The asking device can listen to the music around it (llm/musique-outil.ts). */
+  ecouteMusique?: boolean;
 }
 
 /**
@@ -235,6 +243,9 @@ async function runToolCall(
   ctx?: ToolContext
 ): Promise<unknown> {
   const start = Date.now();
+  // Noted before anything else: even a refused or failed tool may have read something.
+  const otherBefore = ctx?.otherToolRan === true;
+  if (ctx && toolName !== ECOUTER_MUSIQUE) ctx.otherToolRan = true;
   // What is said to or read on the phone never reaches the journal: the tool and its action only.
   const phoneCall = isPhoneTool(toolName);
   // Refused before its arguments are logged: they may carry what was read on the phone.
@@ -247,7 +258,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -266,6 +277,17 @@ async function runToolCall(
         return { error: notHere };
       }
       if (toolName === "call_service") input = normalizedCall(asked);
+    }
+
+    // L'appareil écoute lui-même : une puce, aucun appel au dehors (llm/musique-outil.ts).
+    if (toolName === ECOUTER_MUSIQUE) {
+      if (otherBefore) {
+        console.log(`[tool] ${ECOUTER_MUSIQUE} REFUSED after another tool of the turn`);
+        return { error: MUSIQUE_PAS_PREMIER };
+      }
+      const out = ecouterMusique(ctx?.actions);
+      console.log(`[tool] ${ECOUTER_MUSIQUE}: l'appareil écoute (${Date.now() - start}ms)`);
+      return out;
     }
 
     if (phoneCall || (toolName === "find_contact" && phoneHas(ctx?.phone ?? getPhoneAccess(), ctx?.deviceId, "contacts", ctx?.ownerId))) {
