@@ -104,8 +104,10 @@ export interface ReglagesMontre {
   minutes: number;
   objectifPas?: number;
   objectifKmSemaine?: number;
+  /** Montrer le tracé d'une sortie sur la tablette du mur en rentrant (site/montre-retour.ts) ; faux par défaut. */
+  murRetour: boolean;
 }
-export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10 };
+export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false };
 
 /** Un changement de réglages : chaque champ facultatif ; `null` retire un réglage facultatif. */
 export const reglagesSchema = z.object({
@@ -115,5 +117,6 @@ export const reglagesSchema = z.object({
   minutes: z.number().int().min(1).max(120).optional(),
   objectifPas: z.number().int().min(500).max(100_000).nullable().optional(),
   objectifKmSemaine: z.number().min(1).max(1_000).nullable().optional(),
+  murRetour: z.boolean().optional(),
 }).strict();
 export type ChangementReglages = z.output<typeof reglagesSchema>;

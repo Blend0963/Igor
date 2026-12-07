@@ -1,3 +1,14 @@
+## 0.74.0 — La montre, deuxième morceau : météo, téléphone, musique, guidage, maison et retour sur le mur
+
+- **La météo sur la montre.** L'application Igor du téléphone demande au site la météo de l'endroit où vous êtes (position arrondie au kilomètre près ; sans position, celle de la maison) et la donne à la montre : le temps qu'il fait, les 24 prochaines heures et les 7 prochains jours, avec le nom de la ville quand Igor le connaît (sinon « Ici »). La montre ne joint jamais Internet elle-même ; igor-geo demande la prévision à Open-Meteo (gratuit, sans compte) et la garde 10 minutes. Si le site ou igor-geo ne répond pas, la montre garde simplement la dernière météo reçue.
+- **Trouver le téléphone** depuis la montre : le téléphone sonne fort, même en silencieux, jusqu'à ce que vous l'arrêtiez (sur le téléphone, sur la montre, ou au bout de 2 minutes).
+- **La musique** : ce qui joue sur le téléphone s'affiche sur la montre, qui commande la lecture, la pause, le morceau suivant ou précédent et le volume.
+- **Les flèches du guidage** d'Igor Explorer arrivent sur la montre, une par manœuvre, et disparaissent à l'arrivée.
+- **La maison au poignet** (éteinte par défaut) : une notification « La maison » sur la montre avec jusqu'à six gestes choisis dans les options de l'application (« Salon : allumer »…). Jamais l'alarme ni une serrure : pour celles-ci, la montre vous renvoie au téléphone.
+- **Le retour à la maison sur le mur** (éteint par défaut) : quand vous rentrez d'une sortie (finie il y a moins de deux heures, à moins de 300 m de la maison), la tablette du mur montre son tracé pendant 5 minutes. Le tracé seul : aucun chiffre, ni pouls, ni durée, ni distance, ni sport. Une case sur la page Santé du site (« Réglages ») et dans les options de la montre de l'application l'allume ; seules les tablettes le reçoivent, jamais un autre téléphone ni l'autoradio.
+- **Ce qui n'est pas fait** : l'aide au GPS de la montre (AGPS), faute de source publique de ces fichiers sans compte Garmin — la montre trouve sa position seule, un peu plus lentement ; et le réveil doux, qui demanderait le pouls toute la nuit en direct (la batterie de la montre en souffrirait) : il sera reconsidéré après les essais sur la vraie montre.
+- **À installer** : cette version du site et d'igor-geo, puis la prochaine application Android. igor-geo doit toujours joindre `api.open-meteo.com` en HTTPS (comme pour la météo de la voiture) ; rien de nouveau à régler.
+
 ## 0.73.2 — Les onglets Santé et Sport
 
 - **Sur le site**, Santé et Sport sont deux onglets du menu, juste après le premier (la 0.73.1 les avait réunis en un seul, au bout du menu).

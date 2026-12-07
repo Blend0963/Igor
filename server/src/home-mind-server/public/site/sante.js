@@ -189,6 +189,9 @@
       champ("zonesMax", "Pouls maximum des zones (bpm ; vide : estimé)", 100, 230, true);
       champ("objectifPas", "Objectif de pas par jour", 500, 100000, true);
       champ("objectifKmSemaine", "Objectif de kilomètres par semaine", 1, 1000, true);
+      var lab = el("label", "coche", b), mur = el("input", "", lab); mur.type = "checkbox"; mur.checked = r.murRetour === true;
+      el("span", "", lab, "Montrer le tracé de la sortie sur la tablette du mur en rentrant");
+      el("p", "", b, "Le tracé seul, sans aucun chiffre, pendant 5 minutes.");
       var err = el("div", "erreur", b);
       var pied = el("div", "dfoot", b);
       bouton("Tout effacer…", "no", pied, "delete-outline", function () { fermer(); effacerTout(); });
@@ -200,6 +203,7 @@
           if (v === "") { if (champs[k][1] && r[k] != null) corps[k] = null; continue; }
           corps[k] = Number(v);
         }
+        corps.murRetour = mur.checked;
         C.api("POST", "/montre/reglages", corps).then(function (x) { etat.reglages = x; fermer(); C.toast("Réglages enregistrés."); charger(); }, function (e) { err.textContent = e.message; });
       });
     });

@@ -19,3 +19,13 @@ describe("l'onglet Santé du site", () => {
     }
   });
 });
+
+describe("la page Santé : le retour à la maison sur le mur", () => {
+  it("une case pour murRetour, avec sa phrase, envoyée avec les réglages", () => {
+    const js = lis("sante.js");
+    expect(js).toContain("Montrer le tracé de la sortie sur la tablette du mur en rentrant");
+    expect(js).toContain("Le tracé seul, sans aucun chiffre, pendant 5 minutes.");
+    expect(js).toContain("corps.murRetour = mur.checked;");
+    expect(js).toContain("mur.checked = r.murRetour === true;");
+  });
+});

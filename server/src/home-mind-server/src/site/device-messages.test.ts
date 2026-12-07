@@ -286,3 +286,44 @@ describe("l'ordre « obd » ne va qu'à la voiture", () => {
     expect(m().order("all", { kind: "sonner", value: null })).toBe(3);
   });
 });
+
+describe("le retour à la maison, aux tablettes seulement (Igor Connect M2)", () => {
+  const POINTS: Array<[number, number]> = [[45.1, 5.7], [45.10012, 5.70003], [45.12345, 5.71234]];
+  it("seuls les appareils du rôle tablette le reçoivent ; ni le téléphone ni l'autoradio", () => {
+    const { m } = make();
+    const vus: Record<string, Outgoing[]> = { [PHONE]: [], [CAR]: [], [TAB]: [] };
+    for (const id of Object.keys(vus)) m.subscribe(id, (o) => vus[id].push(o));
+    expect(m.retour(POINTS)).toBe(1);
+    expect(vus[PHONE]).toEqual([]);
+    expect(vus[CAR]).toEqual([]);
+    expect(vus[TAB]).toHaveLength(1);
+    const { event, data } = vus[TAB][0];
+    expect(event).toBe("message");
+    // `kind` et `points` ; seuls `id` et `at`, ceux de tout message de la file, s'y ajoutent.
+    expect(Object.keys(data).sort()).toEqual(["at", "id", "kind", "points"]);
+    expect(data).toMatchObject({ kind: "retour", points: POINTS, at: T0 });
+    expect(m.pending(PHONE)).toEqual([]);
+    expect(m.pending(CAR)).toEqual([]);
+    expect(m.pending(TAB)).toHaveLength(1);
+  });
+  it("gardé 5 minutes seulement : une tablette rallumée plus tard ne montre pas un vieux tracé", () => {
+    const { m, advance } = make();
+    m.retour(POINTS);
+    advance(4 * 60_000);
+    expect(m.pending(TAB)).toHaveLength(1);
+    advance(2 * 60_000);
+    expect(m.pending(TAB)).toEqual([]);
+  });
+  it("un tracé hors de sa forme n'est envoyé à personne", () => {
+    const { m } = make();
+    const trop = Array.from({ length: 301 }, (_, i) => [45 + i / 1e4, 5] as [number, number]);
+    for (const mauvais of [[], trop, [[91, 5]], [[45, 5, 3]], [[45, Number.NaN]], [["45", "5"]]] as unknown as Array<Array<[number, number]>>) {
+      expect(m.retour(mauvais)).toBe(0);
+    }
+    expect(m.pending(TAB)).toEqual([]);
+  });
+  it("sans tablette active : rien", () => {
+    const { m } = make({ devices: [dev(PHONE, "telephone"), dev(CAR, "autoradio"), dev(TAB, "tablette", "revoked")] });
+    expect(m.retour(POINTS)).toBe(0);
+  });
+});

@@ -181,11 +181,11 @@ describe("la montre : jours, nuits, résumé, réglages, tout effacer", () => {
   it("les réglages : les défauts, un changement borné, null retire", async () => {
     const x = await banc();
     const tel = await x.b.device("telephone");
-    expect(await (await tel("GET", "/montre/reglages")).json() as Lu).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10 });
-    expect(await (await tel("POST", "/montre/reglages", { zonesMax: 186, objectifKmSemaine: 30 })).json() as Lu).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, zonesMax: 186, objectifKmSemaine: 30 });
+    expect(await (await tel("GET", "/montre/reglages")).json() as Lu).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false });
+    expect(await (await tel("POST", "/montre/reglages", { zonesMax: 186, objectifKmSemaine: 30 })).json() as Lu).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, zonesMax: 186, objectifKmSemaine: 30 });
     expect((await tel("POST", "/montre/reglages", { seuilHaut: 900 })).status).toBe(400);
     expect((await tel("POST", "/montre/reglages", { inconnu: 1 })).status).toBe(400);
-    expect(await (await tel("POST", "/montre/reglages", { zonesMax: null })).json() as Lu).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, objectifKmSemaine: 30 });
+    expect(await (await tel("POST", "/montre/reglages", { zonesMax: null })).json() as Lu).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, objectifKmSemaine: 30 });
   });
 
   it("tout effacer : seulement avec `confirmer: true`, et seulement le carnet de cette personne", async () => {
