@@ -198,13 +198,14 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
       if (!BUILT[p]) { b.disabled = true; var s = document.createElement("small"); s.textContent = "bientôt"; b.appendChild(s); }
       box.appendChild(b);
     });
-    // Santé (la montre) : un seul onglet ; Sport se choisit dans son bandeau (Santé · Sport). Le carnet de
+    // Santé et Sport (la montre) : deux onglets, en deuxième et troisième place (après le premier). Le carnet de
     // chacun, ouvert à toute personne connectée ; la page dit elle-même « aucune mesure » à qui n'a pas de montre.
-    ["sante"].forEach(function (p) {
+    var apres = box.firstChild ? box.firstChild.nextSibling : null;
+    ["sante", "sport"].forEach(function (p) {
       if (list.indexOf(p) >= 0) return;
       var c = document.createElement("button"); c.type = "button"; c.textContent = PAGES[p];
       c.addEventListener("click", function () { window.location.href = LINKS[p]; });
-      box.appendChild(c);
+      box.insertBefore(c, apres);
       box.hidden = false;
     });
     // Les réglages d'Igor : pour qui a la page « Appareils » (le même droit) ; avec eux, la Mémoire et
