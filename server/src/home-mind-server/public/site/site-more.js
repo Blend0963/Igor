@@ -2,7 +2,8 @@
 //
 // Home Assistant's own « more info » window does not exist here. This one
 // covers what is set by hand in a house: a light's level, warmth and colour,
-// a fan's speed, a shutter's position, a speaker's volume, a vacuum's run.
+// a fan's speed, a shutter's position, a speaker's volume, a vacuum's run
+// and its cleaning mode.
 // Every action is a service call through the gateway, so the role decides.
 (function () {
   "use strict";
@@ -25,14 +26,24 @@
   var COLOURS = [[255, 255, 255], [255, 197, 143], [255, 120, 80], [255, 60, 60], [255, 90, 200], [150, 100, 255], [70, 130, 255], [70, 220, 230], [90, 220, 120], [230, 220, 80]];
 
   function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
-  function call(service, data) {
+  function call(service, data, target) {
     var p = service.split(".");
-    return S.hass().callService(p[0], p[1], data || {}, { entity_id: entity }).catch(function () {});
+    return S.hass().callService(p[0], p[1], data || {}, { entity_id: target || entity }).catch(function () {});
   }
-  function button(parent, label, service, data, on) {
+  function button(parent, label, service, data, on, target) {
     var b = el("button", on ? "on" : "", parent, label);
-    b.addEventListener("click", function () { call(service, data); });
+    b.addEventListener("click", function () { call(service, data, target); });
     return b;
+  }
+  // A vacuum's cleaning mode: its select of the same name (the Dreame integration), when the role reads it.
+  var CLEANING = { sweeping: "Balayage", mopping: "Serpillère", sweeping_and_mopping: "Balayage et serpillère", mopping_after_sweeping: "Serpillère après balayage" };
+  function cleaningMode(id) {
+    var modeId = "select." + id.split(".")[1] + "_cleaning_mode", m = S.hass().states[modeId];
+    var options = m && m.attributes && Array.isArray(m.attributes.options) ? m.attributes.options.slice(0, 8) : [];
+    if (!options.length || m.state === "unavailable" || m.state === "unknown") return;
+    var row = el("div", "row", body); el("label", "", row).textContent = "Nettoyage";
+    var btns = el("div", "btns", row);
+    options.forEach(function (o) { button(btns, CLEANING[o] || String(o), "select.select_option", { option: o }, m.state === o, modeId); });
   }
   function slider(label, min, max, value, unit, onSet) {
     var row = el("div", "row", body), head = el("label", "", row);
@@ -81,6 +92,7 @@
     } else if (domain === "vacuum") {
       var b6 = el("div", "btns", body);
       button(b6, "Aspirer", "vacuum.start", {}, s.state === "cleaning"); button(b6, "Pause", "vacuum.pause"); button(b6, "Retour à la base", "vacuum.return_to_base");
+      cleaningMode(entity);
       if (a.fan_speed_list) { var fs = el("div", "btns", body); a.fan_speed_list.forEach(function (m) { button(fs, m, "vacuum.set_fan_speed", { fan_speed: m }, a.fan_speed === m); }); }
       button(el("div", "btns", body), "Le faire sonner", "vacuum.locate");
     } else if (["switch", "input_boolean"].indexOf(domain) >= 0) {

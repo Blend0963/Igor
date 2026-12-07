@@ -123,6 +123,8 @@ const DEVICE_SERVICES: Record<string, readonly string[]> = {
   vacuum: ["start", "pause", "stop", "return_to_base", "locate"],
   humidifier: [...ON_OFF, "set_humidity", "set_mode"],
   input_select: ["select_option", "select_next", "select_previous", "select_first", "select_last"],
+  // An option of the select's own list only (a vacuum's cleaning mode): never set_options.
+  select: ["select_option"],
   input_number: ["set_value", "increment", "decrement"],
 };
 const domainOf = (id: string) => id.slice(0, id.indexOf("."));

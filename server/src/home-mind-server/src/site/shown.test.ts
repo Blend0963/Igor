@@ -55,6 +55,13 @@ describe("what a role shows", () => {
     ] }] };
     expect([...entitiesShown(new Map([["igor-admin", tricky]]), role({ views: ["commandes"] }))].sort()).toEqual(["light.salon", "sensor.h", "sensor.t"]);
   });
+  it("a vacuum shown brings its cleaning mode (its select of the same name), and nothing else", () => {
+    const robot: Dashboard = { views: [{ path: "commandes", cards: [
+      { type: "custom:igor-tiles-card", tiles: [{ entity: "vacuum.robot", name: "Aspirateur" }] },
+      { type: "custom:igor-tiles-card", tiles: [{ entity: "light.salon", tap_action: { entity: "vacuum.cache" } }] },
+    ] }] };
+    expect([...entitiesShown(new Map([["igor-admin", robot]]), role({ views: ["commandes"] }))].sort()).toEqual(["light.salon", "select.robot_cleaning_mode", "vacuum.robot"]);
+  });
   it("a view without a path is never one of the role's views", () => {
     const noPath: Dashboard = { views: [{ title: "Sans chemin", cards: [{ entity: "light.x" }] }] };
     expect(viewsOf(noPath, role({ views: ["undefined"] }))).toEqual([]);
