@@ -153,7 +153,7 @@
     gl.accessToken = m.token;
     var coords = idx.map(function (i) { return [f.lon[i], f.lat[i]]; });
     var b = new gl.LngLatBounds(coords[0], coords[0]); coords.forEach(function (x) { b.extend(x); });
-    var map = new gl.Map({ container: fond, style: m.style || "mapbox://styles/mapbox/standard", bounds: b, fitBoundsOptions: { padding: 60 }, attributionControl: false, logoPosition: "top-left", config: { basemap: { lightPreset: "night", showPointOfInterestLabels: false } } });
+    var map = new gl.Map({ container: fond, style: m.style || "mapbox://styles/mapbox/standard", bounds: b, fitBoundsOptions: { padding: 60 }, attributionControl: false, logoPosition: "top-left", performanceMetricsCollection: false, config: { basemap: { lightPreset: "night", showPointOfInterestLabels: false } } });
     etat.carte = map;
     var total = s._d[idx[idx.length - 1]] - s._d[idx[0]] || 1, stops = [], dernier = -1, pasS = Math.max(1, Math.ceil(idx.length / 240));
     for (var n = 0; n < idx.length; n += pasS) {
