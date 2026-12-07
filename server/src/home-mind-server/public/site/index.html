@@ -198,9 +198,9 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
       if (!BUILT[p]) { b.disabled = true; var s = document.createElement("small"); s.textContent = "bientôt"; b.appendChild(s); }
       box.appendChild(b);
     });
-    // Santé et Sport (la montre) : le carnet de chacun, ouvert à toute personne connectée ; la page dit
-    // elle-même « aucune mesure » à qui n'a pas de montre.
-    ["sante", "sport"].forEach(function (p) {
+    // Santé (la montre) : un seul onglet ; Sport se choisit dans son bandeau (Santé · Sport). Le carnet de
+    // chacun, ouvert à toute personne connectée ; la page dit elle-même « aucune mesure » à qui n'a pas de montre.
+    ["sante"].forEach(function (p) {
       if (list.indexOf(p) >= 0) return;
       var c = document.createElement("button"); c.type = "button"; c.textContent = PAGES[p];
       c.addEventListener("click", function () { window.location.href = LINKS[p]; });

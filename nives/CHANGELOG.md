@@ -1,3 +1,8 @@
+## 0.73.1 — Un seul onglet « Santé »
+
+- **Le menu du site a un seul onglet « Santé »** au lieu de deux (Santé et Sport). Le sport se trouve dans cet onglet : en haut de la page, choisissez « Santé » ou « Sport ».
+- **Dans l'application Igor du téléphone**, un onglet « Santé » s'ajoute au bout des onglets de la maison. Il ouvre la santé, le sport et les réglages de la montre ; le retour ramène à l'onglet quitté. Il n'apparaît jamais sur la tablette, le mur ni l'autoradio. La ligne « Santé et sport (la montre) » quitte les réglages de l'application.
+
 ## 0.73.0 — La montre dans Igor : les pages Santé et Sport
 
 - **Votre montre dans Igor, sans Garmin Connect.** La prochaine application Igor du téléphone se connecte elle-même à la montre (Garmin Instinct 2) et envoie au site d'Igor vos journées (pouls, pas, stress, énergie du corps, oxygène), vos nuits et vos séances de sport. Ce site les garde dans **un carnet à vous** : chaque personne a le sien, que personne d'autre ne voit.
