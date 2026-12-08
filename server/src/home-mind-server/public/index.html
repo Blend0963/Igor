@@ -108,6 +108,11 @@
   .artifact-modal .modal-head h2 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .artifact-frame { flex: 1; border: 0; width: 100%; background: #fff; }
   .artifact-modal .mini { flex: none; }
+  /* Visionneuse plein écran (images du fil, aperçus au clic) */
+  .lightbox { z-index: 70; background: rgba(0,0,0,.92); }
+  .lightbox .lb-stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 18px; }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 8px 40px rgba(0,0,0,.6); }
+  .lightbox .modal-head { background: rgba(0,0,0,.55); }
   .code pre { margin: 0; padding: 10px 12px; overflow-x: auto; }
   .code code, .inline-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
   .code code { white-space: pre; color: var(--fg); }
@@ -146,6 +151,10 @@
   .msg-images { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .msg-images img { max-width: 220px; max-height: 220px; border-radius: 10px; display: block; cursor: zoom-in; }
   .msg-images:last-child { margin-bottom: 0; }
+  .doc-chip.dl { cursor: pointer; text-decoration: none; }
+  .doc-chip.dl:hover { background: var(--hover); color: var(--fg); }
+  .voice-flag { display: inline-flex; vertical-align: -2px; margin-right: 6px; color: var(--muted); }
+  .voice-flag svg { width: 14px; height: 14px; }
   #camera:not([hidden]) { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
   #camera video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
   #camera .cam-bar { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); background: #000; }
@@ -686,6 +695,12 @@
     <iframe id="am-frame" class="artifact-frame" sandbox="allow-scripts" title="Aperçu de l'artefact"></iframe>
   </div>
 </div>
+<div id="lightbox" class="modal lightbox" hidden>
+  <div class="box" style="width:100%;height:100%;max-width:none;display:flex;flex-direction:column;background:none;padding:0">
+    <div class="modal-head"><h2 id="lb-title">Image</h2><button type="button" id="lb-close" class="mini" title="Fermer" aria-label="Fermer"><svg class="svg-ic" style="width:18px;height:18px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="lb-stage"><img id="lb-img" alt="Image en grand"></div>
+  </div>
+</div>
 <div id="settings" class="modal" hidden>
   <div class="box">
     <h2>Clé API</h2>
@@ -1091,7 +1106,7 @@
         var img = document.createElement("img");
         img.src = src;
         img.alt = "Image envoyée";
-        img.addEventListener("click", function () { window.open(src, "_blank"); });
+        img.addEventListener("click", function () { openLightbox(src, "Image envoyée"); });
         strip.appendChild(img);
       });
       box.insertBefore(strip, box.firstChild);
@@ -1131,22 +1146,59 @@
     renderMarkdown(box, text.slice(last));
   }
 
-  // A user message shows its attached PDFs as chips, not their whole text.
+  // A user message shows its attached files as chips, not their whole text.
+  // The chips are clickable: they download the original file, kept on the
+  // server with the thread. A voice message carries a 🎤 marker.
   function renderUser(box, text) {
     var docs = [];
-    var shown = text.replace(DOC_BLOCK, function (_m, name) { docs.push(name); return ""; }).trim();
+    var voice = /^\[dictée\]\s*/i.test(text);
+    var shown = text
+      .replace(/^\[dictée\]\s*/i, "")
+      .replace(DOC_BLOCK, function (_m, name) { docs.push(name); return ""; }).trim();
+    if (voice) {
+      var mic = document.createElement("span");
+      mic.className = "voice-flag";
+      mic.title = "Message dicté";
+      mic.innerHTML = icon("mic");
+      box.appendChild(mic);
+    }
     box.appendChild(document.createTextNode(shown));
     if (docs.length) {
       var strip = document.createElement("div");
       strip.className = "msg-docs";
       docs.forEach(function (name) {
-        var chip = document.createElement("span");
-        chip.className = "doc-chip";
+        var chip = document.createElement("a");
+        chip.className = "doc-chip dl";
+        chip.href = "#";
+        chip.title = "Télécharger « " + name + " »";
         chip.innerHTML = icon("file"); chip.appendChild(document.createTextNode(name));
+        chip.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          downloadAttached(name);
+        });
         strip.appendChild(chip);
       });
       box.appendChild(strip);
     }
+  }
+
+  // Downloads an attached file of the current thread from the server.
+  function downloadAttached(name) {
+    var cid = state.current;
+    fetch("api/conversations/" + USER_ID + "/" + encodeURIComponent(cid) + "/attachments/" + encodeURIComponent(name), { headers: authHeaders() })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.blob();
+      })
+      .then(function (blob) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
+        a.download = name.replace(/[\\/:*?"<>|]/g, "") || "fichier";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
+      })
+      .catch(function () { setStatus("Téléchargement indisponible pour « " + name + " ».", true); });
   }
 
   var TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
@@ -1455,7 +1507,7 @@
       }
       var url = URL.createObjectURL(blob);
       img.src = url;
-      img.addEventListener("click", function () { window.open(url, "_blank", "noopener"); });
+      img.addEventListener("click", function () { openLightbox(url, alt || "image"); });
     }, function () { img.alt = "Image indisponible"; img.className = "md-img broken"; });
     return holder;
   }
@@ -2038,6 +2090,26 @@
     modal.hidden = false;
   }
 
+  // ----- visionneuse plein écran (images du fil) -----
+  //
+  // Clicking an image in a thread opens it here, full screen, instead of a
+  // new tab: inside the Home Assistant app a tab would leave the panel.
+  function openLightbox(src, title) {
+    var lb = el("lightbox");
+    el("lb-img").src = src;
+    el("lb-title").textContent = title || "Image";
+    function close() {
+      lb.hidden = true;
+      el("lb-img").removeAttribute("src");
+      document.removeEventListener("keydown", esc);
+    }
+    function esc(ev) { if (ev.key === "Escape") close(); }
+    el("lb-close").onclick = close;
+    lb.onclick = function (ev) { if (ev.target === lb || ev.target.classList.contains("lb-stage")) close(); };
+    document.addEventListener("keydown", esc);
+    lb.hidden = false;
+  }
+
   function codeBlock(lang, code) {
     var wrap = document.createElement("div");
     wrap.className = "code";
@@ -2336,7 +2408,7 @@
 
   // `shown` null: a resend (after the OCR question), the user's bubble is
   // already on screen. `ocr`: the answer to that question, "yes" or "no".
-  function send(text, images, shown, docs, ocr) {
+  function send(text, images, shown, docs, ocr, voice) {
     state.busy = true;
     if (shown !== null) addBubble("user", shown, images).classList.add("fresh");
     scrollDown();
@@ -2404,7 +2476,7 @@
       message: text,
       userId: USER_ID,
       conversationId: state.current,
-      isVoice: false,
+      isVoice: Boolean(voice),
       language: navigator.language
     };
     if (images && images.length) payload.images = images;
@@ -2497,7 +2569,7 @@
     ev.preventDefault();
     if (el("btn-send").classList.contains("stop")) { stopCurrent(); return; }
     // Sending while dictating: stop, transcribe, and send what was said.
-    if (rec) { stopRecording(true); return; }
+    if (rec) { state.voicePending = true; stopRecording(true); return; }
     var input = el("input");
     var text = input.value.trim();
     var images = state.pending.slice();
@@ -2510,7 +2582,8 @@
     setStatus("");
     // A photo alone is a question too: "what is this?"; a document alone, "summarise it".
     var question = text || (docs.length && !images.length ? DEFAULT_DOC_QUESTION : DEFAULT_IMAGE_QUESTION);
-    var shown = text + docs.map(function (d) { return '<document name="' + d.name.replace(/"/g, "") + '"></document>'; }).join("");
+    var voice = state.voicePending; state.voicePending = false;
+    var shown = (voice ? "[dictée] " : "") + text + docs.map(function (d) { return '<document name="' + d.name.replace(/"/g, "") + '"></document>'; }).join("");
     // Editing the last question: the server forgets it and what followed
     // before the new version is sent (it would otherwise be forgotten too).
     var from = state.editFrom;
@@ -2518,11 +2591,11 @@
     if (from && from.parentNode && from.dataset.id) {
       state.busy = true;
       truncateFrom(from)
-        .then(function () { dropFrom(from); state.busy = false; send(question, images, shown, docs); })
+        .then(function () { dropFrom(from); state.busy = false; send(question, images, shown, docs, null, voice); })
         .catch(function (err) { state.busy = false; setStatus("Modification impossible : " + err.message, true); });
       return;
     }
-    send(question, images, shown, docs);
+    send(question, images, shown, docs, null, voice);
   });
 
   // ----- images -----
@@ -2538,6 +2611,7 @@
   var MAX_DOCS = 5;
   var MAX_DOC_BYTES = 10 * 1024 * 1024;
   state.docs = [];
+  state.voicePending = false;
   state.caps = {};
 
   function readDataUrl(file) {
