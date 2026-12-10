@@ -12,7 +12,8 @@ Adresses (niveau « tout » : un invité « carte » ne garde rien ici) :
                                        thème ; rend aussi ses couches ignorées et
                                        son contrôle de lisibilité (pour avertir) ;
 - GET    /geo/themes/{id}           → un thème (sa version courante, ou ?v=N) ;
-- DELETE /geo/themes/{id}           → l'efface ;
+- DELETE /geo/themes/{id}           → l'efface (seulement un thème de la personne :
+                                       un thème d'Igor, « depart:… », est refusé) ;
 - GET    /geo/themes/{id}/style     → le thème traduit en STYLE COMPLET de la
                                        carte de secours (moteur « secours »), par
                                        variante (?variante=nuit|jour). C'est la
@@ -155,12 +156,15 @@ async def _body(request: web.Request):
 
 def _resume(tid: str, entry: dict) -> dict:
     cur = entry["versions"][0]["theme"]
-    return {"id": tid, "nom": cur["nom"], "base": cur["base"], "versions": len(entry["versions"]), "at": entry["at"]}
+    out = {"id": tid, "nom": cur["nom"], "base": cur["base"], "versions": len(entry["versions"]), "at": entry["at"]}
+    if cur.get("usage"):
+        out["usage"] = cur["usage"]
+    return out
 
 
 @REGISTRY.route("GET", "/geo/themes/defauts", level="tout")
 async def defauts(geo, request):
-    """Les six thèmes de départ (croquis 75, §3), les mêmes partout : on les COPIE,
+    """Les thèmes de départ (croquis 75, §3 ; par usage depuis le 10 décembre 2026), les mêmes partout : on les COPIE,
     ils ne se modifient pas. Vérifiés une fois, au chargement."""
     cache = geo.store.get("themes_defauts")
     if cache is None:
@@ -244,6 +248,8 @@ async def one(geo, request):
 async def drop(geo, request):
     key, of = owner_of(request)
     tid = request.match_info["id"]
+    if tid.startswith("depart:"):
+        raise GeoError("un thème d'Igor ne se supprime pas", 403)
     snap = None
     with _LOCK:
         mine = _all(geo).get(key)

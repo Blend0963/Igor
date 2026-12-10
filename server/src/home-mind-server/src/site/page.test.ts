@@ -30,6 +30,11 @@ describe("SITE_PAGE_CSP", () => {
   it("lets the map read its places (OpenFreeMap) and its routes when no key answers (OSRM)", () => {
     expect(dir("connect-src")).toEqual(expect.arrayContaining(["https://tiles.openfreemap.org", "https://router.project-osrm.org", "https://routing.openstreetmap.de"]));
   });
+  it("lets the map show the marked trails of Waymarked Trails (raster tiles), from that one host only", () => {
+    expect(dir("img-src")).toContain("https://tile.waymarkedtrails.org");
+    expect(dir("connect-src")).toContain("https://tile.waymarkedtrails.org");
+    expect(SITE_PAGE_CSP).not.toContain("*.waymarkedtrails.org");
+  });
   it("stays closed elsewhere: no eval, no plugin, no foreign frame, no foreign form, no <base>", () => {
     expect(SITE_PAGE_CSP).not.toContain("unsafe-eval");
     expect(dir("default-src")).toEqual(["'self'"]);
