@@ -1,0 +1,61 @@
+import type { ChatRequest } from "./interface.js";
+import type { DeviceReach } from "./device-turn.js";
+
+/**
+ * Le tour d'Igor demandé par un appareil signé (`POST /site/app/igor/ask`, site/app-router.ts) :
+ * la requête passée au moteur, construite ici pour être essayée (llm/device-ask.test.ts).
+ *
+ * La consigne de l'utilisateur (« prompt système ») suit le style du tour, comme ailleurs :
+ * - dite (l'assistant vocal du téléphone, l'autoradio) : la consigne commune puis celle de la voix,
+ *   comme Assist parlé (api/routes.ts resolveChatStyle, mode « voice ») ;
+ * - écrite : la consigne commune puis celle des fils, comme un fil (coeur.ts, site/fils.ts).
+ * Sans consigne réglée, rien n'est envoyé : le moteur garde l'identité intégrée.
+ */
+export interface DevicePrompts {
+  /** CUSTOM_PROMPT : partout. */
+  commune?: string;
+  /** CUSTOM_PROMPT_VOICE : les tours dits. */
+  voix?: string;
+  /** CUSTOM_PROMPT_THREAD : les fils, et les questions écrites d'un appareil. */
+  fil?: string;
+}
+
+/** La consigne d'un tour d'appareil, ou undefined (identité intégrée). */
+export function devicePersona(prompts: DevicePrompts, spoken: boolean): string | undefined {
+  const parts = [prompts.commune, spoken ? prompts.voix : prompts.fil].map((p) => p?.trim()).filter((p): p is string => Boolean(p));
+  return parts.length ? parts.join("\n\n") : undefined;
+}
+
+export function deviceAskRequest(a: {
+  owner: string;
+  deviceId: string;
+  text: string;
+  prompts: DevicePrompts;
+  reach?: DeviceReach;
+  images?: string[];
+  spoken?: boolean;
+  sante?: boolean;
+  signal?: AbortSignal;
+}): ChatRequest {
+  const spoken = a.spoken === true;
+  const persona = devicePersona(a.prompts, spoken);
+  return {
+    // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
+    ...(a.images?.length ? { images: a.images } : {}),
+    // Un fil à lui (ses mots n'entrent jamais dans les autres conversations du propriétaire).
+    message: a.text, userId: a.owner, conversationId: `mado-thread:app-${a.deviceId}`, isVoice: spoken, ...(spoken ? { spoken: true } : {}), language: "fr",
+    ...(persona ? { customPrompt: persona } : {}),
+    // Dit : le réglage « Réflexion (voix et Assist) » s'applique, comme pour la voix de la maison.
+    ...(spoken ? {} : { reasoning: "low" as const }),
+    ...(a.signal ? { signal: a.signal } : {}),
+    // Les outils du téléphone visent l'appareil qui demande quand c'est un téléphone d'Igor (llm/phone-tools.ts).
+    deviceId: a.deviceId,
+    // L'appareil peut écouter la musique autour de lui : l'IA comprend « écoute cette musique »
+    // et le lui demande par une puce `musique` (llm/musique-outil.ts).
+    ecouteMusique: true,
+    // Le téléphone de son propriétaire (`phone: "tout"`) : Igor peut lire le carnet de sa montre
+    // (llm/sante-outils.ts). Jamais le mur, la tablette ni l'autoradio.
+    ...(a.sante && !a.reach ? { santePour: a.owner } : {}),
+    ...(a.reach ? { fromDevice: a.reach } : {}),
+  };
+}

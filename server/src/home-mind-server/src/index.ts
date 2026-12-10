@@ -628,6 +628,7 @@ if (siteRolesFile && siteProxies.length) {
       const { createAppRouter } = await import("./site/app-router.js");
       // What no device turn touches. A list half understood protects nothing: then no device talks to Igor.
       const { parseProtected } = await import("./llm/device-turn.js");
+      const { deviceAskRequest } = await import("./llm/device-ask.js");
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
@@ -647,22 +648,11 @@ if (siteRolesFile && siteProxies.length) {
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
           askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => {
-            const r = await llm.chat({
-              // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
-              ...(images?.length ? { images } : {}),
-              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: spoken === true, ...(spoken ? { spoken: true } : {}), language: "fr",
-              // Spoken: the « Réflexion (voix et Assist) » setting applies, as for the house's voice.
-              ...(spoken ? {} : { reasoning: "low" as const }), signal: AbortSignal.timeout(90_000),
-              // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
-              deviceId,
-              // L'appareil peut écouter la musique autour de lui : l'IA comprend « écoute cette musique »
-              // et le lui demande par une puce `musique` (llm/musique-outil.ts).
-              ecouteMusique: true,
-              // Le téléphone de son propriétaire (`phone: "tout"`) : Igor peut lire le carnet de sa montre
-              // (llm/sante-outils.ts). Jamais le mur, la tablette ni l'autoradio.
-              ...(sante && !reach ? { santePour: owner } : {}),
-              ...(reach ? { fromDevice: reach } : {}),
-            });
+            // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
+            const r = await llm.chat(deviceAskRequest({
+              owner, deviceId, text, reach, images, spoken, sante, signal: AbortSignal.timeout(90_000),
+              prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
+            }));
             const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
             coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
             return { answer: r.response, actions: r.actions };
