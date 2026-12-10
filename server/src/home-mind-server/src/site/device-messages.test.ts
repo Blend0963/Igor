@@ -326,4 +326,19 @@ describe("le retour à la maison, aux tablettes seulement (Igor Connect M2)", ()
     const { m } = make({ devices: [dev(PHONE, "telephone"), dev(CAR, "autoradio"), dev(TAB, "tablette", "revoked")] });
     expect(m.retour(POINTS)).toBe(0);
   });
+  it("le tracé n'est jamais écrit sur le disque du site (relecture de sécurité M2)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "retour-"));
+    try {
+      const file = path.join(dir, "device-messages.json");
+      const { m } = make({ file });
+      m.retour(POINTS);
+      m.notify("all", "Titre", "Un mot");
+      m.flush();
+      const ecrit = readFileSync(file, "utf8");
+      expect(ecrit).not.toContain("retour");
+      expect(ecrit).not.toContain("45.12345");
+      expect(ecrit).toContain("Un mot");
+      expect(m.pending(TAB).map((e) => e.data.kind)).toContain("retour");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });

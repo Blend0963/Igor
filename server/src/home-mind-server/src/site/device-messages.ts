@@ -239,7 +239,9 @@ export class DeviceMessages {
     try {
       const tmp = `${file}.tmp`;
       rmSync(tmp, { force: true });
-      writeFileSync(tmp, JSON.stringify({ queues: Object.fromEntries(this.queues), positions: Object.fromEntries(this.positionsOf), states: Object.fromEntries(this.states) }), { mode: 0o600 });
+      // Le tracé du retour à la maison ne vit qu'en mémoire (5 minutes) : jamais écrit sur le disque.
+      const queues = Object.fromEntries([...this.queues].map(([id, q]) => [id, q.filter((e) => e.data.kind !== "retour")]));
+      writeFileSync(tmp, JSON.stringify({ queues, positions: Object.fromEntries(this.positionsOf), states: Object.fromEntries(this.states) }), { mode: 0o600 });
       renameSync(tmp, file);
       chmodSync(file, 0o600);
     } catch (error) {

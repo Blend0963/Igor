@@ -40,6 +40,14 @@ import {
   type PointCinq, type ResumeJour, type ResumeNuit, type ResumeSeance, type SeanceCalcul,
 } from "./montre-calculs.js";
 
+/** Un pouls relu : 255 (ou 0), « aucune mesure » de la montre gardé par un site d'avant, n'en est pas un. */
+const pouls = (v: number | null | undefined): number | null => (typeof v === "number" && v >= 25 && v <= 240 ? v : null);
+/** Le flux relu : les 255 deviennent des trous dans la courbe du pouls. */
+const fluxSansFauxPouls = (f: FluxContrat): FluxContrat => ({ ...f, bpm: f.bpm.map((v) => pouls(v)) });
+function sansFauxPouls<T extends { poulsMoy: number | null; poulsMax: number | null }>(r: T): T {
+  return { ...r, poulsMoy: pouls(r.poulsMoy), poulsMax: pouls(r.poulsMax) };
+}
+
 /** Le plus gros carnet d'une personne (pages utilisées du fichier .db). */
 export const CARNET_MAX_OCTETS = 2 * 1024 ** 3;
 /** Les créneaux de 5 minutes d'une journée. */
@@ -199,7 +207,8 @@ export class CarnetMontre {
   lireResume(de: string, a: string): { jours: JourLu[]; nuits: ResumeNuit[] } {
     const lignes = this.db.prepare("SELECT date, json FROM jours WHERE date >= ? AND date <= ? ORDER BY date").all(de, a) as Array<{ date: string; json: string }>;
     const jours = lignes.map(({ date, json }) => {
-      const g = JSON.parse(json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null };
+      const brut = JSON.parse(json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null };
+      const g = { ...brut, repos: pouls(brut.repos), points: brut.points.map((p) => ({ ...p, bpm: pouls(p.bpm) })) };
       return { ...resumeJour(date, g.points, g), points: g.points };
     });
     // Les nuits : une marge d'un jour de chaque côté, puis le jour local de leur fin.
@@ -217,7 +226,7 @@ export class CarnetMontre {
   /** Le maximum de pouls des zones pour une séance de cet instant (réglage, 90 jours, 190). */
   zonesMax(debut: number, poulsMax: number | null = null): number {
     const vus = (this.db.prepare("SELECT resume_json FROM seances WHERE debut >= ? AND debut <= ?").all(debut - 90 * JOUR_MS, debut) as Array<{ resume_json: string }>)
-      .map((r) => (JSON.parse(r.resume_json) as ResumeSeance).poulsMax);
+      .map((r) => pouls((JSON.parse(r.resume_json) as ResumeSeance).poulsMax));
     return poulsMaxZones(this.lireReglages().zonesMax, [...vus, poulsMax]);
   }
 
@@ -236,7 +245,7 @@ export class CarnetMontre {
   }
 
   private lue(r: { resume_json: string; meteo_json: string | null }): SeanceLue & { tours: TourContrat[] } {
-    const resume = JSON.parse(r.resume_json) as ResumeSeance & { tours: TourContrat[] };
+    const resume = sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance & { tours: TourContrat[] });
     return { ...resume, meteo: r.meteo_json ? (JSON.parse(r.meteo_json) as MeteoSortie) : null };
   }
 
@@ -249,13 +258,13 @@ export class CarnetMontre {
   /** Tous les résumés depuis `depuis` (ms), pour les calculs (records, charge, objectifs). */
   resumes(depuis = 0): ResumeSeance[] {
     return (this.db.prepare("SELECT resume_json FROM seances WHERE debut >= ? ORDER BY debut").all(depuis) as Array<{ resume_json: string }>)
-      .map((r) => { const { tours: _t, ...x } = JSON.parse(r.resume_json) as ResumeSeance & { tours: unknown }; return x; });
+      .map((r) => { const { tours: _t, ...x } = sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance & { tours: unknown }); return x; });
   }
 
   lireSeance(id: string): SeanceComplete | undefined {
     const r = this.db.prepare("SELECT resume_json, meteo_json, flux_gz FROM seances WHERE id = ?").get(id) as { resume_json: string; meteo_json: string | null; flux_gz: Buffer } | undefined;
     if (!r) return undefined;
-    return { ...this.lue(r), flux: JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat };
+    return { ...this.lue(r), flux: fluxSansFauxPouls(JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat) };
   }
 
   /**
@@ -279,7 +288,7 @@ export class CarnetMontre {
     const lire = this.db.prepare("SELECT resume_json, flux_gz FROM seances WHERE id = ?");
     return ids.map((id) => {
       const r = lire.get(id) as { resume_json: string; flux_gz: Buffer };
-      return { resume: JSON.parse(r.resume_json) as ResumeSeance, flux: JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat };
+      return { resume: sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance), flux: fluxSansFauxPouls(JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat) };
     });
   }
 
