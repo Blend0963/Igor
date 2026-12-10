@@ -171,16 +171,21 @@
     style(extra) { el("style", "", this.shadowRoot, scaled(BASE + "\n" + (extra || ""))); }
   }
 
-  // ----- croquis 78 : les flèches de manœuvre et les voies d'Igor -----
+  // ----- croquis 78 et 85 : les flèches de manœuvre et les voies d'Igor -----
   // Une seule famille, dessinée par Igor, la même sur l'autoradio, le téléphone et le site : la copie en SVG de
-  // `commun/guidage/Fleches.kt` (igor-android). Changer l'une, c'est changer l'autre.
+  // `commun/guidage/Fleches.kt` et `FormePleine.kt` (igor-android). Changer l'une, c'est changer l'autre.
   //
-  //   - Manœuvre : grille 48 × 48, marge 4. Chemin : trait 6 (liseré du fond de 1,5 de chaque côté) ; route quittée :
-  //     trait 3,5 (#57524B) ; pointe pleine 11 × 17. « À gauche » = miroir exact de « à droite ».
-  //   - Rond-point : anneau de rayon 9 en (24, 25), entrée par le bas, sortie à son angle réel, numéro dans l'îlot.
-  //   - Sous 28 px : le chemin seul, trait 7.
-  //   - Voie : grille 24 × 30, pied commun (12, 28), trait 3,6, pointe 7 × 10 ; barre : case w = clamp(L / n, 20, 36),
-  //     hauteur 1,2 w ; trop de voies, les conseillées ± 1 et des compteurs « ‹ n » / « n › ». Rien n'est coupé.
+  //   - Une flèche = UNE seule forme fermée (trait + tête, calculée une fois : le contour du trait échantillonné,
+  //     puis la tête), remplie d'une couleur opaque ; le liseré (couleur de la tuile) est le contour de la même forme.
+  //   - Manœuvre : grille 48 × 48. Chemin : trait 6,5, tête 13 × 19, liseré de 3 ; route quittée : trait 3,5
+  //     (#57524B). « À gauche » = miroir exact de « à droite ».
+  //   - Rond-point : anneau de rayon 8,5 en (24, 24), entrée par le bas, sortie à son angle réel ; trait 5,5, tête
+  //     10 × 16 ; le numéro dans une pastille cyan au coin haut-droit (hors de la grille), jamais sous le trait.
+  //   - Sous 28 px : le chemin seul, trait 8 (le rond-point garde son anneau et sa pastille).
+  //   - Voie : grille 32 × 36, pied commun (16, 35), trait 4,4, tête 8 × 14, vrai bras horizontal pour les virages ;
+  //     barre : case w = clamp(L / n, 20, 40), hauteur 1,2 w ; trop de voies, les conseillées ± 1 et des compteurs
+  //     « ‹ n » / « n › ». Rien n'est coupé. Voie grisée : #77716A opaque ; conseillée : fond opaque (#2B3C3D pour le
+  //     cyan) et filet de 3.
   //
   // Sûreté : rien de ce qui est dessiné ne vient d'un texte reçu. Un pictogramme est lu dans une liste fermée, un
   // rang et un angle sont des entiers bornés, une voie n'a que les lettres s a l c u b r d ; le seul texte écrit
@@ -213,34 +218,117 @@
     return !okR && !okA ? n : n + ":" + (okR ? r : 0) + (okA ? ":" + a : "");
   }
   function flecheR(v) { var r = Math.round(v * 100) / 100; return String(r === 0 ? 0 : r); }
-  // Une pointe : (x, y) sa base, a son angle (degrés, 0 = droite, -90 = haut), l sa longueur, w sa demi-largeur.
-  function flechePointe(x, y, a, l, w) {
-    l = l == null ? 11 : l; w = w == null ? 8.5 : w;
-    var t = a * Math.PI / 180, dx = Math.cos(t), dy = Math.sin(t), px = -dy, py = dx;
-    return "M" + flecheR(x + dx * l) + " " + flecheR(y + dy * l) + "L" + flecheR(x + px * w) + " " + flecheR(y + py * w) + "L" + flecheR(x - px * w) + " " + flecheR(y - py * w) + "Z";
+  // Un axe SVG absolu (M L H V Q C A) lu en une ligne brisée fine : { x: [], y: [], c: [longueurs cumulées] }.
+  function flecheAxe(d) {
+    var j = String(d).match(/[MLHVQCAZmlhvqcaz]|-?\d*\.?\d+(?:e-?\d+)?/g) || [], X = [], Y = [], x = 0, y = 0, i = 0, cmd = "M";
+    var n = function () { return Number(j[i++]); };
+    var add = function (px, py) { if (X.length && Math.abs(X[X.length - 1] - px) < 1e-9 && Math.abs(Y[Y.length - 1] - py) < 1e-9) return; X.push(px); Y.push(py); };
+    while (i < j.length) {
+      var t = j[i];
+      if (/[A-Za-z]/.test(t)) { cmd = t.toUpperCase(); i++; if (cmd === "Z") continue; }
+      if (cmd === "M" || cmd === "L") { x = n(); y = n(); add(x, y); }
+      else if (cmd === "H") { x = n(); add(x, y); }
+      else if (cmd === "V") { y = n(); add(x, y); }
+      else if (cmd === "Q") {
+        var q1 = n(), q2 = n(), q3 = n(), q4 = n();
+        for (var k = 1; k <= 32; k++) { var u = k / 32, v = 1 - u; add(v * v * x + 2 * v * u * q1 + u * u * q3, v * v * y + 2 * v * u * q2 + u * u * q4); }
+        x = q3; y = q4;
+      } else if (cmd === "C") {
+        var c1 = n(), c2 = n(), c3 = n(), c4 = n(), c5 = n(), c6 = n();
+        for (var k2 = 1; k2 <= 48; k2++) { var u2 = k2 / 48, v2 = 1 - u2; add(v2 * v2 * v2 * x + 3 * v2 * v2 * u2 * c1 + 3 * v2 * u2 * u2 * c3 + u2 * u2 * u2 * c5, v2 * v2 * v2 * y + 3 * v2 * v2 * u2 * c2 + 3 * v2 * u2 * u2 * c4 + u2 * u2 * u2 * c6); }
+        x = c5; y = c6;
+      } else if (cmd === "A") {
+        var rx = Math.abs(n()), ry = Math.abs(n()), rot = n(), grand = n() !== 0, sens = n() !== 0, x2 = n(), y2 = n();
+        flecheArc(x, y, rx, ry, rot, grand, sens, x2, y2, add);
+        x = x2; y = y2;
+      } else break;
+    }
+    if (X.length === 1) { X.push(X[0]); Y.push(Y[0]); }
+    var C = [0];
+    for (var m = 1; m < X.length; m++) C.push(C[m - 1] + Math.hypot(X[m] - X[m - 1], Y[m] - Y[m - 1]));
+    return { x: X, y: Y, c: C };
   }
+  // Un arc elliptique SVG en petits segments (paramétrage par le centre, SVG F.6.5).
+  function flecheArc(x1, y1, rx, ry, rotDeg, grand, sens, x2, y2, f) {
+    if (rx < 1e-9 || ry < 1e-9) { f(x2, y2); return; }
+    var phi = rotDeg * Math.PI / 180, cp = Math.cos(phi), sp = Math.sin(phi), dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+    var x1p = cp * dx + sp * dy, y1p = -sp * dx + cp * dy, lam = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
+    if (lam > 1) { var sq = Math.sqrt(lam); rx *= sq; ry *= sq; }
+    var num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p, den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+    var co = Math.sqrt(Math.max(0, num / den)); if (grand === sens) co = -co;
+    var cxp = co * rx * y1p / ry, cyp = -co * ry * x1p / rx, cx = cp * cxp - sp * cyp + (x1 + x2) / 2, cy = sp * cxp + cp * cyp + (y1 + y2) / 2;
+    var ang = function (ux, uy, vx, vy) { var a = Math.acos(Math.min(1, Math.max(-1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))))); return ux * vy - uy * vx < 0 ? -a : a; };
+    var t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry), dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+    if (!sens && dt > 0) dt -= 2 * Math.PI; else if (sens && dt < 0) dt += 2 * Math.PI;
+    var k = Math.max(4, Math.ceil(Math.abs(dt) / (Math.PI / 64)));
+    for (var i = 1; i <= k; i++) {
+      var t = t1 + dt * i / k, ex = rx * Math.cos(t), ey = ry * Math.sin(t);
+      f(i === k ? x2 : cp * ex - sp * ey + cx, i === k ? y2 : sp * ex + cp * ey + cy);
+    }
+  }
+  function flecheAxePoint(a, l) {
+    var L = a.c[a.c.length - 1], v = Math.min(L, Math.max(0, l)), lo = 0, hi = a.c.length - 1;
+    while (hi - lo > 1) { var m = (lo + hi) >> 1; if (a.c[m] <= v) lo = m; else hi = m; }
+    var seg = a.c[hi] - a.c[lo], t = seg <= 0 ? 0 : (v - a.c[lo]) / seg;
+    return [a.x[lo] + (a.x[hi] - a.x[lo]) * t, a.y[lo] + (a.y[hi] - a.y[lo]) * t];
+  }
+  // LA règle du croquis 85 : la forme fermée d'une flèche (axe d du pied à la pointe, trait s, tête hl de long et
+  // lt de large ; pied plat). Les points : bord gauche, coin gauche de la tête, pointe, coin droit, bord droit.
+  // Calculée une fois par dessin, puis gardée.
+  var FLECHE_FORMES = {};
+  function flecheForme(d, s, hl, lt) {
+    var cle = d + "|" + s + "|" + hl + "|" + lt;
+    if (Object.prototype.hasOwnProperty.call(FLECHE_FORMES, cle)) return FLECHE_FORMES[cle];
+    var a = flecheAxe(d), L = a.c[a.c.length - 1], Lb = Math.max(0.01, L - hl), n = Math.max(6, Math.ceil(Lb / 0.4)), P = [];
+    for (var i = 0; i <= n; i++) P.push(flecheAxePoint(a, Lb * i / n));
+    var tip = flecheAxePoint(a, L), h = s / 2, hw = lt / 2, G = [], D = [];
+    P.forEach(function (q, i) {
+      var p0 = P[Math.max(0, i - 1)], p1 = P[Math.min(n, i + 1)], ux = p1[0] - p0[0], uy = p1[1] - p0[1], ul = Math.hypot(ux, uy) || 1;
+      ux /= ul; uy /= ul;
+      G.push([q[0] - uy * h, q[1] + ux * h]); D.push([q[0] + uy * h, q[1] - ux * h]);
+    });
+    var b = P[n], vx = tip[0] - b[0], vy = tip[1] - b[1], vl = Math.hypot(vx, vy) || 1; vx /= vl; vy /= vl;
+    var out = G.concat([[b[0] - vy * hw, b[1] + vx * hw], tip, [b[0] + vy * hw, b[1] - vx * hw]], D.reverse());
+    return (FLECHE_FORMES[cle] = "M" + out.map(function (q) { return flecheR(q[0]) + " " + flecheR(q[1]); }).join("L") + "Z");
+  }
+  // Une tortue : un axe de droites et d'arcs (y vers le bas, cap -90 = vers le haut, angle > 0 : à droite).
+  function flecheTortue(x, y) {
+    var cap = -90, d = "M" + flecheR(x) + " " + flecheR(y), o = {
+      av: function (l) { var t = cap * Math.PI / 180; x += l * Math.cos(t); y += l * Math.sin(t); d += "L" + flecheR(x) + " " + flecheR(y); return o; },
+      vire: function (r, a) {
+        var s = a > 0 ? 1 : -1, t = cap * Math.PI / 180, cx = x + r * Math.cos(t + s * Math.PI / 2), cy = y + r * Math.sin(t + s * Math.PI / 2);
+        var p1 = Math.atan2(y - cy, x - cx) + a * Math.PI / 180;
+        x = cx + r * Math.cos(p1); y = cy + r * Math.sin(p1); cap += a;
+        d += "A" + flecheR(r) + " " + flecheR(r) + " 0 " + (Math.abs(a) > 180 ? 1 : 0) + " " + (a > 0 ? 1 : 0) + " " + flecheR(x) + " " + flecheR(y); return o;
+      },
+      get d() { return d; }
+    };
+    return o;
+  }
+  var FLECHE_TRAIT = 6.5, FLECHE_TETE = 13, FLECHE_TETE_L = 19, FLECHE_LISERE = 3, FLECHE_TRAIT_SIMPLE = 8;
+  // Une flèche pleine : { t: "fleche", d: sa forme fermée, axe, e, lis (liseré) }.
+  function flecheFleche(axe, s, hl, lt, lis, e) { return { t: "fleche", d: flecheForme(axe, s, hl, lt), axe: axe, e: e || "chemin", lis: lis || 0, s: s, hl: hl, lt: lt }; }
   var FLECHE_CATALOGUE = {
-    droit: { d: "M24 44V15", h: [24, 15, -90] },
-    leger: { ctx: "M24 30V4", d: "M24 44V31Q24 24 29 19L31 17", h: [31, 17, -45] },
-    tourner: { ctx: "M24 4V44M4 18H24", d: "M24 44V26Q24 18 32 18H33", h: [33, 18, 0] },
-    fort: { ctx: "M17 4V44", d: "M17 44V15Q17 8 23 11.5L29 17.5", h: [29, 17.5, 45] },
-    demitour: { d: "M33 44V20A8 8 0 0 0 17 20V26", h: [17, 26, 90], gauche: true },
-    sortie: { ctx: "M12 4V44M30 44V30Q30 24 24 4", tir: "M18 4V44", d: "M21 44V31Q21 22 28 16L30 14", h: [30, 14, -45] },
-    insertion: { ctx: "M14 4V44M30 4V30", tir: "M22 4V44", d: "M40 44C40 34 26 34 26 24V15", h: [26, 15, -90] },
-    fourche: { branche: "M24 30Q24 22 16 15L8 8", d: "M24 44V30Q24 22 32 15L33.5 13.5", h: [33.5, 13.5, -45] },
-    finvoie: { ctx: "M14 4V44M38 44V30L30 20V4", tir: "M26 44V26", d: "M32 44V33C32 26 22 27 22 20V15", h: [22, 15, -90], gauche: true }
+    droit: { d: flecheTortue(24, 45).av(41).d },
+    leger: { ctx: "M19 30V4", d: flecheTortue(19, 45).av(15).vire(10, 45).av(25.5).d },
+    tourner: { ctx: "M17 4V28M4 19H17", d: flecheTortue(17, 45).av(17).vire(9, 90).av(18).d },
+    fort: { ctx: "M15 4V22", d: flecheTortue(15, 45).av(23).vire(8, 135).av(15).d },
+    demitour: { d: flecheTortue(32, 45).av(21).vire(8, -180).av(18).d, gauche: true },
+    sortie: { ctx: "M10 4V44M22 31V4", tir: "M16 4V44", d: flecheTortue(22, 45).av(13).vire(14, 40).av(23).d },
+    insertion: { ctx: "M14 4V44M30 4V30", tir: "M22 4V44", d: "M40 44C40 34 26 34 26 24V4" },
+    fourche: { branche: flecheTortue(24, 32).vire(12, -40).av(18).d, d: flecheTortue(24, 45).av(13).vire(12, 40).av(22).d },
+    finvoie: { ctx: "M14 4V44M38 44V30L30 20V4", tir: "M26 44V26", d: "M32 44V33C32 26 22 27 22 20V4", gauche: true }
   };
-  // Les formes d'un dessin : { t: "trait" | "plein" | "rond" | "lettre", … } ; encre : "chemin", "fond" ou une de FLECHE_ENCRE.
+  // Les formes d'un dessin : { t: "trait" | "plein" | "fleche" | "rond" | "lettre" | "pastille", … } ; encre :
+  // "chemin", "fond" ou une de FLECHE_ENCRE.
   function flecheManoeuvre(nom, gauche, simple) {
-    var k = FLECHE_CATALOGUE[nom], s = simple ? 7 : 6, f = [];
+    var k = FLECHE_CATALOGUE[nom], f = [];
     if (!simple) {
       if (k.ctx) f.push({ t: "trait", d: k.ctx, e: "ctx", w: 3.5 });
       if (k.tir) f.push({ t: "trait", d: k.tir, e: "ctx", w: 2, tirets: true, carre: true });
-      if (k.branche) f.push({ t: "trait", d: k.branche, e: "ctx", w: 6 });
-      f.push({ t: "trait", d: k.d, e: "fond", w: s + 3 });
+      if (k.branche) f.push({ t: "trait", d: k.branche, e: "ctx", w: FLECHE_TRAIT });
     }
-    f.push({ t: "trait", d: k.d, e: "chemin", w: s });
-    f.push({ t: "plein", d: flechePointe(k.h[0], k.h[1], k.h[2]), e: "chemin", contour: 1 });
+    f.push(simple ? flecheFleche(k.d, FLECHE_TRAIT_SIMPLE, FLECHE_TETE, FLECHE_TETE_L, 0) : flecheFleche(k.d, FLECHE_TRAIT, FLECHE_TETE, FLECHE_TETE_L, FLECHE_LISERE));
     return { formes: f, miroir: gauche && !k.gauche };
   }
   // Les branches régulières d'un rond-point de nb branches, l'entrée (180) mise à part, dans l'ordre où on les rencontre.
@@ -253,29 +341,21 @@
     branches.forEach(function (b, i) { if (proche < 0 || Math.abs(b - bx) < Math.abs(branches[proche] - bx)) proche = i; });
     if (proche >= 0 && Math.abs(Math.abs(bx) - 180) > 1) branches[proche] = bx;
     branches.push(180);
-    var cx = 24, cy = 25, r = 9, f = [];
+    var cx = 24, cy = 24, r = 8.5, f = [];
     var pt = function (b, d) { return [cx + d * Math.sin(b * Math.PI / 180), cy - d * Math.cos(b * Math.PI / 180)]; };
-    var dmax = function (b) {
-      var sx = Math.sin(b * Math.PI / 180), sy = -Math.cos(b * Math.PI / 180), d = 99;
-      if (sx > 1e-6) d = Math.min(d, (44 - cx) / sx); if (sx < -1e-6) d = Math.min(d, (4 - cx) / sx);
-      if (sy > 1e-6) d = Math.min(d, (44 - cy) / sy); if (sy < -1e-6) d = Math.min(d, (4 - cy) / sy);
-      return d;
-    };
     var be = 180;
     if (Math.abs(((bx % 360) + 360) % 360 - 180) < 1) { be = 162; bx = -162; }
     f.push({ t: "rond", cx: cx, cy: cy, r: r, e: simple ? "clair" : "ctx", w: simple ? 4 : 3.5 });
-    if (!simple) branches.forEach(function (b) { var a = pt(b, r), z = pt(b, dmax(b) - 1); f.push({ t: "trait", d: "M" + flecheR(a[0]) + " " + flecheR(a[1]) + "L" + flecheR(z[0]) + " " + flecheR(z[1]), e: "ctx", w: 3.5 }); });
-    var e0 = pt(be, dmax(be)), e1 = pt(be, r), x0 = pt(bx, r), x1 = pt(bx, Math.max(r + 2, dmax(bx) - 9)), span = ((be - bx) % 360 + 360) % 360;
-    var d = "M" + flecheR(e0[0]) + " " + flecheR(e0[1]) + "L" + flecheR(e1[0]) + " " + flecheR(e1[1]) + "A9 9 0 " + (span > 180 ? 1 : 0) + " 0 " + flecheR(x0[0]) + " " + flecheR(x0[1]) + "L" + flecheR(x1[0]) + " " + flecheR(x1[1]);
-    var ang = Math.atan2(-Math.cos(bx * Math.PI / 180), Math.sin(bx * Math.PI / 180)) * 180 / Math.PI;
-    if (!simple) f.push({ t: "trait", d: d, e: "fond", w: 8 });
-    f.push({ t: "trait", d: d, e: "chemin", w: simple ? 7 : 5 });
-    f.push({ t: "plein", d: flechePointe(x1[0], x1[1], ang, 9, 7.5), e: "chemin", contour: 1 });
-    if (rang >= 1 && rang <= 99 && !simple) f.push({ t: "lettre", x: cx, y: cy + 3.6, n: rang, taille: 10.5, e: "texte" });
+    if (!simple) branches.forEach(function (b) { var a = pt(b, r), z = pt(b, 21); f.push({ t: "trait", d: "M" + flecheR(a[0]) + " " + flecheR(a[1]) + "L" + flecheR(z[0]) + " " + flecheR(z[1]), e: "ctx", w: 3.5 }); });
+    var e0 = pt(be, 21), e1 = pt(be, r), x0 = pt(bx, r), x1 = pt(bx, 20.5), span = ((be - bx) % 360 + 360) % 360;
+    var d = "M" + flecheR(e0[0]) + " " + flecheR(e0[1]) + "L" + flecheR(e1[0]) + " " + flecheR(e1[1]) + "A8.5 8.5 0 " + (span > 180 ? 1 : 0) + " 0 " + flecheR(x0[0]) + " " + flecheR(x0[1]) + "L" + flecheR(x1[0]) + " " + flecheR(x1[1]);
+    f.push(simple ? flecheFleche(d, FLECHE_TRAIT_SIMPLE, 11, 18, 0) : flecheFleche(d, 5.5, 10, 16, FLECHE_LISERE));
+    // Le numéro : dans une pastille au coin haut-droit de la tuile, par-dessus tout, jamais sous le trait.
+    if (rang >= 1 && rang <= 99) f.push(simple ? { t: "pastille", cx: 50, cy: -2, r: 14, n: rang, taille: 19 } : { t: "pastille", cx: 50, cy: -1, r: 12, n: rang, taille: 15 });
     return { formes: f, miroir: false };
   }
   function flecheSpecial(nom, simple, rang) {
-    var s = simple ? 7 : 6, f = [];
+    var s = simple ? FLECHE_TRAIT_SIMPLE : FLECHE_TRAIT, f = [];
     var tige = function (d) { f.push({ t: "trait", d: d, e: "chemin", w: s }); };
     var pin = function (x, y, e, n) {
       f.push({ t: "plein", d: "M" + flecheR(x) + " " + flecheR(y + 13) + "C" + flecheR(x - 3) + " " + flecheR(y + 8) + " " + flecheR(x - 9) + " " + flecheR(y + 4) + " " + flecheR(x - 9) + " " + flecheR(y - 2) +
@@ -288,9 +368,9 @@
     else if (nom === "etape") { tige("M24 44V36"); pin(24, 18, "etape", rang >= 1 && rang <= 9 && !simple ? rang : null); }
     else if (nom === "depart") {
       f.push({ t: "rond", cx: 24, cy: 34, r: 6, e: "chemin", w: 4 }, { t: "rond", cx: 24, cy: 34, r: 1.8, e: "chemin" });
-      tige("M24 26V16"); f.push({ t: "plein", d: flechePointe(24, 16, -90), e: "chemin", contour: 0 });
+      f.push(flecheFleche("M24 26V4", s, FLECHE_TETE, FLECHE_TETE_L, 0));
     } else if (nom === "peage") {
-      tige("M24 44V15"); f.push({ t: "plein", d: flechePointe(24, 15, -90), e: "chemin", contour: 0 });
+      f.push(flecheFleche("M24 44V4", s, FLECHE_TETE, FLECHE_TETE_L, simple ? 0 : FLECHE_LISERE));
       f.push({ t: "trait", d: "M7 22H12A2 2 0 0 1 14 24V32A2 2 0 0 1 12 34H7A2 2 0 0 1 5 32V24A2 2 0 0 1 7 22Z", e: simple ? "chemin" : "pale", w: 3 });
       f.push({ t: "trait", d: "M14 26H43", e: "texte", w: 4 }, { t: "trait", d: "M22 26H27M33 26H38", e: "rouge", w: 4, carre: true });
     } else if (nom === "ferry") {
@@ -318,6 +398,8 @@
       var c = coul(f.e);
       if (f.t === "trait") s += '<path d="' + f.d + '" fill="none" style="stroke:' + c + '" stroke-width="' + f.w + '" stroke-linecap="' + (f.carre ? "butt" : "round") + '" stroke-linejoin="round"' + (f.tirets ? ' stroke-dasharray="4 4"' : "") + "/>";
       else if (f.t === "plein") s += '<path d="' + f.d + '" style="fill:' + c + (f.contour ? ";stroke:" + c : "") + '"' + (f.contour ? ' stroke-width="' + f.contour + '" stroke-linejoin="round"' : "") + "/>";
+      else if (f.t === "fleche") s += '<path d="' + f.d + '" style="fill:' + c + (f.lis && fond !== "none" ? ";stroke:" + fond : "") + '"' + (f.lis && fond !== "none" ? ' stroke-width="' + f.lis + '" stroke-linejoin="round" paint-order="stroke"' : "") + "/>";
+      else if (f.t === "pastille") s += '<circle class="pastille" cx="' + f.cx + '" cy="' + f.cy + '" r="' + (f.r + 2) + '" fill="' + FLECHE_ENCRE.nuit + '"/><circle class="pastille" cx="' + f.cx + '" cy="' + f.cy + '" r="' + f.r + '" style="fill:' + couleur + '"/><text x="' + flecheR(f.cx) + '" y="' + flecheR(f.cy + f.taille * 0.36) + '" text-anchor="middle" font-size="' + f.taille + '" font-weight="500" font-family="Barlow, \'Igor Barlow\', sans-serif" fill="' + FLECHE_ENCRE.nuit + '">' + String(Math.round(Number(f.n)) || 0) + "</text>";
       else if (f.t === "rond") s += '<circle cx="' + f.cx + '" cy="' + f.cy + '" r="' + f.r + '" style="' + (f.w ? "fill:none;stroke:" + c : "fill:" + c) + '"' + (f.w ? ' stroke-width="' + f.w + '"' : "") + "/>";
       else if (f.t === "lettre") s += '<text x="' + flecheR(f.x) + '" y="' + flecheR(f.y) + '" text-anchor="middle" font-size="' + f.taille + '" font-weight="500" font-family="Barlow, \'Igor Barlow\', sans-serif" style="fill:' + c + '">' + String(Math.round(Number(f.n)) || 0) + "</text>";
     });
@@ -332,7 +414,8 @@
     var t = Number(opt.taille) > 0 ? Number(opt.taille) : 48, simple = opt.simple != null ? !!opt.simple : t < 28;
     var c = flecheTeinte(code) || (/^#[0-9a-fA-F]{3,8}$/.test(opt.couleur || "") ? opt.couleur : "currentColor");
     var fond = /^#[0-9a-fA-F]{3,8}$/.test(opt.fond || "") ? opt.fond : "var(--fleche-fond, #1b1917)";
-    return '<svg class="fleche" viewBox="0 0 48 48" width="' + t + '" height="' + t + '" aria-hidden="true">' + flecheFormesSvg(flecheDessin(l, simple), c, fond) + "</svg>";
+    // overflow visible : la pastille du rond-point déborde au coin haut-droit (croquis 85).
+    return '<svg class="fleche" viewBox="0 0 48 48" width="' + t + '" height="' + t + '" style="overflow:visible" aria-hidden="true">' + flecheFormesSvg(flecheDessin(l, simple), c, fond) + "</svg>";
   }
   // Pose dans `box` la manœuvre du code ; ce qui n'est pas une manœuvre (« mdi:map-search ») reste une icône de
   // Home Assistant. taille : celle du dessin en px (sinon --mdc-icon-size, par la feuille de style).
@@ -352,7 +435,7 @@
   // droit, l/r gauche/droite, a/b léger, c/d fort, u demi-tour —, puis « * » et le sens à suivre sur une voie
   // conseillée ; les voies séparées par « , », de gauche à droite : « s,s,s*s,b*b ». 12 voies au plus.
   var LANE_CODE = { STRAIGHT: "s", LEFT: "l", RIGHT: "r", SLIGHT_LEFT: "a", SLIGHT_RIGHT: "b", SHARP_LEFT: "c", SHARP_RIGHT: "d", LEFT_U_TURN: "u", RIGHT_U_TURN: "u" };
-  var LANE_MAX = 12, LANE_MIN = 20, LANE_LARGE = 36, LANE_COMPTEUR = 26;
+  var LANE_MAX = 12, LANE_MIN = 20, LANE_LARGE = 40, LANE_COMPTEUR = 26;
   function laneEncode(lanes) {
     return (lanes || []).slice(0, LANE_MAX).map(function (x) {
       var d = (x.dirs || []).map(function (k) { return LANE_CODE[k] || ""; }).join("") || "s";
@@ -390,33 +473,41 @@
     var montrees = lanes.slice(a, b + 1), reste = place - (a > 0 ? LANE_COMPTEUR : 0) - (b < n - 1 ? LANE_COMPTEUR : 0);
     return fin(montrees, a, n - 1 - b, Math.min(haut, Math.max(LANE_MIN, reste / montrees.length)));
   }
-  var LANE_FLECHE = { s: ["M12 28V11", 12, 11, -90], b: ["M12 28V18Q12 14 14.5 11.5L15 11", 15, 11, -45], r: ["M12 28V16Q12 11 14 11", 14, 11, 0],
-    d: ["M12 28V14Q12 10 14.5 12.5", 14.5, 12.5, 45], u: ["M15 28V12A4 4 0 0 0 7 12V15", 7, 15, 90] };
-  // La flèche d'une voie dans le sens k (les « à gauche » en miroir de « à droite »), grille 24 × 30.
+  var LANE_FLECHE = {
+    s: flecheTortue(16, 35).av(31).d, b: flecheTortue(16, 35).av(13).vire(8, 45).av(15).d, r: flecheTortue(16, 35).av(12).vire(6, 90).av(8.5).d,
+    d: flecheTortue(16, 35).av(17).vire(5.5, 135).av(9).d, u: flecheTortue(21, 35).av(17).vire(5.5, -180).av(12).d
+  };
+  // La flèche d'une voie dans le sens k (les « à gauche » en miroir de « à droite »), grille 32 × 36 : une forme pleine.
   function laneFleche(k) {
     var miroir = k === "a" || k === "l" || k === "c", A = LANE_FLECHE[{ a: "b", l: "r", c: "d" }[k] || k] || LANE_FLECHE.s;
-    return { formes: [{ t: "trait", d: A[0], e: "chemin", w: 3.6 }, { t: "plein", d: flechePointe(A[1], A[2], A[3], 7, 5), e: "chemin", contour: 0 }], miroir: miroir, largeur: 24 };
+    return { formes: [flecheFleche(A, 4.4, 8, 14, 0)], miroir: miroir, largeur: 32 };
+  }
+  // Le fond opaque d'une voie conseillée : 16 % de la couleur sur #22201E (#2B3C3D pour le cyan).
+  function laneFondConseille(col) {
+    var h = /^#([0-9a-fA-F]{6})/.exec(col), c = h ? h[1] : "59D0E0", f = [0x22, 0x20, 0x1e];
+    return "#" + [0, 1, 2].map(function (i) { var v = Math.round(f[i] + (parseInt(c.substr(i * 2, 2), 16) - f[i]) * 0.16); return (v < 16 ? "0" : "") + v.toString(16).toUpperCase(); }).join("");
   }
   // La barre des voies en SVG (une case par voie, toutes leurs flèches du même pied, le sens à suivre en couleur
-  // par-dessus ; voie conseillée : fond à 16 % et filet de 3 en bas ; les autres en gris à 55 %). opt : { place (px),
+  // par-dessus ; chaque flèche une forme pleine opaque ; voie conseillée : fond opaque et filet de 3 en bas ; les
+  // autres flèches en gris opaque #77716A). opt : { place (px),
   // caseMax, couleur ("#59D0E0") }. Jamais plus large que la place ; rien de coupé jusqu'à 12 voies.
   function laneSvg(lanes, opt) {
     opt = opt || {};
     var B = laneBarre(lanes || [], opt.place, opt.caseMax), col = /^#[0-9a-fA-F]{3,8}$/.test(opt.couleur || opt.color || "") ? (opt.couleur || opt.color) : "#59D0E0";
     if (!B.voies.length) return "";
-    var W = flecheR(B.largeur), H = flecheR(B.h), w = B.w, h = B.h, e = Math.min(w / 24, h / 30), x = 0;
+    var W = flecheR(B.largeur), H = flecheR(B.h), w = B.w, h = B.h, e = Math.min(w / 32, h / 36) * 0.96, x = 0, fc = laneFondConseille(col);
     var s = '<svg class="voies" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" aria-hidden="true"><rect width="' + W + '" height="' + H + '" rx="8" fill="#22201E"/>';
     var compteur = function (n, avant) { s += '<text x="' + flecheR(x + LANE_COMPTEUR / 2) + '" y="' + flecheR(h / 2 + 4) + '" text-anchor="middle" font-size="12" font-family="Barlow, \'Igor Barlow\', sans-serif" fill="#9A948A">' + (avant ? "‹ " : "") + String(Math.round(n)) + (avant ? "" : " ›") + "</text>"; x += LANE_COMPTEUR; };
     if (B.avant > 0) compteur(B.avant, true);
     var x0 = x;
     B.voies.forEach(function (l, i) {
-      if (l.go) s += '<rect x="' + flecheR(x) + '" width="' + flecheR(w) + '" height="' + H + '" fill="' + col + '" fill-opacity=".16"/><rect x="' + flecheR(x) + '" y="' + flecheR(h - 3) + '" width="' + flecheR(w) + '" height="3" fill="' + col + '"/>';
+      if (l.go) s += '<rect x="' + flecheR(x) + '" width="' + flecheR(w) + '" height="' + H + '" fill="' + fc + '"/><rect x="' + flecheR(x) + '" y="' + flecheR(h - 3) + '" width="' + flecheR(w) + '" height="3" fill="' + col + '"/>';
       var ks = l.dirs.filter(function (k) { return k !== l.go; }).concat(l.go ? [l.go] : []);
       ks.forEach(function (k) {
         var lit = !!l.go && k === l.go;
-        s += '<g transform="translate(' + flecheR(x + (w - 24 * e) / 2) + " " + flecheR((h - 30 * e) / 2) + ") scale(" + flecheR(e) + ')"' + (l.go ? "" : ' opacity=".55"') + ">" + flecheFormesSvg(laneFleche(k), lit ? col : "#8A847A", "none") + "</g>";
+        s += '<g transform="translate(' + flecheR(x + (w - 32 * e) / 2) + " " + flecheR((h - 36 * e) / 2 - 1) + ") scale(" + flecheR(e) + ')">' + flecheFormesSvg(laneFleche(k), lit ? col : "#77716A", "none") + "</g>";
       });
-      if (i > 0) s += '<line x1="' + flecheR(x) + '" x2="' + flecheR(x) + '" y1="3" y2="' + flecheR(h - 3) + '" stroke="#6B665E" stroke-width="1.5" stroke-dasharray="4 4"/>';
+      if (i > 0) s += '<line x1="' + flecheR(x) + '" x2="' + flecheR(x) + '" y1="4" y2="' + flecheR(h - 4) + '" stroke="#6B665E" stroke-width="1.5" stroke-dasharray="4 4"/>';
       x += w;
     });
     s += '<line x1="' + flecheR(x0 + 1) + '" x2="' + flecheR(x0 + 1) + '" y1="0" y2="' + H + '" stroke="#6B665E" stroke-width="2"/><line x1="' + flecheR(x - 1) + '" x2="' + flecheR(x - 1) + '" y1="0" y2="' + H + '" stroke="#6B665E" stroke-width="2"/>';
