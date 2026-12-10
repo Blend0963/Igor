@@ -30,12 +30,14 @@ export const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const ms = z.number().int().min(0).max(1e13);
 const ent = (min: number, max: number) => z.number().int().min(min).max(max).nullish().transform((v) => v ?? null);
 const reel = (min: number, max: number) => z.number().min(min).max(max).nullish().transform((v) => v ?? null);
+/** Un pouls : la montre dit 255 (ou 0) quand elle n'a pas de mesure (retirée du poignet) ; hors de 25 à 240, aucun pouls. */
+const pouls = z.number().int().nullish().transform((v) => (v != null && v >= 25 && v <= 240 ? v : null));
 const col = <T extends z.ZodTypeAny>(t: T) => z.array(t.nullable()).max(FLUX_MAX_POINTS).nullish().transform((v) => v ?? []);
 const dateValide = z.string().regex(DATE).refine((d) => !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().startsWith(d));
 
 const pointJour = z.object({
   t: ms,
-  bpm: ent(0, 300), stress: ent(-10, 100), energie: ent(0, 100), spo2: ent(0, 100),
+  bpm: pouls, stress: ent(-10, 100), energie: ent(0, 100), spo2: ent(0, 100),
   respiration: reel(0, 100), pas: ent(0, 1_000_000),
 });
 
@@ -43,7 +45,7 @@ const jourSchema = z.object({
   v: z.literal(1), type: z.literal("jour"),
   date: dateValide,
   points: z.array(pointJour).max(JOUR_MAX_POINTS),
-  repos: ent(0, 300), pas: ent(0, 1_000_000), calories: ent(0, 100_000),
+  repos: pouls, pas: ent(0, 1_000_000), calories: ent(0, 100_000),
 });
 
 const phase = z.object({ debut: ms, fin: ms, type: z.enum(TYPES_PHASE) }).refine((p) => p.fin >= p.debut);
@@ -58,7 +60,7 @@ const fluxSchema = z.object({
   lat: col(z.number().min(-90).max(90)),
   lon: col(z.number().min(-180).max(180)),
   alt: col(z.number().min(-1_000).max(10_000)),
-  bpm: col(z.number().int().min(0).max(300)),
+  bpm: col(z.number().int()).transform((c) => c.map((v) => (v != null && v >= 25 && v <= 240 ? v : null))),
   cadence: col(z.number().int().min(0).max(400)),
   vitesse: col(z.number().min(0).max(200)),
   temp: col(z.number().min(-80).max(80)),
@@ -73,7 +75,7 @@ const seanceSchema = z.object({
   debut: ms,
   dureeS: z.number().int().min(0).max(7 * 86_400),
   distanceM: reel(0, 10_000_000), dPlus: reel(0, 100_000), dMoins: reel(0, 100_000),
-  calories: ent(0, 100_000), poulsMoy: ent(0, 300), poulsMax: ent(0, 300), cadenceMoy: ent(0, 400),
+  calories: ent(0, 100_000), poulsMoy: pouls, poulsMax: pouls, cadenceMoy: ent(0, 400),
   tours: z.array(tour).max(1_000).nullish().transform((v) => v ?? []),
   flux: fluxSchema,
   fitId: z.string().regex(ID_SEANCE).nullish().transform((v) => v ?? null),
@@ -104,8 +106,10 @@ export interface ReglagesMontre {
   minutes: number;
   objectifPas?: number;
   objectifKmSemaine?: number;
+  /** Montrer le tracé d'une sortie sur la tablette du mur en rentrant (site/montre-retour.ts) ; faux par défaut. */
+  murRetour: boolean;
 }
-export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10 };
+export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false };
 
 /** Un changement de réglages : chaque champ facultatif ; `null` retire un réglage facultatif. */
 export const reglagesSchema = z.object({
@@ -115,5 +119,6 @@ export const reglagesSchema = z.object({
   minutes: z.number().int().min(1).max(120).optional(),
   objectifPas: z.number().int().min(500).max(100_000).nullable().optional(),
   objectifKmSemaine: z.number().min(1).max(1_000).nullable().optional(),
+  murRetour: z.boolean().optional(),
 }).strict();
 export type ChangementReglages = z.output<typeof reglagesSchema>;

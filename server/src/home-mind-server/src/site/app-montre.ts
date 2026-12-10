@@ -57,13 +57,25 @@
  *                portions: [{ id, longueurM, debut: [lat, lon], fin: [lat, lon],
  *                             passages: [{ seance, tempsS, de, a }], meilleur }] }   (404 « introuvable »)
  *   GET /montre/fit/:id                 application/octet-stream, en pièce jointe (404 « introuvable »)
- *   GET /montre/reglages                { seuilHaut, seuilBas, minutes, zonesMax?, objectifPas?, objectifKmSemaine? }
+ *   GET /montre/reglages                { seuilHaut, seuilBas, minutes, murRetour, zonesMax?, objectifPas?, objectifKmSemaine? }
+ *                                       (murRetour : booléen, faux par défaut ; voir « Retour à la maison » plus bas)
+ *   GET /montre/meteo?lat=&lon=         (téléphone seulement) la prévision, forme du contrat `Meteo` sans v ni type :
+ *                                       { lieu, t, maintenant, heures ≤ 24, jours ≤ 7 } (site/montre-meteo.ts) ;
+ *                                       sans position : la maison (zone.home), sinon 404 « position inconnue » ;
+ *                                       igor-geo en panne ou absent : 503 « météo indisponible »
  *
  * ── Gestes (les deux portes ; le navigateur exige X-Igor-Site: 1) ────────────────────────────────
  *
  *   POST   /montre/reglages        un changement strict (null retire un champ facultatif) → les réglages obtenus
  *   DELETE /montre/seance/:id      → {"ok":true} (la séance et son FIT) | 404 « introuvable »
  *   POST   /montre/effacer-tout    {"confirmer": true} → {"ok":true} : tout le carnet de cette personne
+ *
+ * ── Retour à la maison sur le mur (Igor Connect M2, éteint par défaut) ──────────────────────────
+ *
+ *   Une séance NOUVELLE, réglage `murRetour` allumé, et `retourMaison` vraie (site/montre-retour.ts : des
+ *   positions, finie il y a moins de 2 h, dernier point à moins de 300 m de `zone.home`) : un message
+ *   `{"kind":"retour","points":[[lat, lon], …]}` (300 points au plus, 5 décimales, AUCUN autre champ) part
+ *   aux seuls appareils du rôle `tablette` (DeviceMessages.retour, gardé 5 min). Une fois par séance.
  *
  * Erreurs : `{"ok":false,"error":"<mot>"}` : 400 « requête refusée », 403 « not allowed »,
  * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet),
@@ -76,6 +88,8 @@ import type { SiteContexte } from "./contexte.js";
 import { demandeur } from "./coeur-acces.js";
 import { Carnets, type CarnetMontre, type MeteoSortie } from "./montre-carnet.js";
 import { DATE, ID_SEANCE, lireJour, lireNuit, lireSeance, reglagesSchema, type SeanceContrat } from "./montre-contrat.js";
+import { meteoMontreRoute, avant, lireMeteoMontre, type MeteoMontre } from "./montre-meteo.js";
+import { messageRetour, retourMaison } from "./montre-retour.js";
 import { charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -94,6 +108,12 @@ export interface MontreOptions {
   meteo?: (lat: number, lon: number, t: number) => Promise<MeteoSortie | null>;
   /** Le fuseau de la maison (les jours locaux). */
   fuseau?: () => string;
+  /** La prévision pour la montre à (lat, lon) arrondis au centième (igor-geo) ; peut lever ou rendre null. */
+  prevision?: (lat: number, lon: number) => Promise<MeteoMontre | null>;
+  /** La maison (`zone.home` de Home Assistant) ; peut lever ou rendre undefined. */
+  maison?: () => Promise<{ lat: number; lon: number } | undefined>;
+  /** Le tracé du retour à la maison aux tablettes (DeviceMessages.retour) ; rend leur nombre. */
+  retour?: (points: Array<[number, number]>) => number;
 }
 
 interface Porte {
@@ -324,6 +344,19 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
         }
       }
     }
+    // Le retour à la maison sur le mur : une fois par séance (une séance n'est jamais réécrite),
+    // seulement si la personne l'a voulu ; une maison illisible ne change rien.
+    if (!r.deja && p.montre!.retour && p.montre!.maison && c.lireReglages().murRetour === true) {
+      try {
+        const maison = await avant(p.montre!.maison(), METEO_SORTIE_DELAI_MS);
+        if (retourMaison(s, maison, now())) {
+          const n = p.montre!.retour(messageRetour(s).points);
+          p.log(`[montre] ${nom(req)} : retour à la maison montré au mur (${n} tablette${n > 1 ? "s" : ""})`);
+        }
+      } catch {
+        p.log(`[montre] ${nom(req)} : retour à la maison non montré (maison inconnue)`);
+      }
+    }
     p.log(`[montre] ${nom(req)} : séance reçue${r.deja ? " (déjà là)" : ""}`);
     repondre(res, r.deja);
   });
@@ -342,6 +375,7 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
     repondre(res, r.deja);
   });
 
+  meteoMontreRoute(router, { options: () => p.montre, now, nom, cle: nom, log: p.log });
   lectures(router, p, (req) => personne(req), nom, p.bodyOf);
 }
 
@@ -379,7 +413,21 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
         return lireMeteo(r.status, r.body);
       }
     : undefined;
-  return { carnets, fuseau, ...(meteo ? { meteo } : {}) };
+  const prevision = geo?.enabled
+    ? async (lat: number, lon: number): Promise<MeteoMontre | null> => {
+        const r = await geo.internal("GET", `/geo/weather/forecast?lat=${lat}&lon=${lon}`, "site:montre");
+        return lireMeteoMontre(r.status, r.body);
+      }
+    : undefined;
+  // La maison : `zone.home` de Home Assistant, par la passerelle du site.
+  const maison = async (): Promise<{ lat: number; lon: number } | undefined> => {
+    const z = (await site.ha.states()).find((x) => x.entity_id === "zone.home");
+    const lat = z?.attributes?.latitude, lon = z?.attributes?.longitude;
+    return typeof lat === "number" && typeof lon === "number" && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : undefined;
+  };
+  const messages = site.messages;
+  const retour = messages ? (points: Array<[number, number]>) => messages.retour(points) : undefined;
+  return { carnets, fuseau, maison, ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
 }
 
 const CONDITION = /^[a-z][a-z-]{0,29}$/;

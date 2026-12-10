@@ -31,6 +31,11 @@ import { CAPACITES, DECLENCHEURS, HIDDEN, type Capacite, type Declencheur } from
 
 export const NOTIFICATION_TTL = 24 * 3_600_000;
 export const ORDER_TTL = 2 * 60_000;
+/** Le tracé du retour à la maison (Igor Connect) : la tablette le montre 5 minutes, il n'attend pas plus. */
+export const RETOUR_TTL = 5 * 60_000;
+export const RETOUR_POINTS_MAX = 300;
+/** Le rôle des tablettes (maj-site.sh le nomme ainsi), seul à recevoir le retour à la maison. */
+export const ROLE_TABLETTE = "tablette";
 export const POSITION_FRESH = 10 * 60_000;
 export const POSITION_EVERY = 5_000;
 export const STATE_EVERY = 2_000;
@@ -198,7 +203,7 @@ export class DeviceMessages {
     const now = this.now();
     for (const id of [...this.queues.keys(), ...this.positionsOf.keys(), ...this.states.keys()]) if (!active.has(id)) this.drop(id);
     for (const [id, entries] of this.queues) {
-      const left = entries.filter((e) => now - e.at < (e.event === "message" ? NOTIFICATION_TTL : ORDER_TTL));
+      const left = entries.filter((e) => now - e.at < ttlOf(e));
       if (left.length) this.queues.set(id, left);
       else this.queues.delete(id);
     }
@@ -234,7 +239,9 @@ export class DeviceMessages {
     try {
       const tmp = `${file}.tmp`;
       rmSync(tmp, { force: true });
-      writeFileSync(tmp, JSON.stringify({ queues: Object.fromEntries(this.queues), positions: Object.fromEntries(this.positionsOf), states: Object.fromEntries(this.states) }), { mode: 0o600 });
+      // Le tracé du retour à la maison ne vit qu'en mémoire (5 minutes) : jamais écrit sur le disque.
+      const queues = Object.fromEntries([...this.queues].map(([id, q]) => [id, q.filter((e) => e.data.kind !== "retour")]));
+      writeFileSync(tmp, JSON.stringify({ queues, positions: Object.fromEntries(this.positionsOf), states: Object.fromEntries(this.states) }), { mode: 0o600 });
       renameSync(tmp, file);
       chmodSync(file, 0o600);
     } catch (error) {
@@ -358,6 +365,25 @@ export class DeviceMessages {
     // « obd » n'a de sens que pour la voiture : jamais dans la file d'un téléphone ou d'une tablette.
     const devices = checked.kind === "obd" ? named.filter((d) => this.options.roles.some((r) => r.device && r.vehicle && r.name === d.role)) : named;
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
+    return devices.length;
+  }
+
+  /**
+   * Le retour à la maison (site/montre-retour.ts) : `{kind: "retour", points}` en message, aux seuls
+   * appareils actifs du rôle `tablette` (rôle d'appareil, ni administrateur, ni voiture, ni téléphone) ;
+   * jamais à un téléphone ni à l'autoradio. Aucun autre champ que ceux de la file (`id`, `at`) ; gardé
+   * RETOUR_TTL. Un tracé hors de sa forme (1 à 300 points [lat, lon] finis et bornés) ne part nulle part.
+   * Rend le nombre de tablettes.
+   */
+  retour(points: ReadonlyArray<readonly [number, number]>): number {
+    const bons = Array.isArray(points) && points.length >= 1 && points.length <= RETOUR_POINTS_MAX && points.every((p) =>
+      Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number"
+      && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+    if (!bons) return 0;
+    const role = this.options.roles.find((r) => r.device && r.name === ROLE_TABLETTE);
+    if (!role || role.admin || role.vehicle || role.phone !== "none") return 0;
+    const devices = this.active().filter((d) => d.role === ROLE_TABLETTE);
+    if (devices.length) this.enqueue(devices, "message", { kind: "retour", points: points.map(([a, o]) => [a, o]) });
     return devices.length;
   }
 
@@ -497,6 +523,11 @@ export class DeviceMessages {
   onForget(listener: (deviceId: string) => void): void {
     this.forgotten.push(listener);
   }
+}
+
+function ttlOf(e: Entry): number {
+  if (e.event === "ordre") return ORDER_TTL;
+  return e.data.kind === "retour" ? RETOUR_TTL : NOTIFICATION_TTL;
 }
 
 function positionData(from: Device, p: Position): Record<string, unknown> {
