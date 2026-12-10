@@ -33,6 +33,15 @@ describe("vérification", () => {
     expect(notices).toEqual([]);
   });
 
+  it("garde l'usage s'il est connu, le refuse sinon", () => {
+    expect(verifierTheme(themeIgor()).theme.usage).toBeUndefined();
+    const t = { ...(themeIgor() as Record<string, unknown>), usage: "randonnee" };
+    expect(verifierTheme(t).theme.usage).toBe("randonnee");
+    for (const mauvais of ["javascript", "", 3, null, "Randonnee"]) {
+      expect(() => verifierTheme({ ...(themeIgor() as Record<string, unknown>), usage: mauvais })).toThrow(ThemeRefused);
+    }
+  });
+
   it("accepte rgba() borné", () => {
     const { theme } = verifierTheme(themeIgor({ trace: "rgba(108, 196, 245, 0.8)" }));
     expect((theme.variantes.nuit.couleurs as Record<string, string>).trace).toContain("rgba(");

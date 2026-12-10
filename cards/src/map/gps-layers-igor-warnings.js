@@ -703,10 +703,22 @@
         // yellow for the PR — or the colour the trail itself declares. Seen
         // from far (under zoom 9.5, where no square is asked any more), they
         // go: the map stays readable, as a walker's map does.
+        // Every marked trail of the world, with its waymarks: Waymarked Trails'
+        // hiking layer (OpenStreetMap, updated each day, no key), as raster
+        // tiles from zoom 8 to 17, under Igor's own lines (which stay for the
+        // sheet at a touch). The browser asks tile.waymarkedtrails.org itself
+        // (site/page.ts lets it); they see the area looked at, as Mapbox does.
+        if (!map.getSource(GPS_WMT.source)) {
+          map.addSource(GPS_WMT.source, { type: "raster", tiles: [GPS_WMT.url], tileSize: 256, minzoom: GPS_WMT.min, maxzoom: GPS_WMT.max, attribution: GPS_WMT.attribution });
+          map.addLayer({ id: GPS_WMT.source, type: "raster", source: GPS_WMT.source, minzoom: GPS_WMT.min, paint: { "raster-opacity": 0.9 } }, firstSym);
+        }
         if (!map.getSource("igor-trails")) {
           map.addSource("igor-trails", { type: "geojson", data: this.trailsData || { type: "FeatureCollection", features: [] }, attribution: "© OpenStreetMap" });
           var net = ["get", "net"];
-          var col = ["to-color", ["get", "colour"], ["match", net, ["iwn", "nwn", "rwn"], "#e5323b", "lwn", "#f2c14e", "#c06cd8"]];
+          // The trail's own colour; else its waymark's (osmc:symbol, first field:
+          // « red:white:red_bar » → red), the usual case of the French GR and PR;
+          // else its network's.
+          var col = ["to-color", ["get", "colour"], gpsOsmcColour(), ["match", net, ["iwn", "nwn", "rwn"], "#e5323b", "lwn", "#f2c14e", "#c06cd8"]];
           var cas = ["match", net, ["iwn", "nwn"], "#ffffff", "rwn", "#f2c14e", "rgba(7,8,10,0.45)"];
           var wd = (a, b) => ["interpolate", ["linear"], ["zoom"], 10, a, 16, b];
           map.addLayer({ id: "igor-trails-sel", type: "line", source: "igor-trails", minzoom: 9.5, filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#59d0e0", "line-width": wd(9, 16), "line-opacity": 0.45, "line-blur": 2 } }, firstSym);
@@ -719,7 +731,7 @@
             paint: { "text-color": col, "text-halo-color": "#ffffff", "text-halo-width": 2 } });
           if (!map._iglTrails) { map._iglTrails = true; map.on("moveend", () => this.trailsTick()); }
         }
-        ["igor-trails-sel", "igor-trails-case", "igor-trails", "igor-trails-ref"].forEach((id) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", this.trailsOn ? "visible" : "none"); });
+        [GPS_WMT.source, "igor-trails-sel", "igor-trails-case", "igor-trails", "igor-trails-ref"].forEach((id) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", this.trailsOn ? "visible" : "none"); });
         if (this.trailsOn) { this.trailsSig = null; this.trailsTick(); }
         var data = { type: "FeatureCollection", features: [] };
         (this.gpxList() || []).forEach((t) => {

@@ -36,6 +36,17 @@ def test_theme_valide():
     assert notices == []
 
 
+def test_usage_facultatif_et_ferme():
+    """L'usage (conduite, ville, randonnée, transports) : facultatif, dans une liste fermée."""
+    clean, _ = T.verifier_theme(theme_igor())
+    assert "usage" not in clean
+    clean, _ = T.verifier_theme(theme_igor(usage="randonnee"))
+    assert clean["usage"] == "randonnee"
+    for mauvais in ("javascript", "", 3, None, "Randonnee"):
+        with pytest.raises(T.ThemeRefused):
+            T.verifier_theme(theme_igor(usage=mauvais))
+
+
 def test_rgba_accepte():
     th = theme_igor()
     th["variantes"]["nuit"]["couleurs"]["trace"] = "rgba(108, 196, 245, 0.8)"

@@ -119,7 +119,35 @@ def test_un_invite_carte_ne_garde_rien(data_dir):
     run(go())
 
 
-def test_six_themes_de_depart(data_dir):
+def test_on_ne_supprime_que_ses_propres_themes(data_dir):
+    """Supprimer : seulement un thème de la personne ; jamais un thème d'Igor, jamais celui d'un autre."""
+    from igor_geo.core import Geo
+
+    async def go():
+        c = await client_for(Geo(data_dir))
+        try:
+            tid = (await (await c.post("/geo/themes", json={"theme": theme()}, headers=S())).json())["id"]
+            # Un thème d'Igor (de départ) ne se supprime pas : refus net.
+            r = await c.delete("/geo/themes/depart:randonnee", headers=S())
+            assert r.status == 403
+            assert "Igor" in (await r.json())["error"]
+            # Une autre personne ne peut pas supprimer le thème de Camille (il n'est pas chez elle).
+            j = await (await c.delete(f"/geo/themes/{tid}", headers=S(owner="dominique"))).json()
+            assert j["removed"] is False
+            assert (await c.get(f"/geo/themes/{tid}", headers=S())).status == 200
+            # Un invité « carte » ne supprime rien.
+            r = await c.delete(f"/geo/themes/{tid}", headers=H(level="carte", who="device:x|carte"))
+            assert r.status == 403
+            # Camille, elle, le supprime.
+            j = await (await c.delete(f"/geo/themes/{tid}", headers=S())).json()
+            assert j["removed"] is True
+        finally:
+            await c.close()
+
+    run(go())
+
+
+def test_themes_de_depart(data_dir):
     from igor_geo.core import Geo
 
     async def go():
@@ -128,7 +156,13 @@ def test_six_themes_de_depart(data_dir):
             j = await (await c.get("/geo/themes/defauts", headers=S())).json()
             assert j["ok"] is True
             ids = [d["id"] for d in j["defauts"]]
-            assert ids == ["depart:igor", "depart:sobre", "depart:contraste", "depart:papier", "depart:relief", "depart:standard"]
+            # Les thèmes par usage d'abord (conduite, ville, randonnée, transports), puis les autres.
+            assert ids == ["depart:conduite", "depart:ville", "depart:randonnee", "depart:transports",
+                           "depart:igor", "depart:sobre", "depart:papier", "depart:standard"]
+            usages = {d["id"]: d["theme"].get("usage") for d in j["defauts"]}
+            assert usages["depart:conduite"] == "conduite" and usages["depart:ville"] == "ville"
+            assert usages["depart:randonnee"] == "randonnee" and usages["depart:transports"] == "transports"
+            assert usages["depart:igor"] is None
             # Chacun est déjà vérifié (format strict) et porte son contrôle de lisibilité.
             for d in j["defauts"]:
                 assert d["theme"]["v"] == 1 and d["theme"]["base"] in ("igor", "standard")
@@ -151,7 +185,7 @@ def test_six_themes_de_depart(data_dir):
 
 
 def test_les_defauts_valident_tous():
-    """Hors réseau : les six thèmes de départ passent la vérification stricte."""
+    """Hors réseau : les thèmes de départ passent la vérification stricte."""
     from igor_geo import themes as T
     from igor_geo import themes_defauts as D
 
