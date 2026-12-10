@@ -36,6 +36,7 @@ import { createTtsService } from "./tts/tts-service.js";
 import { configureMediaStore } from "./llm/media-store.js";
 import { createTitleGenerator } from "./llm/thread-title.js";
 import { WorkspaceStore } from "./memory/workspace-store.js";
+import { AttachmentStore } from "./files/attachments.js";
 import { configureVision, createVisionDescriber } from "./llm/vision.js";
 import { Scheduler, setScheduler } from "./jobs/scheduler.js";
 import { HouseWatch, houseContext } from "./jobs/house-watch.js";
@@ -309,6 +310,8 @@ app.use((req, res, next) => {
 // merge's own duplicate check keeps a repeat from copying anything.
 // Projects and the cost counter, next to the conversation database.
 const dataDir = config.conversationStorage === "sqlite" ? path.dirname(config.conversationDbPath) : undefined;
+// Original files attached to threads, kept for download next to the database.
+const attachments = new AttachmentStore(dataDir ? path.join(dataDir, "attachments") : undefined);
 const workspace = new WorkspaceStore(dataDir ? path.join(dataDir, "workspace.db") : ":memory:");
 
 // Camera snapshots are described by the chat model (look_at_camera).
@@ -467,6 +470,7 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   diagnostics,
   models,
   running,
+  attachments,
 }));
 
 // The built-in thread panel: plain static files next to the compiled server

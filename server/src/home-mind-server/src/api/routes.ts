@@ -24,6 +24,7 @@ import { describeSchedule } from "../jobs/scheduler.js";
 import { isIngressRequest } from "./auth.js";
 import type { RequestUsage } from "../llm/interface.js";
 import { createFile } from "../files/create.js";
+import { AttachmentStore } from "../files/attachments.js";
 import type { DiagnosticResult } from "./diagnostics.js";
 import type { ModelChoices } from "../llm/model-list.js";
 
@@ -339,6 +340,7 @@ export function createRouter(
     scheduler?: Scheduler;
     diagnostics?: (paid: boolean) => Promise<DiagnosticResult[]>;
     models?: () => Promise<ModelChoices>;
+    attachments?: AttachmentStore;
   } = {}
 ): Router {
   const router = Router();
@@ -512,7 +514,13 @@ export function createRouter(
       // followed by `done` with the complete response as /api/chat returns it.
       const send = (event: string, data: unknown) =>
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-      if (parsed.data.documents?.length) send("status", { text: "Lecture des fichiers…" });
+      if (parsed.data.documents?.length) {
+        send("status", { text: "Lecture des fichiers…" });
+        // The originals are kept for download; the model only sees the text.
+        for (const d of parsed.data.documents) {
+          void extras.attachments?.save(parsed.data.conversationId ?? "", d.name, d.data);
+        }
+      }
       const { request, confirm } = await withAttachedDocuments(parsed.data);
       if (confirm) {
         // The panel asks the user and resends with ocr: "yes" or "no";
@@ -963,6 +971,32 @@ export function createRouter(
    * GET /api/conversations/:userId/:conversationId/export?format=md|pdf|docx
    * The thread as a document to download.
    */
+  /**
+   * GET /api/conversations/:userId/:conversationId/attachments/:name
+   * Downloads an original file attached to one of this user's threads.
+   * Re-typed as opaque bytes: never rendered or executed by the browser.
+   */
+  router.get("/conversations/:userId/:conversationId/attachments/:name", async (req: Request, res: Response) => {
+    if (!conversations || !extras.attachments) {
+      return res.status(501).json({ error: "Attachment storage not available" });
+    }
+    try {
+      const userId = req.params.userId as string;
+      const conversationId = req.params.conversationId as string;
+      const name = req.params.name as string;
+      const owned = (await conversations.getConversationHistory(conversationId, 1)).some((m) => m.userId === userId);
+      if (!owned) return res.status(404).json({ error: "Conversation not found" });
+      const buf = await extras.attachments.read(conversationId, name);
+      if (!buf) return res.status(404).json({ error: "Attachment not found" });
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/["\\]/g, "")}"`);
+      res.send(buf);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      res.status(500).json({ error: message });
+    }
+  });
+
   router.get("/conversations/:userId/:conversationId/export", async (req: Request, res: Response) => {
     if (!conversations) return res.status(501).json({ error: "Conversation store not available" });
     const userId = String(req.params.userId);
