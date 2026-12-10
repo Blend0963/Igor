@@ -32,6 +32,19 @@ def test_parse_thin_and_store(tmp_path):
     assert "relation[\"route\"=\"hiking\"]" in T.query((2.0, 48.0, 2.3, 48.2))
 
 
+def test_osmc_symbol_passed_to_the_map():
+    """The waymark (osmc:symbol) goes with the line: its first field is the waymark's colour when `colour` is missing."""
+    geom = [{"lat": 48.0 + i * 0.001, "lon": 2.0} for i in range(5)]
+    els = [{"type": "relation", "id": 9, "tags": {"route": "hiking", "network": "lwn", "osmc:symbol": "yellow:white:yellow_bar"},
+            "members": [{"type": "way", "geometry": geom}]},
+           {"type": "relation", "id": 10, "tags": {"route": "hiking", "network": "nwn", "osmc:symbol": "x" * 200},
+            "members": [{"type": "way", "geometry": geom}]}]
+    feats = T.parse(els)
+    assert feats[0]["props"]["osmc"] == "yellow:white:yellow_bar" and feats[0]["props"]["colour"] == ""
+    assert len(feats[1]["props"]["osmc"]) <= 60
+    assert T.geojson(feats)["features"][0]["properties"]["osmc"] == "yellow:white:yellow_bar"
+
+
 def test_france_keys_cover_france_nearest_home_first():
     keys = T.france_keys(home=(2.35, 48.85))
     assert 1500 < len(keys) < 2200

@@ -18,7 +18,9 @@ export function stampPage(html: string, stamp: string): string {
  * workers, without OpenFreeMap's places and without the free routers: on the
  * site, no Mapbox, no places, no route without a key. Here every foreign
  * address the map really uses is named, https only; nothing else is opened
- * (no eval, no plugin, no foreign frame or form). cards/test/banc.mjs reads
+ * (no eval, no plugin, no foreign frame or form). The marked trails come as
+ * raster tiles from tile.waymarkedtrails.org (no key; the browser fetches them,
+ * so img-src and connect-src both name it). cards/test/banc.mjs reads
  * this list to try the map under it in a real browser: keep it a plain array
  * of double-quoted strings.
  */
@@ -26,9 +28,9 @@ export const SITE_PAGE_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://api.mapbox.com",
   "style-src 'self' 'unsafe-inline' https://api.mapbox.com",
-  "img-src 'self' blob: data: https://api.mapbox.com https://*.tiles.mapbox.com https://server.arcgisonline.com https://data.geopf.fr https://upload.wikimedia.org",
+  "img-src 'self' blob: data: https://api.mapbox.com https://*.tiles.mapbox.com https://server.arcgisonline.com https://data.geopf.fr https://upload.wikimedia.org https://tile.waymarkedtrails.org",
   "media-src 'self' blob:",
-  "connect-src 'self' https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com https://tiles.openfreemap.org https://router.project-osrm.org https://routing.openstreetmap.de https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://*.wikipedia.org https://server.arcgisonline.com https://data.geopf.fr",
+  "connect-src 'self' https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com https://tiles.openfreemap.org https://router.project-osrm.org https://routing.openstreetmap.de https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://*.wikipedia.org https://server.arcgisonline.com https://data.geopf.fr https://tile.waymarkedtrails.org",
   "worker-src 'self' blob:",
   "child-src blob:",
   "manifest-src 'self'",

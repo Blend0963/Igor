@@ -26,6 +26,9 @@ from typing import Any
 V = 1
 NOM_MAX = 60
 MAX_VARIANTES = ("nuit", "jour")
+# L'usage d'un thème (facultatif) : ce que la carte allume avec lui (Randonnée : sentiers,
+# relief, courbes de niveau). Une liste fermée, comme le reste.
+USAGES = ("conduite", "ville", "randonnee", "transports")
 
 # ----- les emplacements de couleur (liste fermée) -----
 # Les couches d'Igor, rangées par familles ; les mêmes clés que la palette de la
@@ -248,7 +251,7 @@ def verifier_theme(brut: Any) -> tuple[dict[str, Any], list[str]]:
     notices: list[str] = []
     if not isinstance(brut, dict):
         raise ThemeRefused("thème refusé : un objet est attendu")
-    inconnues = set(brut.keys()) - {"v", "nom", "base", "variantes"}
+    inconnues = set(brut.keys()) - {"v", "nom", "base", "variantes", "usage"}
     if inconnues:
         raise ThemeRefused(f"thème refusé : clés inconnues ({', '.join(sorted(inconnues))})")
     if brut.get("v") != V:
@@ -262,7 +265,12 @@ def verifier_theme(brut: Any) -> tuple[dict[str, Any], list[str]]:
         raise ThemeRefused("thème refusé : il faut exactement deux variantes (nuit, jour)")
     une = _variante_igor if base == "igor" else _variante_standard
     out_var = {nom_v: une(variantes[nom_v], f"variantes.{nom_v}", notices) for nom_v in MAX_VARIANTES}
-    return {"v": V, "nom": nom, "base": base, "variantes": out_var}, notices
+    out: dict[str, Any] = {"v": V, "nom": nom, "base": base, "variantes": out_var}
+    if "usage" in brut:
+        if not isinstance(brut["usage"], str) or brut["usage"] not in USAGES:
+            raise ThemeRefused("thème refusé : usage inconnu (conduite, ville, randonnee ou transports)")
+        out["usage"] = brut["usage"]
+    return out, notices
 
 
 # ----- traduction d'un style d'Igor en palette de la carte -----

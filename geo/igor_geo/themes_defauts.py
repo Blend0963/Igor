@@ -1,4 +1,10 @@
-"""Les six thèmes de départ (croquis 75, §3), dans le format vérifié par themes.py.
+"""Les thèmes de départ (croquis 75, §3), dans le format vérifié par themes.py.
+
+Depuis le 10 décembre 2026, les premiers sont les thèmes PAR USAGE, dans la palette
+d'Igor : Conduite (nuit), Ville, Randonnée, Transports. Ils portent leur `usage`, que
+la carte lit pour allumer ce qui va avec (Randonnée : les sentiers balisés, le relief
+et les courbes de niveau). « Contraste de nuit » est devenu Conduite, « Relief » est
+devenu Randonnée.
 
 Ils ne se modifient ni ne se suppriment : on les COPIE pour partir d'eux. Ils sont
 donnés par igor-geo (`GET /geo/themes/defauts`) pour que le site, l'application et
@@ -43,9 +49,12 @@ def _variante_igor(variante: str, overrides: dict[str, str] | None = None, taill
 
 
 def _theme_igor(nom: str, nuit_over: dict[str, str] | None = None, jour_over: dict[str, str] | None = None,
-                tailles: dict[str, float] | None = None) -> dict[str, Any]:
-    return {"v": 1, "nom": nom, "base": "igor",
-            "variantes": {"nuit": _variante_igor("nuit", nuit_over, tailles), "jour": _variante_igor("jour", jour_over, tailles)}}
+                tailles: dict[str, float] | None = None, usage: str | None = None) -> dict[str, Any]:
+    th: dict[str, Any] = {"v": 1, "nom": nom, "base": "igor",
+                          "variantes": {"nuit": _variante_igor("nuit", nuit_over, tailles), "jour": _variante_igor("jour", jour_over, tailles)}}
+    if usage:
+        th["usage"] = usage
+    return th
 
 
 # Sobre : gris, peu de couleur (on ternit routes et verdure).
@@ -69,9 +78,18 @@ _PAPIER_JOUR = {"bg": "#f3ead6", "earth": "#f3ead6", "urban": "#efe3cb", "water"
                 "hwcase": "#9b5a2a", "major": "#f2c98a", "minor": "#fffaf0", "city": "#4a3b2a", "cityhalo": "#f3ead6",
                 "quarter": "#7a6650", "halo": "#f3ead6", "trace": "#c0442a", "trace_case": "#fff6e6"}
 
-# Relief : pour la marche (verdure franche).
-_RELIEF_NUIT = {"wood": "#1b4a28", "park": "#1d4a2a"}
-_RELIEF_JOUR = {"wood": "#9fc286", "park": "#bcd6a4"}
+# Randonnée : verdure franche, chemins en ambre d'Igor (les sentiers balisés, le relief
+# et les courbes de niveau sont allumés par la carte, d'après l'usage).
+_RANDO_NUIT = {"wood": "#1b4a28", "park": "#1d4a2a", "grass": "#1f3a24", "path": "#e2a94a"}
+_RANDO_JOUR = {"wood": "#9fc286", "park": "#bcd6a4", "grass": "#cfe0bd", "path": "#b07a1a"}
+
+# Ville : les bâtiments et les noms des quartiers en avant, le reste sobre.
+_VILLE_NUIT = {"bld": "#34312d", "bld2": "#25231f", "quarter": "#ece7de", "city": "#ece7de", "park": "#1a2a1e"}
+_VILLE_JOUR = {"bld": "#d9d2c6", "bld2": "#c4bcae", "quarter": "#2a2722", "city": "#131211", "cityhalo": "#f4f0e8"}
+
+# Transports : les voies ferrées en violet d'Igor, les routes ternies (comme Sobre).
+_TRANSPORTS_NUIT = {**_SOBRE_NUIT, "rail": "#b48ce0"}
+_TRANSPORTS_JOUR = {**_SOBRE_JOUR, "rail": "#7a52b0"}
 
 
 def _theme_standard() -> dict[str, Any]:
@@ -89,13 +107,19 @@ def _theme_standard() -> dict[str, Any]:
 
 
 def defauts() -> list[dict[str, Any]]:
-    """Les six thèmes de départ, chacun avec un identifiant « depart:<clé> » (non modifiable)."""
+    """Les thèmes de départ, chacun avec un identifiant « depart:<clé> » (ni modifiable ni supprimable) :
+    d'abord les quatre par usage, puis les autres."""
     return [
+        {"id": "depart:conduite", "ligne": "pour conduire de nuit : sol noir, routes claires, tracé épais",
+         "theme": _theme_igor("Conduite", _CONTRASTE_NUIT, _CONTRASTE_JOUR, {"trace_px": 10.0}, usage="conduite")},
+        {"id": "depart:ville", "ligne": "pour la ville : bâtiments et quartiers en avant",
+         "theme": _theme_igor("Ville", _VILLE_NUIT, _VILLE_JOUR, {"nom_quartier": 15.0, "batiments_hauteur": 1.2}, usage="ville")},
+        {"id": "depart:randonnee", "ligne": "pour marcher : sentiers balisés, relief et courbes de niveau",
+         "theme": _theme_igor("Randonnée", _RANDO_NUIT, _RANDO_JOUR, usage="randonnee")},
+        {"id": "depart:transports", "ligne": "pour le train et le métro : voies ferrées en avant, routes ternies",
+         "theme": _theme_igor("Transports", _TRANSPORTS_NUIT, _TRANSPORTS_JOUR, usage="transports")},
         {"id": "depart:igor", "ligne": "la palette « Atelier » d'Explorer, nuit et jour", "theme": _theme_igor("Igor")},
         {"id": "depart:sobre", "ligne": "gris, peu de couleur", "theme": _theme_igor("Sobre", _SOBRE_NUIT, _SOBRE_JOUR)},
-        {"id": "depart:contraste", "ligne": "pour conduire de nuit : sol noir, routes claires, tracé épais",
-         "theme": _theme_igor("Contraste de nuit", _CONTRASTE_NUIT, _CONTRASTE_JOUR, {"trace_px": 10.0})},
         {"id": "depart:papier", "ligne": "clair et chaud, comme une carte imprimée", "theme": _theme_igor("Papier", _PAPIER_NUIT, _PAPIER_JOUR)},
-        {"id": "depart:relief", "ligne": "pour la marche : verdure franche", "theme": _theme_igor("Relief", _RELIEF_NUIT, _RELIEF_JOUR)},
         {"id": "depart:standard", "ligne": "le style 3D éclairé de Mapbox, réglé par ses propriétés", "theme": _theme_standard()},
     ]
