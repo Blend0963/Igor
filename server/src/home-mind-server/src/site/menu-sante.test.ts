@@ -29,3 +29,14 @@ describe("la page Santé : le retour à la maison sur le mur", () => {
     expect(js).toContain("mur.checked = r.murRetour === true;");
   });
 });
+
+describe("la page Sport : le nom et la catégorie d'une séance (demande 9)", () => {
+  it("montre le nom choisi (sinon le sport) et la catégorie, et renomme par POST …/nom", () => {
+    const js = lis("sport.js");
+    expect(js).toContain("function titreDe(s) { return s.nom || sportDe(s.sport)[0]; }");
+    expect(js).toContain('["course", "Course"], ["velo", "Vélo"], ["randonnee", "Randonnée"], ["marche", "Marche"], ["natation", "Natation"], ["musculation", "Musculation"], ["autre", "Autre"]');
+    expect(js).toContain('"/montre/seance/" + encodeURIComponent(s.id) + "/nom"');
+    // Le nom passe par textContent (el), jamais par innerHTML.
+    expect(js).not.toMatch(/innerHTML/);
+  });
+});

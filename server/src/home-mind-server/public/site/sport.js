@@ -13,6 +13,8 @@
   var SVG = "http://www.w3.org/2000/svg";
   var ONGLETS = [["sante", "Santé", "/site/sante"], ["sport", "Sport", "/site/sport"]];
   var SPORTS = { course: ["Course", "run"], trail: ["Trail", "run"], marche: ["Marche", "walk"], randonnee: ["Randonnée", "hiking"], velo: ["Vélo", "bike"], vtt: ["VTT", "bike"], natation: ["Natation", "swim"], salle: ["Salle", "dumbbell"], autre: ["Activité", "pulse"] };
+  // Les catégories d'une séance (site/montre-etiquettes.ts) : une liste courte et fixe.
+  var CATEGORIES = [["course", "Course"], ["velo", "Vélo"], ["randonnee", "Randonnée"], ["marche", "Marche"], ["natation", "Natation"], ["musculation", "Musculation"], ["autre", "Autre"]];
   var Z = ["#5aa9d6", "#7fb58f", "#e2c84a", "#e2a94a", "#e0372f"];
   var COLORATIONS = [["effort", "Effort"], ["allure", "Allure"], ["pente", "Pente"], ["altitude", "Altitude"], ["cadence", "Cadence"]];
   var METEO = { sunny: "ensoleillé", "clear-night": "nuit claire", partlycloudy: "éclaircies", cloudy: "nuageux", fog: "brouillard", rainy: "pluie", pouring: "forte pluie", snowy: "neige", "snowy-rainy": "pluie et neige", lightning: "orage", "lightning-rainy": "orage" };
@@ -22,6 +24,9 @@
   var etat = { seances: [], suite: null, records: [], choisie: null, s: null, coloration: "effort", carte: null };
 
   function sportDe(s) { return SPORTS[s] || SPORTS.autre; }
+  function nomCategorie(k) { for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i][0] === k) return CATEGORIES[i][1]; return "Autre"; }
+  /** Le titre d'une séance : le nom choisi, sinon le sport de la montre. */
+  function titreDe(s) { return s.nom || sportDe(s.sport)[0]; }
   function km(m) { return m == null ? "—" : (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: m < 10000 ? 2 : 1 }); }
   function hms(s) { if (s == null) return "—"; s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
   function allure(sKm) { return sKm == null || !isFinite(sKm) ? "—" : Math.floor(sKm / 60) + ":" + String(Math.round(sKm % 60)).padStart(2, "0"); }
@@ -215,7 +220,7 @@
   /* ---- l'export GPX (fabriqué ici, depuis le flux) ---- */
   function xml(t) { return String(t).replace(/[<>&'"]/g, function (ch) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[ch]; }); }
   function gpx(s) {
-    var f = s.flux, l = ['<?xml version="1.0" encoding="UTF-8"?>', '<gpx version="1.1" creator="Igor" xmlns="http://www.topografix.com/GPX/1/1">', "<trk><name>" + xml(sportDe(s.sport)[0] + " " + C.jourCourt(s.debut)) + "</name><trkseg>"];
+    var f = s.flux, l = ['<?xml version="1.0" encoding="UTF-8"?>', '<gpx version="1.1" creator="Igor" xmlns="http://www.topografix.com/GPX/1/1">', "<trk><name>" + xml(titreDe(s) + " " + C.jourCourt(s.debut)) + "</name><trkseg>"];
     for (var i = 0; i < f.t.length; i++) {
       if (f.lat[i] == null || f.lon[i] == null) continue;
       l.push('<trkpt lat="' + Number(f.lat[i]).toFixed(7) + '" lon="' + Number(f.lon[i]).toFixed(7) + '">' + (f.alt[i] != null ? "<ele>" + Number(f.alt[i]).toFixed(1) + "</ele>" : "") + "<time>" + new Date(s.debut + f.t[i] * 1000).toISOString() + "</time></trkpt>");
@@ -225,10 +230,34 @@
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
+  /** Renommer une séance et la ranger dans une catégorie (demande 9) : gardés par le site, revus par le téléphone. */
+  function renommer(s) {
+    C.dialogue(function (b, fermer) {
+      el("h3", "", b, "Renommer la séance");
+      el("p", "", b, sportDe(s.sport)[0] + " du " + C.dateLongue(s.debut) + ". Laissez le nom vide pour reprendre celui du sport.");
+      var nom = el("input", null, b); nom.type = "text"; nom.maxLength = 60; nom.value = s.nom || ""; nom.placeholder = sportDe(s.sport)[0];
+      nom.setAttribute("aria-label", "Nom de la séance");
+      var sel = el("select", null, b); sel.setAttribute("aria-label", "Catégorie");
+      CATEGORIES.forEach(function (k) { var o = el("option", null, sel, k[1]); o.value = k[0]; if (k[0] === s.categorie) o.selected = true; });
+      var err = el("div", "erreur", b), pied = el("div", "dfoot", b);
+      bouton("Annuler", "", pied, null, fermer);
+      bouton("Garder", "", pied, "check", function () {
+        var v = nom.value.replace(/\s+/g, " ").trim();
+        C.api("POST", "/montre/seance/" + encodeURIComponent(s.id) + "/nom", { nom: v || null, categorie: sel.value }).then(function (r) {
+          fermer();
+          etat.seances.forEach(function (x) { if (x.id === s.id) { x.nom = r.nom; x.categorie = r.categorie; } });
+          if (etat.s && etat.s.id === s.id) { etat.s.nom = r.nom; etat.s.categorie = r.categorie; }
+          dessiner();
+        }, function (e) { err.textContent = e.message; });
+      });
+      nom.focus();
+    });
+  }
+
   function effacer(s) {
     C.dialogue(function (b, fermer) {
       el("h3", "", b, "Effacer cette séance ?");
-      el("p", "", b, sportDe(s.sport)[0] + " du " + C.dateLongue(s.debut) + " : la séance et son fichier FIT sont effacés du site d'Igor, sans retour.");
+      el("p", "", b, titreDe(s) + " du " + C.dateLongue(s.debut) + " : la séance et son fichier FIT sont effacés du site d'Igor, sans retour.");
       var err = el("div", "erreur", b), pied = el("div", "dfoot", b);
       bouton("Annuler", "", pied, null, fermer);
       bouton("Effacer", "red", pied, "delete-outline", function () {
@@ -261,11 +290,11 @@
     x = el("span", "", v, "+" + C.nombre(sem.reduce(function (t, s) { return t + (s.dPlus || 0); }, 0))); el("small", "", x, "m");
     C.section(c.tri, "Séances");
     etat.seances.forEach(function (s) {
-      var sp = sportDe(s.sport), on = s.id === etat.choisie;
+      var on = s.id === etat.choisie;
       var bt = bouton("", "seance-l" + (on ? " on" : ""), c.tri, null, function () { ouvrir(s.id); });
       if (on) bt.setAttribute("aria-current", "true");
       mini(bt, s);
-      var m = el("span", "m", bt); el("span", "t", m, sp[0]); el("span", "s", m, C.quand(s.debut) + " · " + hms(s.dureeS) + (s.allureMoyS && s.gps ? " · " + allure(s.allureMoyS) + "/km" : ""));
+      var m = el("span", "m", bt); el("span", "t", m, titreDe(s)); el("span", "s", m, nomCategorie(s.categorie) + " · " + C.quand(s.debut) + " · " + hms(s.dureeS) + (s.allureMoyS && s.gps ? " · " + allure(s.allureMoyS) + "/km" : ""));
       var kk = el("span", "km", bt, s.distanceM != null ? km(s.distanceM) : String(Math.round(s.dureeS / 60))); el("small", "mute", kk, s.distanceM != null ? " km" : " min");
     });
     if (etat.suite) bouton("Séances plus anciennes", "lien", c.tri, "chevron-right", function () { charger(true); }).style.margin = "8px 10px";
@@ -294,13 +323,14 @@
       el("div", "", v, "Les séances enregistrées par la montre arrivent ici par l'application Igor du téléphone.");
       return;
     }
-    var sp = sportDe(s.sport);
-    c.titre.textContent = sp[0] + (s.distanceM != null ? " · " + km(s.distanceM) + " km" : " · " + hms(s.dureeS));
+    c.titre.textContent = titreDe(s) + (s.distanceM != null ? " · " + km(s.distanceM) + " km" : " · " + hms(s.dureeS));
     C.chip(c.chips, C.dateLongue(s.debut), "", "calendar-month-outline");
+    C.chip(c.chips, nomCategorie(s.categorie), "", sportDe(s.sport)[1]);
     if (s.meteo) C.chip(c.chips, (s.meteo.temp != null ? Math.round(s.meteo.temp) + " °C" : "") + (s.meteo.condition ? (s.meteo.temp != null ? " · " : "") + (METEO[s.meteo.condition] || s.meteo.condition) : "") + (s.meteo.vent != null ? " · vent " + Math.round(s.meteo.vent) + " km/h" : ""), "", "weather-partly-cloudy");
     if (!s.gps) C.chip(c.chips, "sans GPS", "amb");
     if (s.fitId) { var a = el("a", "", c.actions); a.href = "/site/api/montre/fit/" + encodeURIComponent(s.fitId); a.download = s.fitId + ".fit"; var bf = bouton("FIT", "", a, "download-outline"); bf.tabIndex = -1; a.title = "Exporter le fichier FIT"; }
     if (s.gps) bouton("GPX", "", c.actions, "download-outline", function () { gpx(s); }).title = "Exporter en GPX";
+    bouton("Renommer", "", c.actions, "pencil-outline", function () { renommer(s); }).title = "Renommer la séance et choisir sa catégorie";
     bouton("", "ib", c.actions, "delete-outline", function () { effacer(s); }).setAttribute("aria-label", "Effacer la séance");
 
     var g = el("div", "seance-g", c.contenu);
