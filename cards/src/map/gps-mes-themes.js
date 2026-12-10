@@ -63,7 +63,7 @@
           ? "<span class='q'>Supprimer ?</span><button class='oui' data-oui='" + t.id + "'" + (S.occupe ? " disabled" : "") + ">Oui, supprimer</button><button class='non' data-non='1'>Non</button>"
           : "<button class='sup' data-sup='" + t.id + "'>Supprimer</button>";
         return "<li><div class='n'><b>" + esc(t.nom) + "</b>" + usage(t.usage, t.nom) + "<small>" + (t.base === "standard" ? "Mapbox Standard" : "Style d'Igor") +
-          (t.versions > 1 ? " · " + t.versions + " versions" : "") + "</small></div>" + droite + "</li>";
+          ((Number(t.versions) | 0) > 1 ? " · " + (Number(t.versions) | 0) + " versions" : "") + "</small></div>" + droite + "</li>";
       }).join("");
       r.innerHTML = "<style>" +
         ":host{display:block;font-family:'Igor Barlow',Barlow,'Igor Rubik',Rubik,sans-serif;color:#ece7de}" +
