@@ -3991,8 +3991,17 @@ async def _async_leave_loop(hass: HomeAssistant) -> None:
 
 
 def _leave_origin(hass: HomeAssistant) -> tuple[float, float] | None:
-    """Where you are: the car's / phone's tracker of Igor's options, unless
-    it says home (or is missing): the house."""
+    """Where you are: the house while the presence key is checked in;
+    else the car's / phone's tracker of Igor's options, unless it says home
+    (or is missing): the house."""
+    from .const import CONF_KEY_ENTITY
+    from .presence import home_for_certain
+    from .security import settings as security_settings
+
+    key = security_settings(hass).get(CONF_KEY_ENTITY)
+    key_state = hass.states.get(key) if key else None
+    if key_state is not None and home_for_certain(key_state.state) and hass.config.latitude is not None:
+        return float(hass.config.latitude), float(hass.config.longitude)
     tracker, _dest = _car_settings(hass)
     ph = hass.states.get("device_tracker.igor_telephone")
     fresh_phone = ph is not None and time.time() - ph.last_updated.timestamp() < 900

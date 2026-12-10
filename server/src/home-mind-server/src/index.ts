@@ -40,6 +40,7 @@ import { AttachmentStore } from "./files/attachments.js";
 import { configureVision, createVisionDescriber } from "./llm/vision.js";
 import { Scheduler, setScheduler } from "./jobs/scheduler.js";
 import { HouseWatch, houseContext } from "./jobs/house-watch.js";
+import { keyPresence, type KeyPresence } from "./jobs/presence.js";
 import { StandbyPhrase } from "./jobs/standby-phrase.js";
 import { leanMode } from "./llm/lean.js";
 import { createOneShot } from "./llm/one-shot.js";
@@ -224,13 +225,21 @@ app.get("/api/app-token", appTokenHandler(config.apiToken));
 // owner asked for the threads to lock too (lock_threads; off by default). The
 // key is read past the Assist exposure list: it is rarely exposed.
 let keyReader: HomeAssistantClient | undefined;
+const readKeyState = async (entityId: string) => {
+  keyReader ??= new HomeAssistantClient(config);
+  return (await keyReader.getState(entityId)).state;
+};
 const houseLock = new HouseLock(
   config.conversationStorage === "sqlite" ? path.join(path.dirname(config.conversationDbPath), "house-lock.json") : undefined,
-  async (entityId) => {
-    keyReader ??= new HomeAssistantClient(config);
-    return (await keyReader.getState(entityId)).state;
-  }
+  readKeyState
 );
+// The same key is the owner's proof of presence (jobs/presence.ts): checked in,
+// at home for certain; unreadable, nothing concluded. No key set: undefined.
+const presenceKey = async (): Promise<KeyPresence | undefined> => {
+  const entity = houseLock.settings().keyEntity;
+  if (!entity) return undefined;
+  return keyPresence(await readKeyState(entity).catch(() => undefined));
+};
 // Only the integration (with the token) sets it, never the panel.
 app.post("/api/security", (req, res) => {
   if (isIngressRequest(req)) return res.status(403).json({ error: "Only from the integration." });
@@ -370,11 +379,16 @@ const houseWatch = new HouseWatch(
   {
     readStates: (all) => ha.getStatesForWatch(all),
     readTraces: () => ha.getAutomationTraces(),
-    context: (states) =>
-      houseContext(states, async (entityId) => {
-        const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
-        return Array.isArray(res) ? undefined : res.service_response;
-      }),
+    presenceKey,
+    context: async (states) =>
+      houseContext(
+        states,
+        async (entityId) => {
+          const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
+          return Array.isArray(res) ? undefined : res.service_response;
+        },
+        await presenceKey()
+      ),
     judge: createOneShot(config, "watch"),
     notify: (title, message) => {
       toDevices(title, message);
@@ -409,11 +423,15 @@ if (phraseMinutes > 0) {
   const phraseEntity = (process.env.STANDBY_PHRASE_ENTITY ?? "").trim() || "sensor.igor_phrase";
   new StandbyPhrase({
     readStates: () => ha.getStatesForWatch(false),
-    context: (states) =>
-      houseContext(states, async (entityId) => {
-        const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
-        return Array.isArray(res) ? undefined : res.service_response;
-      }),
+    context: async (states) =>
+      houseContext(
+        states,
+        async (entityId) => {
+          const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
+          return Array.isArray(res) ? undefined : res.service_response;
+        },
+        await presenceKey()
+      ),
     judge: createOneShot(config, "phrase"),
     publish: (text) => ha.setState(phraseEntity, text, { friendly_name: "Igor phrase", icon: "mdi:format-quote-close" }),
     when: async () => new Date().toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: await scheduler.timeZone() }),

@@ -25,6 +25,7 @@ import type { AutomationTrace, EntityState } from "../ha/client.js";
 import type { IConversationStore } from "../memory/types.js";
 import type { OneShot } from "../llm/one-shot.js";
 import { localParts, notificationText } from "./scheduler.js";
+import { everyoneAway as nobodyHome, presenceLine, type KeyPresence } from "./presence.js";
 
 export const WATCH_THREAD = "mado-thread:house-watch";
 export const WATCH_THREAD_TITLE = "Veille de la maison";
@@ -83,10 +84,10 @@ function sinceText(iso: string, now: Date): string {
  * carries, from one reading to the next, the entities seen working: only
  * those count as "gone unavailable" (a device that never worked is not news).
  */
-export function findIssues(states: EntityState[], now: Date, seenAvailable: Set<string>): WatchFinding[] {
+export function findIssues(states: EntityState[], now: Date, seenAvailable: Set<string>, key?: KeyPresence): WatchFinding[] {
   const out: WatchFinding[] = [];
-  const persons = states.filter((s) => domainOf(s.entity_id) === "person");
-  const everyoneAway = persons.length > 0 && persons.every((p) => p.state !== "home" && p.state !== "unknown" && p.state !== "unavailable");
+  // The presence key, when one is set, wins over the people (jobs/presence.ts).
+  const everyoneAway = nobodyHome(states, key);
   const awayLights: string[] = [];
 
   for (const s of states) {
@@ -231,6 +232,8 @@ export interface HouseWatchDeps {
   readTraces?: () => Promise<AutomationTrace[]>;
   /** The weather forecast and similar context for the model, as text lines. */
   context?: (states: EntityState[]) => Promise<string[]>;
+  /** The presence key, when the integration set one (jobs/presence.ts); undefined: none set. */
+  presenceKey?: () => Promise<KeyPresence | undefined>;
   judge?: OneShot;
   notify: (title: string, message: string) => Promise<void>;
   conversations?: IConversationStore;
@@ -323,7 +326,9 @@ export class HouseWatch {
       const capped = this.memo.sentToday >= this.options.maxPerDay;
 
       const states = watchedStates(await this.deps.readStates(this.options.mode === "all"), this.options.include, this.options.exclude);
-      const findings = findIssues(states, now, this.seen);
+      // A key that cannot be read says nothing: never « everyone has left ».
+      const key = this.deps.presenceKey ? await this.deps.presenceKey().catch((): KeyPresence => "inconnue") : undefined;
+      const findings = findIssues(states, now, this.seen, key);
       if (this.deps.readTraces && now.getTime() - this.lastTraceCheck >= TRACE_CHECK_MS) {
         this.lastTraceCheck = now.getTime();
         try {
@@ -430,7 +435,8 @@ export class HouseWatch {
 /** Context lines for the judgement: weather, forecast, who is home, what is open or on. */
 export async function houseContext(
   states: EntityState[],
-  forecast: (entityId: string) => Promise<unknown>
+  forecast: (entityId: string) => Promise<unknown>,
+  key?: KeyPresence
 ): Promise<string[]> {
   const lines: string[] = [];
   const weather = states.filter((s) => s.entity_id.startsWith("weather."));
@@ -451,6 +457,7 @@ export async function houseContext(
   }
   const persons = states.filter((s) => s.entity_id.startsWith("person."));
   if (persons.length) lines.push(`People: ${persons.map((p) => `${nameOf(p)} ${p.state}`).join(", ")}`);
+  if (key) lines.push(presenceLine(key));
   const open = states.filter(
     (s) =>
       (s.entity_id.startsWith("binary_sensor.") && OPENING_CLASSES.has(String(s.attributes.device_class)) && s.state === "on") ||
