@@ -46,7 +46,7 @@
  *     }
  *   GET /montre/seances?avant=<ms>&n=<1..50>    (avant : par défaut maintenant ; n : 20)
  *     { seances: [Resume], suite: <ms à passer en `avant`> | null, records: [Record] }
- *     Resume = { id, sport, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy,
+ *     Resume = { id, sport, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy,
  *                fitId, gps, allureMoyS, apercu: [[lat, lon]] (64 au plus), meilleurs: {"1000","5000","10000"}
  *                (secondes ou null), zonesS: [5 nombres], zonesMax, meteo: Meteo | null }
  *     Record = { sport, distanceM: {valeur, seance} | null, dureeS: idem, dPlus: idem,
@@ -67,6 +67,9 @@
  * ── Gestes (les deux portes ; le navigateur exige X-Igor-Site: 1) ────────────────────────────────
  *
  *   POST   /montre/reglages        un changement strict (null retire un champ facultatif) → les réglages obtenus
+ *   POST   /montre/seance/:id/nom  {nom?: texte | null, categorie?: <CATEGORIES> | null} (zod strict, un champ au moins ;
+ *                                  null rend la valeur par défaut) → {"ok":true, nom, categorie} | 404 « introuvable »
+ *                                  (site/montre-etiquettes.ts : nom nettoyé, 60 caractères ; jamais journalisé)
  *   DELETE /montre/seance/:id      → {"ok":true} (la séance et son FIT) | 404 « introuvable »
  *   POST   /montre/effacer-tout    {"confirmer": true} → {"ok":true} : tout le carnet de cette personne
  *
@@ -90,6 +93,7 @@ import { Carnets, type CarnetMontre, type MeteoSortie } from "./montre-carnet.js
 import { DATE, ID_SEANCE, lireJour, lireNuit, lireSeance, reglagesSchema, type SeanceContrat } from "./montre-contrat.js";
 import { meteoMontreRoute, avant, lireMeteoMontre, type MeteoMontre } from "./montre-meteo.js";
 import { messageRetour, retourMaison } from "./montre-retour.js";
+import { lireEtiquette } from "./montre-etiquettes.js";
 import { charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -242,6 +246,19 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     if (!r.success) return void erreur(res, 400, "requête refusée");
     if (c.plein()) return void erreur(res, 507, CARNET_PLEIN);
     res.json(c.ecrireReglages(r.data));
+  });
+
+  router.post("/montre/seance/:id/nom", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const chg = lireEtiquette(corps(req));
+    if (!ID_SEANCE.test(id) || !chg) return void erreur(res, 400, "requête refusée");
+    if (c.plein()) return void erreur(res, 507, CARNET_PLEIN);
+    const e = c.ecrireEtiquette(id, chg);
+    if (!e) return void erreur(res, 404, "introuvable");
+    p.log(`[montre] ${cleQuota(req)} : séance renommée`);
+    res.json({ ok: true, nom: e.nom, categorie: e.categorie });
   });
 
   router.delete("/montre/seance/:id", (req, res) => {

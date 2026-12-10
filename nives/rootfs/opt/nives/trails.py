@@ -97,7 +97,7 @@ def parse(elements: list[dict]) -> list[dict]:
         feats.append({
             "id": "r" + str(el.get("id")),
             "props": {"name": str(t.get("name") or "")[:90], "ref": str(t.get("ref") or "")[:20], "net": str(t.get("network") or ""),
-                      "colour": str(t.get("colour") or "")[:20]},
+                      "colour": str(t.get("colour") or "")[:20], "osmc": str(t.get("osmc:symbol") or "")[:60]},
             "info": {k: str(t[k])[:400] for k in INFO_KEYS if t.get(k)},
             "lines": lines,
         })

@@ -14,6 +14,8 @@
  *                                      de points du flux : les portions ne décompressent que ce qui croise
  *   fits(id PK, octets)                le FIT brut, pour l'export
  *   reglages(cle PK, json)             seuils, zones, objectifs
+ *   etiquettes(id PK, nom, categorie)  le nom et la catégorie choisis par la personne (montre-etiquettes.ts),
+ *                                      effacés avec la séance ; la séance reçue n'est jamais réécrite
  *
  * Un jour reçu plusieurs fois (la montre en donne des morceaux) est fusionné ; une nuit, remplacée si
  * elle a changé ; une séance n'est jamais remplacée (son identifiant vient du FIT : un renvoi dit « déjà »).
@@ -35,6 +37,7 @@ import { encodeOwner } from "./geo-relay.js";
 import {
   REGLAGES_DEFAUT, type ChangementReglages, type JourContrat, type NuitContrat, type ReglagesMontre, type SeanceContrat, type TourContrat, type FluxContrat,
 } from "./montre-contrat.js";
+import { categorieDuSport, type Categorie, type ChangementEtiquette } from "./montre-etiquettes.js";
 import {
   cinqMinutes, dateLocale, fusionnerCinq, poulsMaxZones, resumeDe, resumeJour, resumeNuit,
   type PointCinq, type ResumeJour, type ResumeNuit, type ResumeSeance, type SeanceCalcul,
@@ -73,7 +76,9 @@ export interface MeteoSortie {
 }
 
 export type JourLu = ResumeJour & { points: PointCinq[] };
-export type SeanceLue = ResumeSeance & { meteo: MeteoSortie | null };
+/** Le nom choisi (null : aucun) et la catégorie (choisie, sinon celle du sport). */
+export interface Etiquette { nom: string | null; categorie: Categorie }
+export type SeanceLue = ResumeSeance & { meteo: MeteoSortie | null } & Etiquette;
 export type SeanceComplete = SeanceLue & { tours: TourContrat[]; flux: FluxContrat };
 
 export interface CarnetOptions {
@@ -128,6 +133,7 @@ export class CarnetMontre {
       CREATE INDEX IF NOT EXISTS seances_debut ON seances(debut);
       CREATE TABLE IF NOT EXISTS fits (id TEXT PRIMARY KEY, octets BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS etiquettes (id TEXT PRIMARY KEY, nom TEXT, categorie TEXT);
     `);
     this.migrerBoites();
   }
@@ -244,15 +250,35 @@ export class CarnetMontre {
     this.db.prepare("UPDATE seances SET meteo_json = ? WHERE id = ?").run(JSON.stringify(meteo), id);
   }
 
-  private lue(r: { resume_json: string; meteo_json: string | null }): SeanceLue & { tours: TourContrat[] } {
+  private lue(r: { resume_json: string; meteo_json: string | null; nom?: string | null; categorie?: string | null }): SeanceLue & { tours: TourContrat[] } {
     const resume = sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance & { tours: TourContrat[] });
-    return { ...resume, meteo: r.meteo_json ? (JSON.parse(r.meteo_json) as MeteoSortie) : null };
+    return { ...resume, meteo: r.meteo_json ? (JSON.parse(r.meteo_json) as MeteoSortie) : null, ...this.etiquetteDe(resume.sport, r.nom, r.categorie) };
+  }
+
+  private etiquetteDe(sport: string, nom: string | null | undefined, categorie: string | null | undefined): Etiquette {
+    return { nom: nom ?? null, categorie: (categorie as Categorie | null | undefined) ?? categorieDuSport(sport) };
   }
 
   /** Les séances commencées avant `avant` (ms), les plus récentes d'abord, `n` au plus : leurs résumés. */
   lireSeances(avant: number, n: number): SeanceLue[] {
-    return (this.db.prepare("SELECT resume_json, meteo_json FROM seances WHERE debut < ? ORDER BY debut DESC LIMIT ?").all(avant, n) as Array<{ resume_json: string; meteo_json: string | null }>)
+    return (this.db.prepare(`SELECT s.resume_json, s.meteo_json, e.nom, e.categorie FROM seances s LEFT JOIN etiquettes e ON e.id = s.id
+      WHERE s.debut < ? ORDER BY s.debut DESC LIMIT ?`).all(avant, n) as Array<{ resume_json: string; meteo_json: string | null; nom: string | null; categorie: string | null }>)
       .map((r) => { const { tours: _t, ...x } = this.lue(r); return x; });
+  }
+
+  /**
+   * Le nom et la catégorie d'une séance : un champ absent ne change pas, `null` rend la valeur par défaut
+   * (aucun nom, la catégorie du sport). Rend l'étiquette obtenue, ou undefined si la séance n'existe pas.
+   */
+  ecrireEtiquette(id: string, c: ChangementEtiquette): Etiquette | undefined {
+    const s = this.db.prepare("SELECT sport FROM seances WHERE id = ?").get(id) as { sport: string } | undefined;
+    if (!s) return undefined;
+    const avant = this.db.prepare("SELECT nom, categorie FROM etiquettes WHERE id = ?").get(id) as { nom: string | null; categorie: string | null } | undefined;
+    const nom = c.nom !== undefined ? c.nom : avant?.nom ?? null;
+    const categorie = c.categorie !== undefined ? c.categorie : (avant?.categorie as Categorie | null | undefined) ?? null;
+    if (nom === null && categorie === null) this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
+    else this.db.prepare("INSERT INTO etiquettes (id, nom, categorie) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET nom = excluded.nom, categorie = excluded.categorie").run(id, nom, categorie);
+    return this.etiquetteDe(s.sport, nom, categorie);
   }
 
   /** Tous les résumés depuis `depuis` (ms), pour les calculs (records, charge, objectifs). */
@@ -262,7 +288,8 @@ export class CarnetMontre {
   }
 
   lireSeance(id: string): SeanceComplete | undefined {
-    const r = this.db.prepare("SELECT resume_json, meteo_json, flux_gz FROM seances WHERE id = ?").get(id) as { resume_json: string; meteo_json: string | null; flux_gz: Buffer } | undefined;
+    const r = this.db.prepare(`SELECT s.resume_json, s.meteo_json, s.flux_gz, e.nom, e.categorie FROM seances s LEFT JOIN etiquettes e ON e.id = s.id
+      WHERE s.id = ?`).get(id) as { resume_json: string; meteo_json: string | null; flux_gz: Buffer; nom: string | null; categorie: string | null } | undefined;
     if (!r) return undefined;
     return { ...this.lue(r), flux: fluxSansFauxPouls(JSON.parse(gunzipSync(r.flux_gz).toString("utf8")) as FluxContrat) };
   }
@@ -298,6 +325,7 @@ export class CarnetMontre {
     if (!r) return false;
     const fitId = (JSON.parse(r.resume_json) as ResumeSeance).fitId;
     this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
+    this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
     if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
     return true;
   }
@@ -347,7 +375,7 @@ export class CarnetMontre {
 
   /** « Tout effacer » : le carnet entier de cette personne. */
   effacerTout(): void {
-    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages;");
+    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes;");
     this.db.exec("VACUUM");
   }
 

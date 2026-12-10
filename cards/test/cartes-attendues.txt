@@ -50,5 +50,6 @@ igor-car-card
 igor-security-card
 igor-mapbox-card
 igor-gps-card
+igor-map-themes
 igor-theme-editor
 igor-carmedia-card

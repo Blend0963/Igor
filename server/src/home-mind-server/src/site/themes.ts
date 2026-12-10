@@ -19,6 +19,9 @@ export const THEME_V = 1;
 export const NOM_MAX = 60;
 export const VARIANTES = ["nuit", "jour"] as const;
 export type Variante = (typeof VARIANTES)[number];
+/** L'usage d'un thème (facultatif) : ce que la carte allume avec lui (Randonnée : sentiers, relief, courbes). */
+export const USAGES = ["conduite", "ville", "randonnee", "transports"] as const;
+export type Usage = (typeof USAGES)[number];
 
 export const FOND_COULEURS = new Set([
   "bg", "earth", "water", "water2", "park", "grass", "wood", "field", "sand",
@@ -67,6 +70,7 @@ export interface Theme {
   nom: string;
   base: "igor" | "standard";
   variantes: Record<Variante, Record<string, unknown>>;
+  usage?: Usage;
 }
 
 function estNombre(v: unknown): v is number {
@@ -202,7 +206,7 @@ function varianteStandard(brut: unknown, quoi: string, notices: string[]): Recor
 /** Le thème vérifié (nettoyé) et la liste des couches ignorées ; ThemeRefused sinon. */
 export function verifierTheme(brut: unknown): { theme: Theme; notices: string[] } {
   const notices: string[] = [];
-  const o = sansAutresCles(brut, ["v", "nom", "base", "variantes"], "thème");
+  const o = sansAutresCles(brut, ["v", "nom", "base", "variantes", "usage"], "thème");
   if (o.v !== THEME_V) throw new ThemeRefused("thème refusé : version du format inconnue");
   if (o.base !== "igor" && o.base !== "standard") throw new ThemeRefused("thème refusé : base inconnue (igor ou standard)");
   const nom = texteUneLigne(o.nom, NOM_MAX, "nom");
@@ -215,7 +219,14 @@ export function verifierTheme(brut: unknown): { theme: Theme; notices: string[] 
     nuit: une(variantes.nuit, "variantes.nuit", notices),
     jour: une(variantes.jour, "variantes.jour", notices),
   };
-  return { theme: { v: THEME_V, nom, base: o.base, variantes: out }, notices };
+  const theme: Theme = { v: THEME_V, nom, base: o.base, variantes: out };
+  if ("usage" in o) {
+    if (typeof o.usage !== "string" || !(USAGES as readonly string[]).includes(o.usage)) {
+      throw new ThemeRefused("thème refusé : usage inconnu (conduite, ville, randonnee ou transports)");
+    }
+    theme.usage = o.usage as Usage;
+  }
+  return { theme, notices };
 }
 
 /** Garde au plus `max` versions, la plus récente d'abord (côté site : avant de relayer). */

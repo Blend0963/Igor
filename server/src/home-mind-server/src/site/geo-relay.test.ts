@@ -200,6 +200,23 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     expect(geo.seen.at(-1)!.headers["content-type"]).toBe("application/json");
   });
 
+  it("relays the deletion of one's own map theme, only with the site's own header, under one's own name", async () => {
+    // igor-geo keeps each person's themes apart (the owner) and refuses Igor's own (« depart:… », 403):
+    // the site only checks who asks, as for every other route of the map.
+    const before = geo.seen.length;
+    expect((await raw(origin, "DELETE", "/site/geo/themes/0123456789ab", {})).status).toBe(401);
+    expect((await raw(origin, "DELETE", "/site/geo/themes/0123456789ab", who("invites"))).status).toBe(403);
+    expect((await raw(origin, "DELETE", "/site/geo/themes/0123456789ab", who("famille"))).status).toBe(400);
+    expect(geo.seen.length).toBe(before);
+    const r = await raw(origin, "DELETE", "/site/geo/themes/0123456789ab", { ...who("famille"), "x-igor-site": "1" });
+    expect(r.status).toBe(200);
+    const s = geo.seen.at(-1)!;
+    expect(s.method).toBe("DELETE");
+    expect(s.url).toBe("/geo/themes/0123456789ab");
+    expect(s.headers["x-igor-geo-level"]).toBe("tout");
+    expect(s.headers["x-igor-geo-owner"]).toBe(b64("zoe"));
+  });
+
   it("refuses a body over 2 MB", async () => {
     const r = await raw(origin, "POST", "/site/geo/call/x", { ...who("carte"), "x-igor-site": "1", "content-type": "application/json" }, Buffer.alloc(2 * 1024 * 1024 + 10, 32));
     expect(r.status).toBe(413);
