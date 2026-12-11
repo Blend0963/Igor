@@ -15,7 +15,7 @@ import type { IMemoryStore } from "../memory/interface.js";
 export const ROLES_BANC: Role[] = parseRoles({
   roles: [
     { name: "proprietaire", groups: ["admins"], pages: ["appareils"], talk: true },
-    { name: "famille", groups: ["famille"], pages: ["rappels"], talk: true },
+    { name: "famille", groups: ["famille"], pages: ["rappels", "agenda"], talk: true },
     { name: "invite", groups: ["invites"], pages: [] },
     { name: "telephone", device: true, admin: true, notify: true, phone: "tout" },
     { name: "autoradio", device: true, phone: "telecommande" },

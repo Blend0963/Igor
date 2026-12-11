@@ -43,6 +43,14 @@ const PERSONNE = /^[A-Za-z0-9._@-]{1,64}$/;
 const MODELE = /^[A-Za-z0-9._:/@-]{1,100}$/;
 const MOTIF_ENTITE = /^[a-z0-9_]+\.[a-z0-9_*]+$|^[a-z0-9_*]+\.\*$/;
 
+const fuseauConnu = (tz: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(tz);
+  } catch {
+    return false;
+  }
+};
 const texte = (max: number) => z.string().max(max, `au plus ${max} caractères`).refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), "caractères de contrôle refusés");
 const ligne = (max: number, motif: RegExp, quoi: string) => z.string().max(max).regex(motif, quoi);
 const entier = (min: number, max: number) => z.number().int("un nombre entier").min(min, `au moins ${min}`).max(max, `au plus ${max}`);
@@ -61,6 +69,7 @@ const tarifs = z.string().max(8000).refine((v) => {
 
 const IGOR = "Igor", MODELES = "Modèles", VOIX = "Voix", MAISON = "Maison", RESUME = "Résumé du matin", COUTS = "Coûts", CODE = "Igor Code", JOURNAL = "Journal";
 const MUSIQUE = "Reconnaissance musicale";
+const AGENDA = "Agenda";
 
 export const REGLAGES: readonly DefReglage[] = [
   // Igor
@@ -121,6 +130,12 @@ export const REGLAGES: readonly DefReglage[] = [
   // Reconnaissance musicale (musique/acrcloud.ts) : l'hôte n'est pas un secret, c'est le nom public de la région.
   { cle: "musique_hote", famille: MUSIQUE, titre: "ACRCloud : hôte", aide: "L'hôte de votre projet ACRCloud, de la forme identify-<région>.acrcloud.com. La clé et le secret se saisissent plus bas. Vide : pas de reconnaissance musicale.", type: "texte", defaut: "", redemarrage: false, env: "ACRCLOUD_HOST", valider: ligne(80, HOTE_ACR, "identify-<région>.acrcloud.com (ou .cn), sans https:// ni chemin") },
   { cle: "musique_par_jour", famille: MUSIQUE, titre: "Reconnaissances par jour", aide: "Pour toute la maison, de 1 à 1000 (chaque appareil : 30 au plus).", type: "nombre", defaut: 50, redemarrage: false, env: "ACRCLOUD_DAILY_MAX", valider: entier(1, 1000) },
+  // Agenda (agenda/, llm/agenda-outils.ts) : lus à chaud dans le magasin ; le mot de passe d'application est un secret (plus bas).
+  { cle: "fuseau", famille: AGENDA, titre: "Fuseau de la maison", aide: "Par exemple Europe/Paris. Pour l'agenda et les rappels. Vide : celui de Home Assistant, sinon celui de la machine.", type: "texte", defaut: "", redemarrage: false, valider: z.string().max(64).refine((v) => v === "" || fuseauConnu(v), "un fuseau comme Europe/Paris") },
+  { cle: "agenda_nextcloud_url", famille: AGENDA, titre: "Nextcloud : adresse", aide: "L'adresse de votre Nextcloud, en https://. Vide : seulement le calendrier local d'Igor.", type: "texte", defaut: "", redemarrage: false, valider: z.string().max(300).refine((v) => v === "" || /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~\/-]*)?$/.test(v), "https://nom.du.serveur (https seulement)") },
+  { cle: "agenda_nextcloud_utilisateur", famille: AGENDA, titre: "Nextcloud : utilisateur", aide: "Le nom d'utilisateur Nextcloud. Le mot de passe d'application se saisit plus bas.", type: "texte", defaut: "", redemarrage: false, valider: ligne(100, /^[A-Za-z0-9._@+-]{0,100}$/, "lettres, chiffres, . _ @ + -") },
+  { cle: "agenda_personne", famille: AGENDA, titre: "Agenda Nextcloud de", aide: "L'utilisateur du portier à qui ce compte Nextcloud appartient. Vide : le propriétaire d'Igor.", type: "texte", defaut: "", redemarrage: false, valider: ligne(64, /^[A-Za-z0-9._@-]{0,64}$/, "lettres, chiffres, . _ @ -") },
+  { cle: "agenda_sync_minutes", famille: AGENDA, titre: "Synchroniser toutes les (minutes)", aide: "De 1 à 60.", type: "nombre", defaut: 5, redemarrage: false, valider: entier(1, 60) },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];
@@ -131,6 +146,7 @@ export const SECRETS: readonly DefSecret[] = [
   { cle: "local_cle", titre: "Modèle local", aide: "Si le serveur du modèle local en demande une.", env: "LOCAL_LLM_KEY" },
   { cle: "acrcloud_cle", titre: "ACRCloud : clé", aide: "La clé d'accès (access key) du projet ACRCloud, pour « c'est quoi cette chanson ? ».", env: "ACRCLOUD_ACCESS_KEY" },
   { cle: "acrcloud_secret", titre: "ACRCloud : secret", aide: "Le secret d'accès (access secret) du même projet.", env: "ACRCLOUD_ACCESS_SECRET" },
+  { cle: "agenda_nextcloud_mdp", titre: "Nextcloud : mot de passe d'application (agenda)", aide: "Créé dans Nextcloud (Paramètres personnels › Sécurité), réservé à Igor. Il reste sur le serveur.", env: "AGENDA_NEXTCLOUD_PASSWORD" },
 ];
 
 /** La clé SSH de la Sandbox, fabriquée sur la VM par le script de l'atelier ; jamais réglée par une route. */

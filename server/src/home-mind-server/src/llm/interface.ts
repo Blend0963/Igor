@@ -57,6 +57,11 @@ export interface ChatRequest {
    */
   santePour?: string;
   /**
+   * The person whose notes this turn may reach (llm/notes-outils.ts): set like `santePour` (their
+   * `phone: "tout"` phone, their own site thread). Used only when equal to `userId`.
+   */
+  notesPour?: string;
+  /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread
    * (codeMode === false) never gets them (llm/tool-policy.ts).

@@ -1,0 +1,48 @@
+import { describe, it, expect } from "vitest";
+import { deviceAskRequest } from "./device-ask.js";
+
+// Demande 14 : l'assistant vocal de l'application (téléphone, autoradio) passe par /site/app/igor/ask,
+// qui appelait le LLM sans aucune consigne : Igor y répondait avec son identité intégrée, alors que
+// les fils (site/fils.ts) reçoivent la consigne commune et celle des fils.
+const prompts = { commune: "Tu t'appelles Igor et tu tutoies.", voix: "À voix haute, deux phrases au plus.", fil: "Dans un fil, détaille." };
+const base = { owner: "pierre", deviceId: "tel1", text: "Bonjour", prompts };
+
+describe("deviceAskRequest", () => {
+  it("une question dite (assistant vocal) porte la consigne commune puis celle de la voix", () => {
+    const r = deviceAskRequest({ ...base, spoken: true });
+    expect(r.customPrompt).toBe(`${prompts.commune}\n\n${prompts.voix}`);
+    expect(r.isVoice).toBe(true);
+    expect(r.spoken).toBe(true);
+  });
+
+  it("une question écrite de l'appareil porte la consigne commune puis celle des fils", () => {
+    const r = deviceAskRequest({ ...base, spoken: false });
+    expect(r.customPrompt).toBe(`${prompts.commune}\n\n${prompts.fil}`);
+    expect(r.isVoice).toBe(false);
+    expect(r.spoken).toBeUndefined();
+  });
+
+  it("la consigne commune seule suffit", () => {
+    expect(deviceAskRequest({ ...base, spoken: true, prompts: { commune: "  Sois bref.  " } }).customPrompt).toBe("Sois bref.");
+  });
+
+  it("aucune consigne réglée : l'identité intégrée (pas de customPrompt)", () => {
+    expect("customPrompt" in deviceAskRequest({ ...base, spoken: true, prompts: {} })).toBe(false);
+  });
+
+  it("garde le reste du tour d'appareil (fil propre, appareil, portée, santé)", () => {
+    const reach = { mayCall: () => false, mayRead: () => false };
+    const r = deviceAskRequest({ ...base, spoken: false, reach, sante: true, images: ["data:image/png;base64,AA"] });
+    expect(r.conversationId).toBe("mado-thread:app-tel1");
+    expect(r.userId).toBe("pierre");
+    expect(r.deviceId).toBe("tel1");
+    expect(r.fromDevice).toBe(reach);
+    expect(r.santePour).toBeUndefined();
+    expect(r.notesPour).toBeUndefined();
+    expect(r.reasoning).toBe("low");
+    expect(r.images).toEqual(["data:image/png;base64,AA"]);
+    expect(deviceAskRequest({ ...base, spoken: false, sante: true }).santePour).toBe("pierre");
+    expect(deviceAskRequest({ ...base, spoken: false, sante: true }).notesPour).toBe("pierre");
+    expect(deviceAskRequest({ ...base, spoken: true }).reasoning).toBeUndefined();
+  });
+});

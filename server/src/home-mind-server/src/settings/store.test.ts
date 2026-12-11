@@ -19,10 +19,22 @@ describe("le schéma des réglages du cœur (K2)", () => {
       "resume_heure", "resume_consigne", "couts_alerte", "tarifs", "prix_ocr",
       "sandbox_hote", "sandbox_port", "sandbox_utilisateur", "sandbox_delai", "journal",
       "musique_hote", "musique_par_jour",
+      "fuseau", "agenda_nextcloud_url", "agenda_nextcloud_utilisateur", "agenda_personne", "agenda_sync_minutes",
     ]) expect(cles).toContain(c);
     expect(REGLAGES.find((r) => r.cle === "voix")!.env).toBe("TTS_VOICE");
     expect(REGLAGES.find((r) => r.cle === "memoire_apprentissage")!.defaut).toBe("explicit");
-    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"]]);
+    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"]]);
+  });
+
+  it("l'agenda : le fuseau connu, Nextcloud en https seulement, le mot de passe en secret", () => {
+    expect(verifierValeur("fuseau", "Europe/Paris").ok).toBe(true);
+    expect(verifierValeur("fuseau", "").ok).toBe(true);
+    for (const mauvais of ["Mars/Olympus", "Europe/Paris\nX", "../etc"]) expect(verifierValeur("fuseau", mauvais).ok, mauvais).toBe(false);
+    expect(verifierValeur("agenda_nextcloud_url", "https://cloud.example.org").ok).toBe(true);
+    expect(verifierValeur("agenda_nextcloud_url", "https://cloud.example.org/nextcloud").ok).toBe(true);
+    for (const mauvais of ["http://cloud.example.org", "https://a@cloud.example.org", "https://cloud.example.org/?x=1", "ftp://x"]) expect(verifierValeur("agenda_nextcloud_url", mauvais).ok, mauvais).toBe(false);
+    expect(verifierValeur("agenda_nextcloud_mdp", "x").ok).toBe(false);
+    expect(JSON.stringify(secretsPublics())).not.toMatch(/AGENDA_NEXTCLOUD/);
   });
 
   it("la reconnaissance musicale : l'hôte validé, le plafond borné, les secrets listés sans valeur", () => {
@@ -118,7 +130,7 @@ describe("le magasin des réglages du cœur", () => {
 
   it("les secrets : un fichier 600 par clé, « reglee » ou « vide », jamais dans reglages.json ni l'historique ni le journal", () => {
     const s = open();
-    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide" });
+    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide" });
     expect(s.ecrireSecret("mistral", SECRET, "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("reglee");
     const f = path.join(dir, "secrets", "mistral");

@@ -12,6 +12,8 @@ import { HA_TOOLS } from "./tools.js";
 import { filterTools } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
+import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
+import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
 import { toAnthropicTools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneReads, phoneToolsFor, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { randomUUID } from "node:crypto";
@@ -108,7 +110,9 @@ export class LLMClient implements IChatEngine {
     // suppressExtraction back onto it, so per-call literals would drop the flag.
     // Le carnet de la montre : seulement pour la personne du tour elle-même (llm/sante-outils.ts).
     const santePour = request.santePour && request.santePour === userId && !request.unattended && !request.fromDevice ? request.santePour : undefined;
-    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true, ...(santePour ? { santePour } : {}) };
+    // Les notes : seulement pour la personne du tour elle-même (llm/notes-outils.ts).
+    const notesPour = request.notesPour && request.notesPour === userId && !request.unattended && !request.fromDevice ? request.notesPour : undefined;
+    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true, ...(santePour ? { santePour } : {}), ...(notesPour ? { notesPour } : {}) };
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.
@@ -220,10 +224,10 @@ export class LLMClient implements IChatEngine {
     }
 
     events.onTurn?.();
-    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour };
+    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
-    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
+    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,
@@ -264,7 +268,7 @@ export class LLMClient implements IChatEngine {
 
       // A private read anywhere in the batch (the phone, the health log) withholds sending for the whole
       // batch: calls run in parallel, so one listed before the read must not slip through (llm/phone-tools.ts).
-      if (toolBlocks.some((b) => isSanteOutil(b.name) || phoneReads(b.name, b.input as Record<string, unknown>))) toolCtx.lecturePrivee = true;
+      if (toolBlocks.some((b) => isSanteOutil(b.name) || NOTES_LECTURES.has(b.name) || phoneReads(b.name, b.input as Record<string, unknown>))) toolCtx.lecturePrivee = true;
 
       const toolPromises = toolBlocks.map(async (block) => {
         toolsUsed.push(block.name);
@@ -334,7 +338,7 @@ export class LLMClient implements IChatEngine {
     // forget_memory call touched this turn are filtered out of the extraction
     // so they can't be re-learned from the "forget that X" transcript.
     // Nor a turn that used the phone: what was read there is never learned.
-    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t))) {
+    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t))) {
       extractAndStoreFacts(
         this.memory,
         this.extractor,

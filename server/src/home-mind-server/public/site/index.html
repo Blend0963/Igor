@@ -120,10 +120,10 @@ fetch("/site/api/me", { credentials: "same-origin" }).then(function (r) { return
   var TOUCH = { light: "toggle", switch: "toggle", input_boolean: "toggle", fan: "toggle", cover: null, scene: "turn_on", script: "turn_on" };
   var TITLES = { light: "Lumières", switch: "Prises et interrupteurs", input_boolean: "Interrupteurs", fan: "Ventilation", cover: "Volets", scene: "Scènes", script: "Scripts", climate: "Chauffage", media_player: "Médias", weather: "Météo", sensor: "Mesures", binary_sensor: "Capteurs" };
   // The pages a role may be given; only those built so far can be opened.
-  var PAGES = { commandes: "Commandes", fil: "Fil", fils: "Fils", mur: "Mur", voiture: "Voiture", carte: "Carte", rappels: "Rappels", memoire: "Mémoire", couts: "Coûts", appareils: "Appareils", sante: "Santé", sport: "Sport" };
-  var BUILT = { commandes: true, appareils: true, fils: true, rappels: true, memoire: true, couts: true, sante: true, sport: true };
+  var PAGES = { commandes: "Commandes", fil: "Fil", fils: "Fils", mur: "Mur", voiture: "Voiture", carte: "Carte", rappels: "Rappels", agenda: "Agenda", memoire: "Mémoire", couts: "Coûts", appareils: "Appareils", sante: "Santé", sport: "Sport" };
+  var BUILT = { commandes: true, appareils: true, fils: true, rappels: true, agenda: true, memoire: true, couts: true, sante: true, sport: true };
   // Pages that are files of their own.
-  var LINKS = { appareils: "appareils.html", fils: "/site/fils", rappels: "/site/rappels", memoire: "/site/memoire", couts: "/site/couts", sante: "/site/sante", sport: "/site/sport" };
+  var LINKS = { appareils: "appareils.html", fils: "/site/fils", rappels: "/site/rappels", agenda: "/site/agenda", memoire: "/site/memoire", couts: "/site/couts", sante: "/site/sante", sport: "/site/sport" };
   var main = document.getElementById("main"), msg = document.getElementById("msg");
   var line = document.getElementById("statusline"), eye = document.getElementById("eye");
   var known = {}, shown = {}, failed = false;

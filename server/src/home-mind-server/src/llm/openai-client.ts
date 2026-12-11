@@ -12,6 +12,8 @@ import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phon
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
+import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
+import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
 import { formatLiveState } from "./live-state.js";
@@ -312,6 +314,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // suppressExtraction back onto it, so per-call literals would drop the flag.
     // Le carnet de la montre : seulement pour la personne du tour elle-même (llm/sante-outils.ts).
     const santePour = request.santePour && request.santePour === userId && !request.unattended && !request.fromDevice ? request.santePour : undefined;
+    // Les notes : seulement pour la personne du tour elle-même (llm/notes-outils.ts).
+    const notesPour = request.notesPour && request.notesPour === userId && !request.unattended && !request.fromDevice ? request.notesPour : undefined;
     const toolCtx: ToolContext = {
       conversationId: effectiveConversationId,
       turnId,
@@ -328,6 +332,7 @@ export class OpenAIChatEngine implements IChatEngine {
       userMessage: message,
       ecouteMusique: request.ecouteMusique === true,
       ...(santePour ? { santePour } : {}),
+      ...(notesPour ? { notesPour } : {}),
     };
     // Something private was read this turn (the phone, the watch's health log): kept out of memory and
     // journals, and nothing leaves the house afterwards (llm/phone-tools.ts, llm/sante-outils.ts).
@@ -519,11 +524,11 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
@@ -534,7 +539,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // A turn that may read the watch's health log (offered, called, or `santePour` set) is kept out of the
     // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
     const santeEnJeu = (): boolean =>
-      !!santePour || tools.some((t) => t.type === "function" && isSanteOutil(t.function.name)) || toolsUsed.some(isSanteOutil);
+      !!santePour || tools.some((t) => t.type === "function" && isSanteOutil(t.function.name)) || toolsUsed.some(isSanteOutil) ||
+      toolsUsed.some(isNotesOutil);
 
     if (request.prewarm) {
       // Everything a spoken request sends before the person's words, read
@@ -802,7 +808,7 @@ export class OpenAIChatEngine implements IChatEngine {
 
         // A private read anywhere in the batch (the phone, the health log) withholds sending for the
         // whole batch: calls run in parallel, so one listed before the read must not slip through.
-        if (result.toolCalls.some((tc) => isSanteOutil(tc.function.name) || phoneReads(tc.function.name, parseArgs(tc)))) lecturePrivee = toolCtx.lecturePrivee = true;
+        if (result.toolCalls.some((tc) => isSanteOutil(tc.function.name) || NOTES_LECTURES.has(tc.function.name) || phoneReads(tc.function.name, parseArgs(tc)))) lecturePrivee = toolCtx.lecturePrivee = true;
 
         // Execute all tool calls in parallel
         const done: DoneCall[] = [];
@@ -1017,7 +1023,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // be re-learned from the "forget that X" transcript.
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t))) {
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,

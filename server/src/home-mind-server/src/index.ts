@@ -40,6 +40,7 @@ import { AttachmentStore } from "./files/attachments.js";
 import { configureVision, createVisionDescriber } from "./llm/vision.js";
 import { Scheduler, setScheduler } from "./jobs/scheduler.js";
 import { HouseWatch, houseContext } from "./jobs/house-watch.js";
+import { keyPresence, type KeyPresence } from "./jobs/presence.js";
 import { StandbyPhrase } from "./jobs/standby-phrase.js";
 import { leanMode } from "./llm/lean.js";
 import { createOneShot } from "./llm/one-shot.js";
@@ -224,13 +225,21 @@ app.get("/api/app-token", appTokenHandler(config.apiToken));
 // owner asked for the threads to lock too (lock_threads; off by default). The
 // key is read past the Assist exposure list: it is rarely exposed.
 let keyReader: HomeAssistantClient | undefined;
+const readKeyState = async (entityId: string) => {
+  keyReader ??= new HomeAssistantClient(config);
+  return (await keyReader.getState(entityId)).state;
+};
 const houseLock = new HouseLock(
   config.conversationStorage === "sqlite" ? path.join(path.dirname(config.conversationDbPath), "house-lock.json") : undefined,
-  async (entityId) => {
-    keyReader ??= new HomeAssistantClient(config);
-    return (await keyReader.getState(entityId)).state;
-  }
+  readKeyState
 );
+// The same key is the owner's proof of presence (jobs/presence.ts): checked in,
+// at home for certain; unreadable, nothing concluded. No key set: undefined.
+const presenceKey = async (): Promise<KeyPresence | undefined> => {
+  const entity = houseLock.settings().keyEntity;
+  if (!entity) return undefined;
+  return keyPresence(await readKeyState(entity).catch(() => undefined));
+};
 // Only the integration (with the token) sets it, never the panel.
 app.post("/api/security", (req, res) => {
   if (isIngressRequest(req)) return res.status(403).json({ error: "Only from the integration." });
@@ -340,6 +349,9 @@ const scheduler = new Scheduler({
   notify: (title, message) => ha.notify(config.notifyService, title, message),
   toDevices,
   timeZone: async () => {
+    // Le réglage « Fuseau de la maison » (famille Agenda) d'abord, lu à chaud.
+    const choisi = reglages?.valeur("fuseau");
+    if (typeof choisi === "string" && choisi.trim()) return choisi.trim();
     if (!houseTimeZone) {
       houseTimeZone = await ha
         .getConfig()
@@ -370,11 +382,16 @@ const houseWatch = new HouseWatch(
   {
     readStates: (all) => ha.getStatesForWatch(all),
     readTraces: () => ha.getAutomationTraces(),
-    context: (states) =>
-      houseContext(states, async (entityId) => {
-        const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
-        return Array.isArray(res) ? undefined : res.service_response;
-      }),
+    presenceKey,
+    context: async (states) =>
+      houseContext(
+        states,
+        async (entityId) => {
+          const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
+          return Array.isArray(res) ? undefined : res.service_response;
+        },
+        await presenceKey()
+      ),
     judge: createOneShot(config, "watch"),
     notify: (title, message) => {
       toDevices(title, message);
@@ -409,11 +426,15 @@ if (phraseMinutes > 0) {
   const phraseEntity = (process.env.STANDBY_PHRASE_ENTITY ?? "").trim() || "sensor.igor_phrase";
   new StandbyPhrase({
     readStates: () => ha.getStatesForWatch(false),
-    context: (states) =>
-      houseContext(states, async (entityId) => {
-        const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
-        return Array.isArray(res) ? undefined : res.service_response;
-      }),
+    context: async (states) =>
+      houseContext(
+        states,
+        async (entityId) => {
+          const res = await ha.callService("weather", "get_forecasts", entityId, { type: "daily" });
+          return Array.isArray(res) ? undefined : res.service_response;
+        },
+        await presenceKey()
+      ),
     judge: createOneShot(config, "phrase"),
     publish: (text) => ha.setState(phraseEntity, text, { friendly_name: "Igor phrase", icon: "mdi:format-quote-close" }),
     when: async () => new Date().toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: await scheduler.timeZone() }),
@@ -456,6 +477,8 @@ const coeur = new Coeur({
   reglages, haLink, dataDir, llm, memory, conversations, workspace, running, generateTitle, models, scheduler,
   prompts: { commune: config.customPrompt, fil: config.customPromptThread, code: config.customPromptCode },
 });
+// L'agenda : la synchronisation avec Nextcloud, quand elle est réglée (Réglages d'Igor › Agenda).
+coeur.demarrerAgenda();
 
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {
@@ -628,6 +651,7 @@ if (siteRolesFile && siteProxies.length) {
       const { createAppRouter } = await import("./site/app-router.js");
       // What no device turn touches. A list half understood protects nothing: then no device talks to Igor.
       const { parseProtected } = await import("./llm/device-turn.js");
+      const { deviceAskRequest } = await import("./llm/device-ask.js");
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
@@ -647,22 +671,11 @@ if (siteRolesFile && siteProxies.length) {
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
           askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => {
-            const r = await llm.chat({
-              // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
-              ...(images?.length ? { images } : {}),
-              message: text, userId: owner, conversationId: `mado-thread:app-${deviceId}`, isVoice: spoken === true, ...(spoken ? { spoken: true } : {}), language: "fr",
-              // Spoken: the « Réflexion (voix et Assist) » setting applies, as for the house's voice.
-              ...(spoken ? {} : { reasoning: "low" as const }), signal: AbortSignal.timeout(90_000),
-              // The phone tools aim at the asking device when it is a phone of Igor (llm/phone-tools.ts).
-              deviceId,
-              // L'appareil peut écouter la musique autour de lui : l'IA comprend « écoute cette musique »
-              // et le lui demande par une puce `musique` (llm/musique-outil.ts).
-              ecouteMusique: true,
-              // Le téléphone de son propriétaire (`phone: "tout"`) : Igor peut lire le carnet de sa montre
-              // (llm/sante-outils.ts). Jamais le mur, la tablette ni l'autoradio.
-              ...(sante && !reach ? { santePour: owner } : {}),
-              ...(reach ? { fromDevice: reach } : {}),
-            });
+            // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
+            const r = await llm.chat(deviceAskRequest({
+              owner, deviceId, text, reach, images, spoken, sante, signal: AbortSignal.timeout(90_000),
+              prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
+            }));
             const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
             coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
             return { answer: r.response, actions: r.actions };
@@ -674,7 +687,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));

@@ -64,7 +64,25 @@ export interface TurnPolicy {
    * `phone: "tout"` phone, or their own thread on the site. Never Assist, EAR, a wall, a tablet, a car, a task.
    */
   sante?: boolean;
+  /**
+   * The turn of a person whose notes Igor may reach (llm/notes-outils.ts): their own thread on the site,
+   * or their `phone: "tout"` phone. Never Assist, EAR, a wall, a tablet, a car, a task.
+   */
+  notes?: boolean;
+  /**
+   * The turn of a person whose calendar Igor may reach (llm/agenda-outils.ts): the same audience as the notes
+   * (their own thread on the site, their `phone: "tout"` phone), plus a scheduled task, which only reads.
+   * Never Assist or EAR: the house's voice is filed under the owner, whoever speaks.
+   */
+  agenda?: boolean;
 }
+
+/** The notes (llm/notes-outils.ts): only for the person asking, in their own conversation. */
+const NOTES_TOOLS = new Set(["notes_chercher", "notes_lire", "notes_creer", "notes_ajouter", "liste_ajouter", "liste_cocher"]);
+/** Tous les outils de l'agenda (llm/agenda-outils.ts). */
+const AGENDA_TOOLS = new Set(["agenda_lire", "agenda_chercher", "agenda_ajouter", "agenda_deplacer", "agenda_modifier", "agenda_supprimer"]);
+/** Les outils de l'agenda qui écrivent (llm/agenda-outils.ts). */
+const AGENDA_ECRITURE = new Set(["agenda_ajouter", "agenda_deplacer", "agenda_modifier", "agenda_supprimer"]);
 
 /** The watch's health log (llm/sante-outils.ts): read only for the person asking, in their own conversation. */
 const SANTE_TOOLS = new Set(["lire_sante", "lire_activites"]);
@@ -88,6 +106,16 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (SANTE_TOOLS.has(name) && (!turn.sante || turn.unattended || turn.fromDevice)) {
     return "The watch's health log is only read for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  if (NOTES_TOOLS.has(name) && (!turn.notes || turn.unattended || turn.fromDevice)) {
+    return "Notes are only reachable for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  // L'agenda (llm/agenda-outils.ts) : la personne du tour seulement ; une tâche planifiée le lit, n'y écrit jamais.
+  if (AGENDA_TOOLS.has(name) && !turn.agenda && !turn.unattended) {
+    return "The calendar is only reachable for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  if (turn.unattended && AGENDA_ECRITURE.has(name)) {
+    return "Nobody is here to decide: the calendar is only read in this run. Report what should be changed instead.";
   }
   if (turn.fromDevice && !isDeviceTool(name)) {
     return "This request comes from a paired device: this tool is not available to a device.";

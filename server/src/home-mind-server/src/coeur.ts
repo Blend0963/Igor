@@ -8,7 +8,9 @@
  *  - le compteur des coûts (site/couts.ts) reçoit toutes les dépenses (llm/depenses.ts), en euros ;
  *  - l'origine des faits (memory/origine.ts) est posée pour l'extracteur ;
  *  - les fils (site/fils.ts), la mémoire, les rappels et les coûts sont montés sur les deux portes
- *    du site (`/site/api`, derrière le portier ; `/site/app`, appareils signés) par `monterCoeur`.
+ *    du site (`/site/api`, derrière le portier ; `/site/app`, appareils signés) par `monterCoeur` ;
+ *  - les notes (notes/, `notes.db`) : leurs routes sur les deux portes, et leurs outils pour Igor
+ *    (llm/notes-outils.ts), qui font respecter l'accès donné note par note.
  */
 import path from "node:path";
 import type { Router } from "express";
@@ -25,7 +27,16 @@ import { mountFils } from "./site/fils-routes.js";
 import { mountMemoire } from "./site/memoire-routes.js";
 import type { MemoireDeps } from "./site/memoire.js";
 import { mountRappels } from "./site/rappels-routes.js";
+import { NotesStore } from "./notes/store.js";
+import { mountNotes } from "./notes/routes.js";
+import { setNotesAccess } from "./llm/notes-outils.js";
 import { livraisonRappels, type RappelsDeps } from "./site/rappels.js";
+import { Agenda } from "./agenda/agenda.js";
+import { CalDav } from "./agenda/caldav.js";
+import { Synchro, type ReglageSynchro } from "./agenda/synchro.js";
+import { fuseauValide } from "./agenda/temps.js";
+import { mountAgenda } from "./site/agenda-routes.js";
+import { setAgendaAccess } from "./llm/agenda-outils.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
 import type { IChatEngine, RequestUsage } from "./llm/interface.js";
@@ -80,6 +91,12 @@ export class Coeur {
   readonly haLink: HaLink;
   readonly compteur: Compteur;
   readonly fils: Fils;
+  /** Les notes (notes/store.ts) ; undefined si le fichier n'a pas pu s'ouvrir. */
+  readonly notes?: NotesStore;
+  /** L'agenda d'Igor (agenda/agenda.ts) : un par maison, des calendriers par personne. */
+  readonly agenda: Agenda;
+  /** La synchronisation de l'agenda avec Nextcloud (CalDAV) ; lancée par `demarrerAgenda()`. */
+  readonly synchro: Synchro;
   private readonly log: (line: string) => void;
   private fuseauMaison?: string;
   private prevenir?: (titre: string, texte: string) => void;
@@ -109,6 +126,20 @@ export class Coeur {
     this.origines = new OrigineFaits(dans("memoire-origine.db") ?? ":memory:");
     setOrigineFaits(this.origines);
 
+    // Les notes : un fichier à elles ; la corbeille de plus de 30 jours est vidée chaque jour.
+    try {
+      this.notes = new NotesStore({ chemin: dans("notes.db") });
+      this.notes.purger();
+      setInterval(() => { try { this.notes?.purger(); } catch { /* réessayé demain */ } }, 24 * 3600 * 1000).unref();
+    } catch (e) {
+      this.log(`[notes] magasin indisponible : ${e instanceof Error ? e.message : "?"}`);
+    }
+    setNotesAccess(this.notes ? { store: this.notes } : undefined);
+    this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
+    setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
+    this.synchro = new Synchro({ agenda: this.agenda, reglage: () => this.reglageNextcloud(), log: this.log });
+    this.agenda.quandAEnvoyer = () => this.synchro.bientot();
+
     this.fils = new Fils({
       conversations: o.conversations,
       llm: o.llm,
@@ -123,6 +154,40 @@ export class Coeur {
       proprietaire: () => this.proprietaire(),
       log: this.log,
     });
+  }
+
+  /** Le fuseau de la maison : le réglage `fuseau`, sinon Home Assistant, sinon la machine. */
+  fuseau(): string {
+    const v = this.getSetting("fuseau");
+    if (typeof v === "string" && fuseauValide(v.trim())) return v.trim();
+    return this.fuseauMaison ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+  }
+
+  /** La personne dont le compte Nextcloud est réglé (`agenda_personne`, sinon le propriétaire). */
+  personneNextcloud(): string | undefined {
+    const v = this.getSetting("agenda_personne");
+    return typeof v === "string" && v.trim() ? v.trim() : this.proprietaire();
+  }
+
+  /**
+   * Le client CalDAV d'après les réglages, relus à chaque tour : https seulement (le réglage le
+   * vérifie déjà) ; le mot de passe d'application est lu dans les secrets au moment de l'appel.
+   */
+  private reglageNextcloud(): ReglageSynchro | undefined {
+    const url = this.getSetting("agenda_nextcloud_url");
+    const utilisateur = this.getSetting("agenda_nextcloud_utilisateur");
+    const personne = this.personneNextcloud();
+    if (typeof url !== "string" || !/^https:\/\//.test(url) || typeof utilisateur !== "string" || !utilisateur.trim() || !personne) return undefined;
+    try {
+      return { dav: new CalDav({ base: url, utilisateur: utilisateur.trim(), motDePasse: () => this.o.reglages?.lireSecret("agenda_nextcloud_mdp") }), personne };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Lance la synchronisation de l'agenda (toutes les `agenda_sync_minutes` minutes). */
+  demarrerAgenda(): void {
+    this.synchro.demarrer(() => Number(this.getSetting("agenda_sync_minutes")) || 5);
   }
 
   /** Le propriétaire d'Igor (réglage `proprietaire`), ou undefined tant qu'il n'est pas réglé. */
@@ -189,7 +254,7 @@ export class Coeur {
 
   /**
    * Les routes du cœur sur une porte du site, à monter AVANT `/reglages` (settings-keys.ts) :
-   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`.
+   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`, `/notes`, `/agenda`.
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
   monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
@@ -203,5 +268,10 @@ export class Coeur {
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
+    mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    mountAgenda(router, {
+      agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log,
+      synchro: { etat: () => this.synchro.etat(), tourner: () => this.synchro.tourner(), personne: () => (this.reglageNextcloud() ? this.personneNextcloud() : undefined) },
+    }, porte);
   }
 }
