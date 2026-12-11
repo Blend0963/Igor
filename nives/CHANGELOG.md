@@ -1,3 +1,13 @@
+## 0.82.0 — Deux nouveaux thèmes de carte, Lagune et Ardoise, et la police de la carte au choix
+
+- **Lagune** (thème lagon, jour et nuit) : des eaux turquoise, des terres claires le jour, une nuit violette. **Ardoise** : aux couleurs d'Igor, ardoise et bleu lagon, avec des axes ambrés et une nuit noire. Vous les choisissez dans le panneau de la carte du site, avec « Thème de la carte », à côté d'Igor et de Mapbox.
+- **Dessinés par Igor** : les deux thèmes partent des données de Mapbox, mais c'est Igor qui dessine la carte, avec ses propres polices (les noms d'eau sont en italique avec empattements).
+- **Une « Police de la carte » au choix**, sous le thème : Oswald (par défaut) ou Barlow Condensed.
+- **L'éclairage, pour ces thèmes** : Auto, Jour ou Nuit. Si vous aviez gardé l'aube ou le crépuscule avec le thème Mapbox, Jour et Nuit les remplacent d'un toucher.
+- **Si le style ne se charge pas** (site d'Igor ou service de cartes injoignable, réponse refusée), la carte repart avec le thème Igor pour cette fois et vous dit pourquoi ; votre choix de thème n'est pas changé.
+- **Pour l'instant sur la carte du site seulement** (pas dans la carte de Home Assistant). L'application Android les aura avec sa prochaine version.
+- *Essayé sur le banc* (vrai moteur de carte, tuiles d'essai OpenStreetMap) ; *pas encore avec les vraies tuiles Mapbox ni sur l'autoradio*.
+
 ## 0.81.1 — Igor vous vouvoie partout ; la météo du widget dit « maintenant » et « à venir » séparément
 
 - **Le vouvoiement, partout** : jusqu'ici, seul le fil de discussion avait la règle. L'assistant vocal du téléphone, l'autoradio, Assist (voix et texte), la voix d'Igor quand le modèle local a fait le travail, la phrase d'Igor sur la carte, la phrase d'un lieu, la phrase du widget, l'écran au repos et les alertes de la veille de la maison ont désormais tous la même règle : Igor vous vouvoie toujours, même si vous le tutoyez, et même si un souvenir ou un message plus ancien dit « tu ». (Le téléphone avait répondu « je n'ai pas accès à ta PlayStation ».)
