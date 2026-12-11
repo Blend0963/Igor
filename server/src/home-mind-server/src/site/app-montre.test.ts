@@ -60,6 +60,29 @@ describe("la montre : les droits", () => {
   });
 });
 
+describe("la montre : qui lit les détections", () => {
+  it("GET /montre/detections : 403 pour le mur, la tablette, l'autoradio et un téléphone sans propriétaire ; chacun ne lit que les siennes", async () => {
+    const x = await banc();
+    const q = "/montre/detections?de=2026-12-01&a=2026-12-07";
+    for (const role of ["mur", "tablette", "autoradio"]) {
+      const r = await (await x.b.device(role))("GET", q);
+      expect(r.status, role).toBe(403);
+      expect(await r.json() as Lu).toEqual({ ok: false, error: "not allowed" });
+    }
+    expect((await (await x.b.device("telephone", "Sans", null))("GET", q)).status).toBe(403);
+    // Le téléphone du propriétaire écrit une détection ; celui d'une autre personne ne la voit pas.
+    const debutJour = Date.parse("2026-12-06T06:00:00Z");
+    const marche = { debut: debutJour + 3_600_000, dureeS: 1500, type: "marche" };
+    const tel = await x.b.device("telephone");
+    expect((await tel("POST", "/montre/jour", jour("2026-12-06", debutJour, 30, { detections: [marche] }))).status).toBe(200);
+    expect((await (await tel("GET", q)).json() as Lu).detections).toEqual([marche]);
+    const autre = await x.b.device("telephone", "Autre", "dominique");
+    const lu = await autre("GET", q);
+    expect(lu.status).toBe(200);
+    expect((await lu.json() as Lu).detections).toEqual([]);
+  });
+});
+
 describe("la montre : les séances", () => {
   it("écrit puis relit sa séance ; un deuxième envoi rend 200 `deja: true`", async () => {
     const x = await banc();
@@ -266,7 +289,7 @@ describe("la montre dans le navigateur (/site/api/montre)", () => {
 
   it("la personne connectée lit SON carnet (le même que son téléphone), jamais celui d'un autre", async () => {
     const carnets = new Carnets({ fuseau: () => "Europe/Paris" });
-    const { lireSeance } = await import("./montre-contrat.js");
+    const { lireSeance, lireJour } = await import("./montre-contrat.js");
     carnets.pour("camille").ecrireSeance(lireSeance(seance())!);
     const w = await site(carnets);
     try {
@@ -282,6 +305,16 @@ describe("la montre dans le navigateur (/site/api/montre)", () => {
       expect((await w.send("camille", "POST", "/montre/reglages", { objectifPas: 9000 }, false)).status).toBe(400);
       expect((await w.send("camille", "POST", "/montre/reglages", { objectifPas: 9000 })).status).toBe(200);
       expect((await w.get("inconnu-sans-role", "/montre/seances", "personne")).status).toBe(403);
+      // Les détections : seulement celles de la personne connectée.
+      const debutJour = Date.parse("2026-12-06T06:00:00Z");
+      const marche = { debut: debutJour + 3_600_000, dureeS: 1500, type: "marche" };
+      carnets.pour("camille").ecrireJour(lireJour(jour("2026-12-06", debutJour, 30, { detections: [marche] }))!);
+      const q = "/montre/detections?de=2026-12-01&a=2026-12-07";
+      expect((await (await w.get("camille", q)).json() as Lu).detections).toEqual([marche]);
+      const autre = await w.get("dominique", q, "invites");
+      expect(autre.status).toBe(200);
+      expect((await autre.json() as Lu).detections).toEqual([]);
+      expect((await w.get("inconnu-sans-role", q, "personne")).status).toBe(403);
     } finally {
       w.s.close();
     }

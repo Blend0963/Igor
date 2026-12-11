@@ -8,7 +8,7 @@
  *    illisible pour lui, le rappel part sans lien.
  *  - Le texte ajouté à la notification ne dit jamais le contenu d'une liste (l'écran verrouillé) :
  *    « Courses : 7 articles » ; une note « seulement le modèle local » : « Note privée » ; une note :
- *    son titre. La destination `ouvre` est `note/<id>` (site/device-messages.ts `OUVRE`).
+ *    son titre s'il vient d'une vraie ligne « # … », sinon « Note ». La destination `ouvre` est `note/<id>` (site/device-messages.ts `OUVRE`).
  */
 import { cases, titreDe } from "../notes/markdown.js";
 import type { Note } from "../notes/store.js";
@@ -32,13 +32,20 @@ export function noteDe(store: NotesLecture | undefined, personne: string, id: st
 export function ligneNote(n: Note): string {
   if (n.local) return "Note privée";
   if (n.sorte === "liste") {
-    // Le titre seulement s'il est un vrai titre (« # Courses ») : sinon la première ligne serait un élément.
-    const premiere = n.corps.split("\n").find((l) => l.trim() !== "") ?? "";
-    const titre = /^\s{0,3}#{1,6}\s+\S/.test(premiere) ? cleanText(titreDe(n.corps), 60, false) || "Liste" : "Liste";
+    const titre = vraiTitre(n.corps, 60) || "Liste";
     const reste = cases(n.corps).filter((c) => !c.coche).length;
     return `${titre} : ${reste === 0 ? "rien à prendre" : reste === 1 ? "1 article" : `${reste} articles`}`;
   }
-  return cleanText(n.titre, 80, false) || "Note";
+  return vraiTitre(n.corps, 80) || "Note";
+}
+
+/**
+ * Le titre seulement s'il est un vrai titre (« # Courses ») ; sinon "" : la première ligne d'une note
+ * sans titre peut être n'importe quoi (« Code du portail 4521 »), celle d'une liste un élément.
+ */
+function vraiTitre(corps: string, max: number): string {
+  const premiere = corps.split("\n").find((l) => l.trim() !== "") ?? "";
+  return /^\s{0,3}#{1,6}\s+\S/.test(premiere) ? cleanText(titreDe(corps), max, false) : "";
 }
 
 /** Le texte et la destination pour un destinataire, d'après la note du rappel. */

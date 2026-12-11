@@ -131,6 +131,47 @@ describe("Rappels attachés à une note", () => {
     expect(ligneNote(vide)).toBe("Vide : rien à prendre");
   });
 
+  it("la ligne d'une note simple : son titre seulement s'il vient d'une vraie ligne « # … », sinon « Note »", () => {
+    const sansTitre = notes.creer("camille", { corps: "Code du portail 4521\nà changer" }, "site").note;
+    expect(ligneNote(sansTitre)).toBe("Note");
+    expect(ligneNote(sansTitre)).not.toMatch(/4521|portail/);
+    const element = notes.creer("camille", { corps: "- mot de passe du wifi\n" }, "site").note;
+    expect(ligneNote(element)).toBe("Note");
+    const avecTitre = notes.creer("camille", { corps: "\n# Plombier\nappeler avant midi" }, "site").note;
+    expect(ligneNote(avecTitre)).toBe("Plombier");
+  });
+
+  it("modifier un rappel qui porte une note privée pour le rendre commun : 400", async () => {
+    const privee = notes.creer("camille", { corps: "# À moi seul" }, "site").note;
+    const { id } = (await (await site("POST", "/rappels", { texte: "x", quand: demain(), note: privee.id })).json()) as { id: string };
+    expect((await site("PATCH", `/rappels/${id}`, { commun: true })).status).toBe(400);
+    expect(scheduler.get(id)?.shared).toBeFalsy();
+  });
+
+  it("« maison » et le canal de secours : jamais la ligne d'une note, sauf le compte d'une liste commune", async () => {
+    const ha: Array<{ domain: string; data: Record<string, unknown> }> = [];
+    const maison: RappelsDeps = {
+      ...deps,
+      ha: { call: async (domain, _service, _ids, data) => { ha.push({ domain, data }); return {}; } },
+      maisonVoix: () => "media_player.salon",
+      ttsEntite: () => "tts.igor",
+    };
+    const base = { id: "m1", userId: "camille", kind: "reminder" as const, text: "Rappel", schedule: { type: "once" as const, at: "" }, nextRunAt: "", createdAt: "", where: ["maison" as const] };
+    const privee = notes.creer("camille", { corps: "# Résultats d'analyse\nrien de grave" }, "site").note;
+    await livraisonRappels(maison)({ ...base, note: privee.id }, "⏰ Rappel", "Rappel");
+    expect(ha.map((c) => c.data.message)).toEqual(["Rappel", "Rappel"]);
+    expect(JSON.stringify(ha)).not.toMatch(/analyse/);
+    // Le canal de secours (personne pour le recevoir) : le texte seul aussi.
+    await livraisonRappels({ ...deps, appareils: { list: () => [] } })({ ...base, where: ["telephone"], note: privee.id }, "⏰ Rappel", "Rappel");
+    expect(repli).toHaveBeenCalledWith("⏰ Rappel", "Rappel");
+    // Une liste commune : son compte d'articles, jamais ses éléments.
+    const commune = notes.creer("camille", { corps: "# Maison\n- [ ] sel\n- [ ] poivre\n", sorte: "liste", commune: true }, "site").note;
+    ha.length = 0;
+    await livraisonRappels(maison)({ ...base, note: commune.id }, "⏰ Rappel", "Rappel");
+    expect(ha.map((c) => c.data.message)).toEqual(["Rappel\nMaison : 2 articles", "Rappel\nMaison : 2 articles"]);
+    expect(JSON.stringify(ha)).not.toMatch(/sel|poivre/);
+  });
+
   it("l'alerte d'agenda passe par le même chemin : téléphones avec `ouvre`, autoradio en « conseil », jamais le repli", async () => {
     const ouvre = "agenda/0b5c9a3e-6f1d-4c2a-9e7b-1a2b3c4d5e6f_1765443600000";
     expect(await livrerAlerteAgenda(deps, "camille", { titre: "Rendez-vous dans 15 min", texte: "Dentiste · Centre", ouvre })).toBe(true);

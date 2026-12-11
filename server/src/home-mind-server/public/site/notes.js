@@ -349,6 +349,12 @@
   function dateLocale(d) { return d.getFullYear() + "-" + aDeux(d.getMonth() + 1) + "-" + aDeux(d.getDate()); }
   function a(jourDecale, h) { var d = new Date(); d.setDate(d.getDate() + jourDecale); d.setHours(h, 0, 0, 0); return d.getTime(); }
 
+  /**
+   * Le texte proposé pour le rappel : le titre, sauf pour une note privée ou fermée à Igor
+   * (ce texte est relu ensuite par le modèle en ligne, dans la liste des rappels).
+   */
+  function texteRappel(n) { return n.local ? "Note privée" : n.igor === "fermee" ? "Votre note" : titre(n); }
+
   /** « Me le rappeler » : un rappel (K5) qui porte cette note ; la notification ouvrira la note. */
   function rappeler(n) {
     var soir = a(0, 19) > Date.now() + 10 * 60000 ? a(0, 19) : a(1, 19);
@@ -357,7 +363,7 @@
       el("h3", "", d, "Me le rappeler");
       el("p", "", d, "Toucher la notification ouvrira la note." + (n.sorte === "liste" ? " Elle dira seulement le nombre d'articles, jamais lesquels." : ""));
       el("label", "l", d, "Le texte");
-      var texte = el("input", "", d); texte.maxLength = 200; texte.value = titre(n); texte.setAttribute("aria-label", "Le texte du rappel");
+      var texte = el("input", "", d); texte.maxLength = 200; texte.value = texteRappel(n); texte.setAttribute("aria-label", "Le texte du rappel");
       el("label", "l", d, "Quand");
       var v = { choix: "heure" };
       var seg = el("div", "seg", d);

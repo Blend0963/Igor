@@ -127,6 +127,23 @@ describe("Les alertes de l'agenda envoyées par Igor", () => {
     expect(await a.tourner()).toBe(1);
   });
 
+  it("au plus 5 alertes par personne et par tour ; au-delà, une seule « Et N autres rendez-vous », sans titres", async () => {
+    for (let i = 1; i <= 8; i++) ag.ajouter("camille", { titre: `Secret ${i}`, debut: "2026-12-11T10:00", alerteMin: 15 });
+    ag.ajouter("lea", { titre: "Chez Léa", debut: "2026-12-11T10:00", alerteMin: 15 });
+    maintenant = t("2026-12-11T08:45:00Z");
+    const a = alertes();
+    expect(await a.tourner()).toBe(7);
+    const aCamille = envoyees.filter((e) => e.personne === "camille");
+    expect(aCamille).toHaveLength(6);
+    expect(aCamille.slice(0, 5).every((e) => e.alerte.texte.startsWith("Secret "))).toBe(true);
+    expect(aCamille[5].alerte).toEqual({ titre: "Agenda", texte: "Et 3 autres rendez-vous" });
+    expect(envoyees.filter((e) => e.personne === "lea")).toHaveLength(1);
+    // Les occurrences résumées sont marquées envoyées : rien ne repart au tour suivant.
+    maintenant += 30_000;
+    expect(await a.tourner()).toBe(0);
+    expect(envoyees).toHaveLength(7);
+  });
+
   it("le texte venu de Nextcloud est nettoyé (contrôles, invisibles) et coupé (titre 80, texte 240)", async () => {
     const long = "Réunion​‮importante " + "x".repeat(300);
     ag.ajouter("camille", { titre: long.slice(0, 200), debut: "2026-12-11T10:00", lieu: "y".repeat(200), alerteMin: 15 });

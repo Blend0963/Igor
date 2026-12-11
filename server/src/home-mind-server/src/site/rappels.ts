@@ -18,7 +18,8 @@
  * Le journal ne porte jamais le texte d'un rappel.
  *
  * Un rappel peut porter une note (`note`, site/rappels-note.ts) : relue pour chaque destinataire,
- * elle ajoute une ligne sans contenu de liste et la destination `ouvre` (`note/<id>`). Les alertes de
+ * elle ajoute une ligne sans contenu de liste et la destination `ouvre` (`note/<id>`) ; « maison » et
+ * le canal de secours n'ont pas cette ligne, sauf pour une liste commune (son compte). Les alertes de
  * l'agenda (agenda/alertes.ts) passent par ce même chemin (`livrerAlerteAgenda`).
  */
 import { z } from "zod";
@@ -29,7 +30,7 @@ import type { DeviceMessages } from "./device-messages.js";
 import type { IgorAutoradio } from "./igor-autoradio.js";
 import type { HaGate } from "./router.js";
 import type { SorteIgor } from "./igor-autoradio.js";
-import { avecNote, NOTE_ADRESSE, type NotesLecture } from "./rappels-note.js";
+import { avecNote, noteDe, NOTE_ADRESSE, type NotesLecture } from "./rappels-note.js";
 
 export const TEXTE_RAPPEL_MAX = 2000;
 const ENTITE = /^[a-z_]+\.[a-z0-9_]+$/;
@@ -198,6 +199,10 @@ export function livraisonRappels(deps: RappelsDeps) {
     /** Le texte et la destination pour une personne (la note relue avec ses droits). */
     const pour = (personne: string | undefined) => (task.note && personne ? avecNote(notes, personne, task.note, texte) : { texte, ...(o.ouvre ? { ouvre: o.ouvre } : {}) });
     const deLAuteur = pour(task.userId);
+    // « maison » (la voix et le mur, entendus et vus de tous) et le canal de secours : le texte seul ;
+    // la ligne de la note seulement pour une liste commune (son compte d'articles, rien d'autre).
+    const noteAuteur = task.note ? noteDe(notes, task.userId, task.note) : undefined;
+    const pourTous = noteAuteur && noteAuteur.commune && noteAuteur.sorte === "liste" && !noteAuteur.local ? deLAuteur.texte : texte;
     // « maison » (la voix et le mur de toute la maison) : seulement pour un rappel du propriétaire.
     const ou = (task.where?.length ? task.where : (["telephone"] as WhereRing[])).filter((o) => o !== "maison" || duProprio);
     const fait = { telephone: 0, autoradio: 0, maison: false };
@@ -223,7 +228,7 @@ export function livraisonRappels(deps: RappelsDeps) {
       const tts = deps.ttsEntite?.();
       if (lecteur && ENTITE.test(lecteur) && tts && ENTITE.test(tts)) {
         try {
-          await deps.ha.call("tts", "speak", [tts], { media_player_entity_id: lecteur, message: deLAuteur.texte });
+          await deps.ha.call("tts", "speak", [tts], { media_player_entity_id: lecteur, message: pourTous });
           fait.maison = true;
         } catch {
           deps.log("[rappels] la voix d'Igor n'a pas pu dire un rappel dans la maison");
@@ -231,7 +236,7 @@ export function livraisonRappels(deps: RappelsDeps) {
       }
       try {
         // Le mur montre les notifications de Home Assistant.
-        await deps.ha.call("persistent_notification", "create", [], { title: titre, message: deLAuteur.texte });
+        await deps.ha.call("persistent_notification", "create", [], { title: titre, message: pourTous });
         fait.maison = true;
       } catch {
         deps.log("[rappels] le mur n'a pas pu recevoir un rappel");
@@ -240,7 +245,7 @@ export function livraisonRappels(deps: RappelsDeps) {
     // Un appareil dont le flux est fermé reçoit le message à sa réouverture : `notify` le compte quand même.
     // Rien n'est parti du tout : le canal de secours, pour qu'aucun rappel ne se perde.
     // Le canal de secours est la notification du propriétaire : jamais pour le rappel d'une autre personne.
-    if (!fait.telephone && !fait.maison && !fait.autoradio && deps.repli && duProprio && !o.sansRepli) await deps.repli(titre, deLAuteur.texte);
+    if (!fait.telephone && !fait.maison && !fait.autoradio && deps.repli && duProprio && !o.sansRepli) await deps.repli(titre, pourTous);
     deps.log(`[rappels] ${task.id} : téléphones ${fait.telephone}, autoradio ${fait.autoradio}, maison ${fait.maison ? "oui" : "non"}`);
     return fait;
   };

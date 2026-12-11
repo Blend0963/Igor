@@ -55,3 +55,15 @@ describe("les pages Sport et Santé : types d'activité et détections de la mon
     expect(lis("sante.js")).toContain('"/montre/detections?de="');
   });
 });
+
+describe("les pages Notes, Agenda et Rappels : aucun HTML fabriqué", () => {
+  it("notes.js, agenda.js et rappels.js n'emploient jamais innerHTML", () => {
+    for (const f of ["notes.js", "agenda.js", "rappels.js"]) expect(lis(f), f).not.toMatch(/innerHTML/);
+  });
+  it("« Me le rappeler » ne préremplit pas le titre d'une note privée ou fermée à Igor", () => {
+    const js = lis("notes.js");
+    expect(js).toContain('function texteRappel(n) { return n.local ? "Note privée" : n.igor === "fermee" ? "Votre note" : titre(n); }');
+    expect(js).toContain("texte.value = texteRappel(n);");
+    expect(js).not.toContain("texte.value = titre(n);");
+  });
+});
