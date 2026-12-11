@@ -143,7 +143,7 @@ const stateSchema = z.object({
 export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor" | "autoradio" | "moment"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor" | "autoradio" | "moment" | "cle_degradee"; data: Record<string, unknown> }
 
 /** What a notification may say of itself, beyond its title and text (site/igor-autoradio.ts: the head unit). */
 export interface NotificationExtra { sorte?: SorteIgor; de?: string }

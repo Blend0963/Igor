@@ -65,6 +65,7 @@ import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
 import { Moments } from "./site/moments/moteur.js";
 import { mountMoment } from "./site/moments/route.js";
+import { AnnonceCleDegradee, mountCleDegradee, type CleDegradeeDeps } from "./site/cle-degradee.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -135,9 +136,24 @@ export class Coeur {
   /** Le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`. */
   moments?: Moments;
   private readonly origines: OrigineFaits;
+  /** Ce que le site a donné (appareils, rôles, messages) : la clé du mode dégradé en a besoin. */
+  private site?: CoeurSite;
+  /** La clé Mistral du mode dégradé (site/cle-degradee.ts) : qui la reçoit, et l'annonce de ses changements. */
+  private readonly cleDegradee: CleDegradeeDeps;
+  readonly annonceCleDegradee: AnnonceCleDegradee;
 
   constructor(private readonly o: CoeurOptions) {
     this.log = o.log ?? ((line) => console.log(line));
+    this.cleDegradee = {
+      store: o.reglages,
+      // La clé principale telle qu'Igor s'en sert : le magasin (posé dans l'environnement), sinon igor.env.
+      clePrincipale: () => process.env.MISTRAL_API_KEY,
+      roles: () => this.site?.roles ?? [],
+      devices: () => this.site?.devices,
+      messages: () => this.site?.messages,
+      log: this.log,
+    };
+    this.annonceCleDegradee = new AnnonceCleDegradee(this.cleDegradee);
     const store = o.reglages;
     this.getSetting = (cle) => store?.valeur(cle);
     const dans = (fichier: string) => (o.dataDir ? path.join(o.dataDir, fichier) : undefined);
@@ -268,6 +284,7 @@ export class Coeur {
 
   /** Branche ce qui a besoin des appareils du site (rappels, alerte des coûts). */
   brancherSite(s: CoeurSite): void {
+    this.site = s;
     const appareils = { list: () => s.devices?.list() ?? [] };
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones `phone: "tout"` de la personne du tour.
     const messages = s.messages;
@@ -319,9 +336,14 @@ export class Coeur {
   monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
     const store = this.o.reglages;
     const appliquer = store ? () => applySettingsToEnv(store) : undefined;
-    const reglages = { store, ha: opts.ha, log: this.log, arreter: opts.arreter, appliquer };
+    const apresChangement = () => { this.annonceCleDegradee.annoncer(); };
+    const reglages = { store, ha: opts.ha, log: this.log, arreter: opts.arreter, appliquer, apresChangement };
     if (porte === "site") router.use("/reglages/coeur", reglagesCoeurSiteRouter(reglages));
-    else appReglagesCoeurRoutes(router, { ...reglages, bodyOf: opts.bodyOf ?? (() => undefined) });
+    else {
+      appReglagesCoeurRoutes(router, { ...reglages, bodyOf: opts.bodyOf ?? (() => undefined) });
+      // La clé Mistral du mode dégradé, pour le téléphone et l'autoradio (porte des applications seulement).
+      mountCleDegradee(router, { ...this.cleDegradee, reglages, annonce: this.annonceCleDegradee, bodyOf: opts.bodyOf ?? (() => undefined) });
+    }
     mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
     mountFils(router, this.fils, porte, this.log);
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);

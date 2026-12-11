@@ -35,7 +35,10 @@ export interface DefSecret {
   cle: string;
   titre: string;
   aide: string;
-  env: string;
+  /** La variable posée au démarrage ; absente pour un secret lu à chaud dans le magasin (aucun redémarrage). */
+  env?: string;
+  /** La forme exigée de la valeur (après le retrait des espaces aux bords), et ce qu'on dit si elle n'y est pas. */
+  motif?: { re: RegExp; aide: string };
 }
 
 const HEURE = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -71,6 +74,7 @@ const IGOR = "Igor", MODELES = "Modèles", VOIX = "Voix", MAISON = "Maison", RES
 const MUSIQUE = "Reconnaissance musicale";
 const AGENDA = "Agenda";
 const WIDGET = "Widget d'Igor";
+const DEGRADE = "Mode dégradé des appareils";
 
 export const REGLAGES: readonly DefReglage[] = [
   // Igor
@@ -139,6 +143,8 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "agenda_sync_minutes", famille: AGENDA, titre: "Synchroniser toutes les (minutes)", aide: "De 1 à 60.", type: "nombre", defaut: 5, redemarrage: false, valider: entier(1, 60) },
   // Widget d'Igor (site/moments/) : lu à chaud dans le magasin, une ligne par source (site/moments/sources.ts).
   { cle: "widget_sources", famille: WIDGET, titre: "Ce que le widget surveille", aide: "Une ligne par entité : « entité [condition] [: alerte|savoir|loisirs] [# sujet] ». Condition : > n, < n, = état ou != état ; sans condition, l'entité compte quand elle est active (allumée, ouverte, en lecture…). Importance par défaut : savoir (loisirs pour un lecteur multimédia) ; sujet : un mot. Seules les entités exposées à Assist sont lues, quand la liste d'exposition de Home Assistant est réglée ; une ligne fausse est ignorée. Exemples : « sensor.temperature_serveur > 75 : alerte # serveur » ; « media_player.salon : loisirs ». La veille de la maison, la vigilance météo, l'agenda et la météo du jour s'ajoutent d'eux-mêmes.", type: "long", defaut: "", redemarrage: false, valider: texte(8000) },
+  // Mode dégradé des appareils (site/cle-degradee.ts) : lu à chaud dans le magasin.
+  { cle: "appareils_cle_site", famille: DEGRADE, titre: "Donner aussi la clé Mistral du site aux appareils", aide: "Quand la « Clé Mistral des appareils (mode dégradé) » est vide, le téléphone et l'autoradio reçoivent la clé Mistral principale du site pour parler à Igor quand le site est injoignable. En cas de vol d'un appareil, il faudra révoquer la clé principale du site. Une clé dédiée aux appareils évite cela.", type: "interrupteur", defaut: false, redemarrage: false, valider: z.boolean() },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];
@@ -150,6 +156,12 @@ export const SECRETS: readonly DefSecret[] = [
   { cle: "acrcloud_cle", titre: "ACRCloud : clé", aide: "La clé d'accès (access key) du projet ACRCloud, pour « c'est quoi cette chanson ? ».", env: "ACRCLOUD_ACCESS_KEY" },
   { cle: "acrcloud_secret", titre: "ACRCloud : secret", aide: "Le secret d'accès (access secret) du même projet.", env: "ACRCLOUD_ACCESS_SECRET" },
   { cle: "agenda_nextcloud_mdp", titre: "Nextcloud : mot de passe d'application (agenda)", aide: "Créé dans Nextcloud (Paramètres personnels › Sécurité), réservé à Igor. Il reste sur le serveur.", env: "AGENDA_NEXTCLOUD_PASSWORD" },
+  // Distribuée aux appareils qui y ont droit (site/cle-degradee.ts) ; jamais dans l'environnement du processus.
+  {
+    cle: "mistral_appareils", titre: "Mistral des appareils (mode dégradé)",
+    aide: "Clé Mistral des appareils : le site la donne à votre téléphone et à votre autoradio (jamais à la tablette ni au mur), qui la gardent chiffrée et s'en servent seulement quand le site est injoignable. Vide : rien n'est donné (sauf si « Donner aussi la clé Mistral du site aux appareils » est activé). Conseillé : une clé à part, avec un plafond de dépense, que vous pouvez révoquer sans toucher à celle du site. Prend effet tout de suite, sans redémarrage.",
+    motif: { re: /^[\x21-\x7e]{16,128}$/, aide: "de 16 à 128 caractères imprimables, sans espace" },
+  },
 ];
 
 /** La clé SSH de la Sandbox, fabriquée sur la VM par le script de l'atelier ; jamais réglée par une route. */

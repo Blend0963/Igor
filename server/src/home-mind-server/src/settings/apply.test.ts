@@ -66,6 +66,18 @@ describe("applySettingsToEnv : le magasin passe avant config.ts", () => {
     expect(env2.VM_SSH_KEY_PATH).toBe("/ailleurs/cle");
   });
 
+  it("la clé Mistral des appareils ne va jamais dans l'environnement, et ne demande aucun redémarrage", () => {
+    const env: NodeJS.ProcessEnv = {};
+    const s = open(env);
+    const cle = "BANC-cle-des-appareils-0123456789";
+    expect(s.ecrireSecret("mistral_appareils", cle, "camille")).toEqual({ ok: true });
+    applySettingsToEnv(s, env);
+    expect(Object.values(env)).not.toContain(cle);
+    expect(s.redemarrageAttendu()).toBe(false);
+    s.modifier({ appareils_cle_site: true }, "camille");
+    expect(s.redemarrageAttendu()).toBe(false);
+  });
+
   it("fournisseur mistral : un moteur compatible OpenAI vers l'API de Mistral, la clé Mistral à défaut de clé du modèle", () => {
     const env: NodeJS.ProcessEnv = {};
     const s = open(env);

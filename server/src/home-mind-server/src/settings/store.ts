@@ -11,7 +11,8 @@
  * - L'historique garde les 10 derniers changements, chacun avec l'état d'AVANT lui (`avant`),
  *   jamais un secret ; `revenir(i)` remet l'état d'avant le changement n° i.
  * - Les secrets sont écrits seulement : rien ici ne les rend, sauf `lireSecret`, réservé à
- *   settings/apply.ts (la variable d'environnement du processus).
+ *   settings/apply.ts (la variable d'environnement du processus) et à site/cle-degradee.ts
+ *   (la clé Mistral distribuée aux appareils qui y ont droit).
  * - Le magasin ne note pas les gestes sur les secrets : les routes le font (qui, d'où), sans la valeur.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -131,7 +132,7 @@ export class ReglagesStore {
     return out;
   }
 
-  /** Réservé à settings/apply.ts : jamais vers une réponse, un journal ou un fichier. */
+  /** Réservé à settings/apply.ts et site/cle-degradee.ts : jamais vers un journal ou un fichier. */
   lireSecret(cle: string): string | undefined {
     if (!secret(cle)) return undefined;
     try {
@@ -219,6 +220,7 @@ export class ReglagesStore {
     if (!v) return { ok: false, erreur: "valeur vide : pour retirer la clé, utilisez « Effacer »" };
     if (v.length > SECRET_MAX) return { ok: false, erreur: `valeur trop longue (au plus ${SECRET_MAX} caractères)` };
     if (CONTROLE.test(v)) return { ok: false, erreur: "caractères de contrôle refusés" };
+    if (def.motif && !def.motif.re.test(v)) return { ok: false, erreur: def.motif.aide };
     mkdirSync(this.secretsDir, { recursive: true, mode: 0o700 });
     chmodSync(this.secretsDir, 0o700);
     const f = path.join(this.secretsDir, cle);
@@ -226,7 +228,8 @@ export class ReglagesStore {
     writeFileSync(tmp, v, { mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, f);
-    this.secretsChanges = true;
+    // Un secret lu à chaud (sans variable) ne demande pas de redémarrage.
+    if (def.env) this.secretsChanges = true;
     return { ok: true };
   }
 
@@ -239,7 +242,7 @@ export class ReglagesStore {
     const f = path.join(this.secretsDir, cle);
     if (existsSync(f)) {
       rmSync(f, { force: true });
-      this.secretsChanges = true;
+      if (def.env) this.secretsChanges = true;
     }
     return { ok: true };
   }

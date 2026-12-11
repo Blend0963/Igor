@@ -24,6 +24,8 @@
  *   POST /igor/lieu          quelques mots sur un lieu touché (site/app-lieu.ts, llm/phrase-lieu.ts)
  *   POST /igor/musique       « c'est quoi cette chanson ? » : un extrait → { phrase } (site/app-musique.ts, musique/)
  *   /montre/*                la montre : le carnet de santé et de sport du propriétaire, pour un rôle `phone: "tout"` (site/app-montre.ts)
+ *   GET|PUT|DELETE /cle-degradee   la clé Mistral du mode dégradé : lue par le téléphone et l'autoradio,
+ *                            changée par le téléphone (site/cle-degradee.ts, montée par coeur.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
