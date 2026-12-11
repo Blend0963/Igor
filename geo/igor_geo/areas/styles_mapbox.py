@@ -12,6 +12,7 @@ Adresses (niveau « carte ») :
 from __future__ import annotations
 
 import asyncio
+import functools
 import re
 from pathlib import Path
 
@@ -29,12 +30,12 @@ CACHE_STYLE = {"Cache-Control": "max-age=3600"}
 CACHE_GLYPHES = {"Cache-Control": "max-age=604800", "Content-Type": "application/x-protobuf"}
 
 
+@functools.lru_cache(maxsize=1)
 def _faces() -> frozenset[str]:
-    """Les noms de face connus : ceux des dossiers de `glyphes/` (jamais la saisie)."""
-    try:
-        return frozenset(p.name for p in GLYPHES.iterdir() if p.is_dir())
-    except OSError:
-        return frozenset()
+    """Les noms de face connus : ceux de `themes_mapbox.POLICES` dont le dossier existe dans
+    `glyphes/` (jamais la saisie, jamais `LICENCES`). Calculé une fois."""
+    connues = {n for p in TM.POLICES.values() for n in p.values()}
+    return frozenset(n for n in connues if (GLYPHES / n).is_dir())
 
 
 def remplacement(pile: str, police: str) -> str:
@@ -81,12 +82,15 @@ async def glyphes(geo, request):
         return web.Response(status=400)
     face = remplacement(pile, police)  # un nom de face connu : jamais un chemin saisi
     fichier = GLYPHES / face / f"{rng}.pbf"
-    corps = await asyncio.to_thread(_lire, fichier)
+    try:
+        corps = await asyncio.to_thread(_lire, fichier)
+    except OSError:  # lecture en panne (transitoire) : on ne la fait pas garder une semaine
+        return web.Response(status=503, headers={"Cache-Control": "no-store"})
     return web.Response(body=corps, headers=CACHE_GLYPHES)
 
 
 def _lire(fichier: Path) -> bytes:
     try:
         return fichier.read_bytes()
-    except OSError:
+    except FileNotFoundError:  # une plage sans glyphe : corps vide, le moteur la saute
         return b""

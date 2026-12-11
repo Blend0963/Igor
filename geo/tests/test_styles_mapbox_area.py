@@ -124,3 +124,30 @@ def test_niveau_carte_suffit_niveau_none_refuse(data_dir):
         assert (await c.get("/geo/styles/lagune.json")).status in (401, 403, 404)
 
     _avec(data_dir, s)
+
+
+def test_faces_connues_seulement():
+    from igor_geo.areas import styles_mapbox as SM
+    from igor_geo import themes_mapbox as TM
+
+    connues = {n for p in TM.POLICES.values() for n in p.values()}
+    assert SM._faces() <= connues
+    assert "LICENCES" not in SM._faces()
+    # Un dossier nommé LICENCES ne se sert jamais comme une face : remplacement.
+    assert SM.remplacement("LICENCES", "oswald") == "Oswald Regular"
+
+
+def test_lecture_transitoire_503_sans_cache(data_dir, monkeypatch):
+    from igor_geo.areas import styles_mapbox as SM
+
+    def panne(fichier):
+        raise PermissionError("disque occupé")
+
+    monkeypatch.setattr(SM.Path, "read_bytes", lambda self: panne(self))
+
+    async def s(c):
+        r = await c.get("/geo/styles/fonts/oswald/Oswald%20Regular/0-255.pbf", headers=HB())
+        assert r.status == 503
+        assert r.headers["Cache-Control"] == "no-store"
+
+    _avec(data_dir, s)

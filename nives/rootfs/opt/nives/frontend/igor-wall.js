@@ -16626,7 +16626,7 @@
       map.once("load", () => { first = true; });
       map.on("error", (e) => {
         var er = (e && e.error) || {}, u = String(er.url || "");
-        if (first || this.map !== map || this.mbThemeDown || e.sourceId || e.tile || (u && u.indexOf("/styles/" + t + ".json") < 0)) return;
+        if (first || this.map !== map || this.mbThemeDown || e.sourceId || e.tile || !(u ? u.indexOf("/styles/" + t + ".json") >= 0 : /style/i.test(String(er.message || "")))) return;
         var nom = (GPS_THEMES.find((x) => x[0] === t) || [t, t])[1];
         this.mbThemeDown = er.status ? "réponse " + er.status : String(er.message || "style illisible").slice(0, 90);
         this.toast("Thème " + nom + " indisponible · " + this.mbThemeDown + " · thème Igor à la place", 10000);
@@ -16722,13 +16722,13 @@
           box.appendChild(nd);
         }
         // Des pastilles : l'éclairage, puis (thèmes de style) la police.
-        var pills = (k, list, now, run) => {
+        var pills = (k, list, now, run, stored) => {
           var pl = document.createElement("div");
           pl.className = "lp-pills"; pl.dataset.k = k;
           list.forEach((x) => {
             var b = document.createElement("button");
             b.type = "button"; b.className = x[0] === now ? "on" : ""; b.textContent = x[1]; b.dataset.l = x[0];
-            b.addEventListener("click", (ev) => { ev.stopPropagation(); if (x[0] !== now) run(x[0]); redraw(); });
+            b.addEventListener("click", (ev) => { ev.stopPropagation(); if (x[0] !== (stored === undefined ? now : stored)) run(x[0]); redraw(); });
             pl.appendChild(b);
           });
           box.appendChild(pl);
@@ -16736,10 +16736,11 @@
         var lights = this.lightChoices();
         if (lights.length) {
           sec("Éclairage");
-          var L = this.lightGet();
-          // Aube ou crépuscule gardés (thème Mapbox) : sur un thème de style, Jour ou Nuit.
+          var L = this.lightGet(), brut = L;
+          // Aube ou crépuscule gardés (thème Mapbox) : sur un thème de style, Jour ou Nuit
+          // s'affiche choisi ; le clic se compare à la valeur gardée, pas à l'affichée.
           if (!lights.some((x) => x[0] === L)) L = this.lightPreset();
-          pills("lumiere", lights, L, (v) => this.lightSet(v));
+          pills("lumiere", lights, L, (v) => this.lightSet(v), brut);
         }
         if (gpsThemeStyle(th)) {
           sec("Police de la carte");

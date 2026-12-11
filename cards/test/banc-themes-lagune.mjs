@@ -344,6 +344,19 @@ await page.evaluate(() => { const r = document.getElementById("site").shadowRoot
 await attends(false);
 s = await site();
 check(s.police === "oswald" && s.glyphs.indexOf("/fonts/oswald/") > 0, "un toucher sur « Oswald » : la police gardée, le style rechargé", s.police + " · " + s.glyphs);
+// Le crépuscule gardé (thème Mapbox) : « Nuit » s'affiche choisi, mais un toucher sur « Jour » ou « Nuit » doit enregistrer le choix.
+await page.evaluate(() => { localStorage.setItem("igor-eclairage", "dusk"); });
+const pd = await panneau();
+check(pd.pills.join("|") === "Auto|Jour|Nuit*", "crépuscule gardé : « Nuit » s'affiche choisi", JSON.stringify(pd));
+await page.evaluate(() => { const r = document.getElementById("site").shadowRoot; [...r.querySelectorAll("#ptypes .lp-pills[data-k=lumiere] button")].find((b) => b.textContent === "Nuit").click(); });
+const nuitGardee = await page.evaluate(() => localStorage.getItem("igor-eclairage"));
+await attends(false);
+await page.evaluate(() => { localStorage.setItem("igor-eclairage", "dusk"); });
+await panneau();
+await page.evaluate(() => { const r = document.getElementById("site").shadowRoot; [...r.querySelectorAll("#ptypes .lp-pills[data-k=lumiere] button")].find((b) => b.textContent === "Jour").click(); });
+const jourGarde = await page.evaluate(() => localStorage.getItem("igor-eclairage"));
+await attends(false);
+check(nuitGardee === "night" && jourGarde === "day", "crépuscule gardé : un toucher sur Nuit ou Jour enregistre « night » ou « day »", nuitGardee + " / " + jourGarde);
 // Thèmes Igor et Mapbox : pas de rangée « Police de la carte » ; Igor : pas d'éclairage.
 await page.evaluate(() => { document.getElementById("site").themeSet("igor"); });
 await attends(false);
