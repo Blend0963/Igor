@@ -71,6 +71,7 @@ import { NOTES_CORPS_MAX } from "../notes/routes.js";
 import { AGENDA_CORPS_MAX } from "./agenda-routes.js";
 import { COUTS_CORPS_MAX } from "./couts-routes.js";
 import { appMontreRoutes, MONTRE_MAX_BODY, type MontreOptions } from "./app-montre.js";
+import { CHEMIN_PHOTO, PHOTO_MAX_OCTETS } from "./montre-photos.js";
 import { appSttDirectRoutes, STT_DIRECT_MAX_BODY } from "./app-stt-direct.js";
 import type { DicteesDirectes } from "../stt/direct.js";
 
@@ -293,6 +294,8 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
+  // Une photo de sortie (3 Mo) avant la limite de la montre (4 Mo).
+  router.use(CHEMIN_PHOTO, raw({ type: () => true, limit: PHOTO_MAX_OCTETS }));
   router.use("/montre", raw({ type: () => true, limit: MONTRE_MAX_BODY }));
   router.use(raw({ type: () => true, limit: BODY_LIMIT }));
   const bytes = (req: Request): Buffer => (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));

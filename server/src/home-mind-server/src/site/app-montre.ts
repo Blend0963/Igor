@@ -96,6 +96,12 @@
  *   DELETE /montre/seance/:id      → {"ok":true} (la séance et son FIT) | 404 « introuvable »
  *   POST   /montre/effacer-tout    {"confirmer": true} → {"ok":true} : tout le carnet de cette personne
  *
+ * ── La carte Sport (croquis 95, contrat figé : conception « finir la montre », §3) ────────────────
+ *
+ *   PUT    /montre/seance/:id/photo/:pid   (téléphone seulement, 3 Mo au plus)   site/montre-photos.ts
+ *   GET    /montre/seance/:id/photos, GET|DELETE /montre/seance/:id/photo/:pid   (deux portes)
+ *   GET    /montre/passages?sport=&jours=  (deux portes)                          site/montre-passages.ts
+ *
  * ── Retour à la maison sur le mur (Igor Connect M2, éteint par défaut) ──────────────────────────
  *
  *   Une séance NOUVELLE, réglage `murRetour` allumé, et `retourMaison` vraie (site/montre-retour.ts : des
@@ -117,6 +123,8 @@ import { DATE, ID_SEANCE, lireEtat, lireJour, lireNuit, lireSeance, reglagesSche
 import { meteoMontreRoute, avant, lireMeteoMontre, type MeteoMontre } from "./montre-meteo.js";
 import { messageRetour, retourMaison } from "./montre-retour.js";
 import { lireEtiquette } from "./montre-etiquettes.js";
+import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
+import { passagesRoute } from "./montre-passages.js";
 import { bornesJour, charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -321,6 +329,10 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     res.json({ ok: true });
   });
 
+  // La carte Sport (croquis 95) : les photos d'une sortie et « Tous mes passages » (montre-photos.ts, montre-passages.ts).
+  photosLectures(router, { carnet, qui: cleQuota, log: p.log });
+  passagesRoute(router, { carnet, now });
+
   router.post("/montre/effacer-tout", (req, res) => {
     const c = carnet(req, res);
     if (!c) return;
@@ -470,6 +482,7 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
     res.json({ ok: true });
   });
 
+  photoEnvoi(router, { carnet, quota: quota(PHOTOS_PAR_MINUTE, now), qui: nom, bytesOf: p.bytesOf, log: p.log });
   meteoMontreRoute(router, { options: () => p.montre, now, nom, cle: nom, log: p.log });
   lectures(router, p, (req) => personne(req), nom, p.bodyOf);
 }

@@ -24,6 +24,8 @@
  *   reglages(cle PK, json)             seuils, zones, objectifs
  *   etiquettes(id PK, nom, categorie)  le nom et la catégorie choisis par la personne (montre-etiquettes.ts),
  *                                      effacés avec la séance ; la séance reçue n'est jamais réécrite
+ *   photos(seance, id, t, lat, lon, octets)   les photos d'une sortie, sans métadonnée (montre-photos.ts) :
+ *                                      50 par séance au plus, effacées avec la séance et par « tout effacer »
  *
  * Un jour reçu plusieurs fois (la montre en donne des morceaux) est fusionné ; une nuit, remplacée si
  * elle a changé ; une séance n'est jamais remplacée (son identifiant vient du FIT : un renvoi dit « déjà »).
@@ -203,6 +205,7 @@ export class CarnetMontre {
       CREATE TABLE IF NOT EXISTS bruts (id TEXT PRIMARY KEY, type_fit INTEGER NOT NULL, recu INTEGER NOT NULL, octets_gz BLOB NOT NULL);
       CREATE INDEX IF NOT EXISTS bruts_recu ON bruts(recu);
       CREATE TABLE IF NOT EXISTS etat (cle TEXT PRIMARY KEY, json TEXT NOT NULL, recu INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS photos (seance TEXT NOT NULL, id TEXT NOT NULL, t INTEGER, lat REAL, lon REAL, octets BLOB NOT NULL, PRIMARY KEY (seance, id));
     `);
     this.migrerBoites();
   }
@@ -227,6 +230,11 @@ export class CarnetMontre {
       const b = boiteDe(flux);
       maj.run(b?.latMin ?? null, b?.latMax ?? null, b?.lonMin ?? null, b?.lonMax ?? null, flux.t.length, r.id);
     }
+  }
+
+  /** La base de ce carnet, pour les modules voisins qui ont leur propre table (montre-photos.ts, montre-passages.ts). */
+  get base(): Database.Database {
+    return this.db;
   }
 
   /** Les pages utilisées du fichier dépassent la borne : plus aucune écriture (effacer libère des pages). */
@@ -422,6 +430,7 @@ export class CarnetMontre {
     const fitId = (JSON.parse(r.resume_json) as ResumeSeance).fitId;
     this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
     this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
+    this.db.prepare("DELETE FROM photos WHERE seance = ?").run(id);
     if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
     return true;
   }
@@ -503,7 +512,7 @@ export class CarnetMontre {
 
   /** « Tout effacer » : le carnet entier de cette personne. */
   effacerTout(): void {
-    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat;");
+    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos;");
     this.db.exec("VACUUM");
   }
 
