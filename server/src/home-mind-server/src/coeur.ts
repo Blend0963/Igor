@@ -10,7 +10,9 @@
  *  - les fils (site/fils.ts), la mémoire, les rappels et les coûts sont montés sur les deux portes
  *    du site (`/site/api`, derrière le portier ; `/site/app`, appareils signés) par `monterCoeur` ;
  *  - les notes (notes/, `notes.db`) : leurs routes sur les deux portes, et leurs outils pour Igor
- *    (llm/notes-outils.ts), qui font respecter l'accès donné note par note.
+ *    (llm/notes-outils.ts), qui font respecter l'accès donné note par note ;
+ *  - la météo (site/meteo/ : Maison, Ici, lieux enregistrés dans `meteo-lieux.json`) sur les deux portes,
+ *    et le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`.
  */
 import path from "node:path";
 import type { Router } from "express";
@@ -54,6 +56,15 @@ import type { DeviceRegistry } from "./site/devices.js";
 import type { DeviceMessages } from "./site/device-messages.js";
 import type { HaGate } from "./site/router.js";
 import type { IgorAutoradio } from "./site/igor-autoradio.js";
+import type { GeoRelay } from "./site/geo-relay.js";
+import type { HaEvents } from "./site/ha-events.js";
+import type { EntityState } from "./ha/client.js";
+import type { OneShot } from "./llm/one-shot.js";
+import { LieuxMeteo } from "./site/meteo/lieux.js";
+import { ServiceMeteo } from "./site/meteo/service.js";
+import { mountMeteo } from "./site/meteo/routes.js";
+import { Moments } from "./site/moments/moteur.js";
+import { mountMoment } from "./site/moments/route.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -87,6 +98,14 @@ export interface CoeurSite {
   repli: (titre: string, texte: string) => Promise<void>;
   /** L'entité de synthèse de la voix d'Igor dans Home Assistant (`tts.*`), pour les rappels « maison ». */
   ttsEntite?: string;
+  /** igor-geo (la météo complète, la recherche de lieux), au niveau « site ». */
+  geo?: Pick<GeoRelay, "internal" | "enabled">;
+  /** Les changements d'état en direct (le widget vivant se recalcule 5 s après ceux de ses entités). */
+  events?: HaEvents;
+  /** Home Assistant borné par l'exposition à Assist : les entités du widget vivant et la veille. */
+  haExpose?: { getState(id: string): Promise<EntityState>; getEntities(): Promise<EntityState[]> };
+  /** Le modèle rapide, pour la phrase du widget vivant. */
+  oneShot?: OneShot;
 }
 
 export type Lecteur = (cle: string) => unknown;
@@ -110,6 +129,11 @@ export class Coeur {
   /** Les alertes de l'agenda envoyées par Igor (agenda/alertes.ts), par le chemin des rappels. */
   readonly alertesAgenda: AlertesAgenda;
   private coutsDeps?: CoutsDeps;
+  /** Les lieux enregistrés de la météo, par personne (site/meteo/lieux.ts). */
+  readonly lieuxMeteo: LieuxMeteo;
+  private meteo?: ServiceMeteo;
+  /** Le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`. */
+  moments?: Moments;
   private readonly origines: OrigineFaits;
 
   constructor(private readonly o: CoeurOptions) {
@@ -145,6 +169,7 @@ export class Coeur {
       this.log(`[notes] magasin indisponible : ${e instanceof Error ? e.message : "?"}`);
     }
     setNotesAccess(this.notes ? { store: this.notes } : undefined);
+    this.lieuxMeteo = new LieuxMeteo({ fichier: dans("meteo-lieux.json"), log: this.log });
     this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
     setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
     this.synchro = new Synchro({ agenda: this.agenda, reglage: () => this.reglageNextcloud(), log: this.log });
@@ -270,11 +295,25 @@ export class Coeur {
       compteur: this.compteur, reglages: this.reglagesCouts(), proprietaire: () => this.proprietaire(),
       fuseau: () => this.fuseauMaison ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC", log: this.log,
     };
+    // La météo (site/meteo/) et le widget vivant (site/moments/).
+    const meteo = new ServiceMeteo({ geo: s.geo, etats: () => s.ha.states() });
+    this.meteo = meteo;
+    if (s.devices && s.messages && !this.moments) {
+      this.moments = new Moments({
+        roles: s.roles, devices: s.devices, messages: s.messages,
+        reglage: () => this.getSetting("widget_sources"),
+        ha: s.haExpose, events: s.events,
+        meteoMaison: async () => (meteo.pret ? (await meteo.deLaMaison()).meteo : null),
+        agenda: this.agenda, fuseau: () => this.fuseau(), oneShot: s.oneShot, log: this.log,
+      });
+      this.moments.demarrer();
+    }
   }
 
   /**
    * Les routes du cœur sur une porte du site, à monter AVANT `/reglages` (settings-keys.ts) :
-   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`, `/notes`, `/agenda`.
+   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`, `/notes`, `/meteo`,
+   * `/moment` (porte des applications seulement), `/agenda`.
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
   monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
@@ -289,6 +328,8 @@ export class Coeur {
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
     mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountAgenda(router, {
       agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log,
       synchro: { etat: () => this.synchro.etat(), tourner: () => this.synchro.tourner(), personne: () => (this.reglageNextcloud() ? this.personneNextcloud() : undefined) },

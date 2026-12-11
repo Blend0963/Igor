@@ -43,11 +43,11 @@ def test_list_says_set_or_not_never_a_value(data_dir):
             assert body["ok"] is True
             names = [k["name"] for k in body["keys"]]
             assert names[:4] == ["mapbox_public_token", "mapbox_token", "traffic_key", "here_key"]
-            assert len(names) == 11 and "tavily_key" not in names  # Tavily retirée en 0.69
+            assert len(names) == 12 and "tavily_key" not in names  # Tavily retirée en 0.69
             by = {k["name"]: k for k in body["keys"]}
             assert by["traffic_key"]["set"] is True and by["here_key"]["set"] is False
             assert by["traffic_key"]["label"].startswith("TomTom")
-            assert {k["group"] for k in body["keys"]} == {"Carte", "Lieux", "Transports", "Souvenirs"}
+            assert {k["group"] for k in body["keys"]} == {"Carte", "Lieux", "Transports", "Météo", "Souvenirs"}
             assert all(set(k) == {"name", "label", "group", "set"} for k in body["keys"])
         finally:
             await c.close()

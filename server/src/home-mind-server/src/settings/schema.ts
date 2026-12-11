@@ -70,6 +70,7 @@ const tarifs = z.string().max(8000).refine((v) => {
 const IGOR = "Igor", MODELES = "Modèles", VOIX = "Voix", MAISON = "Maison", RESUME = "Résumé du matin", COUTS = "Coûts", CODE = "Igor Code", JOURNAL = "Journal";
 const MUSIQUE = "Reconnaissance musicale";
 const AGENDA = "Agenda";
+const WIDGET = "Widget d'Igor";
 
 export const REGLAGES: readonly DefReglage[] = [
   // Igor
@@ -136,6 +137,8 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "agenda_nextcloud_utilisateur", famille: AGENDA, titre: "Nextcloud : utilisateur", aide: "Le nom d'utilisateur Nextcloud. Le mot de passe d'application se saisit plus bas.", type: "texte", defaut: "", redemarrage: false, valider: ligne(100, /^[A-Za-z0-9._@+-]{0,100}$/, "lettres, chiffres, . _ @ + -") },
   { cle: "agenda_personne", famille: AGENDA, titre: "Agenda Nextcloud de", aide: "L'utilisateur du portier à qui ce compte Nextcloud appartient. Vide : le propriétaire d'Igor.", type: "texte", defaut: "", redemarrage: false, valider: ligne(64, /^[A-Za-z0-9._@-]{0,64}$/, "lettres, chiffres, . _ @ -") },
   { cle: "agenda_sync_minutes", famille: AGENDA, titre: "Synchroniser toutes les (minutes)", aide: "De 1 à 60.", type: "nombre", defaut: 5, redemarrage: false, valider: entier(1, 60) },
+  // Widget d'Igor (site/moments/) : lu à chaud dans le magasin, une ligne par source (site/moments/sources.ts).
+  { cle: "widget_sources", famille: WIDGET, titre: "Ce que le widget surveille", aide: "Une ligne par entité : « entité [condition] [: alerte|savoir|loisirs] [# sujet] ». Condition : > n, < n, = état ou != état ; sans condition, l'entité compte quand elle est active (allumée, ouverte, en lecture…). Importance par défaut : savoir (loisirs pour un lecteur multimédia) ; sujet : un mot. Seules les entités exposées à Assist sont lues, quand la liste d'exposition de Home Assistant est réglée ; une ligne fausse est ignorée. Exemples : « sensor.temperature_serveur > 75 : alerte # serveur » ; « media_player.salon : loisirs ». La veille de la maison, la vigilance météo, l'agenda et la météo du jour s'ajoutent d'eux-mêmes.", type: "long", defaut: "", redemarrage: false, valider: texte(8000) },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];

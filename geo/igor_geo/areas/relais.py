@@ -1,5 +1,5 @@
 """Les demandes d'igor-geo aux services extérieurs (Overpass, Foursquare,
-PRIM, SNCF, IGN, Open-Meteo, Wikipédia, Wikidata, Nextcloud) : jamais un relais ouvert.
+PRIM, SNCF, IGN, Open-Meteo, Météo-France, Wikipédia, Wikidata, Nextcloud) : jamais un relais ouvert.
 
 - Seules les adresses prévues sont jointes (https, hôte de la liste ; Nextcloud :
   l'hôte de l'option `nextcloud_url`), sans suivre de redirection (une clé ou le
@@ -46,7 +46,15 @@ OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 # La météo passée d'une sortie de la montre (au-delà de 5 jours, areas/meteo_passee.py).
 OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
-FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (*P.OVERPASS, X.FSQ_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL, OPEN_METEO_ARCHIVE_URL)) if h)
+# La météo complète et la recherche de lieux de la météo (areas/meteo_complete.py, areas/lieux_meteo.py) :
+# l'air et les pollens (CAMS), le géocodage d'Open-Meteo, sans clé ; la vigilance de Météo-France (clé `meteofrance_key`).
+OPEN_METEO_AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+OPEN_METEO_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
+METEOFRANCE_VIGILANCE_URL = "https://public-api.meteofrance.fr/public/DPVigilance/v1/cartevigilance/encours"
+
+FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (
+    *P.OVERPASS, X.FSQ_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL, OPEN_METEO_ARCHIVE_URL,
+    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL)) if h)
 
 
 # Wikipédia : un hôte par langue (« fr », « zh-min-nan »), rien d'autre de Wikimedia ; Wikidata : son seul site.
