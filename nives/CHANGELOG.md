@@ -1,3 +1,7 @@
+## 0.79.1 — Carte Sport : seulement le fond Mapbox et le satellite
+
+- **La carte Sport n'a plus que deux fonds** : Mapbox et Satellite. Le fond Topo est retiré ; si vous l'aviez choisi, la carte s'ouvre sur le fond Mapbox.
+
 ## 0.79.0 — La montre complète : plus aucun fichier perdu, l'état de la montre, la forme et la VFC, la carte Sport et ses photos, « Rentrer »
 
 - **Plus aucun fichier de la montre perdu** : chaque fichier que la montre donne et qu'Igor ne sait pas encore lire en entier (mesures de forme, VFC…) est gardé tel quel dans votre carnet, 2 ans, compressé. Le nombre de fichiers gardés s'affiche dans la page Santé.
