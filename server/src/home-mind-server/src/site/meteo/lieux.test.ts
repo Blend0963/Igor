@@ -3,7 +3,7 @@
  * au centième, fichier `meteo-lieux.json` en mode 600 écrit par un voisin puis renommé.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LIEUX_MAX, LieuxMeteo, nomDeLieu } from "./lieux.js";
@@ -69,6 +69,19 @@ describe("les lieux enregistrés", () => {
     expect(l.lister("camille")).toEqual([{ id: "9b2f6a64-1f6e-4f39-9d0e-6a0f5d1b2c3d", nom: "Bon" }]);
     writeFileSync(fichier, "{pas du json");
     expect(new LieuxMeteo({ fichier, log: () => {} }).lister("camille")).toEqual([]);
+  });
+
+  it("une écriture qui échoue ne laisse rien en mémoire : ni l'ajout, ni le retrait", () => {
+    const perdu = new LieuxMeteo({ fichier: path.join(dossier, "absent", "meteo-lieux.json") });
+    expect(() => perdu.ajouter("camille", "Chalet", 45, 6)).toThrow();
+    expect(perdu.lister("camille")).toEqual([]);
+    const l = new LieuxMeteo({ fichier });
+    const { id } = l.ajouter("camille", "Mer", 43.3, 5.4) as { id: string };
+    mkdirSync(`${fichier}.tmp`); // le voisin ne peut plus s'écrire
+    expect(() => l.ajouter("camille", "Montagne", 45, 6)).toThrow();
+    expect(() => l.retirer("camille", id)).toThrow();
+    expect(l.lister("camille")).toEqual([{ id, nom: "Mer" }]);
+    expect(JSON.parse(readFileSync(fichier, "utf8")).personnes.camille).toHaveLength(1);
   });
 
   it("sans fichier : en mémoire seulement", () => {

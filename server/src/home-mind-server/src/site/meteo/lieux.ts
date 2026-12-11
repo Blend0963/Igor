@@ -2,7 +2,8 @@
  * Les lieux enregistrés de la météo (contrat § 4.2) : par personne, 12 au plus, un nom nettoyé
  * (contrôles, invisibles et marques bidi retirés, `texteNet`, 60 caractères) et une position au
  * centième (≈ 1 km). Gardés dans `meteo-lieux.json` (mode 600) à côté des données du site, écrit
- * dans un voisin `.tmp` puis renommé ; sans fichier, en mémoire. Les coordonnées ne sortent jamais
+ * dans un voisin `.tmp` puis renommé, AVANT de changer la mémoire (une écriture ratée ne change rien) ;
+ * sans fichier, en mémoire. Les coordonnées ne sortent jamais
  * par `lister` : seules la recherche de la météo et le moteur des moments les lisent (`trouver`).
  */
 import { randomUUID } from "node:crypto";
@@ -68,8 +69,8 @@ export class LieuxMeteo {
     const l = this.parPersonne.get(personne) ?? [];
     if (l.length >= LIEUX_MAX) return { ok: false, erreur: "trop" };
     const id = randomUUID();
-    this.parPersonne.set(personne, [...l, { id, nom: net, lat: centieme(lat), lon: centieme(lon) }]);
-    this.ecrire();
+    // Le fichier d'abord : s'il ne s'écrit pas, rien ne change en mémoire (l'erreur remonte).
+    this.ecrire(personne, [...l, { id, nom: net, lat: centieme(lat), lon: centieme(lon) }]);
     return { ok: true, id };
   }
 
@@ -77,19 +78,22 @@ export class LieuxMeteo {
     const l = this.parPersonne.get(personne) ?? [];
     const reste = l.filter((x) => x.id !== id);
     if (reste.length === l.length) return false;
-    if (reste.length) this.parPersonne.set(personne, reste);
-    else this.parPersonne.delete(personne);
-    this.ecrire();
+    this.ecrire(personne, reste);
     return true;
   }
 
-  private ecrire(): void {
-    if (!this.fichier) return;
-    const personnes: Record<string, LieuEnregistre[]> = {};
-    for (const [p, l] of this.parPersonne) personnes[p] = l;
-    const tmp = `${this.fichier}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ v: 1, personnes }), { mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    renameSync(tmp, this.fichier);
+  /** Écrit l'état avec la nouvelle liste de `personne`, puis seulement la pose en mémoire. */
+  private ecrire(personne: string, liste: LieuEnregistre[]): void {
+    if (this.fichier) {
+      const personnes: Record<string, LieuEnregistre[]> = {};
+      for (const [p, l] of this.parPersonne) if (p !== personne) personnes[p] = l;
+      if (liste.length) personnes[personne] = liste;
+      const tmp = `${this.fichier}.tmp`;
+      writeFileSync(tmp, JSON.stringify({ v: 1, personnes }), { mode: 0o600 });
+      chmodSync(tmp, 0o600);
+      renameSync(tmp, this.fichier);
+    }
+    if (liste.length) this.parPersonne.set(personne, liste);
+    else this.parPersonne.delete(personne);
   }
 }

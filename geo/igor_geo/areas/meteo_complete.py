@@ -8,13 +8,16 @@ demande, pour sa météo de Maison, d'Ici et des lieux enregistrés ; conception
 - Air et pollens : Open-Meteo Air Quality (CAMS), sans clé. En panne : `air` et `pollens` à null.
 - Vigilance : l'API publique de Météo-France, seulement si l'utilisateur a saisi `meteofrance_key`, pour
   le département du lieu (code postal du géocodage inverse de TomTom, `traffic_key`, comme `car_limit` ;
-  TomTom n'est demandé que si la clé Météo-France est réglée, sinon `departement` est null).
+  TomTom n'est demandé que si la clé Météo-France est réglée, sinon `departement` est null ; il ne reçoit
+  que le carreau de 0,1° du lieu, et le département est gardé par carreau).
   Une seule demande pour toute la France, gardée 15 minutes. En panne, sans clé ou sans département : null.
 
 Tout passe par le relais (areas/relais.py) : HTTPS vers les hôtes prévus, sans redirection, 8 s par appel,
 réponse plafonnée ; la position arrondie au centième (≈ 1 km) pour chaque service. Les quatre demandes
 partent en même temps. La réponse est gardée 10 minutes par lieu arrondi (200 lieux, en mémoire) ; une
-panne de la prévision n'est pas gardée. Aucune clé ni position n'est journalisée ni renvoyée.
+panne de la prévision n'est pas gardée. Plafond commun avec la recherche de lieux (lieux_meteo.py) :
+BUDGET_HEURE demandes non servies par le cache par heure glissante, au-delà 503 `météo indisponible`.
+Aucune clé ni position n'est journalisée ni renvoyée.
 """
 from __future__ import annotations
 
@@ -49,6 +52,9 @@ CACHE_MAX = 200
 VIGILANCE_S = 15 * 60
 VIGILANCE_FAIL_S = 60
 DEPT_MAX = 1000
+DEPT_GRILLE = 1  # le département est gardé par carreau de 0,1° (≈ 11 km) : peu d'appels à TomTom
+BUDGET_HEURE = 300  # appels sortants non servis par le cache (météo complète + recherche), par heure
+BUDGET_S = 3600
 PLUIE15_MAX = 8
 HEURES_MAX = 24
 JOURS_MAX = 10
@@ -106,7 +112,7 @@ async def _json(geo, url: str, cap: int, diag: str, **kw) -> Any:
         return None
     try:
         return json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):  # RecursionError : un JSON imbriqué sans fin
         geo.diag(diag, False, "réponse illisible")
         return None
 
@@ -279,12 +285,26 @@ def departement(body: Any) -> str | None:
     return None
 
 
+def budget(geo) -> bool:
+    """Le plafond commun des appels sortants non servis par un cache (météo complète et recherche de
+    lieux) : BUDGET_HEURE par heure glissante. Vrai et compté si la demande peut partir, faux sinon."""
+    vus = geo.store.setdefault("meteo_budget", [])
+    t = _monotonic()
+    vus[:] = [v for v in vus if t - v < BUDGET_S]
+    if len(vus) >= BUDGET_HEURE:
+        return False
+    vus.append(t)
+    return True
+
+
 async def departement_de(geo, lat: float, lon: float) -> str | None:
-    """Le département d'un lieu arrondi, gardé (il ne bouge pas) ; None en panne, sans clé TomTom ou sans
-    clé Météo-France (il ne sert qu'à la vigilance : sans elle, la position ne part pas chez TomTom)."""
+    """Le département du carreau de 0,1° du lieu (seul ce carreau part chez TomTom), gardé (il ne bouge
+    pas) ; None en panne, sans clé TomTom ou sans clé Météo-France (il ne sert qu'à la vigilance : sans
+    elle, la position ne part pas chez TomTom)."""
     tk = key(geo, "traffic_key")
     if not tk or not key(geo, "meteofrance_key"):
         return None
+    lat, lon = round(lat, DEPT_GRILLE), round(lon, DEPT_GRILLE)
     gardes = geo.store.setdefault("meteo_departement", {})
     if (lat, lon) in gardes:
         return gardes[(lat, lon)]
@@ -355,7 +375,10 @@ def vigilance_du(periode: dict, dept: str) -> dict | None:
         c, pid = _couleur(it.get("phenomenon_max_color_id")), it.get("phenomenon_id")
         if isinstance(pid, str) and pid.strip().isdigit() and len(pid.strip()) < 3:
             pid = int(pid.strip())
-        if not isinstance(pid, bool) and pid in PHENOMENES and c is not None and c >= 2:
+        # Le type d'abord : une liste ou un objet ne doit jamais arriver jusqu'à `in` (TypeError).
+        if not isinstance(pid, int) or isinstance(pid, bool) or not isinstance(c, int):
+            continue
+        if pid in PHENOMENES and c >= 2:
             risques.append((c, pid))
     couleurs = [c for c in (_couleur(d.get("max_color_id")), *(c for c, _ in risques)) if c is not None]
     if not couleurs:
@@ -417,6 +440,9 @@ async def weather_complete(geo, request):
     vu = cache.get(cle)
     if vu and _monotonic() - vu[0] < CACHE_S:
         return web.json_response(vu[1])
+    if not budget(geo):
+        geo.diag(DIAG, False, "plafond horaire atteint")
+        return web.json_response(FAIL, status=503)
 
     dept_task = asyncio.ensure_future(_sur(departement_de(geo, lat, lon)))
     mf_raw, bm_raw, air_raw, vigi = await asyncio.gather(

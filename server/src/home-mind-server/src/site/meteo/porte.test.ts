@@ -95,4 +95,30 @@ describe("la météo par la porte des applications", () => {
     // Sans signature : refusé avant tout.
     expect((await fetch(origin + "/site/app/meteo?lieu=maison")).status).toBe(401);
   });
+
+  // L'application signe le chemin tel qu'elle l'envoie, encodé (OkHttp encode aussi l'apostrophe en %27 ;
+  // une apostrophe laissée telle quelle serait ré-encodée en route et la signature ne correspondrait plus).
+  it("la recherche avec un q encodé tel que l'application le signe (accents, %20, apostrophe) arrive décodée à igor-geo", async () => {
+    for (const [encode, attendu] of [
+      ["Saint-%C3%89tienne", "Saint-Étienne"],
+      ["L%27Isle-sur-la-Sorgue", "L'Isle-sur-la-Sorgue"],
+      ["Villeneuve%20d%27Ascq", "Villeneuve d'Ascq"],
+      ["Ch%C3%A2teau%20d%E2%80%99Oex", "Château d’Oex"],
+    ] as const) {
+      appels.length = 0;
+      const r = await requete("GET", "GET", `/meteo/chercher?q=${encode}`);
+      expect([encode, r.status]).toEqual([encode, 200]);
+      expect(await r.json()).toMatchObject({ ok: true, lieux: [{ nom: "Annecy" }] });
+      expect(appels).toHaveLength(1);
+      const vers = new URL(appels[0]!, "http://geo.invalid");
+      expect(vers.pathname).toBe("/geo/weather/lieux");
+      expect(vers.searchParams.get("q")).toBe(attendu);
+    }
+    // Le même chemin signé autrement (non encodé) ne passe pas : la signature porte le chemin exact.
+    const nonce = randomBytes(12).toString("hex");
+    const bodyHash = createHash("sha256").update("").digest("hex");
+    const signature = dev.key.sign(signingString({ deviceId: dev.id, method: "GET", host: HOST, url: "/site/app/meteo/chercher?q=Saint-Étienne", time: now, nonce, bodyHash }));
+    const faux = await fetch(origin + "/site/app/meteo/chercher?q=Saint-%C3%89tienne", { headers: { "x-igor-device": dev.id, "x-igor-time": String(now), "x-igor-nonce": nonce, "x-igor-signature": signature } });
+    expect(faux.status).toBe(401);
+  });
 });

@@ -18,6 +18,7 @@ describe("le réglage widget_sources", () => {
 
   it("l'aide donne le format et des exemples qui se lisent tels quels", () => {
     expect(r.aide).toContain("entité [condition] [: alerte|savoir|loisirs] [# sujet]");
+    expect(r.aide).toContain("Seules les entités exposées à Assist sont lues, quand la liste d'exposition de Home Assistant est réglée");
     const exemples = [...r.aide.matchAll(/« ([a-z_]+\.[^»]+?) »/g)].map((m) => m[1]);
     expect(exemples.length).toBeGreaterThanOrEqual(2);
     for (const e of exemples) expect(lireSources(e).invalides, e).toEqual([]);

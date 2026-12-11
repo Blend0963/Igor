@@ -2,6 +2,10 @@
  * `GET /site/app/moment` (contrat § 4.3) : même droit que la météo, le paquet de la personne.
  */
 import { afterEach, describe, expect, it } from "vitest";
+import express, { raw, Router, type NextFunction, type Request, type Response } from "express";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { parseRoles } from "../roles.js";
 import { banc, type Banc } from "../coeur-test-kit.js";
 import { mountMoment } from "./route.js";
 import type { Paquet } from "./moteur.js";
@@ -33,5 +37,43 @@ describe("GET /site/app/moment", () => {
     expect(r.status).toBe(503);
     expect(await r.json()).toEqual({ ok: false, error: "non réglé" });
     expect((await b.app("GET", "/moment", TEL)).status).toBe(429);
+  });
+});
+
+describe("GET /site/app/moment : le même critère que l'envoi de l'événement", () => {
+  it("un appareil qui parle à Igor mais n'est pas un téléphone d'Igor (`phone` autre que « tout ») → 403, sans calcul", async () => {
+    const roles = parseRoles({ roles: [
+      { name: "telephone", device: true, admin: true, phone: "tout" },
+      { name: "assistant", device: true, talk: true },
+      { name: "telecommande", device: true, admin: true, phone: "telecommande" },
+    ] });
+    const appareils: Record<string, { id: string; name: string; role: string; owner?: string }> = {
+      t: { id: "t", name: "T", role: "telephone", owner: "camille" },
+      a: { id: "a", name: "A", role: "assistant", owner: "camille" },
+      r: { id: "r", name: "R", role: "telecommande", owner: "camille" },
+    };
+    const demandes: string[] = [];
+    const app = express();
+    const appli = Router();
+    appli.use(raw({ type: () => true }));
+    appli.use((req: Request, _res: Response, next: NextFunction) => {
+      const d = appareils[String(req.headers["x-test-device"])];
+      if (d) Object.assign(req, { device: d, role: roles.find((x) => x.name === d.role) });
+      next();
+    });
+    mountMoment(appli, { moments: () => ({ pour: async (p: string) => { demandes.push(p); return { v: 1, a: 1, liste: [] } as Paquet; } }), proprietaire: () => "camille", log: () => {} }, "app");
+    app.use("/site/app", appli);
+    const server: Server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const get = (d: string) => fetch(`${base}/site/app/moment`, { headers: { "x-test-device": d } });
+      expect((await get("t")).status).toBe(200);
+      expect((await get("a")).status).toBe(403);
+      expect((await get("r")).status).toBe(403);
+      expect(demandes).toEqual(["camille"]);
+    } finally {
+      server.close();
+    }
   });
 });

@@ -4,8 +4,9 @@
  *
  *   GET    /meteo?lieu=maison|ici|<uuid>[&lat=&lon=]
  *          → {v: 1, lieu: {id, nom}, t, departement, maintenant, pluie15, heures, jours, air, pollens,
- *             vigilance, sources} ; pour `ici` en plus `procheMaison` (à moins de 300 m de `zone.home`,
- *             calculé ici sur la position donnée ; faux si la maison est inconnue).
+ *             vigilance, sources} ; pour `ici` en plus `procheMaison` : le carreau au centième de la
+ *             position donnée contre celui de `zone.home`, vrai à 1 km au plus de l'un à l'autre (jamais la
+ *             position précise : ce n'est pas un oracle de distance) ; faux si la maison est inconnue.
  *          `ici` exige lat et lon (400) ; `maison` : `zone.home` (404 `position inconnue`) et, sans
  *          vigilance d'igor-geo, celle du capteur d'alerte de Home Assistant (`source: "ha"`) ;
  *          un uuid inconnu ou d'un autre → 404 `lieu inconnu`. 5 s au plus ; panne → 503 `météo indisponible`.
@@ -17,7 +18,8 @@
  * Droit (`droitMeteo`, aussi celui de `GET /site/app/moment`) : un appareil avec propriétaire dont
  * le rôle a `talk` ou `admin` (la personne est ce propriétaire) ; au navigateur, une personne dont le
  * rôle a `talk`, ou le propriétaire d'Igor, jamais un rôle d'appareil ; `X-Igor-Site` sur les gestes
- * du navigateur. 60 demandes par minute par appareil ou personne (429 `too soon`). Erreurs
+ * du navigateur. Par appareil ou personne : `GET /meteo` 20 demandes par minute, les autres routes 60
+ * (429 `too soon`), et 5 000 par jour. Erreurs
  * `{ok: false, error}`. Le journal ne dit jamais une position, un nom de lieu ni une recherche.
  */
 import { json, type Request, type Response, type Router } from "express";
@@ -28,12 +30,14 @@ import type { Identity, Role } from "../roles.js";
 import { PhraseQuota } from "../../llm/phrase.js";
 import { avant } from "../montre-meteo.js";
 import { NOM_LIEU_MAX, UUID, type LieuxMeteo } from "./lieux.js";
-import { distanceM, type Position, type ServiceMeteo } from "./service.js";
+import { centieme, distanceM, type Position, type ServiceMeteo } from "./service.js";
 import type { Meteo } from "./contrat.js";
 
 export const METEO_DELAI_MS = 5_000;
-export const METEO_PAR_MINUTE = 60;
-export const PROCHE_MAISON_M = 300;
+export const METEO_PAR_MINUTE = 20;
+export const AUTRES_PAR_MINUTE = 60;
+export const PAR_JOUR = 5_000;
+export const PROCHE_MAISON_M = 1_000;
 export const METEO_CORPS_MAX = 2048;
 
 export interface MeteoRoutesDeps {
@@ -42,7 +46,7 @@ export interface MeteoRoutesDeps {
   proprietaire: () => string | undefined;
   log: (l: string) => void;
   now?: () => number;
-  /** Essais : un délai et un quota plus courts. */
+  /** Essais : un délai et un quota plus courts (`parMinute` : les routes autres que `GET /meteo`). */
   delai?: number;
   parMinute?: number;
 }
@@ -107,13 +111,14 @@ function reponse(id: string, nom: string, m: Meteo, plus: Record<string, unknown
 export function mountMeteo(router: Router, deps: MeteoRoutesDeps, porte: PorteCoeur): void {
   const log = deps.log;
   const delai = deps.delai ?? METEO_DELAI_MS;
-  const quota = new PhraseQuota(deps.now ?? Date.now, deps.parMinute ?? METEO_PAR_MINUTE, Number.MAX_SAFE_INTEGER);
+  const quotaMeteo = new PhraseQuota(deps.now ?? Date.now, METEO_PAR_MINUTE, PAR_JOUR);
+  const quota = new PhraseQuota(deps.now ?? Date.now, deps.parMinute ?? AUTRES_PAR_MINUTE, PAR_JOUR);
   if (porte === "site") router.use("/meteo", json({ limit: METEO_CORPS_MAX }));
 
-  const prendre = (req: Request, res: Response): QuiMeteo | undefined => {
+  const prendre = (req: Request, res: Response, q2: PhraseQuota = quota): QuiMeteo | undefined => {
     const q = droitMeteo(req, res, porte, deps.proprietaire(), log);
     if (!q) return undefined;
-    if (!quota.take(q.cle)) {
+    if (!q2.take(q.cle)) {
       erreur(res, 429, "too soon");
       return undefined;
     }
@@ -121,7 +126,7 @@ export function mountMeteo(router: Router, deps: MeteoRoutesDeps, porte: PorteCo
   };
 
   router.get("/meteo", async (req, res) => {
-    const q = prendre(req, res);
+    const q = prendre(req, res, quotaMeteo);
     if (!q) return;
     const lu = requeteSchema.safeParse(req.query);
     if (!lu.success) return erreur(res, 400, "requête refusée");
@@ -151,7 +156,9 @@ export function mountMeteo(router: Router, deps: MeteoRoutesDeps, porte: PorteCo
       }
       if (ici) {
         const [meteo, maison] = await Promise.all([service.pour(ici), service.maison()]);
-        return { meteo, proche: !!maison && distanceM(ici, maison) < PROCHE_MAISON_M };
+        // Carreau contre carreau : la réponse est la même pour toute position du même centième.
+        const carreau = (p: Position) => ({ lat: centieme(p.lat), lon: centieme(p.lon) });
+        return { meteo, proche: !!maison && distanceM(carreau(ici), carreau(maison)) <= PROCHE_MAISON_M };
       }
       return { meteo: await service.pour(enregistre!) };
     };

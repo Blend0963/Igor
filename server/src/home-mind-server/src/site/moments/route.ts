@@ -1,12 +1,14 @@
 /**
  * `GET /site/app/moment` (contrat § 4.3) : le paquet de moments de la personne (`{v: 1, a, liste}`),
  * pour le rafraîchissement de 30 min des widgets sans connexion permanente. Seulement sur la porte
- * des applications ; même droit et même quota que la météo (`droitMeteo`, 60 par minute).
+ * des applications ; le droit de la météo (`droitMeteo`) ET le même critère que l'envoi de l'événement :
+ * un rôle `phone: "tout"` (403 `not allowed` sinon) ; 60 par minute et 5 000 par jour par appareil.
  */
-import type { Router } from "express";
+import type { Request, Router } from "express";
+import type { Role } from "../roles.js";
 import type { PorteCoeur } from "../coeur-acces.js";
 import { PhraseQuota } from "../../llm/phrase.js";
-import { droitMeteo, METEO_PAR_MINUTE } from "../meteo/routes.js";
+import { droitMeteo, AUTRES_PAR_MINUTE, PAR_JOUR } from "../meteo/routes.js";
 import type { Moments } from "./moteur.js";
 
 export interface MomentRouteDeps {
@@ -18,10 +20,14 @@ export interface MomentRouteDeps {
 
 export function mountMoment(router: Router, deps: MomentRouteDeps, porte: PorteCoeur): void {
   if (porte !== "app") return;
-  const quota = new PhraseQuota(Date.now, deps.parMinute ?? METEO_PAR_MINUTE, Number.MAX_SAFE_INTEGER);
+  const quota = new PhraseQuota(Date.now, deps.parMinute ?? AUTRES_PAR_MINUTE, PAR_JOUR);
   router.get("/moment", async (req, res) => {
     const q = droitMeteo(req, res, porte, deps.proprietaire(), deps.log, "moments");
     if (!q) return;
+    if ((req as Request & { role?: Role }).role?.phone !== "tout") {
+      deps.log(`[moments] ${q.qui}: REFUSED (not a phone of Igor)`);
+      return void res.status(403).json({ ok: false, error: "not allowed" });
+    }
     if (!quota.take(q.cle)) return void res.status(429).json({ ok: false, error: "too soon" });
     const m = deps.moments();
     if (!m) return void res.status(503).json({ ok: false, error: "non réglé" });

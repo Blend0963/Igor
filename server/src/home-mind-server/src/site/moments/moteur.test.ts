@@ -105,7 +105,7 @@ describe("les moments : le contrat de l'événement", () => {
     const j = p.liste[0];
     expect(Object.keys(j).sort()).toEqual(["actions", "depuis", "id", "mot", "niveau", "phrase", "source", "sujet"]);
     expect(j.niveau).toBe("journee");
-    expect(j.phrase).toBe("12°, couvert · Dentiste à 15:00");
+    expect(j.phrase).toBe("12°, couvert · prochain rendez-vous à 15:00");
     expect(j.mot).toBe("12°");
     expect(j.phrase).toContain(j.mot!);
     expect(j.actions).toEqual([{ label: "Météo", ouvre: "meteo" }, { label: "Agenda", ouvre: "agenda" }]);
@@ -190,8 +190,24 @@ describe("les sources", () => {
     m.agenda.camille = [occ("r1", "Réunion", T0 + 45 * 60_000), occ("r2", "Plus tard", T0 + 4 * 3_600_000), occ("r3", "Toute la journée", T0, true)];
     await moteur(m, { oneShot: false }).tourner();
     const l = paquetDe(m, TEL.id)!.liste;
-    expect(l[0]).toMatchObject({ niveau: "savoir", sujet: "agenda", phrase: "Réunion à 10:45", mot: "10:45", source: "Agenda", actions: [{ label: "Agenda", ouvre: "agenda" }] });
+    expect(l[0]).toMatchObject({ niveau: "savoir", sujet: "agenda", phrase: "Rendez-vous à 10:45", mot: "10:45", source: "Agenda", actions: [{ label: "Agenda", ouvre: "agenda" }] });
     expect(paquetDe(m, TEL_LEA.id)!.liste.map((x) => x.sujet)).toEqual(["journee"]);
+  });
+
+  it("aucun titre d'agenda dans l'événement `moment` (le widget se lit sans déverrouiller) : l'heure seulement", async () => {
+    m.agenda.camille = [occ("r1", "Kiné de Camille", T0 + 45 * 60_000), occ("r2", "Avocat", T0 + 6 * 3_600_000)];
+    m.appareils = [TEL];
+    m.reponses = ["Rendez-vous à 10:45, puis la journée continue.", "Prochain rendez-vous à 16:00."];
+    const mo = moteur(m);
+    await mo.tourner();
+    m.agenda.camille = [occ("r2", "Avocat", T0 + 6 * 3_600_000)];
+    m.now += 3 * 60_000;
+    await mo.tourner();
+    const tout = JSON.stringify(m.pousses);
+    expect(tout).toContain("10:45");
+    expect(tout).toContain("16:00");
+    expect(tout).not.toMatch(/Kiné|Camille|Avocat/);
+    expect(m.demandes.map((d) => d.user).join("\n")).not.toMatch(/Kiné|Avocat/);
   });
 
   it("au plus 5 moments ; à égalité de niveau, le plus récent d'abord", async () => {
@@ -306,9 +322,17 @@ describe("le journal et le flux", () => {
 
   it("`pour(personne)` calcule à la demande (la route `GET /site/app/moment`)", async () => {
     const m = monde();
-    const p = await moteur(m, { oneShot: false }).pour("quelqu-un");
+    const mo = moteur(m);
+    const p = await mo.pour("quelqu-un");
     expect(p.v).toBe(1);
     expect(p.liste.map((x) => x.niveau)).toEqual(["journee"]);
+    // Une personne sans téléphone d'Igor : ni état gardé, ni phrase du modèle (aucun quota pris).
+    expect(m.demandes).toEqual([]);
+    expect((mo as unknown as { personnes: Map<string, unknown> }).personnes.has("quelqu-un")).toBe(false);
+    // Celle d'un téléphone d'Igor : son état est gardé, et sa tête a la phrase d'Igor.
+    await mo.pour("camille");
+    expect(m.demandes).toHaveLength(1);
+    expect((mo as unknown as { personnes: Map<string, unknown> }).personnes.has("camille")).toBe(true);
   });
 
   it("un changement d'une entité listée relance le calcul 5 s après", async () => {

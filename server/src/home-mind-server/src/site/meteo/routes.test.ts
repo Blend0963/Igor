@@ -75,16 +75,24 @@ describe("la météo sur les deux portes", () => {
     expect(m2.vigilance.source).toBe("meteofrance");
   });
 
-  it("Ici : le nom d'igor-geo, `procheMaison` vrai à moins de 300 m de `zone.home`, faux au-delà ou maison inconnue", async () => {
+  it("Ici : le nom d'igor-geo ; `procheMaison` comparé carreau contre carreau (centièmes), vrai à 1 km au plus", async () => {
     const f = faux();
+    f.etats[0].attributes = { latitude: 45.0049, longitude: 4.9951 }; // carreau (45.00, 5.00)
     f.reponse = async () => ({ status: 200, body: reponseComplete({ lieu: "Le Bourg" }) });
     await monter(f);
     const pres = await j(b!.app("GET", "/meteo?lieu=ici&lat=45.0018&lon=5.0", TEL));
     expect(pres.lieu).toEqual({ id: "ici", nom: "Le Bourg" });
     expect(pres.procheMaison).toBe(true);
-    const loin = await j(b!.app("GET", "/meteo?lieu=ici&lat=45.0035&lon=5.0", TEL));
-    expect(loin.procheMaison).toBe(false);
-    expect(f.appels.at(-1)).toBe("/geo/weather/complete?lat=45&lon=5");
+    // Deux positions précises du même carreau donnent la même réponse : pas d'oracle de distance.
+    for (const [lat, lon] of [["44.9951", "5.0049"], ["45.0049", "4.9951"], ["45.0001", "5.0001"]]) {
+      expect((await j(b!.app("GET", `/meteo?lieu=ici&lat=${lat}&lon=${lon}`, TEL))).procheMaison).toBe(true);
+    }
+    // Le carreau voisin vers l'est (≈ 0,8 km à cette latitude) : encore proche ; deux carreaux plus loin : non.
+    expect((await j(b!.app("GET", "/meteo?lieu=ici&lat=45.0&lon=5.0099", TEL))).procheMaison).toBe(true);
+    for (const [lat, lon] of [["45.0099", "5.0"], ["45.0", "5.0251"], ["45.0351", "5.0"]]) {
+      expect((await j(b!.app("GET", `/meteo?lieu=ici&lat=${lat}&lon=${lon}`, TEL))).procheMaison).toBe(false);
+    }
+    expect(f.appels.at(-1)).toBe("/geo/weather/complete?lat=45.04&lon=5");
     f.etats = [];
     const sans = await j(b!.app("GET", "/meteo?lieu=ici&lat=45.0018&lon=5.0", TEL));
     expect(sans.procheMaison).toBe(false);
@@ -184,7 +192,17 @@ describe("la météo sur les deux portes", () => {
     expect((await b!.site("POST", "/meteo/lieux", "lea", "famille", { nom: "A", lat: 1, lon: 1 })).status).toBe(200);
   });
 
-  it("60 demandes par minute par appareil ou personne (429 `too soon`)", async () => {
+  it("GET /meteo : 20 demandes par minute par appareil ou personne (429 `too soon`), les autres routes à part", async () => {
+    await monter(faux());
+    for (let i = 0; i < 20; i++) expect((await b!.app("GET", "/meteo?lieu=maison", TEL)).status).toBe(200);
+    const r = await b!.app("GET", "/meteo?lieu=maison", TEL);
+    expect(r.status).toBe(429);
+    expect(await r.json()).toEqual({ ok: false, error: "too soon" });
+    expect((await b!.app("GET", "/meteo/lieux", TEL)).status).toBe(200);
+    expect((await b!.app("GET", "/meteo?lieu=maison", TEL_LEA)).status).toBe(200);
+  });
+
+  it("les autres routes : 60 demandes par minute par appareil ou personne (429 `too soon`)", async () => {
     await monter(faux(), { parMinute: 3 });
     for (let i = 0; i < 3; i++) expect((await b!.app("GET", "/meteo/lieux", TEL)).status).toBe(200);
     const r = await b!.app("GET", "/meteo/lieux", TEL);

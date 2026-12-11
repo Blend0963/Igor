@@ -8,13 +8,13 @@
  * `securite` ; sinon urgent → `alerte`, warn → `savoir` ; sujet `maison`), la vigilance de la maison
  * (jaune → `savoir`, orange/rouge → `alerte`, sujet `meteo`), le prochain rendez-vous de la personne
  * dans les 3 h (`savoir`, sujet `agenda`) et toujours un moment `journee` (météo de la maison et
- * prochain rendez-vous du jour). Tri : securite > alerte > savoir > loisirs > journee, puis le plus
+ * heure du prochain rendez-vous du jour). Jamais le titre d'un rendez-vous : le widget se lit sans
+ * déverrouiller le téléphone. Tri : securite > alerte > savoir > loisirs > journee, puis le plus
  * récent ; 5 au plus. Une situation tient au moins 2 min après son apparition (pas de clignotement).
  *
  * La phrase : pour le moment en tête seulement, quand sa situation change, un appel au modèle rapide
  * (`createOneShot`) avec les données délimitées (phrase.ts) ; 80 par personne et par 24 h, dépense
- * notée (sorte « titres ») ; sinon, et pour les autres moments, la phrase toute faite. Le titre d'un
- * rendez-vous n'est jamais envoyé au modèle (seulement son heure).
+ * notée (sorte « titres ») ; sinon, et pour les autres moments, la phrase toute faite.
  *
  * L'événement `moment` (données exactement `{v: 1, a, liste}`) part aux téléphones de la personne à
  * chaque changement et à l'ouverture de leur flux. Recalcul toutes les 60 s et 5 s après un
@@ -143,7 +143,7 @@ export class Moments {
   constructor(private readonly o: MomentsOptions) {
     this.now = o.now ?? Date.now;
     this.log = o.log ?? ((l) => console.log(l));
-    this.quota = new PhraseQuota(this.now, Number.MAX_SAFE_INTEGER, PHRASES_PAR_JOUR);
+    this.quota = new PhraseQuota(this.now, PHRASES_PAR_JOUR, PHRASES_PAR_JOUR);
     o.messages.onOpening((d) => this.aLOuverture(d));
   }
 
@@ -222,12 +222,15 @@ export class Moments {
     }
   }
 
-  /** Le paquet d'une personne (calculé à la demande s'il n'existe pas encore). */
+  /**
+   * Le paquet d'une personne (calculé à la demande s'il n'existe pas encore). Pour quelqu'un qui n'a
+   * pas de téléphone d'Igor : calculé sans rien garder et sans phrase du modèle (aucun quota pris).
+   */
   async pour(personne: string): Promise<Paquet> {
     const e = this.personnes.get(personne);
     if (e?.paquet) return e.paquet;
     const commun = await this.candidatsDeLaMaison();
-    return this.calculer(personne, commun, false);
+    return this.calculer(personne, commun, false, this.lesPersonnes().includes(personne));
   }
 
   private aLOuverture(d: Device): Outgoing[] {
@@ -367,7 +370,7 @@ export class Moments {
       const h = heureLocale(proche.debut, tz), min = Math.max(0, Math.round((proche.debut - t) / 60_000));
       const id = `agenda-${hache(proche.id)}`;
       out.push({
-        id, niveau: "savoir", sujet: "agenda", phrase: net(`${net(proche.titre, 60) || "Rendez-vous"} à ${h}`, PHRASE_MAX), mot: h, source: "Agenda",
+        id, niveau: "savoir", sujet: "agenda", phrase: `Rendez-vous à ${h}`, mot: h, source: "Agenda",
         actions: [{ label: "Agenda", ouvre: "agenda" }],
         donnees: ["Sujet : agenda", `Un rendez-vous à ${h}, dans ${min} min`], cle: `${id}|${proche.debut}`,
       });
@@ -378,7 +381,8 @@ export class Moments {
     const tempTexte = typeof temp === "number" ? `${Math.round(temp)}°` : undefined;
     const partMeteo = tempTexte ? (cond ? `${tempTexte}, ${cond}` : tempTexte) : cond;
     const hRdv = rdv ? heureLocale(rdv.debut, tz) : undefined;
-    const partRdv = rdv ? `${net(rdv.titre, 50) || "Rendez-vous"} à ${hRdv}` : undefined;
+    // Jamais le titre : le widget se lit sans déverrouiller le téléphone.
+    const partRdv = rdv ? `prochain rendez-vous à ${hRdv}` : undefined;
     const phrase = [partMeteo, partRdv].filter(Boolean).join(" · ") || "Rien de particulier pour l'instant.";
     const j0 = meteo?.jours[0];
     const donnees = ["Sujet : la journée"];
@@ -395,10 +399,10 @@ export class Moments {
     return out;
   }
 
-  private async calculer(personne: string, commun: { candidats: Candidat[]; meteo: Meteo | null }, pousser: boolean): Promise<Paquet> {
+  private async calculer(personne: string, commun: { candidats: Candidat[]; meteo: Meteo | null }, pousser: boolean, garder = true): Promise<Paquet> {
     const t = this.now();
-    const e = this.personnes.get(personne) ?? { suivis: new Map<string, Suivi>() };
-    this.personnes.set(personne, e);
+    const e: EtatPersonne = (garder ? this.personnes.get(personne) : undefined) ?? { suivis: new Map<string, Suivi>() };
+    if (garder) this.personnes.set(personne, e);
     const candidats = [...commun.candidats, ...this.candidatsDe(personne, commun.meteo)];
     const vus = new Set<string>();
     for (const c of candidats) {
@@ -412,7 +416,7 @@ export class Moments {
     const tries = [...e.suivis.values()].sort((a, b) => RANG[a.c.niveau] - RANG[b.c.niveau] || b.depuis - a.depuis || a.c.id.localeCompare(b.c.id)).slice(0, LISTE_MAX);
 
     const tete = tries[0]?.c;
-    if (tete && e.phrase?.cle !== tete.cle) e.phrase = await this.phraser(personne, tete);
+    if (tete && garder && e.phrase?.cle !== tete.cle) e.phrase = await this.phraser(personne, tete);
     const liste: Moment[] = tries.map((s, i) => {
       const c = s.c;
       const duModele = i === 0 && e.phrase?.cle === c.cle && e.phrase.texte ? e.phrase : undefined;
@@ -427,7 +431,7 @@ export class Moments {
       const cleTete = liste[0] ? `${liste[0].id}|${liste[0].niveau}` : "";
       if (cleTete !== e.tete) {
         e.tete = cleTete;
-        if (liste[0]) this.log(`[moments] moment changé (${liste[0].niveau}, ${liste[0].sujet})`);
+        if (liste[0] && garder) this.log(`[moments] moment changé (${liste[0].niveau}, ${liste[0].sujet})`);
       }
       if (pousser) for (const d of this.telephonesDe(personne)) this.o.messages.push(d.id, { event: "moment", data: { ...e.paquet } as unknown as Record<string, unknown> });
     }

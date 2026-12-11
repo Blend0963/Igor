@@ -104,3 +104,26 @@ def test_only_the_site_may_ask(data_dir, level):
     net = install(g, lambda m, u, kw: FakeResponse(200, geocoding_body()))
     status, _ = _ask(g, {"q": "Villebrune"}, level=level)
     assert status == 403 and net.calls == []
+
+
+def test_deeply_nested_json_is_an_unreadable_answer(data_dir):
+    g = _geo(data_dir)
+    install(g, lambda m, u, kw: FakeResponse(200, b"[" * 60000))  # sous le plafond de 64 Ko
+    status, b = _ask(g, {"q": "Villebrune"})
+    assert status == 502 and b == {"ok": False, "error": "recherche indisponible"}
+
+
+def test_shares_the_hourly_budget_with_the_weather(data_dir, monkeypatch):
+    from igor_geo.areas import meteo_complete
+    now = [1000.0]
+    monkeypatch.setattr(meteo_complete, "_monotonic", lambda: now[0])
+    monkeypatch.setattr(meteo_complete, "BUDGET_HEURE", 2)
+    g = _geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, geocoding_body()))
+    assert _ask(g, {"q": "Villebrune"})[0] == 200
+    assert _ask(g, {"q": "Autre"})[0] == 200
+    status, b = _ask(g, {"q": "Encore"})
+    assert status == 503 and b == {"ok": False, "error": "recherche indisponible"}
+    assert len(net.calls) == 2
+    now[0] += 3601
+    assert _ask(g, {"q": "Encore"})[0] == 200

@@ -234,7 +234,7 @@ def test_the_calls_sent_out(data_dir):
               "alder_pollen", "mugwort_pollen", "olive_pollen", "ragweed_pollen"):
         assert v in ap["current"]
     (tt,) = _calls(net, TOMTOM)
-    assert "48.860000,2.350000" in tt[1]  # TomTom aussi ne reçoit que la position arrondie
+    assert "48.900000,2.400000" in tt[1]  # TomTom ne reçoit que le carreau de 0,1° (le département)
     (vg,) = _calls(net, VIGI)
     assert vg[2]["headers"]["apikey"] == VIGI_KEY
     # Toujours sans redirection et 8 s au plus.
@@ -498,3 +498,65 @@ def test_the_key_is_known_never_shown(data_dir):
     assert "meteofrance_key" in SECRET_KEYS
     (info,) = [k for k in KEY_INFO if k[0] == "meteofrance_key"]
     assert info[1] == "Météo-France (vigilance)" and info[2] == "Météo"
+
+
+# ----- relecture de sécurité : bornes et lectures hostiles -----
+def test_departement_is_kept_on_a_tenth_of_a_degree_grid(data_dir):
+    g = _geo(data_dir, meteofrance_key=VIGI_KEY)
+    net = install(g, router())
+    for q in ({"lat": "48.81", "lon": "2.31"}, {"lat": "48.84", "lon": "2.34"}, {"lat": "48.78", "lon": "2.27"}):
+        status, b = _ask(g, q)
+        assert status == 200 and b["departement"] == "75"
+    assert len(_calls(net, TOMTOM)) == 1  # trois lieux du même carreau de 0,1° : TomTom une seule fois
+    assert _ask(g, {"lat": "49.21", "lon": "2.31"})[0] == 200
+    assert len(_calls(net, TOMTOM)) == 2
+
+
+def test_outgoing_budget_per_hour_then_503(data_dir, monkeypatch):
+    from igor_geo.areas import meteo_complete
+    now = [1000.0]
+    monkeypatch.setattr(meteo_complete, "_monotonic", lambda: now[0])
+    monkeypatch.setattr(meteo_complete, "BUDGET_HEURE", 3)
+    g = _geo(data_dir)
+    net = install(g, router())
+    for k in range(3):
+        assert _ask(g, {"lat": f"45.{k}", "lon": "5"})[0] == 200
+    n = len(net.calls)
+    status, b = _ask(g, {"lat": "46", "lon": "5"})
+    assert status == 503 and b == {"ok": False, "error": "météo indisponible"}
+    assert len(net.calls) == n  # rien n'est parti
+    assert _ask(g, {"lat": "45.0", "lon": "5"})[0] == 200  # le cache sert toujours, sans compter
+    now[0] += 3601
+    assert _ask(g, {"lat": "46", "lon": "5"})[0] == 200
+
+
+def test_budget_is_the_default_300(data_dir):
+    from igor_geo.areas import meteo_complete
+    assert meteo_complete.BUDGET_HEURE == 300
+
+
+def test_vigilance_ignores_strange_ids_and_colours(data_dir):
+    body = vigi_body()
+    body["product"]["periods"][0]["timelaps"]["domain_ids"][0]["phenomenon_items"] = [
+        {"phenomenon_id": [1], "phenomenon_max_color_id": 3},
+        {"phenomenon_id": {"x": 1}, "phenomenon_max_color_id": 3},
+        {"phenomenon_id": "2", "phenomenon_max_color_id": [3]},
+        {"phenomenon_id": True, "phenomenon_max_color_id": 3},
+        {"phenomenon_id": 3, "phenomenon_max_color_id": 2},
+    ]
+    g = _geo(data_dir, meteofrance_key=VIGI_KEY)
+    install(g, router(vigi=body))
+    status, b = _ask(g, PARIS)
+    assert status == 200
+    assert b["vigilance"] == {"couleur": "orange", "risques": [{"nom": "orages", "couleur": "jaune"}], "fin": 1_797_051_600_000, "source": "meteofrance"}
+
+
+def test_deeply_nested_json_is_an_unreadable_answer(data_dir):
+    g = _geo(data_dir)
+    install(g, router(mf=FakeResponse(200, b"[" * 200000)))
+    status, b = _ask(g, PARIS)
+    assert status == 502 and b == {"ok": False, "error": "météo indisponible"}
+    g2 = _geo(data_dir)
+    install(g2, router(air=FakeResponse(200, b"[" * 60000)))
+    status, b = _ask(g2, PARIS)
+    assert status == 200 and b["air"] is None and b["pollens"] is None

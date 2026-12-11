@@ -6,7 +6,9 @@ Open-Meteo Geocoding, gratuit et sans clé (`count=8`, `language=fr`), par le re
 les caractères de contrôle et invisibles retirés (400 sinon, sans rien demander).
 
 Réponse : {ok: true, lieux: [{nom, detail ("région, pays"), lat, lon}] (≤ 8, coordonnées à 2 décimales)} ;
-panne : 502 {ok: false, error: "recherche indisponible"}. Rien n'est journalisé ni gardé.
+panne : 502 {ok: false, error: "recherche indisponible"} ; au-delà du plafond horaire commun avec la météo
+complète (`meteo_complete.BUDGET_HEURE`, 300 appels sortants par heure) : 503, même corps. Rien n'est
+journalisé ni gardé.
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ from aiohttp import web
 from ..app import GeoError
 from ..registry import REGISTRY
 from . import open_meteo as OM
+from . import meteo_complete
 from . import relais
 from .prevision import _CONTROLE
 
@@ -73,6 +76,9 @@ def read(body: Any) -> list[dict] | None:
 @REGISTRY.route("GET", "/geo/weather/lieux", level="site")
 async def weather_lieux(geo, request):
     q = question(request.query)
+    if not meteo_complete.budget(geo):  # le plafond horaire est commun avec la météo complète
+        geo.diag(DIAG, False, "plafond horaire atteint")
+        return web.json_response(FAIL, status=503)
     try:
         status, _h, raw = await relais.fetch(geo, "GET", URL, cap=CAP, timeout=TIMEOUT_S,
                                              params={"name": q, "count": LIEUX_MAX, "language": "fr", "format": "json"})
@@ -84,7 +90,7 @@ async def weather_lieux(geo, request):
         return web.json_response(FAIL, status=502)
     try:
         lieux = read(json.loads(raw.decode("utf-8")))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):  # RecursionError : un JSON imbriqué sans fin
         lieux = None
     geo.diag(DIAG, lieux is not None, "" if lieux is not None else "réponse illisible")
     if lieux is None:
