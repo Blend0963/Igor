@@ -31,7 +31,7 @@ import { createRouter } from "./api/routes.js";
 import { buildDatasetZip } from "./train/export.js";
 import { TurnLog } from "./train/turn-log.js";
 import { VoiceJournal } from "./memory/voice-journal.js";
-import { createSttService, sttModelFor } from "./stt/stt-service.js";
+import { createSttDirect, createSttService, sttModelFor } from "./stt/stt-service.js";
 import { createTtsService } from "./tts/tts-service.js";
 import { configureMediaStore } from "./llm/media-store.js";
 import { createTitleGenerator } from "./llm/thread-title.js";
@@ -138,6 +138,8 @@ if (config.localLlmUrl) {
 
 // Initialize STT (optional — only when STT_PROVIDER is set)
 const stt = createSttService(config);
+// La dictée en direct des applications (demande 13) : Mistral seulement ; sinon l'enregistrement entier.
+const sttDirect = createSttDirect(config);
 if (stt) {
   console.log(`  STT: ${config.sttProvider} / ${sttModelFor(config)}`);
 } else {
@@ -664,6 +666,7 @@ if (siteRolesFile && siteProxies.length) {
         events: siteEvents, voiture, ...(maj ? { maj } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}),
         musique,
         ...(siteIgor.transcribe ? { transcribe: siteIgor.transcribe } : {}),
+        ...(sttDirect ? { sttDirect } : {}),
         ...(siteIgor.speak ? { speak: siteIgor.speak } : {}),
         ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
         ...(guarded.rejected.length ? {} : {

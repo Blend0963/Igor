@@ -8,6 +8,7 @@
 import { noterDepense } from "../llm/depenses.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
+import { DicteesDirectes, type OptionsDirectes } from "./direct.js";
 
 export interface ISttService {
   transcribe(audioBuffer: Buffer, mimeType: string, filename: string, language?: string): Promise<string>;
@@ -202,5 +203,25 @@ export function createSttService(config: Config): ISttService | null {
 
   return new OpenAISttService(apiKey, sttModelFor(config)!, config.sttBaseUrl ?? config.openaiBaseUrl, {
     logText: config.logLevel === "debug",
+  });
+}
+
+/** Le modèle de la transcription en temps réel de Mistral (nom lu dans les SDK officiels, 11 décembre 2026). */
+export const STT_REALTIME_MODEL = "voxtral-mini-transcribe-realtime-2602";
+
+/**
+ * La dictée en direct (stt/direct.ts) : seulement avec Mistral et sa clé. Whisper (openai) n'a pas de temps réel :
+ * null, et l'application envoie alors l'enregistrement entier.
+ */
+export function createSttDirect(config: Config, options: Partial<OptionsDirectes> = {}): DicteesDirectes | null {
+  if (config.sttProvider !== "mistral") return null;
+  const cle = config.sttApiKey ?? config.mistralApiKey;
+  if (!cle) return null;
+  return new DicteesDirectes({
+    cle,
+    modele: STT_REALTIME_MODEL,
+    base: config.sttBaseUrl ?? STT_DEFAULTS.mistral.baseUrl,
+    depense: (d) => noterDepense({ sorte: "voix", modele: d.modele, appels: 1, ...(d.secondes ? { secondes: d.secondes } : {}) }),
+    ...options,
   });
 }

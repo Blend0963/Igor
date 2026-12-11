@@ -1,3 +1,11 @@
+## 0.77.0 — Le micro en direct : le texte s'écrit pendant que vous parlez
+
+- **Dicter dans l'application, en direct** : le site relaie maintenant votre voix à la transcription en temps réel de Mistral. Le texte s'écrit pendant que vous parlez, dans le fil, les notes, l'assistant du téléphone et l'autoradio. La clé reste sur le site ; rien n'est gardé, ni l'audio ni le texte, et le journal ne dit que des durées.
+- **Rien ne se perd** : si le direct n'est pas disponible (Whisper au lieu de Mistral, panne, limite), l'application envoie l'enregistrement entier comme avant, et le texte arrive à la fin.
+- Une dictée dure 3 minutes au plus ; 20 dictées par heure et par appareil.
+- *Non essayé contre le vrai service de Mistral* : le protocole a été lu dans ses outils officiels et essayé sur un faux service.
+- **À installer avec** la prochaine application Android (le micro qui ne se coupe plus tout seul, l'onde de la voix et le texte en direct).
+
 ## 0.76.0 — Notes, agenda, la clé de la maison, des thèmes par usage plus nets, l'assistant vocal qui suit votre consigne
 
 - **Les notes d'Igor** : des notes en Markdown avec cases à cocher, et la liste de courses comme une note de sorte « liste » (commune à la maison : chacun la lit, la coche et la complète). Igor sait chercher, lire, créer une note, y ajouter une ligne, ajouter ou cocher un article (« deux litres de lait et du pain » devient deux articles, sans doublon). Chaque note dit ce qu'Igor peut en faire : **fermée par défaut** (Igor ne la voit pas du tout), lecture ou ajout ; une note « modèle local seulement » n'est jamais lue par le modèle en ligne. Igor ne supprime ni ne réécrit jamais une note. Rien du texte d'une note n'est appris dans la mémoire ni écrit dans un journal. Les modifications faites hors ligne sur le téléphone se fusionnent ; en cas de vrai conflit, une copie « (conflit) » est gardée : rien ne se perd. Corbeille de 30 jours et 20 versions par note. Dans l'application : l'onglet Notes. *Pas encore* : la page Notes du site, la carte du mur, l'autoradio et « Igor, prends une note » par la voix de la maison.
