@@ -12,7 +12,7 @@ import { bench, type Bench } from "./app-test-kit.js";
 import { parseRoles } from "./roles.js";
 import { ReglagesStore } from "../settings/store.js";
 import { changerSecret, modifierReglages, type ReglagesCoeurDeps } from "./reglages-coeur-routes.js";
-import { AnnonceCleDegradee, mountCleDegradee, REGLAGE_CLE_SITE, SECRET_CLE_DEGRADEE, versionCle, type CleDegradeeDeps } from "./cle-degradee.js";
+import { AnnonceCleDegradee, ECRITURES_PAR_MINUTE, mountCleDegradee, REGLAGE_CLE_SITE, SECRET_CLE_DEGRADEE, versionCle, type CleDegradeeDeps } from "./cle-degradee.js";
 import { secretsPublics } from "../settings/schema.js";
 import type { Outgoing } from "./device-messages.js";
 
@@ -242,7 +242,8 @@ describe("PUT / DELETE /site/app/cle-degradee : depuis le téléphone", () => {
     expect(JSON.parse(t1)).toEqual({ ok: false, error: "conflit", version: versionCle(AUTRE) });
     expect(t1).not.toContain(AUTRE);
     expect(store.lireSecret(SECRET_CLE_DEGRADEE)).toBe(AUTRE);
-    // La bonne version : écrit.
+    // La bonne version : écrit (une minute plus tard : les 409 comptent dans le quota des gestes).
+    horloge += 61_000;
     const ok = await tel("PUT", "/cle-degradee", { cle: `${DEDIEE}x`, si_version: versionCle(AUTRE) });
     expect(ok.status).toBe(200);
     expect(store.lireSecret(SECRET_CLE_DEGRADEE)).toBe(`${DEDIEE}x`);
@@ -257,6 +258,13 @@ describe("PUT / DELETE /site/app/cle-degradee : depuis le téléphone", () => {
     expect((await tel("DELETE", "/cle-degradee", {})).status).toBe(200);
     expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("vide");
     expect(lines.join("\n")).not.toContain(AUTRE);
+  });
+
+  it("un 409 `conflit` compte dans le quota des gestes : il ne sert pas à sonder la version sans limite", async () => {
+    const tel = await b.device("telephone");
+    for (let i = 0; i < ECRITURES_PAR_MINUTE; i++) expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: "0badc0de" })).status).toBe(409);
+    expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: "0badc0de" })).status).toBe(429);
+    expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE })).status).toBe(429);
   });
 
   it("`si_version` suit la clé qui part : la clé principale quand l'interrupteur est vrai", async () => {

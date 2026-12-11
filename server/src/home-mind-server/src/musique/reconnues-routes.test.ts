@@ -17,6 +17,9 @@ describe("Reconnues : la porte signée des applications", () => {
     { name: "telephone", device: true, admin: true, talk: true, phone: "tout", read: ["*"] },
     { name: "parleur", device: true, talk: true, read: ["sensor.*"] },
     { name: "muet", device: true, views: ["commandes"] },
+    { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"] },
+    { name: "mur", device: true, talk: true, views: ["accueil"], read: ["*"] },
+    { name: "tablette", device: true, talk: true, read: ["light.*"] },
   ] });
   const journal: string[] = [];
   let store = new ReconnuesStore();
@@ -52,10 +55,18 @@ describe("Reconnues : la porte signée des applications", () => {
     }
   });
 
-  it("le droit des notes : un rôle qui parle passe ; sans `talk` ni `admin`, ou sans propriétaire : 403", async () => {
+  it("seulement un téléphone `phone: \"tout\"` ou l'autoradio : un rôle qui parle sans eux, un mur qui parle, une tablette, sans propriétaire : 403", async () => {
     store.ranger("proprietaire", morceau("Chanson"), "telephone");
     const parleur = await b.device("parleur", "Parleur");
-    expect((await json(await parleur("GET", "/musique/reconnues"))).reconnues).toHaveLength(1);
+    expect((await parleur("GET", "/musique/reconnues")).status).toBe(403);
+    const mur = await b.device("mur", "Mur");
+    expect((await mur("GET", "/musique/reconnues")).status).toBe(403);
+    expect((await mur("POST", "/musique/reconnues/effacer-tout", { confirmer: true })).status).toBe(403);
+    const tablette = await b.device("tablette", "Tablette");
+    expect((await tablette("GET", "/musique/reconnues")).status).toBe(403);
+    expect(store.lister("proprietaire").reconnues).toHaveLength(1);
+    const car = await b.device("autoradio", "Voiture");
+    expect((await json(await car("GET", "/musique/reconnues"))).reconnues).toHaveLength(1);
     const muet = await b.device("muet", "Muet");
     expect((await muet("GET", "/musique/reconnues")).status).toBe(403);
     const orphelin = await b.device("telephone", "Orphelin", null);
@@ -76,6 +87,7 @@ describe("Reconnues : la porte signée des applications", () => {
     for (const corps of [{}, { confirmer: false }, { confirmer: "true" }, { confirmer: true, autre: 1 }]) {
       expect((await tel("POST", "/musique/reconnues/effacer-tout", corps)).status, JSON.stringify(corps)).toBe(400);
     }
+    expect(journal.some((l) => l.includes("depuis le téléphone"))).toBe(true);
     const tout = await tel("POST", "/musique/reconnues/effacer-tout", { confirmer: true });
     expect([tout.status, await tout.json()]).toEqual([200, { ok: true, effaces: 1 }]);
     expect(store.lister("autre").reconnues).toHaveLength(1);
@@ -125,5 +137,22 @@ describe("Reconnues : la porte du navigateur", () => {
     const vide = await banc((router, porte) => mountReconnues(router, { store: () => undefined, proprietaire: () => "camille", log: () => {} }, porte));
     expect((await vide.site("GET", "/musique/reconnues", "camille", "admins")).status).toBe(503);
     vide.close();
+  });
+});
+
+describe("Reconnues : le journal dit d'où vient le geste", () => {
+  it("« depuis l'autoradio » pour un rôle `vehicle`", async () => {
+    const ROLES = parseRoles({ roles: [{ name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"] }] });
+    const journal: string[] = [];
+    const store = new ReconnuesStore();
+    const b = await bench(ROLES, { coeur: (router) => mountReconnues(router, { store: () => store, proprietaire: () => "proprietaire", log: (l) => journal.push(l) }, "app") });
+    try {
+      const r = store.ranger("proprietaire", morceau("Chanson"), "voiture");
+      const car = await b.device("autoradio", "Voiture");
+      expect((await car("DELETE", `/musique/reconnues/${r.id}`)).status).toBe(200);
+      expect(journal.at(-1)).toMatch(/depuis l'autoradio$/);
+    } finally {
+      b.close();
+    }
   });
 });

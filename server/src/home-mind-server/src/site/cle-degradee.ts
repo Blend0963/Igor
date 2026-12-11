@@ -17,7 +17,7 @@
  *          POST + X-HTTP-Method-Override: DELETE) : 8 hex en minuscules ou null (« aucune clé »), la version
  *          que l'appareil croyait en place ; mal formé → 400 ; différent de la version de ce qui part
  *          maintenant → 409 { ok: false, error: "conflit", version } sans rien changer (vérifié après la
- *          forme, avant le quota) ; absent : écrit sans condition.
+ *          forme et après le quota : un 409 compte comme un geste) ; absent : écrit sans condition.
  *
  * Quelle clé part : la clé dédiée (`mistral_appareils`) si elle est réglée ; sinon, et seulement
  * si l'interrupteur `appareils_cle_site` est vrai, la clé Mistral principale du site ; sinon rien.
@@ -172,20 +172,21 @@ export function mountCleDegradee(
       cle = brut;
     }
     // La version que l'appareil croyait en place (facultative) : un envoi resté en attente hors ligne
-    // n'écrase pas une clé posée depuis (par la page, l'autre téléphone…). Vérifiée avant le quota : rien n'est écrit.
-    if (corps && "si_version" in corps) {
-      const attendue = corps.si_version;
-      if (attendue !== null && (typeof attendue !== "string" || !SI_VERSION.test(attendue))) {
-        return void res.status(400).json({ error: "si_version : 8 caractères hexadécimaux en minuscules, ou null" });
-      }
+    // n'écrase pas une clé posée depuis (par la page, l'autre téléphone…).
+    const attendue = corps && "si_version" in corps ? corps.si_version : undefined;
+    if (attendue !== undefined && attendue !== null && (typeof attendue !== "string" || !SI_VERSION.test(attendue))) {
+      return void res.status(400).json({ error: "si_version : 8 caractères hexadécimaux en minuscules, ou null" });
+    }
+    // Compté après la forme (une demande mal formée n'écrit rien), avant le conflit et toute écriture :
+    // un 409 compte comme un geste, la version ne se sonde pas sans limite.
+    if (!ecritures.take(req.device!.id)) return void res.status(429).json({ error: "too many" });
+    if (attendue !== undefined) {
       const actuelle = versionCle(cleDistribuee(deps));
       if (attendue !== actuelle) {
         deps.log(`[app] ${req.device!.id}: clé des appareils non changée (conflit de version)`);
         return void res.status(409).json({ ok: false, error: "conflit", version: actuelle });
       }
     }
-    // Compté après la forme (une demande mal formée n'écrit rien), avant toute écriture.
-    if (!ecritures.take(req.device!.id)) return void res.status(429).json({ error: "too many" });
     // Écrit comme la page « Réglages d'Igor » : même magasin, même journal, même notification ; l'annonce suit.
     const a = changerSecret({ ...deps.reglages, apresChangement: () => deps.annonce.annoncer() }, SECRET_CLE_DEGRADEE, cle, effacer, qui);
     if (a.status !== 200) {

@@ -270,7 +270,7 @@ export class LLMClient implements IChatEngine {
 
       // A private read anywhere in the batch (the phone, the health log) withholds sending for the whole
       // batch: calls run in parallel, so one listed before the read must not slip through (llm/phone-tools.ts).
-      if (toolBlocks.some((b) => isSanteOutil(b.name) || NOTES_LECTURES.has(b.name) || phoneReads(b.name, b.input as Record<string, unknown>))) toolCtx.lecturePrivee = true;
+      if (toolBlocks.some((b) => isSanteOutil(b.name) || NOTES_LECTURES.has(b.name) || isMusiquesReconnues(b.name) || phoneReads(b.name, b.input as Record<string, unknown>))) toolCtx.lecturePrivee = true;
 
       const toolPromises = toolBlocks.map(async (block) => {
         toolsUsed.push(block.name);

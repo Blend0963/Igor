@@ -40,3 +40,26 @@ describe("Les outils des notes dans le gestionnaire commun", () => {
     expect(lignes.join("\n")).not.toMatch(/4321|coffre|Travaux/);
   });
 });
+
+describe("L'outil musiques_reconnues dans le gestionnaire commun", () => {
+  it("lire les musiques reconnues est une lecture privée : plus de web ni d'envoi ensuite ; le journal sans titre", async () => {
+    const { ReconnuesStore } = await import("../musique/reconnues.js");
+    const { setReconnuesAccess } = await import("./musiques-reconnues-outil.js");
+    const store = new ReconnuesStore();
+    store.ranger("camille", { titre: "Chanson Secrète", artiste: "Artiste", album: null, dureeS: null, deezer: null }, "telephone");
+    setReconnuesAccess({ store, fuseau: () => "Europe/Paris" });
+    const lignes: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { lignes.push(a.map(String).join(" ")); });
+    try {
+      const ctx: ToolContext = { notesPour: "camille" };
+      const out = (await handleToolCall(ha, "musiques_reconnues", {}, ctx)) as { morceaux: unknown[] };
+      expect(out.morceaux).toHaveLength(1);
+      expect(ctx.lecturePrivee).toBe(true);
+      const web = (await handleToolCall(ha, "web_search", { query: "Chanson Secrète" }, ctx)) as { error?: string };
+      expect(web.error).toBeTruthy();
+      expect(lignes.join("\n")).not.toMatch(/Chanson|Secrète/);
+    } finally {
+      setReconnuesAccess(undefined);
+    }
+  });
+});

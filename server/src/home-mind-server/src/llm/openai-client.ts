@@ -810,7 +810,7 @@ export class OpenAIChatEngine implements IChatEngine {
 
         // A private read anywhere in the batch (the phone, the health log) withholds sending for the
         // whole batch: calls run in parallel, so one listed before the read must not slip through.
-        if (result.toolCalls.some((tc) => isSanteOutil(tc.function.name) || NOTES_LECTURES.has(tc.function.name) || phoneReads(tc.function.name, parseArgs(tc)))) lecturePrivee = toolCtx.lecturePrivee = true;
+        if (result.toolCalls.some((tc) => isSanteOutil(tc.function.name) || NOTES_LECTURES.has(tc.function.name) || isMusiquesReconnues(tc.function.name) || phoneReads(tc.function.name, parseArgs(tc)))) lecturePrivee = toolCtx.lecturePrivee = true;
 
         // Execute all tool calls in parallel
         const done: DoneCall[] = [];

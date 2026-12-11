@@ -96,6 +96,19 @@ describe("le contrat : la séance complète", () => {
   });
 });
 
+describe("le contrat : le flux borné", () => {
+  it("50 001 points : 50 000 gardés ; au-delà de 200 000 éléments, le reste n'est pas lu", async () => {
+    const { FLUX_MAX_POINTS } = await import("./montre-contrat.js");
+    const n = FLUX_MAX_POINTS + 1;
+    const t = Array.from({ length: n }, (_, i) => i % (7 * 86_400));
+    const s = lireSeance(seance({}, { t, bpm: t.map(() => 120) }))!;
+    expect([s.flux.t.length, s.flux.bpm.length]).toEqual([FLUX_MAX_POINTS, FLUX_MAX_POINTS]);
+    // 200 000 t faux puis un bon : ce dernier n'est jamais lu.
+    const faux = [...Array.from({ length: FLUX_MAX_POINTS * 4 }, () => -1), 5];
+    expect(lireSeance(seance({}, { t: faux }))!.flux.t).toEqual([]);
+  });
+});
+
 describe("le contrat : l'état de la montre", () => {
   it("lit batterie, enCharge, derniereSynchro, micrologiciel et nom ; ignore les clés inconnues", () => {
     expect(lireEtat({ v: 1, type: "etat", connectee: true, direct: false, batterie: 64, enCharge: false, derniereSynchro: T, micrologiciel: "19.10", nom: "Instinct 2", autre: 1 }))

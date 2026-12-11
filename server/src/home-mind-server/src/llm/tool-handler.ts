@@ -315,6 +315,8 @@ async function runToolCall(
     // Les musiques reconnues (llm/musiques-reconnues-outil.ts) : le carnet de la personne du tour, en lecture
     // seule ; le journal ne dit qu'un compte, jamais un titre.
     if (isMusiquesReconnues(toolName)) {
+      // Lu dans le carnet de la personne : une lecture privée, plus rien ne sort de la maison pendant ce tour.
+      if (ctx) ctx.lecturePrivee = true;
       const out = executerMusiquesReconnues(input, ctx?.notesPour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${(out.morceaux as unknown[]).length} morceau(x)`} (${Date.now() - start}ms)`);
       return out;

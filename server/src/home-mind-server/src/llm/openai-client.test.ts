@@ -282,6 +282,13 @@ describe("OpenAIChatEngine", () => {
       expect(r.response).toBe(apercu);
     });
 
+    it("after musiques_reconnues, takes away sending, the web and lasting tasks for the rest of the turn", async () => {
+      mockCreate.mockResolvedValueOnce(toolCall("musiques_reconnues", {})).mockResolvedValueOnce(words("C'était Titre."));
+      await engine.chat({ message: "La chanson de ce matin ?", userId: "user-1", conversationId: "mado-thread:abc", notesPour: "user-1" });
+      expect(sentNames(0)).toEqual(expect.arrayContaining(["musiques_reconnues", "schedule_task", "notify_when"]));
+      for (const gone of ["web_search", "schedule_task", "notify_when", "use_connector", "send_notification"]) expect(sentNames(1)).not.toContain(gone);
+    });
+
     it("after reading the phone, takes away sending, the web and lasting tasks for the rest of the turn", async () => {
       setPhoneAccess(phone(["sms"]));
       vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _name, _args, ctx) => {

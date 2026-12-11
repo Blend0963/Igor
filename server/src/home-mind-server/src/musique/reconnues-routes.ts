@@ -2,8 +2,10 @@
  * Les routes des musiques reconnues (contrat figé du 11 décembre 2026), sur les deux portes du site :
  * `/site/api` (le navigateur, derrière le portier) et `/site/app` (appareils signés), montées par le cœur.
  *
- * Qui : le droit des notes (notes/routes.ts `droitNotes`) ; la personne ne voit que les siennes, la ligne
- * d'un autre répond 404 comme une inconnue.
+ * Qui : le droit des notes (notes/routes.ts `droitNotes`) ; sur la porte des applications, en plus, seulement
+ * un rôle `phone: "tout"` (le téléphone) ou `vehicle` (l'autoradio), jamais un rôle à `views` (`roleRecoitCle`,
+ * comme la clé des appareils) : ni le mur, ni la tablette (403). La personne ne voit que les siennes, la ligne
+ * d'un autre répond 404 comme une inconnue. Le journal dit « depuis le site|le téléphone|l'autoradio ».
  *
  *   GET    /musique/reconnues?avant=<ms>&n=1..100&q=≤60&appareil=telephone|voiture|maison
  *            → { reconnues: [{id, a, titre, artiste, album, dureeS, deezer, appareil, fois}], suite: ms | null }
@@ -17,6 +19,7 @@ import { json, type Request, type Response, type Router } from "express";
 import { z } from "zod";
 import { corpsDe, type PorteCoeur } from "../site/coeur-acces.js";
 import { droitNotes } from "../notes/routes.js";
+import { roleRecoitCle } from "../site/cle-degradee.js";
 import { APPAREILS_MUSIQUE, PAGE_MAX, type ReconnuesStore } from "./reconnues.js";
 
 export const LECTURES_PAR_MINUTE = 60;
@@ -73,13 +76,19 @@ export function mountReconnues(router: Router, deps: ReconnuesDeps, porte: Porte
     }
     const d = droitNotes(req, res, porte, deps.proprietaire(), log, "musique");
     if (!d) return undefined;
+    if (porte === "app" && !roleRecoitCle(d.role)) {
+      log(`[musique] ${d.appareil?.id ?? "?"} (${d.role.name}): REFUSED the reconnues (not a phone nor a car)`);
+      res.status(403).json({ error: "not allowed" });
+      return undefined;
+    }
     const cle = d.appareil ? `device:${d.appareil.id}` : `site:${d.personne}`;
     if (!quota.prendre(cle)) {
       res.status(429).json({ error: "trop de demandes" });
       return undefined;
     }
     res.setHeader("Cache-Control", "no-store");
-    return { store, d };
+    const depuis = d.appareil ? (d.role.vehicle ? "l'autoradio" : "le téléphone") : "le site";
+    return { store, d, depuis };
   };
 
   router.get("/musique/reconnues", (req, res) => {
@@ -101,7 +110,7 @@ export function mountReconnues(router: Router, deps: ReconnuesDeps, porte: Porte
       res.status(404).json({ error: "musique inconnue" });
       return;
     }
-    log(`[musique] reconnue ${id} supprimée par ${p.d.qui} depuis ${p.d.depuis}`);
+    log(`[musique] reconnue ${id} supprimée par ${p.d.qui} depuis ${p.depuis}`);
     res.json({ ok: true });
   });
 
@@ -114,7 +123,7 @@ export function mountReconnues(router: Router, deps: ReconnuesDeps, porte: Porte
       return;
     }
     const effaces = p.store.effacerTout(p.d.personne);
-    log(`[musique] ${effaces} reconnue(s) effacée(s) par ${p.d.qui} depuis ${p.d.depuis}`);
+    log(`[musique] ${effaces} reconnue(s) effacée(s) par ${p.d.qui} depuis ${p.depuis}`);
     res.json({ ok: true, effaces });
   });
 }

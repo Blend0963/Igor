@@ -18,7 +18,7 @@
  *   Droit : rôle `phone: "tout"` (le téléphone) ou `vehicle` (l'autoradio), jamais un rôle à `views`
  *   (même règle que GET /cle-degradee, `roleRecoitCle`), ET un appareil dont `owner` est renseigné :
  *   403 `not allowed` sinon (journalisé). Puis la forme (400), puis le quota : 10 envois par minute et
- *   100 par jour par appareil (429 `too many`) ; une forme fausse ne compte pas.
+ *   30 par jour par appareil (429 `too many`) ; une forme fausse ne compte pas.
  *
  * Chaque élément, dans l'ordre de `a` :
  *   - `deja` : son `id` (sans casse) a déjà été rangé pour CET appareil (renvoi, ou doublon dans l'envoi) ;
@@ -27,11 +27,15 @@
  *   - `ranges` : la question (rôle `user`) puis la réponse (rôle `assistant`), toutes deux datées de `a`,
  *     dans le fil `mado-thread:app-<id de l'appareil qui envoie>` (jamais un autre fil), sous le nom du
  *     propriétaire de l'appareil, comme les tours de /igor/ask ; la réponse porte la puce
- *     `{kind: "degrade", label: "Mode dégradé"}` (table `message_actions`, comme les puces d'un tour).
+ *     `{kind: "degrade", label: "Mode dégradé"}` (table `message_actions`, comme les puces d'un tour), et son texte
+ *     commence par « (Mode dégradé, sans la maison) » (`ENTETE_DEGRADE`), pour que le modèle, qui relit le fil,
+ *     ne la prenne pas pour une réponse ordinaire d'Igor.
  *   Un 200 dit que chaque élément est traité pour de bon : l'application peut les retirer tous de sa file.
  *   Les messages s'ajoutent à la suite du fil (le fil garde l'ordre d'arrivée), chacun à son heure ; le
  *   fil garde ses 500 derniers messages (`THREAD_MESSAGE_CAP`).
  *
+ * Les envois d'un même appareil sont traités l'un après l'autre (un verrou par appareil) : deux envois
+ * simultanés du même échange ne le rangent jamais deux fois.
  * Idempotence : les identifiants rangés sont retenus par appareil (2 000 derniers, 200 appareils au plus,
  * le moins récent oublié), dans `echanges-degrades.json` (mode 600, `.tmp` puis renommage) à côté des
  * données du cœur : un renvoi après un redémarrage reste `deja`.
@@ -56,7 +60,7 @@ export const ECHANGES_PAR_ENVOI = 20;
 export const QUESTION_MAX = 4000;
 export const REPONSE_MAX = 8000;
 export const ENVOIS_PAR_MINUTE = 10;
-export const ENVOIS_PAR_JOUR = 100;
+export const ENVOIS_PAR_JOUR = 30;
 export const AVANCE_MAX_MS = 5 * 60_000;
 export const AGE_MAX_MS = 30 * 86_400_000;
 export const IDS_PAR_APPAREIL = 2000;
@@ -64,6 +68,11 @@ export const APPAREILS_MAX = 200;
 /** La marque d'une réponse du mode dégradé : une puce, comme celles d'un tour (jamais une action faite). */
 export const PUCE_DEGRADE = { kind: "degrade", label: "Mode dégradé" } as const;
 export const SANS_REPONSE = "(sans réponse)";
+/**
+ * En tête de chaque réponse rangée : le modèle relit le fil, et ne doit pas prendre une réponse de Mistral seul
+ * (sans la maison, sans mémoire ni outils) pour une réponse ordinaire d'Igor. La puce reste.
+ */
+export const ENTETE_DEGRADE = "(Mode dégradé, sans la maison)";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const corps = z.object({
@@ -131,6 +140,7 @@ type Signed = Request & { device?: Device; role?: Role };
 export function mountEchangesDegrades(router: Router, deps: EchangesDegradesDeps): void {
   const now = deps.now ?? Date.now;
   const quota = new PhraseQuota(now, ENVOIS_PAR_MINUTE, ENVOIS_PAR_JOUR);
+  const verrous = new Map<string, Promise<void>>();
 
   router.post("/degrade/echanges", async (req: Signed, res: Response) => {
     const d = req.device!, role = req.role!;
@@ -144,6 +154,22 @@ export function mountEchangesDegrades(router: Router, deps: EchangesDegradesDeps
     if (echanges.some((e) => !e.question)) return void res.status(400).json({ error: "bad request" });
     if (!quota.take(d.id)) return void res.status(429).json({ error: "too many" });
 
+    // Un envoi à la fois par appareil : le suivant attend que celui-ci ait noté ses identifiants.
+    const avant = verrous.get(d.id) ?? Promise.resolve();
+    let liberer!: () => void;
+    const tour = new Promise<void>((r) => { liberer = r; });
+    const chaine = avant.then(() => tour);
+    verrous.set(d.id, chaine);
+    await avant;
+    try {
+      await verser(req, res, d as Device & { owner: string }, role, echanges);
+    } finally {
+      liberer();
+      if (verrous.get(d.id) === chaine) verrous.delete(d.id);
+    }
+  });
+
+  const verser = async (_req: Signed, res: Response, d: Device & { owner: string }, role: Role, echanges: Array<{ id: string; a: number; question: string; reponse: string }>) => {
     const t = now();
     const fil = `mado-thread:app-${d.id}`;
     let ranges = 0, deja = 0, refuses = 0;
@@ -153,7 +179,7 @@ export function mountEchangesDegrades(router: Router, deps: EchangesDegradesDeps
         if (e.a > t + AVANCE_MAX_MS || e.a < t - AGE_MAX_MS) { refuses++; continue; }
         const quand = new Date(e.a);
         await deps.conversations.storeMessage(fil, d.owner, "user", e.question, quand);
-        const rep = await deps.conversations.storeMessage(fil, d.owner, "assistant", e.reponse || SANS_REPONSE, quand);
+        const rep = await deps.conversations.storeMessage(fil, d.owner, "assistant", `${ENTETE_DEGRADE} ${e.reponse || SANS_REPONSE}`, quand);
         await deps.conversations.setMessageActions?.(rep, [{ ...PUCE_DEGRADE }]);
         deps.ids.noter(d.id, e.id);
         ranges++;
@@ -173,5 +199,5 @@ export function mountEchangesDegrades(router: Router, deps: EchangesDegradesDeps
     // Des nombres et le rôle seulement : jamais un texte.
     deps.log(`[app] ${d.id}: ${ranges} échanges du mode dégradé rangés (${role.name})${deja ? `, ${deja} déjà là` : ""}${refuses ? `, ${refuses} refusé(s) pour leur heure` : ""}`);
     res.json({ ok: true, ranges, deja, refuses });
-  });
+  };
 }

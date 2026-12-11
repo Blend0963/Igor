@@ -256,6 +256,18 @@ describe("LLMClient (Anthropic engine)", () => {
     expect(mockStream.mock.calls[7][0]).not.toHaveProperty("tool_choice");
   });
 
+  it("après musiques_reconnues, le même tour n'a plus d'envoi : send_notification, le web, les tâches retirés", async () => {
+    const { handleToolCall } = await import("./tool-handler.js");
+    mockStream
+      .mockReturnValueOnce(finalMessage({ content: [{ type: "tool_use", id: "t1", name: "musiques_reconnues", input: {} }], stop_reason: "tool_use" }))
+      .mockReturnValueOnce(finalMessage({ content: [{ type: "text", text: "C'était Titre." }], stop_reason: "end_turn" }));
+    await engine.chat({ message: "La chanson de ce matin ?", userId: "camille", conversationId: "mado-thread:abc", notesPour: "camille" });
+    const noms = (i: number) => (mockStream.mock.calls[i][0].tools ?? []).map((t: { name: string }) => t.name);
+    expect(noms(0)).toEqual(expect.arrayContaining(["musiques_reconnues", "send_notification", "web_search"]));
+    for (const parti of ["send_notification", "web_search", "schedule_task", "notify_when"]) expect(noms(1), parti).not.toContain(parti);
+    expect(vi.mocked(handleToolCall).mock.calls.at(-1)![3]).toMatchObject({ lecturePrivee: true });
+  });
+
   it("après lire_sante, le même tour n'a plus d'envoi : send_notification, le web, les tâches retirés", async () => {
     const { handleToolCall } = await import("./tool-handler.js");
     mockStream

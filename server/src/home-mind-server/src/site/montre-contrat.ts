@@ -146,14 +146,16 @@ export type FluxLu = { t: number[] } & Record<Colonne, Array<number | null>>;
 /**
  * Le flux d'une séance, lu sans jamais refuser l'ensemble : un point dont `t` n'est pas un entier de 0 à
  * 7 jours est oublié avec toutes ses colonnes ; une colonne qui n'est pas une liste de la longueur de `t`
- * est oubliée (vide) ; une valeur hors bornes devient null ; 50 000 points gardés au plus.
+ * est oubliée (vide) ; une valeur hors bornes devient null ; 50 000 points gardés au plus, 200 000 éléments
+ * de `t` lus au plus.
  */
 function lireFlux(brut: unknown): FluxLu {
   const o = brut && typeof brut === "object" && !Array.isArray(brut) ? (brut as Record<string, unknown>) : {};
   const tBrut = Array.isArray(o.t) ? o.t : [];
   const indices: number[] = [];
   const t: number[] = [];
-  for (let i = 0; i < tBrut.length && t.length < FLUX_MAX_POINTS; i++) {
+  // Bornée : au plus FLUX_MAX_POINTS × 4 éléments lus, même si presque tous sont faux.
+  for (let i = 0; i < tBrut.length && i < FLUX_MAX_POINTS * 4 && t.length < FLUX_MAX_POINTS; i++) {
     const v = tBrut[i];
     if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 7 * 86_400) { indices.push(i); t.push(v); }
   }

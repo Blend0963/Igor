@@ -75,7 +75,7 @@ describe("POST /site/app/degrade/echanges : qui verse", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, ranges: 2, deja: 0, refuses: 0 });
     const m = await fil(tel);
-    expect(m.map((x) => [x.role, x.content])).toEqual([["user", "Q un"], ["assistant", "R un"], ["user", "Q deux"], ["assistant", "R deux"]]);
+    expect(m.map((x) => [x.role, x.content])).toEqual([["user", "Q un"], ["assistant", "(Mode dégradé, sans la maison) R un"], ["user", "Q deux"], ["assistant", "(Mode dégradé, sans la maison) R deux"]]);
     expect(m.map((x) => x.createdAt.getTime())).toEqual([e1.a, e1.a, e2.a, e2.a]);
     expect(m.every((x) => x.userId === "camille")).toBe(true);
     expect(m.filter((x) => x.role === "assistant").every((x) => JSON.stringify(x.actions) === JSON.stringify([PUCE_DEGRADE]))).toBe(true);
@@ -114,6 +114,22 @@ describe("POST /site/app/degrade/echanges : qui verse", () => {
 });
 
 describe("une seule fois par identifiant", () => {
+  it("deux envois simultanés du même échange : rangé une seule fois (magasin lent, comme un vrai disque)", async () => {
+    const lent = new InMemoryConversationStore();
+    const ranger = lent.storeMessage.bind(lent);
+    lent.storeMessage = (async (...a: Parameters<typeof ranger>) => { await new Promise((r) => setTimeout(r, 5)); return ranger(...a); }) as unknown as typeof lent.storeMessage;
+    b.close();
+    await monter(lent);
+    const tel = await b.device("telephone");
+    const e = echange({ question: "Une seule fois ?" });
+    const [r1, r2] = await Promise.all([verser(tel, [e, echange({ question: "Autre 1" }), echange({ question: "Autre 2" })]), verser(tel, [e])]);
+    const corps = [await r1.json(), await r2.json()] as Array<{ ranges: number; deja: number }>;
+    expect(corps.reduce((n, c) => n + c.deja, 0)).toBe(1);
+    const m = await fil(tel);
+    expect(m.filter((x) => x.content === e.question)).toHaveLength(1);
+    expect(m).toHaveLength(6);
+  });
+
   it("un renvoi est compté `deja` et n'ajoute rien ; un doublon dans le même envoi aussi", async () => {
     const tel = await b.device("telephone");
     const e = echange();
@@ -191,7 +207,7 @@ describe("la forme", () => {
     await verser(tel, [echange({ question: "  Bon\u0007jour\r\n‮toi​  ", reponse: "" })]);
     const m = await fil(tel);
     expect(m[0].content).toBe("Bonjour\ntoi");
-    expect(m[1].content).toBe(SANS_REPONSE);
+    expect(m[1].content).toBe(`(Mode dégradé, sans la maison) ${SANS_REPONSE}`);
     expect(SANS_REPONSE).toBe("(sans réponse)");
     expect(m[1].actions).toEqual([PUCE_DEGRADE]);
   });
@@ -239,6 +255,7 @@ describe("quotas", () => {
   });
 
   it(`${ENVOIS_PAR_JOUR} envois par jour (429)`, async () => {
+    expect(ENVOIS_PAR_JOUR).toBe(30);
     const tel = await b.device("telephone");
     for (let i = 0; i < ENVOIS_PAR_JOUR; i++) {
       if (i % ENVOIS_PAR_MINUTE === 0) horloge += 61_000;

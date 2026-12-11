@@ -10,6 +10,7 @@
  *    téléphone `phone: "tout"`) ; jamais Assist, EAR, une tâche planifiée ni un appareil limité
  *    (llm/tool-policy.ts, dans la liste ET dans le gestionnaire) ; pas dans les outils du modèle local ;
  *  - n'efface ni ne change rien ; un tour qui l'appelle n'apprend aucun souvenir (les deux moteurs) ;
+ *  - c'est une lecture privée (`lecturePrivee`, comme lire une note) : plus d'envoi, de web ni de tâche ensuite ;
  *  - les jours sont ceux de la maison (`fuseau`) ; « semaine » = 7 jours, « mois » = 30 jours ;
  *  - le journal ne dit que l'outil et un compte, jamais un titre ni un artiste.
  */
