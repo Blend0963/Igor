@@ -4,6 +4,11 @@
   //    d'Igor), sans choix d'éclairage ;
   //  - « Mapbox » : Mapbox Standard tel quel (ses couleurs), éclairage Auto
   //    (le soleil de sun.sun, sinon l'heure), Aube, Jour, Crépuscule ou Nuit.
+  // Et deux thèmes de style (0.76.0) : « Lagune » (thème lagon, jour et nuit) et
+  // « Ardoise » (la même construction aux couleurs d'Igor). Ce ne sont pas des réglages
+  // de Mapbox Standard mais des styles complets d'igor-geo (/geo/styles/<thème>.json),
+  // sur les données Mapbox, avec leurs polices (Oswald ou Barlow Condensed, au choix).
+  // Seulement sur le site d'Igor : c'est sa porte qui mène à igor-geo.
   // Les lieux sont les mêmes dans les deux thèmes (0.66.1) : les épingles d'Igor
   // (ses neuf familles), jamais les étiquettes de lieux de Mapbox. Le fond d'Igor (la
   // carte de secours, /…/spare/style.json) n'est plus un choix : il ne sert
@@ -11,7 +16,12 @@
   // tableau le prévoit. Tout est gardé dans ce navigateur (localStorage).
   var GPS_FOND_KEY = "igor-fond", GPS_LIGHT_KEY = "igor-eclairage", GPS_THEME_KEY = "igor-theme";
   var GPS_LIGHTS = [["auto", "Auto"], ["dawn", "Aube"], ["day", "Jour"], ["dusk", "Crépuscule"], ["night", "Nuit"]];
-  var GPS_THEMES = [["igor", "Igor", "noir"], ["mapbox", "Mapbox", "ses couleurs"]];
+  var GPS_THEMES = [["igor", "Igor", "noir"], ["mapbox", "Mapbox", "ses couleurs"], ["lagune", "Lagune", "jour et nuit"], ["ardoise", "Ardoise", "aux couleurs d'Igor"]];
+  // La police des thèmes de style (gardée dans ce navigateur) ; celle d'Igor et de Mapbox reste `look.mf`.
+  var GPS_POLICE_KEY = "igor-police-carte";
+  var GPS_POLICES = [["oswald", "Oswald"], ["barlow", "Barlow Condensed"]];
+  // Un thème dessiné par un style d'igor-geo (et non par Mapbox Standard) ?
+  function gpsThemeStyle(t) { return t === "lagune" || t === "ardoise"; }
   // Mapbox Standard recoloré (croquis 59, « La palette de la carte »), colonne « nuit » : le thème Igor.
   // (La palette « Atelier » de la 0.66.1, essayée sur le vrai Mapbox, a été refusée : retour à celle-ci.)
   var GPS_MBX_IGOR = { theme: "monochrome", colorLand: "#181715", colorWater: "#17242B", colorGreenspace: "#1A2620", colorRoads: "#3E3831", colorTrunks: "#4A4036", colorMotorways: "#6B5530", colorBuildings: "#302D29", colorPlaceLabels: "#8D867B", colorRoadLabels: "#8D867B" };
@@ -30,13 +40,33 @@
       } catch (e) { return ""; }
     },
     // Le thème gardé ; rien de gardé (ou une valeur inconnue) : Igor, les couleurs de la 0.65.0.
-    themeGet() { try { var v = localStorage.getItem(GPS_THEME_KEY); return v === "mapbox" ? "mapbox" : "igor"; } catch (e) { return "igor"; } },
+    // Un thème de style hors du site, ou dont le style n'a pas pu se charger (le repli,
+    // `mbThemeDown`) : Igor, pour cette fois ; le choix gardé ne change pas.
+    themeGet() {
+      var v = this.themeKept();
+      return gpsThemeStyle(v) && (this.mbThemeDown || !this.onSite()) ? "igor" : v;
+    },
+    themeKept() { try { var v = localStorage.getItem(GPS_THEME_KEY); return GPS_THEMES.some((x) => x[0] === v) ? v : "igor"; } catch (e) { return "igor"; } },
     themeSet(v) {
-      if (v !== "igor" && v !== "mapbox") return;
+      if (!GPS_THEMES.some((x) => x[0] === v)) return;
       try { localStorage.setItem(GPS_THEME_KEY, v); } catch (e) { /* cette fois seulement */ }
-      this.mbThemeAt = 0; this.spareThemeAt = 0; this.mbPalKept = null;
+      this.mbThemeAt = 0; this.spareThemeAt = 0; this.mbPalKept = null; this.mbThemeDown = "";
       // Les couleurs d'Igor posées sur Mapbox ne se « dé-posent » pas : la carte repart, avec celles du thème.
       if (this.map) this.restartMap();
+    },
+    // La police des thèmes Lagune et Ardoise : Oswald par défaut, ou Barlow Condensed.
+    policeGet() { try { return localStorage.getItem(GPS_POLICE_KEY) === "barlow" ? "barlow" : "oswald"; } catch (e) { return "oswald"; } },
+    policeSet(v) {
+      if (!GPS_POLICES.some((x) => x[0] === v)) return;
+      try { localStorage.setItem(GPS_POLICE_KEY, v); } catch (e) { /* cette fois seulement */ }
+      // Les glyphes sont ceux du style : la carte repart, avec le style dans cette police.
+      if (this.map && gpsThemeStyle(this.themeGet())) this.restartMap();
+    },
+    // Les éclairages proposés : tous pour Mapbox, Auto, Jour et Nuit pour un thème de style, aucun pour Igor.
+    lightChoices() {
+      var t = this.themeGet();
+      if (t === "mapbox") return GPS_LIGHTS.slice();
+      return gpsThemeStyle(t) ? GPS_LIGHTS.filter((x) => x[0] === "auto" || x[0] === "day" || x[0] === "night") : [];
     },
     lightGet() { try { var v = localStorage.getItem(GPS_LIGHT_KEY) || "auto"; return GPS_LIGHTS.some((x) => x[0] === v) ? v : "auto"; } catch (e) { return "auto"; } },
     // Les fonds proposés : Mapbox (sauf `mapbox: false`), TomTom s'il est le fond du tableau.
@@ -56,8 +86,14 @@
     },
     // La lumière de Mapbox : thème Igor, toujours la nuit ; thème Mapbox,
     // celle choisie, ou d'après le soleil (sun.sun), sinon l'heure.
+    // Thème de style : jour ou nuit seulement (l'aube se lit en jour, le crépuscule en nuit).
     lightPreset() {
-      if (this.themeGet() === "igor") return "night";
+      var t = this.themeGet();
+      if (t === "igor") return "night";
+      var pr = this.lightRaw();
+      return gpsThemeStyle(t) ? (pr === "night" || pr === "dusk" ? "night" : "day") : pr;
+    },
+    lightRaw() {
       var L = this.lightGet();
       if (L !== "auto") return L;
       var sun = this._hass && this._hass.states["sun.sun"];
@@ -65,6 +101,28 @@
       var a = sun.attributes || {}, el = Number(a.elevation), rising = a.rising === true || (a.rising == null && new Date().getHours() < 12);
       if (!isFinite(el)) return sun.state === "below_horizon" ? "night" : "day";
       return el < -6 ? "night" : el < 6 ? (rising ? "dawn" : "dusk") : "day";
+    },
+    // Le style d'un thème de style, par la porte du site vers igor-geo : variante, police,
+    // bâtiments en relief (comme la carte de secours) et l'origine (adresses complètes
+    // des glyphes). Aucun jeton : les sources restent `mapbox://…`, résolues par le moteur.
+    themeStyleUrl() {
+      var o = window.location.origin, LB = this.look || {};
+      return o + this.nivesUrl("styles/" + this.themeGet() + ".json?t=" + (this.lightPreset() === "night" ? "nuit" : "jour") + "&p=" + this.policeGet()
+        + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&o=" + encodeURIComponent(o));
+    },
+    // Le repli : le style ne se charge pas avant la première image (igor-geo absent,
+    // refus, réponse illisible) : le thème Igor pour cette fois, et l'écran dit pourquoi.
+    themeStyleWatch(map) {
+      var t = this.themeGet(), first = false;
+      map.once("load", () => { first = true; });
+      map.on("error", (e) => {
+        var er = (e && e.error) || {}, u = String(er.url || "");
+        if (first || this.map !== map || this.mbThemeDown || e.sourceId || e.tile || (u && u.indexOf("/styles/" + t + ".json") < 0)) return;
+        var nom = (GPS_THEMES.find((x) => x[0] === t) || [t, t])[1];
+        this.mbThemeDown = er.status ? "réponse " + er.status : String(er.message || "style illisible").slice(0, 90);
+        this.toast("Thème " + nom + " indisponible · " + this.mbThemeDown + " · thème Igor à la place", 10000);
+        setTimeout(() => this.restartMap(), 0);
+      });
     },
     // Le fond d'Igor (secours) : de nuit avec le thème Igor ; avec Mapbox, selon l'éclairage.
     spareThemeNow() {
@@ -77,12 +135,12 @@
     // Les réglages de couleur de Mapbox Standard pour le thème : Igor, sa palette
     // de nuit ; Mapbox, aucun (ses couleurs d'origine). Un style sans ces réglages les ignore.
     mbPalette() {
-      if (this.themeGet() !== "igor") return {};
+      if (this.themeGet() !== "igor") return {};  // Mapbox : ses couleurs ; un thème de style : les siennes
       return Object.assign({}, GPS_MBX_IGOR);
     },
     mbPaletteApply(force) {
       var map = this.map;
-      if (!this.mapboxCfg || !map || !map.setConfigProperty || this.arOn) return;
+      if (!this.mapboxCfg || !map || !map.setConfigProperty || this.arOn || gpsThemeStyle(this.themeGet())) return;
       var P = this.mbPalette(), key = this.themeGet() + "|" + (this.mbStdOnly || this.mapboxCfg.style);
       if (!force && key === this.mbPalKept) return;
       this.mbPalKept = key;
@@ -137,8 +195,9 @@
         sec("Thème de la carte");
         var g = document.createElement("div");
         g.className = "lp-bases lp-themes";
-        var BG = { igor: "linear-gradient(135deg, #302D29, #181715 55%, #6B5530)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)" };
-        GPS_THEMES.forEach((x) => { var b = vignette(x[0] === th, x[1], x[2], BG[x[0]], () => this.themeSet(x[0])); b.dataset.t = x[0]; g.appendChild(b); });
+        var BG = { igor: "linear-gradient(135deg, #302D29, #181715 55%, #6B5530)", mapbox: "linear-gradient(135deg, #F2EFE9, #C8DCE6 55%, #F4D07A)",
+          lagune: "linear-gradient(#47AAC1, #CCCDD8)", ardoise: "linear-gradient(#3FB3C6, #D8D3C9)" };
+        GPS_THEMES.filter((x) => !gpsThemeStyle(x[0]) || this.onSite()).forEach((x) => { var b = vignette(x[0] === th, x[1], x[2], BG[x[0]], () => this.themeSet(x[0])); b.dataset.t = x[0]; g.appendChild(b); });
         box.appendChild(g);
         // Mapbox absent (pas de jeton, refusé) : le fond de secours, et pourquoi.
         if (!this.mapboxCfg && this.map) {
@@ -146,18 +205,36 @@
           n.textContent = "Mapbox indisponible" + (this.mapboxWhy ? " (" + this.mapboxWhy + ")" : "") + " : la carte de secours est affichée.";
           box.appendChild(n);
         }
-        if (th === "mapbox") {
-          sec("Éclairage");
+        // Un thème de style dont le style n'a pas pu se charger : Igor, et pourquoi.
+        var kept = this.themeKept();
+        if (this.mbThemeDown && gpsThemeStyle(kept)) {
+          var nd = document.createElement("div"); nd.className = "c-note lp-note";
+          nd.textContent = "Thème " + (GPS_THEMES.find((x) => x[0] === kept) || [0, kept])[1] + " indisponible (" + this.mbThemeDown + ") : le thème Igor est affiché.";
+          box.appendChild(nd);
+        }
+        // Des pastilles : l'éclairage, puis (thèmes de style) la police.
+        var pills = (k, list, now, run) => {
           var pl = document.createElement("div");
-          pl.className = "lp-pills";
-          var L = this.lightGet();
-          GPS_LIGHTS.forEach((x) => {
+          pl.className = "lp-pills"; pl.dataset.k = k;
+          list.forEach((x) => {
             var b = document.createElement("button");
-            b.type = "button"; b.className = x[0] === L ? "on" : ""; b.textContent = x[1]; b.dataset.l = x[0];
-            b.addEventListener("click", (ev) => { ev.stopPropagation(); this.lightSet(x[0]); redraw(); });
+            b.type = "button"; b.className = x[0] === now ? "on" : ""; b.textContent = x[1]; b.dataset.l = x[0];
+            b.addEventListener("click", (ev) => { ev.stopPropagation(); if (x[0] !== now) run(x[0]); redraw(); });
             pl.appendChild(b);
           });
           box.appendChild(pl);
+        };
+        var lights = this.lightChoices();
+        if (lights.length) {
+          sec("Éclairage");
+          var L = this.lightGet();
+          // Aube ou crépuscule gardés (thème Mapbox) : sur un thème de style, Jour ou Nuit.
+          if (!lights.some((x) => x[0] === L)) L = this.lightPreset();
+          pills("lumiere", lights, L, (v) => this.lightSet(v));
+        }
+        if (gpsThemeStyle(th)) {
+          sec("Police de la carte");
+          pills("police", GPS_POLICES, this.policeGet(), (v) => this.policeSet(v));
         }
       }
       var ch = this.fondChoices();
