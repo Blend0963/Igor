@@ -19,6 +19,7 @@
  */
 
 import type OpenAI from "openai";
+import { VOUVOIEMENT } from "./vouvoiement.js";
 
 export const LOCAL_TAGS = ["dire", "rep", "web", "libre", "demande"] as const;
 export type LocalTag = "silence" | (typeof LOCAL_TAGS)[number] | "echec";
@@ -287,4 +288,6 @@ export const ONLINE_BRIEF_INSTRUCTIONS =
   "cherche toujours avec web_search, quelle que soit la balise : ta mémoire peut être dépassée. Si la personne demande de chercher " +
   "ou de vérifier, cherche à nouveau. " +
   "Tu réponds seulement à ce dernier message : les échanges précédents ne sont que du contexte, tu ne reviens jamais " +
-  "sur une demande passée ni sur son résultat (une action faite en silence apparaît comme une réponse d'Igor déjà donnée).";
+  "sur une demande passée ni sur son résultat (une action faite en silence apparaît comme une réponse d'Igor déjà donnée). " +
+  "Ces lignes te tutoient, toi, le modèle ; la personne, elle, ne l'est jamais. " +
+  VOUVOIEMENT;

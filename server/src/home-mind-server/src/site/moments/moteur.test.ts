@@ -375,6 +375,24 @@ describe("la phrase du modèle", () => {
     expect(d.user).toContain("10:30");
   });
 
+  it("la météo : « maintenant » et « à venir » séparés, dans les données et dans la phrase toute faite", async () => {
+    // Ciel clair maintenant ; pluie probable à 11:00 UTC, 13 h à la maison ; la journée annoncée à 85 %.
+    m.meteo = lireMeteo(200, reponseComplete({
+      t: T0,
+      maintenant: { temp: 5, code: 0, jour: true },
+      heures: Array.from({ length: 24 }, (_, i) => ({ t: T0 + i * 3_600_000, temp: 5, code: 0, jour: true, pluieProba: i === 3 ? 85 : 10, pluieMm: 0 })),
+    }));
+    m.meteo = { ...m.meteo!, jours: m.meteo!.jours.map((j) => ({ ...j, pluieProba: 85 })) };
+    m.appareils = [TEL];
+    m.reponses = [""];
+    await moteur(m).tourner();
+    const u = m.demandes[0].user;
+    expect(u).toContain("Maintenant : 5 °C, ciel clair");
+    expect(u).toContain("À venir : pluie probable vers 13 h (85 %)");
+    expect(u).not.toMatch(/ciel clair[^\n]*pluie/);
+    expect(paquetDe(m, TEL.id)!.liste[0].phrase).toBe("5°, ciel clair ; pluie probable vers 13 h");
+  });
+
   it("une réponse vide : la phrase toute faite, `mot` gardé ; un mot absent → null", async () => {
     m.appareils = [TEL];
     m.reponses = [""];

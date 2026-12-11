@@ -24,6 +24,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { AutomationTrace, EntityState } from "../ha/client.js";
 import type { IConversationStore } from "../memory/types.js";
 import type { OneShot } from "../llm/one-shot.js";
+import { VOUVOIEMENT } from "../llm/vouvoiement.js";
 import { localParts, notificationText } from "./scheduler.js";
 import { everyoneAway as nobodyHome, presenceLine, type KeyPresence } from "./presence.js";
 
@@ -251,22 +252,22 @@ interface WatchMemo {
   seenAvailable: string[];
 }
 
-const JUDGE_SYSTEM = (lang: string) =>
+export const JUDGE_SYSTEM = (lang: string) =>
   "You are Igor, the assistant of a home, watching it for its household. Automatic checks flagged the items below. " +
   "Decide whether to send the household a phone notification now. Notify what deserves their attention; stay quiet about " +
   "what is plainly normal (an outdoor sensor that is cold in winter, a fridge sensor that is cold, an opening that is " +
   "obviously meant to be open). Safety alarms (water leak, smoke, gas, CO, heat, a triggered alarm) are always notified. " +
   "Reply with JSON only: {\"notify\": true or false, \"title\": \"…\", \"message\": \"…\"}. The title: under 40 characters, " +
   "one emoji first. The message: under 300 characters, concrete (what, where, since when), with a useful suggestion when " +
-  `there is one, no Markdown. Write in the language whose code is "${lang}".`;
+  `there is one, no Markdown. Write in the language whose code is "${lang}". ` + VOUVOIEMENT;
 
-const LIVELY_SYSTEM = (lang: string) =>
+export const LIVELY_SYSTEM = (lang: string) =>
   "You are Igor, the assistant of a home. Here is the state of the house and the weather. Is there ONE genuinely useful, " +
   "timely thing to tell the household now? For example: frost or a storm tonight while a window, the garage or an awning " +
   "is open; heating running with a window open; rain coming while laundry or a window is out; everyone away with things " +
   "left on. If there is nothing of the kind, say nothing: no small talk, no weather report for its own sake. " +
   "Reply with JSON only: {\"notify\": true or false, \"title\": \"…\", \"message\": \"…\"} (title under 40 characters with " +
-  `one emoji first, message under 300 characters, no Markdown). Write in the language whose code is "${lang}".`;
+  `one emoji first, message under 300 characters, no Markdown). Write in the language whose code is "${lang}". ` + VOUVOIEMENT;
 
 export class HouseWatch {
   private memo: WatchMemo = { notified: {}, sentToday: 0, seenAvailable: [] };

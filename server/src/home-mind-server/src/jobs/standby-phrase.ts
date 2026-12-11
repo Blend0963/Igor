@@ -15,6 +15,7 @@
 
 import type { EntityState } from "../ha/client.js";
 import type { OneShot } from "../llm/one-shot.js";
+import { VOUVOIEMENT } from "../llm/vouvoiement.js";
 
 /** A sentence read at a glance: longer than this is refused. */
 const MAX_LENGTH = 140;
@@ -25,6 +26,7 @@ export const PHRASE_SYSTEM = [
   "Elle dit une chose utile ou agréable à lire d'un coup d'œil, tirée UNIQUEMENT des lignes données : la météo qui vient, ce qui est resté ouvert ou allumé, le moment de la journée.",
   "N'invente rien, ne donne aucun ordre, ne pose pas de question, ne cite aucun nom de personne.",
   "Ne répète pas une phrase déjà affichée ; s'il n'y a rien de notable, une phrase calme sur le temps ou l'heure suffit.",
+  VOUVOIEMENT,
 ].join("\n");
 
 export function phraseQuestion(lines: string[], when: string, shown: string[]): string {
