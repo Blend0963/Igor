@@ -44,11 +44,17 @@
  *       objectifs: { pas: { objectif, fait, date } | null, kmSemaine: { objectif, fait, debut } | null },
  *       semaine: [{ date, pas, repos, sommeilMin }] × 7   (les 7 jours finissant à `a`)
  *     }
- *   GET /montre/seances?avant=<ms>&n=<1..50>    (avant : par défaut maintenant ; n : 20)
+ *   GET /montre/detections?de=AAAA-MM-JJ&a=AAAA-MM-JJ   (mêmes bornes que /montre/resume)
+ *     { de, a, detections: [{ debut, dureeS, type }],     les activités détectées SEULES par la montre (Move IQ),
+ *                                                          sans celles qui recouvrent une séance ; type : clé du catalogue
+ *       apercus: [{ id, debut, dureeS, poulsMoy }] }      les aperçus santé lancés ces jours-là (pas des séances de sport)
+ *   GET /montre/seances?avant=<ms>&n=<1..50>    (avant : par défaut maintenant ; n : 20 ; sans les aperçus santé)
  *     { seances: [Resume], suite: <ms à passer en `avant`> | null, records: [Record] }
- *     Resume = { id, sport, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy,
+ *     Resume = { id, sport, activite, nomProfil, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy,
  *                fitId, gps, allureMoyS, apercu: [[lat, lon]] (64 au plus), meilleurs: {"1000","5000","10000"}
  *                (secondes ou null), zonesS: [5 nombres], zonesMax, meteo: Meteo | null }
+ *     activite : la clé du type (catalogue public/site/activites.json, nom français et pictogramme) ; nomProfil :
+ *                le nom du profil de la montre ou null ; sportFit, sousSportFit : les codes FIT bruts, s'ils sont connus
  *     Record = { sport, distanceM: {valeur, seance} | null, dureeS: idem, dPlus: idem,
  *                temps: {"1000": idem, "5000": idem, "10000": idem} }
  *     Meteo = { temp, condition, vent, pluie, source }   (°C, mot de Home Assistant, km/h, mm)
@@ -200,6 +206,16 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
       objectifs: objectifs(c.lireReglages(), resumes, sept.jours, a, tz),
       semaine: semaine(sept.jours, sept.nuits, a, tz),
     });
+  });
+
+  router.get("/montre/detections", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const de = texte(req.query.de), a = texte(req.query.a);
+    if (!de || !a || !DATE.test(de) || !DATE.test(a) || Number.isNaN(Date.parse(de)) || Number.isNaN(Date.parse(a))) return void erreur(res, 400, "requête refusée");
+    const ecart = ecartJours(de, a);
+    if (ecart < 0 || ecart >= RESUME_MAX_JOURS) return void erreur(res, 400, "requête refusée");
+    res.json({ de, a, ...c.lireDetections(de, a) });
   });
 
   router.get("/montre/seances", (req, res) => {

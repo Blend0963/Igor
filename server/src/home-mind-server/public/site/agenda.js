@@ -1,6 +1,7 @@
 /*
- * La page « Agenda » du site (croquis 91, planche 3) : la semaine ou la liste des prochains jours,
- * les calendriers de la personne (montrés ou non), ajouter, ouvrir, modifier, supprimer un événement.
+ * La page « Agenda » du site (croquis 91, planche 3) : quatre vues (Jour, Semaine, Mois, Liste ; la
+ * dernière choisie est retenue dans ce navigateur), les calendriers de la personne (montrés ou non),
+ * « Alertes par Igor » (par personne), ajouter, ouvrir, modifier, supprimer un événement.
  * Les heures sont celles de la maison (le fuseau que rend le serveur), pas celles du navigateur.
  * Routes : /site/api/agenda (site/agenda-routes.ts). Aucun HTML fabriqué à partir d'une réponse.
  */
@@ -14,9 +15,19 @@
   var REPETITIONS = [["", "Une fois"], ["jour", "Chaque jour"], ["semaine", "Chaque semaine"], ["mois", "Chaque mois"], ["annee", "Chaque année"]];
   var PORTEES = [["celle_ci", "Celle-ci"], ["suivantes", "Celle-ci et les suivantes"], ["serie", "Toute la série"]];
 
+  var VUES = [["jour", "Jour"], ["semaine", "Semaine"], ["mois", "Mois"], ["liste", "Liste"]];
+  var CLE_VUE = "igor.agenda.vue";
+  function vueRetenue() {
+    var v = null;
+    try { v = window.localStorage.getItem(CLE_VUE); } catch (e) { v = null; }
+    if (VUES.some(function (x) { return x[0] === v; })) return v;
+    // Sur un écran étroit, la liste d'abord : la semaine en colonnes y serait illisible.
+    return window.innerWidth < 760 ? "liste" : "semaine";
+  }
+  function retenir(v) { try { window.localStorage.setItem(CLE_VUE, v); } catch (e) { /* navigation privée : tant pis */ } }
+
   var c = C.cadre("agenda", "Agenda");
-  // Sur un écran étroit, la liste d'abord : la semaine en colonnes y serait illisible.
-  var etat = { fuseau: "UTC", calendriers: [], synchro: null, occ: [], vue: window.innerWidth < 760 ? "liste" : "semaine", ancre: null };
+  var etat = { fuseau: "UTC", calendriers: [], synchro: null, alertes: true, occ: [], vue: vueRetenue(), ancre: null };
 
   /* ---- les dates, dans le fuseau de la maison ---- */
   var fmt;
@@ -46,17 +57,40 @@
   function cal(id) { for (var i = 0; i < etat.calendriers.length; i++) if (etat.calendriers[i].id === id) return etat.calendriers[i]; return null; }
   function couleur(o) { var k = cal(o.calendrier); return k ? k.couleur : "#9a948a"; }
 
+  /** Le premier jour que montre une vue autour du jour `j`. */
+  function ancreDe(vue, j) {
+    if (vue === "semaine") return lundi(j);
+    if (vue === "mois") return j.slice(0, 8) + "01";
+    return j;
+  }
+  /** Le mois d'à côté (n = ±1), au premier du mois. */
+  function moisPlus(j, n) { var d = versDate(j); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); return jourDe(d); }
+  function avancer(n) {
+    if (etat.vue === "mois") etat.ancre = moisPlus(etat.ancre, n);
+    else etat.ancre = plus(etat.ancre, n * (etat.vue === "jour" ? 1 : etat.vue === "semaine" ? 7 : 28));
+    charger();
+  }
+  function changerVue(v, jour) {
+    etat.vue = v; retenir(v);
+    etat.ancre = ancreDe(v, jour || aujourdhui());
+    charger();
+  }
+
   /* ---- charger ---- */
   function periode() {
+    if (etat.vue === "jour") return [etat.ancre, etat.ancre];
     if (etat.vue === "semaine") return [etat.ancre, plus(etat.ancre, 6)];
+    // Le mois : six semaines entières, du lundi d'avant le 1er (42 jours, sous la borne de 100 du site).
+    if (etat.vue === "mois") { var d0 = lundi(etat.ancre); return [d0, plus(d0, 41)]; }
     return [etat.ancre, plus(etat.ancre, 27)];
   }
   function charger() {
     return C.api("GET", "/agenda/calendriers").then(function (d) {
       etat.calendriers = d.calendriers || [];
       etat.synchro = d.synchro || null;
+      etat.alertes = d.alertes !== false;
       if (d.fuseau && d.fuseau !== etat.fuseau) { etat.fuseau = d.fuseau; fmt = fmtDe(d.fuseau); }
-      if (!etat.ancre) etat.ancre = etat.vue === "semaine" ? lundi(aujourdhui()) : aujourdhui();
+      if (!etat.ancre) etat.ancre = ancreDe(etat.vue, aujourdhui());
       var p = periode();
       return C.api("GET", "/agenda/evenements?de=" + p[0] + "&a=" + p[1]);
     }).then(function (d) { etat.occ = d.occurrences || []; dessiner(); }, function (e) { C.echec(c, e); });
@@ -80,6 +114,19 @@
       plusB.setAttribute("aria-label", "Régler " + k.nom); plusB.style.width = plusB.style.height = plusB.style.minHeight = "28px";
     });
     var nouveau = bouton("Nouveau calendrier", "", c.tri, "plus", nouveauCalendrier); nouveau.style.marginTop = "8px"; nouveau.style.minHeight = "34px";
+    C.section(c.tri, "Alertes", "bell-outline");
+    var al = el("div", "cal", c.tri); al.tabIndex = 0; al.setAttribute("role", "switch"); al.setAttribute("aria-checked", etat.alertes ? "true" : "false");
+    var pa = el("span", "pt" + (etat.alertes ? " on" : ""), al); pa.style.color = "var(--fg)";
+    el("span", "n", al, "Alertes par Igor");
+    el("span", "s", al, etat.alertes ? "téléphone, autoradio" : "éteintes");
+    al.title = "Igor prévient à l'heure de l'alerte d'un événement. Éteignez-les si votre téléphone vous prévient déjà (DAVx5).";
+    var basculerAlertes = function () {
+      C.api("PATCH", "/agenda/preferences", { alertes: !etat.alertes }).then(function (r) {
+        etat.alertes = r.alertes !== false; C.toast(etat.alertes ? "Igor vous préviendra à l'heure des alertes." : "Igor ne préviendra plus des alertes."); dessiner();
+      }, function (e) { C.toast(e.message); });
+    };
+    al.addEventListener("click", basculerAlertes);
+    al.addEventListener("keydown", function (e) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); basculerAlertes(); } });
     var a = el("div", "", c.pied); ico("clock-outline", 13, a); a.appendChild(document.createTextNode(" heures de la maison : " + etat.fuseau));
     var b = el("div", "", c.pied);
     if (!etat.synchro) { ico("information-outline", 13, b); b.appendChild(document.createTextNode(" Nextcloud : Réglages d'Igor › Agenda")); }
@@ -98,43 +145,55 @@
     }
 
     var p = periode();
-    if (etat.vue === "semaine") {
+    if (etat.vue === "jour") c.titre.textContent = C.majuscule(joli(etat.ancre, true));
+    else if (etat.vue === "mois") { var dm = versDate(etat.ancre); c.titre.textContent = C.majuscule(C.MOIS[dm.getUTCMonth()]) + " " + dm.getUTCFullYear(); }
+    else if (etat.vue === "semaine") {
       var d0 = versDate(p[0]), d1 = versDate(p[1]);
       c.titre.textContent = d0.getUTCMonth() === d1.getUTCMonth()
         ? "Du " + d0.getUTCDate() + " au " + d1.getUTCDate() + " " + C.MOIS[d1.getUTCMonth()] + " " + d1.getUTCFullYear()
         : "Du " + d0.getUTCDate() + " " + C.MOIS_C[d0.getUTCMonth()] + " au " + d1.getUTCDate() + " " + C.MOIS_C[d1.getUTCMonth()] + " " + d1.getUTCFullYear();
     } else c.titre.textContent = "Les quatre semaines à venir";
-    C.chip(c.chips, etat.occ.length + (etat.occ.length > 1 ? " événements" : " événement"));
+    var nb = etat.vue === "mois" ? etat.occ.filter(function (o) { return local(o.debut).jour.slice(0, 7) === etat.ancre.slice(0, 7); }).length : etat.occ.length;
+    C.chip(c.chips, nb + (nb > 1 ? " événements" : " événement"));
     var attente = etat.occ.filter(function (o) { return o.enAttente; }).length;
     if (attente) C.chip(c.chips, attente + " en attente d'envoi", "amb", "clock-outline");
 
-    var g = bouton("", "ib", c.actions, "chevron-left", function () { etat.ancre = plus(etat.ancre, etat.vue === "semaine" ? -7 : -28); charger(); }); g.setAttribute("aria-label", "Avant");
-    bouton("Aujourd'hui", "", c.actions, null, function () { etat.ancre = etat.vue === "semaine" ? lundi(aujourdhui()) : aujourdhui(); charger(); });
-    var dr = bouton("", "ib", c.actions, "chevron-right", function () { etat.ancre = plus(etat.ancre, etat.vue === "semaine" ? 7 : 28); charger(); }); dr.setAttribute("aria-label", "Après");
-    var seg = el("div", "seg", c.actions);
-    [["semaine", "Semaine"], ["liste", "Liste"]].forEach(function (v) {
-      bouton(v[1], v[0] === etat.vue ? "on" : "", seg, null, function () {
+    var g = bouton("", "ib", c.actions, "chevron-left", function () { avancer(-1); }); g.setAttribute("aria-label", "Avant");
+    bouton("Aujourd'hui", "", c.actions, null, function () { etat.ancre = ancreDe(etat.vue, aujourdhui()); charger(); });
+    var dr = bouton("", "ib", c.actions, "chevron-right", function () { avancer(1); }); dr.setAttribute("aria-label", "Après");
+    var seg = el("div", "seg", c.actions); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Vue");
+    VUES.forEach(function (v) {
+      var b = bouton(v[1], v[0] === etat.vue ? "on" : "", seg, null, function () {
         if (etat.vue === v[0]) return;
-        etat.vue = v[0]; etat.ancre = v[0] === "semaine" ? lundi(aujourdhui()) : aujourdhui(); charger();
+        // On garde le jour regardé : la semaine ou le mois qui le contient.
+        var vu = periode(), auj = aujourdhui();
+        var regarde = etat.vue === "mois" ? (etat.ancre.slice(0, 7) === auj.slice(0, 7) ? auj : etat.ancre) : auj >= vu[0] && auj <= vu[1] ? auj : vu[0];
+        changerVue(v[0], regarde);
       });
+      b.setAttribute("aria-pressed", v[0] === etat.vue ? "true" : "false");
     });
 
     C.vider(c.contenu);
-    if (etat.vue === "semaine") semaine(); else liste();
+    if (etat.vue === "jour") grille([etat.ancre]);
+    else if (etat.vue === "semaine") grille([0, 1, 2, 3, 4, 5, 6].map(function (i) { return plus(etat.ancre, i); }));
+    else if (etat.vue === "mois") mois();
+    else liste();
   }
 
-  function semaine() {
+  /** Les heures en colonnes, pour un jour (vue Jour) ou sept (vue Semaine). */
+  function grille(jours) {
     var auj = aujourdhui();
-    var g = el("div", "sem", c.contenu);
+    var g = el("div", "sem" + (jours.length === 1 ? " un" : ""), c.contenu);
+    var colonnes = "52px repeat(" + jours.length + ", minmax(0, 1fr))";
+    g.style.gridTemplateColumns = colonnes;
     el("div", "tete", g);
-    var jours = [];
-    for (var i = 0; i < 7; i++) jours.push(plus(etat.ancre, i));
-    jours.forEach(function (j, i) {
-      var t = el("div", "tete" + (j === auj ? " auj" : ""), g, JOURS_C[i]);
+    jours.forEach(function (j) {
+      var t = el("div", "tete" + (j === auj ? " auj" : ""), g, jours.length === 1 ? JOURS_L[rang(j)] : JOURS_C[rang(j)]);
       el("b", "", t, String(versDate(j).getUTCDate()));
     });
     // Les journées entières (et ce qui dure plusieurs jours) en haut.
     var jl = el("div", "jl", g);
+    jl.style.gridTemplateColumns = colonnes;
     el("div", "", jl);
     var hautes = jours.map(function () { return el("div", "c", jl); });
     var heures = el("div", "heures", g);
@@ -173,6 +232,42 @@
       ligne.style.top = (m.h * 60 + m.mi) / 60 * H_PX + "px";
       c.contenu.scrollTop = Math.max(0, (m.h - 2) * H_PX);
     } else c.contenu.scrollTop = 7 * H_PX;
+    if (jours.length === 1 && !etat.occ.length) {
+      var v = el("p", "mute", c.contenu, "Rien de prévu ce jour-là. Double-cliquez sur une heure pour ajouter un événement.");
+      v.style.textAlign = "center";
+    }
+  }
+
+  /** Le mois : six semaines, des pastilles par jour ; toucher un jour ouvre la vue Jour. */
+  function mois() {
+    var auj = aujourdhui(), p = periode(), leMois = etat.ancre.slice(0, 7);
+    var g = el("div", "mois", c.contenu);
+    JOURS_C.forEach(function (n) { el("div", "mtete", g, n); });
+    var parJour = {};
+    etat.occ.forEach(function (o) {
+      var d = local(o.debut).jour, f = local(o.journee ? o.fin - 1 : Math.max(o.debut, o.fin - 1)).jour;
+      for (var j = d < p[0] ? p[0] : d, n = 0; j <= f && j <= p[1] && n < 42; j = plus(j, 1), n++) (parJour[j] = parJour[j] || []).push(o);
+    });
+    for (var i = 0; i < 42; i++) {
+      (function (j) {
+        var cell = el("div", "mjour" + (j.slice(0, 7) === leMois ? "" : " autre") + (j === auj ? " auj" : ""), g);
+        cell.tabIndex = 0; cell.setAttribute("role", "button");
+        var liste = parJour[j] || [];
+        cell.setAttribute("aria-label", joli(j, true) + (liste.length ? ", " + liste.length + (liste.length > 1 ? " événements" : " événement") : ""));
+        el("span", "num", cell, String(versDate(j).getUTCDate()));
+        liste.slice(0, 3).forEach(function (o) {
+          var b = el("button", "pastille" + (o.enAttente ? " att" : ""), cell); b.type = "button";
+          var pt = el("span", "pt", b); pt.style.background = couleur(o);
+          el("span", "t", b, (o.journee || local(o.debut).jour !== j ? "" : hhmm(local(o.debut)) + " ") + o.titre);
+          b.title = o.titre;
+          b.addEventListener("click", function (e) { e.stopPropagation(); ouvrir(o); });
+        });
+        if (liste.length > 3) el("span", "plus", cell, "+" + (liste.length - 3));
+        var aller = function () { changerVue("jour", j); };
+        cell.addEventListener("click", aller);
+        cell.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aller(); } });
+      })(plus(p[0], i));
+    }
   }
 
   function evBouton(o, parent, cls) {

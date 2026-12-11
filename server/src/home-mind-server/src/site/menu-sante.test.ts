@@ -31,12 +31,39 @@ describe("la page Santé : le retour à la maison sur le mur", () => {
 });
 
 describe("la page Sport : le nom et la catégorie d'une séance (demande 9)", () => {
-  it("montre le nom choisi (sinon le sport) et la catégorie, et renomme par POST …/nom", () => {
+  it("montre le nom choisi (sinon le nom de son type) et la catégorie, et renomme par POST …/nom", () => {
     const js = lis("sport.js");
-    expect(js).toContain("function titreDe(s) { return s.nom || sportDe(s.sport)[0]; }");
+    expect(js).toContain("function titreDe(s) { return s.nom || A.type(s).nom; }");
     expect(js).toContain('["course", "Course"], ["velo", "Vélo"], ["randonnee", "Randonnée"], ["marche", "Marche"], ["natation", "Natation"], ["musculation", "Musculation"], ["autre", "Autre"]');
     expect(js).toContain('"/montre/seance/" + encodeURIComponent(s.id) + "/nom"');
     // Le nom passe par textContent (el), jamais par innerHTML.
     expect(js).not.toMatch(/innerHTML/);
+  });
+});
+
+describe("les pages Sport et Santé : types d'activité et détections de la montre", () => {
+  it("les deux pages chargent le catalogue partagé et dessinent les pictogrammes d'Igor, sans HTML fabriqué", () => {
+    for (const f of ["sport.html", "sante.html"]) expect(lis(f)).toContain('<script src="/site/activites.js"></script>');
+    const a = lis("activites.js");
+    expect(a).toContain('fetch("/site/activites.json"');
+    expect(a).not.toMatch(/innerHTML/);
+    const js = lis("sport.js");
+    expect(js).toContain('"/montre/detections?de="');
+    expect(js).toContain('"Détecté par la montre"');
+    expect(js).toContain("A.picto(s, 22)");
+    expect(js).toContain("!A.sante(s)");
+    expect(lis("sante.js")).toContain('"/montre/detections?de="');
+  });
+});
+
+describe("les pages Notes, Agenda et Rappels : aucun HTML fabriqué", () => {
+  it("notes.js, agenda.js et rappels.js n'emploient jamais innerHTML", () => {
+    for (const f of ["notes.js", "agenda.js", "rappels.js"]) expect(lis(f), f).not.toMatch(/innerHTML/);
+  });
+  it("« Me le rappeler » ne préremplit pas le titre d'une note privée ou fermée à Igor", () => {
+    const js = lis("notes.js");
+    expect(js).toContain('function texteRappel(n) { return n.local ? "Note privée" : n.igor === "fermee" ? "Votre note" : titre(n); }');
+    expect(js).toContain("texte.value = texteRappel(n);");
+    expect(js).not.toContain("texte.value = titre(n);");
   });
 });

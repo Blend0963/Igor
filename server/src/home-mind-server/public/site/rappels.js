@@ -1,7 +1,8 @@
 /*
  * La page « Rappels » du site (croquis 71, contrat K5) : les rappels et les tâches de la personne et
  * les rappels communs, par moment ; créer, modifier, suspendre, faire sonner pour essayer, supprimer ;
- * où chacun sonne. Routes : /site/api/rappels (site/rappels-routes.ts).
+ * où chacun sonne ; la note attachée (`note`, ouverte par la notification). Routes : /site/api/rappels
+ * (site/rappels-routes.ts), /site/api/notes pour choisir la note (notes/routes.ts).
  */
 (function () {
   "use strict";
@@ -15,11 +16,15 @@
   var JOUR = 86400000;
 
   var c = C.cadre("rappels", "Rappels");
-  var etat = { rappels: [], filtre: "tous", ouvert: null };
+  var etat = { rappels: [], filtre: "tous", ouvert: null, notes: [] };
 
   function charger() {
-    return C.api("GET", "/rappels").then(function (d) { etat.rappels = d.rappels || []; dessiner(); }, function (e) { C.echec(c, e); });
+    // Les notes (pour leur titre et pour en choisir une) : sans le droit aux notes, simplement aucune.
+    var notes = C.api("GET", "/notes").then(function (d) { etat.notes = d.notes || []; }, function () { etat.notes = []; });
+    return C.api("GET", "/rappels").then(function (d) { etat.rappels = d.rappels || []; return notes; }).then(dessiner, function (e) { C.echec(c, e); });
   }
+  function noteDe(id) { for (var i = 0; i < etat.notes.length; i++) if (etat.notes[i].id === id) return etat.notes[i]; return null; }
+  function titreNote(n) { return n.titre || (n.sorte === "liste" ? "Liste sans titre" : "Note sans titre"); }
 
   function moment(r) {
     if (r.etat === "passe") return "passes";
@@ -116,6 +121,13 @@
       else { el("span", "ok", s, "· remis"); }
     } else if (r.derniereErreur) el("span", "rouge", s, "· dernière erreur : " + r.derniereErreur);
     if (r.commun) el("span", "", s, r.aMoi ? "· commun" : "· commun, du propriétaire");
+    if (r.note) {
+      var nn = noteDe(r.note);
+      el("span", "", s, "·"); ico("note-text-outline", 12, s);
+      var lien = el("a", "", s, nn ? titreNote(nn) : "une note"); lien.href = "/site/notes#" + encodeURIComponent(r.note);
+      lien.style.textDecoration = "underline";
+      lien.addEventListener("click", function (e) { e.stopPropagation(); });
+    }
     var ou = el("div", "ou", l);
     r.ou.forEach(function (k) { var o = OU_DE[k]; if (o) C.chip(ou, o[1], "", o[2]); });
     var mb = bouton("", "ib", l, "dots-horizontal", function (e) { e.stopPropagation(); menuDe(mb, r); });
@@ -270,6 +282,17 @@
           v.ou = OU.map(function (x) { return x[0]; }).filter(function (k) { return k === o[0] ? cb.checked : v.ou.indexOf(k) >= 0; });
         });
       });
+      var noteSel;
+      if (!resume && v.sorte !== "tache" && etat.notes.length) {
+        el("label", "l", d, "Une note à ouvrir");
+        noteSel = el("select", "", d); noteSel.setAttribute("aria-label", "Une note à ouvrir");
+        var aucune = el("option", "", noteSel, "Aucune"); aucune.value = "";
+        etat.notes.forEach(function (n) {
+          var op = el("option", "", noteSel, titreNote(n) + (n.sorte === "liste" ? " (liste)" : "") + (n.commune ? " · commune" : "")); op.value = n.id;
+          if (r && r.note === n.id) op.selected = true;
+        });
+        el("p", "", d, "Toucher la notification ouvrira la note ; pour une liste, elle dit le nombre d'articles, jamais lesquels.");
+      }
       if (!resume) {
         var lc = el("label", "coche", d), cc = el("input", "", lc); cc.type = "checkbox"; cc.checked = v.commun;
         el("span", "", lc, "Rappel commun : pour toute la maison (propriétaire seulement)");
@@ -297,6 +320,10 @@
             if (corps.repete === undefined) delete corps.repete;
           }
           if (!r) corps.sorte = v.sorte;
+          if (noteSel && v.sorte !== "tache") {
+            if (noteSel.value) corps.note = noteSel.value;
+            else if (r && r.note) corps.note = null;
+          }
         }
         go.disabled = true;
         var appel = r ? C.api("PATCH", "/rappels/" + encodeURIComponent(r.id), corps) : C.api("POST", "/rappels", corps);

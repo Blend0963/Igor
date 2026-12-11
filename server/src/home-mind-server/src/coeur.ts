@@ -30,7 +30,8 @@ import { mountRappels } from "./site/rappels-routes.js";
 import { NotesStore } from "./notes/store.js";
 import { mountNotes } from "./notes/routes.js";
 import { setNotesAccess } from "./llm/notes-outils.js";
-import { livraisonRappels, type RappelsDeps } from "./site/rappels.js";
+import { livraisonRappels, livrerAlerteAgenda, type RappelsDeps } from "./site/rappels.js";
+import { AlertesAgenda } from "./agenda/alertes.js";
 import { Agenda } from "./agenda/agenda.js";
 import { CalDav } from "./agenda/caldav.js";
 import { Synchro, type ReglageSynchro } from "./agenda/synchro.js";
@@ -102,6 +103,8 @@ export class Coeur {
   private prevenir?: (titre: string, texte: string) => void;
   private memoireDeps?: MemoireDeps;
   private rappelsDeps?: RappelsDeps;
+  /** Les alertes de l'agenda envoyées par Igor (agenda/alertes.ts), par le chemin des rappels. */
+  readonly alertesAgenda: AlertesAgenda;
   private coutsDeps?: CoutsDeps;
   private readonly origines: OrigineFaits;
 
@@ -139,6 +142,12 @@ export class Coeur {
     setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
     this.synchro = new Synchro({ agenda: this.agenda, reglage: () => this.reglageNextcloud(), log: this.log });
     this.agenda.quandAEnvoyer = () => this.synchro.bientot();
+    // Tant que le site n'a pas branché ses appareils, rien ne part (réessayé au tour suivant, dans le rattrapage).
+    this.alertesAgenda = new AlertesAgenda({
+      agenda: this.agenda,
+      livrer: (personne, alerte) => (this.rappelsDeps ? livrerAlerteAgenda(this.rappelsDeps, personne, alerte) : false),
+      log: this.log,
+    });
 
     this.fils = new Fils({
       conversations: o.conversations,
@@ -185,9 +194,10 @@ export class Coeur {
     }
   }
 
-  /** Lance la synchronisation de l'agenda (toutes les `agenda_sync_minutes` minutes). */
+  /** Lance la synchronisation de l'agenda (toutes les `agenda_sync_minutes` minutes) et ses alertes (toutes les 30 s). */
   demarrerAgenda(): void {
     this.synchro.demarrer(() => Number(this.getSetting("agenda_sync_minutes")) || 5);
+    this.alertesAgenda.demarrer();
   }
 
   /** Le propriétaire d'Igor (réglage `proprietaire`), ou undefined tant qu'il n'est pas réglé. */
@@ -235,7 +245,7 @@ export class Coeur {
     this.rappelsDeps = {
       scheduler: this.o.scheduler, proprietaire: () => this.proprietaire(), appareils, roles: s.roles,
       messages: s.messages, autoradio: s.autoradio, ha: s.ha, maisonVoix, ttsEntite: () => s.ttsEntite,
-      repli: s.repli, log: this.log,
+      repli: s.repli, notes: () => this.notes, log: this.log,
     };
     this.o.scheduler.setTaskDelivery(livraisonRappels(this.rappelsDeps));
     this.memoireDeps = {

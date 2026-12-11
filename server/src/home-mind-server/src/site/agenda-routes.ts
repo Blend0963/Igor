@@ -6,7 +6,8 @@
  * Qui : le propriétaire d'Igor ; une autre personne du site si son rôle a la page « agenda » ;
  * un appareil administrateur, pour son propriétaire.
  *
- *   GET    /agenda/calendriers                 { fuseau, calendriers: [...], synchro? } (synchro : la personne du compte Nextcloud)
+ *   GET    /agenda/calendriers                 { fuseau, calendriers: [...], alertes, synchro? } (synchro : la personne du compte Nextcloud)
+ *   PATCH  /agenda/preferences                 { alertes: bool } → { alertes } (« Alertes de l'agenda par Igor », par personne)
  *   POST   /agenda/synchro                     → { ok, synchro } (la personne du compte Nextcloud ; 429 sous 10 s)
  *   POST   /agenda/calendriers                 { nom, couleur? } → { calendrier } (un calendrier local)
  *   PATCH  /agenda/calendriers/:id             { nom?, couleur?, montre?, defaut?, ecriture? } → { calendrier }
@@ -89,6 +90,8 @@ const reglageCalendrierSchema = z
   })
   .strict();
 
+const preferencesSchema = z.object({ alertes: z.boolean() }).strict();
+
 /** Ce que le navigateur et l'application voient d'un calendrier : jamais son chemin CalDAV ni ses jetons. */
 export function calendrierPublic(c: Calendrier): Pick<Calendrier, "id" | "nom" | "couleur" | "sorte" | "ecriture" | "montre" | "defaut"> {
   return { id: c.id, nom: c.nom, couleur: c.couleur, sorte: c.sorte, ecriture: c.ecriture, montre: c.montre, defaut: c.defaut };
@@ -140,7 +143,17 @@ export function mountAgenda(router: Router, deps: AgendaRoutesDeps, porte: Porte
     const d = qui(req, res);
     if (!d) return;
     const synchro = deps.synchro && deps.synchro.personne() === d.personne ? { synchro: deps.synchro.etat() } : {};
-    res.json({ fuseau: agenda.fuseau(), calendriers: agenda.calendriers(d.personne).map(calendrierPublic), ...synchro });
+    res.json({ fuseau: agenda.fuseau(), calendriers: agenda.calendriers(d.personne).map(calendrierPublic), alertes: agenda.alertesActives(d.personne), ...synchro });
+  });
+
+  router.patch("/agenda/preferences", (req, res) => {
+    const d = qui(req, res);
+    if (!d) return;
+    const b = corps(req, res, preferencesSchema);
+    if (!b) return;
+    agenda.reglerAlertes(d.personne, b.alertes);
+    log(`[agenda] ${d.qui}: alertes par Igor ${b.alertes ? "allumées" : "éteintes"} depuis ${d.depuis}`);
+    res.json({ alertes: agenda.alertesActives(d.personne) });
   });
 
   let derniereSynchro = 0;

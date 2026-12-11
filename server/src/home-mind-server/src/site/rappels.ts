@@ -16,6 +16,11 @@
  * maison) : seulement pour un rappel dont l'auteur est le propriétaire (`estDuProprietaire`) ;
  * celui d'une autre personne n'y va jamais, même réglé « maison » par un autre chemin.
  * Le journal ne porte jamais le texte d'un rappel.
+ *
+ * Un rappel peut porter une note (`note`, site/rappels-note.ts) : relue pour chaque destinataire,
+ * elle ajoute une ligne sans contenu de liste et la destination `ouvre` (`note/<id>`) ; « maison » et
+ * le canal de secours n'ont pas cette ligne, sauf pour une liste commune (son compte). Les alertes de
+ * l'agenda (agenda/alertes.ts) passent par ce même chemin (`livrerAlerteAgenda`).
  */
 import { z } from "zod";
 import { localParts, WHERE_RING, type Schedule, type ScheduledTask, type Scheduler, type WhereRing } from "../jobs/scheduler.js";
@@ -24,6 +29,8 @@ import type { Role } from "./roles.js";
 import type { DeviceMessages } from "./device-messages.js";
 import type { IgorAutoradio } from "./igor-autoradio.js";
 import type { HaGate } from "./router.js";
+import type { SorteIgor } from "./igor-autoradio.js";
+import { avecNote, noteDe, NOTE_ADRESSE, type NotesLecture } from "./rappels-note.js";
 
 export const TEXTE_RAPPEL_MAX = 2000;
 const ENTITE = /^[a-z_]+\.[a-z0-9_]+$/;
@@ -43,6 +50,8 @@ export interface RappelsDeps {
   ttsEntite?: () => string | undefined;
   /** Le canal de secours quand rien n'a pu partir (la notification habituelle). */
   repli?: (titre: string, texte: string) => Promise<void>;
+  /** Le magasin des notes (notes/store.ts) : pour les rappels qui portent une note. */
+  notes?: () => NotesLecture | undefined;
   log: (line: string) => void;
 }
 
@@ -69,6 +78,8 @@ export interface RappelK5 {
   derniereErreur?: string;
   /** À la personne qui demande (sinon un commun du propriétaire). */
   aMoi: boolean;
+  /** La note attachée (son identifiant), quand la personne peut la lire. */
+  note?: string;
 }
 
 const ms = (iso: string | undefined): number | undefined => {
@@ -77,7 +88,7 @@ const ms = (iso: string | undefined): number | undefined => {
 };
 
 /** Un rappel du planificateur, au format K5, vu par `personne`. */
-export function versRappel(t: ScheduledTask, personne: string): RappelK5 {
+export function versRappel(t: ScheduledTask, personne: string, noteVisible: (id: string) => boolean = () => t.userId === personne): RappelK5 {
   const passeA = ms(t.doneAt);
   const s = t.schedule;
   const repete: Repete | undefined =
@@ -98,6 +109,7 @@ export function versRappel(t: ScheduledTask, personne: string): RappelK5 {
     ...(ms(t.lastRunAt) !== undefined ? { derniereFois: ms(t.lastRunAt)! } : {}),
     ...(t.lastError ? { derniereErreur: t.lastError.slice(0, 300) } : {}),
     aMoi: t.userId === personne,
+    ...(t.note && noteVisible(t.note) ? { note: t.note } : {}),
   };
 }
 
@@ -117,6 +129,7 @@ export const creationSchema = z
     ou: ouSchema.optional(),
     commun: z.boolean().optional(),
     sorte: z.enum(["rappel", "tache"]).optional(),
+    note: z.string().regex(NOTE_ADRESSE).optional(),
   })
   .strict();
 
@@ -130,6 +143,8 @@ export const modificationSchema = z
     etat: z.enum(["actif", "suspendu"]).optional(),
     /** Suspendu jusqu'à (ms) ; null : sans date. */
     suspenduJusqua: z.number().finite().int().positive().nullable().optional(),
+    /** La note attachée ; null : détachée. */
+    note: z.string().regex(NOTE_ADRESSE).nullable().optional(),
   })
   .strict();
 
@@ -147,7 +162,9 @@ export function programmation(quand: number, repete: Repete | undefined | null, 
 
 /** Les rappels de la personne et les communs, au format K5 (passés de 30 jours compris). */
 export function lister(deps: RappelsDeps, personne: string): RappelK5[] {
-  return deps.scheduler.allFor(personne).map((t) => versRappel(t, personne));
+  const store = deps.notes?.();
+  const visible = (id: string) => !!store && avecNote(store, personne, id, "").ouvre !== undefined;
+  return deps.scheduler.allFor(personne).map((t) => versRappel(t, personne, visible));
 }
 
 /** Un rappel que `personne` peut changer : le sien ; un commun seulement par son auteur. Sinon undefined (404). */
@@ -173,15 +190,27 @@ export const MAISON_RESERVEE = "« Maison » est réservé au propriétaire d'Ig
 
 /** La livraison d'un rappel là où il est réglé (voir l'en-tête). Rend ce qui est parti. */
 export function livraisonRappels(deps: RappelsDeps) {
-  return async (task: ScheduledTask, titre: string, texte: string): Promise<{ telephone: number; autoradio: number; maison: boolean }> => {
+  return async (
+    task: ScheduledTask, titre: string, texte: string,
+    o: { sorte?: SorteIgor; ouvre?: string; sansRepli?: boolean } = {},
+  ): Promise<{ telephone: number; autoradio: number; maison: boolean }> => {
     const duProprio = estDuProprietaire(deps, task);
+    const notes = task.note ? deps.notes?.() : undefined;
+    /** Le texte et la destination pour une personne (la note relue avec ses droits). */
+    const pour = (personne: string | undefined) => (task.note && personne ? avecNote(notes, personne, task.note, texte) : { texte, ...(o.ouvre ? { ouvre: o.ouvre } : {}) });
+    const deLAuteur = pour(task.userId);
+    // « maison » (la voix et le mur, entendus et vus de tous) et le canal de secours : le texte seul ;
+    // la ligne de la note seulement pour une liste commune (son compte d'articles, rien d'autre).
+    const noteAuteur = task.note ? noteDe(notes, task.userId, task.note) : undefined;
+    const pourTous = noteAuteur && noteAuteur.commune && noteAuteur.sorte === "liste" && !noteAuteur.local ? deLAuteur.texte : texte;
     // « maison » (la voix et le mur de toute la maison) : seulement pour un rappel du propriétaire.
     const ou = (task.where?.length ? task.where : (["telephone"] as WhereRing[])).filter((o) => o !== "maison" || duProprio);
     const fait = { telephone: 0, autoradio: 0, maison: false };
     if (ou.includes("telephone") && deps.messages) {
       for (const d of telephones(deps, task)) {
         try {
-          if (deps.messages.notify(d.id, titre, texte)) fait.telephone += 1;
+          const p = pour(d.owner);
+          if (p.ouvre ? deps.messages.notify(d.id, titre, p.texte, undefined, p.ouvre) : deps.messages.notify(d.id, titre, p.texte)) fait.telephone += 1;
         } catch {
           deps.log("[rappels] un téléphone n'a pas pu recevoir un rappel");
         }
@@ -189,7 +218,7 @@ export function livraisonRappels(deps: RappelsDeps) {
     }
     if (ou.includes("autoradio") && deps.autoradio) {
       try {
-        fait.autoradio = deps.autoradio.pousser(task.userId, { sorte: "maison", titre, texte });
+        fait.autoradio = deps.autoradio.pousser(task.userId, { sorte: o.sorte ?? "maison", titre, texte: deLAuteur.texte });
       } catch {
         deps.log("[rappels] l'autoradio n'a pas pu recevoir un rappel");
       }
@@ -199,7 +228,7 @@ export function livraisonRappels(deps: RappelsDeps) {
       const tts = deps.ttsEntite?.();
       if (lecteur && ENTITE.test(lecteur) && tts && ENTITE.test(tts)) {
         try {
-          await deps.ha.call("tts", "speak", [tts], { media_player_entity_id: lecteur, message: texte });
+          await deps.ha.call("tts", "speak", [tts], { media_player_entity_id: lecteur, message: pourTous });
           fait.maison = true;
         } catch {
           deps.log("[rappels] la voix d'Igor n'a pas pu dire un rappel dans la maison");
@@ -207,7 +236,7 @@ export function livraisonRappels(deps: RappelsDeps) {
       }
       try {
         // Le mur montre les notifications de Home Assistant.
-        await deps.ha.call("persistent_notification", "create", [], { title: titre, message: texte });
+        await deps.ha.call("persistent_notification", "create", [], { title: titre, message: pourTous });
         fait.maison = true;
       } catch {
         deps.log("[rappels] le mur n'a pas pu recevoir un rappel");
@@ -216,8 +245,22 @@ export function livraisonRappels(deps: RappelsDeps) {
     // Un appareil dont le flux est fermé reçoit le message à sa réouverture : `notify` le compte quand même.
     // Rien n'est parti du tout : le canal de secours, pour qu'aucun rappel ne se perde.
     // Le canal de secours est la notification du propriétaire : jamais pour le rappel d'une autre personne.
-    if (!fait.telephone && !fait.maison && !fait.autoradio && deps.repli && duProprio) await deps.repli(titre, texte);
+    if (!fait.telephone && !fait.maison && !fait.autoradio && deps.repli && duProprio && !o.sansRepli) await deps.repli(titre, pourTous);
     deps.log(`[rappels] ${task.id} : téléphones ${fait.telephone}, autoradio ${fait.autoradio}, maison ${fait.maison ? "oui" : "non"}`);
     return fait;
   };
+}
+
+/**
+ * Une alerte de l'agenda (agenda/alertes.ts), par le chemin des rappels : les téléphones de la personne
+ * (avec `ouvre`) et son autoradio (sorte « conseil ») ; ni « maison », ni le canal de secours. Vrai
+ * quand la livraison a eu lieu (même sans appareil : rien à réessayer).
+ */
+export async function livrerAlerteAgenda(deps: RappelsDeps, personne: string, alerte: { titre: string; texte: string; ouvre?: string }): Promise<boolean> {
+  const tache: ScheduledTask = {
+    id: "agenda", userId: personne, kind: "reminder", text: alerte.texte, schedule: { type: "once", at: "" }, nextRunAt: "", createdAt: "",
+    where: ["telephone", "autoradio"],
+  };
+  await livraisonRappels({ ...deps, log: () => undefined })(tache, alerte.titre, alerte.texte, { sorte: "conseil", ...(alerte.ouvre ? { ouvre: alerte.ouvre } : {}), sansRepli: true });
+  return true;
 }
