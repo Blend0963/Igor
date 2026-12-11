@@ -26,6 +26,15 @@
  *   PUT  /montre/fit/:id  les octets du FIT (« .FIT » aux octets 8–11)          → idem ; un FIT qu'aucune séance
  *                         ne nomme encore attend la sienne (Igor Connect annonce le FIT AVANT sa séance :
  *                         un 404 bloquerait la file du téléphone) ; 3 au plus, le plus ancien part.
+ *   PUT  /montre/brut/:id?type=N   (la montre complète, 0.79.0) un fichier FIT de la montre gardé tel quel
+ *                         (« .FIT » aux octets 8–11, 4 Mo au plus : BRUT_MAX_OCTETS, 413 au-delà ; N : le type FIT,
+ *                         entier de 0 à 255, 400 sinon) → idem ; compressé, gardé 2 ans, compté dans le carnet ;
+ *                         un id déjà reçu : « déjà ». Le journal dit « fichier brut reçu », jamais le type ni la taille.
+ *   POST /montre/etat     l'état de la montre { batterie: 0..100, enCharge, derniereSynchro: ms, micrologiciel ≤ 20,
+ *                         nom ≤ 40 } (tous facultatifs ; `v`/`type` vérifiés s'ils sont là, autres clés ignorées)
+ *                         → {"ok":true} ; le dernier remplace le précédent (un par personne). Journal sans valeur.
+ *   Jour et séance acceptent aussi les champs de la montre complète (montre-contrat.ts) ; les points `solaire`
+ *   et `batterie` d'un jour hors de ses bornes (comme ses points) sont oubliés, le jour reste accepté.
  *   Un carnet plein (2 Go, montre-carnet.ts) : toute écriture rend 507 `{"ok":false,"error":"carnet plein"}`
  *   (réglages compris) ; lire et effacer restent possibles.
  *
@@ -36,6 +45,10 @@
  *       de, a,
  *       jours: [{ date, repos, pas, calories, bpmMin, bpmMax, bpmMoy, stressMoy, energieMin, energieMax,
  *                 energieFin, spo2Min, spo2Moy, respirationMoy,          (nombres ou null)
+ *                 distanceM, montee, descente, minutesModerees, minutesSoutenues, tempMin, tempMax,
+ *                 solaireMoy (%), solaireGainS (s, somme), batterieMin, batterieFin (%),   (0.79.0, nombres ou null)
+ *                 forme: { vo2max, vo2maxVelo, ageForme, chargeAigue, chargeChronique, recuperationH } | null,
+ *                 vfc: { moyenneNuitMs, max5MinMs, baseBasseMs, baseHauteMs, statut } | null,
  *                 points: [{ t, bpm, stress, energie, spo2, respiration, pas }] }],   (par 5 min, t en ms)
  *       nuits: [{ id, debut, fin, score, dureeMin, profondMin, legerMin, paradoxalMin, eveilMin,
  *                 phases: [{ debut, fin, type: "Profond"|"Leger"|"Paradoxal"|"Eveil" }] }],
@@ -51,6 +64,8 @@
  *   GET /montre/seances?avant=<ms>&n=<1..50>    (avant : par défaut maintenant ; n : 20 ; sans les aperçus santé)
  *     { seances: [Resume], suite: <ms à passer en `avant`> | null, records: [Record] }
  *     Resume = { id, sport, activite, nomProfil, nom, categorie, debut, dureeS, distanceM, dPlus, dMoins, calories, poulsMoy, poulsMax, cadenceMoy,
+ *                teAerobie, teAnaerobie, vo2max, recuperationH, puissanceMoy, puissanceMax, longueurs,
+ *                solaireIntensite, gainBatterieS, etapes: [Etape ≤ 20]   (0.79.0 ; absents d'une séance d'avant)
  *                fitId, gps, allureMoyS, apercu: [[lat, lon]] (64 au plus), meilleurs: {"1000","5000","10000"}
  *                (secondes ou null), zonesS: [5 nombres], zonesMax, meteo: Meteo | null }
  *     activite : la clé du type (catalogue public/site/activites.json, nom français et pictogramme) ; nomProfil :
@@ -59,10 +74,12 @@
  *                temps: {"1000": idem, "5000": idem, "10000": idem} }
  *     Meteo = { temp, condition, vent, pluie, source }   (°C, mot de Home Assistant, km/h, mm)
  *   GET /montre/seance/:id
- *     Resume + { tours: [{ debut, dureeS, distanceM }], flux: { t, lat, lon, alt, bpm, cadence, vitesse, temp },
+ *     Resume + { tours: [{ debut, dureeS, distanceM }], flux: { t, lat, lon, alt, bpm, cadence, vitesse, temp, puissance },
  *                portions: [{ id, longueurM, debut: [lat, lon], fin: [lat, lon],
  *                             passages: [{ seance, tempsS, de, a }], meilleur }] }   (404 « introuvable »)
  *   GET /montre/fit/:id                 application/octet-stream, en pièce jointe (404 « introuvable »)
+ *   GET /montre/etat                    { etat: { batterie, enCharge, derniereSynchro, micrologiciel, nom, recu } | null,
+ *                                         bruts: <nombre de fichiers bruts gardés> }   (0.79.0)
  *   GET /montre/reglages                { seuilHaut, seuilBas, minutes, murRetour, zonesMax?, objectifPas?, objectifKmSemaine? }
  *                                       (murRetour : booléen, faux par défaut ; voir « Retour à la maison » plus bas)
  *   GET /montre/meteo?lat=&lon=         (téléphone seulement) la prévision, forme du contrat `Meteo` sans v ni type :
@@ -96,14 +113,18 @@ import type { Role } from "./roles.js";
 import type { SiteContexte } from "./contexte.js";
 import { demandeur } from "./coeur-acces.js";
 import { Carnets, type CarnetMontre, type MeteoSortie } from "./montre-carnet.js";
-import { DATE, ID_SEANCE, lireJour, lireNuit, lireSeance, reglagesSchema, type SeanceContrat } from "./montre-contrat.js";
+import { DATE, ID_SEANCE, lireEtat, lireJour, lireNuit, lireSeance, reglagesSchema, type JourContrat, type SeanceContrat } from "./montre-contrat.js";
 import { meteoMontreRoute, avant, lireMeteoMontre, type MeteoMontre } from "./montre-meteo.js";
 import { messageRetour, retourMaison } from "./montre-retour.js";
 import { lireEtiquette } from "./montre-etiquettes.js";
-import { charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
+import { bornesJour, charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
 export const MONTRE_MAX_BODY = 4 * 1024 * 1024;
+/** Le plus gros fichier brut de la montre (la porte du routeur, MONTRE_MAX_BODY, rend 413 au-delà). */
+export const BRUT_MAX_OCTETS = MONTRE_MAX_BODY;
+/** Le type FIT d'un fichier brut : un entier de 0 à 255. */
+const TYPE_FIT = /^\d{1,3}$/;
 /** La météo d'une sortie n'est pas attendue plus longtemps. */
 export const METEO_SORTIE_DELAI_MS = 5_000;
 const RESUME_MAX_JOURS = 93;
@@ -151,6 +172,13 @@ function quota(par: number, now: () => number) {
     if (vus.size > 1000) for (const [k, v] of vus) if (!v.some((x) => t - x < 60_000)) vus.delete(k);
     return true;
   };
+}
+
+/** Les points solaire et batterie d'un jour hors de ses bornes sont oubliés (le jour, lui, est valable). */
+function sansPointsEgares(j: JourContrat, tz: string): JourContrat {
+  const [debut, fin] = bornesJour(j.date, tz);
+  const dedans = (p: { t: number }) => p.t >= debut && p.t <= fin;
+  return { ...j, solaire: j.solaire.filter(dedans), batterie: j.batterie.filter(dedans) };
 }
 
 /** Le point de la trace le plus proche du milieu de la séance, arrondi au centième ; undefined sans position. */
@@ -255,6 +283,11 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     if (c) res.json(c.lireReglages());
   });
 
+  router.get("/montre/etat", (req, res) => {
+    const c = carnet(req, res);
+    if (c) res.json({ etat: c.lireEtat(), bruts: c.compterBruts() });
+  });
+
   router.post("/montre/reglages", (req, res) => {
     const c = carnet(req, res);
     if (!c) return;
@@ -337,7 +370,7 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
     const c = carnet(req, res);
     if (!c) return;
     const lu = lireJour(p.bodyOf(req));
-    const j = lu && jourDansSesBornes(lu.date, lu.points, fuseau()) ? lu : undefined;
+    const j = lu && jourDansSesBornes(lu.date, lu.points, fuseau()) ? sansPointsEgares(lu, fuseau()) : undefined;
     if (!j) { p.log(`[montre] ${nom(req)} : jour refusé (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
     const r = c.ecrireJour(j);
     p.log(`[montre] ${nom(req)} : jour reçu${r.deja ? " (déjà là)" : ""}`);
@@ -406,6 +439,31 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
     const r = c.ecrireFit(id, octets);
     p.log(`[montre] ${nom(req)} : FIT reçu${r.deja ? " (déjà là)" : ""}`);
     repondre(res, r.deja);
+  });
+
+  router.put("/montre/brut/:id", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const type = typeof req.query.type === "string" && TYPE_FIT.test(req.query.type) ? Number(req.query.type) : NaN;
+    const octets = p.bytesOf(req);
+    if (!ID_SEANCE.test(id) || !(type >= 0 && type <= 255) || octets.length < 14 || octets.length > BRUT_MAX_OCTETS || octets.subarray(8, 12).toString("latin1") !== ".FIT") {
+      p.log(`[montre] ${nom(req)} : fichier brut refusé (requête refusée)`);
+      return void erreur(res, 400, "requête refusée");
+    }
+    const r = c.ecrireBrut(id, type, octets);
+    p.log(`[montre] ${nom(req)} : fichier brut reçu${r.deja ? " (déjà là)" : ""}`);
+    repondre(res, r.deja);
+  });
+
+  router.post("/montre/etat", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const e = lireEtat(p.bodyOf(req));
+    if (!e) { p.log(`[montre] ${nom(req)} : état de la montre refusé (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
+    c.ecrireEtat(e);
+    p.log(`[montre] ${nom(req)} : état de la montre reçu`);
+    res.json({ ok: true });
   });
 
   meteoMontreRoute(router, { options: () => p.montre, now, nom, cle: nom, log: p.log });

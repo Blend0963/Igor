@@ -1,3 +1,15 @@
+## 0.79.0 — La montre complète : plus aucun fichier perdu, l'état de la montre, la forme et la VFC, tout ce que la séance mesure
+
+- **Plus aucun fichier de la montre perdu** : chaque fichier que la montre donne et qu'Igor ne sait pas encore lire en entier (mesures de forme, VFC…) est gardé tel quel dans votre carnet, 2 ans, compressé. Le nombre de fichiers gardés s'affiche dans la page Santé.
+- **La montre elle-même, dans la page Santé** : un bloc « Montre » avec la batterie (et « en charge »), la recharge solaire du jour (intensité moyenne et minutes de batterie gagnées), la dernière synchronisation et la version du micrologiciel.
+- **Votre journée en plus complet** : distance, montée et descente, minutes d'intensité, température de la montre, et ce qui était déjà reçu sans être montré : la respiration et les calories du jour. Les morceaux d'une même journée, qui arrivent en plusieurs fichiers, se complètent sans rien perdre.
+- **La forme, selon la montre** : VO2max, charge d'entraînement, temps de récupération, et la VFC de la nuit (moyenne et statut).
+- **Chaque séance dit tout ce qu'elle a mesuré** (page Sport) : Training Effect aérobie et anaérobie, VO2max et récupération, puissance (moyenne, maximum et courbe), longueurs en piscine, étapes d'un multisport (natation, vélo, course…), recharge solaire pendant la séance, dénivelé négatif et température du capteur.
+- **Igor le sait aussi, pour vous seul** : demandez-lui votre VO2max, votre VFC, votre distance du jour, la batterie de votre montre ou l'effet d'entraînement d'une séance, dans votre fil ou sur votre téléphone. Comme la santé, la batterie et le solaire de la montre ne vont jamais à Home Assistant, au mur, à la tablette, à l'autoradio ni à la mémoire d'Igor.
+- Les envois d'une application d'avant restent acceptés comme avant.
+- *Essayé sur le banc* (données inventées, faux appareils) ; *pas encore vu dans un navigateur, ni avec une vraie montre* : le premier essai sur la vraie montre se fait avec l'écran « Diagnostic de la montre » de la prochaine application.
+- **À installer avec** la prochaine application Android, qui envoie ces nouvelles mesures, les fichiers bruts et l'état de la montre.
+
 ## 0.78.0 — L'agenda en quatre vues, Igor qui prévient de vos rendez-vous, la page Notes, des rappels qui ouvrent une note
 
 - **L'agenda du site en quatre vues** : Jour, Semaine, Mois (une grille avec des pastilles ; toucher un jour ouvre sa journée) et Liste. La page retient la dernière vue choisie. Le filtre par calendrier reste à gauche.

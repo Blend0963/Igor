@@ -67,3 +67,20 @@ describe("les pages Notes, Agenda et Rappels : aucun HTML fabriqué", () => {
     expect(js).not.toContain("texte.value = titre(n);");
   });
 });
+
+describe("la montre complète (0.79.0) sur les pages Santé et Sport", () => {
+  it("Santé : le bloc « Montre », l'activité du jour, la forme et la VFC, lus par /montre/etat et /montre/resume, sans HTML fabriqué", () => {
+    const js = lis("sante.js");
+    expect(js).toContain('C.api("GET", "/montre/etat")');
+    for (const t of ['"Montre"', '"Batterie"', '"en charge"', '"Recharge solaire"', '"Dernière synchronisation"', '"Micrologiciel"', '"Fichiers bruts gardés"',
+      '"Activité du jour"', '"Distance"', '"Montée"', '"Minutes d\'intensité"', '"Température de la montre"', '"Respiration"', '"Calories"',
+      '"VO2max"', '"Charge d\'entraînement"', '"Récupération"', '"VFC de la nuit"']) expect(js, t).toContain(t);
+    expect(js).not.toMatch(/innerHTML/);
+  });
+  it("Sport : Training Effect, VO2max, récupération, puissance, longueurs, étapes, solaire, D- et température du capteur", () => {
+    const js = lis("sport.js");
+    for (const t of ['"effet aérobie"', '"effet anaérobie"', '"VO2max"', '"récupération"', '["Puissance", "W", f.puissance', '"puissance moy."', '"puissance max"',
+      '"longueurs"', '"Étapes"', 's.solaireIntensite', '"descente"', '"température"']) expect(js, t).toContain(t);
+    expect(js).not.toMatch(/innerHTML/);
+  });
+});

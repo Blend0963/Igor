@@ -7,6 +7,8 @@
  * et GPX ; l'effacement. Chaque séance porte son type (nom français et pictogramme dessiné pour Igor,
  * catalogue /site/activites.json par activites.js) ; à part et plus discrètes, les activités que la montre
  * a détectées seule (rien n'a été lancé), sous « Détecté par la montre ».
+ * La montre complète (0.79.0) : D-, température du capteur, Training Effect, VO2max et récupération de la
+ * séance, puissance (moyenne, max et courbe), longueurs, étapes d'un multisport et recharge solaire.
  * Routes : /site/api/montre/* (site/app-montre.ts), /site/geo/mapbox (la carte).
  * Tout le texte passe par textContent ; aucun HTML n'est fabriqué à partir d'une réponse.
  */
@@ -198,6 +200,7 @@
       ["Pouls", "bpm", f.bpm, "#e0372f", function (v) { return Math.round(v); }],
       ["Altitude", "m", f.alt, "#9a948a", function (v) { return Math.round(v); }],
       ["Cadence", s.sport === "velo" || s.sport === "vtt" ? "tr/min" : "pas/min", f.cadence, "#7fb58f", function (v) { return Math.round(v); }],
+      ["Puissance", "W", f.puissance, "#e2a94a", function (v) { return Math.round(v); }],
     ];
     curseurs = [];
     defs.forEach(function (d) {
@@ -363,6 +366,7 @@
     if (categorieEnPlus(s) && categorieEnPlus(s).toLowerCase() !== A.type(s).nom.toLowerCase()) C.chip(c.chips, categorieEnPlus(s), "", sportDe(s.sport)[1]);
     if (s.meteo) C.chip(c.chips, (s.meteo.temp != null ? Math.round(s.meteo.temp) + " °C" : "") + (s.meteo.condition ? (s.meteo.temp != null ? " · " : "") + (METEO[s.meteo.condition] || s.meteo.condition) : "") + (s.meteo.vent != null ? " · vent " + Math.round(s.meteo.vent) + " km/h" : ""), "", "weather-partly-cloudy");
     if (!s.gps) C.chip(c.chips, "sans GPS", "amb");
+    if (s.solaireIntensite != null) C.chip(c.chips, "soleil " + Math.round(s.solaireIntensite) + " %" + (s.gainBatterieS ? " · " + batterieGagnee(s.gainBatterieS) + " de batterie gagnées" : ""), "", "lightning-bolt-outline");
     if (s.fitId) { var a = el("a", "", c.actions); a.href = "/site/api/montre/fit/" + encodeURIComponent(s.fitId); a.download = s.fitId + ".fit"; var bf = bouton("FIT", "", a, "download-outline"); bf.tabIndex = -1; a.title = "Exporter le fichier FIT"; }
     if (s.gps) bouton("GPX", "", c.actions, "download-outline", function () { gpx(s); }).title = "Exporter en GPX";
     bouton("Renommer", "", c.actions, "pencil-outline", function () { renommer(s); }).title = "Renommer la séance et choisir sa catégorie";
@@ -375,6 +379,13 @@
     function chiffre(lb, v, u) { var d = el("div", "", ch); el("div", "lb", d, lb); var x = el("div", "v", d, v); if (u) el("small", "", x, u); }
     chiffre("distance", km(s.distanceM), "km"); chiffre("temps", hms(s.dureeS)); chiffre("pouls moyen", s.poulsMoy != null ? String(s.poulsMoy) : "—", "bpm"); chiffre("dénivelé", s.dPlus != null ? "+" + Math.round(s.dPlus) : "—", "m");
     chiffre("allure", allure(s.allureMoyS), "/km"); chiffre("pouls max", s.poulsMax != null ? String(s.poulsMax) : "—", "bpm"); chiffre("cadence", s.cadenceMoy != null ? String(s.cadenceMoy) : "—"); chiffre("calories", s.calories != null ? C.nombre(s.calories) : "—", "kcal");
+    if (s.dMoins != null) chiffre("descente", "−" + Math.round(s.dMoins), "m");
+    var tc = capteurTemp(s.flux);
+    if (tc) chiffre("température", String(tc.moy), "°C");
+    if (s.puissanceMoy != null) chiffre("puissance moy.", String(s.puissanceMoy), "W");
+    if (s.puissanceMax != null) chiffre("puissance max", String(s.puissanceMax), "W");
+    if (s.longueurs != null) chiffre("longueurs", C.nombre(s.longueurs));
+    mesuresMontre(dr, s);
     courbes(dr, s, laCarte.curseur);
     var tz = s.zonesS || [], tot = tz.reduce(function (t, x) { return t + x; }, 0);
     if (tot > 0) {
@@ -388,6 +399,7 @@
       var tr = el("div", "tours", dr); el("span", "", tr, "Tours : ");
       s.tours.slice(0, 40).forEach(function (t, i) { if (i) tr.appendChild(document.createTextNode(" · ")); el("b", "", tr, t.distanceM ? allure(t.dureeS / t.distanceM * 1000) : hms(t.dureeS)); });
     }
+    etapes(dr, s);
     if (s.portions && s.portions.length) {
       C.section(dr, "Portions refaites", "map-marker-path");
       s.portions.slice(0, 8).forEach(function (p) {
@@ -398,6 +410,39 @@
         el("div", "s", m, (mien ? "aujourd'hui " + hms(mien.tempsS) + " · " : "") + (meilleur ? "votre meilleur passage" : "meilleur " + hms(p.meilleur.tempsS)));
       });
     }
+  }
+
+  /* ---- la montre complète (0.79.0) ---- */
+  function batterieGagnee(sec) { var m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min"; }
+  /** La température du capteur de la montre pendant la séance : moyenne, min et max ; null sans mesure. */
+  function capteurTemp(f) {
+    var v = (f.temp || []).filter(function (x) { return x != null && isFinite(x); });
+    if (!v.length) return null;
+    var tot = v.reduce(function (a, b) { return a + b; }, 0);
+    return { moy: Math.round(tot / v.length), min: Math.round(Math.min.apply(null, v)), max: Math.round(Math.max.apply(null, v)) };
+  }
+  var TE = ["aucun effet", "récupération", "entretien", "progrès", "net progrès", "surcharge"];
+  function libelleTe(v) { return TE[Math.max(0, Math.min(5, Math.floor(v)))]; }
+  /** Ce que la montre a calculé pour la séance : Training Effect, VO2max, récupération. */
+  function mesuresMontre(parent, s) {
+    if ([s.teAerobie, s.teAnaerobie, s.vo2max, s.recuperationH].every(function (v) { return v == null; })) return;
+    var ch = el("div", "chiffres", parent);
+    function chiffre(lb, v, u, sous) { var d = el("div", "", ch); el("div", "lb", d, lb); var x = el("div", "v", d, v); if (u) el("small", "", x, u); if (sous) el("div", "lb", d, sous); }
+    if (s.teAerobie != null) chiffre("effet aérobie", s.teAerobie.toLocaleString("fr-FR", { maximumFractionDigits: 1 }), "/5", libelleTe(s.teAerobie));
+    if (s.teAnaerobie != null) chiffre("effet anaérobie", s.teAnaerobie.toLocaleString("fr-FR", { maximumFractionDigits: 1 }), "/5", libelleTe(s.teAnaerobie));
+    if (s.vo2max != null) chiffre("VO2max", String(Math.round(s.vo2max)));
+    if (s.recuperationH != null) chiffre("récupération", String(s.recuperationH), "h");
+  }
+  /** Les étapes d'un multisport, dans l'ordre : type, durée, distance, pouls. */
+  function etapes(parent, s) {
+    if (!s.etapes || !s.etapes.length) return;
+    C.section(parent, "Étapes", "map-marker-path");
+    s.etapes.forEach(function (e, i) {
+      var l = el("div", "ligne", parent); l.style.cursor = "default";
+      var ic = el("span", "ico", l); A.picto(e, 18, ic);
+      var m = el("div", "m", l); el("div", "t", m, (i + 1) + ". " + A.type(e).nom);
+      el("div", "s", m, [hms(e.dureeS), e.distanceM != null ? km(e.distanceM) + " km" : "", e.poulsMoy != null ? e.poulsMoy + " bpm" : ""].filter(Boolean).join(" · "));
+    });
   }
 
   function dessiner() { gauche(); droite(); }
