@@ -20,6 +20,7 @@
  */
 import { localParts, zonedTime } from "../jobs/scheduler.js";
 import type { FluxContrat, NuitContrat, PointJourContrat, ReglagesMontre, SeanceContrat, Sport, TypePhase } from "./montre-contrat.js";
+import { activiteDe } from "./activites.js";
 
 /** Le maximum de pouls par défaut, sans réglage ni séance des 90 derniers jours. */
 export const POULS_MAX_DEFAUT = 190;
@@ -61,6 +62,12 @@ export interface ResumeSeance {
   zonesS: number[];
   /** Le maximum de pouls qui a servi aux zones. */
   zonesMax: number;
+  /** Le type d'activité (clé du catalogue `activites.json`) ; absent d'une séance d'avant : le carnet le déduit à la lecture. */
+  activite?: string;
+  /** Le nom du profil de la montre (« Squash », un profil personnalisé), les codes FIT bruts : absents d'une séance d'avant. */
+  nomProfil?: string | null;
+  sportFit?: number | null;
+  sousSportFit?: number | null;
 }
 
 export interface SeanceCalcul {
@@ -205,6 +212,7 @@ export function resumeDe(s: SeanceContrat, zonesMax: number): ResumeSeance {
     fitId: s.fitId, gps: ap.length > 0,
     allureMoyS: distanceM && distanceM > 0 && s.dureeS > 0 ? arrondi(s.dureeS / (distanceM / 1000)) : null,
     apercu: ap, meilleurs: meilleursTemps(s.flux.t, d), zonesS: tempsParZone(s.flux, zonesMax), zonesMax,
+    activite: activiteDe(s), nomProfil: s.nomProfil, sportFit: s.sportFit, sousSportFit: s.sousSportFit,
   };
 }
 

@@ -7,6 +7,12 @@
  *    `ignoreUnknownKeys` côté Kotlin) ; un champ facultatif peut être absent ou `null` ;
  *  - les bornes du contrat : 2 000 points par jour, 50 000 points de flux, des colonnes de flux vides
  *    ou de la longueur de `t` ; un sport inconnu devient « autre » ;
+ *  - le type d'activité (`activite`, une clé du catalogue `activites.json`), les codes FIT bruts
+ *    (`sportFit`, `sousSportFit`) et le nom du profil de la montre (`nomProfil`) sont facultatifs :
+ *    une valeur mal formée devient null, jamais un refus ; une clé que ce site ne connaît pas encore
+ *    est gardée (elle s'affiche comme « Activité ») ;
+ *  - un jour peut porter les activités détectées seules par la montre (`detections`, 100 au plus,
+ *    une mauvaise est oubliée) ;
  *  - en plus, des bornes de vraisemblance sur chaque mesure, et des identifiants sûrs : celui d'une
  *    séance et de son FIT passent dans une adresse (`/site/app/montre/seance/<id>`), dont la porte
  *    n'accepte que `[a-z0-9_-]` : ils sont en minuscules (`s-<numéro de série>-<time_created>`).
@@ -25,6 +31,15 @@ export const FLUX_MAX_POINTS = 50_000;
 /** L'identifiant d'une séance ou d'un FIT : il passe dans une adresse. */
 export const ID_SEANCE = /^[a-z0-9_-]{1,80}$/;
 const ID_NUIT = /^[A-Za-z0-9_.:-]{1,80}$/;
+/** Une clé de type d'activité (catalogue `activites.json`) : minuscules, chiffres et « _ », 40 au plus, comme le contrat Kotlin. */
+export const CLE_ACTIVITE = /^[a-z0-9_]{1,40}$/;
+const INVISIBLES = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+/** Le nom du profil de la montre, borné comme le contrat Kotlin (`Wire.nomProfil`) : une ligne, sans invisible, 40 caractères au plus. */
+export function nettoyerNomProfil(nom: string | null | undefined): string | null {
+  if (typeof nom !== "string") return null;
+  const n = nom.replace(/[\r\n\t]/g, " ").replace(INVISIBLES, "").replace(/\s+/g, " ").trim();
+  return [...n].slice(0, 40).join("").trim() || null;
+}
 export const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 const ms = z.number().int().min(0).max(1e13);
@@ -41,11 +56,20 @@ const pointJour = z.object({
   respiration: reel(0, 100), pas: ent(0, 1_000_000),
 });
 
+/** Une activité détectée seule par la montre (Move IQ) : 10 min à 24 h ; une mal formée est oubliée. */
+export const DETECTIONS_MAX = 100;
+const detection = z.object({ debut: ms, dureeS: z.number().int().min(1).max(86_400), type: z.string().regex(CLE_ACTIVITE) });
+const detections = z.array(z.unknown()).max(1_000).nullish().transform((l) =>
+  (l ?? []).flatMap((d) => { const r = detection.safeParse(d); return r.success ? [r.data] : []; }).slice(0, DETECTIONS_MAX));
+/** Un champ facultatif lu sans jamais refuser l'ensemble : mal formé, il devient null. */
+const facultatif = <T>(t: z.ZodType<T>) => z.unknown().optional().transform((v): T | null => { const r = t.safeParse(v); return r.success ? r.data : null; });
+
 const jourSchema = z.object({
   v: z.literal(1), type: z.literal("jour"),
   date: dateValide,
   points: z.array(pointJour).max(JOUR_MAX_POINTS),
   repos: pouls, pas: ent(0, 1_000_000), calories: ent(0, 100_000),
+  detections,
 });
 
 const phase = z.object({ debut: ms, fin: ms, type: z.enum(TYPES_PHASE) }).refine((p) => p.fin >= p.debut);
@@ -79,6 +103,10 @@ const seanceSchema = z.object({
   tours: z.array(tour).max(1_000).nullish().transform((v) => v ?? []),
   flux: fluxSchema,
   fitId: z.string().regex(ID_SEANCE).nullish().transform((v) => v ?? null),
+  activite: facultatif(z.string().regex(CLE_ACTIVITE)),
+  sportFit: facultatif(z.number().int().min(0).max(255)),
+  sousSportFit: facultatif(z.number().int().min(0).max(255)),
+  nomProfil: facultatif(z.string().max(400)).transform((v) => nettoyerNomProfil(v)),
 });
 
 export type JourContrat = z.output<typeof jourSchema>;
@@ -88,6 +116,7 @@ export type PhaseContrat = NuitContrat["phases"][number];
 export type SeanceContrat = z.output<typeof seanceSchema>;
 export type FluxContrat = SeanceContrat["flux"];
 export type TourContrat = SeanceContrat["tours"][number];
+export type DetectionContrat = JourContrat["detections"][number];
 
 const lire = <T>(schema: z.ZodType<T>, corps: unknown): T | undefined => {
   const r = schema.safeParse(corps);

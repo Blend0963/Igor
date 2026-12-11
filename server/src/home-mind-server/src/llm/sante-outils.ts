@@ -3,7 +3,9 @@
  * montre d'une personne (site/montre-carnet.ts), jamais n'y écrivent.
  *
  *   lire_sante({de?, a?, quoi?})       les jours (pas, repos, cœur, stress, énergie) ou les nuits
- *   lire_activites({de?, a?, sport?})  les séances (résumés), avec les records
+ *   lire_activites({de?, a?, sport?})  les séances lancées à la main (résumés, avec leur type : nom français du
+ *                                      catalogue site/activites.ts et nom du profil de la montre), les records, et
+ *                                      à part (`detectees`, 10 au plus) les activités que la montre a détectées seule
  *
  * Offerts SEULEMENT quand le tour porte `ChatRequest.santePour` égal à la personne du tour :
  *  - le tour d'un téléphone `phone: "tout"` de son propriétaire (askFromDevice, index.ts) ;
@@ -20,6 +22,10 @@ import { toolRefusal, type TurnPolicy } from "./tool-policy.js";
 import type { Carnets } from "../site/montre-carnet.js";
 import { DATE, SPORTS } from "../site/montre-contrat.js";
 import { dateLocale, decalerDate, ecartJours, records } from "../site/montre-calculs.js";
+import { sportDe, typeActivite } from "../site/activites.js";
+
+/** Les activités détectées par la montre rendues au plus (les plus récentes). */
+export const DETECTEES_MAX = 10;
 
 export const LIRE_SANTE = "lire_sante";
 export const LIRE_ACTIVITES = "lire_activites";
@@ -53,8 +59,10 @@ export const LIRE_SANTE_TOOL: ToolDefinition = {
 export const LIRE_ACTIVITES_TOOL: ToolDefinition = {
   name: LIRE_ACTIVITES,
   description:
-    "Read the asking person's own workouts recorded by their watch (at most 31 days): sport, date, duration, distance, climb, " +
-    "heart rate, pace, best times, weather, and their personal records. Use it only when the person asks about their own sport.",
+    "Read the asking person's own workouts recorded by their watch (at most 31 days): activity type (French name, and the watch " +
+    "profile's name), date, duration, distance, climb, heart rate, pace, best times, weather, and their personal records. " +
+    "Workouts (`seances`) were started by hand on the watch; `detectees` are only activities the watch noticed by itself " +
+    "(walks, runs, no workout started): never present those as workouts. Use it only when the person asks about their own sport.",
   parameters: {
     type: "object",
     properties: { ...periode, sport: { type: "string", enum: [...SPORTS], description: "Only this sport." } },
@@ -149,7 +157,9 @@ export function lireSanteOuActivites(name: string, input: Record<string, unknown
     return s.debut >= debut && d >= p.de && d <= p.a && (!sport || s.sport === sport);
   }).reverse();
   const lignes = lues.map((s) => sans({
-    date: dateLocale(s.debut, tz), heure: heure(s.debut, tz), sport: s.sport, dureeMin: arrondi(s.dureeS / 60),
+    date: dateLocale(s.debut, tz), heure: heure(s.debut, tz), type: typeActivite(s.activite).nom,
+    profil: s.nomProfil && s.nomProfil.toLowerCase() !== typeActivite(s.activite).nom.toLowerCase() ? s.nomProfil : null,
+    nom: s.nom, sport: s.sport, dureeMin: arrondi(s.dureeS / 60),
     km: s.distanceM != null ? arrondi(s.distanceM / 1000, 2) : null, dPlus: arrondi(s.dPlus), poulsMoy: s.poulsMoy, poulsMax: s.poulsMax,
     allureMinKm: s.allureMoyS ? `${Math.floor(s.allureMoyS / 60)}:${String(Math.round(s.allureMoyS % 60)).padStart(2, "0")}` : null,
     calories: s.calories, meteo: s.meteo ? sans({ temp: arrondi(s.meteo.temp), condition: s.meteo.condition }) : null,
@@ -159,7 +169,11 @@ export function lireSanteOuActivites(name: string, input: Record<string, unknown
     plusLongKm: r.distanceM ? arrondi(r.distanceM.valeur / 1000, 2) : null,
     km1: r.temps["1000"]?.valeur ?? null, km5: r.temps["5000"]?.valeur ?? null, km10: r.temps["10000"]?.valeur ?? null,
   }));
-  return borne({ ...p, ...(sport ? { sport } : {}), records: rec.slice(0, 4), tempsEnSecondes: "km1/km5/km10" }, "seances", lignes);
+  const detectees = carnet.lireDetections(p.de, p.a).detections
+    .filter((d) => !sport || sportDe(d.type) === sport)
+    .slice(-DETECTEES_MAX)
+    .map((d) => ({ date: dateLocale(d.debut, tz), heure: heure(d.debut, tz), type: typeActivite(d.type).nom, dureeMin: Math.round(d.dureeS / 60) }));
+  return borne({ ...p, ...(sport ? { sport } : {}), records: rec.slice(0, 4), tempsEnSecondes: "km1/km5/km10", ...(detectees.length ? { detectees } : {}) }, "seances", lignes);
 }
 
 function heure(ms: number, tz: string): string {

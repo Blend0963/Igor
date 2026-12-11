@@ -100,6 +100,21 @@ describe("le gestionnaire (le vrai)", () => {
     expect(((await vrai.handleToolCall(ha, LIRE_ACTIVITES, { de: "hier" }, ctx)) as { error: string }).error).toMatch(/YYYY-MM-DD/);
   });
 
+  it("lire_activites : le type de chaque séance, et les activités détectées par la montre à part", async () => {
+    const carnets = carnetsDeCamille();
+    const c = carnets.pour("camille");
+    c.ecrireSeance(lireSeance(seance({ id: "s-squash", fitId: null, debut: Date.parse("2026-12-04T17:00:00Z"), sport: "autre",
+      activite: "squash", sportFit: 8, sousSportFit: 22, nomProfil: "Squash match - Player 1" }))!);
+    const marche = { debut: Date.parse("2026-12-03T12:00:00Z"), dureeS: 1500, type: "marche" };
+    c.ecrireJour(lireJour(jour("2026-12-03", Date.parse("2026-12-03T07:00:00Z"), 90, { detections: [marche] }))!);
+    setSanteAccess({ carnets, fuseau: () => "Europe/Paris", now: () => NOW });
+    const a = (await vrai.handleToolCall(ha, LIRE_ACTIVITES, {}, { santePour: "camille" })) as Record<string, Array<Record<string, unknown>>>;
+    expect(a.seances.map((x) => [x.type, x.profil])).toEqual([["Squash", "Squash match - Player 1"], ["Course à pied", undefined]]);
+    expect(a.detectees).toEqual([{ date: "2026-12-03", heure: "13:00", type: "Marche", dureeMin: 25 }]);
+    const v = (await vrai.handleToolCall(ha, LIRE_ACTIVITES, { sport: "velo" }, { santePour: "camille" })) as Record<string, unknown>;
+    expect(v.detectees).toBeUndefined();
+  });
+
   it("après lire_sante ou lire_activites, call_service notify.x, tts. et send_notification sont refusés", async () => {
     setSanteAccess({ carnets: carnetsDeCamille(), fuseau: () => "Europe/Paris", now: () => NOW });
     const appels: unknown[] = [];
