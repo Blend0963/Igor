@@ -13,13 +13,13 @@ describe("La destination d'une notification (`ouvre`) : un contrat figé", () =>
     expect(ouvreValide(`note/${U}`)).toBe(`note/${U}`);
     expect(ouvreValide(`agenda/${U}`)).toBe(`agenda/${U}`);
     expect(ouvreValide(`agenda/${U}_1765443600000`)).toBe(`agenda/${U}_1765443600000`);
-    expect(OUVRE.source).toBe("^(note|agenda)\\/[0-9a-f-]{36}(_[0-9]{1,15})?$");
+    expect(OUVRE.test(`note/${U}`)).toBe(true);
   });
 
   it("refuse tout le reste : suffixe pour une note, majuscules, autre page, adresse, trop long", () => {
     for (const bad of [
       `note/${U}_1765443600000`, `note/${U.toUpperCase()}`, `agenda/${U}_`, `agenda/${U}_1234567890123456`, `rappel/${U}`,
-      `note/${U}/x`, ` note/${U}`, `note/${U}\n`, "note/abc", "https://exemple.invalid", `agenda/${U}_12a`, "", 42, null, undefined,
+      `note/${U}/x`, ` note/${U}`, `note/${U}\n`, "note/abc", `note/${"-".repeat(36)}`, `agenda/${"0".repeat(36)}`, `note/${U.replace(/-/g, "0")}`, "https://exemple.invalid", `agenda/${U}_12a`, "", 42, null, undefined,
     ]) expect(ouvreValide(bad)).toBeUndefined();
   });
 
