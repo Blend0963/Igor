@@ -77,6 +77,17 @@ describe("PUT /montre/brut/:id?type=N : les fichiers FIT gardés tels quels", ()
     for (const l of lignes) expect(l).not.toMatch(/213|255|\b44\b|octets/);
   });
 
+  it("son propre quota : 20 fichiers bruts par minute, les autres envois continuent", async () => {
+    const x = await banc();
+    const tel = await x.b.device("telephone");
+    for (let i = 0; i < 20; i++) expect((await tel("PUT", `/montre/brut/b-q${i}?type=44`, FIT, OCTETS)).status, `brut ${i}`).toBe(200);
+    const r = await tel("PUT", "/montre/brut/b-q20?type=44", FIT, OCTETS);
+    expect(r.status).toBe(429);
+    expect(await r.json() as Lu).toEqual({ ok: false, error: "too soon" });
+    expect(x.carnets.pour("proprietaire").compterBruts()).toBe(20);
+    expect((await tel("POST", "/montre/etat", ETAT)).status).toBe(200);
+  });
+
   it("au-delà de 4 Mo : 413, rien n'est gardé", async () => {
     const x = await banc();
     const tel = await x.b.device("telephone");

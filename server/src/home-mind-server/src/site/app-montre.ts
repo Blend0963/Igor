@@ -131,6 +131,8 @@ const RESUME_MAX_JOURS = 93;
 const SEANCES_MAX = 50;
 const ECRITURES_PAR_MINUTE = 120;
 const LECTURES_PAR_MINUTE = 240;
+/** Les fichiers bruts (jusqu'à 4 Mo, compressés d'un trait) : un quota à part, plus bas. */
+const BRUTS_PAR_MINUTE = 20;
 const PORTIONS_SEANCES = 60;
 
 export interface MontreOptions {
@@ -334,6 +336,7 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
 export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Request) => unknown; bytesOf: (req: Request) => Buffer }): void {
   const now = p.now ?? Date.now;
   const ecrire = quota(ECRITURES_PAR_MINUTE, now);
+  const ecrireBrut = quota(BRUTS_PAR_MINUTE, now);
   const nom = (req: Request) => `« ${(req as Signee).device?.name ?? "?"} »`;
   // Le droit, avant toute route de la montre : un téléphone « tout » dont un propriétaire a répondu.
   router.use("/montre", (req: Request, res: Response, next: NextFunction) => {
@@ -442,6 +445,7 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
   });
 
   router.put("/montre/brut/:id", (req, res) => {
+    if (!ecrireBrut(nom(req))) return void erreur(res, 429, "too soon");
     const c = carnet(req, res);
     if (!c) return;
     const id = String(req.params.id);
