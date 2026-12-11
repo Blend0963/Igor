@@ -23,7 +23,7 @@ describe("le schéma des réglages du cœur (K2)", () => {
     ]) expect(cles).toContain(c);
     expect(REGLAGES.find((r) => r.cle === "voix")!.env).toBe("TTS_VOICE");
     expect(REGLAGES.find((r) => r.cle === "memoire_apprentissage")!.defaut).toBe("explicit");
-    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"]]);
+    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"], ["mistral_appareils", undefined]]);
   });
 
   it("l'agenda : le fuseau connu, Nextcloud en https seulement, le mot de passe en secret", () => {
@@ -54,6 +54,16 @@ describe("le schéma des réglages du cœur (K2)", () => {
     const publics = secretsPublics();
     expect(publics.map((s) => s.cle)).toEqual(expect.arrayContaining(["acrcloud_cle", "acrcloud_secret"]));
     expect(JSON.stringify(publics)).not.toMatch(/ACRCLOUD_|"env"|valeur/);
+  });
+
+  it("le mode dégradé des appareils : l'interrupteur éteint par défaut, l'aide sur le vol, la clé dédiée sans variable", () => {
+    const r = REGLAGES.find((x) => x.cle === "appareils_cle_site")!;
+    expect([r.famille, r.type, r.defaut, r.redemarrage, r.env]).toEqual(["Mode dégradé des appareils", "interrupteur", false, false, undefined]);
+    expect(r.aide).toContain("En cas de vol d'un appareil, il faudra révoquer la clé principale du site. Une clé dédiée aux appareils évite cela.");
+    expect(verifierValeur("appareils_cle_site", "oui").ok).toBe(false);
+    const s = SECRETS.find((x) => x.cle === "mistral_appareils")!;
+    expect(s.env).toBeUndefined();
+    expect(verifierValeur("mistral_appareils", "x").ok).toBe(false);
   });
 
   it("donne le schéma public sans variable d'environnement, et aucune clé Tavily", () => {
@@ -130,7 +140,7 @@ describe("le magasin des réglages du cœur", () => {
 
   it("les secrets : un fichier 600 par clé, « reglee » ou « vide », jamais dans reglages.json ni l'historique ni le journal", () => {
     const s = open();
-    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide" });
+    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide", mistral_appareils: "vide" });
     expect(s.ecrireSecret("mistral", SECRET, "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("reglee");
     const f = path.join(dir, "secrets", "mistral");
@@ -163,6 +173,15 @@ describe("le magasin des réglages du cœur", () => {
     writeFileSync(path.join(dir, "reglages.json"), JSON.stringify({ version: 1, valeurs: { voix: "Paul", local_url: "pas une adresse", inconnue: 3 }, historique: [] }));
     const s = open();
     expect(s.valeurs()).toEqual({ voix: "Paul" });
+  });
+
+  it("l'ancien réglage `widget_sources` (retiré en 0.81.0) est oublié sans erreur ni ligne de journal ; il n'est plus proposé", () => {
+    writeFileSync(path.join(dir, "reglages.json"), JSON.stringify({ version: 1, valeurs: { voix: "Paul", widget_sources: "sensor.a > 3 : alerte" }, historique: [] }));
+    const s = open();
+    expect(s.valeurs()).toEqual({ voix: "Paul" });
+    expect(lines.join("\n")).not.toMatch(/widget_sources/);
+    expect(REGLAGES.some((r) => r.cle === "widget_sources" || r.famille === "Widget d'Igor")).toBe(false);
+    expect(verifierValeur("widget_sources", "x").ok).toBe(false);
   });
 
   it("garde les 10 derniers états, sans valeur ni secret dans ce qu'il montre", () => {
@@ -220,5 +239,15 @@ describe("le magasin des réglages du cœur", () => {
     const s = open();
     s.ecrireSecret("mistral", SECRET, "camille");
     expect(s.modifier({ fournisseur: "mistral" }, "camille").ok).toBe(true);
+  });
+});
+
+describe("la page des réglages", () => {
+  it("chaque famille est rangée dans l'ordre de la page, et la famille retirée « Widget d'Igor » n'y est plus", () => {
+    const ici = path.dirname(new URL(import.meta.url).pathname);
+    const page = readFileSync(path.join(ici, "../../public/site/reglages-coeur.js"), "utf8");
+    const familles = JSON.parse(/var FAMILLES = (\[[^\]]+\])/.exec(page)![1]) as string[];
+    for (const f of new Set(REGLAGES.map((x) => x.famille))) expect(familles, f).toContain(f);
+    expect(familles).not.toContain("Widget d'Igor");
   });
 });

@@ -6,7 +6,7 @@ import { bench, type Bench } from "./app-test-kit.js";
 import { Carnets } from "./montre-carnet.js";
 import { createSiteRouter } from "./router.js";
 import type { MontreOptions } from "./app-montre.js";
-import { jour, nuit, seance, seanceSalle } from "./montre-test-kit.js";
+import { jour, nuit, seance, seanceSalle, trace } from "./montre-test-kit.js";
 
 // Tout est inventé : noms, positions, mesures.
 const ROLES = parseRoles({ roles: [
@@ -147,7 +147,7 @@ describe("la montre : les séances", () => {
     const tel = await x.b.device("telephone");
     const gros = await tel("POST", "/montre/seance", { ...seance(), bourrage: "x".repeat(5 * 1024 * 1024) });
     expect(gros.status).toBe(413);
-    for (const corps of [{ ...seance(), v: 2 }, { ...seance(), type: "jour" }, { ...seance(), id: "S-MAJUSCULES" }, { ...seance(), flux: { t: [0, 1], bpm: [100] } }]) {
+    for (const corps of [{ ...seance(), v: 2 }, { ...seance(), type: "jour" }, { ...seance(), id: "S-MAJUSCULES" }, { ...seance(), debut: undefined }, { ...seance(), dureeS: -5 }, { ...seance(), dureeS: 8 * 86_400 }, { ...seance(), debut: "hier" }]) {
       const r = await tel("POST", "/montre/seance", corps);
       expect(r.status).toBe(400);
       expect(await r.json() as Lu).toEqual({ ok: false, error: "requête refusée" });
@@ -234,7 +234,7 @@ describe("la montre : jours, nuits, résumé, réglages, tout effacer", () => {
 });
 
 describe("la montre : les bornes du carnet", () => {
-  it("un jour dont un point sort de [minuit local la veille, minuit local le surlendemain] : 400", async () => {
+  it("un jour dont un point sort de [minuit local la veille, minuit local le surlendemain] : accepté, ce point oublié", async () => {
     const x = await banc();
     const tel = await x.b.device("telephone");
     const debut = Date.parse("2026-12-04T23:00:00Z"); // minuit à Paris, le 5
@@ -242,9 +242,13 @@ describe("la montre : les bornes du carnet", () => {
     const avec = (t: number) => ({ ...jour("2026-12-06", Date.parse("2026-12-06T08:00:00Z"), 10), points: [...jour("2026-12-06", Date.parse("2026-12-06T08:00:00Z"), 10).points, { t, bpm: 60 }] });
     for (const t of [debut - 1, fin + 1, 0]) {
       const r = await tel("POST", "/montre/jour", avec(t));
-      expect(r.status, String(t)).toBe(400);
-      expect(await r.json() as Lu).toEqual({ ok: false, error: "requête refusée" });
+      expect(r.status, String(t)).toBe(200);
+      const [j] = x.carnets.pour("proprietaire").lireResume("2026-12-06", "2026-12-06").jours;
+      // Les points sont gardés par créneaux de 5 min : seuls ceux de 08:00 à 08:10 restent.
+      expect(j.points.every((p: { t: number }) => p.t >= Date.parse("2026-12-06T08:00:00Z") && p.t < Date.parse("2026-12-06T08:10:00Z")), String(t)).toBe(true);
     }
+    // Une date fausse reste un refus.
+    expect((await tel("POST", "/montre/jour", { ...avec(debut), date: "2026-13-01" })).status).toBe(400);
     expect((await tel("POST", "/montre/jour", avec(debut))).status).toBe(200);
     expect((await tel("POST", "/montre/jour", avec(fin))).status).toBe(200);
   });
@@ -334,5 +338,52 @@ describe("la montre et Igor : /igor/ask dit au tour s'il peut lire le carnet", (
     const tel = await b.device("telephone"), mur = await b.device("mur"), auto = await b.device("autoradio");
     for (const d of [tel, mur, auto]) expect((await d("POST", "/igor/ask", { text: "J'ai bien dormi ?" })).status).toBe(200);
     expect(vus).toEqual([[tel.id, true], [mur.id, false], [auto.id, false]]);
+  });
+});
+
+describe("la montre : un point ou un tour faux ne fait plus refuser l'ensemble (séances importées de Gadgetbridge)", () => {
+  it("une vraie séance avec un point à t = -2 et un tour de trop : acceptée, le point et le tour oubliés", async () => {
+    const x = await banc();
+    const tel = await x.b.device("telephone");
+    const f = trace({ secondes: 600 });
+    const flux = {
+      t: [-2, ...f.t], lat: [45, ...f.lat], lon: [5, ...f.lon], alt: [300, ...f.alt], bpm: [120, ...f.bpm],
+      cadence: [170, ...f.cadence.map((c, i) => (i === 5 ? 999 : c))],
+      vitesse: [3, ...f.vitesse], temp: [],
+      puissance: [200, ...f.t.map((_, i) => (i === 7 ? 4_000 : 250))],
+    };
+    const tours = Array.from({ length: 1_002 }, (_, i) => ({ debut: 1_796_000_000_000 + i * 1000, dureeS: 1, distanceM: 3 }));
+    tours[3] = { debut: -1, dureeS: 1, distanceM: 3 } as never;
+    const r = await tel("POST", "/montre/seance", seance({ dureeS: 600, tours }, flux));
+    expect(r.status).toBe(200);
+    const lu = await (await tel("GET", "/montre/seance/s-3999999999-1100000000")).json() as Lu;
+    expect(lu.flux.t).toHaveLength(601);
+    expect(lu.flux.t[0]).toBe(0);
+    expect(lu.flux.lat[0]).toBe(f.lat[0]);
+    expect(lu.flux.cadence[5]).toBeNull();
+    expect(lu.flux.puissance[7]).toBeNull();
+    expect(lu.flux.puissance[8]).toBe(250);
+    expect(lu.tours).toHaveLength(1_000);
+    expect(lu.tours.some((t: { debut: number }) => t.debut === -1)).toBe(false);
+  });
+
+  it("des valeurs hors bornes deviennent null ; une colonne de la mauvaise longueur est oubliée ; un point de jour faux est oublié", async () => {
+    const x = await banc();
+    const tel = await x.b.device("telephone");
+    const f = trace({ secondes: 60 });
+    const r = await tel("POST", "/montre/seance", seance({ dureeS: 60, distanceM: -3, calories: 1e9, cadenceMoy: 999, tours: "pas une liste" }, { ...f, bpm: [100], t: [...f.t, "x"] }));
+    expect(r.status).toBe(200);
+    const lu = await (await tel("GET", "/montre/seance/s-3999999999-1100000000")).json() as Lu;
+    expect(lu).toMatchObject({ distanceM: null, calories: null, cadenceMoy: null, tours: [] });
+    expect(lu.flux.t).toHaveLength(61);
+    expect(lu.flux.bpm).toEqual([]);
+    const base = jour("2026-12-06", Date.parse("2026-12-06T08:00:00Z"), 5);
+    const j = await tel("POST", "/montre/jour", { ...base, points: [...base.points, { t: -2, bpm: 60 }, "faux", { t: Date.parse("2026-12-06T09:00:00Z"), stress: 500, pas: -1 }], calories: -4 });
+    expect(j.status).toBe(200);
+    const { lireJour } = await import("./montre-contrat.js");
+    const lj = lireJour({ ...base, points: [...base.points, { t: -2, bpm: 60 }, "faux", { t: Date.parse("2026-12-06T09:00:00Z"), stress: 500, pas: -1 }], calories: -4 })!;
+    expect(lj.points).toHaveLength(6);
+    expect(lj.points.at(-1)).toMatchObject({ stress: null, pas: null });
+    expect(lj.calories).toBeNull();
   });
 });

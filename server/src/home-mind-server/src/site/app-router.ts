@@ -24,6 +24,10 @@
  *   POST /igor/lieu          quelques mots sur un lieu touché (site/app-lieu.ts, llm/phrase-lieu.ts)
  *   POST /igor/musique       « c'est quoi cette chanson ? » : un extrait → { phrase } (site/app-musique.ts, musique/)
  *   /montre/*                la montre : le carnet de santé et de sport du propriétaire, pour un rôle `phone: "tout"` (site/app-montre.ts)
+ *   GET|PUT|DELETE /cle-degradee   la clé Mistral du mode dégradé : lue par le téléphone et l'autoradio,
+ *                            changée par le téléphone (site/cle-degradee.ts, montée par coeur.ts)
+ *   POST /degrade/echanges   les échanges du mode dégradé, versés dans le fil de l'appareil au retour
+ *                            du site (site/echanges-degrades.ts, montée par coeur.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -64,7 +68,9 @@ import { appMusiqueRoutes, MUSIQUE_CORPS_MAX } from "./app-musique.js";
 import type { Musique } from "../musique/service.js";
 import { ASK_BODY_LIMIT, readAskImages } from "./app-ask-image.js";
 import { REGLAGES_COEUR_MAX_BODY } from "./reglages-coeur-routes.js";
+import { RESUME_CORPS_MAX } from "./moments/resume.js";
 import { FILS_MAX_BODY } from "./fils-routes.js";
+import { ECHANGES_MAX_BODY } from "./echanges-degrades.js";
 import { MEMOIRE_CORPS_MAX } from "./memoire-routes.js";
 import { RAPPELS_CORPS_MAX } from "./rappels-routes.js";
 import { NOTES_CORPS_MAX } from "../notes/routes.js";
@@ -141,9 +147,10 @@ export interface AppOptions {
   musique?: Musique;
   /**
    * Les routes du cœur (coeur.ts) pour un appareil signé : /reglages/coeur, /reglages/ha, /fils,
-   * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature).
+   * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature) ; `lecteurs`, les
+   * `media_player` que montrent les vues du rôle, hors entités protégées (jouer une musique reconnue).
    */
-  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined) => void;
+  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined, lecteurs: (role: Role) => Promise<Set<string>>) => void;
   /** Igor sur la route (site/igor-autoradio.ts), partagé avec les rappels ; sans lui, le routeur crée le sien. */
   autoradio?: IgorAutoradio;
   /** La montre (site/app-montre.ts) : ce que `montreDeps` a préparé ; sans elle, /montre/* répond 503 `non réglé`. */
@@ -284,12 +291,15 @@ export function createAppRouter(options: AppOptions): Router {
   // Le cœur : ses corps, avant la limite de /reglages (les clés) et la limite commune.
   router.use("/reglages/coeur", raw({ type: () => true, limit: REGLAGES_COEUR_MAX_BODY }));
   router.use("/fils", raw({ type: () => true, limit: FILS_MAX_BODY }));
+  // Les échanges du mode dégradé (site/echanges-degrades.ts) : 64 Ko, au-dessus de la limite commune.
+  router.use("/degrade", raw({ type: () => true, limit: ECHANGES_MAX_BODY }));
   router.use("/igor/ask", raw({ type: () => true, limit: ASK_BODY_LIMIT }));
   router.use("/memoire", raw({ type: () => true, limit: MEMOIRE_CORPS_MAX }));
   router.use("/rappels", raw({ type: () => true, limit: RAPPELS_CORPS_MAX }));
   router.use("/notes", raw({ type: () => true, limit: NOTES_CORPS_MAX }));
   router.use("/agenda", raw({ type: () => true, limit: AGENDA_CORPS_MAX }));
   router.use("/couts", raw({ type: () => true, limit: COUTS_CORPS_MAX }));
+  router.use("/resume", raw({ type: () => true, limit: RESUME_CORPS_MAX }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
@@ -739,7 +749,12 @@ export function createAppRouter(options: AppOptions): Router {
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appGuidageRoutes(router, { guidage, bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
-  options.coeur?.(router, (req) => object(req));
+  // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.
+  const lecteursOf = async (role: Role): Promise<Set<string>> => {
+    const montres = entitiesShown(await dashboards(), role);
+    return new Set([...montres].filter((e) => e.startsWith("media_player.") && !options.protectedEntities?.has(e)));
+  };
+  options.coeur?.(router, (req) => object(req), lecteursOf);
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 

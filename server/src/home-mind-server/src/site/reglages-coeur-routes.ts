@@ -37,6 +37,11 @@ export interface ReglagesCoeurDeps {
   arreter?: () => void;
   /** Rejoue les réglages dans process.env après une écriture (ce qui se lit à chaud prend effet). */
   appliquer?: () => void;
+  /**
+   * Après tout changement enregistré (réglage ou secret) : le site prévient les appareils si la
+   * clé du mode dégradé qu'ils reçoivent a changé (site/cle-degradee.ts). Jamais de valeur passée.
+   */
+  apresChangement?: () => void;
 }
 
 type Answer = { status: number; body: unknown };
@@ -81,6 +86,7 @@ export function modifierReglages(deps: ReglagesCoeurDeps, changes: unknown, qui:
     deps.log(`${qui.prefix} réglages du cœur modifiés par ${qui.par} : ${r.cles.join(", ")}`);
     prevenir(deps, qui.prefix, `Les réglages du cœur d'Igor ont été modifiés par ${qui.par} : ${r.cles.join(", ")}.`);
     deps.appliquer?.();
+    deps.apresChangement?.();
   }
   return { status: 200, body: { valeurs: store.valeurs(), redemarrageAttendu: store.redemarrageAttendu() } };
 }
@@ -95,6 +101,7 @@ export function revenirReglages(deps: ReglagesCoeurDeps, body: unknown, qui: Aut
     deps.log(`${qui.prefix} réglages du cœur remis à un état d'avant par ${qui.par} : ${r.cles.join(", ")}`);
     prevenir(deps, qui.prefix, `Les réglages du cœur d'Igor ont été remis à un état d'avant par ${qui.par}.`);
     deps.appliquer?.();
+    deps.apresChangement?.();
   }
   return { status: 200, body: { valeurs: store.valeurs(), redemarrageAttendu: store.redemarrageAttendu() } };
 }
@@ -114,6 +121,7 @@ export function changerSecret(deps: ReglagesCoeurDeps, brut: string, valeur: unk
   deps.log(`${qui.prefix} clé ${def.titre} ${effacer ? "effacée" : "remplacée"} par ${qui.par}`);
   prevenir(deps, qui.prefix, `La clé ${def.titre} a été ${effacer ? "effacée" : "remplacée"} par ${qui.par}.`);
   deps.appliquer?.();
+  deps.apresChangement?.();
   return { status: 200, body: { cle, etat: store.secrets()[cle], redemarrageAttendu: store.redemarrageAttendu() } };
 }
 

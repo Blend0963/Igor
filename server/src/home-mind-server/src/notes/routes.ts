@@ -73,37 +73,45 @@ const revenirSchema = z.object({ version: z.number().int().min(1) }).strict();
 
 type Demande = Request & { who?: Identity; role?: Role; device?: Device };
 
+/**
+ * Le droit des notes, sur une porte (aussi pour les musiques reconnues, musique/reconnues-routes.ts) : le
+ * demandeur, ou undefined quand le refus est parti. Site : une personne du portail (jamais un rôle
+ * d'appareil) dont le rôle a `talk` ou la page « notes », ou le propriétaire ; `X-Igor-Site` sur les gestes.
+ * Application : un appareil dont un propriétaire a répondu et dont le rôle a `admin` ou `talk`.
+ */
+export function droitNotes(req: Request, res: Response, porte: PorteCoeur, proprietaire: string | undefined, log: (line: string) => void, prefixe = "notes"): Demandeur | undefined {
+  const r = req as Demande;
+  if (porte === "site") {
+    if (!r.who || !r.role) {
+      res.status(401).json({ error: "not signed in" });
+      return undefined;
+    }
+    const personne = r.who.user;
+    if (r.role.device || !(r.role.talk || r.role.pages.includes("notes") || personne === proprietaire)) {
+      log(`[${prefixe}] ${personne} (${r.role.name}): REFUSED the ${prefixe}`);
+      res.status(403).json({ error: "not allowed" });
+      return undefined;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD" && req.headers["x-igor-site"] !== "1") {
+      res.status(400).json({ error: "missing X-Igor-Site" });
+      return undefined;
+    }
+    return { personne, qui: personne, depuis: "le site", role: r.role };
+  }
+  const d = r.device;
+  if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk)) {
+    log(`[${prefixe}] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED the ${prefixe} (no owner or no right)`);
+    res.status(403).json({ error: "not allowed" });
+    return undefined;
+  }
+  return { personne: d.owner, qui: `« ${d.name} » (${d.owner})`, depuis: "le téléphone", role: r.role, appareil: d };
+}
+
 export function mountNotes(router: Router, deps: NotesDeps, porte: PorteCoeur): void {
   const log = deps.log;
   if (porte === "site") router.use("/notes", json({ limit: NOTES_CORPS_MAX }));
 
-  const qui = (req: Request, res: Response): Demandeur | undefined => {
-    const r = req as Demande;
-    if (porte === "site") {
-      if (!r.who || !r.role) {
-        res.status(401).json({ error: "not signed in" });
-        return undefined;
-      }
-      const personne = r.who.user;
-      if (r.role.device || !(r.role.talk || r.role.pages.includes("notes") || personne === deps.proprietaire())) {
-        log(`[notes] ${personne} (${r.role.name}): REFUSED the notes`);
-        res.status(403).json({ error: "not allowed" });
-        return undefined;
-      }
-      if (req.method !== "GET" && req.method !== "HEAD" && req.headers["x-igor-site"] !== "1") {
-        res.status(400).json({ error: "missing X-Igor-Site" });
-        return undefined;
-      }
-      return { personne, qui: personne, depuis: "le site", role: r.role };
-    }
-    const d = r.device;
-    if (!d || !r.role || !d.owner || !(r.role.admin || r.role.talk)) {
-      log(`[notes] ${d?.id ?? "?"} (${r.role?.name ?? "?"}): REFUSED the notes (no owner or no right)`);
-      res.status(403).json({ error: "not allowed" });
-      return undefined;
-    }
-    return { personne: d.owner, qui: `« ${d.name} » (${d.owner})`, depuis: "le téléphone", role: r.role, appareil: d };
-  };
+  const qui = (req: Request, res: Response): Demandeur | undefined => droitNotes(req, res, porte, deps.proprietaire(), log);
   const par: Par = porte === "site" ? "site" : "telephone";
 
   /** Le magasin, le demandeur et l'identifiant pris dans l'adresse ; undefined quand la réponse est partie. */

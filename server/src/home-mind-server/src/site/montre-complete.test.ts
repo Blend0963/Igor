@@ -84,14 +84,28 @@ describe("le contrat : la séance complète", () => {
     expect(s.flux.puissance.filter((x) => x === 200)).toHaveLength(30);
   });
 
-  it("les bornes : Training Effect au-delà de 5 et puissance absurde deviennent null ; 20 étapes au plus ; une colonne de puissance d'une autre longueur refuse le flux", () => {
+  it("les bornes : Training Effect au-delà de 5 et puissance absurde deviennent null ; 20 étapes au plus ; une colonne de puissance d'une autre longueur est oubliée (0.81.0 : plus de refus)", () => {
     const etapes = Array.from({ length: 30 }, (_, i) => ({ sport: "course", debut: 1_796_000_000_000 + i * 1000, dureeS: 10 }));
     const s = lireSeance(seance({ teAerobie: 7, puissanceMax: 50_000, longueurs: -1, etapes }))!;
     expect(s).toMatchObject({ teAerobie: null, puissanceMax: null, longueurs: null });
     expect(s.etapes).toHaveLength(ETAPES_MAX);
     expect(ETAPES_MAX).toBe(20);
     const f = trace({ secondes: 10 });
-    expect(lireSeance(seance({}, { ...f, puissance: [100, 200] }))).toBeUndefined();
+    const sans = lireSeance(seance({}, { ...f, puissance: [100, 200] }))!;
+    expect([sans.flux.t.length, sans.flux.puissance, sans.flux.bpm.length]).toEqual([11, [], 11]);
+  });
+});
+
+describe("le contrat : le flux borné", () => {
+  it("50 001 points : 50 000 gardés ; au-delà de 200 000 éléments, le reste n'est pas lu", async () => {
+    const { FLUX_MAX_POINTS } = await import("./montre-contrat.js");
+    const n = FLUX_MAX_POINTS + 1;
+    const t = Array.from({ length: n }, (_, i) => i % (7 * 86_400));
+    const s = lireSeance(seance({}, { t, bpm: t.map(() => 120) }))!;
+    expect([s.flux.t.length, s.flux.bpm.length]).toEqual([FLUX_MAX_POINTS, FLUX_MAX_POINTS]);
+    // 200 000 t faux puis un bon : ce dernier n'est jamais lu.
+    const faux = [...Array.from({ length: FLUX_MAX_POINTS * 4 }, () => -1), 5];
+    expect(lireSeance(seance({}, { t: faux }))!.flux.t).toEqual([]);
   });
 });
 

@@ -33,6 +33,7 @@ describe("la météo par la porte des applications", () => {
   const now = 2_000_000_000_000;
   const registry = new DeviceRegistry({ now: () => now, startedAt: now - 3_600_000, isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
   const appels: string[] = [];
+  const resumes: Array<[string, number]> = [];
   let dev: { id: string; key: ReturnType<typeof pair> };
 
   const requete = (signe: string, envoie: string, chemin: string, body?: unknown, en: Record<string, string> = {}) => {
@@ -62,7 +63,10 @@ describe("la météo par la porte des applications", () => {
       roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: { states: etats, call: async () => undefined }, host: HOST, now: () => now, log: () => undefined,
       coeur: (router) => {
         mountMeteo(router, { service: () => service, lieux, proprietaire: () => "proprietaire", log: () => {} }, "app");
-        mountMoment(router, { moments: () => ({ pour: async () => ({ v: 1 as const, a: now, liste: [] }) }), proprietaire: () => "proprietaire", log: () => {} }, "app");
+        mountMoment(router, {
+          moments: () => ({ pour: async () => ({ v: 2 as const, a: now, liste: [], meteo: null, cases: [] }), recevoirResume: (d, r) => { resumes.push([d.owner ?? "", r.batterie]); } }),
+          proprietaire: () => "proprietaire", log: () => {},
+        }, "app");
       },
     }));
     server = app.listen(0, "127.0.0.1");
@@ -90,7 +94,12 @@ describe("la météo par la porte des applications", () => {
     expect((await requete("DELETE", "POST", `/meteo/lieux/${id}`, undefined, { "x-http-method-override": "DELETE" })).status).toBe(200);
     expect(await (await requete("GET", "GET", "/meteo/lieux")).json()).toEqual({ lieux: [] });
     expect((await requete("GET", "GET", "/meteo/chercher?q=Anne%20cy")).status).toBe(200);
-    expect(await (await requete("GET", "GET", "/moment")).json()).toEqual({ v: 1, a: now, liste: [] });
+    expect(await (await requete("GET", "GET", "/moment")).json()).toEqual({ v: 2, a: now, liste: [], meteo: null, cases: [] });
+    // Le résumé du téléphone, signé, lu sous sa propre limite (4 Ko : 413 au-delà).
+    const resume = { v: 1, batterie: 40, enCharge: true, casque: false, agendaPose: true, messages: [], position: { lat: 45.0018, lon: 5 } };
+    expect(await (await requete("POST", "POST", "/resume", resume)).json()).toEqual({ ok: true });
+    expect(resumes).toEqual([["proprietaire", 40]]);
+    expect((await requete("POST", "POST", "/resume", { ...resume, bourrage: "x".repeat(5000) })).status).toBe(413);
     expect(appels).toContain("/geo/weather/complete?lat=45&lon=5");
     // Sans signature : refusé avant tout.
     expect((await fetch(origin + "/site/app/meteo?lieu=maison")).status).toBe(401);

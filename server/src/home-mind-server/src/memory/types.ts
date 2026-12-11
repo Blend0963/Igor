@@ -61,7 +61,9 @@ export interface IConversationStore {
     conversationId: string,
     userId: string,
     role: "user" | "assistant",
-    content: string
+    content: string,
+    /** L'heure du message, si ce n'est pas maintenant (les échanges du mode dégradé, site/echanges-degrades.ts). */
+    createdAt?: Date
   ): string;
   /** L'historique d'une conversation ; avec `userId`, seulement les messages de cette personne. */
   getConversationHistory(

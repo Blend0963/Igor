@@ -43,6 +43,8 @@ export function applySettingsToEnv(store: ReglagesStore, env: NodeJS.ProcessEnv 
     poser(store, env, def.env, versEnv(def, valeurs[def.cle]));
   }
   for (const s of SECRETS) {
+    // Un secret sans variable (la clé des appareils) ne va jamais dans l'environnement.
+    if (!s.env) continue;
     const v = store.lireSecret(s.cle);
     if (v) poser(store, env, s.env, v);
   }

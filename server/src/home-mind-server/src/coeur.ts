@@ -65,6 +65,11 @@ import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
 import { Moments } from "./site/moments/moteur.js";
 import { mountMoment } from "./site/moments/route.js";
+import { AnnonceCleDegradee, mountCleDegradee, type CleDegradeeDeps } from "./site/cle-degradee.js";
+import { IdsRanges, mountEchangesDegrades } from "./site/echanges-degrades.js";
+import { rangeurReconnues, ReconnuesStore, type RangerReconnue } from "./musique/reconnues.js";
+import { mountReconnues } from "./musique/reconnues-routes.js";
+import { setReconnuesAccess } from "./llm/musiques-reconnues-outil.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -117,6 +122,10 @@ export class Coeur {
   readonly fils: Fils;
   /** Les notes (notes/store.ts) ; undefined si le fichier n'a pas pu s'ouvrir. */
   readonly notes?: NotesStore;
+  /** Les musiques reconnues (musique/reconnues.ts) : `reconnues.db`, ou en mémoire. */
+  readonly reconnues?: ReconnuesStore;
+  /** Le rangement d'une musique trouvée, pour musique/service.ts (créé dans index.ts) : magasin puis événement `reconnues`. */
+  readonly rangerReconnue: RangerReconnue;
   /** L'agenda d'Igor (agenda/agenda.ts) : un par maison, des calendriers par personne. */
   readonly agenda: Agenda;
   /** La synchronisation de l'agenda avec Nextcloud (CalDAV) ; lancée par `demarrerAgenda()`. */
@@ -135,12 +144,30 @@ export class Coeur {
   /** Le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`. */
   moments?: Moments;
   private readonly origines: OrigineFaits;
+  /** Ce que le site a donné (appareils, rôles, messages) : la clé du mode dégradé en a besoin. */
+  private site?: CoeurSite;
+  /** La clé Mistral du mode dégradé (site/cle-degradee.ts) : qui la reçoit, et l'annonce de ses changements. */
+  private readonly cleDegradee: CleDegradeeDeps;
+  readonly annonceCleDegradee: AnnonceCleDegradee;
+  /** Les échanges du mode dégradé déjà rangés (site/echanges-degrades.ts). */
+  private readonly idsDegrades: IdsRanges;
 
   constructor(private readonly o: CoeurOptions) {
     this.log = o.log ?? ((line) => console.log(line));
+    this.cleDegradee = {
+      store: o.reglages,
+      // La clé principale telle qu'Igor s'en sert : le magasin (posé dans l'environnement), sinon igor.env.
+      clePrincipale: () => process.env.MISTRAL_API_KEY,
+      roles: () => this.site?.roles ?? [],
+      devices: () => this.site?.devices,
+      messages: () => this.site?.messages,
+      log: this.log,
+    };
+    this.annonceCleDegradee = new AnnonceCleDegradee(this.cleDegradee);
     const store = o.reglages;
     this.getSetting = (cle) => store?.valeur(cle);
     const dans = (fichier: string) => (o.dataDir ? path.join(o.dataDir, fichier) : undefined);
+    this.idsDegrades = new IdsRanges(dans("echanges-degrades.json"));
 
     this.haLink = o.haLink;
 
@@ -169,6 +196,20 @@ export class Coeur {
       this.log(`[notes] magasin indisponible : ${e instanceof Error ? e.message : "?"}`);
     }
     setNotesAccess(this.notes ? { store: this.notes } : undefined);
+    // Les musiques reconnues : un fichier à elles (mode 600) ; ce qui a plus de 2 ans est effacé chaque jour.
+    try {
+      this.reconnues = new ReconnuesStore({ chemin: dans("reconnues.db") });
+      this.reconnues.purger();
+      setInterval(() => { try { this.reconnues?.purger(); } catch { /* réessayé demain */ } }, 24 * 3600 * 1000).unref();
+    } catch (e) {
+      this.log(`[musique] carnet des reconnues indisponible : ${e instanceof Error ? e.message : "?"}`);
+    }
+    setReconnuesAccess(this.reconnues ? { store: this.reconnues, fuseau: () => this.fuseau() } : undefined);
+    this.rangerReconnue = rangeurReconnues({
+      store: () => this.reconnues,
+      annoncer: (personne, a) => { this.site?.messages?.reconnues(personne, a); },
+      log: this.log,
+    });
     this.lieuxMeteo = new LieuxMeteo({ fichier: dans("meteo-lieux.json"), log: this.log });
     this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
     setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
@@ -268,6 +309,7 @@ export class Coeur {
 
   /** Branche ce qui a besoin des appareils du site (rappels, alerte des coûts). */
   brancherSite(s: CoeurSite): void {
+    this.site = s;
     const appareils = { list: () => s.devices?.list() ?? [] };
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones `phone: "tout"` de la personne du tour.
     const messages = s.messages;
@@ -301,9 +343,10 @@ export class Coeur {
     if (s.devices && s.messages && !this.moments) {
       this.moments = new Moments({
         roles: s.roles, devices: s.devices, messages: s.messages,
-        reglage: () => this.getSetting("widget_sources"),
         ha: s.haExpose, events: s.events,
         meteoMaison: async () => (meteo.pret ? (await meteo.deLaMaison()).meteo : null),
+        meteoIci: async (p) => (meteo.pret ? meteo.pour(p) : null),
+        fichierNormal: this.o.dataDir ? path.join(this.o.dataDir, "moments-normal.json") : undefined,
         agenda: this.agenda, fuseau: () => this.fuseau(), oneShot: s.oneShot, log: this.log,
       });
       this.moments.demarrer();
@@ -316,18 +359,28 @@ export class Coeur {
    * `/moment` (porte des applications seulement), `/agenda`.
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
-  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
+  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined; lecteurs?: (role: Role) => Promise<Set<string>> }): void {
     const store = this.o.reglages;
     const appliquer = store ? () => applySettingsToEnv(store) : undefined;
-    const reglages = { store, ha: opts.ha, log: this.log, arreter: opts.arreter, appliquer };
+    const apresChangement = () => { this.annonceCleDegradee.annoncer(); };
+    const reglages = { store, ha: opts.ha, log: this.log, arreter: opts.arreter, appliquer, apresChangement };
     if (porte === "site") router.use("/reglages/coeur", reglagesCoeurSiteRouter(reglages));
-    else appReglagesCoeurRoutes(router, { ...reglages, bodyOf: opts.bodyOf ?? (() => undefined) });
+    else {
+      appReglagesCoeurRoutes(router, { ...reglages, bodyOf: opts.bodyOf ?? (() => undefined) });
+      // La clé Mistral du mode dégradé, pour le téléphone et l'autoradio (porte des applications seulement).
+      mountCleDegradee(router, { ...this.cleDegradee, reglages, annonce: this.annonceCleDegradee, bodyOf: opts.bodyOf ?? (() => undefined) });
+      // Les échanges du mode dégradé, versés au retour du site dans le fil de l'appareil.
+      mountEchangesDegrades(router, { conversations: this.o.conversations, ids: this.idsDegrades, bodyOf: opts.bodyOf ?? (() => undefined), log: this.log });
+    }
     mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
     mountFils(router, this.fils, porte, this.log);
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
     mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    // Jouer une musique reconnue sur un lecteur de la maison : porte des applications seulement.
+    const jouer = porte === "app" && opts.ha && opts.lecteurs ? { ha: opts.ha, lecteurs: opts.lecteurs } : undefined;
+    mountReconnues(router, { store: () => this.reconnues, proprietaire: () => this.proprietaire(), log: this.log, ...(jouer ? { jouer } : {}) }, porte);
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountAgenda(router, {

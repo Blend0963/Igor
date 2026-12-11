@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var API = "/site/api/reglages/coeur", $ = function (id) { return document.getElementById(id); };
-  var FAMILLES = ["Igor", "Modèles", "Voix", "Maison", "Résumé du matin", "Coûts", "Igor Code", "Reconnaissance musicale", "Agenda", "Widget d'Igor", "Journal"];
+  var FAMILLES = ["Igor", "Modèles", "Voix", "Maison", "Résumé du matin", "Coûts", "Igor Code", "Reconnaissance musicale", "Agenda", "Mode dégradé des appareils", "Journal"];
   var etat = null;
   function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
   function btn(text, cls, parent) { var b = el("button", cls, parent, text); b.type = "button"; return b; }
@@ -136,7 +136,8 @@
     save.addEventListener("click", go);
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); if (e.key === "Escape") close(); });
     clear.addEventListener("click", function () {
-      if (!window.confirm("Effacer la clé « " + s.titre + " » ? Ce qui s'en sert s'arrêtera au prochain redémarrage.")) return;
+      var suite = s.aChaud ? "Le site cesse tout de suite de la donner, sans redémarrage ; une copie déjà reçue par un appareil reste utilisable tant que la clé n'est pas révoquée chez son fournisseur." : "Ce qui s'en sert s'arrêtera au prochain redémarrage.";
+      if (!window.confirm("Effacer la clé « " + s.titre + " » ? " + suite)) return;
       clear.disabled = true;
       ask("DELETE", "/secrets/" + encodeURIComponent(s.cle)).then(function () { return load(); })
         .catch(function (e) { err.textContent = e.body && e.body.erreur ? "Refusé : " + e.body.erreur + "." : e.message; edit.hidden = false; clear.disabled = false; });

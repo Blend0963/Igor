@@ -1,7 +1,10 @@
 /**
  * « C'est quoi cette chanson ? » pour les appareils signés (téléphone, autoradio) :
  *
- *   POST /site/app/igor/musique   { v: 1, format: "m4a" | "wav", audio: <base64> } → { ok, phrase } | { ok: false, erreur, phrase }
+ *   POST /site/app/igor/musique   { v: 1, format: "m4a" | "wav", audio: <base64> } → { ok, phrase, deezer?, reconnue?: {id} } | { ok: false, erreur, phrase }
+ *
+ * Une musique trouvée est rangée dans les musiques reconnues du propriétaire (musique/reconnues.ts),
+ * `appareil` « voiture » pour un rôle `vehicle`, sinon « telephone » ; `reconnue` dit alors son id.
  *
  * Même droit que /igor/stt : un rôle qui parle (`talk`) et un appareil dont quelqu'un répond
  * (`owner`), sinon 403 `refuse`. Sans service (musique absente) : 503 `non_reglee`. Le reste du
@@ -40,7 +43,8 @@ export function appMusiqueRoutes(router: Router, deps: AppMusiqueDeps): void {
       res.status(503).json(erreurMusique("non_reglee"));
       return;
     }
-    const r = await deps.musique.identifie(`device:${d.id}`, deps.bodyOf(req), `${d.id} (${role.name})`);
+    // Une musique trouvée est rangée chez le propriétaire de l'appareil : « voiture » pour un rôle `vehicle`.
+    const r = await deps.musique.identifie(`device:${d.id}`, deps.bodyOf(req), `${d.id} (${role.name})`, { personne: d.owner, appareil: role.vehicle ? "voiture" : "telephone" });
     res.status(r.status).json(r.body);
   });
 }

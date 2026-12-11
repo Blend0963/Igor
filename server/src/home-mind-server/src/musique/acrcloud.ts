@@ -27,7 +27,7 @@ export const DELAI_ACR_MS = 8_000;
 const REPONSE_MAX = 256 * 1024;
 
 export type ResultatAcr =
-  | { statut: "trouvee"; titre: string; artistes: string[]; deezer?: string }
+  | { statut: "trouvee"; titre: string; artistes: string[]; deezer?: string; album?: string; dureeS?: number }
   | { statut: "inconnue" | "limite" | "indisponible" | "non_reglee" };
 
 export interface OptionsAcr {
@@ -70,8 +70,17 @@ function morceau(corps: Record<string, unknown>): ResultatAcr {
     .map((a) => (a && typeof a === "object" ? (a as { name?: unknown }).name : undefined))
     .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
     .slice(0, 10);
+  const { album, duration_ms } = premier as { album?: unknown; duration_ms?: unknown };
+  // L'album (`album.name`) et la durée (`duration_ms`), pour le carnet des musiques reconnues (musique/reconnues.ts).
+  const nomAlbum = album && typeof album === "object" ? (album as { name?: unknown }).name : undefined;
+  const dureeS = typeof duration_ms === "number" && Number.isFinite(duration_ms) ? Math.round(duration_ms / 1000) : undefined;
   const deezer = numeroDeezer((premier as { external_metadata?: unknown }).external_metadata);
-  return deezer ? { statut: "trouvee", titre: title, artistes, deezer } : { statut: "trouvee", titre: title, artistes };
+  return {
+    statut: "trouvee", titre: title, artistes,
+    ...(deezer ? { deezer } : {}),
+    ...(typeof nomAlbum === "string" && nomAlbum.trim() ? { album: nomAlbum } : {}),
+    ...(dureeS !== undefined && dureeS >= 1 && dureeS <= 86_400 ? { dureeS } : {}),
+  };
 }
 
 /**

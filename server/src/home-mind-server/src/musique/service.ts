@@ -18,14 +18,18 @@
  * `ACRCLOUD_DAILY_MAX` par 24 h (le réglage `musique_par_jour`, 50 par défaut, relu à chaque
  * appel) — et seulement alors ACRCloud. Rien n'est compté pour un corps refusé.
  *
- * Rien n'est gardé (ni fichier, ni fil, ni mémoire). Le journal dit seulement
+ * Seul ce qui est trouvé, pour la personne donnée par la porte (`pour`), est rangé dans le carnet des
+ * musiques reconnues (`ranger`, musique/reconnues.ts) : titre, artistes, album, durée, Deezer, l'appareil ;
+ * la réponse gagne alors `reconnue: {id}`. Jamais l'audio, la position ni la question. Rien d'autre n'est
+ * gardé (ni fichier, ni fil, ni mémoire). Le journal dit seulement
  * `[musique] <qui> : reconnue|inconnue|invalide|limite|indisponible|non réglée, <ms> ms` :
  * jamais un titre, un artiste, l'audio ni une clé.
  */
 import { z } from "zod";
 import { PhraseQuota } from "../llm/phrase.js";
 import { estReglee, identifier, type ResultatAcr } from "./acrcloud.js";
-import { PHRASES_ERREUR, phraseMusique, type ErreurMusique } from "./phrase.js";
+import { albumNet, artistesNet, PHRASES_ERREUR, phraseMusique, titreNet, type ErreurMusique } from "./phrase.js";
+import type { AppareilMusique, RangerReconnue } from "./reconnues.js";
 
 export const AUDIO_MIN = 8_000;
 export const AUDIO_MAX = 600_000;
@@ -38,7 +42,10 @@ export const MUSIQUES_PAR_JOUR = 30;
 export const MAISON_PAR_JOUR = 50;
 const JOUR = 86_400_000;
 
-export type ReponseMusique = { ok: true; phrase: string; deezer?: string } | { ok: false; erreur: ErreurMusique; phrase: string };
+export type ReponseMusique = { ok: true; phrase: string; deezer?: string; reconnue?: { id: string } } | { ok: false; erreur: ErreurMusique; phrase: string };
+
+/** Pour qui ranger une musique trouvée : la personne du tour et l'appareil qui a écouté. */
+export interface PourQui { personne: string; appareil: AppareilMusique }
 
 const corpsSchema = z.object({
   v: z.literal(1),
@@ -71,6 +78,8 @@ export interface OptionsMusique {
   log?: (line: string) => void;
   /** Le délai d'ACRCloud (8 s par défaut). */
   delaiMs?: number;
+  /** Le rangement dans le carnet des musiques reconnues (branché par le cœur) ; sans lui, rien n'est gardé. */
+  ranger?: RangerReconnue;
 }
 
 export class Musique {
@@ -98,7 +107,7 @@ export class Musique {
    * `cle` : la clé du quota (`device:<id>`, `ha:<user>`) ; `qui` : ce que dit le journal
    * (« <id> (<rôle>) », « home assistant (<user>) »), jamais plus.
    */
-  async identifie(cle: string, corps: unknown, qui: string = cle): Promise<{ status: number; body: ReponseMusique }> {
+  async identifie(cle: string, corps: unknown, qui: string = cle, pour?: PourQui): Promise<{ status: number; body: ReponseMusique }> {
     const debut = this.maintenant();
     const fin = (r: ReponseMusique, mot: string) => {
       this.log(`[musique] ${qui} : ${mot}, ${Math.max(0, this.maintenant() - debut)} ms`);
@@ -125,9 +134,26 @@ export class Musique {
     }
     if (r.statut === "trouvee") {
       const phrase = phraseMusique(r.titre, r.artistes);
+      if (!phrase) return erreur("inconnue");
       // Le numéro Deezer (« Ouvrir dans Deezer » sur l'appareil) suit la phrase, jamais le journal.
-      return phrase ? fin(r.deezer ? { ok: true, phrase, deezer: r.deezer } : { ok: true, phrase }, "reconnue") : erreur("inconnue");
+      const reponse: ReponseMusique = r.deezer ? { ok: true, phrase, deezer: r.deezer } : { ok: true, phrase };
+      const rangee = pour ? this.rangerTrouvee(pour, r) : undefined;
+      return fin(rangee ? { ...reponse, reconnue: rangee } : reponse, "reconnue");
     }
     return erreur(r.statut);
+  }
+
+  /** Range la musique trouvée pour `pour` ; une erreur n'empêche jamais la réponse (le journal ne dit ni titre ni artiste). */
+  private rangerTrouvee(pour: PourQui, r: Extract<ResultatAcr, { statut: "trouvee" }>): { id: string } | undefined {
+    if (!this.o.ranger || !pour.personne) return undefined;
+    try {
+      return this.o.ranger(pour.personne, {
+        titre: titreNet(r.titre), artiste: artistesNet(r.artistes), album: albumNet(r.album),
+        dureeS: r.dureeS ?? null, deezer: r.deezer ?? null,
+      }, pour.appareil);
+    } catch {
+      this.log("[musique] rangement dans les reconnues impossible");
+      return undefined;
+    }
   }
 }

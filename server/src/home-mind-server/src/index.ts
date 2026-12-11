@@ -468,8 +468,10 @@ app.use("/api", (await import("./api/phrase-route.js")).createPhraseRouter(phras
 // « C'est quoi cette chanson ? » (musique/) : une seule instance, ses quotas et sa demande en vol,
 // pour les deux portes, Home Assistant (/api/musique) et les appareils (/site/app/igor/musique).
 // Les clés d'ACRCloud sont relues dans process.env à chaque appel (réglages à chaud).
-const musique = new (await import("./musique/service.js")).Musique();
-app.use("/api", (await import("./api/musique-route.js")).createMusiqueRouter(musique));
+// Une musique trouvée est rangée dans les musiques reconnues de la personne (coeur.rangerReconnue, appelé
+// seulement pendant une demande, donc après la création du cœur plus bas) ; EAR chez le propriétaire.
+const musique = new (await import("./musique/service.js")).Musique({ ranger: (personne, morceau, appareil) => coeur.rangerReconnue(personne, morceau, appareil) });
+app.use("/api", (await import("./api/musique-route.js")).createMusiqueRouter(musique, undefined, { proprietaire: () => coeur.proprietaire() }));
 
 // The replies being written, shared by the panel's routes and the threads (site/fils.ts).
 const running = new RunningTurns();
@@ -663,7 +665,7 @@ if (siteRolesFile && siteProxies.length) {
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       app.use("/site/app", createAppRouter({
-        coeur: (router, bodyOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf }),
+        coeur: (router, bodyOf, lecteurs) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs }),
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,

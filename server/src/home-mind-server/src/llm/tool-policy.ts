@@ -115,6 +115,10 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   if (name === "montre_rentrer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
     return "Going home with the watch is only for the person asking, from their own phone or their own thread on the site: not available here.";
   }
+  // Les musiques reconnues (llm/musiques-reconnues-outil.ts) : lecture seule, au même public que les notes.
+  if (name === "musiques_reconnues" && (!turn.notes || turn.unattended || turn.fromDevice)) {
+    return "Recognised songs are only reachable for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
   if (NOTES_TOOLS.has(name) && (!turn.notes || turn.unattended || turn.fromDevice)) {
     return "Notes are only reachable for the person asking, from their own phone or their own thread on the site: not available here.";
   }

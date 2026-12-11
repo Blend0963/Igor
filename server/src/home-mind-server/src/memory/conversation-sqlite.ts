@@ -112,10 +112,11 @@ export class SqliteConversationStore implements IConversationStore {
     conversationId: string,
     userId: string,
     role: "user" | "assistant",
-    content: string
+    content: string,
+    createdAt?: Date
   ): string {
     const id = crypto.randomUUID();
-    const now = new Date().toISOString();
+    const now = (createdAt ?? new Date()).toISOString();
 
     this.db.prepare(
       `INSERT OR IGNORE INTO users (user_id) VALUES (?)`
