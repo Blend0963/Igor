@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import type { EntityState } from "../../ha/client.js";
 import { cleanText } from "../device-messages.js";
 import {
-  APPAREILS, CLASSES_ALERTE, CLASSES_COVER_OUVERTURE, CLASSES_OUVERTURE, classeDe, FINI_TENUE_MS, MACHINE, MOTS_ALERTE,
+  APPAREILS, appareilPersonnel, CLASSES_ALERTE, CLASSES_COVER_OUVERTURE, CLASSES_OUVERTURE, classeDe, FINI_TENUE_MS, MACHINE, MOTS_ALERTE,
   OUVERTURE_LONGUE_MS, phaseAppareil, PILE_FAIBLE, restauree, sante, sorteAppareil,
 } from "./sources.js";
 
@@ -87,7 +87,7 @@ export class SuiviAppareils {
   observer(etats: readonly EntityState[], now: number): Map<string, number> {
     const vus = new Set<string>();
     for (const e of etats) {
-      if (restauree(e)) continue;
+      if (restauree(e) || appareilPersonnel(e)) continue;
       const a = sorteAppareil(e);
       if (!a) continue;
       const phase = phaseAppareil(e);
@@ -115,7 +115,7 @@ export function reperer(etats: readonly EntityState[], now: number, finis: Reado
 
   for (const e of etats) {
     if (!e || typeof e.entity_id !== "string" || typeof e.state !== "string") continue;
-    if (restauree(e) || sante(e)) continue;
+    if (restauree(e) || sante(e) || appareilPersonnel(e)) continue;
     const domaine = e.entity_id.split(".")[0];
     const cls = classeDe(e);
     const etat = e.state.trim().toLowerCase();

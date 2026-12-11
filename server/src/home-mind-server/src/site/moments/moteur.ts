@@ -28,7 +28,7 @@
  * d'une entité regardée. Le journal dit « moment changé (niveau, sujet) » et « résumé reçu », jamais la
  * phrase, l'entité, la personne ni une valeur.
  */
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import type { Device } from "../devices.js";
 import type { Role } from "../roles.js";
 import type { DeviceMessages, Outgoing } from "../device-messages.js";
@@ -64,6 +64,9 @@ const PHRASE_DELAI_MS = 15_000;
 const METEO_GARDE_MS = 5 * 60_000;
 const METEO_GARDE_ECHEC_MS = 60_000;
 const NORMAL_ECRITURE_MS = 10 * 60_000;
+/** `moments-normal.json` plus gros que ça (2 000 capteurs en font moins d'1 Mo) : ignoré. */
+export const NORMAL_FICHIER_MAX = 4 * 1024 * 1024;
+const PREFIXE_MESSAGES = "Messages reçus sur le téléphone : ";
 const SOURCE_MAX = 40;
 const LABEL_MAX = 24;
 
@@ -95,7 +98,8 @@ export interface MomentsOptions {
 }
 
 interface Suivi { depuis: number; vu: number; c: Candidat }
-interface PhraseTete { cle: string; texte?: string; mot: string | null; a: number }
+/** `messages` : la ligne du résumé du téléphone donnée au modèle, si la phrase la dit. */
+interface PhraseTete { cle: string; texte?: string; mot: string | null; a: number; messages?: string }
 interface EtatAppareil { paquet?: Paquet; apparus: Map<string, number> }
 interface EtatPersonne {
   suivis: Map<string, Suivi>;
@@ -277,6 +281,10 @@ export class Moments {
     const f = this.o.fichierNormal;
     if (!f || !existsSync(f)) return undefined;
     try {
+      if (statSync(f).size > NORMAL_FICHIER_MAX) {
+        this.log("[moments] moments-normal.json trop gros : l'apprentissage repart de zéro");
+        return undefined;
+      }
       return JSON.parse(readFileSync(f, "utf8")) as unknown;
     } catch {
       this.log("[moments] moments-normal.json illisible : l'apprentissage repart de zéro");
@@ -499,7 +507,7 @@ export class Moments {
     if (garder) {
       const tels = this.telephonesDe(personne);
       const r = tels.length === 1 ? this.resumes.de(tels[0].id, personne) : undefined;
-      if (r?.messages.length) donnees.push(`Messages reçus sur le téléphone : ${phraseMessages(r).join(", ")}`);
+      if (r?.messages.length) donnees.push(`${PREFIXE_MESSAGES}${phraseMessages(r).join(", ")}`);
     }
     out.push({
       id: "journee", niveau: "journee", sujet: "journee", phrase: net(phrase, PHRASE_MAX), mot: tempTexte ?? hRdv ?? null, source: "Igor",
@@ -531,7 +539,17 @@ export class Moments {
     if (tete && garder) {
       const heure = Math.floor(partiesLocales(t, tz).ecoule / 3_600_000);
       const leJour = heure >= JOUR_DEBUT_H && heure < JOUR_FIN_H;
-      if (e.phrase?.cle !== tete.cle) e.phrase = await this.phraser(personne, tete);
+      // Une phrase qui dit les messages du téléphone ne survit pas au résumé (2 h, ou un autre résumé),
+      // même la nuit : la phrase toute faite jusqu'au prochain renouvellement.
+      if (e.phrase?.messages && !(e.phrase.cle === tete.cle && tete.donnees.includes(e.phrase.messages))) {
+        e.phrase = { cle: e.phrase.cle, mot: null, a: e.phrase.a };
+      }
+      const idPhrase = e.phrase?.cle.split("|")[0];
+      if (e.phrase?.cle !== tete.cle && idPhrase === tete.id && tete.id.startsWith("media-") && t - e.phrase!.a < RENOUVELLEMENT_MS && t >= e.phrase!.a) {
+        // Un titre de média qui change (une chanson toutes les 3 min) ne relance pas le modèle :
+        // la phrase toute faite jusqu'au renouvellement (20 min après la dernière phrase du modèle).
+        e.phrase = { cle: tete.cle, mot: null, a: e.phrase!.a };
+      } else if (e.phrase?.cle !== tete.cle) e.phrase = await this.phraser(personne, tete);
       else if (leJour && (t - e.phrase.a >= RENOUVELLEMENT_MS || t < e.phrase.a)) e.phrase = await this.phraser(personne, tete, e.phrase);
     }
     const liste: Moment[] = tries.map((s, i) => {
@@ -625,6 +643,7 @@ export class Moments {
     }
     if (typeof brut === "string") (this.o.noter ?? noterDepense)({ sorte: "titres", porte: "telephone", personne, appels: 1 });
     const texte = nettoyerPhrase(brut);
-    return texte ? { cle: c.cle, texte, mot: motDans(texte, c.mot), a: t } : garde;
+    const messages = c.donnees.find((l) => l.startsWith(PREFIXE_MESSAGES));
+    return texte ? { cle: c.cle, texte, mot: motDans(texte, c.mot), a: t, ...(messages ? { messages } : {}) } : garde;
   }
 }

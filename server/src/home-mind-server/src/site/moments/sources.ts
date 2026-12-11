@@ -81,6 +81,18 @@ export function sante(e: EntityState): boolean {
   return SANTE.test(e.entity_id) || SANTE.test(nom) || UNITES_SANTE.has(unite);
 }
 
+/**
+ * L'appareil d'une personne (téléphone, tablette, montre) ou une mesure de sa position (distance au
+ * domicile, vitesse) : jamais regardé. Le widget de chacun montre la maison, pas la batterie, le
+ * lecteur ou la distance du téléphone d'un autre (seul le résumé que SON téléphone envoie compte).
+ */
+const PERSONNEL = /t[eé]l[eé]phone|phone|smartphone|pixel|galaxy|tablette|tablet|\bipad|(^|[._ -])(montre|watch)([._ -]|$)|proximit|distance|direction_of_travel/i;
+const CLASSES_PERSONNELLES = new Set(["distance", "speed"]);
+export function appareilPersonnel(e: EntityState): boolean {
+  const nom = typeof e.attributes?.friendly_name === "string" ? e.attributes.friendly_name : "";
+  return CLASSES_PERSONNELLES.has(classeDe(e)) || PERSONNEL.test(e.entity_id) || PERSONNEL.test(nom);
+}
+
 /** Les états d'entité dits en français dans les phrases toutes faites. */
 export const ETATS_FR: Record<string, string> = {
   on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", playing: "en lecture", paused: "en pause",

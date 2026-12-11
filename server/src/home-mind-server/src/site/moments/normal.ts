@@ -9,13 +9,13 @@
  *   - bornes de bon sens sans historique : la température d'une machine (id ou nom avec
  *     cpu|gpu|nvme|disk|homelab|serveur) au-delà de 85 °C → alerte.
  *
- * Jamais : une entité restaurée, de santé, une pile (la table des piles s'en charge), un compteur
+ * Jamais : une entité restaurée, de santé, l'appareil d'une personne (`appareilPersonnel`), une pile (la table des piles s'en charge), un compteur
  * qui ne fait que monter (`state_class` total / total_increasing). L'écart se mesure contre l'état
  * appris AVANT d'y mêler la valeur. Pur, sauf l'horloge donnée ; l'état s'exporte en JSON (le moteur
  * l'écrit dans `moments-normal.json`, mode 600).
  */
 import type { EntityState } from "../../ha/client.js";
-import { BORNE_MACHINE_C, classeDe, MACHINE, restauree, sante } from "./sources.js";
+import { appareilPersonnel, BORNE_MACHINE_C, classeDe, MACHINE, restauree, sante } from "./sources.js";
 
 export const DEMI_VIE_MS = 3.5 * 86_400_000;
 export const ECHANTILLON_MS = 5 * 60_000;
@@ -58,7 +58,7 @@ const arrondi = (x: number) => Math.round(x * 100) / 100;
 export function capteurNumerique(e: EntityState): { valeur: number; unite: string } | undefined {
   if (!e || typeof e.entity_id !== "string" || !e.entity_id.startsWith("sensor.")) return undefined;
   const unite = e.attributes?.unit_of_measurement;
-  if (typeof unite !== "string" || !unite.trim() || restauree(e) || sante(e)) return undefined;
+  if (typeof unite !== "string" || !unite.trim() || restauree(e) || sante(e) || appareilPersonnel(e)) return undefined;
   if (classeDe(e) === "battery") return undefined;
   const sc = e.attributes?.state_class;
   if (sc === "total" || sc === "total_increasing") return undefined;

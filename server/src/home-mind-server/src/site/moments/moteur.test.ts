@@ -5,7 +5,7 @@
  * résumé du téléphone. Home Assistant, igor-geo, l'agenda et le modèle sont simulés ; tout est inventé.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseRoles } from "../roles.js";
@@ -17,7 +17,7 @@ import type { Depense } from "../../llm/depenses.js";
 import { lireMeteo, type Meteo } from "../meteo/contrat.js";
 import { reponseComplete } from "../meteo/banc-meteo.js";
 import type { Position } from "../meteo/service.js";
-import { Moments, TENUE_MS, PHRASES_PAR_JOUR, RENOUVELLEMENT_MS, type Paquet } from "./moteur.js";
+import { Moments, NORMAL_FICHIER_MAX, TENUE_MS, PHRASES_PAR_JOUR, RENOUVELLEMENT_MS, type Paquet } from "./moteur.js";
 import { TONS, TYPES_CASE } from "./cases.js";
 import { RESUME_GARDE_MS, resumeSchema } from "./resume.js";
 
@@ -309,6 +309,22 @@ describe("l'apprentissage, sur disque", () => {
     expect(paquetDe(m2, TEL.id)!.liste[0].source).toBe("Congélateur");
     expect(m.lignes.join("\n")).not.toMatch(/congelateur|Congélateur|-9|-18/);
   });
+
+  it("un fichier corrompu ou énorme est ignoré sans planter : l'apprentissage repart de zéro", async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "moments-"));
+    const fichier = path.join(dir, "moments-normal.json");
+    writeFileSync(fichier, "{pas du json");
+    const m = monde();
+    m.appareils = [TEL];
+    await moteur(m, { oneShot: false, fichierNormal: fichier }).tourner();
+    expect(m.lignes.join("\n")).toContain("illisible");
+    writeFileSync(fichier, `{"v":1,"capteurs":{},"x":"${"a".repeat(NORMAL_FICHIER_MAX)}"}`);
+    const m2 = monde();
+    m2.appareils = [TEL];
+    await moteur(m2, { oneShot: false, fichierNormal: fichier }).tourner();
+    expect(m2.lignes.join("\n")).toContain("trop gros");
+    expect(paquetDe(m2, TEL.id)!.liste[0].niveau).toBe("journee");
+  });
 });
 
 describe("la tenue de 2 minutes", () => {
@@ -375,7 +391,7 @@ describe("la phrase du modèle", () => {
     m.appareils = [TEL];
     const mo = moteur(m);
     for (let i = 0; i < PHRASES_PAR_JOUR + 3; i++) {
-      poser(m, TELE(`Titre ${i}`));
+      poser(m, etat(`media_player.salon_${i}`, "playing", { friendly_name: "Salon", media_title: `Titre ${i}` }));
       m.now += 1000;
       await mo.tourner();
     }
@@ -417,6 +433,58 @@ describe("la phrase du modèle", () => {
     await mo2.tourner();
     expect(m2.demandes).toHaveLength(2);
     expect(paquetDe(m2, TEL.id)!.liste[0].phrase).toBe("Phrase du matin.");
+  });
+});
+
+describe("la phrase du modèle : coûts et fraîcheur", () => {
+  let m: Monde;
+  beforeEach(() => { m = monde(); m.appareils = [TEL]; });
+
+  it("un titre de média qui change souvent ne relance pas le modèle avant 20 min (la phrase toute faite entre-temps)", async () => {
+    m.reponses = ["Vous écoutez Titre 0."];
+    const mo = moteur(m);
+    poser(m, TELE("Titre 0"));
+    await mo.tourner();
+    expect(m.demandes).toHaveLength(1);
+    for (let i = 1; i <= 6; i++) {
+      m.now += 3 * 60_000;
+      poser(m, TELE(`Titre ${i}`));
+      await mo.tourner();
+    }
+    expect(m.demandes).toHaveLength(1);
+    expect(paquetDe(m, TEL.id)!.liste[0].phrase).toBe("Salon : Titre 6");
+    m.now += 3 * 60_000;
+    poser(m, TELE("Titre 7"));
+    await mo.tourner();
+    m.now += 60_000;
+    await mo.tourner();
+    expect(m.demandes).toHaveLength(2);
+    expect(m.demandes[1].user).toContain("Titre 7");
+  });
+
+  it("une phrase qui dit les messages du téléphone n'est pas gardée quand le résumé change ou s'oublie (même la nuit)", async () => {
+    m.now = Date.UTC(2033, 4, 18, 19, 30, 0); // 21:30 à Paris
+    m.reponses = ["Trois messages de Léa vous attendent."];
+    const mo = moteur(m);
+    mo.recevoirResume(TEL, resumeSchema.parse(RESUME));
+    await mo.tourner();
+    expect(paquetDe(m, TEL.id)!.liste[0].phrase).toBe("Trois messages de Léa vous attendent.");
+    m.now += RESUME_GARDE_MS; // 23:30 : la nuit, pas de renouvellement
+    await mo.tourner();
+    expect(paquetDe(m, TEL.id)!.liste[0].phrase).not.toMatch(/Léa/);
+    expect(m.demandes).toHaveLength(1);
+    // Un nouveau résumé sans messages : la phrase d'avant ne survit pas non plus.
+    const m2 = monde();
+    m2.appareils = [TEL];
+    m2.now = m.now - RESUME_GARDE_MS;
+    m2.reponses = ["Trois messages de Léa vous attendent."];
+    const mo2 = moteur(m2);
+    mo2.recevoirResume(TEL, resumeSchema.parse(RESUME));
+    await mo2.tourner();
+    m2.now += 60_000;
+    mo2.recevoirResume(TEL, resumeSchema.parse({ ...RESUME, messages: [] }));
+    await mo2.tourner();
+    expect(paquetDe(m2, TEL.id)!.liste[0].phrase).not.toMatch(/Léa/);
   });
 });
 

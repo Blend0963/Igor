@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntityState } from "../../ha/client.js";
 import { avancementDe, reperer, SuiviAppareils } from "./reperage.js";
-import { phaseAppareil, sante } from "./sources.js";
+import { appareilPersonnel, phaseAppareil, sante } from "./sources.js";
 
 const T0 = Date.UTC(2033, 4, 18, 8, 0, 0);
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -82,6 +82,19 @@ describe("le repérage : alertes, piles, ouvertures", () => {
     expect(sante(etat("sensor.telephone_steps", "4000"))).toBe(true);
     expect(sante(etat("binary_sensor.sommeil", "on", { device_class: "problem" }))).toBe(true);
     expect(reperer([etat("binary_sensor.sommeil", "on", { device_class: "problem" })], T0).trouves).toEqual([]);
+  });
+
+  it("jamais l'appareil d'une personne : la batterie ou le lecteur d'un téléphone n'arrive pas chez un autre", () => {
+    const r = reperer([
+      etat("sensor.pixel_de_lea_battery_level", "8", { device_class: "battery", unit_of_measurement: "%", friendly_name: "Pixel de Léa Batterie" }),
+      etat("sensor.batterie_x", "9", { device_class: "battery", unit_of_measurement: "%", friendly_name: "Téléphone de Camille" }),
+      etat("media_player.iphone_camille", "playing", { friendly_name: "iPhone", media_title: "Un titre" }),
+      etat("sensor.pile_a", "8", { device_class: "battery", unit_of_measurement: "%", friendly_name: "Détecteur A" }),
+    ], T0);
+    expect(r.piles).toBe(1);
+    expect(r.trouves.map((x) => x.phrase)).toEqual(["Pile faible : Détecteur A (8 %)"]);
+    expect(appareilPersonnel(etat("sensor.lea_distance", "12", { device_class: "distance", unit_of_measurement: "km" }))).toBe(true);
+    expect(appareilPersonnel(etat("sensor.salon", "21", { device_class: "temperature", unit_of_measurement: "°C" }))).toBe(false);
   });
 });
 

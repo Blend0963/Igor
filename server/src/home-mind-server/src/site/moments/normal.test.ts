@@ -78,6 +78,9 @@ describe("l'apprentissage du normal", () => {
     expect(capteurNumerique(capteur("sensor.a", 3, { restored: true }))).toBeUndefined();
     expect(capteurNumerique(capteur("sensor.pouls", 60, { unit_of_measurement: "bpm" }))).toBeUndefined();
     expect(capteurNumerique(capteur("binary_sensor.a", 3))).toBeUndefined();
+    // Rien d'une personne hors de la maison : distance au domicile, capteurs d'un téléphone.
+    expect(capteurNumerique(capteur("sensor.home_lea_distance", 12, { device_class: "distance", unit_of_measurement: "km" }))).toBeUndefined();
+    expect(capteurNumerique(capteur("sensor.pixel_de_lea_light_sensor", 30, { unit_of_measurement: "lx" }))).toBeUndefined();
     expect(capteurNumerique(capteur("sensor.a", "21.5"))).toEqual({ valeur: 21.5, unite: "°C" });
   });
 

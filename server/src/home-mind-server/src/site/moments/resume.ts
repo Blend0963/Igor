@@ -31,10 +31,13 @@ export const resumeSchema = z.object({
 }).strict();
 export type Resume = z.output<typeof resumeSchema>;
 
-/** Un prénom : des lettres, des espaces, des traits d'union ; sinon undefined (« un proche »). */
+/**
+ * Un prénom : des lettres, des espaces, des traits d'union, trois mots au plus (le nom d'affichage
+ * est choisi par l'expéditeur : pas une phrase) ; sinon undefined (« un proche »).
+ */
 export function prenomNet(de: string): string | undefined {
   const p = de.normalize("NFC").replace(/\s+/g, " ").trim();
-  return p.length >= 1 && p.length <= 40 && /^[\p{L}]+(?:[ -][\p{L}]+)*$/u.test(p) ? p : undefined;
+  return p.length >= 1 && p.length <= 40 && /^[\p{L}]+(?:-[\p{L}]+)*(?: [\p{L}]+(?:-[\p{L}]+)*){0,2}$/u.test(p) ? p : undefined;
 }
 
 /** « 3 messages de Léa », « 1 message d'un proche ». */
