@@ -789,9 +789,11 @@ export function createAppRouter(options: AppOptions): Router {
     res.status(404).json({ error: "not found" });
   });
   // A body too large, or anything unexpected: never a stack, never the body.
-  router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  router.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const status = (err as { status?: number })?.status === 413 ? 413 : 400;
-    res.status(status).json({ error: status === 413 ? "too large" : "bad request" });
+    // La dictée en direct a ses mots fermés (contrat de l'application) : « trop » pour un morceau trop gros.
+    const mot413 = req.path.startsWith("/igor/stt/direct/") ? "trop" : "too large";
+    res.status(status).json({ error: status === 413 ? mot413 : "bad request" });
   });
   return router;
 }

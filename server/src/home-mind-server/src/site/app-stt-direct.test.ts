@@ -18,7 +18,7 @@ describe("la dictée en direct, par la porte des applications", () => {
         const p = { rappels, envoyes: [] as string[] };
         prises.push(p);
         queueMicrotask(() => rappels.message(JSON.stringify({ type: "session.created" })));
-        return { envoie: (m) => { p.envoyes.push(m); }, ferme: () => {} };
+        return { envoie: (m) => { p.envoyes.push(m); return true; }, ferme: () => {} };
       },
     });
     b = await bench(ROLES, { sttDirect: direct, transcribe: async () => "" });
@@ -47,7 +47,9 @@ describe("la dictée en direct, par la porte des applications", () => {
     const hors = await tel("POST", `/igor/stt/direct/${id}/3`, Buffer.alloc(10, 1), "application/octet-stream");
     expect(hors.status).toBe(400);
     expect(await hors.json()).toEqual({ error: "ordre" });
-    expect((await tel("POST", `/igor/stt/direct/${id}/0`, Buffer.alloc(70_000, 1), "application/octet-stream")).status).toBe(413);
+    const gros = await tel("POST", `/igor/stt/direct/${id}/0`, Buffer.alloc(70_000, 1), "application/octet-stream");
+    expect(gros.status).toBe(413);
+    expect(await gros.json()).toEqual({ error: "trop" });
     const inconnu = await tel("POST", "/igor/stt/direct/00000000-0000-4000-8000-000000000000/0", Buffer.alloc(10, 1), "application/octet-stream");
     expect(inconnu.status).toBe(404);
     expect(await inconnu.json()).toEqual({ error: "introuvable" });

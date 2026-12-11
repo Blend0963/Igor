@@ -13,7 +13,7 @@ class FauxMistral {
   ouvre: OuvrePrise = (url, entetes, rappels) => {
     this.url = url; this.entetes = entetes; this.rappels = rappels;
     if (this.repondOuverture) queueMicrotask(() => this.dit({ type: "session.created", session: { request_id: "r", model: "m" } }));
-    return { envoie: (m) => { this.envoyes.push(JSON.parse(m)); }, ferme: () => { this.fermee = true; } };
+    return { envoie: (m) => { this.envoyes.push(JSON.parse(m)); return true; }, ferme: () => { this.fermee = true; } };
   };
   dit(e: Record<string, unknown>) { this.rappels.message(JSON.stringify(e)); }
   types() { return this.envoyes.map((e) => e.type); }
@@ -151,5 +151,85 @@ describe("la dictée en direct, relayée vers la transcription en temps réel de
     await d.ouvre("tel2");
     avance(3_600_001);
     await d.ouvre("tel1");
+  });
+
+  it("relecture : une trame illisible (null, un nombre) ne fait jamais tomber le serveur", async () => {
+    const { d, faux } = banc();
+    await d.ouvre("tel1");
+    expect(() => faux.rappels.message("null")).not.toThrow();
+    expect(() => faux.rappels.message("42")).not.toThrow();
+  });
+
+  it("relecture : le balayage ne coupe pas une fin en cours ; le texte final arrive quand même", async () => {
+    const { d, faux, avance } = banc({ delaiFin: 1000 });
+    const { id } = await d.ouvre("tel1");
+    await d.morceau("tel1", id, 0, pcm(3_200));
+    faux.dit({ type: "transcription.text.delta", text: "bonjour" });
+    avance(9_000);
+    const fin = d.fin("tel1", id);
+    avance(1_500); d.balaye();
+    expect(faux.fermee).toBe(false);
+    faux.dit({ type: "transcription.done", text: "bonjour tout le monde" });
+    expect(await fin).toEqual({ texte: "bonjour tout le monde" });
+  });
+
+  it("relecture : deux fins en même temps rendent le même texte, une seule dépense, un seul flush", async () => {
+    const { d, faux, depenses } = banc({ delaiFin: 1000 });
+    const { id } = await d.ouvre("tel1");
+    await d.morceau("tel1", id, 0, pcm(32_000));
+    const a = d.fin("tel1", id);
+    const b = d.fin("tel1", id);
+    faux.dit({ type: "transcription.done", text: "salut" });
+    expect(await a).toEqual({ texte: "salut" });
+    expect(await b).toEqual({ texte: "salut" });
+    expect(depenses).toHaveLength(1);
+    expect(faux.types().filter((t) => t === "input_audio.flush")).toHaveLength(1);
+  });
+
+  it("relecture : une session annulée ou balayée après de l'audio note quand même sa dépense, une fois", async () => {
+    const { d, depenses } = banc();
+    const { id } = await d.ouvre("tel1");
+    await d.morceau("tel1", id, 0, pcm(32_000));
+    d.annule("tel1", id);
+    d.annule("tel1", id);
+    expect(depenses).toEqual([expect.objectContaining({ secondes: 1 })]);
+    const autre = banc();
+    await autre.d.ouvre("tel1");
+    autre.d.balaye();
+    expect(autre.depenses).toEqual([]);
+  });
+
+  it("relecture : au-delà de 3 min, le morceau est refusé mais la session reste, et la fin rend le texte", async () => {
+    const { d, faux } = banc();
+    const { id } = await d.ouvre("tel1");
+    let n = 0;
+    for (; n < 90; n++) await d.morceau("tel1", id, n, pcm(64_000));
+    faux.dit({ type: "transcription.text.delta", text: "très long" });
+    await expect(d.morceau("tel1", id, n, pcm(64_000))).rejects.toMatchObject({ code: "trop" });
+    expect(await d.fin("tel1", id)).toEqual({ texte: "très long" });
+  });
+
+  it("relecture : un morceau rejoué (réponse perdue) est accepté sans être renvoyé", async () => {
+    const { d, faux } = banc();
+    const { id } = await d.ouvre("tel1");
+    await d.morceau("tel1", id, 0, pcm(100));
+    faux.dit({ type: "transcription.text.delta", text: "oui" });
+    expect(await d.morceau("tel1", id, 0, pcm(100))).toEqual({ texte: "oui", sur: "" });
+    expect(faux.types().filter((t) => t === "input_audio.append")).toHaveLength(1);
+    await expect(d.morceau("tel1", id, 0, pcm(102))).rejects.toMatchObject({ code: "ordre" });
+    await d.morceau("tel1", id, 1, pcm(100));
+  });
+
+  it("relecture : un morceau que la prise n'a pas pu envoyer répond indisponible", async () => {
+    let ouverte = true;
+    let rappels!: RappelsPrise;
+    const d = new DicteesDirectes({
+      cle: "XXX", modele: "m", base: "https://api.mistral.ai/v1", balayage: false, delaiOuvertureMs: 50, log: () => {},
+      ouvre: (_u, _e, r) => { rappels = r; queueMicrotask(() => r.message(JSON.stringify({ type: "session.created" }))); return { envoie: () => ouverte, ferme: () => {} }; },
+    });
+    const { id } = await d.ouvre("tel1");
+    void rappels;
+    ouverte = false;
+    await expect(d.morceau("tel1", id, 0, pcm(100))).rejects.toMatchObject({ code: "indisponible" });
   });
 });

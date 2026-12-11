@@ -28,7 +28,8 @@ export interface RappelsPrise {
 }
 
 export interface PriseTempsReel {
-  envoie(message: string): void;
+  /** Faux quand la prise n'est plus ouverte : le message n'est pas parti. */
+  envoie(message: string): boolean;
   ferme(): void;
 }
 
@@ -75,6 +76,11 @@ interface Session {
   quandFini?: () => void;
   quandCree?: (ok: boolean) => void;
   cree: boolean;
+  /** La taille du dernier morceau accepté (pour reconnaître un morceau rejoué). */
+  derniereTaille: number;
+  /** La fin en cours : une seule par session, rendue à tous les appels. */
+  enFin?: Promise<{ texte: string }>;
+  depensee: boolean;
 }
 
 export class DicteesDirectes {
@@ -116,7 +122,7 @@ export class DicteesDirectes {
         resolve(false);
         return;
       }
-      s = { id, appareil, prise, attendu: 0, octets: 0, debut: t, dernier: t, deltas: "", segments: "", enErreur: false, ferme: false, cree: false, quandCree: resolve };
+      s = { id, appareil, prise, attendu: 0, octets: 0, debut: t, dernier: t, deltas: "", segments: "", enErreur: false, ferme: false, cree: false, quandCree: resolve, derniereTaille: 0, depensee: false };
     });
     if (!s) throw new ErreurDirecte("indisponible");
     this.sessions.set(id, s);
@@ -134,10 +140,18 @@ export class DicteesDirectes {
   async morceau(appareil: string, id: string, n: number, pcm: Buffer): Promise<{ texte: string; sur: string }> {
     const s = this.session(appareil, id);
     if (s.enErreur || s.ferme) { this.clot(s); throw new ErreurDirecte("indisponible"); }
+    if (s.enFin) throw new ErreurDirecte("ordre");
+    // Un morceau rejoué (sa réponse s'est perdue en route) : accepté sans être renvoyé.
+    if (n === s.attendu - 1 && pcm.length === s.derniereTaille) return { texte: s.deltas.trim(), sur: s.segments.trim() };
     if (n !== s.attendu) throw new ErreurDirecte("ordre");
     if (pcm.length === 0 || pcm.length % 2 !== 0 || pcm.length > MORCEAU_MAX) throw new ErreurDirecte("invalide");
-    if (s.octets + pcm.length > AUDIO_MAX_S * OCTETS_PAR_SECONDE) { this.clot(s); throw new ErreurDirecte("trop"); }
-    s.prise.envoie(JSON.stringify({ type: "input_audio.append", audio: pcm.toString("base64") }));
+    // Au-delà de 3 min : ce morceau est refusé, la session reste pour que la fin rende le texte déjà entendu.
+    if (s.octets + pcm.length > AUDIO_MAX_S * OCTETS_PAR_SECONDE) throw new ErreurDirecte("trop");
+    if (!s.prise.envoie(JSON.stringify({ type: "input_audio.append", audio: pcm.toString("base64") }))) {
+      this.clot(s);
+      throw new ErreurDirecte("indisponible");
+    }
+    s.derniereTaille = pcm.length;
     s.attendu++;
     s.octets += pcm.length;
     s.dernier = this.now();
@@ -146,6 +160,12 @@ export class DicteesDirectes {
 
   async fin(appareil: string, id: string): Promise<{ texte: string }> {
     const s = this.session(appareil, id);
+    // Une seule fin par session : un second appel (l'application qui relance après une coupure) attend la même.
+    s.enFin ??= this.termine(s);
+    return s.enFin;
+  }
+
+  private async termine(s: Session): Promise<{ texte: string }> {
     const debut = Date.now();
     if (!s.enErreur && !s.ferme && !s.fini) {
       const fini = new Promise<void>((resolve) => { s.quandFini = resolve; });
@@ -155,10 +175,8 @@ export class DicteesDirectes {
     }
     const enErreur = s.enErreur && !s.fini;
     const texte = (s.fini?.texte ?? s.deltas).trim();
-    const secondes = s.fini?.secondes ?? s.octets / OCTETS_PAR_SECONDE;
     this.clot(s);
     if (enErreur && !texte) throw new ErreurDirecte("indisponible");
-    this.o.depense?.({ modele: this.o.modele, ...(secondes > 0 ? { secondes } : {}) });
     this.log(`[stt direct] ${(s.octets / OCTETS_PAR_SECONDE).toFixed(1)} s d'audio → ${texte.length} caractères, fin en ${((Date.now() - debut) / 1000).toFixed(1)} s`);
     return { texte };
   }
@@ -168,10 +186,11 @@ export class DicteesDirectes {
     if (s && s.appareil === appareil) this.clot(s);
   }
 
-  /** Ferme les sessions muettes depuis 10 s ou ouvertes depuis plus de 3 min. */
+  /** Ferme les sessions muettes depuis 10 s ou ouvertes depuis plus de 3 min ; jamais une fin en cours (son délai la borne). */
   balaye(): void {
     const t = this.now();
     for (const s of this.sessions.values()) {
+      if (s.enFin) continue;
       if (t - s.dernier > SILENCE_MAX_MS || t - s.debut > DUREE_MAX_MS) this.clot(s);
     }
   }
@@ -187,6 +206,7 @@ export class DicteesDirectes {
     if (!s) return;
     let e: { type?: unknown; text?: unknown; usage?: { prompt_audio_seconds?: unknown } };
     try { e = JSON.parse(texte); } catch { return; }
+    if (!e || typeof e !== "object") return;
     switch (e.type) {
       case "session.created":
         s.cree = true;
@@ -216,6 +236,12 @@ export class DicteesDirectes {
 
   private clot(s: Session): void {
     this.sessions.delete(s.id);
+    // L'audio envoyé est facturé, que la session finisse, soit annulée ou balayée : noté une fois.
+    if (!s.depensee && s.octets > 0) {
+      s.depensee = true;
+      const secondes = s.fini?.secondes ?? s.octets / OCTETS_PAR_SECONDE;
+      this.o.depense?.({ modele: this.o.modele, ...(secondes > 0 ? { secondes } : {}) });
+    }
     s.quandCree?.(false);
     s.quandFini?.();
     try { s.prise.ferme(); } catch { /* déjà fermée */ }
@@ -229,14 +255,23 @@ function attendre(ms: number): Promise<void> {
 /** La vraie prise : le WebSocket d'undici, qui accepte l'en-tête d'autorisation (pas celui du navigateur). */
 const ouvreWebSocket: OuvrePrise = (url, entetes, rappels) => {
   const ws = new WebSocket(url, { headers: entetes });
+  // Une trame binaire arrive en ArrayBuffer (par défaut un Blob, que Buffer.from refuse).
+  ws.binaryType = "arraybuffer";
+  // Une exception dans un écouteur partirait en uncaughtException et ferait tomber le cœur : tout est rattrapé.
   ws.addEventListener("message", (ev: { data: unknown }) => {
-    const d = ev.data;
-    rappels.message(typeof d === "string" ? d : Buffer.from(d as ArrayBuffer).toString("utf8"));
+    try {
+      const d = ev.data;
+      if (typeof d === "string") rappels.message(d);
+      else if (d instanceof ArrayBuffer) rappels.message(Buffer.from(d).toString("utf8"));
+    } catch { /* trame ignorée */ }
   });
-  ws.addEventListener("close", () => rappels.fermee());
-  ws.addEventListener("error", () => rappels.fermee());
+  ws.addEventListener("close", () => { try { rappels.fermee(); } catch { /* rien */ } });
+  ws.addEventListener("error", () => { try { rappels.fermee(); } catch { /* rien */ } });
   return {
-    envoie: (m) => { if (ws.readyState === 1) ws.send(m); },
+    envoie: (m) => {
+      if (ws.readyState !== 1) return false;
+      try { ws.send(m); return true; } catch { return false; }
+    },
     ferme: () => { try { ws.close(1000); } catch { /* déjà fermée */ } },
   };
 };
