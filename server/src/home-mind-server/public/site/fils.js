@@ -188,7 +188,8 @@
       else if (garder && v !== f.titre) renommer(f.id, v); else dessinerListe();
     }
     i.onkeydown = function (e) { if (e.key === "Enter") finir(true); if (e.key === "Escape") finir(false); };
-    i.onblur = function () { finir(true); };
+    // Quitter le champ garde un nom tapé ; un champ vidé n'est rendu à Igor que par Entrée.
+    i.onblur = function () { finir(!!i.value.trim()); };
     i.onclick = function (e) { e.stopPropagation(); };
   }
   function renommer(id, titre) {

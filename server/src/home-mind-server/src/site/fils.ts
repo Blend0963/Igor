@@ -48,9 +48,10 @@ export function texteATitrer(questions: string[]): string {
 }
 
 /** Igor doit-il chercher un nom, à la question n° `rang` (1 pour la première) ? */
-export function aTitrer(f: Pick<FilFiche, "titreDonne" | "titreIa">, rang: number): boolean {
+export function aTitrer(f: Pick<FilFiche, "titre" | "titreDonne" | "titreIa">, rang: number): boolean {
   if (f.titreDonne) return false;
-  if (f.titreIa === undefined) return true;
+  // Sans `titreIa` : pas encore de nom (Igor cherche), ou un nom d'Igor d'avant `titreIa`, qu'on garde.
+  if (f.titreIa === undefined) return f.titre === undefined;
   return f.titreIa < TITRE_AFFINE && rang >= TITRE_AFFINE;
 }
 
@@ -481,17 +482,35 @@ export class Fils {
     }
     this.deps.registre.put(next);
     if (rendu) {
-      const titre = await this.titrerMaintenant(p, id);
-      if (titre) return { ok: true, titre };
+      // Le nom montré : celui qu'Igor vient de choisir, sinon celui de la liste (les premiers mots), jamais vide.
+      const titre = (await this.titrerMaintenant(p, id)) ?? (await this.titreStocke(p, id).catch(() => undefined)) ?? "Nouveau fil";
+      return { ok: true, titre };
     }
     return { ok: true };
   }
 
+  /** « Igor choisit » à la demande : une fois par minute et par fil, 30 fois par jour et par personne. */
+  private readonly titresDemandes = new Map<string, number>();
+  private titresDuJour: { jour: number; n: Map<string, number> } = { jour: 0, n: new Map() };
+  private prendreTitre(p: Personne, id: string): boolean {
+    const t = this.now();
+    const cle = `${p.user}/${id}`;
+    if (t - (this.titresDemandes.get(cle) ?? -Infinity) < 60_000) return false;
+    const jour = Math.floor(t / 86_400_000);
+    if (this.titresDuJour.jour !== jour) this.titresDuJour = { jour, n: new Map() };
+    const n = this.titresDuJour.n.get(p.user) ?? 0;
+    if (n >= 30) return false;
+    this.titresDuJour.n.set(p.user, n + 1);
+    this.titresDemandes.set(cle, t);
+    if (this.titresDemandes.size > 2000) this.titresDemandes.clear();
+    return true;
+  }
+
   /** Un nom rendu à Igor : il le choisit tout de suite si le fil a déjà des questions. */
   private async titrerMaintenant(p: Personne, id: string): Promise<string | undefined> {
-    if (!this.deps.generateTitle) return undefined;
+    if (!this.deps.generateTitle || !p.parler) return undefined;
     const questions = (await this.messagesDe(p, id).catch(() => [] as ConversationMessage[])).filter((m) => m.role === "user").map((m) => m.content);
-    if (!questions.length) return undefined;
+    if (!questions.length || !this.prendreTitre(p, id)) return undefined;
     const brut = await this.deps.generateTitle(texteATitrer(questions)).catch(() => undefined);
     const titre = brut ? propre(brut, FILS_LIMITES.titre) : "";
     const fiche = this.deps.registre.get(p.user, id);
@@ -713,12 +732,13 @@ export class Fils {
     const apres = await this.messagesDe(p, id).catch(() => [] as ConversationMessage[]);
     const question = [...apres].reverse().find((m) => m.role === "user");
     const reponse = response ? [...apres].reverse().find((m) => m.role === "assistant") : undefined;
+    // Le nom d'abord, la fiche ensuite : relue après l'attente, elle garde un nom donné ou une épingle posés entre-temps.
+    const t = await titre;
     const fiche = this.deps.registre.get(p.user, id);
     if (fiche) {
       const next: FilFiche = { ...fiche, maj: this.now() };
       if (reponse && etapes.length) next.etapes = this.borne({ ...(fiche.etapes ?? {}), [reponse.id]: etapes }, apres);
       if (question && envoi.images.length) next.pieces = this.borne({ ...(fiche.pieces ?? {}), [question.id]: envoi.images.map((i, n) => ({ nom: i.nom ?? `image-${n + 1}`, type: i.type })) }, apres);
-      const t = await titre;
       if (t && !next.titreDonne) {
         const propreT = propre(t, FILS_LIMITES.titre);
         if (propreT) {

@@ -156,4 +156,9 @@ describe("TitreIa : la sûreté", () => {
     await b.fini();
     expect(b.store.lire("alex", n.id)!.titre.length).toBeLessThanOrEqual(80);
   });
+
+  it("un faux délimiteur ne se reconstruit pas en retirant les autres", () => {
+    expect(entreeTitreNote("NOTE>><<<> fin")).not.toMatch(/NOTE>>>[\s\S]*\nNOTE>>>/);
+    expect(entreeTitreNote("a<<<<<<b>>>>>>c").split("\n")[1]).not.toMatch(/<<<|>>>/);
+  });
 });

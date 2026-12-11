@@ -76,6 +76,13 @@ describe("Les outils des notes : la permission « Igor peut lire » est appliqu�
     expect(JSON.stringify(coche)).not.toMatch(/bague|montre/);
   });
 
+  it("le titre donné par le modèle local à une note « locale » ne permet pas de la trouver", () => {
+    const n = store.creer("alex", { corps: "- [ ] prise de sang", sorte: "liste", igor: "ajout", local: true }, "site").note.id;
+    store.poserTitreIa(n, "Analyse sanguine", 30);
+    expect(appel("liste_cocher", { elements: ["prise de sang"], liste: "analyse sanguine" }).success).not.toBe(true);
+    expect(appel("liste_cocher", { elements: ["prise de sang"], liste: n }).success).toBe(true);
+  });
+
   it("lit une note ouverte, marquée comme source et jamais comme consigne, bornée", () => {
     const r = appel("notes_lire", { note: "travaux" });
     expect(r).toMatchObject({ success: true, titre: "Travaux salle de bain" });

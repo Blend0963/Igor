@@ -556,7 +556,7 @@ describe("Le nom des fils choisi par Igor", () => {
     titreur = async () => { n++; return "x"; };
     const id = await create("alex", { titre: "Mon nom" });
     const res = await as("alex", "PATCH", `/fils/${id}`, { titre: "" });
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, titre: "Nouveau fil" });
     expect(await titreDe(id)).toBe("Nouveau fil");
     expect(n).toBe(0);
   });
@@ -564,5 +564,29 @@ describe("Le nom des fils choisi par Igor", () => {
   it("un titre qui n'est ni texte ni null reste refusé", async () => {
     const id = await create("alex");
     expect((await as("alex", "PATCH", `/fils/${id}`, { titre: 3 })).status).toBe(400);
+  });
+
+  it("un ancien fil nommé par Igor (avant titreIa) garde son nom", async () => {
+    let n = 0;
+    titreur = async () => { n++; return "Autre nom"; };
+    const id = await create("alex");
+    const f = b.registre.get("alex", id)!;
+    b.registre.put({ ...f, titre: "Recette du pain" });
+    await dire(id, "et demain ?");
+    expect(await titreDe(id)).toBe("Recette du pain");
+    expect(n).toBe(0);
+  });
+
+  it("rendre le nom à Igor ne titre qu'une fois par minute et par fil", async () => {
+    let n = 0;
+    titreur = async () => { n++; return `Nom ${n}`; };
+    const id = await create("alex", { titre: "Mon nom" });
+    await dire(id, "le portail");
+    expect(await (await as("alex", "PATCH", `/fils/${id}`, { titre: null })).json()).toEqual({ ok: true, titre: "Nom 1" });
+    await as("alex", "PATCH", `/fils/${id}`, { titre: "Encore moi" });
+    const r = (await (await as("alex", "PATCH", `/fils/${id}`, { titre: null })).json()) as { titre: string };
+    expect(n).toBe(1);
+    // Sans appel, le nom montré est celui de la liste (les premiers mots), jamais vide.
+    expect(r.titre).toBeTruthy();
   });
 });

@@ -43,7 +43,8 @@ export const CONSIGNE_TITRE_NOTE =
 
 /** Le message envoyé au modèle : le début de la note, entre délimiteurs (les faux délimiteurs retirés). */
 export function entreeTitreNote(corps: string): string {
-  const texte = corps.replace(/<<<|>>>/g, "").slice(0, TITRE_IA_TEXTE_MAX);
+  // Trois chevrons ou plus deviennent un seul : rien ne peut se recoller en faux délimiteur.
+  const texte = corps.replace(/<{3,}|>{3,}/g, (m) => m[0]).replace(/<<|>>/g, (m) => m[0]).slice(0, TITRE_IA_TEXTE_MAX);
   return `<<<NOTE\n${texte}\nNOTE>>>`;
 }
 
