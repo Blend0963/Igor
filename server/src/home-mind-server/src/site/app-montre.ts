@@ -331,7 +331,7 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
 
   // La carte Sport (croquis 95) : les photos d'une sortie et « Tous mes passages » (montre-photos.ts, montre-passages.ts).
   photosLectures(router, { carnet, qui: cleQuota, log: p.log });
-  passagesRoute(router, { carnet, now });
+  passagesRoute(router, { carnet, now, cle: cleQuota });
 
   router.post("/montre/effacer-tout", (req, res) => {
     const c = carnet(req, res);

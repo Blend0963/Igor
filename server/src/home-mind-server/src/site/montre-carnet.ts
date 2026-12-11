@@ -193,6 +193,8 @@ export class CarnetMontre {
     this.maxOctets = options.maxOctets ?? CARNET_MAX_OCTETS;
     this.db = new Database(chemin);
     if (chemin !== ":memory:") chmodSync(chemin, 0o600);
+    // Ce qui est effacé (une photo, une séance) est écrasé sur le disque, pas seulement oublié.
+    this.db.pragma("secure_delete = ON");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS jours (date TEXT PRIMARY KEY, json TEXT NOT NULL, maj INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS nuits (id TEXT PRIMARY KEY, debut INTEGER NOT NULL, json TEXT NOT NULL);
@@ -428,10 +430,12 @@ export class CarnetMontre {
     const r = this.db.prepare("SELECT resume_json FROM seances WHERE id = ?").get(id) as { resume_json: string } | undefined;
     if (!r) return false;
     const fitId = (JSON.parse(r.resume_json) as ResumeSeance).fitId;
-    this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
-    this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
-    this.db.prepare("DELETE FROM photos WHERE seance = ?").run(id);
-    if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM photos WHERE seance = ?").run(id);
+      if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
+    })();
     return true;
   }
 

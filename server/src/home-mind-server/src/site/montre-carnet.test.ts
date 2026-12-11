@@ -12,6 +12,12 @@ const T = Date.UTC(2026, 11, 7, 12);
 const s = () => lireSeance(seance())!;
 
 describe("le carnet de la montre, par personne", () => {
+  it("ce qui est effacé est écrasé sur le disque (secure_delete)", () => {
+    const c = new CarnetMontre(":memory:");
+    expect(c.base.pragma("secure_delete", { simple: true })).toBe(1);
+    c.fermer();
+  });
+
   it("un fichier par personne, nommé par la clé base64url, dossier 700 et fichier 600", () => {
     const dir = mkdtempSync(join(tmpdir(), "carnet-"));
     const carnets = new Carnets({ dossier: dir, now: () => T });

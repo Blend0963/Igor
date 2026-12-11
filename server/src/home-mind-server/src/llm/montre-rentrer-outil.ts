@@ -2,7 +2,7 @@
  * « Rentrer » demandé à Igor (conception « finir la montre » du 11 décembre 2026, § 2) : un outil qui envoie
  * l'ordre `rentrer` (site/device-messages.ts, `DeviceMessages.rentrer`) aux téléphones `phone: "tout"` de la
  * personne du tour. Le téléphone lit alors sa position, demande l'itinéraire à igor-geo et l'envoie à la
- * montre : le site ne voit ni ne garde aucune position.
+ * montre : le site ne garde aucune position (celle de l'appareil ne fait que passer, comme pour la carte).
  *
  *   montre_rentrer({mode?: "pied" | "velo"})   à pied par défaut ; rend le nombre de téléphones atteints
  *

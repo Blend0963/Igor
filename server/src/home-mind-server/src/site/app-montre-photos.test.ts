@@ -7,7 +7,7 @@ import { bench, type Bench } from "./app-test-kit.js";
 import { Carnets } from "./montre-carnet.js";
 import { siteMontreRoutes, type MontreOptions } from "./app-montre.js";
 import { jpegSansMeta, PHOTO_MAX_OCTETS, PHOTOS_PAR_SEANCE } from "./montre-photos.js";
-import { PASSAGES_POINTS, PASSAGES_SEANCES } from "./montre-passages.js";
+import { lirePassages, PASSAGES_PAR_MINUTE, PASSAGES_POINTS, PASSAGES_SEANCES } from "./montre-passages.js";
 import { seance, seanceSalle, trace } from "./montre-test-kit.js";
 
 // La carte Sport (croquis 95, conception « finir la montre » §3) : les photos d'une sortie et « Tous mes
@@ -143,7 +143,7 @@ describe("PUT /montre/seance/:id/photo/:pid : une photo de la sortie (téléphon
     const lue = await tel("GET", `/montre/seance/${SID}/photo/img_42-a`);
     expect(lue.status).toBe(200);
     expect(lue.headers.get("content-type")).toBe("image/jpeg");
-    expect(lue.headers.get("cache-control")).toBe("private");
+    expect(lue.headers.get("cache-control")).toBe("private, no-store");
     expect(lue.headers.get("x-content-type-options")).toBe("nosniff");
     const octets = Buffer.from(await lue.arrayBuffer());
     expect(octets.equals(photo(false))).toBe(true);
@@ -271,7 +271,7 @@ describe("les photos par la porte du navigateur", () => {
     expect((await (await nav("GET", `/montre/seance/${SID}/photos`)).json() as Lu).photos).toHaveLength(1);
     const img = await nav("GET", `/montre/seance/${SID}/photo/p1`);
     expect(img.headers.get("content-type")).toBe("image/jpeg");
-    expect(img.headers.get("cache-control")).toBe("private");
+    expect(img.headers.get("cache-control")).toBe("private, no-store");
     // Le navigateur n'envoie pas de photo.
     expect((await nav("PUT", `/montre/seance/${SID}/photo/p2`)).status).toBe(404);
     // Retirer : sans X-Igor-Site, refusé.
@@ -333,6 +333,35 @@ describe("GET /montre/passages : la carte de chaleur des séances d'un même typ
     const tel = await x.b.device("telephone");
     const r = await (await tel("GET", "/montre/passages?sport=course&jours=3650")).json() as Lu;
     expect(r.traces).toHaveLength(200);
+  });
+
+  it("chaque trace n'est décompressée qu'une fois ; une séance réécrite l'est de nouveau", async () => {
+    const x = await banc();
+    const c = x.carnets.pour("proprietaire");
+    const { lireSeance } = await import("./montre-contrat.js");
+    const { gunzipSync } = await import("node:zlib");
+    for (let i = 0; i < 3; i++) c.ecrireSeance(lireSeance(seance({ id: `s-c-${i}`, debut: 1_990_000_000_000 + i * 1000, dureeS: 60 }, trace({ secondes: 60 })))!);
+    let n = 0;
+    const compte = (b: Buffer) => { n++; return gunzipSync(b); };
+    const a = lirePassages(c, "course", 0, compte);
+    expect(n).toBe(3);
+    expect(lirePassages(c, "course", 0, compte)).toEqual(a);
+    expect(n).toBe(3);
+    c.effacerSeance("s-c-1");
+    c.ecrireSeance(lireSeance(seance({ id: "s-c-1", debut: 1_990_000_001_000, dureeS: 120 }, trace({ secondes: 120 })))!);
+    lirePassages(c, "course", 0, compte);
+    expect(n).toBe(4);
+  });
+
+  it("6 demandes valables par minute et par appareil, puis 429 ; les demandes refusées ne comptent pas", async () => {
+    expect(PASSAGES_PAR_MINUTE).toBe(6);
+    const x = await banc();
+    const tel = await x.b.device("telephone");
+    for (let i = 0; i < 3; i++) expect((await tel("GET", "/montre/passages?sport=course&jours=0")).status).toBe(400);
+    for (let i = 0; i < 6; i++) expect((await tel("GET", "/montre/passages?sport=course&jours=30")).status, String(i)).toBe(200);
+    const r = await tel("GET", "/montre/passages?sport=course&jours=30");
+    expect(r.status).toBe(429);
+    expect(await r.json() as Lu).toEqual({ ok: false, error: "too soon" });
   });
 
   it("aux deux portes ; le mur et la tablette : 403", async () => {

@@ -11,7 +11,7 @@
  *          JPEG mal formé) ; 404 « séance inconnue » ; 409 « trop de photos » (PHOTOS_PAR_SEANCE = 50) ;
  *          429 « too soon » (PHOTOS_PAR_MINUTE par appareil) ; 507 « carnet plein »
  *   GET    /montre/seance/:id/photos       (deux portes) → {photos: [{id, t | null, lat | null, lon | null, octets}]}
- *   GET    /montre/seance/:id/photo/:pid   (deux portes) → image/jpeg, Cache-Control: private
+ *   GET    /montre/seance/:id/photo/:pid   (deux portes) → image/jpeg, Cache-Control: private, no-store
  *   DELETE /montre/seance/:id/photo/:pid   (deux portes ; X-Igor-Site au navigateur) → {ok}
  *
  * La position est gardée à 5 décimales. Les photos suivent la règle de la santé : ni Home Assistant, ni
@@ -146,7 +146,7 @@ export function photosLectures(router: Router, p: {
     const r = ID_PHOTO.test(pid) ? (s.c.base.prepare("SELECT octets FROM photos WHERE seance = ? AND id = ?").get(s.id, pid) as { octets: Buffer } | undefined) : undefined;
     if (!r) return void erreur(res, 404, "introuvable");
     res.setHeader("Content-Type", "image/jpeg");
-    res.setHeader("Cache-Control", "private");
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.end(r.octets);
   });
