@@ -17,6 +17,12 @@
  *    d'un Jour, la puissance d'un Flux, le Training Effect, la puissance, les longueurs, le solaire et les
  *    étapes d'une Seance, et l'état de la montre (`lireEtat`). Tous facultatifs (un envoi d'avant reste
  *    valable) ; une valeur hors bornes devient null et un point faux est oublié, sans refuser l'ensemble ;
+ *  - un point ou un tour faux ne fait jamais refuser l'ensemble (0.81.0 : les séances importées de
+ *    Gadgetbridge) : un point de flux dont `t` est faux est oublié avec toutes ses colonnes, une valeur de
+ *    colonne hors bornes devient null, une colonne qui n'a pas la longueur de `t` est oubliée, un tour ou un
+ *    point de jour faux est oublié (1 000 tours, 2 000 points, 50 000 points de flux gardés au plus), une
+ *    mesure hors bornes de la séance ou du jour devient null. Seuls restent des refus : `v` ou `type` faux,
+ *    l'identifiant de la séance (ou la date du jour), le début et la durée absents ou absurdes ;
  *  - en plus, des bornes de vraisemblance sur chaque mesure, et des identifiants sûrs : celui d'une
  *    séance et de son FIT passent dans une adresse (`/site/app/montre/seance/<id>`), dont la porte
  *    n'accepte que `[a-z0-9_-]` : ils sont en minuscules (`s-<numéro de série>-<time_created>`).
@@ -50,14 +56,33 @@ const ms = z.number().int().min(0).max(1e13);
 const ent = (min: number, max: number) => z.number().int().min(min).max(max).nullish().transform((v) => v ?? null);
 const reel = (min: number, max: number) => z.number().min(min).max(max).nullish().transform((v) => v ?? null);
 /** Un pouls : la montre dit 255 (ou 0) quand elle n'a pas de mesure (retirée du poignet) ; hors de 25 à 240, aucun pouls. */
-const pouls = z.number().int().nullish().transform((v) => (v != null && v >= 25 && v <= 240 ? v : null));
-const col = <T extends z.ZodTypeAny>(t: T) => z.array(t.nullable()).max(FLUX_MAX_POINTS).nullish().transform((v) => v ?? []);
+const pouls = z.unknown().optional().transform((v): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 25 && v <= 240 ? v : null));
 const dateValide = z.string().regex(DATE).refine((d) => !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().startsWith(d));
+
+/** Un champ facultatif lu sans jamais refuser l'ensemble : mal formé, il devient null. */
+const facultatif = <T>(t: z.ZodType<T>) => z.unknown().optional().transform((v): T | null => { const r = t.safeParse(v); return r.success ? r.data : null; });
+
+/**
+ * Une liste lue sans jamais refuser l'ensemble : un élément mal formé est oublié, `max` gardés au plus ; au-delà
+ * de `max * 4` éléments reçus, le reste n'est pas lu ; autre chose qu'une liste : vide.
+ */
+const liste = <T>(t: z.ZodType<T>, max: number) => z.unknown().optional().transform((l): T[] => {
+  if (!Array.isArray(l)) return [];
+  const gardes: T[] = [];
+  for (let i = 0; i < l.length && i < max * 4 && gardes.length < max; i++) {
+    const r = t.safeParse(l[i]);
+    if (r.success) gardes.push(r.data);
+  }
+  return gardes;
+});
+/** Un nombre facultatif borné : hors bornes ou mal formé, null. */
+const fEnt = (min: number, max: number) => facultatif(z.number().int().min(min).max(max));
+const fReel = (min: number, max: number) => facultatif(z.number().min(min).max(max));
 
 const pointJour = z.object({
   t: ms,
-  bpm: pouls, stress: ent(-10, 100), energie: ent(0, 100), spo2: ent(0, 100),
-  respiration: reel(0, 100), pas: ent(0, 1_000_000),
+  bpm: pouls, stress: fEnt(-10, 100), energie: fEnt(0, 100), spo2: fEnt(0, 100),
+  respiration: fReel(0, 100), pas: fEnt(0, 1_000_000),
 });
 
 /** Une activité détectée seule par la montre (Move IQ) : 10 min à 24 h ; une mal formée est oubliée. */
@@ -65,16 +90,6 @@ export const DETECTIONS_MAX = 100;
 const detection = z.object({ debut: ms, dureeS: z.number().int().min(1).max(86_400), type: z.string().regex(CLE_ACTIVITE) });
 const detections = z.array(z.unknown()).max(1_000).nullish().transform((l) =>
   (l ?? []).flatMap((d) => { const r = detection.safeParse(d); return r.success ? [r.data] : []; }).slice(0, DETECTIONS_MAX));
-/** Un champ facultatif lu sans jamais refuser l'ensemble : mal formé, il devient null. */
-const facultatif = <T>(t: z.ZodType<T>) => z.unknown().optional().transform((v): T | null => { const r = t.safeParse(v); return r.success ? r.data : null; });
-
-/** Une liste lue sans jamais refuser l'ensemble : un élément mal formé est oublié, `max` gardés au plus. */
-const liste = <T>(t: z.ZodType<T>, max: number) => z.array(z.unknown()).max(max * 4).nullish().transform((l) =>
-  (l ?? []).flatMap((x) => { const r = t.safeParse(x); return r.success ? [r.data] : []; }).slice(0, max));
-/** Un nombre facultatif borné : hors bornes ou mal formé, null. */
-const fEnt = (min: number, max: number) => facultatif(z.number().int().min(min).max(max));
-const fReel = (min: number, max: number) => facultatif(z.number().min(min).max(max));
-
 /** Les plafonds du contrat Kotlin (`Jour.MAX_SOLAIRE`, `Jour.MAX_BATTERIE`, `Seance.MAX_ETAPES`). */
 export const SOLAIRE_MAX = 2_000;
 export const BATTERIE_MAX = 500;
@@ -95,8 +110,8 @@ const vfcSchema = z.object({
 const jourSchema = z.object({
   v: z.literal(1), type: z.literal("jour"),
   date: dateValide,
-  points: z.array(pointJour).max(JOUR_MAX_POINTS),
-  repos: pouls, pas: ent(0, 1_000_000), calories: ent(0, 100_000),
+  points: liste(pointJour, JOUR_MAX_POINTS),
+  repos: pouls, pas: fEnt(0, 1_000_000), calories: fEnt(0, 100_000),
   detections,
   distanceM: fReel(0, 1_000_000), montee: fReel(0, 20_000), descente: fReel(0, 20_000),
   minutesModerees: fEnt(0, 1_440), minutesSoutenues: fEnt(0, 1_440),
@@ -114,17 +129,44 @@ const nuitSchema = z.object({
   phases: z.array(phase).max(2_000), score: ent(0, 100),
 }).refine((n) => n.fin >= n.debut && n.fin - n.debut <= 24 * 3_600_000);
 
-const fluxSchema = z.object({
-  t: z.array(z.number().int().min(0).max(7 * 86_400)).max(FLUX_MAX_POINTS),
-  lat: col(z.number().min(-90).max(90)),
-  lon: col(z.number().min(-180).max(180)),
-  alt: col(z.number().min(-1_000).max(10_000)),
-  bpm: col(z.number().int()).transform((c) => c.map((v) => (v != null && v >= 25 && v <= 240 ? v : null))),
-  cadence: col(z.number().int().min(0).max(400)),
-  vitesse: col(z.number().min(0).max(200)),
-  temp: col(z.number().min(-80).max(80)),
-  puissance: col(z.number().int().min(0).max(3_000)),
-}).refine((f) => [f.lat, f.lon, f.alt, f.bpm, f.cadence, f.vitesse, f.temp, f.puissance].every((c) => c.length === 0 || c.length === f.t.length));
+/** Une colonne du flux : un test par valeur (hors bornes : null). */
+const COLONNES = {
+  lat: (v: number) => v >= -90 && v <= 90,
+  lon: (v: number) => v >= -180 && v <= 180,
+  alt: (v: number) => v >= -1_000 && v <= 10_000,
+  bpm: (v: number) => Number.isInteger(v) && v >= 25 && v <= 240,
+  cadence: (v: number) => Number.isInteger(v) && v >= 0 && v <= 400,
+  vitesse: (v: number) => v >= 0 && v <= 200,
+  temp: (v: number) => v >= -80 && v <= 80,
+  puissance: (v: number) => Number.isInteger(v) && v >= 0 && v <= 3_000,
+} as const;
+type Colonne = keyof typeof COLONNES;
+export type FluxLu = { t: number[] } & Record<Colonne, Array<number | null>>;
+
+/**
+ * Le flux d'une séance, lu sans jamais refuser l'ensemble : un point dont `t` n'est pas un entier de 0 à
+ * 7 jours est oublié avec toutes ses colonnes ; une colonne qui n'est pas une liste de la longueur de `t`
+ * est oubliée (vide) ; une valeur hors bornes devient null ; 50 000 points gardés au plus.
+ */
+function lireFlux(brut: unknown): FluxLu {
+  const o = brut && typeof brut === "object" && !Array.isArray(brut) ? (brut as Record<string, unknown>) : {};
+  const tBrut = Array.isArray(o.t) ? o.t : [];
+  const indices: number[] = [];
+  const t: number[] = [];
+  for (let i = 0; i < tBrut.length && t.length < FLUX_MAX_POINTS; i++) {
+    const v = tBrut[i];
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 7 * 86_400) { indices.push(i); t.push(v); }
+  }
+  const colonne = (nom: Colonne): Array<number | null> => {
+    const c = o[nom];
+    if (!Array.isArray(c) || c.length !== tBrut.length) return [];
+    return indices.map((i) => { const v = c[i]; return typeof v === "number" && Number.isFinite(v) && COLONNES[nom](v) ? v : null; });
+  };
+  const f = { t } as FluxLu;
+  for (const nom of Object.keys(COLONNES) as Colonne[]) f[nom] = colonne(nom);
+  return f;
+}
+const fluxSchema = z.unknown().optional().transform(lireFlux);
 
 /** Une étape d'un multisport : un sport inconnu devient « autre » ; le reste, facultatif, devient null s'il est mal formé. */
 const etape = z.object({
@@ -137,19 +179,21 @@ const etape = z.object({
   poulsMoy: z.unknown().optional().transform((v) => (typeof v === "number" && Number.isInteger(v) && v >= 25 && v <= 240 ? v : null)),
 });
 
-const tour = z.object({ debut: ms, dureeS: z.number().int().min(0).max(7 * 86_400), distanceM: reel(0, 10_000_000) });
+/** Un tour : un début ou une durée faux, il est oublié ; une distance hors bornes devient null. */
+const tour = z.object({ debut: ms, dureeS: z.number().int().min(0).max(7 * 86_400), distanceM: fReel(0, 10_000_000) });
+export const TOURS_MAX = 1_000;
 
 const seanceSchema = z.object({
   v: z.literal(1), type: z.literal("seance"),
   id: z.string().regex(ID_SEANCE),
-  sport: z.string().max(40).transform((s) => ((SPORTS as readonly string[]).includes(s) ? (s as Sport) : "autre")),
+  sport: z.unknown().optional().transform((s): Sport => (typeof s === "string" && (SPORTS as readonly string[]).includes(s) ? (s as Sport) : "autre")),
   debut: ms,
   dureeS: z.number().int().min(0).max(7 * 86_400),
-  distanceM: reel(0, 10_000_000), dPlus: reel(0, 100_000), dMoins: reel(0, 100_000),
-  calories: ent(0, 100_000), poulsMoy: pouls, poulsMax: pouls, cadenceMoy: ent(0, 400),
-  tours: z.array(tour).max(1_000).nullish().transform((v) => v ?? []),
+  distanceM: fReel(0, 10_000_000), dPlus: fReel(0, 100_000), dMoins: fReel(0, 100_000),
+  calories: fEnt(0, 100_000), poulsMoy: pouls, poulsMax: pouls, cadenceMoy: fEnt(0, 400),
+  tours: liste(tour, TOURS_MAX),
   flux: fluxSchema,
-  fitId: z.string().regex(ID_SEANCE).nullish().transform((v) => v ?? null),
+  fitId: facultatif(z.string().regex(ID_SEANCE)),
   activite: facultatif(z.string().regex(CLE_ACTIVITE)),
   sportFit: facultatif(z.number().int().min(0).max(255)),
   sousSportFit: facultatif(z.number().int().min(0).max(255)),

@@ -34,7 +34,9 @@
  *                         nom ≤ 40 } (tous facultatifs ; `v`/`type` vérifiés s'ils sont là, autres clés ignorées)
  *                         → {"ok":true} ; le dernier remplace le précédent (un par personne). Journal sans valeur.
  *   Jour et séance acceptent aussi les champs de la montre complète (montre-contrat.ts) ; les points `solaire`
- *   et `batterie` d'un jour hors de ses bornes (comme ses points) sont oubliés, le jour reste accepté.
+ *   et `batterie` d'un jour hors de ses bornes, comme ses points, sont oubliés : le jour reste accepté. Un point,
+ *   un tour ou une mesure faux ne refuse jamais l'ensemble (montre-contrat.ts) ; seuls `v`/`type`, l'identifiant
+ *   (ou la date), le début et la durée refusent (400).
  *   Un carnet plein (2 Go, montre-carnet.ts) : toute écriture rend 507 `{"ok":false,"error":"carnet plein"}`
  *   (réglages compris) ; lire et effacer restent possibles.
  *
@@ -125,7 +127,7 @@ import { messageRetour, retourMaison } from "./montre-retour.js";
 import { lireEtiquette } from "./montre-etiquettes.js";
 import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
 import { passagesRoute } from "./montre-passages.js";
-import { bornesJour, charge, decalerDate, ecartJours, jourDansSesBornes, objectifs, portions, records, semaine } from "./montre-calculs.js";
+import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
 export const MONTRE_MAX_BODY = 4 * 1024 * 1024;
@@ -184,11 +186,11 @@ function quota(par: number, now: () => number) {
   };
 }
 
-/** Les points solaire et batterie d'un jour hors de ses bornes sont oubliés (le jour, lui, est valable). */
+/** Les points (suivi, solaire, batterie) d'un jour hors de ses bornes sont oubliés : le jour, lui, est gardé. */
 function sansPointsEgares(j: JourContrat, tz: string): JourContrat {
   const [debut, fin] = bornesJour(j.date, tz);
   const dedans = (p: { t: number }) => p.t >= debut && p.t <= fin;
-  return { ...j, solaire: j.solaire.filter(dedans), batterie: j.batterie.filter(dedans) };
+  return { ...j, points: j.points.filter(dedans), solaire: j.solaire.filter(dedans), batterie: j.batterie.filter(dedans) };
 }
 
 /** Le point de la trace le plus proche du milieu de la séance, arrondi au centième ; undefined sans position. */
@@ -385,7 +387,7 @@ export function appMontreRoutes(router: Router, p: Porte & { bodyOf: (req: Reque
     const c = carnet(req, res);
     if (!c) return;
     const lu = lireJour(p.bodyOf(req));
-    const j = lu && jourDansSesBornes(lu.date, lu.points, fuseau()) ? sansPointsEgares(lu, fuseau()) : undefined;
+    const j = lu ? sansPointsEgares(lu, fuseau()) : undefined;
     if (!j) { p.log(`[montre] ${nom(req)} : jour refusé (requête refusée)`); return void erreur(res, 400, "requête refusée"); }
     const r = c.ecrireJour(j);
     p.log(`[montre] ${nom(req)} : jour reçu${r.deja ? " (déjà là)" : ""}`);

@@ -84,14 +84,15 @@ describe("le contrat : la séance complète", () => {
     expect(s.flux.puissance.filter((x) => x === 200)).toHaveLength(30);
   });
 
-  it("les bornes : Training Effect au-delà de 5 et puissance absurde deviennent null ; 20 étapes au plus ; une colonne de puissance d'une autre longueur refuse le flux", () => {
+  it("les bornes : Training Effect au-delà de 5 et puissance absurde deviennent null ; 20 étapes au plus ; une colonne de puissance d'une autre longueur est oubliée (0.81.0 : plus de refus)", () => {
     const etapes = Array.from({ length: 30 }, (_, i) => ({ sport: "course", debut: 1_796_000_000_000 + i * 1000, dureeS: 10 }));
     const s = lireSeance(seance({ teAerobie: 7, puissanceMax: 50_000, longueurs: -1, etapes }))!;
     expect(s).toMatchObject({ teAerobie: null, puissanceMax: null, longueurs: null });
     expect(s.etapes).toHaveLength(ETAPES_MAX);
     expect(ETAPES_MAX).toBe(20);
     const f = trace({ secondes: 10 });
-    expect(lireSeance(seance({}, { ...f, puissance: [100, 200] }))).toBeUndefined();
+    const sans = lireSeance(seance({}, { ...f, puissance: [100, 200] }))!;
+    expect([sans.flux.t.length, sans.flux.puissance, sans.flux.bpm.length]).toEqual([11, [], 11]);
   });
 });
 

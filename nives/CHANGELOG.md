@@ -20,6 +20,11 @@
 - *Essayé sur le banc* (Home Assistant, service météo et modèle simulés, données inventées) ; *pas encore sur la vraie maison ni avec la vraie application*.
 - **À installer avec** la prochaine application Android (le nouveau widget et l'envoi du résumé) ; une application d'avant continue d'afficher la phrase.
 
+**La montre**
+
+- **Les séances importées de Gadgetbridge ne sont plus refusées pour un seul point faux** : un point de mesure mal daté, une puissance ou une cadence impossibles, un tour de trop ou un tour mal formé sont simplement oubliés, et le reste de la séance est gardé. De même pour un jour : un point hors de sa journée ou une mesure impossible n'empêche plus de garder les autres. Seule une séance sans identifiant valable, sans début ou avec une durée absurde est encore refusée.
+- *Essayé sur le banc* (séances fabriquées avec un point à −2 s et 1 002 tours) ; *pas encore avec un vrai fichier de Gadgetbridge*.
+
 **Les musiques reconnues**
 
 - **Chaque musique reconnue est gardée** : quand « C'est quoi cette chanson ? » trouve le morceau, depuis votre téléphone, votre autoradio ou la voix de la maison, Igor le range dans votre liste « Reconnues » : titre, artiste, album, durée, le lien Deezer quand il existe, l'heure, et l'endroit (téléphone, voiture ou maison). Seules les musiques trouvées ; jamais l'enregistrement, votre position ni ce que vous aviez dit. La voix de la maison répond comme avant, sans phrase en plus ; ce qu'elle reconnaît va dans la liste du propriétaire d'Igor.
