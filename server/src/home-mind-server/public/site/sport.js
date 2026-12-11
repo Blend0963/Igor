@@ -7,7 +7,13 @@
  * et GPX ; l'effacement. Chaque séance porte son type (nom français et pictogramme dessiné pour Igor,
  * catalogue /site/activites.json par activites.js) ; à part et plus discrètes, les activités que la montre
  * a détectées seule (rien n'a été lancé), sous « Détecté par la montre ».
- * Routes : /site/api/montre/* (site/app-montre.ts), /site/geo/mapbox (la carte).
+ * La montre complète (0.79.0) : D-, température du capteur, Training Effect, VO2max et récupération de la
+ * séance, puissance (moyenne, max et courbe), longueurs, étapes d'un multisport et recharge solaire.
+ * La carte Sport (croquis 95, 0.79.0) : la carte est dans sport-carte.js (Mapbox seul, relief 3D, fonds,
+ * bornes, photos, « Tous mes passages »), ses calculs dans sport-calculs.js ; ici, le profil relié à la carte
+ * dans les deux sens, la couleur selon la mesure (le défaut selon le sport, le choix retenu par sport), les
+ * portions de la sortie (chaque kilomètre, les montées de plus de 30 m) et les photos (voir, retirer).
+ * Routes : /site/api/montre/* (site/app-montre.ts, montre-photos.ts, montre-passages.ts), /site/geo/mapbox (la carte).
  * Tout le texte passe par textContent ; aucun HTML n'est fabriqué à partir d'une réponse.
  */
 (function () {
@@ -19,12 +25,11 @@
   // Les catégories d'une séance (site/montre-etiquettes.ts) : une liste courte et fixe.
   var CATEGORIES = [["course", "Course"], ["velo", "Vélo"], ["randonnee", "Randonnée"], ["marche", "Marche"], ["natation", "Natation"], ["musculation", "Musculation"], ["autre", "Autre"]];
   var Z = ["#5aa9d6", "#7fb58f", "#e2c84a", "#e2a94a", "#e0372f"];
-  var COLORATIONS = [["effort", "Effort"], ["allure", "Allure"], ["pente", "Pente"], ["altitude", "Altitude"], ["cadence", "Cadence"]];
+  var K = window.SportCalculs, SC = window.SportCarte;
   var METEO = { sunny: "ensoleillé", "clear-night": "nuit claire", partlycloudy: "éclaircies", cloudy: "nuageux", fog: "brouillard", rainy: "pluie", pouring: "forte pluie", snowy: "neige", "snowy-rainy": "pluie et neige", lightning: "orage", "lightning-rainy": "orage" };
-  var MAPBOX_JS = "https://api.mapbox.com/mapbox-gl-js/v3.36.0/mapbox-gl.js", MAPBOX_CSS = "https://api.mapbox.com/mapbox-gl-js/v3.36.0/mapbox-gl.css";
 
   var c = C.cadre("sport", "Sport", ONGLETS);
-  var etat = { seances: [], suite: null, records: [], choisie: null, s: null, coloration: "effort", carte: null, detections: [] };
+  var etat = { seances: [], suite: null, records: [], choisie: null, s: null, mesure: "allure", photos: [], portion: null, detections: [] };
   /** Les activités détectées par la montre montrées : les 14 derniers jours. */
   var DETECTIONS_JOURS = 14;
 
@@ -55,154 +60,44 @@
   }
   function ouvrir(id) {
     etat.choisie = id;
-    return C.api("GET", "/montre/seance/" + encodeURIComponent(id)).then(function (s) { etat.s = preparer(s); dessiner(); }, function (e) { C.toast(e.message); });
-  }
-
-  /* ---- le flux : distances, allure, pente, échantillon pour dessiner ---- */
-  function hav(a1, o1, a2, o2) {
-    var R = 6371000, r = Math.PI / 180, dA = (a2 - a1) * r, dO = (o2 - o1) * r;
-    var h = Math.sin(dA / 2) * Math.sin(dA / 2) + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) * Math.sin(dO / 2);
-    return 2 * R * Math.asin(Math.sqrt(h));
-  }
-  function preparer(s) {
-    var f = s.flux, n = f.t.length, d = new Array(n), gps = f.lat.length === n && f.lon.length === n;
-    var prec = -1;
-    for (var i = 0; i < n; i++) {
-      d[i] = i ? d[i - 1] : 0;
-      if (gps && f.lat[i] != null && f.lon[i] != null) { if (prec >= 0) d[i] += hav(f.lat[prec], f.lon[prec], f.lat[i], f.lon[i]); prec = i; }
-      else if (!gps && i && f.vitesse.length === n && f.vitesse[i] != null) d[i] += f.vitesse[i] * (f.t[i] - f.t[i - 1]);
-    }
-    var pas = Math.max(1, Math.ceil(n / 1500)), idx = [];
-    for (var k = 0; k < n; k += pas) idx.push(k);
-    if (n && idx[idx.length - 1] !== n - 1) idx.push(n - 1);
-    // L'allure lissée sur ~20 s (secondes par km) et la pente sur ~60 m (en %).
-    var allureS = new Array(n), pente = new Array(n), j = 0, m = 0;
-    for (i = 0; i < n; i++) {
-      while (f.t[i] - f.t[j] > 20) j++;
-      var dd = d[i] - d[j], dt = f.t[i] - f.t[j];
-      allureS[i] = dd > 5 ? dt / dd * 1000 : (f.vitesse.length === n && f.vitesse[i] > 0.3 ? 1000 / f.vitesse[i] : null);
-      while (d[i] - d[m] > 60) m++;
-      pente[i] = f.alt.length === n && d[i] - d[m] > 20 && f.alt[i] != null && f.alt[m] != null ? (f.alt[i] - f.alt[m]) / (d[i] - d[m]) * 100 : null;
-    }
-    s._d = d; s._idx = idx; s._allure = allureS; s._pente = pente; s._gps = gps && s.gps;
-    return s;
-  }
-  function quantiles(vals) {
-    var v = vals.filter(function (x) { return x != null && isFinite(x); }).sort(function (a, b) { return a - b; });
-    if (!v.length) return null;
-    return [v[Math.floor(v.length * 0.05)], v[Math.min(v.length - 1, Math.floor(v.length * 0.95))]];
-  }
-  /** La couleur (0 à 4) du point i selon la coloration choisie ; -1 sans valeur. */
-  function classeur(s, mode) {
-    var f = s.flux;
-    if (mode === "effort") return function (i) { var b = f.bpm[i]; if (b == null || !(b > 0)) return -1; var p = b / s.zonesMax; return p < 0.6 ? 0 : p < 0.7 ? 1 : p < 0.8 ? 2 : p < 0.9 ? 3 : 4; };
-    if (mode === "pente") return function (i) { var g = s._pente[i]; return g == null ? -1 : g < -4 ? 0 : g < 1 ? 1 : g < 4 ? 2 : g < 8 ? 3 : 4; };
-    var vals = mode === "allure" ? s._allure.map(function (a) { return a ? -a : null; }) : mode === "altitude" ? f.alt : f.cadence;
-    var q = quantiles(vals || []);
-    if (!q) return function () { return -1; };
-    return function (i) { var v = vals[i]; if (v == null) return -1; var x = (v - q[0]) / Math.max(1e-6, q[1] - q[0]); return Math.max(0, Math.min(4, Math.floor(x * 5))); };
-  }
-  var LEGENDES = { effort: ["repos", "max"], allure: ["lent", "rapide"], pente: ["descente", "montée"], altitude: ["bas", "haut"], cadence: ["basse", "haute"] };
-
-  /* ---- la carte ---- */
-  var mapbox = null;
-  function jetonMapbox() {
-    if (mapbox) return mapbox;
-    mapbox = fetch("/site/geo/mapbox", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
-      if (!m || !m.ok || typeof m.token !== "string" || !m.token) return null;
-      return new Promise(function (ok) {
-        if (window.mapboxgl) return ok(m);
-        var l = document.createElement("link"); l.rel = "stylesheet"; l.href = MAPBOX_CSS; document.head.appendChild(l);
-        var sc = document.createElement("script"); sc.src = MAPBOX_JS; sc.onload = function () { ok(window.mapboxgl ? m : null); }; sc.onerror = function () { ok(null); };
-        document.head.appendChild(sc);
+    return C.api("GET", "/montre/seance/" + encodeURIComponent(id)).then(function (s) {
+      s = K.preparer(s);
+      return chargerPhotos(s).then(function (photos) {
+        if (etat.choisie !== id) return;
+        etat.s = s; etat.mesure = mesureDe(s); etat.portion = null; etat.photos = photos;
+        dessiner();
       });
-    }).catch(function () { return null; });
-    return mapbox;
+    }, function (e) { C.toast(e.message); });
   }
-  function carte(parent, s) {
-    var box = el("div", "carte", parent);
-    var fond = el("div", "fond", box);
-    var api = { curseur: function () {} };
-    if (!s._gps) { el("div", "sans", box, "Séance sans positions (" + A.type(s).nom.toLowerCase() + ") : pas de tracé, les courbes restent."); return api; }
-    var seg = el("div", "seg", box);
-    COLORATIONS.forEach(function (x) {
-      var b = bouton(x[1], etat.coloration === x[0] ? "on" : "", seg, null, function () { etat.coloration = x[0]; dessiner(); });
-      if (etat.coloration === x[0]) b.setAttribute("aria-pressed", "true");
-    });
-    var ech = el("div", "echelle", box); el("span", "", ech, LEGENDES[etat.coloration][0]); Z.forEach(function (z) { var i = el("i", "", ech); i.style.background = z; }); el("span", "", ech, LEGENDES[etat.coloration][1]);
-    var f = s.flux, idx = s._idx.filter(function (i) { return f.lat[i] != null && f.lon[i] != null; }), coul = classeur(s, etat.coloration);
-    // D'abord le tracé dessiné ici (toujours là, même sans Mapbox), remplacé par la carte quand elle est prête.
-    var dessin = traceSvg(box, s, idx, coul);
-    api.curseur = dessin.curseur;
-    jetonMapbox().then(function (m) {
-      if (!m || !box.isConnected) return;
-      try { api.curseur = carteMapbox(fond, m, s, idx, coul, dessin); } catch (e) { /* le tracé dessiné reste */ }
-    });
-    return { curseur: function (i) { api.curseur(i); } };
+  function chargerPhotos(s) {
+    return C.api("GET", "/montre/seance/" + encodeURIComponent(s.id) + "/photos").then(function (r) { return r.photos || []; }, function () { return []; });
   }
-  function traceSvg(box, s, idx, coul) {
-    var f = s.flux, W = 1000, H = 1000, P = 60;
-    var la = idx.map(function (i) { return f.lat[i]; }), lo = idx.map(function (i) { return f.lon[i]; });
-    var a0 = Math.min.apply(null, la), a1 = Math.max.apply(null, la), o0 = Math.min.apply(null, lo), o1 = Math.max.apply(null, lo);
-    var k = Math.cos((a0 + a1) / 2 * Math.PI / 180), w = Math.max(1e-6, (o1 - o0) * k), h = Math.max(1e-6, a1 - a0), e = Math.min((W - 2 * P) / w, (H - 2 * P) / h);
-    var X = function (o) { return W / 2 + ((o - (o0 + o1) / 2) * k) * e; }, Y = function (a) { return H / 2 - (a - (a0 + a1) / 2) * e; };
-    var sv = document.createElementNS(SVG, "svg"); sv.setAttribute("viewBox", "0 0 " + W + " " + H); sv.setAttribute("class", "trace"); sv.setAttribute("preserveAspectRatio", "xMidYMid meet");
-    sv.setAttribute("role", "img"); sv.setAttribute("aria-label", "Tracé de la séance");
-    box.insertBefore(sv, box.firstChild.nextSibling);
-    // Des morceaux de même couleur, bord à bord.
-    var cur = null, d = "";
-    function fin() { if (!d) return; var p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", cur < 0 ? "#6b665e" : Z[cur]); p.setAttribute("stroke-width", "7"); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round"); sv.appendChild(p); }
-    idx.forEach(function (i, n) {
-      var cl = coul(i), pt = X(f.lon[i]).toFixed(1) + "," + Y(f.lat[i]).toFixed(1);
-      if (cl !== cur) { if (d) d += "L" + pt; fin(); cur = cl; d = "M" + pt; } else d += "L" + pt;
-      if (n === idx.length - 1) fin();
-    });
-    [[idx[0], "#ece7de"], [idx[idx.length - 1], "#e0372f"]].forEach(function (x) { var ci = document.createElementNS(SVG, "circle"); ci.setAttribute("cx", X(f.lon[x[0]])); ci.setAttribute("cy", Y(f.lat[x[0]])); ci.setAttribute("r", 11); ci.setAttribute("fill", x[1]); ci.setAttribute("stroke", "#131211"); ci.setAttribute("stroke-width", 4); sv.appendChild(ci); });
-    var point = document.createElementNS(SVG, "circle"); point.setAttribute("r", 14); point.setAttribute("fill", "#ece7de"); point.setAttribute("stroke", "#131211"); point.setAttribute("stroke-width", 5); point.style.display = "none"; sv.appendChild(point);
-    return {
-      svg: sv,
-      curseur: function (i) { if (i == null || f.lat[i] == null) { point.style.display = "none"; return; } point.style.display = ""; point.setAttribute("cx", X(f.lon[i])); point.setAttribute("cy", Y(f.lat[i])); },
-    };
-  }
-  function carteMapbox(fond, m, s, idx, coul, dessin) {
-    var gl = window.mapboxgl, f = s.flux;
-    gl.accessToken = m.token;
-    var coords = idx.map(function (i) { return [f.lon[i], f.lat[i]]; });
-    var b = new gl.LngLatBounds(coords[0], coords[0]); coords.forEach(function (x) { b.extend(x); });
-    var map = new gl.Map({ container: fond, style: m.style || "mapbox://styles/mapbox/standard", bounds: b, fitBoundsOptions: { padding: 60 }, attributionControl: false, logoPosition: "top-left", performanceMetricsCollection: false, config: { basemap: { lightPreset: "night", showPointOfInterestLabels: false } } });
-    etat.carte = map;
-    var total = s._d[idx[idx.length - 1]] - s._d[idx[0]] || 1, stops = [], dernier = -1, pasS = Math.max(1, Math.ceil(idx.length / 240));
-    for (var n = 0; n < idx.length; n += pasS) {
-      var p = (s._d[idx[n]] - s._d[idx[0]]) / total;
-      if (p <= dernier) continue;
-      var cl = coul(idx[n]); stops.push(p, cl < 0 ? "#6b665e" : Z[cl]); dernier = p;
-    }
-    if (stops.length < 4) stops = [0, Z[2], 1, Z[2]];
-    map.on("load", function () {
-      map.addSource("seance", { type: "geojson", lineMetrics: true, data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } });
-      map.addLayer({ id: "seance-bord", type: "line", source: "seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#131211", "line-width": 8 } });
-      map.addLayer({ id: "seance", type: "line", source: "seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 5, "line-gradient": ["interpolate", ["linear"], ["line-progress"]].concat(stops) } });
-      if (dessin.svg.parentNode) dessin.svg.parentNode.removeChild(dessin.svg);
-    });
-    var pt = document.createElement("div"); pt.style.cssText = "width:14px;height:14px;border-radius:50%;background:#ece7de;border:3px solid #131211;display:none";
-    var marque = new gl.Marker({ element: pt }).setLngLat(coords[0]).addTo(map);
-    return function (i) { if (i == null || f.lat[i] == null) { pt.style.display = "none"; return; } pt.style.display = ""; marque.setLngLat([f.lon[i], f.lat[i]]); };
+  function stockage() { try { return window.localStorage; } catch (e) { return null; } }
+  /** La mesure qui colore le tracé : celle retenue pour ce sport, sinon celle du sport, sinon la première disponible. */
+  function mesureDe(s) {
+    var m = K.mesureRetenue(s.sport, stockage());
+    if (K.disponible(s, m)) return m;
+    for (var i = 0; i < K.MESURES.length; i++) if (K.disponible(s, K.MESURES[i][0])) return K.MESURES[i][0];
+    return m;
   }
 
-  /* ---- les courbes, avec un curseur commun ---- */
-  var curseurs = [];
-  function courbes(parent, s, versCarte) {
+  /* ---- le curseur commun : le profil, les courbes et la carte ---- */
+  var curseurs = [], laCarte = null, curProfil = null, portionProfil = null, ancienne = null;
+  function montrer(i) { curseurs.forEach(function (cb) { cb(i); }); if (laCarte) laCarte.curseur(i); }
+
+  /* ---- les courbes, avec le curseur commun ---- */
+  function courbes(parent, s) {
     var f = s.flux, idx = s._idx, T = f.t[f.t.length - 1] || 1;
     var defs = [
       ["Allure", "min/km", s._allure, "#5aa9d6", function (v) { return allure(v); }, true],
       ["Pouls", "bpm", f.bpm, "#e0372f", function (v) { return Math.round(v); }],
       ["Altitude", "m", f.alt, "#9a948a", function (v) { return Math.round(v); }],
       ["Cadence", s.sport === "velo" || s.sport === "vtt" ? "tr/min" : "pas/min", f.cadence, "#7fb58f", function (v) { return Math.round(v); }],
+      ["Puissance", "W", f.puissance, "#e2a94a", function (v) { return Math.round(v); }],
     ];
-    curseurs = [];
     defs.forEach(function (d) {
       var vals = d[2]; if (!vals || vals.length !== f.t.length || !vals.some(function (v) { return v != null; })) return;
-      var q = quantiles(vals); if (!q) return;
+      var q = K.quantiles(vals); if (!q) return;
       var lo = q[0], hi = q[1]; if (hi - lo < 1e-6) { hi += 1; lo -= 1; } var marge = (hi - lo) * 0.15; lo -= marge; hi += marge;
       var g = el("div", "graphe", parent), gt = el("div", "gt", g); el("span", "", gt, d[0] + " · " + d[1]); var val = el("b", "", gt, "");
       var W = 600, H = 110, inv = d[5];
@@ -214,7 +109,7 @@
       var ligne = document.createElementNS(SVG, "line"); ligne.setAttribute("class", "curseur"); ligne.setAttribute("y1", 0); ligne.setAttribute("y2", H); ligne.style.display = "none"; sv.appendChild(ligne);
       function bouger(ev) {
         var r = sv.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
-        montrer(chercher(f.t, Math.max(0, Math.min(1, x)) * T));
+        montrer(K.chercher(f.t, Math.max(0, Math.min(1, x)) * T));
       }
       sv.addEventListener("mousemove", bouger); sv.addEventListener("touchmove", function (e) { bouger(e); e.preventDefault(); }, { passive: false });
       sv.addEventListener("mouseleave", function () { montrer(null); });
@@ -224,9 +119,7 @@
         val.textContent = vals[i] == null ? "—" : d[4](vals[i]) + " " + d[1] + " · " + hms(f.t[i]) + " · " + km(s._d[i]) + " km";
       });
     });
-    function montrer(i) { curseurs.forEach(function (cb) { cb(i); }); versCarte(i); }
   }
-  function chercher(t, x) { var a = 0, b = t.length - 1; while (a < b) { var m = (a + b) >> 1; if (t[m] < x) a = m + 1; else b = m; } return a; }
 
   /* ---- l'export GPX (fabriqué ici, depuis le flux) ---- */
   function xml(t) { return String(t).replace(/[<>&'"]/g, function (ch) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[ch]; }); }
@@ -347,7 +240,9 @@
   /* ---- la séance ---- */
   function droite() {
     C.vider(c.chips); C.vider(c.actions); C.vider(c.contenu);
-    if (etat.carte) { try { etat.carte.remove(); } catch (e) { /* rien */ } etat.carte = null; }
+    // La carte d'avant est fermée (Mapbox garde sinon son contexte WebGL).
+    if (ancienne && ancienne._carte) { try { ancienne._carte.remove(); } catch (e) { /* rien */ } ancienne._carte = null; }
+    curseurs = []; laCarte = null; curProfil = null; portionProfil = null; ancienne = etat.s;
     var s = etat.s;
     if (!s) {
       c.titre.textContent = "Sport";
@@ -363,6 +258,7 @@
     if (categorieEnPlus(s) && categorieEnPlus(s).toLowerCase() !== A.type(s).nom.toLowerCase()) C.chip(c.chips, categorieEnPlus(s), "", sportDe(s.sport)[1]);
     if (s.meteo) C.chip(c.chips, (s.meteo.temp != null ? Math.round(s.meteo.temp) + " °C" : "") + (s.meteo.condition ? (s.meteo.temp != null ? " · " : "") + (METEO[s.meteo.condition] || s.meteo.condition) : "") + (s.meteo.vent != null ? " · vent " + Math.round(s.meteo.vent) + " km/h" : ""), "", "weather-partly-cloudy");
     if (!s.gps) C.chip(c.chips, "sans GPS", "amb");
+    if (s.solaireIntensite != null) C.chip(c.chips, "soleil " + Math.round(s.solaireIntensite) + " %" + (s.gainBatterieS ? " · " + batterieGagnee(s.gainBatterieS) + " de batterie gagnées" : ""), "", "lightning-bolt-outline");
     if (s.fitId) { var a = el("a", "", c.actions); a.href = "/site/api/montre/fit/" + encodeURIComponent(s.fitId); a.download = s.fitId + ".fit"; var bf = bouton("FIT", "", a, "download-outline"); bf.tabIndex = -1; a.title = "Exporter le fichier FIT"; }
     if (s.gps) bouton("GPX", "", c.actions, "download-outline", function () { gpx(s); }).title = "Exporter en GPX";
     bouton("Renommer", "", c.actions, "pencil-outline", function () { renommer(s); }).title = "Renommer la séance et choisir sa catégorie";
@@ -370,12 +266,29 @@
 
     var g = el("div", "seance-g", c.contenu);
     var gch = el("div", "", g), dr = el("div", "", g);
-    var laCarte = carte(gch, s);
+    laCarte = SC.carte(gch, s, {
+      classeur: K.classeur(s, etat.mesure), survol: montrer, bulle: function (i) { return bulle(s, i); },
+      photos: etat.photos.map(function (ph) { return { photo: ph, place: K.placerPhoto(ph, s) }; }).filter(function (x) { return x.place; }),
+      urlPhoto: function (ph) { return urlPhoto(s, ph); }, ouvrirPhoto: function (ph) { voirPhoto(s, ph); },
+      chargerPassages: function () {
+        return C.api("GET", "/montre/passages?sport=" + encodeURIComponent(s.activite || A.type(s).cle) + "&jours=3650").then(function (r) { return r.traces || []; });
+      },
+    });
+    curseurs.push(function (i) { if (curProfil) curProfil(i); });
+    profil(el("div", "", gch), s);
+    photosSortie(gch, s);
     var ch = el("div", "chiffres", dr);
     function chiffre(lb, v, u) { var d = el("div", "", ch); el("div", "lb", d, lb); var x = el("div", "v", d, v); if (u) el("small", "", x, u); }
     chiffre("distance", km(s.distanceM), "km"); chiffre("temps", hms(s.dureeS)); chiffre("pouls moyen", s.poulsMoy != null ? String(s.poulsMoy) : "—", "bpm"); chiffre("dénivelé", s.dPlus != null ? "+" + Math.round(s.dPlus) : "—", "m");
     chiffre("allure", allure(s.allureMoyS), "/km"); chiffre("pouls max", s.poulsMax != null ? String(s.poulsMax) : "—", "bpm"); chiffre("cadence", s.cadenceMoy != null ? String(s.cadenceMoy) : "—"); chiffre("calories", s.calories != null ? C.nombre(s.calories) : "—", "kcal");
-    courbes(dr, s, laCarte.curseur);
+    if (s.dMoins != null) chiffre("descente", "−" + Math.round(s.dMoins), "m");
+    var tc = capteurTemp(s.flux);
+    if (tc) chiffre("température", String(tc.moy), "°C");
+    if (s.puissanceMoy != null) chiffre("puissance moy.", String(s.puissanceMoy), "W");
+    if (s.puissanceMax != null) chiffre("puissance max", String(s.puissanceMax), "W");
+    if (s.longueurs != null) chiffre("longueurs", C.nombre(s.longueurs));
+    mesuresMontre(dr, s);
+    courbes(dr, s);
     var tz = s.zonesS || [], tot = tz.reduce(function (t, x) { return t + x; }, 0);
     if (tot > 0) {
       var gz = el("div", "graphe", dr), gt = el("div", "gt", gz); el("span", "", gt, "Temps par zone"); el("b", "", gt, "max " + s.zonesMax + " bpm");
@@ -388,6 +301,8 @@
       var tr = el("div", "tours", dr); el("span", "", tr, "Tours : ");
       s.tours.slice(0, 40).forEach(function (t, i) { if (i) tr.appendChild(document.createTextNode(" · ")); el("b", "", tr, t.distanceM ? allure(t.dureeS / t.distanceM * 1000) : hms(t.dureeS)); });
     }
+    etapes(dr, s);
+    portionsSortie(dr, s);
     if (s.portions && s.portions.length) {
       C.section(dr, "Portions refaites", "map-marker-path");
       s.portions.slice(0, 8).forEach(function (p) {
@@ -398,6 +313,195 @@
         el("div", "s", m, (mien ? "aujourd'hui " + hms(mien.tempsS) + " · " : "") + (meilleur ? "votre meilleur passage" : "meilleur " + hms(p.meilleur.tempsS)));
       });
     }
+  }
+
+  /* ---- la montre complète (0.79.0) ---- */
+  function batterieGagnee(sec) { var m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") : m + " min"; }
+  /** La température du capteur de la montre pendant la séance : moyenne, min et max ; null sans mesure. */
+  function capteurTemp(f) {
+    var v = (f.temp || []).filter(function (x) { return x != null && isFinite(x); });
+    if (!v.length) return null;
+    var tot = v.reduce(function (a, b) { return a + b; }, 0);
+    return { moy: Math.round(tot / v.length), min: Math.round(Math.min.apply(null, v)), max: Math.round(Math.max.apply(null, v)) };
+  }
+  var TE = ["aucun effet", "récupération", "entretien", "progrès", "net progrès", "surcharge"];
+  function libelleTe(v) { return TE[Math.max(0, Math.min(5, Math.floor(v)))]; }
+  /** Ce que la montre a calculé pour la séance : Training Effect, VO2max, récupération. */
+  function mesuresMontre(parent, s) {
+    if ([s.teAerobie, s.teAnaerobie, s.vo2max, s.recuperationH].every(function (v) { return v == null; })) return;
+    var ch = el("div", "chiffres", parent);
+    function chiffre(lb, v, u, sous) { var d = el("div", "", ch); el("div", "lb", d, lb); var x = el("div", "v", d, v); if (u) el("small", "", x, u); if (sous) el("div", "lb", d, sous); }
+    if (s.teAerobie != null) chiffre("effet aérobie", s.teAerobie.toLocaleString("fr-FR", { maximumFractionDigits: 1 }), "/5", libelleTe(s.teAerobie));
+    if (s.teAnaerobie != null) chiffre("effet anaérobie", s.teAnaerobie.toLocaleString("fr-FR", { maximumFractionDigits: 1 }), "/5", libelleTe(s.teAnaerobie));
+    if (s.vo2max != null) chiffre("VO2max", String(Math.round(s.vo2max)));
+    if (s.recuperationH != null) chiffre("récupération", String(s.recuperationH), "h");
+  }
+  /** Les étapes d'un multisport, dans l'ordre : type, durée, distance, pouls. */
+  function etapes(parent, s) {
+    if (!s.etapes || !s.etapes.length) return;
+    C.section(parent, "Étapes", "map-marker-path");
+    s.etapes.forEach(function (e, i) {
+      var l = el("div", "ligne", parent); l.style.cursor = "default";
+      var ic = el("span", "ico", l); A.picto(e, 18, ic);
+      var m = el("div", "m", l); el("div", "t", m, (i + 1) + ". " + A.type(e).nom);
+      el("div", "s", m, [hms(e.dureeS), e.distanceM != null ? km(e.distanceM) + " km" : "", e.poulsMoy != null ? e.poulsMoy + " bpm" : ""].filter(Boolean).join(" · "));
+    });
+  }
+
+  /* ---- la carte Sport (croquis 95) : la bulle, le profil, les portions, les photos ---- */
+  function virg(x) { return String(x).replace(".", ","); }
+  function velo(s) { return s.sport === "velo" || s.sport === "vtt"; }
+  /** Ce que dit la bulle de la carte au point i : « km 3,6 · 5:49/km · 146 bpm · 868 m ». */
+  function bulle(s, i) {
+    var f = s.flux, p = ["km " + km(s._d[i])];
+    if (velo(s) && s._vitesse[i] != null) p.push(virg(s._vitesse[i].toFixed(1)) + " km/h");
+    else if (s._allure[i] != null) p.push(allure(s._allure[i]) + "/km");
+    if (f.bpm && f.bpm[i] != null) p.push(Math.round(f.bpm[i]) + " bpm");
+    if (f.puissance && f.puissance[i] != null) p.push(Math.round(f.puissance[i]) + " W");
+    if (f.alt && f.alt[i] != null) p.push(Math.round(f.alt[i]) + " m");
+    return p.join(" · ");
+  }
+  /** Une valeur de la mesure, pour les bouts de l'échelle. */
+  function valeurMesure(m, v) {
+    if (m === "allure") return allure(-v) + "/km";
+    if (m === "pouls") return Math.round(v) + " bpm";
+    if (m === "altitude") return Math.round(v) + " m";
+    if (m === "vitesse") return virg(v.toFixed(1)) + " km/h";
+    if (m === "puissance") return Math.round(v) + " W";
+    return virg(Math.round(v)) + " %";
+  }
+
+  /**
+   * Le profil sous la carte : l'altitude (sinon la mesure) le long de la distance, rempli des couleurs de la
+   * mesure ; le choix de la mesure (retenu par sport) ; passer dessus place le repère sur la carte et le
+   * curseur des courbes, passer sur le tracé place le curseur ici.
+   */
+  function profil(boite, s) {
+    C.vider(boite);
+    var p = el("div", "profil", boite), tete = el("div", "pt", p);
+    var seg = el("div", "seg", tete); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Couleur du tracé");
+    K.MESURES.forEach(function (m) {
+      if (!K.disponible(s, m[0])) return;
+      var b = bouton(m[1], etat.mesure === m[0] ? "on" : "", seg, null, function () {
+        etat.mesure = m[0]; K.retenir(s.sport, m[0], stockage());
+        if (laCarte) laCarte.couleur(K.classeur(s, m[0]));
+        profil(boite, s);
+      });
+      b.setAttribute("aria-pressed", String(etat.mesure === m[0]));
+    });
+    var vals = K.valeurs(s, etat.mesure), q = etat.mesure === "pente" ? null : K.quantiles(vals), cl = K.classeur(s, etat.mesure);
+    var ech = el("div", "echelle num", tete);
+    el("span", "", ech, q ? valeurMesure(etat.mesure, q[0]) : K.LEGENDES[etat.mesure][0]);
+    var grad = el("i", "", ech); grad.style.background = "linear-gradient(90deg, " + K.COULEURS.join(", ") + ")";
+    el("span", "", ech, q ? valeurMesure(etat.mesure, q[1]) : K.LEGENDES[etat.mesure][1]);
+
+    var f = s.flux, n = f.t.length, idx = s._idx;
+    var alt = f.alt && f.alt.length === n && f.alt.some(function (v) { return v != null; }) ? f.alt : null;
+    var haut = alt || (vals.some(function (v) { return v != null && isFinite(v); }) ? vals : null);
+    if (!haut || n < 2) { el("div", "sans-profil", p, "Pas de profil pour cette séance."); return; }
+    var parDist = s._d[n - 1] > 50, X0 = parDist ? s._d : f.t, x0 = X0[0], tot = X0[n - 1] - x0 || 1;
+    var hv = idx.map(function (i) { return haut[i]; }).filter(function (v) { return v != null && isFinite(v); });
+    var lo = Math.min.apply(null, hv), hi = Math.max.apply(null, hv); if (hi - lo < 10) { hi += 5; lo -= 5; } var marge = (hi - lo) * 0.12; lo -= marge; hi += marge;
+    var W = 1000, H = 150;
+    var X = function (i) { return (X0[i] - x0) / tot * W; }, Y = function (v) { return H - (v - lo) / (hi - lo) * H; };
+    var zone = el("div", "pz", p);
+    function nn(tag, attrs, parent) { var x = document.createElementNS(SVG, tag); for (var a in attrs) x.setAttribute(a, attrs[a]); if (parent) parent.appendChild(x); return x; }
+    var sv = nn("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": "Profil de la séance, coloré selon " + etat.mesure }, zone);
+    var defs = nn("defs", {}, sv), lg = nn("linearGradient", { id: "igor-profil", x1: "0", x2: "1", y1: "0", y2: "0" }, defs);
+    var pas = Math.max(1, Math.ceil(idx.length / 240));
+    for (var k = 0; k < idx.length; k += pas) nn("stop", { offset: ((X0[idx[k]] - x0) / tot).toFixed(4), "stop-color": K.couleur(cl(idx[k])) }, lg);
+    var bande = nn("rect", { y: 0, height: H, fill: "#ece7de", "fill-opacity": 0.12 }, sv); bande.style.display = "none";
+    var dArea = "", dLigne = "", premier = null, dernier = null;
+    idx.forEach(function (i) {
+      var v = haut[i]; if (v == null || !isFinite(v)) return;
+      var pt = X(i).toFixed(1) + "," + Y(v).toFixed(1);
+      dLigne += (dLigne ? "L" : "M") + pt; dArea += (dArea ? "L" : "M") + pt;
+      if (premier == null) premier = X(i); dernier = X(i);
+    });
+    nn("path", { d: dArea + "L" + dernier.toFixed(1) + "," + H + "L" + premier.toFixed(1) + "," + H + "Z", fill: "url(#igor-profil)", "fill-opacity": 0.7 }, sv);
+    nn("path", { d: dLigne, fill: "none", stroke: "#ece7de", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" }, sv);
+    var ligne = nn("line", { class: "curseur", y1: 0, y2: H, "vector-effect": "non-scaling-stroke" }, sv); ligne.style.display = "none";
+    var point = el("span", "pdot", zone); point.hidden = true;
+    var axe = el("div", "axe num", p);
+    if (parDist) K.bornes(s).forEach(function (b) { var t = el("span", "", axe, String(b.km)); t.style.left = (X(b.i) / W * 100) + "%"; });
+    el("span", "unite", axe, parDist ? "km" : "temps");
+    function bouger(ev) {
+      var r = sv.getBoundingClientRect(), x = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
+      montrer(K.chercher(X0, x0 + Math.max(0, Math.min(1, x)) * tot));
+    }
+    sv.addEventListener("mousemove", bouger);
+    sv.addEventListener("touchmove", function (e) { bouger(e); e.preventDefault(); }, { passive: false });
+    curProfil = function (i) {
+      if (i == null || haut[i] == null) { ligne.style.display = "none"; point.hidden = true; return; }
+      var x = X(i); ligne.style.display = ""; ligne.setAttribute("x1", x); ligne.setAttribute("x2", x);
+      point.hidden = false; point.style.left = (x / W * 100) + "%"; point.style.top = (Y(haut[i]) / H * 100) + "%";
+    };
+    portionProfil = function (pp) {
+      if (!pp) { bande.style.display = "none"; return; }
+      bande.style.display = ""; bande.setAttribute("x", X(pp[0])); bande.setAttribute("width", Math.max(2, X(pp[1]) - X(pp[0])));
+    };
+    portionProfil(etat.portion);
+  }
+
+  /** Les portions de la sortie : les montées de plus de 30 m, puis chaque kilomètre ; toucher en met une en avant. */
+  function portionsSortie(parent, s) {
+    if (!s._gps) return;
+    var mt = K.montees(s), kms = K.portionsKm(s).slice(0, 100);
+    if (!mt.length && kms.length < 2) return;
+    C.section(parent, "Portions de la sortie", "map-marker-path");
+    var liste = el("div", "portions", parent), lignes = [];
+    function ligne(titre, sous, valeur, de, a) {
+      var b = bouton("", "portion", liste, null, function () {
+        var deja = etat.portion && etat.portion[0] === de && etat.portion[1] === a;
+        etat.portion = deja ? null : [de, a];
+        lignes.forEach(function (x) { var on = !!etat.portion && x.de === de && x.a === a; x.b.classList.toggle("on", on); x.b.setAttribute("aria-pressed", String(on)); });
+        if (laCarte) laCarte.portion(etat.portion ? de : null, a);
+        if (portionProfil) portionProfil(etat.portion);
+      });
+      b.setAttribute("aria-pressed", "false");
+      var m = el("span", "m", b); el("span", "t", m, titre); if (sous) el("span", "s", m, sous);
+      el("span", "v num", b, valeur);
+      lignes.push({ b: b, de: de, a: a });
+    }
+    mt.forEach(function (x) {
+      ligne("Montée · km " + km(s._d[x.de]) + " à " + km(s._d[x.a]), "+" + x.gain + " m" + (x.penteMoy != null ? " · " + virg((Math.round(x.penteMoy * 10) / 10).toFixed(1)) + " %" : ""), hms(x.dureeS), x.de, x.a);
+    });
+    kms.forEach(function (x) {
+      var rythme = x.allureS == null ? hms(x.dureeS) : velo(s) ? virg((3600 / x.allureS).toFixed(1)) + " km/h" : allure(x.allureS) + "/km";
+      ligne("km " + x.km, x.dPlus ? "+" + x.dPlus + " m" : "", rythme, x.de, x.a);
+    });
+  }
+
+  function urlPhoto(s, ph) { return "/site/api/montre/seance/" + encodeURIComponent(s.id) + "/photo/" + encodeURIComponent(ph.id); }
+  /** Les photos de la sortie, en vignettes sous le profil (aussi celles qui n'ont pas de place sur le tracé). */
+  function photosSortie(parent, s) {
+    if (!etat.photos.length) return;
+    C.section(parent, "Photos de la sortie", "image-outline");
+    var box = el("div", "photos", parent);
+    etat.photos.forEach(function (ph) {
+      var b = bouton("", "vignette", box, null, function () { voirPhoto(s, ph); });
+      b.setAttribute("aria-label", "Voir la photo");
+      var im = el("img", "", b); im.alt = ""; im.loading = "lazy"; im.src = urlPhoto(s, ph);
+    });
+  }
+  /** Une photo en grand, avec « Retirer » (elle est effacée du site d'Igor). */
+  function voirPhoto(s, ph) {
+    C.dialogue(function (b, fermer) {
+      b.classList.add("photo-d");
+      el("h3", "", b, "Photo de la sortie");
+      var im = el("img", "photo-grande", b); im.alt = "Photo de la sortie"; im.src = urlPhoto(s, ph);
+      var pl = K.placerPhoto(ph, s);
+      el("p", "", b, pl && pl.i >= 0 ? (pl.parHeure ? "Placée à l'heure de la prise, au km " : "Prise au km ") + km(s._d[pl.i]) + "." : pl ? "Placée à sa position." : "Sans position ni heure : elle n'est pas placée sur la carte.");
+      var err = el("div", "erreur", b), pied = el("div", "dfoot", b);
+      bouton("Fermer", "", pied, null, fermer);
+      bouton("Retirer", "red", pied, "delete-outline", function () {
+        C.api("DELETE", "/montre/seance/" + encodeURIComponent(s.id) + "/photo/" + encodeURIComponent(ph.id)).then(function () {
+          fermer(); C.toast("Photo retirée.");
+          etat.photos = etat.photos.filter(function (x) { return x.id !== ph.id; });
+          droite();
+        }, function (e) { err.textContent = e.message; });
+      }).title = "Retirer cette photo : elle est effacée du site d'Igor";
+    });
   }
 
   function dessiner() { gauche(); droite(); }

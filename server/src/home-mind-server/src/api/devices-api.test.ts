@@ -49,6 +49,9 @@ describe("the devices through Igor's API", () => {
     expect((await post("/notify", { to: "all", title: "t", text: "x", html: true })).status).toBe(400);
     expect((await post("/notify", { to: "", title: "t", text: "x" })).status).toBe(400);
     expect((await post("/order", { to: "all", kind: "executer", value: "x" })).status).toBe(400);
+    // « rentrer » vise une personne : le cœur seul l'envoie, jamais l'API.
+    expect((await post("/order", { to: "all", kind: "rentrer", value: "pied" })).status).toBe(400);
+    expect((await post("/order", { to: PHONE, kind: "rentrer", value: "velo" })).status).toBe(400);
     expect((await post("/order", { to: "all", kind: "luminosite", value: 150 })).status).toBe(400);
     expect((await post("/order", { to: "all", kind: "ouvrir", value: "tableau/../../etc" })).status).toBe(400);
     expect((await post("/order", { to: "all", kind: "ecran", value: "on", extra: 1 })).status).toBe(400);

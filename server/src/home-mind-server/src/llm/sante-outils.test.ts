@@ -151,6 +151,61 @@ describe("le gestionnaire (le vrai)", () => {
   });
 });
 
+describe("la montre complète (0.79.0) dans les outils", () => {
+  afterEach(() => setSanteAccess(undefined));
+
+  function carnetsComplets(): Carnets {
+    const carnets = carnetsDeCamille();
+    const c = carnets.pour("camille");
+    const d = "2026-12-06", debut = Date.parse(`${d}T07:00:00Z`);
+    c.ecrireJour(lireJour(jour(d, debut, 30, {
+      distanceM: 6400, montee: 120, descente: 110, minutesModerees: 25, minutesSoutenues: 10, tempMin: 15, tempMax: 29,
+      solaire: [{ t: debut, intensite: 40, gainS: 600 }, { t: debut + 60_000, intensite: 60, gainS: 600 }], batterie: [{ t: debut, pourcent: 70 }],
+      forme: { vo2max: 51, chargeAigue: 400, chargeChronique: 380, recuperationH: 14 }, vfc: { moyenneNuitMs: 47, statut: "equilibre" },
+    }))!);
+    c.ecrireEtat({ batterie: 64, enCharge: false, derniereSynchro: Date.parse("2026-12-07T08:30:00Z"), micrologiciel: "19.10", nom: "Montre" });
+    c.ecrireSeance(lireSeance(seance({ id: "s-tri", fitId: null, debut: Date.parse("2026-12-06T09:00:00Z"), sport: "autre",
+      teAerobie: 3.4, teAnaerobie: 1.2, vo2max: 51, recuperationH: 30, puissanceMoy: 190, puissanceMax: 420, longueurs: 30,
+      etapes: [{ sport: "natation", debut: Date.parse("2026-12-06T09:00:00Z"), dureeS: 900, distanceM: 750 }, { sport: "velo", debut: Date.parse("2026-12-06T09:15:00Z"), dureeS: 1800, distanceM: 15000 }] }))!);
+    return carnets;
+  }
+
+  it("lire_sante : la forme, la VFC et les cumuls ; quoi \"montre\" : batterie, solaire, dernière synchronisation", async () => {
+    setSanteAccess({ carnets: carnetsComplets(), fuseau: () => "Europe/Paris", now: () => NOW });
+    const ctx = { santePour: "camille" };
+    const j = (await vrai.handleToolCall(ha, LIRE_SANTE, { quoi: "jour" }, ctx)) as { jours: Array<Record<string, unknown>> };
+    expect(j.jours.find((x) => x.date === "2026-12-06")).toMatchObject({ km: 6.4, montee: 120, descente: 110, minutesIntensite: 35, tempMin: 15, tempMax: 29 });
+    const f = (await vrai.handleToolCall(ha, LIRE_SANTE, { quoi: "forme" }, ctx)) as { jours: Array<Record<string, unknown>> };
+    expect(f.jours.find((x) => x.date === "2026-12-06")).toMatchObject({ vo2max: 51, chargeAigue: 400, chargeChronique: 380, recuperationH: 14, vfcNuitMs: 47, vfcStatut: "equilibre" });
+    const m = (await vrai.handleToolCall(ha, LIRE_SANTE, { quoi: "montre" }, ctx)) as Record<string, unknown> & { jours: Array<Record<string, unknown>> };
+    expect(m.success).toBe(true);
+    expect(m.montre).toMatchObject({ batterie: 64, enCharge: false, derniereSynchro: "2026-12-07 09:30", micrologiciel: "19.10" });
+    expect(m.jours.find((x) => x.date === "2026-12-06")).toMatchObject({ solaireMoy: 50, solaireGainMin: 20, batterieFin: 70 });
+    for (const r of [j, f, m]) expect(JSON.stringify(r).length).toBeLessThanOrEqual(SANTE_RESULTAT_MAX);
+  });
+
+  it("lire_activites : Training Effect, VO2max, récupération, puissance, longueurs et étapes, sous 2 000 caractères", async () => {
+    setSanteAccess({ carnets: carnetsComplets(), fuseau: () => "Europe/Paris", now: () => NOW });
+    const a = (await vrai.handleToolCall(ha, LIRE_ACTIVITES, {}, { santePour: "camille" })) as { seances: Array<Record<string, unknown>> };
+    const tri = a.seances.find((x) => x.teAerobie === 3.4)!;
+    expect(tri).toMatchObject({ teAerobie: 3.4, teAnaerobie: 1.2, vo2max: 51, recuperationH: 30, puissanceMoy: 190, puissanceMax: 420, longueurs: 30 });
+    expect(tri.etapes).toEqual([{ sport: "natation", dureeMin: 15, km: 0.75 }, { sport: "velo", dureeMin: 30, km: 15 }]);
+    expect(JSON.stringify(a).length).toBeLessThanOrEqual(SANTE_RESULTAT_MAX);
+    expect(JSON.stringify(a)).not.toMatch(/"puissance"|"flux"/);
+  });
+
+  it("refusés hors du propriétaire : sans santePour, pour un appareil borné, une tâche ; le carnet d'une autre personne est vide", async () => {
+    setSanteAccess({ carnets: carnetsComplets(), fuseau: () => "Europe/Paris", now: () => NOW });
+    for (const ctx of [{}, { fromDevice: REACH, santePour: "camille" }, { unattended: true, santePour: "camille" }]) {
+      const out = (await vrai.handleToolCall(ha, LIRE_SANTE, { quoi: "montre" }, ctx)) as { error?: string };
+      expect(out.error, JSON.stringify(ctx)).toMatch(/health log/);
+    }
+    const autre = (await vrai.handleToolCall(ha, LIRE_SANTE, { quoi: "montre" }, { santePour: "dominique" })) as Record<string, unknown>;
+    expect(autre.montre).toBeNull();
+    expect(autre.jours).toEqual([]);
+  });
+});
+
 describe("le moteur : la liste envoyée au modèle, et aucune extraction", () => {
   let engine: OpenAIChatEngine;
   beforeEach(() => {

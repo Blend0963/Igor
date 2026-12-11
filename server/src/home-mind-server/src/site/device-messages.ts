@@ -78,6 +78,10 @@ function isHttpsLink(value: string): boolean {
   }
 }
 
+/** Comment rentrer à la maison (l'ordre « rentrer ») : à pied ou à vélo. */
+export const MODES_RENTRER = ["pied", "velo"] as const;
+export type ModeRentrer = (typeof MODES_RENTRER)[number];
+
 const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
 const none = z.null().optional().transform(() => null);
 const orderSchema = z.discriminatedUnion("kind", [
@@ -91,9 +95,14 @@ const orderSchema = z.discriminatedUnion("kind", [
   // La voiture (l'autoradio) : effacer ou relire les défauts. Ne part qu'aux rôles `vehicle`.
   z.object({ kind: z.literal("obd"), value: z.enum(["effacer", "relire"]) }).strict(),
   z.object({ kind: z.literal("texte"), value: z.string().refine((v) => Array.from(v).length <= TEXT_MAX).transform((v) => cleanText(v, TEXT_MAX, true)).refine((v) => v.length > 0) }).strict(),
+  // « Rentrer » (la montre) : le téléphone calcule le chemin de la maison et l'envoie à la montre.
+  // Ne part que par `rentrer()`, aux téléphones `phone: "tout"` du propriétaire ; jamais par `order()`.
+  z.object({ kind: z.literal("rentrer"), value: z.enum(MODES_RENTRER) }).strict(),
 ]);
 export type Order = z.infer<typeof orderSchema>;
-export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd"] as const;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer"] as const;
+/** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
+export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer"]);
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -377,8 +386,24 @@ export class DeviceMessages {
     const checked = parseOrder(order);
     const named = this.recipients(to);
     if (!named || !checked) return undefined;
+    // « rentrer » vise une personne, pas un rôle ni un appareil : seulement par `rentrer()`.
+    if (ORDRES_PERSONNELS.has(checked.kind)) return 0;
     // « obd » n'a de sens que pour la voiture : jamais dans la file d'un téléphone ou d'une tablette.
     const devices = checked.kind === "obd" ? named.filter((d) => this.options.roles.some((r) => r.device && r.vehicle && r.name === d.role)) : named;
+    if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
+    return devices.length;
+  }
+
+  /**
+   * « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre `{kind: "rentrer", value: "pied" | "velo"}`, par la
+   * file habituelle (rejoué à l'ouverture moins de 2 minutes), aux seuls appareils actifs dont le rôle a
+   * `phone: "tout"` et dont `owner` est renseigné et égal à `owner`. Rend le nombre de téléphones ; un mode
+   * hors de la liste ou une personne vide : 0, rien ne part.
+   */
+  rentrer(owner: string, mode: ModeRentrer): number {
+    const checked = parseOrder({ kind: "rentrer", value: mode });
+    if (!checked || typeof owner !== "string" || !owner) return 0;
+    const devices = this.active().filter((d) => !!d.owner && d.owner === owner && this.roleOf(d)?.phone === "tout");
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
     return devices.length;
   }

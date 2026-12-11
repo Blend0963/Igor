@@ -2,10 +2,16 @@
  * La santé et le sport, pour Igor (lot G d'Igor Connect) : deux outils qui LISENT le carnet de la
  * montre d'une personne (site/montre-carnet.ts), jamais n'y écrivent.
  *
- *   lire_sante({de?, a?, quoi?})       les jours (pas, repos, cœur, stress, énergie) ou les nuits
+ *   lire_sante({de?, a?, quoi?})       les jours (pas, repos, cœur, stress, énergie, et depuis la 0.79.0 les cumuls :
+ *                                      distance, montée, minutes d'intensité, température), la forme (énergie, stress,
+ *                                      VO2max, charge, récupération, VFC de la nuit), les nuits, ou `quoi:"montre"` :
+ *                                      l'état de la montre (batterie, en charge, dernière synchronisation, micrologiciel)
+ *                                      et, par jour, la recharge solaire et la batterie
  *   lire_activites({de?, a?, sport?})  les séances lancées à la main (résumés, avec leur type : nom français du
  *                                      catalogue site/activites.ts et nom du profil de la montre), les records, et
- *                                      à part (`detectees`, 10 au plus) les activités que la montre a détectées seule
+ *                                      à part (`detectees`, 10 au plus) les activités que la montre a détectées seule ;
+ *                                      chaque séance porte aussi (0.79.0) Training Effect, VO2max, récupération,
+ *                                      puissance, longueurs et étapes d'un multisport (sport, minutes, km)
  *
  * Offerts SEULEMENT quand le tour porte `ChatRequest.santePour` égal à la personne du tour :
  *  - le tour d'un téléphone `phone: "tout"` de son propriétaire (askFromDevice, index.ts) ;
@@ -36,7 +42,7 @@ export const isSanteOutil = (name: string): boolean => SANTE_OUTILS.has(name);
 export const SANTE_RESULTAT_MAX = 2000;
 /** La plus longue période lue d'un coup. */
 export const SANTE_JOURS_MAX = 31;
-const QUOI = ["jour", "sommeil", "coeur", "forme"] as const;
+const QUOI = ["jour", "sommeil", "coeur", "forme", "montre"] as const;
 
 const periode = {
   de: { type: "string", description: "First day, YYYY-MM-DD (local). Default: 6 days before `a`." },
@@ -46,8 +52,10 @@ const periode = {
 export const LIRE_SANTE_TOOL: ToolDefinition = {
   name: LIRE_SANTE,
   description:
-    "Read the asking person's own health log from their watch (at most 31 days): daily steps, resting heart rate, heart rate, stress, " +
-    "body energy, SpO2, breathing (quoi \"jour\", \"coeur\" or \"forme\"), or nights of sleep with their phases and score (quoi \"sommeil\"). " +
+    "Read the asking person's own health log from their watch (at most 31 days): daily steps, distance, climb, intensity minutes, " +
+    "watch temperature (quoi \"jour\"), heart rate, SpO2, breathing (quoi \"coeur\"), body energy, stress, VO2max, training load, " +
+    "recovery time and overnight HRV (quoi \"forme\"), nights of sleep with their phases and score (quoi \"sommeil\"), or the watch " +
+    "itself: battery, charging, last sync, firmware, solar charging per day (quoi \"montre\"). " +
     "Use it only when the person asks about their own health, sleep, steps or form. Never store these values as memories.",
   parameters: {
     type: "object",
@@ -60,7 +68,8 @@ export const LIRE_ACTIVITES_TOOL: ToolDefinition = {
   name: LIRE_ACTIVITES,
   description:
     "Read the asking person's own workouts recorded by their watch (at most 31 days): activity type (French name, and the watch " +
-    "profile's name), date, duration, distance, climb, heart rate, pace, best times, weather, and their personal records. " +
+    "profile's name), date, duration, distance, climb, heart rate, pace, Training Effect (0-5), VO2max, recovery hours, power, pool " +
+    "lengths, multisport legs, best times, weather, and their personal records. " +
     "Workouts (`seances`) were started by hand on the watch; `detectees` are only activities the watch noticed by itself " +
     "(walks, runs, no workout started): never present those as workouts. Use it only when the person asks about their own sport.",
   parameters: {
@@ -139,11 +148,34 @@ export function lireSanteOuActivites(name: string, input: Record<string, unknown
       }));
       return borne({ ...p, quoi }, "nuits", lignes);
     }
+    if (quoi === "montre") {
+      // L'état de la montre (pas une mesure de santé, mais aussi personnel) et, par jour, solaire et batterie.
+      const e = carnet.lireEtat();
+      const montre = e ? sans({
+        batterie: e.batterie, enCharge: e.enCharge, derniereSynchro: e.derniereSynchro != null ? `${dateLocale(e.derniereSynchro, tz)} ${heure(e.derniereSynchro, tz)}` : null,
+        micrologiciel: e.micrologiciel, nom: e.nom,
+      }) : null;
+      const lignes = jours.filter((j) => j.solaireMoy != null || j.batterieFin != null).map((j) => sans({
+        date: j.date, solaireMoy: arrondi(j.solaireMoy), solaireGainMin: j.solaireGainS != null ? arrondi(j.solaireGainS / 60) : null,
+        batterieMin: j.batterieMin, batterieFin: j.batterieFin,
+      }));
+      return borne({ ...p, quoi, montre }, "jours", lignes);
+    }
     const lignes = jours.map((j) => {
       const base = { date: j.date };
-      if (quoi === "coeur") return sans({ ...base, repos: j.repos, bpmMin: j.bpmMin, bpmMoy: arrondi(j.bpmMoy), bpmMax: j.bpmMax, spo2Moy: arrondi(j.spo2Moy), spo2Min: j.spo2Min, respirationMoy: arrondi(j.respirationMoy, 1) });
-      if (quoi === "forme") return sans({ ...base, energieMin: j.energieMin, energieMax: j.energieMax, energieFin: j.energieFin, stressMoy: arrondi(j.stressMoy), repos: j.repos });
-      return sans({ ...base, pas: j.pas, calories: j.calories, repos: j.repos, stressMoy: arrondi(j.stressMoy), energieFin: j.energieFin });
+      if (quoi === "coeur") return sans({ ...base, repos: j.repos, bpmMin: j.bpmMin, bpmMoy: arrondi(j.bpmMoy), bpmMax: j.bpmMax, spo2Moy: arrondi(j.spo2Moy), spo2Min: j.spo2Min, respirationMoy: arrondi(j.respirationMoy, 1), vfcNuitMs: j.vfc?.moyenneNuitMs });
+      if (quoi === "forme") return sans({
+        ...base, energieMin: j.energieMin, energieMax: j.energieMax, energieFin: j.energieFin, stressMoy: arrondi(j.stressMoy), repos: j.repos,
+        vo2max: arrondi(j.forme?.vo2max, 1), vo2maxVelo: arrondi(j.forme?.vo2maxVelo, 1), ageForme: j.forme?.ageForme,
+        chargeAigue: j.forme?.chargeAigue, chargeChronique: j.forme?.chargeChronique, recuperationH: j.forme?.recuperationH,
+        vfcNuitMs: j.vfc?.moyenneNuitMs, vfcStatut: j.vfc?.statut,
+      });
+      const intensite = j.minutesModerees != null || j.minutesSoutenues != null ? (j.minutesModerees ?? 0) + (j.minutesSoutenues ?? 0) : null;
+      return sans({
+        ...base, pas: j.pas, calories: j.calories, repos: j.repos, stressMoy: arrondi(j.stressMoy), energieFin: j.energieFin,
+        km: j.distanceM != null ? arrondi(j.distanceM / 1000, 2) : null, montee: arrondi(j.montee), descente: arrondi(j.descente),
+        minutesIntensite: intensite, tempMin: arrondi(j.tempMin), tempMax: arrondi(j.tempMax),
+      });
     });
     return borne({ ...p, quoi }, "jours", lignes);
   }
@@ -163,6 +195,9 @@ export function lireSanteOuActivites(name: string, input: Record<string, unknown
     km: s.distanceM != null ? arrondi(s.distanceM / 1000, 2) : null, dPlus: arrondi(s.dPlus), poulsMoy: s.poulsMoy, poulsMax: s.poulsMax,
     allureMinKm: s.allureMoyS ? `${Math.floor(s.allureMoyS / 60)}:${String(Math.round(s.allureMoyS % 60)).padStart(2, "0")}` : null,
     calories: s.calories, meteo: s.meteo ? sans({ temp: arrondi(s.meteo.temp), condition: s.meteo.condition }) : null,
+    teAerobie: arrondi(s.teAerobie, 1), teAnaerobie: arrondi(s.teAnaerobie, 1), vo2max: arrondi(s.vo2max, 1), recuperationH: s.recuperationH,
+    puissanceMoy: s.puissanceMoy, puissanceMax: s.puissanceMax, longueurs: s.longueurs,
+    etapes: s.etapes?.length ? s.etapes.slice(0, 10).map((e) => sans({ sport: e.sport, dureeMin: arrondi(e.dureeS / 60), km: e.distanceM != null ? arrondi(e.distanceM / 1000, 2) : null })) : null,
   }));
   const rec = records(carnet.resumes()).filter((r) => !sport || r.sport === sport).map((r) => sans({
     sport: r.sport,

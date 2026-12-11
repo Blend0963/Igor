@@ -3,12 +3,17 @@
  * le sommeil (phases, les 7 dernières nuits), la semaine (pas, repos, charge, objectifs) et les réglages
  * de la montre. Le carnet est celui de la personne connectée ; les mesures viennent de la montre par le
  * téléphone. Routes : /site/api/montre/* (site/app-montre.ts). Tout le texte passe par textContent.
+ * La montre complète (0.79.0) : sous la journée, l'activité (distance, montée, minutes d'intensité,
+ * température, respiration, calories), la forme mesurée par la montre (VO2max, charge, récupération, VFC
+ * de la nuit) et un bloc « Montre » (batterie, recharge solaire, dernière synchronisation, micrologiciel,
+ * fichiers bruts gardés), lu par GET /montre/etat.
  */
 (function () {
   "use strict";
   var C = window.Coeur, A = window.Activites, el = C.el, ico = C.ico, bouton = C.bouton;
   var SVG = "http://www.w3.org/2000/svg";
   var ONGLETS = [["sante", "Santé", "/site/sante"], ["sport", "Sport", "/site/sport"]];
+  var STATUTS_VFC = { equilibre: "équilibrée", desequilibre: "déséquilibrée", bas: "basse", faible: "faible", aucun: "pas encore de statut" };
   var PHASES = { Profond: ["Profond", "var(--bleu)", 3], Leger: ["Léger", "#8cc6e6", 2], Paradoxal: ["Paradoxal", "var(--violet)", 1], Eveil: ["Éveil", "var(--amber)", 0] };
 
   var c = C.cadre("sante", "Santé", ONGLETS);
@@ -25,8 +30,10 @@
     var a = aujourdhui();
     // Les activités détectées seules par la montre et les aperçus santé : à part, jamais bloquants.
     var det = C.api("GET", "/montre/detections?de=" + avant(a, 6) + "&a=" + a).then(null, function () { return { detections: [], apercus: [] }; });
-    return Promise.all([C.api("GET", "/montre/resume?de=" + avant(a, 6) + "&a=" + a), C.api("GET", "/montre/reglages"), det, A.pret]).then(function (x) {
-      etat.r = x[0]; etat.reglages = x[1]; etat.det = x[2]; etat.nuit = Math.max(0, (x[0].nuits || []).length - 1); dessiner();
+    // L'état de la montre : à part, jamais bloquant (un site d'avant ne l'a pas).
+    var mo = C.api("GET", "/montre/etat").then(null, function () { return { etat: null, bruts: 0 }; });
+    return Promise.all([C.api("GET", "/montre/resume?de=" + avant(a, 6) + "&a=" + a), C.api("GET", "/montre/reglages"), det, A.pret, mo]).then(function (x) {
+      etat.r = x[0]; etat.reglages = x[1]; etat.det = x[2]; etat.montre = x[4] || { etat: null, bruts: 0 }; etat.nuit = Math.max(0, (x[0].nuits || []).length - 1); dessiner();
     }, function (e) { C.echec(c, e); });
   }
 
@@ -117,7 +124,66 @@
     courbe(deux, "Énergie du corps", "", pts.map(function (p) { return { x: p.t, y: p.energie }; }), opts("var(--green)", { min: 0, max: 100, aire: true }));
     courbe(deux, "Stress", "", pts.map(function (p) { return { x: p.t, y: p.stress }; }), opts("var(--amber)", { min: 0, max: 100 }));
     detecteDuJour(de, a);
+    activiteDuJour(j);
+    formeMontre();
+    blocMontre(j);
     el("div", "note", c.contenu, "Les mesures viennent de la montre, par le téléphone, à chaque synchronisation. Elles restent dans votre carnet d'Igor : rien ne part ailleurs.");
+  }
+
+  /** Le dernier jour de la semaine qui porte cette mesure de la montre (la forme arrive parfois un autre jour). */
+  function dernierAvec(cle) {
+    var js = etat.r.jours || [];
+    for (var i = js.length - 1; i >= 0; i--) if (js[i][cle] != null) return js[i];
+    return null;
+  }
+  function km(m) { return (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: m < 10000 ? 2 : 1 }); }
+
+  /** Les cumuls du jour, la température de la montre, la respiration et les calories. */
+  function activiteDuJour(j) {
+    var intensite = j.minutesModerees != null || j.minutesSoutenues != null ? (j.minutesModerees || 0) + (j.minutesSoutenues || 0) : null;
+    var rien = [j.distanceM, j.montee, intensite, j.tempMin, j.respirationMoy, j.calories].every(function (v) { return v == null; });
+    if (rien) return;
+    C.section(c.contenu, "Activité du jour", "walk");
+    var ts = el("div", "tuiles sante", c.contenu);
+    if (j.distanceM != null) tuile(ts, "Distance", km(j.distanceM), "km");
+    if (j.montee != null || j.descente != null) tuile(ts, "Montée", nb(j.montee != null ? Math.round(j.montee) : null), "m", j.descente != null ? "descente " + C.nombre(Math.round(j.descente)) + " m" : "");
+    if (intensite != null) tuile(ts, "Minutes d'intensité", C.nombre(intensite), "min", "modérées " + (j.minutesModerees || 0) + " · soutenues " + (j.minutesSoutenues || 0));
+    if (j.tempMin != null || j.tempMax != null) tuile(ts, "Température de la montre", nb(j.tempMax != null ? Math.round(j.tempMax) : null), "°C", j.tempMin != null ? "min " + Math.round(j.tempMin) + " °C" : "");
+    if (j.respirationMoy != null) tuile(ts, "Respiration", C.nombre(Math.round(j.respirationMoy * 10) / 10), "/min", "moyenne du jour");
+    if (j.calories != null) tuile(ts, "Calories", C.nombre(j.calories), "kcal", "dépense du jour");
+  }
+
+  /** Ce que la montre calcule elle-même : VO2max, charge, récupération, et la VFC de la nuit. */
+  function formeMontre() {
+    var jf = dernierAvec("forme"), jv = dernierAvec("vfc");
+    var f = jf ? jf.forme : null, v = jv ? jv.vfc : null;
+    if (!f && !v) return;
+    C.section(c.contenu, "Forme, selon la montre", "pulse");
+    var ts = el("div", "tuiles sante", c.contenu);
+    var quand = function (jx) { return jx && jx.date !== aujourdhui() ? "au " + C.jourCourt(new Date(jx.date + "T12:00:00").getTime()) : ""; };
+    if (f && (f.vo2max != null || f.vo2maxVelo != null)) {
+      tuile(ts, "VO2max", nb(f.vo2max != null ? Math.round(f.vo2max) : null), "", [f.vo2maxVelo != null ? "vélo " + Math.round(f.vo2maxVelo) : "", f.ageForme != null ? "âge physique " + f.ageForme + " ans" : "", quand(jf)].filter(Boolean).join(" · "));
+    }
+    if (f && (f.chargeAigue != null || f.chargeChronique != null)) tuile(ts, "Charge d'entraînement", nb(f.chargeAigue), "", f.chargeChronique != null ? "sur la durée " + C.nombre(f.chargeChronique) : "");
+    if (f && f.recuperationH != null) tuile(ts, "Récupération", f.recuperationH ? f.recuperationH + " h" : "faite", "", f.recuperationH ? "avant un nouvel effort intense" : "", null);
+    if (v && (v.moyenneNuitMs != null || v.statut)) {
+      var base = v.baseBasseMs != null && v.baseHauteMs != null ? "habituel " + v.baseBasseMs + " à " + v.baseHauteMs + " ms" : "";
+      tuile(ts, "VFC de la nuit", nb(v.moyenneNuitMs), "ms", [v.statut ? STATUTS_VFC[v.statut] || "" : "", base, quand(jv)].filter(Boolean).join(" · "));
+    }
+  }
+
+  /** La montre elle-même : batterie, recharge solaire du jour, dernière synchronisation, micrologiciel. */
+  function blocMontre(j) {
+    var m = etat.montre || {}, e = m.etat, sol = j && j.solaireMoy != null;
+    if (!e && !sol && !m.bruts) return;
+    C.section(c.contenu, "Montre", "cellphone");
+    var ts = el("div", "tuiles sante", c.contenu);
+    if (e && e.batterie != null) tuile(ts, "Batterie", String(e.batterie), "%", e.enCharge ? "en charge" : e.enCharge === false ? "sur batterie" : "", [e.batterie, e.batterie < 20 ? "var(--red)" : "var(--green)"]);
+    else if (e && e.enCharge) tuile(ts, "Batterie", "—", "", "en charge");
+    if (sol) tuile(ts, "Recharge solaire", C.nombre(Math.round(j.solaireMoy)), "%", j.solaireGainS != null ? "≈ " + duree(j.solaireGainS / 60) + " de batterie gagnées aujourd'hui" : "intensité moyenne du jour");
+    if (e && e.derniereSynchro != null) tuile(ts, "Dernière synchronisation", C.quand(e.derniereSynchro), "");
+    if (e && (e.micrologiciel || e.nom)) tuile(ts, "Micrologiciel", e.micrologiciel || "—", "", e.nom || "");
+    if (m.bruts) tuile(ts, "Fichiers bruts gardés", C.nombre(m.bruts), "", "gardés tels quels, 2 ans");
   }
 
   /** Ce jour-là, à part et discret : ce que la montre a remarqué seule, et les aperçus santé lancés. */

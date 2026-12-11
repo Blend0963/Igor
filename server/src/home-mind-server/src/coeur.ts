@@ -38,6 +38,7 @@ import { Synchro, type ReglageSynchro } from "./agenda/synchro.js";
 import { fuseauValide } from "./agenda/temps.js";
 import { mountAgenda } from "./site/agenda-routes.js";
 import { setAgendaAccess } from "./llm/agenda-outils.js";
+import { setMontreRentrerAccess } from "./llm/montre-rentrer-outil.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
 import type { IChatEngine, RequestUsage } from "./llm/interface.js";
@@ -237,6 +238,9 @@ export class Coeur {
   /** Branche ce qui a besoin des appareils du site (rappels, alerte des coûts). */
   brancherSite(s: CoeurSite): void {
     const appareils = { list: () => s.devices?.list() ?? [] };
+    // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones `phone: "tout"` de la personne du tour.
+    const messages = s.messages;
+    setMontreRentrerAccess(messages ? { envoyer: (personne, mode) => messages.rentrer(personne, mode) } : undefined);
     this.prevenir = prevenirProprietaire({ proprietaire: () => this.proprietaire(), appareils, roles: s.roles, messages: s.messages, repli: s.repli });
     const maisonVoix = () => {
       const v = this.getSetting("maison_voix");

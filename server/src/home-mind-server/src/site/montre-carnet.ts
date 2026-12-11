@@ -8,15 +8,24 @@
  *
  * Tables :
  *   jours(date PK, json, maj)          le résumé, les points par 5 minutes et les activités détectées seules
- *                                      par la montre (`detections`, réunies d'un envoi à l'autre) ; gardés 2 ans
+ *                                      par la montre (`detections`, réunies d'un envoi à l'autre), et depuis la
+ *                                      0.79.0 les cumuls, températures, solaire, batterie, forme et VFC
+ *                                      (`fusionnerJourMontre`) ; gardés 2 ans
  *   nuits(id PK, debut, json)          la nuit telle que reçue ; gardées 2 ans
  *   seances(id PK, debut, sport, resume_json, flux_gz, meteo_json,   sans limite de durée
  *           lat_min, lat_max, lon_min, lon_max, points)              la boîte de la trace et le nombre
  *                                      de points du flux : les portions ne décompressent que ce qui croise
  *   fits(id PK, octets)                le FIT brut, pour l'export
+ *   bruts(id PK, type_fit, recu, octets_gz)   un fichier FIT de la montre gardé tel quel (METRICS, HRV…, la
+ *                                      montre complète 0.79.0), compressé ; gardé 2 ans (par `recu`) ; jamais relu
+ *                                      par le site, seulement compté
+ *   etat(cle PK, json, recu)           le dernier état de la montre (batterie, en charge, dernière synchro,
+ *                                      micrologiciel, nom) : une seule ligne
  *   reglages(cle PK, json)             seuils, zones, objectifs
  *   etiquettes(id PK, nom, categorie)  le nom et la catégorie choisis par la personne (montre-etiquettes.ts),
  *                                      effacés avec la séance ; la séance reçue n'est jamais réécrite
+ *   photos(seance, id, t, lat, lon, octets)   les photos d'une sortie, sans métadonnée (montre-photos.ts) :
+ *                                      50 par séance au plus, effacées avec la séance et par « tout effacer »
  *
  * Un jour reçu plusieurs fois (la montre en donne des morceaux) est fusionné ; une nuit, remplacée si
  * elle a changé ; une séance n'est jamais remplacée (son identifiant vient du FIT : un renvoi dit « déjà »).
@@ -39,19 +48,19 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { encodeOwner } from "./geo-relay.js";
 import {
-  DETECTIONS_MAX, REGLAGES_DEFAUT, type ChangementReglages, type DetectionContrat, type JourContrat, type NuitContrat, type ReglagesMontre, type SeanceContrat, type TourContrat, type FluxContrat,
+  DETECTIONS_MAX, REGLAGES_DEFAUT, type ChangementReglages, type DetectionContrat, type EtatContrat, type JourContrat, type NuitContrat, type ReglagesMontre, type SeanceContrat, type TourContrat, type FluxContrat,
 } from "./montre-contrat.js";
 import { activiteDe, CLES_SANTE } from "./activites.js";
 import { categorieDuSport, type Categorie, type ChangementEtiquette } from "./montre-etiquettes.js";
 import {
-  cinqMinutes, dateLocale, fusionnerCinq, poulsMaxZones, resumeDe, resumeJour, resumeNuit,
-  type PointCinq, type ResumeJour, type ResumeNuit, type ResumeSeance, type SeanceCalcul,
+  cinqMinutes, dateLocale, fusionnerCinq, fusionnerJourMontre, poulsMaxZones, resumeDe, resumeJour, resumeNuit, resumeSolaire,
+  type JourMontre, type PointCinq, type ResumeJour, type ResumeNuit, type ResumeSeance, type SeanceCalcul,
 } from "./montre-calculs.js";
 
 /** Un pouls relu : 255 (ou 0), « aucune mesure » de la montre gardé par un site d'avant, n'en est pas un. */
 const pouls = (v: number | null | undefined): number | null => (typeof v === "number" && v >= 25 && v <= 240 ? v : null);
 /** Le flux relu : les 255 deviennent des trous dans la courbe du pouls. */
-const fluxSansFauxPouls = (f: FluxContrat): FluxContrat => ({ ...f, bpm: f.bpm.map((v) => pouls(v)) });
+const fluxSansFauxPouls = (f: FluxContrat): FluxContrat => ({ ...f, bpm: f.bpm.map((v) => pouls(v)), puissance: f.puissance ?? [] });
 function sansFauxPouls<T extends { poulsMoy: number | null; poulsMax: number | null }>(r: T): T {
   return { ...r, poulsMoy: pouls(r.poulsMoy), poulsMax: pouls(r.poulsMax) };
 }
@@ -80,7 +89,27 @@ export interface MeteoSortie {
   source: string;
 }
 
-export type JourLu = ResumeJour & { points: PointCinq[] };
+/** Ce qu'un jour rend en plus (la montre complète, 0.79.0) : null quand la montre ne l'a pas donné. */
+export interface JourMontreLu {
+  distanceM: number | null;
+  montee: number | null;
+  descente: number | null;
+  minutesModerees: number | null;
+  minutesSoutenues: number | null;
+  tempMin: number | null;
+  tempMax: number | null;
+  forme: JourMontre["forme"];
+  vfc: JourMontre["vfc"];
+  /** La recharge solaire du jour : intensité moyenne (%) et secondes de batterie gagnées (somme). */
+  solaireMoy: number | null;
+  solaireGainS: number | null;
+  /** La batterie de la montre ce jour-là (%) : la plus basse et la dernière. */
+  batterieMin: number | null;
+  batterieFin: number | null;
+}
+export type JourLu = ResumeJour & JourMontreLu & { points: PointCinq[] };
+/** Le dernier état de la montre, avec l'heure (ms) où le site l'a reçu. */
+export type EtatLu = EtatContrat & { recu: number };
 /** Le nom choisi (null : aucun) et la catégorie (choisie, sinon celle du sport). */
 export interface Etiquette { nom: string | null; categorie: Categorie }
 export type SeanceLue = ResumeSeance & { meteo: MeteoSortie | null } & Etiquette;
@@ -138,6 +167,19 @@ export function reunirDetections(a: DetectionContrat[], b: DetectionContrat[]): 
   return [...m.values()].sort((x, y) => x.debut - y.debut || x.type.localeCompare(y.type)).slice(0, DETECTIONS_MAX);
 }
 
+/** Ce qu'un jour gardé rend en plus ; un jour d'avant : tout à null. */
+function montreLue(g: Partial<JourMontre>): JourMontreLu {
+  const sol = resumeSolaire(g.solaire ?? []);
+  const bat = (g.batterie ?? []).map((b) => b.pourcent);
+  return {
+    distanceM: g.distanceM ?? null, montee: g.montee ?? null, descente: g.descente ?? null,
+    minutesModerees: g.minutesModerees ?? null, minutesSoutenues: g.minutesSoutenues ?? null,
+    tempMin: g.tempMin ?? null, tempMax: g.tempMax ?? null, forme: g.forme ?? null, vfc: g.vfc ?? null,
+    solaireMoy: sol.intensiteMoy, solaireGainS: sol.gainS,
+    batterieMin: bat.length ? Math.min(...bat) : null, batterieFin: bat.length ? bat[bat.length - 1] : null,
+  };
+}
+
 export class CarnetMontre {
   private readonly db: Database.Database;
   private readonly now: () => number;
@@ -151,6 +193,8 @@ export class CarnetMontre {
     this.maxOctets = options.maxOctets ?? CARNET_MAX_OCTETS;
     this.db = new Database(chemin);
     if (chemin !== ":memory:") chmodSync(chemin, 0o600);
+    // Ce qui est effacé (une photo, une séance) est écrasé sur le disque, pas seulement oublié.
+    this.db.pragma("secure_delete = ON");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS jours (date TEXT PRIMARY KEY, json TEXT NOT NULL, maj INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS nuits (id TEXT PRIMARY KEY, debut INTEGER NOT NULL, json TEXT NOT NULL);
@@ -160,6 +204,10 @@ export class CarnetMontre {
       CREATE TABLE IF NOT EXISTS fits (id TEXT PRIMARY KEY, octets BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS etiquettes (id TEXT PRIMARY KEY, nom TEXT, categorie TEXT);
+      CREATE TABLE IF NOT EXISTS bruts (id TEXT PRIMARY KEY, type_fit INTEGER NOT NULL, recu INTEGER NOT NULL, octets_gz BLOB NOT NULL);
+      CREATE INDEX IF NOT EXISTS bruts_recu ON bruts(recu);
+      CREATE TABLE IF NOT EXISTS etat (cle TEXT PRIMARY KEY, json TEXT NOT NULL, recu INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS photos (seance TEXT NOT NULL, id TEXT NOT NULL, t INTEGER, lat REAL, lon REAL, octets BLOB NOT NULL, PRIMARY KEY (seance, id));
     `);
     this.migrerBoites();
   }
@@ -186,6 +234,11 @@ export class CarnetMontre {
     }
   }
 
+  /** La base de ce carnet, pour les modules voisins qui ont leur propre table (montre-photos.ts, montre-passages.ts). */
+  get base(): Database.Database {
+    return this.db;
+  }
+
   /** Les pages utilisées du fichier dépassent la borne : plus aucune écriture (effacer libère des pages). */
   plein(): boolean {
     const n = (p: string) => Number(this.db.pragma(p, { simple: true }));
@@ -205,6 +258,7 @@ export class CarnetMontre {
     const limite = now - CONSERVATION_MS;
     this.db.prepare("DELETE FROM jours WHERE date < ?").run(dateLocale(limite, this.fuseau()));
     this.db.prepare("DELETE FROM nuits WHERE debut < ?").run(limite);
+    this.db.prepare("DELETE FROM bruts WHERE recu < ?").run(limite);
   }
 
   // ---------- jours ----------
@@ -219,7 +273,14 @@ export class CarnetMontre {
     }
     const pas = j.pas !== null || ancien?.pas != null ? Math.max(j.pas ?? 0, ancien?.pas ?? 0) : null;
     const detections = reunirDetections(ancien?.detections ?? [], j.detections ?? []);
-    const garde = { points, repos: j.repos ?? ancien?.repos ?? null, pas, calories: j.calories ?? ancien?.calories ?? null, ...(detections.length ? { detections } : {}) };
+    const montre = fusionnerJourMontre(ancien as Partial<JourMontre> | undefined, {
+      distanceM: j.distanceM ?? null, montee: j.montee ?? null, descente: j.descente ?? null, minutesModerees: j.minutesModerees ?? null,
+      minutesSoutenues: j.minutesSoutenues ?? null, tempMin: j.tempMin ?? null, tempMax: j.tempMax ?? null,
+      solaire: j.solaire ?? [], batterie: j.batterie ?? [], forme: j.forme ?? null, vfc: j.vfc ?? null,
+    });
+    // Seulement ce qui est connu : un jour d'avant garde exactement le même JSON (« déjà »).
+    const enPlus = Object.fromEntries(Object.entries(montre).filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0)));
+    const garde = { points, repos: j.repos ?? ancien?.repos ?? null, pas, calories: j.calories ?? ancien?.calories ?? null, ...(detections.length ? { detections } : {}), ...enPlus };
     const json = JSON.stringify(garde);
     if (avant?.json === json) return { deja: true };
     this.db.prepare("INSERT INTO jours (date, json, maj) VALUES (?, ?, ?) ON CONFLICT(date) DO UPDATE SET json = excluded.json, maj = excluded.maj").run(j.date, json, this.now());
@@ -240,9 +301,9 @@ export class CarnetMontre {
   lireResume(de: string, a: string): { jours: JourLu[]; nuits: ResumeNuit[] } {
     const lignes = this.db.prepare("SELECT date, json FROM jours WHERE date >= ? AND date <= ? ORDER BY date").all(de, a) as Array<{ date: string; json: string }>;
     const jours = lignes.map(({ date, json }) => {
-      const { detections: _d, ...brut } = JSON.parse(json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null; detections?: unknown };
+      const { detections: _d, ...brut } = JSON.parse(json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null; detections?: unknown } & Partial<JourMontre>;
       const g = { ...brut, repos: pouls(brut.repos), points: brut.points.map((p) => ({ ...p, bpm: pouls(p.bpm) })) };
-      return { ...resumeJour(date, g.points, g), points: g.points };
+      return { ...resumeJour(date, g.points, g), ...montreLue(brut), points: g.points };
     });
     // Les nuits : une marge d'un jour de chaque côté, puis le jour local de leur fin.
     const debut = Date.parse(`${de}T00:00:00Z`) - 2 * JOUR_MS, fin = Date.parse(`${a}T23:59:59Z`) + JOUR_MS;
@@ -369,9 +430,12 @@ export class CarnetMontre {
     const r = this.db.prepare("SELECT resume_json FROM seances WHERE id = ?").get(id) as { resume_json: string } | undefined;
     if (!r) return false;
     const fitId = (JSON.parse(r.resume_json) as ResumeSeance).fitId;
-    this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
-    this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
-    if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM photos WHERE seance = ?").run(id);
+      if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
+    })();
     return true;
   }
 
@@ -398,6 +462,38 @@ export class CarnetMontre {
     return (this.db.prepare("SELECT octets FROM fits WHERE id = ?").get(id) as { octets: Buffer } | undefined)?.octets;
   }
 
+  // ---------- fichiers bruts (la montre complète, 0.79.0) ----------
+
+  /** Un fichier FIT de la montre gardé tel quel (compressé), avec son type FIT ; un id déjà là : « déjà », rien n'est remplacé. */
+  ecrireBrut(id: string, typeFit: number, octets: Buffer): { deja: boolean } {
+    if (this.db.prepare("SELECT 1 FROM bruts WHERE id = ?").get(id)) return { deja: true };
+    this.db.prepare("INSERT INTO bruts (id, type_fit, recu, octets_gz) VALUES (?, ?, ?, ?)").run(id, typeFit, this.now(), gzipSync(octets));
+    return { deja: false };
+  }
+
+  /** Un fichier brut relu (essais, export à venir) ; undefined s'il n'est pas là. */
+  lireBrut(id: string): { typeFit: number; recu: number; octets: Buffer } | undefined {
+    const r = this.db.prepare("SELECT type_fit, recu, octets_gz FROM bruts WHERE id = ?").get(id) as { type_fit: number; recu: number; octets_gz: Buffer } | undefined;
+    return r ? { typeFit: r.type_fit, recu: r.recu, octets: gunzipSync(r.octets_gz) } : undefined;
+  }
+
+  compterBruts(): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM bruts").get() as { n: number }).n;
+  }
+
+  // ---------- état de la montre ----------
+
+  /** Le dernier état reçu remplace le précédent. */
+  ecrireEtat(e: EtatContrat): void {
+    this.db.prepare("INSERT INTO etat (cle, json, recu) VALUES ('montre', ?, ?) ON CONFLICT(cle) DO UPDATE SET json = excluded.json, recu = excluded.recu")
+      .run(JSON.stringify(e), this.now());
+  }
+
+  lireEtat(): EtatLu | null {
+    const r = this.db.prepare("SELECT json, recu FROM etat WHERE cle = 'montre'").get() as { json: string; recu: number } | undefined;
+    return r ? { ...(JSON.parse(r.json) as EtatContrat), recu: r.recu } : null;
+  }
+
   // ---------- réglages ----------
 
   lireReglages(): ReglagesMontre {
@@ -420,7 +516,7 @@ export class CarnetMontre {
 
   /** « Tout effacer » : le carnet entier de cette personne. */
   effacerTout(): void {
-    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes;");
+    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos;");
     this.db.exec("VACUUM");
   }
 

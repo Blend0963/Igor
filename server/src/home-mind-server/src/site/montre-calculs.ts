@@ -14,12 +14,18 @@
  *  - `objectifs`      : les pas du jour, les kilomètres de la semaine (lundi à dimanche) ;
  *  - `semaine`        : les 7 derniers jours (pas, pouls au repos, sommeil) ;
  *  - `cinqMinutes`, `resumeJour`, `resumeNuit` : un jour réduit à des points de 5 minutes, ses
- *                       chiffres, et ceux d'une nuit.
+ *                       chiffres, et ceux d'une nuit ;
+ *  - `fusionnerJourMontre`, `resumeSolaire` : la montre complète (0.79.0), les morceaux d'un jour
+ *                       réunis (cumuls, températures, solaire, batterie, forme, VFC) et la recharge solaire.
  *
  * Jamais un diagnostic : des sommes, des moyennes, des maximums.
  */
 import { localParts, zonedTime } from "../jobs/scheduler.js";
-import type { FluxContrat, NuitContrat, PointJourContrat, ReglagesMontre, SeanceContrat, Sport, TypePhase } from "./montre-contrat.js";
+import {
+  BATTERIE_MAX, SOLAIRE_MAX,
+  type EtapeContrat, type FluxContrat, type FormeContrat, type NuitContrat, type PointBatterieContrat, type PointJourContrat, type PointSolaireContrat,
+  type ReglagesMontre, type SeanceContrat, type Sport, type TypePhase, type VfcContrat,
+} from "./montre-contrat.js";
 import { activiteDe } from "./activites.js";
 
 /** Le maximum de pouls par défaut, sans réglage ni séance des 90 derniers jours. */
@@ -68,6 +74,17 @@ export interface ResumeSeance {
   nomProfil?: string | null;
   sportFit?: number | null;
   sousSportFit?: number | null;
+  /** La montre complète (0.79.0) : absents d'une séance d'avant. */
+  teAerobie?: number | null;
+  teAnaerobie?: number | null;
+  vo2max?: number | null;
+  recuperationH?: number | null;
+  puissanceMoy?: number | null;
+  puissanceMax?: number | null;
+  longueurs?: number | null;
+  solaireIntensite?: number | null;
+  gainBatterieS?: number | null;
+  etapes?: EtapeContrat[];
 }
 
 export interface SeanceCalcul {
@@ -96,8 +113,13 @@ export function minuitLocal(date: string, tz: string): number {
  * montre en donne un peu autour de la journée, jamais des semaines plus loin.
  */
 export function jourDansSesBornes(date: string, points: ReadonlyArray<{ t: number }>, tz: string): boolean {
-  const debut = minuitLocal(decalerDate(date, -1), tz), fin = minuitLocal(decalerDate(date, 2), tz);
+  const [debut, fin] = bornesJour(date, tz);
   return points.every((p) => p.t >= debut && p.t <= fin);
+}
+
+/** [minuit local de la veille, minuit local du surlendemain] : là où les points d'un jour doivent tomber. */
+export function bornesJour(date: string, tz: string): [number, number] {
+  return [minuitLocal(decalerDate(date, -1), tz), minuitLocal(decalerDate(date, 2), tz)];
 }
 
 /** La date `n` jours après (ou avant) celle-ci. */
@@ -213,6 +235,9 @@ export function resumeDe(s: SeanceContrat, zonesMax: number): ResumeSeance {
     allureMoyS: distanceM && distanceM > 0 && s.dureeS > 0 ? arrondi(s.dureeS / (distanceM / 1000)) : null,
     apercu: ap, meilleurs: meilleursTemps(s.flux.t, d), zonesS: tempsParZone(s.flux, zonesMax), zonesMax,
     activite: activiteDe(s), nomProfil: s.nomProfil, sportFit: s.sportFit, sousSportFit: s.sousSportFit,
+    teAerobie: s.teAerobie, teAnaerobie: s.teAnaerobie, vo2max: s.vo2max, recuperationH: s.recuperationH,
+    puissanceMoy: s.puissanceMoy, puissanceMax: s.puissanceMax, longueurs: s.longueurs,
+    solaireIntensite: s.solaireIntensite, gainBatterieS: s.gainBatterieS, etapes: s.etapes,
   };
 }
 
@@ -533,5 +558,70 @@ export function resumeNuit(n: NuitContrat): ResumeNuit {
     id: n.id, debut: n.debut, fin: n.fin, score: n.score, dureeMin: Math.round((n.fin - n.debut) / 60_000),
     profondMin: min("Profond"), legerMin: min("Leger"), paradoxalMin: min("Paradoxal"), eveilMin: min("Eveil"),
     phases: n.phases.map((p) => ({ debut: p.debut, fin: p.fin, type: p.type })),
+  };
+}
+
+// ---------- la montre complète : les morceaux d'un jour ----------
+
+/** Ce qu'un jour garde en plus de ses points (la montre complète, 0.79.0) ; null : jamais reçu. */
+export interface JourMontre {
+  distanceM: number | null;
+  montee: number | null;
+  descente: number | null;
+  minutesModerees: number | null;
+  minutesSoutenues: number | null;
+  tempMin: number | null;
+  tempMax: number | null;
+  solaire: PointSolaireContrat[];
+  batterie: PointBatterieContrat[];
+  forme: FormeContrat | null;
+  vfc: VfcContrat | null;
+}
+
+const CUMULS = ["distanceM", "montee", "descente", "minutesModerees", "minutesSoutenues"] as const;
+
+function parT<T extends { t: number }>(a: T[], b: T[], max: number): T[] {
+  const m = new Map<number, T>();
+  for (const p of [...a, ...b]) m.set(p.t, p);
+  return [...m.values()].sort((x, y) => x.t - y.t).slice(-max);
+}
+
+/** Champ par champ, le dernier non nul l'emporte ; rien de connu : null. */
+function dernierNonNul<T extends object>(a: T | null | undefined, b: T | null | undefined): T | null {
+  if (!a && !b) return null;
+  const out = { ...(a ?? b) } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(b ?? {})) if (v !== null && v !== undefined) out[k] = v;
+  for (const k of Object.keys(a ?? {})) if (out[k] === undefined) out[k] = null;
+  return Object.values(out).some((v) => v !== null) ? (out as T) : null;
+}
+
+/**
+ * Deux morceaux d'un jour réunis : un champ absent garde l'ancienne valeur ; les cumuls prennent le plus
+ * grand, `tempMin` le plus petit et `tempMax` le plus grand ; `solaire` et `batterie` sont fusionnés par
+ * `t` (le nouveau l'emporte), triés, et plafonnés (les plus récents restent) ; `forme` et `vfc` : le
+ * dernier non nul l'emporte, champ par champ.
+ */
+export function fusionnerJourMontre(ancien: Partial<JourMontre> | undefined, nouveau: JourMontre): JourMontre {
+  const a = ancien ?? {};
+  const choisir = (x: number | null | undefined, y: number | null | undefined, f: (p: number, q: number) => number) =>
+    x != null && y != null ? f(x, y) : y ?? x ?? null;
+  const out = {} as JourMontre;
+  for (const k of CUMULS) out[k] = choisir(a[k], nouveau[k], Math.max);
+  out.tempMin = choisir(a.tempMin, nouveau.tempMin, Math.min);
+  out.tempMax = choisir(a.tempMax, nouveau.tempMax, Math.max);
+  out.solaire = parT(a.solaire ?? [], nouveau.solaire, SOLAIRE_MAX);
+  out.batterie = parT(a.batterie ?? [], nouveau.batterie, BATTERIE_MAX);
+  out.forme = dernierNonNul(a.forme, nouveau.forme);
+  out.vfc = dernierNonNul(a.vfc, nouveau.vfc);
+  return out;
+}
+
+/** La recharge solaire d'une liste de points : l'intensité moyenne (%) et la somme des secondes gagnées. */
+export function resumeSolaire(points: PointSolaireContrat[]): { intensiteMoy: number | null; gainS: number | null } {
+  if (!points.length) return { intensiteMoy: null, gainS: null };
+  const gains = points.map((p) => p.gainS).filter((g): g is number => typeof g === "number");
+  return {
+    intensiteMoy: arrondi(points.reduce((s, p) => s + p.intensite, 0) / points.length, 1),
+    gainS: gains.length ? gains.reduce((s, g) => s + g, 0) : null,
   };
 }

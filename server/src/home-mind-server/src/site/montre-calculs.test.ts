@@ -16,7 +16,7 @@ describe("les zones et le temps par zone", () => {
     expect(zoneDe(180, 200)).toBe(5);
   });
   it("le temps par zone se lit dans le flux ; les trous de plus de 30 s ne comptent pas", () => {
-    const f: FluxContrat = { t: [0, 10, 20, 100, 110], lat: [], lon: [], alt: [], bpm: [100, 150, 190, 190, 150], cadence: [], vitesse: [], temp: [] };
+    const f: FluxContrat = { t: [0, 10, 20, 100, 110], lat: [], lon: [], alt: [], bpm: [100, 150, 190, 190, 150], cadence: [], vitesse: [], temp: [], puissance: [] };
     // 0→10 en zone 1, 10→20 en zone 3 (150/200 = 75 %), 20→100 coupé à 30 s en zone 5, 100→110 en zone 5.
     expect(tempsParZone(f, 200)).toEqual([10, 0, 10, 0, 40]);
   });
@@ -29,7 +29,7 @@ describe("distances et meilleurs temps", () => {
     expect(d[d.length - 1]).toBeLessThan(5450);
   });
   it("sans position, la vitesse donne la distance", () => {
-    const f: FluxContrat = { t: [0, 10, 20], lat: [], lon: [], alt: [], bpm: [], cadence: [], vitesse: [2, 2, 2], temp: [] };
+    const f: FluxContrat = { t: [0, 10, 20], lat: [], lon: [], alt: [], bpm: [], cadence: [], vitesse: [2, 2, 2], temp: [], puissance: [] };
     expect(distancesCumulees(f)).toEqual([0, 20, 40]);
   });
   it("le meilleur temps sur 1 km et 5 km ; 10 km absent sur une sortie de 5,4 km", () => {
