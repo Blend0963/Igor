@@ -268,6 +268,32 @@ describe("LLMClient (Anthropic engine)", () => {
     expect(vi.mocked(handleToolCall).mock.calls.at(-1)![3]).toMatchObject({ lecturePrivee: true });
   });
 
+  it("montre_rentrer : offert au fil du site et au téléphone de la personne, jamais à Assist, EAR, une tâche ni un appareil limité ; son tour n'apprend rien", async () => {
+    const { extractAndStoreFacts } = await import("./tool-handler.js");
+    const noms = (i: number) => (mockStream.mock.calls[i][0].tools ?? []).map((t: { name: string }) => t.name);
+    const reach = { mayCall: () => true, mayRead: () => true };
+    const cas: Array<[Record<string, unknown>, boolean]> = [
+      [{ conversationId: "mado-thread:abc", notesPour: "camille" }, true],
+      [{ conversationId: "mado-thread:app-tel1", deviceId: "tel1", notesPour: "camille" }, true],
+      [{ isVoice: true }, false],
+      [{ conversationId: "ha:camille:01J", isVoice: true }, false],
+      [{ conversationId: "mado-thread:scheduled-tasks", notesPour: "camille", unattended: true }, false],
+      [{ conversationId: "mado-thread:app-tel1", deviceId: "tel1", notesPour: "camille", fromDevice: reach }, false],
+      [{ conversationId: "mado-thread:abc", notesPour: "lea" }, false],
+    ];
+    for (const [i, [extra, offert]] of cas.entries()) {
+      mockStream.mockReturnValueOnce(finalMessage({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }));
+      await engine.chat({ message: "Je veux rentrer", userId: "camille", ...extra });
+      expect(noms(i).includes("montre_rentrer"), JSON.stringify(extra)).toBe(offert);
+    }
+    vi.mocked(extractAndStoreFacts).mockClear();
+    mockStream
+      .mockReturnValueOnce(finalMessage({ content: [{ type: "tool_use", id: "t1", name: "montre_rentrer", input: {} }], stop_reason: "tool_use" }))
+      .mockReturnValueOnce(finalMessage({ content: [{ type: "text", text: "Envoyé." }], stop_reason: "end_turn" }));
+    await engine.chat({ message: "Ramène-moi à la maison", userId: "camille", conversationId: "mado-thread:abc", notesPour: "camille" });
+    expect(extractAndStoreFacts).not.toHaveBeenCalled();
+  });
+
   it("gives a mado-thread: id its own conversation, isolated from Assist", async () => {
     // The thread panel sends "mado-thread:" ids: short-term history must be
     // segmented per thread, or every thread shares one stream.

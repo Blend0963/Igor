@@ -54,6 +54,7 @@ import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
 import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js";
+import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
@@ -264,12 +265,12 @@ async function runToolCall(
     return { error: PHONE_READ_REFUSAL };
   }
   // A note's or an event's words never reach the journal either: the tool's name only.
-  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -307,6 +308,14 @@ async function runToolCall(
       if (ctx && NOTES_LECTURES.has(toolName)) ctx.lecturePrivee = true;
       const out = executerOutilNotes(toolName, input, ctx?.notesPour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${JSON.stringify(out).length} caractères`} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones de la personne du tour ; le journal
+    // ne dit que le nom de l'outil.
+    if (isMontreRentrer(toolName)) {
+      const out = executerMontreRentrer(input, ctx?.notesPour);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"}`);
       return out;
     }
 

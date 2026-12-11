@@ -121,7 +121,7 @@ export const CODE_PROMPT = [
 
 const OUTILS: Record<string, string> = {
   lire_sante: "Santé", lire_activites: "Sport",
-  notes_chercher: "Notes", notes_lire: "Notes", notes_creer: "Nouvelle note", notes_ajouter: "Notes", liste_ajouter: "Liste", liste_cocher: "Liste",
+  notes_chercher: "Notes", notes_lire: "Notes", notes_creer: "Nouvelle note", notes_ajouter: "Notes", liste_ajouter: "Liste", liste_cocher: "Liste", montre_rentrer: "Rentrer avec la montre",
   get_state: "État", get_entities: "Liste des appareils", search_entities: "Recherche", call_service: "Action",
   get_history: "Historique", get_statistics: "Statistiques", list_services: "Services", web_search: "Recherche sur le web",
   create_automation: "Automatisation", update_automation: "Automatisation", delete_automation: "Automatisation",

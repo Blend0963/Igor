@@ -75,6 +75,11 @@ export interface TurnPolicy {
    * Never Assist or EAR: the house's voice is filed under the owner, whoever speaks.
    */
   agenda?: boolean;
+  /**
+   * The turn of a person whose phones Igor may send « rentrer » (llm/montre-rentrer-outil.ts): the same
+   * audience as the notes (`notesPour`). Never Assist, EAR, a wall, a tablet, a car, a task.
+   */
+  rentrer?: boolean;
 }
 
 /** The notes (llm/notes-outils.ts): only for the person asking, in their own conversation. */
@@ -106,6 +111,9 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (SANTE_TOOLS.has(name) && (!turn.sante || turn.unattended || turn.fromDevice)) {
     return "The watch's health log is only read for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  if (name === "montre_rentrer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
+    return "Going home with the watch is only for the person asking, from their own phone or their own thread on the site: not available here.";
   }
   if (NOTES_TOOLS.has(name) && (!turn.notes || turn.unattended || turn.fromDevice)) {
     return "Notes are only reachable for the person asking, from their own phone or their own thread on the site: not available here.";

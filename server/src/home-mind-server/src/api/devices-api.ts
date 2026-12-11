@@ -5,7 +5,7 @@
  *   POST /api/devices/notify     { to, title, text, sorte?, de? } → { ok, sent }
  *                                sorte (SORTES_IGOR) and de (a first name, for sorte « message ») only
  *                                shape what the owners' head units get (site/igor-autoradio.ts)
- *   POST /api/devices/order      { to, kind, value? } → { ok, sent }
+ *   POST /api/devices/order      { to, kind, value? } → { ok, sent }  (jamais « rentrer » : 400)
  *   GET  /api/devices/positions  → { positions: [{ device, name, role, lat, lon, accuracy, speed, bearing, altitude, at, receivedAt }] }
  *
  * `to` is a device role's name, a device's id, or "all"; only active devices
@@ -17,14 +17,15 @@
 
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { ORDER_KINDS, parseOrder, type DeviceMessages } from "../site/device-messages.js";
+import { ORDER_KINDS, ORDRES_PERSONNELS, parseOrder, type DeviceMessages } from "../site/device-messages.js";
 import { SORTES_IGOR } from "../site/igor-autoradio.js";
 
 const to = z.string().min(1).max(64);
 const notifySchema = z.object({
   to, title: z.string().max(2000), text: z.string().min(1).max(20_000), sorte: z.enum(SORTES_IGOR).optional(), de: z.string().max(200).optional(),
 }).strict();
-const orderSchema = z.object({ to, kind: z.enum(ORDER_KINDS), value: z.unknown().optional() }).strict();
+// « rentrer » vise une personne (le cœur l'envoie lui-même à ses téléphones) : jamais par cette API.
+const orderSchema = z.object({ to, kind: z.enum(ORDER_KINDS).refine((k) => !ORDRES_PERSONNELS.has(k)), value: z.unknown().optional() }).strict();
 
 export interface DevicesApiOptions {
   messages: DeviceMessages;
