@@ -643,6 +643,8 @@ if (siteRolesFile && siteProxies.length) {
       roles, devices, messages: deviceMessages, autoradio: igorAutoradio, ha: siteHa,
       repli: (titre, texte) => ha.notify(config.notifyService, titre, texte),
       ttsEntite: (process.env.IGOR_TTS_ENTITY ?? "").trim() || undefined,
+      // La météo et le widget vivant : igor-geo, les changements d'état, les entités exposées à Assist, le modèle rapide.
+      geo: geoRelay, events: siteEvents, haExpose: new HomeAssistantClient(config, exposure), oneShot: createOneShot(config, "moments"),
     });
     // « Redémarrer » des Réglages d'Igor : un arrêt propre ; le conteneur est relancé (restart unless-stopped).
     const arreter = () => void process.kill(process.pid, "SIGTERM");

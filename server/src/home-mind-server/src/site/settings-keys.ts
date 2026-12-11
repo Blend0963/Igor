@@ -33,6 +33,7 @@ export const KEY_NAMES: Readonly<Record<string, string>> = {
   foursquare_key: "Foursquare",
   prim_key: "PRIM",
   sncf_key: "SNCF",
+  meteofrance_key: "Météo-France",
   nextcloud_url: "Nextcloud (adresse)",
   nextcloud_user: "Nextcloud (utilisateur)",
   nextcloud_password: "Nextcloud (mot de passe d'application)",

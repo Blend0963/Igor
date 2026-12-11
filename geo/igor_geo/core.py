@@ -29,7 +29,7 @@ if os.path.isdir(NIVES_DIR) and NIVES_DIR not in sys.path:
 # est retirée en 0.69 : la recherche sur le web est celle de Mistral, dans le cœur d'Igor.
 SECRET_KEYS = (
     "traffic_key", "here_key", "mapbox_token", "mapbox_public_token", "foursquare_key",
-    "prim_key", "sncf_key", "nextcloud_url", "nextcloud_user", "nextcloud_password", "nextcloud_photos",
+    "prim_key", "sncf_key", "meteofrance_key", "nextcloud_url", "nextcloud_user", "nextcloud_password", "nextcloud_photos",
 )
 # Les clés qu'on saisit dans « Réglages d'Igor » (site, téléphone) : la liste de cles-geo.sh,
 # avec son libellé et son groupe. Liste fermée : aucun autre nom n'est jamais écrit dans geo.env.
@@ -41,6 +41,7 @@ KEY_INFO = (
     ("foursquare_key", "Foursquare (lieux)", "Lieux"),
     ("prim_key", "PRIM, Île-de-France Mobilités (transports)", "Transports"),
     ("sncf_key", "SNCF (trains)", "Transports"),
+    ("meteofrance_key", "Météo-France (vigilance)", "Météo"),
     ("nextcloud_url", "Nextcloud, adresse (souvenirs)", "Souvenirs"),
     ("nextcloud_user", "Nextcloud, utilisateur", "Souvenirs"),
     ("nextcloud_password", "Nextcloud, mot de passe d'application", "Souvenirs"),
