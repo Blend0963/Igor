@@ -1,0 +1,57 @@
+/* La carte Sport du site (croquis 95, planche 3) : la barre de la carte, la bulle, les repères, le profil,
+   les portions et les photos. Charte d'Igor (Barlow, Rubik, palette de coeur.css). */
+.carte .rcarte { position: absolute; top: 12px; right: 12px; left: 12px; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; pointer-events: none; }
+.carte .rcarte > * { pointer-events: auto; }
+.carte .rcarte .seg, .carte .rcarte .outils { position: static; display: flex; gap: 2px; align-items: center; background: rgba(23, 22, 20, 0.88); border-radius: 20px; padding: 4px; }
+.carte .rcarte button { min-height: 30px; font-size: 13px; padding: 0 11px; background: none; }
+.carte .rcarte button.on { background: var(--fg); color: #161513; }
+.carte .rcarte select.ex { min-height: 30px; padding: 2px 8px; font-size: 13px; border-radius: 15px; background: var(--card2); }
+.carte .bulle { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; background: rgba(19, 18, 17, 0.92); border: 1px solid var(--fg); border-radius: 12px; padding: 6px 12px; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.carte .sans-fond { position: absolute; left: 12px; top: 16px; z-index: 2; }
+.carte svg.trace .borne text { font: 500 15px Rubik, sans-serif; fill: #131211; }
+.carte svg.trace .photo { cursor: pointer; }
+.carte svg.trace .photo:focus-visible circle:first-child { stroke: var(--amber); }
+.carte .repere { width: 16px; height: 16px; border-radius: 50%; background: var(--fg); border: 4px solid var(--red); box-shadow: 0 0 0 2px #131211; }
+.carte .borne-km { min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--fg); color: #131211; border: 2px solid #131211; font-size: 12px; font-weight: 500; display: flex; align-items: center; justify-content: center; }
+.photo-pin { width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; border: 3px solid var(--fg); background: #131211; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.photo-pin img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* le profil relié à la carte */
+.profil { background: var(--card); border-radius: 14px; padding: 10px 12px 8px; margin-top: 10px; }
+.profil .pt { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; margin-bottom: 8px; }
+.profil .seg { background: var(--card2); border-radius: 18px; padding: 3px; gap: 2px; }
+.profil .seg button { min-height: 30px; font-size: 13px; padding: 0 12px; background: none; color: var(--dim); }
+.profil .seg button.on { background: var(--fg); color: #161513; }
+.profil .echelle { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.profil .echelle i { display: inline-block; width: 140px; height: 6px; border-radius: 3px; }
+.profil .pz { position: relative; }
+.profil .pz svg { display: block; width: 100%; height: 150px; cursor: crosshair; touch-action: none; }
+.profil .pz svg .curseur { stroke: var(--fg); stroke-width: 1; }
+.profil .pdot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--fg); border: 3px solid var(--red); pointer-events: none; }
+.profil .axe { position: relative; height: 16px; font-size: 11px; color: var(--mute); }
+.profil .axe span { position: absolute; transform: translateX(-50%); }
+.profil .axe .unite { left: 0; transform: none; }
+.profil .sans-profil { color: var(--mute); font-size: 13px; padding: 12px 0; }
+
+/* les portions de la sortie */
+.portions { display: flex; flex-direction: column; gap: 2px; }
+button.portion { justify-content: flex-start; text-align: left; border-radius: 10px; background: var(--card); min-height: 44px; padding: 6px 12px; border-left: 2px solid transparent; white-space: normal; }
+button.portion:hover { background: var(--card2); }
+button.portion.on { border-left-color: var(--red); background: var(--card2); }
+button.portion .m { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+button.portion .t { font-size: 14px; }
+button.portion .s { font-size: 12px; color: var(--mute); }
+button.portion .v { font-size: 14px; color: var(--fg); }
+
+/* les photos de la sortie */
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
+button.vignette { padding: 0; min-height: 0; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--card2); }
+button.vignette img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dialogue.photo-d { max-width: min(92vw, 900px); }
+.photo-grande { display: block; max-width: 100%; max-height: 70vh; margin: 8px auto; border-radius: 10px; }
+
+@media (max-width: 700px) {
+  .carte .rcarte { left: 8px; right: 8px; top: 8px; justify-content: flex-start; }
+  .profil .echelle i { width: 80px; }
+  .carte .sans-fond { top: auto; bottom: 56px; }
+}
