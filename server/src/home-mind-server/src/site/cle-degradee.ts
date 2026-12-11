@@ -42,9 +42,12 @@ export const LECTURES_PAR_JOUR = 300;
 export const ECRITURES_PAR_MINUTE = 5;
 export const ECRITURES_PAR_JOUR = 30;
 
-/** Le téléphone d'Igor et l'autoradio, jamais un autre rôle. */
-export const roleRecoitCle = (role: Pick<Role, "device" | "phone" | "vehicle"> | undefined): boolean =>
-  !!role?.device && (role.phone === "tout" || role.vehicle === true);
+/**
+ * Le téléphone d'Igor et l'autoradio, jamais un autre rôle. Un rôle à vues (la tablette) est
+ * toujours exclu, même s'il porte aussi `vehicle` par erreur de configuration.
+ */
+export const roleRecoitCle = (role: Pick<Role, "device" | "phone" | "vehicle" | "views"> | undefined): boolean =>
+  !!role?.device && !role.views && (role.phone === "tout" || role.vehicle === true);
 
 /** Une empreinte courte, non réversible, de la clé : de quoi savoir qu'elle a changé. */
 export function versionCle(cle: string | undefined): string | null {
@@ -133,7 +136,8 @@ export function mountCleDegradee(
     const cle = cleDistribuee(deps);
     // Le rôle seulement : jamais la clé, ni sa version.
     deps.log(`[app] ${d.id}: clé des appareils lue (${role.name})${cle ? "" : " : aucune"}`);
-    res.json({ cle: cle ?? null, version: versionCle(cle) });
+    // Écrit à la main, sans `res.json` : Express y ajouterait un ETag, une empreinte de la clé.
+    res.status(200).type("application/json").end(JSON.stringify({ cle: cle ?? null, version: versionCle(cle) }));
   });
 
   /** Le téléphone du propriétaire, seulement. */

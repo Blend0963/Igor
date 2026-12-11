@@ -26,6 +26,8 @@ const ROLES = parseRoles({ roles: [
   { name: "tablette", device: true, read: ["light.*"] },
   { name: "mur", device: true, admin: true, read: ["*"] },
   { name: "telecommande", device: true, phone: "telecommande" },
+  // Un rôle de tablette (vues) qui porterait aussi « vehicle » par erreur : jamais la clé.
+  { name: "tablette-voiture", device: true, vehicle: true, views: ["maison"], read: ["light.*"] },
 ] });
 
 let dir = "";
@@ -130,6 +132,40 @@ describe("GET /site/app/cle-degradee : qui la lit, laquelle part", () => {
     expect((await tel("GET", "/cle-degradee")).status).toBe(200);
   });
 
+  it("un rôle de tablette (vues) n'a jamais la clé, même avec `vehicle` (403, aucun événement)", async () => {
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, DEDIEE, "banc");
+    const tab = await b.device("tablette-voiture");
+    const recu: Outgoing[] = [];
+    b.messages.subscribe(tab.id, (o) => { if (o.event === "cle_degradee") recu.push(o); });
+    const r = await lire(tab);
+    expect(r.status).toBe(403);
+    expect(JSON.stringify(r.body)).not.toContain(DEDIEE);
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, AUTRE, "banc");
+    annonce.annoncer();
+    expect(recu).toEqual([]);
+  });
+
+  it("la réponse ne porte pas d'ETag (une empreinte de la clé), ni en GET ni en HEAD", async () => {
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, DEDIEE, "banc");
+    const tel = await b.device("telephone");
+    const r = await tel("GET", "/cle-degradee");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("etag")).toBeNull();
+    expect(r.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(await r.json()).toEqual({ cle: DEDIEE, version: versionCle(DEDIEE) });
+    const h = await tel("HEAD", "/cle-degradee");
+    expect(h.headers.get("etag")).toBeNull();
+  });
+
+  it("un appareil révoqué n'a plus rien (401)", async () => {
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, DEDIEE, "banc");
+    const tel = await b.device("telephone");
+    expect(b.registry.revoke(tel.id)).toBe(true);
+    const r = await tel("GET", "/cle-degradee");
+    expect(r.status).toBe(401);
+    expect(await r.text()).not.toContain(DEDIEE);
+  });
+
   it("une demande non signée n'a rien (401)", async () => {
     const r = await fetch(`${b.origin}/site/app/cle-degradee`);
     expect(r.status).toBe(401);
@@ -196,6 +232,9 @@ describe("PUT / DELETE /site/app/cle-degradee : depuis le téléphone", () => {
     expect(store.ecrireSecret(SECRET_CLE_DEGRADEE, DEDIEE, "banc").ok).toBe(true);
     expect(secretsPublics().map((s) => s.cle)).toContain(SECRET_CLE_DEGRADEE);
     expect(JSON.stringify(secretsPublics())).not.toMatch(/motif|\\x21/);
+    // La page sait qu'elle se lit à chaud (le texte de « Effacer » ne parle pas de redémarrage).
+    expect(secretsPublics().find((s) => s.cle === SECRET_CLE_DEGRADEE)).toMatchObject({ aChaud: true });
+    expect(secretsPublics().find((s) => s.cle === "mistral")).not.toHaveProperty("aChaud");
   });
 });
 

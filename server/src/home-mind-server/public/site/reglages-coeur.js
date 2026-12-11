@@ -136,7 +136,8 @@
     save.addEventListener("click", go);
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); if (e.key === "Escape") close(); });
     clear.addEventListener("click", function () {
-      if (!window.confirm("Effacer la clé « " + s.titre + " » ? Ce qui s'en sert s'arrêtera au prochain redémarrage.")) return;
+      var suite = s.aChaud ? "Le site cesse tout de suite de la donner, sans redémarrage ; une copie déjà reçue par un appareil reste utilisable tant que la clé n'est pas révoquée chez son fournisseur." : "Ce qui s'en sert s'arrêtera au prochain redémarrage.";
+      if (!window.confirm("Effacer la clé « " + s.titre + " » ? " + suite)) return;
       clear.disabled = true;
       ask("DELETE", "/secrets/" + encodeURIComponent(s.cle)).then(function () { return load(); })
         .catch(function (e) { err.textContent = e.body && e.body.erreur ? "Refusé : " + e.body.erreur + "." : e.message; edit.hidden = false; clear.disabled = false; });

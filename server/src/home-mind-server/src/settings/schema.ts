@@ -205,8 +205,9 @@ export function schemaPublic(): Array<{ cle: string; famille: string; titre: str
 }
 
 /** Les secrets pour la page : nom, titre, aide (jamais une valeur). */
-export function secretsPublics(): Array<{ cle: string; titre: string; aide: string }> {
-  return SECRETS.map((s) => ({ cle: s.cle, titre: s.titre, aide: s.aide }));
+export function secretsPublics(): Array<{ cle: string; titre: string; aide: string; aChaud?: true }> {
+  // `aChaud` : un secret sans variable, lu à chaud (la page ne parle pas de redémarrage pour lui).
+  return SECRETS.map((s) => ({ cle: s.cle, titre: s.titre, aide: s.aide, ...(s.env ? {} : { aChaud: true as const }) }));
 }
 
 export { own };
