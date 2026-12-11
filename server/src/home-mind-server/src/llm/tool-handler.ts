@@ -52,6 +52,7 @@ import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parsePr
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
+import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
@@ -128,6 +129,8 @@ export interface ToolContext {
   ecouteMusique?: boolean;
   /** The person whose watch's health log this turn may read (llm/sante-outils.ts); unset = none. */
   santePour?: string;
+  /** The person whose notes this turn may reach (llm/notes-outils.ts); unset = none. */
+  notesPour?: string;
 }
 
 /**
@@ -259,12 +262,13 @@ async function runToolCall(
     console.log(`[tool] ${toolName} REFUSED after a private read (phone, health log)`);
     return { error: PHONE_READ_REFUSAL };
   }
-  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  // A note's words never reach the journal either: the tool's name only.
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -291,6 +295,16 @@ async function runToolCall(
       // Lu dans le carnet : comme une lecture du téléphone, plus rien ne sort de la maison pendant ce tour.
       if (ctx) ctx.lecturePrivee = true;
       const out = lireSanteOuActivites(toolName, input, ctx?.santePour);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${JSON.stringify(out).length} caractères`} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Les notes (llm/notes-outils.ts) : celles de la personne du tour seulement, selon l'accès donné à Igor
+    // note par note ; le journal ne dit jamais un titre ni un texte.
+    if (isNotesOutil(toolName)) {
+      // Lire une note : comme une lecture du téléphone, plus rien ne sort de la maison pendant ce tour.
+      if (ctx && NOTES_LECTURES.has(toolName)) ctx.lecturePrivee = true;
+      const out = executerOutilNotes(toolName, input, ctx?.notesPour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${JSON.stringify(out).length} caractères`} (${Date.now() - start}ms)`);
       return out;
     }

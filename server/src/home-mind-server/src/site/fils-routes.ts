@@ -56,7 +56,7 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
     if (porte === "site") {
       if (!req.who || !role || role.device || !role.pages.includes("fils")) return void res.status(403).json({ error: "votre rôle n'ouvre pas les fils" });
       if (req.method !== "GET" && req.headers["x-igor-site"] !== "1") return void res.status(400).json({ error: "missing X-Igor-Site" });
-      req.personne = { user: req.who.user, parler: role.talk, sante: true };
+      req.personne = { user: req.who.user, parler: role.talk, sante: true, notes: true };
     } else {
       const owner = req.device?.owner;
       if (!role || !role.admin || !owner) {
@@ -64,7 +64,7 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
         return void res.status(403).json({ error: "not allowed" });
       }
       // Le carnet de la montre : seulement depuis le téléphone de la personne (`phone: "tout"`), jamais le mur.
-      req.personne = { user: owner, parler: role.talk, sante: role.phone === "tout" };
+      req.personne = { user: owner, parler: role.talk, sante: role.phone === "tout", notes: role.phone === "tout" };
     }
     next();
   });

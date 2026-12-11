@@ -55,7 +55,8 @@ export function deviceAskRequest(a: {
     ecouteMusique: true,
     // Le téléphone de son propriétaire (`phone: "tout"`) : Igor peut lire le carnet de sa montre
     // (llm/sante-outils.ts). Jamais le mur, la tablette ni l'autoradio.
-    ...(a.sante && !a.reach ? { santePour: a.owner } : {}),
+    // Ses notes, pareil : selon l'accès donné à Igor note par note (llm/notes-outils.ts).
+    ...(a.sante && !a.reach ? { santePour: a.owner, notesPour: a.owner } : {}),
     ...(a.reach ? { fromDevice: a.reach } : {}),
   };
 }

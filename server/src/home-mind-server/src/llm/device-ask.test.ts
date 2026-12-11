@@ -38,9 +38,11 @@ describe("deviceAskRequest", () => {
     expect(r.deviceId).toBe("tel1");
     expect(r.fromDevice).toBe(reach);
     expect(r.santePour).toBeUndefined();
+    expect(r.notesPour).toBeUndefined();
     expect(r.reasoning).toBe("low");
     expect(r.images).toEqual(["data:image/png;base64,AA"]);
     expect(deviceAskRequest({ ...base, spoken: false, sante: true }).santePour).toBe("pierre");
+    expect(deviceAskRequest({ ...base, spoken: false, sante: true }).notesPour).toBe("pierre");
     expect(deviceAskRequest({ ...base, spoken: true }).reasoning).toBeUndefined();
   });
 });
