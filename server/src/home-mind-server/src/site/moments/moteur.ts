@@ -1,31 +1,37 @@
 /**
- * Le moteur des « moments » du widget vivant (contrat § 4.3 de la conception « météo et widgets »
- * du 11 décembre 2026, dans l'atelier). Igor dit en une phrase ce qui se passe, pour chaque personne
- * qui a un téléphone d'Igor (`owner` des appareils actifs `phone: "tout"`).
+ * Le moteur des « moments » du widget vivant, v2 (conception « widget vivant v2 » du 11 décembre 2026,
+ * dans l'atelier ; v1 : « météo et widgets », § 4.3). Igor dit en une phrase ce qui se passe, pour
+ * chaque personne qui a un téléphone d'Igor (`owner` des appareils actifs `phone: "tout"`), et, en
+ * dessous, la météo de l'heure et quatre cases au plus.
  *
- * Les sources : les lignes du réglage `widget_sources` (sources.ts ; entités lues par le client borné
- * par l'exposition à Assist), la veille de la maison (`findIssues` : porte ouverte, serrure, alarme →
- * `securite` ; sinon urgent → `alerte`, warn → `savoir` ; sujet `maison`), la vigilance de la maison
- * (jaune → `savoir`, orange/rouge → `alerte`, sujet `meteo`), le prochain rendez-vous de la personne
- * dans les 3 h (`savoir`, sujet `agenda`) et toujours un moment `journee` (météo de la maison et
- * heure du prochain rendez-vous du jour). Jamais le titre d'un rendez-vous : le widget se lit sans
- * déverrouiller le téléphone. Tri : securite > alerte > savoir > loisirs > journee, puis le plus
- * récent ; 5 au plus. Une situation tient au moins 2 min après son apparition (pas de clignotement).
+ * Sans réglage : Igor regarde ce qu'il a le droit de voir, les entités exposées à Assist (client borné) :
+ * le repérage par type (`reperage.ts`), l'apprentissage du normal des capteurs numériques
+ * (`normal.ts`, `moments-normal.json` mode 600), la veille de la maison (`findIssues` : porte ouverte,
+ * serrure, alarme → `securite` ; sinon urgent → `alerte`, warn → `savoir` ; elle gagne sur le repérage
+ * pour une même entité), la vigilance de la maison (jaune → `savoir`, orange/rouge → `alerte`), le
+ * prochain rendez-vous de la personne dans les 3 h (`savoir`) et toujours un moment `journee`.
+ * Jamais le titre d'un rendez-vous, jamais la santé. Tri : securite > alerte > savoir > loisirs >
+ * journee, puis le plus récent ; 5 au plus ; une situation tient au moins 2 min après son apparition.
  *
- * La phrase : pour le moment en tête seulement, quand sa situation change, un appel au modèle rapide
+ * La phrase : pour le moment en tête seulement, quand sa situation change, et, sans changement, une
+ * nouvelle toutes les 20 min entre 7 h et 23 h (heure de la maison) ; un appel au modèle rapide
  * (`createOneShot`) avec les données délimitées (phrase.ts) ; 80 par personne et par 24 h, dépense
- * notée (sorte « titres ») ; sinon, et pour les autres moments, la phrase toute faite.
+ * notée (sorte « titres ») ; sinon la phrase toute faite.
  *
- * L'événement `moment` (données exactement `{v: 1, a, liste}`) part aux téléphones de la personne à
- * chaque changement et à l'ouverture de leur flux. Recalcul toutes les 60 s et 5 s après un
- * `state_changed` d'une entité listée. Rien sur disque ; le journal dit « moment changé (niveau,
- * sujet) », jamais la phrase, l'entité ni la personne.
+ * Le résumé du téléphone (`resume.ts`) ne vaut que pour l'appareil qui l'a envoyé : sa météo (position
+ * grossière), ses cases batterie et messages, et pas de case rendez-vous quand un widget Agenda est posé.
+ * Au modèle, seulement « N messages de Prénom », et seulement quand ce téléphone est le seul de la
+ * personne (la phrase part à tous ses téléphones).
+ *
+ * L'événement `moment` (contrat v2 de `cases.ts`) part à chaque téléphone de la personne quand SON
+ * paquet change, et à l'ouverture de son flux. Recalcul toutes les 60 s et 5 s après un `state_changed`
+ * d'une entité regardée. Le journal dit « moment changé (niveau, sujet) » et « résumé reçu », jamais la
+ * phrase, l'entité, la personne ni une valeur.
  */
-import { createHash } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Device } from "../devices.js";
 import type { Role } from "../roles.js";
 import type { DeviceMessages, Outgoing } from "../device-messages.js";
-import { cleanText } from "../device-messages.js";
 import type { HaEvents } from "../ha-events.js";
 import type { EntityState } from "../../ha/client.js";
 import type { Occurrence } from "../../agenda/agenda.js";
@@ -36,8 +42,12 @@ import { findIssues } from "../../jobs/house-watch.js";
 import { avant } from "../montre-meteo.js";
 import type { Meteo } from "../meteo/contrat.js";
 import { conditionMeteo } from "../meteo/mots.js";
-import { lireSources, remplie, type SourceLigne } from "./sources.js";
+import type { Position } from "../meteo/service.js";
 import { CONSIGNE_MOMENT, demandeMoment, motDans, nettoyerPhrase, PHRASE_MAX } from "./phrase.js";
+import { hache, net, reperer, SuiviAppareils } from "./reperage.js";
+import { Normal } from "./normal.js";
+import { choisirCases, meteo2, type Case, type CaseCandidate, type Meteo2 } from "./cases.js";
+import { ligneMessages, phraseMessages, prenomNet, ResumesTelephone, type Resume } from "./resume.js";
 
 export const NIVEAUX = ["securite", "alerte", "savoir", "loisirs", "journee"] as const;
 export type Niveau = (typeof NIVEAUX)[number];
@@ -47,15 +57,19 @@ export const APRES_CHANGEMENT_MS = 5_000;
 export const PHRASES_PAR_JOUR = 80;
 export const LISTE_MAX = 5;
 export const AGENDA_FENETRE_MS = 3 * 3_600_000;
+export const RENOUVELLEMENT_MS = 20 * 60_000;
+export const JOUR_DEBUT_H = 7;
+export const JOUR_FIN_H = 23;
 const PHRASE_DELAI_MS = 15_000;
 const METEO_GARDE_MS = 5 * 60_000;
 const METEO_GARDE_ECHEC_MS = 60_000;
+const NORMAL_ECRITURE_MS = 10 * 60_000;
 const SOURCE_MAX = 40;
 const LABEL_MAX = 24;
 
 export interface Action { label: string; ouvre: string }
 export interface Moment { id: string; niveau: Niveau; sujet: string; phrase: string; mot: string | null; source: string; depuis: number; actions: Action[] }
-export interface Paquet { v: 1; a: number; liste: Moment[] }
+export interface Paquet { v: 2; a: number; liste: Moment[]; meteo: Meteo2 | null; cases: Case[] }
 
 /** Une situation avant tri : sa phrase toute faite, son mot, ce qui irait au modèle, sa clé. */
 export interface Candidat { id: string; niveau: Niveau; sujet: string; phrase: string; mot: string | null; source: string; actions: Action[]; donnees: string[]; cle: string }
@@ -64,44 +78,38 @@ export interface MomentsOptions {
   roles: readonly Role[];
   devices: { list(): Device[] };
   messages: Pick<DeviceMessages, "push" | "onOpening">;
-  /** Le réglage `widget_sources` (lu à chaud). */
-  reglage: () => unknown;
   /** Home Assistant, borné par l'exposition à Assist. */
-  ha?: { getState(id: string): Promise<EntityState>; getEntities(): Promise<EntityState[]> };
+  ha?: { getEntities(): Promise<EntityState[]> };
   events?: HaEvents;
   meteoMaison?: () => Promise<Meteo | null>;
+  /** La météo d'une position grossière (arrondie au centième par le service). */
+  meteoIci?: (p: Position) => Promise<Meteo | null>;
   agenda?: { occurrences(personne: string, de: number, a: number): Occurrence[] };
   fuseau?: () => string;
   oneShot?: OneShot;
   noter?: (d: Depense) => void;
+  /** `moments-normal.json` (mode 600) ; sans lui, l'apprentissage reste en mémoire. */
+  fichierNormal?: string;
   now?: () => number;
   log?: (l: string) => void;
 }
 
 interface Suivi { depuis: number; vu: number; c: Candidat }
-interface EtatPersonne { suivis: Map<string, Suivi>; paquet?: Paquet; tete?: string; phrase?: { cle: string; texte?: string; mot: string | null } }
+interface PhraseTete { cle: string; texte?: string; mot: string | null; a: number }
+interface EtatAppareil { paquet?: Paquet; apparus: Map<string, number> }
+interface EtatPersonne {
+  suivis: Map<string, Suivi>;
+  tete?: string;
+  phrase?: PhraseTete;
+  liste?: Moment[];
+  cases?: CaseCandidate[];
+  appareils: Map<string, EtatAppareil>;
+}
+interface Maison { candidats: Candidat[]; meteo: Meteo | null; cases: CaseCandidate[] }
 
 const RANG: Record<Niveau, number> = { securite: 0, alerte: 1, savoir: 2, loisirs: 3, journee: 4 };
-const hache = (x: string) => createHash("sha256").update(x).digest("hex").slice(0, 12);
-const net = (s: string, max: number) => cleanText(s.slice(0, max * 8), max, false);
-
-const ETATS_FR: Record<string, string> = {
-  on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", playing: "en lecture", paused: "en pause",
-  home: "présent", not_home: "absent", heat: "chauffe", cool: "refroidit", cleaning: "en nettoyage",
-  locked: "verrouillé", unlocked: "déverrouillé", detected: "détecté", running: "en marche",
-};
-
-function nomDe(e: EntityState): string {
-  const f = e.attributes?.friendly_name;
-  return net(typeof f === "string" && f.trim() ? f : e.entity_id.split(".")[1] ?? e.entity_id, SOURCE_MAX) || "Entité";
-}
-
-function valeurDe(e: EntityState): string {
-  const brut = String(e.state ?? "").trim();
-  const u = e.attributes?.unit_of_measurement;
-  const etat = ETATS_FR[brut.toLowerCase()] ?? brut;
-  return net(typeof u === "string" && u && u.length <= 10 ? `${etat} ${u}` : etat, 40);
-}
+const DEMANDER: Action[] = [{ label: "Demander à Igor", ouvre: "demander" }];
+const nombre = (x: number) => (Number.isInteger(x) ? String(x) : String(Math.round(x * 10) / 10)).replace(".", ",");
 
 /** L'heure locale « HH:MM », et le jour « AAAA-MM-JJ », dans le fuseau donné. */
 function heureLocale(ms: number, tz: string): string {
@@ -128,11 +136,15 @@ export class Moments {
   private readonly log: (l: string) => void;
   private readonly quota: PhraseQuota;
   private readonly personnes = new Map<string, EtatPersonne>();
+  /** Les résumés des téléphones (en mémoire, 2 h). */
+  readonly resumes: ResumesTelephone;
   /** Ce que la veille a déjà vu fonctionner (findIssues). */
   private readonly vusDisponibles = new Set<string>();
+  private readonly suiviAppareils = new SuiviAppareils();
+  private readonly normal: Normal;
+  private normalEcrit = 0;
   private meteo?: { a: number; m: Meteo | null };
-  private texteLu?: string;
-  private lignesSignalees = new Set<number>();
+  private readonly meteosIci = new Map<string, { a: number; m: Meteo | null }>();
   private entites = new Set<string>();
   private desabonner?: () => void;
   private minuteur?: ReturnType<typeof setInterval>;
@@ -144,6 +156,9 @@ export class Moments {
     this.now = o.now ?? Date.now;
     this.log = o.log ?? ((l) => console.log(l));
     this.quota = new PhraseQuota(this.now, PHRASES_PAR_JOUR, PHRASES_PAR_JOUR);
+    this.resumes = new ResumesTelephone(this.now);
+    this.normal = new Normal(this.lireNormal());
+    this.normalEcrit = this.now();
     o.messages.onOpening((d) => this.aLOuverture(d));
   }
 
@@ -163,6 +178,7 @@ export class Moments {
     this.relance = undefined;
     this.desabonner?.();
     this.desabonner = undefined;
+    this.ecrireNormal(true);
   }
 
   /** Un recalcul 5 s après (plusieurs changements rapprochés n'en font qu'un). */
@@ -173,6 +189,14 @@ export class Moments {
       void this.tourner();
     }, APRES_CHANGEMENT_MS);
     this.relance.unref?.();
+  }
+
+  /** Le résumé d'un téléphone d'Igor (la route l'a vérifié) ; le journal dit seulement « résumé reçu ». */
+  recevoirResume(d: Device, r: Resume): void {
+    if (!d.owner || this.roleDe(d)?.phone !== "tout") return;
+    this.resumes.poser(d.id, d.owner, r);
+    this.log("[moments] résumé reçu");
+    this.bientot();
   }
 
   private roleDe(d: Device): Role | undefined {
@@ -191,6 +215,10 @@ export class Moments {
     return out;
   }
 
+  private fuseau(): string {
+    return this.o.fuseau?.() ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+  }
+
   /** Un tour : la maison une fois, puis chaque personne ; ce qui change part aux téléphones. */
   async tourner(): Promise<void> {
     if (this.occupe) {
@@ -201,14 +229,12 @@ export class Moments {
     try {
       const personnes = this.lesPersonnes();
       for (const p of [...this.personnes.keys()]) if (!personnes.includes(p)) this.personnes.delete(p);
-      if (!personnes.length) {
-        this.ecouter(new Set());
-        return;
-      }
-      const commun = await this.candidatsDeLaMaison();
+      this.resumes.balayer(new Set(personnes.flatMap((p) => this.telephonesDe(p).map((d) => d.id))));
+      const maison = await this.laMaison();
+      if (!personnes.length) return;
       for (const p of personnes) {
         try {
-          await this.calculer(p, commun, true);
+          await this.calculer(p, maison, true);
         } catch {
           this.log("[moments] un calcul a échoué");
         }
@@ -223,24 +249,55 @@ export class Moments {
   }
 
   /**
-   * Le paquet d'une personne (calculé à la demande s'il n'existe pas encore). Pour quelqu'un qui n'a
+   * Le paquet d'un téléphone (calculé à la demande s'il n'existe pas encore). Pour quelqu'un qui n'a
    * pas de téléphone d'Igor : calculé sans rien garder et sans phrase du modèle (aucun quota pris).
    */
-  async pour(personne: string): Promise<Paquet> {
+  async pour(personne: string, appareil?: string): Promise<Paquet> {
     const e = this.personnes.get(personne);
-    if (e?.paquet) return e.paquet;
-    const commun = await this.candidatsDeLaMaison();
-    return this.calculer(personne, commun, false, this.lesPersonnes().includes(personne));
+    const deja = appareil ? e?.appareils.get(appareil)?.paquet : undefined;
+    if (deja) return deja;
+    const maison = await this.laMaison();
+    const garder = this.lesPersonnes().includes(personne);
+    return this.calculer(personne, maison, false, garder, appareil);
   }
 
   private aLOuverture(d: Device): Outgoing[] {
     if (!d.owner || this.roleDe(d)?.phone !== "tout") return [];
-    const p = this.personnes.get(d.owner)?.paquet;
+    const p = this.personnes.get(d.owner)?.appareils.get(d.id)?.paquet;
     if (!p) {
       this.bientot();
       return [];
     }
     return [{ event: "moment", data: p as unknown as Record<string, unknown> }];
+  }
+
+  // ---- L'apprentissage, sur disque ----
+
+  private lireNormal(): unknown {
+    const f = this.o.fichierNormal;
+    if (!f || !existsSync(f)) return undefined;
+    try {
+      return JSON.parse(readFileSync(f, "utf8")) as unknown;
+    } catch {
+      this.log("[moments] moments-normal.json illisible : l'apprentissage repart de zéro");
+      return undefined;
+    }
+  }
+
+  private ecrireNormal(force = false): void {
+    const f = this.o.fichierNormal;
+    if (!f || !this.normal.change) return;
+    const t = this.now();
+    if (!force && t - this.normalEcrit < NORMAL_ECRITURE_MS && t >= this.normalEcrit) return;
+    try {
+      const tmp = `${f}.tmp`;
+      writeFileSync(tmp, JSON.stringify(this.normal.exporter()), { mode: 0o600 });
+      chmodSync(tmp, 0o600);
+      renameSync(tmp, f);
+      this.normalEcrit = t;
+    } catch {
+      this.log("[moments] apprentissage non écrit (écriture impossible)");
+    }
   }
 
   // ---- Les sources de la maison (une fois par tour) ----
@@ -258,6 +315,24 @@ export class Moments {
     return m;
   }
 
+  /** La météo d'une position grossière, gardée 5 min par carreau. */
+  private async meteoIci(p: Position): Promise<Meteo | null> {
+    if (!this.o.meteoIci) return null;
+    const t = this.now();
+    const cle = `${p.lat},${p.lon}`;
+    const g = this.meteosIci.get(cle);
+    if (g && t - g.a < (g.m ? METEO_GARDE_MS : METEO_GARDE_ECHEC_MS) && t >= g.a) return g.m;
+    let m: Meteo | null = null;
+    try {
+      m = (await avant(this.o.meteoIci(p), 8_000)) ?? null;
+    } catch {
+      m = null;
+    }
+    for (const [k, v] of this.meteosIci) if (t - v.a >= METEO_GARDE_MS || t < v.a) this.meteosIci.delete(k);
+    if (this.meteosIci.size < 50) this.meteosIci.set(cle, { a: t, m });
+    return m;
+  }
+
   private ecouter(entites: Set<string>): void {
     this.entites = entites;
     if (!this.o.events) return;
@@ -269,69 +344,91 @@ export class Moments {
     }
   }
 
-  private lireReglage(): SourceLigne[] {
-    const texte = this.o.reglage();
-    const lu = lireSources(texte);
-    const brut = typeof texte === "string" ? texte : "";
-    if (brut !== this.texteLu) {
-      this.texteLu = brut;
-      this.lignesSignalees = new Set();
-      if (lu.invalides.length) this.log(`[moments] widget_sources : lignes ignorées : ${lu.invalides.join(", ")}`);
-    }
-    return lu.sources;
-  }
-
-  private async candidatsDeLaMaison(): Promise<{ candidats: Candidat[]; meteo: Meteo | null }> {
+  private async laMaison(): Promise<Maison> {
     const out: Candidat[] = [];
-    const sources = this.lireReglage();
-    this.ecouter(new Set(sources.map((s) => s.entite)));
-    const ha = this.o.ha;
-    if (ha) {
-      const lus = await Promise.all(sources.map(async (s) => {
-        try {
-          return await avant(ha.getState(s.entite), 5_000);
-        } catch {
-          return undefined;
-        }
-      }));
-      sources.forEach((s, i) => {
-        const e = lus[i];
-        if (!e || typeof e.state !== "string") {
-          if (!this.lignesSignalees.has(s.ligne)) {
-            this.lignesSignalees.add(s.ligne);
-            this.log(`[moments] widget_sources : ligne ${s.ligne} illisible (entité absente ou non exposée à Assist)`);
-          }
-          return;
-        }
-        if (!remplie(s, e.state)) return;
-        const nom = nomDe(e), valeur = valeurDe(e);
-        const id = `entite-${hache(s.entite)}`;
-        const numerique = s.condition?.op === ">" || s.condition?.op === "<";
-        out.push({
-          id, niveau: s.importance, sujet: s.sujet, phrase: net(`${nom} : ${valeur}`, PHRASE_MAX), mot: valeur || null, source: nom,
-          actions: [{ label: "Demander à Igor", ouvre: "demander" }],
-          donnees: [`Sujet : ${s.sujet}`, `${nom} : ${valeur}`],
-          cle: `${id}|${s.importance}|${numerique ? "" : e.state}`,
-        });
-      });
+    const cases: CaseCandidate[] = [];
+    const t = this.now();
+    let etats: EntityState[] | undefined;
+    try {
+      etats = this.o.ha ? await avant(this.o.ha.getEntities(), 5_000) : undefined;
+    } catch {
+      etats = undefined; // la maison se tait quand Home Assistant ne répond pas
+    }
+    if (Array.isArray(etats)) {
+      // Jamais une entité restaurée (orpheline), même pour la veille.
+      etats = etats.filter((x) => x && x.attributes?.restored !== true);
+      // La veille et le repérage sur une même entité : le plus fort des deux reste.
+      const veille = new Map<string, { c: Candidat; garde: boolean }>();
       try {
-        const etats = await avant(ha.getEntities(), 5_000);
-        if (etats) {
-          for (const f of findIssues(etats, new Date(this.now()), this.vusDisponibles)) {
-            if (f.level === "info") continue;
-            const securite = /^(alarm|open|lock):/.test(f.key);
-            const niveau: Niveau = securite ? "securite" : f.level === "urgent" ? "alerte" : "savoir";
-            const id = `veille-${hache(f.key)}`;
-            out.push({
-              id, niveau, sujet: "maison", phrase: net(f.text, PHRASE_MAX), mot: null, source: "Veille de la maison",
-              actions: [{ label: "Demander à Igor", ouvre: "demander" }],
-              donnees: ["Sujet : maison", `Veille de la maison : ${f.text}`], cle: `${id}|${niveau}`,
-            });
-          }
+        for (const f of findIssues(etats, new Date(t), this.vusDisponibles)) {
+          if (f.level === "info") continue;
+          const entite = f.key.slice(f.key.indexOf(":") + 1);
+          const securite = /^(alarm|open|lock):/.test(f.key);
+          const niveau: Niveau = securite ? "securite" : f.level === "urgent" ? "alerte" : "savoir";
+          const id = `veille-${hache(f.key)}`;
+          veille.set(entite, { garde: true, c: {
+            id, niveau, sujet: "maison", phrase: net(f.text, PHRASE_MAX), mot: null, source: "Veille de la maison",
+            actions: DEMANDER, donnees: ["Sujet : maison", `Veille de la maison : ${f.text}`], cle: `${id}|${niveau}`,
+          } });
         }
       } catch {
-        // La veille se tait quand Home Assistant ne répond pas.
+        // une veille qui échoue ne retire rien au reste
       }
+      /** Vrai si la veille dit déjà aussi fort ou plus fort pour ces entités ; sinon la veille se tait pour elles. */
+      const couvert = (entites: readonly string[], niveau: Niveau): boolean => {
+        const v = entites.map((id) => veille.get(id)).filter((x): x is { c: Candidat; garde: boolean } => !!x);
+        if (!v.length || v.length < entites.length) return false;
+        if (v.every((x) => RANG[x.c.niveau] <= RANG[niveau])) return true;
+        for (const x of v) x.garde = false;
+        return false;
+      };
+
+      const finis = this.suiviAppareils.observer(etats, t);
+      const rep = reperer(etats, t, finis);
+      this.ecouter(rep.ecoutees);
+      for (const x of rep.trouves) {
+        if (x.entites.length && x.sorte !== "piles" && couvert(x.entites, x.niveau)) continue;
+        out.push({
+          id: x.id, niveau: x.niveau, sujet: x.sujet, phrase: x.phrase, mot: x.mot, source: x.nom,
+          actions: DEMANDER, donnees: x.donnees, cle: x.cle,
+        });
+        if (x.sorte === "media" && x.media) {
+          cases.push({ rang: 7, peutEtreLarge: true, c: { id: x.id, type: "media", ton: "loisirs", titre: x.media.appli, texte: x.media.texte, ouvre: null, ...(x.media.avancement !== undefined ? { avancement: x.media.avancement } : {}) } });
+        } else if (x.sorte === "appareil") {
+          cases.push({ rang: 5, peutEtreLarge: false, c: { id: x.id, type: "appareil", ton: "savoir", titre: x.nom, texte: "Terminé", ouvre: null } });
+        }
+      }
+      if (rep.piles) cases.push({ rang: 10, peutEtreLarge: false, c: { id: "piles", type: "piles", ton: "savoir", titre: "Piles", texte: rep.piles > 1 ? `${rep.piles} piles faibles` : "1 pile faible", ouvre: null } });
+      if (rep.capteursOuverture) {
+        cases.push(rep.ouvertes
+          ? { rang: 9, peutEtreLarge: false, c: { id: "maison", type: "maison", ton: "savoir", titre: "Maison", texte: `${rep.ouvertes} ouverture${rep.ouvertes > 1 ? "s" : ""}`, ouvre: null } }
+          : { rang: 12, peutEtreLarge: false, c: { id: "maison", type: "maison", ton: "calme", titre: "Maison", texte: "Tout fermé", ouvre: null } });
+      }
+
+      const ecarts = this.normal.apprendre(etats, t);
+      this.ecrireNormal();
+      ecarts.forEach((x, i) => {
+        const id = `normal-${hache(x.entite)}`;
+        const nom = net(x.nom, SOURCE_MAX) || "Capteur";
+        const u = x.unite;
+        const valeur = `${nombre(x.valeur)} ${u}`;
+        const habitude = x.raison === "borne" ? `au-delà de ${nombre(x.normal)} ${u}` : `d'habitude ${nombre(x.normal)} ${u}`;
+        if (!couvert([x.entite], x.niveau)) {
+          out.push({
+            id, niveau: x.niveau, sujet: x.machine ? "homelab" : "maison", phrase: net(`${nom} : ${valeur} (${habitude})`, PHRASE_MAX),
+            mot: valeur, source: nom, actions: DEMANDER,
+            donnees: [`Sujet : ${x.machine ? "homelab" : "maison"}`, `${nom} : ${valeur}, ${habitude}`], cle: `${id}|${x.niveau}`,
+          });
+        }
+        if (i === 0) {
+          cases.push({
+            rang: x.niveau === "alerte" ? 1 : 4, peutEtreLarge: true,
+            c: { id, type: "jauge", ton: x.niveau, titre: nom, texte: `${valeur} · ${x.raison === "borne" ? "trop" : `normal ${nombre(x.normal)}`}`, ouvre: "conversation",
+              jauge: { valeur: x.valeur, normal: x.normal, unite: u, min: x.min, max: x.max, courbe: x.courbe } },
+          });
+        }
+      });
+      for (const x of veille.values()) if (x.garde) out.push(x.c);
     }
     const meteo = await this.meteoDeLaMaison();
     const v = meteo?.vigilance;
@@ -346,16 +443,18 @@ export class Moments {
         donnees: ["Sujet : météo", `Vigilance météo ${v.couleur} pour la maison`, ...(risques.length ? [`Phénomènes : ${risques.join(", ")}`] : [])],
         cle: `vigilance|${v.couleur}|${risques.join(",")}`,
       });
+      cases.push({ rang: niveau === "alerte" ? 0 : 3, peutEtreLarge: false, c: { id: "vigilance", type: "vigilance", ton: niveau, titre: `Vigilance ${v.couleur}`, texte: risques.join(", ") || "Météo-France", ouvre: "meteo" } });
     }
-    return { candidats: out, meteo };
+    return { candidats: out, meteo, cases };
   }
 
   // ---- Une personne ----
 
-  private candidatsDe(personne: string, meteo: Meteo | null): Candidat[] {
+  private candidatsDe(personne: string, meteo: Meteo | null, garder: boolean): { candidats: Candidat[]; cases: CaseCandidate[] } {
     const out: Candidat[] = [];
+    const cases: CaseCandidate[] = [];
     const t = this.now();
-    const tz = this.o.fuseau?.() ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+    const tz = this.fuseau();
     const { jour, ecoule } = partiesLocales(t, tz);
     let occurrences: Occurrence[] = [];
     try {
@@ -376,12 +475,16 @@ export class Moments {
       });
     }
     const rdv = aVenir.find((x) => x.debut < finDuJour);
+    const hRdv = rdv ? heureLocale(rdv.debut, tz) : undefined;
+    if (rdv && hRdv) {
+      // Jamais le titre : l'heure seulement.
+      const min = Math.max(0, Math.round((rdv.debut - t) / 60_000));
+      cases.push({ rang: 6, peutEtreLarge: false, c: { id: "rdv", type: "rdv", ton: min <= 60 ? "savoir" : "calme", titre: "Rendez-vous", texte: min <= 60 ? `dans ${min} min · ${hRdv}` : `à ${hRdv}`, ouvre: "agenda" } });
+    }
     const temp = meteo?.maintenant.temp;
     const cond = conditionMeteo(meteo?.maintenant.code);
     const tempTexte = typeof temp === "number" ? `${Math.round(temp)}°` : undefined;
     const partMeteo = tempTexte ? (cond ? `${tempTexte}, ${cond}` : tempTexte) : cond;
-    const hRdv = rdv ? heureLocale(rdv.debut, tz) : undefined;
-    // Jamais le titre : le widget se lit sans déverrouiller le téléphone.
     const partRdv = rdv ? `prochain rendez-vous à ${hRdv}` : undefined;
     const phrase = [partMeteo, partRdv].filter(Boolean).join(" · ") || "Rien de particulier pour l'instant.";
     const j0 = meteo?.jours[0];
@@ -391,19 +494,28 @@ export class Moments {
       donnees.push(`Météo de la maison : ${bouts.join(", ")}`);
     }
     donnees.push(rdv ? `Prochain rendez-vous aujourd'hui à ${hRdv}` : "Pas d'autre rendez-vous aujourd'hui");
+    // Les messages du téléphone : « N messages de Prénom », seulement si ce téléphone est le seul de la
+    // personne (la phrase part à tous ses téléphones) ; jamais l'application ni un texte.
+    if (garder) {
+      const tels = this.telephonesDe(personne);
+      const r = tels.length === 1 ? this.resumes.de(tels[0].id, personne) : undefined;
+      if (r?.messages.length) donnees.push(`Messages reçus sur le téléphone : ${phraseMessages(r).join(", ")}`);
+    }
     out.push({
       id: "journee", niveau: "journee", sujet: "journee", phrase: net(phrase, PHRASE_MAX), mot: tempTexte ?? hRdv ?? null, source: "Igor",
       actions: [{ label: "Météo", ouvre: "meteo" }, { label: "Agenda", ouvre: "agenda" }],
       donnees, cle: `journee|${jour}|${meteo?.maintenant.code ?? ""}|${typeof temp === "number" ? Math.round(temp / 3) : ""}|${rdv?.id ?? ""}`,
     });
-    return out;
+    return { candidats: out, cases };
   }
 
-  private async calculer(personne: string, commun: { candidats: Candidat[]; meteo: Meteo | null }, pousser: boolean, garder = true): Promise<Paquet> {
+  private async calculer(personne: string, maison: Maison, pousser: boolean, garder = true, appareil?: string): Promise<Paquet> {
     const t = this.now();
-    const e: EtatPersonne = (garder ? this.personnes.get(personne) : undefined) ?? { suivis: new Map<string, Suivi>() };
+    const tz = this.fuseau();
+    const e: EtatPersonne = (garder ? this.personnes.get(personne) : undefined) ?? { suivis: new Map<string, Suivi>(), appareils: new Map() };
     if (garder) this.personnes.set(personne, e);
-    const candidats = [...commun.candidats, ...this.candidatsDe(personne, commun.meteo)];
+    const siens = this.candidatsDe(personne, maison.meteo, garder);
+    const candidats = [...maison.candidats, ...siens.candidats];
     const vus = new Set<string>();
     for (const c of candidats) {
       if (vus.has(c.id)) continue;
@@ -416,7 +528,12 @@ export class Moments {
     const tries = [...e.suivis.values()].sort((a, b) => RANG[a.c.niveau] - RANG[b.c.niveau] || b.depuis - a.depuis || a.c.id.localeCompare(b.c.id)).slice(0, LISTE_MAX);
 
     const tete = tries[0]?.c;
-    if (tete && garder && e.phrase?.cle !== tete.cle) e.phrase = await this.phraser(personne, tete);
+    if (tete && garder) {
+      const heure = Math.floor(partiesLocales(t, tz).ecoule / 3_600_000);
+      const leJour = heure >= JOUR_DEBUT_H && heure < JOUR_FIN_H;
+      if (e.phrase?.cle !== tete.cle) e.phrase = await this.phraser(personne, tete);
+      else if (leJour && (t - e.phrase.a >= RENOUVELLEMENT_MS || t < e.phrase.a)) e.phrase = await this.phraser(personne, tete, e.phrase);
+    }
     const liste: Moment[] = tries.map((s, i) => {
       const c = s.c;
       const duModele = i === 0 && e.phrase?.cle === c.cle && e.phrase.texte ? e.phrase : undefined;
@@ -426,30 +543,88 @@ export class Moments {
         source: net(c.source, SOURCE_MAX), depuis: s.depuis, actions: c.actions.slice(0, 2).map((a) => ({ label: net(a.label, LABEL_MAX), ouvre: a.ouvre })),
       };
     });
-    if (!e.paquet || JSON.stringify(e.paquet.liste) !== JSON.stringify(liste)) {
-      e.paquet = { v: 1, a: t, liste };
-      const cleTete = liste[0] ? `${liste[0].id}|${liste[0].niveau}` : "";
-      if (cleTete !== e.tete) {
-        e.tete = cleTete;
-        if (liste[0] && garder) this.log(`[moments] moment changé (${liste[0].niveau}, ${liste[0].sujet})`);
-      }
-      if (pousser) for (const d of this.telephonesDe(personne)) this.o.messages.push(d.id, { event: "moment", data: { ...e.paquet } as unknown as Record<string, unknown> });
+    e.liste = liste;
+    e.cases = [...maison.cases, ...siens.cases];
+    const cleTete = liste[0] ? `${liste[0].id}|${liste[0].niveau}` : "";
+    if (cleTete !== e.tete) {
+      e.tete = cleTete;
+      if (liste[0] && garder) this.log(`[moments] moment changé (${liste[0].niveau}, ${liste[0].sujet})`);
     }
-    return e.paquet;
+
+    let rendu: Paquet | undefined;
+    if (garder) {
+      const tels = this.telephonesDe(personne);
+      for (const id of [...e.appareils.keys()]) if (!tels.some((d) => d.id === id)) e.appareils.delete(id);
+      for (const d of tels) {
+        const p = await this.paquetAppareil(e, personne, maison, d.id, t, tz);
+        if (p.change && pousser) this.o.messages.push(d.id, { event: "moment", data: { ...p.paquet } as unknown as Record<string, unknown> });
+        if (d.id === appareil) rendu = p.paquet;
+      }
+    }
+    if (rendu) return rendu;
+    // Une personne sans téléphone d'Igor, ou un appareil qui n'en est pas un : rien de son résumé.
+    return (await this.paquetAppareil({ ...e, appareils: new Map() }, personne, maison, undefined, t, tz)).paquet;
   }
 
-  /** La phrase du modèle pour la tête, dans le plafond de la personne ; sinon rien (la phrase toute faite). */
-  private async phraser(personne: string, c: Candidat): Promise<{ cle: string; texte?: string; mot: string | null }> {
+  /** Le paquet d'un téléphone : la liste de la personne, sa météo, ses cases. */
+  private async paquetAppareil(e: EtatPersonne, personne: string, maison: Maison, appareil: string | undefined, t: number, tz: string): Promise<{ paquet: Paquet; change: boolean }> {
+    const r = appareil ? this.resumes.de(appareil, personne) : undefined;
+    let meteo: Meteo2 | null = null;
+    if (r?.position) {
+      const m = await this.meteoIci(r.position);
+      if (m) meteo = meteo2(m, "ici", t, tz);
+    }
+    if (!meteo) meteo = meteo2(maison.meteo, "maison", t, tz);
+
+    const candidates: CaseCandidate[] = (e.cases ?? []).filter((x) => !(r?.agendaPose && x.c.type === "rdv"));
+    if (r) {
+      const b = r.batterie;
+      if (r.enCharge || b < 20) {
+        const ton = r.enCharge ? "calme" : b < 10 ? "alerte" : "savoir";
+        candidates.push({ rang: !r.enCharge && b < 10 ? 2 : 11, peutEtreLarge: false, c: { id: "batterie", type: "batterie", ton, titre: "Batterie", texte: `${b} %${r.enCharge ? " · en charge" : ""}`, ouvre: null } });
+      }
+      if (r.messages.length) {
+        const total = r.messages.reduce((s, m) => s + m.n, 0);
+        const texte = r.messages.length === 1
+          ? ligneMessages(r.messages[0])
+          : `${total} messages · ${r.messages.map((m) => prenomNet(m.de) ?? "un proche").join(", ")}`;
+        candidates.push({ rang: 8, peutEtreLarge: false, c: { id: "messages", type: "messages", ton: "calme", titre: "Messages", texte, ouvre: null } });
+      }
+    }
+    const etat: EtatAppareil = (appareil ? e.appareils.get(appareil) : undefined) ?? { apparus: new Map() };
+    if (appareil) e.appareils.set(appareil, etat);
+    const cases = choisirCases(candidates, (id) => etat.apparus.get(id) ?? t);
+    const presentes = new Set(candidates.map((x) => x.c.id));
+    for (const id of [...etat.apparus.keys()]) if (!presentes.has(id)) etat.apparus.delete(id);
+    for (const c of candidates) if (!etat.apparus.has(c.c.id)) etat.apparus.set(c.c.id, t);
+
+    const liste = e.liste ?? [];
+    const precedent = etat.paquet;
+    const memes = precedent && JSON.stringify([precedent.liste, precedent.meteo, precedent.cases]) === JSON.stringify([liste, meteo, cases]);
+    if (precedent && memes) return { paquet: precedent, change: false };
+    const paquet: Paquet = { v: 2, a: t, liste, meteo, cases };
+    etat.paquet = paquet;
+    return { paquet, change: true };
+  }
+
+  /**
+   * La phrase du modèle pour la tête, dans le plafond de la personne ; sinon rien (la phrase toute
+   * faite). Un renouvellement qui n'aboutit pas garde la phrase d'avant (réessayé 20 min plus tard).
+   */
+  private async phraser(personne: string, c: Candidat, avantCelle?: PhraseTete): Promise<PhraseTete> {
+    const t = this.now();
+    const garde: PhraseTete = avantCelle ? { ...avantCelle, a: t } : { cle: c.cle, mot: null, a: t };
     const oneShot = this.o.oneShot;
-    if (!oneShot || !this.quota.take(`moments:${personne}`)) return { cle: c.cle, mot: null };
+    if (!oneShot || !this.quota.take(`moments:${personne}`)) return garde;
+    const donnees = avantCelle?.texte ? [...c.donnees, `Phrase précédente, à dire autrement : ${avantCelle.texte}`] : c.donnees;
     let brut: string | undefined;
     try {
-      brut = await avant(oneShot(CONSIGNE_MOMENT, demandeMoment(c.donnees), 80), PHRASE_DELAI_MS);
+      brut = await avant(oneShot(CONSIGNE_MOMENT, demandeMoment(donnees), 80), PHRASE_DELAI_MS);
     } catch {
       brut = undefined;
     }
     if (typeof brut === "string") (this.o.noter ?? noterDepense)({ sorte: "titres", porte: "telephone", personne, appels: 1 });
     const texte = nettoyerPhrase(brut);
-    return texte ? { cle: c.cle, texte, mot: motDans(texte, c.mot) } : { cle: c.cle, mot: null };
+    return texte ? { cle: c.cle, texte, mot: motDans(texte, c.mot), a: t } : garde;
   }
 }

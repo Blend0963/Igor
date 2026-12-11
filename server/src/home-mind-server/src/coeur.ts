@@ -318,9 +318,10 @@ export class Coeur {
     if (s.devices && s.messages && !this.moments) {
       this.moments = new Moments({
         roles: s.roles, devices: s.devices, messages: s.messages,
-        reglage: () => this.getSetting("widget_sources"),
         ha: s.haExpose, events: s.events,
         meteoMaison: async () => (meteo.pret ? (await meteo.deLaMaison()).meteo : null),
+        meteoIci: async (p) => (meteo.pret ? meteo.pour(p) : null),
+        fichierNormal: this.o.dataDir ? path.join(this.o.dataDir, "moments-normal.json") : undefined,
         agenda: this.agenda, fuseau: () => this.fuseau(), oneShot: s.oneShot, log: this.log,
       });
       this.moments.demarrer();

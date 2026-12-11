@@ -17,7 +17,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { REGLAGES, SECRETS, reglage, secret, verifierValeur } from "./schema.js";
+import { REGLAGES, RETIRES, SECRETS, reglage, secret, verifierValeur } from "./schema.js";
 
 export const HISTORIQUE_MAX = 10;
 export const SECRET_MAX = 4096;
@@ -107,6 +107,7 @@ export class ReglagesStore {
   private nettoyer(valeurs: Record<string, unknown>, dire: boolean): Valeurs {
     const out: Valeurs = {};
     for (const cle of Object.keys(valeurs)) {
+      if (RETIRES.has(cle)) continue;
       const v = verifierValeur(cle, valeurs[cle]);
       if (v.ok && v.valeur !== undefined) out[cle] = v.valeur;
       else if (!v.ok && dire) this.log(`[reglages] réglage « ${cle.slice(0, 40)} » laissé de côté : ${v.raison}`);

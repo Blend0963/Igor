@@ -66,6 +66,7 @@ import { appMusiqueRoutes, MUSIQUE_CORPS_MAX } from "./app-musique.js";
 import type { Musique } from "../musique/service.js";
 import { ASK_BODY_LIMIT, readAskImages } from "./app-ask-image.js";
 import { REGLAGES_COEUR_MAX_BODY } from "./reglages-coeur-routes.js";
+import { RESUME_CORPS_MAX } from "./moments/resume.js";
 import { FILS_MAX_BODY } from "./fils-routes.js";
 import { MEMOIRE_CORPS_MAX } from "./memoire-routes.js";
 import { RAPPELS_CORPS_MAX } from "./rappels-routes.js";
@@ -292,6 +293,7 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/notes", raw({ type: () => true, limit: NOTES_CORPS_MAX }));
   router.use("/agenda", raw({ type: () => true, limit: AGENDA_CORPS_MAX }));
   router.use("/couts", raw({ type: () => true, limit: COUTS_CORPS_MAX }));
+  router.use("/resume", raw({ type: () => true, limit: RESUME_CORPS_MAX }));
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));

@@ -175,6 +175,15 @@ describe("le magasin des réglages du cœur", () => {
     expect(s.valeurs()).toEqual({ voix: "Paul" });
   });
 
+  it("l'ancien réglage `widget_sources` (retiré en 0.81.0) est oublié sans erreur ni ligne de journal ; il n'est plus proposé", () => {
+    writeFileSync(path.join(dir, "reglages.json"), JSON.stringify({ version: 1, valeurs: { voix: "Paul", widget_sources: "sensor.a > 3 : alerte" }, historique: [] }));
+    const s = open();
+    expect(s.valeurs()).toEqual({ voix: "Paul" });
+    expect(lines.join("\n")).not.toMatch(/widget_sources/);
+    expect(REGLAGES.some((r) => r.cle === "widget_sources" || r.famille === "Widget d'Igor")).toBe(false);
+    expect(verifierValeur("widget_sources", "x").ok).toBe(false);
+  });
+
   it("garde les 10 derniers états, sans valeur ni secret dans ce qu'il montre", () => {
     const s = open();
     for (let i = 0; i < 13; i++) { t += 1000; s.modifier({ veille_max: i + 1 }, `p${i}`); }
@@ -230,5 +239,15 @@ describe("le magasin des réglages du cœur", () => {
     const s = open();
     s.ecrireSecret("mistral", SECRET, "camille");
     expect(s.modifier({ fournisseur: "mistral" }, "camille").ok).toBe(true);
+  });
+});
+
+describe("la page des réglages", () => {
+  it("chaque famille est rangée dans l'ordre de la page, et la famille retirée « Widget d'Igor » n'y est plus", () => {
+    const ici = path.dirname(new URL(import.meta.url).pathname);
+    const page = readFileSync(path.join(ici, "../../public/site/reglages-coeur.js"), "utf8");
+    const familles = JSON.parse(/var FAMILLES = (\[[^\]]+\])/.exec(page)![1]) as string[];
+    for (const f of new Set(REGLAGES.map((x) => x.famille))) expect(familles, f).toContain(f);
+    expect(familles).not.toContain("Widget d'Igor");
   });
 });
