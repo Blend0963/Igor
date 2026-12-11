@@ -4,12 +4,15 @@
  * (Mapbox quand igor-geo donne son jeton public, sinon un tracé dessiné ici), coloré selon l'effort,
  * l'allure, la pente, l'altitude ou la cadence ; les chiffres, les courbes avec un curseur commun qui
  * fait bouger le point sur la carte, le temps par zone, les tours, les portions refaites ; l'export FIT
- * et GPX ; l'effacement. Routes : /site/api/montre/* (site/app-montre.ts), /site/geo/mapbox (la carte).
+ * et GPX ; l'effacement. Chaque séance porte son type (nom français et pictogramme dessiné pour Igor,
+ * catalogue /site/activites.json par activites.js) ; à part et plus discrètes, les activités que la montre
+ * a détectées seule (rien n'a été lancé), sous « Détecté par la montre ».
+ * Routes : /site/api/montre/* (site/app-montre.ts), /site/geo/mapbox (la carte).
  * Tout le texte passe par textContent ; aucun HTML n'est fabriqué à partir d'une réponse.
  */
 (function () {
   "use strict";
-  var C = window.Coeur, el = C.el, ico = C.ico, bouton = C.bouton;
+  var C = window.Coeur, A = window.Activites, el = C.el, ico = C.ico, bouton = C.bouton;
   var SVG = "http://www.w3.org/2000/svg";
   var ONGLETS = [["sante", "Santé", "/site/sante"], ["sport", "Sport", "/site/sport"]];
   var SPORTS = { course: ["Course", "run"], trail: ["Trail", "run"], marche: ["Marche", "walk"], randonnee: ["Randonnée", "hiking"], velo: ["Vélo", "bike"], vtt: ["VTT", "bike"], natation: ["Natation", "swim"], salle: ["Salle", "dumbbell"], autre: ["Activité", "pulse"] };
@@ -21,12 +24,19 @@
   var MAPBOX_JS = "https://api.mapbox.com/mapbox-gl-js/v3.36.0/mapbox-gl.js", MAPBOX_CSS = "https://api.mapbox.com/mapbox-gl-js/v3.36.0/mapbox-gl.css";
 
   var c = C.cadre("sport", "Sport", ONGLETS);
-  var etat = { seances: [], suite: null, records: [], choisie: null, s: null, coloration: "effort", carte: null };
+  var etat = { seances: [], suite: null, records: [], choisie: null, s: null, coloration: "effort", carte: null, detections: [] };
+  /** Les activités détectées par la montre montrées : les 14 derniers jours. */
+  var DETECTIONS_JOURS = 14;
 
   function sportDe(s) { return SPORTS[s] || SPORTS.autre; }
   function nomCategorie(k) { for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i][0] === k) return CATEGORIES[i][1]; return "Autre"; }
-  /** Le titre d'une séance : le nom choisi, sinon le sport de la montre. */
-  function titreDe(s) { return s.nom || sportDe(s.sport)[0]; }
+  /** Le titre d'une séance : le nom choisi, sinon le nom de son type (« Squash », « Tactique »…). */
+  function titreDe(s) { return s.nom || A.type(s).nom; }
+  /** Le nom du profil de la montre, quand il dit autre chose que le type (un profil personnalisé). */
+  function profilEnPlus(s) { return s.nomProfil && s.nomProfil.toLowerCase() !== A.type(s).nom.toLowerCase() && s.nomProfil !== s.nom ? s.nomProfil : null; }
+  /** La catégorie, quand elle apprend quelque chose de plus que le titre (ni « Autre », ni le même mot). */
+  function categorieEnPlus(s) { var n = nomCategorie(s.categorie); return s.categorie === "autre" || n.toLowerCase() === titreDe(s).toLowerCase() ? null : n; }
+  function dateIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function km(m) { return m == null ? "—" : (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: m < 10000 ? 2 : 1 }); }
   function hms(s) { if (s == null) return "—"; s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
   function allure(sKm) { return sKm == null || !isFinite(sKm) ? "—" : Math.floor(sKm / 60) + ":" + String(Math.round(sKm % 60)).padStart(2, "0"); }
@@ -36,7 +46,8 @@
   function charger(plus) {
     var q = "/montre/seances?n=50" + (plus && etat.suite ? "&avant=" + etat.suite : "");
     return C.api("GET", q).then(function (r) {
-      etat.seances = plus ? etat.seances.concat(r.seances) : r.seances;
+      var lues = (r.seances || []).filter(function (s) { return !A.sante(s); });
+      etat.seances = plus ? etat.seances.concat(lues) : lues;
       etat.suite = r.suite; etat.records = r.records || [];
       if (!etat.choisie && etat.seances.length) return ouvrir(etat.seances[0].id);
       dessiner();
@@ -112,7 +123,7 @@
     var box = el("div", "carte", parent);
     var fond = el("div", "fond", box);
     var api = { curseur: function () {} };
-    if (!s._gps) { el("div", "sans", box, "Séance sans positions (" + sportDe(s.sport)[0].toLowerCase() + ") : pas de tracé, les courbes restent."); return api; }
+    if (!s._gps) { el("div", "sans", box, "Séance sans positions (" + A.type(s).nom.toLowerCase() + ") : pas de tracé, les courbes restent."); return api; }
     var seg = el("div", "seg", box);
     COLORATIONS.forEach(function (x) {
       var b = bouton(x[1], etat.coloration === x[0] ? "on" : "", seg, null, function () { etat.coloration = x[0]; dessiner(); });
@@ -272,7 +283,7 @@
   function mini(parent, s) {
     var sv = document.createElementNS(SVG, "svg"); sv.setAttribute("viewBox", "0 0 34 34"); sv.setAttribute("class", "mini"); sv.setAttribute("aria-hidden", "true"); parent.appendChild(sv);
     var a = s.apercu || [];
-    if (a.length < 2) { var g = ico(sportDe(s.sport)[1], 20); g.setAttribute("x", 7); g.setAttribute("y", 7); g.style.color = "#9a948a"; sv.appendChild(g); return; }
+    if (a.length < 2) { var g = A.picto(s, 22); g.setAttribute("x", 6); g.setAttribute("y", 6); g.style.color = "#9a948a"; sv.appendChild(g); return; }
     var la = a.map(function (p) { return p[0]; }), lo = a.map(function (p) { return p[1]; });
     var a0 = Math.min.apply(null, la), a1 = Math.max.apply(null, la), o0 = Math.min.apply(null, lo), o1 = Math.max.apply(null, lo), k = Math.cos(a0 * Math.PI / 180);
     var e = 28 / Math.max((o1 - o0) * k, a1 - a0, 1e-6);
@@ -294,11 +305,13 @@
       var bt = bouton("", "seance-l" + (on ? " on" : ""), c.tri, null, function () { ouvrir(s.id); });
       if (on) bt.setAttribute("aria-current", "true");
       mini(bt, s);
-      var m = el("span", "m", bt); el("span", "t", m, titreDe(s)); el("span", "s", m, nomCategorie(s.categorie) + " · " + C.quand(s.debut) + " · " + hms(s.dureeS) + (s.allureMoyS && s.gps ? " · " + allure(s.allureMoyS) + "/km" : ""));
+      var m = el("span", "m", bt); el("span", "t", m, titreDe(s)); el("span", "s", m, (categorieEnPlus(s) ? categorieEnPlus(s) + " · " : "") + C.quand(s.debut) + " · " + hms(s.dureeS) + (s.allureMoyS && s.gps ? " · " + allure(s.allureMoyS) + "/km" : ""));
       var kk = el("span", "km", bt, s.distanceM != null ? km(s.distanceM) : String(Math.round(s.dureeS / 60))); el("small", "mute", kk, s.distanceM != null ? " km" : " min");
     });
     if (etat.suite) bouton("Séances plus anciennes", "lien", c.tri, "chevron-right", function () { charger(true); }).style.margin = "8px 10px";
-    var rs = etat.records.filter(function (r) { return r.temps["5000"] || r.distanceM; }).slice(0, 3);
+    detectees();
+    // Les records du mot « autre » mêlent des activités sans rapport (tactique, jeux…) : pas de record pour eux.
+    var rs = etat.records.filter(function (r) { return r.sport !== "autre" && (r.temps["5000"] || r.distanceM); }).slice(0, 3);
     if (rs.length) {
       var t = el("div", "", c.pied); ico("trophy-outline", 13, t); t.appendChild(document.createTextNode(" Records"));
       rs.forEach(function (r) {
@@ -309,6 +322,26 @@
         el("div", "who", c.pied, p.join(" · "));
       });
     }
+  }
+
+  /* ---- détecté par la montre : à part, plus discret, rien n'a été lancé ---- */
+  function chargerDetections() {
+    var a = new Date(), de = new Date(); de.setDate(de.getDate() - (DETECTIONS_JOURS - 1));
+    return C.api("GET", "/montre/detections?de=" + dateIso(de) + "&a=" + dateIso(a)).then(function (r) {
+      etat.detections = (r.detections || []).slice().reverse();
+    }, function () { etat.detections = []; });
+  }
+  function detectees() {
+    if (!etat.detections.length) return;
+    var sec = C.section(c.tri, "Détecté par la montre"); sec.title = "Activités que la montre a remarquées seule, sans séance lancée";
+    var box = el("div", "detectees", c.tri);
+    etat.detections.slice(0, 12).forEach(function (d) {
+      var l = el("div", "detectee", box);
+      A.picto(d.type, 16, l);
+      el("span", "t", l, A.type(d.type).nom + " · " + Math.round(d.dureeS / 60) + " min");
+      el("span", "s", l, C.quand(d.debut));
+    });
+    if (etat.detections.length > 12) el("div", "detectee s", box, "et " + (etat.detections.length - 12) + " de plus");
   }
 
   /* ---- la séance ---- */
@@ -325,7 +358,9 @@
     }
     c.titre.textContent = titreDe(s) + (s.distanceM != null ? " · " + km(s.distanceM) + " km" : " · " + hms(s.dureeS));
     C.chip(c.chips, C.dateLongue(s.debut), "", "calendar-month-outline");
-    C.chip(c.chips, nomCategorie(s.categorie), "", sportDe(s.sport)[1]);
+    var ty = C.chip(c.chips, A.type(s).nom); ty.insertBefore(A.picto(s, 13), ty.firstChild);
+    var pr = profilEnPlus(s); if (pr) C.chip(c.chips, "profil « " + pr + " »", "");
+    if (categorieEnPlus(s) && categorieEnPlus(s).toLowerCase() !== A.type(s).nom.toLowerCase()) C.chip(c.chips, categorieEnPlus(s), "", sportDe(s.sport)[1]);
     if (s.meteo) C.chip(c.chips, (s.meteo.temp != null ? Math.round(s.meteo.temp) + " °C" : "") + (s.meteo.condition ? (s.meteo.temp != null ? " · " : "") + (METEO[s.meteo.condition] || s.meteo.condition) : "") + (s.meteo.vent != null ? " · vent " + Math.round(s.meteo.vent) + " km/h" : ""), "", "weather-partly-cloudy");
     if (!s.gps) C.chip(c.chips, "sans GPS", "amb");
     if (s.fitId) { var a = el("a", "", c.actions); a.href = "/site/api/montre/fit/" + encodeURIComponent(s.fitId); a.download = s.fitId + ".fit"; var bf = bouton("FIT", "", a, "download-outline"); bf.tabIndex = -1; a.title = "Exporter le fichier FIT"; }
@@ -366,5 +401,5 @@
   }
 
   function dessiner() { gauche(); droite(); }
-  charger().then(function () { if (!etat.seances.length) dessiner(); });
+  Promise.all([A.pret, chargerDetections()]).then(function () { return charger(); }).then(function () { if (!etat.seances.length) dessiner(); });
 })();

@@ -7,7 +7,8 @@
  * l'autoradio ni à la mémoire longue d'Igor ; rien n'en est journalisé.
  *
  * Tables :
- *   jours(date PK, json, maj)          le résumé et les points par 5 minutes ; gardés 2 ans
+ *   jours(date PK, json, maj)          le résumé, les points par 5 minutes et les activités détectées seules
+ *                                      par la montre (`detections`, réunies d'un envoi à l'autre) ; gardés 2 ans
  *   nuits(id PK, debut, json)          la nuit telle que reçue ; gardées 2 ans
  *   seances(id PK, debut, sport, resume_json, flux_gz, meteo_json,   sans limite de durée
  *           lat_min, lat_max, lon_min, lon_max, points)              la boîte de la trace et le nombre
@@ -26,6 +27,9 @@
  *    sienne ; ils sont 3 au plus, le plus ancien part ;
  *  - le carnet est « plein » au-delà de 2 Go de pages utilisées : app-montre.ts refuse alors toute
  *    écriture (507), lire et effacer restent possibles ;
+ *  - un aperçu santé (groupe « sante » du catalogue `activites.json`) n'est pas une séance de sport :
+ *    ni dans la liste des séances, ni dans les records, la charge et les objectifs ; `lireDetections` le rend
+ *    à part, avec les activités détectées par la montre ;
  *  - les portions d'une séance ne décompressent que les séances dont la trace croise la sienne, les
  *    plus récentes d'abord, dans un budget de points.
  */
@@ -35,8 +39,9 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { encodeOwner } from "./geo-relay.js";
 import {
-  REGLAGES_DEFAUT, type ChangementReglages, type JourContrat, type NuitContrat, type ReglagesMontre, type SeanceContrat, type TourContrat, type FluxContrat,
+  DETECTIONS_MAX, REGLAGES_DEFAUT, type ChangementReglages, type DetectionContrat, type JourContrat, type NuitContrat, type ReglagesMontre, type SeanceContrat, type TourContrat, type FluxContrat,
 } from "./montre-contrat.js";
+import { activiteDe, CLES_SANTE } from "./activites.js";
 import { categorieDuSport, type Categorie, type ChangementEtiquette } from "./montre-etiquettes.js";
 import {
   cinqMinutes, dateLocale, fusionnerCinq, poulsMaxZones, resumeDe, resumeJour, resumeNuit,
@@ -112,6 +117,27 @@ export function cleDePersonne(nom: string): string {
   return cle;
 }
 
+/** Une séance qui n'est pas un aperçu santé (le type d'avant le catalogue : aucun ne l'est). */
+const HORS_SANTE = CLES_SANTE.length
+  ? `COALESCE(json_extract(s.resume_json, '$.activite'), '') NOT IN (${CLES_SANTE.map(() => "?").join(", ")})`
+  : "1";
+
+/** Le type à montrer et les champs de profil, pour une séance d'avant comme d'aujourd'hui. */
+function typeDe(r: ResumeSeance): { activite: string; nomProfil: string | null } {
+  return { activite: activiteDe(r), nomProfil: r.nomProfil ?? null };
+}
+
+/** Les détections d'un jour réunies : une par début et type (la plus longue), dans l'ordre, DETECTIONS_MAX au plus. */
+export function reunirDetections(a: DetectionContrat[], b: DetectionContrat[]): DetectionContrat[] {
+  const m = new Map<string, DetectionContrat>();
+  for (const d of [...a, ...b]) {
+    const k = `${d.debut}|${d.type}`;
+    const deja = m.get(k);
+    if (!deja || d.dureeS > deja.dureeS) m.set(k, { debut: d.debut, dureeS: d.dureeS, type: d.type });
+  }
+  return [...m.values()].sort((x, y) => x.debut - y.debut || x.type.localeCompare(y.type)).slice(0, DETECTIONS_MAX);
+}
+
 export class CarnetMontre {
   private readonly db: Database.Database;
   private readonly now: () => number;
@@ -185,14 +211,15 @@ export class CarnetMontre {
 
   ecrireJour(j: JourContrat): { deja: boolean } {
     const avant = this.db.prepare("SELECT json FROM jours WHERE date = ?").get(j.date) as { json: string } | undefined;
-    const ancien = avant ? (JSON.parse(avant.json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null }) : undefined;
+    const ancien = avant ? (JSON.parse(avant.json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null; detections?: DetectionContrat[] }) : undefined;
     let points = fusionnerCinq(ancien?.points ?? [], cinqMinutes(j.points));
     if (points.length > JOUR_MAX_CRENEAUX) {
       const tz = this.fuseau();
       points = points.filter((p) => dateLocale(p.t, tz) === j.date).slice(0, JOUR_MAX_CRENEAUX);
     }
     const pas = j.pas !== null || ancien?.pas != null ? Math.max(j.pas ?? 0, ancien?.pas ?? 0) : null;
-    const garde = { points, repos: j.repos ?? ancien?.repos ?? null, pas, calories: j.calories ?? ancien?.calories ?? null };
+    const detections = reunirDetections(ancien?.detections ?? [], j.detections ?? []);
+    const garde = { points, repos: j.repos ?? ancien?.repos ?? null, pas, calories: j.calories ?? ancien?.calories ?? null, ...(detections.length ? { detections } : {}) };
     const json = JSON.stringify(garde);
     if (avant?.json === json) return { deja: true };
     this.db.prepare("INSERT INTO jours (date, json, maj) VALUES (?, ?, ?) ON CONFLICT(date) DO UPDATE SET json = excluded.json, maj = excluded.maj").run(j.date, json, this.now());
@@ -213,7 +240,7 @@ export class CarnetMontre {
   lireResume(de: string, a: string): { jours: JourLu[]; nuits: ResumeNuit[] } {
     const lignes = this.db.prepare("SELECT date, json FROM jours WHERE date >= ? AND date <= ? ORDER BY date").all(de, a) as Array<{ date: string; json: string }>;
     const jours = lignes.map(({ date, json }) => {
-      const brut = JSON.parse(json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null };
+      const { detections: _d, ...brut } = JSON.parse(json) as { points: PointCinq[]; repos: number | null; pas: number | null; calories: number | null; detections?: unknown };
       const g = { ...brut, repos: pouls(brut.repos), points: brut.points.map((p) => ({ ...p, bpm: pouls(p.bpm) })) };
       return { ...resumeJour(date, g.points, g), points: g.points };
     });
@@ -252,7 +279,7 @@ export class CarnetMontre {
 
   private lue(r: { resume_json: string; meteo_json: string | null; nom?: string | null; categorie?: string | null }): SeanceLue & { tours: TourContrat[] } {
     const resume = sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance & { tours: TourContrat[] });
-    return { ...resume, meteo: r.meteo_json ? (JSON.parse(r.meteo_json) as MeteoSortie) : null, ...this.etiquetteDe(resume.sport, r.nom, r.categorie) };
+    return { ...resume, ...typeDe(resume), meteo: r.meteo_json ? (JSON.parse(r.meteo_json) as MeteoSortie) : null, ...this.etiquetteDe(resume.sport, r.nom, r.categorie) };
   }
 
   private etiquetteDe(sport: string, nom: string | null | undefined, categorie: string | null | undefined): Etiquette {
@@ -262,7 +289,7 @@ export class CarnetMontre {
   /** Les séances commencées avant `avant` (ms), les plus récentes d'abord, `n` au plus : leurs résumés. */
   lireSeances(avant: number, n: number): SeanceLue[] {
     return (this.db.prepare(`SELECT s.resume_json, s.meteo_json, e.nom, e.categorie FROM seances s LEFT JOIN etiquettes e ON e.id = s.id
-      WHERE s.debut < ? ORDER BY s.debut DESC LIMIT ?`).all(avant, n) as Array<{ resume_json: string; meteo_json: string | null; nom: string | null; categorie: string | null }>)
+      WHERE s.debut < ? AND ${HORS_SANTE} ORDER BY s.debut DESC LIMIT ?`).all(avant, ...CLES_SANTE, n) as Array<{ resume_json: string; meteo_json: string | null; nom: string | null; categorie: string | null }>)
       .map((r) => { const { tours: _t, ...x } = this.lue(r); return x; });
   }
 
@@ -283,8 +310,26 @@ export class CarnetMontre {
 
   /** Tous les résumés depuis `depuis` (ms), pour les calculs (records, charge, objectifs). */
   resumes(depuis = 0): ResumeSeance[] {
-    return (this.db.prepare("SELECT resume_json FROM seances WHERE debut >= ? ORDER BY debut").all(depuis) as Array<{ resume_json: string }>)
-      .map((r) => { const { tours: _t, ...x } = sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance & { tours: unknown }); return x; });
+    return (this.db.prepare(`SELECT resume_json FROM seances s WHERE debut >= ? AND ${HORS_SANTE} ORDER BY debut`).all(depuis, ...CLES_SANTE) as Array<{ resume_json: string }>)
+      .map((r) => { const { tours: _t, ...x } = sansFauxPouls(JSON.parse(r.resume_json) as ResumeSeance & { tours: unknown }); return { ...x, ...typeDe(x) }; });
+  }
+
+  /**
+   * Les activités détectées seules par la montre de `de` à `a` (jours locaux), sans celles qui recouvrent une
+   * séance (la montre détecte aussi ce qu'on a lancé), et les aperçus santé de ces jours-là.
+   */
+  lireDetections(de: string, a: string): { detections: DetectionContrat[]; apercus: Array<{ id: string; debut: number; dureeS: number; poulsMoy: number | null }> } {
+    const lignes = this.db.prepare("SELECT json FROM jours WHERE date >= ? AND date <= ? ORDER BY date").all(de, a) as Array<{ json: string }>;
+    const toutes = lignes.flatMap((r) => (JSON.parse(r.json) as { detections?: DetectionContrat[] }).detections ?? []);
+    const tz = this.fuseau();
+    const debut = Date.parse(`${de}T00:00:00Z`) - 2 * JOUR_MS, fin = Date.parse(`${a}T23:59:59Z`) + JOUR_MS;
+    const seances = (this.db.prepare("SELECT debut, resume_json FROM seances WHERE debut >= ? AND debut <= ? ORDER BY debut").all(debut - JOUR_MS, fin) as Array<{ debut: number; resume_json: string }>)
+      .map((r) => { const x = JSON.parse(r.resume_json) as ResumeSeance; return { ...x, ...typeDe(x) }; });
+    const recouvre = (d: DetectionContrat) => seances.some((s) => d.debut < s.debut + s.dureeS * 1000 && s.debut < d.debut + d.dureeS * 1000);
+    const apercus = seances
+      .filter((s) => CLES_SANTE.includes(s.activite) && dateLocale(s.debut, tz) >= de && dateLocale(s.debut, tz) <= a)
+      .map((s) => ({ id: s.id, debut: s.debut, dureeS: s.dureeS, poulsMoy: pouls(s.poulsMoy) }));
+    return { detections: toutes.filter((d) => !recouvre(d)).sort((x, y) => x.debut - y.debut), apercus };
   }
 
   lireSeance(id: string): SeanceComplete | undefined {

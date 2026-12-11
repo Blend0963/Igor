@@ -6,7 +6,7 @@
  */
 (function () {
   "use strict";
-  var C = window.Coeur, el = C.el, ico = C.ico, bouton = C.bouton;
+  var C = window.Coeur, A = window.Activites, el = C.el, ico = C.ico, bouton = C.bouton;
   var SVG = "http://www.w3.org/2000/svg";
   var ONGLETS = [["sante", "Santé", "/site/sante"], ["sport", "Sport", "/site/sport"]];
   var PHASES = { Profond: ["Profond", "var(--bleu)", 3], Leger: ["Léger", "#8cc6e6", 2], Paradoxal: ["Paradoxal", "var(--violet)", 1], Eveil: ["Éveil", "var(--amber)", 0] };
@@ -23,8 +23,10 @@
 
   function charger() {
     var a = aujourdhui();
-    return Promise.all([C.api("GET", "/montre/resume?de=" + avant(a, 6) + "&a=" + a), C.api("GET", "/montre/reglages")]).then(function (x) {
-      etat.r = x[0]; etat.reglages = x[1]; etat.nuit = Math.max(0, (x[0].nuits || []).length - 1); dessiner();
+    // Les activités détectées seules par la montre et les aperçus santé : à part, jamais bloquants.
+    var det = C.api("GET", "/montre/detections?de=" + avant(a, 6) + "&a=" + a).then(null, function () { return { detections: [], apercus: [] }; });
+    return Promise.all([C.api("GET", "/montre/resume?de=" + avant(a, 6) + "&a=" + a), C.api("GET", "/montre/reglages"), det, A.pret]).then(function (x) {
+      etat.r = x[0]; etat.reglages = x[1]; etat.det = x[2]; etat.nuit = Math.max(0, (x[0].nuits || []).length - 1); dessiner();
     }, function (e) { C.echec(c, e); });
   }
 
@@ -114,7 +116,27 @@
     var deux = el("div", "deux", c.contenu);
     courbe(deux, "Énergie du corps", "", pts.map(function (p) { return { x: p.t, y: p.energie }; }), opts("var(--green)", { min: 0, max: 100, aire: true }));
     courbe(deux, "Stress", "", pts.map(function (p) { return { x: p.t, y: p.stress }; }), opts("var(--amber)", { min: 0, max: 100 }));
+    detecteDuJour(de, a);
     el("div", "note", c.contenu, "Les mesures viennent de la montre, par le téléphone, à chaque synchronisation. Elles restent dans votre carnet d'Igor : rien ne part ailleurs.");
+  }
+
+  /** Ce jour-là, à part et discret : ce que la montre a remarqué seule, et les aperçus santé lancés. */
+  function detecteDuJour(de, a) {
+    var d = etat.det || {}, dans = function (x) { return x.debut >= de && x.debut < a; };
+    var dets = (d.detections || []).filter(dans), aps = (d.apercus || []).filter(dans);
+    if (!dets.length && !aps.length) return;
+    var box = el("div", "detectees", c.contenu);
+    var sec = C.section(box, "Détecté par la montre"); sec.title = "Remarqué par la montre seule, sans séance lancée";
+    aps.forEach(function (x) {
+      var l = el("div", "detectee", box); A.picto("apercu_sante", 16, l);
+      el("span", "t", l, A.type("apercu_sante").nom + (x.poulsMoy != null ? " · pouls " + x.poulsMoy + " bpm" : ""));
+      el("span", "s", l, C.heure(new Date(x.debut)));
+    });
+    dets.forEach(function (x) {
+      var l = el("div", "detectee", box); A.picto(x.type, 16, l);
+      el("span", "t", l, A.type(x.type).nom + " · " + Math.round(x.dureeS / 60) + " min");
+      el("span", "s", l, C.heure(new Date(x.debut)));
+    });
   }
 
   function vueSommeil() {
