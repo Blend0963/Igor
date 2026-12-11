@@ -68,6 +68,8 @@ export interface Personne {
    * la personne connectée au site, ou le téléphone `phone: "tout"` de son propriétaire ; jamais un autre appareil.
    */
   sante?: boolean;
+  /** Igor peut atteindre les notes de cette personne (llm/notes-outils.ts), selon l'accès donné note par note : mêmes cas que `sante`. */
+  notes?: boolean;
 }
 
 export const FILS_LIMITES = {
@@ -119,6 +121,7 @@ export const CODE_PROMPT = [
 
 const OUTILS: Record<string, string> = {
   lire_sante: "Santé", lire_activites: "Sport",
+  notes_chercher: "Notes", notes_lire: "Notes", notes_creer: "Nouvelle note", notes_ajouter: "Notes", liste_ajouter: "Liste", liste_cocher: "Liste",
   get_state: "État", get_entities: "Liste des appareils", search_entities: "Recherche", call_service: "Action",
   get_history: "Historique", get_statistics: "Statistiques", list_services: "Services", web_search: "Recherche sur le web",
   create_automation: "Automatisation", update_automation: "Automatisation", delete_automation: "Automatisation",
@@ -634,6 +637,7 @@ export class Fils {
       ...(modele ? { model: modele } : {}),
       ...(proprio && f.effort ? { reasoning: f.effort } : {}),
       ...(p.sante ? { santePour: p.user } : {}),
+      ...(p.notes ? { notesPour: p.user } : {}),
     };
     let response: ChatResponse | undefined;
     try {

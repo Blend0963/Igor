@@ -64,7 +64,15 @@ export interface TurnPolicy {
    * `phone: "tout"` phone, or their own thread on the site. Never Assist, EAR, a wall, a tablet, a car, a task.
    */
   sante?: boolean;
+  /**
+   * The turn of a person whose notes Igor may reach (llm/notes-outils.ts): their own thread on the site,
+   * or their `phone: "tout"` phone. Never Assist, EAR, a wall, a tablet, a car, a task.
+   */
+  notes?: boolean;
 }
+
+/** The notes (llm/notes-outils.ts): only for the person asking, in their own conversation. */
+const NOTES_TOOLS = new Set(["notes_chercher", "notes_lire", "notes_creer", "notes_ajouter", "liste_ajouter", "liste_cocher"]);
 
 /** The watch's health log (llm/sante-outils.ts): read only for the person asking, in their own conversation. */
 const SANTE_TOOLS = new Set(["lire_sante", "lire_activites"]);
@@ -88,6 +96,9 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (SANTE_TOOLS.has(name) && (!turn.sante || turn.unattended || turn.fromDevice)) {
     return "The watch's health log is only read for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  if (NOTES_TOOLS.has(name) && (!turn.notes || turn.unattended || turn.fromDevice)) {
+    return "Notes are only reachable for the person asking, from their own phone or their own thread on the site: not available here.";
   }
   if (turn.fromDevice && !isDeviceTool(name)) {
     return "This request comes from a paired device: this tool is not available to a device.";

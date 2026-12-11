@@ -8,7 +8,9 @@
  *  - le compteur des coûts (site/couts.ts) reçoit toutes les dépenses (llm/depenses.ts), en euros ;
  *  - l'origine des faits (memory/origine.ts) est posée pour l'extracteur ;
  *  - les fils (site/fils.ts), la mémoire, les rappels et les coûts sont montés sur les deux portes
- *    du site (`/site/api`, derrière le portier ; `/site/app`, appareils signés) par `monterCoeur`.
+ *    du site (`/site/api`, derrière le portier ; `/site/app`, appareils signés) par `monterCoeur` ;
+ *  - les notes (notes/, `notes.db`) : leurs routes sur les deux portes, et leurs outils pour Igor
+ *    (llm/notes-outils.ts), qui font respecter l'accès donné note par note.
  */
 import path from "node:path";
 import type { Router } from "express";
@@ -25,6 +27,9 @@ import { mountFils } from "./site/fils-routes.js";
 import { mountMemoire } from "./site/memoire-routes.js";
 import type { MemoireDeps } from "./site/memoire.js";
 import { mountRappels } from "./site/rappels-routes.js";
+import { NotesStore } from "./notes/store.js";
+import { mountNotes } from "./notes/routes.js";
+import { setNotesAccess } from "./llm/notes-outils.js";
 import { livraisonRappels, type RappelsDeps } from "./site/rappels.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
@@ -80,6 +85,8 @@ export class Coeur {
   readonly haLink: HaLink;
   readonly compteur: Compteur;
   readonly fils: Fils;
+  /** Les notes (notes/store.ts) ; undefined si le fichier n'a pas pu s'ouvrir. */
+  readonly notes?: NotesStore;
   private readonly log: (line: string) => void;
   private fuseauMaison?: string;
   private prevenir?: (titre: string, texte: string) => void;
@@ -108,6 +115,16 @@ export class Coeur {
     setPuitsDepenses((d) => this.compteur.noter(d));
     this.origines = new OrigineFaits(dans("memoire-origine.db") ?? ":memory:");
     setOrigineFaits(this.origines);
+
+    // Les notes : un fichier à elles ; la corbeille de plus de 30 jours est vidée chaque jour.
+    try {
+      this.notes = new NotesStore({ chemin: dans("notes.db") });
+      this.notes.purger();
+      setInterval(() => { try { this.notes?.purger(); } catch { /* réessayé demain */ } }, 24 * 3600 * 1000).unref();
+    } catch (e) {
+      this.log(`[notes] magasin indisponible : ${e instanceof Error ? e.message : "?"}`);
+    }
+    setNotesAccess(this.notes ? { store: this.notes } : undefined);
 
     this.fils = new Fils({
       conversations: o.conversations,
@@ -189,7 +206,7 @@ export class Coeur {
 
   /**
    * Les routes du cœur sur une porte du site, à monter AVANT `/reglages` (settings-keys.ts) :
-   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`.
+   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`, `/notes`.
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
   monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
@@ -203,5 +220,6 @@ export class Coeur {
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
+    mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
   }
 }

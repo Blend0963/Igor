@@ -660,7 +660,8 @@ if (siteRolesFile && siteProxies.length) {
               ecouteMusique: true,
               // Le téléphone de son propriétaire (`phone: "tout"`) : Igor peut lire le carnet de sa montre
               // (llm/sante-outils.ts). Jamais le mur, la tablette ni l'autoradio.
-              ...(sante && !reach ? { santePour: owner } : {}),
+              // Ses notes, pareil : selon l'accès donné à Igor note par note (llm/notes-outils.ts).
+              ...(sante && !reach ? { santePour: owner, notesPour: owner } : {}),
               ...(reach ? { fromDevice: reach } : {}),
             });
             const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
