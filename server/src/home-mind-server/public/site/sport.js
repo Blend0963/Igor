@@ -35,7 +35,7 @@
   /** Le nom du profil de la montre, quand il dit autre chose que le type (un profil personnalisé). */
   function profilEnPlus(s) { return s.nomProfil && s.nomProfil.toLowerCase() !== A.type(s).nom.toLowerCase() && s.nomProfil !== s.nom ? s.nomProfil : null; }
   /** La catégorie, quand elle apprend quelque chose de plus que le titre (ni « Autre », ni le même mot). */
-  function categorieEnPlus(s) { var n = nomCategorie(s.categorie); return s.categorie === "autre" || n.toLowerCase() === titreDe(s).toLowerCase() ? null : n; }
+  function categorieEnPlus(s) { var n = nomCategorie(s.categorie); return (s.categorie === "autre" && !s.nom) || titreDe(s).toLowerCase().indexOf(n.toLowerCase()) === 0 ? null : n; }
   function dateIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function km(m) { return m == null ? "—" : (m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: m < 10000 ? 2 : 1 }); }
   function hms(s) { if (s == null) return "—"; s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
