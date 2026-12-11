@@ -6,6 +6,7 @@ from . import routes, voiture  # noqa: F401 — G3 : itinéraires, trafic, HERE,
 from . import mes_lieux  # noqa: F401 — les lieux gardés (Garder, Mes lieux)
 from . import cles  # noqa: F401 — les clés des services (Réglages d'Igor)
 from . import themes  # noqa: F401 — les thèmes de carte (croquis 75)
+from . import styles_mapbox  # noqa: F401 — les styles Lagune et Ardoise et leurs polices
 from . import meteo_passee  # noqa: F401 — la météo d'une sortie de la montre (Igor Connect)
 from . import prevision  # noqa: F401 — la prévision pour la montre (Igor Connect M2)
 from . import meteo_complete, lieux_meteo  # noqa: F401 — la météo complète et la recherche de lieux (météo et widgets)
