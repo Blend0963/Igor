@@ -122,7 +122,7 @@
   }
 
   /* ---- la colonne de gauche et la page ---- */
-  var PAGES = [["fils", "Fils", "/site/fils"], ["memoire", "Mémoire", "/site/memoire"], ["rappels", "Rappels", "/site/rappels"], ["agenda", "Agenda", "/site/agenda"], ["couts", "Coûts", "/site/couts"]];
+  var PAGES = [["fils", "Fils", "/site/fils"], ["memoire", "Mémoire", "/site/memoire"], ["rappels", "Rappels", "/site/rappels"], ["agenda", "Agenda", "/site/agenda"], ["notes", "Notes", "/site/notes"], ["couts", "Coûts", "/site/couts"]];
   /** `onglets` : les pages du bandeau ([nom, titre, adresse]) ; par défaut celles du cœur. */
   function cadre(page, titre, onglets) {
     var racine = el("div", "ecran", document.body);

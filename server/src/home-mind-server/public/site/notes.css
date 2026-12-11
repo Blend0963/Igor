@@ -1,0 +1,25 @@
+/* La page « Notes » (croquis 92) : la liste à gauche, la note à droite, la charte des pages du cœur. */
+.ligne .etq { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 40%; }
+.panneau.note-p { width: 440px; }
+.panneau .etq { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.md { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.md h3 { font-size: 20px; font-weight: 400; margin: 2px 0 6px; }
+.md h4 { font-size: 13px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); margin: 14px 0 4px; }
+.md p { margin: 0 0 4px; }
+.md .blanc { height: 8px; }
+.md .puce { display: flex; gap: 8px; }
+.md .puce .b { color: var(--dim); flex: none; min-width: 12px; }
+.md pre { background: var(--card2); border-radius: 8px; padding: 8px 10px; font-size: 13px; overflow: auto; white-space: pre; }
+.md .case { display: flex; gap: 10px; align-items: flex-start; padding: 5px 4px; border-radius: 8px; cursor: pointer; }
+.md .case:hover { background: var(--card2); }
+.md .case input { width: 19px; height: 19px; min-height: 0; margin: 2px 0 0; accent-color: var(--green); flex: none; }
+.md .case.faite span { color: var(--mute); text-decoration: line-through; }
+.ajout { display: flex; gap: 8px; margin-top: 8px; }
+.ajout input { flex: 1; min-width: 0; }
+textarea.edit { font-family: Rubik, Barlow, monospace; font-size: 14px; min-height: 340px; }
+button.lien { background: none; padding: 0 6px; color: var(--dim); }
+.petit { font-size: 12.5px; margin-top: 10px; }
+@media (max-width: 760px) {
+  .panneau.note-p { width: auto; }
+  .ligne .etq { display: none; }
+}
