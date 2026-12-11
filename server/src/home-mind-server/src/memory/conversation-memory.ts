@@ -72,7 +72,8 @@ export class InMemoryConversationStore implements IConversationStore {
     conversationId: string,
     userId: string,
     role: "user" | "assistant",
-    content: string
+    content: string,
+    createdAt?: Date
   ): string {
     this.knownUsers.add(userId);
     const id = crypto.randomUUID();
@@ -83,7 +84,7 @@ export class InMemoryConversationStore implements IConversationStore {
       userId,
       role,
       content,
-      createdAt: new Date(),
+      createdAt: createdAt ?? new Date(),
     });
 
     // Keep a longer durable history for Igor's shared cross-device conversation.

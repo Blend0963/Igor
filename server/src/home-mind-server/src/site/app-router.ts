@@ -26,6 +26,8 @@
  *   /montre/*                la montre : le carnet de santé et de sport du propriétaire, pour un rôle `phone: "tout"` (site/app-montre.ts)
  *   GET|PUT|DELETE /cle-degradee   la clé Mistral du mode dégradé : lue par le téléphone et l'autoradio,
  *                            changée par le téléphone (site/cle-degradee.ts, montée par coeur.ts)
+ *   POST /degrade/echanges   les échanges du mode dégradé, versés dans le fil de l'appareil au retour
+ *                            du site (site/echanges-degrades.ts, montée par coeur.ts)
  *
  * This router never reads the portal's headers (Remote-User…): whoever writes
  * them here is nobody. It is not part of the people's router and shares no
@@ -68,6 +70,7 @@ import { ASK_BODY_LIMIT, readAskImages } from "./app-ask-image.js";
 import { REGLAGES_COEUR_MAX_BODY } from "./reglages-coeur-routes.js";
 import { RESUME_CORPS_MAX } from "./moments/resume.js";
 import { FILS_MAX_BODY } from "./fils-routes.js";
+import { ECHANGES_MAX_BODY } from "./echanges-degrades.js";
 import { MEMOIRE_CORPS_MAX } from "./memoire-routes.js";
 import { RAPPELS_CORPS_MAX } from "./rappels-routes.js";
 import { NOTES_CORPS_MAX } from "../notes/routes.js";
@@ -287,6 +290,8 @@ export function createAppRouter(options: AppOptions): Router {
   // Le cœur : ses corps, avant la limite de /reglages (les clés) et la limite commune.
   router.use("/reglages/coeur", raw({ type: () => true, limit: REGLAGES_COEUR_MAX_BODY }));
   router.use("/fils", raw({ type: () => true, limit: FILS_MAX_BODY }));
+  // Les échanges du mode dégradé (site/echanges-degrades.ts) : 64 Ko, au-dessus de la limite commune.
+  router.use("/degrade", raw({ type: () => true, limit: ECHANGES_MAX_BODY }));
   router.use("/igor/ask", raw({ type: () => true, limit: ASK_BODY_LIMIT }));
   router.use("/memoire", raw({ type: () => true, limit: MEMOIRE_CORPS_MAX }));
   router.use("/rappels", raw({ type: () => true, limit: RAPPELS_CORPS_MAX }));

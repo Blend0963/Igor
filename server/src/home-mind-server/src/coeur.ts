@@ -66,6 +66,7 @@ import { mountMeteo } from "./site/meteo/routes.js";
 import { Moments } from "./site/moments/moteur.js";
 import { mountMoment } from "./site/moments/route.js";
 import { AnnonceCleDegradee, mountCleDegradee, type CleDegradeeDeps } from "./site/cle-degradee.js";
+import { IdsRanges, mountEchangesDegrades } from "./site/echanges-degrades.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -141,6 +142,8 @@ export class Coeur {
   /** La clé Mistral du mode dégradé (site/cle-degradee.ts) : qui la reçoit, et l'annonce de ses changements. */
   private readonly cleDegradee: CleDegradeeDeps;
   readonly annonceCleDegradee: AnnonceCleDegradee;
+  /** Les échanges du mode dégradé déjà rangés (site/echanges-degrades.ts). */
+  private readonly idsDegrades: IdsRanges;
 
   constructor(private readonly o: CoeurOptions) {
     this.log = o.log ?? ((line) => console.log(line));
@@ -157,6 +160,7 @@ export class Coeur {
     const store = o.reglages;
     this.getSetting = (cle) => store?.valeur(cle);
     const dans = (fichier: string) => (o.dataDir ? path.join(o.dataDir, fichier) : undefined);
+    this.idsDegrades = new IdsRanges(dans("echanges-degrades.json"));
 
     this.haLink = o.haLink;
 
@@ -344,6 +348,8 @@ export class Coeur {
       appReglagesCoeurRoutes(router, { ...reglages, bodyOf: opts.bodyOf ?? (() => undefined) });
       // La clé Mistral du mode dégradé, pour le téléphone et l'autoradio (porte des applications seulement).
       mountCleDegradee(router, { ...this.cleDegradee, reglages, annonce: this.annonceCleDegradee, bodyOf: opts.bodyOf ?? (() => undefined) });
+      // Les échanges du mode dégradé, versés au retour du site dans le fil de l'appareil.
+      mountEchangesDegrades(router, { conversations: this.o.conversations, ids: this.idsDegrades, bodyOf: opts.bodyOf ?? (() => undefined), log: this.log });
     }
     mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
     mountFils(router, this.fils, porte, this.log);

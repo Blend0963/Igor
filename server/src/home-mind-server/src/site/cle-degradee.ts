@@ -13,6 +13,11 @@
  *          le téléphone seulement (`phone: "tout"`, donc `admin`), et, une fois `proprietaire`
  *          réglé, un appareil dont `owner` est le propriétaire (comme /reglages/coeur) ; 403 sinon ;
  *          `cle` : 16 à 128 caractères imprimables, sans espace (400 sinon) ; 5 par minute, 30 par jour.
+ *          `si_version` facultatif, dans le corps du PUT comme du DELETE (`{}` ou `{si_version}`, aussi en
+ *          POST + X-HTTP-Method-Override: DELETE) : 8 hex en minuscules ou null (« aucune clé »), la version
+ *          que l'appareil croyait en place ; mal formé → 400 ; différent de la version de ce qui part
+ *          maintenant → 409 { ok: false, error: "conflit", version } sans rien changer (vérifié après la
+ *          forme, avant le quota) ; absent : écrit sans condition.
  *
  * Quelle clé part : la clé dédiée (`mistral_appareils`) si elle est réglée ; sinon, et seulement
  * si l'interrupteur `appareils_cle_site` est vrai, la clé Mistral principale du site ; sinon rien.
@@ -113,6 +118,7 @@ export class AnnonceCleDegradee {
 
 type Signed = Request & { device?: Device; role?: Role };
 const MOTIF = /^[\x21-\x7e]{16,128}$/;
+const SI_VERSION = /^[0-9a-f]{8}$/;
 
 /** Monte les trois routes sur la porte des applications (après la signature). */
 export function mountCleDegradee(
@@ -156,13 +162,27 @@ export function mountCleDegradee(
   const changer = (req: Signed, res: Response, effacer: boolean) => {
     const qui = telephone(req, res);
     if (!qui) return;
+    const corps = deps.bodyOf(req);
     let cle: string | undefined;
     if (!effacer) {
-      const brut = deps.bodyOf(req)?.cle;
+      const brut = corps?.cle;
       if (typeof brut !== "string" || !MOTIF.test(brut)) {
         return void res.status(400).json({ error: secret(SECRET_CLE_DEGRADEE)?.motif?.aide ?? "clé refusée" });
       }
       cle = brut;
+    }
+    // La version que l'appareil croyait en place (facultative) : un envoi resté en attente hors ligne
+    // n'écrase pas une clé posée depuis (par la page, l'autre téléphone…). Vérifiée avant le quota : rien n'est écrit.
+    if (corps && "si_version" in corps) {
+      const attendue = corps.si_version;
+      if (attendue !== null && (typeof attendue !== "string" || !SI_VERSION.test(attendue))) {
+        return void res.status(400).json({ error: "si_version : 8 caractères hexadécimaux en minuscules, ou null" });
+      }
+      const actuelle = versionCle(cleDistribuee(deps));
+      if (attendue !== actuelle) {
+        deps.log(`[app] ${req.device!.id}: clé des appareils non changée (conflit de version)`);
+        return void res.status(409).json({ ok: false, error: "conflit", version: actuelle });
+      }
     }
     // Compté après la forme (une demande mal formée n'écrit rien), avant toute écriture.
     if (!ecritures.take(req.device!.id)) return void res.status(429).json({ error: "too many" });

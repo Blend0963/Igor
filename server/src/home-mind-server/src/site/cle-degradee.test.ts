@@ -226,6 +226,57 @@ describe("PUT / DELETE /site/app/cle-degradee : depuis le téléphone", () => {
     expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("reglee");
   });
 
+  it("`si_version` : la version que l'appareil croyait en place ; différente → 409 `conflit`, rien ne change", async () => {
+    const tel = await b.device("telephone");
+    // Aucune clé : null est la bonne version, une autre est en conflit.
+    const c0 = await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: "0badc0de" });
+    expect(c0.status).toBe(409);
+    expect(await c0.json()).toEqual({ ok: false, error: "conflit", version: null });
+    expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("vide");
+    expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: null })).status).toBe(200);
+    // Une clé plus récente posée depuis la page : l'envoi resté en attente ne l'écrase pas.
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, AUTRE, "banc");
+    const c1 = await tel("PUT", "/cle-degradee", { cle: `${DEDIEE}x`, si_version: versionCle(DEDIEE) });
+    expect(c1.status).toBe(409);
+    const t1 = await c1.text();
+    expect(JSON.parse(t1)).toEqual({ ok: false, error: "conflit", version: versionCle(AUTRE) });
+    expect(t1).not.toContain(AUTRE);
+    expect(store.lireSecret(SECRET_CLE_DEGRADEE)).toBe(AUTRE);
+    // La bonne version : écrit.
+    const ok = await tel("PUT", "/cle-degradee", { cle: `${DEDIEE}x`, si_version: versionCle(AUTRE) });
+    expect(ok.status).toBe(200);
+    expect(store.lireSecret(SECRET_CLE_DEGRADEE)).toBe(`${DEDIEE}x`);
+    // DELETE : corps `{}` (comme aujourd'hui) ou `{si_version}` ; en conflit, rien n'est effacé.
+    const d0 = await tel("DELETE", "/cle-degradee", { si_version: versionCle(AUTRE) });
+    expect(d0.status).toBe(409);
+    expect(await d0.json()).toEqual({ ok: false, error: "conflit", version: versionCle(`${DEDIEE}x`) });
+    expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("reglee");
+    expect((await tel("DELETE", "/cle-degradee", { si_version: versionCle(`${DEDIEE}x`) })).status).toBe(200);
+    expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("vide");
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, AUTRE, "banc");
+    expect((await tel("DELETE", "/cle-degradee", {})).status).toBe(200);
+    expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("vide");
+    expect(lines.join("\n")).not.toContain(AUTRE);
+  });
+
+  it("`si_version` suit la clé qui part : la clé principale quand l'interrupteur est vrai", async () => {
+    expect(store.modifier({ [REGLAGE_CLE_SITE]: true }, "banc").ok).toBe(true);
+    const tel = await b.device("telephone");
+    expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: null })).status).toBe(409);
+    expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: versionCle(PRINCIPALE) })).status).toBe(200);
+  });
+
+  it("`si_version` mal formé : 400, rien n'est écrit ni effacé", async () => {
+    const tel = await b.device("telephone");
+    for (const mauvais of ["ABCDEF12", "abc", "0123456789", 12345678, true, {}, ""]) {
+      expect((await tel("PUT", "/cle-degradee", { cle: DEDIEE, si_version: mauvais })).status, String(mauvais)).toBe(400);
+    }
+    expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("vide");
+    store.ecrireSecret(SECRET_CLE_DEGRADEE, DEDIEE, "banc");
+    expect((await tel("DELETE", "/cle-degradee", { si_version: "zz" })).status).toBe(400);
+    expect(store.secrets()[SECRET_CLE_DEGRADEE]).toBe("reglee");
+  });
+
   it("la page des réglages applique la même forme", () => {
     expect(store.ecrireSecret(SECRET_CLE_DEGRADEE, "courte", "banc").ok).toBe(false);
     expect(store.ecrireSecret(SECRET_CLE_DEGRADEE, "avec espace 0123456789", "banc").ok).toBe(false);
