@@ -16620,13 +16620,15 @@
         + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&o=" + encodeURIComponent(o));
     },
     // Le repli : le style ne se charge pas avant la première image (igor-geo absent,
-    // refus, réponse illisible) : le thème Igor pour cette fois, et l'écran dit pourquoi.
+    // refus, réponse illisible ou style invalide) : le thème Igor pour cette fois, et l'écran
+    // dit pourquoi. Sans URL, sans source ni tuile, l'erreur est celle du style ; avec une URL,
+    // seulement si c'est celle du style.
     themeStyleWatch(map) {
       var t = this.themeGet(), first = false;
       map.once("load", () => { first = true; });
       map.on("error", (e) => {
         var er = (e && e.error) || {}, u = String(er.url || "");
-        if (first || this.map !== map || this.mbThemeDown || e.sourceId || e.tile || !(u ? u.indexOf("/styles/" + t + ".json") >= 0 : /style/i.test(String(er.message || "")))) return;
+        if (first || this.map !== map || this.mbThemeDown || e.sourceId || e.tile || (u && u.indexOf("/styles/" + t + ".json") < 0)) return;
         var nom = (GPS_THEMES.find((x) => x[0] === t) || [t, t])[1];
         this.mbThemeDown = er.status ? "réponse " + er.status : String(er.message || "style illisible").slice(0, 90);
         this.toast("Thème " + nom + " indisponible · " + this.mbThemeDown + " · thème Igor à la place", 10000);

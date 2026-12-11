@@ -82,6 +82,7 @@ function remplacement(police, pile) {
 const introuvables = []; // ce que la porte simulée ne sert pas
 const refuses = [];    // les requêtes refusées (aucune ne doit sortir)
 const demandes = [];   // les styles demandés à la porte du site
+let illisible = "";     // un thème dont le style répond 200 avec un corps illisible
 let panne = "";        // un thème dont le style répond 503 (essai du repli)
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const server = createServer((req, res) => {
@@ -94,6 +95,7 @@ const server = createServer((req, res) => {
     const q = url.searchParams, t = q.get("t"), pol = q.get("p"), b3 = q.get("b3"), o = q.get("o") || "";
     demandes.push({ theme: m[1], t, p: pol, b3, o });
     if (panne && m[1] === panne) { res.writeHead(503); res.end(); return; }
+    if (illisible && m[1] === illisible) { res.writeHead(200, { "Content-Type": "application/json" }); res.end("<html>page d'un proxy"); return; }
     const k = `${m[1]}-${t}-${pol}-${b3 === "0" ? 0 : 1}`;
     if (!STYLES[k] || !/^https?:\/\/[\w.:-]+$/.test(o)) { res.writeHead(404); res.end("thème inconnu"); return; }
     return envoie("application/json", JSON.stringify(STYLES[k]).replaceAll("@BASE@", o + "/site/geo/styles"));
@@ -315,10 +317,21 @@ await page.waitForTimeout(800);
 const repli = await page.evaluate(() => { const c = document.getElementById("site"), s = c.map.getStyle(); return { theme: c.themeGet(), stored: localStorage.getItem("igor-theme"), meta: s.metadata || {}, layers: (s.layers || []).length, toasts: window.__toasts.slice() }; });
 check(repli.theme === "igor" && repli.stored === "lagune" && !repli.meta["igor:theme"] && repli.toasts.some((t) => /Lagune/.test(t) && /Igor/.test(t)),
   "le style de Lagune ne se charge pas : la carte repart en thème Igor pour cette fois, le choix gardé ne change pas, l'écran dit pourquoi", JSON.stringify(repli));
-const errRepli = errors.slice(e2);
+let errRepli = errors.slice(e2);
 check(errRepli.every((x) => /503|Failed to load resource/.test(x)), "le repli ne laisse que l'erreur du style refusé", errRepli.join(" | "));
 await page.screenshot({ path: join(OUT, "repli-igor.png") });
 panne = "";
+// Le même repli quand le style répond 200 mais illisible (page d'un proxy, JSON tronqué).
+illisible = "lagune";
+const e2b = errors.length;
+await page.evaluate(() => { window.__toasts = []; const c = document.getElementById("site"); c.themeSet("ardoise"); c.themeSet("lagune"); });
+await attends(false);
+await page.waitForTimeout(800);
+const repli2 = await page.evaluate(() => { const c = document.getElementById("site"); let meta = { "igor:theme": "style jamais chargé" }; try { meta = c.map.getStyle().metadata || {}; } catch (e) { /* pas de repli : le style n'est jamais chargé */ } return { theme: c.themeGet(), stored: localStorage.getItem("igor-theme"), meta, toasts: window.__toasts.slice() }; });
+check(repli2.theme === "igor" && repli2.stored === "lagune" && !repli2.meta["igor:theme"] && repli2.toasts.some((t) => /Lagune/.test(t) && /Igor/.test(t)),
+  "le style de Lagune répond 200 mais illisible : le repli vers Igor se déclenche aussi, avec sa note", JSON.stringify(repli2));
+errRepli = errRepli.concat(errors.slice(e2b));
+illisible = "";
 
 // 6. Le panneau des calques, Ardoise nuit, à 1024×600.
 const e3 = errors.length;
