@@ -4,7 +4,7 @@
  *   GET    /fils?q=&n=50          la liste de vos fils (recherche dans les titres et les messages)
  *   POST   /fils                  { titre?, mode?, memoire?, projet? } → { id }
  *   GET    /fils/:id              le fil, ses messages (étapes, pièces), `enCours` et le texte `partiel`
- *   PATCH  /fils/:id              { titre?, epingle?, memoire?, projet?, modele?, effort? }
+ *   PATCH  /fils/:id              { titre?, epingle?, memoire?, projet?, modele?, effort? } ; titre null ou vide : Igor choisit → { ok, titre? }
  *   DELETE /fils/:id              → 204 (messages, mémoire propre au fil, fiche)
  *   POST   /fils/:id/message      { texte, images? } → text/event-stream (`data: {type…}`)
  *   POST   /fils/:id/arreter      → 204

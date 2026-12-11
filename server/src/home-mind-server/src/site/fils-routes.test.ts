@@ -64,6 +64,8 @@ interface Bench {
 }
 
 let proprietaire: string | undefined = "alex";
+/** Le titreur d'Igor du banc ; chaque essai peut le remplacer. */
+let titreur: (message: string) => Promise<string | undefined> = async () => "Porte du garage";
 const MEDIA = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const dir = mkdtempSync(path.join(tmpdir(), "fils-"));
 
@@ -80,7 +82,7 @@ async function bench(): Promise<Bench> {
     running: new RunningTurns(),
     workspace,
     registre,
-    generateTitle: async () => "Porte du garage",
+    generateTitle: (m) => titreur(m),
     persona: (mode) => (mode === "code" ? "PERSONA CODE" : "PERSONA FIL"),
     proprietaire: () => proprietaire,
     models: async () => ({ main: "m", models: [{ id: "m" }, { id: "grand" }] }),
@@ -129,7 +131,7 @@ async function bench(): Promise<Bench> {
 }
 
 let b: Bench;
-beforeEach(async () => { proprietaire = "alex"; b = await bench(); });
+beforeEach(async () => { proprietaire = "alex"; titreur = async () => "Porte du garage"; b = await bench(); });
 afterEach(() => b.close());
 
 /** A request on the site, as `user`. Writes carry X-Igor-Site like the site's own pages. */
@@ -484,5 +486,83 @@ describe("K3 : la même chose pour l'application", () => {
 
   it("l'application n'a pas besoin de X-Igor-Site (sa signature en tient lieu)", async () => {
     expect((await device("telephone", "alex", "POST", "/fils", {})).status).toBe(200);
+  });
+});
+
+describe("Le nom des fils choisi par Igor", () => {
+  async function dire(id: string, texte: string) {
+    await (await as("alex", "POST", `/fils/${id}/message`, { texte })).text();
+  }
+  async function titreDe(id: string): Promise<string> {
+    return ((await (await as("alex", "GET", `/fils/${id}`)).json()) as { titre: string }).titre;
+  }
+
+  it("Igor affine le nom au troisième message, puis n'y touche plus", async () => {
+    const lus: string[] = [];
+    const noms = ["Salutations", "Taille des rosiers", "Autre chose"];
+    titreur = async (m) => { lus.push(m); return noms[lus.length - 1]; };
+    const id = await create("alex");
+    await dire(id, "salut");
+    expect(await titreDe(id)).toBe("Salutations");
+    await dire(id, "ça va ?");
+    await dire(id, "quand tailler mes rosiers ?");
+    expect(await titreDe(id)).toBe("Taille des rosiers");
+    // Le troisième appel a lu les trois questions.
+    expect(lus).toHaveLength(2);
+    expect(lus[1]).toContain("salut");
+    expect(lus[1]).toContain("quand tailler mes rosiers ?");
+    await dire(id, "et les hortensias ?");
+    expect(lus).toHaveLength(2);
+  });
+
+  it("un nom qui n'a pas pu être trouvé est retenté au message suivant", async () => {
+    let n = 0;
+    titreur = async () => (++n === 1 ? undefined : "Devis de la cuisine");
+    const id = await create("alex");
+    await dire(id, "bonjour");
+    expect(await titreDe(id)).not.toBe("Devis de la cuisine");
+    await dire(id, "le devis de la cuisine");
+    expect(await titreDe(id)).toBe("Devis de la cuisine");
+  });
+
+  it("un nom donné par la personne n'est jamais remplacé", async () => {
+    let n = 0;
+    titreur = async () => { n++; return "Nom d'Igor"; };
+    const id = await create("alex", { titre: "Mon nom" });
+    for (const t of ["a", "b", "c"]) await dire(id, t);
+    expect(await titreDe(id)).toBe("Mon nom");
+    expect(n).toBe(0);
+  });
+
+  it("effacer le nom rend la main à Igor, qui nomme le fil tout de suite", async () => {
+    const lus: string[] = [];
+    titreur = async (m) => { lus.push(m); return "Panne du portail"; };
+    const id = await create("alex", { titre: "Mon nom" });
+    await dire(id, "le portail ne s'ouvre plus");
+    const res = await as("alex", "PATCH", `/fils/${id}`, { titre: null });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, titre: "Panne du portail" });
+    expect(lus).toEqual([expect.stringContaining("le portail ne s'ouvre plus")]);
+    expect(await titreDe(id)).toBe("Panne du portail");
+    // Le nom est désormais celui d'Igor : il peut l'affiner au troisième message.
+    titreur = async () => "Portail réparé";
+    await dire(id, "b");
+    await dire(id, "c");
+    expect(await titreDe(id)).toBe("Portail réparé");
+  });
+
+  it("un fil vide dont on efface le nom redevient « Nouveau fil », sans appel", async () => {
+    let n = 0;
+    titreur = async () => { n++; return "x"; };
+    const id = await create("alex", { titre: "Mon nom" });
+    const res = await as("alex", "PATCH", `/fils/${id}`, { titre: "" });
+    expect(await res.json()).toEqual({ ok: true });
+    expect(await titreDe(id)).toBe("Nouveau fil");
+    expect(n).toBe(0);
+  });
+
+  it("un titre qui n'est ni texte ni null reste refusé", async () => {
+    const id = await create("alex");
+    expect((await as("alex", "PATCH", `/fils/${id}`, { titre: 3 })).status).toBe(400);
   });
 });

@@ -39,6 +39,21 @@ export type Effort = "none" | "low" | "medium" | "high";
 export interface Etape { outil: string; resume: string }
 export interface Piece { nom: string; type: string }
 
+/** Au troisième message, Igor revoit une fois le nom qu'il avait donné (un « bonjour » nomme mal un fil). */
+export const TITRE_AFFINE = 3;
+
+/** Ce que lit le titreur : les dernières questions (au plus `TITRE_AFFINE`), sans les documents. */
+export function texteATitrer(questions: string[]): string {
+  return questions.slice(-TITRE_AFFINE).map((q) => sansDocuments(q).slice(0, 500)).join("\n\n");
+}
+
+/** Igor doit-il chercher un nom, à la question n° `rang` (1 pour la première) ? */
+export function aTitrer(f: Pick<FilFiche, "titreDonne" | "titreIa">, rang: number): boolean {
+  if (f.titreDonne) return false;
+  if (f.titreIa === undefined) return true;
+  return f.titreIa < TITRE_AFFINE && rang >= TITRE_AFFINE;
+}
+
 /** La fiche d'un fil dans le registre. */
 export interface FilFiche {
   id: string;
@@ -46,6 +61,12 @@ export interface FilFiche {
   titre?: string;
   /** Le titre a été donné par la personne : celui d'Igor ne le remplace pas. */
   titreDonne?: boolean;
+  /**
+   * Le titre est d'Igor : le nombre de questions qu'il avait lues. Absent tant qu'Igor n'a
+   * rien trouvé (il réessaie au message suivant) ; en dessous de `TITRE_AFFINE`, il
+   * l'affine une fois au message `TITRE_AFFINE`, puis n'y touche plus.
+   */
+  titreIa?: number;
   mode: Mode;
   memoire: Memoire;
   cree: number;
@@ -409,15 +430,24 @@ export class Fils {
   }
 
   /** PATCH /fils/:id */
-  async modifier(p: Personne, id: string, body: Record<string, unknown>): Promise<{ ok: true }> {
+  async modifier(p: Personne, id: string, body: Record<string, unknown>): Promise<{ ok: true; titre?: string }> {
     const f = this.fiche(p, id);
     const proprio = this.estProprietaire(p);
     const next: FilFiche = { ...f };
+    // Un nom effacé (null ou vide) rend la main à Igor.
+    let rendu = false;
     if (body.titre !== undefined) {
       const t = this.titreDe(body.titre);
-      if (!t) throw new FilsErreur(400, "titre vide");
-      next.titre = t;
-      next.titreDonne = true;
+      if (t) {
+        next.titre = t;
+        next.titreDonne = true;
+        delete next.titreIa;
+      } else {
+        delete next.titre;
+        delete next.titreDonne;
+        delete next.titreIa;
+        rendu = true;
+      }
     }
     if (body.epingle !== undefined) {
       if (typeof body.epingle !== "boolean") throw new FilsErreur(400, "épingle invalide");
@@ -450,7 +480,25 @@ export class Fils {
       ws.setConversationProject(p.user, convId(id), body.projet as string | null);
     }
     this.deps.registre.put(next);
+    if (rendu) {
+      const titre = await this.titrerMaintenant(p, id);
+      if (titre) return { ok: true, titre };
+    }
     return { ok: true };
+  }
+
+  /** Un nom rendu à Igor : il le choisit tout de suite si le fil a déjà des questions. */
+  private async titrerMaintenant(p: Personne, id: string): Promise<string | undefined> {
+    if (!this.deps.generateTitle) return undefined;
+    const questions = (await this.messagesDe(p, id).catch(() => [] as ConversationMessage[])).filter((m) => m.role === "user").map((m) => m.content);
+    if (!questions.length) return undefined;
+    const brut = await this.deps.generateTitle(texteATitrer(questions)).catch(() => undefined);
+    const titre = brut ? propre(brut, FILS_LIMITES.titre) : "";
+    const fiche = this.deps.registre.get(p.user, id);
+    // Entre-temps, la personne a pu donner un nom ou effacer le fil.
+    if (!titre || !fiche || fiche.titreDonne) return undefined;
+    this.deps.registre.put({ ...fiche, titre, titreIa: questions.length });
+    return titre;
   }
 
   /** DELETE /fils/:id : messages, mémoire propre au fil, projet, fiche. */
@@ -609,14 +657,16 @@ export class Fils {
     // La réponse est « en cours » avant toute attente : la limite de `verifier` voit les envois
     // simultanés (rien ne s'intercale entre verifier et ici).
     const live = this.deps.running.start(p.user, c);
-    let premier: boolean;
+    let questions: string[];
     try {
-      premier = (await this.messagesDe(p, id)).length === 0;
+      questions = [...(await this.messagesDe(p, id)).filter((m) => m.role === "user").map((m) => m.content), envoi.texte];
     } catch (error) {
       live.finish();
       throw error;
     }
-    const titre = premier && !f.titreDonne && this.deps.generateTitle ? this.deps.generateTitle(envoi.texte).catch(() => undefined) : undefined;
+    // Le nom d'Igor : au premier message, réessayé tant qu'il n'a rien trouvé, affiné une fois au troisième.
+    const rang = questions.length;
+    const titre = aTitrer(f, rang) && this.deps.generateTitle ? this.deps.generateTitle(texteATitrer(questions)).catch(() => undefined) : undefined;
     const etapes: Etape[] = [];
     let persona = this.deps.persona?.(f.mode)?.trim() || undefined;
     if (f.mode === "code" && !persona) persona = CODE_PROMPT;
@@ -673,6 +723,7 @@ export class Fils {
         const propreT = propre(t, FILS_LIMITES.titre);
         if (propreT) {
           next.titre = propreT;
+          next.titreIa = rang;
           dire({ type: "titre", titre: propreT });
         }
       }
