@@ -248,3 +248,17 @@ export function executerOutilNotes(name: string, input: Record<string, unknown>,
     return { error: "The notes could not be read." };
   }
 }
+
+/**
+ * La note qu'Igor attache à un rappel (`schedule_task` avec `note`, llm/home-tools.ts) : seulement une
+ * note ouverte à Igor (une note fermée n'existe pas pour lui), lisible par la personne, hors corbeille ;
+ * par son identifiant ou les mots de son titre. Rend la note, ou l'erreur à dire au modèle.
+ */
+export function noteARappeler(personne: string | undefined, quoi: unknown): { id: string; nom: string } | { error: string } {
+  if (!personne) return { error: "A note can only be attached in the person's own conversation." };
+  if (!acces) return { error: "Notes are not ready on Igor's site." };
+  const t = trouver(ouvertes(acces.store, personne), quoi);
+  if (!t) return { error: PAS_OUVERTE };
+  if (Array.isArray(t)) return { error: "Several notes match: ask which one.", notes: t.slice(0, 10).map(nomVisible) } as { error: string };
+  return { id: t.id, nom: nomVisible(t) };
+}

@@ -145,6 +145,8 @@ export class Agenda {
       CREATE INDEX IF NOT EXISTS evenements_fenetre ON evenements(personne, debut, fin_max);
       CREATE INDEX IF NOT EXISTS evenements_calendrier ON evenements(calendrier);
       CREATE TABLE IF NOT EXISTS conflits (id TEXT PRIMARY KEY, personne TEXT NOT NULL, calendrier TEXT NOT NULL, ics TEXT NOT NULL, a INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS preferences (personne TEXT PRIMARY KEY, alertes INTEGER NOT NULL DEFAULT 1);
+      CREATE TABLE IF NOT EXISTS alertes_envoyees (cle TEXT PRIMARY KEY, a INTEGER NOT NULL);
     `);
     this.fuseau = o.fuseau;
     this.now = o.now ?? Date.now;
@@ -153,6 +155,37 @@ export class Agenda {
 
   close(): void {
     this.db.close();
+  }
+
+  // ---------- les alertes envoyées par Igor (agenda/alertes.ts) ----------
+
+  /** « Alertes de l'agenda par Igor » : allumé par défaut, un réglage par personne. */
+  alertesActives(personne: string): boolean {
+    const l = this.db.prepare("SELECT alertes FROM preferences WHERE personne = ?").get(personne) as { alertes: number } | undefined;
+    return l ? !!l.alertes : true;
+  }
+
+  reglerAlertes(personne: string, actives: boolean): void {
+    this.db.prepare("INSERT INTO preferences (personne, alertes) VALUES (?, ?) ON CONFLICT(personne) DO UPDATE SET alertes = excluded.alertes").run(personne, actives ? 1 : 0);
+  }
+
+  /** Les personnes qui ont au moins un événement. */
+  personnes(): string[] {
+    return (this.db.prepare("SELECT DISTINCT personne FROM evenements").all() as Array<{ personne: string }>).map((r) => r.personne);
+  }
+
+  /** Une alerte déjà envoyée (clé : identifiant d'occurrence et instant de l'alerte). */
+  alerteEnvoyee(cle: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM alertes_envoyees WHERE cle = ?").get(cle);
+  }
+
+  noterAlerte(cle: string, a: number): void {
+    this.db.prepare("INSERT OR IGNORE INTO alertes_envoyees (cle, a) VALUES (?, ?)").run(cle, a);
+  }
+
+  /** Oublie les alertes envoyées avant `avant` (elles ne peuvent plus revenir : hors du rattrapage). */
+  oublierAlertes(avant: number): void {
+    this.db.prepare("DELETE FROM alertes_envoyees WHERE a < ?").run(avant);
   }
 
   // ---------- calendriers ----------

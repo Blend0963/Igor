@@ -8,6 +8,7 @@ import { getVision } from "./vision.js";
 import { findContact } from "./contacts.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { readConfigFile } from "../ha/config-files.js";
+import { noteARappeler } from "./notes-outils.js";
 import {
   describeSchedule,
   formatLocal,
@@ -54,6 +55,8 @@ export interface HomeToolContext {
   /** A chat-panel thread: images can be shown. */
   isThread?: boolean;
   attachments?: string[];
+  /** The person whose notes this turn may reach (llm/notes-outils.ts): `schedule_task` may attach one of them. */
+  notesPour?: string;
 }
 
 const STAT_PERIODS = new Set(["hour", "day", "week", "month"]);
@@ -159,11 +162,20 @@ export async function handleHomeTool(
         schedule = { type: "once", at: at.toISOString() };
       }
       const kind = str("kind") === "task" ? "task" : "reminder";
-      const task = await scheduler.add({ userId: ctx.ownerId, kind, text: str("text"), schedule });
+      // Une note attachée : seulement au tour de la personne elle-même, une note qu'elle a ouverte à Igor.
+      let note: { id: string; nom: string } | undefined;
+      if (input.note !== undefined && input.note !== null && input.note !== "") {
+        if (kind === "task") return { error: "A note can only be attached to a reminder, not to a task." };
+        const n = noteARappeler(ctx.notesPour && ctx.notesPour === ctx.ownerId ? ctx.notesPour : undefined, input.note);
+        if ("error" in n) return n;
+        note = n;
+      }
+      const task = await scheduler.add({ userId: ctx.ownerId, kind, text: str("text"), schedule, ...(note ? { note: note.id } : {}) });
       return {
         success: true,
         id: task.id,
         kind,
+        ...(note ? { note: note.nom } : {}),
         ...(schedule.type === "once"
           ? { when: formatLocal(new Date(task.nextRunAt), tz) }
           : { schedule: describeSchedule(task.schedule, tz), next_run: formatLocal(new Date(task.nextRunAt), tz) }),

@@ -44,6 +44,18 @@ export const TITLE_MAX = 80;
 export const TEXT_MAX = 1000;
 const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
+/**
+ * Où mène une notification touchée (contrat figé avec l'application, server/CLAUDE.md) : `note/<uuid>`,
+ * `agenda/<uuid>` ou `agenda/<uuid>_<début en ms>` (une occurrence de série). Rien d'autre ne part.
+ */
+export const OUVRE = /^(note|agenda)\/[0-9a-f-]{36}(_[0-9]{1,15})?$/;
+
+/** La destination si elle est de la forme exacte (jamais de suffixe pour une note), sinon undefined. */
+export function ouvreValide(value: unknown): string | undefined {
+  if (typeof value !== "string" || !OUVRE.test(value)) return undefined;
+  if (value.startsWith("note/") && value.includes("_")) return undefined;
+  return value;
+}
 const SAVE_LATER_MS = 30_000;
 
 
@@ -337,11 +349,14 @@ export class DeviceMessages {
    * A notification to `to`; the number of devices it goes to, undefined when `to` names nothing.
    * With `extra` (the API, `POST /api/devices/notify`), the owners' head units are told too
    * (onNotification); without it (the site's own notes to one device: updates, the test), never.
+   * `ouvre` (rappels, alertes de l'agenda) : la destination, gardée seulement si `ouvreValide`.
    */
-  notify(to: string, title: string, text: string, extra?: NotificationExtra): number | undefined {
+  notify(to: string, title: string, text: string, extra?: NotificationExtra, ouvre?: string): number | undefined {
     const devices = this.recipients(to);
     if (!devices) return undefined;
-    const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) };
+    // `ouvre` : la note ou l'événement que toucher la notification ouvre ; une forme inexacte ne part pas.
+    const dest = ouvreValide(ouvre);
+    const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true), ...(dest ? { ouvre: dest } : {}) };
     if (devices.length) this.enqueue(devices, "message", message);
     if (extra) this.tellNotified(devices, title, text, extra);
     return devices.length;

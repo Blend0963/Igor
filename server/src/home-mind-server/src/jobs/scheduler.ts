@@ -55,12 +55,16 @@ export interface ScheduledTask {
   pausedUntil?: string;
   /** Passé (il ne sonnera plus) : gardé PASSES_JOURS jours pour la page, hors de la liste du modèle. */
   doneAt?: string;
+  /** Une note attachée (son identifiant, notes/store.ts) : vérifiée à la création et à la livraison (site/rappels-note.ts). */
+  note?: string;
 }
 
 export const WHERE_RING = ["telephone", "autoradio", "maison"] as const;
 export type WhereRing = (typeof WHERE_RING)[number];
 /** La livraison de la page (site/rappels.ts) : remplace le canal unique quand elle est posée. */
 export type TaskDelivery = (task: ScheduledTask, title: string, message: string) => Promise<unknown>;
+/** L'identifiant d'une note qu'un rappel peut porter (le même motif que notes/store.ts `ID_NOTE`). */
+const NOTE_ID = /^[A-Za-z0-9_-]{8,80}$/;
 
 export const TASKS_THREAD = "mado-thread:scheduled-tasks";
 export const BRIEFING_THREAD = "mado-thread:morning-briefing";
@@ -380,7 +384,7 @@ export class Scheduler {
     this.delivery = delivery;
   }
 
-  async add(input: { userId: string; kind: "reminder" | "task"; text: string; schedule: Schedule; where?: WhereRing[]; shared?: boolean }): Promise<ScheduledTask> {
+  async add(input: { userId: string; kind: "reminder" | "task"; text: string; schedule: Schedule; where?: WhereRing[]; shared?: boolean; note?: string }): Promise<ScheduledTask> {
     const text = input.text.trim().slice(0, 2000);
     if (!text) throw new Error("The reminder or task needs a text.");
     if (this.list(input.userId).filter((t) => !t.builtin).length >= MAX_TASKS_PER_USER) {
@@ -399,6 +403,7 @@ export class Scheduler {
       createdAt: new Date().toISOString(),
       ...(input.where ? { where: [...input.where] } : {}),
       ...(input.shared ? { shared: true } : {}),
+      ...(input.note && NOTE_ID.test(input.note) ? { note: input.note } : {}),
     };
     this.tasks.push(task);
     this.save();
@@ -425,7 +430,7 @@ export class Scheduler {
    */
   async update(
     id: string,
-    changes: { text?: string; schedule?: Schedule; where?: WhereRing[]; shared?: boolean; paused?: boolean; pausedUntil?: string | null }
+    changes: { text?: string; schedule?: Schedule; where?: WhereRing[]; shared?: boolean; paused?: boolean; pausedUntil?: string | null; note?: string | null }
   ): Promise<ScheduledTask | undefined> {
     const task = this.get(id);
     if (!task) return undefined;
@@ -436,6 +441,10 @@ export class Scheduler {
       task.text = text;
     }
     if (changes.where !== undefined) task.where = [...changes.where];
+    if (changes.note !== undefined) {
+      if (changes.note && NOTE_ID.test(changes.note)) task.note = changes.note;
+      else delete task.note;
+    }
     if (changes.shared !== undefined) {
       if (changes.shared) task.shared = true;
       else delete task.shared;

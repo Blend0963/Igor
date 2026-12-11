@@ -497,6 +497,7 @@ export const HOME_EXTRA_TOOLS: ToolDefinition[] = [
         when: { type: "string", description: "Single time on a named calendar date, local: YYYY-MM-DDTHH:MM." },
         repeat: { type: "string", enum: ["none", "daily", "weekly"] },
         days: { type: "array", items: { type: "string", enum: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, description: "Weekly: the days." },
+        note: { type: "string", description: "Optional, reminders only: the id of one of the person's notes opened to Igor (from notes_chercher), e.g. \"rappelle-moi les courses dans 2 h\" → the shopping list. The notification then opens that note." },
       },
       required: ["kind", "text"],
     },
