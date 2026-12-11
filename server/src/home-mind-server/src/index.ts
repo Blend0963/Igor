@@ -340,6 +340,9 @@ const scheduler = new Scheduler({
   notify: (title, message) => ha.notify(config.notifyService, title, message),
   toDevices,
   timeZone: async () => {
+    // Le réglage « Fuseau de la maison » (famille Agenda) d'abord, lu à chaud.
+    const choisi = reglages?.valeur("fuseau");
+    if (typeof choisi === "string" && choisi.trim()) return choisi.trim();
     if (!houseTimeZone) {
       houseTimeZone = await ha
         .getConfig()
@@ -674,7 +677,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));

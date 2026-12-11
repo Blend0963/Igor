@@ -66,6 +66,9 @@ export interface TurnPolicy {
   sante?: boolean;
 }
 
+/** Les outils de l'agenda qui écrivent (llm/agenda-outils.ts). */
+const AGENDA_ECRITURE = new Set(["agenda_ajouter", "agenda_deplacer", "agenda_modifier", "agenda_supprimer"]);
+
 /** The watch's health log (llm/sante-outils.ts): read only for the person asking, in their own conversation. */
 const SANTE_TOOLS = new Set(["lire_sante", "lire_activites"]);
 
@@ -88,6 +91,10 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (SANTE_TOOLS.has(name) && (!turn.sante || turn.unattended || turn.fromDevice)) {
     return "The watch's health log is only read for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  // L'agenda (llm/agenda-outils.ts) : une tâche planifiée le lit, n'y écrit jamais.
+  if (turn.unattended && AGENDA_ECRITURE.has(name)) {
+    return "Nobody is here to decide: the calendar is only read in this run. Report what should be changed instead.";
   }
   if (turn.fromDevice && !isDeviceTool(name)) {
     return "This request comes from a paired device: this tool is not available to a device.";

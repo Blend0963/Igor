@@ -26,6 +26,10 @@ import { mountMemoire } from "./site/memoire-routes.js";
 import type { MemoireDeps } from "./site/memoire.js";
 import { mountRappels } from "./site/rappels-routes.js";
 import { livraisonRappels, type RappelsDeps } from "./site/rappels.js";
+import { Agenda } from "./agenda/agenda.js";
+import { fuseauValide } from "./agenda/temps.js";
+import { mountAgenda } from "./site/agenda-routes.js";
+import { setAgendaAccess } from "./llm/agenda-outils.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
 import type { IChatEngine, RequestUsage } from "./llm/interface.js";
@@ -80,6 +84,8 @@ export class Coeur {
   readonly haLink: HaLink;
   readonly compteur: Compteur;
   readonly fils: Fils;
+  /** L'agenda d'Igor (agenda/agenda.ts) : un par maison, des calendriers par personne. */
+  readonly agenda: Agenda;
   private readonly log: (line: string) => void;
   private fuseauMaison?: string;
   private prevenir?: (titre: string, texte: string) => void;
@@ -109,6 +115,9 @@ export class Coeur {
     this.origines = new OrigineFaits(dans("memoire-origine.db") ?? ":memory:");
     setOrigineFaits(this.origines);
 
+    this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
+    setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
+
     this.fils = new Fils({
       conversations: o.conversations,
       llm: o.llm,
@@ -123,6 +132,13 @@ export class Coeur {
       proprietaire: () => this.proprietaire(),
       log: this.log,
     });
+  }
+
+  /** Le fuseau de la maison : le réglage `fuseau`, sinon Home Assistant, sinon la machine. */
+  fuseau(): string {
+    const v = this.getSetting("fuseau");
+    if (typeof v === "string" && fuseauValide(v.trim())) return v.trim();
+    return this.fuseauMaison ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
   }
 
   /** Le propriétaire d'Igor (réglage `proprietaire`), ou undefined tant qu'il n'est pas réglé. */
@@ -189,7 +205,7 @@ export class Coeur {
 
   /**
    * Les routes du cœur sur une porte du site, à monter AVANT `/reglages` (settings-keys.ts) :
-   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`.
+   * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`, `/agenda`.
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
   monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
@@ -203,5 +219,6 @@ export class Coeur {
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
+    mountAgenda(router, { agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log }, porte);
   }
 }

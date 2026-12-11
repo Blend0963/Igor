@@ -12,6 +12,7 @@ import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phon
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
+import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
 import { formatLiveState } from "./live-state.js";
@@ -523,7 +524,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
@@ -1017,7 +1018,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // be re-learned from the "forget that X" transcript.
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t))) {
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isAgendaOutil(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,
