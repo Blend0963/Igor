@@ -47,6 +47,22 @@ describe("Les outils des notes : la permission « Igor peut lire » est appliqu�
     expect(store.lire("alex", secret)?.corps).toContain("une ligne");
   });
 
+  it("une liste « locale » : ni son titre ni ce qu'elle contient ne partent au modèle (relecture de sécurité)", () => {
+    store.creer("alex", { corps: "# Outils de bricolage\n", sorte: "liste", igor: "ajout" }, "site");
+    const cadeaux = store.creer("alex", { corps: "# Cadeaux secrets pour Alice\n- [ ] bague", sorte: "liste", igor: "ajout", local: true }, "site").note.id;
+    // Plusieurs listes répondent au même mot : le choix proposé ne dit pas le titre de la locale.
+    store.creer("alex", { corps: "# Secrets de bricolage\\n", sorte: "liste", igor: "ajout", local: true }, "site");
+    const quelle = appel("liste_ajouter", { elements: ["pain"], liste: "bricolage" });
+    expect(JSON.stringify(quelle)).not.toContain("Cadeaux");
+    expect(quelle.listes).toContain("(liste privée)");
+    const ajout = appel("liste_ajouter", { elements: ["bague", "ruban"], liste: cadeaux });
+    expect(ajout).toMatchObject({ success: true, liste: "(liste privée)", ajoutes: 1, deja: 1 });
+    expect(JSON.stringify(ajout)).not.toMatch(/bague|ruban/);
+    const coche = appel("liste_cocher", { elements: ["bague", "montre"], liste: cadeaux });
+    expect(coche).toMatchObject({ success: true, faits: 1, inconnus: 1 });
+    expect(JSON.stringify(coche)).not.toMatch(/bague|montre/);
+  });
+
   it("lit une note ouverte, marquée comme source et jamais comme consigne, bornée", () => {
     const r = appel("notes_lire", { note: "travaux" });
     expect(r).toMatchObject({ success: true, titre: "Travaux salle de bain" });

@@ -263,13 +263,13 @@ async function runToolCall(
     console.log(`[tool] ${toolName} REFUSED after a private read (phone, health log)`);
     return { error: PHONE_READ_REFUSAL };
   }
-  // A note's words never reach the journal either: the tool's name only.
-  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  // A note's or an event's words never reach the journal either: the tool's name only.
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };

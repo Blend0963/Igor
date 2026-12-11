@@ -224,7 +224,7 @@ export class LLMClient implements IChatEngine {
     }
 
     events.onTurn?.();
-    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour };
+    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
     const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);

@@ -20,12 +20,18 @@ describe("Les outils de l'agenda pour Igor", () => {
   afterEach(() => setAgendaAccess(undefined));
 
   it("sont offerts quand l'agenda existe, et jamais à un appareil ; écrire demande quelqu'un", () => {
-    expect(outilsAgenda({}).map((t) => t.name)).toEqual([...AGENDA_OUTILS]);
-    expect(outilsAgenda({ fromDevice: true })).toEqual([]);
+    expect(outilsAgenda({ agenda: true }).map((t) => t.name)).toEqual([...AGENDA_OUTILS]);
+    expect(outilsAgenda({ agenda: true, fromDevice: true })).toEqual([]);
     expect(outilsAgenda({ unattended: true }).map((t) => t.name)).toEqual(["agenda_lire", "agenda_chercher"]);
-    expect(toolRefusal("agenda_ajouter", { unattended: true })).toBeTruthy();
+    expect(toolRefusal("agenda_ajouter", { unattended: true, agenda: true })).toBeTruthy();
     setAgendaAccess(undefined);
+    expect(outilsAgenda({ agenda: true })).toEqual([]);
+  });
+
+  it("la voix de la maison (Assist, EAR, une personne non rattachée) n'a pas l'agenda du propriétaire (relecture de sécurité)", () => {
     expect(outilsAgenda({})).toEqual([]);
+    expect(toolRefusal("agenda_lire", {})).toBeTruthy();
+    expect(toolRefusal("agenda_supprimer", {})).toBeTruthy();
   });
 
   it("« Igor, ajoute dentiste vendredi à 15 h » : fait tout de suite, redit, une puce", async () => {

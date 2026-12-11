@@ -26,7 +26,12 @@ export interface Regle {
 const PERMIS = new Set(["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "WKST"]);
 
 /** La règle lue, ou undefined si elle contient ce que l'agenda ne sait pas calculer. */
+/** La plus longue règle lue (les jours et rangs dédoublonnés tiennent largement dedans). */
+const REGLE_MAX = 500;
+
 export function lireRegle(texte: string, tz = "UTC"): Regle | undefined {
+  // Une vraie règle tient en quelques dizaines de caractères ; une démesurée vient d'un calendrier hostile.
+  if (texte.length > REGLE_MAX) return undefined;
   const champs = new Map<string, string>();
   for (const morceau of texte.trim().split(";")) {
     const [k, v] = morceau.split("=");
@@ -59,19 +64,20 @@ export function lireRegle(texte: string, tz = "UTC"): Regle | undefined {
       if (!m) return undefined;
       const rang = m[1] ? Number(m[1]) : 0;
       if (Math.abs(rang) > 5 || (rang !== 0 && freq !== "MONTHLY" && freq !== "YEARLY")) return undefined;
-      jours.push({ jour: JOURS.indexOf(m[2] as (typeof JOURS)[number]) + 1, rang });
+      const jour = JOURS.indexOf(m[2] as (typeof JOURS)[number]) + 1;
+      if (!jours.some((x) => x.jour === jour && x.rang === rang)) jours.push({ jour, rang });
     }
     r.byday = jours;
   }
   if (champs.has("BYMONTHDAY")) {
     const j = champs.get("BYMONTHDAY")!.split(",").map(Number);
     if (j.some((x) => !Number.isInteger(x) || x === 0 || Math.abs(x) > 31)) return undefined;
-    r.bymonthday = j;
+    r.bymonthday = [...new Set(j)];
   }
   if (champs.has("BYMONTH")) {
     const m = champs.get("BYMONTH")!.split(",").map(Number);
     if (m.some((x) => !Number.isInteger(x) || x < 1 || x > 12)) return undefined;
-    r.bymonth = m;
+    r.bymonth = [...new Set(m)];
   }
   return r;
 }
@@ -144,7 +150,7 @@ export function occurrences(s: Serie, de: number, a: number): number[] {
       if (!prendre(l)) break;
     }
   } else if (r.freq === "WEEKLY") {
-    const jours = (r.byday?.map((d) => d.jour) ?? [jourSemaine(base)]).sort((x, y) => x - y);
+    const jours = [...new Set(r.byday?.map((d) => d.jour) ?? [jourSemaine(base)])].sort((x, y) => x - y);
     let lundi = ajouterJours(base, 1 - jourSemaine(base));
     for (; pas++ < PAS_MAX; lundi = ajouterJours(lundi, 7 * r.intervalle)) {
       if (r.count === undefined && versUtc(lundi, s.tz) < debutFenetre - 7 * 86_400_000) {
@@ -158,6 +164,14 @@ export function occurrences(s: Serie, de: number, a: number): number[] {
   } else {
     const annuel = r.freq === "YEARLY";
     let a0 = base.a, m0 = base.m;
+    // Avancer vite jusqu'à l'année d'avant la fenêtre quand rien ne se compte (une série de 1900 lue en 2026).
+    const anneeFenetre = versLocal(Math.max(debutFenetre, s.debut), s.tz).a - 1;
+    if (r.count === undefined && a0 < anneeFenetre) {
+      const ecart = annuel ? anneeFenetre - a0 : (anneeFenetre - a0) * 12;
+      const sauts = Math.floor(ecart / r.intervalle) * r.intervalle;
+      if (annuel) a0 += sauts;
+      else { m0 += sauts; a0 += Math.floor((m0 - 1) / 12); m0 = ((m0 - 1) % 12) + 1; }
+    }
     for (; pas++ < PAS_MAX;) {
       const mois = annuel ? (r.bymonth ?? [base.m]) : [m0];
       let continuer = true;

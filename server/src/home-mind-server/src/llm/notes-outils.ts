@@ -136,13 +136,16 @@ function extrait(n: Note): string {
 }
 
 /** La liste visée : nommée (pour cocher : toute note ouverte), sinon la liste de courses, sinon la seule liste ouverte à l'ajout. */
+/** Le nom d'une note tel qu'il peut partir au modèle : jamais le titre d'une note « seulement le modèle local ». */
+const nomVisible = (n: Note) => (n.local ? (n.sorte === "liste" ? "(liste privée)" : "(note privée)") : n.titre);
+
 function laListe(store: NotesStore, personne: string, quoi: unknown, toutes: boolean): Note | Resultat {
   const listes = ouvertes(store, personne).filter((n) => n.sorte === "liste");
   if (typeof quoi === "string" && quoi.trim()) {
     // Cocher marche aussi dans une note qui a des cases ; ajouter, seulement dans une liste.
     const t = trouver(toutes ? ouvertes(store, personne) : listes, quoi);
     if (!t) return { error: PAS_OUVERTE };
-    if (Array.isArray(t)) return { error: "Several lists match: ask which list.", listes: t.map((n) => n.titre) };
+    if (Array.isArray(t)) return { error: "Several lists match: ask which list.", listes: t.map(nomVisible) };
     return t;
   }
   const courses = listes.filter((n) => cle(n.titre).split(" ").includes("course"));
@@ -150,7 +153,7 @@ function laListe(store: NotesStore, personne: string, quoi: unknown, toutes: boo
   const ajout = listes.filter((n) => n.igor === "ajout");
   if (ajout.length === 1) return ajout[0];
   if (!listes.length) return { error: "No list is open to Igor. The person can open one from the list itself, or ask you to create one." };
-  return { error: "Which list? Ask the person.", listes: listes.map((n) => n.titre) };
+  return { error: "Which list? Ask the person.", listes: listes.map(nomVisible) };
 }
 
 const texteDe = (v: unknown, max = 2000) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").trim().slice(0, max) : "");
@@ -226,13 +229,16 @@ export function executerOutilNotes(name: string, input: Record<string, unknown>,
         if (name === LISTE_AJOUTER) {
           const ops: OpListe[] = dits.flatMap((d) => decouperDictee(d)).slice(0, ELEMENTS_PAR_APPEL).map((e) => ({ op: "ajoute", ...e }));
           const r = store.operations(personne, n.id, ops, "igor");
-          return { success: true, liste: n.local ? "(liste privée)" : n.titre, ajoutes: r.resultat.ajoutes, deja: r.resultat.deja, refuses: r.resultat.refuses };
+          // Une liste « locale » : des comptes seulement, rien qui dise ce qu'elle contient.
+          if (n.local) return { success: true, liste: nomVisible(n), ajoutes: r.resultat.ajoutes.length, deja: r.resultat.deja.length, refuses: r.resultat.refuses.length };
+          return { success: true, liste: n.titre, ajoutes: r.resultat.ajoutes, deja: r.resultat.deja, refuses: r.resultat.refuses };
         }
         const coche = input.coche !== false;
         const ops: OpListe[] = dits.map((d) => ({ op: coche ? "coche" : "decoche", texte: d }));
         const r = store.operations(personne, n.id, ops, "igor");
         const inconnus = new Set(r.resultat.inconnus);
-        return { success: true, liste: n.local ? "(liste privée)" : n.titre, faits: dits.filter((d) => !inconnus.has(d)), inconnus: [...inconnus] };
+        if (n.local) return { success: true, liste: nomVisible(n), faits: dits.length - inconnus.size, inconnus: inconnus.size };
+        return { success: true, liste: n.titre, faits: dits.filter((d) => !inconnus.has(d)), inconnus: [...inconnus] };
       }
       default:
         return { error: "Unknown notes tool." };

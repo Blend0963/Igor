@@ -61,3 +61,32 @@ describe("Agenda : les occurrences d'une série", () => {
     expect(regleSimple({ frequence: "annee" }, jeudi10, TZ)).toBe("FREQ=YEARLY");
   });
 });
+
+describe("Agenda : une règle hostile ne bloque pas le cœur (relecture de sécurité)", () => {
+  const fenetre = [Date.UTC(2026, 11, 1), Date.UTC(2027, 2, 1)] as const;
+
+  it("des jours répétés à l'infini sont dédoublonnés, une série mensuelle de 1900 avance vite", () => {
+    const rrule = "FREQ=MONTHLY;BYDAY=" + Array(120).fill("MO").join(",");
+    const t0 = Date.now();
+    const r = occurrences({ debut: Date.UTC(1900, 0, 1, 9), rrule, exdates: [], tz: "Europe/Paris", duree: 3_600_000 }, ...fenetre);
+    expect(Date.now() - t0).toBeLessThan(300);
+    expect(new Set(r).size).toBe(r.length);
+    expect(r.length).toBeGreaterThan(10);
+  });
+
+  it("une règle démesurée est refusée", () => {
+    expect(lireRegle("FREQ=WEEKLY;BYDAY=" + Array(3000).fill("MO").join(","))).toBeUndefined();
+  });
+
+  it("une série hebdomadaire aux jours répétés ne rend pas de doublons", () => {
+    const r = occurrences({ debut: Date.UTC(2020, 0, 6, 9), rrule: "FREQ=WEEKLY;BYDAY=MO,MO,MO,TU", exdates: [], tz: "Europe/Paris" }, ...fenetre);
+    expect(new Set(r).size).toBe(r.length);
+  });
+
+  it("une série annuelle de l'an 1000 reste juste et rapide", () => {
+    const t0 = Date.now();
+    const r = occurrences({ debut: Date.UTC(1000, 4, 10, 9), rrule: "FREQ=YEARLY", exdates: [], tz: "UTC" }, Date.UTC(2027, 0, 1), Date.UTC(2028, 0, 1));
+    expect(Date.now() - t0).toBeLessThan(300);
+    expect(r).toEqual([Date.UTC(2027, 4, 10, 9)]);
+  });
+});
