@@ -179,9 +179,11 @@ describe("le jour et la séance complets, par la porte", () => {
   });
 });
 
-describe("la montre n'existe pas pour Home Assistant, les cartes ni le mur", () => {
+describe("la montre n'existe pas pour Home Assistant, les cartes ni le mur (photos et passages compris)", () => {
   const racine = join(__dirname, "../../../../..");
   const MOTS = /micrologiciel|solaireIntensite|gainBatterieS|teAerobie|montre\/etat|montre\/brut|compterBruts|lireEtat|CarnetMontre|recuperationH|vo2max|moyenneNuitMs/;
+  // La carte Sport (croquis 95) : les photos d'une sortie et « Tous mes passages ».
+  const MOTS_CARTE_SPORT = /montre\/passages|\/photos?\/|jpegSansMeta|lirePassages|photosLectures|Tous mes passages|PHOTO_MAX_OCTETS|montre-photos|montre-passages/;
   function fichiers(dir: string): string[] {
     return readdirSync(dir).flatMap((f) => {
       const p = join(dir, f);
@@ -198,7 +200,10 @@ describe("la montre n'existe pas pour Home Assistant, les cartes ni le mur", () 
       join(__dirname, "device-messages.ts"),
     ];
     expect(lieux.length).toBeGreaterThan(20);
-    for (const f of lieux) expect(readFileSync(f, "utf8"), f).not.toMatch(MOTS);
+    for (const f of lieux) {
+      expect(readFileSync(f, "utf8"), f).not.toMatch(MOTS);
+      expect(readFileSync(f, "utf8"), f).not.toMatch(MOTS_CARTE_SPORT);
+    }
   });
   it("app-montre.ts n'envoie au mur que le tracé du retour, depuis la seule route de la séance", () => {
     const src = readFileSync(join(__dirname, "app-montre.ts"), "utf8");
