@@ -173,10 +173,10 @@ def _batiments_3d(P: dict) -> dict:
                    paint={"fill-extrusion-color": P["bat"],
                           "fill-extrusion-height": ["to-number", ["get", "height"], 6],
                           "fill-extrusion-base": ["to-number", ["get", "min_height"], 0],
-                          "fill-extrusion-opacity": _lin(15.5, 0, 16.2, 0.8),
-                          # Murs de la couleur des toits, à peine ombrés par la lumière du style :
-                          # vue de dessus, la carte reste plate comme les planches.
-                          "fill-extrusion-vertical-gradient": False})
+                          # Le relief n'apparaît qu'en s'approchant : au zoom des planches, la carte
+                          # reste plate. Murs dégradés vers le pied, pour lire les volumes.
+                          "fill-extrusion-opacity": _lin(15.5, 0, 16.2, 0.9),
+                          "fill-extrusion-vertical-gradient": True})
 
 
 def _etiquettes(theme: str, variante: str, police: str) -> list[dict]:
@@ -206,7 +206,7 @@ def _etiquettes(theme: str, variante: str, police: str) -> list[dict]:
                      paint=halo(E["eau"], 1.1)))
     L.append(_couche("igor-nom-eau", "symbol", "natural_label", minzoom=9,
                      filter=["all", ["==", ["geometry-type"], "Point"], _classes(_EAUX)],
-                     layout={**eau_lay, "text-size": _lin(9, 13, 14, 16, 17, 20), "text-max-width": 7,
+                     layout={**eau_lay, "text-size": _lin(9, 13, 14, 17, 17, 22), "text-max-width": 7,
                              "text-padding": 8},
                      paint=halo(E["eau"], 1.1)))
     # Quartiers (casse normale, police « quartier »).
@@ -292,7 +292,7 @@ def style(theme: str, variante: str, police: str, b3: bool, base: str) -> dict:
         "name": f"{NOMS[theme]} {variante}",
         "metadata": {"igor:theme": theme, "igor:variante": variante, "igor:description": DESCRIPTIONS[theme]},
         # Lumière douce pour les bâtiments en relief (seul effet de la lumière ici).
-        "light": {"anchor": "viewport", "color": "#FFFFFF", "intensity": 0.22, "position": [1.15, 210, 30]},
+        "light": {"anchor": "viewport", "color": "#FFFFFF", "intensity": 0.3, "position": [1.15, 210, 30]},
         "sources": {SOURCE: {"type": "vector", "url": "mapbox://mapbox.mapbox-streets-v8"}},
         "glyphs": f"{base}/fonts/{police}/{{fontstack}}/{{range}}.pbf",
         "layers": L,
