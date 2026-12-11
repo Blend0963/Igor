@@ -79,11 +79,27 @@ export function titreNet(brut: unknown): string {
 export function phraseMusique(titre: string, artistes: readonly string[]): string | undefined {
   const t = titreNet(titre);
   if (!t) return undefined;
+  const a = artistesListe(artistes);
+  return a.length ? `C'est ${t}, de ${a.join(" et ")}.` : `C'est ${t}.`;
+}
+
+/** Les deux premiers artistes distincts, nettoyés : « A et B » (80 caractères au plus), ou "". */
+export function artistesNet(artistes: readonly string[]): string {
+  return borne(artistesListe(artistes).join(" et "), ARTISTE_MAX);
+}
+
+function artistesListe(artistes: readonly string[]): string[] {
   const vus: string[] = [];
   for (const a of Array.isArray(artistes) ? artistes : []) {
     const n = borne(net(a), ARTISTE_MAX);
     if (n && !vus.includes(n)) vus.push(n);
     if (vus.length === 2) break;
   }
-  return vus.length ? `C'est ${t}, de ${vus.join(" et ")}.` : `C'est ${t}.`;
+  return vus;
+}
+
+/** Un nom d'album nettoyé comme le titre (sans le retrait des mentions de version), 120 caractères, ou null. */
+export function albumNet(brut: unknown): string | null {
+  const a = borne(net(brut), TITRE_MAX);
+  return a || null;
 }

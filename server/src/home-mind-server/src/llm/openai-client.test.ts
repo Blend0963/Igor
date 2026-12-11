@@ -180,6 +180,30 @@ describe("OpenAIChatEngine", () => {
       expect(localToolList(true).some((t) => t.type === "function" && t.function.name === "montre_rentrer")).toBe(false);
     });
 
+    it("musiques_reconnues : offert au fil du site et au téléphone de la personne, jamais à Assist, EAR, une tâche ni un appareil limité ; son tour n'apprend rien (musiques reconnues)", async () => {
+      const reach = { mayCall: () => true, mayRead: () => true };
+      const cas: Array<[Record<string, unknown>, boolean]> = [
+        [{ conversationId: "mado-thread:abc", notesPour: "user-1" }, true],
+        [{ conversationId: "mado-thread:app-dev-9", deviceId: "dev-9", notesPour: "user-1" }, true],
+        [{ isVoice: true }, false],
+        [{ conversationId: "ha:user-1:01J", isVoice: true }, false],
+        [{ conversationId: "mado-thread:scheduled-tasks", notesPour: "user-1", unattended: true }, false],
+        [{ conversationId: "mado-thread:app-dev-9", deviceId: "dev-9", notesPour: "user-1", fromDevice: reach }, false],
+        [{ conversationId: "mado-thread:abc", notesPour: "lea" }, false],
+      ];
+      for (const [i, [extra, offert]] of cas.entries()) {
+        mockCreate.mockResolvedValueOnce(words("ok"));
+        await engine.chat({ message: "C'était quoi la chanson ?", userId: "user-1", ...extra });
+        expect(sentNames(i).includes("musiques_reconnues"), JSON.stringify(extra)).toBe(offert);
+      }
+      vi.mocked(extractAndStoreFacts).mockClear();
+      mockCreate.mockResolvedValueOnce(toolCall("musiques_reconnues", {})).mockResolvedValueOnce(words("C'était Titre."));
+      await engine.chat({ message: "La chanson de ce matin ?", userId: "user-1", conversationId: "mado-thread:abc", notesPour: "user-1" });
+      expect(vi.mocked(handleToolCall).mock.calls.at(-1)![1]).toBe("musiques_reconnues");
+      expect(extractAndStoreFacts).not.toHaveBeenCalled();
+      expect(localToolList(true).some((t) => t.type === "function" && t.function.name === "musiques_reconnues")).toBe(false);
+    });
+
     it("offers those of the announced capacities, aimed at the asking device, and the phone's contacts replace find_contact", async () => {
       const targets: (string | undefined)[] = [];
       setPhoneAccess(phone(["sms", "contacts"], targets));

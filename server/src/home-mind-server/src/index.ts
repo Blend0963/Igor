@@ -468,8 +468,10 @@ app.use("/api", (await import("./api/phrase-route.js")).createPhraseRouter(phras
 // « C'est quoi cette chanson ? » (musique/) : une seule instance, ses quotas et sa demande en vol,
 // pour les deux portes, Home Assistant (/api/musique) et les appareils (/site/app/igor/musique).
 // Les clés d'ACRCloud sont relues dans process.env à chaque appel (réglages à chaud).
-const musique = new (await import("./musique/service.js")).Musique();
-app.use("/api", (await import("./api/musique-route.js")).createMusiqueRouter(musique));
+// Une musique trouvée est rangée dans les musiques reconnues de la personne (coeur.rangerReconnue, appelé
+// seulement pendant une demande, donc après la création du cœur plus bas) ; EAR chez le propriétaire.
+const musique = new (await import("./musique/service.js")).Musique({ ranger: (personne, morceau, appareil) => coeur.rangerReconnue(personne, morceau, appareil) });
+app.use("/api", (await import("./api/musique-route.js")).createMusiqueRouter(musique, undefined, { proprietaire: () => coeur.proprietaire() }));
 
 // The replies being written, shared by the panel's routes and the threads (site/fils.ts).
 const running = new RunningTurns();

@@ -143,7 +143,7 @@ const stateSchema = z.object({
 export interface ReportedState { battery?: number; charging?: boolean; screen?: "on" | "off"; capacites?: Capacite[]; declencheurs?: Declencheur[]; at: number }
 
 /** One event for a device's stream. */
-export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor" | "autoradio" | "moment" | "cle_degradee"; data: Record<string, unknown> }
+export interface Outgoing { event: "message" | "ordre" | "position" | "action" | "telephone" | "guidage" | "voiture" | "igor" | "autoradio" | "moment" | "cle_degradee" | "reconnues"; data: Record<string, unknown> }
 
 /** What a notification may say of itself, beyond its title and text (site/igor-autoradio.ts: the head unit). */
 export interface NotificationExtra { sorte?: SorteIgor; de?: string }
@@ -406,6 +406,23 @@ export class DeviceMessages {
     const devices = this.active().filter((d) => !!d.owner && d.owner === owner && this.roleOf(d)?.phone === "tout");
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
     return devices.length;
+  }
+
+  /**
+   * Les musiques reconnues (musique/reconnues.ts) : l'événement `reconnues` avec exactement `{a}` (l'heure
+   * de la ligne rangée), poussé sans file aux flux ouverts des appareils actifs dont le rôle a
+   * `phone: "tout"` et dont `owner` est renseigné et égal à `owner`, pour rafraîchir leur carte. Rien
+   * d'autre ne part (ni titre, ni artiste) ; un téléphone hors ligne relit la liste à l'ouverture.
+   * Rend le nombre de téléphones atteints.
+   */
+  reconnues(owner: string, a: number): number {
+    if (typeof owner !== "string" || !owner || !Number.isFinite(a)) return 0;
+    let n = 0;
+    for (const d of this.active()) {
+      if (d.owner !== owner || this.roleOf(d)?.phone !== "tout") continue;
+      if (this.push(d.id, { event: "reconnues", data: { a } })) n++;
+    }
+    return n;
   }
 
   /**

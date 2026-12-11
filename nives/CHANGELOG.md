@@ -20,6 +20,15 @@
 - *Essayé sur le banc* (Home Assistant, service météo et modèle simulés, données inventées) ; *pas encore sur la vraie maison ni avec la vraie application*.
 - **À installer avec** la prochaine application Android (le nouveau widget et l'envoi du résumé) ; une application d'avant continue d'afficher la phrase.
 
+**Les musiques reconnues**
+
+- **Chaque musique reconnue est gardée** : quand « C'est quoi cette chanson ? » trouve le morceau, depuis votre téléphone, votre autoradio ou la voix de la maison, Igor le range dans votre liste « Reconnues » : titre, artiste, album, durée, le lien Deezer quand il existe, l'heure, et l'endroit (téléphone, voiture ou maison). Seules les musiques trouvées ; jamais l'enregistrement, votre position ni ce que vous aviez dit. La voix de la maison répond comme avant, sans phrase en plus ; ce qu'elle reconnaît va dans la liste du propriétaire d'Igor.
+- **Pas de doublon** : la même chanson redemandée dans les 10 minutes ne fait qu'une ligne, marquée « ×2 ».
+- **Gardé 2 ans, 2 000 morceaux au plus** par personne (les plus anciens partent d'eux-mêmes). Vous pouvez en supprimer un ou tout effacer. Votre liste n'est qu'à vous : ni Home Assistant, ni le mur, ni la tablette, ni la mémoire d'Igor ne la voient, et le journal ne dit jamais un titre ni un artiste.
+- **Igor s'en souvient pour vous** : dans vos conversations du site et depuis votre téléphone, demandez « c'était quoi la chanson de ce matin ? » ; il lit votre liste (aujourd'hui, hier, la semaine, le mois ou une recherche), sans rien y changer et sans en faire un souvenir. Pas à la voix de la maison ni dans une tâche planifiée.
+- **L'autoradio** peut montrer « Enregistrée dans Reconnues » sous la réponse, et votre téléphone rafraîchit sa liste dès qu'un morceau y entre.
+- *Essayé sur le banc* (faux appareils signés, réponses d'ACRCloud inventées) ; *pas encore avec le vrai service ni avec la vraie application* : l'onglet Musique et sa carte « Reconnues » arrivent avec une prochaine application Android. Pas de page du site pour l'instant.
+
 ## 0.80.0 — La météo complète (Maison, Ici, vos lieux) et le widget vivant d'Igor
 
 - **La météo complète** : pour la maison, là où vous êtes (« Ici ») et des lieux que vous enregistrez vous-même (12 au plus, cherchés par leur nom). Maintenant, la pluie des deux prochaines heures par quart d'heure, 24 heures, 10 jours, la qualité de l'air, les pollens et la vigilance. Quand vous êtes tout près de la maison (environ 1 km, compté sur des positions arrondies), l'application le sait et n'affiche qu'une page. Vos lieux enregistrés sont à vous seul, partagés entre l'écran Météo et les widgets ; seule une position arrondie (à 1 km près) part vers le service météo, et le site ne la rend jamais.

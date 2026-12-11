@@ -67,6 +67,9 @@ import { Moments } from "./site/moments/moteur.js";
 import { mountMoment } from "./site/moments/route.js";
 import { AnnonceCleDegradee, mountCleDegradee, type CleDegradeeDeps } from "./site/cle-degradee.js";
 import { IdsRanges, mountEchangesDegrades } from "./site/echanges-degrades.js";
+import { rangeurReconnues, ReconnuesStore, type RangerReconnue } from "./musique/reconnues.js";
+import { mountReconnues } from "./musique/reconnues-routes.js";
+import { setReconnuesAccess } from "./llm/musiques-reconnues-outil.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -119,6 +122,10 @@ export class Coeur {
   readonly fils: Fils;
   /** Les notes (notes/store.ts) ; undefined si le fichier n'a pas pu s'ouvrir. */
   readonly notes?: NotesStore;
+  /** Les musiques reconnues (musique/reconnues.ts) : `reconnues.db`, ou en mémoire. */
+  readonly reconnues?: ReconnuesStore;
+  /** Le rangement d'une musique trouvée, pour musique/service.ts (créé dans index.ts) : magasin puis événement `reconnues`. */
+  readonly rangerReconnue: RangerReconnue;
   /** L'agenda d'Igor (agenda/agenda.ts) : un par maison, des calendriers par personne. */
   readonly agenda: Agenda;
   /** La synchronisation de l'agenda avec Nextcloud (CalDAV) ; lancée par `demarrerAgenda()`. */
@@ -189,6 +196,20 @@ export class Coeur {
       this.log(`[notes] magasin indisponible : ${e instanceof Error ? e.message : "?"}`);
     }
     setNotesAccess(this.notes ? { store: this.notes } : undefined);
+    // Les musiques reconnues : un fichier à elles (mode 600) ; ce qui a plus de 2 ans est effacé chaque jour.
+    try {
+      this.reconnues = new ReconnuesStore({ chemin: dans("reconnues.db") });
+      this.reconnues.purger();
+      setInterval(() => { try { this.reconnues?.purger(); } catch { /* réessayé demain */ } }, 24 * 3600 * 1000).unref();
+    } catch (e) {
+      this.log(`[musique] carnet des reconnues indisponible : ${e instanceof Error ? e.message : "?"}`);
+    }
+    setReconnuesAccess(this.reconnues ? { store: this.reconnues, fuseau: () => this.fuseau() } : undefined);
+    this.rangerReconnue = rangeurReconnues({
+      store: () => this.reconnues,
+      annoncer: (personne, a) => { this.site?.messages?.reconnues(personne, a); },
+      log: this.log,
+    });
     this.lieuxMeteo = new LieuxMeteo({ fichier: dans("meteo-lieux.json"), log: this.log });
     this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
     setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
@@ -357,6 +378,7 @@ export class Coeur {
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
     mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    mountReconnues(router, { store: () => this.reconnues, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountAgenda(router, {

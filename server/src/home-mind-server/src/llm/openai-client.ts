@@ -15,6 +15,7 @@ import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
 import { isMontreRentrer, outilsMontreRentrer } from "./montre-rentrer-outil.js";
+import { isMusiquesReconnues, outilsMusiquesReconnues } from "./musiques-reconnues-outil.js";
 import { listFromEnv, mistralKey } from "./mistral-platform.js";
 import { isActionCommand, isSimpleRequest, mayBeOrder, selectThreadReasoning } from "./model-router.js";
 import { formatLiveState } from "./live-state.js";
@@ -529,7 +530,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools
@@ -541,7 +542,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
     const santeEnJeu = (): boolean =>
       !!santePour || tools.some((t) => t.type === "function" && isSanteOutil(t.function.name)) || toolsUsed.some(isSanteOutil) ||
-      toolsUsed.some(isNotesOutil);
+      toolsUsed.some(isNotesOutil) || toolsUsed.some(isMusiquesReconnues);
 
     if (request.prewarm) {
       // Everything a spoken request sends before the person's words, read
@@ -1024,7 +1025,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // be re-learned from the "forget that X" transcript.
     // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t))) {
+    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isMusiquesReconnues(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,

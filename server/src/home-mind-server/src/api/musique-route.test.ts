@@ -45,3 +45,32 @@ describe("POST /api/musique (la porte de Home Assistant)", () => {
     expect((await post([corps])).status).toBe(400);
   });
 });
+
+describe("POST /api/musique : la musique reconnue par la voix de la maison est rangée chez le propriétaire", () => {
+  it("rangée « maison » chez le propriétaire d'Igor ; la réponse reste celle du contrat (sans `reconnue`) ; sans propriétaire, rien n'est rangé", async () => {
+    const { ReconnuesStore, rangeurReconnues } = await import("../musique/reconnues.js");
+    const store = new ReconnuesStore();
+    let proprietaire: string | undefined = "camille";
+    const trouve = { status: { code: 0 }, metadata: { music: [{ title: "Chanson", artists: [{ name: "Artiste" }] }] } };
+    const f = (async () => new Response(JSON.stringify(trouve))) as unknown as typeof fetch;
+    const musique = new Musique({ env: ENV, fetch: f, log: () => {}, ranger: rangeurReconnues({ store: () => store, log: () => {} }) });
+    const app = express();
+    app.use(express.json({ limit: "1mb" }));
+    app.use("/api", createMusiqueRouter(musique, () => {}, { proprietaire: () => proprietaire }));
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/musique`;
+    const post = (body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    try {
+      const r = await post({ ...corps, user: "u1" });
+      expect([r.status, await r.json()]).toEqual([200, { ok: true, phrase: "C'est Chanson, de Artiste." }]);
+      expect(store.lister("camille").reconnues).toMatchObject([{ titre: "Chanson", artiste: "Artiste", appareil: "maison", fois: 1 }]);
+      expect(store.lister("u1").reconnues).toEqual([]);
+      proprietaire = undefined;
+      expect((await post({ ...corps, user: "u2" })).status).toBe(200);
+      expect(store.lister("camille").reconnues[0].fois).toBe(1);
+    } finally {
+      server.close();
+    }
+  });
+});

@@ -1,0 +1,129 @@
+/**
+ * Les routes des musiques reconnues : par la vraie porte signée des applications (site/app-test-kit.ts)
+ * et par la porte du navigateur (site/coeur-test-kit.ts). Droit des notes, zod strict, quotas, journal.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { parseRoles } from "../site/roles.js";
+import { bench, type Bench } from "../site/app-test-kit.js";
+import { banc, type Banc } from "../site/coeur-test-kit.js";
+import { mountReconnues, LECTURES_PAR_MINUTE, GESTES_PAR_MINUTE } from "./reconnues-routes.js";
+import { ReconnuesStore, type Morceau } from "./reconnues.js";
+
+const morceau = (titre: string, artiste = "Artiste Caché"): Morceau => ({ titre, artiste, album: null, dureeS: null, deezer: null });
+const json = async (r: globalThis.Response) => (await r.json()) as Record<string, any>;
+
+describe("Reconnues : la porte signée des applications", () => {
+  const ROLES = parseRoles({ roles: [
+    { name: "telephone", device: true, admin: true, talk: true, phone: "tout", read: ["*"] },
+    { name: "parleur", device: true, talk: true, read: ["sensor.*"] },
+    { name: "muet", device: true, views: ["commandes"] },
+  ] });
+  const journal: string[] = [];
+  let store = new ReconnuesStore();
+  let horloge = 2_000_000_000_000;
+  let b: Bench;
+  beforeAll(async () => {
+    b = await bench(ROLES, { coeur: (router) => mountReconnues(router, { store: () => store, proprietaire: () => "proprietaire", log: (l) => journal.push(l), now: () => horloge }, "app") });
+  });
+  afterAll(() => b.close());
+  beforeEach(() => { store = new ReconnuesStore(); journal.length = 0; });
+
+  it("liste les siennes, plus récentes d'abord, avec la forme exacte du contrat ; pages par `avant`", async () => {
+    const tel = await b.device("telephone", "Tel A");
+    const r1 = store.ranger("proprietaire", { ...morceau("Chanson Secrète"), album: "Album", dureeS: 200, deezer: "42" }, "voiture");
+    store.ranger("proprietaire", morceau("Deuxième"), "telephone");
+    store.ranger("autre", morceau("Pas à moi"), "telephone");
+    const res = await tel("GET", "/musique/reconnues?n=1");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const p1 = await json(res);
+    expect(p1.reconnues.map((x: { titre: string }) => x.titre)).toEqual(["Deuxième"]);
+    expect(typeof p1.suite).toBe("number");
+    const p2 = await json(await tel("GET", `/musique/reconnues?n=1&avant=${p1.suite}`));
+    expect(p2).toEqual({ reconnues: [{ id: r1.id, a: r1.a, titre: "Chanson Secrète", artiste: "Artiste Caché", album: "Album", dureeS: 200, deezer: "42", appareil: "voiture", fois: 1 }], suite: null });
+    expect((await json(await tel("GET", "/musique/reconnues?appareil=voiture"))).reconnues).toHaveLength(1);
+    expect((await json(await tel("GET", "/musique/reconnues?q=deux"))).reconnues).toHaveLength(1);
+  });
+
+  it("refuse une requête hors du contrat (400) : clé inconnue, n hors bornes, q trop long, appareil inconnu, répétée", async () => {
+    const tel = await b.device("telephone", "Tel B");
+    for (const q of ["n=0", "n=101", "n=abc", "avant=-1", "avant=1e9", `q=${"x".repeat(61)}`, "appareil=tablette", "autre=1", "n=1&n=2"]) {
+      expect((await tel("GET", `/musique/reconnues?${q}`)).status, q).toBe(400);
+    }
+  });
+
+  it("le droit des notes : un rôle qui parle passe ; sans `talk` ni `admin`, ou sans propriétaire : 403", async () => {
+    store.ranger("proprietaire", morceau("Chanson"), "telephone");
+    const parleur = await b.device("parleur", "Parleur");
+    expect((await json(await parleur("GET", "/musique/reconnues"))).reconnues).toHaveLength(1);
+    const muet = await b.device("muet", "Muet");
+    expect((await muet("GET", "/musique/reconnues")).status).toBe(403);
+    const orphelin = await b.device("telephone", "Orphelin", null);
+    expect((await orphelin("GET", "/musique/reconnues")).status).toBe(403);
+    expect((await orphelin("DELETE", `/musique/reconnues/${"0".repeat(8)}-0000-4000-8000-000000000000`)).status).toBe(403);
+  });
+
+  it("DELETE : la sienne seulement (une autre ou une inconnue : 404) ; effacer-tout exige {confirmer: true}", async () => {
+    const tel = await b.device("telephone", "Tel C");
+    const a = store.ranger("proprietaire", morceau("Un"), "telephone");
+    store.ranger("proprietaire", morceau("Deux"), "telephone");
+    const autre = store.ranger("autre", morceau("Trois"), "telephone");
+    expect((await tel("DELETE", `/musique/reconnues/${autre.id}`)).status).toBe(404);
+    expect((await tel("DELETE", "/musique/reconnues/pas-un-uuid")).status).toBe(404);
+    const ok = await tel("DELETE", `/musique/reconnues/${a.id}`);
+    expect([ok.status, await ok.json()]).toEqual([200, { ok: true }]);
+    expect((await tel("DELETE", `/musique/reconnues/${a.id}`)).status).toBe(404);
+    for (const corps of [{}, { confirmer: false }, { confirmer: "true" }, { confirmer: true, autre: 1 }]) {
+      expect((await tel("POST", "/musique/reconnues/effacer-tout", corps)).status, JSON.stringify(corps)).toBe(400);
+    }
+    const tout = await tel("POST", "/musique/reconnues/effacer-tout", { confirmer: true });
+    expect([tout.status, await tout.json()]).toEqual([200, { ok: true, effaces: 1 }]);
+    expect(store.lister("autre").reconnues).toHaveLength(1);
+    // Le journal ne dit ni titre ni artiste.
+    expect(journal.join("\n")).not.toMatch(/Un|Deux|Trois|Artiste|Caché/);
+    expect(journal.some((l) => l.startsWith("[musique]"))).toBe(true);
+  });
+
+  it("quotas par appareil : 60 lectures et 20 gestes par minute (429), une autre minute repasse", async () => {
+    const tel = await b.device("telephone", "Tel D");
+    for (let i = 0; i < LECTURES_PAR_MINUTE; i++) expect((await tel("GET", "/musique/reconnues")).status).toBe(200);
+    expect((await tel("GET", "/musique/reconnues")).status).toBe(429);
+    const id = `${"0".repeat(8)}-0000-4000-8000-000000000000`;
+    for (let i = 0; i < GESTES_PAR_MINUTE; i++) expect((await tel("DELETE", `/musique/reconnues/${id}`)).status).toBe(404);
+    expect((await tel("DELETE", `/musique/reconnues/${id}`)).status).toBe(429);
+    const autre = await b.device("telephone", "Tel E");
+    expect((await autre("GET", "/musique/reconnues")).status).toBe(200);
+    horloge += 61_000;
+    expect((await tel("GET", "/musique/reconnues")).status).toBe(200);
+  });
+});
+
+describe("Reconnues : la porte du navigateur", () => {
+  let b: Banc;
+  let store = new ReconnuesStore();
+  beforeAll(async () => {
+    b = await banc((router, porte) => mountReconnues(router, { store: () => store, proprietaire: () => "camille", log: () => {} }, porte));
+  });
+  afterAll(() => b.close());
+  beforeEach(() => { store = new ReconnuesStore(); });
+
+  it("la personne connectée voit les siennes ; un invité et un rôle sans parole : 403 ; geste sans X-Igor-Site : 400", async () => {
+    store.ranger("camille", morceau("À Camille"), "maison");
+    store.ranger("lea", morceau("À Léa"), "telephone");
+    expect((await json(await b.site("GET", "/musique/reconnues", "camille", "admins"))).reconnues.map((x: { titre: string }) => x.titre)).toEqual(["À Camille"]);
+    expect((await json(await b.site("GET", "/musique/reconnues", "lea", "famille"))).reconnues.map((x: { titre: string }) => x.titre)).toEqual(["À Léa"]);
+    expect((await b.site("GET", "/musique/reconnues", "zoe", "invites")).status).toBe(403);
+    expect((await b.site("POST", "/musique/reconnues/effacer-tout", "camille", "admins", { confirmer: true }, false)).status).toBe(400);
+    const r = await b.site("POST", "/musique/reconnues/effacer-tout", "camille", "admins", { confirmer: true });
+    expect([r.status, await r.json()]).toEqual([200, { ok: true, effaces: 1 }]);
+    const id = store.lister("lea").reconnues[0].id;
+    expect((await b.site("DELETE", `/musique/reconnues/${id}`, "camille", "admins")).status).toBe(404);
+    expect((await b.site("DELETE", `/musique/reconnues/${id}`, "lea", "famille")).status).toBe(200);
+  });
+
+  it("sans magasin : 503", async () => {
+    const vide = await banc((router, porte) => mountReconnues(router, { store: () => undefined, proprietaire: () => "camille", log: () => {} }, porte));
+    expect((await vide.site("GET", "/musique/reconnues", "camille", "admins")).status).toBe(503);
+    vide.close();
+  });
+});
