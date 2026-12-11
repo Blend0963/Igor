@@ -16,7 +16,7 @@
 
   var c = C.cadre("agenda", "Agenda");
   // Sur un écran étroit, la liste d'abord : la semaine en colonnes y serait illisible.
-  var etat = { fuseau: "UTC", calendriers: [], occ: [], vue: window.innerWidth < 760 ? "liste" : "semaine", ancre: null };
+  var etat = { fuseau: "UTC", calendriers: [], synchro: null, occ: [], vue: window.innerWidth < 760 ? "liste" : "semaine", ancre: null };
 
   /* ---- les dates, dans le fuseau de la maison ---- */
   var fmt;
@@ -54,6 +54,7 @@
   function charger() {
     return C.api("GET", "/agenda/calendriers").then(function (d) {
       etat.calendriers = d.calendriers || [];
+      etat.synchro = d.synchro || null;
       if (d.fuseau && d.fuseau !== etat.fuseau) { etat.fuseau = d.fuseau; fmt = fmtDe(d.fuseau); }
       if (!etat.ancre) etat.ancre = etat.vue === "semaine" ? lundi(aujourdhui()) : aujourdhui();
       var p = periode();
@@ -80,7 +81,21 @@
     });
     var nouveau = bouton("Nouveau calendrier", "", c.tri, "plus", nouveauCalendrier); nouveau.style.marginTop = "8px"; nouveau.style.minHeight = "34px";
     var a = el("div", "", c.pied); ico("clock-outline", 13, a); a.appendChild(document.createTextNode(" heures de la maison : " + etat.fuseau));
-    var b = el("div", "", c.pied); ico("information-outline", 13, b); b.appendChild(document.createTextNode(" Nextcloud : Réglages d'Igor › Agenda"));
+    var b = el("div", "", c.pied);
+    if (!etat.synchro) { ico("information-outline", 13, b); b.appendChild(document.createTextNode(" Nextcloud : Réglages d'Igor › Agenda")); }
+    else {
+      var sy = etat.synchro;
+      ico(sy.etat === "erreur" ? "alert-outline" : "restore", 13, b);
+      var txt = sy.etat === "ok" ? " Nextcloud : à jour" + (sy.a ? ", " + C.heure(new Date(sy.a)) : "")
+        : sy.etat === "erreur" ? " Nextcloud : " + (sy.erreur || "erreur") : " Nextcloud : pas encore synchronisé";
+      var t = el("span", sy.etat === "erreur" ? "rouge" : "", b, txt);
+      t.style.color = sy.etat === "erreur" ? "var(--red)" : "";
+      var go = el("a", "", b, " · synchroniser"); go.href = "#"; go.style.textDecoration = "underline";
+      go.addEventListener("click", function (e) {
+        e.preventDefault();
+        C.api("POST", "/agenda/synchro").then(function (r) { C.toast(r.synchro && r.synchro.etat === "erreur" ? "Nextcloud : " + r.synchro.erreur : "Synchronisé."); charger(); }, function (er) { C.toast(er.message); });
+      });
+    }
 
     var p = periode();
     if (etat.vue === "semaine") {

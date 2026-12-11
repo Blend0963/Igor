@@ -27,6 +27,8 @@ import type { MemoireDeps } from "./site/memoire.js";
 import { mountRappels } from "./site/rappels-routes.js";
 import { livraisonRappels, type RappelsDeps } from "./site/rappels.js";
 import { Agenda } from "./agenda/agenda.js";
+import { CalDav } from "./agenda/caldav.js";
+import { Synchro, type ReglageSynchro } from "./agenda/synchro.js";
 import { fuseauValide } from "./agenda/temps.js";
 import { mountAgenda } from "./site/agenda-routes.js";
 import { setAgendaAccess } from "./llm/agenda-outils.js";
@@ -86,6 +88,8 @@ export class Coeur {
   readonly fils: Fils;
   /** L'agenda d'Igor (agenda/agenda.ts) : un par maison, des calendriers par personne. */
   readonly agenda: Agenda;
+  /** La synchronisation de l'agenda avec Nextcloud (CalDAV) ; lancée par `demarrerAgenda()`. */
+  readonly synchro: Synchro;
   private readonly log: (line: string) => void;
   private fuseauMaison?: string;
   private prevenir?: (titre: string, texte: string) => void;
@@ -117,6 +121,8 @@ export class Coeur {
 
     this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
     setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
+    this.synchro = new Synchro({ agenda: this.agenda, reglage: () => this.reglageNextcloud(), log: this.log });
+    this.agenda.quandAEnvoyer = () => this.synchro.bientot();
 
     this.fils = new Fils({
       conversations: o.conversations,
@@ -139,6 +145,33 @@ export class Coeur {
     const v = this.getSetting("fuseau");
     if (typeof v === "string" && fuseauValide(v.trim())) return v.trim();
     return this.fuseauMaison ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+  }
+
+  /** La personne dont le compte Nextcloud est réglé (`agenda_personne`, sinon le propriétaire). */
+  personneNextcloud(): string | undefined {
+    const v = this.getSetting("agenda_personne");
+    return typeof v === "string" && v.trim() ? v.trim() : this.proprietaire();
+  }
+
+  /**
+   * Le client CalDAV d'après les réglages, relus à chaque tour : https seulement (le réglage le
+   * vérifie déjà) ; le mot de passe d'application est lu dans les secrets au moment de l'appel.
+   */
+  private reglageNextcloud(): ReglageSynchro | undefined {
+    const url = this.getSetting("agenda_nextcloud_url");
+    const utilisateur = this.getSetting("agenda_nextcloud_utilisateur");
+    const personne = this.personneNextcloud();
+    if (typeof url !== "string" || !/^https:\/\//.test(url) || typeof utilisateur !== "string" || !utilisateur.trim() || !personne) return undefined;
+    try {
+      return { dav: new CalDav({ base: url, utilisateur: utilisateur.trim(), motDePasse: () => this.o.reglages?.lireSecret("agenda_nextcloud_mdp") }), personne };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Lance la synchronisation de l'agenda (toutes les `agenda_sync_minutes` minutes). */
+  demarrerAgenda(): void {
+    this.synchro.demarrer(() => Number(this.getSetting("agenda_sync_minutes")) || 5);
   }
 
   /** Le propriétaire d'Igor (réglage `proprietaire`), ou undefined tant qu'il n'est pas réglé. */
@@ -219,6 +252,9 @@ export class Coeur {
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
-    mountAgenda(router, { agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    mountAgenda(router, {
+      agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log,
+      synchro: { etat: () => this.synchro.etat(), tourner: () => this.synchro.tourner(), personne: () => (this.reglageNextcloud() ? this.personneNextcloud() : undefined) },
+    }, porte);
   }
 }

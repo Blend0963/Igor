@@ -6,7 +6,8 @@
  * Qui : le propriétaire d'Igor ; une autre personne du site si son rôle a la page « agenda » ;
  * un appareil administrateur, pour son propriétaire.
  *
- *   GET    /agenda/calendriers                 { fuseau, calendriers: [...] }
+ *   GET    /agenda/calendriers                 { fuseau, calendriers: [...], synchro? } (synchro : la personne du compte Nextcloud)
+ *   POST   /agenda/synchro                     → { ok, synchro } (la personne du compte Nextcloud ; 429 sous 10 s)
  *   POST   /agenda/calendriers                 { nom, couleur? } → { calendrier } (un calendrier local)
  *   PATCH  /agenda/calendriers/:id             { nom?, couleur?, montre?, defaut?, ecriture? } → { calendrier }
  *   DELETE /agenda/calendriers/:id             → { ok } (local seulement)
@@ -22,6 +23,7 @@ import { z } from "zod";
 import { corpsDe, demandeur, ID_ADRESSE, type Demandeur, type PorteCoeur } from "./coeur-acces.js";
 import { AgendaErreur, COULEUR, type Agenda, type Calendrier, type Portee } from "../agenda/agenda.js";
 import { ajouterJours, lireLocale, versUtc } from "../agenda/temps.js";
+import type { EtatSynchro } from "../agenda/synchro.js";
 
 export const AGENDA_CORPS_MAX = 16 * 1024;
 /** Une lecture couvre 100 jours au plus (un mois affiché avec ses bords tient largement). */
@@ -31,7 +33,12 @@ export interface AgendaRoutesDeps {
   agenda: Agenda;
   proprietaire: () => string | undefined;
   log: (line: string) => void;
+  /** La synchronisation avec Nextcloud (agenda/synchro.ts), pour la personne du compte seulement. */
+  synchro?: { etat: () => EtatSynchro; tourner: () => Promise<void>; personne: () => string | undefined };
 }
+
+/** « Synchroniser » : une fois toutes les 10 secondes au plus. */
+export const SYNCHRO_ECART_MS = 10_000;
 
 const PORTEES = ["celle_ci", "suivantes", "serie"] as const;
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -132,7 +139,26 @@ export function mountAgenda(router: Router, deps: AgendaRoutesDeps, porte: Porte
   router.get("/agenda/calendriers", (req, res) => {
     const d = qui(req, res);
     if (!d) return;
-    res.json({ fuseau: agenda.fuseau(), calendriers: agenda.calendriers(d.personne).map(calendrierPublic) });
+    const synchro = deps.synchro && deps.synchro.personne() === d.personne ? { synchro: deps.synchro.etat() } : {};
+    res.json({ fuseau: agenda.fuseau(), calendriers: agenda.calendriers(d.personne).map(calendrierPublic), ...synchro });
+  });
+
+  let derniereSynchro = 0;
+  router.post("/agenda/synchro", async (req, res) => {
+    const d = qui(req, res);
+    if (!d) return;
+    if (!deps.synchro || deps.synchro.personne() !== d.personne) {
+      res.status(403).json({ error: "Nextcloud n'est pas réglé pour vous" });
+      return;
+    }
+    const t = Date.now();
+    if (t - derniereSynchro < SYNCHRO_ECART_MS) {
+      res.status(429).json({ error: "une synchronisation vient de partir : réessayez dans un instant" });
+      return;
+    }
+    derniereSynchro = t;
+    await deps.synchro.tourner();
+    res.json({ ok: true, synchro: deps.synchro.etat() });
   });
 
   router.post("/agenda/calendriers", (req, res) => {

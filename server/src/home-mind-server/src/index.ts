@@ -459,6 +459,8 @@ const coeur = new Coeur({
   reglages, haLink, dataDir, llm, memory, conversations, workspace, running, generateTitle, models, scheduler,
   prompts: { commune: config.customPrompt, fil: config.customPromptThread, code: config.customPromptCode },
 });
+// L'agenda : la synchronisation avec Nextcloud, quand elle est réglée (Réglages d'Igor › Agenda).
+coeur.demarrerAgenda();
 
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {

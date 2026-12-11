@@ -108,6 +108,8 @@ export const TITRE_MAX = 200;
 export const LIEU_MAX = 200;
 export const NOTES_MAX = 2000;
 export const CALENDRIERS_MAX = 30;
+/** Une version écartée par un conflit avec Nextcloud est gardée 30 jours. */
+export const CONFLIT_GARDE_MS = 30 * 86_400_000;
 const SANS_FIN = 8.64e15;
 const COULEURS = ["#B48CE0", "#59D0E0", "#E2A94A", "#5CC28F", "#E07A5F", "#9A948A"];
 export const COULEUR = /^#[0-9A-Fa-f]{6}$/;
@@ -124,7 +126,10 @@ export class Agenda {
   /** Le fuseau de la maison (réglage `fuseau`, sinon Home Assistant, sinon le système). */
   readonly fuseau: () => string;
   private readonly now: () => number;
-  private readonly max: number;
+  /** Les événements d'un calendrier, au plus. */
+  readonly max: number;
+  /** Appelé quand un changement attend Nextcloud (la synchronisation part alors dans quelques secondes). */
+  quandAEnvoyer?: () => void;
   /** Les événements lus, par identifiant et date de modification (une lecture iCalendar coûte). */
   private readonly lus = new Map<string, { m: number; ics: string; lu: EvenementLu | undefined }>();
 
@@ -139,6 +144,7 @@ export class Agenda {
         href TEXT, etag TEXT, ics TEXT NOT NULL, etat TEXT NOT NULL, modifie_le INTEGER NOT NULL, origine TEXT, debut INTEGER NOT NULL, fin_max INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS evenements_fenetre ON evenements(personne, debut, fin_max);
       CREATE INDEX IF NOT EXISTS evenements_calendrier ON evenements(calendrier);
+      CREATE TABLE IF NOT EXISTS conflits (id TEXT PRIMARY KEY, personne TEXT NOT NULL, calendrier TEXT NOT NULL, ics TEXT NOT NULL, a INTEGER NOT NULL);
     `);
     this.fuseau = o.fuseau;
     this.now = o.now ?? Date.now;
@@ -273,6 +279,7 @@ export class Agenda {
       VALUES (@id, @personne, @calendrier, @uid, @href, @etag, @ics, @etat, @m, @origine, @debut, @finMax)
       ON CONFLICT(id) DO UPDATE SET calendrier = @calendrier, uid = @uid, href = @href, etag = @etag, ics = @ics, etat = @etat, modifie_le = @m, origine = @origine, debut = @debut, fin_max = @finMax`)
       .run({ id: e.id, personne: e.personne, calendrier: e.calendrier, uid: e.uid, href: e.href ?? null, etag: e.etag ?? null, ics: e.ics, etat: e.etat, m, origine: e.origine ? JSON.stringify(e.origine) : null, debut, finMax });
+    if (e.etat !== "ok") this.quandAEnvoyer?.();
     return { ...e, modifieLe: m };
   }
 
@@ -295,6 +302,22 @@ export class Agenda {
   effacer(id: string): void {
     this.db.prepare("DELETE FROM evenements WHERE id = ?").run(id);
     this.lus.delete(id);
+  }
+
+  /**
+   * Un conflit avec Nextcloud : Nextcloud gagne, la version d'Igor est gardée 30 jours (choix
+   * provisoire de la conception) pour qu'on puisse la retrouver. Les plus vieilles partent d'elles-mêmes.
+   */
+  garderConflit(e: Evenement): void {
+    const t = this.now();
+    this.db.prepare("DELETE FROM conflits WHERE a < ?").run(t - CONFLIT_GARDE_MS);
+    this.db.prepare("INSERT INTO conflits (id, personne, calendrier, ics, a) VALUES (?, ?, ?, ?, ?)").run(randomUUID(), e.personne, e.calendrier, e.ics, t);
+  }
+
+  /** Les versions d'Igor écartées par un conflit (30 jours), les plus récentes d'abord. */
+  conflits(personne: string): Array<{ id: string; calendrier: string; titre: string; a: number }> {
+    const lignes = this.db.prepare("SELECT * FROM conflits WHERE personne = ? AND a >= ? ORDER BY a DESC").all(personne, this.now() - CONFLIT_GARDE_MS) as Array<{ id: string; calendrier: string; ics: string; a: number }>;
+    return lignes.map((l) => ({ id: l.id, calendrier: l.calendrier, titre: lireIcs(l.ics, this.fuseau())?.titre ?? "?", a: l.a }));
   }
 
   /** Les occurrences des calendriers montrés de la personne qui touchent [de, a[, triées. */

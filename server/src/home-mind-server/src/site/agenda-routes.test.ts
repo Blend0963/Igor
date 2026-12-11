@@ -17,10 +17,14 @@ describe("Agenda : les routes des deux portes", () => {
   let b: Banc;
   let agenda: Agenda;
   const journal: string[] = [];
+  let tours = 0;
 
   beforeAll(async () => {
     agenda = new Agenda({ chemin: ":memory:", fuseau: () => "Europe/Paris", now: () => MAINTENANT });
-    b = await banc((router, porte) => mountAgenda(router, { agenda, proprietaire: () => "camille", log: (l) => journal.push(l) }, porte));
+    b = await banc((router, porte) => mountAgenda(router, {
+      agenda, proprietaire: () => "camille", log: (l) => journal.push(l),
+      synchro: { etat: () => ({ etat: "erreur", a: MAINTENANT, erreur: "identifiants refusés" }), tourner: async () => { tours++; }, personne: () => "camille" },
+    }, porte));
   });
   afterAll(() => {
     b.close();
@@ -108,6 +112,18 @@ describe("Agenda : les routes des deux portes", () => {
     expect((await site("PATCH", `/agenda/calendriers/${calendrier.id}`, { couleur: "red;" })).status).toBe(400);
     expect((await site("PATCH", `/agenda/calendriers/${calendrier.id}`, { nom: "x" }, FAMILLE)).status).toBe(404);
     expect((await site("DELETE", `/agenda/calendriers/${calendrier.id}`)).status).toBe(200);
+  });
+
+  it("l'état de la synchronisation : seulement pour la personne du compte Nextcloud ; « synchroniser » une fois toutes les 10 s", async () => {
+    const j = (await (await site("GET", "/agenda/calendriers")).json()) as { synchro?: unknown };
+    expect(j.synchro).toEqual({ etat: "erreur", a: MAINTENANT, erreur: "identifiants refusés" });
+    const lea = (await (await site("GET", "/agenda/calendriers", undefined, FAMILLE)).json()) as { synchro?: unknown };
+    expect(lea.synchro).toBeUndefined();
+    expect((await site("POST", "/agenda/synchro")).status).toBe(200);
+    expect(tours).toBe(1);
+    expect((await site("POST", "/agenda/synchro")).status).toBe(429);
+    expect((await site("POST", "/agenda/synchro", undefined, FAMILLE)).status).toBe(403);
+    expect(tours).toBe(1);
   });
 
   it("le journal ne porte jamais un titre", () => {
