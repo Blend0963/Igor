@@ -464,7 +464,10 @@ def style(tiles_url: str, glyphs_url: str, theme: str = "nuit", buildings_3d: bo
     ]
     out: dict[str, Any] = {
         "version": 8, "name": "Igor",
-        "light": {"anchor": "viewport", "color": "#ffffff" if theme == "jour" else "#b9bdf0", "intensity": 0.35 if theme == "jour" else 0.28, "position": [1.15, 210, 30]},
+        # La lumière des bâtiments en relief : blanche de jour ; de nuit, lavande pour la carte de secours, et
+        # la couleur des noms du thème quand un thème d'Igor est appliqué (un thème chaud n'est pas teinté de bleu).
+        "light": {"anchor": "viewport", "color": "#ffffff" if theme == "jour" else (c["city"] if palette and "city" in palette else "#b9bdf0"),
+                  "intensity": 0.35 if theme == "jour" else 0.28, "position": [1.15, 210, 30]},
         "glyphs": glyphs_url,
         "sources": {src: {"type": "vector", "tiles": [tiles_url], "minzoom": 0, "maxzoom": MAX_ZOOM, "attribution": "© OpenStreetMap · Protomaps"}},
         "layers": layers,
