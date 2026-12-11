@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import OpenAI from "openai";
 import {
   createSttService,
+  createSttDirect,
   OpenAISttService,
   STT_MAX_TOTAL_WAIT_MS,
   STT_RETRY_DELAYS_MS,
@@ -198,5 +199,17 @@ describe("createSttService providers", () => {
   it("keeps whisper-1 as the OpenAI default, and an explicit model wins", () => {
     expect(sttModelFor({ ...base, sttProvider: "openai" } as Config)).toBe("whisper-1");
     expect(sttModelFor({ ...base, sttProvider: "mistral", sttModel: "voxtral-x" } as Config)).toBe("voxtral-x");
+  });
+});
+
+describe("createSttDirect : la dictée en direct n'existe qu'avec Mistral", () => {
+  const base = { logLevel: "info" } as Config;
+  it("Mistral avec une clé : oui", () => {
+    expect(createSttDirect({ ...base, sttProvider: "mistral", mistralApiKey: "mk" } as Config, { balayage: false })).not.toBeNull();
+  });
+  it("sans clé, avec Whisper (openai) ou sans transcription : non", () => {
+    expect(createSttDirect({ ...base, sttProvider: "mistral" } as Config)).toBeNull();
+    expect(createSttDirect({ ...base, sttProvider: "openai", openaiApiKey: "k" } as Config)).toBeNull();
+    expect(createSttDirect({ ...base, sttProvider: "none" } as Config)).toBeNull();
   });
 });

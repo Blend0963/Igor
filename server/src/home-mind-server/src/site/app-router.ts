@@ -71,6 +71,8 @@ import { NOTES_CORPS_MAX } from "../notes/routes.js";
 import { AGENDA_CORPS_MAX } from "./agenda-routes.js";
 import { COUTS_CORPS_MAX } from "./couts-routes.js";
 import { appMontreRoutes, MONTRE_MAX_BODY, type MontreOptions } from "./app-montre.js";
+import { appSttDirectRoutes, STT_DIRECT_MAX_BODY } from "./app-stt-direct.js";
+import type { DicteesDirectes } from "../stt/direct.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -113,6 +115,8 @@ export interface AppOptions {
   heartbeatMs?: number;
   /** Words from a recording (the site's own transcription). */
   transcribe?: (audio: Buffer, mime: string) => Promise<string>;
+  /** La dictée en direct (stt/direct.ts) ; absente : 503 `non_reglee`, l'appareil envoie l'enregistrement entier. */
+  sttDirect?: DicteesDirectes;
   /** The drawing of an icon ("mdi:home"), or undefined. */
   icon?: (name: string) => string | undefined;
   /** The dashboards as they are now (a role with `views` reads and drives what they show). */
@@ -269,6 +273,8 @@ export function createAppRouter(options: AppOptions): Router {
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
   // A recording to transcribe is the one larger body (8 MB); read first, it is not read again below.
   // The phone's answers (/reponse) have their own limit, 64 KB: a list of notifications or messages.
+  // La dictée en direct (morceaux de PCM, 64 Ko) d'abord : sa limite passe avant celle d'un enregistrement entier.
+  router.use("/igor/stt/direct", raw({ type: () => true, limit: STT_DIRECT_MAX_BODY }));
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
@@ -695,6 +701,8 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(502).json({ error: "transcription unavailable" });
     }
   });
+
+  appSttDirectRoutes(router, { ...(options.sttDirect ? { direct: options.sttDirect } : {}), bodyOf: (req) => object(req), bytesOf: bytes });
 
   appReadRoutes(router, { ha: options.ha, ask: options.ask, dashboards: options.dashboards, reach: reachOf, bodyOf: (req) => object(req), log, now });
   // Les sources affichées d'un lecteur, sur ses tuiles (site/app-sources.ts) : pour tout appareil qui le commande.
