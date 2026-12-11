@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildSystemPrompt, buildSystemPromptText } from "./prompts.js";
+import { VOUVOIEMENT } from "./vouvoiement.js";
 
 const PERSONA = "Tu es Igor, le majordome de la maison.";
 
@@ -45,13 +46,13 @@ describe("prompt modes", () => {
     }
   });
 
-  it("addresses the owner with vous in a thread only", () => {
-    expect(thread).toMatch(/ALWAYS use "vous" \(vouvoiement\)/);
+  it("addresses the owner with vous in every mode (voice, Assist text, thread)", () => {
     expect(thread).toMatch(/NEVER end with an offer/);
-    const blocks = buildSystemPrompt([], "thread") as Array<{ text: string }>;
-    expect(blocks.map((b) => b.text).join("\n")).toMatch(/vouvoiement/);
-    expect(voice).not.toMatch(/vouvoiement/);
-    expect(text).not.toMatch(/vouvoiement/);
+    for (const mode of ["voice", "text", "thread"] as const) {
+      const blocks = buildSystemPrompt([], mode) as Array<{ text: string }>;
+      expect(blocks.map((b) => b.text).join("\n"), mode).toContain(VOUVOIEMENT);
+    }
+    for (const p of [voice, text, thread]) expect(p).toContain(VOUVOIEMENT);
   });
 
   it("drops the plain-text and speech-to-text rules from a thread", () => {

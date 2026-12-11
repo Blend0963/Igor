@@ -22,6 +22,7 @@
  * le calcul des horaires dans llm/horaires-lieu.ts.
  */
 import type { OneShot } from "./one-shot.js";
+import { VOUVOIEMENT } from "./vouvoiement.js";
 import { scrubDelimiters, type PhraseQuota } from "./phrase.js";
 import { heureFr, jourEtMinute } from "./horaires-lieu.js";
 import { lieuSources } from "./lieu-sources.js";
@@ -108,7 +109,8 @@ export const LIEU_SYSTEM =
   "N'utilise que les FAITS et le WEB : n'invente ni horaire, ni prix, ni avis. " +
   "Ne répète ni le nom, ni la distance, ni la note : ils sont déjà à l'écran. " +
   "S'il n'y a rien d'utile à dire, réponds exactement : RIEN. " +
-  "Tu n'as aucun outil : ne promets aucune action.";
+  "Tu n'as aucun outil : ne promets aucune action. " +
+  VOUVOIEMENT;
 
 const CLES = new Set(["v", "id", "nom", "sous_classe", "lat", "lon", "distance_m", "mode", "tags", "fsq", "web"]);
 const CLES_FSQ = new Set(["note", "prix", "ouvert"]);

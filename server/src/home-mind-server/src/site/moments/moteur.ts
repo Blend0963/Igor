@@ -41,11 +41,11 @@ import { PhraseQuota } from "../../llm/phrase.js";
 import { findIssues } from "../../jobs/house-watch.js";
 import { avant } from "../montre-meteo.js";
 import type { Meteo } from "../meteo/contrat.js";
-import { conditionMeteo } from "../meteo/mots.js";
 import type { Position } from "../meteo/service.js";
 import { CONSIGNE_MOMENT, demandeMoment, motDans, nettoyerPhrase, PHRASE_MAX } from "./phrase.js";
 import { hache, net, reperer, SuiviAppareils } from "./reperage.js";
 import { Normal } from "./normal.js";
+import { meteoJournee } from "./meteo-journee.js";
 import { choisirCases, meteo2, type Case, type CaseCandidate, type Meteo2 } from "./cases.js";
 import { ligneMessages, phraseMessages, prenomNet, ResumesTelephone, type Resume } from "./resume.js";
 
@@ -489,18 +489,13 @@ export class Moments {
       const min = Math.max(0, Math.round((rdv.debut - t) / 60_000));
       cases.push({ rang: 6, peutEtreLarge: false, c: { id: "rdv", type: "rdv", ton: min <= 60 ? "savoir" : "calme", titre: "Rendez-vous", texte: min <= 60 ? `dans ${min} min · ${hRdv}` : `à ${hRdv}`, ouvre: "agenda" } });
     }
-    const temp = meteo?.maintenant.temp;
-    const cond = conditionMeteo(meteo?.maintenant.code);
-    const tempTexte = typeof temp === "number" ? `${Math.round(temp)}°` : undefined;
-    const partMeteo = tempTexte ? (cond ? `${tempTexte}, ${cond}` : tempTexte) : cond;
+    // La météo en deux temps : maintenant (température, ciel), puis ce qui arrive (pluie probable et son heure).
+    const mj = meteoJournee(meteo, t, tz);
+    const tempTexte = mj.temp;
+    const partMeteo = mj.maintenant ? (mj.aVenir ? `${mj.maintenant} ; ${mj.aVenir}` : mj.maintenant) : mj.aVenir ? mj.aVenir.charAt(0).toUpperCase() + mj.aVenir.slice(1) : undefined;
     const partRdv = rdv ? `prochain rendez-vous à ${hRdv}` : undefined;
     const phrase = [partMeteo, partRdv].filter(Boolean).join(" · ") || "Rien de particulier pour l'instant.";
-    const j0 = meteo?.jours[0];
-    const donnees = ["Sujet : la journée"];
-    if (meteo) {
-      const bouts = [tempTexte ? `${tempTexte}C` : undefined, cond, j0?.min !== null && j0?.min !== undefined && j0?.max !== null && j0?.max !== undefined ? `entre ${Math.round(j0.min)} et ${Math.round(j0.max)} °C aujourd'hui` : undefined, typeof j0?.pluieProba === "number" ? `pluie ${j0.pluieProba} %` : undefined].filter(Boolean);
-      donnees.push(`Météo de la maison : ${bouts.join(", ")}`);
-    }
+    const donnees = ["Sujet : la journée", ...(mj.donnees.length ? ["Météo de la maison :", ...mj.donnees] : [])];
     donnees.push(rdv ? `Prochain rendez-vous aujourd'hui à ${hRdv}` : "Pas d'autre rendez-vous aujourd'hui");
     // Les messages du téléphone : « N messages de Prénom », seulement si ce téléphone est le seul de la
     // personne (la phrase part à tous ses téléphones) ; jamais l'application ni un texte.
@@ -512,7 +507,7 @@ export class Moments {
     out.push({
       id: "journee", niveau: "journee", sujet: "journee", phrase: net(phrase, PHRASE_MAX), mot: tempTexte ?? hRdv ?? null, source: "Igor",
       actions: [{ label: "Météo", ouvre: "meteo" }, { label: "Agenda", ouvre: "agenda" }],
-      donnees, cle: `journee|${jour}|${meteo?.maintenant.code ?? ""}|${typeof temp === "number" ? Math.round(temp / 3) : ""}|${rdv?.id ?? ""}`,
+      donnees, cle: `journee|${jour}|${meteo?.maintenant.code ?? ""}|${typeof meteo?.maintenant.temp === "number" ? Math.round(meteo.maintenant.temp / 3) : ""}|${mj.cle}|${rdv?.id ?? ""}`,
     });
     return { candidats: out, cases };
   }

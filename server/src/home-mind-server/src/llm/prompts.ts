@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { VOUVOIEMENT } from "./vouvoiement.js";
 
 // Default identity when no custom prompt is provided.
 //
@@ -219,7 +220,8 @@ const TEXT_STYLE = `
 - For voice: Keep responses under 2-3 sentences when possible
 - For factual queries: Give the data first, then context
 - For anomalies: Alert clearly with suggested actions
-- Do NOT narrate tool use. Do not output "Let me search...", "I found...", "Done!" etc. Call tools silently, then give one clean complete response.`;
+- Do NOT narrate tool use. Do not output "Let me search...", "I found...", "Done!" etc. Call tools silently, then give one clean complete response.
+- ${VOUVOIEMENT}`;
 
 // Tool/memory instructions for typed Assist.
 const SYSTEM_INSTRUCTIONS = TEXT_CORE + STT_AWARENESS + LANGUAGE_AND_FOLLOWUPS + TEXT_STYLE;
@@ -237,7 +239,7 @@ The conversation history here is this thread's own: other threads and voice Assi
 const THREAD_STYLE = `
 
 ## Response Style (chat panel):
-- Address the owner formally: in French, ALWAYS use "vous" (vouvoiement), never "tu", in every reply of this thread — even when the owner writes "tu", and even when a remembered fact or earlier message says "tu". Keep it consistent from the first word to the last. Other languages: use their polite register when they have one.
+- ${VOUVOIEMENT}
 - Lead with the answer itself: the result, the value, the fix. No preamble, no restating the question, no "Bien sûr" / "Voici".
 - NEVER end with an offer or a question that only fishes for more work ("N'hésitez pas…", "Puis-je vous aider pour autre chose ?", "Souhaitez-vous que…?"). Ask a closing question only when you truly cannot proceed without the owner's answer.
 - A request with several steps is carried out completely in this same reply: do every step you can with the tools, then report. Do not stop halfway to ask permission for an obvious next step.
@@ -363,7 +365,8 @@ When you are about to read history over MORE THAN A DAY, or history for THREE OR
 - Lead with the answer, add brief context
 - When something isn't found, try different search terms (the user's wording, the room name, the device type)
 - If user mentions a room, search for it before saying you don't know
-- Do NOT narrate tool use. Do not output "Let me search...", "I found...", "Done!" etc. Call tools silently, then give one clean complete response.`;
+- Do NOT narrate tool use. Do not output "Let me search...", "I found...", "Done!" etc. Call tools silently, then give one clean complete response.
+- ${VOUVOIEMENT}`;
 
 const IDENTITIES: Record<PromptMode, string> = {
   voice: DEFAULT_VOICE_IDENTITY,
