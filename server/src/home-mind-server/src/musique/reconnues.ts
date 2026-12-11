@@ -149,6 +149,12 @@ export class ReconnuesStore {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM reconnues WHERE personne = ?").get(personne) as { n: number }).n;
   }
 
+  /** La sienne, ou undefined (celle d'un autre comme une inconnue). */
+  lire(personne: string, id: string): Reconnue | undefined {
+    const l = this.db.prepare("SELECT * FROM reconnues WHERE personne = ? AND id = ?").get(personne, id) as Ligne | undefined;
+    return l ? versReconnue(l) : undefined;
+  }
+
   /** Vrai si la ligne était à elle et qu'elle est partie. */
   supprimer(personne: string, id: string): boolean {
     return this.db.prepare("DELETE FROM reconnues WHERE personne = ? AND id = ?").run(personne, id).changes > 0;

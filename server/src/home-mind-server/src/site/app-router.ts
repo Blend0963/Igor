@@ -147,9 +147,10 @@ export interface AppOptions {
   musique?: Musique;
   /**
    * Les routes du cœur (coeur.ts) pour un appareil signé : /reglages/coeur, /reglages/ha, /fils,
-   * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature).
+   * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature) ; `lecteurs`, les
+   * `media_player` que montrent les vues du rôle, hors entités protégées (jouer une musique reconnue).
    */
-  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined) => void;
+  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined, lecteurs: (role: Role) => Promise<Set<string>>) => void;
   /** Igor sur la route (site/igor-autoradio.ts), partagé avec les rappels ; sans lui, le routeur crée le sien. */
   autoradio?: IgorAutoradio;
   /** La montre (site/app-montre.ts) : ce que `montreDeps` a préparé ; sans elle, /montre/* répond 503 `non réglé`. */
@@ -748,7 +749,12 @@ export function createAppRouter(options: AppOptions): Router {
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
   appGuidageRoutes(router, { guidage, bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
-  options.coeur?.(router, (req) => object(req));
+  // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.
+  const lecteursOf = async (role: Role): Promise<Set<string>> => {
+    const montres = entitiesShown(await dashboards(), role);
+    return new Set([...montres].filter((e) => e.startsWith("media_player.") && !options.protectedEntities?.has(e)));
+  };
+  options.coeur?.(router, (req) => object(req), lecteursOf);
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 

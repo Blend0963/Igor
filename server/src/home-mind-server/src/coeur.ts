@@ -359,7 +359,7 @@ export class Coeur {
    * `/moment` (porte des applications seulement), `/agenda`.
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
-  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined }): void {
+  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined; lecteurs?: (role: Role) => Promise<Set<string>> }): void {
     const store = this.o.reglages;
     const appliquer = store ? () => applySettingsToEnv(store) : undefined;
     const apresChangement = () => { this.annonceCleDegradee.annoncer(); };
@@ -378,7 +378,9 @@ export class Coeur {
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
     mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
-    mountReconnues(router, { store: () => this.reconnues, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    // Jouer une musique reconnue sur un lecteur de la maison : porte des applications seulement.
+    const jouer = porte === "app" && opts.ha && opts.lecteurs ? { ha: opts.ha, lecteurs: opts.lecteurs } : undefined;
+    mountReconnues(router, { store: () => this.reconnues, proprietaire: () => this.proprietaire(), log: this.log, ...(jouer ? { jouer } : {}) }, porte);
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountAgenda(router, {

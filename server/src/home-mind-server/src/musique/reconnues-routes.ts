@@ -11,6 +11,11 @@
  *            → { reconnues: [{id, a, titre, artiste, album, dureeS, deezer, appareil, fois}], suite: ms | null }
  *   DELETE /musique/reconnues/:id                         → { ok: true }            (404 sinon)
  *   POST   /musique/reconnues/effacer-tout {confirmer: true} → { ok: true, effaces }
+ *   POST   /musique/reconnues/:id/jouer {lecteur: "media_player.…"} → { ok: true }   (porte des applications seulement)
+ *            la ligne relue chez la personne (404), le lecteur montré dans les vues de l'appareil et non protégé
+ *            (`lecteurs`, site/shown.ts `entitiesShown` ; 403 `not allowed`), puis le site appelle lui-même
+ *            `music_assistant.play_media` {media_id: "<artiste> - <titre>" de la ligne rangée, media_type: "track"} ;
+ *            Home Assistant en échec : 502 `maison injoignable`. Quota des gestes.
  *
  * Zod strict (une clé inconnue, une valeur répétée : 400). Quotas par clé (`device:<id>` ou `site:<personne>`) :
  * 60 lectures et 20 gestes par minute (429). Le journal dit qui a supprimé ou effacé, jamais un titre ni un artiste.
@@ -20,6 +25,8 @@ import { z } from "zod";
 import { corpsDe, type PorteCoeur } from "../site/coeur-acces.js";
 import { droitNotes } from "../notes/routes.js";
 import { roleRecoitCle } from "../site/cle-degradee.js";
+import type { Role } from "../site/roles.js";
+import type { HaGate } from "../site/router.js";
 import { APPAREILS_MUSIQUE, PAGE_MAX, type ReconnuesStore } from "./reconnues.js";
 
 export const LECTURES_PAR_MINUTE = 60;
@@ -31,6 +38,8 @@ export interface ReconnuesDeps {
   proprietaire: () => string | undefined;
   log: (line: string) => void;
   now?: () => number;
+  /** Jouer sur un lecteur de la maison (porte des applications) : Home Assistant et les lecteurs que montrent les vues du rôle. */
+  jouer?: { ha: Pick<HaGate, "call">; lecteurs: (role: Role) => Promise<Set<string>> };
 }
 
 const entier = (max: number) => z.string().regex(/^[0-9]{1,15}$/).transform(Number).pipe(z.number().int().min(0).max(max));
@@ -41,6 +50,7 @@ const listeSchema = z.object({
   appareil: z.enum(APPAREILS_MUSIQUE).optional(),
 }).strict();
 const effacerSchema = z.object({ confirmer: z.literal(true) }).strict();
+const jouerSchema = z.object({ lecteur: z.string().max(255).regex(/^media_player\.[a-z0-9_]+$/) }).strict();
 
 /** Une fenêtre glissante d'une minute par clé. */
 class ParMinute {
@@ -125,5 +135,40 @@ export function mountReconnues(router: Router, deps: ReconnuesDeps, porte: Porte
     const effaces = p.store.effacerTout(p.d.personne);
     log(`[musique] ${effaces} reconnue(s) effacée(s) par ${p.d.qui} depuis ${p.depuis}`);
     res.json({ ok: true, effaces });
+  });
+
+  if (porte !== "app") return;
+  router.post("/musique/reconnues/:id/jouer", async (req, res) => {
+    const p = prendre(req, res, gestes);
+    if (!p) return;
+    const b = corpsDe(req);
+    const lu = b ? jouerSchema.safeParse(b) : undefined;
+    if (!lu?.success) {
+      res.status(400).json({ error: "requête mal formée : {lecteur: \"media_player.…\"}" });
+      return;
+    }
+    const id = String(req.params.id ?? "");
+    const ligne = ID.test(id) ? p.store.lire(p.d.personne, id) : undefined;
+    if (!ligne) {
+      res.status(404).json({ error: "musique inconnue" });
+      return;
+    }
+    const { lecteur } = lu.data;
+    const jouer = deps.jouer;
+    const montres = jouer ? await jouer.lecteurs(p.d.role).catch(() => new Set<string>()) : new Set<string>();
+    if (!jouer || !montres.has(lecteur)) {
+      log(`[musique] ${p.d.qui}: REFUSED playing on ${lecteur} (not shown in its views)`);
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const mediaId = ligne.artiste ? `${ligne.artiste} - ${ligne.titre}` : ligne.titre;
+    try {
+      await jouer.ha.call("music_assistant", "play_media", [lecteur], { media_id: mediaId, media_type: "track" });
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+      return;
+    }
+    log(`[musique] reconnue ${id} jouée sur ${lecteur} par ${p.d.qui} depuis ${p.depuis}`);
+    res.json({ ok: true });
   });
 }

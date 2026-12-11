@@ -156,3 +156,125 @@ describe("Reconnues : le journal dit d'où vient le geste", () => {
     }
   });
 });
+
+describe("Reconnues : jouer un morceau reconnu sur un lecteur de la maison (porte des applications)", () => {
+  const ROLES = parseRoles({ roles: [
+    { name: "telephone", device: true, admin: true, talk: true, phone: "tout", read: ["*"], dashboards: ["igor-maison"] },
+    { name: "autoradio", device: true, vehicle: true, talk: true, read: ["sensor.*"], dashboards: ["igor-voiture"] },
+    { name: "mur", device: true, talk: true, views: ["accueil"], read: ["*"], dashboards: ["igor-maison"] },
+    { name: "parleur", device: true, talk: true, read: ["sensor.*"], dashboards: ["igor-maison"] },
+  ] });
+  const DASHBOARDS = new Map([
+    ["igor-maison", { views: [
+      { path: "accueil", cards: [{ type: "custom:igor-music-card", players: ["media_player.enceinte_salon"] }, { type: "tile", entity: "media_player.protege" }] },
+      { path: "lumieres", cards: [{ type: "tile", entity: "light.salon" }, { type: "tile", entity: "media_player.chambre", tap_action: { entity: "media_player.cache" } }] },
+    ] }],
+    ["igor-voiture", { views: [{ path: "route", cards: [{ type: "tile", entity: "media_player.enceinte_salon" }] }] }],
+  ]);
+  const journal: string[] = [];
+  const appels: unknown[][] = [];
+  let panne = false;
+  let store = new ReconnuesStore();
+  let horloge = 2_000_000_000_000;
+  let b: Bench;
+  beforeAll(async () => {
+    b = await bench(ROLES, {
+      dashboards: async () => DASHBOARDS,
+      protectedEntities: new Set(["media_player.protege"]),
+      ha: { states: async () => [], call: async () => { throw new Error("la route /service n'est pas celle-ci"); } } as never,
+      coeur: (router, _bodyOf, lecteurs) => mountReconnues(router, {
+        store: () => store, proprietaire: () => "proprietaire", log: (l) => journal.push(l), now: () => horloge,
+        jouer: {
+          ha: { call: async (...a: unknown[]) => { appels.push(a); if (panne) throw new Error("HA en panne"); } },
+          lecteurs,
+        },
+      }, "app"),
+    });
+  });
+  afterAll(() => b.close());
+  beforeEach(() => { store = new ReconnuesStore(); journal.length = 0; appels.length = 0; panne = false; horloge += 61_000; });
+
+  it("joue la ligne rangée (jamais un texte du client) sur un lecteur montré : {ok: true} ; journal sans titre ni artiste", async () => {
+    const tel = await b.device("telephone", "Tel J");
+    const r = store.ranger("proprietaire", morceau("Chanson Secrète", "Artiste Caché"), "telephone");
+    const res = await tel("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ ok: true });
+    expect(appels).toEqual([["music_assistant", "play_media", ["media_player.enceinte_salon"], { media_id: "Artiste Caché - Chanson Secrète", media_type: "track" }]]);
+    expect(journal.at(-1)).toBe(`[musique] reconnue ${r.id} jouée sur media_player.enceinte_salon par « Tel J » (proprietaire) depuis le téléphone`);
+    expect(journal.join("\n")).not.toMatch(/Chanson|Artiste/);
+  });
+
+  it("sans artiste rangé : le titre seul", async () => {
+    const tel = await b.device("telephone", "Tel K");
+    const r = store.ranger("proprietaire", morceau("Seul", ""), "telephone");
+    expect((await tel("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" })).status).toBe(200);
+    expect(appels[0][3]).toEqual({ media_id: "Seul", media_type: "track" });
+  });
+
+  it("l'autoradio joue sur un lecteur de ses propres vues", async () => {
+    const car = await b.device("autoradio", "Voiture J");
+    const r = store.ranger("proprietaire", morceau("Route"), "voiture");
+    expect((await car("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" })).status).toBe(200);
+    expect(journal.at(-1)).toMatch(/depuis l'autoradio$/);
+  });
+
+  it("la ligne d'un autre ou une inconnue : 404 ; aucun appel", async () => {
+    const tel = await b.device("telephone", "Tel L");
+    const autre = store.ranger("autre", morceau("Pas à moi"), "telephone");
+    expect((await tel("POST", `/musique/reconnues/${autre.id}/jouer`, { lecteur: "media_player.enceinte_salon" })).status).toBe(404);
+    expect((await tel("POST", `/musique/reconnues/${"0".repeat(8)}-0000-4000-8000-000000000000/jouer`, { lecteur: "media_player.enceinte_salon" })).status).toBe(404);
+    expect((await tel("POST", "/musique/reconnues/pas-un-id/jouer", { lecteur: "media_player.enceinte_salon" })).status).toBe(404);
+    expect(appels).toEqual([]);
+  });
+
+  it("un lecteur non montré, protégé, caché dans une action, ou pas un media_player : 403 `not allowed`", async () => {
+    const tel = await b.device("telephone", "Tel M");
+    const car = await b.device("autoradio", "Voiture M");
+    const r = store.ranger("proprietaire", morceau("Chanson"), "telephone");
+    for (const lecteur of ["media_player.inconnu", "media_player.protege", "media_player.cache"]) {
+      const res = await tel("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur });
+      expect(res.status, lecteur).toBe(403);
+      expect(await json(res)).toEqual({ error: "not allowed" });
+    }
+    // Montré au téléphone, pas dans les vues de l'autoradio.
+    expect((await car("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.chambre" })).status).toBe(403);
+    expect(appels).toEqual([]);
+    expect(journal.join("\n")).not.toMatch(/Chanson/);
+  });
+
+  it("corps hors contrat : 400 (clé en plus, media_id du client, lecteur d'un autre domaine, vide)", async () => {
+    const tel = await b.device("telephone", "Tel N");
+    const r = store.ranger("proprietaire", morceau("Chanson"), "telephone");
+    for (const corps of [{ lecteur: "media_player.enceinte_salon", media_id: "http://ailleurs" }, { lecteur: "light.salon" }, { lecteur: "media_player.Salon" }, {}, []]) {
+      expect((await tel("POST", `/musique/reconnues/${r.id}/jouer`, corps)).status, JSON.stringify(corps)).toBe(400);
+    }
+    expect(appels).toEqual([]);
+  });
+
+  it("même droit que les autres routes des reconnues : mur, parleur, sans propriétaire : 403", async () => {
+    const r = store.ranger("proprietaire", morceau("Chanson"), "telephone");
+    for (const [role, owner] of [["mur", undefined], ["parleur", undefined], ["telephone", null]] as const) {
+      const send = await b.device(role, `X ${role}`, owner);
+      expect((await send("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" })).status, role).toBe(403);
+    }
+    expect(appels).toEqual([]);
+  });
+
+  it("Home Assistant échoue : 502 `maison injoignable`", async () => {
+    const tel = await b.device("telephone", "Tel O");
+    const r = store.ranger("proprietaire", morceau("Chanson"), "telephone");
+    panne = true;
+    const res = await tel("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" });
+    expect(res.status).toBe(502);
+    expect(await json(res)).toEqual({ error: "maison injoignable" });
+  });
+
+  it("quota des gestes : 20 par minute avec les suppressions (429)", async () => {
+    const tel = await b.device("telephone", "Tel P");
+    const r = store.ranger("proprietaire", morceau("Chanson"), "telephone");
+    for (let i = 0; i < GESTES_PAR_MINUTE; i++) expect((await tel("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" })).status).toBe(200);
+    expect((await tel("POST", `/musique/reconnues/${r.id}/jouer`, { lecteur: "media_player.enceinte_salon" })).status).toBe(429);
+    expect((await tel("DELETE", `/musique/reconnues/${r.id}`)).status).toBe(429);
+  });
+});
