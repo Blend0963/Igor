@@ -53,6 +53,7 @@ import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
+import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { findContactOnPhone, getPhoneAccess, isPhoneTool, PHONE_READ_REFUSAL, phoneHas, phoneReads, phoneTraceDetail, runPhoneTool, withheldAfterPhoneRead, type PhoneAccess } from "./phone-tools.js";
@@ -306,6 +307,15 @@ async function runToolCall(
       if (ctx && NOTES_LECTURES.has(toolName)) ctx.lecturePrivee = true;
       const out = executerOutilNotes(toolName, input, ctx?.notesPour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : `${JSON.stringify(out).length} caractères`} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // L'agenda d'Igor (llm/agenda-outils.ts) : celui de la personne du tour ; ce qui est lu est une donnée
+    // privée (plus rien ne sort ensuite), le journal ne dit que l'outil et le résultat, jamais un titre.
+    if (isAgendaOutil(toolName)) {
+      if (ctx && !isAgendaEcriture(toolName)) ctx.lecturePrivee = true;
+      const out = await outilAgenda(toolName, input, { personne: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, userMessage: ctx?.userMessage, unattended: ctx?.unattended, actions: ctx?.actions });
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : out.confirmation_required ? "aperçu" : Array.isArray(out.evenements) ? `${out.evenements.length} événement(s)` : "fait"} (${Date.now() - start}ms)`);
       return out;
     }
 
