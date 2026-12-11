@@ -13,10 +13,13 @@
  *    ligne par ligne (notes/fusion.ts), sinon votre texte devient une copie signalée : rien ne se perd.
  *  - Créer avec un identifiant déjà connu rend la note existante : la file d'un téléphone hors ligne
  *    peut être rejouée sans doublon.
+ *  - Le titre affiché suit une seule règle (notes/markdown.ts `titreAffiche`) : le « # … » de tête, sinon
+ *    le titre choisi par Igor (`titre_ia`, notes/titre-ia.ts), sinon la première ligne, sinon « Note ».
+ *    Le titre d'Igor ne touche jamais au texte : pas de version, seulement `modifiee` (pour les téléphones).
  */
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { appliquerOps, cases, titreDe, uneLigne, type OpListe, type ResultatOps } from "./markdown.js";
+import { appliquerOps, cases, titreAffiche, titreDe, uneLigne, type OpListe, type ResultatOps } from "./markdown.js";
 import { fusionner } from "./fusion.js";
 
 export const CORPS_MAX = 100 * 1024;
@@ -93,6 +96,7 @@ export interface Envoi {
 type Ligne = {
   id: string; proprietaire: string; commune: number; sorte: string; corps: string; etiquettes: string; epinglee: number;
   igor: string; local: number; version: number; cree: number; modifiee: number; par: string; conflit: number; supprimee: number | null;
+  titre_ia?: string | null; titre_ia_longueur?: number | null;
 };
 
 const PAR_DIT: Record<Par, string> = { site: "site", telephone: "téléphone", igor: "Igor" };
@@ -116,6 +120,11 @@ export class NotesStore {
   private readonly db: Database.Database;
   private readonly now: () => number;
   private readonly fuseau?: string;
+  /**
+   * Appelé après une création ou un changement de texte (le titre d'Igor, notes/titre-ia.ts, branché par
+   * coeur.ts). Ne doit rien attendre ; une exception y est avalée.
+   */
+  quandTexteChange?: (note: Note) => void;
 
   constructor(o: { chemin?: string; now?: () => number; fuseau?: string } = {}) {
     this.now = o.now ?? Date.now;
@@ -136,6 +145,18 @@ export class NotesStore {
         PRIMARY KEY (note, version)
       );
     `);
+    // Le titre d'Igor (11 décembre 2026) : deux colonnes ajoutées à une base d'avant, si elles manquent.
+    const colonnes = new Set((this.db.prepare("PRAGMA table_info(notes)").all() as Array<{ name: string }>).map((c) => c.name));
+    if (!colonnes.has("titre_ia")) this.db.exec("ALTER TABLE notes ADD COLUMN titre_ia TEXT");
+    if (!colonnes.has("titre_ia_longueur")) this.db.exec("ALTER TABLE notes ADD COLUMN titre_ia_longueur INTEGER");
+  }
+
+  private prevenir(n: Note): void {
+    try {
+      this.quandTexteChange?.(n);
+    } catch {
+      /* le titre d'Igor ne fait jamais échouer un envoi */
+    }
   }
 
   fermer(): void {
@@ -152,7 +173,7 @@ export class NotesStore {
     }
     return {
       id: l.id, proprietaire: l.proprietaire, commune: !!l.commune, sorte: l.sorte === "liste" ? "liste" : "note",
-      titre: titreDe(l.corps), corps: l.corps, etiquettes, epinglee: !!l.epinglee,
+      titre: titreAffiche(l.corps, l.titre_ia), corps: l.corps, etiquettes, epinglee: !!l.epinglee,
       igor: (NIVEAUX_IGOR as readonly string[]).includes(l.igor) ? (l.igor as NiveauIgor) : "fermee",
       local: !!l.local, version: l.version, cree: l.cree, modifiee: l.modifiee,
       par: (l.par in PAR_DIT ? l.par : "site") as Par, conflit: !!l.conflit,
@@ -221,7 +242,9 @@ export class NotesStore {
       .run(id, personne, c.commune ? 1 : 0, sorte, corps, JSON.stringify(nettoyerEtiquettes(c.etiquettes)), c.epinglee ? 1 : 0,
         c.igor && NIVEAUX_IGOR.includes(c.igor) ? c.igor : "fermee", c.local ? 1 : 0, t, t, par);
     this.garderVersion(id, 1, corps, par, t);
-    return { note: this.versNote(this.ligne(id)!), deja: false };
+    const note = this.versNote(this.ligne(id)!);
+    this.prevenir(note);
+    return { note, deja: false };
   }
 
   private ecrireCorps(n: Note, corps: string, par: Par): Note {
@@ -231,7 +254,28 @@ export class NotesStore {
     const v = n.version + 1;
     this.db.prepare("UPDATE notes SET corps = ?, version = ?, modifiee = ?, par = ? WHERE id = ?").run(corps, v, t, par, n.id);
     this.garderVersion(n.id, v, corps, par, t);
-    return this.versNote(this.ligne(n.id)!);
+    const note = this.versNote(this.ligne(n.id)!);
+    this.prevenir(note);
+    return note;
+  }
+
+  /** Le titre d'Igor gardé pour une note, et la longueur du texte qu'il a lu (notes/titre-ia.ts). */
+  titreIaDe(id: string): { titre?: string; longueur?: number } | undefined {
+    const l = this.ligne(id);
+    if (!l) return undefined;
+    return { titre: l.titre_ia ?? undefined, longueur: l.titre_ia_longueur ?? undefined };
+  }
+
+  /**
+   * Range le titre choisi par Igor : ni le texte ni `version` ne changent ; `modifiee` avance (au moins
+   * d'une milliseconde) pour que les téléphones le reçoivent. Rien pour une note inconnue ou à la corbeille.
+   */
+  poserTitreIa(id: string, titre: string, longueur: number): Note | undefined {
+    const l = this.ligne(id);
+    if (!l || l.supprimee != null) return undefined;
+    const t = Math.max(this.now(), l.modifiee + 1);
+    this.db.prepare("UPDATE notes SET titre_ia = ?, titre_ia_longueur = ?, modifiee = ? WHERE id = ?").run(titre, Math.max(0, Math.round(longueur)), t, id);
+    return this.versNote(this.ligne(id)!);
   }
 
   private dateCourte(t: number): string {
@@ -291,6 +335,8 @@ export class NotesStore {
       commune: (r.commune ?? n.commune) ? 1 : 0,
     };
     this.db.prepare("UPDATE notes SET etiquettes = ?, epinglee = ?, igor = ?, local = ?, commune = ?, modifiee = ? WHERE id = ?").run(v.etiquettes, v.epinglee, v.igor, v.local, v.commune, this.now(), id);
+    // Fermée à Igor : son titre s'efface, le titre redevient la première ligne.
+    if (v.igor === "fermee") this.db.prepare("UPDATE notes SET titre_ia = NULL, titre_ia_longueur = NULL WHERE id = ?").run(id);
     return this.versNote(this.ligne(id)!);
   }
 

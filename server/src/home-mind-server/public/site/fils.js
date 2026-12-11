@@ -177,21 +177,25 @@
     b.textContent = "";
     var i = el("input", null, b);
     i.value = f.titre; i.maxLength = 120;
-    el("div", "m", b, "Entrée : garder · Échap : annuler");
+    el("div", "m", b, "Entrée : garder · Échap : annuler · vide : Igor choisit");
     i.focus(); i.select();
     var fini = false;
     function finir(garder) {
       if (fini) return; fini = true;
       var v = i.value.replace(/\s+/g, " ").trim();
-      if (garder && v && v !== f.titre) renommer(f.id, v); else dessinerListe();
+      // Un nom effacé : Igor le choisit (sur ce qui a déjà été dit, ou au premier message).
+      if (garder && !v) renommer(f.id, null);
+      else if (garder && v !== f.titre) renommer(f.id, v); else dessinerListe();
     }
     i.onkeydown = function (e) { if (e.key === "Enter") finir(true); if (e.key === "Escape") finir(false); };
-    i.onblur = function () { finir(true); };
+    // Quitter le champ garde un nom tapé ; un champ vidé n'est rendu à Igor que par Entrée.
+    i.onblur = function () { finir(!!i.value.trim()); };
     i.onclick = function (e) { e.stopPropagation(); };
   }
   function renommer(id, titre) {
-    return req("PATCH", "/" + id, { titre: titre }).then(function () {
-      if (S.fil && S.fil.id === id) { S.fil.titre = titre; dessinerTete(); }
+    return req("PATCH", "/" + id, { titre: titre }).then(function (r) {
+      var nom = titre || (r && r.titre) || "Nouveau fil";
+      if (S.fil && S.fil.id === id) { S.fil.titre = nom; dessinerTete(); }
       return chargerListe();
     }).catch(function (e) { aide(e.message, true); dessinerListe(); });
   }
@@ -942,9 +946,9 @@
 
   function fenetreRenommer() {
     var fil = S.fil; if (!fil) return;
-    var f = fenetre("Renommer", "Le nom se voit dans la liste et sur vos autres écrans.");
+    var f = fenetre("Renommer", "Le nom se voit dans la liste et sur vos autres écrans. Laissez vide : Igor le choisit.");
     var i = el("input", null, f.boite); i.type = "text"; i.maxLength = 120; i.value = fil.titre;
-    var ok = function () { var v = i.value.replace(/\s+/g, " ").trim(); if (v) { f.fermer(); renommer(fil.id, v); } };
+    var ok = function () { var v = i.value.replace(/\s+/g, " ").trim(); f.fermer(); renommer(fil.id, v || null); };
     i.onkeydown = function (e) { if (e.key === "Enter") ok(); };
     boutons(f, [{ label: "Annuler", action: f.fermer }, { label: "Renommer", cls: "go", action: ok }]);
     i.focus(); i.select();

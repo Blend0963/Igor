@@ -1,6 +1,6 @@
 /*
  * La carte Sport du site (croquis 95, planche 3 ; conception « finir la montre », §1) : le tracé coloré selon
- * la mesure, sur Mapbox seul (fonds Standard, Topo et Satellite, relief 3D avec son exagération), le jeton
+ * la mesure, sur Mapbox seul (fonds Mapbox Standard et Satellite seulement, relief 3D avec son exagération), le jeton
  * public donné par /site/geo/mapbox. Sans jeton ou sans réseau : un fond uni et le tracé dessiné ici.
  * En plus : les bornes kilométriques, la portion choisie mise en avant, les photos de la sortie à leur
  * place, « Tous mes passages » (carte de chaleur) et le lien avec le profil dans les deux sens (passer sur
@@ -13,8 +13,9 @@
   var C = window.Coeur, K = window.SportCalculs, el = C.el, bouton = C.bouton;
   var SVG = "http://www.w3.org/2000/svg";
   var MAPBOX_JS = "https://api.mapbox.com/mapbox-gl-js/v3.36.0/mapbox-gl.js", MAPBOX_CSS = "https://api.mapbox.com/mapbox-gl-js/v3.36.0/mapbox-gl.css";
-  var FONDS = [["standard", "Standard"], ["outdoors", "Topo"], ["satellite", "Satellite"]];
-  var STYLES = { outdoors: "mapbox://styles/mapbox/outdoors-v12", satellite: "mapbox://styles/mapbox/satellite-streets-v12" };
+  // Retour du 11 décembre au soir : seulement le fond Mapbox et le satellite (un « outdoors » retenu redevient standard).
+  var FONDS = [["standard", "Mapbox"], ["satellite", "Satellite"]];
+  var STYLES = { satellite: "mapbox://styles/mapbox/satellite-streets-v12" };
   var EXAGERATIONS = [1, 1.5, 2, 3];
   var DEM = "mapbox://mapbox.mapbox-terrain-dem-v1";
   var CHALEUR = ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(90,169,214,0)", 0.15, "rgba(90,169,214,0.55)", 0.4, "#7fb58f", 0.65, "#e2c84a", 0.85, "#e2a94a", 1, "#e0372f"];

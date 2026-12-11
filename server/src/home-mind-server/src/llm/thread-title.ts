@@ -50,7 +50,7 @@ export function createTitleGenerator(config: Config): TitleGenerator | undefined
   const model = config.extractionModel ?? config.llmModel;
   if (config.llmProvider === "anthropic") {
     if (!config.anthropicApiKey) return undefined;
-    const client = new Anthropic({ apiKey: config.anthropicApiKey });
+    const client = new Anthropic({ apiKey: config.anthropicApiKey, timeout: 20000 });
     return async (message) => {
       try {
         const res = await client.messages.create({

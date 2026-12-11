@@ -7,7 +7,7 @@
  */
 (function () {
   "use strict";
-  var C = window.Coeur, el = C.el, ico = C.ico, bouton = C.bouton;
+  var C = window.Coeur, el = C.el, ico = C.ico, bouton = C.bouton, NT = window.NotesTitre;
   var IGOR = [["fermee", "Fermée à Igor", "lock-outline"], ["lecture", "Igor peut la lire", "eye-outline"], ["ajout", "Igor peut lire et ajouter", "pencil-outline"]];
   var IGOR_DE = {}; IGOR.forEach(function (x) { IGOR_DE[x[0]] = x; });
   var CASE = /^(\s*[-*+]) \[( |x|X)\] (.*)$/;
@@ -250,16 +250,22 @@
   }
 
   function edition(p, n) {
-    el("label", "l", p, "Le texte (Markdown : « # Titre », « - [ ] case »)");
-    var ta = el("textarea", "edit", p); ta.value = n.corps; ta.rows = 18; ta.setAttribute("aria-label", "Le texte de la note");
+    // Le titre choisi est le « # … » de tête : un champ à lui ; vidé, le titre redevient automatique.
+    var parts = NT.separer(n.corps);
+    el("label", "l", p, "Titre");
+    var ti = el("input", "titre-champ", p); ti.value = parts.titre; ti.maxLength = 80; ti.setAttribute("aria-label", "Le titre de la note");
+    ti.placeholder = "Vide : choisi par Igor si la note lui est ouverte, sinon sa première ligne";
+    el("label", "l", p, "Le texte (Markdown : « ## Partie », « - [ ] case »)");
+    var ta = el("textarea", "edit", p); ta.value = parts.texte; ta.rows = 18; ta.setAttribute("aria-label", "Le texte de la note");
     var err = el("div", "erreur", p);
     var bb = el("div", "btns", p);
     bouton("Annuler", "", bb, null, function () { etat.edition = false; panneau(); });
     var go = bouton("Enregistrer", "go", bb, "check", function () {
       go.disabled = true;
-      envoyer(n, ta.value).then(function () { etat.edition = false; C.toast("Enregistrée."); dessiner(); }, function (e) { go.disabled = false; err.textContent = e.message; });
+      envoyer(n, NT.assembler(ti.value, ta.value)).then(function () { etat.edition = false; C.toast("Enregistrée."); dessiner(); }, function (e) { go.disabled = false; err.textContent = e.message; });
     });
-    ta.addEventListener("keydown", function (e) { if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go.click(); } });
+    var raccourci = function (e) { if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go.click(); } };
+    ta.addEventListener("keydown", raccourci); ti.addEventListener("keydown", raccourci);
     setTimeout(function () { ta.focus(); }, 0);
   }
 
@@ -391,12 +397,26 @@
   }
 
   /** Une nouvelle note ou liste : créée tout de suite, ouverte en modification. */
+  /** Une nouvelle note ou liste : titre facultatif ; vide, aucune ligne « # Nouvelle note » n'est écrite. */
   function nouvelle(sorte) {
-    var corps = sorte === "liste" ? "# Liste\n" : "# Nouvelle note\n\n";
-    C.api("POST", "/notes", { corps: corps, sorte: sorte }).then(function (r) {
-      remplacer(r.note); etat.ouverte = r.note; etat.edition = sorte !== "liste"; etat.filtre = "toutes";
-      history.replaceState(null, "", "#" + r.note.id); dessiner();
-    }, function (e) { C.toast(e.message); });
+    C.dialogue(function (d, fermer) {
+      el("h3", "", d, sorte === "liste" ? "Nouvelle liste" : "Nouvelle note");
+      el("label", "l", d, "Titre (facultatif)");
+      var inp = el("input", "", d); inp.maxLength = 80; inp.setAttribute("aria-label", "Titre");
+      el("p", "aide", d, sorte === "liste" ? "Laissez vide : la liste s'appellera « Liste »." : "Laissez vide : Igor le choisira si la note lui est ouverte, sinon sa première ligne.");
+      var pied = el("div", "dfoot", d);
+      bouton("Annuler", "", pied, null, fermer);
+      var go = bouton("Créer", "go", pied, null, function () {
+        go.disabled = true;
+        C.api("POST", "/notes", { corps: NT.corpsNouvelle(sorte, inp.value), sorte: sorte }).then(function (r) {
+          fermer();
+          remplacer(r.note); etat.ouverte = r.note; etat.edition = sorte !== "liste"; etat.filtre = "toutes";
+          history.replaceState(null, "", "#" + r.note.id); dessiner();
+        }, function (e) { go.disabled = false; C.toast(e.message); });
+      });
+      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go.click(); } });
+      setTimeout(function () { inp.focus(); }, 0);
+    });
   }
 
   // L'adresse « /site/notes#<id> » ouvre la note (le lien d'un rappel).

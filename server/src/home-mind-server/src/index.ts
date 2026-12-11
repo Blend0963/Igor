@@ -34,6 +34,7 @@ import { VoiceJournal } from "./memory/voice-journal.js";
 import { createSttDirect, createSttService, sttModelFor } from "./stt/stt-service.js";
 import { createTtsService } from "./tts/tts-service.js";
 import { configureMediaStore } from "./llm/media-store.js";
+import { creerTitreNoteEnLigne, creerTitreNoteLocal } from "./notes/titre-ia.js";
 import { createTitleGenerator } from "./llm/thread-title.js";
 import { WorkspaceStore } from "./memory/workspace-store.js";
 import { AttachmentStore } from "./files/attachments.js";
@@ -473,10 +474,12 @@ app.use("/api", (await import("./api/musique-route.js")).createMusiqueRouter(mus
 // The replies being written, shared by the panel's routes and the threads (site/fils.ts).
 const running = new RunningTurns();
 const generateTitle = createTitleGenerator(config);
+// Le titre des notes sans titre choisi : en ligne pour une note ouverte, le modèle local pour une note « local ».
+const titreNotes = { enLigne: creerTitreNoteEnLigne(config), local: creerTitreNoteLocal(config) };
 const models = createModelLister(config, config.openaiApiKey);
 // Le cœur (coeur.ts) : réglages, porte de Home Assistant, fils, mémoire, rappels, coûts.
 const coeur = new Coeur({
-  reglages, haLink, dataDir, llm, memory, conversations, workspace, running, generateTitle, models, scheduler,
+  reglages, haLink, dataDir, llm, memory, conversations, workspace, running, generateTitle, titreNotes, models, scheduler,
   prompts: { commune: config.customPrompt, fil: config.customPromptThread, code: config.customPromptCode },
 });
 // L'agenda : la synchronisation avec Nextcloud, quand elle est réglée (Réglages d'Igor › Agenda).

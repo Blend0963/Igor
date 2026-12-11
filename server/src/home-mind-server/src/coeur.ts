@@ -29,6 +29,7 @@ import type { MemoireDeps } from "./site/memoire.js";
 import { mountRappels } from "./site/rappels-routes.js";
 import { NotesStore } from "./notes/store.js";
 import { mountNotes } from "./notes/routes.js";
+import { TitreIa, type GenerateurTitreNote } from "./notes/titre-ia.js";
 import { setNotesAccess } from "./llm/notes-outils.js";
 import { livraisonRappels, livrerAlerteAgenda, type RappelsDeps } from "./site/rappels.js";
 import { AlertesAgenda } from "./agenda/alertes.js";
@@ -66,6 +67,8 @@ export interface CoeurOptions {
   workspace?: WorkspaceStore;
   running: RunningTurns;
   generateTitle?: TitleGenerator;
+  /** Les modèles qui titrent les notes sans titre choisi (notes/titre-ia.ts) : en ligne, et celui de la maison. */
+  titreNotes?: { enLigne?: GenerateurTitreNote; local?: GenerateurTitreNote };
   models?: () => Promise<ModelChoices>;
   /** Les consignes : commune (CUSTOM_PROMPT), des fils (prompt_fil), d'Igor Code (prompt_code). */
   prompts: { commune?: string; fil?: string; code?: string };
@@ -135,6 +138,9 @@ export class Coeur {
       this.notes = new NotesStore({ chemin: dans("notes.db") });
       this.notes.purger();
       setInterval(() => { try { this.notes?.purger(); } catch { /* réessayé demain */ } }, 24 * 3600 * 1000).unref();
+      // Le titre d'Igor : après une création ou un changement de texte, sans attente (notes/titre-ia.ts).
+      const titres = new TitreIa({ store: this.notes, ...o.titreNotes, log: this.log });
+      this.notes.quandTexteChange = (n) => { void titres.planifier(n); };
     } catch (e) {
       this.log(`[notes] magasin indisponible : ${e instanceof Error ? e.message : "?"}`);
     }

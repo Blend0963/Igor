@@ -22,7 +22,7 @@
  */
 import type { ToolDefinition } from "./tool-definitions.js";
 import { toolRefusal, type TurnPolicy } from "./tool-policy.js";
-import { cle, decouperDictee, plier, uneLigne, type OpListe } from "../notes/markdown.js";
+import { cle, decouperDictee, plier, titreChoisi, uneLigne, type OpListe } from "../notes/markdown.js";
 import { ErreurNotes, type Note, type NotesStore } from "../notes/store.js";
 
 export const NOTES_CHERCHER = "notes_chercher";
@@ -120,11 +120,14 @@ function trouver(parmi: Note[], quoi: unknown): Note | Note[] | undefined {
   const parId = parmi.find((n) => n.id === q);
   if (parId) return parId;
   const k = plier(q);
-  const exacts = parmi.filter((n) => plier(n.titre) === k);
+  // Une note « locale » ne se retrouve que par le titre que la personne a écrit, jamais par celui que le modèle
+  // local lui a donné : sinon le modèle en ligne pourrait en sonder le sujet.
+  const nom = (n: Note) => (n.local ? titreChoisi(n.corps) : n.titre);
+  const exacts = parmi.filter((n) => plier(nom(n)) === k);
   if (exacts.length === 1) return exacts[0];
   const mots = cle(q).split(" ").filter((m) => m.length > 1);
   const proches = parmi.filter((n) => {
-    const t = ` ${cle(n.titre)} `;
+    const t = ` ${cle(nom(n))} `;
     return mots.length > 0 && mots.every((m) => t.includes(` ${m}`));
   });
   return proches.length === 1 ? proches[0] : proches.length ? proches : undefined;
