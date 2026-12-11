@@ -16,6 +16,9 @@
 .md .case.faite span { color: var(--mute); text-decoration: line-through; }
 .ajout { display: flex; gap: 8px; margin-top: 8px; }
 .ajout input { flex: 1; min-width: 0; }
+input.titre-champ { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.dialogue input { width: 100%; box-sizing: border-box; }
+.dialogue p.aide { color: var(--dim); font-size: 13px; margin: 6px 0 0; }
 textarea.edit { font-family: Rubik, Barlow, monospace; font-size: 14px; min-height: 340px; }
 button.lien { background: none; padding: 0 6px; color: var(--dim); }
 .petit { font-size: 12.5px; margin-top: 10px; }

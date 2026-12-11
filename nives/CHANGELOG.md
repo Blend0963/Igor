@@ -1,6 +1,7 @@
 ## 0.79.1 — Carte Sport : seulement le fond Mapbox et le satellite
 
 - **La carte Sport n'a plus que deux fonds** : Mapbox et Satellite. Le fond Topo est retiré ; si vous l'aviez choisi, la carte s'ouvre sur le fond Mapbox.
+- **Le titre des notes** (page Notes) : le titre devient facultatif. À la création, laissez-le vide : Igor en choisit un court si la note lui est ouverte (le modèle de la maison pour une note « seulement le modèle local »), sinon c'est sa première ligne ; plus de « Nouvelle note » écrit dans le texte. En modification, un champ « Titre » au-dessus du texte : rempli, c'est votre titre ; vidé, le titre redevient automatique. Une note fermée à Igor n'est jamais lue pour cela, et la fermer efface le titre qu'il avait choisi.
 
 ## 0.79.0 — La montre complète : plus aucun fichier perdu, l'état de la montre, la forme et la VFC, la carte Sport et ses photos, « Rentrer »
 

@@ -47,6 +47,19 @@ describe("Les outils des notes : la permission « Igor peut lire » est appliqu�
     expect(store.lire("alex", secret)?.corps).toContain("une ligne");
   });
 
+  it("le titre d'Igor passe par la même règle ; celui d'une note « locale » ne part jamais (titre des notes, § 2)", () => {
+    const ouverte = store.creer("alex", { corps: "rappeler le plombier pour la fuite", igor: "lecture" }, "site").note.id;
+    store.poserTitreIa(ouverte, "Fuite chez le plombier", 34);
+    store.poserTitreIa(secret, "Titre local secret", 4);
+    const locale = store.creer("alex", { corps: "", sorte: "liste", igor: "ajout", local: true }, "site").note.id;
+    store.poserTitreIa(locale, "Cadeaux cachés", 30);
+    const c = appel("notes_chercher", { texte: "plombier" });
+    expect(c.notes.map((n: { titre: string }) => n.titre)).toEqual(["Fuite chez le plombier"]);
+    expect(appel("notes_lire", { note: "Fuite chez le plombier" })).toMatchObject({ success: true, titre: "Fuite chez le plombier" });
+    const tout = JSON.stringify([appel("notes_chercher", {}), appel("liste_ajouter", { elements: ["pain"], liste: locale }), appel("notes_ajouter", { note: secret, lignes: ["x"] })]);
+    expect(tout).not.toMatch(/Titre local secret|Cadeaux cachés/);
+  });
+
   it("une liste « locale » : ni son titre ni ce qu'elle contient ne partent au modèle (relecture de sécurité)", () => {
     store.creer("alex", { corps: "# Outils de bricolage\n", sorte: "liste", igor: "ajout" }, "site");
     const cadeaux = store.creer("alex", { corps: "# Cadeaux secrets pour Alice\n- [ ] bague", sorte: "liste", igor: "ajout", local: true }, "site").note.id;

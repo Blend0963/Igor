@@ -54,6 +54,37 @@ export function titreDe(corps: string): string {
   return sansMarques(l).slice(0, TITRE_MAX);
 }
 
+/**
+ * Le titre CHOISI (conception « titre des notes » du 11 décembre 2026, § 1) : la première ligne non vide
+ * (hors bloc de code), quand c'est un titre de niveau 1 « # … » ; sinon "".
+ */
+export function titreChoisi(corps: string): string {
+  const { lignes, code } = lignesDe(corps);
+  const i = lignes.findIndex((l, n) => l.trim() !== "" && !code[n]);
+  if (i < 0) return "";
+  const t = /^#\s+(.*)$/.exec(lignes[i].trim());
+  return t ? sansMarques(t[1]).slice(0, TITRE_MAX) : "";
+}
+
+/**
+ * Le titre AFFICHÉ, une seule règle (même conception, § 2) : le titre choisi, sinon celui d'Igor
+ * (`titre_ia`), sinon la première ligne (`titreDe`), sinon « Note ».
+ */
+export function titreAffiche(corps: string, titreIa: string | null | undefined): string {
+  return titreChoisi(corps) || (titreIa ?? "").trim().slice(0, TITRE_MAX) || titreDe(corps) || "Note";
+}
+
+/** La longueur du texte sans marques (titres, puces, cases, citations, gras, liens) : le seuil du titre d'Igor. */
+export function longueurTexte(corps: string): number {
+  return corps
+    .split("\n")
+    .map((l) => sansMarques(l.trim().replace(/^(#{1,6}\s+|[-*+] \[( |x|X)\] |[-*+] |>\s?|\d+\. |```|~~~)/, "")))
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim().length;
+}
+
 export interface Case {
   ligne: number;
   coche: boolean;
