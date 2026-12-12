@@ -17,5 +17,4 @@ __pycache__/
 
 # Cards test bench output (screenshots)
 cards/test/sortie/
-cards/test/out/
 server/src/home-mind-server/scripts/sortie/
