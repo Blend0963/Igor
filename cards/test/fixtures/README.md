@@ -9,8 +9,9 @@ Lagune et Ardoise (`cards/test/apercu-themes.mjs`) sans jeton Mapbox.
   récrit au schéma Streets v8 par `streets-v8-depuis-protomaps.mjs` :
   `water`, `waterway`, `landuse`, `landcover` (tiré de `landuse`, jusqu'au zoom 12),
   `building`, `road`, `place_label`, `natural_label`.
-- **Zone** : Annecy, le lac et la ville (longitude 6,08 à 6,20, latitude 45,84 à 45,93).
-  Le lac exerce la bande des hauts-fonds, le Thiou les cours d'eau. Aucun point
+- **Zone** : Annecy, le lac et la ville, en Haute-Savoie. Aux hauts zooms, environ
+  6,08 à 6,20 E et 45,84 à 45,93 N ; les tuiles des zooms 10 et 11, plus grandes,
+  couvrent environ 5,9 à 6,4 E et 45,77 à 46,12 N. Le lac exerce la bande des hauts-fonds, le Thiou les cours d'eau. Aucun point
   d'intérêt, aucune adresse.
 - Les géométries sont celles de l'extrait (étendue 4096, marge de 64 unités, 128 pour
   l'eau), sauf les bâtiments, simplifiés sous le pixel et sans les plus petits.

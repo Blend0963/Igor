@@ -315,7 +315,7 @@ await page.evaluate(() => { window.__toasts = []; document.getElementById("site"
 await attends(false);
 await page.waitForTimeout(800);
 const repli = await page.evaluate(() => { const c = document.getElementById("site"), s = c.map.getStyle(); return { theme: c.themeGet(), stored: localStorage.getItem("igor-theme"), meta: s.metadata || {}, layers: (s.layers || []).length, toasts: window.__toasts.slice() }; });
-check(repli.theme === "igor" && repli.stored === "lagune" && !repli.meta["igor:theme"] && repli.toasts.some((t) => /Lagune/.test(t) && /Igor/.test(t)),
+check(repli.theme === "igor" && repli.stored === "lagune" && !repli.meta["igor:theme"] && repli.toasts.some((t) => /Lagune/.test(t) && /Igor/.test(t) && /réponse 503/.test(t)),
   "le style de Lagune ne se charge pas : la carte repart en thème Igor pour cette fois, le choix gardé ne change pas, l'écran dit pourquoi", JSON.stringify(repli));
 let errRepli = errors.slice(e2);
 check(errRepli.every((x) => /503|Failed to load resource/.test(x)), "le repli ne laisse que l'erreur du style refusé", errRepli.join(" | "));
@@ -328,10 +328,29 @@ await page.evaluate(() => { window.__toasts = []; const c = document.getElementB
 await attends(false);
 await page.waitForTimeout(800);
 const repli2 = await page.evaluate(() => { const c = document.getElementById("site"); let meta = { "igor:theme": "style jamais chargé" }; try { meta = c.map.getStyle().metadata || {}; } catch (e) { /* pas de repli : le style n'est jamais chargé */ } return { theme: c.themeGet(), stored: localStorage.getItem("igor-theme"), meta, toasts: window.__toasts.slice() }; });
-check(repli2.theme === "igor" && repli2.stored === "lagune" && !repli2.meta["igor:theme"] && repli2.toasts.some((t) => /Lagune/.test(t) && /Igor/.test(t)),
+check(repli2.theme === "igor" && repli2.stored === "lagune" && !repli2.meta["igor:theme"] && repli2.toasts.some((t) => /Lagune/.test(t) && /Igor/.test(t) && /style illisible/.test(t)),
   "le style de Lagune répond 200 mais illisible : le repli vers Igor se déclenche aussi, avec sa note", JSON.stringify(repli2));
 errRepli = errRepli.concat(errors.slice(e2b));
 illisible = "";
+// Une erreur sans adresse après `style.load` (un calque d'Igor refusé par calquesApply) :
+// le style est chargé, la garde est levée, la carte reste en Lagune.
+await page.evaluate(() => {
+  window.__toasts = [];
+  const c = document.getElementById("site"), orig = c.calquesApply;
+  c.calquesApply = function () {
+    if (this.mbThemeStyle && this.themeGet() === "lagune" && !window.__calqueRefuse) {
+      window.__calqueRefuse = true;
+      this.map.fire("error", { error: new Error("calque refusé (essai du banc)") });
+    }
+    return orig.apply(this, arguments);
+  };
+  c.themeSet("ardoise"); c.themeSet("lagune");
+});
+await attends(false);
+await page.waitForTimeout(800);
+const apres = await page.evaluate(() => { const c = document.getElementById("site"); delete c.calquesApply; return { fired: !!window.__calqueRefuse, theme: c.themeGet(), down: c.mbThemeDown || "", meta: (c.map.getStyle().metadata || {})["igor:theme"] || "", toasts: window.__toasts.slice() }; });
+check(apres.fired && apres.theme === "lagune" && !apres.down && apres.meta === "lagune" && !apres.toasts.some((t) => /indisponible/.test(t)),
+  "une erreur sans adresse après style.load (calque d'Igor refusé) ne fait pas repartir la carte en thème Igor", JSON.stringify(apres));
 
 // 6. Le panneau des calques, Ardoise nuit, à 1024×600.
 const e3 = errors.length;

@@ -110,18 +110,21 @@
       return o + this.nivesUrl("styles/" + this.themeGet() + ".json?t=" + (this.lightPreset() === "night" ? "nuit" : "jour") + "&p=" + this.policeGet()
         + "&b3=" + (LB.b3 == null || Number(LB.b3) ? 1 : 0) + "&o=" + encodeURIComponent(o));
     },
-    // Le repli : le style ne se charge pas avant la première image (igor-geo absent,
-    // refus, réponse illisible ou style invalide) : le thème Igor pour cette fois, et l'écran
-    // dit pourquoi. Sans URL, sans source ni tuile, l'erreur est celle du style ; avec une URL,
-    // seulement si c'est celle du style.
+    // Le repli : le style ne se charge pas (igor-geo absent, refus, réponse illisible ou
+    // style invalide) : le thème Igor pour cette fois, et l'écran dit pourquoi. Ces erreurs
+    // viennent toutes avant `style.load` : la garde s'arrête là, pour qu'un calque d'Igor
+    // refusé ensuite (calquesApply, à `style.load`) ne fasse pas repartir la carte. Sans URL,
+    // sans source ni tuile, l'erreur est celle du style ; avec une URL, seulement si c'est
+    // celle du style. Écouté avant le `style.load` de mapboxMap, donc levé avant les calques
+    // (par `on` : le moteur appelle les écouteurs `once` après les autres).
     themeStyleWatch(map) {
       var t = this.themeGet(), first = false;
-      map.once("load", () => { first = true; });
+      map.on("style.load", () => { first = true; });
       map.on("error", (e) => {
         var er = (e && e.error) || {}, u = String(er.url || "");
         if (first || this.map !== map || this.mbThemeDown || e.sourceId || e.tile || (u && u.indexOf("/styles/" + t + ".json") < 0)) return;
         var nom = (GPS_THEMES.find((x) => x[0] === t) || [t, t])[1];
-        this.mbThemeDown = er.status ? "réponse " + er.status : String(er.message || "style illisible").slice(0, 90);
+        this.mbThemeDown = er.status ? "réponse " + er.status : "style illisible";  // jamais le message brut du moteur
         this.toast("Thème " + nom + " indisponible · " + this.mbThemeDown + " · thème Igor à la place", 10000);
         setTimeout(() => this.restartMap(), 0);
       });

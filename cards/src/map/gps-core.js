@@ -2128,7 +2128,7 @@
       this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.drvBig = null; this.sizeBase = null;
       this.roads = null;  // les routes de l'ancien style : la nouvelle carte liste les siennes à style.load
       if (this.mapboxCfg && !this.wantMapbox()) { this.mapboxCfg = null; var mlc = this.root && this.root.querySelector("link[data-ml-css]"); if (mlc) mlc.setAttribute("href", GPS_MAPLIBRE + ".css"); }
-      this.mbThemeAt = 0; this.mbLookKept = null;
+      this.mbThemeAt = 0; this.mbLookKept = null; this.mbThemeStyle = false;  // mapboxMap le refait ; TomTom ou le secours, jamais
       try { this.$("card").classList.toggle("spare", !!this.spareOn); this.$("card").classList.remove("mbx"); } catch (e) { /* no card */ }
       if (p) this.init(p);
     },
