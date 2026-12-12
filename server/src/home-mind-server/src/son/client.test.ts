@@ -38,7 +38,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 
 describe("l'adresse du son", () => {
   it("http seulement vers une adresse privée (10/8, 172.16/12, 192.168/16), sinon https", () => {
-    expect(adresseSonValide("http://10.45.110.3:8790")).toBe(true);
+    expect(adresseSonValide("http://10.0.0.5:8790")).toBe(true);
     expect(adresseSonValide("http://172.16.0.1:8790")).toBe(true);
     expect(adresseSonValide("http://172.31.255.254")).toBe(true);
     expect(adresseSonValide("http://192.168.1.20:8790/")).toBe(true);

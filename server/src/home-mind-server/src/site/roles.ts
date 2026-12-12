@@ -154,10 +154,10 @@ export function parseRoles(json: unknown): Role[] {
     for (const from of role.positions) if (!roles.some((r) => r.device && r.name === from)) throw new Error(`role "${role.name}" receives the positions of "${from}", which is not a device role`);
     if (role.key_locked !== undefined && !roles.some((r) => r.device && !r.admin && r.name === role.key_locked)) throw new Error(`role "${role.name}": key_locked names "${role.key_locked}", which is not a device role (nor may it be an admin one)`);
     if (role.key_locked !== undefined) {
-      // Le rôle verrouillé ne fait rien : ni mur, ni parole, ni commande, ni second verrou.
+      // Le rôle verrouillé ne fait rien : ni mur, ni parole, ni commande, ni son, ni second verrou.
       const ferme = roles.find((r) => r.name === role.key_locked)!;
-      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none")
-        throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, phone, drive nor see the map`);
+      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son)
+        throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, set the sound, phone, drive nor see the map`);
     }
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }

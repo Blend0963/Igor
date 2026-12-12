@@ -65,7 +65,7 @@ describe("parseRoles et key_locked", () => {
     expect(() => parseRoles({ roles: [{ ...base, admin: true, key_locked: "v" }, { name: "v", device: true }] })).toThrow(/admin/);
   });
   it("refuse un rôle verrouillé qui parle, commande, ou est lui-même un mur", () => {
-    for (const ferme of [{ talk: true }, { wall: true, key_locked: "mur" }, { call: [{ services: ["light.turn_on"], bare: true }] }, { geo: "carte" }]) {
+    for (const ferme of [{ talk: true }, { wall: true, key_locked: "mur" }, { call: [{ services: ["light.turn_on"], bare: true }] }, { geo: "carte" }, { son: true }]) {
       expect(() => parseRoles({ roles: [{ ...base, key_locked: "v" }, { name: "v", device: true, ...ferme }] })).toThrow(/locked role/);
     }
   });
