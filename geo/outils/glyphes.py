@@ -23,7 +23,7 @@ OUTIL_VERSION = "1.5.1"
 GOOGLE_FONTS_COMMIT = "97b86ff6f36da243cc5de16185f9e82eebec2970"
 BASE = f"https://raw.githubusercontent.com/google/fonts/{GOOGLE_FONTS_COMMIT}/ofl"
 PLAGES = [(0, 255), (256, 511), (512, 767), (768, 1023), (1024, 1279),
-          (7936, 8191), (8192, 8447), (8448, 8703)]
+          (7680, 7935), (7936, 8191), (8192, 8447), (8448, 8703)]
 SORTIE = Path(__file__).resolve().parent.parent / "igor_geo" / "glyphes"
 
 # (famille, source, graisse si variable, style)

@@ -117,6 +117,17 @@ def test_chemin_hostile(data_dir):
     _avec(data_dir, s)
 
 
+def test_saut_de_ligne_final_refuse(data_dir):
+    """Un saut de ligne en fin de plage ou de pile (`%0A`) : refusé (400), pas lu comme un nom."""
+    async def s(c):
+        for u in ["/geo/styles/fonts/oswald/Oswald%20Regular/0-255%0A.pbf",
+                  "/geo/styles/fonts/oswald/Oswald%20Regular%0A/0-255.pbf"]:
+            r = await c.get(u, headers=HB())
+            assert r.status == 400, u
+
+    _avec(data_dir, s)
+
+
 def test_niveau_carte_suffit_niveau_none_refuse(data_dir):
     async def s(c):
         assert (await c.get("/geo/styles/lagune.json", headers=HB("carte"))).status == 200

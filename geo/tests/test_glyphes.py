@@ -19,3 +19,10 @@ def test_licences_jointes():
 
 def test_poids_total_raisonnable():
     assert sum(p.stat().st_size for p in GLYPHES.rglob("*.pbf")) < 12_000_000
+
+
+def test_chaque_face_a_le_latin_etendu_additionnel():
+    """U+1E00–U+1EFF (vietnamien, gallois, translittérations) : la plage 7680-7935."""
+    for f in FACES:
+        p = GLYPHES / f / "7680-7935.pbf"
+        assert p.is_file() and p.stat().st_size > 1000, f

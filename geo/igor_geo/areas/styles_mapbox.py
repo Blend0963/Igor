@@ -23,8 +23,8 @@ from ..registry import REGISTRY
 from . import fonds
 
 GLYPHES = Path(__file__).resolve().parent.parent / "glyphes"
-_PLAGE = re.compile(r"^\d{1,5}-\d{1,5}$")
-_PILE = re.compile(r"^[A-Za-z0-9 ,_\-]+$")  # des noms de police séparés par des virgules, rien d'autre
+_PLAGE = re.compile(r"\d{1,5}-\d{1,5}")  # fullmatch : ni préfixe, ni suffixe, ni saut de ligne final
+_PILE = re.compile(r"[A-Za-z0-9 ,_\-]+")  # fullmatch ; des noms de police séparés par des virgules, rien d'autre
 PILE_MAX = 256
 CACHE_STYLE = {"Cache-Control": "max-age=3600"}
 CACHE_GLYPHES = {"Cache-Control": "max-age=604800", "Content-Type": "application/x-protobuf"}
@@ -78,7 +78,7 @@ async def glyphes(geo, request):
     police = request.match_info["police"]
     pile = request.match_info["fontstack"]
     rng = request.match_info["rng"]
-    if police not in TM.POLICES or len(pile) > PILE_MAX or not _PILE.match(pile) or not _PLAGE.match(rng):
+    if police not in TM.POLICES or len(pile) > PILE_MAX or not _PILE.fullmatch(pile) or not _PLAGE.fullmatch(rng):
         return web.Response(status=400)
     face = remplacement(pile, police)  # un nom de face connu : jamais un chemin saisi
     fichier = GLYPHES / face / f"{rng}.pbf"
