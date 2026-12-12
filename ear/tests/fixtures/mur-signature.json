@@ -1,0 +1,11 @@
+{
+  "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9rV+hunlrTNHv80a/5fDxpNKuh9ToIWJjOD7BsSZOOewv/NFuDShLBvikgtjkT8RzFGdNIc1su55OB447iPpBQ==",
+  "deviceId": "0123456789abcdef01234567",
+  "method": "POST",
+  "host": "igor.example",
+  "url": "/site/app/recu?x=1",
+  "time": 1700000000000,
+  "nonce": "bm9uY2Vfbm9uY2Vfbm9uY2U",
+  "body": "{\"ids\":[\"m1\",\"m2\"]}",
+  "signature": "MEQCIB8pmGqOnwQUBOhXgLFjIISB9tYiomabTR6vy9BqMDKhAiB+tbEvKVZaPUxmLNE4D632pkjxdN8gSQUjLwyS1CkwbQ=="
+}
