@@ -341,6 +341,8 @@ export function createRouter(
     diagnostics?: (paid: boolean) => Promise<DiagnosticResult[]>;
     models?: () => Promise<ModelChoices>;
     attachments?: AttachmentStore;
+    /** Le mur (site/mur-branchement.ts) : une réponse dite par la voix de la maison y est publiée, clé présente. */
+    mur?: (question: string, reponse: string) => void;
   } = {}
 ): Router {
   const router = Router();
@@ -359,6 +361,12 @@ export function createRouter(
   }
 
   /** The cost counter: one row per request that reached a model. */
+  /** Une réponse de la voix de la maison (porte de Home Assistant, satellite, hors fil) part au mur, sans attente. */
+  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown): void {
+    if (!extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return;
+    try { extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
+  }
+
   function recordUsage(userId: string, conversationId: string | undefined, usage: RequestUsage | undefined): void {
     if (!workspace || !usage) return;
     try {
@@ -449,6 +457,7 @@ export function createRouter(
           live ? { onChunk: live.chunk, onTurn: live.newTurn, onStatus: live.status } : undefined
         );
         recordUsage(request.userId, request.conversationId, response.usage);
+        versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
         const title = await saveTitle?.().catch(() => undefined);
         res.json(title ? { ...response, title } : response);
       } finally {
@@ -559,6 +568,7 @@ export function createRouter(
         live?.finish();
       }
       recordUsage(request.userId, request.conversationId, response.usage);
+      versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
       await titled;
 
       // Send final complete response

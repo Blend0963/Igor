@@ -1,0 +1,191 @@
+// Essai de la page de la toile du mur (T8) : verrou, alarme, veille, toile, barre du bas.
+// Exigence : tactile seul, portrait 1080×1920, jamais bloqué (« Accueil » ramène toujours la veille).
+//   node cards/test/toile.mjs
+import { playwright, check, bilan, ouvrirMur, mode, dansToile, toucher, centre, attendre, avancer, capture, accueil, PLAN_DEUX } from "./toile-banc.mjs";
+
+const { chromium } = playwright();
+const browser = await chromium.launch();
+
+// ---------- verrou ----------
+{
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "verrou", version: 3 }, horloge: new Date("2026-12-12T21:47:00") });
+  await avancer(page, 3000);
+  check("verrou : la page affiche le mode verrou", (await mode(page)) === "verrou");
+  const txt = await dansToile(page, (r) => r.querySelector(".verrou").innerText);
+  check("verrou : l'heure, la date et « Verrouillé »", txt.includes("21:47") && /samedi 12 décembre/i.test(txt) && txt.includes("Verrouillé"));
+  check("verrou : aucun bouton visible", await dansToile(page, (r) => [...r.querySelectorAll("button")].every((b) => !b.offsetParent)));
+  check("verrou : ni barre du bas, ni veille, ni pièce", await dansToile(page, (r) => !r.querySelector(".barre").offsetParent && !r.querySelector(".pile .piece") && !r.querySelector("igor-standby-card")));
+  check("verrou : l'œil est fermé", await dansToile(page, (r) => !!r.querySelector(".verrou .oeil.ferme")));
+  await capture(page, "toile-verrou.png");
+  await avancer(page, 61000, 2000);
+  check("verrou : noir après 60 s sans toucher", await dansToile(page, (r) => r.querySelector(".verrou").classList.contains("noir")));
+  await capture(page, "toile-verrou-noir.png");
+  await page.mouse.click(540, 960);
+  await avancer(page, 200, 100);
+  check("verrou : l'heure revient au toucher", await dansToile(page, (r) => !r.querySelector(".verrou").classList.contains("noir")));
+  check("verrou : aucune erreur dans la page", !site.erreurs);
+  await context.close();
+}
+
+// ---------- alarme ----------
+{
+  const { page, context } = await ouvrirMur(browser, { etat: { mode: "alarme", version: 4 }, horloge: new Date("2026-12-12T21:47:00") });
+  await avancer(page, 3000);
+  check("alarme : « ALARME » en plein écran", (await mode(page)) === "alarme" && (await dansToile(page, (r) => r.querySelector(".alarme").innerText.trim())) === "ALARME");
+  const boite = await centre(page, (r) => r.querySelector(".alarme"));
+  check("alarme : tout l'écran", boite && boite.w >= 1080 && boite.h >= 1920);
+  check("alarme : aucun bouton visible", await dansToile(page, (r) => [...r.querySelectorAll("button")].every((b) => !b.offsetParent)));
+  await capture(page, "toile-alarme.png");
+  await context.close();
+}
+
+// ---------- plus de réponse du site pendant 30 s : verrou ----------
+{
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 5, plan: PLAN_DEUX }, horloge: new Date("2026-12-12T15:00:00") });
+  await avancer(page, 3000);
+  check("toile : le plan est affiché", (await mode(page)) === "toile");
+  site.muet = true;
+  await avancer(page, 20000, 2000);
+  check("silence de 20 s : encore la toile", (await mode(page)) === "toile");
+  await avancer(page, 12000, 2000);
+  check("silence de plus de 30 s : verrou", (await mode(page)) === "verrou");
+  check("silence : les dernières données ne restent pas affichées", await dansToile(page, (r) => !r.querySelector(".pile .piece") && !r.querySelector("igor-standby-card")));
+  site.muet = false;
+  await avancer(page, 3000);
+  check("le site répond de nouveau : la toile revient", (await mode(page)) === "toile");
+  // Renouvellement de la session toutes les 5 min, et refus : « Reconnexion… » puis /ouvrir.
+  const avant = site.renouvellements;
+  await avancer(page, 5 * 60000, 5000);
+  check("la session est renouvelée toutes les 5 min", site.renouvellements === avant + 1);
+  site.renouveler = 401;
+  await avancer(page, 5 * 60000, 5000);
+  await avancer(page, 3000, 500);
+  check("renouvellement refusé : la page repart par /site/app/mur/ouvrir", await attendre(page, () => location.pathname === "/site/app/mur/ouvrir"));
+  await context.close();
+}
+
+// ---------- toile : deux pièces, injection, glisser, Accueil ----------
+{
+  const plan = { phrase: "Trois pièces.", niveau: 2, raison: "essai", pieces: [
+    { type: "tableau", titre: "Piège", colonnes: ["Nom", "Prix"], lignes: [["<img src=x onerror=alert(1)>", 3], ["b", 1]] },
+    { type: "texte", titre: "Deuxième", corps: "Un texte <b>pas gras</b>." },
+    { type: "calculatrice", expression: "2+3×4" },
+  ] };
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 6, plan } });
+  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile");
+  await page.waitForTimeout(600);
+  const types = await dansToile(page, (r) => [...r.querySelectorAll(".pile .piece")].map((p) => p.dataset.type).join(","));
+  check("3 pièces s'affichent dans l'ordre", types === "tableau,texte,calculatrice");
+  check("la phrase du plan est affichée", (await dansToile(page, (r) => r.querySelector(".phrase").textContent)) === "Trois pièces.");
+  const cellule = await dansToile(page, (r) => { const t = r.querySelector(".piece[data-type=tableau] .contenu > *"); return t.shadowRoot.querySelector("td").textContent; });
+  check("une cellule en HTML est affichée littéralement", cellule === "<img src=x onerror=alert(1)>");
+  check("aucun élément img n'est créé", await page.evaluate(() => { const all = []; (function walk(n) { n.querySelectorAll("*").forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); }); })(document); return !all.some((e) => e.localName === "img" && e.getAttribute("src") === "x"); }));
+  check("aucune alerte ouverte", !site.dialogues);
+  check("le texte du plan n'est pas interprété", await dansToile(page, (r) => { const t = r.querySelector(".piece[data-type=texte] .contenu > *"); return !t.shadowRoot.querySelector("b") && t.shadowRoot.textContent.includes("<b>pas gras</b>"); }));
+  check("chaque pièce a sa croix", (await dansToile(page, (r) => r.querySelectorAll(".pile .piece .fermer").length)) === 3);
+  // Glisser la 2e pièce vers le bas, par sa poignée.
+  const p2 = await centre(page, (r) => r.querySelectorAll(".pile .piece .tete")[1]);
+  await page.mouse.move(p2.x, p2.y); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(p2.x, p2.y + i * 30);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  const restent = await dansToile(page, (r) => [...r.querySelectorAll(".pile .piece")].map((p) => p.dataset.type).join(","));
+  check("glisser la 2e vers le bas la retire", restent === "tableau,calculatrice");
+  check("un geste sur la toile prévient le site (touche)", site.touches >= 1);
+  // Un petit glissement ne ferme pas.
+  const p1 = await centre(page, (r) => r.querySelectorAll(".pile .piece .tete")[0]);
+  await page.mouse.move(p1.x, p1.y); await page.mouse.down(); await page.mouse.move(p1.x, p1.y + 40); await page.mouse.up();
+  await page.waitForTimeout(500);
+  check("un petit glissement ne ferme pas la pièce", (await dansToile(page, (r) => r.querySelectorAll(".pile .piece").length)) === 2);
+  // La croix ferme.
+  await toucher(page, (r) => r.querySelectorAll(".pile .piece .fermer")[1]);
+  await page.waitForTimeout(500);
+  check("la croix ferme la pièce", (await dansToile(page, (r) => [...r.querySelectorAll(".pile .piece")].map((p) => p.dataset.type).join(","))) === "tableau");
+  // Accueil depuis une pièce ouverte.
+  await accueil(page);
+  check("Accueil (pièce ouverte) : un toucher ramène la veille", (await mode(page)) === "veille");
+  await page.waitForTimeout(2600);
+  check("le même plan, redonné par le site, ne revient pas après Accueil", (await mode(page)) === "veille");
+  site.etat = { mode: "toile", version: 7, plan: PLAN_DEUX };
+  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile", 5000);
+  check("un nouveau plan rouvre la toile", (await mode(page)) === "toile");
+  await context.close();
+}
+
+// ---------- captures, compteur, cibles, Demander à Igor ----------
+{
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 } });
+  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
+  await page.waitForTimeout(1500);
+  check("veille : la carte de veille d'Igor est réutilisée", await dansToile(page, (r) => !!r.querySelector("igor-standby-card")));
+  check("veille : « Accueil » est visible en bas", await dansToile(page, (r) => { const b = r.querySelector(".barre .accueil").getBoundingClientRect(); return b.bottom <= 1920 && b.top > 1600 && b.height >= 64; }));
+  const compteur = await dansToile(page, (r) => r.querySelector(".barre .compteur").textContent);
+  check("le compteur du jour s'affiche (Aujourd'hui N · ≈ X c)", compteur.includes("Aujourd'hui") && compteur.includes("12") && compteur.includes("≈ 2,4 c"));
+  await capture(page, "toile-veille.png");
+
+  site.etat = { mode: "toile", version: 2, plan: PLAN_DEUX };
+  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile", 5000);
+  await page.waitForTimeout(2500);
+  await capture(page, "toile-deux-pieces.png");
+  // Toutes les cibles font au moins 64 px.
+  const petites = await page.evaluate(() => {
+    const out = [];
+    (function walk(root) {
+      root.querySelectorAll("*").forEach((e) => {
+        if (e.shadowRoot) walk(e.shadowRoot);
+        if (!(e.localName === "button" || e.getAttribute("role") === "button" || e.localName === "th")) return;
+        const b = e.getBoundingClientRect();
+        if (b.width && b.height && (b.height < 64 || b.width < 64)) out.push(e.localName + "." + e.className + " " + Math.round(b.width) + "×" + Math.round(b.height) + " « " + e.textContent.trim().slice(0, 20) + " »");
+      });
+    })(document.querySelector("igor-toile").shadowRoot);
+    return out;
+  });
+  check("toutes les cibles font au moins 64 px" + (petites.length ? " (" + petites.join(" ; ") + ")" : ""), petites.length === 0);
+  check("aucune règle au survol (:hover) dans la toile", await page.evaluate(() => { let n = 0; (function walk(root) { root.querySelectorAll("style").forEach((s) => { if (s.textContent.includes(":hover")) n++; }); root.querySelectorAll("*").forEach((e) => { if (e.shadowRoot && /^igor-(toile|piece|clavier)/.test(e.localName)) walk(e.shadowRoot); }); })(document.querySelector("igor-toile").shadowRoot); return n === 0; }));
+
+  // Appui long sur une ligne du tableau : menu, puis Accueil.
+  const ligne = await page.evaluate(() => { const t = document.querySelector("igor-toile").shadowRoot.querySelector(".piece[data-type=tableau] .contenu > *"); const tr = t.shadowRoot.querySelectorAll("tbody tr")[2]; const b = tr.getBoundingClientRect(); return { x: b.left + 200, y: b.top + b.height / 2 }; });
+  await page.mouse.move(ligne.x, ligne.y); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+  await page.waitForTimeout(300);
+  check("appui long : le menu « Demander à Igor sur cette ligne » s'ouvre", await dansToile(page, (r) => { const m = r.querySelector(".menu"); return !!m.offsetParent && m.textContent.includes("Demander à Igor sur cette ligne") && m.textContent.includes("Musique"); }));
+  check("le menu a un bouton pour le fermer", await dansToile(page, (r) => [...r.querySelectorAll(".menu button")].some((b) => /Fermer|Annuler/.test(b.textContent))));
+  await capture(page, "toile-tableau-menu.png");
+  await accueil(page);
+  check("Accueil (menu d'appui long ouvert) : veille et menu fermé", (await mode(page)) === "veille" && (await dansToile(page, (r) => !r.querySelector(".menu").offsetParent)));
+
+  // Demander à Igor : le résumé de l'écran part avec la question.
+  site.etat = { mode: "toile", version: 3, plan: { ...PLAN_DEUX, phrase: "Vos abonnements, de nouveau." } };
+  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile", 5000);
+  await page.waitForTimeout(800);
+  await page.mouse.move(ligne.x, ligne.y); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+  await page.waitForTimeout(300);
+  await toucher(page, (r) => [...r.querySelectorAll(".menu button")].find((b) => b.textContent.includes("Demander à Igor")));
+  check("« Demander à Igor sur cette ligne » ouvre le champ et le clavier", await dansToile(page, (r) => !!r.querySelector(".demander").offsetParent && !!r.querySelector("igor-clavier:not([hidden])")));
+  site.plan = { phrase: "Musique : 11,99 € par mois depuis 2022.", niveau: 2, raison: "composé par Mistral", pieces: [{ type: "texte", corps: "Abonnement musique." }] };
+  await page.evaluate(() => { const r = document.querySelector("igor-toile").shadowRoot; const c = r.querySelector(".demander textarea, .demander input"); c.value = "c'est cher ?"; c.dispatchEvent(new Event("input")); });
+  await toucher(page, (r) => r.querySelector(".demander .envoyer"));
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".phrase").textContent.startsWith("Musique"), 4000);
+  const d = site.demandes[0] || {};
+  check("la demande part avec la question", d.question === "c'est cher ?");
+  check("le résumé de l'écran accompagne la demande, avec la ligne touchée", typeof d.ecran === "string" && d.ecran.includes("tableau") && d.ecran.includes("Musique") && d.ecran.length <= 1200);
+  check("la réponse s'affiche : phrase puis pièces", (await dansToile(page, (r) => r.querySelectorAll(".pile .piece").length)) === 1);
+  check("aucune erreur dans la page", !site.erreurs);
+  await context.close();
+}
+
+// ---------- resumeEcran ----------
+{
+  const { page, context } = await ouvrirMur(browser, {});
+  await attendre(page, () => !!window.IgorToile);
+  const r = await page.evaluate(() => {
+    const pieces = [{ type: "tableau", titre: "Abonnements", colonnes: ["a"], lignes: Array.from({ length: 6 }, (_, i) => ["l" + i]) }, { type: "meteo" }];
+    return window.IgorToile.resumeEcran(pieces, { piece: 0, ligne: "Musique", a: Date.now() - 3000 });
+  });
+  check("resumeEcran : nombre de pièces, tableau, ligne touchée, doigt", r.startsWith("écran : 2 pièces") && r.includes("tableau « Abonnements », 6 lignes") && r.includes("« Musique »") && r.includes("doigt : sur la pièce 1"));
+  const long = await page.evaluate(() => window.IgorToile.resumeEcran([{ type: "texte", titre: "x", corps: "y".repeat(1500) }, { type: "tableau", titre: "t".repeat(300), colonnes: ["a"], lignes: [] }, { type: "texte", corps: "z".repeat(1500) }], null));
+  check("resumeEcran : au plus 1 200 caractères", long.length <= 1200);
+  await context.close();
+}
+
+await browser.close();
+process.exit(bilan() ? 1 : 0);

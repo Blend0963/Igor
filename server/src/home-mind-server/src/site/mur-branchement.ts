@@ -1,0 +1,146 @@
+/**
+ * Le branchement du mur (plan du 12 décembre 2026) : tout ce qu'index.ts monte pour lui, rassemblé
+ * ici pour ne pas grossir index.ts.
+ *
+ * - la porte du mur, /site/app/mur (site/mur-router.ts), montée AVANT /site/app ;
+ * - la toile et le régisseur (site/toile-routes.ts, site/regisseur.ts) sous sa porte ;
+ * - « maison éteinte » (jobs/maison-eteinte.ts) : l'écran du mur et de la tablette.
+ *
+ * Le rôle d'un mur peut porter `talk` (la toile répond par Igor). Sous la session du navigateur
+ * (/site/app/mur), son API du site est montée sans Igor, phrase, lieu, cœur, montre ni éditeur : la
+ * page ne parle à Igor que par /toile/demander. Attention : la clé de l'agent du mur ouvre aussi la
+ * porte signée /site/app selon ce même rôle (comme tout appareil) ; c'est la clé, gardée en 0600 par
+ * le compte de l'agent, qui la protège, pas ce montage.
+ */
+import path from "node:path";
+import { Router, type Express, type Request, type Response, type NextFunction } from "express";
+import type { DeviceRegistry } from "./devices.js";
+import type { DeviceMessages } from "./device-messages.js";
+import type { DeviceReach } from "../llm/device-turn.js";
+import type { OneShot } from "../llm/one-shot.js";
+import { canRead, type Role } from "./roles.js";
+import { catalogue, type SceneCard } from "./scene.js";
+import type { Dashboard } from "./router.js";
+import type { LireEtat } from "./mur-types.js";
+import { etatCle } from "./mur-types.js";
+import { SessionsMur } from "./mur-session.js";
+import { createMurRouter } from "./mur-router.js";
+import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { PlafondToile } from "./toile.js";
+import { TableauToile } from "./regisseur.js";
+import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
+
+/** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
+export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
+
+export function apiDuMur(siteApi: Router): Router {
+  const api = Router();
+  api.use((req: Request, res: Response, next: NextFunction) => {
+    let chemin = req.path;
+    try { chemin = decodeURIComponent(chemin); } catch { /* illisible : testé tel quel */ }
+    if (FERMEES_AU_MUR.test(req.path) || FERMEES_AU_MUR.test(chemin)) { res.status(404).json({ error: "not found" }); return; }
+    next();
+  });
+  api.use(siteApi);
+  return api;
+}
+
+export const FICHIER_MAISON = "maison-eteinte.json";
+const RELIRE_TABLEAUX_MS = 60_000;
+
+export interface BranchementMur {
+  /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
+  voix: (question: string, reponse: string) => void;
+  arreter: () => void;
+}
+
+export function brancherMur(o: {
+  app: Express;
+  roles: readonly Role[];
+  devices: DeviceRegistry;
+  messages?: DeviceMessages;
+  readState: LireEtat;
+  host: string;
+  trustedProxies: readonly string[];
+  siteApi: Router;
+  publicDir: string;
+  cardsFile: string;
+  dataDir?: string;
+  dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
+  oneShot: OneShot | undefined;
+  /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string }>;
+  reachOf: (role: Role) => Promise<DeviceReach>;
+  log?: (line: string) => void;
+}): BranchementMur {
+  const log = o.log ?? (() => {});
+  let regles: ReturnType<typeof lireRegles> | undefined;
+  try {
+    regles = o.dataDir ? lireRegles(path.join(o.dataDir, FICHIER_MAISON), log) : undefined;
+  } catch {
+    log("Mur : maison-eteinte.json illisible, « maison éteinte » est désactivée");
+  }
+
+  // Le catalogue des cartes, relu chaque minute (la toile le lit sans attendre).
+  let tableaux: ReadonlyMap<string, Dashboard> = new Map();
+  const relire = (): void => {
+    o.dashboards().then((d) => { tableaux = d; }).catch(() => {});
+  };
+  relire();
+  const minuterie = setInterval(relire, RELIRE_TABLEAUX_MS);
+  minuterie.unref?.();
+
+  const tableau = new TableauToile();
+  const deps: ToileDeps = {
+    oneShot: o.oneShot ?? (async () => undefined),
+    repondre: async (question, role, appareil) => {
+      const d = appareil ? o.devices.list().find((x) => x.id === appareil) : undefined;
+      if (!o.askFromDevice || !d || !d.owner || !role.talk) return "";
+      const r = await o.askFromDevice(d.owner, d.id, await o.reachOf(role), question);
+      return r.answer ?? "";
+    },
+    catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
+    lisible: (role, id) => canRead(role, id),
+    readState: o.readState,
+    alarmes: () => regles?.alarmes ?? [],
+    plafond: new PlafondToile(),
+    tableau,
+  };
+
+  o.app.use("/site/app/mur", createMurRouter({
+    registry: o.devices,
+    sessions: new SessionsMur(),
+    roles: o.roles,
+    readState: o.readState,
+    host: o.host,
+    trustedProxies: o.trustedProxies,
+    siteApi: apiDuMur(o.siteApi),
+    page: path.join(o.publicDir, "site", "mur-toile.html"),
+    cartes: o.cardsFile,
+    api: [createToileRouter(deps)],
+    log,
+  }));
+
+  const maison = regles && o.messages
+    ? demarrerMaisonEteinte({
+        fichier: path.join(o.dataDir!, FICHIER_MAISON),
+        readState: o.readState,
+        order: (to, ordre) => o.messages!.order(to, ordre),
+        log,
+      })
+    : undefined;
+  if (!o.messages) log("Mur : pas de messages aux appareils, « maison éteinte » est désactivée");
+
+  // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
+  const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
+  return {
+    voix: (question, reponse) => {
+      if (!roleMur || etatCle(o.readState) !== "on") return;
+      void composerEtPublier(deps, question, reponse, "voix", roleMur).catch(() => {});
+    },
+    arreter: () => {
+      clearInterval(minuterie);
+      maison?.arreter();
+    },
+  };
+}
