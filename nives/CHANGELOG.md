@@ -1,3 +1,15 @@
+## 0.86.0 — Le mur vivant : la toile d'Igor, sans mot de passe
+
+- **Le mur s'appaire comme un téléphone** : un code depuis la page Appareils, rôle `mur`, et c'est tout. Plus de compte ni de mot de passe du portail sur le mur. Le petit programme du mur (`ear/igor_mur`) garde sa clé, demande au site un lien d'ouverture valable une minute, et le navigateur du mur ouvre une session de 15 minutes, renouvelée seule.
+- **La toile (croquis 89)** : le mur n'est plus une page fixe. Quand vous parlez à Igor par la voix de la maison, ou quand vous touchez « Demander » sur le mur, Igor compose à l'écran les morceaux utiles : la carte d'une pièce, une caméra, une courbe, un chiffre, une phrase. Trois morceaux au plus ; ils s'effacent seuls, et le tableau habituel revient.
+  - Les demandes simples (« montre-moi le salon », « la caméra du portail ») sont reconnues sans appeler l'IA.
+  - Les autres passent par Mistral, plafonnées à 200 compositions par jour.
+- **Pensé pour le doigt, en portrait** : un bouton « Accueil » toujours visible, une croix sur chaque morceau, un glissé vers le bas pour fermer, des cibles d'au moins 64 px. Un clavier AZERTY d'Igor s'ouvre dans la page, puisque le mur n'en a pas.
+- **La clé d'Igor** : sans `binary_sensor.igor_cle` exactement à `on`, le mur se verrouille. Il garde son tableau, mais rien de privé, aucune commande et aucune demande à Igor. Une clé absente, inconnue, ou Home Assistant injoignable : verrouillé aussi.
+- **« Maison éteinte »** : quand tout est éteint et fermé depuis 2 minutes, l'écran du mur et celui de la tablette s'éteignent. La première lumière qui s'allume les rallume. Pas d'horaire fixe : c'est votre maison qui décide. Les entités sont dans `maison-eteinte.json`, à côté des données du site.
+- **Sécurité** : le mur ne peut pas parler à Igor autrement que par sa toile. Ni conversation libre, ni notes, agenda, santé, réglages ou éditeur.
+- *Essayé* : avec les essais du serveur, du programme du mur (site simulé) et des cartes sur le banc d'essai. *Pas encore essayé* sur le vrai mur, ni avec GNOME et sa mise en veille, ni avec les vraies entités de la maison.
+
 ## 0.85.1 — Les flèches de guidage du site, les mêmes que dans l'application
 
 - **Le péage** : une simple flèche tout droit avec une pastille « € » au coin, la même que celle du numéro de rond-point. La barre rouge et blanche disparaît.
