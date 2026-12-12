@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#131211">
+<title>Igor · mur</title>
+<style>
+  /* Les polices d'Igor : servies avec la page du mur (sa session), sinon par le site. */
+  @font-face { font-family: Barlow; font-weight: 300; font-display: swap; src: url(/site/app/mur/fonts/barlow-latin-300-normal.woff2) format("woff2"), url(/site/nives_static/fonts/barlow-latin-300-normal.woff2) format("woff2"); }
+  @font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(/site/app/mur/fonts/barlow-latin-400-normal.woff2) format("woff2"), url(/site/nives_static/fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(/site/app/mur/fonts/barlow-latin-500-normal.woff2) format("woff2"), url(/site/nives_static/fonts/barlow-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: Rubik; font-weight: 300; font-display: swap; src: url(/site/app/mur/fonts/rubik-latin-300-normal.woff2) format("woff2"), url(/site/nives_static/fonts/rubik-latin-300-normal.woff2) format("woff2"); }
+  @font-face { font-family: Rubik; font-weight: 400; font-display: swap; src: url(/site/app/mur/fonts/rubik-latin-400-normal.woff2) format("woff2"), url(/site/nives_static/fonts/rubik-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: Rubik; font-weight: 500; font-display: swap; src: url(/site/app/mur/fonts/rubik-latin-500-normal.woff2) format("woff2"), url(/site/nives_static/fonts/rubik-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: Rubik; font-weight: 600; font-display: swap; src: url(/site/app/mur/fonts/rubik-latin-600-normal.woff2) format("woff2"), url(/site/nives_static/fonts/rubik-latin-600-normal.woff2) format("woff2"); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #131211; color: #ece7de; font-family: Barlow, Rubik, system-ui, sans-serif;
+    overscroll-behavior: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  igor-toile { display: block; position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<!-- La toile du mur (croquis 89) : tactile seul, en portrait. Le site décide de ce
+     qu'elle montre (verrou, alarme, toile, veille) ; la page ne garde rien. -->
+<igor-toile></igor-toile>
+<script>
+  window.IGOR_API_BASE = "/site/app/mur/api";
+  window.IGOR_MUR_BASE = "/site/app/mur";
+  // Un appui long ne doit jamais ouvrir le menu du navigateur.
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+</script>
+<script src="/site/app/mur/site-hass.js"></script>
+<script src="/site/app/mur/cartes.js"></script>
+<script>document.querySelector("igor-toile").demarrer();</script>
+</body>
+</html>

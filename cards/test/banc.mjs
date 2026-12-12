@@ -102,7 +102,10 @@ await page.addScriptTag({ url: "/igor-wall.js" });
 console.log("Fichier : " + target);
 check(errors.length === 0, "le fichier se charge sans erreur", errors.join(" | "));
 
-const seen = await page.evaluate(() => ({ defined: window.__defined, cards: (window.customCards || []).map((c) => c.type) }));
+// Les éléments de la page du mur (la toile, ses pièces, son clavier : cards/src/wall/toile/) ne sont pas
+// des cartes de tableau de bord : ni dans le sélecteur de Home Assistant, ni dans cartes-attendues.txt.
+const DE_LA_PAGE = /^igor-(toile|piece-[a-z]+|clavier)$/;
+const seen = await page.evaluate((re) => ({ defined: window.__defined.filter((n) => !new RegExp(re).test(n)), cards: (window.customCards || []).map((c) => c.type) }), DE_LA_PAGE.source);
 const expected = readFileSync(EXPECTED, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean);
 if (process.argv.includes("--liste")) console.log(seen.defined.join("\n"));
 check(JSON.stringify(seen.defined) === JSON.stringify(expected), seen.defined.length + " cartes enregistrées, les mêmes et dans le même ordre (attendu : " + expected.length + ")",
