@@ -117,12 +117,12 @@ const READ_SERVICES = ["weather.get_forecasts"];
 const PICTURE_PATH = /^\/api\/(camera_proxy|media_player_proxy|image_proxy)\//;
 const ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/;
 
-/** A state as the site gives it: no key to anything, pictures by the gateway's own address. */
-function publicState(s: SiteState): SiteState {
+/** A state as the site gives it: no key to anything, pictures by the gateway's own address (`base`). */
+function publicState(s: SiteState, base = "/site/api"): SiteState {
   const attributes = Object.fromEntries(Object.entries(s.attributes ?? {}).filter(([k]) => !SECRET_ATTRIBUTES.includes(k)));
   const picture = s.attributes?.entity_picture;
   if (typeof picture === "string") {
-    if (PICTURE_PATH.test(picture)) attributes.entity_picture = `/site/api/picture/${s.entity_id}?v=${encodeURIComponent(s.last_updated)}`;
+    if (PICTURE_PATH.test(picture)) attributes.entity_picture = `${base}/picture/${s.entity_id}?v=${encodeURIComponent(s.last_updated)}`;
     else if (/^https:\/\//.test(picture)) attributes.entity_picture = picture;
   }
   return { ...s, attributes };
@@ -151,6 +151,18 @@ export function createSiteRouter(options: SiteOptions): Router {
     req.role = role;
     next();
   });
+  router.use(siteApiRoutes(options));
+  return router;
+}
+
+/**
+ * The gateway's routes, once `req.role` (and `req.who`) are set: by the portal's identity
+ * above, or by the wall's session (site/mur-router.ts, which mounts them under its /api).
+ * `base` is the address they are mounted at (the pictures' address).
+ */
+export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const router = Router();
 
   const noDashboards: ReadonlyMap<string, Dashboard> = new Map();
   const dashboards = () => (options.dashboards ? options.dashboards().catch(() => noDashboards) : Promise.resolve(noDashboards));
@@ -292,7 +304,7 @@ export function createSiteRouter(options: SiteOptions): Router {
   router.get("/states", async (req: Asked, res: Response) => {
     try {
       const all = await options.ha.states();
-      res.json(all.filter((s) => canRead(req.role!, s.entity_id)).map(publicState));
+      res.json(all.filter((s) => canRead(req.role!, s.entity_id)).map((s) => publicState(s, base)));
     } catch {
       res.status(502).json({ error: "home assistant unavailable" });
     }
