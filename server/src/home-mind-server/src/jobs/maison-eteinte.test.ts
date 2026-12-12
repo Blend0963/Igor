@@ -70,6 +70,29 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([]);
   });
 
+  it("site redémarré maison éteinte : la première lumière allumée rallume les écrans", () => {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 5_000;
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+  });
+
+  it("site redémarré maison allumée : aucun « on » gratuit", () => {
+    let t = 0;
+    const m = maison({ "light.a": "on" });
+    const me = new MaisonEteinte(regles, () => t);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    m.e["light.a"] = "off";
+    t = 5_000;
+    me.tick(m.lire, "on");
+    m.e["light.a"] = "on";
+    t = 6_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
   it("une lumière éteinte 10 s puis rallumée : aucun ordre", () => {
     let t = 0;
     const m = maison({ "light.a": "on" });

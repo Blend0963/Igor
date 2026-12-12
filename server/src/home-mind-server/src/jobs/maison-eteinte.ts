@@ -76,6 +76,8 @@ export class MaisonEteinte {
   private clePrecedente: EtatCle | undefined;
   private lumieres = new Map<string, string | undefined>();
   private dernier = new Map<string, "on" | "off">();
+  private premier = true;
+  private demarreeEteinte = false; // la maison était éteinte (ou la clé absente) au premier passage
 
   constructor(
     private readonly regles: ReglesMaison,
@@ -110,14 +112,22 @@ export class MaisonEteinte {
 
     // Maison éteinte.
     const vide = eteinte(etats, this.regles);
+    if (this.premier) {
+      this.premier = false;
+      this.demarreeEteinte = vide || cle !== "on";
+    }
     if (!vide) {
       this.depuis = undefined;
       this.episodeEnvoye = false;
     } else this.depuis ??= t;
 
     if (reveil) {
-      // On ne rallume que ce que nous avons éteint (pas de « on » à chaque redémarrage).
-      for (const r of roles) if (this.dernier.get(r) === "off") this.envoyer(sorties, r, "on");
+      // On ne rallume que ce que nous avons éteint (pas de « on » à chaque redémarrage). Si le site a
+      // démarré maison éteinte, les écrans ont pu être éteints avant lui : un rôle jamais commandé compte aussi.
+      for (const r of roles) {
+        const d = this.dernier.get(r);
+        if (d === "off" || (d === undefined && this.demarreeEteinte)) this.envoyer(sorties, r, "on");
+      }
       return sorties;
     }
 

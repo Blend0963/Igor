@@ -25,7 +25,8 @@ import type { SourceToile, TableauToile } from "./regisseur.js";
 
 export interface ToileDeps {
   oneShot: OneShot;
-  repondre: (question: string, role: Role) => Promise<string>;
+  /** La réponse d'Igor ; `appareil` = l'identifiant du mur appairé (res.locals.murDevice), s'il est connu. */
+  repondre: (question: string, role: Role, appareil?: string) => Promise<string>;
   catalogue: (role: Role) => SceneCard[];
   lisible: (role: Role, entityId: string) => boolean;
   readState: LireEtat;
@@ -164,7 +165,7 @@ export function createToileRouter(d: ToileDeps): Router {
     demandes.push(t);
     let reponse: string;
     try {
-      reponse = await d.repondre(question, role);
+      reponse = await d.repondre(question, role, typeof res.locals.murDevice === "string" ? res.locals.murDevice : undefined);
     } catch {
       res.status(502).json({ error: "igor unavailable" });
       return;
