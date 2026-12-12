@@ -6488,7 +6488,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.75.0";
+  var GPS_CARD_VERSION = "0.77.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -16516,7 +16516,7 @@
       } catch (e) { return ""; }
     },
     // Le thème gardé ; rien de gardé (ou une valeur inconnue) : Igor, les couleurs de la 0.65.0.
-    themeGet() { try { var v = localStorage.getItem(GPS_THEME_KEY); return v === "mapbox" ? "mapbox" : "igor"; } catch (e) { return "igor"; } },
+    themeGet() { try { var v = localStorage.getItem(GPS_THEME_KEY); return v === "mapbox" || v === "lagune" || v === "ardoise" ? "mapbox" : "igor"; } catch (e) { return "igor"; } },
     themeSet(v) {
       if (v !== "igor" && v !== "mapbox") return;
       try { localStorage.setItem(GPS_THEME_KEY, v); } catch (e) { /* cette fois seulement */ }

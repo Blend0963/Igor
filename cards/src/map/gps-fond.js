@@ -30,7 +30,7 @@
       } catch (e) { return ""; }
     },
     // Le thème gardé ; rien de gardé (ou une valeur inconnue) : Igor, les couleurs de la 0.65.0.
-    themeGet() { try { var v = localStorage.getItem(GPS_THEME_KEY); return v === "mapbox" ? "mapbox" : "igor"; } catch (e) { return "igor"; } },
+    themeGet() { try { var v = localStorage.getItem(GPS_THEME_KEY); return v === "mapbox" || v === "lagune" || v === "ardoise" ? "mapbox" : "igor"; } catch (e) { return "igor"; } },
     themeSet(v) {
       if (v !== "igor" && v !== "mapbox") return;
       try { localStorage.setItem(GPS_THEME_KEY, v); } catch (e) { /* cette fois seulement */ }
