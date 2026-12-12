@@ -179,8 +179,13 @@
   //     puis la tête), remplie d'une couleur opaque ; le liseré (couleur de la tuile) est le contour de la même forme.
   //   - Manœuvre : grille 48 × 48. Chemin : trait 6,5, tête 13 × 19, liseré de 3 ; route quittée : trait 3,5
   //     (#57524B). « À gauche » = miroir exact de « à droite ».
-  //   - Rond-point : anneau de rayon 8,5 en (24, 24), entrée par le bas, sortie à son angle réel ; trait 5,5, tête
-  //     10 × 16 ; le numéro dans une pastille cyan au coin haut-droit (hors de la grille), jamais sous le trait.
+  //   - Sortie et insertion (croquis 125) : la version simple, deux bords gris de 3, sans pointillé.
+  //   - Rond-point (croquis 125, Ra) : un petit anneau de rayon 7,5 poussé à l'opposé de la sortie, de petites
+  //     branches grises ; entrée par le bas, sortie à son angle réel, entière, trait 6,5 et tête 13 × 19 comme les
+  //     virages, raccourcie tant qu'elle sortirait de la tuile ou toucherait la pastille ; le numéro dans une pastille
+  //     au coin haut opposé à la sortie (hors de la grille). Au demi-tour, et pour une sortie presque en face de
+  //     l'entrée, l'entrée et la sortie s'écartent.
+  //   - Péage (croquis 125, Pb) : la flèche tout droit et une pastille « € », la même que celle du rond-point.
   //   - Sous 28 px : le chemin seul, trait 8 (le rond-point garde son anneau et sa pastille).
   //   - Voie : grille 32 × 36, pied commun (16, 35), trait 4,4, tête 8 × 14, vrai bras horizontal pour les virages ;
   //     barre : case w = clamp(L / n, 20, 40), hauteur 1,2 w ; trop de voies, les conseillées ± 1 et des compteurs
@@ -189,7 +194,7 @@
   //
   // Sûreté : rien de ce qui est dessiné ne vient d'un texte reçu. Un pictogramme est lu dans une liste fermée, un
   // rang et un angle sont des entiers bornés, une voie n'a que les lettres s a l c u b r d ; le seul texte écrit
-  // dans un SVG est un nombre entier.
+  // dans un SVG est un nombre entier ou le « € » du péage (écrit par le code).
   var FLECHES_NOUVEAUX = ["tout-droit", "leger-gauche", "leger-droite", "tourner-gauche", "tourner-droite", "fort-gauche", "fort-droite", "demi-tour",
     "sortie-gauche", "sortie-droite", "insertion-gauche", "insertion-droite", "fourche-gauche", "fourche-droite", "fin-de-voie",
     "depart", "arrivee", "arrivee-gauche", "arrivee-droite", "etape", "peage", "ferry", "rond-point"];
@@ -198,7 +203,7 @@
     "arrow-top-left": "leger-gauche", "arrow-top-right": "leger-droite", "arrow-left-bottom": "fort-gauche", "arrow-right-bottom": "fort-droite",
     "arrow-u-left-top": "demi-tour", "rotate-left": "rond-point", "call-split": "fourche-droite", "call-merge": "insertion-droite",
     "navigation-variant": "depart", "flag-checkered": "arrivee", "ferry": "ferry", "bus-clock": "tout-droit", "flag-variant": "etape" };
-  var FLECHE_ENCRE = { ctx: "#57524B", clair: "#8A847A", arrivee: "#5CC28F", etape: "#B48CE0", texte: "#ECE7DE", nuit: "#131211", pale: "#9A948A", rouge: "#E0372F", eau: "#6CC4F5" };
+  var FLECHE_ENCRE = { ctx: "#57524B", clair: "#8A847A", arrivee: "#5CC28F", etape: "#B48CE0", nuit: "#131211", eau: "#6CC4F5" };
 
   // Un pictogramme écrit « nom », « nom:rang » ou « nom:rang:angle » (« rond-point:3:45 »), avec ou sans « mdi: » /
   // « igor: » devant, ou un ancien nom → { nom, rang, angle } ; null pour tout le reste (pas une manœuvre).
@@ -314,8 +319,9 @@
     tourner: { ctx: "M17 4V28M4 19H17", d: flecheTortue(17, 45).av(17).vire(9, 90).av(18).d },
     fort: { ctx: "M15 4V22", d: flecheTortue(15, 45).av(23).vire(8, 135).av(15).d },
     demitour: { d: flecheTortue(32, 45).av(21).vire(8, -180).av(18).d, gauche: true },
-    sortie: { ctx: "M10 4V44M22 31V4", tir: "M16 4V44", d: flecheTortue(22, 45).av(13).vire(14, 40).av(23).d },
-    insertion: { ctx: "M14 4V44M30 4V30", tir: "M22 4V44", d: "M40 44C40 34 26 34 26 24V4" },
+    // La sortie et l'insertion simples (croquis 125) : deux bords gris fins, sans pointillé.
+    sortie: { ctx: "M12 4V44M24 31V4", ctxL: 3, d: flecheTortue(22, 45).av(13).vire(14, 40).av(23).d },
+    insertion: { ctx: "M16 4V44M30 4V28", ctxL: 3, d: "M40 44C40 34 26 34 26 24V4" },
     fourche: { branche: flecheTortue(24, 32).vire(12, -40).av(18).d, d: flecheTortue(24, 45).av(13).vire(12, 40).av(22).d },
     finvoie: { ctx: "M14 4V44M38 44V30L30 20V4", tir: "M26 44V26", d: "M32 44V33C32 26 22 27 22 20V4", gauche: true }
   };
@@ -324,7 +330,7 @@
   function flecheManoeuvre(nom, gauche, simple) {
     var k = FLECHE_CATALOGUE[nom], f = [];
     if (!simple) {
-      if (k.ctx) f.push({ t: "trait", d: k.ctx, e: "ctx", w: 3.5 });
+      if (k.ctx) f.push({ t: "trait", d: k.ctx, e: "ctx", w: k.ctxL || 3.5 });
       if (k.tir) f.push({ t: "trait", d: k.tir, e: "ctx", w: 2, tirets: true, carre: true });
       if (k.branche) f.push({ t: "trait", d: k.branche, e: "ctx", w: FLECHE_TRAIT });
     }
@@ -341,17 +347,51 @@
     branches.forEach(function (b, i) { if (proche < 0 || Math.abs(b - bx) < Math.abs(branches[proche] - bx)) proche = i; });
     if (proche >= 0 && Math.abs(Math.abs(bx) - 180) > 1) branches[proche] = bx;
     branches.push(180);
-    var cx = 24, cy = 24, r = 8.5, f = [];
+    return flecheRond(bx, branches, rang >= 1 && rang <= 99 ? rang : null, simple);
+  }
+  // Le rond-point Ra (croquis 125) : le petit anneau de rayon 7,5, poussé de 6,5 à l'opposé de la sortie (son centre
+  // part de (24, 26)), l'entrée gardant un pied d'au moins 6 ; la sortie la plus longue possible jusqu'à 30,
+  // raccourcie de 0,5 en 0,5 tant que sa forme sortirait de la tuile (marge 1,5) ou toucherait la pastille.
+  var FLECHE_RP_ECART = 80;
+  // Les pastilles (numéro du rond-point, « € » du péage) : au coin haut-droit, ou haut-gauche quand la sortie va à droite.
+  function flechePastille(gauche, n, simple) {
+    return simple ? { t: "pastille", cx: gauche ? -2 : 50, cy: -2, r: 14, n: n, taille: 19 } : { t: "pastille", cx: gauche ? -2 : 50, cy: -1, r: 12, n: n, taille: 15 };
+  }
+  // Les sommets d'une forme pleine (« Mx yLx y…Z », voir flecheForme).
+  function flechePoints(d) { var v = (d.match(/-?\d*\.?\d+/g) || []).map(Number), o = []; for (var i = 0; i + 1 < v.length; i += 2) o.push([v[i], v[i + 1]]); return o; }
+  function flecheRond(bxDonne, branches, n, simple) {
+    var r = 7.5, be = 180, bx = bxDonne;
+    // Le demi-tour : l'entrée et la sortie bien écartées (140 et −140). Une sortie presque en face de l'entrée (à
+    // moins de 80°) s'en écarte de même, l'entrée et la sortie chacune de la moitié de ce qui manque.
+    var ecart = 180 - Math.abs(bx);
+    if (ecart < 1) { be = 140; bx = -140; }
+    else if (ecart < FLECHE_RP_ECART) { var sg = bx > 0 ? 1 : -1, manque = (FLECHE_RP_ECART - ecart) / 2; bx -= sg * manque; be += sg * manque; }
+    var cx = 24 - 6.5 * Math.sin(bx * Math.PI / 180), cy = Math.min(26 + 6.5 * Math.cos(bx * Math.PI / 180), 45 - r - 6);
     var pt = function (b, d) { return [cx + d * Math.sin(b * Math.PI / 180), cy - d * Math.cos(b * Math.PI / 180)]; };
-    var be = 180;
-    if (Math.abs(((bx % 360) + 360) % 360 - 180) < 1) { be = 162; bx = -162; }
-    f.push({ t: "rond", cx: cx, cy: cy, r: r, e: simple ? "clair" : "ctx", w: simple ? 4 : 3.5 });
-    if (!simple) branches.forEach(function (b) { var a = pt(b, r), z = pt(b, 21); f.push({ t: "trait", d: "M" + flecheR(a[0]) + " " + flecheR(a[1]) + "L" + flecheR(z[0]) + " " + flecheR(z[1]), e: "ctx", w: 3.5 }); });
-    var e0 = pt(be, 21), e1 = pt(be, r), x0 = pt(bx, r), x1 = pt(bx, 20.5), span = ((be - bx) % 360 + 360) % 360;
-    var d = "M" + flecheR(e0[0]) + " " + flecheR(e0[1]) + "L" + flecheR(e1[0]) + " " + flecheR(e1[1]) + "A8.5 8.5 0 " + (span > 180 ? 1 : 0) + " 0 " + flecheR(x0[0]) + " " + flecheR(x0[1]) + "L" + flecheR(x1[0]) + " " + flecheR(x1[1]);
-    f.push(simple ? flecheFleche(d, FLECHE_TRAIT_SIMPLE, 11, 18, 0) : flecheFleche(d, 5.5, 10, 16, FLECHE_LISERE));
-    // Le numéro : dans une pastille au coin haut-droit de la tuile, par-dessus tout, jamais sous le trait.
-    if (rang >= 1 && rang <= 99) f.push(simple ? { t: "pastille", cx: 50, cy: -2, r: 14, n: rang, taille: 19 } : { t: "pastille", cx: 50, cy: -1, r: 12, n: rang, taille: 15 });
+    var trait = simple ? FLECHE_TRAIT_SIMPLE : FLECHE_TRAIT, pas = n != null ? flechePastille(bx > 20, n, simple) : null;
+    var axe = function (l) {
+      var e1 = pt(be, r), x0 = pt(bx, r), x1 = pt(bx, r + l), span = ((be - bx) % 360 + 360) % 360;
+      return "M" + flecheR(e1[0]) + " 45L" + flecheR(e1[0]) + " " + flecheR(e1[1]) + "A7.5 7.5 0 " + (span > 180 ? 1 : 0) + " 0 " +
+        flecheR(x0[0]) + " " + flecheR(x0[1]) + "L" + flecheR(x1[0]) + " " + flecheR(x1[1]);
+    };
+    var l = 30;
+    while (l > FLECHE_TETE + 3) {
+      var p = flechePoints(flecheForme(axe(l), trait, FLECHE_TETE, FLECHE_TETE_L));
+      var dans = p.every(function (q) { return q[0] >= 1.5 && q[0] <= 46.5 && q[1] >= 1.5 && q[1] <= 46.5; });
+      var loin = !pas || p.every(function (q) { return Math.hypot(q[0] - pas.cx, q[1] - pas.cy) >= pas.r + 4; });
+      if (dans && loin) break;
+      l -= 0.5;
+    }
+    var f = [{ t: "rond", cx: Number(flecheR(cx)), cy: Number(flecheR(cy)), r: r, e: simple ? "clair" : "ctx", w: simple ? 4 : 3 }];
+    // Les autres branches : de petits traits gris, détachés de l'anneau.
+    if (!simple) branches.forEach(function (b) {
+      if (Math.abs(b - bx) < 1 || Math.abs(b - bxDonne) < 1 || Math.abs(b - be) < 1) return;
+      var a = pt(b, r + 1.5), z = pt(b, r + 6.5);
+      f.push({ t: "trait", d: "M" + flecheR(a[0]) + " " + flecheR(a[1]) + "L" + flecheR(z[0]) + " " + flecheR(z[1]), e: "ctx", w: 3 });
+    });
+    f.push(simple ? flecheFleche(axe(l), FLECHE_TRAIT_SIMPLE, FLECHE_TETE, FLECHE_TETE_L, 0) : flecheFleche(axe(l), FLECHE_TRAIT, FLECHE_TETE, FLECHE_TETE_L, FLECHE_LISERE));
+    // Le numéro : dans une pastille au coin libre de la tuile, par-dessus tout, jamais sous le trait.
+    if (pas) f.push(pas);
     return { formes: f, miroir: false };
   }
   function flecheSpecial(nom, simple, rang) {
@@ -370,9 +410,9 @@
       f.push({ t: "rond", cx: 24, cy: 34, r: 6, e: "chemin", w: 4 }, { t: "rond", cx: 24, cy: 34, r: 1.8, e: "chemin" });
       f.push(flecheFleche("M24 26V4", s, FLECHE_TETE, FLECHE_TETE_L, 0));
     } else if (nom === "peage") {
+      // Le péage (croquis 125, Pb) : la flèche tout droit et la pastille « € », comme celle du rond-point.
       f.push(flecheFleche("M24 44V4", s, FLECHE_TETE, FLECHE_TETE_L, simple ? 0 : FLECHE_LISERE));
-      f.push({ t: "trait", d: "M7 22H12A2 2 0 0 1 14 24V32A2 2 0 0 1 12 34H7A2 2 0 0 1 5 32V24A2 2 0 0 1 7 22Z", e: simple ? "chemin" : "pale", w: 3 });
-      f.push({ t: "trait", d: "M14 26H43", e: "texte", w: 4 }, { t: "trait", d: "M22 26H27M33 26H38", e: "rouge", w: 4, carre: true });
+      f.push(flechePastille(false, "€", simple));
     } else if (nom === "ferry") {
       f.push({ t: "trait", d: "M10 26H38L34 34H14Z", e: "chemin", w: 4 }, { t: "trait", d: "M18 26V19H30V26", e: "chemin", w: 4 }, { t: "trait", d: "M24 19V12", e: "chemin", w: 4 });
       f.push({ t: "trait", d: "M5 41Q9 37 13 41T21 41T29 41T37 41T45 41", e: simple ? "chemin" : "eau", w: 3 });
@@ -391,6 +431,8 @@
   function flecheTeinte(code) { var l = flecheLire(code); return !l ? null : /^arrivee/.test(l.nom) ? FLECHE_ENCRE.arrivee : l.nom === "etape" ? FLECHE_ENCRE.etape : null; }
   // Les formes en SVG (dans la grille du dessin). couleur : celle du chemin (« currentColor » : celle du texte) ;
   // fond : celle de la tuile (le liseré). Les couleurs viennent du code, jamais d'un texte reçu.
+  // Le texte d'une pastille : un nombre entier, ou le « € » du péage ; rien d'autre.
+  function flechePastilleTexte(n) { return typeof n === "number" && isFinite(n) ? String(Math.round(n)) : n === "€" ? "€" : ""; }
   function flecheFormesSvg(dessin, couleur, fond) {
     var coul = function (e) { return e === "chemin" ? couleur : e === "fond" ? fond : FLECHE_ENCRE[e]; };
     var s = dessin.miroir ? '<g transform="matrix(-1 0 0 1 ' + (dessin.largeur || 48) + ' 0)">' : "<g>";
@@ -399,7 +441,7 @@
       if (f.t === "trait") s += '<path d="' + f.d + '" fill="none" style="stroke:' + c + '" stroke-width="' + f.w + '" stroke-linecap="' + (f.carre ? "butt" : "round") + '" stroke-linejoin="round"' + (f.tirets ? ' stroke-dasharray="4 4"' : "") + "/>";
       else if (f.t === "plein") s += '<path d="' + f.d + '" style="fill:' + c + (f.contour ? ";stroke:" + c : "") + '"' + (f.contour ? ' stroke-width="' + f.contour + '" stroke-linejoin="round"' : "") + "/>";
       else if (f.t === "fleche") s += '<path d="' + f.d + '" style="fill:' + c + (f.lis && fond !== "none" ? ";stroke:" + fond : "") + '"' + (f.lis && fond !== "none" ? ' stroke-width="' + f.lis + '" stroke-linejoin="round" paint-order="stroke"' : "") + "/>";
-      else if (f.t === "pastille") s += '<circle class="pastille" cx="' + f.cx + '" cy="' + f.cy + '" r="' + (f.r + 2) + '" fill="' + FLECHE_ENCRE.nuit + '"/><circle class="pastille" cx="' + f.cx + '" cy="' + f.cy + '" r="' + f.r + '" style="fill:' + couleur + '"/><text x="' + flecheR(f.cx) + '" y="' + flecheR(f.cy + f.taille * 0.36) + '" text-anchor="middle" font-size="' + f.taille + '" font-weight="500" font-family="Barlow, \'Igor Barlow\', sans-serif" fill="' + FLECHE_ENCRE.nuit + '">' + String(Math.round(Number(f.n)) || 0) + "</text>";
+      else if (f.t === "pastille") s += '<circle class="pastille" cx="' + f.cx + '" cy="' + f.cy + '" r="' + (f.r + 2) + '" fill="' + FLECHE_ENCRE.nuit + '"/><circle class="pastille" cx="' + f.cx + '" cy="' + f.cy + '" r="' + f.r + '" style="fill:' + couleur + '"/><text x="' + flecheR(f.cx) + '" y="' + flecheR(f.cy + f.taille * 0.36) + '" text-anchor="middle" font-size="' + f.taille + '" font-weight="500" font-family="Barlow, \'Igor Barlow\', sans-serif" fill="' + FLECHE_ENCRE.nuit + '">' + flechePastilleTexte(f.n) + "</text>";
       else if (f.t === "rond") s += '<circle cx="' + f.cx + '" cy="' + f.cy + '" r="' + f.r + '" style="' + (f.w ? "fill:none;stroke:" + c : "fill:" + c) + '"' + (f.w ? ' stroke-width="' + f.w + '"' : "") + "/>";
       else if (f.t === "lettre") s += '<text x="' + flecheR(f.x) + '" y="' + flecheR(f.y) + '" text-anchor="middle" font-size="' + f.taille + '" font-weight="500" font-family="Barlow, \'Igor Barlow\', sans-serif" style="fill:' + c + '">' + String(Math.round(Number(f.n)) || 0) + "</text>";
     });
@@ -414,7 +456,7 @@
     var t = Number(opt.taille) > 0 ? Number(opt.taille) : 48, simple = opt.simple != null ? !!opt.simple : t < 28;
     var c = flecheTeinte(code) || (/^#[0-9a-fA-F]{3,8}$/.test(opt.couleur || "") ? opt.couleur : "currentColor");
     var fond = /^#[0-9a-fA-F]{3,8}$/.test(opt.fond || "") ? opt.fond : "var(--fleche-fond, #1b1917)";
-    // overflow visible : la pastille du rond-point déborde au coin haut-droit (croquis 85).
+    // overflow visible : la pastille du rond-point ou du péage déborde à un coin haut (croquis 85 et 125).
     return '<svg class="fleche" viewBox="0 0 48 48" width="' + t + '" height="' + t + '" style="overflow:visible" aria-hidden="true">' + flecheFormesSvg(flecheDessin(l, simple), c, fond) + "</svg>";
   }
   // Pose dans `box` la manœuvre du code ; ce qui n'est pas une manœuvre (« mdi:map-search ») reste une icône de
@@ -6488,7 +6530,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.77.0";
+  var GPS_CARD_VERSION = "0.85.1";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];

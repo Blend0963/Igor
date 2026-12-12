@@ -1,3 +1,12 @@
+## 0.85.1 — Les flèches de guidage du site, les mêmes que dans l'application
+
+- **Le péage** : une simple flèche tout droit avec une pastille « € » au coin, la même que celle du numéro de rond-point. La barre rouge et blanche disparaît.
+- **Les ronds-points** : l'anneau est plus petit et poussé à l'opposé de la sortie, les autres branches sont de petits traits gris, et la flèche de sortie est entière, de la même taille que celle des virages. Le numéro de la sortie se met au coin libre (en haut à gauche quand on sort à droite).
+- **Une sortie presque en face de l'entrée** (ou un demi-tour) s'en écarte, pour que la tête de la flèche ne recouvre plus l'entrée.
+- **La sortie et l'insertion** : la version simple, deux bords gris fins, sans pointillé.
+- Ce sont les dessins de l'application Android (croquis 125) : le site, le téléphone et l'autoradio montrent les mêmes flèches.
+- *Essayé avec les essais des flèches et une capture du catalogue dans un vrai navigateur* ; *pas encore regardé sur la vraie carte en navigation*.
+
 ## 0.85.0 — Les trajets en transports en commun ligne par ligne, pour Igor Explorer
 
 - **Chaque étape du trajet a désormais son propre tracé** : igor-geo ne colle plus tout le trajet en un seul trait. L'application Igor Explorer pourra dessiner chaque ligne à part, **dans sa couleur officielle** (métro 7 rose, RER A rouge, RER E violet…), et la marche à part (en pointillés, par exemple).

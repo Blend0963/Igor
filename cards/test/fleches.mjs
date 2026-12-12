@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 const source = readFileSync(join(here, "..", "src", "shared", "fleches.js"), "utf8");
-const F = vm.runInNewContext(source + "\n;({ FLECHES_NOUVEAUX, FLECHES_ANCIENS, flecheLire, flecheCode, flecheSvg, laneEncode, laneDecode, laneBarre, laneSvg })", {});
+const F = vm.runInNewContext(source + "\n;({ FLECHES_NOUVEAUX, FLECHES_ANCIENS, flecheLire, flecheCode, flecheSvg, flecheDessin, flecheFormesSvg, laneEncode, laneDecode, laneBarre, laneSvg })", {});
 
 let n = 0;
 function essai(nom, f) {
@@ -63,7 +63,7 @@ essai("flecheCode : le contraire de flecheLire", () => {
   }
 });
 
-essai("chaque dessin tient dans sa grille de 48, le seul texte est un nombre", () => {
+essai("chaque dessin tient dans sa grille de 48, le seul texte est un nombre (ou le « € » du péage)", () => {
   const codes = [...F.FLECHES_NOUVEAUX, ...Object.keys(F.FLECHES_ANCIENS)];
   for (let r = 1; r <= 12; r++) for (const a of [null, -170, -90, -45, 0, 30, 90, 135, 180, 360]) codes.push(F.flecheCode("rond-point", r, a));
   for (let r = 1; r <= 12; r++) codes.push("etape:" + r);
@@ -71,9 +71,9 @@ essai("chaque dessin tient dans sa grille de 48, le seul texte est un nombre", (
     const svg = F.flecheSvg(c, { taille });
     assert.ok(svg.startsWith('<svg class="fleche" viewBox="0 0 48 48"'), c);
     for (const m of svg.matchAll(/ d="([^"]*)"/g)) for (const v of nombres(m[1])) assert.ok(v >= -0.5 && v <= 48.5, c + " : " + v);
-    // La pastille du rond-point est la seule à déborder de la grille (au coin haut-droit).
+    // Les pastilles (rond-point, péage) sont seules à déborder de la grille (à un coin haut).
     for (const m of svg.replace(/<circle class="pastille"[^>]*>/g, "").matchAll(/ c[xy]="([^"]*)"/g)) assert.ok(Number(m[1]) >= 0 && Number(m[1]) <= 48, c);
-    for (const t of textes(svg)) assert.match(t, /^\d{1,2}$/, c);
+    for (const t of textes(svg)) assert.match(t, /^(\d{1,2}|€)$/, c);
     assert.ok(!/on\w+=|<script|javascript:/i.test(svg), c);
   }
   // « À gauche » est le miroir de « à droite ».
@@ -134,7 +134,7 @@ const mil = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const chemins = (svg) => [...svg.matchAll(/<path d="(M[^"]*Z)" style="fill:/g)].map((m) => m[1]);
 
 essai("croquis 85 : une flèche est une seule forme fermée et opaque, tête 13 × 19, trait 6,5", () => {
-  for (const c of ["tout-droit", "leger-droite", "tourner-gauche", "fort-droite", "demi-tour", "sortie-droite", "insertion-gauche", "fourche-droite", "fin-de-voie", "peage", "depart"]) {
+  for (const c of ["tout-droit", "leger-droite", "tourner-gauche", "fort-droite", "demi-tour", "sortie-droite", "insertion-gauche", "fourche-droite", "fin-de-voie", "peage", "depart", "rond-point:3", "rond-point:2:60"]) {
     const svg = F.flecheSvg(c), d = chemins(svg).filter((x) => !/C/.test(x));
     assert.equal(d.length, 1, c);
     assert.equal((d[0].match(/M/g) || []).length, 1, c);
@@ -159,6 +159,89 @@ essai("croquis 85 : le numéro du rond-point n'est jamais sous le trait", () => 
     // La pastille est peinte après la flèche (par-dessus).
     assert.ok(svg.lastIndexOf("pastille") > svg.lastIndexOf("<path"), r + " " + a);
   }
+});
+
+// Les formes du dessin d'un code, en grand (48) ou en petit (22).
+const dessin = (c, simple) => F.flecheDessin(F.flecheLire(c), !!simple);
+
+essai("croquis 125 (Pb) : le péage est la flèche tout droit et une pastille « € », sans rouge ni barrière", () => {
+  for (const simple of [false, true]) {
+    const d = dessin("peage", simple), f = d.formes;
+    assert.deepEqual([...f.map((x) => x.t)], ["fleche", "pastille"], String(simple));
+    assert.equal(f[0].axe, "M24 44V4");
+    assert.equal(f[0].s, simple ? 8 : 6.5); assert.equal(f[0].hl, 13); assert.equal(f[0].lt, 19);
+    // La même pastille que le numéro du rond-point (sortie à gauche : coin haut-droit).
+    const rp = dessin("rond-point:3:-90", simple).formes.find((x) => x.t === "pastille");
+    assert.deepEqual({ ...f[1], n: 0 }, { ...rp, n: 0 });
+    assert.equal(f[1].n, "€");
+    const svg = F.flecheSvg("peage", { taille: simple ? 22 : 48 });
+    assert.deepEqual(textes(svg), ["€"]);
+    assert.ok(!/#E0372F|#ECE7DE|#9A948A/i.test(svg), "plus de rouge, de blanc ni de gris de barrière");
+    // La pastille n'est pas sous la flèche.
+    for (const q of pts(f[0].d)) assert.ok(dist(q, [f[1].cx, f[1].cy]) > f[1].r + 2);
+  }
+});
+
+essai("croquis 125 : la pastille n'écrit qu'un nombre entier ou « € », jamais un autre texte", () => {
+  const ecrit = (n) => textes(F.flecheFormesSvg({ formes: [{ t: "pastille", cx: 50, cy: -1, r: 12, n, taille: 15 }] }, "currentColor", "none"));
+  assert.deepEqual(ecrit(3), ["3"]);
+  assert.deepEqual(ecrit(12), ["12"]);
+  assert.deepEqual(ecrit("€"), ["€"]);
+  for (const n of ["<script>", "€€", "E", "1<b>", null, undefined, {}, NaN]) assert.deepEqual(ecrit(n), [""], String(n));
+});
+
+essai("croquis 125 (Ra) : le rond-point, petit anneau décalé, sortie entière de la taille des virages", () => {
+  const cas = [1, 2, 3, 4, 5, 6].map((r) => [r, null]).concat([[4, 180], [2, 60], [3, -60], [2, 0], [5, -150], [2, 150]]);
+  for (const [rang, angle] of cas) {
+    const code = F.flecheCode("rond-point", rang, angle), f = dessin(code).formes, nom = code;
+    const fl = f.filter((x) => x.t === "fleche");
+    assert.equal(fl.length, 1, nom);
+    assert.equal(fl[0].s, 6.5); assert.equal(fl[0].hl, 13); assert.equal(fl[0].lt, 19); assert.equal(fl[0].lis, 3);
+    const [g, p, dr] = tete(fl[0].d);
+    for (const q of [g, p, dr]) assert.ok(q[0] >= 1.5 && q[0] <= 46.5 && q[1] >= 1.5 && q[1] <= 46.5, nom + " : " + q);
+    assert.ok(Math.abs(dist(g, dr) - 19) < 0.05, nom);
+    const pas = f[f.length - 1];
+    assert.equal(pas.t, "pastille"); assert.equal(pas.n, rang);
+    assert.ok(pas.cy < 0 && (pas.cx < 0 || pas.cx > 48), nom + " : pastille à un coin haut");
+    if (Math.abs(p[0] - 24) > 8) assert.ok((pas.cx - 24) * (p[0] - 24) < 0, nom + " : pastille du côté opposé");
+    const anneau = f.filter((x) => x.t === "rond");
+    assert.equal(anneau.length, 1, nom);
+    assert.equal(anneau[0].r, 7.5); assert.equal(anneau[0].e, "ctx"); assert.equal(anneau[0].w, 3);
+    if (Math.abs(p[0] - 24) > 8) assert.ok((anneau[0].cx - 24) * (p[0] - 24) < 0, nom + " : anneau décalé");
+    for (const b of f.filter((x) => x.t === "trait")) {
+      assert.equal(b.e, "ctx"); assert.equal(b.w, 3);
+      const v = nombres(b.d);
+      assert.ok(dist([v[0], v[1]], [v[2], v[3]]) <= 5.5, nom + " : petite branche");
+    }
+  }
+  // Le demi-tour : la sortie redescend à gauche.
+  const demi = tete(dessin("rond-point:4:180").formes.find((x) => x.t === "fleche").d)[1];
+  assert.ok(demi[0] < 20 && demi[1] > 25, "demi-tour : " + demi);
+  // Une sortie presque en face de l'entrée s'en écarte : la tête ne touche jamais le pied de l'entrée.
+  for (const a of [140, 150, 160, 170, 179, -179, -170, -160, -150, -140, 180]) for (const simple of [false, true]) {
+    const fl = dessin(F.flecheCode("rond-point", 3, a), simple).formes.find((x) => x.t === "fleche");
+    const v = nombres(fl.axe), ex = v[2], ey = v[3];
+    const [g, p, dr] = tete(fl.d), m = [g, p, dr, mil(g, dr), mil(g, p), mil(dr, p)];
+    for (const q of m) assert.ok(!(q[1] > ey && Math.abs(q[0] - ex) < fl.s / 2 + 1.5), a + " " + simple + " : la tête " + q + " touche l'entrée (" + ex + ", " + ey + ")");
+  }
+  // En petit : le chemin seul, épais, l'anneau gardé (gris clair), sans branches.
+  const petit = dessin("rond-point:3", true).formes;
+  assert.ok(!petit.some((x) => x.t === "trait"));
+  assert.equal(petit.find((x) => x.t === "fleche").s, 8);
+  assert.equal(petit.find((x) => x.t === "rond").e, "clair");
+});
+
+essai("croquis 125 : sortie et insertion simples, deux bords gris fins, aucun pointillé", () => {
+  for (const c of ["sortie-droite", "sortie-gauche", "insertion-droite", "insertion-gauche"]) {
+    const bords = dessin(c).formes.filter((x) => x.t === "trait");
+    assert.equal(bords.length, 1, c);
+    assert.ok(!bords[0].tirets, c);
+    assert.equal(bords[0].e, "ctx"); assert.equal(bords[0].w, 3);
+    assert.equal((bords[0].d.match(/M/g) || []).length, 2, c);
+    assert.ok(!/stroke-dasharray/.test(F.flecheSvg(c)), c);
+  }
+  // La fin de voie garde son tireté.
+  assert.match(F.flecheSvg("fin-de-voie"), /stroke-dasharray/);
 });
 
 essai("croquis 85 : les voies, formes pleines 8 × 14 dans 32 × 36, vrai bras horizontal, couleurs opaques", () => {
