@@ -1,4 +1,5 @@
 """L'API du son : commandes simulées (jamais de vrai wpctl, pactl ni bluetoothctl)."""
+import http.client
 import json
 import os
 import threading
@@ -282,9 +283,88 @@ def test_http_server_refuses_other_addresses(tmp_path):
     server = sound_api.start(so, "127.0.0.1:0", token_file(tmp_path, TOKEN), ["192.0.2.1"])
     try:
         r = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/son", headers={"Authorization": AUTH})
-        with pytest.raises(urllib.error.HTTPError) as err:
+        with pytest.raises((urllib.error.URLError, ConnectionError, http.client.HTTPException)):  # fermée avant toute lecture
             urllib.request.urlopen(r, timeout=5)
-        assert err.value.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+# ----- relecture de sécurité -----
+def test_a_non_text_action_is_400(env):
+    api, *_ = env
+    assert call(api, "POST", "/son/bluetooth", {"action": ["allumer"]})[0] == 400
+    assert call(api, "POST", "/son/bluetooth", {"action": {"a": 1}})[0] == 400
+    assert call(api, "POST", "/son/volume", {"cible": ["general"], "volume": 1})[0] == 400
+
+
+def test_wpctl_does_not_hold_the_controller_lock(env):
+    api, so, w, _ = env
+    held = []
+    real = w.run
+
+    def run(cmd, timeout=10):
+        if cmd[0] == "wpctl":
+            held.append(so.lock.acquire(blocking=False))  # un autre fil l'aurait
+            if held[-1]:
+                so.lock.release()
+        return real(cmd, timeout)
+
+    so.run = run
+    got = []
+    t = threading.Thread(target=lambda: got.append(call(api, "POST", "/son/muet", {"muet": True})[0]))
+    with so.lock:  # le contrôleur est occupé (synchronisation) : le général passe quand même
+        t.start()
+        t.join(5)
+    assert got == [200]
+
+
+def _raw(port, data=b"", read=True):
+    import socket
+
+    s = socket.create_connection(("127.0.0.1", port), timeout=3)
+    s.sendall(data)
+    try:
+        return s, (s.recv(4096) if read else b"")
+    except OSError:
+        return s, b""
+
+
+def test_other_addresses_are_dropped_before_any_thread(tmp_path):
+    so, system, _, _ = make()
+    so.run = FakeWpctl(system).run
+    server = sound_api.start(so, "127.0.0.1:0", token_file(tmp_path, TOKEN), ["192.0.2.1"])
+    try:
+        before = threading.active_count()
+        s, data = _raw(server.server_address[1], b"GET /son HTTP/1.1\r\n\r\n")
+        assert data == b""  # fermée sans réponse
+        s.close()
+        assert threading.active_count() <= before
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_simultaneous_connections_are_capped(tmp_path, monkeypatch):
+    monkeypatch.setattr(sound_api, "MAX_CONNECTIONS", 2)
+    so, system, _, _ = make()
+    so.run = FakeWpctl(system).run
+    server = sound_api.start(so, "127.0.0.1:0", token_file(tmp_path, TOKEN), ["127.0.0.1"])
+    port = server.server_address[1]
+    try:
+        held = [_raw(port, b"GET /son HTTP/1.1\r\n", read=False)[0] for _ in range(2)]  # lentes
+        import time
+        time.sleep(0.3)
+        s, data = _raw(port, b"GET /son HTTP/1.1\r\nAuthorization: " + AUTH.encode() + b"\r\n\r\n")
+        assert data == b""  # au-delà du plafond : fermée
+        s.close()
+        for h in held:
+            h.close()
+        time.sleep(0.3)
+        s, data = _raw(port, b"GET /son HTTP/1.1\r\nAuthorization: " + AUTH.encode() + b"\r\n\r\n")
+        assert data.startswith(b"HTTP/1.1 200")
+        assert b"Connection: close" in data
+        s.close()
     finally:
         server.shutdown()
         server.server_close()

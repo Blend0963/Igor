@@ -1,4 +1,4 @@
-"""L'API du son de vm-son, dans le processus igor-sound : Igor règle le volume
+"""L'API du son de la machine du son, dans le processus igor-sound : Igor règle le volume
 général (wpctl), le volume de la télé et le Bluetooth sans passer par Home
 Assistant.
 
@@ -34,6 +34,8 @@ from pathlib import Path
 log = logging.getLogger("igor-ear")
 
 BODY_MAX = 1024
+MAX_CONNECTIONS = 8   # connexions simultanées ; au-delà, fermées sans réponse
+READ_TIMEOUT = 5      # secondes, pour chaque lecture sur la socket
 NAME_MAX = 60
 TOKEN_MIN, TOKEN_MAX = 32, 128
 SINK = "@DEFAULT_AUDIO_SINK@"
@@ -133,8 +135,7 @@ def act(so, route: str, body: dict) -> None:
             raise BadRequest("clés")
         volume = parse_volume(body["volume"])
         if body["cible"] == "general":
-            with so.lock:
-                set_general(so, volume)
+            set_general(so, volume)  # wpctl ne touche pas l'état du contrôleur : sans verrou
             log.info("Son API: volume général à %d %%", volume)
         elif body["cible"] == "tele":
             with so.lock:
@@ -147,11 +148,11 @@ def act(so, route: str, body: dict) -> None:
     elif route == "/son/muet":
         if set(body) != {"muet"} or not isinstance(body["muet"], bool):
             raise BadRequest("muet")
-        with so.lock:
-            set_mute(so, body["muet"])
+        set_mute(so, body["muet"])  # idem : sans verrou, pour ne pas attendre la synchronisation
         log.info("Son API: général %s", "muet" if body["muet"] else "non muet")
     elif route == "/son/bluetooth":
-        if set(body) != {"action"} or body["action"] not in ACTIONS:
+        if set(body) != {"action"} or not isinstance(body["action"], str) \
+                or body["action"] not in ACTIONS:
             raise BadRequest("action")
         action = body["action"]
         with so.lock:
@@ -209,7 +210,7 @@ class Api:
 def make_server(api: Api, host: str, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
-        timeout = 10
+        timeout = READ_TIMEOUT
 
         def _go(self, method: str) -> None:
             raw = None
@@ -226,9 +227,8 @@ def make_server(api: Api, host: str, port: int) -> ThreadingHTTPServer:
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
-            if raw is not None and len(raw) > BODY_MAX:
-                self.send_header("Connection", "close")  # le corps n'a pas été lu
-                self.close_connection = True
+            self.send_header("Connection", "close")  # une demande par connexion
+            self.close_connection = True
             self.end_headers()
             self.wfile.write(data)
 
@@ -246,9 +246,26 @@ def make_server(api: Api, host: str, port: int) -> ThreadingHTTPServer:
         def log_message(self, *args):  # le journal est tenu par Api, sans jeton
             pass
 
-    server = ThreadingHTTPServer((host, port), Handler)
-    server.daemon_threads = True
-    return server
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def __init__(self, *a, **kw):
+            self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+            super().__init__(*a, **kw)
+
+        def verify_request(self, request, client_address):
+            # Dans le fil principal, avant tout fil et sans rien lire.
+            if client_address[0] not in api.allowed:
+                return False
+            return self.slots.acquire(blocking=False)
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                self.slots.release()
+
+    return Server((host, port), Handler)
 
 
 def start(so, listen: str, token_file: str, allowed: list[str]) -> ThreadingHTTPServer | None:
