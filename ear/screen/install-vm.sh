@@ -60,7 +60,7 @@ step "greetd au démarrage" "sudo systemctl enable greetd"
 
 # [screen] in igor-ear's settings, once.
 if ! grep -q '^\[screen\]' "$CONF/config.toml" 2>/dev/null; then
-    [ -n "$URL" ] || read -r -p "Adresse du tableau de bord (ex. http://10.45.70.1:8123/dashboard-igor/maison) : " URL
+    [ -n "$URL" ] || read -r -p "Adresse du tableau de bord (ex. http://192.0.2.10:8123/dashboard-igor/maison) : " URL
     cat >> "$CONF/config.toml" <<TOML
 
 [screen]
