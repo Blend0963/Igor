@@ -7,7 +7,9 @@
 // the site's gateway (/site/api), which answers by the visitor's role.
 (function () {
   "use strict";
-  var API = "/site/api";
+  // The gateway's address: /site/api behind the portal; the wall's page sets its own
+  // (window.IGOR_API_BASE = "/site/app/mur/api", its short session). Only a plain path is believed.
+  var API = typeof window.IGOR_API_BASE === "string" && /^\/[a-z0-9/_-]*[a-z0-9_-]$/.test(window.IGOR_API_BASE) ? window.IGOR_API_BASE : "/site/api";
   // The map's own server (igor-geo), through the site: Igor Explorer's /api/nives/* and nives.* services.
   var GEO = "/site/geo/";
   // The nives.* services that are not the map's (the wall, the network, the screen, the alarm):

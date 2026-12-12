@@ -334,6 +334,8 @@ configureVision(createVisionDescriber(config));
 let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefined;
 /** The paired devices: their nonces waiting in memory are written at the shutdown. */
 let deviceRegistry: import("./site/devices.js").DeviceRegistry | undefined;
+/** Le mur (site/mur-branchement.ts) : la voix d'Assist y publie ses réponses, clé présente. */
+let mur: import("./site/mur-branchement.js").BranchementMur | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
 const toDevices = (title: string, message: string): void => {
@@ -499,6 +501,7 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   scheduler,
   diagnostics,
   models,
+  mur: (question: string, reponse: string) => mur?.voix(question, reponse),
   running,
   attachments,
 }));
@@ -664,7 +667,36 @@ if (siteRolesFile && siteProxies.length) {
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
+      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => {
+        // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
+        const r = await llm.chat(deviceAskRequest({
+          owner, deviceId, text, reach, images, spoken, sante, signal: AbortSignal.timeout(90_000),
+          prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
+        }));
+        const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
+        coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
+        return { answer: r.response, actions: r.actions };
+      };
+      // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.
+      const { creerLecteurEtats } = await import("./site/etats-lecteur.js");
+      const etats = creerLecteurEtats({ states: () => siteHa.states(), events: siteEvents });
+      const { brancherMur } = await import("./site/mur-branchement.js");
+      const { siteApiRoutes } = await import("./site/router.js");
+      const { deviceReach } = await import("./site/app-router.js");
+      const { entitiesShown } = await import("./site/shown.js");
+      const murCardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
+      mur = brancherMur({
+        app, roles, devices, messages: deviceMessages, readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
+        // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
+        siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
+        publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
+        oneShot: createOneShot(config, "toile"),
+        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string) => askFromDevice(owner, deviceId, reach, text) } : {}),
+        reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
+        log: (line) => console.log(line),
+      });
       app.use("/site/app", createAppRouter({
+        readState: etats.lire,
         coeur: (router, bodyOf, lecteurs) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs }),
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
@@ -680,16 +712,7 @@ if (siteRolesFile && siteProxies.length) {
           // A thread of its own (its words never enter the owner's other conversations). An administrator's
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
-          askFromDevice: async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => {
-            // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
-            const r = await llm.chat(deviceAskRequest({
-              owner, deviceId, text, reach, images, spoken, sante, signal: AbortSignal.timeout(90_000),
-              prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
-            }));
-            const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
-            coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
-            return { answer: r.response, actions: r.actions };
-          },
+          askFromDevice: askFromDevice!,
         }),
       }));
       console.log("Site: the applications' door is open (/site/app)");

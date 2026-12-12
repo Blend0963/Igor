@@ -34,7 +34,6 @@
  * route with it.
  */
 
-import { createHash } from "node:crypto";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
@@ -80,6 +79,8 @@ import { appMontreRoutes, MONTRE_MAX_BODY, type MontreOptions } from "./app-mont
 import { CHEMIN_PHOTO, PHOTO_MAX_OCTETS } from "./montre-photos.js";
 import { appSttDirectRoutes, STT_DIRECT_MAX_BODY } from "./app-stt-direct.js";
 import type { DicteesDirectes } from "../stt/direct.js";
+import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } from "./app-signature.js";
+import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
 
 export interface AppOptions {
   roles: readonly Role[];
@@ -155,6 +156,8 @@ export interface AppOptions {
   autoradio?: IgorAutoradio;
   /** La montre (site/app-montre.ts) : ce que `montreDeps` a préparé ; sans elle, /montre/* répond 503 `non réglé`. */
   montre?: MontreOptions;
+  /** L'état d'une entité de Home Assistant (la clé du mur, key-gate.ts) ; absent : clé « inconnu », un rôle `key_locked` est verrouillé. */
+  readState?: LireEtat;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -209,26 +212,10 @@ export function spokenText(text: unknown): string | undefined {
 }
 const STREAMS_PER_DEVICE = 3;
 const NO_DISARM = /^(nives\.|alarm_control_panel\.alarm_disarm$)/;
-const IP = /^[0-9a-fA-F.:]{3,45}$/;
 const DISARM_TRIES = 3;
 /** Questions to Igor per device and per minute: each one costs a model's answer. */
 const ASKS_PER_MINUTE = 12;
 const ASKS_PER_DAY = 300;
-
-type Signed = Request & { device?: Device; role?: Role; ip_?: string };
-
-/** La forme des en-têtes de signature (devices.ts : 12 octets en hex, ms, nonce, ECDSA en base64). */
-const SIGNED_HEADER = {
-  device: /^[0-9a-f]{24}$/,
-  time: /^\d{1,16}$/,
-  nonce: /^[A-Za-z0-9_-]{8,64}$/,
-  signature: /^[A-Za-z0-9+/]{16,1024}={0,2}$/,
-};
-
-function single(req: Request, name: string): string {
-  const value = req.headers[name];
-  return typeof value === "string" ? value : "";
-}
 
 export function createAppRouter(options: AppOptions): Router {
   const log = options.log ?? ((line: string) => console.log(line));
@@ -240,15 +227,12 @@ export function createAppRouter(options: AppOptions): Router {
   const router = Router();
   router.use((req: Signed, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "no-store");
-    const address = req.socket?.remoteAddress;
-    const peer = address?.startsWith("::ffff:") ? address.slice(7) : address;
-    if (!peer || !options.trustedProxies.includes(peer)) {
+    const client = clientBehindProxy(req, options.trustedProxies);
+    if (!client) {
       res.status(404).end();
       return;
     }
-    // The proxy writes the client's address last; what a client wrote before it is not believed.
-    const forwarded = single(req, "x-forwarded-for").split(",").pop()!.trim();
-    req.ip_ = IP.test(forwarded) ? forwarded : peer;
+    req.ip_ = client;
     // Only plain addresses exist here. Anything else (« .. », « % », a doubled slash) is a path
     // meant for another part of the server: the proxy refuses it too, this is the second lock.
     // The map's paths (tiles: digits and dots) have their own, as strict, check (geoPath).
@@ -264,18 +248,10 @@ export function createAppRouter(options: AppOptions): Router {
   // confirmé, est refusée tout de suite, connexion fermée. Une vérification légère (ni clé ni
   // corps) ; la vraie reste plus bas. Même réponse que la vraie (« refused ») : rien n'est révélé.
   // L'appairage (POST /pair) n'est pas signé : il passe, avec sa petite limite.
+  const headersPresent = signedHeadersPresent(options.devices);
   router.use((req: Request, res: Response, next: NextFunction) => {
     if (req.method === "POST" && req.path === "/pair") return next();
-    const device = single(req, "x-igor-device");
-    const ok =
-      SIGNED_HEADER.device.test(device) &&
-      SIGNED_HEADER.time.test(single(req, "x-igor-time")) &&
-      SIGNED_HEADER.nonce.test(single(req, "x-igor-nonce")) &&
-      SIGNED_HEADER.signature.test(single(req, "x-igor-signature")) &&
-      (options.devices.isActive?.(device) ?? true);
-    if (ok) return next();
-    res.setHeader("Connection", "close");
-    res.status(401).json({ error: "refused" });
+    headersPresent(req, res, next);
   });
 
   // The body's bytes (inflated when sent compressed, still within the limit): the signature covers their hash.
@@ -351,45 +327,14 @@ export function createAppRouter(options: AppOptions): Router {
     next();
   });
 
-  // From here on, nothing is done for who did not sign.
-  router.use((req: Signed, res: Response, next: NextFunction) => {
-    const verified = options.devices.verify(
-      {
-        deviceId: single(req, "x-igor-device"),
-        method: req.method,
-        host: options.host,
-        url: req.originalUrl,
-        time: Number(single(req, "x-igor-time") || NaN),
-        nonce: single(req, "x-igor-nonce"),
-        bodyHash: createHash("sha256").update(bytes(req)).digest("hex"),
-        signature: single(req, "x-igor-signature"),
-      },
-      req.ip_,
-    );
-    if (!verified.ok) {
-      if (verified.error === "clock") {
-        res.status(401).json({ error: "clock", serverTime: verified.serverTime });
-        return;
-      }
-      if (verified.error === "replayed") log(`[app] ${req.ip_}: a request played twice (${single(req, "x-igor-device").slice(0, 24).replace(/[^0-9a-f]/g, "")})`);
-      res.status(401).json({ error: verified.error === "replayed" ? "replayed" : "refused" });
-      return;
-    }
-    const role = options.roles.find((r) => r.device && r.name === verified.device.role);
-    if (!role) {
-      res.status(403).json({ error: "no role" });
-      return;
-    }
-    req.device = verified.device;
-    req.role = role;
-    next();
-  });
+  // From here on, nothing is done for who did not sign. The role follows the key at every request (key-gate.ts).
+  router.use(verifySigned({ devices: options.devices, roles: options.roles, host: options.host, readState: options.readState, log }));
 
   router.get("/me", (req: Signed, res: Response) => {
     const d = req.device!;
     const r = req.role!;
     res.json({
-      id: d.id, name: d.name, role: d.role, disarm: r.disarm, talk: r.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now(),
+      id: d.id, name: d.name, role: r.name, disarm: r.disarm, talk: r.talk && !!options.askFromDevice && !!d.owner, locked: (d.wrongDisarm ?? 0) >= DISARM_TRIES, serverTime: now(),
       admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: r.admin && !!options.editor?.writer ? r.edit : [],
       // La voiture (l'autoradio) ; l'écran « Mises à jour » : administrateur, confirmé, et le site les a branchées.
       vehicle: r.vehicle, updates: r.admin && !!d.owner && !!options.maj,
@@ -689,7 +634,7 @@ export function createAppRouter(options: AppOptions): Router {
         const still = options.devices.list().find((x) => x.id === d.id);
         const role = still?.state === "active" ? options.roles.find((r) => r.device && r.name === still.role) : undefined;
         if (!role) return close();
-        reach = await reachOf(role);
+        reach = await reachOf(roleEffectif(role, options.roles, etatCle(options.readState ?? (() => undefined))));
       } catch {
         close();
       }

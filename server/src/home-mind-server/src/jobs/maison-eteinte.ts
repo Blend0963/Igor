@@ -1,0 +1,200 @@
+/**
+ * « Maison éteinte » : l'écran du mur et de la tablette.
+ *
+ * Quand toutes les lumières sont éteintes et tous les volets fermés depuis
+ * `delai_s`, l'écran des rôles est éteint ; il se rallume dès qu'une lumière
+ * s'allume ou que la clé revient. Le mur seul s'éteint aussi quand la clé
+ * n'est pas « on » depuis `cle_retiree_min`.
+ *
+ * Les règles viennent d'un fichier JSON (par exemple `maison-eteinte.json`
+ * dans le dossier de données) : absent ou invalide, la règle est désactivée,
+ * sans jamais empêcher le site de démarrer. Les ordres partent par une
+ * fonction `order` injectée (`DeviceMessages.order`).
+ */
+
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+import { ENTITE_CLE, etatCle, type EtatCle, type LireEtat } from "../site/mur-types.js";
+
+export const reglesSchema = z.object({
+  lumieres: z.array(z.string().min(1)),
+  volets: z.array(z.string().min(1)),
+  eteints_aussi: z.array(z.string().min(1)).optional(),
+  delai_s: z.number().positive().default(120),
+  roles: z.array(z.string().min(1)).default(["mur", "tablette"]),
+  cle_retiree_min: z.number().positive().default(5),
+  /** Entités d'alarme, lues par le régisseur de la toile. */
+  alarmes: z.array(z.string().min(1)).optional(),
+});
+
+export type ReglesMaison = z.infer<typeof reglesSchema>;
+export type Ordre = { to: string; kind: "ecran"; value: "on" | "off" };
+type Etats = (id: string) => { state: string } | undefined;
+
+function lire(etats: Etats, id: string): string | undefined {
+  try {
+    return etats(id)?.state;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Le fichier de règles, ou undefined (absent ou invalide). Ne lève jamais. */
+export function lireRegles(fichier: string, log: (m: string) => void = () => {}): ReglesMaison | undefined {
+  let brut: string;
+  try {
+    brut = readFileSync(fichier, "utf8");
+  } catch {
+    log(`[maison-eteinte] ${fichier} absent : règle désactivée`);
+    return undefined;
+  }
+  try {
+    const r = reglesSchema.safeParse(JSON.parse(brut));
+    if (r.success) return r.data;
+    log(`[maison-eteinte] ${fichier} invalide : règle désactivée`);
+  } catch {
+    log(`[maison-eteinte] ${fichier} illisible : règle désactivée`);
+  }
+  return undefined;
+}
+
+/** Vrai seulement si tout est exactement éteint / fermé ; le reste (unknown, absent…) donne faux. */
+export function eteinte(etats: Etats, regles: ReglesMaison): boolean {
+  const eteints = regles.eteints_aussi ?? [];
+  if (regles.lumieres.length + regles.volets.length + eteints.length === 0) return false;
+  return (
+    regles.lumieres.every((id) => lire(etats, id) === "off") &&
+    regles.volets.every((id) => lire(etats, id) === "closed") &&
+    eteints.every((id) => lire(etats, id) === "off")
+  );
+}
+
+export class MaisonEteinte {
+  private depuis: number | undefined; // début de la période « éteinte »
+  private episodeEnvoye = false;
+  private cleDepuis: number | undefined; // début de la période « clé non on »
+  private clePrecedente: EtatCle | undefined;
+  private lumieres = new Map<string, string | undefined>();
+  private dernier = new Map<string, "on" | "off">();
+  private premier = true;
+  private demarreeEteinte = false; // la maison était éteinte (ou la clé absente) au premier passage
+
+  constructor(
+    private readonly regles: ReglesMaison,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  private envoyer(sorties: Ordre[], to: string, value: "on" | "off"): void {
+    if (this.dernier.get(to) === value) return;
+    this.dernier.set(to, value);
+    sorties.push({ to, kind: "ecran", value });
+  }
+
+  tick(etats: Etats, cle: EtatCle): Ordre[] {
+    const t = this.now();
+    const sorties: Ordre[] = [];
+    const roles = this.regles.roles;
+
+    // Allumage : une lumière passe de off à on, ou la clé revient.
+    let reveil = false;
+    for (const id of this.regles.lumieres) {
+      const avant = this.lumieres.get(id);
+      const maintenant = lire(etats, id);
+      if (avant === "off" && maintenant === "on") reveil = true;
+      this.lumieres.set(id, maintenant);
+    }
+    if (cle === "on" && this.clePrecedente !== undefined && this.clePrecedente !== "on") reveil = true;
+    this.clePrecedente = cle;
+
+    // Clé retirée.
+    if (cle === "on") this.cleDepuis = undefined;
+    else this.cleDepuis ??= t;
+
+    // Maison éteinte.
+    const vide = eteinte(etats, this.regles);
+    if (this.premier) {
+      this.premier = false;
+      this.demarreeEteinte = vide || cle !== "on";
+    }
+    if (!vide) {
+      this.depuis = undefined;
+      this.episodeEnvoye = false;
+    } else this.depuis ??= t;
+
+    if (reveil) {
+      // On ne rallume que ce que nous avons éteint (pas de « on » à chaque redémarrage). Si le site a
+      // démarré maison éteinte, les écrans ont pu être éteints avant lui : un rôle jamais commandé compte aussi.
+      for (const r of roles) {
+        const d = this.dernier.get(r);
+        if (d === "off" || (d === undefined && this.demarreeEteinte)) this.envoyer(sorties, r, "on");
+      }
+      return sorties;
+    }
+
+    if (vide && !this.episodeEnvoye && this.depuis !== undefined && t - this.depuis >= this.regles.delai_s * 1000) {
+      this.episodeEnvoye = true;
+      for (const r of roles) this.envoyer(sorties, r, "off");
+    }
+    if (this.cleDepuis !== undefined && t - this.cleDepuis >= this.regles.cle_retiree_min * 60_000) {
+      this.envoyer(sorties, "mur", "off");
+    }
+    return sorties;
+  }
+}
+
+export function demarrerMaisonEteinte(o: {
+  fichier: string;
+  readState: LireEtat;
+  order: (to: string, o: { kind: "ecran"; value: "on" | "off" }) => unknown;
+  abonner?: (f: () => void) => () => void;
+  intervalleMs?: number;
+  log?: (m: string) => void;
+}): { arreter(): void } | undefined {
+  const log = o.log ?? ((m: string) => console.log(m));
+  let regles: ReglesMaison | undefined;
+  try {
+    regles = lireRegles(o.fichier, log);
+  } catch {
+    return undefined;
+  }
+  if (!regles) return undefined;
+  const moteur = new MaisonEteinte(regles);
+
+  const tick = (): void => {
+    try {
+      const cle = etatCle(o.readState, ENTITE_CLE);
+      for (const ordre of moteur.tick(o.readState, cle)) {
+        log(`[maison-eteinte] écran ${ordre.value} pour ${ordre.to}`);
+        try {
+          const r = o.order(ordre.to, { kind: ordre.kind, value: ordre.value });
+          if (r && typeof (r as Promise<unknown>).catch === "function") (r as Promise<unknown>).catch(() => {});
+        } catch (e) {
+          log(`[maison-eteinte] ordre refusé : ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    } catch (e) {
+      log(`[maison-eteinte] tick en échec : ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const timer = setInterval(tick, o.intervalleMs ?? 15_000);
+  timer.unref?.();
+  let desabonner: (() => void) | undefined;
+  try {
+    desabonner = o.abonner?.(tick);
+  } catch {
+    desabonner = undefined;
+  }
+  tick();
+  log("[maison-eteinte] règle active");
+  return {
+    arreter() {
+      clearInterval(timer);
+      try {
+        desabonner?.();
+      } catch {
+        /* rien */
+      }
+    },
+  };
+}
