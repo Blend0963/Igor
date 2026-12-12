@@ -330,13 +330,13 @@ check(lIgor.views && lIgor.views.vis === "visible" && lIgor.views.min === 12 && 
 check(lIgor.carBigger && lIgor.tripBigger && lIgor.back, "les lieux de la voiture plus gros que les autres, et une fois et demie plus gros pendant un trajet en voiture", JSON.stringify({ voiture: lIgor.carBigger, trajet: lIgor.tripBigger, retour: lIgor.back }));
 check(lIgor.stops && lIgor.stops.vis === "visible" && lIgor.stops.min === 12.5 && lIgor.transitLabels === false, "les stations de transport en pastilles d'Igor (dès le zoom 12,5), celles de Mapbox éteintes", JSON.stringify({ stops: lIgor.stops, transitLabels: lIgor.transitLabels }));
 const tIgor = await panel("igor");
-check(tIgor.secs[0] === "Thème de la carte" && tIgor.secs.indexOf("Éclairage") < 0 && tIgor.themes.join(",") === "Igor · noir*,Mapbox · ses couleurs" && !tIgor.pills.length, "Calques, thème Igor : les deux thèmes, pas d'éclairage", JSON.stringify(tIgor));
+check(tIgor.secs[0] === "Thème de la carte" && tIgor.secs.indexOf("Éclairage") < 0 && tIgor.themes.join(",") === "Igor · noir*,Mapbox · ses couleurs,Lagune · jour et nuit,Ardoise · aux couleurs d'Igor" && !tIgor.pills.length && tIgor.secs.indexOf("Police de la carte") < 0, "Calques, thème Igor : les quatre thèmes (sur le site), pas d'éclairage ni de police", JSON.stringify(tIgor));
 await sc.evaluate(() => document.getElementById("site").shadowRoot.querySelector('#ptypes .lp-themes button[data-t="mapbox"]').click());
 await sc.waitForFunction(() => { const c = document.getElementById("site"); return c.map && c.mapboxCfg && c.map.loaded && c.map.loaded(); }, null, { timeout: 20000 }).catch(() => {});
 await sc.waitForTimeout(800);
 const tMbx = await panel("mapbox");
 const tMbxState = await sc.evaluate(() => { const c = document.getElementById("site"); return { theme: localStorage.getItem("igor-theme"), keys: Object.keys(c.mbPalette()).length, loaded: !!(c.map && c.mapboxCfg && c.map.loaded()) }; });
-check(tMbx.themes.join(",") === "Igor · noir,Mapbox · ses couleurs*" && tMbx.pills.join(",") === "Auto,Aube,Jour,Crépuscule,Nuit" && tMbxState.theme === "mapbox" && tMbxState.keys === 0 && tMbxState.loaded,
+check(tMbx.themes.join(",") === "Igor · noir,Mapbox · ses couleurs*,Lagune · jour et nuit,Ardoise · aux couleurs d'Igor" && tMbx.secs.indexOf("Police de la carte") < 0 && tMbx.pills.join(",") === "Auto,Aube,Jour,Crépuscule,Nuit" && tMbxState.theme === "mapbox" && tMbxState.keys === 0 && tMbxState.loaded,
   "Calques, thème Mapbox : gardé, la carte repart sans recoloration, et les 5 éclairages", JSON.stringify(Object.assign({}, tMbx, tMbxState)));
 const lMbx = await lieux();
 check(!lMbx.igor && !lMbx.basePois && lMbx.mbx && lMbx.mbx.vis === "visible" && lMbx.mbx.min === 15 && lMbx.poiLabels === false && lMbx.transitLabels === false && lMbx.pins && lMbx.families === 9 && lMbx.font === "DIN Pro",

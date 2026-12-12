@@ -1718,7 +1718,13 @@
           ["dawn", "day", "dusk", "night"].forEach((x) => cl.toggle("lp-" + x, x === pr));
           if (this.m3win && this.m3win.isConnected) map3dTint(this.m3win, this);
         } catch (e) { /* no card */ }
-        if (pr !== this.mbPreset) { this.mbPreset = pr; try { this.map.setConfigProperty("basemap", "lightPreset", pr); } catch (e) { /* a style without it */ } }
+        if (pr !== this.mbPreset) {
+          this.mbPreset = pr;
+          // Lagune, Ardoise : le jour et la nuit sont deux styles d'igor-geo ; la carte
+          // repart sur l'autre (comme pour un changement de thème ou de police).
+          if (this.mbThemeStyle) { setTimeout(() => this.restartMap(), 0); return; }
+          try { this.map.setConfigProperty("basemap", "lightPreset", pr); } catch (e) { /* a style without it */ }
+        }
         this.mbPaletteApply();
         return;
       }
@@ -1778,7 +1784,7 @@
     mbIgor() { return this.themeGet() === "igor"; },
     mbLookApply() {
       var map = this.map;
-      if (!this.mapboxCfg || !map || !map.setConfigProperty) return;
+      if (!this.mapboxCfg || !map || !map.setConfigProperty || this.mbThemeStyle) return;  // Lagune, Ardoise : les noms du style
       var ig = this.mbIgor(), poi = false, font = this.mbFontName(), roads = this.mbRoadsNow();
       var key = ig + "|" + poi + "|" + font + "|" + roads;
       if (key === this.mbLookKept) return;
@@ -1822,7 +1828,8 @@
         var order = map.style && map.style.order;
         if (!Array.isArray(order)) return;
         var IG = /^(igor|route|trail|man|alt|incidents|pois)/;
-        var drawn = order.filter((id) => id.indexOf("\u001f") >= 0).length + ((map.getStyle() || {}).layers || []).filter((l) => !IG.test(l.id)).length;
+        // Lagune, Ardoise : le style d'igor-geo nomme ses propres calques « igor-… ».
+        var drawn = order.filter((id) => id.indexOf("\u001f") >= 0).length + ((map.getStyle() || {}).layers || []).filter((l) => this.mbThemeStyle || !IG.test(l.id)).length;
         if (!drawn && cfg.style !== GPS_MBX_STD && !this.mbStdOnly) {
           this.mbStdOnly = true;
           this.toast("Votre style Mapbox (options d'Igor) n'affiche rien" + (seen.last ? " · " + seen.last : "") + " : Mapbox Standard à la place", 10000);
@@ -2052,15 +2059,20 @@
     // 3D buildings and landmarks, its own place names; no street names nor
     // shops of its own (Igor's places, and a touch on a street, say them).
     // Igor's lines go into its « middle » slot (inside the 3D), its pins on top.
+    // Lagune et Ardoise (gps-fond.js) : le style d'igor-geo, par la porte du site,
+    // sur les données de Mapbox — ni Standard, ni réglages « basemap ».
     mapboxMap(p) {
-      var mb = window.mapboxgl, cfg = this.mapboxCfg;
-      var map = new mb.Map({
-        container: this.$("map"), accessToken: cfg.token, style: cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
+      var mb = window.mapboxgl, cfg = this.mapboxCfg, themed = this.mbThemeStyle = gpsThemeStyle(this.themeGet());
+      this.mbPreset = this.mapboxPreset();
+      var map = new mb.Map(Object.assign({
+        container: this.$("map"), accessToken: cfg.token, style: themed ? this.themeStyleUrl() : cfg.style, center: p, zoom: this.config.zoom, pitch: this.config.pitch,
         bearing: this.headingUp ? this.heading : 0, attributionControl: false, logoPosition: "top-left", antialias: this.antialiasOn(), maxPitch: 80,
-        config: { basemap: Object.assign(this.mbPalette(this.mbPreset = this.mapboxPreset()), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
-          showPointOfInterestLabels: false, showTransitLabels: false, showPedestrianRoads: true }) },
         transformRequest: (url) => this.mapRequest(url) || { url: url }
-      });
+      }, themed ? {} : {
+        config: { basemap: Object.assign(this.mbPalette(this.mbPreset), { lightPreset: this.mbPreset, show3dObjects: true, show3dTrees: true, show3dLandmarks: true, show3dBuildings: true, showPlaceLabels: true, showRoadLabels: true,
+          showPointOfInterestLabels: false, showTransitLabels: false, showPedestrianRoads: true }) }
+      }));
+      if (themed) this.themeStyleWatch(map);
       // `hide_attribution: true` (the owner's choice, at their own risk under
       // Mapbox's terms): no logo, no credits on the map.
       if (this.config.hide_attribution) {
@@ -2077,6 +2089,14 @@
       var add0 = map.addLayer.bind(map);
       map.addLayer = (layer, before) => {
         if (layer && !layer.slot && !before) layer = Object.assign({}, layer, { slot: GPS_MBX_SEE.test(layer.id || "") ? this.mbSeeSlot() : /^(incidents|igor-pick)/.test(layer.id || "") ? "middle" : "top" });
+        // Le style d'igor-geo n'a pas d'emplacements (slots) : « middle » passe sous ses noms
+        // (son repère « igor-repere-calques »), « bottom » juste sur son fond, « top » par-dessus tout.
+        if (layer && layer.slot && !before && this.mbThemeStyle && !(map.getSlots && map.getSlots().length)) {
+          var ord = ((map.getStyle() || {}).layers || []).map((l) => l.id);
+          if (layer.slot === "middle" && ord.indexOf("igor-repere-calques") >= 0) before = "igor-repere-calques";
+          if (layer.slot === "bottom" && ord.length > 1) before = ord[1];
+          layer = Object.assign({}, layer); delete layer.slot;
+        }
         // Mapbox's lights shade every layer they reach: by night Igor's route
         // was near black. Igor's own drawing keeps its colours (emissive).
         var EM = { line: ["line-emissive-strength"], fill: ["fill-emissive-strength"], circle: ["circle-emissive-strength"], symbol: ["icon-emissive-strength", "text-emissive-strength"], "fill-extrusion": ["fill-extrusion-emissive-strength"] }[layer && layer.type];
@@ -2106,8 +2126,9 @@
       try { if (this.marker) this.marker.remove(); if (this.map) this.map.remove(); } catch (e) { /* gone */ }
       this.map = null; this.tt = null; this.ttKit = null; this.ttStyle = null; this.tintSdkKey = null; this.spareTheme = null; this.loading = false;
       this.ttStyling = null; this.fontSet = false; this.mwKept = null; this.mbPreset = null; this.drvBig = null; this.sizeBase = null;
+      this.roads = null;  // les routes de l'ancien style : la nouvelle carte liste les siennes à style.load
       if (this.mapboxCfg && !this.wantMapbox()) { this.mapboxCfg = null; var mlc = this.root && this.root.querySelector("link[data-ml-css]"); if (mlc) mlc.setAttribute("href", GPS_MAPLIBRE + ".css"); }
-      this.mbThemeAt = 0; this.mbLookKept = null;
+      this.mbThemeAt = 0; this.mbLookKept = null; this.mbThemeStyle = false;  // mapboxMap le refait ; TomTom ou le secours, jamais
       try { this.$("card").classList.toggle("spare", !!this.spareOn); this.$("card").classList.remove("mbx"); } catch (e) { /* no card */ }
       if (p) this.init(p);
     },
