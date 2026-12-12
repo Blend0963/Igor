@@ -39,6 +39,8 @@ export interface ToileDeps {
 export const MAX_QUESTION = 500;
 /** Demandes de niveau 2 (une réponse d'Igor chacune) par minute. */
 export const DEMANDES_PAR_MINUTE = 10;
+/** Tours d'Igor demandés depuis le mur, par jour (comme le quota de /igor/ask d'un appareil). */
+export const TOURS_PAR_JOUR = 300;
 const MAX_TOKENS_TOILE = 600;
 
 type AvecRole = Request & { role?: Role };
@@ -126,6 +128,7 @@ export function createToileRouter(d: ToileDeps): Router {
   const now = d.now ?? Date.now;
   const corps = express.json({ limit: "8kb" });
   const demandes: number[] = [];
+  const toursDuJour = new PlafondToile(TOURS_PAR_JOUR, now);
 
   router.use("/toile", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
@@ -154,6 +157,11 @@ export function createToileRouter(d: ToileDeps): Router {
     }
     if (!role.talk) {
       res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    // Plafond du jour atteint : plus de tour d'Igor non plus (pas seulement plus de composition).
+    if (d.plafond.compte() >= d.plafond.parJour || !toursDuJour.prendre()) {
+      res.status(429).json({ error: "plafond" });
       return;
     }
     const t = now();

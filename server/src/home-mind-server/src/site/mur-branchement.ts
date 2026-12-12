@@ -6,9 +6,11 @@
  * - la toile et le régisseur (site/toile-routes.ts, site/regisseur.ts) sous sa porte ;
  * - « maison éteinte » (jobs/maison-eteinte.ts) : l'écran du mur et de la tablette.
  *
- * Le rôle d'un mur peut porter `talk` (la toile répond par Igor), mais son API du site est montée
- * sans Igor, sans phrase, sans lieu, sans cœur, sans montre ni éditeur : le mur ne parle à Igor que
- * par /toile/demander, dans un tour d'appareil borné à ce qu'il peut lire et commander.
+ * Le rôle d'un mur peut porter `talk` (la toile répond par Igor). Sous la session du navigateur
+ * (/site/app/mur), son API du site est montée sans Igor, phrase, lieu, cœur, montre ni éditeur : la
+ * page ne parle à Igor que par /toile/demander. Attention : la clé de l'agent du mur ouvre aussi la
+ * porte signée /site/app selon ce même rôle (comme tout appareil) ; c'est la clé, gardée en 0600 par
+ * le compte de l'agent, qui la protège, pas ce montage.
  */
 import path from "node:path";
 import { Router, type Express, type Request, type Response, type NextFunction } from "express";

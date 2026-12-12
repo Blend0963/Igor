@@ -385,13 +385,16 @@
       var n = (this.envoi = (this.envoi || 0) + 1);
       this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }).then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
+        if (x.status === 429) return { trop: true };
         return x.ok ? x.json() : null;
       }).catch(() => null).then((j) => {
         if (n !== this.envoi || this.mode !== "toile") return;
         if (!j || !j.plan || typeof j.plan !== "object") {
           this.composer(false);
           this.pile.replaceChildren();
-          this.phrase.textContent = "Igor n'a pas pu répondre pour l'instant.";
+          this.phrase.textContent = j && j.trop
+            ? "Assez de demandes pour l'instant : réessayez plus tard."
+            : "Igor n'a pas pu répondre pour l'instant.";
           this.garde = Date.now() + 8000;
           return;
         }

@@ -60,6 +60,15 @@ describe("parseRoles et key_locked", () => {
   it("wall est réservé aux rôles d'appareil", () => {
     expect(() => parseRoles({ roles: [{ name: "gens", groups: ["g"], wall: true }] })).toThrow();
   });
+  it("refuse un rôle mur sans key_locked, ou administrateur", () => {
+    expect(() => parseRoles({ roles: [base] })).toThrow(/key_locked/);
+    expect(() => parseRoles({ roles: [{ ...base, admin: true, key_locked: "v" }, { name: "v", device: true }] })).toThrow(/admin/);
+  });
+  it("refuse un rôle verrouillé qui parle, commande, ou est lui-même un mur", () => {
+    for (const ferme of [{ talk: true }, { wall: true, key_locked: "mur" }, { call: [{ services: ["light.turn_on"], bare: true }] }, { geo: "carte" }]) {
+      expect(() => parseRoles({ roles: [{ ...base, key_locked: "v" }, { name: "v", device: true, ...ferme }] })).toThrow(/locked role/);
+    }
+  });
   it("accepte la paire mur / mur-verrouille", () => {
     expect(ROLES.find((r) => r.name === "mur")!.key_locked).toBe("mur-verrouille");
   });

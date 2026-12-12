@@ -457,7 +457,7 @@ export function createRouter(
           live ? { onChunk: live.chunk, onTurn: live.newTurn, onStatus: live.status } : undefined
         );
         recordUsage(request.userId, request.conversationId, response.usage);
-        versMur(res, style.isVoice, request.conversationId, request.message, response.response);
+        versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
         const title = await saveTitle?.().catch(() => undefined);
         res.json(title ? { ...response, title } : response);
       } finally {
@@ -568,7 +568,7 @@ export function createRouter(
         live?.finish();
       }
       recordUsage(request.userId, request.conversationId, response.usage);
-      versMur(res, style.isVoice, request.conversationId, request.message, response.response);
+      versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
       await titled;
 
       // Send final complete response

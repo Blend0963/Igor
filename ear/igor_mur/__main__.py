@@ -27,18 +27,28 @@ def chemin_prise() -> str:
     return os.environ.get("IGOR_MUR_PRISE") or PRISE
 
 
-def _donner_au_proprietaire(dossier: Path, *fichiers: Path) -> None:
-    """Lancé en root pour l'appairage : les fichiers doivent appartenir au compte du service."""
-    if os.geteuid() != 0:
+def _devenir_proprietaire(dossier: Path, os_=os) -> None:
+    """Lancé en root pour l'appairage : on devient le compte qui possède le dossier d'état AVANT
+    d'écrire quoi que ce soit, pour qu'un lien symbolique posé dans ce dossier ne fasse jamais
+    écrire, changer les droits ni donner un fichier de root (relecture de sécurité, constat 4)."""
+    if os_.geteuid() != 0:
         return
-    st = dossier.stat()
+    try:
+        st = os_.stat(dossier, follow_symlinks=False)
+    except FileNotFoundError:
+        raise SystemExit(f"Le dossier {dossier} n'existe pas : lancez d'abord l'installateur (--agent).")
+    import stat as _stat
+    if not _stat.S_ISDIR(st.st_mode):
+        raise SystemExit(f"{dossier} doit être un dossier (pas un lien).")
     if st.st_uid == 0:
-        return
-    for f in fichiers:
-        os.chown(f, st.st_uid, st.st_gid)
+        return  # un dossier de root : seul root peut y poser un lien, rien à craindre
+    os_.setgroups([])
+    os_.setgid(st.st_gid)
+    os_.setuid(st.st_uid)
 
 
 def appairer(args, creer_site, dormir, sortie, monotone) -> int:
+    _devenir_proprietaire(dossier_etat())
     try:
         hote = hote_valide(args.site)
         site = creer_site(args.site)
@@ -58,7 +68,6 @@ def appairer(args, creer_site, dormir, sortie, monotone) -> int:
     cle.ecrire(dossier / "cle.pem")
     (dossier / "etat.json").write_text(json.dumps({"hote": hote, "deviceId": site.device_id}) + "\n")
     os.chmod(dossier / "etat.json", 0o600)
-    _donner_au_proprietaire(dossier, dossier / "cle.pem", dossier / "etat.json")
     sortie(f"Appareil enregistré. Empreinte : {cle.empreinte()}")
     sortie("Dans Appareils, sur le site d'Igor, vérifiez que cette empreinte est la même, puis confirmez l'appareil.")
     sortie("J'attends votre confirmation (10 minutes au plus)...")

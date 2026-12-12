@@ -121,3 +121,39 @@ def test_commande_lien_par_la_prise(monkeypatch, tmp_path):
         assert sorties == ["https://igor.exemple.fr/site/app/mur/ouvrir?j=zzz"]
     finally:
         agent.fermer()
+
+
+class _FauxOs:
+    def __init__(self, euid, uid, dossier=True):
+        self.euid, self.uid, self.dossier, self.appels = euid, uid, dossier, []
+
+    def geteuid(self):
+        return self.euid
+
+    def stat(self, chemin, follow_symlinks=True):
+        import types
+        assert follow_symlinks is False
+        return types.SimpleNamespace(st_uid=self.uid, st_gid=self.uid, st_mode=0o040700 if self.dossier else 0o120777)
+
+    def setgroups(self, g):
+        self.appels.append(("setgroups", g))
+
+    def setgid(self, g):
+        self.appels.append(("setgid", g))
+
+    def setuid(self, u):
+        self.appels.append(("setuid", u))
+
+
+def test_appairer_en_root_devient_le_compte_de_l_agent_avant_d_ecrire(tmp_path):
+    import pytest
+    from igor_mur.__main__ import _devenir_proprietaire
+    f = _FauxOs(0, 990)
+    _devenir_proprietaire(tmp_path, f)
+    assert f.appels == [("setgroups", []), ("setgid", 990), ("setuid", 990)]
+    assert _FauxOs(1000, 990).appels == []
+    racine = _FauxOs(0, 0)
+    _devenir_proprietaire(tmp_path, racine)  # dossier de root : on reste root
+    assert racine.appels == []
+    with pytest.raises(SystemExit):
+        _devenir_proprietaire(tmp_path, _FauxOs(0, 990, dossier=False))  # lien symbolique

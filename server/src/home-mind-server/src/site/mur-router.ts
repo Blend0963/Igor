@@ -153,13 +153,15 @@ export function createMurRouter(opts: MurOptions): Router {
       else res.status(401).json({ error: "refused" });
       return;
     }
-    const effectif = roleEffectif(mur.role, opts.roles, etatCle(opts.readState));
+    const cle = etatCle(opts.readState);
+    const effectif = roleEffectif(mur.role, opts.roles, cle);
     req.role = effectif;
     // Pas une personne : un nom qui ne peut être celui d'aucun compte du portail.
     req.who = { user: `mur:${deviceId}`, groups: [], name: mur.name };
     res.locals.murDevice = deviceId;
     res.locals.murCookie = cookie;
-    res.locals.murVerrouille = effectif !== mur.role;
+    // Verrouillé dès que la clé n'est pas exactement « on », même pour un rôle sans key_locked.
+    res.locals.murVerrouille = effectif !== mur.role || cle !== "on";
     next();
   });
 

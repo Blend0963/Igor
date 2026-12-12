@@ -95,6 +95,14 @@ describe("POST /toile/demander", () => {
     expect(b.d.plafond.compte()).toBe(1);
   });
 
+  it("plafond du jour atteint : 429 et Igor n'est pas appelé", async () => {
+    b.server.close();
+    b = await monter(0);
+    const r = await post("/toile/demander", { question: "compare ma conso" });
+    expect(r.status).toBe(429);
+    expect(b.appels).toEqual({ oneShot: 0, repondre: 0 });
+  });
+
   it("le plan est publié sur la toile", async () => {
     await post("/toile/demander", { question: "compare ma conso" });
     const e = (await (await fetch(b.url + "/toile/etat")).json()) as { mode: string; plan?: { pieces: Array<Record<string, unknown>> } };
@@ -102,16 +110,13 @@ describe("POST /toile/demander", () => {
     expect(e.plan?.pieces[0]).toMatchObject({ type: "carte", id: "c1", config: CARTES[0].config });
   });
 
-  it("au-delà du plafond : un texte avec la réponse seule, raison « plafond du jour atteint »", async () => {
+  it("au-delà du plafond : 429 sans appeler Igor ; le niveau 1 continue", async () => {
     b.server.close();
     b = await monter(1);
     await post("/toile/demander", { question: "compare ma conso" });
     const r = await post("/toile/demander", { question: "et hier ?" });
-    const j = (await r.json()) as { plan: { raison: string; pieces: Array<Record<string, unknown>> } };
-    expect(j.plan.raison).toBe("plafond du jour atteint");
-    expect(j.plan.pieces).toEqual([{ type: "texte", corps: "Réponse à et hier ?" }]);
-    expect(b.appels.oneShot).toBe(1);
-    // Le niveau 1 continue.
+    expect(r.status).toBe(429);
+    expect(b.appels).toEqual({ oneShot: 1, repondre: 1 });
     const m = (await (await post("/toile/demander", { question: "la météo" })).json()) as { plan: { niveau: number } };
     expect(m.plan.niveau).toBe(1);
   });
