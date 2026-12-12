@@ -1,7 +1,7 @@
 /**
  * Les routes du son de la maison sur les deux portes (contrat du 12 décembre 2026, § 2) : droits (rôle `son`,
  * propriétaire au navigateur, mur), X-Igor-Site, corps zod stricts, quota de 60 par minute, 503 / 502.
- * Le service de vm-son est un faux client ; tout est inventé.
+ * Le service de la machine du son est un faux client ; tout est inventé.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import express, { raw, Router, type NextFunction, type Request, type Response } from "express";
@@ -110,7 +110,7 @@ describe("le son sur les deux portes", () => {
     expect(lignes.some((l) => /\[son\].*volume tele 30 : ok/.test(l))).toBe(true);
   });
 
-  it("les corps sont lus strictement (400) et rien n'est envoyé à vm-son", async () => {
+  it("les corps sont lus strictement (400) et rien n'est envoyé à la machine du son", async () => {
     const b = await monter();
     for (const [chemin, corps] of [
       ["/son/volume", { cible: "tele", volume: 101 }], ["/son/volume", { cible: "salon", volume: 10 }], ["/son/volume", { cible: "general", volume: 10, x: 1 }],

@@ -62,7 +62,7 @@ const MAJ_DOSSIER = /^\/[A-Za-z0-9/_.-]{1,200}$/;
 const APK_TOUTES_LES_MS = 6 * 3_600_000;
 /**
  * La génération du service de mise à jour que cette version attend quand `IGOR_MAJ_GENERATION` n'est pas posée :
- * la même que `server/deploiement.json` (`{"infra": n}`). 2 depuis la 0.87.0 (le son de la maison : vm-son et son
+ * la même que `server/deploiement.json` (`{"infra": n}`). 2 depuis la 0.87.0 (le son de la maison : la machine du son et son
  * jeton posés par maj-tout.sh) ; un service plus ancien fait dire « intervention » à l'écran des mises à jour.
  */
 export const GENERATION_ATTENDUE = 2;

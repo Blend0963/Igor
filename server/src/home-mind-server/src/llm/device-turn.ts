@@ -35,7 +35,7 @@ const DEVICE_TOOLS = new Set([
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
   // Asks the device itself to listen; nothing in the house is read or changed (llm/musique-outil.ts).
   "ecouter_musique",
-  // Le son de la maison (llm/son-outil.ts) : l'API de vm-son, rien d'autre dans la maison.
+  // Le son de la maison (llm/son-outil.ts) : l'API de la machine du son, rien d'autre dans la maison.
   "regler_son",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];

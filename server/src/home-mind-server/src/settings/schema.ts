@@ -144,8 +144,8 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "agenda_sync_minutes", famille: AGENDA, titre: "Synchroniser toutes les (minutes)", aide: "De 1 à 60.", type: "nombre", defaut: 5, redemarrage: false, valider: entier(1, 60) },
   // Mode dégradé des appareils (site/cle-degradee.ts) : lu à chaud dans le magasin.
   { cle: "appareils_cle_site", famille: DEGRADE, titre: "Donner aussi la clé Mistral du site aux appareils", aide: "Quand la « Clé Mistral des appareils (mode dégradé) » est vide, le téléphone et l'autoradio reçoivent la clé Mistral principale du site pour parler à Igor quand le site est injoignable. En cas de vol d'un appareil, il faudra révoquer la clé principale du site. Une clé dédiée aux appareils évite cela.", type: "interrupteur", defaut: false, redemarrage: false, valider: z.boolean() },
-  // Son de la maison (son/client.ts) : l'API de vm-son, lue à chaud (process.env à chaque appel) ; le jeton est un secret (plus bas).
-  { cle: "son_url", famille: SON, titre: "Son de la maison : adresse", aide: "L'adresse de l'API du son (vm-son), par exemple http://192.168.1.30:8790. http:// seulement vers une adresse privée (10.x, 172.16 à 172.31, 192.168.x), sinon https://. Le jeton se saisit plus bas. Vide : pas de réglage du son depuis Igor.", type: "texte", defaut: "", redemarrage: false, env: "SON_URL", valider: z.string().max(300).refine((v) => v === "" || adresseSonValide(v), "http://<adresse privée>:<port> ou https://…, sans identifiant ni requête") },
+  // Son de la maison (son/client.ts) : l'API de la machine du son, lue à chaud (process.env à chaque appel) ; le jeton est un secret (plus bas).
+  { cle: "son_url", famille: SON, titre: "Son de la maison : adresse", aide: "L'adresse de l'API du son (la machine du son), par exemple http://192.168.1.30:8790. http:// seulement vers une adresse privée (10.x, 172.16 à 172.31, 192.168.x) ; https:// vers une adresse privée ou un nom du réseau local (sans point, ou finissant par .lan, .local, .internal, .home.arpa), jamais un serveur public. Le jeton se saisit plus bas. Vide : pas de réglage du son depuis Igor.", type: "texte", defaut: "", redemarrage: false, env: "SON_URL", valider: z.string().max(300).refine((v) => v === "" || adresseSonValide(v), "http://<adresse privée>:<port> ou https://<adresse privée ou nom local>, sans identifiant ni requête") },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];
@@ -163,7 +163,7 @@ export const SECRETS: readonly DefSecret[] = [
     aide: "Clé Mistral des appareils : le site la donne à votre téléphone et à votre autoradio (jamais à la tablette ni au mur), qui la gardent chiffrée et s'en servent seulement quand le site est injoignable. Vide : rien n'est donné (sauf si « Donner aussi la clé Mistral du site aux appareils » est activé). Conseillé : une clé à part, avec un plafond de dépense, que vous pouvez révoquer sans toucher à celle du site. Prend effet tout de suite, sans redémarrage.",
     motif: { re: /^[\x21-\x7e]{16,128}$/, aide: "de 16 à 128 caractères imprimables, sans espace" },
   },
-  { cle: "son_jeton", titre: "Son de la maison : jeton", aide: "Le jeton de l'API du son (vm-son), posé par le déploiement. Il reste sur le serveur.", env: "SON_API_TOKEN", motif: { re: JETON_SON, aide: "de 32 à 128 caractères imprimables, sans espace" } },
+  { cle: "son_jeton", titre: "Son de la maison : jeton", aide: "Le jeton de l'API du son (la machine du son), posé par le déploiement. Il reste sur le serveur.", env: "SON_API_TOKEN", motif: { re: JETON_SON, aide: "de 32 à 128 caractères imprimables, sans espace" } },
 ];
 
 /** La clé SSH de la Sandbox, fabriquée sur la VM par le script de l'atelier ; jamais réglée par une route. */

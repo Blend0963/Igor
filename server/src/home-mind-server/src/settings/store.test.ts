@@ -29,8 +29,8 @@ describe("le schéma des réglages du cœur (K2)", () => {
   it("le son de la maison : l'adresse en http seulement vers une adresse privée, le jeton en secret à motif", () => {
     const url = REGLAGES.find((r) => r.cle === "son_url")!;
     expect([url.famille, url.env, url.redemarrage]).toEqual(["Son de la maison", "SON_URL", false]);
-    for (const bon of ["http://10.0.0.5:8790", "http://192.168.1.30:8790", "http://172.20.1.2:8790/", "https://son.example.org", ""]) expect(verifierValeur("son_url", bon).ok, bon).toBe(true);
-    for (const mauvais of ["http://son.example.org", "http://203.0.113.5:8790", "http://127.0.0.1:8790", "https://a:b@son.example.org", "http://10.0.0.5/?x", "ftp://10.0.0.5"]) expect(verifierValeur("son_url", mauvais).ok, mauvais).toBe(false);
+    for (const bon of ["http://10.0.0.5:8790", "http://192.168.1.30:8790", "http://172.20.1.2:8790/", "https://son.lan", "https://10.0.0.5:8443", ""]) expect(verifierValeur("son_url", bon).ok, bon).toBe(true);
+    for (const mauvais of ["http://son.example.org", "https://son.example.org", "http://203.0.113.5:8790", "http://127.0.0.1:8790", "https://a:b@son.example.org", "http://10.0.0.5/?x", "ftp://10.0.0.5"]) expect(verifierValeur("son_url", mauvais).ok, mauvais).toBe(false);
     const jeton = SECRETS.find((s) => s.cle === "son_jeton")!;
     expect(jeton.env).toBe("SON_API_TOKEN");
     expect(jeton.motif!.re.test("x".repeat(31))).toBe(false);

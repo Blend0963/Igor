@@ -59,7 +59,7 @@ const r = await page.evaluate(async () => {
   const c2 = document.createElement("igor-sound-card");
   c2.setConfig({ volume: "light.salon", bluetooth: "script.x" });
   out.fallback = [c2.config.volume, c2.config.bluetooth];
-  // Sur le site d'Igor (hass.igorSite) : /son d'abord ; l'état de vm-son, les gestes par le site.
+  // Sur le site d'Igor (hass.igorSite) : /son d'abord ; l'état de la machine du son, les gestes par le site.
   const api = [];
   let etatSon = { v: 1, general: { volume: 35, muet: false, sortie: "casque" }, tele: { volume: 20 }, bluetooth: { actif: true, appareil: "<b>Casque</b>" } };
   const c3 = document.createElement("igor-sound-card");

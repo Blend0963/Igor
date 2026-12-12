@@ -100,7 +100,7 @@ const roleSchema = z.object({
    */
   wall: z.boolean().optional(),
   /**
-   * Le son de la maison (son/routes.ts, l'API de vm-son) : régler le volume général et celui de la télé,
+   * Le son de la maison (son/routes.ts, l'API de la machine du son) : régler le volume général et celui de la télé,
    * le muet et le Bluetooth depuis le site, le téléphone, la tablette ou le mur. Faux par défaut ; le
    * propriétaire d'Igor y a droit au navigateur sans ce champ.
    */

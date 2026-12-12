@@ -1,6 +1,6 @@
 /**
  * L'outil `regler_son` (contrat du son, § 2) : offert quand le son est réglé, à tout tour qui parle, jamais
- * à un tour sans personne ; arguments vérifiés ; l'état rendu en une phrase courte. vm-son est simulé.
+ * à un tour sans personne ; arguments vérifiés ; l'état rendu en une phrase courte. La machine du son est simulée.
  */
 import { describe, expect, it } from "vitest";
 import { executerReglerSon, outilsSon, phraseSon, REGLER_SON } from "./son-outil.js";
@@ -93,7 +93,7 @@ describe("regler_son : ce qu'il fait", () => {
     }
   });
 
-  it("la télé absente, le son non réglé, vm-son injoignable : une erreur claire", async () => {
+  it("la télé absente, le son non réglé, la machine du son injoignable : une erreur claire", async () => {
     const f = faux(etat(40, false, null));
     expect(await executerReglerSon({ cible: "tele", ecart: 10 }, f.client)).toMatchObject({ error: expect.stringMatching(/TV/) });
     expect(await executerReglerSon({}, undefined)).toMatchObject({ error: expect.stringMatching(/not set up/) });

@@ -223,7 +223,7 @@
         return r.blob();
       }).then(function (b) { return { url: URL.createObjectURL(b) }; });
     }
-    // Le son de la maison (/son : l'API de vm-son par le site, le droit `son` du rôle) : igor-sound-card.
+    // Le son de la maison (/son : l'API de la machine du son par le site, le droit `son` du rôle) : igor-sound-card.
     var son = /^igor\/son(\/(volume|muet|bluetooth))?$/.exec(String(path));
     if (son && ((method === "GET" && !son[1]) || (method === "POST" && son[1]))) {
       var go = method === "GET" ? fetch(API + "/son", { credentials: "same-origin" }) : postJson("/son" + son[1], arguments[2] || {});

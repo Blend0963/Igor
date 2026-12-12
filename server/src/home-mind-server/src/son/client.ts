@@ -1,6 +1,6 @@
 /**
  * Le client du son de la maison (contrat « son de la maison depuis Igor » du 12 décembre 2026, § 1 et § 2,
- * dans l'atelier) : l'API de `igor-sound` sur vm-son.
+ * dans l'atelier) : l'API de `igor-sound` sur la machine du son.
  *
  *   GET  /son                                         → Etat
  *   POST /son/volume    {cible: general|tele, volume}  → Etat
@@ -12,7 +12,7 @@
  *
  * Réglages relus à CHAQUE appel (`clientDepuisEnv`) : `SON_URL` (réglage `son_url`, ou igor.env) et le secret
  * `SON_API_TOKEN` (`son_jeton`). `http://` seulement vers une adresse privée (10/8, 172.16/12, 192.168/16),
- * sinon `https://` ; le jeton part en `Authorization: Bearer`, jamais ailleurs, jamais journalisé.
+ * `https://` vers une adresse privée ou un nom local ; le jeton part en `Authorization: Bearer`, jamais ailleurs, jamais journalisé.
  * 3 s au plus, pas de redirection, réponse de 8 Ko au plus, relue champ par champ (zod) : un champ en plus est
  * oublié, un champ faux refuse l'ensemble. Toute panne devient `ErreurSon` (sans détail ni jeton).
  */
@@ -22,7 +22,7 @@ import { texteNet } from "../site/phone-actions.js";
 export const SON_DELAI_MS = 3_000;
 const REPONSE_MAX = 8 * 1024;
 
-/** Le jeton : 32 à 128 caractères imprimables, sans espace (le fichier de vm-son en a autant). */
+/** Le jeton : 32 à 128 caractères imprimables, sans espace (le fichier de la machine du son en a autant). */
 export const JETON_SON = /^[\x21-\x7e]{32,128}$/;
 
 export type Cible = "general" | "tele";
@@ -54,8 +54,21 @@ export function ipPrivee(hote: string): boolean {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
+const ETIQUETTE = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+/** Un nom du réseau local : sans point (« son »), ou finissant par .lan, .local, .internal ou .home.arpa. */
+const NOM_LOCAL = new RegExp(`^(?:${ETIQUETTE}|(?:${ETIQUETTE}\\.)+(?:lan|local|internal|home\\.arpa))$`);
+
+/** Une adresse privée écrite en chiffres, ou un nom du réseau local (jamais localhost). */
+export function hoteLocal(hote: string): boolean {
+  const h = hote.toLowerCase();
+  if (h === "localhost") return false;
+  return ipPrivee(h) || (!IPV4.test(h) && NOM_LOCAL.test(h));
+}
+
 /**
- * L'adresse de l'API du son : `http://` seulement vers une adresse privée écrite en chiffres, sinon `https://` ;
+ * L'adresse de l'API du son : `http://` seulement vers une adresse privée écrite en chiffres ; `https://` vers
+ * une adresse privée ou un nom du réseau local (`hoteLocal`), jamais un serveur public : le jeton ne peut pas
+ * partir hors de la maison, même si quelqu'un qui règle le cœur change l'adresse (relecture de sécurité, M2) ;
  * ni identifiant, ni requête, ni fragment ; un chemin simple permis (un mandataire).
  */
 export function adresseSonValide(url: string): boolean {
@@ -68,7 +81,7 @@ export function adresseSonValide(url: string): boolean {
     return false;
   }
   if (u.username || u.password || u.search || u.hash) return false;
-  if (u.protocol === "https:") return !!u.hostname;
+  if (u.protocol === "https:") return hoteLocal(u.hostname);
   return u.protocol === "http:" && ipPrivee(u.hostname);
 }
 

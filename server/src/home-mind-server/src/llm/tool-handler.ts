@@ -342,7 +342,7 @@ async function runToolCall(
       return out;
     }
 
-    // Le son de la maison (llm/son-outil.ts) : l'API de vm-son, réglages relus à chaque appel.
+    // Le son de la maison (llm/son-outil.ts) : l'API de la machine du son, réglages relus à chaque appel.
     if (isReglerSon(toolName)) {
       const out = await executerReglerSon(input);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé ou injoignable" : "fait"} (${Date.now() - start}ms)`);

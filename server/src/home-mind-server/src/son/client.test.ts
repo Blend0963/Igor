@@ -1,6 +1,6 @@
 /**
  * Le client du son de la maison (contrat du 12 décembre 2026, § 2) : l'adresse (`son_url`, http seulement
- * vers une adresse privée), le jeton, 3 s au plus, la réponse relue champ par champ. Le service de vm-son
+ * vers une adresse privée), le jeton, 3 s au plus, la réponse relue champ par champ. Le service de la machine du son
  * est simulé par un petit serveur local ; tout est inventé.
  */
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,17 +37,24 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 };
 
 describe("l'adresse du son", () => {
-  it("http seulement vers une adresse privée (10/8, 172.16/12, 192.168/16), sinon https", () => {
+  it("http seulement vers une adresse privée (10/8, 172.16/12, 192.168/16) ; https vers une adresse privée ou un nom local", () => {
     expect(adresseSonValide("http://10.0.0.5:8790")).toBe(true);
     expect(adresseSonValide("http://172.16.0.1:8790")).toBe(true);
     expect(adresseSonValide("http://172.31.255.254")).toBe(true);
     expect(adresseSonValide("http://192.168.1.20:8790/")).toBe(true);
-    expect(adresseSonValide("https://son.exemple.org")).toBe(true);
-    expect(adresseSonValide("https://son.exemple.org:8443/")).toBe(true);
+    // https aussi, mais seulement vers le réseau local : le jeton ne part jamais vers un serveur public.
+    expect(adresseSonValide("https://10.0.0.5:8443")).toBe(true);
+    expect(adresseSonValide("https://son.lan")).toBe(true);
+    expect(adresseSonValide("https://son.maison.home.arpa:8443/")).toBe(true);
+    expect(adresseSonValide("https://son.local")).toBe(true);
+    expect(adresseSonValide("https://son.internal")).toBe(true);
+    expect(adresseSonValide("https://son")).toBe(true);
     for (const non of [
       `http://${ip(172, 32, 0, 1)}`, `http://${ip(172, 15, 0, 1)}`, "http://203.0.113.5", "http://127.0.0.1:8790", "http://son.local",
       "http://10.0.0.1.exemple.org", `http://${ip(192, 169, 0, 1)}`, "ftp://10.0.0.1", "http://user:mdp@10.0.0.1", "http://10.0.0.1/?x=1",
       "http://10.0.0.1/#a", "", "10.0.0.1:8790", "http://10.0.0.256", "http://[::1]",
+      "https://son.exemple.org", "https://son.exemple.org:8443/", "https://203.0.113.5", "https://son.lan.exemple.org",
+      "https://127.0.0.1", "https://localhost.", "https://.lan", "https://son..lan",
     ]) expect(adresseSonValide(non), non).toBe(false);
   });
 

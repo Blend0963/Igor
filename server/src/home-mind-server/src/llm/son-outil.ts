@@ -1,6 +1,6 @@
 /**
  * L'outil d'Igor `regler_son` (contrat « son de la maison depuis Igor » du 12 décembre 2026, § 2) : le volume
- * général de la maison (PipeWire sur vm-son), celui de la télé, et le muet, par l'API de vm-son (son/client.ts).
+ * général de la maison (PipeWire sur la machine du son), celui de la télé, et le muet, par l'API de la machine du son (son/client.ts).
  *
  *   regler_son({cible?: "general"|"tele", volume?: 0..100, ecart?: -50..50, muet?: bool})
  *
