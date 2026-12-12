@@ -91,6 +91,17 @@ car/igor-diag-card.js
 car/igor-schedule-card.js
 car/igor-fuel-card.js
 map/igor-mapbox-card.js
+wall/toile/toile-style.js
+wall/toile/clavier.js
+wall/toile/piece-calculatrice.js
+wall/toile/piece-minuteur.js
+wall/toile/piece-tableau.js
+wall/toile/piece-texte.js
+wall/toile/pieces.js
+wall/toile/toile-verrou.js
+wall/toile/toile-veille.js
+wall/toile/toile-barre.js
+wall/toile/igor-toile.js
 shared/register.js
 wall/no-top-bar.js
 car/maintenance-screen.js
