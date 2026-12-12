@@ -376,8 +376,19 @@ export class DeviceRegistry {
     d.state = "revoked";
     this.keys.delete(d.id);
     this.save();
+    // Ce qui était ouvert pour lui ailleurs (la session du navigateur du mur) tombe aussitôt.
+    for (const f of this.retraits) {
+      try { f(d.id); } catch { /* un écouteur qui échoue n'empêche pas le retrait */ }
+    }
     return true;
   }
+
+  /** Appelé à chaque appareil retiré, d'où que vienne le retrait (page Appareils, téléphone). Rend de quoi se désabonner. */
+  quandRetire(f: (deviceId: string) => void): () => void {
+    this.retraits.add(f);
+    return () => { this.retraits.delete(f); };
+  }
+  private readonly retraits = new Set<(deviceId: string) => void>();
 
   unlockDisarm(deviceId: string): void {
     const d = this.devices.find((x) => x.id === deviceId);
