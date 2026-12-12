@@ -11,6 +11,7 @@ import { buildSystemPrompt, type CachedSystemPrompt } from "./prompts.js";
 import { HA_TOOLS } from "./tools.js";
 import { filterTools } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
+import { outilsSon } from "./son-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -229,7 +230,7 @@ export class LLMClient implements IChatEngine {
     const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
-    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
+    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy)), ...toAnthropicTools(outilsSon(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,

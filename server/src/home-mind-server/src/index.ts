@@ -689,6 +689,8 @@ if (siteRolesFile && siteProxies.length) {
         app, roles, devices, messages: deviceMessages, readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
+        // Le son de la maison (son/routes.ts) : clé ouverte, pour un rôle `wall` qui a `son`.
+        son: coeur.routeurSonDuMur(),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
         ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string) => askFromDevice(owner, deviceId, reach, text) } : {}),

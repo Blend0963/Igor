@@ -11,6 +11,7 @@ import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
+import { outilsSon } from "./son-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -530,7 +531,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools

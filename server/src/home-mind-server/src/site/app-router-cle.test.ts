@@ -8,6 +8,8 @@ const ROLES = parseRoles({
     { name: "mur", device: true, wall: true, key_locked: "mur-verrouille", read: ["light.*"] },
     { name: "mur-verrouille", device: true },
     { name: "tablette", device: true, read: ["light.*"] },
+    { name: "tablette-cle", device: true, read: ["light.*"], son: true, key_locked: "tablette-verrouillee" },
+    { name: "tablette-verrouillee", device: true },
   ],
 });
 const roleDe = async (s: Send): Promise<string> => ((await (await s("GET", "/me")).json()) as { role: string }).role;
@@ -37,6 +39,17 @@ describe("la porte signée : le rôle suit la clé à chaque demande", () => {
     expect(await roleDe(mur)).toBe("mur-verrouille");
     cle = undefined;
     expect(await roleDe(mur)).toBe("mur-verrouille");
+  });
+
+  it("/me dit `verrouillee` (le rôle vient de la clé retirée) et `roleAppaire` (le rôle de l'appairage)", async () => {
+    const tab = await b.device("tablette-cle", "Tablette du salon");
+    const me = async (s: Send) => (await (await s("GET", "/me")).json()) as { role: string; verrouillee: boolean; roleAppaire: string };
+    cle = "off";
+    expect(await me(tab)).toMatchObject({ role: "tablette-verrouillee", verrouillee: true, roleAppaire: "tablette-cle" });
+    cle = "on";
+    expect(await me(tab)).toMatchObject({ role: "tablette-cle", verrouillee: false, roleAppaire: "tablette-cle" });
+    cle = "off";
+    expect(await me(tablette)).toMatchObject({ role: "tablette", verrouillee: false, roleAppaire: "tablette" });
   });
 
   it("un rôle sans key_locked ne change pas", async () => {

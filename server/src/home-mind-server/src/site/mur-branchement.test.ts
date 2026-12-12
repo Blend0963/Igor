@@ -38,3 +38,27 @@ describe("l'API du site servie au mur", () => {
     expect(FERMEES_AU_MUR.test("/igor")).toBe(true);
   });
 });
+
+describe("le son de la maison par la porte du mur", () => {
+  let server: Server;
+  let base = "";
+  beforeAll(async () => {
+    const site = Router();
+    site.all(/.*/, (req, res) => { res.json({ servi: req.path }); });
+    const son = Router();
+    son.get("/son", (_req, res) => { res.json({ son: true }); });
+    const app = express();
+    app.use("/api", apiDuMur(site, son));
+    server = app.listen(0);
+    await new Promise((r) => server.once("listening", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  });
+  afterAll(() => server.close());
+
+  it("/son va au routeur du son (son droit est vérifié là : un rôle `wall` qui a `son`), le reste suit le filtre", async () => {
+    expect(FERMEES_AU_MUR.test("/son")).toBe(false);
+    expect(await (await fetch(`${base}/son`)).json()).toEqual({ son: true });
+    expect((await fetch(`${base}/fils`)).status).toBe(404);
+    expect(await (await fetch(`${base}/states`)).json()).toEqual({ servi: "/states" });
+  });
+});

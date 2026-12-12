@@ -100,6 +100,12 @@ const roleSchema = z.object({
    */
   wall: z.boolean().optional(),
   /**
+   * Le son de la maison (son/routes.ts, l'API de vm-son) : régler le volume général et celui de la télé,
+   * le muet et le Bluetooth depuis le site, le téléphone, la tablette ou le mur. Faux par défaut ; le
+   * propriétaire d'Igor y a droit au navigateur sans ce champ.
+   */
+  son: z.boolean().default(false),
+  /**
    * Le rôle donné à la place de celui-ci quand la clé (`binary_sensor.igor_cle`) n'est pas
    * exactement « on » (site/key-gate.ts) : un rôle d'appareil, ni administrateur, ni lui-même.
    */

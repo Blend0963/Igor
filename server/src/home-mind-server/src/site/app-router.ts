@@ -338,6 +338,8 @@ export function createAppRouter(options: AppOptions): Router {
       admin: r.admin, views: r.views ?? null, dashboards: r.dashboards, home: r.home ?? null, edit: r.admin && !!options.editor?.writer ? r.edit : [],
       // La voiture (l'autoradio) ; l'écran « Mises à jour » : administrateur, confirmé, et le site les a branchées.
       vehicle: r.vehicle, updates: r.admin && !!d.owner && !!options.maj,
+      // La tablette (contrat du son, § 2) : le rôle de l'appairage, et vrai quand le rôle actuel vient de la clé retirée.
+      roleAppaire: d.role, verrouillee: r.name !== d.role,
     });
   });
 

@@ -34,6 +34,8 @@ const NEEDS_A_PERSON = new Set([
   "phone_appeler",
   "phone_sms",
   "phone_notifications",
+  // Le son de la maison (llm/son-outil.ts) : seulement quand quelqu'un le demande.
+  "regler_son",
 ]);
 
 let configEdits: ConfigEdits = "automations";
