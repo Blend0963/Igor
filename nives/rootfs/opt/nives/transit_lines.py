@@ -21,8 +21,9 @@ from typing import Any
 
 Z = 11
 # The shape of what is kept: squares kept by an older Igor (without the
-# buses) are fetched again.
-VERSION = 2
+# buses; 3: without the stations of the lines mapped with platforms only)
+# are fetched again.
+VERSION = 3
 KEEP_S = 30 * 86400
 EMPTY_KEEP_S = 30 * 86400
 MODES = ("subway", "light_rail", "tram", "train", "monorail")
@@ -144,14 +145,25 @@ def parse(elements: list[dict]) -> dict[str, Any]:
         col = colour_of(t, kind, ref)
         props = {"id": "r" + str(el.get("id")), "mode": kind, "ref": ref, "colour": col,
                  "name": str(t.get("name") or "")[:90], "net": str(t.get("network") or "")[:40]}
-        geo = []
+        geo, own, platforms = [], [], []
         for m in el.get("members") or []:
-            if m.get("type") == "way" and m.get("geometry") and not str(m.get("role") or "").startswith("platform"):
+            role = str(m.get("role") or "")
+            if m.get("type") == "way" and m.get("geometry") and not role.startswith("platform"):
                 pts = thin([[round(g["lon"], 6), round(g["lat"], 6)] for g in m["geometry"] if isinstance(g, dict) and "lat" in g and "lon" in g])
                 if len(pts) > 1:
                     geo.append(pts)
-            elif m.get("type") == "node" and "lat" in m and "lon" in m and str(m.get("role") or "").startswith("stop"):
-                stops.append(([round(m["lon"], 6), round(m["lat"], 6)], props))
+            elif m.get("type") == "node" and "lat" in m and "lon" in m and role.startswith("stop"):
+                own.append(([round(m["lon"], 6), round(m["lat"], 6)], props))
+            elif role.startswith("platform"):
+                # Kept aside: a line mapped with platforms only (no « stop ») gets its stations from them.
+                if m.get("type") == "node" and "lat" in m and "lon" in m:
+                    platforms.append(([round(m["lon"], 6), round(m["lat"], 6)], props))
+                elif m.get("type") == "way" and m.get("geometry"):
+                    pts = [g for g in m["geometry"] if isinstance(g, dict) and "lat" in g and "lon" in g]
+                    if pts:
+                        platforms.append(([round(sum(g["lon"] for g in pts) / len(pts), 6),
+                                           round(sum(g["lat"] for g in pts) / len(pts), 6)], props))
+        stops.extend(own or platforms)
         if geo:
             lines.append({"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": geo}, "properties": props})
     return {"v": VERSION, "lines": lines, "stations": stations(stops)}

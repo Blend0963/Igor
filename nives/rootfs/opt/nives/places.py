@@ -345,6 +345,11 @@ class PlacesDB:
         out = sorted(found.values(), key=lambda x: (x["rank"] > 3, x["d"]))
         return out[:limit]
 
+    def empty(self) -> bool:
+        """No place at all (the library is not built: option places_build)."""
+        with self._db() as db:
+            return db.execute("SELECT 1 FROM places LIMIT 1").fetchone() is None
+
     def complete(self, b: tuple[float, float, float, float]) -> bool:
         """Every square under b already read (at least once)."""
         w, s, e, n = b

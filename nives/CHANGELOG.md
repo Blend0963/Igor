@@ -1,3 +1,38 @@
+## 0.85.1 — Les flèches de guidage du site, les mêmes que dans l'application
+
+- **Le péage** : une simple flèche tout droit avec une pastille « € » au coin, la même que celle du numéro de rond-point. La barre rouge et blanche disparaît.
+- **Les ronds-points** : l'anneau est plus petit et poussé à l'opposé de la sortie, les autres branches sont de petits traits gris, et la flèche de sortie est entière, de la même taille que celle des virages. Le numéro de la sortie se met au coin libre (en haut à gauche quand on sort à droite).
+- **Une sortie presque en face de l'entrée** (ou un demi-tour) s'en écarte, pour que la tête de la flèche ne recouvre plus l'entrée.
+- **La sortie et l'insertion** : la version simple, deux bords gris fins, sans pointillé.
+- Ce sont les dessins de l'application Android (croquis 125) : le site, le téléphone et l'autoradio montrent les mêmes flèches.
+- *Essayé avec les essais des flèches et une capture du catalogue dans un vrai navigateur* ; *pas encore regardé sur la vraie carte en navigation*.
+- **Corrections après relecture** (sans changement de version) :
+  - **Recherche d'un genre de lieu dans la zone** (0.84.0) : quand une grande ville en compte trop d'un coup (plus de 2 000 restaurants, par exemple), la recherche se resserre d'elle-même sur le centre de l'écran. Vous avez alors vraiment les plus proches, et pas 60 lieux pris au hasard dans la zone. Si le temps manque pour se resserrer, la réponse le dit, pour que l'application vous propose de zoomer.
+  - **Une zone démesurée**, par exemple une bande qui fait le tour du monde, est elle aussi ramenée autour du centre.
+  - **Une requête moins exigeante** pour les serveurs OpenStreetMap, qui ne risque plus d'échouer faute de mémoire en ville.
+  - **Les transports en commun** : une option mal décrite par HERE est écartée seule, au lieu de faire échouer toute la recherche. Même chose pour un lieu mal décrit par TomTom.
+  - *Essayé avec des réponses simulées* ; *pas encore contre le vrai Overpass*.
+
+## 0.85.0 — Les trajets en transports en commun ligne par ligne, pour Igor Explorer
+
+- **Chaque étape du trajet a désormais son propre tracé** : igor-geo ne colle plus tout le trajet en un seul trait. L'application Igor Explorer pourra dessiner chaque ligne à part, **dans sa couleur officielle** (métro 7 rose, RER A rouge, RER E violet…), et la marche à part (en pointillés, par exemple).
+- **Les stations traversées sont connues** : pour chaque ligne, le nom et la position de chaque arrêt intermédiaire, avec son heure de passage quand HERE la donne. C'est ce qu'il faut pour afficher les stations sur la carte et pour annoncer en route « descendez à Gare de l'Est dans 2 arrêts ».
+- **Où monter et où descendre** : la station de départ et d'arrivée de chaque ligne, avec le quai ou la voie quand HERE les connaît, la direction, le nom court de la ligne (« 7 », « A »), le retard annoncé s'il y en a un.
+- **La couleur de la ligne** : celle que donne HERE ; sinon, en Île-de-France, la couleur officielle d'Île-de-France Mobilités (la même table que le calque des lignes) ; sinon une couleur neutre selon le genre (métro, tram, train, bus). Avec la couleur du texte qui se lit dessus.
+- **Jusqu'à 5 itinéraires au choix**, chacun avec son heure de départ et d'arrivée, sa durée de porte à porte, son nombre de correspondances et ses minutes de marche. Toujours une seule requête HERE par recherche, comptée dans le plafond quotidien.
+- **Le calque des lignes trouve plus de stations** : les lignes de métro ou de train qu'OpenStreetMap décrit seulement par leurs quais (sans « arrêt ») ont désormais leurs stations sur la carte. Les zones déjà gardées sont redemandées une fois, au fil de la navigation.
+- **Rien ne change pour ce qui marche déjà** : la carte du site et l'application actuelle lisent les mêmes champs qu'avant ; les nouveaux s'ajoutent à côté. L'application doit encore apprendre à les dessiner.
+- *Essayé avec une réponse HERE simulée* (marche, métro 7, correspondance, RER E, marche, et un bus) ; *pas encore contre le vrai service HERE* (les noms exacts de ses lignes et de ses quais sont à vérifier) *ni dans l'application*.
+
+## 0.84.0 — Igor Explorer trouve toutes les pharmacies (ou les boulangeries…) de la zone que vous regardez
+
+- **Une nouvelle recherche « genre de lieu dans la zone »** pour l'application Igor Explorer : quand vous cherchez « pharmacie », igor-geo trouve toutes les pharmacies de la partie de la carte affichée à l'écran, n'importe où dans le monde, avec leur **nom complet** (plus de noms coupés à 18 caractères), et, quand OpenStreetMap les connaît, leurs **horaires, adresse, téléphone et site**. Les plus proches du centre de l'écran viennent d'abord, 60 par défaut et 200 au plus.
+- **Sans clé** : les lieux viennent d'OpenStreetMap (Overpass, les mêmes serveurs que les sentiers). Si Overpass ne répond pas et que la clé TomTom est réglée, TomTom prend le relais pour les genres qu'il connaît ; la clé reste sur le serveur.
+- **Une zone très large** (plus de 60 km de diagonale, quand la carte est très dézoomée) est ramenée à 60 km autour du centre de l'écran, et la réponse le dit, pour que l'application puisse vous proposer de zoomer.
+- **Rapide quand on y revient** : une même zone est gardée 10 minutes ; une recherche ne dure jamais plus d'une vingtaine de secondes.
+- **La bibliothèque de lieux dit quand elle est vide** : elle n'est plus fabriquée par défaut, et répondait « rien ici » au lieu de « je ne sais pas ». Elle le dit désormais (`library: "empty"`), pour que l'application passe tout de suite à la nouvelle recherche.
+- *Essayé avec des réponses simulées* (Overpass et TomTom) ; *pas encore contre le vrai Overpass ni dans l'application*, qui doit apprendre à demander cette recherche.
+
 ## 0.83.0 — Retour à deux thèmes de carte : Lagune, Ardoise et la police de la carte sont retirés
 
 - **Lagune et Ardoise disparaissent** du panneau de la carte du site, avec la rangée « Police de la carte » : le thème de la carte redevient Igor ou Mapbox. Si vous aviez choisi Lagune ou Ardoise, la carte repart sur le thème Mapbox.

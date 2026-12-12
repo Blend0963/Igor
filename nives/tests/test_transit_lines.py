@@ -63,3 +63,24 @@ def test_bus_stops():
     assert st[0]["properties"]["mode"] == "bus" and st[0]["properties"]["badge"] == "21 38+" and st[0]["properties"]["refs"] == "21 · 38 · 85"
     assert st[1]["properties"]["badge"] == "38" and st[1]["properties"]["colour"] == "#9B9842"
     assert "bus|trolleybus" in T.query((2, 48, 3, 49)) and "out skel" in T.query((2, 48, 3, 49))
+
+
+def test_rail_line_with_platforms_only():
+    """A metro relation mapped with platforms and no « stop » role: its stations
+    come from the platforms (nodes, or ways by their middle); a line with stops
+    keeps only its stops."""
+    geom = [{"lat": 48.85 + k * 0.0003, "lon": 2.35} for k in range(30)]
+    plat_way = [{"lat": 48.8700, "lon": 2.3600}, {"lat": 48.8702, "lon": 2.3604}]
+    els = [{"type": "relation", "id": 7, "tags": {"route": "subway", "ref": "7", "network": "Métro de Paris"},
+            "members": [{"type": "way", "role": "", "geometry": geom},
+                        {"type": "node", "role": "platform", "lat": 48.8600, "lon": 2.3500},
+                        {"type": "node", "role": "platform_entry_only", "lat": 48.8601, "lon": 2.3501},
+                        {"type": "way", "role": "platform", "geometry": plat_way}]}]
+    got = T.parse(els)
+    st = sorted(got["stations"], key=lambda f: f["geometry"]["coordinates"][1])
+    assert len(st) == 2 and all(f["properties"]["colour"] == "#F3A4BA" for f in st)
+    assert st[1]["geometry"]["coordinates"] == [2.3602, 48.8701]
+    assert len(got["lines"][0]["geometry"]["coordinates"]) == 1        # the platform way is still not drawn as the line
+    with_stop = T.parse([_rel(1, {"route": "subway", "ref": "4"}, [2.35, 48.86])])
+    assert len(with_stop["stations"]) == 1                              # the platform node at (1, 1) left out
+    assert T.VERSION == 3                                               # the squares kept by 0.84 are fetched again

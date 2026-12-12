@@ -235,10 +235,13 @@ async def _mapbox_route(geo, a, b, via, avoid_types, mode: str = "car") -> tuple
 
 
 async def _transit(geo, a, b, alternatives: int) -> dict:
+    """HERE Public Transit : une seule requête (comptée dans le plafond HERE), qui demande
+    toujours les options (HERE.TRANSIT_OPTIONS au plus, chacune avec ses étapes, leurs
+    tracés, leurs arrêts et la couleur de leur ligne : contrat dans geo/README.md)."""
     hk = key(geo, "here_key")
     if not hk:
         return {"enabled": False, "ok": False, "error": "transports en commun : clé HERE absente (options d'Igor)"}
-    status, body = await geo.here_get("transit", HE.TRANSIT_URL, HE.transit_params(hk, tuple(a), tuple(b), alternatives))
+    status, body = await geo.here_get("transit", HE.TRANSIT_URL, HE.transit_params(hk, tuple(a), tuple(b), max(alternatives, HE.TRANSIT_ALTERNATIVES)))
     if status in (401, 403):
         return {"enabled": True, "ok": False, "error": "clé HERE refusée"}
     routes = HE.parse_transit(body) if status == 200 and body else []

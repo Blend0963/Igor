@@ -14,6 +14,7 @@ nothing (never an invented figure): `here_check` says which service answers.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 ROUTES_URL = "https://router.hereapi.com/v8/routes"
@@ -278,14 +279,19 @@ TRANSIT_FR = {
 }
 
 
+# At most this many options (HERE's best route and its alternatives).
+TRANSIT_OPTIONS = 5
+TRANSIT_ALTERNATIVES = TRANSIT_OPTIONS - 1
+
+
 def transit_params(key: str, origin: tuple[float, float], dest: tuple[float, float], alternatives: int = 0) -> list[tuple[str, str]]:
     """Leaving now, from origin to dest (lat, lon): the line, the actions of
-    the walks and the summary of each leg."""
+    the walks, the summary and the intermediate stops of each leg."""
     return [
         ("origin", f"{origin[0]:.6f},{origin[1]:.6f}"),
         ("destination", f"{dest[0]:.6f},{dest[1]:.6f}"),
         ("return", "polyline,actions,travelSummary,intermediate"),
-        ("alternatives", str(max(0, min(2, int(alternatives))))),
+        ("alternatives", str(max(0, min(TRANSIT_ALTERNATIVES, int(alternatives))))),
         ("lang", "fr-FR"),
         ("apikey", key),
     ]
@@ -297,8 +303,124 @@ def _hhmm(t: Any) -> str:
 
 
 def _place(x: Any) -> str:
-    p = (x or {}).get("place") or {}
-    return str(p.get("name") or "")[:60]
+    p = x.get("place") if isinstance(x, dict) else None
+    return str(p.get("name") or "")[:60] if isinstance(p, dict) else ""
+
+
+def _lines_table():
+    """transit_lines.py (IDFM's colours, the neutral ones), beside this file:
+    a package module in Home Assistant, a plain module in igor-geo, a file
+    loaded alone by the tests."""
+    global _TL
+    if _TL is None:
+        try:
+            from . import transit_lines as tl  # type: ignore[no-redef]
+        except ImportError:
+            try:
+                import transit_lines as tl  # type: ignore[no-redef]
+            except ImportError:
+                import importlib.util
+                from pathlib import Path
+
+                spec = importlib.util.spec_from_file_location("nives_transit_lines", Path(__file__).with_name("transit_lines.py"))
+                tl = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(tl)  # type: ignore[union-attr]
+        _TL = tl
+    return _TL
+
+
+_TL = None
+_HEX6 = re.compile(r"#?([0-9A-Fa-f]{6})")
+_RAIL = ("cityTrain", "regionalTrain", "intercityTrain", "highSpeedTrain", "train")
+# HERE's mode → OpenStreetMap's route (the key of transit_lines.DEFAULT).
+_OSM_ROUTE = {"subway": "subway", "lightRail": "tram", "monorail": "monorail", "monorailTrain": "monorail",
+              "bus": "bus", "busRapid": "bus", "privateBus": "bus", **{m: "train" for m in _RAIL}}
+NEUTRAL = "#7d8796"
+
+
+def _hex(c: Any) -> str:
+    m = _HEX6.fullmatch(str(c or "").strip())
+    return "#" + m.group(1).upper() if m else ""
+
+
+def _text_on(bg: str) -> str:
+    """Black or white, whichever reads on the line's colour."""
+    r, g, b = (int(bg[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return "#000000" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 else "#FFFFFF"
+
+
+def transit_line_ref(mode: str, tr: dict) -> str:
+    """The line's short name: « 7 » (not « M7 », « Métro 7 »), « A » (not
+    « RER A »), « T3a », « 26 »."""
+    raw = str(tr.get("shortName") or tr.get("name") or "").strip()
+    if mode == "subway":
+        raw = re.sub(r"^(m[ée]tro|ligne|line|m)\s*(?=\d)", "", raw, flags=re.I)
+    elif mode in _RAIL:
+        raw = re.sub(r"^(rer|transilien|ligne|line)\s+", "", raw, flags=re.I)
+    elif mode in ("bus", "busRapid", "privateBus"):
+        raw = re.sub(r"^(bus|ligne|line)\s+", "", raw, flags=re.I)
+    else:
+        raw = re.sub(r"^(ligne|line)\s+", "", raw, flags=re.I)
+    return raw[:12]
+
+
+def _in_idf(ll: list[float] | None) -> bool:
+    return bool(ll) and 1.4 <= ll[0] <= 3.6 and 48.1 <= ll[1] <= 49.25
+
+
+def transit_colours(mode: str, ref: str, tr: dict, where: list[float] | None) -> tuple[str, str, str]:
+    """(colour, text colour, source): HERE's own; else, in Île-de-France,
+    IDFM's table of transit_lines.py; else a neutral colour of the mode."""
+    tl = _lines_table()
+    col, src = _hex(tr.get("color")), "here"
+    if not col and _in_idf(where):
+        keys = [("subway", ref)] if mode == "subway" else \
+            [("rer", ref), ("transilien", ref)] if mode in _RAIL and len(ref) == 1 else []
+        col = next((tl.IDFM[k] for k in keys if k in tl.IDFM and (k[0] != "rer" or ref in "ABCDE")), "")
+        src = "idfm"
+    if not col:
+        col, src = tl.DEFAULT.get(_OSM_ROUTE.get(mode, ""), NEUTRAL), "mode"
+    text = _hex(tr.get("textColor")) if src == "here" else ""
+    return col, text or _text_on(col), src
+
+
+def _ll(x: Any) -> list[float] | None:
+    place = x.get("place") if isinstance(x, dict) else None
+    loc = place.get("location") if isinstance(place, dict) else None
+    try:
+        lat, lon = float(loc["lat"]), float(loc["lng"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return [round(lon, 6), round(lat, 6)]
+
+
+def _stop_of(x: Any, full: bool = True) -> dict:
+    """A departure / arrival / intermediate stop → {name, lat, lon, time, hhmm}
+    (+ platform, delay when HERE gives them)."""
+    x = x if isinstance(x, dict) else {}
+    p = x.get("place") if isinstance(x.get("place"), dict) else {}
+    ll = _ll(x)
+    t = str(x.get("time") or "")[:25]
+    out: dict[str, Any] = {"name": str(p.get("name") or "")[:60], "lat": ll[1] if ll else None, "lon": ll[0] if ll else None,
+                           "time": t, "hhmm": _hhmm(t)}
+    if full:
+        plat = str(p.get("platform") or "").strip()[:20]
+        if plat:
+            out["platform"] = plat
+        if isinstance(x.get("delay"), (int, float)) and not isinstance(x.get("delay"), bool):
+            out["delay"] = int(x["delay"])
+    return out
+
+
+def _epoch(t: str) -> float | None:
+    import datetime as _dt
+
+    try:
+        return _dt.datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return None
 
 
 def _one_transit(r: dict) -> dict | None:
@@ -313,26 +435,50 @@ def _one_transit(r: dict) -> dict | None:
             line = decode_polyline(sec.get("polyline") or "")
         except ValueError:
             return None
+        summ = sec.get("travelSummary") or sec.get("summary") or {}
+        tr = sec.get("transport") or {}
+        mode = str(tr.get("mode") or sec.get("type") or "")
+        walk = sec.get("type") == "pedestrian" or mode == "pedestrian"
+        dep, arr = sec.get("departure") or {}, sec.get("arrival") or {}
+        d_stop, a_stop = _stop_of(dep), _stop_of(arr)
+        approx = False
+        if not line:
+            ends = [p for p in (_ll(dep), _ll(arr)) if p]
+            if len(ends) == 2:
+                line, approx = ends, True
         for p in line:
             if not coords or coords[-1] != p:
                 coords.append(p)
-        summ = sec.get("travelSummary") or sec.get("summary") or {}
-        length += float(summ.get("length") or 0)
-        duration += float(summ.get("duration") or 0)
-        tr = sec.get("transport") or {}
-        mode = str(tr.get("mode") or sec.get("type") or "")
-        dep, arr = sec.get("departure") or {}, sec.get("arrival") or {}
+        leg_len = float(summ.get("length") or 0)
+        leg_s = float(summ.get("duration") or 0)
+        length += leg_len
+        duration += leg_s
+        inter = [_stop_of(s.get("departure") or s.get("arrival"), full=False)
+                 for s in (sec.get("intermediateStops") or [])[:80] if isinstance(s, dict)]
+        ref = "" if walk else transit_line_ref(mode, tr)
+        if walk:
+            col = text = src = ""
+        else:
+            col, text, src = transit_colours(mode, ref, tr, (line[0] if line else None) or _ll(dep))
         leg = {
+            # the fields of the earlier versions (kept as they were)
             "mode": mode, "kind": TRANSIT_FR.get(mode, mode), "name": str(tr.get("name") or tr.get("shortName") or "")[:20],
-            "headsign": str(tr.get("headsign") or "")[:50], "color": str(tr.get("color") or ""),
+            "headsign": str(tr.get("headsign") or "")[:50], "color": col,
             "from": _place(dep), "to": _place(arr), "dep": _hhmm(dep.get("time")), "arr": _hhmm(arr.get("time")),
-            "stops": len(sec.get("intermediateStops") or []), "duration": float(summ.get("duration") or 0),
+            "stops": len(sec.get("intermediateStops") or []), "duration": leg_s,
+            # 0.85: the leg's own line, its stops, its line
+            "distance": leg_len, "coords": line, "line": ref, "long_name": "" if walk else str(tr.get("longName") or "")[:60],
+            "text_color": text, "color_source": src,
+            "agency": "" if walk else str(((sec.get("agency") or {}).get("name")) or "")[:40],
+            "departure": d_stop, "arrival": a_stop, "intermediate": inter,
         }
+        if approx:
+            leg["coords_approx"] = True
         legs.append(leg)
         first = line[0] if line else (coords[-1] if coords else None)
         if first is None:
             continue
-        if sec.get("type") == "pedestrian" or mode == "pedestrian":
+        if walk:
             for a in sec.get("actions") or []:
                 if not isinstance(a, dict):
                     continue
@@ -345,27 +491,45 @@ def _one_transit(r: dict) -> dict | None:
                               "road": "", "refs": [], "exit": "", "to": ""})
         else:
             what = (leg["kind"] + " " + leg["name"]).strip()
-            text = f"Prenez le {what}" + (f" direction {leg['headsign']}" if leg["headsign"] else "") + \
+            text_ = f"Prenez le {what}" + (f" direction {leg['headsign']}" if leg["headsign"] else "") + \
                 (f" à {leg['from']}" if leg["from"] else "") + (f" ({leg['dep']})" if leg["dep"] else "") + \
                 (f", descendez à {leg['to']}" if leg["to"] else "") + (f" après {leg['stops'] + 1} arrêts" if leg["stops"] else "")
-            steps.append({"at": 0.0, "loc": first, "maneuver": "TRANSIT", "text": text[:160], "road": "", "refs": [], "exit": "", "to": leg["to"]})
+            steps.append({"at": 0.0, "loc": first, "maneuver": "TRANSIT", "text": text_[:160], "road": "", "refs": [], "exit": "", "to": leg["to"]})
     if len(coords) < 2:
         return None
+    rides = [l for l in legs if l["mode"] != "pedestrian"]
+    walks = [l for l in legs if l["mode"] == "pedestrian"]
+    dep_time = legs[0]["departure"]["time"] if legs else ""
+    arr_time = legs[-1]["arrival"]["time"] if legs else ""
+    t0, t1 = _epoch(dep_time), _epoch(arr_time)
+    walk_s = sum(l["duration"] for l in walks)
     return {
         "coords": coords, "jams": [], "limits": [], "lanes": [], "tolls": [], "tunnels": [], "ferries": [],
         "motorways": [], "lez": [], "distance": length, "duration": duration, "delay": 0.0, "steps": steps,
         "toll_eur": None, "source": "here", "mode": "transit", "legs": legs,
+        # 0.85: the option's summary
+        "dep": _hhmm(dep_time), "arr": _hhmm(arr_time), "dep_time": dep_time, "arr_time": arr_time,
+        "trip_s": int(t1 - t0) if t0 is not None and t1 is not None and t1 >= t0 else int(duration),
+        "transfers": max(0, len(rides) - 1), "walk_s": walk_s, "walk_m": sum(l["distance"] for l in walks),
+        "walk_min": round(walk_s / 60),
+        "lines": [{"mode": l["mode"], "kind": l["kind"], "line": l["line"], "color": l["color"], "text_color": l["text_color"]} for l in rides],
     }
 
 
 def parse_transit(body: Any) -> list[dict]:
-    """HERE Public Transit's routes → the card's routes (each with its legs)."""
+    """HERE Public Transit's routes → the card's routes (each with its legs),
+    TRANSIT_OPTIONS at most."""
     routes = body.get("routes") if isinstance(body, dict) else None
     out = []
     for r in routes or []:
-        one = _one_transit(r) if isinstance(r, dict) else None
+        try:
+            one = _one_transit(r) if isinstance(r, dict) else None
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            one = None  # un champ inattendu : cette option est écartée, pas toute la recherche
         if one:
             out.append(one)
+        if len(out) >= TRANSIT_OPTIONS:
+            break
     return out
 
 

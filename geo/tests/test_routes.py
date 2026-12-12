@@ -250,6 +250,46 @@ def test_transit_needs_here(data_dir):
     run(go())
 
 
+def _transit_body():
+    """La réponse HERE simulée des essais de l'intégration (marche, métro 7, correspondance, RER E, marche ; puis un bus)."""
+    import importlib.util
+    import pathlib
+    spec = importlib.util.spec_from_file_location("geo_transit_fixture", pathlib.Path(__file__).resolve().parents[2] / "nives/tests/test_transit_itineraire.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod._body()
+
+
+def test_transit_route_legs_and_options(data_dir):
+    http = FakeHttp([("transit.router.hereapi.com", (200, _transit_body()))])
+    g = geo_with(data_dir, http, here_key="HK")
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await call(c, "route", {"from": [48.8985, 2.3925], "to": [48.874, 2.327], "mode": "transit"})
+            assert st == 200 and b["ok"] and b["enabled"] and b["source"] == "here"
+            assert len(b["routes"]) == 2 and b["route"] == b["routes"][0]
+            r = b["route"]
+            # les anciens champs, pour les clients existants
+            assert len(r["coords"]) > 2 and [l["stops"] for l in r["legs"]] == [0, 4, 0, 0, 0] and r["legs"][1]["name"] == "M7"
+            # les nouveaux
+            m7 = r["legs"][1]
+            assert m7["line"] == "7" and m7["color"] == "#F3A4BA" and len(m7["coords"]) == 6 and len(m7["intermediate"]) == 4
+            assert r["transfers"] == 1 and r["walk_min"] == 9 and r["dep"] == "14:02" and r["arr"] == "14:27"
+            # plusieurs options demandées à HERE, la clé jamais rendue
+            (_, _, params, _, _), = http.asked("transit.router.hereapi.com")
+            assert dict(params)["alternatives"] == "4"
+            assert "HK" not in str(b)
+            # le plafond HERE garde la main : 0 → aucune requête
+            g.options["here_daily"] = 0
+            st, b = await call(c, "route", {"from": [48.8985, 2.3925], "to": [48.874, 2.327], "mode": "transit"})
+            assert b["ok"] is False and len(http.asked("transit.router.hereapi.com")) == 1
+        finally:
+            await c.close()
+    run(go())
+
+
 def test_here_weather_parking_route_weather(data_dir):
     hour = {"time": time.strftime("%Y-%m-%dT%H:00:00Z", time.gmtime(time.time() + 7200)), "temperature": 0, "precipitationProbability": 80,
             "description": "Neige", "iconId": 0}
