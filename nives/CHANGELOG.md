@@ -1,3 +1,14 @@
+## 0.85.0 — Les trajets en transports en commun ligne par ligne, pour Igor Explorer
+
+- **Chaque étape du trajet a désormais son propre tracé** : igor-geo ne colle plus tout le trajet en un seul trait. L'application Igor Explorer pourra dessiner chaque ligne à part, **dans sa couleur officielle** (métro 7 rose, RER A rouge, RER E violet…), et la marche à part (en pointillés, par exemple).
+- **Les stations traversées sont connues** : pour chaque ligne, le nom et la position de chaque arrêt intermédiaire, avec son heure de passage quand HERE la donne. C'est ce qu'il faut pour afficher les stations sur la carte et pour annoncer en route « descendez à Gare de l'Est dans 2 arrêts ».
+- **Où monter et où descendre** : la station de départ et d'arrivée de chaque ligne, avec le quai ou la voie quand HERE les connaît, la direction, le nom court de la ligne (« 7 », « A »), le retard annoncé s'il y en a un.
+- **La couleur de la ligne** : celle que donne HERE ; sinon, en Île-de-France, la couleur officielle d'Île-de-France Mobilités (la même table que le calque des lignes) ; sinon une couleur neutre selon le genre (métro, tram, train, bus). Avec la couleur du texte qui se lit dessus.
+- **Jusqu'à 5 itinéraires au choix**, chacun avec son heure de départ et d'arrivée, sa durée de porte à porte, son nombre de correspondances et ses minutes de marche. Toujours une seule requête HERE par recherche, comptée dans le plafond quotidien.
+- **Le calque des lignes trouve plus de stations** : les lignes de métro ou de train qu'OpenStreetMap décrit seulement par leurs quais (sans « arrêt ») ont désormais leurs stations sur la carte. Les zones déjà gardées sont redemandées une fois, au fil de la navigation.
+- **Rien ne change pour ce qui marche déjà** : la carte du site et l'application actuelle lisent les mêmes champs qu'avant ; les nouveaux s'ajoutent à côté. L'application doit encore apprendre à les dessiner.
+- *Essayé avec une réponse HERE simulée* (marche, métro 7, correspondance, RER E, marche, et un bus) ; *pas encore contre le vrai service HERE* (les noms exacts de ses lignes et de ses quais sont à vérifier) *ni dans l'application*.
+
 ## 0.84.0 — Igor Explorer trouve toutes les pharmacies (ou les boulangeries…) de la zone que vous regardez
 
 - **Une nouvelle recherche « genre de lieu dans la zone »** pour l'application Igor Explorer : quand vous cherchez « pharmacie », igor-geo trouve toutes les pharmacies de la partie de la carte affichée à l'écran, n'importe où dans le monde, avec leur **nom complet** (plus de noms coupés à 18 caractères), et, quand OpenStreetMap les connaît, leurs **horaires, adresse, téléphone et site**. Les plus proches du centre de l'écran viennent d'abord, 60 par défaut et 200 au plus.
