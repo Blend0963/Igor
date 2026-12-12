@@ -264,6 +264,28 @@ cards ("cudaErrorInvalidDevice"), so `install.sh` detects a compute
 capability below 6.0 and installs CTranslate2 3.24 with CUDA 11 on a
 Python 3.12 that uv downloads into the app folder.
 
+## L'agent du mur
+
+`igor_mur/` est l'agent du mur : un petit programme Python (bibliothèque standard et `python3-cryptography`)
+qui garde la clé de l'appareil, parle au site d'Igor comme le téléphone (demandes signées) et allume ou
+éteint l'écran. Le navigateur du kiosque n'a aucun mot de passe : il reçoit de l'agent un lien à usage unique.
+
+```sh
+python3 -m igor_mur appairer --site HOTE CODE   # une fois : affiche l'empreinte, attend la confirmation (10 min au plus)
+python3 -m igor_mur service                     # l'agent (compte système igor-mur-agent)
+python3 -m igor_mur lien                        # affiche le lien d'ouverture du kiosque
+python3 -m igor_mur ecran                       # allume/éteint l'écran (session de l'utilisateur mur)
+```
+
+- État : `/var/lib/igor-mur-agent/etat.json` et `cle.pem` (en `0600`), dossier changeable par `IGOR_MUR_ETAT`.
+- Prise Unix : `/run/igor-mur/agent.sock` (`0660`, groupe `mur` fixé par systemd), changeable par `IGOR_MUR_PRISE`.
+  Commandes : `lien` et `ecouter` (flux des ordres d'écran).
+- Seuls les ordres `ecran` frais (120 s au plus, selon l'heure du site) sont relayés ; `luminosite` est ignorée pour l'instant.
+- L'écran passe par `gdbus` (`org.gnome.ScreenSaver`), avec repli sur `org.gnome.Mutter.DisplayConfig` (`PowerSaveMode`)
+  sous GNOME Kiosk. Ce point n'est pas essayé hors de la vraie machine.
+- Essais : `python3 -m pytest -q ear/tests/test_mur_*.py` ; l'essai croisé avec le site est
+  `src/site/devices.compat.test.ts` (la fixture se régénère avec `REGENERER=1`).
+
 ## Tests
 
 ```sh
