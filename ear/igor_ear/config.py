@@ -165,6 +165,10 @@ class Settings:
     sound_loopback_source: str = ""
     sound_pair_seconds: float = 120.0
     sound_poll: float = 3.0
+    # The sound API (sound_api.py), inside igor-sound: empty listen = no API.
+    son_api_listen: str = ""
+    son_api_token_file: str = ""
+    son_api_allow: list[str] = field(default_factory=list)
     # « C'est quoi cette chanson ? » (music.py) : éteinte par défaut ; l'extrait, de 6 à 12 s,
     # est pris au micro déjà lu (« speakers », le moniteur de la sortie, n'est pas fait).
     music: bool = False
@@ -290,6 +294,17 @@ def load(path: Path = CONFIG) -> Settings:
     s.sound_loopback_source = str(snd.get("loopback_source", "")).strip()
     s.sound_pair_seconds = min(600.0, max(30.0, float(snd.get("pair_seconds", s.sound_pair_seconds))))
     s.sound_poll = min(60.0, max(1.0, float(snd.get("poll", s.sound_poll))))
+    api = data.get("son_api", {})
+    s.son_api_listen = str(api.get("ecoute", "")).strip()
+    s.son_api_token_file = str(api.get("jeton_fichier", "")).strip()
+    allow = api.get("autorise", [])
+    if not isinstance(allow, list):
+        raise ValueError('[son_api] autorise must be a list of addresses, such as ["192.0.2.1"]')
+    s.son_api_allow = [str(a).strip() for a in allow if str(a).strip()]
+    if s.son_api_listen:
+        from .sound_api import parse_listen
+
+        parse_listen(s.son_api_listen)
     mus = data.get("music", {})
     s.music = bool(mus.get("enabled", s.music))
     s.music_seconds = min(12.0, max(6.0, float(mus.get("seconds", s.music_seconds))))

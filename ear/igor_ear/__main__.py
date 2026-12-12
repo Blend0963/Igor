@@ -680,6 +680,9 @@ def sound_controls(settings: Settings, check: bool = False) -> int:
         print(f"Entities:   {s.volume_entity}, {s.bluetooth_entity}, {s.pair_entity}, {s.disconnect_entity}, {s.device_entity}")
         print(f"Home Assistant: {'yes' if settings.ha_url and settings.ha_token else 'NO ([home_assistant] url and token)'}")
         return 0
+    from . import sound_api
+
+    sound_api.start(so, settings.son_api_listen, settings.son_api_token_file, settings.son_api_allow)
     so.serve()
     return 0
 
