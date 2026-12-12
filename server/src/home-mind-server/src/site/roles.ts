@@ -94,6 +94,16 @@ const roleSchema = z.object({
    * carnet et reçoit les ordres « obd ». Pour l'autoradio ; jamais pour une personne.
    */
   vehicle: z.boolean().default(false),
+  /**
+   * Le mur (le ThinkPad du couloir) : un appareil de ce rôle peut ouvrir la session courte
+   * de son navigateur (site/mur-router.ts). Jamais pour une personne.
+   */
+  wall: z.boolean().optional(),
+  /**
+   * Le rôle donné à la place de celui-ci quand la clé (`binary_sensor.igor_cle`) n'est pas
+   * exactement « on » (site/key-gate.ts) : un rôle d'appareil, ni administrateur, ni lui-même.
+   */
+  key_locked: z.string().min(1).optional(),
 }).superRefine((role, ctx) => {
   // The devices' API aims at « all », a device id or a role name: the first two cannot be names.
   if (role.name === "all" || /^[0-9a-f]{24}$/.test(role.name)) ctx.addIssue({ code: "custom", message: `role "${role.name}": this name is reserved (« all » or a device id)` });
@@ -107,6 +117,9 @@ const roleSchema = z.object({
   if (role.phone === "tout" && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": phone « tout » needs admin` });
   if (role.vehicle && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": vehicle is for device roles only` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
+  if (role.wall && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": wall is for device roles only` });
+  if (role.key_locked !== undefined && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": key_locked is for device roles only` });
+  if (role.key_locked === role.name) ctx.addIssue({ code: "custom", message: `role "${role.name}": key_locked cannot name the role itself` });
 });
 
 const fileSchema = z.object({ roles: z.array(roleSchema) });
@@ -131,6 +144,7 @@ export function parseRoles(json: unknown): Role[] {
     if (role.home && !role.dashboards.includes(role.home.split("/")[1])) throw new Error(`role "${role.name}" lands on a dashboard it may not open`);
     if (role.home_narrow && !role.dashboards.includes(role.home_narrow.split("/")[1])) throw new Error(`role "${role.name}": home_narrow lands on a dashboard it may not open`);
     for (const from of role.positions) if (!roles.some((r) => r.device && r.name === from)) throw new Error(`role "${role.name}" receives the positions of "${from}", which is not a device role`);
+    if (role.key_locked !== undefined && !roles.some((r) => r.device && !r.admin && r.name === role.key_locked)) throw new Error(`role "${role.name}": key_locked names "${role.key_locked}", which is not a device role (nor may it be an admin one)`);
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }
   return roles;
