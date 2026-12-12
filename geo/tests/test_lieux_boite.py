@@ -350,3 +350,123 @@ def test_parse_keeps_the_first_matching_sorte_and_drops_unnamed_duplicates():
         "pas un élément",
     ], ["chemist", "pharmacy"])
     assert len(rows) == 1 and rows[0]["subclass"] == "chemist" and rows[0]["name_fr"] == "A fr"
+
+
+# ----- corrections de la relecture (I1, I2, I3, M4) -----
+
+def test_a_band_around_the_world_is_reduced():
+    """I1 : une bande qui fait le tour en longitude n'a pas une petite diagonale."""
+    from igor_geo.areas import lieux_boite as LB
+    for b in ((50, -180, 50.3, 180), (0, -179.9, 0.1, 179.9), (-0.1, -180, 0.1, 180), (70, -30, 70.2, 30)):
+        assert LB.diag_km(b) > LB.MAX_DIAG_KM, b
+        out, reduced = LB.reduce_box(b)
+        s, w, n, e = out
+        assert reduced is True, b
+        assert e - w <= LB.MAX_SPAN_DEG and n - s <= LB.MAX_SPAN_DEG, out
+        assert LB.diag_km(out) <= LB.MAX_DIAG_KM + 0.01, out
+        assert s <= (b[0] + b[2]) / 2 <= n and w <= (b[1] + b[3]) / 2 <= e  # autour du centre
+    # Haut dans le nord : 60 km de large font plus de 2° de longitude, la borne en degrés s'applique aussi.
+    out, reduced = LB.reduce_box((80, 0, 80.3, 3))
+    assert reduced is True and out[3] - out[1] <= LB.MAX_SPAN_DEG
+    # Une boîte ordinaire ne bouge pas.
+    assert LB.reduce_box((45.755, 4.825, 45.77, 4.845)) == ((45.755, 4.825, 45.77, 4.845), False)
+
+
+def test_band_request_never_reaches_overpass_whole(data_dir):
+    import re as _re
+
+    from igor_geo.areas import lieux_boite as LB
+    from igor_geo.core import Geo
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": []}))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await _box(c, "bbox=50,-180,50.3,180&s=pharmacy")
+            assert st == 200 and b["reduced"] is True
+        finally:
+            await c.close()
+    run(go())
+    s, w, n, e = (float(v) for v in _re.findall(r"\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)", _query_of(net.calls[0][2]))[-1])
+    assert e - w <= LB.MAX_SPAN_DEG + 0.02
+
+
+def test_no_maxsize_in_the_query():
+    """I3 : [maxsize:…] est la mémoire de travail d'Overpass, pas la taille de la réponse : jamais réduite ici."""
+    from igor_geo.areas import lieux_boite as LB
+    q = LB.build_query((45.0, 4.0, 45.1, 4.1), ["pharmacy"])
+    assert "maxsize" not in q and q.startswith("[out:json][timeout:")
+
+
+def _boxes_asked(net):
+    import re as _re
+    return [tuple(float(v) for v in _re.findall(r"\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)", _query_of(kw))[-1]) for _, _, kw in net.calls]
+
+
+def test_a_cut_answer_is_asked_again_on_a_smaller_central_box(data_dir, monkeypatch):
+    """I2 : Overpass coupe dans l'ordre de ses identifiants ; une réponse coupée est redemandée sur une boîte
+    centrale deux fois plus petite, jusqu'à une réponse entière : les lieux rendus sont tous ceux de cette boîte."""
+    from igor_geo.areas import lieux_boite as LB
+    from igor_geo.core import Geo
+    monkeypatch.setattr(LB, "OUT_MAX", 3)
+    g = Geo(data_dir)
+    far = [{"type": "node", "id": i, "lat": 45.70 + i * 0.01, "lon": 4.70, "tags": {"amenity": "pharmacy", "name": f"Loin {i}"}} for i in range(3)]
+    near = [{"type": "node", "id": 100 + i, "lat": 45.80 + i * 0.001, "lon": 4.90 + i * 0.001, "tags": {"amenity": "pharmacy", "name": f"Près {i}"}} for i in range(2)]
+    answers = [FakeResponse(200, {"elements": far}), FakeResponse(200, {"elements": near})]
+    net = install(g, lambda m, u, kw: answers.pop(0))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await _box(c, "bbox=45.6,4.7,46.0,5.1&s=pharmacy")
+            assert st == 200 and b["complete"] is True and b["reduced"] is True
+            assert sorted(p["name"] for p in b["places"]) == ["Près 0", "Près 1"]
+            s, w, n, e = b["bbox"]
+            assert abs((n - s) - 0.2) < 1e-6 and abs((e - w) - 0.2) < 1e-6  # la moitié, autour du centre
+            assert b["truncated"] is False
+        finally:
+            await c.close()
+    run(go())
+    first, second = _boxes_asked(net)
+    assert (second[2] - second[0]) < (first[2] - first[0])
+
+
+def test_a_cut_answer_without_time_left_says_incomplete(data_dir, monkeypatch):
+    from igor_geo.areas import lieux_boite as LB
+    from igor_geo.core import Geo
+    monkeypatch.setattr(LB, "OUT_MAX", 2)
+    monkeypatch.setattr(LB, "SHRINK_MAX", 1)
+    g = Geo(data_dir)
+    els = [{"type": "node", "id": i, "lat": 45.80, "lon": 4.90 + i * 0.0001, "tags": {"amenity": "pharmacy", "name": f"P{i}"}} for i in range(2)]
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": els}))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await _box(c, "bbox=45.6,4.7,46.0,5.1&s=pharmacy")
+            assert st == 200 and b["complete"] is False and b["truncated"] is True and len(b["places"]) == 2
+        finally:
+            await c.close()
+    run(go())
+    assert len(net.calls) == 2  # la boîte, puis une seule réduction
+
+
+def test_tomtom_one_bad_place_is_skipped(data_dir):
+    """M4 : un lieu TomTom mal formé est sauté, les autres restent."""
+    import places as P
+    from igor_geo.areas import lieux_boite as LB
+    from igor_geo.core import Geo
+    g = Geo(data_dir)
+
+    class Car:
+        async def tomtom_near(self, *a, **kw):
+            return [{"id": "x", "lat": "pas un nombre", "lon": 4.835, "name": "Mauvais"},
+                    {"id": "y", "lon": 4.835, "name": "Sans latitude"},
+                    {"id": "ok", "lat": 45.763, "lon": 4.835, "name": "Bonne"}]
+    from igor_geo.areas import voiture
+    g.store["car_client"] = Car()
+    install(g, lambda m, u, kw: FakeResponse(504, b"") if u in P.OVERPASS else FakeResponse(500))
+    got = run(LB.from_tomtom(g, (45.755, 4.825, 45.77, 4.845), ["pharmacy"]))
+    assert [p["name"] for p in got] == ["Bonne"]
+    assert voiture.car_client(g) is g.store["car_client"]

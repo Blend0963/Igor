@@ -202,3 +202,21 @@ def test_missing_polyline_falls_back_to_stops():
     sec.pop("polyline")
     leg = here.parse_transit({"routes": [{"sections": [_body()["routes"][0]["sections"][2], sec]}]})[0]["legs"][1]
     assert leg["coords"] == [MAGENTA, HAUSSMANN] and leg["coords_approx"] is True
+
+
+def test_one_malformed_option_is_dropped_not_the_whole_answer():
+    """Relecture M3 : un champ inattendu écarte l'option fautive, pas toute la recherche."""
+    import copy
+    good = _body()["routes"][0]
+    bad_place = copy.deepcopy(good)
+    bad_place["sections"][1]["departure"]["place"] = "pas un objet"
+    bad_stops = copy.deepcopy(good)
+    bad_stops["sections"][1]["intermediateStops"] = {"pas": "une liste"}
+    bad_len = copy.deepcopy(good)
+    bad_len["sections"][1]["travelSummary"] = {"length": "abc", "duration": 60}
+    routes = here.parse_transit({"routes": [bad_len, bad_stops, good]})
+    assert len(routes) >= 1 and routes[-1]["legs"][1]["line"] == "7"
+    assert len(here.parse_transit({"routes": [bad_len, good]})) == 1
+    # Une place en texte : la position manque, l'option reste.
+    assert here._ll({"place": "texte"}) is None
+    assert here.parse_transit({"routes": [bad_place]})

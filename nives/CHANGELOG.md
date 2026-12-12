@@ -6,6 +6,12 @@
 - **La sortie et l'insertion** : la version simple, deux bords gris fins, sans pointillé.
 - Ce sont les dessins de l'application Android (croquis 125) : le site, le téléphone et l'autoradio montrent les mêmes flèches.
 - *Essayé avec les essais des flèches et une capture du catalogue dans un vrai navigateur* ; *pas encore regardé sur la vraie carte en navigation*.
+- **Corrections après relecture** (sans changement de version) :
+  - **Recherche d'un genre de lieu dans la zone** (0.84.0) : quand une grande ville en compte trop d'un coup (plus de 2 000 restaurants, par exemple), la recherche se resserre d'elle-même sur le centre de l'écran. Vous avez alors vraiment les plus proches, et pas 60 lieux pris au hasard dans la zone. Si le temps manque pour se resserrer, la réponse le dit, pour que l'application vous propose de zoomer.
+  - **Une zone démesurée**, par exemple une bande qui fait le tour du monde, est elle aussi ramenée autour du centre.
+  - **Une requête moins exigeante** pour les serveurs OpenStreetMap, qui ne risque plus d'échouer faute de mémoire en ville.
+  - **Les transports en commun** : une option mal décrite par HERE est écartée seule, au lieu de faire échouer toute la recherche. Même chose pour un lieu mal décrit par TomTom.
+  - *Essayé avec des réponses simulées* ; *pas encore contre le vrai Overpass*.
 
 ## 0.85.0 — Les trajets en transports en commun ligne par ligne, pour Igor Explorer
 

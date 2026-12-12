@@ -30,6 +30,8 @@ from .lieux import NET_ERRORS
 from .routes import key
 
 MAX_DIAG_KM = 60.0
+MAX_SPAN_DEG = 2.0         # étendue au plus en latitude et en longitude (une bande autour du monde est réduite)
+SHRINK_MAX = 3             # une réponse coupée à OUT_MAX : redemandée sur la boîte centrale moitié, 3 fois au plus
 N_DEFAULT, N_MAX = 60, 200
 MAX_SORTES = 40
 OUT_MAX = 2000             # éléments au plus lus d'Overpass pour une boîte
@@ -145,22 +147,28 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def diag_km(b: tuple[float, float, float, float]) -> float:
+    """La diagonale de la boîte, sans « enrouler » la longitude (une bande de -180 à 180 fait le tour
+    du monde, pas 0 km) : largeur mesurée sur le parallèle le plus long de la boîte."""
     s, w, n, e = b
-    return _haversine_km(s, w, n, e)
+    lat_ref = 0.0 if s <= 0 <= n else min(abs(s), abs(n))
+    width = (e - w) * 111.32 * math.cos(math.radians(lat_ref))
+    height = (n - s) * 110.574
+    return math.hypot(width, height)
 
 
 def reduce_box(b: tuple[float, float, float, float], max_km: float = MAX_DIAG_KM) -> tuple[tuple[float, float, float, float], bool]:
-    """Une boîte trop grande, réduite autour de son centre (mêmes proportions en degrés)."""
-    if diag_km(b) <= max_km:
-        return b, False
+    """Une boîte trop grande (diagonale, ou étendue en degrés), réduite autour de son centre
+    (mêmes proportions en degrés)."""
     s, w, n, e = b
+    if diag_km(b) <= max_km and n - s <= MAX_SPAN_DEG and e - w <= MAX_SPAN_DEG:
+        return b, False
     clat, clon = (s + n) / 2, (w + e) / 2
     hlat, hlon = (n - s) / 2, (e - w) / 2
-    for _ in range(20):
+    for _ in range(40):
         d = diag_km((clat - hlat, clon - hlon, clat + hlat, clon + hlon))
-        if d <= max_km:
+        if d <= max_km and 2 * hlat <= MAX_SPAN_DEG and 2 * hlon <= MAX_SPAN_DEG:
             break
-        f = max_km / d * 0.995
+        f = min(max_km / d, MAX_SPAN_DEG / (2 * hlat), MAX_SPAN_DEG / (2 * hlon), 1.0) * 0.995
         hlat, hlon = hlat * f, hlon * f
     out = (round(max(-90.0, clat - hlat), 6), round(max(-180.0, clon - hlon), 6),
            round(min(90.0, clat + hlat), 6), round(min(180.0, clon + hlon), 6))
@@ -216,7 +224,9 @@ def build_query(b: tuple[float, float, float, float], sortes: list[str], timeout
                 multi.append(sel)
     parts = [f'nwr["{k}"~"^({"|".join(vs)})$"]{box};' for k, vs in by_key.items()]
     parts += ["nwr" + "".join(f'["{k}"="{v}"]' for k, v in sel) + box + ";" for sel in multi]
-    return f"[out:json][timeout:{int(timeout)}][maxsize:{CAP}];(" + "".join(parts) + f");out tags center {int(out_max)};"
+    # Pas de [maxsize:…] : c'est la mémoire de travail d'Overpass (512 Mio par défaut), pas la taille de la
+    # réponse ; la réponse est plafonnée à part (relais.fetch, cap=CAP).
+    return f"[out:json][timeout:{int(timeout)}];(" + "".join(parts) + f");out tags center {int(out_max)};"
 
 
 # ----- pur : la réponse -----
@@ -300,12 +310,11 @@ def _state(geo) -> dict:
     return st
 
 
-async def from_overpass(geo, b: tuple[float, float, float, float], sortes: list[str]) -> tuple[list[dict], bool] | None:
-    """(lieux, coupé à OUT_MAX) d'Overpass, miroir après miroir dans le temps permis ; None si aucun n'a répondu."""
+async def _overpass_once(geo, b: tuple[float, float, float, float], sortes: list[str], deadline: float) -> tuple[list[dict], bool] | None:
+    """(lieux, coupé à OUT_MAX) pour une boîte, miroir après miroir jusqu'à `deadline` ; None si aucun n'a répondu."""
     st = _state(geo)
     q = build_query(b, sortes)
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + OVERPASS_BUDGET_S
     for _ in range(len(P.OVERPASS)):
         left = deadline - loop.time()
         if left < 1.0:
@@ -325,6 +334,34 @@ async def from_overpass(geo, b: tuple[float, float, float, float], sortes: list[
             geo.diag("lieux_boite", False, f"Overpass {url.split('/')[2]} injoignable ({type(err).__name__})")
         st["mirror"] += 1
     return None
+
+
+def half(b: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    """La boîte centrale deux fois plus petite (dans chaque sens)."""
+    s, w, n, e = b
+    clat, clon, hlat, hlon = (s + n) / 2, (w + e) / 2, (n - s) / 4, (e - w) / 4
+    return round(clat - hlat, 6), round(clon - hlon, 6), round(clat + hlat, 6), round(clon + hlon, 6)
+
+
+async def from_overpass(geo, b: tuple[float, float, float, float], sortes: list[str]) -> tuple[list[dict], bool, tuple] | None:
+    """(lieux, coupé, boîte cherchée) d'Overpass ; None si aucun miroir n'a répondu.
+
+    Overpass coupe sa sortie à OUT_MAX dans l'ordre de ses identifiants, pas de la distance : une
+    réponse coupée est redemandée sur la boîte centrale moitié (SHRINK_MAX fois au plus, dans le temps
+    permis). La boîte rendue est alors la plus petite, entière : ses lieux sont TOUS ceux qu'elle contient.
+    Si le temps manque, la dernière réponse est rendue, coupée (`complete: false`)."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + OVERPASS_BUDGET_S
+    cur, best = b, None
+    for i in range(SHRINK_MAX + 1):
+        got = await _overpass_once(geo, round_out(cur), sortes, deadline)
+        if got is None:
+            break
+        best = (got[0], got[1], cur)
+        if not got[1] or i == SHRINK_MAX or deadline - loop.time() < 2.0:
+            break
+        cur = half(cur)
+    return best
 
 
 async def from_tomtom(geo, b: tuple[float, float, float, float], sortes: list[str]) -> list[dict] | None:
@@ -351,10 +388,15 @@ async def from_tomtom(geo, b: tuple[float, float, float, float], sortes: list[st
         if isinstance(found, BaseException):
             continue
         ok = True
-        for p in found:
-            one = {"id": "tt" + str(p.get("id") or f"{p['lat']:.5f},{p['lon']:.5f}")[:60], "lon": round(float(p["lon"]), 6),
-                   "lat": round(float(p["lat"]), 6), "class": sorte, "subclass": sorte,
-                   "name": str(p.get("name") or p.get("brand") or "")[:200], "rank": 3}
+        for p in found if isinstance(found, list) else []:
+            try:  # un lieu mal formé est sauté, pas toute la réponse
+                lat, lon = float(p["lat"]), float(p["lon"])
+                if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+                    continue
+                one = {"id": "tt" + str(p.get("id") or f"{lat:.5f},{lon:.5f}")[:60], "lon": round(lon, 6), "lat": round(lat, 6),
+                       "class": sorte, "subclass": sorte, "name": str(p.get("name") or p.get("brand") or "")[:200], "rank": 3}
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
             if p.get("brand"):
                 one["brand"] = str(p["brand"])[:60]
             if p.get("city"):
@@ -369,30 +411,31 @@ def _bad(msg: str, status: int = 400) -> web.Response:
     return web.json_response({"ok": False, "error": msg}, status=status)
 
 
-def _cached(st: dict, ck: tuple) -> tuple[str, list[dict], bool] | None:
+def _cached(st: dict, ck: tuple) -> tuple[str, list[dict], bool, tuple | None] | None:
     hit = st["cache"].get(ck)
     if hit and time.monotonic() - hit[0] < hit[1]:
-        return hit[2], hit[3], hit[4]
+        return hit[2], hit[3], hit[4], hit[5]
     return None
 
 
-async def _search(geo, st: dict, ck: tuple, wide: tuple[float, float, float, float], sortes: list[str]) -> tuple[str, list[dict], bool] | None:
-    """Overpass, sinon TomTom ; gardé en cache (une panne ne l'est pas)."""
-    got = await from_overpass(geo, wide, sortes)
+async def _search(geo, st: dict, ck: tuple, box: tuple[float, float, float, float], sortes: list[str]) -> tuple[str, list[dict], bool, tuple | None] | None:
+    """(source, lieux, coupé, boîte cherchée) : Overpass, sinon TomTom ; gardé en cache (une panne ne l'est pas)."""
+    got = await from_overpass(geo, box, sortes)
     if got is not None:
-        source, (found, truncated), ttl = "overpass", got, CACHE_S
+        (found, truncated, searched), source, ttl = got, "overpass", CACHE_S
+        searched = None if tuple(searched) == tuple(box) else tuple(searched)  # None : la boîte demandée, entière
     else:
         try:
-            tt = await from_tomtom(geo, wide, sortes)
+            tt = await from_tomtom(geo, round_out(box), sortes)
         except Exception:  # noqa: BLE001 — délai dépassé, refus : le secours se tait
             tt = None
         if tt is None:
             return None
-        source, found, truncated, ttl = "tomtom", tt, False, CACHE_TOMTOM_S
+        source, found, truncated, searched, ttl = "tomtom", tt, False, None, CACHE_TOMTOM_S
     if len(st["cache"]) >= CACHE_MAX:
         st["cache"].pop(min(st["cache"], key=lambda k: st["cache"][k][0]), None)
-    st["cache"][ck] = (time.monotonic(), ttl, source, found, truncated)
-    return source, found, truncated
+    st["cache"][ck] = (time.monotonic(), ttl, source, found, truncated, searched)
+    return source, found, truncated, searched
 
 
 @REGISTRY.route("GET", "/geo/places/box", level="carte")
@@ -421,14 +464,18 @@ async def places_box(geo, request):
         except asyncio.TimeoutError:
             return web.json_response({"ok": False, "error": "recherche occupée : réessayez dans un instant", "places": []}, status=503)
         try:
-            got = _cached(st, ck) or await _search(geo, st, ck, wide, sortes)  # la même boîte a pu arriver pendant l'attente
+            got = _cached(st, ck) or await _search(geo, st, ck, box, sortes)  # la même boîte a pu arriver pendant l'attente
         finally:
             st["sem"].release()
         if got is None:
             return web.json_response({"ok": False, "error": "lieux indisponibles pour l'instant", "places": []}, status=502)
-    source, found, truncated = got
-    rows, total = answer(found, box, limit)
+    source, found, cut, shrunk = got
+    # La boîte de cette demande, sauf si Overpass a dû la réduire (la boîte centrale gardée en cache).
+    searched = tuple(shrunk) if shrunk is not None else tuple(box)
+    rows, total = answer(found, searched, limit)
     if source == "overpass":
         geo.diag("lieux_boite", True, f"{total} lieu(x) ({', '.join(sortes)[:80]})")
-    return web.json_response({"ok": True, "source": source, "bbox": list(box), "reduced": reduced, "sortes": sortes,
-                              "ignored": ignored, "total": total, "truncated": truncated or total > len(rows), "places": rows})
+    # complete : tous les lieux de `bbox` ont été lus (sinon Overpass a coupé et le temps a manqué pour réduire).
+    return web.json_response({"ok": True, "source": source, "bbox": list(searched), "reduced": reduced or searched != tuple(box),
+                              "complete": not cut, "sortes": sortes, "ignored": ignored, "total": total,
+                              "truncated": cut or total > len(rows), "places": rows})

@@ -303,8 +303,8 @@ def _hhmm(t: Any) -> str:
 
 
 def _place(x: Any) -> str:
-    p = (x or {}).get("place") or {}
-    return str(p.get("name") or "")[:60]
+    p = x.get("place") if isinstance(x, dict) else None
+    return str(p.get("name") or "")[:60] if isinstance(p, dict) else ""
 
 
 def _lines_table():
@@ -385,7 +385,8 @@ def transit_colours(mode: str, ref: str, tr: dict, where: list[float] | None) ->
 
 
 def _ll(x: Any) -> list[float] | None:
-    loc = (((x or {}).get("place") or {}).get("location")) or {}
+    place = x.get("place") if isinstance(x, dict) else None
+    loc = place.get("location") if isinstance(place, dict) else None
     try:
         lat, lon = float(loc["lat"]), float(loc["lng"])
     except (KeyError, TypeError, ValueError):
@@ -521,7 +522,10 @@ def parse_transit(body: Any) -> list[dict]:
     routes = body.get("routes") if isinstance(body, dict) else None
     out = []
     for r in routes or []:
-        one = _one_transit(r) if isinstance(r, dict) else None
+        try:
+            one = _one_transit(r) if isinstance(r, dict) else None
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            one = None  # un champ inattendu : cette option est écartée, pas toute la recherche
         if one:
             out.append(one)
         if len(out) >= TRANSIT_OPTIONS:
