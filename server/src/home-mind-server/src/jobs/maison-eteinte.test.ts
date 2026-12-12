@@ -1,0 +1,213 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MaisonEteinte, demarrerMaisonEteinte, eteinte, lireRegles, reglesSchema } from "./maison-eteinte.js";
+
+const regles = reglesSchema.parse({ lumieres: ["light.a", "light.b"], volets: ["cover.v"], eteints_aussi: ["switch.s"] });
+
+function maison(init: Record<string, string> = {}) {
+  const e: Record<string, string> = { "light.a": "off", "light.b": "off", "cover.v": "closed", "switch.s": "off", ...init };
+  return { e, lire: (id: string) => (id in e ? { state: e[id] } : undefined) };
+}
+
+describe("eteinte", () => {
+  it("vrai quand tout est éteint et fermé", () => {
+    expect(eteinte(maison().lire, regles)).toBe(true);
+  });
+  it("unknown, unavailable, absent, opening donnent faux", () => {
+    for (const [k, v] of [["light.a", "unknown"], ["light.a", "unavailable"], ["cover.v", "opening"], ["switch.s", "on"]]) {
+      expect(eteinte(maison({ [k]: v }).lire, regles)).toBe(false);
+    }
+    const m = maison();
+    delete m.e["cover.v"];
+    expect(eteinte(m.lire, regles)).toBe(false);
+  });
+  it("sans aucune entité, jamais éteinte", () => {
+    expect(eteinte(() => undefined, reglesSchema.parse({ lumieres: [], volets: [] }))).toBe(false);
+  });
+});
+
+describe("MaisonEteinte", () => {
+  const off = [{ to: "mur", kind: "ecran", value: "off" }, { to: "tablette", kind: "ecran", value: "off" }];
+  const on = [{ to: "mur", kind: "ecran", value: "on" }, { to: "tablette", kind: "ecran", value: "on" }];
+
+  it("off à 120 s, pas à 119 s, une seule fois", () => {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 119_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 120_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    t = 200_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("unknown ou volet opening : aucun ordre", () => {
+    let t = 0;
+    const m = maison({ "light.a": "unknown" });
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 500_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    m.e["light.a"] = "off";
+    m.e["cover.v"] = "opening";
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("une lumière qui passe à on après l'extinction : on immédiat", () => {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 120_000;
+    me.tick(m.lire, "on");
+    t = 130_000;
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("une lumière éteinte 10 s puis rallumée : aucun ordre", () => {
+    let t = 0;
+    const m = maison({ "light.a": "on" });
+    const me = new MaisonEteinte(regles, () => t);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 100_000;
+    m.e["light.a"] = "off";
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 110_000;
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 400_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("clé non on depuis 5 min : off au mur seul ; la clé revient : on", () => {
+    let t = 0;
+    const m = maison({ "light.a": "on" });
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 10_000;
+    expect(me.tick(m.lire, "off")).toEqual([]);
+    t = 10_000 + 299_000;
+    expect(me.tick(m.lire, "inconnu")).toEqual([]);
+    t = 10_000 + 300_000;
+    expect(me.tick(m.lire, "off")).toEqual([{ to: "mur", kind: "ecran", value: "off" }]);
+    t += 1000;
+    expect(me.tick(m.lire, "off")).toEqual([]);
+    t += 1000;
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }]);
+  });
+
+  it("clé absente de 4 min puis revenue : rien", () => {
+    let t = 0;
+    const m = maison({ "light.a": "on" });
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 1000;
+    me.tick(m.lire, "off");
+    t = 240_000;
+    me.tick(m.lire, "off");
+    t = 241_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("clé qui revient alors que la maison est éteinte : on, sans nouvel off", () => {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 120_000;
+    me.tick(m.lire, "off");
+    expect(me.tick(m.lire, "off")).toEqual([]);
+    t = 500_000;
+    me.tick(m.lire, "off");
+    t = 600_000;
+    expect(me.tick(m.lire, "on")).toEqual(on);
+    t = 700_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("au démarrage maison allumée : aucun on", () => {
+    const me = new MaisonEteinte(regles, () => 0);
+    expect(me.tick(maison({ "light.a": "on" }).lire, "on")).toEqual([]);
+  });
+
+  it("rôles personnalisés et délai", () => {
+    let t = 0;
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], delai_s: 10, roles: ["tablette"] });
+    const me = new MaisonEteinte(r, () => t);
+    const m = maison();
+    me.tick(m.lire, "on");
+    t = 10_000;
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "tablette", kind: "ecran", value: "off" }]);
+  });
+});
+
+describe("lireRegles", () => {
+  const dir = mkdtempSync(join(tmpdir(), "maison-"));
+  it("absent ou invalide : undefined sans exception", () => {
+    expect(lireRegles(join(dir, "nope.json"))).toBeUndefined();
+    writeFileSync(join(dir, "mal.json"), "{pas du json");
+    expect(lireRegles(join(dir, "mal.json"))).toBeUndefined();
+    writeFileSync(join(dir, "faux.json"), JSON.stringify({ lumieres: "x" }));
+    expect(lireRegles(join(dir, "faux.json"))).toBeUndefined();
+  });
+  it("valide, avec alarmes", () => {
+    writeFileSync(join(dir, "ok.json"), JSON.stringify({ lumieres: ["light.a"], volets: [], alarmes: ["sensor.x"] }));
+    const r = lireRegles(join(dir, "ok.json"));
+    expect(r?.alarmes).toEqual(["sensor.x"]);
+    expect(r?.delai_s).toBe(120);
+    expect(r?.roles).toEqual(["mur", "tablette"]);
+    expect(r?.cle_retiree_min).toBe(5);
+  });
+});
+
+describe("demarrerMaisonEteinte", () => {
+  afterEach(() => vi.useRealTimers());
+  const dir = mkdtempSync(join(tmpdir(), "maison2-"));
+  const f = join(dir, "r.json");
+  writeFileSync(f, JSON.stringify({ lumieres: ["light.a"], volets: [], delai_s: 30 }));
+
+  it("fichier absent : undefined et une ligne de journal", () => {
+    const log = vi.fn();
+    expect(demarrerMaisonEteinte({ fichier: join(dir, "x.json"), readState: () => undefined, order: vi.fn(), log })).toBeUndefined();
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it("émet par order, sur l'intervalle et sur abonnement, et s'arrête", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const order = vi.fn();
+    let notifier = () => {};
+    const desabo = vi.fn();
+    const lire = (id: string) => (id === "light.a" ? { state: "off" } : id === "binary_sensor.igor_cle" ? { state: "on" } : undefined);
+    const h = demarrerMaisonEteinte({
+      fichier: f, readState: lire, order, log: () => {}, intervalleMs: 15_000,
+      abonner: (fn) => { notifier = fn; return desabo; },
+    });
+    expect(h).toBeDefined();
+    vi.advanceTimersByTime(30_000);
+    expect(order).toHaveBeenCalledWith("mur", { kind: "ecran", value: "off" });
+    expect(order).toHaveBeenCalledWith("tablette", { kind: "ecran", value: "off" });
+    const n = order.mock.calls.length;
+    notifier();
+    expect(order.mock.calls.length).toBe(n);
+    h!.arreter();
+    expect(desabo).toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    expect(order.mock.calls.length).toBe(n);
+  });
+
+  it("order qui lève ou rejette : pas d'exception", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const order = vi.fn(() => { throw new Error("boum"); });
+    const h = demarrerMaisonEteinte({ fichier: f, readState: (id) => (id === "light.a" ? { state: "off" } : undefined), order, log: () => {}, intervalleMs: 15_000 });
+    expect(() => vi.advanceTimersByTime(60_000)).not.toThrow();
+    h!.arreter();
+  });
+});
