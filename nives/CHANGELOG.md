@@ -1,3 +1,12 @@
+## 0.84.0 — Igor Explorer trouve toutes les pharmacies (ou les boulangeries…) de la zone que vous regardez
+
+- **Une nouvelle recherche « genre de lieu dans la zone »** pour l'application Igor Explorer : quand vous cherchez « pharmacie », igor-geo trouve toutes les pharmacies de la partie de la carte affichée à l'écran, n'importe où dans le monde, avec leur **nom complet** (plus de noms coupés à 18 caractères), et, quand OpenStreetMap les connaît, leurs **horaires, adresse, téléphone et site**. Les plus proches du centre de l'écran viennent d'abord, 60 par défaut et 200 au plus.
+- **Sans clé** : les lieux viennent d'OpenStreetMap (Overpass, les mêmes serveurs que les sentiers). Si Overpass ne répond pas et que la clé TomTom est réglée, TomTom prend le relais pour les genres qu'il connaît ; la clé reste sur le serveur.
+- **Une zone très large** (plus de 60 km de diagonale, quand la carte est très dézoomée) est ramenée à 60 km autour du centre de l'écran, et la réponse le dit, pour que l'application puisse vous proposer de zoomer.
+- **Rapide quand on y revient** : une même zone est gardée 10 minutes ; une recherche ne dure jamais plus d'une vingtaine de secondes.
+- **La bibliothèque de lieux dit quand elle est vide** : elle n'est plus fabriquée par défaut, et répondait « rien ici » au lieu de « je ne sais pas ». Elle le dit désormais (`library: "empty"`), pour que l'application passe tout de suite à la nouvelle recherche.
+- *Essayé avec des réponses simulées* (Overpass et TomTom) ; *pas encore contre le vrai Overpass ni dans l'application*, qui doit apprendre à demander cette recherche.
+
 ## 0.83.0 — Retour à deux thèmes de carte : Lagune, Ardoise et la police de la carte sont retirés
 
 - **Lagune et Ardoise disparaissent** du panneau de la carte du site, avec la rangée « Police de la carte » : le thème de la carte redevient Igor ou Mapbox. Si vous aviez choisi Lagune ou Ardoise, la carte repart sur le thème Mapbox.

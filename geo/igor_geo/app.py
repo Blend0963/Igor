@@ -37,7 +37,7 @@ def who_of(request: web.Request) -> tuple[str, str]:
 
 # Ce qui coûte un appel payant (HERE, Foursquare, TomTom, Overpass…) : au niveau
 # « carte » (un invité), un plafond par personne et par heure, pour qu'il n'épuise pas les quotas de la maison.
-PAID_ROUTES = {"/geo/place/more", "/geo/transit", "/geo/elevation", "/geo/trails", "/geo/places/near"}
+PAID_ROUTES = {"/geo/place/more", "/geo/transit", "/geo/elevation", "/geo/trails", "/geo/places/near", "/geo/places/box"}
 GUEST_BUDGET = 300  # par heure
 
 

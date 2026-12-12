@@ -90,7 +90,7 @@ async def places_info(geo, request):
 async def places_status(geo, request):
     st = await asyncio.to_thread(lambda: places_db(geo).status())
     st.pop("path", None)  # le chemin sur le disque ne regarde pas la carte
-    return _ok({"ok": True, **st})
+    return _ok({"ok": True, **st, "library": "empty" if not st.get("places") else "ready"})
 
 
 @REGISTRY.route("GET", "/geo/places/near", level="carte")
@@ -107,8 +107,13 @@ async def places_near(geo, request):
     subs = [x[:40] for x in q.get("s", "").split(",") if x][:150]
     if not pts or radius != radius:
         return _ok({"ok": False, "error": "aucun point"}, 400)
-    rows = await asyncio.to_thread(lambda: places_db(geo).near(pts, radius, subs or None, limit))
-    return _ok({"ok": True, "places": rows})
+    def read():
+        db = places_db(geo)
+        return db.near(pts, radius, subs or None, limit), db.empty()
+    rows, empty = await asyncio.to_thread(read)
+    # « library » : la bibliothèque n'est plus fabriquée sans l'option places_build ; vide, une liste
+    # vide ne veut pas dire « rien ici » (l'application demande alors GET /geo/places/box).
+    return _ok({"ok": True, "library": "empty" if empty else "ready", "places": rows})
 
 
 async def places_step(geo, db: P.PlacesDB, st: dict) -> None:
