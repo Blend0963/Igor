@@ -284,8 +284,6 @@
   }
   function gpsLabelLook(map, theme) {
     if (!map || !map.getStyle) return;
-    // Lagune, Ardoise : le style d'igor-geo porte déjà ses noms et ses polices.
-    var st = map.getStyle(); if (st && st.metadata && st.metadata["igor:theme"]) return;
     var P = GPS_LABEL_PAL[theme] || GPS_LABEL_PAL.jour;
     try { if (map.setFontFaces) map.setFontFaces(Object.assign({}, (map.getFontFaces && map.getFontFaces()) || {}, gpsFaces())); } catch (e) { return; }
     var set = (id, lay, paint) => { Object.keys(lay).forEach((k) => { try { map.setLayoutProperty(id, k, lay[k]); } catch (e) { /* */ } }); Object.keys(paint).forEach((k) => { try { map.setPaintProperty(id, k, paint[k]); } catch (e) { /* */ } }); };

@@ -1,3 +1,9 @@
+## 0.83.0 — Retour à deux thèmes de carte : Lagune, Ardoise et la police de la carte sont retirés
+
+- **Lagune et Ardoise disparaissent** du panneau de la carte du site, avec la rangée « Police de la carte » : le thème de la carte redevient Igor ou Mapbox. Si vous aviez choisi Lagune ou Ardoise, la carte repart sur le thème Mapbox.
+- **Côté serveur**, igor-geo ne fabrique plus ces styles et ne garde plus leurs polices (environ 2 Mo de moins dans l'image).
+- *Essayé sur le banc* (vrai moteur de carte) ; *pas encore sur la vraie maison*.
+
 ## 0.82.0 — Deux nouveaux thèmes de carte, Lagune et Ardoise, et la police de la carte au choix
 
 - **Lagune** (thème lagon, jour et nuit) : des eaux turquoise, des terres claires le jour, une nuit violette. **Ardoise** : aux couleurs d'Igor, ardoise et bleu lagon, avec des axes ambrés et une nuit noire. Vous les choisissez dans le panneau de la carte du site, avec « Thème de la carte », à côté d'Igor et de Mapbox.
