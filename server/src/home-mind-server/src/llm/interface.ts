@@ -62,6 +62,12 @@ export interface ChatRequest {
    */
   notesPour?: string;
   /**
+   * The turn may set the house's sound (llm/son-outil.ts, `TurnPolicy.son`): set by Assist/EAR and the owner's
+   * panel (api/routes.ts), a site thread or `/igor/ask` of a person whose role has `son` or who is the owner,
+   * a device whose effective role has `son` (llm/device-ask.ts). Unset: refused.
+   */
+  son?: boolean;
+  /**
    * The panel's mode switch: a "code" thread gets the developer persona and
    * the code tools (sandbox, run_code, connectors); a classic Igor thread
    * (codeMode === false) never gets them (llm/tool-policy.ts).

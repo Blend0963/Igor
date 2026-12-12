@@ -82,6 +82,11 @@ export interface TurnPolicy {
    * audience as the notes (`notesPour`). Never Assist, EAR, a wall, a tablet, a car, a task.
    */
   rentrer?: boolean;
+  /**
+   * The turn may set the house's sound (llm/son-outil.ts): a device whose EFFECTIVE role has `son`, a site
+   * person whose role has `son` or who is Igor's owner, Assist and EAR (the house's own voice), the owner's panel.
+   */
+  son?: boolean;
 }
 
 /** The notes (llm/notes-outils.ts): only for the person asking, in their own conversation. */
@@ -130,6 +135,10 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (turn.unattended && AGENDA_ECRITURE.has(name)) {
     return "Nobody is here to decide: the calendar is only read in this run. Report what should be changed instead.";
+  }
+  // Le son de la maison (llm/son-outil.ts) : le même droit que les routes /son.
+  if (name === "regler_son" && !turn.son) {
+    return "This turn has no right to set the house's sound (the role lacks `son`): nothing was changed. Say so plainly.";
   }
   if (turn.fromDevice && !isDeviceTool(name)) {
     return "This request comes from a paired device: this tool is not available to a device.";

@@ -35,6 +35,8 @@ export function deviceAskRequest(a: {
   images?: string[];
   spoken?: boolean;
   sante?: boolean;
+  /** Le rôle EFFECTIF de l'appareil (selon la clé) a `son` : il peut régler le son de la maison (llm/son-outil.ts). */
+  son?: boolean;
   signal?: AbortSignal;
 }): ChatRequest {
   const spoken = a.spoken === true;
@@ -58,5 +60,6 @@ export function deviceAskRequest(a: {
     // Ses notes, pareil : selon l'accès donné à Igor note par note (llm/notes-outils.ts).
     ...(a.sante && !a.reach ? { santePour: a.owner, notesPour: a.owner } : {}),
     ...(a.reach ? { fromDevice: a.reach } : {}),
+    ...(a.son === true ? { son: true } : {}),
   };
 }

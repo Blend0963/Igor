@@ -56,7 +56,8 @@ export interface Dashboard {
 
 /** What the gateway needs of Igor to let a visitor talk to him. */
 export interface SiteIgor {
-  ask(user: string, text: string): Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  /** `son` : le rôle de la personne a `son` (le propriétaire d'Igor l'a toujours, index.ts). */
+  ask(user: string, text: string, droits?: { son?: boolean }): Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
   /** A short judgement of the model (which cards answer); undefined when it fails. */
   judge?(system: string, user: string): Promise<string | undefined>;
   transcribe?(audio: Buffer, mime: string): Promise<string>;
@@ -225,7 +226,7 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
       return;
     }
     try {
-      const said = await options.igor!.ask(req.who!.user, text);
+      const said = await options.igor!.ask(req.who!.user, text, { son: req.role!.son });
       log(`[site] ${req.who!.user} (${req.role!.name}): asked Igor`);
       let scene: unknown[] = [];
       if (options.igor!.judge && said.answer) {

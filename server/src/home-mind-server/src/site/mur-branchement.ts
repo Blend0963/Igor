@@ -77,7 +77,7 @@ export function brancherMur(o: {
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean) => Promise<{ answer: string }>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   log?: (line: string) => void;
 }): BranchementMur {
@@ -104,7 +104,8 @@ export function brancherMur(o: {
     repondre: async (question, role, appareil) => {
       const d = appareil ? o.devices.list().find((x) => x.id === appareil) : undefined;
       if (!o.askFromDevice || !d || !d.owner || !role.talk) return "";
-      const r = await o.askFromDevice(d.owner, d.id, await o.reachOf(role), question);
+      // `role` est le rôle effectif (selon la clé) : son droit `son` décide de l'outil du son.
+      const r = await o.askFromDevice(d.owner, d.id, await o.reachOf(role), question, role.son);
       return r.answer ?? "";
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),

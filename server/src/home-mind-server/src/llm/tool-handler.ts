@@ -135,6 +135,8 @@ export interface ToolContext {
   santePour?: string;
   /** The person whose notes this turn may reach (llm/notes-outils.ts); unset = none. */
   notesPour?: string;
+  /** The turn may set the house's sound (llm/son-outil.ts, `TurnPolicy.son`). */
+  son?: boolean;
 }
 
 /**
@@ -272,7 +274,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };

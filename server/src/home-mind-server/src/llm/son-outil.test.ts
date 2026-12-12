@@ -7,6 +7,7 @@ import { executerReglerSon, outilsSon, phraseSon, REGLER_SON } from "./son-outil
 import { toolRefusal } from "./tool-policy.js";
 import { isDeviceTool } from "./device-turn.js";
 import { handleToolCall } from "./tool-handler.js";
+import { deviceAskRequest } from "./device-ask.js";
 import { ErreurSon, type EtatSon } from "../son/client.js";
 
 const REGLE = { SON_URL: "http://10.0.0.5:8790", SON_API_TOKEN: "t".repeat(40) };
@@ -33,14 +34,28 @@ function faux(depart = etat(), panne = false) {
 }
 
 describe("regler_son : quand il est offert", () => {
-  it("seulement quand le son est réglé, à un tour qui parle (Assist, voix, appareil, fil), jamais sans personne", () => {
-    expect(outilsSon({}, {}).map((t) => t.name)).toEqual([]);
-    expect(outilsSon({}, REGLE).map((t) => t.name)).toEqual([REGLER_SON]);
-    expect(outilsSon({ fromDevice: true }, REGLE).map((t) => t.name)).toEqual([REGLER_SON]);
-    expect(outilsSon({ unattended: true }, REGLE)).toEqual([]);
-    expect(toolRefusal(REGLER_SON, { unattended: true })).toBeTruthy();
-    expect(toolRefusal(REGLER_SON, { fromDevice: true })).toBeUndefined();
+  it("seulement quand le son est réglé, à un tour qui en a le droit (`son`), jamais sans personne", () => {
+    expect(outilsSon({ son: true }, {}).map((t) => t.name)).toEqual([]);
+    expect(outilsSon({ son: true }, REGLE).map((t) => t.name)).toEqual([REGLER_SON]);
+    expect(outilsSon({ son: true, fromDevice: true }, REGLE).map((t) => t.name)).toEqual([REGLER_SON]);
+    expect(outilsSon({ son: true, unattended: true }, REGLE)).toEqual([]);
+    expect(toolRefusal(REGLER_SON, { son: true, unattended: true })).toBeTruthy();
+    expect(toolRefusal(REGLER_SON, { son: true, fromDevice: true })).toBeUndefined();
     expect(isDeviceTool(REGLER_SON)).toBe(true);
+  });
+
+  it("un rôle qui parle sans le droit `son` (talk seul) : outil absent et refusé", () => {
+    expect(outilsSon({}, REGLE)).toEqual([]);
+    expect(outilsSon({ fromDevice: true, son: false }, REGLE)).toEqual([]);
+    expect(toolRefusal(REGLER_SON, {})).toMatch(/son/);
+    expect(toolRefusal(REGLER_SON, { fromDevice: true })).toBeTruthy();
+  });
+
+  it("le droit vient de l'appairage du tour : appareil (rôle effectif), fil (rôle ou propriétaire)", () => {
+    const base = { owner: "camille", deviceId: "a".repeat(24), text: "baisse le son", prompts: {} };
+    expect(deviceAskRequest({ ...base, son: true }).son).toBe(true);
+    expect(deviceAskRequest({ ...base, son: false }).son).toBeUndefined();
+    expect(deviceAskRequest(base).son).toBeUndefined();
   });
 });
 
@@ -91,13 +106,14 @@ describe("regler_son : ce qu'il fait", () => {
 });
 
 describe("regler_son par le gestionnaire", () => {
-  it("refusé à un tour sans personne ; sans réglage, il le dit sans appeler personne", async () => {
+  it("refusé à un tour sans personne ou sans le droit `son` ; sans réglage, il le dit sans appeler personne", async () => {
     const avant = { u: process.env.SON_URL, t: process.env.SON_API_TOKEN };
     delete process.env.SON_URL;
     delete process.env.SON_API_TOKEN;
     try {
-      expect(await handleToolCall({} as never, REGLER_SON, { volume: 10 }, { unattended: true })).toMatchObject({ error: expect.stringMatching(/nobody to confirm/) });
-      expect(await handleToolCall({} as never, REGLER_SON, { volume: 10 }, {})).toMatchObject({ error: expect.stringMatching(/not set up/) });
+      expect(await handleToolCall({} as never, REGLER_SON, { volume: 10 }, { son: true, unattended: true })).toMatchObject({ error: expect.stringMatching(/nobody to confirm/) });
+      expect(await handleToolCall({} as never, REGLER_SON, { volume: 10 }, {})).toMatchObject({ error: expect.stringMatching(/right to set the house's sound/) });
+      expect(await handleToolCall({} as never, REGLER_SON, { volume: 10 }, { son: true })).toMatchObject({ error: expect.stringMatching(/not set up/) });
     } finally {
       if (avant.u !== undefined) process.env.SON_URL = avant.u;
       if (avant.t !== undefined) process.env.SON_API_TOKEN = avant.t;
