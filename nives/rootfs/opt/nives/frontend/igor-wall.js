@@ -2850,7 +2850,7 @@
   }
 
 
-  // ----- igor-sound-card: the living room's sound, its volume and its Bluetooth -----
+  // ----- igor-sound-card: the house's sound, its volume and its Bluetooth -----
   //   type: custom:igor-sound-card
   //   title: Son du salon                                  # all optional, these are the defaults
   //   volume: input_number.volume_tele                     # the TV's volume (the sound machine follows it)
@@ -2858,7 +2858,11 @@
   //   pair: input_button.bluetooth_appairer                # look for a headset and pair it
   //   disconnect: input_button.bluetooth_deconnecter       # let go of the connected one
   //   device: input_text.bluetooth_appareil                # the one connected, as a text
-  // The volume is sent when the slider is let go, never while it moves.
+  // On Igor's site (`hass.igorSite`), the card first asks the site for the house's sound (/son, the sound
+  // machine's own API): the general volume and mute, the TV's volume, Bluetooth; read again every 5 s while
+  // it is shown. When the site does not offer it (an old site, a role without `son`, the sound not set up),
+  // it keeps the old way through Home Assistant's entities above. In Home Assistant, only the old way.
+  // A volume is sent when the slider is let go, never while it moves.
   var SOUND_DEFAULTS = {
     volume: "input_number.volume_tele",
     bluetooth: "input_boolean.bluetooth",
@@ -2867,6 +2871,7 @@
     device: "input_text.bluetooth_appareil",
   };
   var SOUND_DOMAINS = { volume: "input_number", bluetooth: "input_boolean", pair: "input_button", disconnect: "input_button", device: "input_text" };
+  var SOUND_EVERY_MS = 5000;
   class IgorSoundCard extends IgorCard {
     setConfig(config) {
       var c = { title: config && typeof config.title === "string" ? config.title : "Son du salon" };
@@ -2883,47 +2888,132 @@
         ".hd { display: flex; justify-content: space-between; align-items: baseline; }",
         ".val { font-size: calc(15px * var(--igor-zoom, 1)); color: var(--fg); font-variant-numeric: tabular-nums; }",
         ".vol { display: flex; align-items: center; gap: 8px; margin-top: 8px; --mdc-icon-size: 20px; color: var(--dim); }",
+        ".vol[hidden] { display: none; }",
+        ".lbl { min-width: 54px; font-size: calc(12px * var(--igor-zoom, 1)); }",
+        ".lbl:empty { display: none; }",
         "input.r { flex: 1; min-width: 80px; accent-color: var(--acc); height: 28px; }",
         "input.r:disabled { opacity: 0.4; }",
         ".row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }",
         "button.b { background: none; border: 1px solid var(--line); color: var(--fg); font: inherit; border-radius: var(--igor-radius, 3px); padding: 6px 10px; cursor: pointer; --mdc-icon-size: 18px; display: inline-flex; align-items: center; gap: 6px; }",
         "button.b.on { border-color: var(--acc); color: var(--acc); }",
         "button.b:disabled { opacity: 0.4; cursor: default; }",
+        "button.b[hidden] { display: none; }",
         ".dev { margin-top: 8px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       ].join("\n"));
       var card = el("ha-card", "", this.shadowRoot);
       var hd = el("div", "hd", card);
       el("div", "sub", hd, this.config.title);
       this.val = el("span", "val", hd, "—");
+      // The TV's volume: Home Assistant's input_number, or the site's « tele ».
       var vol = el("div", "vol", card);
       icon(el("span", "", vol), "mdi:volume-high");
-      this.range = el("input", "r", vol);
-      this.range.type = "range";
-      this.range.setAttribute("aria-label", "Volume");
-      this.moving = false;
-      this.range.addEventListener("input", () => { this.moving = true; this.val.textContent = this.show(Number(this.range.value)); });
-      this.range.addEventListener("change", () => {
-        this.moving = false;
-        var v = Number(this.range.value);
-        if (isFinite(v)) this.call("input_number", "set_value", this.config.volume, { value: v });
-      });
+      this.volLbl = el("span", "lbl", vol, "");
+      this.range = this.slider(vol, "Volume", "tele");
+      this.volRow = vol;
+      // The general volume (the site's /son only), put above the TV's when the site answers.
+      var gen = el("div", "vol", card);
+      gen.hidden = true;
+      icon(el("span", "", gen), "mdi:speaker");
+      el("span", "lbl", gen, "Maison");
+      this.gen = this.slider(gen, "Volume de la maison", "general");
+      this.mute = el("button", "b", gen);
+      this.mute.type = "button";
+      icon(this.mute, "mdi:volume-off");
+      el("span", "", this.mute, "Muet");
+      this.mute.addEventListener("click", () => { if (this.son) this.send("muet", { muet: !this.son.general.muet }); });
+      this.genRow = gen;
       var row = el("div", "row", card);
       var b = (cls, ic, text, fn) => { var x = el("button", "b " + cls, row); x.type = "button"; icon(x, ic); el("span", "", x, text); x.addEventListener("click", fn); return x; };
-      this.bt = b("bt", "mdi:bluetooth", "Bluetooth", () => this.call("input_boolean", "toggle", this.config.bluetooth, {}));
-      this.pair = b("pair", "mdi:headphones", "Appairer", () => this.call("input_button", "press", this.config.pair, {}));
-      this.drop = b("drop", "mdi:link-variant-off", "Déconnecter", () => this.call("input_button", "press", this.config.disconnect, {}));
+      this.bt = b("bt", "mdi:bluetooth", "Bluetooth", () => (this.son ? this.send("bluetooth", { action: this.son.bluetooth.actif ? "eteindre" : "allumer" }) : this.call("input_boolean", "toggle", this.config.bluetooth, {})));
+      this.pair = b("pair", "mdi:headphones", "Appairer", () => (this.son ? this.send("bluetooth", { action: "appairer" }) : this.call("input_button", "press", this.config.pair, {})));
+      this.drop = b("drop", "mdi:link-variant-off", "Déconnecter", () => (this.son ? this.send("bluetooth", { action: "deconnecter" }) : this.call("input_button", "press", this.config.disconnect, {})));
       this.dev = el("div", "dev", card);
+    }
+    slider(parent, label, cible) {
+      var r = el("input", "r", parent);
+      r.type = "range";
+      r.min = 0; r.max = 100; r.step = 1;
+      r.setAttribute("aria-label", label);
+      r.addEventListener("input", () => { r.moving = true; if (cible === "general" || !this.son) this.val.textContent = this.show(Number(r.value)); });
+      r.addEventListener("change", () => {
+        r.moving = false;
+        var v = Number(r.value);
+        if (!isFinite(v)) return;
+        if (this.son) this.send("volume", { cible: cible, volume: Math.round(v) });
+        else if (cible === "tele") this.call("input_number", "set_value", this.config.volume, { value: v });
+      });
+      return r;
+    }
+    connectedCallback() {
+      super.connectedCallback();
+      if (this.sonAsked && !this.sonOff) this.startSon();
+    }
+    disconnectedCallback() { this.stopSon(); }
+    startSon() {
+      this.stopSon();
+      this.timer = setInterval(() => { if (!document.hidden) this.readSon(); }, SOUND_EVERY_MS);
+    }
+    stopSon() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+    // The site's /son: the first answer decides; an old site or a role without it keeps Home Assistant's way.
+    readSon() {
+      var h = this._hass;
+      if (!h || !h.callApi || this.sonOff) return;
+      Promise.resolve(h.callApi("GET", "igor/son")).then((e) => this.drawSon(e)).catch(() => {
+        if (this.son) { this.dev.textContent = "Son de la maison injoignable"; return; }
+        this.sonOff = true;
+        this.stopSon();
+        this.update(this._hass, null);
+      });
+    }
+    send(what, body) {
+      var h = this._hass;
+      if (!h || !h.callApi) return;
+      Promise.resolve(h.callApi("POST", "igor/son/" + what, body)).then((e) => this.drawSon(e)).catch(() => {
+        this.dev.textContent = "Le réglage n'est pas passé";
+        this.readSon();
+      });
+    }
+    drawSon(e) {
+      if (!e || !e.general || !e.tele || !e.bluetooth) throw new Error("son illisible");
+      var first = !this.son;
+      this.son = e;
+      if (this.genRow.hidden) { this.genRow.hidden = false; this.volRow.parentNode.insertBefore(this.genRow, this.volRow); }
+      this.volLbl.textContent = "Télé";
+      var tele = typeof e.tele.volume === "number" ? e.tele.volume : null;
+      this.volRow.hidden = tele == null;
+      this.range.disabled = tele == null;
+      this.range.min = 0; this.range.max = 100; this.range.step = 1;
+      if (!this.gen.moving) {
+        this.gen.value = e.general.volume;
+        this.val.textContent = (e.general.muet ? "Muet · " : "") + fr(e.general.volume, 0) + " %";
+      }
+      if (!this.range.moving && tele != null) this.range.value = tele;
+      this.mute.classList.toggle("on", !!e.general.muet);
+      this.mute.setAttribute("aria-pressed", e.general.muet ? "true" : "false");
+      this.bt.disabled = false;
+      this.bt.classList.toggle("on", !!e.bluetooth.actif);
+      this.pair.disabled = !e.bluetooth.actif;
+      this.drop.disabled = !e.bluetooth.appareil;
+      var sortie = e.general.sortie === "casque" ? " · casque" : "";
+      this.dev.textContent = e.bluetooth.appareil ? "Connecté : " + e.bluetooth.appareil + sortie : "Aucun appareil connecté" + sortie;
+      if (first && this.isConnected) this.startSon();
     }
     call(domain, service, entity, data) {
       if (!this._hass || !this._hass.states[entity]) return;
       Promise.resolve(this._hass.callService(domain, service, data, { entity_id: entity })).catch(function () { /* the state tells */ });
     }
     show(v) {
+      if (this.son) return fr(v, 0) + " %";
       var st = this._hass && this._hass.states[this.config.volume];
       var unit = st && st.attributes.unit_of_measurement ? " " + st.attributes.unit_of_measurement : "";
       return fr(v, 0) + unit;
     }
     update(hass, prev) {
+      if (hass && hass.igorSite && !this.sonAsked) {
+        this.sonAsked = true;
+        this.readSon();
+      }
+      if (this.son) return;
       var c = this.config;
       if (!changed(prev, hass, [c.volume, c.bluetooth, c.pair, c.disconnect, c.device])) return;
       var vs = hass.states[c.volume], v = num(vs);
@@ -2934,7 +3024,7 @@
         this.range.max = bound(vs.attributes.max, 100);
         this.range.step = bound(vs.attributes.step, 1) || 1;
       }
-      if (!this.moving) {
+      if (!this.range.moving) {
         if (v != null) this.range.value = v;
         this.val.textContent = v == null ? "—" : this.show(v);
       }
@@ -2947,7 +3037,6 @@
       this.dev.textContent = !name || name === "unknown" || name === "unavailable" ? "Aucun appareil connecté" : "Connecté : " + name;
     }
   }
-
   // ===== press a button, a second time for what cuts =====
   // A dangerous action turns red at the first press and acts at the second,
   // within 4 seconds.
@@ -6530,7 +6619,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.86.0";
+  var GPS_CARD_VERSION = "0.87.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -23086,7 +23175,7 @@
   }
   // ----- la barre du bas de la toile -----
   // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul
-  // toucher, quoi qu'il y ait d'ouvert), « Demander à Igor » (le champ et le clavier),
+  // toucher, quoi qu'il y ait d'ouvert), le son de la maison (toile-son.js), « Demander à Igor » (le champ et le clavier),
   // et le compteur du jour (« Aujourd'hui N · ≈ X c », une estimation).
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;",
@@ -23100,7 +23189,9 @@
   ].join("\n");
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
-    var acc = el("button", "accueil", b);
+    // À gauche : « Accueil », puis le bouton du son (toile-son.js) quand le site le propose.
+    var gauche = el("div", "gauche", b);
+    var acc = el("button", "accueil", gauche);
     acc.type = "button";
     acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
     el("span", "", acc, "Accueil");
@@ -23114,6 +23205,7 @@
     var l1 = el("div", "", cpt), l2 = el("div", "", cpt);
     return {
       el: b,
+      gauche: gauche,
       compteur: function (c) {
         if (!c || typeof c.aujourdhui !== "number") { l1.textContent = ""; l2.textContent = ""; return; }
         l1.textContent = "Aujourd'hui ";
@@ -23121,6 +23213,122 @@
         var cts = Number(c.estimation_centimes) || 0;
         l2.textContent = "≈ " + toileNombre(Math.round(cts * 10) / 10) + " c" + (c.plafond ? " · plafond " + c.plafond : "");
       }
+    };
+  }
+  // ----- le son de la maison sur la toile -----
+  // Un bouton « Son » dans la barre du bas, toujours au doigt hors du verrou et de l'alarme,
+  // montré seulement quand le site propose /son à ce mur (son rôle a `son`, le son est réglé ;
+  // relu au plus toutes les minutes, et toutes les 5 s quand le panneau est ouvert). Le panneau :
+  // le volume général (−, +, la glissière), Muet, et la télé quand sa boucle est là.
+  // Un volume part quand la glissière est lâchée, ou à chaque −/+ (5 points).
+  var TOILE_SON_CSS = [
+    // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
+    ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
+    ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 14px; }",
+    ".barre .son { display: inline-grid; place-items: center; width: 88px; height: 88px; padding: 0; background: var(--t-card2); border-radius: 44px; }",
+    ".barre .son svg { width: 36px; height: 36px; fill: currentColor; }",
+    ".barre .son.muet { color: var(--t-amber); }",
+    ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
+    ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
+    ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
+    ".panneau-son .ligne { display: grid; grid-template-columns: 120px 88px 1fr 88px 110px; align-items: center; gap: 16px; }",
+    ".panneau-son .nom { font-size: 26px; color: var(--t-dim); }",
+    ".panneau-son .ligne button { height: 88px; font-size: 40px; }",
+    ".panneau-son .val { font-family: var(--t-num); font-size: 32px; text-align: right; }",
+    ".panneau-son input { width: 100%; height: 64px; accent-color: var(--t-red); }",
+    ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
+    ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
+    ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
+    ".panneau-son .ligne.off { opacity: 0.4; }"
+  ].join("\n");
+  var TOILE_HP = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
+
+  // `api` : la base de l'API du mur ; `demander(chemin, init)` et `poster(chemin, corps)` : ceux de la toile.
+  function toileSonMaison(parent, gauche, o) {
+    var bouton = el("button", "son", gauche);
+    bouton.type = "button";
+    bouton.innerHTML = TOILE_HP;
+    bouton.setAttribute("aria-label", "Son de la maison");
+    bouton.hidden = true;
+    var p = el("div", "panneau-son", parent);
+    p.hidden = true;
+    var t = el("div", "t", p);
+    el("span", "", t, "Son de la maison");
+    var etatTx = el("span", "etat", t, "");
+    function ligne(nom, cible) {
+      var l = el("div", "ligne", p);
+      el("span", "nom", l, nom);
+      var moins = el("button", "", l, "−"); moins.type = "button"; moins.setAttribute("aria-label", nom + " moins fort");
+      var r = el("input", "", l); r.type = "range"; r.min = 0; r.max = 100; r.step = 1; r.setAttribute("aria-label", "Volume " + nom);
+      var plus = el("button", "", l, "+"); plus.type = "button"; plus.setAttribute("aria-label", nom + " plus fort");
+      var v = el("span", "val", l, "—");
+      var x = { l: l, r: r, v: v, bouge: false, valeur: null };
+      var regler = function (n) {
+        n = Math.max(0, Math.min(100, Math.round(n)));
+        x.valeur = n; r.value = n; v.textContent = n + " %";
+        envoyer("volume", { cible: cible, volume: n });
+      };
+      moins.addEventListener("click", function () { if (x.valeur != null) regler(x.valeur - 5); });
+      plus.addEventListener("click", function () { if (x.valeur != null) regler(x.valeur + 5); });
+      r.addEventListener("input", function () { x.bouge = true; v.textContent = r.value + " %"; });
+      r.addEventListener("change", function () { x.bouge = false; regler(Number(r.value)); });
+      return x;
+    }
+    var gen = ligne("Maison", "general");
+    var tele = ligne("Télé", "tele");
+    var bas = el("div", "bas", p);
+    var muet = el("button", "muet", bas, "Muet"); muet.type = "button";
+    var fermer = el("button", "", bas, "Fermer"); fermer.type = "button";
+    var etat = null, vuA = 0, ouvert = false;
+
+    function dessiner(e) {
+      etat = e;
+      bouton.hidden = false;
+      bouton.classList.toggle("muet", !!e.general.muet);
+      [[gen, e.general.volume], [tele, e.tele.volume]].forEach(function (c) {
+        var n = typeof c[1] === "number" ? c[1] : null;
+        c[0].l.hidden = c[0] === tele && n == null;
+        if (c[0].bouge || n == null) return;
+        c[0].valeur = n; c[0].r.value = n; c[0].v.textContent = n + " %";
+      });
+      muet.classList.toggle("on", !!e.general.muet);
+      muet.textContent = e.general.muet ? "Remettre le son" : "Muet";
+      var dit = [];
+      if (e.general.sortie === "casque") dit.push("casque");
+      if (e.bluetooth && e.bluetooth.appareil) dit.push(e.bluetooth.appareil);
+      etatTx.textContent = dit.join(" · ");
+    }
+    function lire(force) {
+      if (!force && !ouvert && Date.now() - vuA < 60000) return;
+      vuA = Date.now();
+      o.demander(o.api() + "/son").then(function (x) {
+        if (x.ok) return x.json();
+        // Pas proposé à ce mur (ancien site, rôle sans `son`, son non réglé, verrouillé) : pas de bouton.
+        if (x.status !== 502) { bouton.hidden = true; fermerPanneau(); return null; }
+        etatTx.textContent = "Son de la maison injoignable";
+        return null;
+      }).then(function (e) { if (e && e.general && e.tele) dessiner(e); }).catch(function () {});
+    }
+    function envoyer(quoi, corps) {
+      o.poster(o.api() + "/son/" + quoi, corps).then(function (x) { return x.ok ? x.json() : null; }).then(function (e) {
+        if (e && e.general && e.tele) dessiner(e); else { etatTx.textContent = "Le réglage n'est pas passé"; lire(true); }
+      }).catch(function () { etatTx.textContent = "Le réglage n'est pas passé"; });
+    }
+    function fermerPanneau() { ouvert = false; p.hidden = true; }
+    bouton.addEventListener("click", function () {
+      if (ouvert) { fermerPanneau(); return; }
+      o.avantOuvrir();
+      ouvert = true; p.hidden = false;
+      if (etat) dessiner(etat);
+      lire(true);
+    });
+    muet.addEventListener("click", function () { if (etat) envoyer("muet", { muet: !etat.general.muet }); });
+    fermer.addEventListener("click", fermerPanneau);
+    return {
+      lire: function () { lire(false); },
+      fermer: fermerPanneau,
+      // Verrou ou alarme : rien du son ne reste, le bouton se remontre à la prochaine lecture permise.
+      oublier: function () { fermerPanneau(); bouton.hidden = true; etat = null; vuA = 0; }
     };
   }
   // ===== <igor-toile> : la page du mur (croquis 89) =====
@@ -23199,7 +23407,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS].join("\n"));
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -23217,6 +23425,13 @@
       this.pile = el("div", "pile", this.vue);
       this.veille = toileVeille(r);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
+      // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
+      this.son = toileSonMaison(r, this.barre.gauche, {
+        api: () => this.api,
+        demander: (chemin, init) => this.demander_(chemin, init),
+        poster: (chemin, corps) => this.poster(chemin, corps),
+        avantOuvrir: () => this.fermerTout(),
+      });
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;
@@ -23297,6 +23512,7 @@
     }
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;
+      this.son.lire();
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -23350,6 +23566,7 @@
         this.vider(false);
         this.cle = null; this.plan = null;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        this.son.oublier();
       }
       this.verrou.montrer(m);
       this.haut.hidden = m !== "toile";
@@ -23452,7 +23669,7 @@
       this.cle = null; this.plan = null; this.doigt = null; this.garde = 0;
       this.montrerMode("veille");
     }
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });
@@ -23475,6 +23692,7 @@
     // ----- « Demander à Igor » : le champ, le clavier, puis la demande -----
     ouvrirDemande(sur) {
       this.fermerMenu();
+      this.son.fermer();
       this.sur.textContent = sur ? "Sur la ligne « " + sur + " »" : "Votre question à Igor";
       if (!sur && this.doigt && this.doigt.ligne) this.doigt = null;
       this.champ.value = "";
