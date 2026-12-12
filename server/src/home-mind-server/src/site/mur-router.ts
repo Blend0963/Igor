@@ -183,6 +183,13 @@ export function createMurRouter(opts: MurOptions): Router {
   router.get("/", servir(opts.page, SITE_PAGE_CSP));
   router.get("/cartes.js", servir(opts.cartes));
   router.get("/site-hass.js", servir(path.join(path.dirname(opts.page), "site-hass.js")));
+  // Les polices d'Igor (Barlow, Rubik), à côté du fichier des cartes : un nom simple, rien d'autre.
+  router.get("/fonts/:fichier", (req: Request, res: Response) => {
+    const f = String(req.params.fichier ?? "");
+    if (!/^[a-z0-9-]{1,80}\.woff2$/.test(f)) { res.status(404).json({ error: "not found" }); return; }
+    res.type("font/woff2");
+    servir(path.join(path.dirname(opts.cartes), "fonts", f))(req, res);
+  });
 
   // La toile d'abord (même verrouillée : elle ne rend alors que le mode) ; l'API du site seulement clé ouverte.
   const verrou = (_req: Request, res: Response, next: NextFunction) => {

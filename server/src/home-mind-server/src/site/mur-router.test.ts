@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import express, { Router } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -46,6 +46,8 @@ describe("la porte du mur (/site/app/mur)", () => {
   writeFileSync(path.join(dir, "mur-toile.html"), "<!doctype html><title>toile</title>");
   writeFileSync(path.join(dir, "site-hass.js"), "/* site-hass */");
   writeFileSync(path.join(dir, "igor-wall.js"), "/* cartes */");
+  mkdirSync(path.join(dir, "fonts"));
+  writeFileSync(path.join(dir, "fonts", "barlow-latin-400-normal.woff2"), "wOF2");
 
   const appareil = (role: string) => {
     const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -247,6 +249,12 @@ describe("la porte du mur (/site/app/mur)", () => {
       expect(await cartes.text()).toBe("/* cartes */");
       expect(await (await get("/site/app/mur/site-hass.js", c)).text()).toBe("/* site-hass */");
       expect((await get("/site/app/mur/../mur-toile.html", c)).status).not.toBe(200);
+      const police = await get("/site/app/mur/fonts/barlow-latin-400-normal.woff2", c);
+      expect(police.status).toBe(200);
+      expect(police.headers.get("content-type")).toContain("font/woff2");
+      expect((await get("/site/app/mur/fonts/..%2Figor-wall.js", c)).status).toBe(404);
+      expect((await get("/site/app/mur/fonts/OFL-Barlow.txt", c)).status).toBe(404);
+      expect((await get("/site/app/mur/fonts/barlow-latin-400-normal.woff2")).status).not.toBe(200);
     });
 
     it("le cookie n'ouvre rien ailleurs sous /site/app", async () => {
