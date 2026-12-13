@@ -43,14 +43,20 @@ const TRAJETS = {
     { mode: "transit", dep: "14:04", arr: "14:26", trip_s: 1320, duration: 1200, transfers: 0, walk_min: 11, lines: [{ mode: "subway", kind: "métro", line: "A", color: "#E2231A" }],
       coords: [[4.84, 45.76], [4.8336, 45.767]],
       legs: [
-        { mode: "pedestrian", kind: "à pied", from: "Maison", to: "Cordeliers", dep: "14:04", arr: "14:11", duration: 420, distance: 550, coords: [[4.84, 45.76], [4.836, 45.763]] },
+        // Deux marches qui se suivent au départ (3 min + 1 min) et à l'arrivée (1 min + 3 min), comme HERE les rend.
+        { mode: "pedestrian", kind: "à pied", from: "Maison", to: "Place du Banc", dep: "14:04", arr: "14:07", duration: 180, distance: 160, coords: [[4.84, 45.76], [4.838, 45.7615]] },
+        { mode: "pedestrian", kind: "à pied", from: "Place du Banc", to: "Cordeliers", dep: "14:07", arr: "14:08", duration: 60, distance: 80, departure: { name: "Place du Banc" }, coords: [[4.838, 45.7615], [4.836, 45.763]] },
         { mode: "subway", kind: "métro", line: "A", color: "#E2231A", text_color: "#FFFFFF", headsign: "Perrache", from: "Cordeliers", to: "Hôtel de Ville", dep: "14:13", arr: "14:20", stops: 1, duration: 420, departure: { name: "Cordeliers", hhmm: "14:13", platform: "2" }, coords: [[4.836, 45.763], [4.836, 45.7677]] },
-        { mode: "pedestrian", kind: "à pied", from: "Hôtel de Ville", to: "Musée des Beaux-Arts", dep: "14:22", arr: "14:26", duration: 240, distance: 300, departure: { name: "Hôtel de Ville" }, coords: [[4.836, 45.7677], [4.8336, 45.767]] },
+        { mode: "pedestrian", kind: "à pied", from: "Hôtel de Ville", to: "Entrée / Sortie", dep: "14:22", arr: "14:23", duration: 60, distance: 90, departure: { name: "Hôtel de Ville" }, coords: [[4.836, 45.7677], [4.835, 45.7675]] },
+        { mode: "pedestrian", kind: "à pied", from: "Entrée / Sortie", to: "Musée des Beaux-Arts", dep: "14:23", arr: "14:26", duration: 180, distance: 200, departure: { name: "Entrée / Sortie" }, coords: [[4.835, 45.7675], [4.8336, 45.767]] },
       ] },
     { mode: "transit", dep: "14:08", arr: "14:35", trip_s: 1620, duration: 1500, transfers: 1, walk_min: 6, lines: [{ line: "C3" }, { line: "C" }], legs: [] },
   ],
 };
+// La voiture garée (GET car/parked, que le service de la carte ne donne qu'à un rôle de niveau « tout ») : ici, devant la maison.
+const VOITURE = { ok: true, tracker: "autoradio", lat: 45.76005, lon: 4.84005, since: new Date(Date.now() - 3600000).toISOString(), age_s: 3600, moving: false, accuracy: null };
 function geo(chemin, q, m, b) {
+  if (chemin === "car/parked") return [200, VOITURE];
   if (chemin === "call/car_search" && m === "POST") return [200, { ok: true, source: "osm", results: b.query.toLowerCase().startsWith("ar") ? RESULTATS : [] }];
   if (chemin === "places/near") {
     if ((q.get("s") || "").includes("station")) return [200, { ok: true, places: ARRETS_AUTOUR }];
@@ -144,6 +150,12 @@ async function chercher(page, q) {
   check("itinéraire : les heures et la durée", it.includes("14:04 → 14:26") && it.includes("22 min"));
   check("itinéraire : un seul appel aux transports pour la fiche et l'itinéraire (gardé 5 min)", site.geoAppels.filter((a) => a.chemin === "call/route").length === avant);
   check("itinéraire : la frise des étapes (marche, métro A à sa couleur)", await dansToile(page, (r) => { const i = [...r.querySelectorAll(".frise i")]; return i.length === 3 && i[0].classList.contains("marche") && i[1].textContent === "A" && i[1].style.background.replace(/\s/g, "") === "rgb(226,35,26)"; }));
+  const marches = await dansToile(page, (r) => [...r.querySelectorAll(".frise i.marche")].map((i) => ({ t: i.textContent, w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height, picto: !!i.querySelector("ha-icon") && i.querySelector("ha-icon").getBoundingClientRect().width >= 28, police: parseFloat(getComputedStyle(i).fontSize), coupe: i.scrollWidth > i.clientWidth + 1 })));
+  check("itinéraire : la marche du début et de la fin est un vrai segment de la frise (piéton + « 4 min », lisible)", marches.length === 2 && marches.every((m) => m.t === "4 min" && m.w >= 120 && m.h >= 60 && m.picto && m.police >= 22 && !m.coupe));
+  check("itinéraire : le résumé dit tout le trajet, marches comprises", (await dansToile(page, (r) => r.querySelector(".feuille .resume").textContent)) === "4 min à pied · métro A · 4 min à pied");
+  check("itinéraire : la marche en tout est la somme de ce qui est montré (8 min)", it.includes("8 min de marche en tout · sans correspondance"));
+  const pas = await dansToile(page, (r) => [...r.querySelectorAll(".etapes .e")].map((e) => [...e.children].map((c) => c.textContent).join("|")));
+  check("itinéraire : les petites marches qui se suivent sont réunies (« À pied · 4 min · 240 m jusqu'à Cordeliers », « … jusqu'à l'arrivée »)", pas.length === 4 && pas[0] === "|MaisonÀ pied · 4 min · 240 m jusqu'à Cordeliers|14:04" && pas[2] === "|Hôtel de VilleÀ pied · 4 min · 290 m jusqu'à l'arrivée|14:22" && pas[3].includes("Musée des Beaux-Arts"));
   check("itinéraire : la liste des étapes (direction, quai, arrêts)", it.includes("direction Perrache") && it.includes("quai 2") && it.includes("2 arrêts"));
   check("itinéraire : les autres trajets", await dansToile(page, (r) => r.querySelectorAll(".autres button").length === 2));
   check("itinéraire : pas de guidage, « Envoyer au téléphone »", it.includes("Pas de guidage sur le mur") && it.includes("Envoyer au téléphone"));
@@ -152,14 +164,14 @@ async function chercher(page, q) {
   await capture(page, "explorer-itineraire.png");
   await toucher(page, (r) => r.querySelectorAll(".autres button")[1]);
   check("itinéraire : un autre trajet se choisit", (await dansToile(page, (r) => r.querySelector(".feuille .heures").textContent)).includes("14:08"));
-  check("itinéraire : un bouton explicite « Effacer le trajet », plus de « Fermer » qui efface tout", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".feuille .actions button")].map((x) => x.textContent); return b.includes("Effacer le trajet") && !b.includes("Fermer"); }));
+  check("itinéraire : « Voir sur la carte » et un bouton explicite « Effacer le trajet », plus de « Fermer » qui efface tout", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".feuille .actions button")].map((x) => x.textContent); return b.includes("Voir sur la carte") && b.includes("Effacer le trajet") && !b.includes("Fermer"); }));
   check("itinéraire : toutes les cibles font au moins 64 px", await dansToile(page, (r) => [...r.querySelectorAll(".feuille button, .poignee button")].every((b) => { const x = b.getBoundingClientRect(); return b.hidden || (x.height >= 64 && x.width >= 64); })));
 
   // ----- replier et rouvrir : rien n'est perdu -----
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("« Voir la carte » replie la feuille : elle ne couvre plus la carte", await dansToile(page, (r) => !r.querySelector(".feuille").offsetParent && r.querySelector(".bas-ex").getBoundingClientRect().height < 120));
   check("feuille repliée : la poignée dit ce qui attend (« Trajet vers … · Rouvrir »)", (await dansToile(page, (r) => r.querySelector(".poignee .plier").textContent)).includes("Trajet vers Musée des Beaux-Arts"));
-  check("feuille repliée : la pastille « Trajet vers … » est sur la carte", await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && !!p.offsetParent && p.textContent.includes("Trajet vers Musée des Beaux-Arts") && p.getBoundingClientRect().height >= 88; }));
+  check("feuille repliée : la pastille « Maison → … · 27 min » est sur la carte", await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && !!p.offsetParent && p.textContent.includes("Maison → Musée des Beaux-Arts · 27 min") && p.getBoundingClientRect().height >= 88; }));
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("un toucher la rouvre, telle qu'elle était (le trajet choisi compris)", await dansToile(page, (r) => !!r.querySelector(".feuille").offsetParent && r.querySelector(".feuille .heures").textContent.includes("14:08") && r.querySelector(".trajet-pastille").hidden));
   await toucher(page, (r) => r.querySelector(".feuille .tete .n"));
@@ -167,9 +179,12 @@ async function chercher(page, q) {
   await toucher(page, (r) => r.querySelector(".trajet-pastille"));
   check("la pastille rouvre l'itinéraire", await dansToile(page, (r) => !!r.querySelector(".feuille").offsetParent && r.querySelector(".feuille .tete .n").textContent.startsWith("Maison → Musée")));
 
-  // ----- la croix revient d'un niveau : itinéraire → fiche du lieu → résultats → recherche -----
+  // ----- la croix de l'itinéraire : la fiche s'en va, le trajet reste ; puis fiche du lieu → résultats → recherche -----
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
-  check("la croix de l'itinéraire revient à la fiche du lieu", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Musée des Beaux-Arts" && await dansToile(page, (r) => !!r.querySelector(".feuille .depuis")));
+  check("la croix de l'itinéraire dégage la carte : plus de feuille ouverte, la pastille du trajet est là", await dansToile(page, (r) => !r.querySelector(".feuille").offsetParent && !r.querySelector(".trajet-pastille").hidden && r.querySelector(".bas-ex").getBoundingClientRect().height < 120));
+  check("dessous, la fiche du lieu attend, repliée (« Musée des Beaux-Arts · Rouvrir »)", (await dansToile(page, (r) => r.querySelector(".poignee .plier").textContent)).startsWith("▴Musée des Beaux-ArtsRouvrir"));
+  await toucher(page, (r) => r.querySelector(".poignee .plier"));
+  check("un toucher rouvre la fiche du lieu", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Musée des Beaux-Arts" && await dansToile(page, (r) => !!r.querySelector(".feuille .depuis") && !!r.querySelector(".feuille").offsetParent));
   check("le trajet n'est pas effacé : sa pastille reste", await dansToile(page, (r) => !r.querySelector(".trajet-pastille").hidden));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
   check("la croix de la fiche revient aux résultats", await dansToile(page, (r) => r.querySelector(".feuille").hidden && r.querySelectorAll(".resultats button").length === 3));
@@ -235,7 +250,16 @@ async function chercher(page, q) {
 if (!MOTEUR_CARTE) check("mapbox-gl est installé (npm install dans cards/) pour les essais de la carte", false);
 else {
   const ARRET_CARTE = "Place de l'Étoile (quai 2) !*";
-  const { page, site, context } = await ouvrirMur(browser, { geo, carte: true });
+  // Le navigateur du kiosque sort par un VPN : sa géolocalisation place le mur ailleurs (ici, Paris, accordée
+  // sans question). Le mur est à la maison, toujours : la carte ne doit jamais la demander.
+  const GEOLOC_AILLEURS = () => {
+    window.__geo = 0;
+    const ici = { coords: { latitude: 48.8566, longitude: 2.3522, accuracy: 20, speed: null, heading: null, altitude: null }, timestamp: Date.now() };
+    const faux = { watchPosition(ok) { window.__geo++; setTimeout(() => ok(ici), 30); return 1; }, getCurrentPosition(ok) { window.__geo++; setTimeout(() => ok(ici), 30); }, clearWatch() {} };
+    Object.defineProperty(navigator, "geolocation", { value: faux, configurable: true });
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  };
+  const { page, site, context } = await ouvrirMur(browser, { geo, carte: true, init: GEOLOC_AILLEURS });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await page.waitForTimeout(600);
   await versExplorer(page);
@@ -246,6 +270,11 @@ else {
   const dansCarte = (fn, arg) => page.evaluate(([f, a, C]) => new Function("c", "a", "return (" + f + ")(c, a)")(eval(C), a), [fn.toString(), arg, C]);
   const ouvertes = () => dansCarte((c) => [...c.shadowRoot.querySelectorAll(".pvig, .mappick, #panel, .mapboxgl-popup")].filter((e) => { const r = e.getBoundingClientRect(); return !e.hidden && getComputedStyle(e).display !== "none" && r.width > 0 && r.height > 0; }).length);
 
+  // La position, c'est la maison : géolocalisation du navigateur jamais demandée, carte centrée sur la maison.
+  const ici = await dansCarte((c) => { const k = c.map.getCenter(); return { geo: window.__geo, sur: window.isSecureContext, lat: k.lat, lon: k.lng, pos: c.pos, conf: c.config.local_gps }; });
+  check("la géolocalisation du navigateur n'est jamais demandée sur le mur (" + ici.geo + " demande)", ici.sur === true && ici.geo === 0);
+  check("la carte est centrée sur la maison, pas sur la position du navigateur (" + ici.lat.toFixed(3) + ", " + ici.lon.toFixed(3) + ")", Math.abs(ici.lat - 45.76) < 0.01 && Math.abs(ici.lon - 4.84) < 0.01 && Array.isArray(ici.pos) && Math.abs(ici.pos[1] - 45.76) < 0.001 && Math.abs(ici.pos[0] - 4.84) < 0.001);
+
   // Les pictogrammes : demandés « mdi.nom » (le Nginx du mur refuse « : » et « %3A »), tous tracés.
   const sansTrace = () => dansCarte((c) => [...c.shadowRoot.querySelectorAll("ha-icon")].filter((i) => { const r = i.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !(i.shadowRoot.querySelector("path").getAttribute("d") || "").startsWith("M"); }).map((i) => i.getAttribute("icon")));
   await attendre(page, `(() => { const c = ${C}; return [...c.shadowRoot.querySelectorAll("#dside ha-icon")].every((i) => (i.shadowRoot.querySelector("path").getAttribute("d") || "").startsWith("M")); })()`, 5000);
@@ -255,12 +284,35 @@ else {
 
   // Les boutons de droite : Nord, 2D/3D et Maison ; ni « Ma position » ni « Recentrer ».
   const boutons = await dansCarte((c) => [...c.shadowRoot.querySelectorAll("#dside button")].filter((b) => getComputedStyle(b).display !== "none").map((b) => { const r = b.getBoundingClientRect(), ap = getComputedStyle(b, "::after"); return { id: b.id, w: r.width, h: r.height, picto: !!b.querySelector("ha-icon") || !!b.querySelector("b"), libelle: (b.querySelector("small") ? b.querySelector("small").textContent : ap.content.replace(/"/g, "")), taille: parseFloat(b.querySelector("small") ? getComputedStyle(b.querySelector("small")).fontSize : ap.fontSize), fond: getComputedStyle(b).backgroundColor }; }));
-  check("boutons de la carte : Nord, 2D/3D, Maison, et eux seuls (" + boutons.map((b) => b.id).join(", ") + ")", boutons.map((b) => b.id).join(",") === "orient,vue3d,murmaison");
+  check("boutons de la carte : Nord, 2D/3D, Satellite, lumière, Maison, et eux seuls (" + boutons.map((b) => b.id).join(", ") + ")", boutons.map((b) => b.id).join(",") === "orient,vue3d,murfond,murlumiere,murmaison");
   check("boutons de la carte : 88 px au moins, un pictogramme et un libellé lisible (16 px au moins)", boutons.every((b) => b.w >= 88 && b.h >= 88 && b.picto && b.libelle && b.libelle !== "none" && b.taille >= 16));
   check("boutons de la carte : opaques", boutons.every((b) => /^rgb\(/.test(b.fond)));
   check("l'attribution de Mapbox est masquée (choix de l'utilisateur ; ses liens sortiraient du kiosque)", await dansCarte((c) => c.config.hide_attribution === true && [...c.shadowRoot.querySelectorAll(".mapboxgl-ctrl-attrib, .mapboxgl-ctrl-logo, a[href]")].every((e) => { const r = e.getBoundingClientRect(); return r.width === 0 || r.height === 0; })));
   check("les panneaux du mur sont opaques", await dansToile(page, (r) => [".passe", ".cherche", ".raccourcis button"].every((q) => /^rgb\(/.test(getComputedStyle(r.querySelector(".explorer " + q)).backgroundColor))));
+  // Le fond : Mapbox Standard à ses couleurs, éclairé selon l'heure à la maison (jamais le thème « Igor » toujours de nuit).
+  const fond = await dansCarte((c) => ({ theme: c.themeGet(), lumiere: c.lightGet(), preset: c.mbPreset, palette: Object.keys(c.mbPalette()).length, style: c.mapboxCfg && c.mapboxCfg.style, attendu: (() => { const h = new Date().getHours(); return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk"; })() }));
+  check("fond du mur : Mapbox Standard à ses couleurs, lumière automatique (" + fond.preset + "), pas le thème toujours de nuit", fond.theme === "mapbox" && fond.lumiere === "auto" && fond.palette === 0 && fond.preset === fond.attendu && fond.style === "mapbox://styles/mapbox/standard");
+  // La lumière au doigt : Auto → Jour → Nuit → Auto, appliquée tout de suite et gardée sur le mur.
+  const bl = await dansCarte((c) => { const r = c.shadowRoot.querySelector("#murlumiere").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const lumiere = () => dansCarte((c) => ({ l: c.shadowRoot.querySelector("#murlumiere").getAttribute("data-l"), preset: c.mbPreset, carte: c.map.getConfigProperty("basemap", "lightPreset"), garde: localStorage.getItem("igor.mur.lumiere") }));
+  await page.mouse.click(bl.x, bl.y); await page.waitForTimeout(300);
+  const jour = await lumiere();
+  await page.mouse.click(bl.x, bl.y); await page.waitForTimeout(300);
+  const nuit = await lumiere();
+  await page.mouse.click(bl.x, bl.y); await page.waitForTimeout(300);
+  const auto = await lumiere();
+  check("lumière au doigt : Jour (clair), Nuit (sombre), puis Auto ; gardée sur le mur", jour.l === "Jour" && jour.preset === "day" && jour.garde === "day" && nuit.l === "Nuit" && nuit.preset === "night" && nuit.garde === "night" && auto.l === "Auto" && auto.preset === fond.attendu && auto.garde === "auto");
+  // La voiture garée devant la maison : son repère à côté de celui de la maison (au doigt : 64 px).
+  await attendre(page, `(() => { const c = ${C}; return !!c.shadowRoot.querySelector(".carmk"); })()`, 8000);
+  const reperes = await dansCarte((c) => { const v = c.shadowRoot.querySelector(".carmk"), m = c.shadowRoot.querySelector(".homemk"); if (!v || !m) return null; const a = v.querySelector("i").getBoundingClientRect(), b = m.querySelector(".hm-ic").getBoundingClientRect(); return { v: { x: a.left + a.width / 2, y: a.top + a.height / 2, w: a.width }, m: { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width }, police: parseFloat(getComputedStyle(v.querySelector("span")).fontSize) }; });
+  check("la voiture garée a son repère sur la carte du mur, à côté de la maison, lisible", !!reperes && reperes.v.w >= 64 && reperes.m.w >= 64 && reperes.police >= 18 && Math.abs(reperes.v.x - reperes.m.x) >= 50);
   await capture(page, "explorer-carte-repos.png");
+  if (reperes) {
+    await page.mouse.click(reperes.v.x, reperes.v.y);
+    await page.waitForTimeout(700);
+    check("toucher la voiture : sa fiche du mur, aucune fiche de la carte", (await dansToile(page, (r) => (r.querySelector(".feuille .tete .n") || {}).textContent)) === "Votre voiture" && (await ouvertes()) === 0);
+    await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
+  }
 
   // Un toucher sur la carte vide : rien de la carte ne s'ouvre (ni bulle « Nouvel itinéraire », ni fiche, ni panneau).
   await page.mouse.click(420, 760);
@@ -285,6 +337,7 @@ else {
   await page.waitForTimeout(900);
   check("toucher un lieu sur la carte : la fiche DU MUR s'ouvre", (await dansToile(page, (r) => !r.querySelector(".feuille").hidden && r.querySelector(".feuille .tete .n") ? r.querySelector(".feuille .tete .n").textContent : "")) === "Café du Banc");
   check("toucher un lieu sur la carte : aucune bulle ni fiche de la carte", (await ouvertes()) === 0);
+  check("la fiche dit la sorte du lieu en français (« Café »), pas le mot d'OpenStreetMap", /^Caf[ée]/i.test(await dansToile(page, (r) => r.querySelector(".feuille .tete .s").textContent)));
   check("la fiche ouverte depuis la carte se ferme d'une croix (« × », premier niveau)", (await dansToile(page, (r) => r.querySelector(".feuille .tete .x").textContent)) === "×");
   await page.waitForTimeout(700);
   // Le cadrage tient compte de la hauteur réelle de la feuille : le lieu est dans la bande de carte visible.
@@ -320,6 +373,14 @@ else {
   await page.waitForTimeout(900);
   const trace = () => dansCarte((c) => !!c.map.getSource("igor-mur-trajet") && !!c.map.getLayer("igor-mur-trajet-ligne") && !!c.map.getLayer("igor-mur-trajet-marche"));
   check("itinéraire : le trajet est tracé sur la carte", await trace());
+  const depart = site.geoAppels.filter((a) => a.chemin === "call/route").pop();
+  check("itinéraire : il part de la maison, la géolocalisation toujours pas demandée", !!depart && depart.b.from[0] === 45.76 && depart.b.from[1] === 4.84 && (await page.evaluate(() => window.__geo)) === 0);
+  // La capture après le glissement de la carte (prise pendant, le moteur logiciel du banc la rend noire).
+  await dansCarte((c) => new Promise((ok) => { if (!c.map.isMoving()) return ok(); c.map.once("moveend", ok); }));
+  await page.waitForTimeout(600);
+  // Feuille haute ouverte, la capture de la page entière rend la carte vide sur ce banc (moteur logiciel) alors que
+  // le moteur l'a bien dessinée : la bande de carte est donc aussi capturée seule, où elle paraît telle quelle.
+  await page.screenshot({ path: "cards/test/sortie/explorer-carte-itineraire-bande.png", clip: { x: 0, y: 0, width: 1080, height: 700 } });
   await capture(page, "explorer-carte-itineraire.png");
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await page.waitForTimeout(900);
@@ -331,9 +392,19 @@ else {
   await capture(page, "explorer-carte-replie.png");
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("rouvrir : la feuille revient, le trajet aussi", (await trace()) && await dansToile(page, (r) => !!r.querySelector(".feuille").offsetParent && r.querySelector(".feuille").textContent.includes("14:04 → 14:26")));
+  // Feuille ouverte : le trajet entier est cadré dans la carte restée visible au-dessus d'elle.
+  await page.waitForTimeout(900);
+  const visO = await dansCarte((c) => { const r = c.map.getCanvas().getBoundingClientRect(); return [[4.84, 45.76], [4.8336, 45.767]].map((p) => { const q = c.map.project(p); return { x: r.left + q.x, y: r.top + q.y }; }); });
+  const bandeO = await dansToile(page, (r) => ({ haut: r.querySelector(".haut-ex").getBoundingClientRect().bottom, bas: r.querySelector(".bas-ex").getBoundingClientRect().top }));
+  check("fiche ouverte : le trajet entier est cadré au-dessus de la fiche (elle commence à " + Math.round(bandeO.bas) + " px)", bandeO.bas - bandeO.haut >= 240 && visO.every((p) => p.y > bandeO.haut && p.y < bandeO.bas && p.x > 0 && p.x < 1080 - 130));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
-  await page.waitForTimeout(400);
-  check("la croix revient à la fiche du lieu et n'efface pas le trajet", (await trace()) && (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Musée des Beaux-Arts");
+  await page.waitForTimeout(900);
+  const visX = await dansCarte((c) => { const r = c.map.getCanvas().getBoundingClientRect(); return [[4.84, 45.76], [4.8336, 45.767]].map((p) => { const q = c.map.project(p); return { x: r.left + q.x, y: r.top + q.y }; }); });
+  const bandeX = await dansToile(page, (r) => ({ haut: r.querySelector(".haut-ex").getBoundingClientRect().bottom, bas: r.querySelector(".bas-ex").getBoundingClientRect().top, feuille: !!r.querySelector(".feuille").offsetParent, pastille: r.querySelector(".trajet-pastille").textContent }));
+  check("la croix de l'itinéraire : la fiche s'en va, le trajet reste tracé et la carte le montre en entier", (await trace()) && !bandeX.feuille && bandeX.bas > 1400 && visX.every((p) => p.y > bandeX.haut && p.y < bandeX.bas));
+  check("sa pastille « Maison → Musée des Beaux-Arts · 22 min » est là pour rouvrir la fiche", bandeX.pastille.startsWith("→Maison → Musée des Beaux-Arts · 22 min"));
+  await capture(page, "explorer-carte-croix.png");
+  await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
   await toucher(page, (r) => r.querySelector(".poignee .fermer-res"));
   check("tout fermé : le trajet reste tracé, les numéros des résultats sont retirés", (await trace()) && await dansCarte((c) => c.shadowRoot.querySelectorAll(".igor-mur-num").length === 0));
@@ -347,6 +418,22 @@ else {
   await dansCarte((c) => { c.map.setStyle({ version: 8, sources: {}, layers: [{ id: "fond", type: "background", paint: { "background-color": "#203050" } }] }); });
   await attendre(page, `(() => { const c = ${C}; return !!c.map.getSource("igor-mur-trajet"); })()`, 5000);
   check("le fond de carte rechargé : le trajet est remis", await trace());
+  // Plan ou Satellite, au doigt : la carte repart sur l'autre fond, au même endroit, le trajet remis.
+  // (L'écran finit de glisser avant qu'on vise un bouton : le rendu logiciel du banc peut le ralentir.)
+  await attendre(page, `(() => { const c = ${C}; return Math.abs(c.getBoundingClientRect().left) < 1; })()`, 5000);
+  await page.waitForTimeout(300);
+  const vueAvant = await dansCarte((c) => { const k = c.map.getCenter(); return { lat: k.lat, lon: k.lng, z: c.map.getZoom() }; });
+  const bf = await dansCarte((c) => { const b = c.shadowRoot.querySelector("#murfond"), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: b.getAttribute("data-l") }; });
+  await page.mouse.click(bf.x, bf.y);
+  await attendre(page, `(() => { const c = ${C}; return !!(c.map && c.mapboxCfg && c.mapboxCfg.style === "mapbox://styles/mapbox/standard-satellite" && c.map.loaded() && c.map.getSource("igor-mur-trajet")); })()`, 20000);
+  const sat = await dansCarte((c) => { const k = c.map.getCenter(); return { style: c.mapboxCfg && c.mapboxCfg.style, garde: localStorage.getItem("igor.mur.fond"), l: c.shadowRoot.querySelector("#murfond").getAttribute("data-l"), lat: k.lat, lon: k.lng, z: c.map.getZoom() }; });
+  check("« Satellite » : la carte passe à Mapbox Standard Satellite, le choix est gardé sur le mur", bf.l === "Satellite" && sat.style === "mapbox://styles/mapbox/standard-satellite" && sat.garde === "satellite" && sat.l === "Plan");
+  check("fond changé : la carte reste où l'on regardait, le trajet est remis", Math.abs(sat.lat - vueAvant.lat) < 0.002 && Math.abs(sat.lon - vueAvant.lon) < 0.002 && Math.abs(sat.z - vueAvant.z) < 0.3 && (await trace()));
+  check("fond changé : la géolocalisation toujours pas demandée", (await page.evaluate(() => window.__geo)) === 0);
+  await capture(page, "explorer-carte-satellite.png");
+  await page.mouse.click(bf.x, bf.y);
+  await attendre(page, `(() => { const c = ${C}; return !!(c.map && c.mapboxCfg && c.mapboxCfg.style === "mapbox://styles/mapbox/standard" && c.map.loaded() && c.map.getSource("igor-mur-trajet")); })()`, 20000);
+  check("« Plan » : retour à Mapbox Standard", await dansCarte((c) => c.mapboxCfg.style === "mapbox://styles/mapbox/standard" && localStorage.getItem("igor.mur.fond") === "plan"));
   // Le bouton « Maison » recentre sur la maison, sans rien effacer.
   await dansCarte((c) => c.map.jumpTo({ center: [4.90, 45.80] }));
   const bm = await dansCarte((c) => { const r = c.shadowRoot.querySelector("#murmaison").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });

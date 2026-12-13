@@ -15,7 +15,7 @@
   var TOILE_EXPLORER_CSS = [
     ".explorer .haut-ex { position: absolute; left: 24px; right: 24px; top: 20px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; } .explorer .haut-ex > * { pointer-events: auto; }",
     ".explorer .passe { align-self: stretch; background: #1b1a18; border: 1px solid var(--t-line); border-radius: 22px; padding: 14px 20px; font-size: 26px; display: flex; align-items: center; gap: 16px; }",
-    ".explorer .passe .gauche { flex: 1; min-width: 0; } .explorer .passe .t { color: var(--t-dim); font-size: 22px; } .explorer .passe .d { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 6px; } .explorer .passe .d span b { color: var(--t-amber); font-family: var(--t-num); font-weight: 400; }",
+    ".explorer .passe .gauche { flex: 1; min-width: 0; } .explorer .passe .t { color: var(--t-dim); font-size: 22px; } .explorer .passe .d { display: flex; gap: 22px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin-top: 6px; } .explorer .passe .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .explorer .passe .d span b { color: var(--t-amber); font-family: var(--t-num); font-weight: 400; }",
     ".explorer .passe button { flex: none; height: 72px; padding: 0 22px; font-size: 24px; border-radius: 36px; background: var(--t-card2); color: var(--t-fg); }",
     ".explorer .trajet-pastille { max-width: calc(100% - 120px); min-height: 88px; padding: 0 28px 0 12px; border-radius: 44px; background: #1b1a18; border: 2px solid var(--t-amber); color: var(--t-fg); font-size: 27px; display: flex; align-items: center; gap: 14px; text-align: left; box-shadow: 0 6px 18px rgba(0,0,0,0.5); }",
     ".explorer .trajet-pastille i { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--t-amber); color: #131211; font-style: normal; font-size: 32px; font-weight: 600; }",
@@ -106,6 +106,15 @@
       // La croix d'une fiche : un niveau en arrière (la feuille d'avant, ou la recherche depuis le premier niveau).
       fermer: function () { pile.pop(); replie = false; afficher(); },
       replier: function () { replier(true); },
+      // La croix de l'itinéraire, « Voir sur la carte » : la fiche s'en va (un niveau en arrière, replié), le
+      // trajet reste dessiné et la carte le montre en entier ; sa pastille rouvre la fiche.
+      voirTrajet: function () {
+        var n = pile[pile.length - 1];
+        if (n && n.t === "itineraire") pile.pop();
+        replie = pile.length > 0;
+        afficher();
+        if (trajet) surCarte.tracer(trajet.route);
+      },
       profondeur: function () { return pile.length; },
       // Le trajet : gardé avec son lieu jusqu'à « Effacer le trajet ».
       trajetDe: function (p) { return trajet && memeLieu(trajet.p, p) ? trajet : null; },
@@ -129,7 +138,13 @@
       // Une fiche touchée sur la carte en remplace une autre (pas d'empilement à chaque toucher).
       var dessus = pile[pile.length - 1];
       if (dessus && dessus.carte) pile.pop();
-      pousser({ t: exEstArret(l) ? "arret" : "lieu", p: { name: exTexte(String(l.name), 60), lat: Number(l.lat), lon: Number(l.lon), sub: exTexte(String(l.sub || ""), 30), cls: exTexte(String(l.cls || ""), 30), id: exTexte(String(l.id || ""), 24) }, carte: true });
+      pousser({ t: exEstArret(l) ? "arret" : "lieu", p: { name: exTexte(String(l.name), 60), lat: Number(l.lat), lon: Number(l.lon), sub: exTexte(String(l.sub || ""), 30), cls: exTexte(String(l.cls || ""), 30), id: exTexte(String(l.id || ""), 24), libelle: exTexte(String(l.libelle || ""), 30) }, carte: true });
+    });
+    // La carte prête, ou repartie (fond changé, secours) : elle a perdu ce que le mur y avait posé.
+    cadre.addEventListener("igor-mur-carte", function () {
+      if (trajet) surCarte.tracer(trajet.route, true);
+      var n = pile[0];
+      if (n && n.t === "resultats" && n.l && n.l.length) surCarte.numeroter(n.l, ouvrir, true);
     });
     cadre.addEventListener("igor-mur-maison", function () { var m = ctx.maison(); if (m) surCarte.aller(m, 15); });
     var bGardes = el("button", "", racc, "Gardés"); bGardes.type = "button";
@@ -198,8 +213,8 @@
       pastille.hidden = !trajet || ouvert;
       if (!trajet) return;
       pastilleTx.replaceChildren();
-      pastilleTx.appendChild(document.createTextNode("Trajet vers " + trajet.p.name));
-      el("small", "", pastilleTx, (typeof trajet.min === "number" ? trajet.min + " min · " : "") + "toucher pour le détail");
+      pastilleTx.appendChild(document.createTextNode("Maison → " + trajet.p.name + (typeof trajet.min === "number" ? " · " + trajet.min + " min" : "")));
+      el("small", "", pastilleTx, "Toucher pour rouvrir le trajet");
       pastille.setAttribute("aria-label", "Rouvrir le trajet vers " + trajet.p.name);
     }
     function fermerResultats() { ++seq; pile = []; replie = false; surCarte.effacerMarques(); afficher(); }
@@ -288,8 +303,9 @@
       }
       try {
         carte = document.createElement("igor-gps-card");
+        // `local_gps: false` : la position du mur est la maison, jamais la géolocalisation du navigateur.
         // `hide_attribution` : le choix de l'utilisateur (CLAUDE.md), et ses liens sortiraient du kiosque.
-        carte.setConfig({ entity: "zone.home", mur: true, heading_up: false, pitch: 0, zoom: 15, follow_pause: 0, controls: "dock", hide_attribution: true });
+        carte.setConfig({ entity: "zone.home", mur: true, heading_up: false, pitch: 0, zoom: 15, follow_pause: 0, controls: "dock", hide_attribution: true, local_gps: false });
         cadre.appendChild(carte);
         if (hass) carte.hass = hass;
       } catch (e) { igorFault(null, e); carte = null; cadre.replaceChildren(); el("div", "sans", cadre, "La carte n'est pas disponible ici."); }

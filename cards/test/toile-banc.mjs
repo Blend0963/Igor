@@ -80,8 +80,10 @@ export async function ouvrirMur(browser, opts = {}) {
   page.on("dialog", (d) => { site.dialogues = (site.dialogues || 0) + 1; d.dismiss(); });
   context.on("page", (autre) => { if (autre !== page) { site.fenetres++; autre.close().catch(() => {}); } });
   if (opts.horloge) await page.clock.install({ time: opts.horloge });
+  // Un script de l'essai, lancé avant la page (une fausse géolocalisation, par exemple).
+  if (opts.init) await page.addInitScript(opts.init);
   // Rien ne sort du banc : toute adresse extérieure est coupée et notée (la carte en demande à OpenStreetMap, etc.).
-  await page.route((u) => u.origin !== ORIGINE, (route) => { site.dehors.push(new URL(route.request().url()).hostname); return route.abort(); });
+  await context.route((u) => u.origin !== ORIGINE, (route) => { site.dehors.push(new URL(route.request().url()).hostname); return route.abort(); });
   // Le moteur de carte de Mapbox, servi depuis cards/node_modules ; un style vide tient lieu du sien.
   await page.route(/^https:\/\/[a-z0-9.-]*mapbox\.com\//, (route) => {
     const u = new URL(route.request().url());
@@ -115,7 +117,7 @@ export async function ouvrirMur(browser, opts = {}) {
       return d && !site.sansIcones ? json({ path: d }) : json({ error: "not found" }, 404);
     }
     // La carte (igor-gps-card) : son jeton public vient du service de la carte ; ici un faux, le style est simulé.
-    if (p === "/site/app/mur/api/geo/mapbox" && opts.carte) return json({ ok: true, token: "pk.banc" });
+    if (p === "/site/app/mur/api/geo/mapbox" && opts.carte) return json({ ok: true, token: "pk.banc", style: "mapbox://styles/mapbox/standard" });
     if (p === "/site/app/mur/renouveler" && m === "POST") { site.renouvellements++; return route.fulfill({ status: site.renouveler, body: "" }); }
     if (p === "/site/app/mur/api/toile/etat") return json(site.etat);
     if (p === "/site/app/mur/api/toile/compteur") return json(site.compteur);

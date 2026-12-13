@@ -10,6 +10,9 @@
     function marge() { var m = null; try { m = marges && marges(); } catch (e) { m = null; } return m || { top: 220, bottom: 900, left: 90, right: 160 }; }
     function carte() { var c = carteDe(); return c && c.map && typeof c.gl === "function" && c.gl() ? c : null; }
     function effacerMarques() { marques.forEach(function (m) { try { m.remove(); } catch (e) { /* déjà retirée */ } }); marques = []; }
+    // Cadrer des points dans la carte restée visible. Le calcul est fait ici (zoom d'après la bande libre, centre
+    // décalé) plutôt que par `fitBounds({ padding })` : la marge resterait collée à la carte et, très grande
+    // (une feuille haute), la laissait en partie noire sur le banc.
     function voir(points) {
       var c = carte();
       if (!c || !points.length) return;
@@ -17,8 +20,16 @@
       try {
         if (c.setFollow) c.setFollow(false);
         c.grabbed = true;
-        // En haut les passages, en bas la fiche : la carte se cadre dans la bande qui reste visible.
-        c.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: marge(), duration: 600, maxZoom: 16 });
+        var g = marge(), r = c.map.getContainer().getBoundingClientRect();
+        var large = Math.max(120, r.width - g.left - g.right), haut = Math.max(120, r.height - g.top - g.bottom);
+        // Mercator : y d'une latitude, en fraction du monde ; 512 px de monde au zoom 0.
+        var my = function (lat) { var s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+        var dx = Math.max(1e-9, (b[2] - b[0]) / 360), dy = Math.max(1e-9, Math.abs(my(b[1]) - my(b[3])));
+        var zoom = Math.min(16, Math.log2(large / (512 * dx)), Math.log2(haut / (512 * dy)));
+        // Une vue inclinée (3D) montre moins loin vers le bas : un peu de recul.
+        if (c.map.getPitch() > 20) zoom -= 0.5;
+        var ym = (my(b[1]) + my(b[3])) / 2, latC = Math.atan(Math.sinh(Math.PI * (1 - 2 * ym))) * 180 / Math.PI;
+        c.map.easeTo({ center: [(b[0] + b[2]) / 2, latC], zoom: Math.max(3, zoom), duration: 600, offset: [(g.left - g.right) / 2, (g.top - g.bottom) / 2] });
       } catch (e) { /* la carte se recharge */ }
     }
     function trajetEffacer() {
@@ -31,7 +42,7 @@
     }
     return {
       // Les résultats : un rond numéroté par lieu, touché il ouvre le même lieu que la ligne de la liste.
-      numeroter: function (items, toucher) {
+      numeroter: function (items, toucher, sansCadrer) {
         effacerMarques();
         var c = carte();
         if (!c) return;
@@ -43,7 +54,7 @@
           n.addEventListener("click", function (e) { e.stopPropagation(); toucher(p); });
           try { marques.push(new (c.gl().Marker)({ element: n, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(c.map)); } catch (e) { /* la carte n'est pas prête */ }
         });
-        voir(items.map(function (p) { return [p.lon, p.lat]; }));
+        if (!sansCadrer) voir(items.map(function (p) { return [p.lon, p.lat]; }));
       },
       effacerMarques: effacerMarques,
       effacerTrajet: function () { dernier = null; trajetEffacer(); },
@@ -51,7 +62,10 @@
       aller: function (p, zoom) {
         var c = carte();
         if (!c) return;
-        try { if (c.setFollow) c.setFollow(false); c.grabbed = true; c.map.easeTo({ center: [p.lon, p.lat], zoom: zoom || Math.max(c.map.getZoom(), 15.5), duration: 500, padding: marge() }); } catch (e) { /* pas prête */ }
+        // Le point au milieu de la carte restée visible : un décalage du centre, pas une marge gardée par la
+        // carte (`padding` reste collé à la carte et, très grand, la laissait en partie noire).
+        var g = marge();
+        try { if (c.setFollow) c.setFollow(false); c.grabbed = true; c.map.easeTo({ center: [p.lon, p.lat], zoom: zoom || Math.max(c.map.getZoom(), 15.5), duration: 500, offset: [(g.left - g.right) / 2, (g.top - g.bottom) / 2] }); } catch (e) { /* pas prête */ }
       },
       // Un trajet en transports : chaque étape par son propre tracé (geo/README.md, `legs[].coords`).
       // `sansCadrer` : le remettre tel quel (retour sur l'Explorer, fond rechargé) sans bouger la carte.
