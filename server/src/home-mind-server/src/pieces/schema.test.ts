@@ -160,3 +160,15 @@ describe("le format des pièces (contrat v1)", () => {
     });
   });
 });
+
+describe("explorer : l'itinéraire", () => {
+  it("accepte de, à et le mode ; refuse le reste", () => {
+    expect(lireRef("explorer", { itineraire: { de: "maison", a: { recherche: "Porte d'Orléans" } } })).toMatchObject({ itineraire: { de: "maison", a: { recherche: "Porte d'Orléans" } } });
+    expect(lireRef("explorer", { itineraire: { de: { recherche: "Gare de Lyon" }, a: { lieu: "n123" }, mode: "pied" } })).toBeTruthy();
+    expect(lireRef("explorer", { itineraire: { de: "maison", a: { recherche: "X" }, mode: "avion" } })).toBeUndefined();
+    expect(lireRef("explorer", { itineraire: { de: "maison" } })).toBeUndefined();
+    expect(lireRef("explorer", { itineraire: { de: { lat: 1, lon: 2 }, a: { recherche: "X" } } })).toBeUndefined();
+    // Un texte trop long est coupé à 100 caractères, comme les autres recherches.
+    expect(lireRef("explorer", { itineraire: { de: "maison", a: { recherche: "X".repeat(101) } } })).toMatchObject({ itineraire: { a: { recherche: "X".repeat(100) } } });
+  });
+});

@@ -11,6 +11,7 @@ import type { SceneCard } from "../site/scene.js";
 import type { ContexteResolution, EtatHa, MeteoPieces } from "./resolveurs.js";
 import type { Reseau } from "../site/mur/reseau.js";
 import type { RegistreHa } from "../site/mur/maison.js";
+import type { GeoItineraire } from "./itineraire.js";
 
 export interface DemandePieces {
   ecran: Ecran;
@@ -37,6 +38,8 @@ export interface DemandePieces {
 }
 
 export interface AccesPieces {
+  /** igor-geo au niveau « site » : l'itinéraire de la pièce `explorer`. */
+  geo?: GeoItineraire;
   etats?: () => Promise<EtatHa[]>;
   meteo?: () => MeteoPieces | undefined;
   entitesDeLaPiece?: (areaId: string) => Promise<string[] | undefined>;
@@ -68,6 +71,7 @@ export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => 
     etats,
     ...(acces.entitesDeLaPiece ? { entitesDeLaPiece: acces.entitesDeLaPiece } : {}),
     ...(acces.meteo ? { meteo: acces.meteo } : {}),
+    ...(acces.geo ? { geo: acces.geo } : {}),
     ...(d.cartes ? { cartes: d.cartes } : {}),
     ...(d.reseau ? { reseau: d.reseau } : {}),
     ...(d.registre ? { registre: d.registre } : {}),

@@ -351,6 +351,8 @@ export class Coeur {
     // Les pièces d'Igor (pieces/demande.ts) : les états de la maison et la météo d'Igor pour leurs résolveurs.
     setPiecesAcces({
       etats: () => s.ha.states(), meteo: () => meteo,
+      // igor-geo, pour l'itinéraire de la pièce `explorer` (le relais « site » : aucune clé n'en sort).
+      ...(s.geo ? { geo: s.geo } : {}),
       // Les changements d'état d'une entité (pièce `chronologie`), lus défensivement : [[{state, last_changed}, …]].
       historique: async (id, de, a) => {
         if (!s.ha.history) throw new Error("pas d'historique");

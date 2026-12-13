@@ -119,6 +119,7 @@ function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[]): Co
     lisible: (id) => d.lisible(role, id),
     etats: a.etats ?? (async () => [] as EtatHa[]),
     ...(a.meteo ? { meteo: a.meteo } : {}),
+    ...(a.geo ? { geo: a.geo } : {}),
     ...(a.entitesDeLaPiece ? { entitesDeLaPiece: a.entitesDeLaPiece } : {}),
     cartes,
     now: d.now ?? Date.now,

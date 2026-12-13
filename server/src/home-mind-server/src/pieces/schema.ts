@@ -124,6 +124,12 @@ export const REFS = {
   explorer: z.object({
     centre: z.union([z.literal("maison"), z.object({ recherche: texteRempli(100) }).strict(), z.object({ lieu: z.string().regex(/^[A-Za-z0-9_:.-]{1,80}$/) }).strict()]).default("maison"),
     calque: z.literal("transports").optional(),
+    /** Le trajet d'un lieu à un autre : igor-geo le calcule côté serveur (pieces/itineraire.ts). Le mode vaut `transports` par défaut. */
+    itineraire: z.object({
+      de: z.union([z.literal("maison"), z.object({ recherche: texteRempli(100) }).strict()]),
+      a: z.union([z.object({ recherche: texteRempli(100) }).strict(), z.object({ lieu: z.string().regex(/^[A-Za-z0-9_:.-]{1,80}$/) }).strict()]),
+      mode: z.enum(["transports", "voiture", "pied"]).optional(),
+    }).strict().optional(),
   }).strict(),
   passages: z.object({ arret: z.union([z.literal("habituel"), z.string().regex(/^[A-Za-z0-9_:.-]{1,80}$/)]).default("habituel") }).strict(),
   appareils: z.object({

@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import { reconnaitreTrajet, resoudreItineraire, type GeoItineraire } from "./itineraire.js";
+import { resoudre } from "./resolveurs.js";
+import "./resolveurs-base.js";
+
+// Des lieux publics seulement : la « maison » des essais est la place de la République, à Paris.
+const MAISON = { lat: 48.8675, lon: 2.3638 };
+const ORLEANS = { name: "Porte d'Orléans", address: "Paris", lat: 48.8233, lon: 2.3258 };
+
+interface Appel { method: string; path: string; body: Record<string, unknown> }
+function faux(reponses: Array<{ status?: number; body: unknown } | "panne">, enabled = true): { geo: GeoItineraire; appels: Appel[] } {
+  const appels: Appel[] = [];
+  let i = 0;
+  const geo: GeoItineraire = {
+    enabled,
+    internal: async (method, path, _who, body) => {
+      appels.push({ method, path, body: (body ?? {}) as Record<string, unknown> });
+      const r = reponses[Math.min(i++, reponses.length - 1)];
+      if (r === "panne") throw new Error("off");
+      return { status: r.status ?? 200, body: r.body };
+    },
+  };
+  return { geo, appels };
+}
+const recherche = (...results: unknown[]) => ({ body: { ok: true, source: "tomtom", results } });
+
+const RER_J = {
+  enabled: true, ok: true, source: "here",
+  route: {
+    mode: "transit", dep_time: "2026-12-13T14:02:00+01:00", duration: 1500,
+    legs: [
+      { mode: "pedestrian", kind: "à pied", duration: 240, coords: [[2.3638, 48.8675], [2.3640, 48.8680]], from: "", to: "Gare Saint-Lazare", color: "", line: "" },
+      { mode: "cityTrain", kind: "RER", line: "J", color: "#CEC73D", duration: 900, coords: [[2.3250, 48.8760], [2.2900, 48.9000]], from: "Gare Saint-Lazare", to: "Pontoise", departure: { name: "Gare Saint-Lazare" }, arrival: { name: "Pontoise" } },
+      { mode: "pedestrian", kind: "à pied", duration: 330, coords: [[2.2900, 48.9000], [2.2905, 48.9003]], from: "Pontoise", to: "", color: "", line: "" },
+    ],
+  },
+};
+
+describe("reconnaitreTrajet (niveau 1, sans modèle)", () => {
+  it("de chez moi jusqu'à un lieu : la maison, et le lieu avec ses accents et sa casse", () => {
+    expect(reconnaitreTrajet("quel est mon trajet de chez moi jusqu'à Porte d'Orléans")).toEqual({ de: "maison", a: { recherche: "Porte d'Orléans" } });
+  });
+  it("d'un lieu à un autre, avec le mode dit", () => {
+    expect(reconnaitreTrajet("Comment aller de Gare de Lyon à Châtelet en voiture ?")).toEqual({ de: { recherche: "Gare de Lyon" }, a: { recherche: "Châtelet" }, mode: "voiture" });
+    expect(reconnaitreTrajet("itinéraire de la maison à la gare du Nord à pied")).toEqual({ de: "maison", a: { recherche: "la gare du Nord" }, mode: "pied" });
+  });
+  it("sans départ : la maison", () => {
+    expect(reconnaitreTrajet("itinéraire jusqu'à la gare Saint-Lazare")).toEqual({ de: "maison", a: { recherche: "la gare Saint-Lazare" } });
+    expect(reconnaitreTrajet("comment aller à Nation ?")).toEqual({ de: "maison", a: { recherche: "Nation" } });
+  });
+  it("une autre demande n'est jamais un trajet", () => {
+    expect(reconnaitreTrajet("allume le salon")).toBeUndefined();
+    expect(reconnaitreTrajet("quelle est la météo")).toBeUndefined();
+    expect(reconnaitreTrajet("mon trajet de ce matin")).toBeUndefined();
+    expect(reconnaitreTrajet("trajet")).toBeUndefined();
+    expect(reconnaitreTrajet("")).toBeUndefined();
+    expect(reconnaitreTrajet("allume la lumière de chez moi à la cuisine")).toBeUndefined();
+  });
+});
+
+describe("resoudreItineraire", () => {
+  it("transports : marche, RER J, marche → 3 tracés, minutes sommées, rien de la maison dans la phrase", async () => {
+    const { geo, appels } = faux([recherche(ORLEANS), { body: RER_J }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const d = r.donnees;
+    expect(d.tracé).toHaveLength(3);
+    expect(d.tracé.map((t) => t.pied)).toEqual([true, false, true]);
+    expect(d.tracé[1].couleur).toBe("#CEC73D");
+    expect(d.tracé[0].coords[0]).toEqual([2.3638, 48.8675]);
+    expect(d.etapes).toMatchObject([
+      { mode: "à pied", de: "Maison", a: "Gare Saint-Lazare", minutes: 4 },
+      { mode: "RER", ligne: "J", couleur: "#CEC73D", de: "Gare Saint-Lazare", a: "Pontoise", minutes: 15 },
+      { mode: "à pied", de: "Pontoise", a: "Porte d'Orléans", minutes: 6 },
+    ]);
+    expect(d.minutes).toBe(25);
+    expect(d.depart).toBe(Date.parse("2026-12-13T14:02:00+01:00"));
+    expect(d.repli).toBeUndefined();
+    expect(appels[0]).toMatchObject({ method: "POST", path: "/geo/call/car_search" });
+    expect(appels[0].body.query).toBe("Porte d'Orléans");
+    expect(appels[1]).toMatchObject({ method: "POST", path: "/geo/call/route" });
+    expect(appels[1].body).toMatchObject({ from: [MAISON.lat, MAISON.lon], to: [ORLEANS.lat, ORLEANS.lon], mode: "transit" });
+  });
+
+  it("sans clé HERE, sur 5 km : un nouvel appel en voiture, et le repli le dit", async () => {
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, distance: 5200, coords: [[2.3638, 48.8675], [2.3258, 48.8233]] } };
+    const { geo, appels } = faux([recherche(ORLEANS), { body: { enabled: false, ok: false, error: "transports en commun : clé HERE absente" } }, { body: voiture }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(appels).toHaveLength(3);
+    expect(appels[2].body.mode).toBe("car");
+    expect(r.donnees.repli).toBe("Pas d'horaires de transports : voici le trajet en voiture");
+    expect(r.donnees.minutes).toBe(15);
+    expect(r.donnees.tracé).toMatchObject([{ pied: false }]);
+  });
+
+  it("sans clé HERE, sous 3 km : à pied", async () => {
+    const proche = { name: "Gare de l'Est", lat: 48.877, lon: 2.359 };
+    const pied = { enabled: true, ok: true, route: { mode: "pedestrian", duration: 600, distance: 700, coords: [[2.3638, 48.8675], [2.359, 48.877]] } };
+    const { geo, appels } = faux([recherche(proche), { body: { enabled: false, ok: false, error: "x" } }, { body: pied }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Gare de l'Est" } }, geo, MAISON);
+    expect(appels[2].body.mode).toBe("pedestrian");
+    expect(r.ok && r.donnees.repli).toBe("Pas d'horaires de transports : voici le trajet à pied");
+    expect(r.ok && r.donnees.tracé[0].pied).toBe(true);
+  });
+
+  it("le mode voiture demandé : un seul appel de trajet, sans repli", async () => {
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, coords: [[2.3638, 48.8675], [2.3258, 48.8233]] } };
+    const { geo, appels } = faux([recherche(ORLEANS), { body: voiture }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" }, mode: "voiture" }, geo, MAISON);
+    expect(appels.map((a) => a.path)).toEqual(["/geo/call/car_search", "/geo/call/route"]);
+    expect(r.ok && r.donnees.repli).toBeUndefined();
+  });
+
+  it("deux lieux proches de noms différents : « plusieurs lieux » (le modèle posera une question)", async () => {
+    const { geo, appels } = faux([recherche({ name: "République (métro)", lat: 48.8675, lon: 2.3638 }, { name: "République (tram)", lat: 48.8678, lon: 2.3641 })]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "République" } }, geo, MAISON);
+    expect(r).toMatchObject({ ok: false });
+    expect(!r.ok && r.erreur).toMatch(/^Plusieurs lieux/);
+    expect(!r.ok && r.erreur).toContain("République (tram)");
+    expect(appels).toHaveLength(1);
+  });
+
+  it("le premier résultat qui porte exactement le nom dit n'est pas ambigu ; deux lieux éloignés non plus", async () => {
+    const route = { enabled: true, ok: true, route: { mode: "transit", legs: [{ mode: "subway", kind: "métro", line: "1", color: "#FFCD00", duration: 600, coords: [[2.36, 48.86], [2.37, 48.87]], from: "A", to: "B" }] } };
+    const a = faux([recherche({ name: "Nation", lat: 48.848, lon: 2.396 }, { name: "Nation (tram)", lat: 48.849, lon: 2.397 }), { body: route }]);
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "Nation" } }, a.geo, MAISON)).ok).toBe(true);
+    const b = faux([recherche({ name: "Saint-Denis", lat: 48.93, lon: 2.35 }, { name: "Saint-Denis (Réunion)", lat: -20.88, lon: 55.45 }), { body: route }]);
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "Denis" } }, b.geo, MAISON)).ok).toBe(true);
+  });
+
+  it("aucun lieu, igor-geo muet ou éteint, maison inconnue : une erreur claire, jamais une exception", async () => {
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "Nulle part" } }, faux([recherche()]).geo, MAISON)).ok).toBe(false);
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "X" } }, faux(["panne"]).geo, MAISON)).ok).toBe(false);
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "X" } }, faux([{ status: 502, body: { error: "x" } }]).geo, MAISON)).ok).toBe(false);
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "X" } }, faux([recherche(ORLEANS)], false).geo, MAISON)).ok).toBe(false);
+    expect((await resoudreItineraire({ de: "maison", a: { recherche: "X" } }, faux([recherche(ORLEANS)]).geo, undefined)).ok).toBe(false);
+  });
+
+  it("un lieu par son identifiant (places/info)", async () => {
+    const route = { enabled: true, ok: true, route: { mode: "transit", legs: [{ mode: "subway", kind: "métro", line: "4", duration: 600, coords: [[2.36, 48.86], [2.37, 48.87]], from: "A", to: "B" }] } };
+    const { geo, appels } = faux([{ body: { ok: true, place: { id: "n123", lat: 48.8233, lon: 2.3258, name: "Porte d'Orléans" } } }, { body: route }]);
+    const r = await resoudreItineraire({ de: "maison", a: { lieu: "n123" } }, geo, MAISON);
+    expect(r.ok).toBe(true);
+    expect(appels[0]).toMatchObject({ method: "GET", path: "/geo/places/info?id=n123" });
+  });
+
+  it("le tracé est allégé et arrondi (rien au-delà de ce que le dessin exige)", async () => {
+    const coords = Array.from({ length: 2000 }, (_, i) => [2.3 + i * 0.000012345678, 48.8 + i * 0.00001234567]);
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, coords } };
+    const { geo } = faux([recherche(ORLEANS), { body: voiture }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "x" }, mode: "voiture" }, geo, MAISON);
+    expect(r.ok && r.donnees.tracé[0].coords.length).toBeLessThanOrEqual(300);
+    expect(r.ok && r.donnees.tracé[0].coords[0].every((v) => Math.abs(v * 1e5 - Math.round(v * 1e5)) < 1e-6)).toBe(true);
+  });
+});
+
+describe("la pièce explorer avec un itinéraire", () => {
+  const ctx = (geo?: GeoItineraire) => ({
+    ecran: "mur" as const, lisible: () => true, now: () => 0, ...(geo ? { geo } : {}),
+    etats: async () => [{ entity_id: "zone.home", state: "zoning", attributes: { latitude: MAISON.lat, longitude: MAISON.lon } }],
+  });
+
+  it("le résolveur rend les données du trajet et un résumé sans coordonnées", async () => {
+    const { geo } = faux([recherche(ORLEANS), { body: RER_J }]);
+    const r = await resoudre("explorer", { centre: "maison", itineraire: { de: "maison", a: { recherche: "Porte d'Orléans" } } }, ctx(geo));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.donnees.itineraire).toMatchObject({ minutes: 25 });
+    expect(r.resume).toContain("25 min");
+    expect(r.resume).not.toMatch(/48\.\d|2\.3\d/);
+  });
+
+  it("une erreur du trajet est rendue au modèle", async () => {
+    const r = await resoudre("explorer", { centre: "maison", itineraire: { de: "maison", a: { recherche: "X" } } }, ctx());
+    expect(r.ok).toBe(false);
+  });
+
+  it("sans itinéraire, la carte est comme avant", async () => {
+    const r = await resoudre("explorer", { centre: "maison" }, ctx());
+    expect(r.ok && r.donnees.itineraire).toBeUndefined();
+  });
+});

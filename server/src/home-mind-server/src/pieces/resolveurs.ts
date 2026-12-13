@@ -13,6 +13,7 @@ import type { Meteo } from "../site/meteo/contrat.js";
 import type { Position } from "../site/meteo/service.js";
 import type { Reseau } from "../site/mur/reseau.js";
 import type { RegistreHa } from "../site/mur/maison.js";
+import type { GeoItineraire } from "./itineraire.js";
 
 export interface EtatHa {
   entity_id: string;
@@ -67,6 +68,8 @@ export interface ContexteResolution {
   jetonFiche?: (entityId: string) => string | undefined;
   /** Les changements d'état d'une entité entre deux instants (ms), du plus ancien au plus récent (pièce `chronologie`). */
   historique?: (entityId: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
+  /** igor-geo, côté serveur (le relais « site »), pour l'itinéraire de la pièce `explorer` ; absent : pas d'itinéraire. */
+  geo?: GeoItineraire;
   /** La personne du tour (B2 : agenda, listes, suivi) ; absente ou « maison » : le propriétaire d'Igor. */
   personne?: string;
   now: () => number;

@@ -25,7 +25,7 @@ export const isOutilPieces = (name: string): boolean => (OUTILS_PIECES as readon
 
 const REFS_COURTS: Record<string, string> = {
   meteo: '{"lieu": "maison" (default) | "zone.<id>", "quand"?: "maintenant"|"demain"|"AAAA-MM-JJ"}: the place is fixed by the server, never pick a weather entity',
-  explorer: '{"centre": "maison" | {"recherche": "boulangerie"} | {"lieu": "<id>"}, "calque"?: "transports"}: the real map (never draw a map or a plan with characters)',
+  explorer: '{"centre": "maison" | {"recherche": "boulangerie"} | {"lieu": "<id>"}, "calque"?: "transports", "itineraire"?: {"de": "maison" | {"recherche": "gare de Lyon"}, "a": {"recherche": "Porte d\'Orléans"} | {"lieu": "<id>"}, "mode"?: "transports"|"voiture"|"pied"}}: the real map (never draw a map or a plan with characters); "itineraire" shows a route computed by the server (walk, lines, minutes): if it says several places match, ask the person which one with a question piece',
   appareils: '{"piece"?: "<area_id>", "type"?: "light"|"cover"|"media_player"|"switch"|"climate"|"fan"|…, "entites"?: ["light.x"]}',
   vignette: '{"id": "c3"}: a card of this screen\'s catalogue',
   minuteur: '{"secondes": 600, "nom"?: "gratin"}',

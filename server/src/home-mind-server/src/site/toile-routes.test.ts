@@ -9,6 +9,8 @@ import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
 import type { Composition, PieceIgor } from "../pieces/schema.js";
 import { EnCoursMur } from "./mur/en-cours.js";
+import { setPiecesAcces } from "../pieces/demande.js";
+import "../pieces/resolveurs-base.js";
 
 // Le champ `wall` arrive dans roleSchema par une autre équipe : objets construits à la main.
 const role = (o: Partial<Role> & { wall?: boolean }): Role => ({ name: "x", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, disarm: false, admin: false, edit: [], notify: false, sendPosition: false, positions: [], ...o }) as unknown as Role;
@@ -389,5 +391,52 @@ describe("composerEtPublier (le branchement voix)", () => {
     expect(plan.pieces).toMatchObject([{ type: "vignette", ref: { id: "c1" } }]);
     expect(b.appels.oneShot).toBe(1);
     expect(b.d.tableau.etat("on", false).plan).toEqual(plan);
+  });
+});
+
+describe("l'itinéraire dit à la voix (niveau 1, sans composition ni modèle)", () => {
+  const MAISON = { entity_id: "zone.home", state: "zoning", attributes: { latitude: 48.8675, longitude: 2.3638 } };
+  const appels: string[] = [];
+  const geo = {
+    enabled: true,
+    internal: async (_m: "GET" | "POST", path: string) => {
+      appels.push(path);
+      if (path.endsWith("car_search")) return { status: 200, body: { ok: true, results: [{ name: "Porte d'Orléans", lat: 48.8233, lon: 2.3258 }] } };
+      return { status: 200, body: { enabled: true, ok: true, route: { mode: "transit", legs: [{ mode: "subway", kind: "métro", line: "4", color: "#BB4C9C", duration: 900, coords: [[2.36, 48.86], [2.33, 48.82]], from: "République", to: "Porte d'Orléans" }] } } };
+    },
+  };
+  beforeEach(() => {
+    appels.length = 0;
+    setPiecesAcces({ etats: async () => [MAISON], geo });
+  });
+  afterEach(() => setPiecesAcces({}));
+
+  it("« quel est mon trajet de chez moi jusqu'à Porte d'Orléans » : une pièce explorer avec itinéraire, remplie", async () => {
+    const plan = await composerEtPublier(b.d, "quel est mon trajet de chez moi jusqu'à Porte d'Orléans", "Voici le trajet.", "voix", MUR);
+    expect(plan.niveau).toBe(1);
+    expect(plan.pieces).toMatchObject([{ type: "explorer", ref: { itineraire: { de: "maison", a: { recherche: "Porte d'Orléans" } } }, donnees: { itineraire: { minutes: 15 } } }]);
+    expect(b.appels).toEqual({ oneShot: 0, repondre: 0 });
+    expect(b.d.tableau.etat("on", false).plan).toEqual(plan);
+  });
+
+  it("« allume le salon » ne donne pas d'itinéraire", async () => {
+    const plan = await composerEtPublier(b.d, "allume le salon", "C'est fait.", "voix", MUR);
+    expect(plan.pieces.some((p) => p.type === "explorer")).toBe(false);
+    expect(appels).toEqual([]);
+  });
+
+  it("igor-geo en panne : un texte clair à la place d'une carte vide", async () => {
+    setPiecesAcces({ etats: async () => [MAISON] });
+    const plan = await composerEtPublier(b.d, "itinéraire jusqu'à la gare Saint-Lazare", "Voici.", "voix", MUR);
+    expect(plan.pieces).toMatchObject([{ type: "texte" }]);
+    expect(plan.pieces.some((p) => p.type === "explorer")).toBe(false);
+  });
+
+  it("la demande écrite du mur passe par le même chemin", async () => {
+    const r = await post("/toile/demander", { question: "comment aller de chez moi à Porte d'Orléans" });
+    const j = (await r.json()) as { plan: { niveau: number; pieces: Array<{ type: string; donnees: Record<string, unknown> }> } };
+    expect(j.plan.niveau).toBe(1);
+    expect(j.plan.pieces[0]).toMatchObject({ type: "explorer", donnees: { itineraire: { minutes: 15 } } });
+    expect(b.appels.repondre).toBe(0);
   });
 });

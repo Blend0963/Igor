@@ -15,6 +15,7 @@ import { resoudre, type ContexteResolution } from "../pieces/resolveurs.js";
 import { lireComposition, pieceIgorSchema, sorteDe, type Bouton, type Composition, type PieceIgor, type TypePiece } from "../pieces/schema.js";
 import { MAX_CORPS, MAX_PHRASE, normaliser, reconnaitre, RAISON_NIVEAU1, type Piece, type Plan } from "./toile.js";
 import type { SceneCard } from "./scene.js";
+import { reconnaitreTrajet, type RefItineraire } from "../pieces/itineraire.js";
 
 export interface PlanToile {
   v: 1;
@@ -29,10 +30,11 @@ export interface PlanToile {
 }
 
 /** Une pièce de l'ancien plan plat, en PieceIgor (sans données : le résolveur les remplit). */
-export function versPieceIgor(p: Piece | { type: "explorer"; centre?: unknown }): PieceIgor | undefined {
+export function versPieceIgor(p: Piece | { type: "explorer"; centre?: unknown; itineraire?: RefItineraire }): PieceIgor | undefined {
   const { type, ...reste } = p as { type: string } & Record<string, unknown>;
   const t = (type === "carte" ? "vignette" : type) as TypePiece;
-  const ref = t === "meteo" ? { lieu: "maison" } : t === "explorer" ? { centre: "maison" } : reste;
+  const itineraire = (p as { itineraire?: RefItineraire }).itineraire;
+  const ref = t === "meteo" ? { lieu: "maison" } : t === "explorer" ? { centre: "maison", ...(itineraire ? { itineraire } : {}) } : reste;
   const r = pieceIgorSchema.safeParse({ id: nouvelIdPiece(), type: t, sorte: sorteDe(t), ref, donnees: {}, cout: { niveau: 1, centimes: 0 } });
   return r.success ? r.data : undefined;
 }
@@ -51,6 +53,13 @@ export function demandeDeCarte(question: string): boolean {
 export function reconnaitreToile(question: string, cameras: readonly string[] = []): PlanToile | undefined {
   const plan = reconnaitre(question, cameras);
   if (plan) return depuisPlat(plan);
+  // Le trajet (« mon trajet de chez moi jusqu'à… ») : la pièce explorer avec son itinéraire, que `remplir` calcule.
+  const trajet = reconnaitreTrajet(question);
+  if (trajet) {
+    const p = versPieceIgor({ type: "explorer", itineraire: trajet });
+    const but = "recherche" in trajet.a ? trajet.a.recherche : "ce lieu";
+    return p ? { v: 1, phrase: `Voici le trajet jusqu'à ${but}.`.slice(0, MAX_PHRASE), pieces: [p], suite: [], niveau: 1, raison: RAISON_NIVEAU1 } : undefined;
+  }
   if (demandeDeCarte(question)) {
     const p = versPieceIgor({ type: "explorer" });
     return p ? { v: 1, phrase: "Voici la carte autour de la maison.", pieces: [p], suite: [], niveau: 1, raison: RAISON_NIVEAU1 } : undefined;
@@ -82,7 +91,14 @@ export async function remplir(plan: PlanToile, ctx: ContexteResolution): Promise
   const pieces = await Promise.all(plan.pieces.map(async (p) => {
     if (Object.keys(p.donnees).length) return p;
     const r = await resoudre(p.type, p.ref, ctx);
-    if (!r.ok) return p;
+    if (!r.ok) {
+      // Jamais une carte vide : un trajet qui échoue devient un texte qui dit pourquoi.
+      if (p.type === "explorer" && p.ref.itineraire) {
+        const t = versPieceIgor({ type: "texte", corps: r.erreur.replace(/ Ask the person[^]*$/, "").slice(0, MAX_CORPS) } as Piece);
+        return t ? { ...t, id: p.id } : p;
+      }
+      return p;
+    }
     return { ...p, donnees: r.donnees, ...(r.titre ? { titre: r.titre.slice(0, 60) } : {}) };
   }));
   return { ...plan, pieces };
