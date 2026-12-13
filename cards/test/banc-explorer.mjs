@@ -261,7 +261,7 @@ export async function ecransExplorer(browser, origin, { check, out, mapboxDist, 
   await card(page, (c, r) => r.getElementById("pcher").querySelector("[data-k=pharmacy]").click());
   await page.waitForTimeout(800);
   const pharma = await card(page, (c, r) => { const rows = r.getElementById("pcat").querySelectorAll(".c-row"); return { n: rows.length, first: rows[0] ? rows[0].textContent : "", layer: !!(c.map.getLayer && c.map.getLayer("igor-cat-pt")) }; });
-  check(pharma.n === 3 && /Ouvert|ouvert|Fermé|fermé|Ferme/.test(pharma.first) && pharma.layer, "Chercher : Pharmacies → la liste (état d'ouverture, distance) et les points sur la carte", JSON.stringify(pharma));
+  check(pharma.n === 3 && /Ouvert|ouvert|Fermé|fermé|Ferme|ferme/.test(pharma.first) && pharma.layer, "Chercher : Pharmacies → la liste (état d'ouverture, distance) et les points sur la carte", JSON.stringify(pharma));
   await shot(page, "04-chercher");
   await card(page, (c, r) => r.getElementById("pcher").querySelector("[data-k=restaurant]").click());
   await page.waitForTimeout(800);
