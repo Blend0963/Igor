@@ -194,6 +194,14 @@ describe("le journal et le nettoyage", () => {
     expect(jn.lister("p", "x")).toHaveLength(0);
   });
 
+  it("nettoyerNotification : une entrée piégée de 20 000 caractères se nettoie vite (texte coupé avant les expressions)", () => {
+    for (const piege of ["![" + "a".repeat(20_000), "a.".repeat(10_000) + "!", "[" + "a]".repeat(10_000), "http://" + "a.".repeat(10_000), "a".repeat(31) + " ".repeat(5) + "a-".repeat(10_000)]) {
+      const t = performance.now();
+      nettoyerNotification(piege, 200);
+      expect(performance.now() - t, piege.slice(0, 12)).toBeLessThan(30);
+    }
+  });
+
   it("nettoyerNotification : contrôles, images, adresses internes, longues suites de caractères, longueur bornée", () => {
     expect(nettoyerNotification("a\u0000b", 50)).toBe("ab");
     expect(nettoyerNotification("![x](data:image/png;base64,AAAA)", 50)).toBe("(image)");

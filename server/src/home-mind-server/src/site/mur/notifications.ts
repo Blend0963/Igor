@@ -59,9 +59,10 @@ function hoteInterne(hote: string): boolean {
 
 /** Un texte de notification prêt pour le mur : sûr, sans adresse interne, `max` caractères au plus (lignes gardées). */
 export function nettoyerNotification(texte: unknown, max: number): string {
-  let s = typeof texte === "string" ? texte.slice(0, 20_000) : "";
+  // Coupé AVANT les expressions régulières : leur coût suit la longueur de l'entrée (le texte final est borné à `max`).
+  let s = typeof texte === "string" ? texte.slice(0, Math.max(max * 4, 400)) : "";
   // Les images (souvent des données en base64 sur plusieurs lignes) : seulement leur mention.
-  s = s.replace(/!\[[^\]]{0,200}\]\([^)]{0,200000}\)/g, "(image)");
+  s = s.replace(/!\[[^\]]{0,200}\]\([^)]{0,2000}\)/g, "(image)");
   // Les liens Markdown : leur libellé seul (les liens relatifs de Home Assistant ne mènent nulle part ici).
   s = s.replace(/\[([^\]]{0,200})\]\(([^)\s]{0,2000})\)/g, (_t, libelle: string) => libelle);
   // Les adresses web : gardées vers un hôte public, retirées vers la maison.
@@ -76,7 +77,7 @@ export function nettoyerNotification(texte: unknown, max: number): string {
   });
   // Les adresses privées et les noms locaux écrits seuls.
   s = s.replace(/\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})(:\d{1,5})?\b/g, INTERNE);
-  s = s.replace(/\b[a-z0-9](?:[a-z0-9-]{0,62})(?:\.[a-z0-9-]{1,63})*\.(?:local|lan|internal|home\.arpa|localdomain)\b(:\d{1,5})?/gi, INTERNE);
+  s = s.replace(/\b[a-z0-9](?:[a-z0-9-]{0,62})(?:\.[a-z0-9-]{1,63}){0,8}\.(?:local|lan|internal|home\.arpa|localdomain)\b(:\d{1,5})?/gi, INTERNE);
   // Une longue suite de lettres et chiffres (un jeton, une clé, un identifiant de webhook) : masquée.
   s = s.replace(/[A-Za-z0-9_-]{32,}/g, "(masqué)");
   return cleanText(s, max, true);

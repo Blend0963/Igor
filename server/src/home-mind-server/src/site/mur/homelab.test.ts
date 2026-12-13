@@ -23,13 +23,13 @@ let lectures: number;
 let monde: string;
 
 const ENTITES = [
-  { entity_id: "sensor.pve_node_cpu_used", platform: "proxmoxve", device_id: "d1", translation_key: "node_cpu" },
-  { entity_id: "sensor.ct_web_state", platform: "portainer", device_id: "d2" },
-  { entity_id: "light.salon", platform: "hue", device_id: "d3" },
-  { entity_id: "sensor.cache", platform: "portainer", device_id: "d2", disabled_by: "user" },
-  { entity_id: "switch.pve_prive", platform: "proxmoxve", device_id: "d1" },
+  { entity_id: "sensor.pve_node_cpu_used", platform: "proxmoxve", device_id: "0a1b2c3d4e5f", translation_key: "node_cpu" },
+  { entity_id: "sensor.ct_web_state", platform: "portainer", device_id: "9f8e7d6c5b4a" },
+  { entity_id: "light.salon", platform: "hue", device_id: "112233445566" },
+  { entity_id: "sensor.cache", platform: "portainer", device_id: "9f8e7d6c5b4a", disabled_by: "user" },
+  { entity_id: "switch.pve_prive", platform: "proxmoxve", device_id: "0a1b2c3d4e5f" },
 ];
-const APPAREILS = [{ id: "d1", name: "Node pve", name_by_user: null }, { id: "d2", name: "web", name_by_user: "Web" }, { id: "d3", name: "Salon" }];
+const APPAREILS = [{ id: "0a1b2c3d4e5f", name: "Node pve", name_by_user: null }, { id: "9f8e7d6c5b4a", name: "web", name_by_user: "Web" }, { id: "112233445566", name: "Salon" }];
 
 beforeEach(async () => {
   cle = "on"; roleCourant = MUR; verrouille = false; appels = []; horloge = 1_000_000; lectures = 0;
@@ -99,15 +99,18 @@ describe("l'écran Homelab du mur : registres", () => {
   it("rend les entités Proxmox et Docker lisibles, et leurs appareils, rien d'autre", async () => {
     const r: any = await (await fetch(url + "/homelab/registre")).json();
     expect(Object.keys(r.entities).sort()).toEqual(["sensor.ct_web_state", "sensor.pve_node_cpu_used"]);
-    expect(r.entities["sensor.pve_node_cpu_used"]).toEqual({ platform: "proxmoxve", device_id: "d1", translation_key: "node_cpu" });
-    expect(r.devices).toEqual({ d1: { name: "Node pve" }, d2: { name: "web", name_by_user: "Web" } });
+    // Aucun identifiant de Home Assistant ne va à la page : des numéros locaux à la réponse (d0, d1…), cohérents entre entités et appareils.
+    expect(r.entities["sensor.pve_node_cpu_used"]).toEqual({ platform: "proxmoxve", device_id: "d0", translation_key: "node_cpu" });
+    expect(r.entities["sensor.ct_web_state"].device_id).toBe("d1");
+    expect(r.devices).toEqual({ d0: { name: "Node pve" }, d1: { name: "web", name_by_user: "Web" } });
+    expect(JSON.stringify(r)).not.toMatch(/0a1b2c3d4e5f|9f8e7d6c5b4a|112233445566/);
   });
 
   it("ne rend que ce que le rôle lit", async () => {
     roleCourant = role({ wall: true, read: ["sensor.ct_*"] });
     const r: any = await (await fetch(url + "/homelab/registre")).json();
     expect(Object.keys(r.entities)).toEqual(["sensor.ct_web_state"]);
-    expect(Object.keys(r.devices)).toEqual(["d2"]);
+    expect(Object.keys(r.devices)).toEqual(["d0"]);
   });
 
   it("garde la lecture une minute", async () => {

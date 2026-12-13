@@ -158,11 +158,15 @@ export function createHomelabRouter(d: HomelabDeps): Router {
       const lu = await registres.valeur;
       const entities: Record<string, unknown> = {};
       const devices: Record<string, unknown> = {};
+      // Aucun identifiant de Home Assistant ne va à la page : des numéros locaux à la réponse (d0, d1…).
+      const numeros = new Map<string, string>();
       for (const [id, e] of lu.entities) {
         if (!canRead(g.role, id)) continue;
-        entities[id] = e;
+        let n = numeros.get(e.device_id);
+        if (!n) { n = `d${numeros.size}`; numeros.set(e.device_id, n); }
+        entities[id] = { ...e, device_id: n };
         const a = lu.devices.get(e.device_id);
-        if (a) devices[e.device_id] = a;
+        if (a) devices[n] = a;
       }
       res.json({ entities, devices });
     } catch {
