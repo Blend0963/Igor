@@ -123,6 +123,36 @@ describe("POST /toile/demander", () => {
     expect(b.questions.at(-1)).toBe("Cave (ma réponse à votre question « Quelle lampe ? »)");
   });
 
+  it("M-3 : un 429 ne consomme pas la question en attente ; le plafond n'est pas pris pour rien", async () => {
+    b.server.close();
+    b = await monter(1);
+    b.composition = { v: 1, phrase: "Laquelle ?", suite: [], question: "pQQQQQQQQQQ", pieces: [{ id: "pQQQQQQQQQQ", type: "question", sorte: "question", ref: { question: "Quelle lampe ?", choix: [{ texte: "Salon" }, { texte: "Cave" }] }, donnees: {} }] };
+    await post("/toile/demander", { question: "allume la lampe" });
+    b.composition = undefined;
+    // Le plafond est atteint : 429, la question attend toujours.
+    expect((await post("/toile/demander", { question: "la deuxième" })).status).toBe(429);
+    b.d.plafond = new PlafondToile(200, () => Date.UTC(2026, 11, 12, 10, 0));
+    // (Le routeur lit d.plafond à chaque demande.)
+    await post("/toile/demander", { question: "la deuxième" });
+    expect(b.questions.at(-1)).toBe("Cave (ma réponse à votre question « Quelle lampe ? »)");
+  });
+
+  it("M-5 : le niveau 1 B2 passe par apresPlan (Récents) ; la question d'Igor passe avant la musique", async () => {
+    const vus: string[] = [];
+    const niveau1: string[] = [];
+    b.d.apresPlan = (_a, q) => { vus.push(q); };
+    b.d.niveau1 = [async (q) => { niveau1.push(q); return /deuxi|musique/.test(q) ? { v: 1, phrase: "Musique.", pieces: [], suite: [], niveau: 1, raison: "r" } as never : undefined; }];
+    await post("/toile/demander", { question: "mets de la musique" });
+    expect(vus).toEqual(["mets de la musique"]);
+    b.composition = { v: 1, phrase: "Laquelle ?", suite: [], question: "pQQQQQQQQQQ", pieces: [{ id: "pQQQQQQQQQQ", type: "question", sorte: "question", ref: { question: "Quelle lampe ?", choix: [{ texte: "Salon" }, { texte: "Cave" }] }, donnees: {} }] };
+    await post("/toile/demander", { question: "allume la lampe" });
+    b.composition = undefined;
+    niveau1.length = 0;
+    await post("/toile/demander", { question: "la deuxième" });
+    expect(niveau1).toEqual([]);
+    expect(b.questions.at(-1)).toBe("Cave (ma réponse à votre question « Quelle lampe ? »)");
+  });
+
   it("plafond du jour atteint : 429 et Igor n'est pas appelé", async () => {
     b.server.close();
     b = await monter(0);

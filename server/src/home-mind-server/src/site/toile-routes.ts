@@ -178,17 +178,20 @@ export function createToileRouter(d: ToileDeps): Router {
     const cartes = d.catalogue(role);
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : undefined;
     const types = lireTypesAnnonces(req.headers["x-igor-pieces"]);
-    // La réponse à la question en attente (« la troisième », « oui ») : un tour d'Igor, la question rappelée.
-    // B2 : la musique et le Bureau (niveau 1, sans modèle), avant tout le reste.
-    for (const n1 of d.niveau1 ?? []) {
+    // La réponse à la question en attente d'Igor (« la troisième », « oui ») : un tour d'Igor, la question rappelée.
+    // Lue sans être consommée : elle ne l'est qu'une fois le tour accepté (un 429 la laisse en attente, M-3). Elle
+    // passe avant le niveau 1 (le « Lequel ? » de la musique compris, M-5).
+    const reponseAttendue = appareil ? questions.repondre(appareil, question, { garder: true }) : undefined;
+    // B2 : la musique et le Bureau (niveau 1, sans modèle), avant le reste ; leurs plans vont aux Récents.
+    for (const n1 of reponseAttendue ? [] : d.niveau1 ?? []) {
       const p = await n1(question, { ...(appareil ? { appareil } : {}), role }).catch(() => undefined);
       if (!p) continue;
       const plein = await remplir(p, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
+      if (appareil) d.apresPlan?.(appareil, question, plein);
       res.json({ plan: pourLeRole(plein, cartes) });
       return;
     }
-    const reponseAttendue = appareil ? questions.repondre(appareil, question) : undefined;
     const simple = reponseAttendue ? undefined : reconnaitreToile(question, camerasLisibles(d, role, cartes));
     if (simple) {
       const plein = await remplir(simple, contexteMur(d, role, cartes));
@@ -208,11 +211,15 @@ export function createToileRouter(d: ToileDeps): Router {
       return;
     }
     // Le plafond du jour compte les tours de Mistral demandés par le mur (plus de second appel).
-    if (!d.plafond.prendre() || !toursDuJour.prendre()) {
+    // Le compte des tours du routeur d'abord : le plafond partagé (avec le résumé, la recherche) n'est pris que si
+    // le tour part vraiment (M-3).
+    if (!toursDuJour.prendre() || !d.plafond.prendre()) {
       res.status(429).json({ error: "plafond" });
       return;
     }
     demandes.push(t);
+    // Le tour est accepté : la question en attente est consommée maintenant.
+    if (reponseAttendue && appareil) questions.oublier(appareil);
     let reponse: string;
     let composition: Composition | undefined;
     try {

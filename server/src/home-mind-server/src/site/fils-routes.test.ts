@@ -106,7 +106,8 @@ async function bench(): Promise<Bench> {
     req.role = role;
     next();
   });
-  mountFils(site, fils, "site");
+  // Le propriétaire d'Igor (réglage `proprietaire`) : sam.
+  mountFils(site, fils, "site", () => {}, () => "sam");
   siteApp.use("/site/api", site);
 
   // The applications: a verified device is on the request (site/app-router.ts does it).
@@ -600,6 +601,8 @@ describe("les pièces d'Igor dans un fil", () => {
     const id = await create("sam");
     const fin = await events(await as("sam", "POST", `/fils/${id}/message`, { texte: "pièces" }, { "x-igor-pieces": "meteo,question" }));
     expect(b.llm.asked.at(-1)?.pieces).toMatchObject({ ecran: "fil", types: ["meteo", "question"], acteur: { porte: "site", personne: "sam" } });
+    // M-5 : le propriétaire a le son pour ses boutons ⚡, même si son rôle ne le dit pas.
+    expect(b.llm.asked.at(-1)?.pieces?.droits.son).toBe(true);
     expect(fin.at(-1)).toMatchObject({ type: "fin", composition: { pieces: [{ type: "meteo" }] } });
     const lu = (await (await as("sam", "GET", `/fils/${id}`)).json()) as { messages: Array<Record<string, unknown>> };
     expect(lu.messages.at(-1)).toMatchObject({ role: "assistant", composition: { v: 1, phrase: "Voici." } });

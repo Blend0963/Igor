@@ -40,7 +40,7 @@ const HEARTBEAT_MS = 15_000;
 type Porte = "site" | "app";
 type Asked = Request & { who?: Identity; role?: Role; device?: { id: string; owner?: string }; personne?: Personne };
 
-export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: string) => void = (l) => console.log(l)): void {
+export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: string) => void = (l) => console.log(l), proprietaire?: () => string | undefined): void {
   if (porte === "site") router.use("/fils", json({ limit: FILS_MAX_BODY }));
 
   const bodyOf = (req: Request): Record<string, unknown> => {
@@ -83,7 +83,8 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
   const demandePieces = (req: Asked): DemandePieces | undefined => {
     const entete = req.headers["x-igor-pieces"];
     if (!entete || !req.role) return undefined;
-    if (porte === "site") return req.who ? demandeDuSite({ entete, personne: req.who.user, role: req.role }) : undefined;
+    // Le propriétaire d'Igor a le son pour ses boutons ⚡, comme partout ailleurs sur le site.
+    if (porte === "site") return req.who ? demandeDuSite({ entete, personne: req.who.user, role: req.role, proprietaire: proprietaire?.() }) : undefined;
     const role = req.role;
     const d = req.device as Device | undefined;
     if (!d || !d.owner) return undefined;

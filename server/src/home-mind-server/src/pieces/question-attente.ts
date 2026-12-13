@@ -65,8 +65,11 @@ export class QuestionsEnAttente {
     this.attente.delete(ecran);
   }
 
-  /** La phrase à envoyer à Igor si elle répond à la question en attente (consommée), sinon undefined. */
-  repondre(ecran: string, phrase: string): string | undefined {
+  /**
+   * La phrase à envoyer à Igor si elle répond à la question en attente (consommée, sauf `garder` : l'appelant
+   * l'oublie lui-même une fois le tour accepté, `oublier`), sinon undefined.
+   */
+  repondre(ecran: string, phrase: string, o: { garder?: boolean } = {}): string | undefined {
     const q = this.attente.get(ecran);
     if (!q) return undefined;
     if (q.expire <= this.now()) {
@@ -75,7 +78,7 @@ export class QuestionsEnAttente {
     }
     const choix = choixDesigne(phrase, q);
     if (!choix) return undefined;
-    this.attente.delete(ecran);
+    if (!o.garder) this.attente.delete(ecran);
     return `${choix} (ma réponse à votre question « ${q.question.slice(0, 200)} »)`;
   }
 }
