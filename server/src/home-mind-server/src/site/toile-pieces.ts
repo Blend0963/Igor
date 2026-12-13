@@ -86,22 +86,28 @@ export function texteSeulToile(reponse: string, raison: string, phrase?: string)
   return { v: 1, phrase: (phrase ?? reponse).trim().slice(0, MAX_PHRASE), pieces: p ? [p] : [], suite: [], niveau: 2, raison };
 }
 
-/** Remplit les pièces du niveau 1 (météo de la maison, explorer…) par leurs résolveurs ; une pièce qui échoue garde ses données vides. */
+/**
+ * Remplit les pièces du niveau 1 (météo de la maison, explorer…) par leurs résolveurs ; une pièce qui échoue garde ses
+ * données vides. Un trajet qui échoue n'est jamais une carte vide : la pièce est retirée et la phrase dit pourquoi
+ * (avec, si plusieurs lieux conviennent, leurs noms).
+ */
 export async function remplir(plan: PlanToile, ctx: ContexteResolution): Promise<PlanToile> {
-  const pieces = await Promise.all(plan.pieces.map(async (p) => {
+  let echec: string | undefined;
+  const pieces = (await Promise.all(plan.pieces.map(async (p): Promise<PieceIgor | undefined> => {
     if (Object.keys(p.donnees).length) return p;
     const r = await resoudre(p.type, p.ref, ctx);
     if (!r.ok) {
-      // Jamais une carte vide : un trajet qui échoue devient un texte qui dit pourquoi.
       if (p.type === "explorer" && p.ref.itineraire) {
-        const t = versPieceIgor({ type: "texte", corps: r.erreur.replace(/ Ask the person[^]*$/, "").slice(0, MAX_CORPS) } as Piece);
-        return t ? { ...t, id: p.id } : p;
+        let dit = r.erreur.replace(/ Ask the person[^]*$/, "");
+        if (/^Plusieurs lieux/.test(dit)) dit += " Dites-moi lequel.";
+        echec ??= dit;
+        return undefined;
       }
       return p;
     }
     return { ...p, donnees: r.donnees, ...(r.titre ? { titre: r.titre.slice(0, 60) } : {}) };
-  }));
-  return { ...plan, pieces };
+  }))).filter((p): p is PieceIgor => !!p);
+  return { ...plan, pieces, ...(echec ? { phrase: echec.slice(0, MAX_PHRASE) } : {}) };
 }
 
 /**

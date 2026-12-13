@@ -31,7 +31,7 @@ export const GEO_MAX_BODY = 2 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const CALL_TIMEOUT_MS = 60_000;
 /** The most a question of the site's own (internal) may answer. */
-const INTERNAL_MAX_ANSWER = 64 * 1024;
+export const INTERNAL_MAX_ANSWER = 64 * 1024;
 /** What of the asker's request igor-geo is given. */
 const REQUEST_HEADERS = ["range", "if-none-match", "content-type", "accept"];
 /** What of igor-geo's answer the asker is given. */
@@ -230,7 +230,8 @@ export class GeoRelay {
    * the site's own code, never taken from a request (geoPath refuses « internal/ » from outside);
    * it may carry its query. Rejects when igor-geo is off, silent or unreachable.
    */
-  async internal(method: "GET" | "POST", path: `/geo/${string}`, who: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+  async internal(method: "GET" | "POST", path: `/geo/${string}`, who: string, body?: unknown, o?: { maxAnswer?: number }): Promise<{ status: number; body: unknown }> {
+    const plafond = Math.min(Math.max(o?.maxAnswer ?? INTERNAL_MAX_ANSWER, 1024), 4 * 1024 * 1024);
     if (!this.config) throw new Error("off");
     if (!path.startsWith("/geo/") || path.includes("..") || /[\s\\]/.test(path)) throw new Error("bad path");
     const bytes = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
@@ -243,7 +244,7 @@ export class GeoRelay {
     await new Promise<void>((resolve, reject) => {
       response.on("data", (c: Buffer) => {
         size += c.length;
-        if (size > INTERNAL_MAX_ANSWER) { abort(); reject(new Error("too large")); return; }
+        if (size > plafond) { abort(); reject(new Error("too large")); return; }
         parts.push(c);
       });
       response.on("end", () => resolve());

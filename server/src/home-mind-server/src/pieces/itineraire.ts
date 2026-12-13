@@ -41,7 +41,10 @@ export interface DonneesItineraire {
 
 export type ResolutionItineraire = { ok: true; donnees: DonneesItineraire } | { ok: false; erreur: string };
 
-export const REPLI_PIED_MAX_M = 3000;
+/** Le repli sans transports : à pied sous 2 km à vol d'oiseau, sinon en voiture. */
+export const REPLI_PIED_MAX_M = 2000;
+/** La réponse d'un trajet en transports (5 options, tracés, arrêts) dépasse les 64 Ko du relais : plafond d'1 Mo pour cet appel. */
+export const REPONSE_MAX = 1024 * 1024;
 export const PROCHE_M = 300;
 export const POINTS_MAX = 300;
 const QUI = "mur:itineraire";
@@ -58,62 +61,74 @@ function plier(s: string): string {
   return o;
 }
 
-const DECLENCHEUR = /\b(?:trajet|itineraire)\b|\bcomment (?:aller|se rendre|rejoindre|j'irais|je vais|y aller)\b/;
 const CONNECTEUR = "(?:jusqu'(?:a|au|aux)|jusque|vers|aux|au|a)";
 const MAISON = /^(?:chez moi|chez nous|la maison|ma maison|moi|ici|d'ici)$/;
 const TEMPS = /^(?:ce|cet|cette|hier|demain|aujourd|la semaine|le week|l'autre|avant|apres|ce soir)\b/;
 const MODE_FIN = /\s+(?:en (?:voiture|auto)|a pied|en transports?(?: en commun)?|en bus|en metro)\s*$/;
+/** Un mot de commande de la maison dans le début de la phrase : ce n'est pas une demande de trajet. */
+const COMMANDE = /\b(?:allume|allumer|eteins|eteindre|ouvre|ouvrir|ferme|fermer|lumieres?|baisse|monte|mets|met|active|desactive|lance|joue|coupe|regle|volet|volets|chauffage|prise)\b/;
+/** Où s'arrête la destination : un mot de temps (demain, ce soir, à 8 h, lundi…). */
+const TEMPS_FIN = /\s+(?:demain|apres-demain|ce (?:soir|matin|midi|week-end)|cet apres-midi|aujourd'hui|maintenant|tout de suite|dans \d+|(?:a|vers) \d{1,2} ?(?:h|heures?)(?: ?\d{2})?|(?:a|vers) \d{1,2}:\d{2}|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b.*$/;
+// La tournure de déplacement, en tête de demande (quelques mots de politesse avant, aucune commande) :
+// « trajet », « itinéraire », « comment aller / se rendre / je vais / on va », « pour aller ».
+const TOURNURE = "(?:trajet|itineraire|comment (?:aller|se rendre|je vais|on va|y aller)|pour aller|pour se rendre)";
+const TRAJET = new RegExp(`^((?:[a-z0-9'-]+ ){0,6}?)${TOURNURE}(?: pour (?:aller|se rendre))?(?: en (?:transports?|voiture|metro|bus))? (?:de (.+?) ${CONNECTEUR} (.+)|${CONNECTEUR} (.+))$`, "d");
+const REJOINDRE = /^((?:[a-z0-9'-]+ ){0,6}?)comment rejoindre (.+)$/d;
 
 function propre(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").replace(/^[\s,;:.]+|[\s,;:.!?]+$/g, "").trim();
 }
 
-/** « trajet / itinéraire / comment aller de X à Y » (ou « jusqu'à Y », « de chez moi ») : la référence, sinon rien. */
+/**
+ * « trajet / itinéraire / comment aller de X à Y » (ou « jusqu'à Y », « de chez moi ») : la référence, sinon rien.
+ * Resserrée : la tournure de déplacement est en tête de demande, sans mot de commande de la maison avant elle ;
+ * le « de » du départ suit directement la tournure (le « de » d'« une rue de la Paix » n'en est pas un) ;
+ * la destination s'arrête aux mots de temps.
+ */
 export function reconnaitreTrajet(question: string): RefItineraire | undefined {
   if (typeof question !== "string") return undefined;
   const brut = question.replace(/\s+/g, " ").trim();
   if (!brut || brut.length > 160) return undefined;
-  let p = plier(brut);
-  if (!DECLENCHEUR.test(p)) return undefined;
+  const plie = plier(brut);
 
   // Le mode dit en fin de phrase (« … en voiture », « … à pied »), puis la politesse.
-  let fin = p.replace(/\s*(?:s'il (?:te|vous) plait|stp|svp|merci)[\s.!?]*$/, "").replace(/[\s.!?]+$/, "");
+  let p = plie.replace(/\s*(?:s'il (?:te|vous) plait|stp|svp|merci)[\s.!?]*$/, "").replace(/[\s.!?]+$/, "");
   let mode: ModeItineraire | undefined;
-  const m = MODE_FIN.exec(fin);
+  const m = MODE_FIN.exec(p);
   if (m) {
     mode = /voiture|auto/.test(m[0]) ? "voiture" : /pied/.test(m[0]) ? "pied" : "transports";
-    fin = fin.slice(0, m.index);
+    p = p.slice(0, m.index);
   }
-  p = fin;
-  const longueur = p.length;
-  const original = brut.slice(0, longueur);
-  const lire = (debut: number, fin2: number): string => propre(original.slice(debut, fin2)).slice(0, 100);
-  const bout = (a: number, b: number): { de: "maison" } | { recherche: string } | undefined => {
-    const brutBout = lire(a, b);
-    const f = plier(brutBout);
+  const original = brut.slice(0, p.length);
+  const bout = (a: number, b: number, destination: boolean): { de: "maison" } | { recherche: string } | undefined => {
+    let t = original.slice(a, b);
+    if (destination) {
+      const c = TEMPS_FIN.exec(plier(t));
+      if (c) t = t.slice(0, c.index);
+    }
+    const texte = propre(t).slice(0, 100);
+    const f = plier(texte);
     if (!f || f.length < 2 || TEMPS.test(f)) return undefined;
-    return MAISON.test(f) ? { de: "maison" } : { recherche: brutBout };
+    return MAISON.test(f) ? { de: "maison" } : { recherche: texte };
   };
+  const fini = (de: "maison" | { recherche: string }, a: { recherche: string }): RefItineraire => ({ de, a, ...(mode ? { mode } : {}) });
 
-  // « de X à Y » : X jusqu'au premier connecteur, Y le reste.
-  const de = new RegExp(`\\bde (.+?) ${CONNECTEUR} (.+)$`, "d").exec(p);
-  if (de?.indices) {
-    const x = bout(de.indices[1]![0], de.indices[1]![1]);
-    const y = bout(de.indices[2]![0], de.indices[2]![1]);
-    if (x && y && !("de" in y)) return { de: "de" in x ? "maison" : x, a: y, ...(mode ? { mode } : {}) };
-    return undefined;
+  const t = TRAJET.exec(p);
+  if (t?.indices && !COMMANDE.test(t[1] ?? "")) {
+    if (t[3] !== undefined) {
+      // « de X à Y »
+      const x = bout(t.indices[2]![0], t.indices[2]![1], false);
+      const y = bout(t.indices[3]![0], t.indices[3]![1], true);
+      return x && y && !("de" in y) ? fini("de" in x ? "maison" : x, y) : undefined;
+    }
+    // « jusqu'à Y », « à Y », « vers Y » : depuis la maison.
+    const y = bout(t.indices[4]![0], t.indices[4]![1], true);
+    return y && !("de" in y) ? fini("maison", y) : undefined;
   }
-  // « jusqu'à Y », « à Y », « vers Y » : depuis la maison.
-  const vers = new RegExp(`(?:^| )(?:pour aller |pour se rendre |pour rejoindre )?${CONNECTEUR} (.+)$`, "d").exec(p);
-  if (vers?.indices) {
-    const y = bout(vers.indices[1]![0], vers.indices[1]![1]);
-    if (y && !("de" in y)) return { de: "maison", a: y, ...(mode ? { mode } : {}) };
-  }
-  // « comment rejoindre Y » : le verbe seul.
-  const rejoindre = /\bcomment rejoindre (.+)$/d.exec(p);
-  if (rejoindre?.indices) {
-    const y = bout(rejoindre.indices[1]![0], rejoindre.indices[1]![1]);
-    if (y && !("de" in y)) return { de: "maison", a: y, ...(mode ? { mode } : {}) };
+  const r = REJOINDRE.exec(p);
+  if (r?.indices && !COMMANDE.test(r[1] ?? "")) {
+    const y = bout(r.indices[2]![0], r.indices[2]![1], true);
+    return y && !("de" in y) ? fini("maison", y) : undefined;
   }
   return undefined;
 }
@@ -134,10 +149,13 @@ function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }
   return Math.sqrt(x * x + y * y) * 6371000;
 }
 
+/** Le biais de la recherche : la maison au centième de degré (≈ 1 km), jamais exacte (le moteur de recherche est extérieur). */
+const centieme = (x: number): number => Math.round(x * 100) / 100;
+
 const nomPlie = (s: string): string => plier(s).replace(/[^a-z0-9]+/g, " ").trim();
 
-async function appeler(geo: GeoItineraire, method: "GET" | "POST", path: `/geo/${string}`, body?: unknown): Promise<unknown> {
-  const r = await geo.internal(method, path, QUI, body);
+async function appeler(geo: GeoItineraire, method: "GET" | "POST", path: `/geo/${string}`, body?: unknown, maxAnswer?: number): Promise<unknown> {
+  const r = await geo.internal(method, path, QUI, body, maxAnswer ? { maxAnswer } : undefined);
   return r.status === 200 ? r.body : undefined;
 }
 
@@ -149,7 +167,7 @@ async function chercher(geo: GeoItineraire, qui: { recherche: string } | { lieu:
     if (!p || !nombre(p.lat) || !nombre(p.lon) || !valide(p.lat, p.lon)) return { erreur: "Ce lieu n'est pas connu d'igor-geo." };
     return { lieu: { nom: texte(p.name, 60) || "Lieu", lat: p.lat, lon: p.lon } };
   }
-  const b = await appeler(geo, "POST", "/geo/call/car_search", { query: qui.recherche.slice(0, 100), limit: 5, ...(maison ? { latitude: maison.lat, longitude: maison.lon } : {}) });
+  const b = await appeler(geo, "POST", "/geo/call/car_search", { query: qui.recherche.slice(0, 100), limit: 5, ...(maison ? { latitude: centieme(maison.lat), longitude: centieme(maison.lon) } : {}) });
   const liste = objet(b) && b.ok !== false && Array.isArray(b.results) ? b.results : [];
   const lieux: Lieu[] = [];
   for (const r of liste.slice(0, 10)) {
@@ -158,11 +176,14 @@ async function chercher(geo: GeoItineraire, qui: { recherche: string } | { lieu:
   }
   if (!lieux.length) return { erreur: `Je n'ai trouvé aucun lieu pour « ${qui.recherche.slice(0, 60)} ».` };
   const premier = lieux[0];
-  // Le premier qui porte exactement le nom demandé n'est pas ambigu ; sinon, un voisin de nom différent l'est.
+  // Écart assumé avec la fiche : le premier résultat qui porte exactement le nom demandé n'est pas ambigu (sinon
+  // « Nation » serait toujours ambigu avec « Nation (tram) »). La comparaison ne retire pas les articles (« la gare »
+  // n'est pas « Gare du Nord ») et ne regarde que les voisins du premier résultat. Sinon, un voisin de nom différent
+  // à moins de 300 m rend « plusieurs lieux » (3 noms au plus, 60 caractères chacun).
   if (nomPlie(premier.nom) !== nomPlie(qui.recherche)) {
     const proches = lieux.slice(1).filter((l) => metres(premier, l) < PROCHE_M && nomPlie(l.nom) !== nomPlie(premier.nom));
     if (proches.length) {
-      const noms = [premier, ...proches].map((l) => l.nom).filter((n, i, t) => t.indexOf(n) === i).slice(0, 4);
+      const noms = [premier, ...proches].map((l) => l.nom.slice(0, 60)).filter((n, i, t) => t.indexOf(n) === i).slice(0, 3);
       return { erreur: `Plusieurs lieux possibles pour « ${qui.recherche.slice(0, 60)} » : ${noms.join(" ; ")}. Ask the person which one (a question piece), then call again with the exact name.` };
     }
   }
@@ -208,18 +229,24 @@ export function donneesDuTrajet(route: unknown, mode: ModeItineraire, de: string
   }
   if (!trace.length) return undefined;
   const depart = typeof route.dep_time === "string" ? Date.parse(route.dep_time) : NaN;
-  const minutes = etapes.reduce((s, e) => s + e.minutes, 0);
+  // Porte à porte (attentes comprises) quand HERE le donne ; sinon la somme des étapes.
+  const minutes = mode === "transports" && nombre(route.trip_s) && route.trip_s > 0 ? Math.max(1, Math.round(route.trip_s / 60)) : etapes.reduce((s, e) => s + e.minutes, 0);
   return { tracé: trace, etapes, minutes, ...(Number.isFinite(depart) ? { depart } : {}), mode, de, a };
 }
 
 const GEO_MODE = { voiture: "car", pied: "pedestrian", transports: "transit" } as const;
 
-async function trajet(geo: GeoItineraire, de: Lieu, a: Lieu, mode: ModeItineraire): Promise<{ route?: unknown; sansCle?: boolean; erreur?: string }> {
-  const b = await appeler(geo, "POST", "/geo/call/route", { from: [de.lat, de.lon], to: [a.lat, a.lon], mode: GEO_MODE[mode], alternatives: 0 });
-  if (!objet(b)) return { erreur: "Le calcul du trajet n'a pas répondu." };
-  if (b.ok === true && objet(b.route)) return { route: b.route };
-  if (b.enabled === false) return { sansCle: true, erreur: "Le calcul d'itinéraire n'est pas disponible." };
-  return { erreur: mode === "transports" ? "Aucun trajet en transports en commun n'a été trouvé." : "Aucun trajet n'a été trouvé." };
+type Trajet = { route: unknown } | { introuvable: true; erreur: string } | { panne: true; erreur: string };
+
+async function trajet(geo: GeoItineraire, de: Lieu, a: Lieu, mode: ModeItineraire): Promise<Trajet> {
+  const b = await appeler(geo, "POST", "/geo/call/route", { from: [de.lat, de.lon], to: [a.lat, a.lon], mode: GEO_MODE[mode], alternatives: 0 }, REPONSE_MAX);
+  if (objet(b) && b.ok === true && objet(b.route)) return { route: b.route };
+  // Un trajet introuvable (HERE répond, rien à proposer) n'est pas une panne : pas de repli.
+  if (objet(b) && b.enabled === true && b.ok === false && /pas de transports|aucun trajet|no route/i.test(String(b.error ?? ""))) {
+    return { introuvable: true, erreur: mode === "transports" ? "Aucun trajet en transports en commun n'a été trouvé." : "Aucun trajet n'a été trouvé." };
+  }
+  if (objet(b) && b.enabled === false) return { panne: true, erreur: "Le calcul d'itinéraire n'est pas disponible." };
+  return { panne: true, erreur: "Le calcul du trajet n'a pas abouti." };
 }
 
 /**
@@ -246,12 +273,13 @@ export async function resoudreItineraire(ref: RefItineraire, geo: GeoItineraire 
     let mode = demande;
     let repli: string | undefined;
     let t = await trajet(geo, de, a, mode);
-    if (!t.route && demande === "transports" && t.sansCle) {
+    // Les transports en panne (pas de clé HERE, plafond atteint, service muet) : à pied ou en voiture, et on le dit.
+    if (!("route" in t) && demande === "transports" && "panne" in t) {
       mode = metres(de, a) < REPLI_PIED_MAX_M ? "pied" : "voiture";
       repli = `Pas d'horaires de transports : voici le trajet ${mode === "pied" ? "à pied" : "en voiture"}`;
       t = await trajet(geo, de, a, mode);
     }
-    if (!t.route) return { ok: false, erreur: t.erreur ?? "Aucun trajet n'a été trouvé." };
+    if (!("route" in t)) return { ok: false, erreur: t.erreur };
     const donnees = donneesDuTrajet(t.route, mode, de.nom, a.nom);
     if (!donnees) return { ok: false, erreur: "Le trajet reçu est illisible." };
     return { ok: true, donnees: { ...donnees, ...(repli ? { repli } : {}) } };

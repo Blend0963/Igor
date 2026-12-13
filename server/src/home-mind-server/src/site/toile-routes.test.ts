@@ -425,11 +425,22 @@ describe("l'itinéraire dit à la voix (niveau 1, sans composition ni modèle)",
     expect(appels).toEqual([]);
   });
 
-  it("igor-geo en panne : un texte clair à la place d'une carte vide", async () => {
+  it("igor-geo en panne : la phrase dit l'erreur, jamais une carte vide ni « Voici le trajet »", async () => {
     setPiecesAcces({ etats: async () => [MAISON] });
-    const plan = await composerEtPublier(b.d, "itinéraire jusqu'à la gare Saint-Lazare", "Voici.", "voix", MUR);
-    expect(plan.pieces).toMatchObject([{ type: "texte" }]);
-    expect(plan.pieces.some((p) => p.type === "explorer")).toBe(false);
+    const plan = await composerEtPublier(b.d, "itinéraire jusqu'à la gare Saint-Lazare", "", "voix", MUR);
+    expect(plan.pieces).toEqual([]);
+    expect(plan.phrase).toMatch(/pas disponibles/);
+    expect(plan.phrase).not.toMatch(/^Voici/);
+  });
+
+  it("deux lieux proches : la phrase propose les noms trouvés", async () => {
+    const deux = { enabled: true, internal: async () => ({ status: 200, body: { ok: true, results: [{ name: "République (métro)", lat: 48.8675, lon: 2.3638 }, { name: "République (tram)", lat: 48.8678, lon: 2.3641 }] } }) };
+    setPiecesAcces({ etats: async () => [MAISON], geo: deux });
+    const plan = await composerEtPublier(b.d, "comment aller à République", "", "voix", MUR);
+    expect(plan.pieces).toEqual([]);
+    expect(plan.phrase).toContain("République (métro)");
+    expect(plan.phrase).toContain("République (tram)");
+    expect(plan.phrase).not.toContain("Ask the person");
   });
 
   it("la demande écrite du mur passe par le même chemin", async () => {

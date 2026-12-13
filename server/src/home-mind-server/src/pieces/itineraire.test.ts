@@ -2,19 +2,20 @@ import { describe, expect, it } from "vitest";
 import { reconnaitreTrajet, resoudreItineraire, type GeoItineraire } from "./itineraire.js";
 import { resoudre } from "./resolveurs.js";
 import "./resolveurs-base.js";
+import { transportsRealiste } from "./itineraire-fixture.js";
 
 // Des lieux publics seulement : la « maison » des essais est la place de la République, à Paris.
 const MAISON = { lat: 48.8675, lon: 2.3638 };
 const ORLEANS = { name: "Porte d'Orléans", address: "Paris", lat: 48.8233, lon: 2.3258 };
 
-interface Appel { method: string; path: string; body: Record<string, unknown> }
+interface Appel { method: string; path: string; body: Record<string, unknown>; maxAnswer?: number }
 function faux(reponses: Array<{ status?: number; body: unknown } | "panne">, enabled = true): { geo: GeoItineraire; appels: Appel[] } {
   const appels: Appel[] = [];
   let i = 0;
   const geo: GeoItineraire = {
     enabled,
-    internal: async (method, path, _who, body) => {
-      appels.push({ method, path, body: (body ?? {}) as Record<string, unknown> });
+    internal: async (method, path, _who, body, o) => {
+      appels.push({ method, path, body: (body ?? {}) as Record<string, unknown>, ...(o?.maxAnswer ? { maxAnswer: o.maxAnswer } : {}) });
       const r = reponses[Math.min(i++, reponses.length - 1)];
       if (r === "panne") throw new Error("off");
       return { status: r.status ?? 200, body: r.body };
@@ -56,6 +57,20 @@ describe("reconnaitreTrajet (niveau 1, sans modèle)", () => {
     expect(reconnaitreTrajet("")).toBeUndefined();
     expect(reconnaitreTrajet("allume la lumière de chez moi à la cuisine")).toBeUndefined();
   });
+  it("les phrases de la maison qui ressemblent à un trajet n'en sont pas un", () => {
+    expect(reconnaitreTrajet("le trajet est bloqué à cause du tram")).toBeUndefined();
+    expect(reconnaitreTrajet("allume la lumière du trajet à la cave")).toBeUndefined();
+    expect(reconnaitreTrajet("comment j'irais mieux à la cuisine")).toBeUndefined();
+    expect(reconnaitreTrajet("comment je vais mieux")).toBeUndefined();
+    expect(reconnaitreTrajet("éteins la lumière, comment aller à la cave")).toBeUndefined();
+  });
+  it("une adresse garde son « de » ; la destination s'arrête aux mots de temps", () => {
+    expect(reconnaitreTrajet("comment aller au 12 rue de la Paix à Paris")).toEqual({ de: "maison", a: { recherche: "12 rue de la Paix à Paris" } });
+    expect(reconnaitreTrajet("comment je vais à l'école demain")).toEqual({ de: "maison", a: { recherche: "l'école" } });
+    expect(reconnaitreTrajet("itinéraire jusqu'à la gare du Nord ce soir")).toEqual({ de: "maison", a: { recherche: "la gare du Nord" } });
+    expect(reconnaitreTrajet("trajet jusqu'à Nation à 8 h")).toEqual({ de: "maison", a: { recherche: "Nation" } });
+    expect(reconnaitreTrajet("peux-tu me dire comment aller à Nation")).toEqual({ de: "maison", a: { recherche: "Nation" } });
+  });
 });
 
 describe("resoudreItineraire", () => {
@@ -96,6 +111,27 @@ describe("resoudreItineraire", () => {
     expect(r.donnees.tracé).toMatchObject([{ pied: false }]);
   });
 
+  it("transports en échec pour une autre raison (plafond, service) : repli à pied sous 2 km, sinon en voiture", async () => {
+    const proche = { name: "Gare de l'Est", lat: 48.877, lon: 2.359 };
+    const pied = { enabled: true, ok: true, route: { mode: "pedestrian", duration: 600, coords: [[2.3638, 48.8675], [2.359, 48.877]] } };
+    const a = faux([recherche(proche), { body: { enabled: true, ok: false, error: "plafond HERE atteint" } }, { body: pied }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Gare de l'Est" } }, a.geo, MAISON);
+    expect(a.appels[2].body.mode).toBe("pedestrian");
+    expect(r.ok && r.donnees).toMatchObject({ mode: "pied", repli: "Pas d'horaires de transports : voici le trajet à pied" });
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, coords: [[2.3638, 48.8675], [2.3258, 48.8233]] } };
+    const b = faux([recherche(ORLEANS), { status: 502, body: { error: "x" } }, { body: voiture }]);
+    const r2 = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, b.geo, MAISON);
+    expect(b.appels[2].body.mode).toBe("car");
+    expect(r2.ok && r2.donnees.mode).toBe("voiture");
+  });
+
+  it("aucun trajet en transports trouvé : pas de repli, une erreur", async () => {
+    const { geo, appels } = faux([recherche(ORLEANS), { body: { enabled: true, ok: false, error: "pas de transports en commun pour ce trajet" } }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
+    expect(r.ok).toBe(false);
+    expect(appels).toHaveLength(2);
+  });
+
   it("sans clé HERE, sous 3 km : à pied", async () => {
     const proche = { name: "Gare de l'Est", lat: 48.877, lon: 2.359 };
     const pied = { enabled: true, ok: true, route: { mode: "pedestrian", duration: 600, distance: 700, coords: [[2.3638, 48.8675], [2.359, 48.877]] } };
@@ -104,6 +140,34 @@ describe("resoudreItineraire", () => {
     expect(appels[2].body.mode).toBe("pedestrian");
     expect(r.ok && r.donnees.repli).toBe("Pas d'horaires de transports : voici le trajet à pied");
     expect(r.ok && r.donnees.tracé[0].pied).toBe(true);
+  });
+
+  it("le biais de la recherche est arrondi à 0,01° ; la maison exacte n'y va pas", async () => {
+    const { geo, appels } = faux([recherche(ORLEANS), { body: RER_J }]);
+    await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, { lat: 48.867512, lon: 2.363849 });
+    expect(appels[0].body).toMatchObject({ latitude: 48.87, longitude: 2.36 });
+  });
+
+  it("une réponse de transports réaliste (5 options, plus de 64 Ko) est lue avec un plafond d'1 Mo ; minutes = trip_s", async () => {
+    const gros = transportsRealiste();
+    expect(JSON.stringify(gros).length).toBeGreaterThan(64 * 1024);
+    const { geo, appels } = faux([recherche(ORLEANS), { body: gros }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
+    expect(appels[1].maxAnswer).toBe(1024 * 1024);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.donnees.tracé).toHaveLength(4);
+    expect(r.donnees.tracé.every((t) => t.coords.length <= 300)).toBe(true);
+    expect(r.donnees.minutes).toBe(39);
+    expect(r.donnees.etapes.map((e) => e.minutes)).toEqual([4, 11, 15, 6]);
+  });
+
+  it("un nom de lieu venu du service est coupé à 60 caractères dans l'erreur donnée au modèle", async () => {
+    const long = "Z".repeat(200);
+    const { geo } = faux([recherche({ name: long + "1", lat: 48.8675, lon: 2.3638 }, { name: long + "2", lat: 48.8678, lon: 2.3641 })]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Z" } }, geo, MAISON);
+    expect(!r.ok && r.erreur.length).toBeLessThan(400);
+    expect(!r.ok && r.erreur).not.toContain("Z".repeat(61));
   });
 
   it("le mode voiture demandé : un seul appel de trajet, sans repli", async () => {
