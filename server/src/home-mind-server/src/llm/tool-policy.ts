@@ -121,6 +121,10 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   if (SANTE_TOOLS.has(name) && (!turn.sante || turn.unattended || turn.fromDevice)) {
     return "The watch's health log is only read for the person asking, from their own phone or their own thread on the site: not available here.";
   }
+  // B2 : Deezer sur l'autoradio de la personne (llm/autoradio-deezer-outil.ts), même public que « rentrer ».
+  if (name === "autoradio_deezer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
+    return "The car's music is only for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
   if (name === "montre_rentrer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
     return "Going home with the watch is only for the person asking, from their own phone or their own thread on the site: not available here.";
   }

@@ -3,7 +3,8 @@ import { MusicAssistant } from "./ma.js";
 import { Lecteur } from "./lecteur.js";
 import { BaisseMusique, dureeDite, FILET_MS } from "./baisse.js";
 import { haSimule, salon } from "./ma-test-kit.js";
-import { resoudreMusique, resoudreMorceau, setMusiqueAcces } from "./pieces.js";
+import { memeMorceau, resoudreMusique, resoudreMorceau, setMusiqueAcces } from "./pieces.js";
+import { actionPermise } from "../pieces/agir.js";
 import { RelaisImages } from "../site/lecture/images.js";
 import { ReconnuesStore } from "./reconnues.js";
 
@@ -60,6 +61,9 @@ describe("les pièces de la musique", () => {
     setMusiqueAcces({ ma, lecteur: new Lecteur(ma), images: new RelaisImages(), proprietaire: () => "camille" });
     const r = await resoudreMusique({}, ctx());
     expect(r.ok && r.resume).toContain("So What");
+    // Les champs à plat que lit l'application Android.
+    expect(r.ok && r.donnees).toMatchObject({ lecteur: "media_player.salon", titre: "So What", etat: "lecture" });
+    expect(r.ok && Object.keys(r.donnees ?? {})).toEqual(expect.arrayContaining(["artiste", "album", "detail"]));
     expect(r.ok && r.boutons).toBeUndefined();
     const avec = await resoudreMusique({}, ctx(true));
     expect(avec.ok && avec.boutons?.map((b) => b.libelle)).toEqual(["Pause", "Suivant"]);
@@ -73,7 +77,21 @@ describe("les pièces de la musique", () => {
     setMusiqueAcces({ ma, lecteur: new Lecteur(ma), images: new RelaisImages(), reconnues, proprietaire: () => "camille" });
     const m = await resoudreMorceau({ reconnue: r.id }, ctx(true));
     expect(m.ok && m.donnees).toMatchObject({ titre: "Hey", media: "deezer://track/77", source: "Deezer" });
-    expect(m.ok && m.boutons?.map((b) => b.libelle)).toEqual(["Jouer à la maison", "Mettre dans la file"]);
+    expect(m.ok && m.boutons?.map((b) => b.libelle)).toEqual(["Jouer à la maison", "Ajouter à mes favoris", "Mettre dans la file"]);
     expect((await resoudreMorceau({ reconnue: r.id }, { ...ctx(), personne: "lea" })).ok).toBe(false);
+  });
+});
+
+describe("« Ajouter à mes favoris » d'un morceau", () => {
+  it("seulement le morceau qui joue (numéro Deezer, ou « artiste - titre » sans casse ni accents)", () => {
+    expect(memeMorceau("deezer://track/77", { etat: "lecture", deezer: "77" })).toBe(true);
+    expect(memeMorceau("deezer://track/77", { etat: "lecture", deezer: "78" })).toBe(false);
+    expect(memeMorceau("Pixies - Hey", { etat: "pause", titre: "HEY", artiste: "Pixiés" })).toBe(true);
+    expect(memeMorceau("Pixies - Hey", { etat: "arret", titre: "Hey", artiste: "Pixies" })).toBe(false);
+  });
+
+  it("l'action demande le droit du son", () => {
+    expect(actionPermise("musique_favori", { media: "deezer://track/77" }, { peutAppeler: () => true, son: true })).toBe(true);
+    expect(actionPermise("musique_favori", { media: "deezer://track/77" }, { peutAppeler: () => true, son: false })).toBe(false);
   });
 });

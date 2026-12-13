@@ -42,6 +42,7 @@ import { fuseauValide } from "./agenda/temps.js";
 import { mountAgenda } from "./site/agenda-routes.js";
 import { setAgendaAccess } from "./llm/agenda-outils.js";
 import { setMontreRentrerAccess } from "./llm/montre-rentrer-outil.js";
+import { setAutoradioDeezerAccess } from "./llm/autoradio-deezer-outil.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
 import type { IChatEngine, RequestUsage } from "./llm/interface.js";
@@ -319,6 +320,8 @@ export class Coeur {
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones `phone: "tout"` de la personne du tour.
     const messages = s.messages;
     setMontreRentrerAccess(messages ? { envoyer: (personne, mode) => messages.rentrer(personne, mode) } : undefined);
+    // B2 : Deezer sur l'autoradio de la personne du tour (llm/autoradio-deezer-outil.ts).
+    setAutoradioDeezerAccess(messages ? { envoyer: (personne, geste, texte) => messages.deezer(personne, geste, texte) } : undefined);
     this.prevenir = prevenirProprietaire({ proprietaire: () => this.proprietaire(), appareils, roles: s.roles, messages: s.messages, repli: s.repli });
     const maisonVoix = () => {
       const v = this.getSetting("maison_voix");

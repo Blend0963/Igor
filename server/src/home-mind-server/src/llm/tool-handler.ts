@@ -55,6 +55,7 @@ import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
 import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js";
 import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.js";
+import { executerAutoradioDeezer, isAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
 import { executerOutilPieces, isOutilPieces } from "./pieces-outils.js";
 import type { Compositeur } from "../pieces/compositeur.js";
@@ -276,7 +277,7 @@ async function runToolCall(
     return { error: PHONE_READ_REFUSAL };
   }
   // A note's or an event's words never reach the journal either: the tool's name only.
-  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) || isMusiquesReconnues(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) || isAutoradioDeezer(toolName) || isMusiquesReconnues(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;
@@ -334,6 +335,12 @@ async function runToolCall(
 
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones de la personne du tour ; le journal
     // ne dit que le nom de l'outil.
+    // B2 : Deezer sur l'autoradio de la personne du tour (llm/autoradio-deezer-outil.ts).
+    if (isAutoradioDeezer(toolName)) {
+      const out = executerAutoradioDeezer(input, ctx?.notesPour);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"}`);
+      return out;
+    }
     if (isMontreRentrer(toolName)) {
       const out = executerMontreRentrer(input, ctx?.notesPour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"}`);

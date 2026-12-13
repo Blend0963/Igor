@@ -24,7 +24,7 @@ import type { ReconnuesStore } from "../musique/reconnues.js";
 import { MusicAssistant, type PorteHaMusique } from "../musique/ma.js";
 import { Lecteur } from "../musique/lecteur.js";
 import { EcoutesStore, SuiviEcoutes } from "../musique/ecoutes.js";
-import { mountMusique } from "../musique/routes.js";
+import { boutonFavori, mountMusique } from "../musique/routes.js";
 import { setMusiqueAcces } from "../musique/pieces.js";
 import { PhrasesMusique } from "../musique/phrases.js";
 import { BaisseMusique } from "../musique/baisse.js";
@@ -88,7 +88,15 @@ export function brancherB2(o: {
   const suivi = new SuiviEcoutes(() => ecoutes);
 
   setVieAcces({ ...(o.agenda ? { agenda: o.agenda } : {}), ...(o.notes ? { notes: o.notes } : {}), proprietaire: o.proprietaire, fuseau: o.fuseau });
-  setMusiqueAcces({ ma, lecteur, images, ...(o.reconnues ? { reconnues: o.reconnues } : {}), proprietaire: o.proprietaire });
+  setMusiqueAcces({
+    ma, lecteur, images, ...(o.reconnues ? { reconnues: o.reconnues } : {}), proprietaire: o.proprietaire,
+    favori: async (l) => {
+      const bouton = boutonFavori(await o.ha.states(), l);
+      if (!bouton) return false;
+      await o.ha.call("button", "press", [bouton], {});
+      return true;
+    },
+  });
   setAnnoncesMaison({ retenir: (sorte, dire) => bureau.retenir(sorte, dire), avant: (texte) => baisse.annonce(texte) });
 
   // Le suivi des écoutes (toutes les 15 s, seulement quand Music Assistant est réglé) et le tic du Bureau.

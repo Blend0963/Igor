@@ -23,6 +23,8 @@ export interface AccesMusique {
   images: RelaisImages;
   reconnues?: ReconnuesStore;
   proprietaire: () => string | undefined;
+  /** « Ajouter à mes favoris » : presse le bouton favori du lecteur (le morceau qui joue) ; faux s'il n'y en a pas. */
+  favori?: (lecteur: string) => Promise<boolean>;
 }
 
 let acces: AccesMusique | undefined;
@@ -50,7 +52,9 @@ export async function resoudreMusique(ref: Record<string, unknown>, ctx: Context
   return {
     ok: true,
     donnees: {
-      lecteur, etat: e, suivants, ...(lecture.file ? { total: lecture.file.total } : {}),
+      // Les champs à plat que l'application Android lit déjà (titre, artiste, album, lecteur, etat
+      // « lecture » | « pause » | « arret » | « indisponible ») ; `detail` garde tout l'état pour les cartes.
+      lecteur, titre: e.titre ?? null, artiste: e.artiste ?? null, album: e.album ?? null, etat: e.etat, detail: e, suivants, ...(lecture.file ? { total: lecture.file.total } : {}),
       lecteurs: tous.map((x) => { const s = etatDuLecteur(x, x.entity_id, ctx.now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat }; }),
     },
     resume: e.etat === "lecture" ? `musique sur ${e.nom} : ${e.titre ?? "?"}${e.artiste ? `, de ${e.artiste}` : ""}` : `musique sur ${e.nom} : ${e.etat}`,
@@ -107,6 +111,7 @@ export async function resoudreMorceau(ref: Record<string, unknown>, ctx: Context
   const boutons = ctx.jeton
     ? [
         { libelle: "Jouer à la maison", genre: "action" as const, jeton: ctx.jeton({ libelle: "Jouer à la maison", outil: "musique_jouer", arguments: { media, type: "track", mode: "play" } }) },
+        { libelle: "Ajouter à mes favoris", genre: "action" as const, jeton: ctx.jeton({ libelle: "Ajouter à mes favoris", outil: "musique_favori", arguments: { media } }) },
         { libelle: "Mettre dans la file", genre: "action" as const, jeton: ctx.jeton({ libelle: "Mettre dans la file", outil: "musique_jouer", arguments: { media, type: "track", mode: "add" } }) },
       ].filter((b) => !!b.jeton)
     : [];
@@ -120,6 +125,17 @@ export async function resoudreMorceau(ref: Record<string, unknown>, ctx: Context
 }
 
 const MODES = ["play", "next", "add", "replace"] as const;
+
+const plier = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/** Le média d'une pièce `morceau` (`deezer://track/<n>` ou « artiste - titre ») est-il celui qui joue ? */
+export function memeMorceau(media: string, e: { etat: string; titre?: string; artiste?: string; deezer?: string }): boolean {
+  if (e.etat !== "lecture" && e.etat !== "pause") return false;
+  const dz = /^deezer:\/\/track\/(\d{1,20})$/.exec(media);
+  if (dz) return e.deezer === dz[1];
+  if (!e.titre) return false;
+  const attendu = plier(media);
+  return attendu === plier(e.titre) || (!!e.artiste && attendu === plier(`${e.artiste} - ${e.titre}`));
+}
 
 export function enregistrerPiecesMusique(): void {
   enregistrerResolveur("musique", resoudreMusique);
@@ -136,6 +152,21 @@ export function enregistrerPiecesMusique(): void {
       if (!lecteur) return { ok: false, message: PAS_REGLEE };
       await acces.ma.jouer(lecteur, { media: String(a.media), ...(a.type ? { type: a.type as TypeMedia } : {}), enqueue: (a.mode as (typeof MODES)[number]) ?? "play" });
       return { ok: true, message: a.mode === "add" ? "Ajouté à la file." : "C'est parti." };
+    },
+  });
+  // « Ajouter à mes favoris » : Home Assistant ne sait mettre en favori que le morceau qui joue (le bouton
+  // favori du lecteur) ; on vérifie donc que c'est bien lui, sinon on le dit au lieu de mettre autre chose.
+  enregistrerActionPiece("musique_favori", {
+    permis: (a, d) => d.son && typeof a.media === "string" && a.media.length > 0 && a.media.length <= 300
+      && (a.lecteur === undefined || (typeof a.lecteur === "string" && LECTEUR.test(a.lecteur))),
+    executer: async (a) => {
+      if (!acces?.favori) return { ok: false, message: PAS_REGLEE };
+      const lecteur = typeof a.lecteur === "string" ? a.lecteur : await acces.lecteur.parDefaut();
+      if (!lecteur) return { ok: false, message: PAS_REGLEE };
+      const e = (await acces.lecteur.lire(lecteur)).etat;
+      if (!memeMorceau(String(a.media), e)) return { ok: false, message: "Jouez-le d'abord : seul le morceau qui joue peut entrer dans les favoris." };
+      if (!(await acces.favori(lecteur))) return { ok: false, message: "Ce lecteur ne sait pas ajouter aux favoris." };
+      return { ok: true, message: "Ajouté à vos favoris." };
     },
   });
   enregistrerActionPiece("musique_commande", {
