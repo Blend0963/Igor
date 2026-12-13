@@ -377,24 +377,25 @@ export function createRouter(
   }
 
   /**
-   * Les pièces d'une demande dite (porte ha, hors fil) : celles du mur, ou rien. `muet` : le mur ne montre rien
-   * (piecesVoix est branchée et ne rend rien, ou jette) : la réponse ne lui est pas envoyée non plus.
+   * Les pièces d'une demande dite (porte ha, hors fil) : celles du mur, ou rien (clé retirée, pas de mur, ou
+   * une erreur). Que la réponse parte ensuite au mur, c'est le mur qui le décide (sa clé).
    */
-  async function piecesDeLaVoix(res: Response, isVoice: boolean, conversationId: string | undefined): Promise<{ pieces?: DemandePieces; muet: boolean }> {
-    if (!extras.piecesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return { muet: false };
+  async function piecesDeLaVoix(res: Response, isVoice: boolean, conversationId: string | undefined): Promise<{ pieces?: DemandePieces }> {
+    if (!extras.piecesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return {};
     try {
       const pieces = await extras.piecesVoix();
-      return pieces ? { pieces, muet: false } : { muet: true };
+      return pieces ? { pieces } : {};
     } catch {
-      return { muet: true };
+      return {};
     }
   }
 
   /** Une réponse de la voix de la maison (porte de Home Assistant, satellite, hors fil) part au mur, sans attente. */
-  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown, composition?: Composition, muet = false): void {
+  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown, composition?: Composition): boolean {
     voixMaison(res, isVoice, conversationId, "fin", typeof reponse === "string" ? reponse : "");
-    if (muet || !extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return;
+    if (!extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return false;
     try { if (composition) extras.mur(question, reponse, composition); else extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
+    return true;
   }
 
   function recordUsage(userId: string, conversationId: string | undefined, usage: RequestUsage | undefined): void {
@@ -492,9 +493,13 @@ export function createRouter(
           live ? { onChunk: live.chunk, onTurn: live.newTurn, onStatus: live.status } : undefined
         );
         recordUsage(request.userId, request.conversationId, response.usage);
-        versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition, voix.muet);
+        // La réponse ne part pas au mur (vide, hors porte) : son plan en cours est fini ici ; sinon le mur le finit.
+        if (!versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition)) voix.pieces?.fin?.();
         const title = await saveTitle?.().catch(() => undefined);
         res.json(title ? { ...response, title } : response);
+      } catch (err) {
+        voix.pieces?.fin?.();
+        throw err;
       } finally {
         live?.finish();
       }
@@ -604,11 +609,14 @@ export function createRouter(
             onTool: (t) => { send("tool", t); },
           }
         );
+      } catch (err) {
+        voix.pieces?.fin?.();
+        throw err;
       } finally {
         live?.finish();
       }
       recordUsage(request.userId, request.conversationId, response.usage);
-      versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition, voix.muet);
+      if (!versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition)) voix.pieces?.fin?.();
       await titled;
 
       // Send final complete response

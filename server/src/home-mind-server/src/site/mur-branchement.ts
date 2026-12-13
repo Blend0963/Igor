@@ -31,6 +31,7 @@ import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
+import { appareilDuMur, piecesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
@@ -136,7 +137,7 @@ export function brancherMur(o: {
 
   // Le plan en cours de chaque mur : vidé à toute publication.
   const enCours = new EnCoursMur();
-  const tableau = new TableauToile(Date.now, () => enCours.finirTout());
+  const tableau = new TableauToile();
   /** Les pièces d'un tour (ou d'un Récent rouvert) pour CE mur : ses droits clé présente, ses jetons. */
   const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string, demande?: string): DemandePieces => ({
     ecran: "mur",
@@ -168,14 +169,8 @@ export function brancherMur(o: {
       const demande = randomUUID();
       const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran, demande) : undefined;
       if (pieces) enCours.commencer(d.id, demande);
-      let r;
-      try {
-        r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
-      } catch (e) {
-        // Un tour en échec ne publie rien : son plan en cours est vidé (si c'est encore le sien).
-        if (pieces && enCours.lire(d.id)?.demande === demande) enCours.finir(d.id);
-        throw e;
-      }
+      // Le plan en cours est fini par la toile (toile-routes.ts) : après la publication, ou l'échec du tour.
+      const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
       return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}) };
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
@@ -272,18 +267,23 @@ export function brancherMur(o: {
   return {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
-      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition).catch(() => {});
+      const mur = appareilDuMur(o.devices.list(), roleMur.name);
+      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition)
+        .catch(() => {})
+        .finally(() => { if (mur) enCours.finir(mur); });
     },
     // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
-    piecesVoix: async (): Promise<DemandePieces | undefined> => {
-      if (!roleMur || etatCle(o.readState) !== "on") return undefined;
-      const mur = o.devices.list().find((x) => x.state === "active" && x.role === roleMur.name);
-      if (!mur) return undefined;
-      const reach = await o.reachOf(roleMur);
-      const demande = randomUUID();
-      enCours.commencer(mur.id, demande);
-      return demandeDuMur(roleMur, mur.id, reach, [...TYPES_PIECES], undefined, demande);
-    },
+    piecesVoix: () => piecesVoix({
+      ...(roleMur ? { roleMur: roleMur.name } : {}),
+      cle: etatCle(o.readState),
+      appareils: o.devices.list(),
+      construire: async (appareil) => {
+        const reach = await o.reachOf(roleMur!);
+        const demande = randomUUID();
+        enCours.commencer(appareil, demande);
+        return { ...demandeDuMur(roleMur!, appareil, reach, [...TYPES_PIECES], undefined, demande), fin: () => enCours.finirSi(appareil, demande) };
+      },
+    }),
     arreter: () => {
       clearInterval(minuterie);
       maison?.arreter();

@@ -36,12 +36,6 @@ describe("choisir (ordre fixe)", () => {
 });
 
 describe("TableauToile (version, 20 s entre deux modes)", () => {
-  it("une publication appelle surPublication (le plan en cours est vidé)", () => {
-    let n = 0;
-    const tab = new TableauToile(() => 0, () => { n++; });
-    tab.publier(PLAN, "mur");
-    expect(n).toBe(1);
-  });
 
   it("un plan publié passe en toile, la version augmente", () => {
     let t = 100 * S;

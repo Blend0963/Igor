@@ -40,6 +40,16 @@ describe("EnCoursMur : le plan en cours de chaque mur", () => {
     expect(e.lire("a")).toBeUndefined();
   });
 
+  it("finirSi : ne vide que la demande donnée", () => {
+    const e = new EnCoursMur(() => 0);
+    e.commencer("a", "d1");
+    e.commencer("a", "d2");
+    e.finirSi("a", "d1");
+    expect(e.lire("a")?.demande).toBe("d2");
+    e.finirSi("a", "d2");
+    expect(e.lire("a")).toBeUndefined();
+  });
+
   it("vidé au bout de 3 min", () => {
     let t = 0;
     const e = new EnCoursMur(() => t);

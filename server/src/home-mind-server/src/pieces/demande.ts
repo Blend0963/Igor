@@ -32,6 +32,8 @@ export interface DemandePieces {
   resumeEcran?: string;
   /** Appelé après chaque pièce gardée du tour (un remplacement compris) : le plan en cours du mur. Une exception est avalée. */
   surPiece?: (p: PieceIgor) => void;
+  /** Un tour dit dont la réponse ne partira pas au mur (échec, réponse vide) : vide son plan en cours. */
+  fin?: () => void;
 }
 
 export interface AccesPieces {

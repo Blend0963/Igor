@@ -108,6 +108,33 @@ describe("POST /toile/demander", () => {
     expect(b.d.plafond.compte()).toBe(1);
   });
 
+  it("une publication de niveau 1 pendant un tour en cours ne vide pas son plan", async () => {
+    const enCours = new EnCoursMur();
+    b.d.enCours = enCours;
+    enCours.commencer("autre", "d1");
+    await post("/toile/demander", { question: "Quelle est la météo ?" });
+    expect(enCours.lire("autre")?.demande).toBe("d1");
+  });
+
+  it("le tour du mur finit son plan en cours après la publication, et aussi après un échec", async () => {
+    const enCours = new EnCoursMur();
+    b.d.enCours = enCours;
+    const appareil = "m".repeat(24);
+    const repondre = b.d.repondre;
+    b.d.repondre = async (...a) => {
+      enCours.commencer(appareil, "d1");
+      return repondre(...a);
+    };
+    expect((await post("/toile/demander", { question: "compare ma conso" })).status).toBe(200);
+    expect(enCours.lire(appareil)).toBeUndefined();
+    b.d.repondre = async () => {
+      enCours.commencer(appareil, "d2");
+      throw new Error("boum");
+    };
+    expect((await post("/toile/demander", { question: "compare encore" })).status).toBe(502);
+    expect(enCours.lire(appareil)).toBeUndefined();
+  });
+
   it("composerEtPublier : une composition de la voix n'appelle pas oneShot, et le plan est publié", async () => {
     const plan = await composerEtPublier(b.d, "compare ma conso", "Voici.", "voix", MUR, undefined, b.composition);
     expect(b.appels.oneShot).toBe(0);
@@ -319,6 +346,17 @@ describe("GET /toile/etat", () => {
     expect((await lire()).en_cours).toMatchObject({ demande: "d2", pieces: [] });
     enCours.finir(appareil);
     expect((await lire()).en_cours).toBeUndefined();
+  });
+
+  it("clé retirée : la lecture vide aussi la table, un ancien plan ne revient pas à la clé reposée", async () => {
+    const enCours = new EnCoursMur();
+    b.d.enCours = enCours;
+    const appareil = "m".repeat(24);
+    enCours.commencer(appareil, "d1");
+    b.etats.set("binary_sensor.igor_cle", "off");
+    await fetch(b.url + "/toile/etat");
+    b.etats.set("binary_sensor.igor_cle", "on");
+    expect(enCours.lire(appareil)).toBeUndefined();
   });
 
   it("le mur reçoit mode, raison et version", async () => {

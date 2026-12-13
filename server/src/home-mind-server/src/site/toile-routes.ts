@@ -235,6 +235,8 @@ export function createToileRouter(d: ToileDeps): Router {
       return;
     }
     demandes.push(t);
+    // Le plan en cours de ce mur finit avec son tour : après la publication, ou après un échec.
+    const fini = (): void => { if (appareil) d.enCours?.finir(appareil); };
     // Le tour est accepté : la question en attente est consommée maintenant.
     if (reponseAttendue && appareil) questions.oublier(appareil);
     let reponse: string;
@@ -247,6 +249,7 @@ export function createToileRouter(d: ToileDeps): Router {
       // Un tour qui n'a pas abouti ne compte pas : il est rendu aux deux plafonds.
       toursDuJour.rendre();
       d.plafond.rendre();
+      fini();
       d.log?.(`[toile] tour d'Igor en échec : ${cause(e)}`);
       res.status(502).json({ error: "igor unavailable" });
       return;
@@ -255,11 +258,17 @@ export function createToileRouter(d: ToileDeps): Router {
     if (!reponse.trim() && !composition?.pieces.length) {
       toursDuJour.rendre();
       d.plafond.rendre();
+      fini();
       d.log?.("[toile] tour d'Igor sans réponse");
       res.status(502).json({ error: "vide", phrase: PHRASE_VIDE });
       return;
     }
-    const plan = await composerEtPublier(d, reponseAttendue ?? question, reponse, "mur", role, ecran, composition);
+    let plan: PlanToile;
+    try {
+      plan = await composerEtPublier(d, reponseAttendue ?? question, reponse, "mur", role, ecran, composition);
+    } finally {
+      fini();
+    }
     if (appareil) d.apresPlan?.(appareil, reponseAttendue ?? question, plan);
     // Une pièce question posée : la phrase suivante de ce mur, pendant 1 min, peut y répondre.
     const q = plan.question ? plan.pieces.find((p) => p.id === plan.question) : undefined;
@@ -305,7 +314,10 @@ export function createToileRouter(d: ToileDeps): Router {
     }
     // Le plan en cours : seulement clé présente (sinon le verrou et rien d'autre), pour CE mur.
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : undefined;
-    const suivi = !alarme && etatCle(d.readState) === "on" && appareil ? d.enCours?.lire(appareil) : undefined;
+    const cleOn = etatCle(d.readState) === "on";
+    // Clé retirée : la table est vidée aussi, un ancien plan ne revient pas à la clé reposée.
+    if (!cleOn && appareil) d.enCours?.finir(appareil);
+    const suivi = !alarme && cleOn && appareil ? d.enCours?.lire(appareil) : undefined;
     const enCours = suivi
       ? { demande: suivi.demande, pieces: pourLeRole({ v: 1, phrase: "", pieces: suivi.pieces, suite: [], niveau: 2, raison: "" }, d.catalogue(role)).pieces }
       : undefined;

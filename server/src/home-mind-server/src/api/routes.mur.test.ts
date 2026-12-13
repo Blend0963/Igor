@@ -6,9 +6,10 @@ import type { IChatEngine } from "../llm/interface.js";
 import type { IMemoryStore } from "../memory/interface.js";
 
 /** La voix de la maison publie sa réponse au mur ; rien d'autre ne le fait. */
-async function chat(porte: string | undefined, body: Record<string, unknown>, mur: (...a: any[]) => void, plus: { piecesVoix?: () => unknown; composition?: unknown; llm?: { chat: ReturnType<typeof vi.fn> } } = {}) {
+async function chat(porte: string | undefined, body: Record<string, unknown>, mur: (...a: any[]) => void, plus: { piecesVoix?: () => unknown; composition?: unknown; reponse?: string; jette?: boolean; llm?: { chat: ReturnType<typeof vi.fn> } } = {}) {
   const llm = (plus.llm ?? { chat: vi.fn() }) as unknown as IChatEngine & { chat: ReturnType<typeof vi.fn> };
-  llm.chat.mockResolvedValue({ response: "La lumière du salon est allumée.", actions: [], ...(plus.composition ? { composition: plus.composition } : {}) });
+  if (plus.jette) llm.chat.mockRejectedValue(new Error("boum"));
+  else llm.chat.mockResolvedValue({ response: plus.reponse ?? "La lumière du salon est allumée.", actions: [], ...(plus.composition ? { composition: plus.composition } : {}) });
   const memory = {} as IMemoryStore;
   const router = createRouter(llm, memory, "shodh", "0", undefined, undefined, undefined, undefined, undefined, undefined, {}, { mur, ...(plus.piecesVoix ? { piecesVoix: plus.piecesVoix as never } : {}) });
   const app = express();
@@ -65,11 +66,22 @@ describe("la réponse dite compose vraiment", () => {
     expect(chatMock.mock.calls[0][0].pieces).toBe(DEMANDE);
   });
 
-  it("clé retirée (piecesVoix rend undefined) : pas de pièces, et rien ne part au mur", async () => {
+  it("piecesVoix rend undefined (clé retirée, ou pas d'appareil mur actif) : pas de pièces ; la réponse part quand même au mur, qui décide seul (sa clé)", async () => {
     const mur = vi.fn();
     const chatMock = await lancer("ha", { message: "x", isVoice: true, conversationId: "ha:u:01" }, mur, { piecesVoix: () => undefined });
     expect(chatMock.mock.calls[0][0]).not.toHaveProperty("pieces");
-    expect(mur).not.toHaveBeenCalled();
+    expect(mur).toHaveBeenCalledWith("x", "La lumière du salon est allumée.");
+  });
+
+  it("fin : appelée quand llm.chat jette, ou quand la réponse est vide ; jamais quand la réponse part au mur", async () => {
+    const fin = vi.fn();
+    const piecesVoix = () => ({ ...DEMANDE, fin });
+    await lancer("ha", { message: "x", isVoice: true, conversationId: "ha:u:01" }, vi.fn(), { piecesVoix });
+    expect(fin).not.toHaveBeenCalled();
+    await lancer("ha", { message: "x", isVoice: true, conversationId: "ha:u:01" }, vi.fn(), { piecesVoix, reponse: "" });
+    expect(fin).toHaveBeenCalledTimes(1);
+    await lancer("ha", { message: "x", isVoice: true, conversationId: "ha:u:01" }, vi.fn(), { piecesVoix, jette: true });
+    expect(fin).toHaveBeenCalledTimes(2);
   });
 
   it("écrite, dans un fil ou par une autre porte : jamais de pièces, piecesVoix n'est même pas appelée", async () => {
@@ -87,10 +99,8 @@ describe("la réponse dite compose vraiment", () => {
     expect(mur).toHaveBeenCalledWith("x", "La lumière du salon est allumée.", composition);
   });
 
-  it("une piecesVoix qui jette ne casse pas la réponse (pas de pièces, rien au mur)", async () => {
-    const mur = vi.fn();
-    const chatMock = await lancer("ha", { message: "x", isVoice: true, conversationId: "ha:u:01" }, mur, { piecesVoix: () => { throw new Error("boum"); } });
+  it("une piecesVoix qui jette ne casse pas la réponse (pas de pièces)", async () => {
+    const chatMock = await lancer("ha", { message: "x", isVoice: true, conversationId: "ha:u:01" }, vi.fn(), { piecesVoix: () => { throw new Error("boum"); } });
     expect(chatMock.mock.calls[0][0]).not.toHaveProperty("pieces");
-    expect(mur).not.toHaveBeenCalled();
   });
 });

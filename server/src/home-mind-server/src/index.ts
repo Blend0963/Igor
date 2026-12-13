@@ -1,5 +1,6 @@
 import "dotenv/config";
 import type { Composition } from "./pieces/schema.js";
+import { voixComposee } from "./site/mur/pieces-voix.js";
 import express from "express";
 import cors from "cors";
 import { createRequire } from "module";
@@ -506,7 +507,8 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   diagnostics,
   models,
   mur: (question: string, reponse: string, composition?: Composition) => mur?.voix(question, reponse, composition),
-  piecesVoix: () => mur?.piecesVoix(),
+  // Un modèle local réglé garde la voix sur son chemin d'avant (site/mur/pieces-voix.ts).
+  ...(voixComposee(config) ? { piecesVoix: () => mur?.piecesVoix() } : {}),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   running,
   attachments,

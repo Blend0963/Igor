@@ -36,9 +36,9 @@ export class EnCoursMur {
     this.table.delete(appareil);
   }
 
-  /** Une publication vide le plan en cours de tous les murs (elle ne dit pas lequel). */
-  finirTout(): void {
-    this.table.clear();
+  /** Ne vide que si `demande` est encore la demande courante (un tour qui échoue ne vide pas le suivant). */
+  finirSi(appareil: string, demande: string): void {
+    if (this.table.get(appareil)?.demande === demande) this.table.delete(appareil);
   }
 
   lire(appareil: string): { demande: string; pieces: PieceIgor[] } | undefined {
