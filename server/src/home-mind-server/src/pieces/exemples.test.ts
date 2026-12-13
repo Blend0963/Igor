@@ -18,6 +18,6 @@ describe("les exemples du contrat des pièces", () => {
 
   it("couvre chaque type construit en phase A", () => {
     const types = new Set(fichiers.flatMap((f) => (JSON.parse(readFileSync(path.join(DOSSIER, f), "utf8")).pieces as Array<{ type: string }>).map((p) => p.type)));
-    for (const t of ["meteo", "question", "formulaire", "graphique-valeurs", "texte", "vignette", "explorer", "appareils", "commandes"]) expect(types).toContain(t);
+    for (const t of ["meteo", "question", "formulaire", "graphique-valeurs", "texte", "vignette", "explorer", "appareils", "commandes", "passages"]) expect(types).toContain(t);
   });
 });

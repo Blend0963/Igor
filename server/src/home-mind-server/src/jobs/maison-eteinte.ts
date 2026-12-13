@@ -84,6 +84,11 @@ export class MaisonEteinte {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Depuis quand la maison est éteinte (ms), ou undefined : lu par l'écran Nuit du mur (site/mur/nuit.ts). */
+  get eteinteDepuis(): number | undefined {
+    return this.depuis;
+  }
+
   private envoyer(sorties: Ordre[], to: string, value: "on" | "off"): void {
     if (this.dernier.get(to) === value) return;
     this.dernier.set(to, value);
@@ -149,7 +154,7 @@ export function demarrerMaisonEteinte(o: {
   abonner?: (f: () => void) => () => void;
   intervalleMs?: number;
   log?: (m: string) => void;
-}): { arreter(): void } | undefined {
+}): { arreter(): void; eteinteDepuis(): number | undefined } | undefined {
   const log = o.log ?? ((m: string) => console.log(m));
   let regles: ReglesMaison | undefined;
   try {
@@ -188,6 +193,7 @@ export function demarrerMaisonEteinte(o: {
   tick();
   log("[maison-eteinte] règle active");
   return {
+    eteinteDepuis: () => moteur.eteinteDepuis,
     arreter() {
       clearInterval(timer);
       try {

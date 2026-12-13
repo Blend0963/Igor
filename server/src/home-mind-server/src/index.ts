@@ -699,6 +699,14 @@ if (siteRolesFile && siteProxies.length) {
         ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         log: (line) => console.log(line),
+        // Écrans du mur (B1, site/mur/) : états, pièces de Home Assistant, agenda du propriétaire du mur, igor-geo.
+        ecrans: {
+          etats: () => siteHa.states(),
+          pieces: () => topology.getRooms().map((r) => ({ nom: r.name, entites: r.entities.map((e) => e.id) })),
+          agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
+          fuseau: () => coeur.fuseau(),
+          geo: geoRelay,
+        },
       });
       app.use("/site/app", createAppRouter({
         readState: etats.lire,

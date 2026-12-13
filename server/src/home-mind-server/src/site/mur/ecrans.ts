@@ -1,0 +1,281 @@
+/**
+ * Les routes des écrans du mur (équipe B1 : accueil, Maison, Récents, Nuit, Explorer), sous la porte du mur
+ * (`/site/app/mur/api/…`). Montées dans `api` de mur-router.ts, donc atteintes même verrouillé : chaque route
+ * vérifie elle-même le rôle `wall` et la clé (`binary_sensor.igor_cle` à "on"), sinon 403.
+ *
+ *   GET  /toile/accueil            agenda du jour, passages, lumières allumées (« Tout éteindre »), épingles, nuit
+ *   GET  /toile/maison             les pièces et leurs appareils (états, sans jeton)
+ *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
+ *   GET  /toile/passages           les passages de l'arrêt le plus proche de la maison
+ *   GET  /toile/recents            les Récents de ce mur
+ *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
+ *   POST /toile/recents/epingle    {id, oui}
+ *   POST /toile/recents/oublier    {id}
+ *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
+ *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
+ *
+ * Aucune réponse ne porte une commande : seulement des jetons opaques (jetons-mur.ts), revérifiés au toucher par
+ * `/pieces/agir`, qui pose la question des actions lourdes. Le journal ne dit ni position, ni titre, ni question.
+ */
+import express, { raw, Router, type Request, type Response } from "express";
+import type { Role } from "../roles.js";
+import { etatCle, type LireEtat } from "../mur-types.js";
+import type { EtatHa } from "../../pieces/resolveurs.js";
+import type { DroitsAction } from "../../pieces/agir.js";
+import type { ReglesMaison } from "../../jobs/maison-eteinte.js";
+import type { PlanToile } from "../toile-pieces.js";
+import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
+import { fabriqueJetons } from "./jetons-mur.js";
+import { detailPiece, lumieresAllumees, vueMaison, type PieceHa } from "./maison.js";
+import { blocNuit } from "./nuit.js";
+import type { SourcePassages } from "./passages.js";
+import type { RecentsMur, Recent } from "./recents.js";
+
+export interface PorteeMur {
+  lisible: (id: string) => boolean;
+  droits: DroitsAction;
+}
+
+export interface RendezVous {
+  titre: string;
+  debut: number;
+  journee: boolean;
+}
+
+export interface DepsEcrans {
+  readState: LireEtat;
+  etats: () => Promise<readonly EtatHa[]>;
+  /** Les pièces de Home Assistant (TopologyScanner) ; vide : « Toute la maison ». */
+  pieces: () => readonly PieceHa[];
+  /** Ce que ce rôle (effectif, clé présente) lit et commande. */
+  portee: (role: Role) => Promise<PorteeMur>;
+  /** Le propriétaire du mur (Device.owner), pour l'agenda et « Envoyer au téléphone ». */
+  proprietaire: (appareil: string) => string | undefined;
+  /** L'agenda du jour de cette personne (heure de la maison). */
+  agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
+  passages?: SourcePassages;
+  regles?: () => ReglesMaison | undefined;
+  eteinteDepuis?: () => number | undefined;
+  fuseau: () => string;
+  recents: RecentsMur;
+  /** Recompose ce plan pour ce mur (résolveurs avec jetons) et le publie ; undefined si plus rien ne se résout. */
+  rouvrir: (role: Role, appareil: string, r: Recent) => Promise<PlanToile | undefined>;
+  /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
+  envoyerLien?: (personne: string, lien: string) => number;
+  geo?: GeoRelay;
+  now?: () => number;
+  log?: (l: string) => void;
+}
+
+type AvecRole = Request & { role?: Role };
+const estMur = (role: Role | undefined): role is Role => !!role && (role as { wall?: boolean }).wall === true;
+const ID = /^[0-9a-f-]{36}$/;
+
+/** Minuit et minuit suivant à l'heure de la maison (approché par le décalage du fuseau à `now`). */
+export function journee(now: number, fuseau: string): { de: number; a: number } {
+  let decalage = 0;
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: fuseau, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+    decalage = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(now / 1000) * 1000;
+  } catch { /* fuseau inconnu : UTC */ }
+  const local = now + decalage;
+  const de = Math.floor(local / 86_400_000) * 86_400_000 - decalage;
+  return { de, a: de + 86_400_000 };
+}
+
+/** Un lien https vers OpenStreetMap pour ce point (jamais Google). */
+export function lienCarte(lat: number, lon: number): string {
+  const la = lat.toFixed(5), lo = lon.toFixed(5);
+  return `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`;
+}
+
+export function createEcransMurRouter(d: DepsEcrans): Router {
+  const router = Router();
+  const now = d.now ?? Date.now;
+  const log = d.log ?? (() => {});
+  const corps = express.json({ limit: "2kb" });
+
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer"], (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+
+  /** Le mur, clé présente, et son appareil ; sinon 403 (et undefined). */
+  const garde = (req: AvecRole, res: Response): { role: Role; appareil: string } | undefined => {
+    const role = req.role;
+    const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
+    if (!estMur(role) || !appareil || etatCle(d.readState) !== "on") {
+      res.status(403).json({ error: "not allowed" });
+      return undefined;
+    }
+    return { role, appareil };
+  };
+  const jetonsPour = (role: Role, appareil: string, p: PorteeMur) => fabriqueJetons({ porte: "mur", personne: "maison", role: role.name, appareil }, p.droits);
+
+  router.get("/toile/maison", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    try {
+      const p = await d.portee(g.role);
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible);
+      res.json({ pieces: v.pieces, reseau: v.reseau.length > 0 });
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+    }
+  });
+
+  router.get("/toile/maison/:piece", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const id = String(req.params.piece ?? "");
+    if (!/^[a-z0-9-]{1,48}$/.test(id)) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    try {
+      const p = await d.portee(g.role);
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible);
+      const detail = detailPiece(v, id, jetonsPour(g.role, g.appareil, p));
+      if (!detail) {
+        res.status(404).json({ error: "pièce inconnue" });
+        return;
+      }
+      res.json(detail);
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+    }
+  });
+
+  router.get("/toile/passages", async (req: AvecRole, res: Response) => {
+    if (!garde(req, res)) return;
+    res.json(d.passages ? await d.passages.proches() : { etat: "indisponible", departs: [] });
+  });
+
+  router.get("/toile/accueil", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const t = now();
+    let etats: readonly EtatHa[] = [];
+    let p: PorteeMur;
+    try {
+      p = await d.portee(g.role);
+      etats = await d.etats();
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+      return;
+    }
+    const f = jetonsPour(g.role, g.appareil, p);
+    const allumees = lumieresAllumees(etats, p.lisible);
+    const toutEteindre = allumees.length ? f.service("Tout éteindre", "light.turn_off", allumees.map((e) => e.entity_id)) : undefined;
+    // L'agenda du jour du propriétaire du mur : heure et titre seulement, 5 au plus, clé présente.
+    const personne = d.proprietaire(g.appareil);
+    let agenda: { titre: string; debut: number; journee: boolean }[] = [];
+    if (personne && d.agenda) {
+      const j = journee(t, d.fuseau());
+      try {
+        agenda = d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map((o) => ({ titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee }));
+      } catch { agenda = []; }
+    }
+    const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
+    res.json({
+      a: t,
+      agenda,
+      allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
+      epingles: d.recents.epingles(g.appareil).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
+      envoyer: !!(d.envoyerLien && personne),
+      nuit,
+    });
+  });
+
+  router.get("/toile/recents", (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    res.json({ recents: d.recents.liste(g.appareil).map(({ id, a, question, phrase, pieces, epingle }) => ({ id, a, question, phrase, epingle, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })) });
+  });
+
+  const lireId = (req: Request): string | undefined => {
+    const id = (req.body as { id?: unknown } | undefined)?.id;
+    return typeof id === "string" && ID.test(id) ? id : undefined;
+  };
+
+  router.post("/toile/recents/rouvrir", corps, async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const id = lireId(req);
+    const r = id ? d.recents.lire(g.appareil, id) : undefined;
+    if (!id || !r) {
+      res.status(id ? 404 : 400).json({ error: id ? "inconnu" : "bad request" });
+      return;
+    }
+    const plan = await d.rouvrir(g.role, g.appareil, r).catch(() => undefined);
+    if (!plan) {
+      res.status(410).json({ error: "plus disponible" });
+      return;
+    }
+    res.json({ plan });
+  });
+
+  router.post("/toile/recents/epingle", corps, (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const id = lireId(req);
+    const oui = (req.body as { oui?: unknown } | undefined)?.oui;
+    if (!id || typeof oui !== "boolean") {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!d.recents.epingler(g.appareil, id, oui)) {
+      res.status(d.recents.lire(g.appareil, id) ? 409 : 404).json({ error: d.recents.lire(g.appareil, id) ? "trop d'épingles" : "inconnu" });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post("/toile/recents/oublier", corps, (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const id = lireId(req);
+    if (!id) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    res.status(d.recents.oublier(g.appareil, id) ? 200 : 404).json({ ok: true });
+  });
+
+  router.post("/toile/envoyer", corps, (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const b = (req.body ?? {}) as { lat?: unknown; lon?: unknown };
+    const ok = (x: unknown, m: number): x is number => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= m;
+    if (!ok(b.lat, 90) || !ok(b.lon, 180) || Object.keys(b).some((k) => !["lat", "lon", "nom"].includes(k))) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const personne = d.proprietaire(g.appareil);
+    if (!personne || !d.envoyerLien) {
+      res.status(404).json({ error: "aucun téléphone" });
+      return;
+    }
+    const n = d.envoyerLien(personne, lienCarte(b.lat, b.lon));
+    log(`[mur] lieu envoyé au téléphone (${n})`);
+    res.json({ ok: true, telephones: n });
+  });
+
+  // igor-geo pour la carte du mur : le cookie du mur n'atteint pas /site/geo/.
+  router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }), (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const niveau = (g.role as { geo?: string }).geo;
+    if (!d.geo?.enabled || !niveau || niveau === "none") {
+      res.status(!d.geo?.enabled ? 503 : 403).json({ error: !d.geo?.enabled ? "carte indisponible" : "accès à la carte refusé pour ce rôle" });
+      return;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD" && req.get("x-igor-site") !== "1") {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    forwardTo(d.geo, req, res, "/site/app/mur/api/geo/", niveau as "carte" | "tout", `device:${g.appareil}|${g.role.name}`);
+  });
+
+  return router;
+}

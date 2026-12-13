@@ -32,6 +32,18 @@ import { TableauToile } from "./regisseur.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
+// Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/).
+import { TYPES_PIECES } from "../pieces/schema.js";
+import { Compositeur } from "../pieces/compositeur.js";
+import { contexteDuTour } from "../pieces/demande.js";
+import type { EtatHa } from "../pieces/resolveurs.js";
+import { depuisComposition, pourLeRole } from "./toile-pieces.js";
+import type { GeoRelay } from "./geo-relay.js";
+import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
+import { RecentsMur, fichierRecents } from "./mur/recents.js";
+import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
+import { serviceConfirme } from "./mur/service-confirme.js";
+import type { PieceHa } from "./mur/maison.js";
 
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
@@ -42,6 +54,8 @@ export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|
  */
 export function apiDuMur(siteApi: Router, son?: Router): Router {
   const api = Router();
+  // Écrans du mur (B1) : /service passe par la confirmation des actions lourdes (site/mur/service-confirme.ts).
+  api.use(serviceConfirme());
   api.use((req: Request, res: Response, next: NextFunction) => {
     let chemin = req.path;
     try { chemin = decodeURIComponent(chemin); } catch { /* illisible : testé tel quel */ }
@@ -84,6 +98,14 @@ export function brancherMur(o: {
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; composition?: Composition }>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   log?: (line: string) => void;
+  /** Écrans du mur (B1, site/mur/ecrans.ts) : les sources de l'accueil, de Maison, de Nuit et de l'Explorer. */
+  ecrans?: {
+    etats: () => Promise<readonly EtatHa[]>;
+    pieces: () => readonly PieceHa[];
+    agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
+    fuseau: () => string;
+    geo?: GeoRelay;
+  };
 }): BranchementMur {
   const log = o.log ?? (() => {});
   let regles: ReturnType<typeof lireRegles> | undefined;
@@ -103,6 +125,17 @@ export function brancherMur(o: {
   minuterie.unref?.();
 
   const tableau = new TableauToile();
+  /** Les pièces d'un tour (ou d'un Récent rouvert) pour CE mur : ses droits clé présente, ses jetons. */
+  const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string): DemandePieces => ({
+    ecran: "mur",
+    types,
+    acteur: { porte: "mur", personne: "maison", role: role.name, appareil },
+    droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
+    lisible: (id) => reach.mayRead(id),
+    cartes: catalogue(tableaux, role.dashboards),
+    ...(ecran ? { resumeEcran: ecran } : {}),
+  });
+  const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   const deps: ToileDeps = {
     oneShot: o.oneShot ?? (async () => undefined),
     repondre: async (question, role, appareil, extra) => {
@@ -112,17 +145,7 @@ export function brancherMur(o: {
       const reach = await o.reachOf(role);
       // Les pièces du tour (llm/pieces-outils.ts) : celles que la page dessine, les droits du mur clé présente,
       // les boutons ⚡ pour CE mur (revérifiés au toucher, pieces/agir-routes.ts).
-      const pieces: DemandePieces | undefined = extra?.types?.length
-        ? {
-            ecran: "mur",
-            types: extra.types,
-            acteur: { porte: "mur", personne: "maison", role: role.name, appareil: d.id },
-            droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
-            lisible: (id) => reach.mayRead(id),
-            cartes: catalogue(tableaux, role.dashboards),
-            ...(extra.ecran ? { resumeEcran: extra.ecran } : {}),
-          }
-        : undefined;
+      const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran) : undefined;
       const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
       return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}) };
     },
@@ -132,7 +155,58 @@ export function brancherMur(o: {
     alarmes: () => regles?.alarmes ?? [],
     plafond: new PlafondToile(),
     tableau,
+    apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
   };
+
+  // Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/ecrans.ts).
+  let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
+  const ecrans = o.ecrans;
+  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats }) : undefined;
+  if (passages) brancherPiecePassages(passages);
+  const routeurEcrans = ecrans
+    ? createEcransMurRouter({
+        readState: o.readState,
+        etats: ecrans.etats,
+        pieces: ecrans.pieces,
+        portee: async (role) => {
+          const reach = await o.reachOf(role);
+          return { lisible: (id) => reach.mayRead(id), droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true } };
+        },
+        proprietaire: (appareil) => o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner,
+        ...(ecrans.agenda ? { agenda: ecrans.agenda } : {}),
+        passages,
+        regles: () => regles,
+        eteinteDepuis: () => maisonEteinte?.eteinteDepuis(),
+        fuseau: ecrans.fuseau,
+        recents,
+        rouvrir: async (role, appareil, r) => {
+          // Le plan gardé, les données relues et des jetons neufs : aucun appel au modèle.
+          const reach = await o.reachOf(role);
+          const c = new Compositeur({ ecran: "mur", types: [...TYPES_PIECES], contexte: contexteDuTour(demandeDuMur(role, appareil, reach, [...TYPES_PIECES]), {}) });
+          for (const p of r.pieces) await c.montrer({ type: p.type, ref: p.ref });
+          const composition = await c.finir(r.phrase);
+          if (!composition?.pieces.length) return undefined;
+          const plan = depuisComposition(composition, r.phrase, "rouvert depuis les Récents");
+          tableau.publier(plan, "mur");
+          recents.ajouter(appareil, r.question, plan);
+          return pourLeRole(plan, catalogue(tableaux, role.dashboards));
+        },
+        ...(o.messages ? {
+          envoyerLien: (personne: string, lien: string) => {
+            // « Envoyer au téléphone » : l'ordre `lien` aux téléphones actifs (`phone: "tout"`) de cette personne.
+            let n = 0;
+            for (const t of o.devices.list()) {
+              const r = o.roles.find((x) => x.name === t.role);
+              if (t.state !== "active" || t.owner !== personne || (r as { phone?: string } | undefined)?.phone !== "tout") continue;
+              n += o.messages!.order(t.id, { kind: "lien", value: lien }) ?? 0;
+            }
+            return n;
+          },
+        } : {}),
+        ...(ecrans.geo ? { geo: ecrans.geo } : {}),
+        log,
+      })
+    : undefined;
 
   o.app.use("/site/app/mur", createMurRouter({
     registry: o.devices,
@@ -144,7 +218,7 @@ export function brancherMur(o: {
     siteApi: apiDuMur(o.siteApi, o.son),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
-    api: [createToileRouter(deps), ...(o.pieces ? [o.pieces] : [])],
+    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []), ...(o.pieces ? [o.pieces] : [])],
     log,
   }));
 
@@ -156,6 +230,7 @@ export function brancherMur(o: {
         log,
       })
     : undefined;
+  maisonEteinte = maison;
   if (!o.messages) log("Mur : pas de messages aux appareils, « maison éteinte » est désactivée");
 
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.

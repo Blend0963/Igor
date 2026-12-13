@@ -53,6 +53,8 @@ export interface ToileDeps {
   /** Les questions en attente, par mur (pieces/question-attente.ts). */
   questions?: QuestionsEnAttente;
   now?: () => number;
+  /** Écrans du mur (B1) : chaque plan publié par ce mur, pour ses Récents (site/mur/recents.ts). */
+  apresPlan?: (appareil: string, question: string, plan: PlanToile) => void;
 }
 
 export const MAX_QUESTION = 500;
@@ -180,6 +182,7 @@ export function createToileRouter(d: ToileDeps): Router {
     if (simple) {
       const plein = await remplir(simple, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
+      if (appareil) d.apresPlan?.(appareil, question, plein);
       res.json({ plan: pourLeRole(plein, cartes) });
       return;
     }
@@ -210,6 +213,7 @@ export function createToileRouter(d: ToileDeps): Router {
       return;
     }
     const plan = await composerEtPublier(d, reponseAttendue ?? question, reponse, "mur", role, ecran, composition);
+    if (appareil) d.apresPlan?.(appareil, reponseAttendue ?? question, plan);
     // Une pièce question posée : la phrase suivante de ce mur, pendant 1 min, peut y répondre.
     const q = plan.question ? plan.pieces.find((p) => p.id === plan.question) : undefined;
     if (appareil && q) {
