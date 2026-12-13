@@ -25642,6 +25642,238 @@
     });
     return b;
   }
+  // ----- les notifications sur le mur (lot L8 du « mur complet ») -----
+  // Une cloche dans la barre du bas, à gauche de « Demander à Igor », montrée seulement quand le site sert
+  // /notifications à ce mur (clé dans son réceptacle : clé retirée, le site répond 403 et la cloche disparaît).
+  // Sa pastille dit le nombre de non lues (plus récentes que la dernière ouverture du panneau, gardée par le
+  // navigateur du mur). Une notification nouvelle fait osciller la cloche, sans son. Le panneau, au-dessus de la
+  // barre : les notifications regroupées par source (Maison = Home Assistant, Igor, Autres), les plus récentes
+  // d'abord, l'heure, le titre et le texte (gras, listes et lignes ; tout en nœuds texte, jamais d'innerHTML) ;
+  // toucher une notification qui porte une note ou un rendez-vous ouvre l'onglet Notes ou Agenda, sinon la déplie ;
+  // « Effacer » sur chacune, « Tout effacer » avec un second toucher. Le site ne donne que des jetons opaques.
+  // Relu toutes les 30 s (par la boucle de lecture de la toile), toutes les 5 s quand le panneau est ouvert.
+  var NOTIFS_RELIRE_MS = 30000;
+  var NOTIFS_VU = "igor-mur-notifications-vu";
+  var NOTIFS_CLOCHE = "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21";
+  var NOTIFS_SOURCES = [["maison", "Maison", "Home Assistant"], ["igor", "Igor", ""], ["autres", "Autres", "envoyées par l'extérieur"]];
+  var TOILE_NOTIFS_CSS = [
+    ".barre > .gauche > button.cloche { position: relative; }",
+    ".barre > .gauche > button.cloche svg { transform-origin: 50% 8%; }",
+    ".barre > .gauche > button.cloche.sonne svg { animation: cloche-sonne 1.1s ease-in-out 2; }",
+    "@keyframes cloche-sonne { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }",
+    ".barre > .gauche > button.cloche.ouverte { " + TOILE_CHOISI + " }",
+    ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 19px; font-weight: 600; line-height: 32px; text-align: center; }",
+    ".cloche .pastille[hidden] { display: none; }",
+    ".panneau-notifs { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); max-height: calc(100% - var(--barre-h) - 140px); z-index: 140; display: flex; flex-direction: column;",
+    "  background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; overflow: hidden; animation: fondu 0.2s both; }",
+    ".panneau-notifs .n-tete { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
+    ".panneau-notifs .n-titre { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
+    ".panneau-notifs .n-titre svg { width: 40px; height: 40px; fill: currentColor; flex: none; }",
+    ".panneau-notifs .n-tete button { flex: none; min-height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; }",
+    ".panneau-notifs .n-tete .tout-effacer.confirmer { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".panneau-notifs .n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 8px 20px 20px; }",
+    ".panneau-notifs .n-sec { display: flex; align-items: baseline; gap: 12px; padding: 18px 10px 8px; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--t-dim); }",
+    ".panneau-notifs .n-sec i { font-style: normal; letter-spacing: 0; text-transform: none; color: var(--t-mute); }",
+    ".panneau-notifs .n-sec b { margin-left: auto; font-family: var(--t-num); font-weight: 500; color: var(--t-mute); letter-spacing: 0; }",
+    ".panneau-notifs .n { display: flex; align-items: flex-start; gap: 16px; margin: 0 0 10px; padding: 16px 12px 16px 20px; background: var(--t-card2); border-radius: 20px; border-left: 5px solid transparent; }",
+    ".panneau-notifs .n.nouvelle { border-left-color: var(--t-red); }",
+    ".panneau-notifs .n .n-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; background: transparent; padding: 0; min-height: 64px; border-radius: 0; }",
+    ".panneau-notifs .n .n-haut { display: flex; align-items: baseline; gap: 14px; }",
+    ".panneau-notifs .n .n-h { flex: none; font-family: var(--t-num); font-size: 22px; color: var(--t-mute); }",
+    ".panneau-notifs .n .n-t { flex: 1; min-width: 0; font-size: 27px; font-weight: 500; overflow-wrap: anywhere; }",
+    ".panneau-notifs .n .n-va { flex: none; font-size: 21px; color: var(--t-blue); }",
+    ".panneau-notifs .n .n-x { font-size: 24px; line-height: 1.35; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }",
+    ".panneau-notifs .n.ouverte .n-x { display: block; -webkit-line-clamp: none; }",
+    ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
+    ".panneau-notifs .n .n-x .li::before { content: '· '; color: var(--t-mute); }",
+    ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-dim); }",
+    ".panneau-notifs .n .effacer.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
+    ".panneau-notifs .n-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 28px; }",
+    ".panneau-notifs .n-panne { margin: 10px 0 0; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
+    "@media (prefers-reduced-motion: reduce) { .barre > .gauche > button.cloche.sonne svg, .panneau-notifs { animation: none; } }"
+  ].join("\n");
+
+  // Le texte d'une notification : lignes, « - » en puces, **gras** ; rien d'autre n'est interprété.
+  function notifsTexte(parent, texte) {
+    String(texte || "").split(/\n/).forEach(function (ligne) {
+      var t = ligne.trim();
+      if (!t) return;
+      var li = /^[-*•]\s+(.*)$/.exec(t), h = /^#{1,6}\s+(.*)$/.exec(t);
+      var d = el("div", li ? "li" : "", parent);
+      (li ? li[1] : h ? h[1] : t).split(/(\*\*[^*]+\*\*)/).forEach(function (part) {
+        if (!part) return;
+        var b = /^\*\*([^*]+)\*\*$/.exec(part);
+        if (b || h) el("strong", "", d, b ? b[1] : part); else d.appendChild(document.createTextNode(part));
+      });
+    });
+  }
+  function notifsHeure(a) {
+    if (typeof a !== "number" || !isFinite(a) || a <= 0) return "";
+    var d = new Date(a);
+    return d.toDateString() === new Date().toDateString() ? hhmm(d) : pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hhmm(d);
+  }
+  function notifsVu() { try { return Number(window.localStorage.getItem(NOTIFS_VU)) || 0; } catch (e) { return 0; } }
+  function notifsMarquerVu(a) { try { if (a > notifsVu()) window.localStorage.setItem(NOTIFS_VU, String(a)); } catch (e) { /* pas de stockage */ } }
+
+  // `gauche` : la rangée de gauche de la barre ; o : { api(), demander(chemin, init), poster(chemin, corps), avantOuvrir(), ouvrirOnglet(id) }.
+  function toileCloche(parent, gauche, o) {
+    var bouton = el("button", "cloche", gauche);
+    bouton.type = "button";
+    bouton.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + NOTIFS_CLOCHE + "'/></svg>";
+    var pastille = el("span", "pastille", bouton);
+    pastille.hidden = true;
+    bouton.setAttribute("aria-label", "Notifications");
+    bouton.hidden = true;
+    var p = el("div", "panneau-notifs", parent);
+    p.hidden = true;
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", "Notifications");
+    var tete = el("div", "n-tete", p);
+    var titre = el("div", "n-titre", tete);
+    titre.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + NOTIFS_CLOCHE + "'/></svg>";
+    el("span", "", titre, "Notifications");
+    var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
+    var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
+    var liste = el("div", "n-liste", p);
+    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0;
+
+    function nonLues() {
+      var vu = notifsVu();
+      return etat ? etat.notifications.filter(function (n) { return n.a > vu; }).length : 0;
+    }
+    function dessinerBouton() {
+      var n = ouvert ? 0 : nonLues();
+      pastille.hidden = !n;
+      pastille.textContent = n > 9 ? "9+" : String(n);
+      bouton.setAttribute("aria-label", n ? "Notifications, " + n + " non lue" + (n > 1 ? "s" : "") : "Notifications");
+      bouton.classList.toggle("ouverte", ouvert);
+    }
+    function sonner() {
+      bouton.classList.remove("sonne");
+      void bouton.offsetWidth;
+      bouton.classList.add("sonne");
+      setTimeout(function () { bouton.classList.remove("sonne"); }, 2400);
+    }
+    function remettreConfirmer() {
+      clearTimeout(confirmer); confirmer = null;
+      toutEff.classList.remove("confirmer");
+      toutEff.textContent = "Tout effacer";
+    }
+    function dessinerPanneau() {
+      liste.replaceChildren();
+      var ns = etat ? etat.notifications : [];
+      toutEff.hidden = !ns.length;
+      var vu = vuOuverture;
+      NOTIFS_SOURCES.forEach(function (s) {
+        var siennes = ns.filter(function (n) { return n.source === s[0]; });
+        if (!siennes.length) return;
+        var sec = el("div", "n-sec", liste, s[1]);
+        sec.dataset.source = s[0];
+        if (s[2]) el("i", "", sec, s[2]);
+        el("b", "", sec, String(siennes.length));
+        siennes.forEach(function (n) {
+          var l = el("div", "n" + (n.a > vu ? " nouvelle" : ""), liste);
+          l.dataset.source = s[0];
+          var corps = el("button", "n-corps", l); corps.type = "button";
+          var haut = el("div", "n-haut", corps);
+          el("span", "n-h", haut, notifsHeure(n.a));
+          el("span", "n-t", haut, n.titre || "");
+          if (n.ouvre === "notes" || n.ouvre === "agenda") el("span", "n-va", haut, n.ouvre === "notes" ? "Ouvrir la note ›" : "Ouvrir l'agenda ›");
+          if (n.texte) notifsTexte(el("div", "n-x", corps), n.texte);
+          corps.addEventListener("click", function () {
+            if (n.ouvre === "notes" || n.ouvre === "agenda") { fermerPanneau(); o.ouvrirOnglet(n.ouvre); return; }
+            l.classList.toggle("ouverte");
+          });
+          var x = el("button", "effacer", l, "Effacer"); x.type = "button";
+          x.setAttribute("aria-label", "Effacer « " + String(n.titre || "").slice(0, 60) + " »");
+          x.addEventListener("click", function () { effacer(n, x, l); });
+        });
+      });
+      if (!ns.length) el("div", "n-vide", liste, "Aucune notification.");
+      if (etat && etat.maison === "injoignable") el("div", "n-panne", liste, "Home Assistant ne répond pas : ses notifications manquent ici.");
+    }
+    function recevoir(j) {
+      var ns = Array.isArray(j.notifications) ? j.notifications.filter(function (n) { return n && typeof n.jeton === "string" && typeof n.a === "number"; }) : [];
+      var max = ns.reduce(function (m, n) { return Math.max(m, n.a); }, 0);
+      // Une notification plus récente que tout ce qu'a vu cette page (pas au premier chargement) : la cloche oscille.
+      if (etat && max > plusRecente && max > notifsVu()) sonner();
+      plusRecente = Math.max(plusRecente, max);
+      etat = { notifications: ns, maison: j.maison };
+      bouton.hidden = false;
+      if (ouvert) { notifsMarquerVu(max); if (!enCours) dessinerPanneau(); }
+      dessinerBouton();
+    }
+    function lire(force) {
+      if (!force && Date.now() - vuA < (ouvert ? 5000 : NOTIFS_RELIRE_MS)) return;
+      vuA = Date.now();
+      o.demander(o.api() + "/notifications").then(function (x) {
+        if (x.ok) return x.json();
+        // Clé retirée, ancien site, mur sans droit : pas de cloche.
+        if (x.status === 403 || x.status === 404) oublier();
+        return null;
+      }).then(function (j) { if (j && typeof j === "object") recevoir(j); }).catch(function () {});
+    }
+    function effacer(n, x, l) {
+      x.disabled = true;
+      o.poster(o.api() + "/notifications/effacer", { jeton: n.jeton }).then(function (r) {
+        if (r && (r.ok || r.status === 404)) {
+          if (etat) etat.notifications = etat.notifications.filter(function (m) { return m !== n; });
+          l.remove();
+          dessinerPanneau(); dessinerBouton();
+          lire(true);
+          return;
+        }
+        x.disabled = false; x.classList.add("rate"); x.textContent = "Pas effacée";
+      }).catch(function () { x.disabled = false; x.classList.add("rate"); x.textContent = "Pas effacée"; });
+    }
+    toutEff.addEventListener("click", function () {
+      if (!etat || !etat.notifications.length) return;
+      if (!confirmer) {
+        toutEff.classList.add("confirmer");
+        toutEff.textContent = "Toucher encore pour tout effacer";
+        confirmer = setTimeout(remettreConfirmer, 4000);
+        return;
+      }
+      remettreConfirmer();
+      var jetons = etat.notifications.map(function (m) { return m.jeton; }).slice(0, 50);
+      enCours = true;
+      o.poster(o.api() + "/notifications/tout-effacer", { jetons: jetons }).then(function (r) {
+        enCours = false;
+        if (r && r.ok) { etat.notifications = []; dessinerPanneau(); dessinerBouton(); }
+        lire(true);
+      }).catch(function () { enCours = false; lire(true); });
+    });
+    function ouvrir() {
+      o.avantOuvrir();
+      ouvert = true; p.hidden = false;
+      vuOuverture = notifsVu();
+      if (etat) notifsMarquerVu(plusRecente);
+      dessinerPanneau(); dessinerBouton();
+      lire(true);
+    }
+    function fermerPanneau() {
+      if (!ouvert) return;
+      ouvert = false; p.hidden = true;
+      remettreConfirmer();
+      dessinerBouton();
+    }
+    function oublier() {
+      fermerPanneau();
+      bouton.hidden = true; pastille.hidden = true;
+      etat = null; vuA = 0; plusRecente = 0;
+      liste.replaceChildren();
+    }
+    bouton.addEventListener("click", function () { if (ouvert) fermerPanneau(); else ouvrir(); });
+    fermer.addEventListener("click", fermerPanneau);
+    return {
+      bouton: bouton,
+      panneau: p,
+      lire: function (force) { lire(!!force); },
+      fermer: fermerPanneau,
+      // Verrou ou alarme : rien des notifications ne reste à l'écran.
+      oublier: oublier
+    };
+  }
   // ----- les boutons de réponse de la toile (croquis 128 B) -----
   // La suite d'une réponse d'Igor (2 à 4 boutons, contrat des pièces § 3) : posée juste au-dessus de la barre du
   // bas, à portée de doigt, valable 2 minutes (ensuite elle s'efface : les jetons ⚡ seraient périmés).
@@ -29596,7 +29828,9 @@
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS].join("\n"));
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
+        // Les notifications : la cloche de la barre et son panneau (L8).
+        TOILE_NOTIFS_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -29641,6 +29875,14 @@
       });
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
       toileBoutonVeille(this.barre.gauche, { api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
+      // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et son panneau.
+      this.cloche = toileCloche(r, this.barre.gauche, {
+        api: () => this.api,
+        demander: (chemin, init) => this.demander_(chemin, init),
+        poster: (chemin, corps) => this.poster(chemin, corps),
+        avantOuvrir: () => this.fermerTout(),
+        ouvrirOnglet: (id) => { if (window.igorMur && window.igorMur.ouvrirOnglet) window.igorMur.ouvrirOnglet(id); },
+      });
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
       // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
@@ -29756,6 +29998,7 @@
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;
       this.son.lire();
+      if (this.cloche) this.cloche.lire();
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -29832,6 +30075,7 @@
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
         if (this.homelab) this.homelab.oublier();
         this.son.oublier();
+        if (this.cloche) this.cloche.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
       // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
@@ -30101,7 +30345,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });
