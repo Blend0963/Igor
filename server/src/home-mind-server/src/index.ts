@@ -725,6 +725,7 @@ if (siteRolesFile && siteProxies.length) {
           agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,
+          ha: siteHa,
         },
       });
       app.use("/site/app", createAppRouter({

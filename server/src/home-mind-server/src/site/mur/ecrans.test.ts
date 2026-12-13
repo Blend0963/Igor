@@ -8,11 +8,14 @@ import { RecentsMur } from "./recents.js";
 import { JETONS } from "../../pieces/actions.js";
 import { JetonsFiche } from "./jetons-mur.js";
 import type { Role } from "../roles.js";
+import { MemoireMur } from "./memoire-mur.js";
+import { Transitions } from "./transitions.js";
+import type { Passages } from "./passages.js";
 
 const role = (o: Record<string, unknown>): Role => ({ name: "mur", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, ...o }) as unknown as Role;
 const MUR = role({ wall: true, geo: "carte" });
 const T = Date.UTC(2026, 11, 12, 9, 0);
-const E = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) => ({ entity_id, state, attributes });
+const E = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed?: string } => ({ entity_id, state, attributes });
 
 let server: Server;
 let url: string;
@@ -24,6 +27,13 @@ let veilles: string[];
 let fiches: JetonsFiche;
 let horloge: number;
 let lisibleFiche: (id: string) => boolean;
+let agendaCourant: { titre: string; debut: number; journee: boolean }[];
+let etatsCourants: ReturnType<typeof E>[];
+let passagesCourants: Passages;
+let memoire: MemoireMur;
+let agirAppels: { jeton: string }[];
+let agirReponse: { status: number; body: Record<string, unknown> };
+let appelPermis: (s: string) => boolean;
 const MUR_ID = "m".repeat(24);
 
 beforeEach(async () => {
@@ -33,15 +43,26 @@ beforeEach(async () => {
   veilles = [];
   horloge = T;
   lisibleFiche = () => true;
+  agendaCourant = [{ titre: "Dentiste", debut: T + 3_600_000, journee: false }, { titre: "Passé", debut: T - 5 * 3_600_000, journee: false }];
+  etatsCourants = [E("light.salon", "on"), E("light.cuisine", "off"), E("lock.entree", "locked"), E("sensor.proxmox_cpu", "12", { unit_of_measurement: "%" }), E("switch.vm_101", "on", { friendly_name: "VM 101" })];
+  passagesCourants = { etat: "indisponible", departs: [] };
+  memoire = new MemoireMur();
+  agirAppels = [];
+  agirReponse = { status: 200, body: { ok: true, etats: [] } };
+  appelPermis = (s) => s !== "lock.unlock";
   fiches = new JetonsFiche(() => horloge);
   recents = new RecentsMur({ now: () => T });
   const d: DepsEcrans = {
     readState: (id) => (id === "binary_sensor.igor_cle" ? { state: cle } : undefined),
-    etats: async () => [E("light.salon", "on"), E("light.cuisine", "off"), E("lock.entree", "locked"), E("sensor.proxmox_cpu", "12", { unit_of_measurement: "%" }), E("switch.vm_101", "on", { friendly_name: "VM 101" })],
+    etats: async () => etatsCourants,
     pieces: () => [{ nom: "Salon", entites: ["light.salon"] }],
-    portee: async () => ({ lisible: (id: string) => lisibleFiche(id), droits: { peutAppeler: (s) => s !== "lock.unlock", son: false } }),
+    portee: async () => ({ lisible: (id: string) => lisibleFiche(id), droits: { peutAppeler: (s) => appelPermis(s), son: false } }),
     proprietaire: (a) => (a === "m".repeat(24) ? "alice" : undefined),
-    agenda: () => [{ titre: "Dentiste", debut: T + 3_600_000, journee: false }, { titre: "Passé", debut: T - 5 * 3_600_000, journee: false }],
+    agenda: () => agendaCourant,
+    passages: { proches: async () => passagesCourants } as never,
+    memoire,
+    transitions: new Transitions(),
+    agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); return agirReponse; },
     fuseau: () => "Europe/Paris",
     recents,
     rouvrir: async (_r, _a, rec) => ({ v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
@@ -49,7 +70,7 @@ beforeEach(async () => {
     regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
     eteindreEcran: (a) => { veilles.push(a); return true; },
     fiches,
-    now: () => T,
+    now: () => horloge,
   };
   const app = express();
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -200,5 +221,115 @@ describe("la fiche d'une tuile (GET /toile/fiche)", () => {
     roleCourant = MUR;
     cle = "off";
     expect((await get(`/toile/fiche?ref=${j}`)).status).toBe(403);
+  });
+});
+
+describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre)", () => {
+  const lourdeOK = { ok: false, confirmer: "Verrouiller « Porte » ?", nonce: "N".repeat(22) };
+
+  const rdvProche = () => { agendaCourant = [{ titre: "Dentiste", debut: horloge + 40 * 60_000, journee: false }]; passagesCourants = { etat: "ok", departs: [{ mode: "RER", ligne: "B", direction: "Nord", min: 12 }] }; };
+  const proposition = async (): Promise<any> => ((await (await get("/toile/accueil")).json() as any).moments as any[]).find((m) => m.genre === "proposition");
+
+  it("l'accueil porte moments et autres, sans identifiant d'entité ni commande", async () => {
+    etatsCourants = [...etatsCourants, E("binary_sensor.fuite_cave", "on", { device_class: "moisture", friendly_name: "Fuite" })];
+    const a: any = await (await get("/toile/accueil")).json();
+    expect(a.moments.map((m: any) => m.genre)).toContain("alerte");
+    expect(a.autres).toBe(0);
+    expect(JSON.stringify(a.moments)).not.toContain("fuite_cave");
+  });
+
+  it("403 clé retirée, 403 hors d'un mur", async () => {
+    cle = "off";
+    expect((await post("/toile/moment/repondre", { id: "x", choix: "non" })).status).toBe(403);
+    cle = "on";
+    roleCourant = role({ wall: false });
+    expect((await post("/toile/moment/repondre", { id: "x", choix: "non" })).status).toBe(403);
+  });
+
+  it("400 pour un corps invalide : choix inconnu, id trop long ou absent, champ en trop", async () => {
+    expect((await post("/toile/moment/repondre", { id: "x", choix: "peut-etre" })).status).toBe(400);
+    expect((await post("/toile/moment/repondre", { id: "x".repeat(101), choix: "oui" })).status).toBe(400);
+    expect((await post("/toile/moment/repondre", { id: 3, choix: "oui" })).status).toBe(400);
+    expect((await post("/toile/moment/repondre", { choix: "oui" })).status).toBe(400);
+    expect((await post("/toile/moment/repondre", { id: "x", choix: "oui", jeton: "y" })).status).toBe(400);
+  });
+
+  it("404 pour un moment inconnu", async () => {
+    expect((await post("/toile/moment/repondre", { id: "proposition-inconnue", choix: "oui" })).status).toBe(404);
+  });
+
+  it("« Oui » sur un départ ouvre les passages, sans toucher à l'action ni au modèle", async () => {
+    rdvProche();
+    const p = await proposition();
+    expect(p.titre).toContain("Dentiste");
+    const r = await post("/toile/moment/repondre", { id: p.id, choix: "oui" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, ouvrir: { ecran: "passages" } });
+    expect(agirAppels).toEqual([]);
+    // Et la proposition ne revient pas tout de suite.
+    expect(await proposition()).toBeUndefined();
+  });
+
+  it("« Non » : la proposition s'efface ; deux « Non » sur le sujet le coupent", async () => {
+    rdvProche();
+    const p = await proposition();
+    expect((await post("/toile/moment/repondre", { id: p.id, choix: "non" })).status).toBe(200);
+    expect(await proposition()).toBeUndefined();
+    expect(memoire.coupe("depart", T)).toBe(false);
+    memoire.non("depart", T + 1000);
+    expect(memoire.coupe("depart", T)).toBe(true);
+  });
+
+  it("« Plus tard » écarte une alerte une heure", async () => {
+    agendaCourant = [];
+    etatsCourants = [...etatsCourants, E("binary_sensor.fuite_cave", "on", { device_class: "moisture", friendly_name: "Fuite" })];
+    const m = ((await (await get("/toile/accueil")).json() as any).moments as any[])[0];
+    expect((await post("/toile/moment/repondre", { id: m.id, choix: "plus_tard" })).status).toBe(200);
+    expect(((await (await get("/toile/accueil")).json() as any).moments as any[]).length).toBe(0);
+  });
+
+  it("« Oui » sur une alerte ouvre sa fiche par un jeton lié à ce mur", async () => {
+    etatsCourants = [...etatsCourants, E("binary_sensor.fuite_cave", "on", { device_class: "moisture", friendly_name: "Fuite" })];
+    const m = ((await (await get("/toile/accueil")).json() as any).moments as any[])[0];
+    const r: any = await (await post("/toile/moment/repondre", { id: m.id, choix: "oui" })).json();
+    expect(r.ouvrir.ecran).toBe("fiche");
+    expect(fiches.lire(r.ouvrir.ref, MUR_ID)).toEqual({ entite: "binary_sensor.fuite_cave" });
+  });
+
+  it("« Oui » sur la sécurité passe par le même chemin que /pieces/agir, avec le second toucher", async () => {
+    etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
+    const p = await proposition();
+    expect(p.titre).toContain("Porte");
+    agirReponse = { status: 200, body: lourdeOK };
+    const r: any = await (await post("/toile/moment/repondre", { id: p.id, choix: "oui" })).json();
+    expect(agirAppels.length).toBe(1);
+    expect(JETONS.lire(r.jeton)?.arguments).toMatchObject({ domain: "lock", service: "lock", entity_id: ["lock.entree"] });
+    expect(r).toMatchObject({ ok: false, confirmer: lourdeOK.confirmer, nonce: lourdeOK.nonce });
+  });
+
+  it("« Oui » sur une action que le rôle ne peut pas faire ouvre la fiche, sans agir", async () => {
+    etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
+    const p = await proposition();
+    appelPermis = () => false;
+    const r: any = await (await post("/toile/moment/repondre", { id: p.id, choix: "oui" })).json();
+    expect(agirAppels).toEqual([]);
+    expect(r.ouvrir.ecran).toBe("fiche");
+    expect(fiches.lire(r.ouvrir.ref, MUR_ID)).toEqual({ entite: "lock.entree" });
+  });
+
+  it("une entité devenue illisible : la proposition disparaît et « Oui » est refusé", async () => {
+    etatsCourants = [...etatsCourants, { ...E("sensor.capteur_cave", "unavailable", { friendly_name: "Capteur cave" }), last_changed: new Date(T - 90 * 60_000).toISOString() }];
+    const p = await proposition();
+    lisibleFiche = (id) => id !== "sensor.capteur_cave";
+    expect(await proposition()).toBeUndefined();
+    expect((await post("/toile/moment/repondre", { id: p.id, choix: "oui" })).status).toBe(404);
+  });
+
+  it("jamais de proposition la nuit", async () => {
+    rdvProche();
+    expect(await proposition()).toBeDefined();
+    horloge = T + 13 * 3_600_000; // 23 h à Paris
+    rdvProche();
+    expect(await proposition()).toBeUndefined();
   });
 });

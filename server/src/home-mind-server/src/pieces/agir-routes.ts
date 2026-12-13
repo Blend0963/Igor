@@ -81,7 +81,7 @@ const erreur = (res: Response, status: number, mot: string) => {
   res.status(status).json({ ok: false, error: mot });
 };
 
-interface Toucheur {
+export interface Toucheur {
   acteur: Acteur;
   qui: string;
   droits: DroitsAction;
@@ -172,68 +172,95 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
     const lu = corpsSchema.safeParse(deps.bodyOf ? deps.bodyOf(req) : corpsDe(req));
     if (!lu.success) return erreur(res, 400, "requête refusée");
 
-    const jeton = lu.data.jeton;
-    const lue = jetons.lire(jeton);
-    // Réservé tout de suite, avant tout `await` : deux touchers simultanés n'agissent jamais deux fois (I-5).
-    const garde = lue && memeActeur(lue.acteur, t.acteur) ? jetons.reserver(jeton) : undefined;
-    if (!garde) {
-      deps.log(`[pieces] ${t.qui} : bouton périmé`);
-      return erreur(res, 404, "bouton périmé");
-    }
-    try {
-      await agir(t, garde, lu.data, res);
-    } finally {
-      // Rendu s'il n'a pas été consommé (question posée, refus, répétable).
-      jetons.liberer(jeton);
-    }
-  });
-
-  async function agir(t: Toucheur, garde: ActionGardee, corps: z.infer<typeof corpsSchema>, res: Response): Promise<void> {
-    const jeton = corps.jeton;
-    const cible = cibleDeLAction(garde.outil, garde.arguments);
-    const quoi = `${garde.outil}${cible ? ` ${cible.service}` : ""}`;
-    const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites }) !== undefined;
-    if (!actionPermise(garde.outil, garde.arguments, t.droits) || (lourde && t.sansLourdes)) {
-      deps.log(`[pieces] ${t.qui} : ${quoi} : refusé`);
-      return erreur(res, 403, "not allowed");
-    }
-
-    // Les actions lourdes : une question d'abord, rien n'est fait ni consommé ; `confirme: true` ne vaut qu'avec le
-    // nonce de la question (30 s, lié à ce jeton) : sans lui, la question est reposée (M-1).
-    if (cible && lourde && !(corps.confirme === true && jetons.nonceValide(jeton, corps.nonce))) {
-      const noms = new Map<string, string>();
-      if (deps.ha.states) {
-        const etats = await deps.ha.states().catch(() => [] as EtatLu[]);
-        for (const e of etats) {
-          const n = e.attributes?.friendly_name;
-          if (cible.entites.includes(e.entity_id) && typeof n === "string") noms.set(e.entity_id, n);
-        }
-      }
-      const question = questionLourde({ service: cible.service, entites: cible.entites, nom: (id) => noms.get(id) }) ?? "Confirmer ?";
-      const nonce = jetons.poserNonce(jeton);
-      deps.log(`[pieces] ${t.qui} : ${quoi} : confirmation demandée`);
-      res.setHeader("Cache-Control", "no-store");
-      res.json({ ok: false, confirmer: question, ...(nonce ? { nonce } : {}) });
-      return;
-    }
-
-    jetons.consommer(jeton);
-    let fait;
-    try {
-      fait = await executerAction(garde.outil, garde.arguments, { appeler: (d, s, e, data) => deps.ha.call(d, s, e, data) });
-    } catch {
-      deps.log(`[pieces] ${t.qui} : ${quoi} : injoignable`);
-      return erreur(res, 502, "maison injoignable");
-    }
-    deps.log(`[pieces] ${t.qui} : ${quoi} : ${fait.ok ? "fait" : "échec"}`);
-    const relire = (fait.entites ?? []).filter((id) => t.lisible(id));
-    let etats: Array<{ entite: string; etat: string }> = [];
-    if (relire.length && deps.ha.states) {
-      const tous = await deps.ha.states().catch(() => [] as EtatLu[]);
-      etats = tous.filter((e) => relire.includes(e.entity_id)).map((e) => ({ entite: e.entity_id, etat: String(e.state).slice(0, 40) }));
-    }
+    const r = await agirSurJeton({ ha: deps.ha, log: deps.log }, jetons, t, lu.data);
     res.setHeader("Cache-Control", "no-store");
-    if (!fait.ok) return void res.status(502).json({ ok: false, error: "maison injoignable", ...(fait.message ? { message: fait.message } : {}) });
-    res.json({ ok: true, ...(fait.message ? { message: fait.message } : {}), etats });
+    res.status(r.status).json(r.body);
+  });
+}
+
+export interface ReponseAgir {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+const refus = (status: number, mot: string): ReponseAgir => ({ status, body: { ok: false, error: mot } });
+
+/**
+ * Le toucher d'un bouton ⚡ une fois l'acteur connu : le jeton (vivant, fabriqué pour CET acteur, réservé tout de
+ * suite), le droit recalculé, la question des actions lourdes (second toucher avec nonce), l'action, les états d'après.
+ * C'est le corps de `POST /pieces/agir`, partagé avec le « Oui » d'un moment du mur (site/mur/ecrans.ts) : le même
+ * chemin, jamais une seconde façon d'agir. Ne lève pas ; rend le statut et le corps de la réponse.
+ */
+export async function agirSurJeton(
+  deps: Pick<AgirDeps, "ha" | "log">,
+  jetons: JetonsAction,
+  t: Toucheur,
+  corps: { jeton: string; confirme?: boolean | undefined; nonce?: string | undefined },
+): Promise<ReponseAgir> {
+  const jeton = corps.jeton;
+  const lue = jetons.lire(jeton);
+  // Réservé tout de suite, avant tout `await` : deux touchers simultanés n'agissent jamais deux fois (I-5).
+  const garde = lue && memeActeur(lue.acteur, t.acteur) ? jetons.reserver(jeton) : undefined;
+  if (!garde) {
+    deps.log(`[pieces] ${t.qui} : bouton périmé`);
+    return refus(404, "bouton périmé");
   }
+  try {
+    return await executer(deps, jetons, t, garde, corps);
+  } finally {
+    // Rendu s'il n'a pas été consommé (question posée, refus, répétable).
+    jetons.liberer(jeton);
+  }
+}
+
+async function executer(
+  deps: Pick<AgirDeps, "ha" | "log">,
+  jetons: JetonsAction,
+  t: Toucheur,
+  garde: ActionGardee,
+  corps: { jeton: string; confirme?: boolean | undefined; nonce?: string | undefined },
+): Promise<ReponseAgir> {
+  const jeton = corps.jeton;
+  const cible = cibleDeLAction(garde.outil, garde.arguments);
+  const quoi = `${garde.outil}${cible ? ` ${cible.service}` : ""}`;
+  const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites }) !== undefined;
+  if (!actionPermise(garde.outil, garde.arguments, t.droits) || (lourde && t.sansLourdes)) {
+    deps.log(`[pieces] ${t.qui} : ${quoi} : refusé`);
+    return refus(403, "not allowed");
+  }
+
+  // Les actions lourdes : une question d'abord, rien n'est fait ni consommé ; `confirme: true` ne vaut qu'avec le
+  // nonce de la question (30 s, lié à ce jeton) : sans lui, la question est reposée (M-1).
+  if (cible && lourde && !(corps.confirme === true && jetons.nonceValide(jeton, corps.nonce))) {
+    const noms = new Map<string, string>();
+    if (deps.ha.states) {
+      const etats = await deps.ha.states().catch(() => [] as EtatLu[]);
+      for (const e of etats) {
+        const n = e.attributes?.friendly_name;
+        if (cible.entites.includes(e.entity_id) && typeof n === "string") noms.set(e.entity_id, n);
+      }
+    }
+    const question = questionLourde({ service: cible.service, entites: cible.entites, nom: (id) => noms.get(id) }) ?? "Confirmer ?";
+    const nonce = jetons.poserNonce(jeton);
+    deps.log(`[pieces] ${t.qui} : ${quoi} : confirmation demandée`);
+    return { status: 200, body: { ok: false, confirmer: question, ...(nonce ? { nonce } : {}) } };
+  }
+
+  jetons.consommer(jeton);
+  let fait;
+  try {
+    fait = await executerAction(garde.outil, garde.arguments, { appeler: (d, s, e, data) => deps.ha.call(d, s, e, data) });
+  } catch {
+    deps.log(`[pieces] ${t.qui} : ${quoi} : injoignable`);
+    return refus(502, "maison injoignable");
+  }
+  deps.log(`[pieces] ${t.qui} : ${quoi} : ${fait.ok ? "fait" : "échec"}`);
+  const relire = (fait.entites ?? []).filter((id) => t.lisible(id));
+  let etats: Array<{ entite: string; etat: string }> = [];
+  if (relire.length && deps.ha.states) {
+    const tous = await deps.ha.states().catch(() => [] as EtatLu[]);
+    etats = tous.filter((e) => relire.includes(e.entity_id)).map((e) => ({ entite: e.entity_id, etat: String(e.state).slice(0, 40) }));
+  }
+  if (!fait.ok) return { status: 502, body: { ok: false, error: "maison injoignable", ...(fait.message ? { message: fait.message } : {}) } };
+  return { status: 200, body: { ok: true, ...(fait.message ? { message: fait.message } : {}), etats } };
 }

@@ -3,7 +3,7 @@
  * (`/site/app/mur/api/…`). Montées dans `api` de mur-router.ts, donc atteintes même verrouillé : chaque route
  * vérifie elle-même le rôle `wall` et la clé (`binary_sensor.igor_cle` à "on"), sinon 403.
  *
- *   GET  /toile/accueil            agenda du jour, passages, lumières allumées (« Tout éteindre »), épingles, nuit
+ *   GET  /toile/accueil            agenda du jour, « En ce moment » (moments, autres), lumières allumées, épingles, nuit
  *   GET  /toile/maison             les pièces et leurs appareils (états, sans jeton)
  *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
  *   GET  /toile/passages           les passages de l'arrêt le plus proche de la maison
@@ -12,6 +12,7 @@
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
+ *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
  *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
@@ -27,12 +28,18 @@ import type { DroitsAction } from "../../pieces/agir.js";
 import type { ReglesMaison } from "../../jobs/maison-eteinte.js";
 import type { PlanToile } from "../toile-pieces.js";
 import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
-import { FICHES, fabriqueJetons, type JetonsFiche } from "./jetons-mur.js";
+import { FICHES, fabriqueJetons, jetonFiche, type JetonsFiche } from "./jetons-mur.js";
 import { ficheDe, voisinesDe } from "./fiche.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
-import { blocNuit } from "./nuit.js";
+import { blocNuit, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
+import type { ReponseAgir, Toucheur } from "../../pieces/agir-routes.js";
+import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
+import { proposer, rendezVousProche, type Geste, type PropositionFaite } from "./propositions.js";
+import { MemoireMur } from "./memoire-mur.js";
+import { Transitions } from "./transitions.js";
+import { VIDES } from "./reglages-moments.js";
 import type { SourcePassages } from "./passages.js";
 import type { RecentsMur, Recent } from "./recents.js";
 
@@ -74,6 +81,14 @@ export interface DepsEcrans {
   geo?: GeoRelay;
   /** Les jetons de fiche des tuiles (par défaut ceux du site, jetons-mur.ts). */
   fiches?: JetonsFiche;
+  /** La table des transitions (depuis quand chaque entité est dans son état), tenue par le branchement. */
+  transitions?: Transitions;
+  /** Les « Plus tard », « Non » et réglages des propositions (`mur-propositions.json`) ; sans elle, en mémoire. */
+  memoire?: MemoireMur;
+  /** `mur-moments.json` (sonnettes, alertes, fins) ; sans lui, aucune sonnette et les alertes par défaut. */
+  reglagesMoments?: () => ReglagesMoments;
+  /** Le toucher d'un bouton ⚡ par le chemin de `POST /pieces/agir` (jeton revérifié, second toucher des actions lourdes). */
+  agir?: (t: Toucheur, corps: { jeton: string }) => Promise<ReponseAgir>;
   now?: () => number;
   log?: (l: string) => void;
 }
@@ -106,7 +121,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -121,6 +136,9 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     return { role, appareil };
   };
+  const memoire = d.memoire ?? new MemoireMur();
+  const transitions = d.transitions ?? new Transitions();
+  const reglagesMoments = d.reglagesMoments ?? (() => VIDES);
   const jetonsPour = (role: Role, appareil: string, p: PorteeMur) => fabriqueJetons({ porte: "mur", personne: "maison", role: role.name, appareil }, p.droits);
 
   router.get("/toile/maison", async (req: AvecRole, res: Response) => {
@@ -203,6 +221,37 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     res.json(d.passages ? await d.passages.proches() : { etat: "indisponible", departs: [] });
   });
 
+  /** L'agenda du jour du propriétaire de ce mur (heure et titre) ; `panne` quand il est illisible. */
+  const agendaDuJour = (appareil: string, t: number): { agenda: { titre: string; debut: number; journee: boolean }[]; panne: boolean } => {
+    const personne = d.proprietaire(appareil);
+    if (!personne || !d.agenda) return { agenda: [], panne: false };
+    const j = journee(t, d.fuseau());
+    try {
+      return { agenda: d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map((o) => ({ titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee })), panne: false };
+    } catch {
+      return { agenda: [], panne: true };
+    }
+  };
+
+  /** « En ce moment » et la proposition d'Igor, recalculés à chaque lecture avec ce que CE rôle lit (clé présente). */
+  const calculerMoments = async (appareil: string, p: PorteeMur, etats: readonly EtatHa[], agenda: { titre: string; debut: number; journee: boolean }[], t: number): Promise<{ candidats: Candidat[]; proposition?: PropositionFaite }> => {
+    transitions.noter(etats, t);
+    const h = heureLocale(t, d.fuseau());
+    const nuit = h >= NUIT_DEBUT_H || h < NUIT_FIN_H;
+    const base: Omit<EntreeMoments, "proposition"> = {
+      etats, lisible: p.lisible, transitions, agenda,
+      minuteurs: minuteursDe(etats, p.lisible, t),
+      epingles: d.recents.epingles(appareil).map((r) => ({ id: r.id, titre: r.question || r.phrase })),
+      reglages: reglagesMoments(), memoire, alarmes: d.regles?.()?.alarmes ?? [], now: t,
+      ...(() => { const m = musiqueDe(etats, p.lisible); return m ? { musique: m } : {}; })(),
+    };
+    // Les passages ne sont lus que s'il y a un rendez-vous proche : jamais un appel à igor-geo pour rien.
+    let passages = false;
+    if (!nuit && d.passages && rendezVousProche(agenda, t)) passages = ((await d.passages.proches().catch(() => undefined))?.departs.length ?? 0) > 0;
+    const proposition = proposer({ ...base, nuit, passages });
+    return { candidats: candidatsDuMur({ ...base, ...(proposition ? { proposition: proposition.moment } : {}) }), ...(proposition ? { proposition } : {}) };
+  };
+
   router.get("/toile/accueil", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
@@ -221,19 +270,15 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const toutEteindre = allumees.length ? f.service("Tout éteindre", "light.turn_off", allumees.map((e) => e.entity_id)) : undefined;
     // L'agenda du jour du propriétaire du mur : heure et titre seulement, 5 au plus, clé présente.
     const personne = d.proprietaire(g.appareil);
-    let agenda: { titre: string; debut: number; journee: boolean }[] = [];
+    const lu = agendaDuJour(g.appareil, t);
+    const agenda = lu.agenda;
+    // Une panne n'est pas « rien à l'agenda » : le mur le dit (`pannes`).
     const pannes: string[] = [];
-    if (personne && d.agenda) {
-      const j = journee(t, d.fuseau());
-      try {
-        agenda = d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map((o) => ({ titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee }));
-      } catch {
-        // Une panne n'est pas « rien à l'agenda » : le mur le dit (`pannes`).
-        agenda = [];
-        pannes.push("agenda");
-        log("[mur] agenda illisible");
-      }
+    if (lu.panne) {
+      pannes.push("agenda");
+      log("[mur] agenda illisible");
     }
+    const { candidats } = await calculerMoments(g.appareil, p, etats, agenda, t);
     const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
     res.json({
       a: t,
@@ -241,9 +286,89 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
       epingles: d.recents.epingles(g.appareil).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
       envoyer: !!(d.envoyerLien && personne),
+      moments: candidats.slice(0, MOMENTS_MAX).map((c) => c.moment),
+      autres: Math.max(0, candidats.length - MOMENTS_MAX),
       nuit,
       ...(pannes.length ? { pannes } : {}),
     });
+  });
+
+  const CHOIX = new Set(["oui", "non", "plus_tard"]);
+  const NON_MASQUE_MS = 24 * 3_600_000;
+
+  // Oui, Non, Plus tard : « Oui » n'appelle jamais le modèle ; chaque règle a son geste. Le moment est recalculé
+  // pour CE rôle (une entité devenue illisible n'est plus un moment : 404), et une action repasse par le chemin de
+  // /pieces/agir (jeton revérifié, second toucher des actions lourdes).
+  router.post("/toile/moment/repondre", corps, async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const b = req.body as Record<string, unknown> | null | undefined;
+    const id = b?.id, choix = b?.choix;
+    if (!b || typeof b !== "object" || Array.isArray(b) || Object.keys(b).some((k) => k !== "id" && k !== "choix")
+      || typeof id !== "string" || id.length < 1 || id.length > 100 || typeof choix !== "string" || !CHOIX.has(choix)) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const t = now();
+    let p: PorteeMur, etats: readonly EtatHa[];
+    try {
+      p = await d.portee(g.role);
+      etats = await d.etats();
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+      return;
+    }
+    const { candidats, proposition } = await calculerMoments(g.appareil, p, etats, agendaDuJour(g.appareil, t).agenda, t);
+    const c = candidats.find((x) => x.moment.id === id);
+    if (!c) {
+      res.status(404).json({ error: "moment inconnu" });
+      return;
+    }
+    const genre = c.moment.genre;
+    log(`[mur] moment ${genre} : ${choix}`);
+    if (choix === "plus_tard") {
+      memoire.plusTard(id, t + PLUS_TARD_MS);
+      res.json({ ok: true });
+      return;
+    }
+    if (choix === "non") {
+      if (genre === "proposition" && proposition) {
+        memoire.non(proposition.sujet, t);
+        memoire.plusTard(id, t + NON_MASQUE_MS);
+      } else if (genre === "epingle") d.recents.epingler(g.appareil, id.slice("epingle-".length), false);
+      else memoire.plusTard(id, t + PLUS_TARD_MS);
+      res.json({ ok: true });
+      return;
+    }
+    // « Oui » : le geste de la règle, ou la fiche de l'entité regardée, ou rien.
+    const geste: Geste | undefined = genre === "proposition" ? proposition?.oui : c.entite ? { fiche: c.entite } : undefined;
+    if (genre === "proposition") memoire.plusTard(id, t + PLUS_TARD_MS);
+    const fiche = (entite: string): void => {
+      if (!p.lisible(entite)) {
+        res.status(404).json({ error: "moment inconnu" });
+        return;
+      }
+      res.json({ ok: true, ouvrir: { ecran: "fiche", ref: jetonFiche(g.appareil, entite, d.fiches ?? FICHES) } });
+    };
+    if (!geste) {
+      res.json({ ok: true });
+      return;
+    }
+    if ("ouvrir" in geste) {
+      res.json({ ok: true, ouvrir: { ecran: geste.ouvrir.ecran } });
+      return;
+    }
+    if ("fiche" in geste) return fiche(geste.fiche);
+    // Une action : un jeton lié à ce mur, seulement si ce rôle peut la faire ; sinon la fiche, jamais une action à l'aveugle.
+    const jeton = d.agir ? jetonsPour(g.role, g.appareil, p).service(geste.libelle, geste.service, geste.entites) : undefined;
+    if (!jeton || !d.agir) return fiche(geste.repli);
+    const r = await d.agir({ acteur: { porte: "mur", personne: "maison", role: g.role.name, appareil: g.appareil }, qui: `mur ${g.appareil}`, droits: p.droits, lisible: p.lisible }, { jeton });
+    if (typeof r.body.confirmer === "string") {
+      // Le second toucher : la page renvoie ce jeton et ce nonce à /pieces/agir.
+      res.json({ ok: false, confirmer: r.body.confirmer, ...(typeof r.body.nonce === "string" ? { nonce: r.body.nonce } : {}), jeton });
+      return;
+    }
+    res.status(r.status).json(r.body);
   });
 
   router.get("/toile/recents", (req: AvecRole, res: Response) => {

@@ -44,6 +44,11 @@ import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
+import { Transitions } from "./mur/transitions.js";
+import { MemoireMur, FICHIER_PROPOSITIONS } from "./mur/memoire-mur.js";
+import { lecteurReglagesMoments } from "./mur/reglages-moments.js";
+import { agirSurJeton, type AgirDeps } from "../pieces/agir-routes.js";
+import { JETONS } from "../pieces/actions.js";
 import { chargerReseau } from "./mur/reseau.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
@@ -74,6 +79,7 @@ export function apiDuMur(siteApi: Router, son?: Router): Router {
 
 export const FICHIER_MAISON = "maison-eteinte.json";
 const RELIRE_TABLEAUX_MS = 60_000;
+const TRANSITIONS_MS = 30_000;
 
 export interface BranchementMur {
   /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
@@ -116,6 +122,8 @@ export function brancherMur(o: {
     agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
     fuseau: () => string;
     geo?: GeoRelay;
+    /** Home Assistant pour le « Oui » d'un moment (le même chemin que /pieces/agir) ; sans lui, « Oui » ouvre la fiche. */
+    ha?: AgirDeps["ha"];
   };
 }): BranchementMur {
   const log = o.log ?? (() => {});
@@ -190,8 +198,22 @@ export function brancherMur(o: {
   const ecrans = o.ecrans;
   const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats }) : undefined;
   if (passages) brancherPiecePassages(passages);
+  // La table des transitions (depuis quand chaque entité est dans son état) : à chaque lecture de l'accueil, et toutes les 30 s.
+  const transitions = new Transitions();
+  const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
+  const noterTransitions = (): void => {
+    if (!ecrans) return;
+    ecrans.etats().then((e) => transitions.noter(e, Date.now())).catch(() => {});
+  };
+  noterTransitions();
+  const minuterieTransitions = setInterval(noterTransitions, TRANSITIONS_MS);
+  minuterieTransitions.unref?.();
   const routeurEcrans = ecrans
     ? createEcransMurRouter({
+        transitions,
+        memoire,
+        reglagesMoments: lecteurReglagesMoments(o.dataDir),
+        ...(ecrans.ha ? { agir: (t, corps) => agirSurJeton({ ha: ecrans.ha!, log }, JETONS, t, corps) } : {}),
         readState: o.readState,
         etats: ecrans.etats,
         pieces: ecrans.pieces,
@@ -286,6 +308,7 @@ export function brancherMur(o: {
     }),
     arreter: () => {
       clearInterval(minuterie);
+      clearInterval(minuterieTransitions);
       maison?.arreter();
     },
   };

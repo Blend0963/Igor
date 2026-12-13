@@ -19,6 +19,8 @@ export interface EtatHa {
   entity_id: string;
   state: string;
   attributes?: Record<string, unknown>;
+  /** Depuis quand l'état est celui-ci (ISO), quand Home Assistant le donne : lu par site/mur/transitions.ts. */
+  last_changed?: string;
 }
 
 /** Ce que la météo d'Igor offre aux pièces (site/meteo/service.ts `ServiceMeteo`). */
