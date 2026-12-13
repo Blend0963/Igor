@@ -11,6 +11,7 @@
  *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
+ *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
  *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
@@ -26,7 +27,10 @@ import type { DroitsAction } from "../../pieces/agir.js";
 import type { ReglesMaison } from "../../jobs/maison-eteinte.js";
 import type { PlanToile } from "../toile-pieces.js";
 import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
-import { fabriqueJetons } from "./jetons-mur.js";
+import { FICHES, fabriqueJetons, type JetonsFiche } from "./jetons-mur.js";
+import { ficheDe, voisinesDe } from "./fiche.js";
+import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
+import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { blocNuit } from "./nuit.js";
 import type { SourcePassages } from "./passages.js";
@@ -68,6 +72,8 @@ export interface DepsEcrans {
   /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
   eteindreEcran?: (appareil: string) => boolean;
   geo?: GeoRelay;
+  /** Les jetons de fiche des tuiles (par défaut ceux du site, jetons-mur.ts). */
+  fiches?: JetonsFiche;
   now?: () => number;
   log?: (l: string) => void;
 }
@@ -100,7 +106,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -146,6 +152,47 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
         return;
       }
       res.json(detail);
+    } catch {
+      res.status(502).json({ error: "maison injoignable" });
+    }
+  });
+
+  router.get("/toile/fiche", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const fiche = (d.fiches ?? FICHES).lire(typeof req.query.ref === "string" && JETON.test(req.query.ref) ? req.query.ref : undefined, g.appareil);
+    if (!fiche) {
+      res.status(404).json({ error: "fiche inconnue" });
+      return;
+    }
+    try {
+      const p = await d.portee(g.role);
+      const etats = await d.etats();
+      const e = etats.find((x) => x.entity_id === fiche.entite);
+      // Le rôle peut avoir changé depuis la tuile : l'entité est relue au toucher.
+      if (!e || !p.lisible(e.entity_id)) {
+        res.status(404).json({ error: "fiche inconnue" });
+        return;
+      }
+      const donnees = ficheDe(e, voisinesDe(e.entity_id, etats, p.lisible, d.registre?.()), p.lisible);
+      const f = jetonsPour(g.role, g.appareil, p);
+      // Jamais un bouton sans jeton : une action que ce rôle n'a pas le droit de faire n'est pas offerte.
+      const boutons = donnees.boutons
+        .map((b) => ({ b, jeton: f.service(b.libelle, b.service, b.entites, { repetable: true }) }))
+        .filter((x): x is { b: typeof x.b; jeton: string } => !!x.jeton)
+        .map(({ b, jeton }) => ({ libelle: b.libelle, jeton, ...(b.lourd ? { lourd: true } : {}) }));
+      const t = (d.now ?? Date.now)();
+      const piece = pieceIgorSchema.safeParse({
+        id: nouvelIdPiece(), type: "fiche", sorte: "native", titre: donnees.titre,
+        ref: { jeton: req.query.ref },
+        donnees: { titre: donnees.titre, ...(donnees.etat ? { etat: donnees.etat } : {}), lignes: donnees.lignes, boutons },
+        ...(boutons.length ? { vit_jusqua: t + DUREE_BOUTONS_MS } : {}),
+      });
+      if (!piece.success) {
+        res.status(502).json({ error: "fiche illisible" });
+        return;
+      }
+      res.json({ piece: piece.data });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }

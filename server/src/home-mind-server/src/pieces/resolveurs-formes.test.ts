@@ -184,3 +184,21 @@ describe("la chronologie", () => {
     expect(ev[29].a).toBe(T - 60_000);
   });
 });
+
+describe("le contexte d'un tour de mur", () => {
+  it("les tuiles portent un jeton de fiche lié à ce mur, seulement pour un mur", async () => {
+    const { contexteDuTour } = await import("./demande.js");
+    const { FICHES } = await import("../site/mur/jetons-mur.js");
+    const demande = (porte: "mur" | "site") => ({
+      ecran: "mur" as const, types: ["mosaique" as const], acteur: { porte, personne: "maison", role: "mur", ...(porte === "mur" ? { appareil: "mur-test" } : {}) },
+      droits: { peutAppeler: () => true, son: false }, lisible: () => true,
+    });
+    const c = contexteDuTour(demande("mur"), { etatsDeSecours: async () => LAB, now: () => T });
+    const t = tuiles(await resoudre("mosaique", ref("mosaique"), c));
+    expect(t.length).toBeGreaterThan(0);
+    expect(FICHES.lire(t[0].jeton, "mur-test")).toBeTruthy();
+    expect(FICHES.lire(t[0].jeton, "autre-mur")).toBeUndefined();
+    const s = contexteDuTour(demande("site"), { etatsDeSecours: async () => LAB, now: () => T });
+    expect(tuiles(await resoudre("mosaique", ref("mosaique"), s)).every((x) => !x.jeton)).toBe(true);
+  });
+});

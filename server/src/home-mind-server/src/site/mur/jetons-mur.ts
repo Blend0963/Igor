@@ -5,6 +5,7 @@
  * recalculé) et pose la question des actions lourdes (site/mur/lourdes.ts). Aucun bouton du mur ne porte
  * une commande : seulement un jeton opaque, qui vit 2 minutes.
  */
+import { randomBytes } from "node:crypto";
 import { JETONS, type Acteur, type JetonsAction } from "../../pieces/actions.js";
 import { actionPermise, type DroitsAction } from "../../pieces/agir.js";
 
@@ -23,4 +24,55 @@ export function fabriqueJetons(acteur: Acteur, droits: DroitsAction, jetons: Jet
       return jetons.creer({ acteur, libelle: libelle.slice(0, 60), outil: "call_service", arguments: args, usage: o?.repetable ? "repetable" : "unique" });
     },
   };
+}
+
+/** Un jeton de fiche vit 10 minutes ; au plus tant de jetons de fiche vivants à la fois. */
+export const DUREE_FICHE_MS = 10 * 60_000;
+export const FICHES_MAX = 2_000;
+
+/**
+ * Les jetons de fiche : une tuile du mur porte un jeton opaque (128 bits), pas un identifiant d'entité. Il est
+ * lié à l'appareil du mur qui l'a reçu et vit 10 minutes ; `GET /toile/fiche` le rend à l'entité, revérifiée.
+ * En mémoire seulement : un redémarrage les rend tous caducs.
+ */
+export class JetonsFiche {
+  private readonly fiches = new Map<string, { appareil: string; entite: string; expire: number }>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  creer(appareil: string, entite: string): string {
+    const t = this.now();
+    for (const [k, f] of this.fiches) if (f.expire <= t) this.fiches.delete(k);
+    while (this.fiches.size >= FICHES_MAX) {
+      const premier = this.fiches.keys().next().value;
+      if (premier === undefined) break;
+      this.fiches.delete(premier);
+    }
+    const jeton = randomBytes(16).toString("base64url");
+    this.fiches.set(jeton, { appareil, entite, expire: t + DUREE_FICHE_MS });
+    return jeton;
+  }
+
+  /** L'entité d'un jeton vivant, reçu par CET appareil ; undefined sinon (inconnu, expiré, ou d'un autre mur). */
+  lire(jeton: unknown, appareil: string): { entite: string } | undefined {
+    if (typeof jeton !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(jeton)) return undefined;
+    const f = this.fiches.get(jeton);
+    if (!f) return undefined;
+    if (f.expire <= this.now()) {
+      this.fiches.delete(jeton);
+      return undefined;
+    }
+    return f.appareil === appareil ? { entite: f.entite } : undefined;
+  }
+
+  get taille(): number {
+    return this.fiches.size;
+  }
+}
+
+export const FICHES = new JetonsFiche();
+
+/** Le jeton de fiche d'une entité pour ce mur (10 minutes). */
+export function jetonFiche(appareil: string, entityId: string, fiches: JetonsFiche = FICHES): string {
+  return fiches.creer(appareil, entityId);
 }

@@ -6,6 +6,7 @@ import type { Server } from "node:http";
 import { createEcransMurRouter, journee, lienCarte, type DepsEcrans } from "./ecrans.js";
 import { RecentsMur } from "./recents.js";
 import { JETONS } from "../../pieces/actions.js";
+import { JetonsFiche } from "./jetons-mur.js";
 import type { Role } from "../roles.js";
 
 const role = (o: Record<string, unknown>): Role => ({ name: "mur", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, ...o }) as unknown as Role;
@@ -20,18 +21,25 @@ let roleCourant: Role;
 let envois: { personne: string; lien: string }[];
 let recents: RecentsMur;
 let veilles: string[];
+let fiches: JetonsFiche;
+let horloge: number;
+let lisibleFiche: (id: string) => boolean;
+const MUR_ID = "m".repeat(24);
 
 beforeEach(async () => {
   cle = "on";
   roleCourant = MUR;
   envois = [];
   veilles = [];
+  horloge = T;
+  lisibleFiche = () => true;
+  fiches = new JetonsFiche(() => horloge);
   recents = new RecentsMur({ now: () => T });
   const d: DepsEcrans = {
     readState: (id) => (id === "binary_sensor.igor_cle" ? { state: cle } : undefined),
-    etats: async () => [E("light.salon", "on"), E("light.cuisine", "off"), E("lock.entree", "locked"), E("sensor.proxmox_cpu", "12", { unit_of_measurement: "%" })],
+    etats: async () => [E("light.salon", "on"), E("light.cuisine", "off"), E("lock.entree", "locked"), E("sensor.proxmox_cpu", "12", { unit_of_measurement: "%" }), E("switch.vm_101", "on", { friendly_name: "VM 101" })],
     pieces: () => [{ nom: "Salon", entites: ["light.salon"] }],
-    portee: async () => ({ lisible: () => true, droits: { peutAppeler: (s) => s !== "lock.unlock", son: false } }),
+    portee: async () => ({ lisible: (id: string) => lisibleFiche(id), droits: { peutAppeler: (s) => s !== "lock.unlock", son: false } }),
     proprietaire: (a) => (a === "m".repeat(24) ? "alice" : undefined),
     agenda: () => [{ titre: "Dentiste", debut: T + 3_600_000, journee: false }, { titre: "Passé", debut: T - 5 * 3_600_000, journee: false }],
     fuseau: () => "Europe/Paris",
@@ -40,6 +48,7 @@ beforeEach(async () => {
     envoyerLien: (personne, lien) => { envois.push({ personne, lien }); return 1; },
     regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
     eteindreEcran: (a) => { veilles.push(a); return true; },
+    fiches,
     now: () => T,
   };
   const app = express();
@@ -138,5 +147,58 @@ describe("« Éteindre l'écran » du mur", () => {
     roleCourant = MUR;
     expect((await post("/toile/ecran/veille", { valeur: "on" })).status).toBe(400);
     expect(veilles).toEqual([]);
+  });
+});
+
+describe("la fiche d'une tuile (GET /toile/fiche)", () => {
+  it("un jeton valide donne une pièce fiche, jamais en cache", async () => {
+    const r = await get(`/toile/fiche?ref=${fiches.creer(MUR_ID, "switch.vm_101")}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    const { piece } = await r.json() as any;
+    expect(piece.type).toBe("fiche");
+    expect(piece.sorte).toBe("native");
+    expect(piece.donnees.titre).toBe("VM 101");
+    expect(piece.donnees.etat).toBe("Allumé");
+    expect(piece.ref.jeton).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  });
+
+  it("le bouton d'une machine porte un jeton opaque et le drapeau lourd ; aucune commande n'est rendue", async () => {
+    const r = await get(`/toile/fiche?ref=${fiches.creer(MUR_ID, "switch.vm_101")}`);
+    const { piece } = await r.json() as any;
+    const b = piece.donnees.boutons[0];
+    expect(b).toMatchObject({ libelle: "Arrêter", lourd: true });
+    expect(JETONS.lire(b.jeton)?.arguments).toMatchObject({ service: "turn_off", entity_id: ["switch.vm_101"] });
+    expect(JSON.stringify(piece)).not.toContain("turn_off");
+  });
+
+  it("un jeton d'un autre appareil, inconnu, mal formé ou absent : 404", async () => {
+    expect((await get(`/toile/fiche?ref=${fiches.creer("z".repeat(24), "switch.vm_101")}`)).status).toBe(404);
+    expect((await get(`/toile/fiche?ref=${"A".repeat(22)}`)).status).toBe(404);
+    expect((await get("/toile/fiche?ref=court")).status).toBe(404);
+    expect((await get("/toile/fiche")).status).toBe(404);
+  });
+
+  it("un jeton expiré (10 min) : 404", async () => {
+    const j = fiches.creer(MUR_ID, "switch.vm_101");
+    horloge = T + 9 * 60_000;
+    expect((await get(`/toile/fiche?ref=${j}`)).status).toBe(200);
+    horloge = T + 10 * 60_000 + 1;
+    expect((await get(`/toile/fiche?ref=${j}`)).status).toBe(404);
+  });
+
+  it("une entité que le rôle ne lit plus : 404", async () => {
+    const j = fiches.creer(MUR_ID, "switch.vm_101");
+    lisibleFiche = (id) => id !== "switch.vm_101";
+    expect((await get(`/toile/fiche?ref=${j}`)).status).toBe(404);
+  });
+
+  it("un rôle qui n'est pas un mur : 403 ; la clé retirée : 403", async () => {
+    const j = fiches.creer(MUR_ID, "switch.vm_101");
+    roleCourant = role({ wall: false });
+    expect((await get(`/toile/fiche?ref=${j}`)).status).toBe(403);
+    roleCourant = MUR;
+    cle = "off";
+    expect((await get(`/toile/fiche?ref=${j}`)).status).toBe(403);
   });
 });
