@@ -116,26 +116,45 @@ describe("En ce moment", () => {
     }
   });
 
-  it("une sonnette ignorée n'étouffe pas la sonnerie suivante, ni une alerte « Plus tard » le déclenchement suivant", () => {
+  it("une sonnette ignorée n'étouffe pas la sonnerie suivante, 5 min plus tard", () => {
     const memoire = new MemoireMur();
     const reglages = { sonnettes: ["binary_sensor.sonnette"] };
     const premiere = momentsDuMur(entree([E("binary_sensor.sonnette", "on", {}, 20_000)], { memoire, reglages })).moments[0];
     memoire.plusTard(premiere.id, T + 3_600_000);
     expect(momentsDuMur(entree([E("binary_sensor.sonnette", "on", {}, 20_000)], { memoire, reglages })).moments).toEqual([]);
     const t5 = T + 5 * 60_000;
-    const seconde = momentsDuMur(entree([E("binary_sensor.sonnette", "on", {}, 20_000)], { memoire, reglages, now: t5 }));
-    // même état relu 5 min plus tard : la nouvelle sonnerie date de t5 - 20 s
-    const e2 = entree([{ ...E("binary_sensor.sonnette", "on"), last_changed: new Date(t5 - 20_000).toISOString() }], { memoire, reglages, now: t5 });
-    const e2b = { ...e2, transitions: (() => { const x = new Transitions(); x.noter(e2.etats, t5); return x; })() };
-    expect(momentsDuMur(e2b).moments.map((m) => m.genre)).toEqual(["sonnette"]);
-    expect(seconde.autres).toBe(0);
+    const nouvelle = [{ ...E("binary_sensor.sonnette", "on"), last_changed: new Date(t5 - 20_000).toISOString() }];
+    const transitions = new Transitions();
+    transitions.noter(nouvelle, t5);
+    expect(momentsDuMur({ ...entree(nouvelle, { memoire, reglages, now: t5 }), transitions }).moments.map((m) => m.genre)).toEqual(["sonnette"]);
+  });
+
+  it("une alerte mise de côté revient quand elle se redéclenche", () => {
+    const memoire = new MemoireMur();
     const alerte = [E("binary_sensor.fuite", "on", { device_class: "moisture", friendly_name: "Fuite" }, 10 * 60_000)];
     const a1 = momentsDuMur(entree(alerte, { memoire })).moments[0];
     memoire.plusTard(a1.id, T + 3_600_000);
     const t20 = T + 20 * 60_000;
     const retombee = [{ ...alerte[0], last_changed: new Date(t20 - 60_000).toISOString() }];
-    const x = new Transitions(); x.noter(retombee, t20);
-    expect(momentsDuMur({ ...entree(retombee, { memoire, now: t20 }), transitions: x }).moments.map((m) => m.genre)).toEqual(["alerte"]);
+    const transitions = new Transitions();
+    transitions.noter(retombee, t20);
+    expect(momentsDuMur({ ...entree(retombee, { memoire, now: t20 }), transitions }).moments.map((m) => m.genre)).toEqual(["alerte"]);
+  });
+
+  it("l'id reste le même quand l'horloge de Home Assistant avance sur la nôtre (last_changed dans le futur)", () => {
+    const reglages = { sonnettes: ["binary_sensor.sonnette"] };
+    const futur = [
+      { ...E("binary_sensor.sonnette", "on"), last_changed: new Date(T + 5_000).toISOString() },
+      { ...E("binary_sensor.fuite", "on", { device_class: "moisture", friendly_name: "Fuite" }), last_changed: new Date(T + 5_000).toISOString() },
+    ];
+    // Les deux relevés vont dans la même table, comme le fait le cœur.
+    const transitions = new Transitions();
+    transitions.noter(futur, T);
+    const un = momentsDuMur({ ...entree(futur, { reglages }), transitions }).moments.map((m) => m.id);
+    transitions.noter(futur, T + 2_000);
+    const deux = momentsDuMur({ ...entree(futur, { reglages, now: T + 2_000 }), transitions }).moments.map((m) => m.id);
+    expect(un.length).toBe(2);
+    expect(deux).toEqual(un);
   });
 
   it("l'ordre complet des sept genres, la proposition entre bientôt et en cours", () => {

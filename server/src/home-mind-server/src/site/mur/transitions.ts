@@ -12,6 +12,8 @@ import type { EtatHa } from "../../pieces/resolveurs.js";
 interface Ligne {
   state: string;
   depuis?: number;
+  /** Le début de l'état, non borné : `last_changed` tel que Home Assistant le donne, sinon l'heure du changement vu. Stable d'un relevé à l'autre. */
+  origine?: number;
   /** L'état d'avant, quand on a vu la transition (jamais deviné au premier relevé). */
   avant?: string;
 }
@@ -27,9 +29,9 @@ export class Transitions {
       const avant = this.table.get(e.entity_id);
       const changement = !!avant && avant.state !== e.state;
       const precedent = changement ? avant.state : avant?.avant;
-      if (Number.isFinite(lc)) this.table.set(e.entity_id, { state: e.state, depuis: Math.min(lc, now), ...(precedent !== undefined ? { avant: precedent } : {}) });
+      if (Number.isFinite(lc)) this.table.set(e.entity_id, { state: e.state, depuis: Math.min(lc, now), origine: lc, ...(precedent !== undefined ? { avant: precedent } : {}) });
       else if (!avant) this.table.set(e.entity_id, { state: e.state });
-      else if (changement) this.table.set(e.entity_id, { state: e.state, depuis: now, avant: avant.state });
+      else if (changement) this.table.set(e.entity_id, { state: e.state, depuis: now, origine: now, avant: avant.state });
     }
     // Une entité qui n'est plus lue est oubliée : la table ne grossit pas.
     for (const id of this.table.keys()) if (!vus.has(id)) this.table.delete(id);
@@ -38,6 +40,14 @@ export class Transitions {
   /** Depuis quand cette entité est dans son état (ms), ou undefined quand on ne le sait pas. */
   depuis(id: string): number | undefined {
     return this.table.get(id)?.depuis;
+  }
+
+  /**
+   * Une valeur stable pour fabriquer des identifiants : jamais bornée à l'heure du cœur (un décalage d'horloge avec
+   * Home Assistant la ferait changer à chaque relevé). Pour les durées, `depuis`.
+   */
+  origine(id: string): number | undefined {
+    return this.table.get(id)?.origine;
   }
 
   /** L'état d'avant le dernier changement vu, ou undefined (jamais vu changer : au démarrage, on ne devine pas). */

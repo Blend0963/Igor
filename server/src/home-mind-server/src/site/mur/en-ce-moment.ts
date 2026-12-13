@@ -86,7 +86,7 @@ export interface Epingle {
 export interface EntreeMoments {
   etats: readonly EtatHa[];
   lisible: (id: string) => boolean;
-  transitions: Pick<Transitions, "depuis" | "avant">;
+  transitions: Pick<Transitions, "depuis" | "avant" | "origine">;
   agenda: readonly RendezVousMoment[];
   musique?: Musique;
   minuteurs: readonly Minuteur[];
@@ -183,7 +183,7 @@ export function candidatsDuMur(e: EntreeMoments): Candidat[] {
     const depuis = e.transitions.depuis(id);
     if (!x || x.state !== "on" || depuis === undefined || now - depuis >= SONNETTE_MS || now < depuis) continue;
     const nom = nomDe(x);
-    par.sonnette.push({ entite: id, moment: { id: idDe("sonnette", `${id}|${depuis}`), genre: "sonnette", titre: "On sonne", sous_titre: nom, icone: "mdi:bell-ring", boutons: [{ libelle: "Ignorer", choix: "non" }], jusqua: depuis + SONNETTE_MS } });
+    par.sonnette.push({ entite: id, moment: { id: idDe("sonnette", `${id}|${e.transitions.origine(id)}`), genre: "sonnette", titre: "On sonne", sous_titre: nom, icone: "mdi:bell-ring", boutons: [{ libelle: "Ignorer", choix: "non" }], jusqua: depuis + SONNETTE_MS } });
   }
 
   const alarmes = new Set(e.alarmes ?? []);
@@ -193,7 +193,7 @@ export function candidatsDuMur(e: EntreeMoments): Candidat[] {
     const a = alerteDe(x, extra);
     if (!a) continue;
     const depuis = e.transitions.depuis(x.entity_id);
-    par.alerte.push({ entite: x.entity_id, moment: { id: idDe("alerte", `${x.entity_id}|${depuis ?? ""}`), genre: "alerte", titre: nomDe(x), ...(depuis !== undefined && depuis <= now ? { sous_titre: `depuis ${dureeFr(now - depuis)}` } : {}), icone: a.icone, boutons: [{ libelle: "Voir", choix: "oui" }, { libelle: "Plus tard", choix: "plus_tard" }] } });
+    par.alerte.push({ entite: x.entity_id, moment: { id: idDe("alerte", `${x.entity_id}|${e.transitions.origine(x.entity_id) ?? ""}`), genre: "alerte", titre: nomDe(x), ...(depuis !== undefined && depuis <= now ? { sous_titre: `depuis ${dureeFr(now - depuis)}` } : {}), icone: a.icone, boutons: [{ libelle: "Voir", choix: "oui" }, { libelle: "Plus tard", choix: "plus_tard" }] } });
   }
   par.alerte.sort((a, b) => (e.transitions.depuis(a.entite!) ?? now) - (e.transitions.depuis(b.entite!) ?? now));
 
@@ -205,7 +205,7 @@ export function candidatsDuMur(e: EntreeMoments): Candidat[] {
     // qui redémarre) n'en est pas une.
     const avant = e.transitions.avant(id);
     if (avant === undefined || ETATS_ARRET.has(avant) || avant === "unavailable" || avant === "unknown") continue;
-    par.fin.push({ entite: id, moment: { id: idDe("fin", `${id}|${depuis}`), genre: "fin", titre: `${nomDe(x)} : terminé`, sous_titre: `il y a ${dureeFr(now - depuis)}`, icone: "mdi:check-circle-outline", boutons: [{ libelle: "OK", choix: "non" }], jusqua: depuis + FIN_MS } });
+    par.fin.push({ entite: id, moment: { id: idDe("fin", `${id}|${e.transitions.origine(id)}`), genre: "fin", titre: `${nomDe(x)} : terminé`, sous_titre: `il y a ${dureeFr(now - depuis)}`, icone: "mdi:check-circle-outline", boutons: [{ libelle: "OK", choix: "non" }], jusqua: depuis + FIN_MS } });
   }
   par.fin.sort((a, b) => (b.moment.jusqua ?? 0) - (a.moment.jusqua ?? 0));
 

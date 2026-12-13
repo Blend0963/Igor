@@ -320,6 +320,23 @@ describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre
     expect((await proposition())?.id).toBe(p.id);
   });
 
+  it("un « Oui » lourd confirmé et réussi masque la proposition", async () => {
+    etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
+    const p = await proposition();
+    agirReponse = { status: 200, body: { ok: true, etats: [] } };
+    expect((await post("/toile/moment/repondre", { id: p.id, choix: "oui" })).status).toBe(200);
+    expect(await proposition()).toBeUndefined();
+  });
+
+  it("un « Oui » qui retombe sur la fiche ne masque pas la proposition", async () => {
+    etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
+    const p = await proposition();
+    appelPermis = () => false;
+    const r: any = await (await post("/toile/moment/repondre", { id: p.id, choix: "oui" })).json();
+    expect(r.ouvrir.ecran).toBe("fiche");
+    expect((await proposition())?.id).toBe(p.id);
+  });
+
   it("deux « Oui » simultanés n'agissent qu'une fois : le second reçoit 409", async () => {
     etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
     const p = await proposition();
