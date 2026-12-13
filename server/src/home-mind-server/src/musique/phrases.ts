@@ -42,25 +42,30 @@ export class PhrasesMusique {
     return plan(`Je mets ${e.nom}${e.artiste && e.type !== "artist" ? `, de ${e.artiste}` : ""}.`, [piece("musique")]);
   }
 
-  /** Le plan de la phrase, ou undefined si elle n'est pas pour la musique. */
-  async reconnaitre(question: string, appareil = "mur"): Promise<PlanToile | undefined> {
+  /**
+   * Le plan de la phrase, ou undefined si elle n'est pas pour la musique. Sans le droit `son` du rôle (par défaut),
+   * aucune phrase d'action (jouer, pause, suivant, bonne nuit, le choix de « Lequel ? ») : elle passe à Igor, dont
+   * les outils de son suivent le même droit. Seules les lectures (ce qui joue, la bibliothèque) restent.
+   */
+  async reconnaitre(question: string, appareil = "mur", o: { son?: boolean } = {}): Promise<PlanToile | undefined> {
     try {
-      return await this.essayer(nettoyer(question), appareil);
+      return await this.essayer(nettoyer(question), appareil, o.son === true);
     } catch (e) {
       return plan(e instanceof ErreurMusique && e.code === "non_reglee" ? "La musique n'est pas réglée dans Igor." : "La musique ne répond pas.");
     }
   }
 
-  private async essayer(q: string, appareil: string): Promise<PlanToile | undefined> {
+  private async essayer(q: string, appareil: string, son: boolean): Promise<PlanToile | undefined> {
     // La réponse à « Lequel ? ».
     const attente = this.choix.get(appareil);
-    if (attente && this.now() - attente.a < CHOIX_MS) {
+    if (son && attente && this.now() - attente.a < CHOIX_MS) {
       const i = ORDINAUX.findIndex((o) => new RegExp(`^(le |la |l')?(${o})( choix)?$`).test(q));
       const choisi = i >= 0 ? attente.elements[i] : attente.elements.find((e) => q.length >= 3 && normaliser(e.nom).includes(q));
       if (choisi) { this.choix.delete(appareil); return this.jouer(choisi); }
     }
     for (const [re, c, phrase] of COMMANDES) {
       if (!re.test(q)) continue;
+      if (!son) return undefined;
       const lecteur = await this.lecteur.parDefaut();
       if (!lecteur) return plan("La musique n'est pas réglée dans Igor.");
       await this.lecteur.commande(lecteur, c);
@@ -73,6 +78,7 @@ export class PhrasesMusique {
       return plan(`C'est ${e.titre}${e.artiste ? `, de ${e.artiste}` : ""}.`, [piece("musique")]);
     }
     if (/^bonne nuit$/.test(q)) {
+      if (!son) return undefined;
       const joue = await this.lecteur.quiJoue();
       if (!joue.length) return undefined;
       void this.lecteur.bonneNuit().catch(() => {});
@@ -81,7 +87,8 @@ export class PhrasesMusique {
     if (/^(ma musique|ma bibliotheque|la bibliotheque|bibliotheque|musique)$/.test(q)) return plan("Votre musique.", [piece("musique"), piece("bibliotheque")]);
     if (/^(les )?enceintes$|^sur quelles? enceintes?/.test(q)) return plan("Les enceintes.", [piece("enceintes")]);
     const m = METS.exec(q);
-    if (!m || /^(la )?musique$|en pause$/.test(m[2])) return m && /^(la )?musique$/.test(m[2]) ? this.essayer("reprends", appareil) : undefined;
+    if (!son) return undefined;
+    if (!m || /^(la )?musique$|en pause$/.test(m[2])) return m && /^(la )?musique$/.test(m[2]) ? this.essayer("reprends", appareil, son) : undefined;
     const article = (m[1] ?? "").trim();
     const nom = m[2].trim();
     const r = await this.ma.chercher(nom, { limite: 5 });

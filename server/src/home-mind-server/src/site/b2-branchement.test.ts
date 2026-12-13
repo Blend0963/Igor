@@ -56,6 +56,7 @@ describe("B2 : la musique, les pages, le Bureau et le pont", () => {
       messages: { order: (to: string, order: unknown) => { ordres.push({ to, order }); return 1; } } as never,
       notes, reconnues, proprietaire: () => "camille", fuseau: () => "Europe/Paris",
       oneShot: async () => "Un résumé.",
+      resoudre: async (h: string) => (h.startsWith("nas.") ? ["192.168.1.5"] : ["203.0.113.10"]),
     });
     const app = express();
     app.use("/mur", (req: Request, res: Response, next: NextFunction) => {
@@ -171,6 +172,10 @@ describe("B2 : la musique, les pages, le Bureau et le pont", () => {
     expect((await post("/mur/toile/pages/ouvrir", { url: "http://pas-https.exemple" })).s).toBe(400);
     expect((await post("/mur/toile/page/telephone", { url: "https://exemple.fr/a" })).j.envoye).toBe(1);
     expect(ordres[1].to).toBe(TEL);
+    // Une adresse privée ne part ni au navigateur du mur ni au téléphone (I-2).
+    expect((await post("/mur/toile/pages/ouvrir", { url: "https://nas.exemple.fr/" })).s).toBe(422);
+    expect((await post("/mur/toile/page/telephone", { url: "https://192.168.1.5/" })).s).toBe(422);
+    expect(ordres).toHaveLength(2);
   });
 
   it("le pont : du mur vers l'ordinateur, la boîte de la personne", async () => {

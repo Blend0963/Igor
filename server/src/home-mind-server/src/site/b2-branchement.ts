@@ -11,6 +11,7 @@
  * Gardes : au mur, rôle `wall` et clé présente (les gestes de la musique exigent en plus `son`) ; sur le site,
  * la musique suit le droit du son (son/routes.ts `droitSon`), le pont la personne connectée.
  */
+import type { Resoudre } from "./lecture/fetch-sur.js";
 import path from "node:path";
 import { Router, type Request, type Response } from "express";
 import type { Role } from "./roles.js";
@@ -69,6 +70,8 @@ export function brancherB2(o: {
   proprietaire: () => string | undefined;
   fuseau: () => string;
   log?: (l: string) => void;
+  /** La résolution des noms du relais de lecture (les essais ; sinon le DNS de la machine). */
+  resoudre?: Resoudre;
 }): B2 {
   const log = o.log ?? (() => {});
   const ma = new MusicAssistant(o.ha);
@@ -151,7 +154,8 @@ export function brancherB2(o: {
         ? { v: 1, phrase: "Mode Bureau. Je garde les annonces pour la pause.", pieces: [piece("agenda"), piece("taches")].filter((p): p is PieceIgor => !!p), suite: [], niveau: 1, raison: RAISON_NIVEAU1, ecran: "bureau" }
         : { v: 1, phrase: "Bureau fermé. Bonne fin de journée.", pieces: [], suite: [], niveau: 1, raison: RAISON_NIVEAU1, ecran: "maison" };
     },
-    async (question, x) => phrases.reconnaitre(question, x.appareil ?? "mur"),
+    // La musique : ses phrases d'action seulement pour un rôle qui a le son (I-3).
+    async (question, x) => phrases.reconnaitre(question, x.appareil ?? "mur", { son: x.role.son === true }),
   ];
 
   return {
@@ -166,7 +170,7 @@ export function brancherB2(o: {
         if (geste && !role.son) { res.status(403).json({ ok: false, error: "refuse" }); return undefined; }
         return `mur:${String(res.locals.murDevice ?? "?")}`;
       });
-      mountLecture(r, "/toile", { pages, images, ...(o.oneShot ? { oneShot: o.oneShot } : {}), prendre: () => plafond.prendre(), envoyer, log }, (req, res) => (mur(req, res) ? `mur:${String(res.locals.murDevice ?? "?")}` : undefined));
+      mountLecture(r, "/toile", { pages, images, ...(o.resoudre ? { resoudre: o.resoudre } : {}), ...(o.oneShot ? { oneShot: o.oneShot } : {}), prendre: () => plafond.prendre(), envoyer, log }, (req, res) => (mur(req, res) ? `mur:${String(res.locals.murDevice ?? "?")}` : undefined));
       mountBureau(r, { bureau, ...(o.notes ? { notes: o.notes } : {}), personne: personneDuMur, fuseau: o.fuseau, log }, (req, res) => !!mur(req, res));
       mountPontMur(r, pont, personneDuMur, log);
       return r;

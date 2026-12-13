@@ -13,6 +13,7 @@
  *   `{taches:Liste}` (« 3/7 faits »), `{reste:Liste}` (les 3 premiers à faire), `{agenda:mot}` (la prochaine
  *   échéance dont le titre contient le mot, 90 jours) ; une ligne sans accolades reste du texte.
  */
+import { adresseAcceptable, hotesMaison } from "../site/lecture/fetch-sur.js";
 import type { Agenda, Occurrence } from "../agenda/agenda.js";
 import { ajouterJours, versLocal, versUtc } from "../agenda/temps.js";
 import type { Note, NotesStore } from "../notes/store.js";
@@ -109,9 +110,10 @@ function resoudreListe(defaut: string, commune: boolean) {
 }
 
 export async function resoudrePage(ref: Record<string, unknown>): Promise<Resolution> {
-  let u: URL;
-  try { u = new URL(String(ref.url)); } catch { return { ok: false, erreur: "Adresse illisible." }; }
-  if (u.protocol !== "https:") return { ok: false, erreur: "Adresse refusée." };
+  // Publique seulement (https, 443, ni nom local ni adresse privée, ni la maison) : la pièce s'ouvre dans le vrai
+  // navigateur du mur, et l'adresse vient du modèle. La route d'ouverture revérifie en résolvant le nom.
+  const u = adresseAcceptable(String(ref.url ?? ""));
+  if (!u || hotesMaison().includes(u.hostname.replace(/^\[|\]$/g, "").toLowerCase())) return { ok: false, erreur: "Adresse refusée (seules les pages publiques s'ouvrent ici)." };
   return { ok: true, donnees: { url: u.toString(), site: u.hostname.replace(/^www\./, "") }, resume: `page de ${u.hostname}`, titre: u.hostname.replace(/^www\./, "") };
 }
 

@@ -52,5 +52,7 @@ describe("les pièces de la vie", () => {
   it("page : https seulement", async () => {
     expect((await resoudre("page", { url: "https://www.exemple.fr/a" }, ctx())).ok).toBe(true);
     expect((await resoudre("page", { url: "http://exemple.fr" }, ctx())).ok).toBe(false);
+    // Une adresse privée ou locale venue du modèle ne devient jamais une pièce page (I-2).
+    for (const url of ["https://192.168.1.1/", "https://[fd00::1]/", "https://routeur.lan/", "https://nas/", "https://exemple.fr:8443/"]) expect([url, (await resoudre("page", { url }, ctx())).ok]).toEqual([url, false]);
   });
 });

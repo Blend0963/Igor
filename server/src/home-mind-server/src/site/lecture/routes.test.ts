@@ -57,3 +57,43 @@ describe("les routes du mode lecture", () => {
     expect(oneShot).not.toHaveBeenCalled();
   });
 });
+
+describe("ouvrir une page dans le vrai navigateur du mur (I-2)", () => {
+  let server: Server | undefined;
+  afterEach(() => server?.close());
+
+  async function monter() {
+    const r = Router();
+    const envoyes: Array<[string, string]> = [];
+    const resoudre = async (h: string) => (h.startsWith("nas.") ? ["192.168.1.20"] : ["203.0.113.10"]);
+    mountLecture(r, "/toile", {
+      pages: new PagesMur(), images: new RelaisImages({ resoudre, transport }), resoudre, transport,
+      prendre: () => true, envoyer: (_q, _r, vers, url) => { envoyes.push([vers, url]); return 1; },
+      env: { MUR_PAGES_ADMIN: "Routeur|https://192.168.1.1/" } as NodeJS.ProcessEnv,
+    }, () => "mur");
+    const app = express().use(r);
+    await new Promise<void>((ok) => { server = app.listen(0, "127.0.0.1", () => ok()); });
+    return { base: `http://127.0.0.1:${(server!.address() as AddressInfo).port}`, envoyes };
+  }
+  const poster = (base: string, chemin: string, corps: unknown) => fetch(`${base}${chemin}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+
+  it("une adresse privée venue d'une pièce ou d'un lien ne s'ouvre pas ; une publique, oui", async () => {
+    const { base, envoyes } = await monter();
+    for (const url of ["https://192.168.1.1/", "https://nas.exemple.fr/", "https://[fd00::1]/", "https://routeur.lan/"]) {
+      const r = await poster(base, "/toile/pages/ouvrir", { url });
+      expect([url, r.status, ((await r.json()) as { error: string }).error]).toEqual([url, 422, "privee"]);
+      expect((await poster(base, "/toile/page/telephone", { url })).status).toBe(422);
+    }
+    expect(envoyes).toEqual([]);
+    expect((await poster(base, "/toile/pages/ouvrir", { url: "https://exemple.fr/a" })).status).toBe(200);
+    expect(envoyes).toEqual([["mur", "https://exemple.fr/a"]]);
+  });
+
+  it("une page d'administration (réglages du serveur) s'ouvre par son id", async () => {
+    const { base, envoyes } = await monter();
+    const admin = ((await (await fetch(`${base}/toile/pages`)).json()) as { admin: Array<{ id: string }> }).admin;
+    expect(admin.length).toBe(1);
+    expect((await poster(base, "/toile/pages/ouvrir", { id: admin[0].id })).status).toBe(200);
+    expect(envoyes).toEqual([["mur", "https://192.168.1.1/"]]);
+  });
+});

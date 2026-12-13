@@ -128,3 +128,46 @@ describe("les pages du mur", () => {
     expect(relu.epinglees).toHaveLength(1);
   });
 });
+
+describe("le relais sûr : relecture de sécurité (I-4, M-4)", () => {
+  it("la résolution fixe répond aux deux formes de net.connect (Node 22 demande {all: true})", async () => {
+    const { lookupFixe } = await import("./fetch-sur.js");
+    const l = lookupFixe("203.0.113.10", 4);
+    const tous = await new Promise<unknown>((ok) => l("exemple.fr", { all: true }, (_e: unknown, a: unknown) => ok(a)));
+    expect(tous).toEqual([{ address: "203.0.113.10", family: 4 }]);
+    const un = await new Promise<unknown[]>((ok) => l("exemple.fr", {}, (_e: unknown, a: unknown, f: unknown) => ok([a, f])));
+    expect(un).toEqual(["203.0.113.10", 4]);
+  });
+
+  it("le vrai undici joint l'adresse vérifiée, quel que soit le nom (serveur local), puis l'agent est fermé", async () => {
+    const { agentVers } = await import("./fetch-sur.js");
+    const { createServer } = await import("node:http");
+    const { fetch: f } = await import("undici");
+    const serveur = createServer((_q, r) => r.end("bonjour"));
+    await new Promise<void>((ok) => serveur.listen(0, "127.0.0.1", () => ok()));
+    const port = (serveur.address() as { port: number }).port;
+    const agent = agentVers("127.0.0.1");
+    try {
+      const r = await f(`http://nom-qui-n-existe-pas.exemple:${port}/`, { dispatcher: agent });
+      expect(await r.text()).toBe("bonjour");
+    } finally {
+      await agent.close();
+      serveur.close();
+    }
+  });
+
+  it("refuse aussi 6to4, Teredo, site-local et le préfixe NAT64 local", () => {
+    for (const ip of ["2002:c0a8:101::1", "2001:0:4136:e378::1", "2001::1", "fec0::1", "64:ff9b:1::a00:1"]) expect([ip, adressePrivee(ip)]).toEqual([ip, true]);
+    expect(adressePrivee("2001:4860:4860::8888")).toBe(false);
+  });
+
+  it("refuse la maison elle-même : l'hôte public du site et l'adresse externe de Home Assistant, par nom et par adresse", async () => {
+    const transport = vi.fn();
+    const resoudre = async (h: string) => (h === "igor.exemple.fr" ? ["198.51.100.7"] : h === "piege.exemple.fr" ? ["198.51.100.7"] : ["203.0.113.10"]);
+    const env = { SITE_PUBLIC_HOST: "igor.exemple.fr", HA_EXTERNAL_URL: "https://ha.exemple.fr:8123" } as NodeJS.ProcessEnv;
+    expect(await lireSur("https://igor.exemple.fr/", { genre: "html", resoudre, transport, env })).toEqual({ ok: false, raison: "privee" });
+    expect(await lireSur("https://ha.exemple.fr/", { genre: "html", resoudre, transport, env })).toEqual({ ok: false, raison: "privee" });
+    expect(await lireSur("https://piege.exemple.fr/", { genre: "html", resoudre, transport, env })).toEqual({ ok: false, raison: "privee" });
+    expect(transport).not.toHaveBeenCalled();
+  });
+});

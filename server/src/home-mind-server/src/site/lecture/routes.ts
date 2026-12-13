@@ -8,17 +8,20 @@
  *   GET  /toile/page/image/:id      → l'image (relais, jamais son adresse)
  *   POST /toile/page/chercher {q}   → {resultats ≤ 5} : la recherche web de Mistral, dans le plafond du mur
  *   POST /toile/page/resumer {url}  → {resume} : un appel `oneShot`, dans le plafond du mur
- *   POST /toile/page/telephone {url}→ {ok, envoye} : l'ordre `lien` aux téléphones du propriétaire du mur
+ *   POST /toile/page/telephone {url}→ {ok, envoye} : l'ordre `lien` aux téléphones du propriétaire du mur (adresse
+ *                                     publique seulement, 422 `privee` sinon)
  *   GET  /toile/pages               → {epinglees, favoris, recentes, admin: [{id, nom}]} (jamais l'adresse d'une
  *                                     page d'administration : elle reste dans les réglages du serveur)
  *   POST /toile/pages {ou, url, titre, garder} → {ok}
  *   POST /toile/pages/ouvrir {id | url} → {ok, envoye} : l'ordre `lien` au mur lui-même (le vrai navigateur,
- *                                     fenêtre à part sur l'ordinateur du mur : À ESSAYER SUR LE THINKPAD)
+ *                                     fenêtre à part sur l'ordinateur du mur : À ESSAYER SUR L'ORDINATEUR DU MUR) ; une adresse
+ *                                     donnée (`url`) doit être publique (fetch-sur.ts verifierPublique), une
+ *                                     page d'administration privée ne s'ouvre que par son `id`
  * Le journal ne dit jamais une adresse, une recherche ni un texte de page.
  */
 import { json, Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { lireSur, type Resoudre, type Transport } from "./fetch-sur.js";
+import { lireSur, verifierPublique, type Resoudre, type Transport } from "./fetch-sur.js";
 import { extraire, type Bloc, type PageLue } from "./extraire.js";
 import { RelaisImages } from "./images.js";
 import { chercherSurLeWeb, type Recherche } from "./recherche.js";
@@ -85,7 +88,7 @@ export function mountLecture(router: Router, prefixe: string, d: LectureDeps, ga
   };
 
   const lire = async (url: string): Promise<{ page?: PageLue; raison?: string }> => {
-    const r = await lireSur(url, { genre: "html", ...(d.resoudre ? { resoudre: d.resoudre } : {}), ...(d.transport ? { transport: d.transport } : {}) });
+    const r = await lireSur(url, { genre: "html", ...(d.env ? { env: d.env } : {}), ...(d.resoudre ? { resoudre: d.resoudre } : {}), ...(d.transport ? { transport: d.transport } : {}) });
     if (!r.ok) return { raison: r.raison };
     return { page: extraire(r.corps.toString("utf8"), r.url) };
   };
@@ -136,11 +139,16 @@ export function mountLecture(router: Router, prefixe: string, d: LectureDeps, ga
     res.json({ ok: true, resume: resume.trim().slice(0, 1500) });
   });
 
-  router.post(`${prefixe}/page/telephone`, corps, (req, res) => {
+  /** Une adresse qui s'ouvre hors du relais (le vrai navigateur, le téléphone) : publique de bout en bout (I-2). */
+  const publique = (url: string) => verifierPublique(url, { ...(d.resoudre ? { resoudre: d.resoudre } : {}), ...(d.env ? { env: d.env } : {}) });
+
+  router.post(`${prefixe}/page/telephone`, corps, async (req, res) => {
     if (!passer(req, res)) return;
     const url = typeof req.body?.url === "string" ? req.body.url : "";
     if (!urlSchema.safeParse(url).success || !url.startsWith("https://")) return erreur(res, 400, "requete");
-    const envoye = d.envoyer(req, res, "telephone", url);
+    const v = await publique(url);
+    if (!v.ok) { log(`[lecture] envoi au téléphone refusé (${v.raison})`); return erreur(res, 422, v.raison); }
+    const envoye = d.envoyer(req, res, "telephone", v.url.toString());
     log(`[lecture] page envoyée au téléphone (${envoye})`);
     res.json({ ok: true, envoye });
   });
@@ -159,12 +167,20 @@ export function mountLecture(router: Router, prefixe: string, d: LectureDeps, ga
     res.json({ ok: true });
   });
 
-  router.post(`${prefixe}/pages/ouvrir`, corps, (req, res) => {
+  router.post(`${prefixe}/pages/ouvrir`, corps, async (req, res) => {
     if (!passer(req, res)) return;
     const b = ouvrirSchema.safeParse(req.body);
     if (!b.success) return erreur(res, 400, "requete");
-    const url = b.data.url ?? pagesAdmin(d.env).find((p) => p.id === b.data.id)?.url ?? d.pages.trouver(b.data.id!)?.url;
+    // Une page d'administration (MUR_PAGES_ADMIN, réglages du serveur) s'ouvre par son id, même privée ; toute
+    // autre adresse (venue du modèle, d'un lien d'agenda, d'une page gardée) doit être publique de bout en bout.
+    const admin = b.data.id ? pagesAdmin(d.env).find((p) => p.id === b.data.id)?.url : undefined;
+    let url = admin ?? b.data.url ?? d.pages.trouver(b.data.id!)?.url;
     if (!url || !url.startsWith("https://")) return erreur(res, b.data.id ? 404 : 400, b.data.id ? "introuvable" : "requete");
+    if (!admin) {
+      const v = await publique(url);
+      if (!v.ok) { log(`[lecture] ouverture refusée (${v.raison})`); return erreur(res, 422, v.raison); }
+      url = v.url.toString();
+    }
     const envoye = d.envoyer(req, res, "mur", url);
     log(`[lecture] page ouverte dans le navigateur du mur (${envoye})`);
     res.json({ ok: true, envoye });
