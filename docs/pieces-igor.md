@@ -97,7 +97,8 @@ Règles :
 Un écran annonce les types qu'il sait dessiner : `X-Igor-Pieces: meteo,question,appareils,…` (types connus
 seulement, 40 au plus). Sans cet en-tête, le tour n'a aucun outil de pièce et la réponse n'a pas de
 composition. Il est lu par `POST /toile/demander` (le mur), `POST …/igor/ask` (site et applications, tour écrit
-seulement) et `POST …/fils/:id/message`. La composition revient dans `composition` (réponse de `/igor/ask`,
+ou dit à la voix) et `POST …/fils/:id/message`. Pour un tour dit à la voix (`voix: true`, ou l'autoradio) qui
+revient avec une composition, `answer` est la `phrase` de la composition : la voix ne lit qu'elle. La composition revient dans `composition` (réponse de `/igor/ask`,
 événement `fin` du flux d'un fil, et `messages[].composition` à la relecture d'un fil).
 
 ## 6. Les jetons d'action et `POST /pieces/agir`

@@ -3,8 +3,8 @@
  *
  * Quand toutes les lumières sont éteintes et tous les volets fermés depuis
  * `delai_s`, l'écran des rôles est éteint ; il se rallume dès qu'une lumière
- * s'allume ou que la clé revient. Le mur seul s'éteint aussi quand la clé
- * n'est pas « on » depuis `cle_retiree_min`.
+ * s'allume ou que la clé revient. Les mêmes rôles (le mur et la tablette)
+ * s'éteignent aussi quand la clé n'est pas « on » depuis `cle_retiree_min`.
  *
  * Les règles viennent d'un fichier JSON (par exemple `maison-eteinte.json`
  * dans le dossier de données) : absent ou invalide, la règle est désactivée,
@@ -141,7 +141,7 @@ export class MaisonEteinte {
       for (const r of roles) this.envoyer(sorties, r, "off");
     }
     if (this.cleDepuis !== undefined && t - this.cleDepuis >= this.regles.cle_retiree_min * 60_000) {
-      this.envoyer(sorties, "mur", "off");
+      for (const r of roles) this.envoyer(sorties, r, "off");
     }
     return sorties;
   }

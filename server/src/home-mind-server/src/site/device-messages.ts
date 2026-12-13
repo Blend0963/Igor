@@ -310,6 +310,8 @@ export class DeviceMessages {
   /**
    * The active devices `to` names: "all", a device's id, or a device role's
    * name. Undefined when it names nothing (an unknown id, a removed device).
+   * Un appareil garde le rôle de son appairage (« tablette ») même quand la clé retirée lui donne celui de
+   * son `key_locked` (« tablette-verrouillee ») : il est nommé par l'un comme par l'autre.
    */
   recipients(to: string): Device[] | undefined {
     const active = this.active();
@@ -319,7 +321,7 @@ export class DeviceMessages {
       return one ? [one] : undefined;
     }
     if (!this.options.roles.some((r) => r.device && r.name === to)) return undefined;
-    return active.filter((d) => d.role === to);
+    return active.filter((d) => d.role === to || this.roleOf(d)?.key_locked === to);
   }
 
   private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): void {
