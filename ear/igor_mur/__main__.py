@@ -127,7 +127,7 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: arret.set())
     if args.commande == "ecran":
-        Ecran().servir(chemin_prise(), arret)
+        Ecran().servir(chemin_prise(), arret, surveiller=True)
         return 0
     agent = Agent(charger_site(creer_site), prise=chemin_prise())
     agent.ouvrir_prise()

@@ -7,15 +7,28 @@ une fenêtre à part du vrai navigateur (`IGOR_MUR_NAVIGATEUR`, par défaut `xdg
 Le service se branche sur la prise de l'agent (commande `ecouter`) et reçoit des lignes JSON
 `{"kind":"ecran","value":"off"}`. Il tourne dans la session de l'utilisateur, car `gdbus --session`
 doit parler au bus de cette session.
+
+Trois valeurs :
+- `off` : « maison éteinte » (le cœur). Un toucher rallume l'écran, qui se rééteint après 30 s sans toucher,
+  tant que le cœur n'a pas dit `on` (une lumière rallumée, la clé revenue).
+- `veille` : le bouton « Éteindre l'écran » du mur. Un toucher rallume pour de bon (sauf si la maison dort).
+- `on` : rallume, et la maison ne dort plus.
+Le toucher se voit au temps d'inactivité de la session (Mutter, `IdleMonitor.GetIdletime`), relevé chaque
+seconde tant que l'écran est éteint ou que la maison dort : quand il retombe, quelqu'un a touché l'écran.
+À ESSAYER SUR L'ORDINATEUR DU MUR : le relevé de Mutter n'a été essayé qu'avec de fausses réponses.
 """
 import json
 import os
+import re
 import shlex
 import socket
 import subprocess
 import sys
+import threading
 
 DELAI_S = 10
+REVEILLE_S = 30      # maison éteinte : l'écran rallumé au toucher se rééteint après 30 s sans toucher
+RELEVE_S = 1.0       # le relevé de l'inactivité, tant qu'il sert
 
 
 def _gdbus(*args: str) -> list:
@@ -26,12 +39,31 @@ SCREENSAVER = ["--dest", "org.gnome.ScreenSaver", "--object-path", "/org/gnome/S
 MUTTER = ["--dest", "org.gnome.Mutter.DisplayConfig", "--object-path", "/org/gnome/Mutter/DisplayConfig",
           "--method", "org.freedesktop.DBus.Properties.Set", "org.gnome.Mutter.DisplayConfig", "PowerSaveMode"]
 
+IDLE = ["--dest", "org.gnome.Mutter.IdleMonitor", "--object-path", "/org/gnome/Mutter/IdleMonitor/Core",
+        "--method", "org.gnome.Mutter.IdleMonitor.GetIdletime"]
+_UINT = re.compile(r"\(uint64 (\d+),\)")
+
+
+def lire_inactivite(executer=subprocess.run):
+    """Le temps depuis le dernier toucher (ms), ou None si Mutter ne répond pas."""
+    try:
+        r = executer(_gdbus(*IDLE), capture_output=True, text=True, timeout=DELAI_S, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = _UINT.search(r.stdout or "") if r.returncode == 0 else None
+    return int(m.group(1)) if m else None
+
 
 class Ecran:
-    def __init__(self, executer=subprocess.run, log=None):
+    def __init__(self, executer=subprocess.run, log=None, inactivite=None):
         self._executer = executer
         self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
         self._par_mutter = False  # la dernière extinction est passée par le repli : le rallumage doit l'annuler
+        self._inactivite = inactivite or (lambda: lire_inactivite(self._executer))
+        self._eteint = False      # éteint par un ordre ou par la re-veille
+        self._sommeil = False     # « maison éteinte » : le cœur a dit off, pas encore on
+        self._idle_prec = None    # le relevé précédent, tant que l'écran est éteint
+        self._verrou = threading.Lock()
 
     def _lancer(self, args: list) -> bool:
         try:
@@ -61,6 +93,47 @@ class Ecran:
             self._log(f"écran : impossible de passer à {valeur}")
         return bon
 
+    def ordre_ecran(self, valeur: str) -> None:
+        if valeur not in ("on", "off", "veille"):
+            self._log(f"écran : valeur ignorée ({valeur!r})")
+            return
+        with self._verrou:
+            if valeur == "on":
+                self._sommeil = False
+                self._eteint = False
+                self.appliquer("on")
+                return
+            if valeur == "off":
+                self._sommeil = True
+            self._eteint = True
+            self._idle_prec = None
+            self.appliquer("off")
+
+    def pas(self) -> None:
+        """Un relevé : rallume au toucher ; la maison endormie, rééteint après 30 s sans toucher."""
+        with self._verrou:
+            if not (self._eteint or self._sommeil):
+                return
+            idle = self._inactivite()
+            if idle is None:
+                return
+            if self._eteint:
+                prec, self._idle_prec = self._idle_prec, idle
+                if prec is not None and idle < prec:
+                    self._eteint = False
+                    self.appliquer("on")
+            elif idle >= REVEILLE_S * 1000:
+                self._eteint = True
+                self._idle_prec = idle
+                self.appliquer("off")
+
+    def surveiller(self, arret, pause: float = RELEVE_S) -> None:
+        while not arret.wait(pause):
+            try:
+                self.pas()
+            except Exception as e:  # noqa: BLE001 - la surveillance ne doit jamais tomber
+                self._log(f"écran : relevé impossible ({type(e).__name__})")
+
     def ouvrir(self, url) -> bool:
         """Ouvre une page https dans le vrai navigateur (une fenêtre à part)."""
         from .agent import lien_valide
@@ -85,14 +158,16 @@ class Ecran:
         if not isinstance(ordre, dict) or not isinstance(ordre.get("kind"), str):
             return
         if ordre["kind"] == "ecran" and isinstance(ordre.get("value"), str):
-            self.appliquer(ordre["value"])
+            self.ordre_ecran(ordre["value"])
         elif ordre["kind"] == "lien":
             self.ouvrir(ordre.get("value"))
         elif ordre["kind"] == "luminosite":
             self._log("écran : luminosité reçue, pas encore prise en charge (ignorée)")
 
-    def servir(self, prise: str, arret, pause: float = 5.0) -> None:
+    def servir(self, prise: str, arret, pause: float = 5.0, surveiller: bool = False) -> None:
         """S'abonne à l'agent ; se reconnecte tant que `arret` n'est pas levé."""
+        if surveiller:
+            threading.Thread(target=self.surveiller, args=(arret,), daemon=True).start()
         while not arret.is_set():
             try:
                 with socket.socket(socket.AF_UNIX) as s:
