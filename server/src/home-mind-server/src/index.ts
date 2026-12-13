@@ -664,6 +664,8 @@ if (siteRolesFile && siteProxies.length) {
     const arreter = () => void process.kill(process.pid, "SIGTERM");
     b2 = (await import("./site/b2-branchement.js")).brancherB2({
       ha: siteHa, readState: (id) => b2LireEtat?.(id), devices, roles, messages: deviceMessages, dataDir, oneShot: createOneShot(config, "toile"),
+      // Music Assistant trouvé dans Home Assistant quand `musique_entree` est vide (musique/entree-auto.ts).
+      demanderHa: async (commande) => (await siteAsk([commande]))[0],
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
