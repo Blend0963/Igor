@@ -116,7 +116,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -147,6 +147,8 @@
         occupe: () => this.minuteurEnCours(),
         replier: () => this.replierConversation(),
       });
+      // L'écran Homelab (toile-homelab.js) : une grande fenêtre au-dessus des écrans, jamais sur la barre.
+      this.homelab = toileHomelab(r, this);
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null) });
@@ -279,9 +281,12 @@
         if (!Array.isArray(liste) || (this.mode !== "toile" && this.mode !== "veille")) return;
         var states = {};
         liste.forEach(function (s) { if (s && s.entity_id) states[s.entity_id] = s; });
+        // Les registres de Home Assistant (Proxmox, Docker) : relus au plus une fois par minute (site-hass.js).
+        if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers();
         var h = window.IgorSite && window.IgorSite.hass ? Object.assign(window.IgorSite.hass(), { states: states }) : { states: states, callService: function () { return Promise.reject(new Error("pas de site")); } };
         this.hassCourant = h;
         this.veille.hass(h);
+        if (this.homelab) this.homelab.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
       }).catch(() => {});
@@ -342,6 +347,7 @@
         this.vider(false); this.viderFil();
         this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        if (this.homelab) this.homelab.oublier();
         this.son.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
@@ -595,6 +601,7 @@
     accueil() {
       this.envoi++;
       this.fermerTout();
+      if (this.homelab) this.homelab.fermer();
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
       this.fenetres.toutRanger();

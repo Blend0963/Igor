@@ -126,6 +126,7 @@ wall/toile/toile-reponses.js
 wall/toile/toile-moments.js
 wall/toile/toile-accueil.js
 wall/toile/toile-maison.js
+wall/toile/toile-homelab.js
 wall/toile/toile-recents.js
 wall/toile/toile-nuit.js
 wall/toile/explorer-geo.js
