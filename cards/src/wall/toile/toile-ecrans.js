@@ -9,6 +9,8 @@
   var TOILE_ECRANS_RETOUR_MS = 120000;
   var TOILE_ECRANS_FABRIQUES = {};
   window.IgorToileEcrans = window.IgorToileEcrans || {
+    // "travail" : fabrique(toile) → la carte du mode Travail (ses méthodes `ouvrir` et `quitter` servent la bascule).
+    // "mini-lecteur" : fabrique(toile, montrer) → le mini-lecteur ; `montrer(false)` cache sa case quand rien ne joue.
     enregistrer: function (nom, fabrique) {
       if ((nom !== "travail" && nom !== "mini-lecteur") || typeof fabrique !== "function") return false;
       TOILE_ECRANS_FABRIQUES[nom] = fabrique;
@@ -29,26 +31,32 @@
     ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
     ".ecrans .vide { color: var(--t-mute); font-size: 24px; }",
     ".ecrans button.g { height: 72px; min-width: 64px; padding: 0 24px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
-    ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { background: var(--t-amber); color: #161513; }",
+    ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { " + TOILE_CHOISI + " }",
     ".ecrans .p-etat { color: var(--t-dim); font-size: 22px; margin-left: 10px; } .ecrans .p-etat.err { color: var(--t-red); }",
     ".ecrans .p-confirmer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ecrans .p-confirmer button { height: 72px; min-width: 120px; font-size: 24px; border-radius: 18px; background: var(--t-card2); } .ecrans .p-confirmer button.oui { background: var(--t-red); color: #fff; }",
     ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px; overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
     ".ecrans .tiroir.ouvert { transform: none; }",
-    ".confirmer-voile { position: absolute; inset: 0; z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
+    ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
     ".confirmer { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 32px; width: 760px; display: flex; flex-direction: column; gap: 26px; font-size: 32px; }",
     ".confirmer .bt { display: flex; gap: 16px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; font-size: 28px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); } .confirmer button.rouge { background: var(--t-red); color: #fff; }",
     "@media (prefers-reduced-motion: reduce) { .ecrans .piste, .ecrans .tiroir { transition: none; } }"
   ].join("\n");
   // La confirmation d'une action lourde passée par /service (site-hass.js, 409 {confirmer}) : un toucher de plus.
+  // Le voile s'arrête au-dessus de la barre du bas : « Accueil » reste au doigt, et vaut « Annuler ».
+  var TOILE_CONFIRMATIONS = [];
+  function toileConfirmerAnnuler() { TOILE_CONFIRMATIONS.splice(0).forEach(function (annuler) { annuler(); }); }
   function toileConfirmer(parent, question) {
     return new Promise(function (fin) {
       var voile = el("div", "confirmer-voile", parent), boite = el("div", "confirmer", voile);
+      var annuler = function () { voile.remove(); fin(false); };
+      var clore = function () { var i = TOILE_CONFIRMATIONS.indexOf(annuler); if (i >= 0) TOILE_CONFIRMATIONS.splice(i, 1); };
+      TOILE_CONFIRMATIONS.push(annuler);
       el("div", "q", boite, String(question || "Confirmer ?").slice(0, 160));
       var bt = el("div", "bt", boite);
       var non = el("button", "g", bt, "Annuler"); non.type = "button";
       var oui = el("button", "g rouge", bt, "Confirmer"); oui.type = "button";
-      non.addEventListener("click", function () { voile.remove(); fin(false); });
-      oui.addEventListener("click", function () { voile.remove(); fin(true); });
+      non.addEventListener("click", function () { clore(); voile.remove(); fin(false); });
+      oui.addEventListener("click", function () { clore(); voile.remove(); fin(true); });
     });
   }
   function toileEcrans(parent, toile) {
@@ -59,7 +67,7 @@
     var pans = [el("div", "pan maison", piste), el("div", "pan accueil", piste), el("div", "pan explorer", piste)];
     var noms = ["maison", "accueil", "explorer"];
     var ici = 1, dernier = Date.now(), lecture = null, retour = null, hassCourant = null;
-    var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); } });
+    var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); } });
     var maison = toileMaison(pans[0], toile);
     var explorer = toileExplorer(pans[2], toile);
     // La rangée d'indication : toujours visible, chaque mot se touche.
@@ -106,12 +114,16 @@
     // Tout toucher compte : 2 min sans toucher, retour à l'accueil.
     boite.addEventListener("pointerdown", function () { dernier = Date.now(); }, true);
     function lireAccueil() {
-      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) {
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (a) {
         if (!a || boite.hidden) return;
+        accueil.panne(false);
         accueil.donnees(a);
         nuit.donner(a.nuit || null);
         explorer.envoyerPermis(!!a.envoyer);
-      }).catch(function () {});
+      }).catch(function (s) {
+        // Verrouillé (403) ou session finie (401) : la sonde s'en charge. Sinon, une panne se dit (« Réessayer »).
+        if (s !== 401 && s !== 403 && !boite.hidden) accueil.panne(true, lireAccueil);
+      });
     }
     var api = {
       reglage: function () { /* la veille d'avant ; plus rien à régler */ },
@@ -140,7 +152,9 @@
       hass: function (h) { hassCourant = h; explorer.hass(h); accueil.hass(h); },
       oublier: function () { hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
       ecran: function () { return boite.hidden ? null : recents.ouvert() ? "recents" : noms[ici]; },
-      aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); }
+      aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); },
+      // Le mode Travail du site (toile-b2.js le dit) : la bascule de l'accueil le montre.
+      travail: function (oui) { accueil.travailActif(!!oui); }
     };
     return api;
   }

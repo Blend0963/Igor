@@ -79,6 +79,15 @@ export async function ouvrirMur(browser, opts = {}) {
     if (p === "/site/app/mur/api/toile/demander" && m === "POST") {
       site.demandes.push(JSON.parse(route.request().postData() || "{}"));
       site.entetes.push(route.request().headers());
+      // Un essai peut décider de la réponse : site.repondre(corps) → [statut, corps, attente en ms] ; "coupe" coupe le réseau.
+      if (site.repondre) {
+        const r = await site.repondre(site.demandes[site.demandes.length - 1]);
+        if (r === "coupe") return route.abort("failed");
+        if (r[2]) await new Promise((ok) => setTimeout(ok, r[2]));
+        // Comme le vrai site : le plan rendu est aussi publié (GET /toile/etat).
+        if (r[0] === 200 && r[1] && r[1].plan) site.etat = { mode: "toile", version: (site.etat.version || 0) + 1, plan: r[1].plan };
+        return json(r[1], r[0]).catch(() => {});
+      }
       return site.plan ? json({ plan: site.plan }) : json({ error: "non" }, 500);
     }
     if (p === "/site/app/mur/api/pieces/agir" && m === "POST" && site.agir) {

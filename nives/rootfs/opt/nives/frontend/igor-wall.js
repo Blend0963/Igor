@@ -22472,6 +22472,36 @@
     "button:active { opacity: 0.6; }",
     "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }"
   ].join("\n");
+  // « Choisi » et « fort » (réparation du 13 décembre 2026) : un seul style partout, sans inversion en blanc.
+  // Le fond des cartes, une bordure claire de 2 px, le texte clair en graisse 600 : la bascule Maison/Travail,
+  // les puces et les onglets de Maison, les boutons « forts » du Bureau et des Pages, « Désépingler ».
+  var TOILE_CHOISI = "background: var(--t-card2); color: var(--t-fg); border: 2px solid var(--t-fg); font-weight: 600;";
+  // Le bandeau commun d'une panne : discret, sur l'écran concerné, avec « Réessayer ». « Vide » n'est pas « en panne ».
+  var TOILE_PANNE_CSS = [
+    ".panne { display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 22px; margin: 0 0 16px; min-height: 80px; border: 1px solid var(--t-line); border-radius: 22px; background: var(--t-card); color: var(--t-dim); font-size: 24px; }",
+    ".panne::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--t-amber); }",
+    ".panne span { flex: 1; min-width: 0; }",
+    ".panne button { flex: none; min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; color: var(--t-fg); }"
+  ].join("\n");
+  var TOILE_PANNE = "La maison ne répond pas";
+  function toilePanneDe(parent) {
+    for (var i = 0; i < parent.children.length; i++) if (parent.children[i].classList.contains("panne")) return parent.children[i];
+    return null;
+  }
+  // Pose (ou remet) le bandeau en tête de `parent` ; `reessayer` : ce que fait le bouton.
+  function toilePanne(parent, reessayer, texte) {
+    var b = toilePanneDe(parent);
+    if (!b) { b = el("div", "panne", null); parent.insertBefore(b, parent.firstChild); }
+    b.replaceChildren();
+    b.setAttribute("role", "status");
+    el("span", "", b, texte || TOILE_PANNE);
+    if (reessayer) {
+      var r = el("button", "", b, "Réessayer"); r.type = "button";
+      r.addEventListener("click", function () { reessayer(); });
+    }
+    return b;
+  }
+  function toilePanneOter(parent) { var b = toilePanneDe(parent); if (b) b.remove(); }
   // Un nombre à la française : espace entre les milliers, virgule décimale, sans décimales parasites.
   function toileNombre(v) {
     if (typeof v !== "number" || !isFinite(v)) return "";
@@ -24251,13 +24281,15 @@
     ".barre b { display: block; height: 100%; background: var(--p-turq); width: 0; }",
     ".temps { display: flex; justify-content: space-between; font-family: var(--p-num); color: var(--p-mute); font-size: calc(12px * var(--p-z)); width: 100%; }",
     ".cmd { display: flex; gap: calc(10px * var(--p-z)); justify-content: center; margin-top: calc(10px * var(--p-z)); }",
-    ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); }",
-    ".cmd .lecture { background: var(--p-fg); color: var(--p-bg); }",
+    ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); display: inline-grid; place-items: center; }",
+    ".cmd svg { width: calc(20px * var(--p-z)); height: calc(20px * var(--p-z)); fill: currentColor; display: block; }",
+    // « Choisi » et « fort » : le style commun du mur (toile-style.js TOILE_CHOISI), sans inversion en blanc.
+    ".cmd .lecture, .onglets button.on, button.fort { background: var(--p-bg2); color: var(--p-fg); border: 2px solid var(--p-fg); font-weight: 600; }",
     ".suivants { margin-top: calc(10px * var(--p-z)); }",
     ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
     // La bibliothèque.
     ".onglets { display: flex; gap: calc(6px * var(--p-z)); overflow-x: auto; padding-bottom: calc(6px * var(--p-z)); }",
-    ".onglets button.on { background: var(--p-fg); color: var(--p-bg); }",
+    ".onglets button { flex: none; }",
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
     ".tuile .poch { width: 100%; }",
@@ -24266,6 +24298,20 @@
     ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
   ].join("\n");
 
+  // Les commandes du lecteur, dessinées (elles ne dépendent pas de la police du système).
+  var B2_ICONES = {
+    precedent: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 5h2.4v14H6zM20 5v14L9.6 12z'/></svg>",
+    suivant: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M15.6 5H18v14h-2.4zM4 5l10.4 7L4 19z'/></svg>",
+    lecture: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 4.5v15l12.5-7.5z'/></svg>",
+    pause: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6.5 5h4v14h-4zM13.5 5h4v14h-4z'/></svg>"
+  };
+  function b2Icone(parent, nom, libelle, action, cls) {
+    var b = b2Bouton(parent, "", action, cls);
+    b.innerHTML = B2_ICONES[nom];
+    b.dataset.icone = nom;
+    b.setAttribute("aria-label", libelle);
+    return b;
+  }
   function b2Duree(s) {
     if (typeof s !== "number" || !isFinite(s) || s < 0) return "—";
     s = Math.round(s);
@@ -24319,6 +24365,8 @@
         this.ro.observe(this);
       }
       this.dessiner();
+      // La bibliothèque sans éléments donnés (l'écran Musique du mur) : son premier onglet se charge seul.
+      if (this.p.type === "bibliotheque" && this.ctx.musique && !Array.isArray(this.d.elements) && this.d.onglet !== "reconnues") this.charger(B2_ONGLETS[0]);
       if (this.p.type === "musique" && this.ctx.musique) this.minuterie = setInterval(() => this.relire(), 5000);
       if (this.p.type === "musique") this.tic = setInterval(() => this.avancer(), 1000);
     }
@@ -24347,7 +24395,9 @@
       if (!this.ctx.musique || !this.isConnected || !this.getClientRects().length) return;
       var l = this.d.lecteur ? "?lecteur=" + encodeURIComponent(this.d.lecteur) : "";
       piecesDemander(this.ctx.musique + l).then((r) => {
-        if (r.status !== 200 || !r.corps.etat) return;
+        // Une panne se dit (et s'efface à la relecture suivante) : « rien ne joue » n'est pas « ne répond pas ».
+        if (r.status !== 200 || !r.corps.etat) { if (r.status === 0 || r.status >= 500) { this.enPanne = true; this.dire(r.status === 503 ? "La musique n'est pas réglée." : "La musique ne répond pas.", true); } return; }
+        if (this.enPanne) { this.enPanne = false; this.dire(""); }
         var avant = JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants);
         this.d = Object.assign({}, this.d, { detail: r.corps.etat, etat: r.corps.etat.etat, suivants: (r.corps.file && r.corps.file.suivants) || this.d.suivants || [] });
         if (avant !== JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants)) this.dessiner();
@@ -24388,12 +24438,18 @@
         el("div", "src", info, piecesTexte(e.nom, 40));
       }
       var cmd = el("div", "cmd", c);
-      b2Bouton(cmd, "⏮", () => this.commande("precedent")).setAttribute("aria-label", "Précédent");
-      b2Bouton(cmd, e.etat === "lecture" ? "⏸" : "▶", () => this.commande("basculer"), "lecture").setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
-      b2Bouton(cmd, "⏭", () => this.commande("suivant")).setAttribute("aria-label", "Suivant");
+      b2Icone(cmd, "precedent", "Précédent", () => this.commande("precedent"));
+      b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
+      b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
       b2Bouton(cmd, "−", () => this.commande("moins")).setAttribute("aria-label", "Moins fort");
       b2Bouton(cmd, "+", () => this.commande("plus")).setAttribute("aria-label", "Plus fort");
       if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      // Sur le mur : l'écran Musique complet (chercher, bibliothèque, enceintes), quand la pièce n'y est pas déjà.
+      if (this.ctx.ouvrirMusique && !this.d.dansMusique) {
+        var plus = el("div", "btns", c);
+        plus.style.justifyContent = "center";
+        b2Bouton(plus, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
+      }
       var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
       if (s.length) {
         var sv = el("div", "suivants", c);
@@ -24404,7 +24460,7 @@
     }
     // ----- bibliothèque -----
     dessiner_bibliotheque(c) {
-      var ONG = [["pour-vous", "Pour vous", "playlist"], ["playlists", "Playlists", "playlist"], ["favoris", "Favoris", "track&favori=1"], ["albums", "Albums", "album"], ["radios", "Radios", "radio"], ["reconnues", "Reconnues", ""]];
+      var ONG = B2_ONGLETS;
       var actif = this.onglet || this.d.onglet || "pour-vous";
       var o = el("div", "onglets", c);
       ONG.forEach((x) => {
@@ -24413,15 +24469,21 @@
       });
       this.grille = el("div", "grille", c);
       if (this.liste) this.tuiles(this.liste);
+      else if (this.charge) el("div", "vide", this.grille, "…");
       else if (actif === (this.d.onglet || "pour-vous")) this.tuiles(this.d.onglet === "reconnues" ? (this.d.reconnues || []).map(function (r) { return { reconnue: r.id, nom: r.titre, artiste: r.artiste }; }) : this.d.elements || []);
     }
     charger(x) {
       this.liste = null;
+      this.onglet = x[0];
+      this.charge = !!this.ctx.musique;
       this.dessiner();
       if (!this.ctx.musique) return;
       var url = x[0] === "reconnues" ? "/reconnues" : "/bibliotheque?type=" + x[2];
       piecesDemander(this.ctx.musique + url).then((r) => {
-        if (r.status !== 200) { this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : "La musique ne répond pas.", true); return; }
+        if (this.onglet !== x[0]) return;
+        this.charge = false;
+        if (r.status !== 200) { this.liste = []; this.dessiner(); this.grille.replaceChildren(); this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 403 ? "Ce n'est pas permis ici." : "La musique ne répond pas.", true); return; }
+        this.dire("");
         this.liste = x[0] === "reconnues" ? (r.corps.reconnues || []).map(function (m) { return { reconnue: m.id, nom: m.titre, artiste: m.artiste }; }) : r.corps.elements || [];
         this.dessiner();
       });
@@ -24432,7 +24494,7 @@
       liste.slice(0, 24).forEach((x) => {
         var t = b2Bouton(g, "", () => {
           if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
-          else this.poster("/jouer", { uri: x.uri, type: x.type }).then((r) => { if (r) this.dire("C'est parti."); });
+          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then((r) => { if (r) this.dire("C'est parti."); });
         }, "tuile");
         b2Pochette(t, this.image(x.image));
         el("span", "n", t, piecesTexte(x.nom, 80));
@@ -24491,7 +24553,16 @@
     dessiner_taches(c) {
       var els = Array.isArray(this.d.elements) ? this.d.elements : [];
       var l = el("div", "lignes", c);
-      if (!this.d.liste) { el("div", "vide", l, "Liste « " + piecesTexte(this.d.nom || "Travail", 40) + " » introuvable."); return; }
+      if (!this.d.liste) {
+        // Pas encore de liste à ce nom : sur le Bureau du mur, un bouton la crée (une note-liste, ouverte à Igor).
+        var nomListe = piecesTexte(this.d.nom || "Travail", 40);
+        el("div", "vide", l, "Pas encore de liste « " + nomListe + " ».");
+        if (this.ctx.creerListe) {
+          var bc = el("div", "btns", c);
+          var cr = b2Bouton(bc, "Créer la liste " + nomListe, () => { cr.disabled = true; Promise.resolve(this.ctx.creerListe()).then((ok) => { if (!ok) cr.disabled = false; }); }, "fort creer-liste");
+        }
+        return;
+      }
       if (!els.length) { el("div", "vide", l, "La liste est vide."); return; }
       els.forEach((x) => {
         var li = el("div", "ligne" + (x.coche ? " coche" : ""), l);
@@ -24537,6 +24608,7 @@
       return t || "pièce";
     }
   }
+  var B2_ONGLETS = [["pour-vous", "Pour vous", "playlist"], ["playlists", "Playlists", "playlist"], ["favoris", "Favoris", "track&favori=1"], ["albums", "Albums", "album"], ["radios", "Radios", "radio"], ["reconnues", "Reconnues", ""]];
   if (!customElements.get("igor-piece-b2")) customElements.define("igor-piece-b2", IgorPieceB2);
   ["musique", "bibliotheque", "enceintes", "morceau", "agenda", "taches", "courses", "page", "suivi"].forEach(function (t) {
     piecesEnregistrer(t, function (p, hass, ctx) {
@@ -24877,17 +24949,23 @@
   // Puis : la météo heure par heure de la maison, les prochains passages de l'arrêt le plus proche, l'agenda du
   // jour, les pièces épinglées (Récents). En bas : le mini-lecteur (emplacement de B2), « Tout éteindre »,
   // « Minuteur », « Rappel ». Aucune commande dans la page : des jetons ⚡, revérifiés par le serveur.
+  // Réparation du 13 décembre 2026 : une carte sans contenu ne s'affiche pas (météo, passages, agenda, épinglé) ;
+  // une panne n'est pas « vide » : elle se dit dans la carte (« La maison ne répond pas · Réessayer ») ; le
+  // mini-lecteur a sa rangée, montrée seulement quand quelque chose joue ; « Pages » et « Musique » ont leur
+  // raccourci ; la bascule Maison / Travail montre le mode Travail du site et ne cache plus les cartes.
   var TOILE_ACCUEIL_CSS = [
-    ".accueil .bascule { display: flex; gap: 12px; margin-bottom: 18px; } .accueil .bascule button { height: 72px; min-width: 160px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); } .accueil .bascule button.on { background: var(--t-fg); color: #161513; }",
+    ".accueil .bascule { display: flex; gap: 12px; margin-bottom: 18px; } .accueil .bascule button { height: 72px; min-width: 160px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); } .accueil .bascule button.on { " + TOILE_CHOISI + " }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
     ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
     ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: sticky; bottom: 0; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 14px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
-    ".accueil .bas > * { min-height: 96px; } .accueil .bas button { height: 96px; font-size: 26px; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
-    ".accueil .bas .lecteur { border-radius: 22px; background: var(--t-card); color: var(--t-mute); display: flex; align-items: center; justify-content: center; font-size: 22px; }",
+    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
+    ".accueil .bas > * { flex: 1 1 0; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
+    // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
+    ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
+    ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
     ".accueil .bas .eteindre { color: var(--t-amber); }",
     ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
@@ -24924,16 +25002,27 @@
     var bTravail = el("button", "", bascule, "Travail"); bTravail.type = "button";
     var heure = el("div", "heure", vue), date = el("div", "date", vue);
     var cours = el("div", "minuteurs-cours", vue);
+    // L'emplacement du bandeau de panne de l'accueil (toilePanne), puis les cartes : chacune reste cachée tant
+    // qu'elle n'a rien à montrer.
+    var alerte = el("div", "alerte", vue);
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
     var cEp = el("div", "carte epingles", vue); el("div", "t", cEp, "Épinglé"); var epingles = el("div", "", cEp);
+    [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
     var bas = el("div", "bas", pan);
-    // Le mini-lecteur : un emplacement que l'équipe B2 remplit (IgorToileEcrans.enregistrer("mini-lecteur", …)).
+    // Le mini-lecteur (toile-musique.js, IgorToileEcrans.enregistrer("mini-lecteur", …)) : caché quand rien ne joue.
     var lecteur = el("div", "lecteur", bas, "");
+    lecteur.hidden = true;
     var eteindre = el("span", "", bas);
     var bMin = el("button", "minuteur", bas, "Minuteur"); bMin.type = "button";
     var bRap = el("button", "rappel", bas, "Rappel"); bRap.type = "button";
+    // « Pages » (le navigateur du mur, toile-b2.js) et « Musique » (toile-musique.js, quand rien ne joue).
+    var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
+    bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
+    var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
+    bMus.hidden = true;
+    bMus.addEventListener("click", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
     var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
     bMin.addEventListener("click", function () { panneau.el.hidden = !panneau.el.hidden; panneau.dessiner(); });
     bRap.addEventListener("click", function () {
@@ -24942,15 +25031,24 @@
       toile.champ.value = "Rappelle-moi ";
       toile.champ.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // La bascule montre le mode Travail du site. « Travail » ouvre le Bureau ; « Maison » quitte le mode Travail.
+    // Les cartes de l'accueil restent : la carte « Travail » s'ajoute en tête tant que le mode dure.
     function travail(oui) {
       var f = window.IgorToileEcrans.fabrique("travail");
-      if (oui && f && !travailVue) { try { travailVue = f(toile); } catch (e) { igorFault(null, e); travailVue = null; } if (travailVue) pan.insertBefore(travailVue, bas); }
+      if (oui && f && !travailVue) {
+        try { travailVue = f(toile); } catch (e) { igorFault(null, e); travailVue = null; }
+        if (travailVue) { travailVue.classList.add("travail"); vue.insertBefore(travailVue, alerte); }
+      }
       bMaison.classList.toggle("on", !oui); bTravail.classList.toggle("on", !!oui);
-      vue.querySelectorAll(".carte, .heure, .date, .minuteurs-cours").forEach(function (n) { n.hidden = !!oui && !!travailVue; });
+      bMaison.setAttribute("aria-pressed", oui ? "false" : "true"); bTravail.setAttribute("aria-pressed", oui ? "true" : "false");
       if (travailVue) travailVue.hidden = !oui;
     }
-    bMaison.addEventListener("click", function () { travail(false); });
-    bTravail.addEventListener("click", function () { travail(true); });
+    bMaison.addEventListener("click", function () {
+      var avant = bTravail.classList.contains("on");
+      travail(false);
+      if (avant && travailVue && travailVue.quitter) travailVue.quitter(function () { travail(true); });
+    });
+    bTravail.addEventListener("click", function () { travail(true); if (travailVue && travailVue.ouvrir) travailVue.ouvrir(); });
     function horloge() {
       var d = new Date();
       heure.textContent = hhmm(d);
@@ -24962,10 +25060,12 @@
     }
     function lireMeteo() {
       meteoA = Date.now();
-      toile.demander_(toile.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : null; }).then(function (m) {
+      toile.demander_(toile.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (m) {
         meteo.replaceChildren();
         var mt = m && m.meteo;
-        if (!mt || !mt.maintenant) { el("div", "vide", meteo, "La météo ne répond pas."); return; }
+        // La météo répond qu'elle n'a rien (indisponible) : une panne, pas une carte vide.
+        if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
+        cMeteo.hidden = false;
         var c = el("div", "ciel", meteo);
         el("b", "", c, piecesDeg(mt.maintenant.temp));
         el("span", "", c, piecesCiel(mt.maintenant.code));
@@ -24977,11 +25077,22 @@
           el("b", "", d, piecesDeg(h.temp));
           if (typeof h.pluieProba === "number" && h.pluieProba >= 30) el("i", "", d, Math.round(h.pluieProba) + " %");
         });
-      }).catch(function () {});
+      }).catch(function (s) {
+        if (s === 401 || s === 403) return;
+        meteo.replaceChildren(); cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas");
+      });
     }
     var epingleVu = "";
     // L'arrêt épinglé a changé (l'Explorer) : les passages sont relus tout de suite.
     function epingleChange() { var k = JSON.stringify(exArretEpingle()); if (k !== epingleVu) { epingleVu = k; passagesA = 0; } }
+    function lignePassage(h, ligne, direction, retard) {
+      var l = el("div", "ligne", pass);
+      el("span", "h", l, h <= 0 ? "à quai" : h + " min");
+      el("span", "l", l, ligne || "—");
+      el("span", "", l, direction || "");
+      if (retard) el("span", "r", l, "+" + retard + " min");
+    }
+    function passagesEnPanne() { pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas"); }
     function chargerPassages() {
       passagesA = Date.now();
       // Un arrêt épinglé depuis l'Explorer (explorer-fiches.js) : ses passages, par la porte d'igor-geo du mur.
@@ -24989,37 +25100,30 @@
       if (epingle) {
         tPass.textContent = "Prochains passages · " + epingle.name;
         exGeo(toile).passages(epingle).then(function (r) {
-          pass.replaceChildren();
-          var groupes = r && r.ok !== false ? exGrouper(r.departures) : [];
-          if (!r || r.enabled === false || r.ok === false) { el("div", "vide", pass, "Les passages ne répondent pas."); return; }
+          if (!r || r.enabled === false || r.ok === false) { passagesEnPanne(); return; }
+          pass.replaceChildren(); cPass.hidden = false;
+          var groupes = exGrouper(r.departures);
           if (!groupes.length) { el("div", "vide", pass, "Aucun départ dans les 2 h."); return; }
-          groupes.slice(0, 4).forEach(function (g) {
-            var l = el("div", "ligne", pass);
-            el("span", "h", l, g.mins[0] <= 0 ? "à quai" : g.mins[0] + " min");
-            el("span", "l", l, g.ligne || g.mode || "—");
-            el("span", "", l, g.direction || "");
-            if (g.retard) el("span", "r", l, "+" + g.retard + " min");
-          });
-        });
+          groupes.slice(0, 4).forEach(function (g) { lignePassage(g.mins[0], g.ligne || g.mode, g.direction, g.retard); });
+        }, passagesEnPanne);
         return;
       }
-      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }).then(function (p) {
-        pass.replaceChildren();
-        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; el("div", "vide", pass, p && p.etat === "aucun" ? "Aucun arrêt près de la maison." : "Les passages ne répondent pas."); return; }
+      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (p) {
+        // Aucun arrêt connu près de la maison : la carte ne s'affiche pas (un arrêt s'épingle dans l'Explorer).
+        if (p && p.etat === "aucun") { pass.replaceChildren(); cPass.hidden = true; return; }
+        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesEnPanne(); return; }
+        pass.replaceChildren(); cPass.hidden = false;
         tPass.textContent = "Prochains passages · " + p.arret.nom;
         if (!p.departs.length) el("div", "vide", pass, "Aucun départ dans les 2 h.");
-        p.departs.slice(0, 4).forEach(function (d) {
-          var l = el("div", "ligne", pass);
-          el("span", "h", l, d.min <= 0 ? "à quai" : d.min + " min");
-          el("span", "l", l, d.ligne || d.mode || "—");
-          el("span", "", l, d.direction || "");
-          if (d.retard) el("span", "r", l, "+" + d.retard + " min");
-        });
-      }).catch(function () {});
+        p.departs.slice(0, 4).forEach(function (d) { lignePassage(d.min, d.ligne || d.mode, d.direction, d.retard); });
+      }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesEnPanne(); } });
     }
     function dessiner(a) {
       agenda.replaceChildren();
-      if (!a.agenda || !a.agenda.length) el("div", "vide", agenda, "Rien à l'agenda aujourd'hui.");
+      var enPanne = Array.isArray(a.pannes) && a.pannes.indexOf("agenda") >= 0;
+      // Rien à l'agenda : pas de carte. L'agenda illisible : la carte le dit.
+      cAg.hidden = !enPanne && !(a.agenda && a.agenda.length);
+      if (enPanne) toilePanne(agenda, nav.relire, "L'agenda ne répond pas");
       (a.agenda || []).forEach(function (o) {
         var l = el("div", "ligne", agenda);
         el("span", "h", l, o.journee ? "journée" : hhmm(new Date(o.debut)));
@@ -25042,14 +25146,21 @@
     function lecteurB2() {
       var f = window.IgorToileEcrans.fabrique("mini-lecteur");
       if (!f || lecteur.dataset.rempli) return;
-      try { var n = f(toile); if (n instanceof HTMLElement) { lecteur.replaceChildren(n); lecteur.dataset.rempli = "1"; } } catch (e) { igorFault(null, e); }
+      // `montrer(joue, permise)` : la case n'existe que quand quelque chose joue ; sinon le raccourci « Musique »,
+      // si la musique est réglée et permise à ce mur.
+      var montrer = function (joue, permise) { lecteur.hidden = !joue; bMus.hidden = !!joue || !permise; };
+      try { var n = f(toile, montrer); if (n instanceof HTMLElement) { lecteur.replaceChildren(n); lecteur.dataset.rempli = "1"; } } catch (e) { igorFault(null, e); }
     }
     return {
       donnees: function (a) { dernier = a; dessiner(a); },
+      // L'accueil lui-même ne répond pas : le bandeau commun, en tête (toile-ecrans.js).
+      panne: function (oui, reessayer) { if (oui) toilePanne(alerte, reessayer); else toilePanneOter(alerte); },
+      travailActif: function (oui) { if (bTravail.classList.contains("on") !== !!oui) travail(!!oui); },
       montrer: function () {
         bTravail.hidden = !window.IgorToileEcrans.fabrique("travail");
         bascule.hidden = bTravail.hidden;
-        travail(false); lecteurB2(); horloge();
+        bPages.hidden = !window.IgorToileB2;
+        lecteurB2(); horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
@@ -25061,14 +25172,19 @@
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
       cacher: function () { panneau.el.hidden = true; },
-      fermerPanneaux: function () { panneau.el.hidden = true; travail(false); horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
+      // « Accueil » : les panneaux fermés. Ni la bascule ni les cartes ne changent (une carte vide reste cachée).
+      fermerPanneaux: function () { panneau.el.hidden = true; horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
       // Les mots de la maison, pour le clavier : les noms des appareils que la page lit.
       hass: function (h) {
         var noms = [];
         Object.keys((h && h.states) || {}).slice(0, 400).forEach(function (id) { var n = h.states[id].attributes && h.states[id].attributes.friendly_name; if (typeof n === "string") noms.push(n); });
         window.IgorMotsMaison = noms;
       },
-      oublier: function () { dernier = null; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = []; }
+      oublier: function () {
+        dernier = null; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = [];
+        [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
+        toilePanneOter(alerte);
+      }
     };
   }
   // ----- l'écran Maison du mur (croquis 126) -----
@@ -25076,10 +25192,24 @@
   // Lumières, Volets, Télé et son, Sécurité, Autres. Les boutons sont des jetons ⚡ fabriqués pour la pièce
   // ouverte (GET /toile/maison/<pièce>, relus toutes les 20 s) ; clé présente, tout est commandable, et une action
   // lourde (alarme, serrure, portail, garage, machine) demande un toucher de confirmation (POST /pieces/agir).
+  // « Réseau et home lab » (réparation du 13 décembre 2026, avant le croquis de la refonte) : une ligne de synthèse,
+  // puis UNE tuile par machine ou conteneur (son état résumé) ; un toucher ouvre son détail. Une panne se dit.
   var TOILE_MAISON_CSS = [
     ".maison .puces, .maison .onglets { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }",
     ".maison .puces button, .maison .onglets button { flex: none; height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".maison .puces button.on, .maison .onglets button.on { background: var(--t-fg); color: #161513; }",
+    ".maison .puces button.on, .maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
+    ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
+    ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
+    ".maison .machine .n { font-size: 28px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .machine .r { font-size: 23px; color: var(--t-dim); display: flex; align-items: center; gap: 10px; max-width: 100%; }",
+    ".maison .machine .r::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--t-mute); }",
+    ".maison .machine.marche .r::before { background: var(--t-green); } .maison .machine.arret .r::before { background: var(--t-red); } .maison .machine.maj .r::before { background: var(--t-amber); }",
+    ".maison .machine.arret .r { color: var(--t-fg); }",
+    ".maison .machine.ouverte { " + TOILE_CHOISI + " }",
+    ".maison .detail { grid-column: 1 / -1; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 4px 22px 10px; }",
+    ".maison .detail .app:last-child { border-bottom: 0; }",
+    ".maison .app .de { flex-basis: 100%; color: var(--t-mute); font-size: 22px; margin-top: -8px; }",
     ".maison .groupes { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 18px; }",
     ".maison .app { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--t-line); }",
     ".maison .app .nom { flex: 1 1 300px; font-size: 28px; } .maison .app .etat { color: var(--t-dim); font-size: 24px; min-width: 120px; }",
@@ -25094,19 +25224,22 @@
     el("h2", "", pan, "Maison");
     var puces = el("div", "puces", pan), onglets = el("div", "onglets", pan);
     var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan);
-    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false;
+    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null;
+    // Une panne (la maison ne répond pas) n'est pas « rien ici » : le bandeau commun, avec « Réessayer ».
+    function enPanne(s) { if (s !== 401 && s !== 403 && visible) toilePanne(liste, lireVue); }
     function lireVue() {
-      return toile.demander_(toile.api + "/toile/maison").then(function (x) { return x.ok ? x.json() : null; }).then(function (v) {
+      return toile.demander_(toile.api + "/toile/maison").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (v) {
         if (!v || !visible) return;
+        toilePanneOter(liste);
         vue = v;
         if (!piece || (piece !== "reseau" && !v.pieces.some(function (p) { return p.id === piece; }))) piece = v.pieces.length ? v.pieces[0].id : v.reseau ? "reseau" : null;
         dessinerPuces();
         lirePiece();
-      }).catch(function () {});
+      }).catch(enPanne);
     }
     function lirePiece() {
       if (!piece) { liste.replaceChildren(); el("div", "vide", liste, "Aucun appareil à montrer."); return; }
-      toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece)).then(function (x) { return x.ok ? x.json() : null; }).then(function (d) {
+      toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece)).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
         if (!d || !visible) return;
         detail = d;
         // Le premier onglet qui a des appareils, si celui choisi n'en a pas ici.
@@ -25115,7 +25248,7 @@
           if (o) onglet = o[0];
         }
         dessinerDetail();
-      }).catch(function () {});
+      }).catch(enPanne);
     }
     function puce(parent, texte, on, quoi) {
       var b = el("button", on ? "on" : "", parent, texte); b.type = "button";
@@ -25140,18 +25273,47 @@
         if (reseau || (k.indexOf("lumieres") === 0 && onglet !== "lumieres") || (k.indexOf("volets") === 0 && onglet !== "volets")) return;
         toileBoutonJeton(groupes, TOILE_BOUTONS_GROUPE[k], d.groupes[k], toile);
       });
+      if (reseau && Array.isArray(d.machines)) { dessinerMachines(d); return; }
       var apps = d.appareils.filter(function (a) { return reseau || a.onglet === onglet; });
       if (!apps.length) el("div", "vide", liste, "Rien ici.");
-      apps.forEach(function (a) {
-        var l = el("div", "app", liste);
-        l.dataset.entite = a.entite;
-        el("span", "nom", l, a.nom);
-        var etat = TOILE_ETATS[a.etat] || a.etat;
-        if (typeof a.niveau === "number" && a.etat !== "off") etat += " · " + a.niveau + " %";
-        if (a.unite) etat = a.etat + " " + a.unite;
-        el("span", "etat" + (a.etat === "on" || a.etat === "open" || a.etat === "playing" ? " on" : ""), l, etat);
-        Object.keys(TOILE_BOUTONS_APP).forEach(function (k) { if (a.jetons && a.jetons[k]) toileBoutonJeton(l, TOILE_BOUTONS_APP[k], a.jetons[k], toile); });
+      apps.forEach(function (a) { ligneApp(liste, a, a.nom); });
+    }
+    function ligneApp(parent, a, nom) {
+      var l = el("div", "app", parent);
+      l.dataset.entite = a.entite;
+      el("span", "nom", l, nom);
+      var etat = TOILE_ETATS[a.etat] || a.etat;
+      if (typeof a.niveau === "number" && a.etat !== "off") etat += " · " + a.niveau + " %";
+      // Un capteur : sa valeur écrite par le site (« 35 Mo », « 0,4 % »), sinon l'état et l'unité.
+      if (a.valeur) etat = a.valeur; else if (a.unite) etat = a.etat + " " + a.unite;
+      el("span", "etat" + (a.etat === "on" || a.etat === "open" || a.etat === "playing" ? " on" : ""), l, etat);
+      Object.keys(TOILE_BOUTONS_APP).forEach(function (k) { if (a.jetons && a.jetons[k]) toileBoutonJeton(l, TOILE_BOUTONS_APP[k], a.jetons[k], toile); });
+      // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
+      if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", l, a.appareil);
+    }
+    // Réseau et home lab : la synthèse, puis une tuile par machine ; la tuile touchée montre son détail dessous.
+    function dessinerMachines(d) {
+      if (d.synthese) el("div", "synthese", liste, d.synthese);
+      if (!d.machines.length) { el("div", "vide", liste, "Rien ici."); return; }
+      var grille = el("div", "machines", liste);
+      d.machines.forEach(function (m, i) {
+        var ouverte = machine === m.id;
+        var t = el("button", "machine " + (m.etat || "inconnu") + (m.maj ? " maj" : "") + (ouverte ? " ouverte" : ""), grille); t.type = "button";
+        t.dataset.machine = m.id;
+        t.setAttribute("aria-expanded", ouverte ? "true" : "false");
+        el("span", "n", t, m.nom);
+        el("span", "r", t, m.resume || "Voir le détail");
+        t.addEventListener("click", function () { machine = ouverte ? null : m.id; dessinerDetail(); });
+        if (!ouverte) return;
+        // Le détail prend toute la largeur, sous la rangée de sa tuile.
+        var det = el("div", "detail", null);
+        det.style.order = String(Math.floor(i / 2) * 2 + 2);
+        (m.details || []).forEach(function (a) { ligneApp(det, a, a.libelle || a.nom); });
+        if (!(m.details || []).length) el("div", "vide", det, "Rien de plus.");
+        grille.appendChild(det);
       });
+      // L'ordre des tuiles suit leur rang ; le détail s'intercale après la rangée de la tuile ouverte.
+      [].forEach.call(grille.querySelectorAll(".machine"), function (t, i) { t.style.order = String(i + 1); });
     }
     return {
       montrer: function () {
@@ -25162,7 +25324,7 @@
         relecture = setInterval(lireVue, 20000);
       },
       cacher: function () { visible = false; clearInterval(relecture); },
-      oublier: function () { vue = null; detail = null; piece = null; puces.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
+      oublier: function () { vue = null; detail = null; piece = null; machine = null; puces.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
   // ----- les Récents du mur (croquis 126) -----
@@ -25213,7 +25375,10 @@
       });
     }
     function lire() {
-      toile.demander_(toile.api + "/toile/recents").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) { if (j && Array.isArray(j.recents)) dessiner(j.recents); }).catch(function () {});
+      toile.demander_(toile.api + "/toile/recents").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (j) {
+        toilePanneOter(liste);
+        if (j && Array.isArray(j.recents)) dessiner(j.recents);
+      }).catch(function () { toilePanne(liste, lire); });
     }
     return {
       lire: lire,
@@ -25960,6 +26125,8 @@
   var TOILE_ECRANS_RETOUR_MS = 120000;
   var TOILE_ECRANS_FABRIQUES = {};
   window.IgorToileEcrans = window.IgorToileEcrans || {
+    // "travail" : fabrique(toile) → la carte du mode Travail (ses méthodes `ouvrir` et `quitter` servent la bascule).
+    // "mini-lecteur" : fabrique(toile, montrer) → le mini-lecteur ; `montrer(false)` cache sa case quand rien ne joue.
     enregistrer: function (nom, fabrique) {
       if ((nom !== "travail" && nom !== "mini-lecteur") || typeof fabrique !== "function") return false;
       TOILE_ECRANS_FABRIQUES[nom] = fabrique;
@@ -25980,26 +26147,32 @@
     ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
     ".ecrans .vide { color: var(--t-mute); font-size: 24px; }",
     ".ecrans button.g { height: 72px; min-width: 64px; padding: 0 24px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
-    ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { background: var(--t-amber); color: #161513; }",
+    ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { " + TOILE_CHOISI + " }",
     ".ecrans .p-etat { color: var(--t-dim); font-size: 22px; margin-left: 10px; } .ecrans .p-etat.err { color: var(--t-red); }",
     ".ecrans .p-confirmer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ecrans .p-confirmer button { height: 72px; min-width: 120px; font-size: 24px; border-radius: 18px; background: var(--t-card2); } .ecrans .p-confirmer button.oui { background: var(--t-red); color: #fff; }",
     ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px; overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
     ".ecrans .tiroir.ouvert { transform: none; }",
-    ".confirmer-voile { position: absolute; inset: 0; z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
+    ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
     ".confirmer { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 32px; width: 760px; display: flex; flex-direction: column; gap: 26px; font-size: 32px; }",
     ".confirmer .bt { display: flex; gap: 16px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; font-size: 28px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); } .confirmer button.rouge { background: var(--t-red); color: #fff; }",
     "@media (prefers-reduced-motion: reduce) { .ecrans .piste, .ecrans .tiroir { transition: none; } }"
   ].join("\n");
   // La confirmation d'une action lourde passée par /service (site-hass.js, 409 {confirmer}) : un toucher de plus.
+  // Le voile s'arrête au-dessus de la barre du bas : « Accueil » reste au doigt, et vaut « Annuler ».
+  var TOILE_CONFIRMATIONS = [];
+  function toileConfirmerAnnuler() { TOILE_CONFIRMATIONS.splice(0).forEach(function (annuler) { annuler(); }); }
   function toileConfirmer(parent, question) {
     return new Promise(function (fin) {
       var voile = el("div", "confirmer-voile", parent), boite = el("div", "confirmer", voile);
+      var annuler = function () { voile.remove(); fin(false); };
+      var clore = function () { var i = TOILE_CONFIRMATIONS.indexOf(annuler); if (i >= 0) TOILE_CONFIRMATIONS.splice(i, 1); };
+      TOILE_CONFIRMATIONS.push(annuler);
       el("div", "q", boite, String(question || "Confirmer ?").slice(0, 160));
       var bt = el("div", "bt", boite);
       var non = el("button", "g", bt, "Annuler"); non.type = "button";
       var oui = el("button", "g rouge", bt, "Confirmer"); oui.type = "button";
-      non.addEventListener("click", function () { voile.remove(); fin(false); });
-      oui.addEventListener("click", function () { voile.remove(); fin(true); });
+      non.addEventListener("click", function () { clore(); voile.remove(); fin(false); });
+      oui.addEventListener("click", function () { clore(); voile.remove(); fin(true); });
     });
   }
   function toileEcrans(parent, toile) {
@@ -26010,7 +26183,7 @@
     var pans = [el("div", "pan maison", piste), el("div", "pan accueil", piste), el("div", "pan explorer", piste)];
     var noms = ["maison", "accueil", "explorer"];
     var ici = 1, dernier = Date.now(), lecture = null, retour = null, hassCourant = null;
-    var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); } });
+    var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); } });
     var maison = toileMaison(pans[0], toile);
     var explorer = toileExplorer(pans[2], toile);
     // La rangée d'indication : toujours visible, chaque mot se touche.
@@ -26057,12 +26230,16 @@
     // Tout toucher compte : 2 min sans toucher, retour à l'accueil.
     boite.addEventListener("pointerdown", function () { dernier = Date.now(); }, true);
     function lireAccueil() {
-      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) {
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (a) {
         if (!a || boite.hidden) return;
+        accueil.panne(false);
         accueil.donnees(a);
         nuit.donner(a.nuit || null);
         explorer.envoyerPermis(!!a.envoyer);
-      }).catch(function () {});
+      }).catch(function (s) {
+        // Verrouillé (403) ou session finie (401) : la sonde s'en charge. Sinon, une panne se dit (« Réessayer »).
+        if (s !== 401 && s !== 403 && !boite.hidden) accueil.panne(true, lireAccueil);
+      });
     }
     var api = {
       reglage: function () { /* la veille d'avant ; plus rien à régler */ },
@@ -26091,7 +26268,9 @@
       hass: function (h) { hassCourant = h; explorer.hass(h); accueil.hass(h); },
       oublier: function () { hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
       ecran: function () { return boite.hidden ? null : recents.ouvert() ? "recents" : noms[ici]; },
-      aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); }
+      aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); },
+      // Le mode Travail du site (toile-b2.js le dit) : la bascule de l'accueil le montre.
+      travail: function (oui) { accueil.travailActif(!!oui); }
     };
     return api;
   }
@@ -26119,7 +26298,8 @@
     ".ecran-b2 .moyen { font-size: 28px; color: var(--t-dim); }",
     ".ecran-b2 .rangee { display: flex; flex-wrap: wrap; gap: 14px; }",
     ".ecran-b2 .rangee button, .ecran-b2 .bas button { font-size: 28px; padding: 0 30px; min-height: 88px; border-radius: 44px; }",
-    ".ecran-b2 button.fort { background: var(--t-fg); color: var(--t-bg); }",
+    ".ecran-b2 button.fort { " + TOILE_CHOISI + " }",
+    ".ecran-b2 .non-lisible { align-items: flex-start; gap: 18px; padding: 30px 28px; }",
     ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--t-line); }",
     ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; }",
     ".ecran-b2 .piece-b2 { min-height: 120px; }",
@@ -26130,6 +26310,7 @@
     ".ecran-b2 .liste-b2 button span { color: var(--t-dim); font-size: 22px; }",
     ".ecran-b2 .liste-b2 .vide { color: var(--t-mute); font-size: 26px; padding: 12px 0; }",
     ".ecran-b2 .saisie { display: flex; gap: 14px; align-items: stretch; }",
+    ".ecran-b2 .saisie button { flex: none; min-width: 150px; min-height: 96px; padding: 0 26px; font-size: 28px; border-radius: 16px; }",
     ".ecran-b2 .saisie textarea { flex: 1; font: inherit; font-size: 30px; color: var(--t-fg); background: var(--t-card2); border: 2px solid var(--t-line); border-radius: 16px; padding: 14px 18px; min-height: 96px; resize: none; outline: none; user-select: text; -webkit-user-select: text; }",
     ".ecran-b2 .etat-b2 { color: var(--t-dim); font-size: 24px; min-height: 30px; }",
     ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
@@ -26151,6 +26332,7 @@
     ".mini-b2[hidden] { display: none; }"
   ].join("\n");
 
+  var B2_PAS_HTTPS = "Seules les adresses en https s'ouvrent ici (https://…).";
   function toileB2(toile) {
     var r = toile.r;
     el("style", "", r, TOILE_B2_CSS);
@@ -26165,14 +26347,19 @@
       c.toile = api() + "/toile";
       c.lien = function (url) { return ouvrirSurOrdinateur(url); };
       c.lirePage = function (url) { ouvrirPage(url); };
+      // L'écran Musique du mur (toile-musique.js) : la pièce musique y mène (« Ouvrir la musique »).
+      c.ouvrirMusique = function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); };
       return c;
     };
     // Le plan d'Igor peut demander un écran (« Igor, je travaille » / « j'ai fini »).
     var afficherDeBase = toile.afficherPlan.bind(toile);
     toile.afficherPlan = function (plan, question) {
       afficherDeBase(plan, question);
+      // Une réponse d'Igor se voit toujours : le Bureau, les Pages, la lecture ou la Musique se ferment devant
+      // elle, sauf quand le plan vise le Bureau (« Igor, je travaille »).
       if (plan && plan.ecran === "bureau") ouvrirBureau(false);
-      else if (plan && plan.ecran === "maison" && quoi === "bureau") fermer();
+      else if (quoi) fermer();
+      if (plan && (plan.ecran === "bureau" || plan.ecran === "maison")) travailConnu(plan.ecran === "bureau");
     };
     // Verrou ou alarme : rien de B2 ne reste à l'écran.
     var montrerDeBase = toile.montrerMode.bind(toile);
@@ -26181,6 +26368,8 @@
       montrerDeBase(m);
     };
 
+    // Le mode Travail du site, tel que le mur le connaît : la bascule de l'accueil le montre (toile-accueil.js).
+    function travailConnu(oui) { if (toile.veille && toile.veille.travail) toile.veille.travail(!!oui); }
     function demander(chemin) {
       return toile.demander_(api() + chemin).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); });
     }
@@ -26249,6 +26438,7 @@
     function ouvrirBureau(parLaMain) {
       var e = nouvelEcran("bureau", "Bureau");
       var dire = etat(e.corps);
+      var alerte = el("div", "", e.corps);
       var prochain = el("div", "bloc", e.corps);
       var seance = el("div", "bloc", e.corps);
       var reunion = el("div", "bloc", e.corps);
@@ -26261,6 +26451,9 @@
 
       function dessiner(b) {
         dernier = b;
+        toilePanneOter(alerte);
+        travailConnu(b.actif);
+        var pannes = Array.isArray(b.pannes) ? b.pannes : [];
         e.dit.textContent = b.actif ? "Ne pas déranger" + (b.retenues ? " · " + b.retenues + " annonce" + (b.retenues > 1 ? "s" : "") + " gardée" + (b.retenues > 1 ? "s" : "") : "") : "";
         // Le prochain rendez-vous.
         prochain.replaceChildren();
@@ -26274,7 +26467,8 @@
             var rg = el("div", "rangee", prochain);
             bouton(rg, "Ouvrir le lien sur l'ordinateur", function () { ouvrirSurOrdinateur(p.lien).then(function (t) { dire(t); }); }, "fort");
           }
-        } else el("div", "moyen", prochain, "Rien d'autre aujourd'hui.");
+        } else if (pannes.indexOf("agenda") < 0) el("div", "moyen", prochain, "Rien d'autre aujourd'hui.");
+        else toilePanne(prochain, relire, "L'agenda ne répond pas");
         // La séance.
         seance.replaceChildren();
         el("div", "t", seance, "Séance de concentration");
@@ -26329,12 +26523,21 @@
         }
         // L'agenda du jour et la liste « Travail ».
         jour.replaceChildren(); el("div", "t", jour, "Aujourd'hui");
-        piece(jour, "agenda", b.agenda || { evenements: [] }, "Agenda");
+        if (pannes.indexOf("agenda") >= 0) toilePanne(jour, relire, "L'agenda ne répond pas");
+        else piece(jour, "agenda", b.agenda || { evenements: [] }, "Agenda");
         taches.replaceChildren(); el("div", "t", taches, b.taches ? piecesTexte(b.taches.nom, 60) : "Travail");
         var ctxT = toile.contexte();
         ctxT.cocher = function (liste, ligne, coche) {
           return poster("/toile/bureau/tache", { ligne: ligne, coche: coche }).then(function () { return true; }, function () { dire("La tâche n'a pas pu changer.", true); return false; });
         };
+        // Pas encore de liste « Travail » : un bouton la crée (une note-liste, ouverte à Igor en ajout).
+        ctxT.creerListe = function () {
+          return poster("/toile/bureau/liste", {}).then(function (b2) { if (quoi === "bureau") dessiner(b2); return true; }, function (err) {
+            dire(err === "non_reglee" ? "Les notes ne sont pas réglées : la liste ne peut pas être créée." : "La liste n'a pas pu être créée.", true);
+            return false;
+          });
+        };
+        if (pannes.indexOf("taches") >= 0) { toilePanne(taches, relire, "Les listes ne répondent pas"); return; }
         var pt = fabriquerPiece({ type: "taches", sorte: "native", donnees: b.taches ? { liste: b.taches.liste, nom: b.taches.nom, elements: b.taches.elements } : { liste: null, nom: "Travail", elements: [] } }, null, ctxT);
         pt.classList.add("piece-b2");
         taches.appendChild(pt);
@@ -26348,11 +26551,17 @@
         if (s === 0) setTimeout(relire, 1500);
       }
       function relire() {
-        demander("/toile/bureau").then(function (b) { if (quoi === "bureau") dessiner(b); }, function (s) { dire(s === 403 ? "Le Bureau n'est pas permis sur ce mur." : "Le Bureau ne répond pas.", true); });
+        demander("/toile/bureau").then(function (b) { if (quoi === "bureau") dessiner(b); }, bureauEnPanne);
+      }
+      // « En panne » n'est pas « vide » : le bandeau commun en tête, avec « Réessayer ».
+      function bureauEnPanne(s) {
+        if (quoi !== "bureau") return;
+        if (s === 403) { dire("Le Bureau n'est pas permis sur ce mur.", true); return; }
+        toilePanne(alerte, relire, "Le Bureau ne répond pas");
       }
       function lirePont() {
         demander("/toile/pont").then(function (j) {
-          venu.replaceChildren();
+          venu.replaceChildren(); venu.hidden = false;
           el("div", "t", venu, "Venu de l'ordinateur");
           var l = el("div", "liste-b2", venu);
           var els = Array.isArray(j.elements) ? j.elements.slice(0, 6) : [];
@@ -26369,7 +26578,13 @@
             });
             el("span", "", b, x.sorte === "lien" ? "Lien · toucher pour le lire" : "Texte");
           });
-        }, function () { venu.hidden = true; });
+        }, function (s) {
+          // Pas permis ici : rien à montrer. En panne : le dire, au lieu de cacher le bloc.
+          if (s === 403) { venu.hidden = true; return; }
+          venu.replaceChildren(); venu.hidden = false;
+          el("div", "t", venu, "Venu de l'ordinateur");
+          toilePanne(venu, lirePont, "Le pont ne répond pas");
+        });
       }
       // Ce qui joue (le mini-lecteur, version compacte).
       el("div", "t", joue, "Ce qui joue");
@@ -26395,12 +26610,14 @@
       });
       bouton(e.bas, "Séance", function () { e.corps.scrollTop = seance.offsetTop - 20; });
       bouton(e.bas, "Quitter Bureau", function () {
-        poster("/toile/bureau", { actif: false }).then(function () { fermer(); }, function () { fermer(); });
+        // Un échec se dit : l'écran ne se ferme pas en laissant croire que le mode Travail est quitté.
+        poster("/toile/bureau", { actif: false }).then(function () { travailConnu(false); fermer(); }, function () {
+          dire("Le Bureau n'a pas pu être quitté : la maison ne répond pas. « Accueil » ferme cet écran sans quitter le mode Travail.", true);
+          e.corps.scrollTop = 0;
+        });
       }, "fort");
 
-      (parLaMain ? poster("/toile/bureau", { actif: true }) : demander("/toile/bureau")).then(function (b) { if (quoi === "bureau") dessiner(b); }, function (s) {
-        dire(s === 403 ? "Le Bureau n'est pas permis sur ce mur." : "Le Bureau ne répond pas.", true);
-      });
+      (parLaMain ? poster("/toile/bureau", { actif: true }) : demander("/toile/bureau")).then(function (b) { if (quoi === "bureau") dessiner(b); }, bureauEnPanne);
       lirePont();
       minuteries.push(setInterval(tic, 1000));
       minuteries.push(setInterval(relire, 15000));
@@ -26408,15 +26625,18 @@
     }
 
     // ===== les Pages =====
-    function ouvrirPages() {
+    function ouvrirPages(message) {
       var e = nouvelEcran("pages", "Pages");
       var dire = etat(e.corps);
+      if (typeof message === "string" && message) dire(message, true);
       var cherche = el("div", "bloc", e.corps);
       el("div", "t", cherche, "Une adresse, ou ce que vous cherchez");
       var resultats = el("div", "liste-b2", cherche);
       saisie(cherche, "https://… ou « recettes de crêpes »", "Aller", function (v) {
         if (/^https:\/\/\S+$/.test(v)) { ouvrirPage(v); return; }
-        if (/^http:\/\//.test(v)) { dire("Seules les pages en https s'ouvrent ici.", true); return; }
+        // Une adresse d'un autre protocole : le dire. Une adresse sans « https:// » devant : on l'ajoute.
+        if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/\s/.test(v)) { dire(B2_PAS_HTTPS, true); return; }
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v)) { ouvrirPage("https://" + v); return; }
         dire("Je cherche…");
         poster("/toile/page/chercher", { q: v.slice(0, 200) }).then(function (j) {
           dire("");
@@ -26458,14 +26678,18 @@
           });
         }
         if (!listes.children.length) el("div", "moyen", listes, "Aucune page gardée pour l'instant.");
-      }, function (s) { dire(s === 403 ? "Les pages ne sont pas permises sur ce mur." : "Les pages ne répondent pas.", true); });
+      }, function (s) {
+        if (s === 403) dire("Les pages ne sont pas permises sur ce mur.", true);
+        else toilePanne(listes, function () { ouvrirPages(); }, "Les pages gardées ne répondent pas");
+      });
       bouton(e.bas, "Fermer", fermer, "fort");
     }
 
     // ===== la lecture d'une page =====
     var historique = [];
     function ouvrirPage(url, retour) {
-      if (!/^https:\/\/\S+$/.test(String(url))) return;
+      // Une adresse qui n'est pas en https ne s'ouvre pas : le dire (sur l'écran Pages), au lieu de ne rien faire.
+      if (!/^https:\/\/\S+$/.test(String(url))) { ouvrirPages(B2_PAS_HTTPS); return; }
       if (!retour && quoi === "lecture" && ecran && ecran.dataset.url) historique.push(ecran.dataset.url);
       if (quoi !== "lecture") historique = [];
       var e = nouvelEcran("lecture", "Lecture…", "lecture-b2");
@@ -26487,15 +26711,27 @@
         u.onend = function () { lire.textContent = "Lire"; };
         s.speak(u); lire.textContent = "Arrêter";
       });
-      lire.disabled = !window.speechSynthesis;
-      bouton(e.bas, "Résumer", function () {
+      // Sans voix dans ce navigateur, pas de bouton (plutôt qu'un bouton éteint sans explication).
+      lire.hidden = !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function";
+      var deLecture = [lire];
+      // Une page qui ne se lit pas (une application, un moteur de recherche, une adresse refusée) : le dire en
+      // grand, avec « Ouvrir sur l'ordinateur du mur » en avant, plutôt qu'un squelette de liens.
+      var pasLisible = function (pourquoi) {
+        deLecture.forEach(function (b) { b.hidden = true; });
+        var b = el("div", "bloc non-lisible", e.corps);
+        el("div", "grand", b, "Cette page ne se lit pas ici");
+        el("div", "moyen", b, pourquoi);
+        var rg = el("div", "rangee", b);
+        bouton(rg, "Ouvrir sur l'ordinateur du mur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); e.corps.scrollTop = 0; }); }, "fort ouvrir-ordi");
+      };
+      deLecture.push(bouton(e.bas, "Résumer", function () {
         dire("Igor résume…");
         poster("/toile/page/resumer", { url: url }).then(function (j) {
           dire("");
           var b = el("div", "resume", null, piecesTexte(j.resume, 1500));
           e.corps.insertBefore(b, e.corps.children[2] || null);
         }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
-      });
+      }));
       bouton(e.bas, "Au téléphone", function () {
         poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
       });
@@ -26503,11 +26739,11 @@
       bouton(e.bas, "Épingler", function () {
         poster("/toile/pages", { ou: "epinglees", url: url, titre: page ? String(page.titre).slice(0, 200) : url.slice(0, 200), garder: true }).then(function () { dire("Épinglée."); }, function (err) { dire(err === "trop" ? "Trop de pages épinglées." : "L'épingle n'a pas tenu.", true); });
       });
-      bouton(e.bas, "Taille", function () {
+      deLecture.push(bouton(e.bas, "Taille", function () {
         taille = taille >= 44 ? 26 : taille + 6;
         e.corps.style.setProperty("--taille", taille + "px");
         try { localStorage.setItem("igor.mur.taille", String(taille)); } catch (x) { /* rien */ }
-      });
+      }));
       bouton(e.bas, "Fermer", fermer, "fort");
       demander("/toile/page?url=" + encodeURIComponent(url)).then(function (j) {
         if (quoi !== "lecture" || !ecran || ecran.dataset.url !== url) return;
@@ -26516,6 +26752,7 @@
         el("div", "site", e.corps, piecesTexte(page.site, 80));
         if (page.nature === "video") el("div", "moyen", e.corps, "C'est une vidéo : « Sur l'ordinateur » l'ouvre dans le vrai navigateur.");
         if (page.nature === "compte") el("div", "moyen", e.corps, "Cette page demande un compte : « Sur l'ordinateur » l'ouvre dans le vrai navigateur.");
+        if (page.nature === "vide") { pasLisible("C'est une page à utiliser (une recherche, un formulaire, une application), pas un texte à lire."); return; }
         (Array.isArray(page.blocs) ? page.blocs : []).slice(0, 600).forEach(function (b) {
           if (b.g === "titre") { el("h" + Math.min(3, Math.max(1, Number(b.n) || 2)), "", e.corps, piecesTexte(b.t, 300)); return; }
           if (b.g === "image") {
@@ -26534,8 +26771,11 @@
           });
         });
       }, function (s) {
+        if (quoi !== "lecture" || !ecran || ecran.dataset.url !== url) return;
         e.nom.textContent = "Page";
-        dire(s === 422 ? "Cette page ne se lit pas ici : « Sur l'ordinateur » l'ouvre dans le vrai navigateur." : s === 403 ? "La lecture n'est pas permise sur ce mur." : "La page ne répond pas.", true);
+        if (s === 422) pasLisible("Le mode lecture ne peut pas la servir.");
+        else if (s === 403) dire("La lecture n'est pas permise sur ce mur.", true);
+        else toilePanne(e.corps, function () { ouvrirPage(url, true); }, "La page ne répond pas");
       });
     }
 
@@ -26550,37 +26790,288 @@
         if (toile.son.panneau.hidden || Date.now() - vuMini < 4000) return;
         vuMini = Date.now();
         demander("/toile/musique").then(function (j) {
+          toilePanneOter(mini);
           if (!j || !j.etat) { mini.hidden = true; return; }
           if (!mini.firstChild) {
             var p = fabriquerPiece({ type: "musique", sorte: "native", donnees: { lecteur: j.lecteur, etat: j.etat.etat, detail: j.etat, suivants: [] } }, null, toile.contexte());
             mini.appendChild(p);
           }
           mini.hidden = false;
-        }, function () { mini.hidden = true; });
+        }, function (s) {
+          // Pas réglée ou pas permise : rien. En panne : le dire dans le panneau.
+          if (s === 403 || s === 404 || s === 503) { mini.hidden = true; return; }
+          mini.replaceChildren(); mini.hidden = false;
+          toilePanne(mini, function () { vuMini = 0; lireMini(); }, "La musique ne répond pas");
+        });
       };
       setInterval(lireMini, 1000);
     }
 
     var b2 = {
       ouvrirBureau: function () { ouvrirBureau(true); },
-      ouvrirPages: ouvrirPages,
+      ouvrirPages: function () { ouvrirPages(); },
       ouvrirPage: function (url) { ouvrirPage(String(url || "")); },
       fermer: fermer,
-      ouvert: function () { return quoi; }
+      ouvert: function () { return quoi; },
+      // Pour les écrans voisins (toile-musique.js) : le même cadre, les mêmes boutons, la même saisie.
+      outils: { nouvelEcran: nouvelEcran, bouton: bouton, saisie: saisie, etat: etat, demander: demander, poster: poster }
     };
     window.IgorToileB2 = b2;
-    // La bascule Maison/Travail de l'accueil (B1) : « Travail » ouvre le Bureau ; la vue laissée dans l'accueil le rouvre.
+    // La bascule Maison/Travail de l'accueil (B1) : « Travail » ouvre le Bureau (et entre en mode Travail),
+    // « Maison » quitte le mode Travail ; la carte laissée dans l'accueil rouvre le Bureau.
     if (window.IgorToileEcrans && window.IgorToileEcrans.enregistrer) {
       window.IgorToileEcrans.enregistrer("travail", function () {
         var vue = el("div", "carte", null);
-        el("div", "t", vue, "Travail");
+        el("div", "t", vue, "Mode Travail · ne pas déranger");
         var rouvrir = el("button", "g", vue, "Ouvrir le Bureau"); rouvrir.type = "button";
+        var dit = el("span", "p-etat", vue);
         rouvrir.addEventListener("click", function () { b2.ouvrirBureau(); });
-        b2.ouvrirBureau();
+        vue.ouvrir = function () { dit.textContent = ""; b2.ouvrirBureau(); };
+        // `echec` : remet la bascule quand le site n'a pas pu quitter le mode Travail.
+        vue.quitter = function (echec) {
+          poster("/toile/bureau", { actif: false }).then(function () { dit.textContent = ""; }, function () {
+            dit.textContent = "La maison ne répond pas : le mode Travail continue."; dit.className = "p-etat err";
+            if (echec) echec();
+          });
+        };
         return vue;
       });
     }
+    // Le mode Travail du site, relu quand l'accueil est montré (toutes les 30 s) : la bascule le suit.
+    var vuTravail = 0;
+    setInterval(function () {
+      if (toile.mode !== "veille" || quoi || Date.now() - vuTravail < 30000) return;
+      vuTravail = Date.now();
+      demander("/toile/bureau").then(function (b) { travailConnu(b && b.actif); }, function () { /* la bascule garde le dernier état connu */ });
+    }, 2000);
     return b2;
+  }
+  // ----- la Musique du mur, au doigt (réparation du 13 décembre 2026) -----
+  // Jusqu'ici la musique ne s'ouvrait que par une phrase dite à Igor. Un écran « Musique », posé comme le Bureau
+  // et les Pages (toile-b2.js, jamais sur la barre du bas), s'ouvre du doigt depuis : le mini-lecteur de l'accueil
+  // (ou le raccourci « Musique » quand rien ne joue), la pièce musique (« Ouvrir la musique ») et le panneau du son.
+  // Il montre : ce qui joue (pochette, commandes, volume) et l'enceinte visée ; un champ « Chercher un titre, un
+  // artiste, une radio » (GET /toile/musique/chercher, au clavier du mur ; une tuile touchée joue, « + File » ou un
+  // appui long l'ajoute à la file) ; la bibliothèque (les onglets de la pièce `bibliotheque`) ; les enceintes.
+  // Pas de favori sur un résultat : le site ne sait mettre en favori que le morceau qui joue.
+  // Les images sont des identifiants du relais du site ; tout texte passe par el() (textContent).
+  // NON ESSAYÉ contre un vrai Music Assistant : le site est simulé dans les essais.
+  var TOILE_MUSIQUE_CSS = [
+    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; }",
+    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; align-items: center; gap: 18px; padding: 0; background: transparent; text-align: left; border-radius: 16px; }",
+    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 14px; background: var(--t-card2); display: grid; place-items: center; overflow: hidden; }",
+    ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
+    ".accueil .bas .mini-acc .poch i { width: 36px; height: 36px; border-radius: 50%; border: 5px solid var(--t-red); }",
+    ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
+    ".accueil .bas .mini-acc .ti { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .bas .mini-acc .ar { font-size: 23px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; background: var(--t-card2); }",
+    ".accueil .bas .mini-acc .pp svg { width: 38px; height: 38px; fill: currentColor; display: block; }",
+    ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
+    ".musique-b2 .puces-b2 button { min-height: 72px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-dim); }",
+    ".musique-b2 .puces-b2 button.on { " + TOILE_CHOISI + " }",
+    ".musique-b2 .resultats { display: flex; flex-direction: column; gap: 16px; }",
+    ".musique-b2 .resultats:empty { display: none; }",
+    ".musique-b2 .resultats .st { color: var(--t-dim); font-size: 24px; letter-spacing: 0.04em; }",
+    ".musique-b2 .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }",
+    ".musique-b2 .tuile-m { display: flex; flex-direction: column; gap: 8px; min-width: 0; }",
+    ".musique-b2 .tuile-m .jouer { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; padding: 0; background: transparent; text-align: left; border-radius: 16px; }",
+    ".musique-b2 .tuile-m .poch { width: 100%; aspect-ratio: 1; border-radius: 16px; background: var(--t-card2); display: grid; place-items: center; overflow: hidden; }",
+    ".musique-b2 .tuile-m .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
+    ".musique-b2 .tuile-m .poch i { width: 40%; aspect-ratio: 1; border-radius: 50%; border: 6px solid var(--t-red); }",
+    ".musique-b2 .tuile-m .n { font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".musique-b2 .tuile-m .a { font-size: 21px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 26px; }",
+    ".musique-b2 .tuile-m .file { min-height: 64px; padding: 0 8px; font-size: 22px; border-radius: 32px; color: var(--t-dim); }",
+    ".panneau-son .bas .musique { margin-left: auto; }"
+  ].join("\n");
+  var TOILE_MUSIQUE_GENRES = [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["radios", "Radios"]];
+
+  function toileMusique(toile, b2) {
+    el("style", "", toile.r, TOILE_MUSIQUE_CSS);
+    var o = b2.outils;
+    var base = function () { return toile.api + "/toile/musique"; };
+    var cible = null; // l'enceinte choisie sur l'écran (sinon celle du site)
+    function pochette(parent, url) {
+      var p = el("span", "poch", parent);
+      if (url) {
+        var i = el("img", "", p); i.alt = ""; i.src = url;
+        i.addEventListener("error", function () { i.remove(); el("i", "", p); });
+      } else el("i", "", p);
+      return p;
+    }
+    function pourquoi(err, defaut) {
+      return err === 403 || err === "refuse" ? "Ce mur n'a pas le droit de commander la musique." : err === 503 || err === "non_reglee" ? "La musique n'est pas réglée." : err === 429 || err === "limite" ? "Trop de demandes : réessayez dans un instant." : defaut || "La musique ne répond pas.";
+    }
+
+    // ===== l'écran =====
+    function ouvrir() {
+      var e = o.nouvelEcran("musique", "Musique", "musique-b2");
+      var ecran = e.ecran;
+      var ici = function () { return b2.ouvert() === "musique" && ecran.isConnected; };
+      var dire = o.etat(e.corps);
+      var alerte = el("div", "", e.corps);
+      // Ce qui joue, et l'enceinte visée.
+      var joue = el("div", "bloc", e.corps);
+      el("div", "t", joue, "Ce qui joue");
+      var enceintes = el("div", "puces-b2", joue); enceintes.hidden = true;
+      var lecteur = null, groupe = null;
+      function lire() {
+        o.demander("/toile/musique" + (cible ? "?lecteur=" + encodeURIComponent(cible) : "")).then(function (j) {
+          if (!ici()) return;
+          toilePanneOter(alerte); dire("");
+          var tous = Array.isArray(j.lecteurs) ? j.lecteurs.slice(0, 12) : [];
+          var vise = cible || j.lecteur;
+          enceintes.replaceChildren();
+          enceintes.hidden = tous.length < 2;
+          tous.forEach(function (x) {
+            var b = o.bouton(enceintes, piecesTexte(x.nom, 30), function () { cible = x.lecteur; lire(); }, x.lecteur === vise ? "on" : "");
+            b.setAttribute("aria-pressed", x.lecteur === vise ? "true" : "false");
+          });
+          if (lecteur) lecteur.remove();
+          lecteur = fabriquerPiece({ type: "musique", sorte: "native", donnees: { lecteur: vise, etat: j.etat && j.etat.etat, detail: j.etat, suivants: (j.file && j.file.suivants) || [], dansMusique: true } }, null, toile.contexte());
+          lecteur.classList.add("piece-b2");
+          joue.appendChild(lecteur);
+          // Les enceintes à jouer ensemble (la pièce `enceintes`), quand il y en a plusieurs.
+          if (groupe) groupe.remove();
+          groupe = null;
+          if (tous.length > 1) {
+            var chef = tous.filter(function (x) { return x.lecteur === vise; });
+            groupe = el("div", "bloc", null);
+            el("div", "t", groupe, "Jouer aussi sur");
+            var pg = fabriquerPiece({ type: "enceintes", sorte: "native", donnees: { lecteurs: chef.concat(tous.filter(function (x) { return x.lecteur !== vise; })) } }, null, toile.contexte());
+            pg.classList.add("piece-b2");
+            groupe.appendChild(pg);
+            e.corps.appendChild(groupe);
+          }
+        }, function (s) {
+          if (!ici()) return;
+          if (s === 403 || s === 503) dire(s === 403 ? "La musique n'est pas permise sur ce mur." : "La musique n'est pas réglée.", true);
+          else toilePanne(alerte, lire, "La musique ne répond pas");
+        });
+      }
+      // Chercher.
+      var cherche = el("div", "bloc", e.corps);
+      el("div", "t", cherche, "Chercher un titre, un artiste, une radio");
+      o.saisie(cherche, "Chercher un titre, un artiste, une radio", "Chercher", function (v) { chercher(v); });
+      var ditCherche = o.etat(cherche);
+      var resultats = el("div", "resultats", cherche);
+      function jouer(x, mode) {
+        var corps = { uri: String(x.uri), mode: mode };
+        if (x.type) corps.type = x.type;
+        if (cible) corps.lecteur = cible;
+        ditCherche("…");
+        o.poster("/toile/musique/jouer", corps).then(function () {
+          ditCherche(mode === "add" ? "Ajouté à la file : " + piecesTexte(x.nom, 60) + "." : "C'est parti : " + piecesTexte(x.nom, 60) + ".");
+          setTimeout(function () { if (ici()) lire(); }, 1500);
+        }, function (err) { ditCherche(pourquoi(err), true); });
+      }
+      function tuile(parent, x) {
+        var t = el("div", "tuile-m", parent);
+        var long = null, avale = false;
+        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play"); }, "jouer");
+        j.setAttribute("aria-label", "Jouer " + piecesTexte(x.nom, 80));
+        pochette(j, x.image ? base() + "/image/" + encodeURIComponent(x.image) : "");
+        el("span", "n", j, piecesTexte(x.nom, 80));
+        el("span", "a", j, piecesTexte(x.artiste || "", 60));
+        // Un appui long ajoute à la file, comme le bouton.
+        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add"); }, 650); });
+        ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { j.addEventListener(n, function () { clearTimeout(long); }); });
+        o.bouton(t, "+ File", function () { jouer(x, "add"); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
+      }
+      function chercher(v) {
+        var q = String(v || "").trim().slice(0, 100);
+        if (!q) return;
+        ditCherche("Je cherche…");
+        resultats.replaceChildren();
+        o.demander("/toile/musique/chercher?q=" + encodeURIComponent(q)).then(function (r) {
+          if (!ici()) return;
+          ditCherche("");
+          var n = 0;
+          TOILE_MUSIQUE_GENRES.forEach(function (g) {
+            var l = (Array.isArray(r[g[0]]) ? r[g[0]] : []).filter(function (x) { return x && typeof x.uri === "string" && x.nom; }).slice(0, 8);
+            if (!l.length) return;
+            n += l.length;
+            el("div", "st", resultats, g[1]);
+            var grille = el("div", "tuiles", resultats);
+            l.forEach(function (x) { tuile(grille, x); });
+          });
+          if (!n) ditCherche("Rien trouvé pour « " + q + " ».");
+        }, function (s) {
+          if (!ici()) return;
+          ditCherche("");
+          if (s === 403 || s === 503 || s === 429) ditCherche(pourquoi(s), true);
+          else toilePanne(resultats, function () { chercher(q); }, "La recherche ne répond pas");
+        });
+      }
+      // La bibliothèque (ses onglets chargent seuls).
+      var biblio = el("div", "bloc", e.corps);
+      el("div", "t", biblio, "Bibliothèque");
+      var pb = fabriquerPiece({ type: "bibliotheque", sorte: "native", donnees: {} }, null, toile.contexte());
+      pb.classList.add("piece-b2");
+      biblio.appendChild(pb);
+      o.bouton(e.bas, "Fermer", b2.fermer, "fort");
+      lire();
+    }
+
+    // ===== le mini-lecteur de l'accueil : sa case n'existe que quand quelque chose joue =====
+    if (window.IgorToileEcrans && window.IgorToileEcrans.enregistrer) {
+      window.IgorToileEcrans.enregistrer("mini-lecteur", function (t, montrer) {
+        var n = el("div", "mini-acc", null);
+        var ouvre = el("button", "ouvrir", n); ouvre.type = "button";
+        ouvre.setAttribute("aria-label", "Ouvrir la musique");
+        var poch = el("span", "poch", ouvre);
+        var tx = el("span", "tx", ouvre), ti = el("span", "ti", tx), ar = el("span", "ar", tx);
+        var pp = el("button", "pp", n); pp.type = "button";
+        var etat = null, vuPoch = null;
+        ouvre.addEventListener("click", ouvrir);
+        function dessiner(e) {
+          etat = e;
+          ti.textContent = piecesTexte(e.titre || "Sans titre", 120);
+          ar.textContent = [e.artiste, e.nom].filter(Boolean).map(function (x) { return piecesTexte(x, 60); }).join(" · ");
+          var url = e.pochette ? base() + "/pochette?lecteur=" + encodeURIComponent(e.lecteur || "") + "&v=" + encodeURIComponent(e.pochette) : "";
+          if (url !== vuPoch) {
+            vuPoch = url;
+            var neuf = pochette(null, url);
+            ouvre.replaceChild(neuf, poch); poch = neuf;
+          }
+          pp.innerHTML = B2_ICONES[e.etat === "lecture" ? "pause" : "lecture"];
+          pp.dataset.icone = e.etat === "lecture" ? "pause" : "lecture";
+          pp.setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
+        }
+        function recu(e) {
+          var joue = !!e && (e.etat === "lecture" || e.etat === "pause");
+          if (typeof montrer === "function") montrer(joue, true);
+          if (joue) dessiner(e);
+        }
+        function lire() {
+          if (toile.mode !== "veille" || b2.ouvert()) return;
+          o.demander("/toile/musique").then(function (j) { recu(j && j.etat); }, function (s) {
+            // Pas réglée, pas permise, ou un site d'avant : ni mini-lecteur ni raccourci « Musique ».
+            if (typeof montrer === "function") montrer(false, !(s === 403 || s === 404 || s === 503));
+          });
+        }
+        pp.addEventListener("click", function () {
+          var corps = { commande: "basculer" };
+          if (etat && etat.lecteur) corps.lecteur = etat.lecteur;
+          o.poster("/toile/musique/commande", corps).then(function (r) { if (r && r.etat) recu(r.etat); else lire(); }, function (err) { ar.textContent = pourquoi(err); });
+        });
+        setInterval(lire, 5000);
+        lire();
+        return n;
+      });
+    }
+    // Le panneau du son : « Musique » y mène aussi.
+    if (toile.son && toile.son.panneau) {
+      var basSon = toile.son.panneau.querySelector(".bas");
+      if (basSon) {
+        var bm = el("button", "musique", null, "Musique"); bm.type = "button";
+        basSon.insertBefore(bm, basSon.lastChild);
+        bm.addEventListener("click", ouvrir);
+      }
+    }
+    var api = { ouvrir: ouvrir };
+    window.IgorToileMusique = api;
+    return api;
   }
   // ===== <igor-toile> : la page du mur (croquis 89) =====
   // Le site décide de la scène (GET api/toile/etat, toutes les 2 s) : verrou, alarme,
@@ -26590,6 +27081,10 @@
   // « Reconnexion… » et repart par /ouvrir (le kiosque redemande un lien à l'agent).
   // Tactile seul : « Accueil » en bas ramène la veille d'un seul toucher, quoi qu'il y
   // ait d'ouvert ; chaque pièce a sa croix et se ferme en la glissant vers le bas.
+  // Réparation du 13 décembre 2026 : une demande à Igor amène toujours là où la réponse se voit (le Bureau, les
+  // Pages et la lecture se ferment), l'attente se voit (« Igor réfléchit… », la question posée), une erreur dit
+  // sa cause et reste jusqu'au toucher (« Réessayer »), la réponse reste 2 min sans toucher, et la vue garde un
+  // fil court : les échanges d'avant, résumés au-dessus (un toucher en remontre un), remis à zéro par « Accueil ».
   var TOILE_CSS = [
     ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-bg); --barre-h: 164px; }",
     ".haut { position: absolute; left: 48px; right: 48px; top: 0; height: 104px; display: flex; align-items: center; gap: 20px; }",
@@ -26599,10 +27094,24 @@
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
     ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px; }",
-    ".dem { flex: none; display: flex; gap: 22px; align-items: flex-start; }",
-    ".dem svg { flex: none; width: 44px; height: 44px; fill: var(--t-fg); margin-top: 6px; }",
-    ".dem .q { font-size: 40px; line-height: 1.22; }",
-    ".dem .s { color: var(--t-mute); font-size: 22px; margin-top: 8px; }",
+    // Le fil court : les échanges d'avant (la question à droite, la phrase d'Igor et le nom de ses pièces à gauche).
+    ".avant { flex: 0 1 auto; min-height: 0; max-height: 400px; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 14px; }",
+    ".avant:empty { display: none; }",
+    ".avant .ech { flex: none; display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 64px; padding: 0; background: transparent; border-radius: 0; text-align: left; font-size: 26px; line-height: 1.25; color: var(--t-dim); }",
+    ".avant .moi { align-self: flex-end; max-width: 82%; background: var(--t-card2); border-radius: 22px 22px 6px 22px; padding: 10px 20px; }",
+    ".avant .lui { align-self: flex-start; max-width: 90%; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }",
+    ".avant .lui i { font-style: normal; font-size: 22px; border: 1px solid var(--t-line); border-radius: 16px; padding: 2px 14px; color: var(--t-mute); }",
+    // La question en cours : une bulle à droite.
+    ".dem { flex: none; align-self: flex-end; max-width: 90%; display: flex; gap: 16px; align-items: flex-start; background: var(--t-card2); border-radius: 28px 28px 8px 28px; padding: 16px 26px; }",
+    ".dem svg { flex: none; width: 34px; height: 34px; fill: var(--t-dim); margin-top: 6px; }",
+    ".dem .q { font-size: 36px; line-height: 1.22; }",
+    ".dem .s { color: var(--t-mute); font-size: 22px; margin-top: 6px; }",
+    // Une erreur : sa cause, « Réessayer », « Fermer » ; elle reste jusqu'au toucher.
+    ".erreur { flex: none; display: flex; flex-direction: column; gap: 20px; background: var(--t-card); border: 1px solid var(--t-line); border-left: 6px solid var(--t-amber); border-radius: 24px; padding: 26px 30px; }",
+    ".erreur .m { font-size: 34px; line-height: 1.3; }",
+    ".erreur .bt { display: flex; gap: 14px; }",
+    ".erreur button { min-height: 88px; padding: 0 36px; font-size: 28px; border-radius: 44px; }",
+    ".erreur .re { " + TOILE_CHOISI + " }",
     ".phrase { flex: none; font-size: 36px; line-height: 1.3; margin: 0; }",
     ".phrase:empty { display: none; }",
     ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
@@ -26640,6 +27149,7 @@
     // Le champ « Demander à Igor », posé au-dessus du clavier (ou de la barre).
     ".demander { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + var(--clavier-h, 0px) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".demander .sur { color: var(--t-dim); font-size: 24px; }",
+    ".demander .sur.err { color: var(--t-amber); font-size: 28px; }",
     ".demander .champ { font: inherit; font-size: 34px; color: var(--t-fg); background: var(--t-card2); border: 2px solid var(--t-line); border-radius: 16px; padding: 14px 18px; min-height: 120px; resize: none; outline: none; user-select: text; -webkit-user-select: text; }",
     ".demander .champ:focus { border-color: var(--t-dim); }",
     ".demander .bt { display: flex; gap: 16px; justify-content: flex-end; }",
@@ -26650,19 +27160,36 @@
     ".reco { position: absolute; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; color: var(--t-dim); font-size: 40px; }",
     "@media (prefers-reduced-motion: reduce) { .piece, .voile, .menu, igor-clavier, .attente, .haut .statut.compose i { animation: none; } .piece { transition: none; } }"
   ].join("\n");
+  // Une réponse demandée ici reste 2 min sans toucher ; une demande à Igor attend au plus 90 s.
+  var TOILE_REPONSE_MS = 120000;
+  var TOILE_DEMANDE_MS = 90000;
+  // Pourquoi la demande n'a pas eu de réponse, dit à quelqu'un : pas le droit, plafond, injoignable, trop long.
+  function toileErreurDemande(r) {
+    var s = r.statut, j = r.j || {};
+    if (r.delai) return "Igor met trop de temps à répondre. Vous pouvez réessayer.";
+    if (s === 0) return "Igor est injoignable : le mur ne joint plus la maison.";
+    if (s === 403) return "Ce mur n'a pas le droit de demander cela à Igor.";
+    if (s === 429) return j.error === "plafond" ? "Le plafond de demandes du jour est atteint. Igor répondra de nouveau demain." : "Trop de demandes à la suite : réessayez dans une minute.";
+    if (s === 400) return "Cette demande n'a pas pu être envoyée telle quelle.";
+    if (s === 502 && typeof j.phrase === "string" && j.phrase) return piecesTexte(j.phrase, 200);
+    if (s === 502 || s === 503 || s === 504) return "Igor est injoignable pour l'instant.";
+    return "Igor n'a pas pu répondre (erreur " + s + ").";
+  }
   var TOILE_MICRO = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'/></svg>";
 
   class IgorToile extends HTMLElement {
     constructor() {
       super();
       this.attachShadow({ mode: "open" });
-      this.pieces = []; this.cle = null; this.ecarte = null; this.doigt = null; this.garde = 0; this.hassCourant = null;
+      this.pieces = []; this.cle = null; this.ecarte = null; this.ecarteSite = null; this.dernierSite = null; this.doigt = null; this.garde = 0; this.hassCourant = null;
+      // Le fil court (les échanges d'avant), la question en cours, les demandes parties et pas encore revenues.
+      this.fil = []; this.question = ""; this.envoi = 0; this.attendues = 0; this.ici = false;
     }
     connectedCallback() { if (!this.r) this.construire(); }
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS,
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
@@ -26674,6 +27201,7 @@
       this.statutTx = el("span", "", this.statut, "Vous êtes là");
       // La toile : la demande, la phrase d'Igor, la pile de pièces.
       this.vue = el("div", "vue", r);
+      this.avant = el("div", "avant", this.vue);
       this.dem = el("div", "dem", this.vue);
       this.dem.innerHTML = TOILE_MICRO;
       var dq = el("div", "", this.dem);
@@ -26695,6 +27223,8 @@
       });
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
+      // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
+      toileMusique(this, this.b2);
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;
@@ -26719,7 +27249,7 @@
       r.addEventListener("clavier-change", () => this.placerChamp());
       this.verrou = toileVerrou(r);
       // Un geste sur la toile la garde (POST touche), au plus une fois toutes les 10 s.
-      this.vue.addEventListener("pointerdown", () => this.touche());
+      this.vue.addEventListener("pointerdown", () => { if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
       this.vue.addEventListener("piece-appui-long", (e) => this.appuiLong(e));
       this.montrerMode("verrou");
     }
@@ -26730,8 +27260,8 @@
       init = Object.assign({ credentials: "same-origin", cache: "no-store", signal: c.signal }, init || {});
       return fetch(chemin, init).finally(function () { clearTimeout(t); });
     }
-    poster(chemin, corps, entetes) {
-      return this.demander_(chemin, { method: "POST", headers: Object.assign({ "Content-Type": "application/json", "X-Igor-Site": "1" }, entetes || {}), body: JSON.stringify(corps || {}) }, 30000);
+    poster(chemin, corps, entetes, ms) {
+      return this.demander_(chemin, { method: "POST", headers: Object.assign({ "Content-Type": "application/json", "X-Igor-Site": "1" }, entetes || {}), body: JSON.stringify(corps || {}) }, ms || 30000);
     }
     // Ce que les pièces savent faire ici : agir (⚡), relire la météo, envoyer un texte (✦, une réponse).
     contexte() {
@@ -26814,7 +27344,10 @@
       if (m === "verrou" || m === "alarme") { this.montrerMode(m); return; }
       if (m === "toile" && etat.plan && typeof etat.plan === "object") {
         var cle = JSON.stringify(etat.plan);
-        if (cle !== this.ecarte) {
+        this.dernierSite = cle;
+        // Tant qu'une demande faite ici n'est pas revenue (en attente, ou abandonnée par « Accueil »), le plan que
+        // le site publie n'est pas montré par la sonde : c'est la réponse à la demande qui le montre, ou l'écarte.
+        if (cle !== this.ecarte && cle !== this.ecarteSite && !this.attendues) {
           if (cle !== this.cle) this.afficherPlan(etat.plan, null);
           this.montrerMode("toile");
           return;
@@ -26823,7 +27356,7 @@
       // Veille (ou un plan déjà renvoyé par « Accueil ») : la toile reste tant qu'un
       // minuteur tourne, ou juste après une réponse à une demande faite ici.
       if (this.mode === "toile" && (Date.now() < this.garde || this.minuteurEnCours())) return;
-      if (this.mode !== "veille") { this.vider(true); this.cle = null; }
+      if (this.mode !== "veille") { this.vider(true); this.viderFil(); this.cle = null; this.plan = null; this.ici = false; }
       this.montrerMode("veille");
     }
     minuteurEnCours() { return toileMinuteursEnCours() || this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
@@ -26836,8 +27369,9 @@
       if (ferme) {
         // Rien de la maison ne reste à l'écran : pièces, veille, menus, clavier, états.
         this.fermerTout();
-        this.vider(false);
-        this.cle = null; this.plan = null;
+        this.envoi++;
+        this.vider(false); this.viderFil();
+        this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
         this.son.oublier();
       }
@@ -26850,8 +27384,11 @@
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
+      this.archiver();
       this.vider(true);
       this.plan = plan;
+      this.question = question || "";
+      this.ici = false;
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
@@ -26938,17 +27475,64 @@
     }
     composer(oui) {
       this.statut.classList.toggle("compose", !!oui);
-      this.statutTx.textContent = oui ? "Je compose…" : "Vous êtes là";
+      this.statutTx.textContent = oui ? "Igor réfléchit…" : "Vous êtes là";
     }
+    // ----- le fil court : les échanges d'avant -----
+    // L'échange affiché (une réponse d'Igor) monte dans le fil quand un autre le remplace ; 6 au plus.
+    archiver() {
+      if (!this.plan) return;
+      var plan = this.plan;
+      this.fil.push({ q: this.question || "", phrase: String(plan.phrase || "").slice(0, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
+      if (this.fil.length > 6) this.fil.shift();
+      this.plan = null;
+      this.dessinerFil();
+    }
+    dessinerFil() {
+      this.avant.replaceChildren();
+      this.fil.forEach((x) => {
+        var b = el("button", "ech", this.avant); b.type = "button";
+        b.setAttribute("aria-label", "Revoir cette réponse");
+        if (x.q) el("span", "moi", b, x.q);
+        var l = el("span", "lui", b);
+        if (x.phrase) el("span", "", l, x.phrase);
+        x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
+        b.addEventListener("click", () => this.revoir(x));
+      });
+      this.avant.scrollTop = this.avant.scrollHeight;
+    }
+    viderFil() { this.fil = []; if (this.avant) this.avant.replaceChildren(); }
+    // Un échange d'avant, touché : il redevient l'échange affiché (le plan gardé, sans rappeler Igor).
+    revoir(x) {
+      var i = this.fil.indexOf(x);
+      if (i < 0) return;
+      this.fil.splice(i, 1);
+      this.ecarter();
+      this.afficherPlan(x.plan, x.q || null);
+      this.resterIci();
+    }
+    // Le plan affiché, et le dernier que le site a publié (ce n'est pas le même après « revoir »), ne reviennent
+    // pas par la sonde.
+    ecarter() { if (this.cle) this.ecarte = this.cle; if (this.dernierSite) this.ecarteSite = this.dernierSite; }
+    // Une réponse demandée ici reste tant qu'on ne touche pas « Accueil », et 2 min sans toucher.
+    resterIci() { this.ici = true; this.garde = Date.now() + TOILE_REPONSE_MS; }
     // ----- Accueil : la veille, d'un seul toucher -----
+    // Ferme absolument tout calque : le Bureau, les Pages, la lecture et la Musique (B2), les feuilles, les
+    // panneaux, le clavier, une confirmation (comme « Annuler ») ; une demande en vol est abandonnée (sa réponse,
+    // publiée par le site, ne reviendra pas par la sonde). Le mode Travail du site, lui, ne change pas.
     accueil() {
+      this.envoi++;
       this.fermerTout();
-      if (this.cle) this.ecarte = this.cle;
-      this.vider(true);
-      this.cle = null; this.plan = null; this.doigt = null; this.garde = 0;
+      if (this.b2) this.b2.fermer();
+      toileConfirmerAnnuler();
+      // Une confirmation restée ouverte dans un écran (Maison) : comme « Annuler ».
+      [].forEach.call(this.r.querySelectorAll(".ecrans .p-confirmer button:not(.oui)"), function (b) { b.click(); });
+      this.ecarter();
+      this.vider(true); this.viderFil();
+      this.cle = null; this.plan = null; this.question = ""; this.doigt = null; this.garde = 0; this.ici = false;
       this.montrerMode("veille");
       this.veille.accueil();
     }
+    // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
     fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
@@ -26974,6 +27558,7 @@
       this.fermerMenu();
       this.son.fermer();
       this.sur.textContent = sur ? "Sur la ligne « " + sur + " »" : "Votre question à Igor";
+      this.sur.classList.remove("err");
       if (!sur && this.doigt && this.doigt.ligne) this.doigt = null;
       this.champ.value = "";
       this.demander.hidden = false;
@@ -26993,7 +27578,13 @@
     }
     envoyer() {
       var q = String(this.champ.value || "").trim().slice(0, 500);
-      if (!q) return;
+      if (!q) {
+        // Un champ vide : le dire, au lieu de ne rien faire.
+        this.sur.textContent = "Écrivez ou dites votre demande";
+        this.sur.classList.add("err");
+        this.sur.setAttribute("role", "status");
+        return;
+      }
       clavierNoter(q);
       this.envoyerQuestion(q);
     }
@@ -27003,37 +27594,59 @@
       if (!q) return;
       var ecran = this.mode === "toile" ? resumeEcran(this.pieces.map(function (p) { return p.contenu; }), this.doigt) : "écran : veille";
       this.fermerDemande();
-      if (this.cle) this.ecarte = this.cle;
+      // Toujours là où la réponse se voit : le Bureau, les Pages, la lecture, la Musique se ferment (un plan qui
+      // vise le Bureau le rouvre, toile-b2.js), une confirmation restée ouverte est annulée.
+      if (this.b2 && this.b2.ouvert()) this.b2.fermer();
+      toileConfirmerAnnuler();
+      this.archiver();
+      this.ecarter();
       this.vider(true);
-      this.cle = null; this.plan = null;
-      this.garde = Date.now() + 60000;
+      this.cle = null; this.plan = null; this.question = q; this.ici = true;
+      this.garde = Infinity;
       this.montrerMode("toile");
       this.dem.hidden = false;
       this.demQ.textContent = "« " + q + " »";
       this.demS.textContent = "demandé au doigt";
       this.composer(true);
-      el("div", "attente", this.pile, "Igor compose…");
-      var n = (this.envoi = (this.envoi || 0) + 1);
-      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }).then((x) => {
-        if (x.status === 401) { this.reconnexion(); return null; }
-        if (x.status === 429) return { trop: true };
-        return x.ok ? x.json() : null;
-      }).catch(() => null).then((j) => {
-        if (n !== this.envoi || this.mode !== "toile") return;
-        if (!j || !j.plan || typeof j.plan !== "object") {
-          this.composer(false);
-          this.pile.replaceChildren();
-          this.phrase.textContent = j && j.trop
-            ? "Assez de demandes pour l'instant : réessayez plus tard."
-            : "Igor n'a pas pu répondre pour l'instant.";
-          this.garde = Date.now() + 8000;
+      var att = el("div", "attente", this.pile, "Igor réfléchit…");
+      att.setAttribute("role", "status");
+      var n = ++this.envoi;
+      this.attendues++;
+      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }, TOILE_DEMANDE_MS).then((x) => {
+        return x.json().catch(function () { return {}; }).then(function (j) { return { statut: x.status, j: j && typeof j === "object" ? j : {} }; });
+      }, function (e) { return { statut: 0, delai: !!(e && e.name === "AbortError"), j: {} }; }).then((r) => {
+        this.attendues = Math.max(0, this.attendues - 1);
+        if (r.statut === 401) { this.reconnexion(); return; }
+        var plan = r.statut === 200 && r.j.plan && typeof r.j.plan === "object" ? r.j.plan : null;
+        if (n !== this.envoi || this.mode !== "toile") {
+          // Abandonnée (« Accueil », verrou, une autre demande) : son plan, publié par le site, ne revient pas par la sonde.
+          if (plan) { var k = JSON.stringify(plan); this.dernierSite = k; if (k !== this.cle) this.ecarteSite = k; }
           return;
         }
-        this.ecarte = null;
-        this.afficherPlan(j.plan, q);
-        this.garde = Date.now() + 8000;
+        if (!plan) {
+          this.composer(false);
+          this.montrerErreur(toileErreurDemande(r), q);
+          return;
+        }
+        this.ecarte = null; this.ecarteSite = null;
+        this.dernierSite = JSON.stringify(plan);
+        this.afficherPlan(plan, q);
+        this.resterIci();
         this.lireCompteur();
       });
+    }
+    // Une demande sans réponse : la cause, « Réessayer » (la même question), « Fermer ». Reste jusqu'au toucher.
+    montrerErreur(message, q) {
+      this.pile.replaceChildren();
+      var e = el("div", "erreur", this.pile);
+      e.setAttribute("role", "alert");
+      el("div", "m", e, message);
+      var bt = el("div", "bt", e);
+      var re = el("button", "re", bt, "Réessayer"); re.type = "button";
+      re.addEventListener("click", () => this.envoyerQuestion(q));
+      var f = el("button", "", bt, "Fermer"); f.type = "button";
+      f.addEventListener("click", () => this.accueil());
+      this.garde = Infinity;
     }
   }
   if (!customElements.get("igor-toile")) customElements.define("igor-toile", IgorToile);
