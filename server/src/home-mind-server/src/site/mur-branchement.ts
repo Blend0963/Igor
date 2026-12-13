@@ -54,6 +54,9 @@ import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
+import { createHomelabRouter } from "./mur/homelab.js";
+import type { HaAsk } from "./ha-ws.js";
+import type { HaGate } from "./router.js";
 
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
@@ -116,6 +119,8 @@ export function brancherMur(o: {
   reachOf: (role: Role) => Promise<DeviceReach>;
   /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
   b2?: Pick<B2, "routeurMur" | "niveau1">;
+  /** L'écran Homelab (site/mur/homelab.ts) : les lectures du réseau et les registres de Home Assistant, clé présente seulement. */
+  homelab?: { ha: Pick<HaGate, "call">; ask?: HaAsk };
   log?: (line: string) => void;
   /** Écrans du mur (B1, site/mur/ecrans.ts) : les sources de l'accueil, de Maison, de Nuit et de l'Explorer. */
   ecrans?: {
@@ -161,6 +166,8 @@ export function brancherMur(o: {
     lisible: (id) => reach.mayRead(id),
     geo: role.geo,
     cartes: catalogue(tableaux, role.dashboards),
+    // Le schéma complet du réseau (nives.net_map) pour la pièce `schema` : seulement un rôle de mur (clé en place).
+    ...(o.homelab && (role as { wall?: boolean }).wall === true ? { reseauComplet: () => o.homelab!.ha.call("nives", "net_map", [], {}, true) } : {}),
     // Le réseau par VLAN (`reseau.json` de l'atelier, lu côté serveur) et le registre de Home Assistant.
     ...(o.dataDir ? { reseau: () => chargerReseau(o.dataDir!) } : {}),
     ...(o.ecrans?.registre ? { registre: o.ecrans.registre } : {}),
@@ -285,7 +292,8 @@ export function brancherMur(o: {
     siteApi: apiDuMur(o.siteApi, o.son),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
-    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : [])],
+    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []),
+      ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : [])],
     log,
   }));
 

@@ -31,6 +31,8 @@ export interface DemandePieces {
   reseau?: () => Reseau;
   /** Le registre de Home Assistant, pour ranger les machines par appareil. */
   registre?: () => RegistreHa | undefined;
+  /** Le schéma complet du réseau (`nives.net_map`), lu par le cœur : fourni seulement à un mur, clé en place. */
+  reseauComplet?: () => Promise<unknown>;
   /** Le résumé de ce que l'écran montre (1 200 caractères au plus), avec les ids des pièces. */
   resumeEcran?: string;
   /** Appelé après chaque pièce gardée du tour (un remplacement compris) : le plan en cours du mur. Une exception est avalée. */
@@ -78,6 +80,7 @@ export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => 
     ...(d.cartes ? { cartes: d.cartes } : {}),
     ...(d.reseau ? { reseau: d.reseau } : {}),
     ...(d.registre ? { registre: d.registre } : {}),
+    ...(d.reseauComplet ? { reseauComplet: d.reseauComplet } : {}),
     ...(acces.historique ? { historique: acces.historique } : {}),
     personne: d.acteur.personne,
     ...(appareilMur ? { appareil: appareilMur } : {}),

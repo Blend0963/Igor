@@ -66,6 +66,8 @@ export interface ContexteResolution {
   reseau?: () => Reseau;
   /** Le registre de Home Assistant (appareils, entités cachées), pour ranger les machines. */
   registre?: () => RegistreHa | undefined;
+  /** Le schéma complet du réseau (`nives.net_map` : nœuds, liaisons, VLAN), pour la pièce `schema` ; absent : on devine par les machines. */
+  reseauComplet?: () => Promise<unknown>;
   /** Un jeton de fiche pour cette entité (10 min, lié à l'appareil du mur), seulement pour un mur ; sinon absent. */
   jetonFiche?: (entityId: string) => string | undefined;
   /** Les changements d'état d'une entité entre deux instants (ms), du plus ancien au plus récent (pièce `chronologie`). */

@@ -244,3 +244,60 @@ describe("le contexte d'un tour de mur", () => {
     expect(tuiles(await resoudre("mosaique", ref("mosaique"), s)).every((x) => !x.jeton)).toBe(true);
   });
 });
+
+describe("le schéma complet de nives.net_map", () => {
+  const NET = {
+    nodes: [
+      { id: "router", kind: "router", name: "OPNsense" },
+      { id: "192.0.2.10", kind: "device", name: "Serveur A", vlan: "Serveurs" },
+      { id: "192.0.2.11", kind: "device", name: "Serveur B", vlan: "Serveurs" },
+      { id: "198.51.100.7", kind: "device", name: "Téléphone", vlan: "Invités" },
+      { id: "net:Un Opérateur (FR)", kind: "remote", name: "Un Opérateur", cc: "FR" },
+    ],
+    edges: [
+      { a: "192.0.2.10", b: "router", count: 3, bytes: 10, ports: [] },
+      { a: "router", b: "192.0.2.10", count: 1, bytes: 1, ports: [] },
+      { a: "198.51.100.7", b: "net:Un Opérateur (FR)", count: 2, bytes: 5, ports: [] },
+      { a: "inconnu", b: "router", count: 1, bytes: 1, ports: [] },
+    ],
+  };
+  const complet = async (filtre?: Record<string, string>, net: unknown = NET) => {
+    const r = await resoudre("schema", ref("schema", filtre), ctx({ reseauComplet: async () => net }));
+    return r.ok ? { d: r.donnees as unknown as Schema, resume: r.resume } : undefined;
+  };
+
+  it("reprend les VLAN, les nœuds et les liaisons, sans adresse ni nom d'opérateur dans les identifiants", async () => {
+    const { d, resume } = (await complet())!;
+    expect(d.groupes.map((g) => g.nom).sort()).toEqual(["Internet", "Invités", "Routeur", "Serveurs"]);
+    expect(d.boites.map((b) => b.nom)).toEqual(["OPNsense", "Serveur A", "Serveur B", "Téléphone", "Un Opérateur"]);
+    expect(d.liens).toEqual([["n1", "n0"], ["n3", "n4"]]);
+    expect(JSON.stringify(d)).not.toMatch(/192\.0|198\.51|net:/);
+    expect(resume).toBe("schéma complet : 5 nœuds en 4 groupes, 2 liaisons");
+  });
+
+  it("filtre.vlan garde ce réseau et le routeur", async () => {
+    const { d } = (await complet({ vlan: "serveurs" }))!;
+    expect(d.boites.map((b) => b.nom)).toEqual(["OPNsense", "Serveur A", "Serveur B"]);
+  });
+
+  it("net_map vide, en erreur ou qui échoue : l'ancien repli, deviné", async () => {
+    for (const net of [{ nodes: [], edges: [] }, { nodes: [], edges: [], error: "no opnsense" }, undefined]) {
+      const r = await resoudre("schema", ref("schema"), ctx({ reseauComplet: async () => net }));
+      expect(r.ok && (r.donnees as unknown as Schema).boites.map((b) => b.nom).sort()).toContain("Docker Portainer");
+    }
+    const r = await resoudre("schema", ref("schema"), ctx({ reseauComplet: async () => { throw new Error("x"); } }));
+    expect(r.ok && (r.donnees as unknown as Schema).liens).toEqual([]);
+  });
+
+  it("coupe à 60 boîtes et 120 liens, tout reste relu par le schéma des pièces", async () => {
+    const nodes = [{ id: "router", kind: "router", name: "R" }, ...Array.from({ length: 80 }, (_, i) => ({ id: `d${i}`, kind: "device", name: `D${i}`, vlan: "V" }))];
+    const edges = nodes.slice(1).map((n) => ({ a: n.id, b: "router" }));
+    const { d } = (await complet(undefined, { nodes, edges }))!;
+    expect(d.boites.length).toBe(60);
+    expect(d.liens.length).toBe(59);
+  });
+
+  it("sans lecture du réseau (pas un mur) : l'ancien repli", async () => {
+    expect((await schema(ctx()))!.boites.length).toBe(4);
+  });
+});
