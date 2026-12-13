@@ -95,6 +95,7 @@ car/igor-fuel-card.js
 map/igor-mapbox-card.js
 wall/toile/toile-style.js
 wall/toile/clavier-mots.js
+wall/toile/clavier-correction.js
 wall/toile/clavier-flottant.js
 wall/toile/piece-calculatrice.js
 wall/toile/piece-minuteur.js
@@ -132,11 +133,12 @@ wall/toile/toile-options.js
 wall/toile/toile-maison.js
 wall/toile/toile-homelab.js
 wall/toile/toile-recents.js
-wall/toile/toile-nuit.js
+wall/toile/toile-noir.js
 wall/toile/explorer-geo.js
 wall/toile/explorer-plus.js
 wall/toile/explorer-carte.js
 wall/toile/explorer-fiches.js
+wall/toile/explorer-vignette.js
 wall/toile/explorer-point.js
 wall/toile/toile-explorer.js
 wall/toile/toile-ecrans.js

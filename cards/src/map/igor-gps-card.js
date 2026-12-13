@@ -2662,7 +2662,7 @@
           this.zoomNow = this.zoomNow == null ? tz : this.zoomNow + (tz - this.zoomNow) * ease(0.02);
           view.zoom = this.zoomNow;
         }
-        view.pitch = this.pitchHold != null ? this.pitchHold : this.pitchLaw(view.zoom != null ? view.zoom : this.map.getZoom(), pBase);
+        view.pitch = this.config.mur ? this.map.getPitch() : this.pitchHold != null ? this.pitchHold : this.pitchLaw(view.zoom != null ? view.zoom : this.map.getZoom(), pBase);
         // Nothing moved (the car parked): nothing is drawn.
         var vkey = this.pos[0].toFixed(7) + "," + this.pos[1].toFixed(7) + "," + view.bearing.toFixed(1) + "," + (view.zoom == null ? "" : view.zoom.toFixed(3)) + "," + view.pitch.toFixed(1) + "," + h;
         if (vkey !== this.viewKey) { this.viewKey = vkey; this.map.jumpTo(view); }

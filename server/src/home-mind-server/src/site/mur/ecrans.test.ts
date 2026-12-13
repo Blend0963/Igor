@@ -80,6 +80,7 @@ beforeEach(async () => {
     memoire,
     transitions: new Transitions(),
     agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); if (agirAttente.p) await agirAttente.p; return agirReponse; },
+    motsFr: new URL("../../../public/site/mur-mots-fr.txt", import.meta.url).pathname,
     phraseMoment: async (personne) => { phrasesDemandees.push(personne); return phraseCourante; },
     fuseau: () => "Europe/Paris",
     recents,
@@ -132,13 +133,13 @@ describe("les écrans du mur", () => {
     expect((await get("/toile/maison/..%2Fx")).status).toBe(400);
   });
 
-  it("sert l'accueil : agenda du jour, « Tout éteindre », nuit", async () => {
+  it("sert l'accueil : agenda du jour, « Tout éteindre », pas de noir", async () => {
     const a: any = await (await get("/toile/accueil")).json();
     expect(a.agenda).toEqual([{ titre: "Dentiste", debut: T + 3_600_000, journee: false }]);
     expect(a.allumes.n).toBe(1);
     expect(JETONS.lire(a.allumes.jeton)?.arguments).toMatchObject({ domain: "light", service: "turn_off", entity_id: ["light.salon"] });
-    expect(a.nuit).toMatchObject({ active: false, eteindre: false });
-    expect(a.nuit.restes[0].entite).toBe("light.salon");
+    expect(a.noir).toBe(false);
+    expect(a.nuit).toBeUndefined();
     expect(a.envoyer).toBe(true);
   });
 
@@ -660,6 +661,24 @@ describe("les passages réglés du mur", () => {
     roleCourant = role({ wall: false });
     expect((await post("/toile/passages/annuler", {})).status).toBe(403);
     expect(memoire.passages(MUR_M)).toEqual({ arret: "Gare", ligne: "J" });
+  });
+});
+
+describe("la liste de mots du clavier (GET /toile/mots)", () => {
+  it("rend les mots français en texte brut, gardés en cache par le navigateur", async () => {
+    const r = await get("/toile/mots");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/plain");
+    expect(r.headers.get("cache-control")).toContain("max-age");
+    const mots = (await r.text()).split("\n");
+    expect(mots.length).toBeGreaterThan(10000);
+    expect(mots).toContain("bonjour");
+    expect(mots.every((m) => /^[^\s]{1,30}$/.test(m))).toBe(true);
+  });
+  it("sans clé ou hors d'un rôle de mur : 403", async () => {
+    cle = "off";
+    expect((await get("/toile/mots")).status).toBe(403);
+    cle = "on";
   });
 });
 

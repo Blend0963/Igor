@@ -44,6 +44,8 @@
     }, function () { return null; });
   }
   function exFichePoint(f, p, ctx) {
+    if (!p.complet) { exVignette(f, p, ctx, true); return; }
+    if (f.parentNode) f.parentNode.classList.remove("vig");
     var coord = exCoordonnees(p);
     var sous = exTete(f, "lieu", p.adresse || "Ce point", p.adresse ? coord : "Recherche de l'adresse…", function () { ctx.fermer(); }, ctx);
     var titre = f.querySelector(".tete .n");

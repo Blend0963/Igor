@@ -264,6 +264,7 @@ export function brancherMur(o: {
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
         ...(ecrans.phrase ? { phraseMoment: ecrans.phrase } : {}),
+        motsFr: path.join(o.publicDir, "site", "mur-mots-fr.txt"),
         ...(ecrans.ha ? { agir: (t, corps) => agirSurJeton({ ha: ecrans.ha!, log }, JETONS, t, corps) } : {}),
         readState: o.readState,
         etats: ecrans.etats,
