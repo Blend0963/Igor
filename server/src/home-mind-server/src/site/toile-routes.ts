@@ -62,7 +62,9 @@ export interface ToileDeps {
   /** Le journal : la cause d'une panne (jamais la question, la réponse ni l'écran). */
   log?: (ligne: string) => void;
   /** Écrans du mur (B1) : chaque plan publié par ce mur, pour ses Récents (site/mur/recents.ts). */
-  apresPlan?: (appareil: string, question: string, plan: PlanToile) => void;
+  apresPlan?: (appareil: string, question: string, plan: PlanToile) => string | undefined | void;
+  /** L'id du Récent du dernier plan de chaque mur : rendu avec le plan (`recent_id`), vidé avec `enCours` quand la clé est retirée. */
+  derniersRecents?: Map<string, string>;
   /** Le plan en cours de chaque mur (site/mur/en-cours.ts) : `GET /toile/etat` en rend les pièces déjà composées. */
   enCours?: EnCoursMur;
   /** Le réglage des passages d'un mur (site/mur/passages.ts `reglerPassagesMur`), pour la règle de niveau 1. */
@@ -149,9 +151,27 @@ async function planDesPassages(d: ToileDeps, question: string, appareil: string 
  * Publie sur la toile le plan d'un réglage de passages dit à la voix (site/mur/pieces-voix.ts `reglagePassagesVoix`) :
  * l'écran passages, ou la phrase si rien n'est gardé.
  */
-export async function publierPassagesDits(d: ToileDeps, role: Role, appareil: string, r: { phrase: string; regle: boolean }): Promise<void> {
+export async function publierPassagesDits(d: ToileDeps, role: Role, appareil: string, r: { phrase: string; regle: boolean; question?: string }): Promise<void> {
   const plein = await remplir(planPassages(r.phrase, r.regle), contexteMur(d, role, d.catalogue(role), appareil));
   d.tableau.publier(plein, "voix");
+  noterPlan(d, appareil, r.question ?? "", plein);
+}
+
+/**
+ * Garde le plan publié par ce mur dans ses Récents (`apresPlan`) et retient l'id du Récent pour `GET /toile/etat` :
+ * la page s'en sert pour jeter une fenêtre à la corbeille. Sans Récent gardé, pas d'id (l'ancien est oublié).
+ */
+export function noterPlan(d: ToileDeps, appareil: string, question: string, plan: PlanToile): string | undefined {
+  let id: string | undefined;
+  try {
+    const r = d.apresPlan?.(appareil, question, plan);
+    id = typeof r === "string" && r ? r : undefined;
+  } catch {
+    id = undefined;
+  }
+  if (id) d.derniersRecents?.set(appareil, id);
+  else d.derniersRecents?.delete(appareil);
+  return id;
 }
 
 /**
@@ -230,24 +250,24 @@ export function createToileRouter(d: ToileDeps): Router {
       if (!p) continue;
       const plein = await remplir(p, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
-      if (appareil) d.apresPlan?.(appareil, question, plein);
-      res.json({ plan: pourLeRole(plein, cartes) });
+      const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
+      res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
       return;
     }
     const reglage = reponseAttendue ? undefined : await planDesPassages(d, question, appareil);
     if (reglage) {
       const plein = await remplir(reglage, contexteMur(d, role, cartes, appareil));
       d.tableau.publier(plein, "mur");
-      if (appareil) d.apresPlan?.(appareil, question, plein);
-      res.json({ plan: pourLeRole(plein, cartes) });
+      const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
+      res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
       return;
     }
     const simple = reponseAttendue ? undefined : reconnaitreToile(question, camerasLisibles(d, role, cartes));
     if (simple) {
       const plein = await remplir(simple, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
-      if (appareil) d.apresPlan?.(appareil, question, plein);
-      res.json({ plan: pourLeRole(plein, cartes) });
+      const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
+      res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
       return;
     }
     if (!role.talk) {
@@ -306,14 +326,14 @@ export function createToileRouter(d: ToileDeps): Router {
     } finally {
       fini();
     }
-    if (appareil) d.apresPlan?.(appareil, reponseAttendue ?? question, plan);
+    const recent_id = appareil ? noterPlan(d, appareil, reponseAttendue ?? question, plan) : undefined;
     // Une pièce question posée : la phrase suivante de ce mur, pendant 1 min, peut y répondre.
     const q = plan.question ? plan.pieces.find((p) => p.id === plan.question) : undefined;
     if (appareil && q) {
       const choix = Array.isArray(q.ref.choix) ? (q.ref.choix as Array<{ texte?: unknown }>).map((c) => String(c.texte ?? "")).filter(Boolean) : [];
       questions.poser(appareil, { question: String(q.ref.question ?? ""), choix });
     }
-    res.json({ plan: pourLeRole(plan, d.catalogue(role)) });
+    res.json({ plan: pourLeRole(plan, d.catalogue(role)), ...(recent_id ? { recent_id } : {}) });
   });
 
   router.get("/toile/meteo", async (req: AvecRole, res: Response) => {
@@ -353,12 +373,16 @@ export function createToileRouter(d: ToileDeps): Router {
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : undefined;
     const cleOn = etatCle(d.readState) === "on";
     // Clé retirée : la table est vidée aussi, un ancien plan ne revient pas à la clé reposée.
-    if (!cleOn && appareil) d.enCours?.finir(appareil);
+    if (!cleOn && appareil) {
+      d.enCours?.finir(appareil);
+      d.derniersRecents?.delete(appareil);
+    }
     const suivi = !alarme && cleOn && appareil ? d.enCours?.lire(appareil) : undefined;
     const enCours = suivi
       ? { demande: suivi.demande, pieces: pourLeRole({ v: 1, phrase: "", pieces: suivi.pieces, suite: [], niveau: 2, raison: "" }, d.catalogue(role)).pieces }
       : undefined;
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan as PlanToile, d.catalogue(role)) } : {}), ...(enCours ? { en_cours: enCours } : {}), raison: e.raison, version: e.version });
+    const recentId = e.plan && e.mode === "toile" && cleOn && appareil ? d.derniersRecents?.get(appareil) : undefined;
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan as PlanToile, d.catalogue(role)) } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), raison: e.raison, version: e.version });
   });
 
   router.post("/toile/touche", (req: AvecRole, res: Response) => {

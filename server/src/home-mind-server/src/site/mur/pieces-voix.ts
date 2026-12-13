@@ -3,6 +3,7 @@
  * mur-branchement.ts pour être essayée. Le mur ne reçoit rien clé retirée, sans rôle mur ni appareil actif.
  */
 import type { DemandePieces } from "../../pieces/demande.js";
+import type { BranchementMur } from "../mur-branchement.js";
 import { reconnaitrePassages } from "../../pieces/passages-ligne.js";
 
 /** Le premier appareil actif du rôle du mur. */
@@ -15,6 +16,21 @@ export function appareilDuMur(appareils: ReadonlyArray<{ id: string; state: stri
  * contournerait le modèle local (llm/openai-client.ts coupe le local dès qu'il y a des pièces).
  */
 export const voixComposee = (config: { localLlmUrl?: string }): boolean => !config.localLlmUrl;
+
+/**
+ * Ce que la voix de la maison reçoit du mur (api/routes.ts, `extras`) : les pièces de la demande dite (coupées avec un
+ * modèle local, qui garde son chemin d'avant), et le réglage des passages (gardé avec un modèle local : pas d'outil).
+ * `mur` est lu à chaque appel : le mur est branché après le routeur.
+ */
+export function extrasVoix(config: { localLlmUrl?: string }, mur: () => Pick<BranchementMur, "piecesVoix" | "passagesVoix"> | undefined): {
+  piecesVoix?: () => Promise<DemandePieces | undefined> | undefined;
+  passagesVoix: (question: string) => Promise<string | undefined>;
+} {
+  return {
+    ...(voixComposee(config) ? { piecesVoix: () => mur()?.piecesVoix() } : {}),
+    passagesVoix: (question) => mur()?.passagesVoix(question) ?? Promise.resolve(undefined),
+  };
+}
 
 export async function piecesVoix(o: {
   roleMur?: string;

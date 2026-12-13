@@ -12,7 +12,7 @@
  *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
- *   POST /toile/recents/jeter      {plan_id} : une fenêtre part à la corbeille ; le Récent de ce mur dont c'est l'id y est gardé un jour (404 s'il est inconnu)
+ *   POST /toile/recents/jeter      {recent_id|plan_id, piece?} : une fenêtre part à la corbeille ; le Récent de ce mur est oublié un jour plus tard (404 s'il est inconnu)
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
@@ -78,6 +78,8 @@ export interface DepsEcrans {
   recents: RecentsMur;
   /** Recompose ce plan pour ce mur (résolveurs avec jetons) et le publie ; undefined si plus rien ne se résout. */
   rouvrir: (role: Role, appareil: string, r: Recent) => Promise<PlanToile | undefined>;
+  /** L'id du Récent que `rouvrir` vient de garder pour ce mur (rendu avec le plan), si le cœur le connaît. */
+  recentId?: (appareil: string) => string | undefined;
   /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
   envoyerLien?: (personne: string, lien: string) => number;
   /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
@@ -420,7 +422,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   router.get("/toile/recents", (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
-    res.json({ recents: d.recents.liste(g.appareil).map(({ id, a, question, phrase, pieces, epingle }) => ({ id, a, question, phrase, epingle, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })) });
+    res.json({ recents: d.recents.liste(g.appareil).map(({ id, a, question, phrase, pieces, epingle, oublier_a }) => ({ id, a, question, phrase, epingle, ...(oublier_a !== undefined ? { oublier_a } : {}), pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })) });
   });
 
   const lireId = (req: Request): string | undefined => {
@@ -442,7 +444,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(410).json({ error: "plus disponible" });
       return;
     }
-    res.json({ plan });
+    const recent_id = d.recentId?.(g.appareil);
+    res.json({ plan, ...(recent_id ? { recent_id } : {}) });
   });
 
   router.post("/toile/recents/epingle", corps, (req: AvecRole, res: Response) => {
@@ -472,24 +475,26 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     res.status(d.recents.oublier(g.appareil, id) ? 200 : 404).json({ ok: true });
   });
 
-  // La corbeille : `plan_id` est l'id d'un Récent de CE mur (le plan publié y est gardé par `apresPlan`). Un id inconnu
-  // est 404 : on n'ajoute jamais un élément que la page décrirait elle-même.
+  // La corbeille : `recent_id` (ou son alias `plan_id`) est l'id d'un Récent de CE mur, rendu avec le plan publié ; `piece`
+  // (0 à 2), la fenêtre jetée si le plan en a plusieurs. Un id inconnu est 404 : jamais un élément que la page décrirait.
   router.post("/toile/recents/jeter", corps, (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
     const b = req.body as unknown;
-    const cles = b && typeof b === "object" && !Array.isArray(b) ? Object.keys(b) : [];
-    const id = cles.length === 1 && cles[0] === "plan_id" ? (b as { plan_id: unknown }).plan_id : undefined;
-    if (typeof id !== "string" || id.length < 1 || id.length > 100) {
+    const o = b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : undefined;
+    const cles = o ? Object.keys(o) : [];
+    const idCles = cles.filter((k) => k === "recent_id" || k === "plan_id");
+    const id = o && idCles.length === 1 ? o[idCles[0]] : undefined;
+    const piece = o?.piece;
+    if (!o || cles.some((k) => !["recent_id", "plan_id", "piece"].includes(k)) || typeof id !== "string" || id.length < 1 || id.length > 100
+      || (piece !== undefined && !(Number.isInteger(piece) && (piece as number) >= 0 && (piece as number) <= 2))) {
       res.status(400).json({ error: "bad request" });
       return;
     }
-    const r = d.recents.lire(g.appareil, id);
-    if (!r) {
+    if (!d.recents.jeterElement(g.appareil, id, now(), piece as number | undefined)) {
       res.status(404).json({ error: "inconnu" });
       return;
     }
-    d.recents.jeter(g.appareil, r.question, { phrase: r.phrase, pieces: r.pieces as never }, now(), r.id);
     res.json({ ok: true });
   });
 

@@ -26,7 +26,7 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { createToileRouter, composerEtPublier, publierPassagesDits, type ToileDeps } from "./toile-routes.js";
+import { createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
@@ -147,6 +147,8 @@ export function brancherMur(o: {
 
   // Le plan en cours de chaque mur : vidé à toute publication.
   const enCours = new EnCoursMur();
+  // L'id du Récent du dernier plan de chaque mur : la page le reçoit avec le plan et s'en sert pour jeter une fenêtre.
+  const derniersRecents = new Map<string, string>();
   const tableau = new TableauToile();
   /** Les pièces d'un tour (ou d'un Récent rouvert) pour CE mur : ses droits clé présente, ses jetons. */
   const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string, demande?: string): DemandePieces => ({
@@ -197,7 +199,8 @@ export function brancherMur(o: {
     tableau,
     enCours,
     log,
-    apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
+    apresPlan: (appareil, question, plan) => recents.ajouter(appareil, question, plan)?.id,
+    derniersRecents,
     ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),
     ...(passages ? { reglerPassages: (appareil: string, a: { ligne: string }) => passages.regler(appareil, a) } : {}),
   };
@@ -232,6 +235,7 @@ export function brancherMur(o: {
         eteinteDepuis: () => maisonEteinte?.eteinteDepuis(),
         fuseau: ecrans.fuseau,
         recents,
+        recentId: (appareil) => derniersRecents.get(appareil),
         rouvrir: async (role, appareil, r) => {
           // Le plan gardé, les données relues et des jetons neufs : aucun appel au modèle.
           const reach = await o.reachOf(role);
@@ -241,7 +245,7 @@ export function brancherMur(o: {
           if (!composition?.pieces.length) return undefined;
           const plan = depuisComposition(composition, r.phrase, "rouvert depuis les Récents");
           tableau.publier(plan, "mur");
-          recents.ajouter(appareil, r.question, plan);
+          noterPlan(deps, appareil, r.question, plan);
           return pourLeRole(plan, catalogue(tableaux, role.dashboards));
         },
         ...(o.messages ? {
@@ -294,6 +298,8 @@ export function brancherMur(o: {
       if (!roleMur || etatCle(o.readState) !== "on") return;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);
       void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition)
+        // La réponse dite entre aussi dans les Récents de ce mur : ses fenêtres peuvent être jetées.
+        .then((plan) => { if (mur) noterPlan(deps, mur, question, plan); })
         .catch(() => {})
         .finally(() => { if (mur) enCours.finir(mur); });
     },
@@ -304,7 +310,7 @@ export function brancherMur(o: {
       if (!r) return undefined;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);
       // Un échec de la publication ne retient pas la phrase : elle est dite quand même. Le journal ne dit rien de la maison.
-      if (mur) await publierPassagesDits(deps, roleMur, mur, r).catch(() => { log("Mur : publication des passages dits en échec"); });
+      if (mur) await publierPassagesDits(deps, roleMur, mur, { ...r, question }).catch(() => { log("[mur] publication des passages dits en échec"); });
       return r.phrase;
     },
     // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.

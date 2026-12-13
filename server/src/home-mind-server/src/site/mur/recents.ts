@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { TYPES_PIECES, type TypePiece } from "../../pieces/schema.js";
-import type { PlanToile } from "../toile-pieces.js";
+
 
 export const RECENTS_MAX = 60;
 export const EPINGLES_MAX = 6;
@@ -26,6 +26,12 @@ export interface PieceGardee {
   type: TypePiece;
   ref: Record<string, unknown>;
   titre?: string;
+}
+
+/** Ce qu'on garde d'un plan : sa phrase et ses pièces (un PlanToile en est un). */
+export interface PlanGarde {
+  phrase: string;
+  pieces: ReadonlyArray<{ type: TypePiece; ref?: Record<string, unknown>; titre?: string }>;
 }
 
 export interface Recent {
@@ -56,6 +62,8 @@ function lireRecent(x: unknown): Recent | undefined {
 
 export class RecentsMur {
   private parMur = new Map<string, Recent[]>();
+  /** Le fichier existe mais ne se lit pas : on le met de côté (`.casse`) avant d'écrire par-dessus. */
+  private aMettreDeCote = false;
 
   constructor(private readonly o: { fichier?: string; now?: () => number; log?: (l: string) => void } = {}) {
     if (o.fichier) {
@@ -67,7 +75,11 @@ export class RecentsMur {
             this.parMur.set(mur, liste.map(lireRecent).filter((r): r is Recent => !!r).slice(0, RECENTS_MAX));
           }
         }
-      } catch { /* absent ou illisible : on repart de rien */ }
+        else this.aMettreDeCote = true;
+      } catch (e) {
+        // Absent : on repart de rien. Illisible ou cassé : de même, mais l'ancien fichier est gardé avant la première écriture.
+        if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") this.aMettreDeCote = true;
+      }
     }
   }
 
@@ -79,6 +91,10 @@ export class RecentsMur {
     if (!this.o.fichier) return;
     try {
       const tmp = `${this.o.fichier}.tmp`;
+      if (this.aMettreDeCote) {
+        this.aMettreDeCote = false;
+        try { fs.renameSync(this.o.fichier, `${this.o.fichier}.casse`); } catch { /* déjà parti */ }
+      }
       fs.mkdirSync(path.dirname(this.o.fichier), { recursive: true });
       fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.parMur)), { mode: 0o600 });
       fs.renameSync(tmp, this.o.fichier);
@@ -97,7 +113,7 @@ export class RecentsMur {
   }
 
   /** Note un plan publié par ce mur ; un plan sans pièce rouvrable n'est pas gardé. */
-  ajouter(mur: string, question: string, plan: Pick<PlanToile, "phrase" | "pieces">, oublierA?: number, ancien?: string): Recent | undefined {
+  ajouter(mur: string, question: string, plan: PlanGarde, oublierA?: number): Recent | undefined {
     const pieces: PieceGardee[] = plan.pieces
       .filter((p) => !NON_ROUVRABLES.has(p.type))
       .slice(0, 3)
@@ -105,8 +121,8 @@ export class RecentsMur {
     if (!pieces.length) return undefined;
     const l = this.balayer(mur);
     const r: Recent = { id: randomUUID(), a: this.now, question: question.trim().slice(0, 500), phrase: plan.phrase.slice(0, 300), pieces, epingle: false };
-    // La même question rouverte ou redemandée (ou l'élément `ancien` qu'on jette) remplace l'ancienne (son épingle gardée).
-    const avant = l.findIndex((x) => x.id === ancien || (x.question && x.question.toLowerCase() === r.question.toLowerCase()));
+    // La même question rouverte ou redemandée remplace l'ancienne (son épingle gardée).
+    const avant = l.findIndex((x) => x.question && x.question.toLowerCase() === r.question.toLowerCase());
     if (avant >= 0) {
       r.epingle = l[avant].epingle;
       l.splice(avant, 1);
@@ -125,11 +141,32 @@ export class RecentsMur {
   }
 
   /**
-   * Une fenêtre part à la corbeille : elle entre dans les Récents (ou remplace son élément `ancien`), oubliée un jour
-   * après `now`. Une épinglée jetée garde son épingle et n'est pas oubliée. Rien de rouvrable : rien de gardé.
+   * Un plan que la page décrit et qui n'est pas encore gardé : il entre dans les Récents, oublié un jour après `now`
+   * (une épinglée de même question garde son épingle et n'est pas oubliée). Rien de rouvrable : rien de gardé.
    */
-  jeter(mur: string, question: string, plan: Pick<PlanToile, "phrase" | "pieces">, now: number = this.now, ancien?: string): Recent | undefined {
-    return this.ajouter(mur, question, plan, now + CORBEILLE_MS, ancien);
+  jeter(mur: string, question: string, plan: PlanGarde, now: number = this.now): Recent | undefined {
+    return this.ajouter(mur, question, plan, now + CORBEILLE_MS);
+  }
+
+  /**
+   * Une fenêtre part à la corbeille : l'oubli se pose sur l'élément EN PLACE (même id, même date), un jour après `now`,
+   * sans jamais reculer un oubli déjà posé : une jetée rejouée ne change rien. Avec `piece`, cette pièce est retirée du
+   * plan gardé, et l'élément n'est oublié que quand il n'en reste plus. Une épinglée n'est jamais touchée.
+   * Faux si l'élément est inconnu pour ce mur.
+   */
+  jeterElement(mur: string, id: string, now: number = this.now, piece?: number): boolean {
+    const r = this.balayer(mur).find((x) => x.id === id);
+    if (!r) return false;
+    if (r.epingle) return true;
+    if (piece !== undefined && piece < r.pieces.length && r.pieces.length > 1) {
+      r.pieces.splice(piece, 1);
+    } else if (piece !== undefined && piece >= r.pieces.length) {
+      return true;
+    } else {
+      r.oublier_a = Math.min(r.oublier_a ?? Infinity, now + CORBEILLE_MS);
+    }
+    this.ecrire();
+    return true;
   }
 
   liste(mur: string): Recent[] {

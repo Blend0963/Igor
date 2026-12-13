@@ -14,7 +14,7 @@ import { DeviceRegistry } from "./devices.js";
 import { parseRoles } from "./roles.js";
 import { TableauToile } from "./regisseur.js";
 import { FICHIER_PROPOSITIONS } from "./mur/memoire-mur.js";
-import { voixComposee } from "./mur/pieces-voix.js";
+import { extrasVoix } from "./mur/pieces-voix.js";
 import { createRouter } from "../api/routes.js";
 import { OpenAIChatEngine } from "../llm/openai-client.js";
 import type { AddressInfo } from "node:net";
@@ -100,6 +100,9 @@ describe("passagesVoix, branché : « la ligne J » dite au mur", () => {
     expect(plans[0].source).toBe("voix");
     expect(plans[0].plan.pieces).toMatchObject([{ type: "passages" }]);
     expect(plans[0].plan.phrase).toBe(phrase);
+    // Le plan dit entre aussi dans les Récents de ce mur : sa fenêtre peut être jetée.
+    const recents = JSON.parse(fs.readFileSync(path.join(dir, "mur-recents.json"), "utf8"));
+    expect(recents[murId]).toMatchObject([{ question: Q, pieces: [{ type: "passages" }] }]);
   });
 
   it("clé retirée, ou une phrase qui n'est pas un réglage : rien n'est réglé ni publié, la voix suit son chemin", async () => {
@@ -124,8 +127,8 @@ describe("passagesVoix, branché : « la ligne J » dite au mur", () => {
     const phrase = await branchement.passagesVoix(Q);
     expect(phrase).toBe("Voici les prochains passages de la ligne J à l'arrêt Gare Saint-Lazare.");
     expect(reglage().passages[murId]).toMatchObject({ ligne: "J" });
+    expect(journal.filter((l) => !l.startsWith("[maison-eteinte]") && !l.startsWith("Mur : pas de messages"))).toEqual(["[mur] publication des passages dits en échec"]);
     const lignes = journal.join("\n");
-    expect(lignes).toMatch(/passages/i);
     for (const donnee of ["light.salon", "Gare", "Saint-Lazare", "ligne J", murId, "alice", "45.5", Q, "arrêts de la ligne"]) expect(lignes).not.toContain(donnee);
   });
 });
@@ -145,12 +148,10 @@ describe("la voix avec un modèle local réglé (LOCAL_LLM_URL)", () => {
       { refreshIfStale: async () => {}, hasProfiles: () => false } as never,
       { refreshIfStale: async () => {}, hasLayout: () => false } as never,
     );
-    // Les extras d'index.ts : les pièces de la voix sont coupées avec un modèle local, les passages ne le sont pas.
-    const router = createRouter(engine, {} as never, "shodh", "0", undefined, undefined, undefined, undefined, undefined, undefined, {}, {
-      mur: () => {},
-      ...(voixComposee(config) ? { piecesVoix: () => branchement.piecesVoix() } : {}),
-      passagesVoix: (question: string) => branchement.passagesVoix(question),
-    });
+    // Les extras d'index.ts, par la même fonction : les pièces de la voix sont coupées avec un modèle local, les passages non.
+    const extras = extrasVoix(config, () => branchement);
+    expect(extras).not.toHaveProperty("piecesVoix");
+    const router = createRouter(engine, {} as never, "shodh", "0", undefined, undefined, undefined, undefined, undefined, undefined, {}, { mur: () => {}, ...extras });
     const app = express();
     app.use((_req, res, next) => { res.locals.porte = "ha"; next(); });
     app.use(express.json());
@@ -163,7 +164,6 @@ describe("la voix avec un modèle local réglé (LOCAL_LLM_URL)", () => {
   afterEach(() => { server?.close(); mockCreate.mockReset(); });
 
   it("le réglage des passages marche quand même : phrase dite, mur réglé, le modèle local n'est pas appelé", async () => {
-    expect(voixComposee(config)).toBe(false);
     const r = await dire("/api/chat", Q);
     expect(r.status).toBe(200);
     expect(JSON.parse(r.texte).response).toBe("Voici les prochains passages de la ligne J à l'arrêt Gare Saint-Lazare.");
@@ -177,5 +177,22 @@ describe("la voix avec un modèle local réglé (LOCAL_LLM_URL)", () => {
     expect(r.texte).toContain("event: done");
     expect(r.texte).toContain("Voici les prochains passages de la ligne J");
     expect(mockCreate).not.toHaveBeenCalled();
+    expect(reglage().passages[murId]).toMatchObject({ arret: "Gare Saint-Lazare", ligne: "J" });
+    expect(plans).toHaveLength(1);
+    expect(plans[0].plan.pieces).toMatchObject([{ type: "passages" }]);
+  });
+
+  it("une phrase libre : le modèle local est appelé, rien n'est réglé ni publié", async () => {
+    mockCreate.mockImplementation(async () => ({
+      [Symbol.asyncIterator]() {
+        let fait = false;
+        return { async next() { if (fait) return { value: undefined, done: true as const }; fait = true; return { value: { choices: [{ delta: { content: "Il fait beau." }, finish_reason: "stop" }] }, done: false as const }; } };
+      },
+    }));
+    const r = await dire("/api/chat", "raconte-moi une histoire");
+    expect(r.status).toBe(200);
+    expect(mockCreate).toHaveBeenCalled();
+    expect(plans).toEqual([]);
+    expect(fs.existsSync(path.join(dir, FICHIER_PROPOSITIONS))).toBe(false);
   });
 });

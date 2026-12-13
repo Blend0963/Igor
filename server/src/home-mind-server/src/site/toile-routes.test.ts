@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createToileRouter, composerEtPublier, publierPassagesDits, type ToileDeps } from "./toile-routes.js";
+import { createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import type { Role } from "./roles.js";
@@ -512,5 +512,59 @@ describe("les passages d'une ligne, demandés au mur (niveau 1, sans modèle)", 
     expect((b.d.tableau.etat("on", false).plan as unknown as { pieces: Array<{ type: string }> }).pieces).toMatchObject([{ type: "passages" }]);
     await publierPassagesDits(b.d, MUR, APP, { phrase: "Je ne vois pas de départ.", regle: false });
     expect((b.d.tableau.etat("on", false).plan as unknown as { pieces: Array<{ type: string }>; phrase: string })).toMatchObject({ phrase: "Je ne vois pas de départ.", pieces: [{ type: "texte" }] });
+  });
+});
+
+describe("recent_id : la page sait quel Récent est sa fenêtre", () => {
+  const APP = "m".repeat(24);
+  let n: number;
+  const lireEtat = async () => (await (await fetch(b.url + "/toile/etat")).json()) as Record<string, unknown>;
+  beforeEach(() => {
+    n = 0;
+    b.d.derniersRecents = new Map();
+    b.d.apresPlan = () => `recent-${++n}`;
+  });
+
+  it("chaque réponse qui publie un plan rend le recent_id, et /toile/etat celui du plan courant", async () => {
+    const j = (await (await post("/toile/demander", { question: "Quelle est la météo ?" })).json()) as { recent_id?: string };
+    expect(j.recent_id).toBe("recent-1");
+    expect((await lireEtat()).recent_id).toBe("recent-1");
+    // Un tour d'Igor (niveau 2) : l'id du plan composé.
+    const k = (await (await post("/toile/demander", { question: "compare ma conso" })).json()) as { recent_id?: string };
+    expect(k.recent_id).toBe("recent-2");
+    expect((await lireEtat()).recent_id).toBe("recent-2");
+  });
+
+  it("sans Récent gardé (rien de rouvrable), pas de recent_id", async () => {
+    b.d.apresPlan = () => undefined;
+    const j = (await (await post("/toile/demander", { question: "Quelle est la météo ?" })).json()) as Record<string, unknown>;
+    expect(j).not.toHaveProperty("recent_id");
+    expect(await lireEtat()).not.toHaveProperty("recent_id");
+  });
+
+  it("clé retirée : /toile/etat ne rend plus rien, et l'id est oublié quand la clé revient", async () => {
+    await post("/toile/demander", { question: "Quelle est la météo ?" });
+    b.etats.set("binary_sensor.igor_cle", "off");
+    expect(await lireEtat()).not.toHaveProperty("recent_id");
+    expect(b.d.derniersRecents!.has(APP)).toBe(false);
+    b.etats.set("binary_sensor.igor_cle", "on");
+    expect(await lireEtat()).not.toHaveProperty("recent_id");
+  });
+
+  it("le verrou ne rend jamais d'id", async () => {
+    await post("/toile/demander", { question: "Quelle est la météo ?" });
+    roleCourant = VERROUILLE;
+    expect(Object.keys(await lireEtat()).sort()).toEqual(["mode", "version"]);
+  });
+
+  it("les plans dits entrent aussi dans les Récents : passages dits (noterPlan) et réponse dite", async () => {
+    const vus: Array<[string, string]> = [];
+    b.d.apresPlan = (a, q) => { vus.push([a, q]); return `recent-${++n}`; };
+    await publierPassagesDits(b.d, MUR, APP, { phrase: "Je ne vois pas de départ.", regle: false, question: "la ligne Z" });
+    expect(vus).toEqual([[APP, "la ligne Z"]]);
+    expect((await lireEtat()).recent_id).toBe("recent-1");
+    const plan = await composerEtPublier(b.d, "la météo", "Voici.", "voix", MUR);
+    expect(noterPlan(b.d, APP, "la météo", plan)).toBe("recent-2");
+    expect((await lireEtat()).recent_id).toBe("recent-2");
   });
 });

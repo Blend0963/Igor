@@ -126,4 +126,88 @@ describe("les Récents du mur", () => {
     fs.writeFileSync(fichier, "{ pas du json");
     expect(new RecentsMur({ fichier, now: () => t }).liste("m1")).toEqual([]);
   });
+
+  it("bornes exactes : un récent de 30 jours pile est gardé, à 24 h pile un jeté est oublié", () => {
+    const J = 86_400_000;
+    let t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    const a = r.ajouter("m1", "a", PLAN)!;
+    const b = r.ajouter("m1", "b", PLAN)!;
+    const t0 = t;
+    r.jeterElement("m1", b.id, t0);
+    t = t0 + J - 1;
+    expect(r.lire("m1", b.id)).toBeDefined();
+    t = t0 + J;
+    expect(r.lire("m1", b.id)).toBeUndefined();
+    t = t0 + 30 * J;
+    expect(r.lire("m1", a.id)).toBeDefined();
+    t = t0 + 30 * J + 1;
+    expect(r.lire("m1", a.id)).toBeUndefined();
+  });
+
+  it("jeterElement pose l'oubli en place : même id, même date, une jetée rejouée ne change rien", () => {
+    const H = 3_600_000;
+    let t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    const a = r.ajouter("m1", "a", PLAN)!;
+    const avant = r.lire("m1", a.id)!.a;
+    t += H;
+    expect(r.jeterElement("m1", a.id, t)).toBe(true);
+    const oubli = t + 24 * H;
+    expect(r.lire("m1", a.id)).toMatchObject({ id: a.id, a: avant, oublier_a: oubli });
+    t += 2 * H;
+    expect(r.jeterElement("m1", a.id, t)).toBe(true);
+    expect(r.lire("m1", a.id)?.oublier_a).toBe(oubli);
+    expect(r.jeterElement("m1", "inconnu", t)).toBe(false);
+    expect(r.jeterElement("m2", a.id, t)).toBe(false);
+  });
+
+  it("jeterElement : une épinglée n'est pas oubliée ; un jeté redemandé (même question) revient sans oubli", () => {
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t + 5 * 86_400_000 });
+    const a = r.ajouter("m1", "Quel temps ?", PLAN)!;
+    r.epingler("m1", a.id, true);
+    expect(r.jeterElement("m1", a.id, t)).toBe(true);
+    expect(r.lire("m1", a.id)?.oublier_a).toBeUndefined();
+    const b = r.ajouter("m1", "autre", PLAN)!;
+    r.jeterElement("m1", b.id, t + 5 * 86_400_000);
+    const c = r.ajouter("m1", "AUTRE", PLAN)!;
+    expect(r.lire("m1", c.id)).toBeDefined();
+    expect(r.lire("m1", c.id)?.oublier_a).toBeUndefined();
+    expect(r.lire("m1", b.id)).toBeUndefined();
+  });
+
+  it("jeterElement avec une pièce : elle est retirée du plan gardé ; la dernière part, l'élément est oublié", () => {
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    const plan = { phrase: "x", pieces: [piece("meteo", { lieu: "maison" }), piece("vignette", { id: "c1" })] };
+    const a = r.ajouter("m1", "deux pièces", plan)!;
+    expect(a.pieces).toHaveLength(2);
+    expect(r.jeterElement("m1", a.id, t, 0)).toBe(true);
+    expect(r.lire("m1", a.id)).toMatchObject({ pieces: [{ type: "vignette" }] });
+    expect(r.lire("m1", a.id)?.oublier_a).toBeUndefined();
+    expect(r.jeterElement("m1", a.id, t, 0)).toBe(true);
+    expect(r.lire("m1", a.id)?.oublier_a).toBe(t + 86_400_000);
+    // Une pièce au-delà de celles qui sont gardées : rien ne change.
+    const b = r.ajouter("m1", "une pièce", PLAN)!;
+    expect(r.jeterElement("m1", b.id, t, 2)).toBe(true);
+    expect(r.lire("m1", b.id)).toMatchObject({ pieces: [{ type: "meteo" }] });
+  });
+
+  it("un JSON cassé est mis de côté en .casse avant la première écriture, une seule fois", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recents-"));
+    const fichier = path.join(dir, "mur-recents.json");
+    fs.writeFileSync(fichier, "{ pas du json");
+    const r = new RecentsMur({ fichier });
+    expect(fs.existsSync(`${fichier}.casse`)).toBe(false);
+    r.ajouter("m1", "a", PLAN);
+    expect(fs.readFileSync(`${fichier}.casse`, "utf8")).toBe("{ pas du json");
+    expect(JSON.parse(fs.readFileSync(fichier, "utf8")).m1).toHaveLength(1);
+    r.ajouter("m1", "b", PLAN);
+    expect(fs.readFileSync(`${fichier}.casse`, "utf8")).toBe("{ pas du json");
+    // Un fichier absent n'en fait pas.
+    const neuf = path.join(dir, "autre.json");
+    new RecentsMur({ fichier: neuf }).ajouter("m1", "a", PLAN);
+    expect(fs.existsSync(`${neuf}.casse`)).toBe(false);
+  });
 });
