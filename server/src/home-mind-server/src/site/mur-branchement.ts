@@ -174,7 +174,7 @@ export function brancherMur(o: {
   let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
   const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
   const ecrans = o.ecrans;
-  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire }) : undefined;
+  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire, log }) : undefined;
   if (passages) brancherPiecePassages(passages);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   // Les quotas du mur, un seul jeu pour la toile et « Rouvrir » (un trajet rouvert rappelle igor-geo).

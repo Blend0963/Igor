@@ -23,6 +23,10 @@ export const FRAIS_MS = 30_000;
 export const ARRET_FRAIS_MS = 6 * 3_600_000;
 /** Le réglage d'une ligne (la recherche de l'arrêt, les départs) : 15 s au plus, puis « igor-geo met trop de temps ». */
 export const DELAI_REGLAGE_MS = 15_000;
+/** Une réponse d'igor-geo (40 départs, alertes entières, 30 lieux avec leurs étiquettes) dépasse vite les 64 Ko du relais. */
+export const PASSAGES_REPONSE_MAX = 1024 * 1024;
+/** Une même cause de panne n'est écrite au journal qu'une fois par minute. */
+const PANNE_JOURNAL_MS = 60_000;
 
 export interface Depart {
   mode: string;
@@ -30,6 +34,9 @@ export interface Depart {
   direction: string;
   min: number;
   retard?: number;
+  /** La couleur de la ligne et celle de son texte (#rrggbb), pour la pastille de l'accueil. */
+  couleur?: string;
+  texte?: string;
 }
 
 export interface Passages {
@@ -110,8 +117,31 @@ export class SourcePassages {
   private departsPar = new Map<string, { d: Depart[]; lignes: string[]; a: number }>();
   private chargement?: Promise<Chargement>;
   private aucunA = 0;
+  private pannesDites = new Map<string, number>();
 
-  constructor(private readonly o: { geo?: Geo; etats: () => Promise<readonly EtatHa[]>; now?: () => number; memoire?: MemoireMur; delaiReglageMs?: number }) {}
+  constructor(private readonly o: { geo?: Geo; etats: () => Promise<readonly EtatHa[]>; now?: () => number; memoire?: MemoireMur; delaiReglageMs?: number; log?: (l: string) => void }) {}
+
+  /**
+   * La cause exacte d'un « indisponible », au journal du cœur (une fois par minute et par cause) : l'étape (places/near,
+   * places/box, transit) et le statut ou l'erreur. Jamais une position, un nom d'arrêt ni une ligne.
+   */
+  private panne(etape: string, cause: string): void {
+    const c = `${etape} : ${cause.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/-?\d+\.\d{3,}/g, "…").slice(0, 80)}`;
+    const vu = this.pannesDites.get(c);
+    if (vu !== undefined && this.now - vu < PANNE_JOURNAL_MS) return;
+    this.pannesDites.set(c, this.now);
+    if (this.pannesDites.size > 50) this.pannesDites.delete(this.pannesDites.keys().next().value!);
+    this.o.log?.(`[mur] passages indisponibles · ${c}`);
+  }
+
+  /** Un appel à igor-geo (1 Mo permis) ; une exception devient un statut 0 et sa cause. */
+  private async appeler(chemin: `/geo/${string}`): Promise<{ status: number; body: unknown; cause?: string }> {
+    try {
+      return await this.o.geo!.internal("GET", chemin, "mur:passages", undefined, { maxAnswer: PASSAGES_REPONSE_MAX });
+    } catch (e) {
+      return { status: 0, body: undefined, cause: e instanceof Error ? e.message : "erreur" };
+    }
+  }
 
   private get now(): number {
     return (this.o.now ?? Date.now)();
@@ -129,7 +159,7 @@ export class SourcePassages {
     if (frais && this.now - frais.a < FRAIS_MS) return frais.p;
     let vol = this.enVol.get(cle);
     if (!vol) {
-      vol = this.lire(reg, annulable).catch((): Passages => ({ etat: "indisponible", departs: [] })).finally(() => { this.enVol.delete(cle); });
+      vol = this.lire(reg, annulable).catch((e: unknown): Passages => { this.panne("lecture", e instanceof Error ? e.message : "erreur"); return { etat: "indisponible", departs: [] }; }).finally(() => { this.enVol.delete(cle); });
       this.enVol.set(cle, vol);
     }
     const p = await vol;
@@ -151,20 +181,23 @@ export class SourcePassages {
 
   private async chargerVraiment(): Promise<Chargement> {
     const geo = this.o.geo;
-    if (!geo?.enabled) return { etat: "indisponible" };
+    if (!geo?.enabled) { this.panne("igor-geo", "non réglé"); return { etat: "indisponible" }; }
     if (this.arrets && this.now - this.arrets.a <= ARRET_FRAIS_MS) return { etat: "ok", arrets: this.arrets.liste };
     const m = maison(await this.o.etats());
-    if (!m) return { etat: "indisponible" };
+    if (!m) { this.panne("maison", "position de la maison inconnue"); return { etat: "indisponible" }; }
     if (this.aucunA && this.now - this.aucunA < AUCUN_FRAIS_MS) return { etat: "aucun" };
     // La bibliothèque locale d'abord. Une panne n'est pas « aucun arrêt ».
-    const r = await geo.internal("GET", `/geo/places/near?p=${m.lat},${m.lon}&r=${RAYON_M}&n=${N_ARRETS}&s=${ARRETS.join(",")}`, "mur:passages");
-    if (r.status !== 200 || !objet(r.body)) return { etat: "indisponible" };
+    const r = await this.appeler(`/geo/places/near?p=${m.lat},${m.lon}&r=${RAYON_M}&n=${N_ARRETS}&s=${ARRETS.join(",")}`);
+    if (r.status !== 200 || !objet(r.body)) { this.panne("places/near", r.cause ?? (r.status === 200 ? "réponse illisible" : `HTTP ${r.status}`)); return { etat: "indisponible" }; }
     let lieux: unknown[] = Array.isArray(r.body.places) ? r.body.places : [];
     // Bibliothèque non fabriquée (`library: "empty"`) ou rien autour : la recherche par boîte (Overpass).
     if (r.body.library === "empty" || !lieux.length) {
       const bbox = boiteSurGrille(m);
-      const b = await geo.internal("GET", `/geo/places/box?bbox=${bbox}&s=${ARRETS_BOITE.join(",")}&n=${N_ARRETS}`, "mur:passages");
-      if (b.status !== 200 || !objet(b.body) || b.body.ok === false) return { etat: "indisponible" };
+      const b = await this.appeler(`/geo/places/box?bbox=${bbox}&s=${ARRETS_BOITE.join(",")}&n=${N_ARRETS}`);
+      if (b.status !== 200 || !objet(b.body) || b.body.ok === false) {
+        this.panne("places/box", b.cause ?? (b.status !== 200 ? `HTTP ${b.status}` : objet(b.body) && typeof b.body.error === "string" ? b.body.error : "réponse illisible"));
+        return { etat: "indisponible" };
+      }
       lieux = Array.isArray(b.body.places) ? b.body.places : [];
     }
     const trouves: (ArretProche & { d: number })[] = [];
@@ -195,8 +228,12 @@ export class SourcePassages {
   private async departs(a: ArretProche): Promise<{ d: Depart[]; lignes: string[] } | undefined> {
     const vu = this.departsPar.get(a.nom);
     if (vu && this.now - vu.a < FRAIS_MS) return vu;
-    const r = await this.o.geo!.internal("GET", `/geo/transit?lat=${a.lat}&lon=${a.lon}&name=${encodeURIComponent(a.nom)}`, "mur:passages");
-    if (r.status !== 200 || !objet(r.body) || r.body.ok !== true) return undefined;
+    // Le même chemin que la fiche d'arrêt d'Explorer (lat/lon à 5 décimales, nom de 80 caractères au plus).
+    const r = await this.appeler(`/geo/transit?lat=${a.lat.toFixed(5)}&lon=${a.lon.toFixed(5)}&name=${encodeURIComponent(a.nom.slice(0, 80))}`);
+    if (r.status !== 200 || !objet(r.body) || r.body.ok !== true) {
+      this.panne("transit", r.cause ?? (r.status !== 200 ? `HTTP ${r.status}` : objet(r.body) && typeof r.body.error === "string" ? r.body.error : objet(r.body) && r.body.enabled === false ? "pas de clé PRIM ni SNCF" : "réponse illisible"));
+      return undefined;
+    }
     const d = lireTousDeparts(r.body.departures);
     const lignes = lireLignes(r.body.departures);
     this.departsPar.delete(a.nom);
@@ -327,7 +364,9 @@ export function lireTousDeparts(x: unknown): Depart[] {
     if (!objet(d) || !nombre(d.min) || d.min < 0 || d.min > 120) continue;
     const ligne = texte(d.line, 12), direction = texte(d.direction, 60);
     if (!ligne && !direction) continue;
-    deps.push({ mode: texte(d.mode, 16), ligne, direction, min: Math.round(d.min), ...(nombre(d.delay) && d.delay > 0 ? { retard: Math.round(d.delay) } : {}) });
+    const couleur = typeof d.color === "string" && /^#[0-9a-fA-F]{6}$/.test(d.color) ? d.color : undefined;
+    const coulTexte = typeof d.text_color === "string" && /^#[0-9a-fA-F]{6}$/.test(d.text_color) ? d.text_color : undefined;
+    deps.push({ mode: texte(d.mode, 16), ligne, direction, min: Math.round(d.min), ...(nombre(d.delay) && d.delay > 0 ? { retard: Math.round(d.delay) } : {}), ...(couleur ? { couleur } : {}), ...(couleur && coulTexte ? { texte: coulTexte } : {}) });
   }
   return deps.sort((a, b) => a.min - b.min);
 }
