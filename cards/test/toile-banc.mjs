@@ -45,6 +45,9 @@ export async function ouvrirMur(browser, opts = {}) {
     demandes: [], touches: 0, renouvellements: 0,
     // Le son de la maison (/son) : un état du contrat, ou rien (404 : pas de bouton) ; les gestes reçus.
     son: opts.son || null, sonGestes: [],
+    // Les pièces d'Igor : en-têtes reçus par /toile/demander, touchers de /pieces/agir et leur réponse
+    // (une fonction du corps reçu → [statut, corps]), la météo d'un lieu (/toile/meteo).
+    entetes: [], agirs: [], agir: opts.agir || null, meteo: opts.meteo || null, meteos: [],
   };
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1, hasTouch: false });
   const page = await context.newPage();
@@ -70,7 +73,18 @@ export async function ouvrirMur(browser, opts = {}) {
     if (p === "/site/app/mur/api/toile/touche" && m === "POST") { site.touches++; return json({ ok: true }); }
     if (p === "/site/app/mur/api/toile/demander" && m === "POST") {
       site.demandes.push(JSON.parse(route.request().postData() || "{}"));
+      site.entetes.push(route.request().headers());
       return site.plan ? json({ plan: site.plan }) : json({ error: "non" }, 500);
+    }
+    if (p === "/site/app/mur/api/pieces/agir" && m === "POST" && site.agir) {
+      const b = JSON.parse(route.request().postData() || "{}");
+      site.agirs.push([b, route.request().headers()["x-igor-site"] || ""]);
+      const [status, corps] = site.agir(b);
+      return json(corps, status);
+    }
+    if (p === "/site/app/mur/api/toile/meteo" && m === "GET" && site.meteo) {
+      site.meteos.push(url.searchParams.get("lieu"));
+      return json(site.meteo);
     }
     if (p === "/site/app/mur/api/states") return json(Object.values(opts.states || ETATS_MAISON));
     if (p === "/site/app/mur/api/me") return json({ user: "", name: "mur", role: "mur" });

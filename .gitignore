@@ -9,6 +9,8 @@ dist/
 docs/*
 # The public architecture overview is the exception (no detail of anyone's home in it).
 !docs/ARCHITECTURE.md
+# Le contrat des pièces d'Igor, partagé avec les écrans (application comprise) : aucun détail de la maison.
+!docs/pieces-igor.md
 
 # Playwright / test artifacts
 .playwright-mcp/

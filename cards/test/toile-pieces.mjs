@@ -120,7 +120,7 @@ const browser = await chromium.launch();
   check("graphique : igor-history-card", tags.graphique === "igor-history-card");
   check("home lab : igor-proxmox-card", tags.homelab === "igor-proxmox-card");
   check("carte : la carte du catalogue (IgorSite.createCard)", tags.carte === "igor-clock-card");
-  check("type inconnu : une pièce texte, jamais d'injection", tags.inconnu === "igor-piece-texte");
+  check("type inconnu : « Cette pièce n'existe pas encore ici », jamais d'injection", tags.inconnu === "igor-piece-absente");
   await context.close();
 }
 

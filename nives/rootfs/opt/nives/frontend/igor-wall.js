@@ -22946,12 +22946,644 @@
     resume() { return "texte" + (this.titre ? " « " + this.titre + " »" : "") + " : " + this.corps.replace(/\s+/g, " ").slice(0, 160); }
   }
   if (!customElements.get("igor-piece-texte")) customElements.define("igor-piece-texte", IgorPieceTexte);
-  // ----- fabriquerPiece : une pièce du plan d'Igor, prête à poser sur la toile -----
-  // Les pièces natives nouvelles (calculatrice, minuteur, tableau, texte) sont celles
-  // de ce dossier ; météo, caméra, graphique, home lab et carte réutilisent les cartes
-  // existantes (igor-weather-card, igor-camera-card, igor-history-card,
-  // igor-proxmox-card et igor-docker-card, IgorSite.createCard), agrandies pour le mur.
-  // Un type inconnu devient un texte qui le dit : rien du plan n'est jamais interprété.
+  // ===== les pièces d'Igor (contrat v1, docs/pieces-igor.md) : ce que leurs morceaux partagent =====
+  // Une pièce est dessinée partout de la même façon : la toile du mur, un fil du site, plus tard le
+  // téléphone. Sa taille suit la variable CSS --igor-zoom de l'écran (2 sur le mur, 1 sur le site).
+  // Tout texte venu du serveur est posé en textContent (el()), jamais en HTML.
+  var PIECES_VARS = [
+    ":host { --p-bg: var(--t-card, #1b1a18); --p-bg2: var(--t-card2, #22201e); --p-line: var(--t-line, #2c2a27); --p-fg: var(--t-fg, #ece7de);",
+    "  --p-dim: var(--t-dim, #9a948a); --p-mute: var(--t-mute, #6b665e); --p-red: var(--igor-signal, #e5323b); --p-amber: #e2a94a; --p-green: #7fc79a;",
+    "  --p-turq: #4cc4b4; --p-blue: #62b6ea; --p-z: var(--igor-zoom, 1); --p-font: Barlow, Rubik, system-ui, sans-serif; --p-num: Rubik, Barlow, system-ui, sans-serif;",
+    "  display: block; font-family: var(--p-font); color: var(--p-fg); font-size: calc(15px * var(--p-z)); line-height: 1.35; -webkit-tap-highlight-color: transparent; }",
+    "* { box-sizing: border-box; }",
+    "[hidden] { display: none !important; }",
+    "button { font: inherit; color: inherit; border: 0; background: var(--p-bg2); border-radius: calc(10px * var(--p-z)); min-height: calc(36px * var(--p-z)); padding: 0 calc(14px * var(--p-z)); cursor: pointer; touch-action: manipulation; }",
+    "button:disabled { opacity: 0.45; cursor: default; }",
+    "button:not(:disabled):active { opacity: 0.6; }",
+    "button:focus-visible { outline: 2px solid var(--p-dim); outline-offset: 2px; }",
+    ".dim { color: var(--p-dim); }",
+    ".num { font-family: var(--p-num); font-variant-numeric: tabular-nums; }"
+  ].join("\n");
+  // Les boutons d'une pièce et de la suite (pieces-boutons.js) : posés hors de l'ombre des pièces,
+  // dans la toile du mur, dans <igor-composition> ou dans une page : leur style va avec eux.
+  var PIECES_BOUTONS_CSS = [
+    ".p-boutons { display: flex; flex-wrap: wrap; gap: calc(8px * var(--igor-zoom, 1)); align-items: center; }",
+    ".p-boutons button { font: inherit; font-size: calc(14px * var(--igor-zoom, 1)); color: var(--t-fg, #ece7de); background: var(--t-card2, #22201e); border: 1px solid var(--t-line, #2c2a27);",
+    "  border-radius: calc(18px * var(--igor-zoom, 1)); min-height: calc(36px * var(--igor-zoom, 1)); padding: 0 calc(14px * var(--igor-zoom, 1)); cursor: pointer; touch-action: manipulation; }",
+    ".p-boutons button:disabled { opacity: 0.45; cursor: default; }",
+    ".p-boutons button.action::before { content: '⚡ '; color: var(--t-amber, #e2a94a); }",
+    ".p-boutons button.demande::before { content: '✦ '; color: var(--t-turq, #4cc4b4); }",
+    ".p-boutons button.oui { background: var(--igor-signal, #e5323b); border-color: transparent; color: #fff; }",
+    ".p-boutons .p-etat { color: var(--t-dim, #9a948a); font-size: calc(13px * var(--igor-zoom, 1)); }",
+    ".p-boutons .p-etat.err { color: var(--t-amber, #e2a94a); }"
+  ].join("\n");
+  // Un texte du serveur, borné, sans caractères de contrôle.
+  function piecesTexte(v, n) {
+    return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").slice(0, n || 200);
+  }
+  // Un nombre à la française (espace des milliers, virgule), ou « — ».
+  function piecesNombre(v, dec) {
+    if (typeof v !== "number" || !isFinite(v)) return "—";
+    var p = Math.pow(10, dec == null ? 1 : dec);
+    return (Math.round(v * p) / p).toLocaleString("fr-FR");
+  }
+  // Une demande au site : JSON, même origine, délai borné ; rend { status, corps } et ne jette jamais.
+  function piecesDemander(url, corps) {
+    var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 15000);
+    var init = { credentials: "same-origin", cache: "no-store", signal: c.signal, headers: { "X-Igor-Site": "1" } };
+    if (corps !== undefined) { init.method = "POST"; init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(corps); }
+    return fetch(url, init).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, corps: b && typeof b === "object" ? b : {} }; });
+    }, function () { return { status: 0, corps: {} }; }).finally(function () { clearTimeout(t); });
+  }
+  // ----- les boutons d'une pièce et de la suite (contrat v1, § 3) -----
+  // ⚡ action : POST <ctx.agir> {jeton} ; une action lourde répond {ok: false, confirmer} : la question est
+  //   posée ici, et le même jeton repart avec confirme: true. Le bouton ne porte jamais de commande.
+  // ✦ demande : son texte part comme le message suivant de la personne (ctx.envoyer).
+  // local : l'écran agit seul (ctx.local, par exemple changer le lieu d'une météo).
+  // ouvrir : l'écran ouvre une de ses vues (ctx.ouvrir), sinon le bouton est grisé.
+  // ctx : { agir: url, envoyer(texte), local(cible), ouvrir(cible), etats(liste) } ; tout est facultatif.
+  var PIECES_ERREURS = {
+    404: "Ce bouton n'est plus valable.", 403: "Ce n'est pas permis ici.", 429: "Trop de touches : attendez un peu.",
+    502: "La maison ne répond pas.", 400: "Demande refusée.", 401: "Session expirée.", 0: "Le site ne répond pas."
+  };
+  function piecesErreur(r) {
+    if (r.status === 403 && r.corps && r.corps.error === "clé absente") return "La clé n'est pas là.";
+    return PIECES_ERREURS[r.status] || "L'action n'a pas abouti.";
+  }
+  // Touché un bouton ⚡ : rend une promesse, montre l'issue dans `etat` (un span), pose la confirmation au besoin.
+  function piecesAgir(ctx, jeton, ligne, etat, confirme) {
+    if (!ctx || !ctx.agir) { etat.textContent = "Pas d'action possible ici."; etat.className = "p-etat err"; return Promise.resolve(false); }
+    etat.textContent = "…"; etat.className = "p-etat";
+    var corps = { jeton: jeton };
+    if (confirme) corps.confirme = true;
+    return piecesDemander(ctx.agir, corps).then(function (r) {
+      var b = r.corps || {};
+      if (r.status === 200 && b.ok) {
+        etat.textContent = piecesTexte(b.message || "Fait.", 120);
+        if (Array.isArray(b.etats) && ctx.etats) { try { ctx.etats(b.etats); } catch (e) { igorFault(null, e); } }
+        return true;
+      }
+      if (r.status === 200 && b.ok === false && typeof b.confirmer === "string" && !confirme) {
+        etat.textContent = "";
+        var q = el("span", "p-confirmer", ligne);
+        el("span", "p-etat", q, piecesTexte(b.confirmer, 160) + " ");
+        var oui = el("button", "oui", q, "Confirmer"); oui.type = "button";
+        var non = el("button", "", q, "Annuler"); non.type = "button";
+        non.addEventListener("click", function () { q.remove(); etat.textContent = "Rien n'a été fait."; });
+        oui.addEventListener("click", function () { q.remove(); piecesAgir(ctx, jeton, ligne, etat, true); });
+        return false;
+      }
+      etat.textContent = piecesErreur(r); etat.className = "p-etat err";
+      return false;
+    });
+  }
+  // Dessine une rangée de boutons dans `parent` ; `piece` (facultative) donne sa péremption (vit_jusqua).
+  function piecesDessinerBoutons(parent, boutons, ctx, piece) {
+    boutons = (Array.isArray(boutons) ? boutons : []).slice(0, 4);
+    if (!boutons.length) return null;
+    ctx = ctx || {};
+    var ligne = el("div", "p-boutons", parent);
+    var etat = el("span", "p-etat", null);
+    var jusqua = piece && typeof piece.vit_jusqua === "number" ? piece.vit_jusqua : 0;
+    boutons.forEach(function (b) {
+      if (!b || typeof b !== "object") return;
+      var genre = b.genre, n = el("button", genre === "action" || genre === "demande" ? genre : "", ligne, piecesTexte(b.libelle, 40));
+      n.type = "button";
+      if (genre === "action" && typeof b.jeton === "string") {
+        n.addEventListener("click", function () {
+          if (jusqua && Date.now() > jusqua) { etat.textContent = "Ce bouton n'est plus valable."; etat.className = "p-etat err"; n.disabled = true; return; }
+          n.disabled = true;
+          piecesAgir(ctx, b.jeton, ligne, etat, false).then(function () { n.disabled = false; });
+        });
+      } else if (genre === "demande" && typeof b.texte === "string") {
+        if (!ctx.envoyer) n.disabled = true;
+        n.addEventListener("click", function () { if (ctx.envoyer) ctx.envoyer(piecesTexte(b.texte, 200)); });
+      } else if (genre === "local") {
+        n.addEventListener("click", function () { if (ctx.local) ctx.local(b.cible || {}); });
+      } else if (genre === "ouvrir") {
+        if (!ctx.ouvrir) n.disabled = true;
+        n.addEventListener("click", function () { if (ctx.ouvrir) ctx.ouvrir(b.cible || {}); });
+      } else n.disabled = true;
+    });
+    ligne.appendChild(etat);
+    return ligne;
+  }
+  // ----- la pièce « météo » (native) -----
+  // La météo du lieu fixé par le serveur (la maison, ou une zone) : donnees = {etat, lieu, meteo?, quand, lieux}.
+  // « indisponible » : « La météo ne répond pas » et « Réessayer » (GET ctx.meteo(lieu), sur le mur
+  // …/toile/meteo?lieu=, sur le site …/pieces/meteo?lieu=). Un bouton « local » {lieu} relit un autre lieu.
+  var PIECES_WMO = [
+    [0, "ciel clair"], [1, "plutôt clair"], [2, "partiellement nuageux"], [3, "couvert"], [48, "brouillard"],
+    [57, "bruine"], [67, "pluie"], [77, "neige"], [82, "averses"], [86, "averses de neige"], [99, "orage"]
+  ];
+  function piecesCiel(code) {
+    if (typeof code !== "number") return "";
+    for (var i = 0; i < PIECES_WMO.length; i++) if (code <= PIECES_WMO[i][0]) return PIECES_WMO[i][1];
+    return "";
+  }
+  function piecesDeg(v) { return typeof v === "number" && isFinite(v) ? Math.round(v) + "°" : "—"; }
+  class IgorPieceMeteo extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.donnees = {}; this.ctx = {}; }
+    setPiece(p, ctx) {
+      this.piece = p || {};
+      this.ctx = ctx || {};
+      this.donnees = (this.piece.donnees && typeof this.piece.donnees === "object") ? this.piece.donnees : {};
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
+        ".haut { display: flex; align-items: baseline; gap: calc(14px * var(--p-z)); flex-wrap: wrap; }",
+        ".temp { font-family: var(--p-num); font-weight: 300; font-size: calc(46px * var(--p-z)); line-height: 1; }",
+        ".ciel { font-size: calc(18px * var(--p-z)); }",
+        ".lieu { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(6px * var(--p-z)); }",
+        ".details { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-top: calc(6px * var(--p-z)); }",
+        ".heures, .jours { display: flex; gap: calc(6px * var(--p-z)); margin-top: calc(12px * var(--p-z)); overflow-x: auto; }",
+        ".h, .j { flex: 1 0 auto; min-width: calc(48px * var(--p-z)); max-width: calc(110px * var(--p-z)); background: var(--p-bg2); border-radius: calc(10px * var(--p-z)); padding: calc(6px * var(--p-z)); text-align: center; font-size: calc(13px * var(--p-z)); }",
+        ".h b, .j b { display: block; font-family: var(--p-num); font-weight: 400; font-size: calc(16px * var(--p-z)); }",
+        ".pluie { color: var(--p-blue); }",
+        ".panne { display: flex; flex-direction: column; gap: calc(10px * var(--p-z)); align-items: flex-start; }",
+        ".panne .t { font-size: calc(18px * var(--p-z)); }"
+      ].join("\n"));
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    // Relire la météo d'un lieu (« Réessayer », un bouton « local »).
+    relire(lieu) {
+      var ctx = this.ctx || {};
+      if (!ctx.meteo) return;
+      var url = ctx.meteo(String(lieu || "maison"));
+      this.c.replaceChildren(el("div", "dim", null, "Je regarde le ciel…"));
+      piecesDemander(url).then((r) => {
+        if (r.status === 200 && r.corps && (r.corps.etat === "ok" || r.corps.etat === "indisponible")) this.donnees = r.corps;
+        else this.donnees = Object.assign({}, this.donnees, { etat: "indisponible" });
+        this.dessiner();
+      });
+    }
+    local(cible) { if (cible && typeof cible.lieu === "string") this.relire(cible.lieu); }
+    dessiner() {
+      var d = this.donnees || {}, c = this.c;
+      c.replaceChildren();
+      var lieu = d.lieu && typeof d.lieu === "object" ? piecesTexte(d.lieu.nom, 60) : "";
+      var m = d.meteo && typeof d.meteo === "object" ? d.meteo : null;
+      if (d.etat !== "ok" || !m || !m.maintenant) {
+        var p = el("div", "panne", c);
+        el("div", "t", p, "La météo ne répond pas");
+        if (lieu) el("div", "lieu", p, lieu);
+        var b = el("button", "", p, "Réessayer"); b.type = "button";
+        if (!this.ctx || !this.ctx.meteo) b.disabled = true;
+        b.addEventListener("click", () => this.relire(d.lieu && d.lieu.id));
+        return;
+      }
+      var n = m.maintenant;
+      if (lieu) el("div", "lieu", c, lieu);
+      var haut = el("div", "haut", c);
+      el("span", "temp", haut, piecesDeg(n.temp));
+      el("span", "ciel", haut, piecesCiel(n.code));
+      var det = [];
+      if (typeof n.ressentie === "number") det.push("ressenti " + piecesDeg(n.ressentie));
+      if (typeof n.ventKmh === "number") det.push("vent " + Math.round(n.ventKmh) + " km/h");
+      if (typeof n.humidite === "number") det.push("humidité " + Math.round(n.humidite) + " %");
+      if (det.length) el("div", "details", c, det.join(" · "));
+      var heures = (Array.isArray(m.heures) ? m.heures : []).slice(0, 8);
+      if (heures.length) {
+        var hs = el("div", "heures", c);
+        heures.forEach(function (h) {
+          var x = el("div", "h", hs);
+          el("span", "", x, typeof h.t === "number" ? new Date(h.t).getHours() + " h" : "");
+          el("b", "", x, piecesDeg(h.temp));
+          if (typeof h.pluieProba === "number" && h.pluieProba >= 20) el("span", "pluie", x, Math.round(h.pluieProba) + " %");
+        });
+      }
+      var jours = (Array.isArray(m.jours) ? m.jours : []).slice(0, 4);
+      if (jours.length) {
+        var js = el("div", "jours", c);
+        jours.forEach(function (j) {
+          var x = el("div", "j", js);
+          var dt = typeof j.date === "string" ? new Date(j.date + "T12:00:00") : null;
+          el("span", "", x, dt && !isNaN(dt) ? dt.toLocaleDateString("fr-FR", { weekday: "short" }) : "");
+          el("b", "", x, piecesDeg(j.max));
+          el("span", "dim", x, piecesDeg(j.min));
+          if (typeof j.pluieProba === "number" && j.pluieProba >= 20) el("span", "pluie", x, " " + Math.round(j.pluieProba) + " %");
+        });
+      }
+    }
+    resume() {
+      var d = this.donnees || {}, m = d.meteo;
+      var lieu = d.lieu && d.lieu.nom ? " · " + piecesTexte(d.lieu.nom, 40) : "";
+      if (d.etat !== "ok" || !m || !m.maintenant) return "météo" + lieu + " : indisponible";
+      return "météo" + lieu + " : " + piecesDeg(m.maintenant.temp) + " " + piecesCiel(m.maintenant.code);
+    }
+  }
+  if (!customElements.get("igor-piece-meteo")) customElements.define("igor-piece-meteo", IgorPieceMeteo);
+  // ----- la pièce « question » (sorte question, étiquette ambre) -----
+  // ref = {question, choix: [{texte, detail?}] 2..6, multiple?}. Toucher un choix envoie son texte comme le
+  // message suivant (ctx.envoyer) : le serveur reconnaît la réponse à sa question (1 min). Plusieurs choix :
+  // on coche, puis « Répondre » envoie « a, b ». Après vit_jusqua, ou une fois répondue, la question se fige.
+  class IgorPieceQuestion extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.ctx = {}; this.choisis = []; this.fige = false; }
+    setPiece(p, ctx) {
+      this.piece = p || {};
+      this.ctx = ctx || {};
+      var r = this.piece.ref && typeof this.piece.ref === "object" ? this.piece.ref : this.piece;
+      this.question = piecesTexte(r.question, 200);
+      this.choix = (Array.isArray(r.choix) ? r.choix : []).slice(0, 6).map(function (c) {
+        return c && typeof c === "object" ? { texte: piecesTexte(c.texte, 80), detail: piecesTexte(c.detail, 120) } : { texte: piecesTexte(c, 80), detail: "" };
+      }).filter(function (c) { return c.texte; });
+      this.multiple = !!r.multiple;
+      this.jusqua = typeof this.piece.vit_jusqua === "number" ? this.piece.vit_jusqua : 0;
+      this.choisis = []; this.fige = false;
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
+        ".q { font-size: calc(17px * var(--p-z)); margin-bottom: calc(10px * var(--p-z)); }",
+        ".choix { display: flex; flex-direction: column; gap: calc(8px * var(--p-z)); }",
+        ".choix button { text-align: left; min-height: calc(44px * var(--p-z)); border: 1px solid var(--p-line); padding: calc(6px * var(--p-z)) calc(14px * var(--p-z)); }",
+        ".choix button.coche { border-color: var(--p-amber); color: var(--p-amber); }",
+        ".choix button small { display: block; color: var(--p-dim); font-size: calc(12px * var(--p-z)); }",
+        ".bas { margin-top: calc(10px * var(--p-z)); display: flex; gap: calc(10px * var(--p-z)); align-items: center; }",
+        ".repondre { background: var(--p-amber); color: #1b1a18; }",
+        ".note { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }"
+      ].join("\n"));
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    perimee() { return !!(this.jusqua && Date.now() > this.jusqua); }
+    repondre(texte) {
+      if (this.fige || !texte) return;
+      if (this.perimee()) { this.fige = true; this.dessiner(); return; }
+      this.fige = true; this.reponse = texte;
+      this.dessiner();
+      if (this.ctx.envoyer) this.ctx.envoyer(texte);
+    }
+    dessiner() {
+      var c = this.c, self = this;
+      c.replaceChildren();
+      if (this.question) el("div", "q", c, this.question);
+      var box = el("div", "choix", c);
+      var ferme = this.fige || this.perimee() || !this.ctx.envoyer;
+      this.choix.forEach(function (ch) {
+        var b = el("button", self.choisis.indexOf(ch.texte) >= 0 || self.reponse === ch.texte ? "coche" : "", box);
+        b.type = "button";
+        b.appendChild(document.createTextNode(ch.texte));
+        if (ch.detail) el("small", "", b, ch.detail);
+        b.disabled = ferme;
+        b.addEventListener("click", function () {
+          if (!self.multiple) { self.repondre(ch.texte); return; }
+          var i = self.choisis.indexOf(ch.texte);
+          if (i >= 0) self.choisis.splice(i, 1); else self.choisis.push(ch.texte);
+          self.dessiner();
+        });
+      });
+      var bas = el("div", "bas", c);
+      if (this.multiple && !this.fige) {
+        var r = el("button", "repondre", bas, "Répondre"); r.type = "button";
+        r.disabled = ferme || !this.choisis.length;
+        r.addEventListener("click", function () { self.repondre(self.choisis.join(", ")); });
+      }
+      if (this.fige && this.reponse) el("span", "note", bas, "Réponse envoyée.");
+      else if (this.perimee()) el("span", "note", bas, "La question a expiré.");
+    }
+    resume() { return "question : " + this.question + " (" + this.choix.map(function (c) { return c.texte; }).join(", ") + ")"; }
+  }
+  if (!customElements.get("igor-piece-question")) customElements.define("igor-piece-question", IgorPieceQuestion);
+  // ----- la pièce « formulaire » (composée) -----
+  // ref = {titre?, champs: [{nom, libelle, genre: choix | nombre | tuiles, options?, min?, max?, pas?, valeur?}] ≤ 4,
+  // action?}. Le bouton envoie les valeurs comme le message suivant de la personne (ctx.envoyer), en
+  // une phrase lisible : « Chauffage : Température 20,5 ; Pièce Salon ». Rien ne part sans ce bouton.
+  class IgorPieceFormulaire extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.ctx = {}; this.valeurs = {}; }
+    setPiece(p, ctx) {
+      this.piece = p || {};
+      this.ctx = ctx || {};
+      var r = this.piece.ref && typeof this.piece.ref === "object" ? this.piece.ref : this.piece;
+      this.titre = piecesTexte(r.titre, 60);
+      this.action = piecesTexte(r.action, 30) || "Envoyer";
+      this.valeurs = {};
+      this.champs = (Array.isArray(r.champs) ? r.champs : []).slice(0, 4).filter(function (c) { return c && typeof c === "object"; }).map((c) => {
+        var ch = { nom: piecesTexte(c.nom, 30), libelle: piecesTexte(c.libelle, 40), genre: c.genre,
+          options: (Array.isArray(c.options) ? c.options : []).slice(0, 8).map(function (o) { return piecesTexte(o, 40); }),
+          min: typeof c.min === "number" ? c.min : 0, max: typeof c.max === "number" ? c.max : 100, pas: typeof c.pas === "number" && c.pas > 0 ? c.pas : 1 };
+        var v = c.valeur;
+        if (ch.genre === "nombre") v = typeof v === "number" ? Math.min(ch.max, Math.max(ch.min, v)) : ch.min;
+        else v = ch.options.indexOf(piecesTexte(v, 40)) >= 0 ? piecesTexte(v, 40) : (ch.options[0] || "");
+        this.valeurs[ch.nom] = v;
+        return ch;
+      });
+      this.envoye = false;
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
+        ".champ { margin-bottom: calc(12px * var(--p-z)); }",
+        ".lib { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
+        ".opts { display: flex; flex-wrap: wrap; gap: calc(6px * var(--p-z)); }",
+        ".opts button.choisi { background: var(--p-turq); color: #131211; }",
+        ".tuiles button { min-width: calc(72px * var(--p-z)); min-height: calc(56px * var(--p-z)); }",
+        ".nombre { display: flex; align-items: center; gap: calc(10px * var(--p-z)); }",
+        ".nombre .v { min-width: calc(64px * var(--p-z)); text-align: center; font-family: var(--p-num); font-size: calc(22px * var(--p-z)); }",
+        ".envoyer { background: var(--p-turq); color: #131211; }",
+        ".note { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-left: calc(8px * var(--p-z)); }"
+      ].join("\n"));
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    phrase() {
+      var parts = this.champs.map((ch) => (ch.libelle || ch.nom) + " " + (ch.genre === "nombre" ? piecesNombre(this.valeurs[ch.nom], 2) : this.valeurs[ch.nom]));
+      return ((this.titre ? this.titre + " : " : "") + parts.join(" ; ")).slice(0, 500);
+    }
+    dessiner() {
+      var c = this.c, self = this;
+      c.replaceChildren();
+      this.champs.forEach(function (ch) {
+        var w = el("div", "champ", c);
+        el("div", "lib", w, ch.libelle || ch.nom);
+        if (ch.genre === "nombre") {
+          var n = el("div", "nombre", w);
+          var moins = el("button", "", n, "−"); moins.type = "button";
+          el("span", "v", n, piecesNombre(self.valeurs[ch.nom], 2));
+          var plus = el("button", "", n, "+"); plus.type = "button";
+          var pas = function (s) { var v = Math.round((self.valeurs[ch.nom] + s * ch.pas) * 1000) / 1000; self.valeurs[ch.nom] = Math.min(ch.max, Math.max(ch.min, v)); self.dessiner(); };
+          moins.addEventListener("click", function () { pas(-1); });
+          plus.addEventListener("click", function () { pas(1); });
+          moins.disabled = plus.disabled = self.envoye;
+        } else {
+          var o = el("div", "opts" + (ch.genre === "tuiles" ? " tuiles" : ""), w);
+          ch.options.forEach(function (op) {
+            var b = el("button", self.valeurs[ch.nom] === op ? "choisi" : "", o, op); b.type = "button";
+            b.disabled = self.envoye;
+            b.addEventListener("click", function () { self.valeurs[ch.nom] = op; self.dessiner(); });
+          });
+        }
+      });
+      var e = el("button", "envoyer", c, this.action); e.type = "button";
+      e.disabled = this.envoye || !this.ctx.envoyer || !this.champs.length;
+      e.addEventListener("click", function () { if (self.envoye || !self.ctx.envoyer) return; self.envoye = true; self.ctx.envoyer(self.phrase()); self.dessiner(); });
+      if (this.envoye) el("span", "note", c, "Envoyé.");
+    }
+    resume() { return "formulaire" + (this.titre ? " « " + this.titre + " »" : "") + " : " + this.phrase(); }
+  }
+  if (!customElements.get("igor-piece-formulaire")) customElements.define("igor-piece-formulaire", IgorPieceFormulaire);
+  // ----- la pièce « graphique-valeurs » (composée) -----
+  // Un graphique fait des valeurs écrites par Igor : ref = {type: line | bar | area | stacked | pie, title?,
+  // unit?, labels, series: [{name, data}]}. Dessiné en SVG par des nœuds (createElementNS), jamais en HTML.
+  var PIECES_COULEURS = ["#62b6ea", "#7fc79a", "#e2a94a", "#4cc4b4", "#c98ad8", "#e5323b"];
+  class IgorPieceGraphiqueValeurs extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); }
+    setPiece(p) {
+      this.piece = p || {};
+      var r = this.piece.ref && typeof this.piece.ref === "object" ? this.piece.ref : this.piece;
+      this.type = ["line", "bar", "area", "stacked", "pie"].indexOf(r.type) >= 0 ? r.type : "bar";
+      this.titre = piecesTexte(r.title, 60);
+      this.unite = piecesTexte(r.unit, 12);
+      this.labels = (Array.isArray(r.labels) ? r.labels : []).slice(0, 60).map(function (l) { return piecesTexte(l, 30); });
+      var n = this.labels.length;
+      this.series = (Array.isArray(r.series) ? r.series : []).slice(0, this.type === "pie" ? 1 : 6).map(function (s) {
+        var d = s && Array.isArray(s.data) ? s.data : [];
+        return { nom: piecesTexte(s && s.name, 40), data: Array.from({ length: n }, function (_, i) { var v = d[i]; return typeof v === "number" && isFinite(v) ? v : null; }) };
+      });
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
+        "svg { width: 100%; height: auto; display: block; }",
+        "text { fill: var(--p-dim); font-family: var(--p-num); font-size: 11px; }",
+        ".leg { display: flex; flex-wrap: wrap; gap: calc(10px * var(--p-z)); color: var(--p-dim); font-size: calc(12px * var(--p-z)); margin-top: calc(6px * var(--p-z)); }",
+        ".leg i { display: inline-block; width: calc(10px * var(--p-z)); height: calc(10px * var(--p-z)); border-radius: 2px; margin-right: 4px; }",
+        ".vide { color: var(--p-dim); }"
+      ].join("\n"));
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    dessiner() {
+      var c = this.c, ns = "http://www.w3.org/2000/svg", self = this;
+      c.replaceChildren();
+      var W = 400, H = 200, L = 40, B = 22, T = 8;
+      function n(tag, at, txt, parent) { var x = document.createElementNS(ns, tag); for (var k in at) x.setAttribute(k, at[k]); if (txt != null) x.textContent = txt; parent.appendChild(x); return x; }
+      if (!this.labels.length || !this.series.length) { el("div", "vide", c, "Pas de valeurs à montrer."); return; }
+      var svg = n("svg", { viewBox: "0 0 " + W + " " + H, role: "img" }, null, c);
+      if (this.titre) n("title", {}, this.titre, svg);
+      if (this.type === "pie") {
+        var parts = [], total = 0;
+        this.series[0].data.forEach(function (v, i) { if (v !== null && v > 0) { parts.push({ v: v, i: i }); total += v; } });
+        var a = -Math.PI / 2, cx = W / 2, cy = H / 2, R = 80, r0 = 46;
+        parts.forEach(function (p, k) {
+          var b = a + (p.v / total) * Math.PI * 2, grand = b - a > Math.PI ? 1 : 0;
+          if (parts.length === 1) b = a + Math.PI * 2 - 0.0001;
+          var pt = function (ang, rr) { return (cx + rr * Math.cos(ang)).toFixed(1) + " " + (cy + rr * Math.sin(ang)).toFixed(1); };
+          var path = n("path", { d: "M" + pt(a, R) + " A" + R + " " + R + " 0 " + grand + " 1 " + pt(b, R) + " L" + pt(b, r0) + " A" + r0 + " " + r0 + " 0 " + grand + " 0 " + pt(a, r0) + " Z", fill: PIECES_COULEURS[k % 6] }, null, svg);
+          n("title", {}, self.labels[p.i] + " : " + piecesNombre(p.v, 2) + (self.unite ? " " + self.unite : ""), path);
+          a = b;
+        });
+        var lg = el("div", "leg", c);
+        parts.forEach(function (p, k) { var s = el("span", "", lg); el("i", "", s).style.background = PIECES_COULEURS[k % 6]; s.appendChild(document.createTextNode(self.labels[p.i])); });
+        return;
+      }
+      var vals = [];
+      if (this.type === "stacked") this.labels.forEach(function (_, i) { var t = 0; self.series.forEach(function (s) { if (s.data[i] > 0) t += s.data[i]; }); vals.push(t); });
+      else this.series.forEach(function (s) { s.data.forEach(function (v) { if (v !== null) vals.push(v); }); });
+      var min = Math.min(0, Math.min.apply(null, vals.length ? vals : [0])), max = Math.max.apply(null, vals.length ? vals : [1]);
+      if (max === min) max = min + 1;
+      var pas = (W - L - 6) / this.labels.length;
+      var y = function (v) { return H - B - ((v - min) / (max - min)) * (H - B - T); };
+      n("line", { x1: L, y1: y(0), x2: W - 4, y2: y(0), stroke: "#2c2a27" }, null, svg);
+      n("text", { x: L - 4, y: T + 8, "text-anchor": "end" }, piecesNombre(max, 1), svg);
+      n("text", { x: L - 4, y: H - B, "text-anchor": "end" }, piecesNombre(min, 1), svg);
+      var tous = Math.max(1, Math.ceil(this.labels.length / 8));
+      this.labels.forEach(function (l, i) { if (i % tous === 0) n("text", { x: L + pas * (i + 0.5), y: H - 6, "text-anchor": "middle" }, l.length > 10 ? l.slice(0, 9) + "…" : l, svg); });
+      if (this.type === "bar" || this.type === "stacked") {
+        var k = this.type === "stacked" ? 1 : this.series.length, larg = (pas * 0.8) / k;
+        this.labels.forEach(function (l, i) {
+          var base = 0;
+          self.series.forEach(function (s, j) {
+            var v = s.data[i]; if (v === null) return;
+            var x = L + pas * i + pas * 0.1 + (self.type === "stacked" ? 0 : j * larg);
+            var y0 = self.type === "stacked" ? y(base) : y(0), y1 = self.type === "stacked" ? y(base + Math.max(0, v)) : y(v);
+            if (self.type === "stacked") base += Math.max(0, v);
+            var rect = n("rect", { x: x.toFixed(1), y: Math.min(y0, y1).toFixed(1), width: Math.max(1, larg - 1).toFixed(1), height: Math.max(0.5, Math.abs(y1 - y0)).toFixed(1), fill: PIECES_COULEURS[j % 6], rx: 2 }, null, svg);
+            n("title", {}, l + (s.nom ? " · " + s.nom : "") + " : " + piecesNombre(v, 2) + (self.unite ? " " + self.unite : ""), rect);
+          });
+        });
+      } else {
+        this.series.forEach(function (s, j) {
+          var pts = []; s.data.forEach(function (v, i) { if (v !== null) pts.push([L + pas * (i + 0.5), y(v)]); });
+          if (!pts.length) return;
+          var d = pts.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("");
+          if (self.type === "area") n("path", { d: d + "L" + pts[pts.length - 1][0].toFixed(1) + " " + y(0).toFixed(1) + "L" + pts[0][0].toFixed(1) + " " + y(0).toFixed(1) + "Z", fill: PIECES_COULEURS[j % 6], "fill-opacity": 0.25 }, null, svg);
+          n("path", { d: d, fill: "none", stroke: PIECES_COULEURS[j % 6], "stroke-width": 2 }, null, svg);
+        });
+      }
+      if (this.series.length > 1 || this.unite) {
+        var leg = el("div", "leg", c);
+        this.series.forEach(function (s, j) { var sp = el("span", "", leg); el("i", "", sp).style.background = PIECES_COULEURS[j % 6]; sp.appendChild(document.createTextNode(s.nom)); });
+        if (this.unite) el("span", "", leg, this.unite);
+      }
+    }
+    resume() { return "graphique" + (this.titre ? " « " + this.titre + " »" : "") + " : " + this.series.map(function (s) { return s.nom; }).join(", ") + " sur " + this.labels.length + " valeurs"; }
+  }
+  if (!customElements.get("igor-piece-graphique-valeurs")) customElements.define("igor-piece-graphique-valeurs", IgorPieceGraphiqueValeurs);
+  // ----- les pièces « appareils » et « commandes » (natives) -----
+  // appareils : donnees = {appareils: [{entite, nom, etat, domaine, jeton?}]} (ceux que l'écran lit, 12 au plus).
+  //   Un appareil qui a un jeton se touche : POST ctx.agir {jeton} (basculer, répétable) ; l'état revient.
+  // commandes : donnees = {lignes: [{entite, nom, service, avant?, apres?, ok}]} : ce qu'Igor vient de faire ;
+  //   son bouton « Annuler » (30 s) est un bouton ⚡ de la pièce, dessiné par le cadre.
+  var PIECES_ETATS = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", locked: "verrouillé", unlocked: "déverrouillé",
+    playing: "en lecture", paused: "en pause", idle: "en attente", unavailable: "indisponible", unknown: "inconnu", heat: "chauffe", cool: "refroidit", home: "présent", not_home: "absent" };
+  function piecesEtat(e) { e = piecesTexte(e, 40); return PIECES_ETATS[e] || e; }
+  var PIECES_LISTE_CSS = [
+    ".l { display: flex; align-items: center; gap: calc(10px * var(--p-z)); min-height: calc(44px * var(--p-z)); padding: calc(4px * var(--p-z)) 0; border-bottom: 1px solid var(--p-line); }",
+    ".l:last-child { border-bottom: 0; }",
+    ".l .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".l .et { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }",
+    ".l .on { color: var(--p-green); }",
+    ".l .ko { color: var(--p-amber); }",
+    ".l button { min-width: calc(88px * var(--p-z)); }",
+    ".l button.allume { background: var(--p-green); color: #131211; }",
+    ".msg { color: var(--p-dim); font-size: calc(12px * var(--p-z)); min-height: 1em; }",
+    ".msg.err { color: var(--p-amber); }"
+  ].join("\n");
+  class IgorPieceAppareils extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.ctx = {}; this.liste = []; }
+    setPiece(p, ctx) {
+      this.piece = p || {};
+      this.ctx = ctx || {};
+      var d = this.piece.donnees && typeof this.piece.donnees === "object" ? this.piece.donnees : {};
+      this.liste = (Array.isArray(d.appareils) ? d.appareils : []).slice(0, 12).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
+        return { entite: piecesTexte(a.entite, 120), nom: piecesTexte(a.nom || a.entite, 60), etat: piecesTexte(a.etat, 40), jeton: typeof a.jeton === "string" ? a.jeton : "" };
+      });
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + PIECES_LISTE_CSS);
+      this.c = el("div", "", this.shadowRoot);
+      this.msg = el("div", "msg", this.shadowRoot);
+      this.dessiner();
+    }
+    // Les états relus après une action (la réponse de /pieces/agir, ou un autre bouton).
+    etats(liste) {
+      var change = false;
+      (Array.isArray(liste) ? liste : []).forEach((e) => {
+        this.liste.forEach(function (a) { if (e && a.entite === e.entite) { a.etat = piecesTexte(e.etat, 40); change = true; } });
+      });
+      if (change && this.c) this.dessiner();
+    }
+    toucher(a, b) {
+      var ctx = Object.assign({}, this.ctx, { etats: (l) => { this.etats(l); if (this.ctx.etats) this.ctx.etats(l); } });
+      b.disabled = true;
+      piecesAgir(ctx, a.jeton, this.msg, this.msg, false).then(function () { b.disabled = false; });
+    }
+    dessiner() {
+      var c = this.c, self = this;
+      c.replaceChildren();
+      if (!this.liste.length) { el("div", "et", c, "Aucun appareil à montrer."); return; }
+      this.liste.forEach(function (a) {
+        var l = el("div", "l", c);
+        el("span", "nom", l, a.nom);
+        if (a.jeton) {
+          var b = el("button", a.etat === "on" ? "allume" : "", l, piecesEtat(a.etat)); b.type = "button";
+          b.setAttribute("aria-label", a.nom + " : " + piecesEtat(a.etat));
+          if (!self.ctx.agir) b.disabled = true;
+          b.addEventListener("click", function () { self.toucher(a, b); });
+        } else el("span", "et" + (a.etat === "on" ? " on" : ""), l, piecesEtat(a.etat));
+      });
+    }
+    resume() { return "appareils : " + this.liste.slice(0, 6).map(function (a) { return a.nom + " " + piecesEtat(a.etat); }).join(", "); }
+  }
+  if (!customElements.get("igor-piece-appareils")) customElements.define("igor-piece-appareils", IgorPieceAppareils);
+
+  class IgorPieceCommandes extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.lignes = []; }
+    setPiece(p) {
+      this.piece = p || {};
+      var d = this.piece.donnees && typeof this.piece.donnees === "object" ? this.piece.donnees : {};
+      this.lignes = (Array.isArray(d.lignes) ? d.lignes : []).slice(0, 12).filter(function (l) { return l && typeof l === "object"; }).map(function (l) {
+        return { nom: piecesTexte(l.nom || l.entite, 60), service: piecesTexte(l.service, 60), avant: l.avant == null ? "" : piecesTexte(l.avant, 40), apres: l.apres == null ? "" : piecesTexte(l.apres, 40), ok: !!l.ok };
+      });
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + PIECES_LISTE_CSS);
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    // « Annuler » (un bouton ⚡ du cadre) a remis les états d'avant.
+    etats(liste) {
+      if (!Array.isArray(liste) || !liste.length) return;
+      this.annulee = true;
+      if (this.c) this.dessiner();
+    }
+    dessiner() {
+      var c = this.c;
+      c.replaceChildren();
+      this.lignes.forEach((l) => {
+        var r = el("div", "l", c);
+        el("span", l.ok ? "on" : "ko", r, l.ok ? "✓" : "✗");
+        el("span", "nom", r, l.nom);
+        var et = l.ok ? (l.avant && l.apres ? piecesEtat(l.avant) + " → " + piecesEtat(l.apres) : piecesEtat(l.apres) || l.service) : "échec";
+        el("span", "et", r, this.annulee ? "annulé" : et);
+      });
+    }
+    resume() { return "commandes : " + this.lignes.map(function (l) { return l.nom + (l.ok ? " " + piecesEtat(l.apres) : " échec"); }).join(", "); }
+  }
+  if (!customElements.get("igor-piece-commandes")) customElements.define("igor-piece-commandes", IgorPieceCommandes);
+  // ----- la pièce « recette » (composée) -----
+  // ref = {titre?, etapes: [texte ≤ 300]} : les étapes numérotées, en texte ; elles défilent au doigt.
+  class IgorPieceRecette extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.etapes = []; }
+    setPiece(p) {
+      var r = p && p.ref && typeof p.ref === "object" ? p.ref : (p || {});
+      this.titre = piecesTexte(r.titre, 60);
+      this.etapes = (Array.isArray(r.etapes) ? r.etapes : []).slice(0, 30).map(function (e) { return piecesTexte(e, 300); }).filter(Boolean);
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
+        ":host { min-height: 0; overflow: auto; touch-action: pan-y; }",
+        "ol { margin: 0; padding-left: calc(22px * var(--p-z)); }",
+        "li { margin-bottom: calc(8px * var(--p-z)); overflow-wrap: anywhere; }",
+        "li::marker { color: var(--p-turq); font-family: var(--p-num); }"
+      ].join("\n"));
+      this.c = el("ol", "defile", this.shadowRoot);
+      this.dessiner();
+    }
+    dessiner() { var c = this.c; c.replaceChildren(); this.etapes.forEach(function (e) { el("li", "", c, e); }); }
+    resume() { return "recette" + (this.titre ? " « " + this.titre + " »" : "") + " : " + this.etapes.length + " étapes"; }
+  }
+  if (!customElements.get("igor-piece-recette")) customElements.define("igor-piece-recette", IgorPieceRecette);
+  // ----- le repli : une pièce que cet écran ne sait pas (encore) dessiner -----
+  // « Cette pièce n'existe pas encore ici », avec son titre s'il y en a un : rien de la pièce n'est interprété.
+  class IgorPieceAbsente extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); }
+    setPiece(p) {
+      this.type = piecesTexte(p && p.type, 30);
+      this.titre = piecesTexte(p && p.titre, 60);
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n.t { color: var(--p-dim); }");
+      this.c = el("div", "t", this.shadowRoot);
+      this.dessiner();
+    }
+    dessiner() { this.c.textContent = "Cette pièce n'existe pas encore ici" + (this.titre ? " (« " + this.titre + " »)." : "."); }
+    resume() { return (this.type || "pièce") + " (pas dessinée ici)"; }
+  }
+  if (!customElements.get("igor-piece-absente")) customElements.define("igor-piece-absente", IgorPieceAbsente);
+  // ----- fabriquerPiece : une pièce d'Igor, prête à poser (la toile du mur, un fil du site) -----
+  // Contrat v1 (docs/pieces-igor.md) : {id, type, sorte, ref, donnees, boutons} ; l'ancien plan plat de la
+  // toile ({type, …champs}) reste lu. Calculatrice, minuteur, tableau et texte sont les pièces natives de
+  // la toile (wall/toile/) ; caméra, graphique, home lab et vignette réutilisent les cartes existantes
+  // (igor-camera-card, igor-history-card, igor-proxmox-card et igor-docker-card, IgorSite.createCard) ;
+  // météo, question, formulaire, graphique-valeurs, appareils et commandes sont dans ce dossier.
+  // Un type inconnu : « Cette pièce n'existe pas encore ici » ; rien d'une pièce n'est jamais interprété.
   var TOILE_NATIVES = { calculatrice: "igor-piece-calculatrice", minuteur: "igor-piece-minuteur", tableau: "igor-piece-tableau", texte: "igor-piece-texte" };
   function toileCarte(cfg) {
     var node;
@@ -23014,25 +23646,100 @@
   }
   if (!customElements.get("igor-piece-carte")) customElements.define("igor-piece-carte", IgorPieceCarte);
 
-  function fabriquerPiece(piece, hass) {
-    piece = piece && typeof piece === "object" ? piece : {};
-    var tag = TOILE_NATIVES[piece.type], node;
-    if (tag) {
-      node = document.createElement(tag);
-      node.setPiece(piece);
-    } else if (["meteo", "camera", "graphique", "homelab", "carte"].indexOf(piece.type) >= 0) {
-      node = document.createElement("igor-piece-carte");
-      node.setAttribute("data-type", piece.type);
-      node.setPiece(piece);
-      if (hass) node.hass = hass;
-    } else {
-      node = document.createElement("igor-piece-texte");
-      node.setPiece({ corps: "Cette pièce n'existe pas encore sur le mur." });
-    }
+  // Les types que cet écran sait dessiner (annoncés par l'en-tête X-Igor-Pieces) et leurs fabriques.
+  // Une autre équipe ajoute un type par IgorPieces.enregistrer(type, fabrique), où
+  // fabrique(piece, hass, ctx) rend un élément (avec, au mieux, setPiece, resume(), etats(liste), local(cible)).
+  var PIECES_FABRIQUES = {};
+  function piecesEnregistrer(type, fabrique) {
+    if (!/^[a-z][a-z0-9-]{1,30}$/.test(String(type)) || typeof fabrique !== "function") return false;
+    PIECES_FABRIQUES[type] = fabrique;
+    return true;
+  }
+  // Une pièce de l'ancien plan plat ({type, expression}, {type: "carte", config}) ou du contrat v1
+  // ({id, type, sorte, ref, donnees, boutons}) : ses champs « ref » à plat, pour les pièces natives de la toile.
+  function piecesAPlat(piece) {
+    var ref = piece.ref && typeof piece.ref === "object" ? piece.ref : piece;
+    return Object.assign({}, ref, { type: piece.type, titre: ref.titre || piece.titre });
+  }
+  function piecesElement(tag, piece, ctx) {
+    var node = document.createElement(tag);
+    node.setPiece(piece, ctx || {});
     return node;
   }
+  // Les fabriques d'Igor (contrat v1, § 4).
+  ["calculatrice", "minuteur", "tableau", "texte"].forEach(function (t) {
+    piecesEnregistrer(t, function (p) { return piecesElement(TOILE_NATIVES[t], piecesAPlat(p)); });
+  });
+  ["camera", "graphique", "homelab"].forEach(function (t) {
+    piecesEnregistrer(t, function (p, hass) {
+      var node = document.createElement("igor-piece-carte");
+      node.setAttribute("data-type", t);
+      node.setPiece(piecesAPlat(p));
+      if (hass) node.hass = hass;
+      return node;
+    });
+  });
+  // La vignette : une carte du catalogue du rôle, sa config donnée par le serveur (donnees.config) ;
+  // l'ancien format « carte » la portait à plat (config).
+  function piecesVignette(p, hass) {
+    var cfg = (p.donnees && p.donnees.config) || p.config || (p.ref && p.ref.config);
+    var node = document.createElement("igor-piece-carte");
+    node.setAttribute("data-type", "carte");
+    node.setPiece({ type: "carte", id: (p.ref && p.ref.id) || p.id, config: cfg && typeof cfg === "object" ? cfg : null, titre: p.titre });
+    if (hass) node.hass = hass;
+    return node;
+  }
+  piecesEnregistrer("vignette", piecesVignette);
+  piecesEnregistrer("carte", piecesVignette);
+  // La météo : celle du serveur (contrat v1, donnees) ; l'ancien plan plat ({type: "meteo"}, sans ref)
+  // garde la carte météo de la maison.
+  piecesEnregistrer("meteo", function (p, hass, ctx) {
+    if (!p.ref && !p.donnees) {
+      var node = document.createElement("igor-piece-carte");
+      node.setAttribute("data-type", "meteo");
+      node.setPiece({ type: "meteo" });
+      if (hass) node.hass = hass;
+      return node;
+    }
+    return piecesElement("igor-piece-meteo", p, ctx);
+  });
+  piecesEnregistrer("question", function (p, hass, ctx) { return piecesElement("igor-piece-question", p, ctx); });
+  piecesEnregistrer("formulaire", function (p, hass, ctx) { return piecesElement("igor-piece-formulaire", p, ctx); });
+  piecesEnregistrer("graphique-valeurs", function (p) { return piecesElement("igor-piece-graphique-valeurs", p); });
+  piecesEnregistrer("appareils", function (p, hass, ctx) { return piecesElement("igor-piece-appareils", p, ctx); });
+  piecesEnregistrer("commandes", function (p) { return piecesElement("igor-piece-commandes", p); });
+  piecesEnregistrer("recette", function (p) { return piecesElement("igor-piece-recette", p); });
+
+  // fabriquerPiece(piece, hass, ctx) : l'élément d'une pièce. ctx (facultatif) : voir pieces-boutons.js,
+  // plus meteo(lieu) → l'adresse de la météo d'un lieu. Un type inconnu, ou une fabrique qui échoue :
+  // « Cette pièce n'existe pas encore ici ».
+  function fabriquerPiece(piece, hass, ctx) {
+    piece = piece && typeof piece === "object" ? piece : {};
+    var f = Object.prototype.hasOwnProperty.call(PIECES_FABRIQUES, piece.type) ? PIECES_FABRIQUES[piece.type] : null, node = null;
+    if (f) { try { node = f(piece, hass, ctx || {}); } catch (e) { igorFault(null, e); node = null; } }
+    if (!node || !(node instanceof HTMLElement)) node = piecesElement("igor-piece-absente", piece);
+    return node;
+  }
+  // La sorte d'une pièce (son étiquette) : native (vert), composée (turquoise), question (ambre).
+  function piecesSorte(p) {
+    if (p && (p.sorte === "native" || p.sorte === "composee" || p.sorte === "question")) return p.sorte;
+    var t = p && p.type;
+    if (t === "question") return "question";
+    return ["texte", "tableau", "graphique-valeurs", "formulaire", "recette", "suivi"].indexOf(t) >= 0 ? "composee" : "native";
+  }
+  var IgorPieces = {
+    enregistrer: piecesEnregistrer,
+    fabriquer: fabriquerPiece,
+    boutons: piecesDessinerBoutons,
+    sorte: piecesSorte,
+    // Les types que cet écran dessine, pour l'en-tête X-Igor-Pieces.
+    types: function () { return Object.keys(PIECES_FABRIQUES).filter(function (t) { return t !== "carte"; }).sort(); }
+  };
+  window.IgorPieces = IgorPieces;
   // Le titre d'une pièce, dans sa tête de cadre.
-  function toileTitre(p) {
+  function toileTitre(piece) {
+    var p = piece && piece.ref && typeof piece.ref === "object" ? Object.assign({}, piece.ref, { type: piece.type }) : piece;
+    if (piece && piece.titre && piece.ref) return String(piece.titre).slice(0, 60);
     switch (p && p.type) {
       case "tableau": return String(p.titre || "Tableau");
       case "texte": return String(p.titre || "Igor");
@@ -23043,6 +23750,14 @@
       case "camera": return "Caméra";
       case "graphique": return "Graphique · " + (Number(p.heures) || 24) + " h";
       case "carte": return String((p.config && p.config.title) || "Carte");
+      case "vignette": return "Carte";
+      case "question": return "Question";
+      case "formulaire": return String(p.titre || "Formulaire");
+      case "graphique-valeurs": return String(p.title || "Graphique");
+      case "appareils": return "Appareils";
+      case "commandes": return "Commandes";
+      case "recette": return String(p.titre || "Recette");
+      case "explorer": return "Carte";
       default: return "Pièce";
     }
   }
@@ -23075,6 +23790,58 @@
     var e = fabriquerPiece(p, null);
     return typeof e.resume === "function" ? e.resume() : String((p && p.type) || "pièce");
   }
+  // ===== <igor-composition> : une réponse d'Igor composée, dessinée hors de la toile (un fil du site…) =====
+  // setComposition(composition, ctx) : la composition v1 (phrase, pièces, suite, question), chaque pièce dans
+  // son cadre (étiquette native, composée ou question ; titre), ses boutons, puis les boutons de suite.
+  // La phrase n'est pas redite (le texte de la réponse est déjà affiché par la page). ctx : pieces-boutons.js.
+  var PIECES_COMPOSITION_CSS = [
+    ":host { display: block; margin: calc(8px * var(--igor-zoom, 1)) 0; }",
+    ".cadre { background: var(--t-card, #1b1a18); border: 1px solid var(--t-line, #2c2a27); border-radius: calc(14px * var(--igor-zoom, 1)); padding: calc(10px * var(--igor-zoom, 1)) calc(14px * var(--igor-zoom, 1)) calc(12px * var(--igor-zoom, 1)); margin-bottom: calc(10px * var(--igor-zoom, 1)); color: var(--t-fg, #ece7de); font-family: Barlow, Rubik, system-ui, sans-serif; }",
+    ".tete { display: flex; align-items: center; gap: calc(8px * var(--igor-zoom, 1)); margin-bottom: calc(8px * var(--igor-zoom, 1)); }",
+    ".badge { font-size: calc(11px * var(--igor-zoom, 1)); border: 1px solid currentColor; border-radius: 20px; padding: 1px calc(8px * var(--igor-zoom, 1)); color: #7fc79a; }",
+    ".badge.composee { color: #4cc4b4; } .badge.question { color: #e2a94a; }",
+    ".titre { font-size: calc(14px * var(--igor-zoom, 1)); color: var(--t-dim, #9a948a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".cadre .p-boutons { margin-top: calc(10px * var(--igor-zoom, 1)); }",
+    "igor-piece-carte { display: block; }"
+  ].join("\n");
+  var PIECES_LIBELLES = { native: "native", composee: "composée", question: "question" };
+  class IgorComposition extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.noeuds = []; }
+    setComposition(c, ctx) {
+      this.composition = c && typeof c === "object" ? c : {};
+      this.ctx = ctx || {};
+      this.dessiner();
+    }
+    set hass(h) { this._hass = h; this.noeuds.forEach(function (n) { if (n.localName === "igor-piece-carte") { try { n.hass = h; } catch (e) { igorFault(n, e); } } }); }
+    get hass() { return this._hass; }
+    dessiner() {
+      var r = this.shadowRoot, c = this.composition, ctx = this.ctx || {}, self = this;
+      r.replaceChildren();
+      this.noeuds = [];
+      el("style", "", r, PIECES_COMPOSITION_CSS + "\n" + PIECES_BOUTONS_CSS);
+      (Array.isArray(c.pieces) ? c.pieces : []).slice(0, 6).forEach(function (p) {
+        if (!p || typeof p !== "object") return;
+        var cadre = el("section", "cadre", r);
+        cadre.dataset.type = piecesTexte(p.type, 30);
+        var tete = el("div", "tete", cadre), sorte = piecesSorte(p);
+        el("span", "badge " + sorte, tete, PIECES_LIBELLES[sorte]);
+        el("span", "titre", tete, toileTitre(p));
+        var node = fabriquerPiece(p, self._hass || null, ctx);
+        cadre.appendChild(node);
+        self.noeuds.push(node);
+        piecesDessinerBoutons(cadre, p.boutons, piecesCtxDe(ctx, node), p);
+      });
+      piecesDessinerBoutons(r, c.suite, ctx, null);
+    }
+  }
+  // Le contexte des boutons d'une pièce : « local » et les états d'après une action vont à la pièce elle-même.
+  function piecesCtxDe(ctx, node) {
+    return Object.assign({}, ctx, {
+      local: function (cible) { if (typeof node.local === "function") node.local(cible); else if (ctx.local) ctx.local(cible); },
+      etats: function (l) { if (typeof node.etats === "function") node.etats(l); if (ctx.etats) ctx.etats(l); }
+    });
+  }
+  if (!customElements.get("igor-composition")) customElements.define("igor-composition", IgorComposition);
   // ----- l'écran verrouillé et l'écran d'alarme de la toile -----
   // Verrouillé (clé absente, ou plus de nouvelles du site depuis 30 s) : l'heure, la
   // date, l'œil fermé, « Verrouillé ». Rien d'autre, aucun bouton (conception §4).
@@ -23364,10 +24131,14 @@
     ".piece .tete { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 10px 6px 28px; min-height: 88px; }",
     ".piece .tete::before { content: ''; position: absolute; left: 50%; width: 64px; height: 5px; border-radius: 3px; background: var(--t-line); transform: translate(-50%, -34px); }",
     ".piece .badge { flex: none; font-size: 21px; border: 1px solid currentColor; border-radius: 20px; padding: 3px 14px; color: var(--t-green); opacity: 0.9; }",
-    ".piece .badge.composee { color: var(--t-blue); }",
+    ".piece .badge.composee { color: var(--t-turq, #4cc4b4); }",
+    ".piece .badge.question { color: var(--t-amber); }",
+    ".piece .p-boutons { flex: none; padding: 0 28px 22px; --igor-zoom: 2; }",
+    ".suite { flex: none; }",
+    ".suite:empty { display: none; }",
     ".piece .titre { flex: 1; min-width: 0; font-size: 26px; color: var(--t-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".piece .fermer { flex: none; width: 72px; height: 72px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
-    ".piece .contenu { flex: 1; min-height: 0; padding: 0 28px 24px; display: flex; flex-direction: column; }",
+    ".piece .contenu { flex: 1; min-height: 0; padding: 0 28px 24px; display: flex; flex-direction: column; --igor-zoom: 2; }",
     ".piece .contenu > * { flex: 1; min-height: 0; }",
     "igor-piece-carte { display: flex; flex-direction: column; gap: 16px; --igor-zoom: 2; --igor-text: 1; --igor-font: var(--t-font); --ha-card-background: transparent; --ha-card-border-width: 0px; --ha-card-border-radius: 0px;",
     "  --primary-text-color: var(--t-fg); --secondary-text-color: var(--t-dim); --disabled-text-color: var(--t-mute); --divider-color: var(--t-line); --card-background-color: transparent; --primary-color: var(--t-blue); }",
@@ -23407,7 +24178,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS].join("\n"));
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -23423,6 +24194,9 @@
       this.demQ = el("div", "q", dq); this.demS = el("div", "s", dq);
       this.phrase = el("p", "phrase", this.vue);
       this.pile = el("div", "pile", this.vue);
+      // Les boutons de suite de la réponse (contrat des pièces, § 3), sous les pièces.
+      this.suite = el("div", "suite", this.vue);
+      this.suite.style.setProperty("--igor-zoom", "2");
       this.veille = toileVeille(r);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
@@ -23467,8 +24241,17 @@
       init = Object.assign({ credentials: "same-origin", cache: "no-store", signal: c.signal }, init || {});
       return fetch(chemin, init).finally(function () { clearTimeout(t); });
     }
-    poster(chemin, corps) {
-      return this.demander_(chemin, { method: "POST", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(corps || {}) }, 30000);
+    poster(chemin, corps, entetes) {
+      return this.demander_(chemin, { method: "POST", headers: Object.assign({ "Content-Type": "application/json", "X-Igor-Site": "1" }, entetes || {}), body: JSON.stringify(corps || {}) }, 30000);
+    }
+    // Ce que les pièces savent faire ici : agir (⚡), relire la météo, envoyer un texte (✦, une réponse).
+    contexte() {
+      var api = this.api;
+      return {
+        agir: api + "/pieces/agir",
+        meteo: function (lieu) { return api + "/toile/meteo?lieu=" + encodeURIComponent(lieu); },
+        envoyer: (texte) => this.envoyerQuestion(texte),
+      };
     }
     // ----- la boucle -----
     demarrer() {
@@ -23589,6 +24372,8 @@
       }
       this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
+      this.suite.replaceChildren();
+      piecesDessinerBoutons(this.suite, plan.suite, this.contexte(), null);
     }
     poser(piece, i, plan) {
       var cadre = el("section", "piece", this.pile);
@@ -23596,14 +24381,17 @@
       cadre.style.animationDelay = (0.12 + i * 0.18) + "s";
       var tete = el("div", "tete", cadre);
       tete.style.position = "relative";
-      var natif = ["meteo", "calculatrice", "minuteur", "homelab", "camera"].indexOf(piece && piece.type) >= 0;
-      el("span", "badge" + (natif ? "" : " composee"), tete, natif ? "native" : (plan && plan.niveau === 1 ? "native" : "composée"));
+      // L'étiquette : la sorte de la pièce (contrat v1) ; l'ancien plan plat la déduit du type et du niveau.
+      var sorte = piece && piece.sorte ? piecesSorte(piece) : (["meteo", "calculatrice", "minuteur", "homelab", "camera"].indexOf(piece && piece.type) >= 0 || (plan && plan.niveau === 1) ? "native" : "composee");
+      el("span", "badge" + (sorte === "native" ? "" : " " + sorte), tete, sorte === "composee" ? "composée" : sorte);
       el("span", "titre", tete, toileTitre(piece));
       var croix = el("button", "fermer", tete, "×"); croix.type = "button";
       croix.setAttribute("aria-label", "Fermer la pièce");
       var contenu = el("div", "contenu", cadre);
-      var node = fabriquerPiece(piece, this.hassCourant);
+      var ctx = this.contexte();
+      var node = fabriquerPiece(piece, this.hassCourant, ctx);
       contenu.appendChild(node);
+      piecesDessinerBoutons(cadre, piece && piece.boutons, piecesCtxDe(ctx, node), piece);
       var entree = { piece: piece, cadre: cadre, contenu: node };
       this.pieces.push(entree);
       croix.addEventListener("click", () => this.retirer(entree));
@@ -23653,6 +24441,7 @@
       this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer(); });
       this.pieces = [];
       this.pile.replaceChildren();
+      if (this.suite) this.suite.replaceChildren();
       this.phrase.textContent = "";
       this.dem.hidden = true;
       this.composer(false);
@@ -23713,6 +24502,12 @@
     envoyer() {
       var q = String(this.champ.value || "").trim().slice(0, 500);
       if (!q) return;
+      this.envoyerQuestion(q);
+    }
+    // Une demande à Igor : tapée, ou un bouton ✦ / un choix d'une question touchés sur la toile.
+    envoyerQuestion(q) {
+      q = String(q || "").trim().slice(0, 500);
+      if (!q) return;
       var ecran = this.mode === "toile" ? resumeEcran(this.pieces.map(function (p) { return p.contenu; }), this.doigt) : "écran : veille";
       this.fermerDemande();
       if (this.cle) this.ecarte = this.cle;
@@ -23726,7 +24521,7 @@
       this.composer(true);
       el("div", "attente", this.pile, "Igor compose…");
       var n = (this.envoi = (this.envoi || 0) + 1);
-      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }).then((x) => {
+      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }).then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         if (x.status === 429) return { trop: true };
         return x.ok ? x.json() : null;
