@@ -24160,6 +24160,11 @@
       case "commandes": return "Commandes";
       case "recette": return String(p.titre || "Recette");
       case "explorer": return "Carte";
+      // Le mur autonome : le réseau par VLAN, une tuile par machine, une frise du temps, la fiche d'une tuile.
+      case "schema": return "Réseau";
+      case "mosaique": return "Home lab";
+      case "chronologie": return "Chronologie";
+      case "fiche": return String(p.titre || "Fiche");
       // B2 : musique, agenda, listes, page, suivi (pieces-b2.js).
       case "musique": return "Musique";
       case "bibliotheque": return "Bibliothèque";
@@ -24246,6 +24251,386 @@
   }
   if (!customElements.get("igor-piece-passages")) customElements.define("igor-piece-passages", IgorPiecePassages);
   piecesEnregistrer("passages", function (p) { return piecesElement("igor-piece-passages", p); });
+  // ----- la pièce « schéma » (native) -----
+  // donnees = {groupes: [{id, nom}], boites: [{id, nom, groupe, etat}], liens: [[id, id]]} (écrites par le serveur,
+  // pieces/resolveurs-formes.ts) : une colonne par groupe (VLAN), une boîte par machine, un trait par lien.
+  // Boîtes et liens sont du SVG fait ici, sans bibliothèque de graphes. La colonne « Non classé » n'existe que si
+  // elle a des boîtes. Un pincement à deux doigts zoome dans la pièce, de 1 à 3 fois.
+  var SCHEMA_COL = 220, SCHEMA_ECART = 34, SCHEMA_TETE = 56, SCHEMA_H = 64, SCHEMA_PAS = 80, SCHEMA_NC = "__nc";
+  var SCHEMA_CSS = [
+    ".zone { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; max-height: calc(560px * var(--p-z)); border-radius: calc(10px * var(--p-z)); }",
+    "svg { display: block; font-family: var(--p-font); }",
+    ".colonne text.nom { fill: var(--p-dim); font-size: 22px; font-weight: 600; letter-spacing: 0.02em; }",
+    ".colonne line.filet { stroke: var(--p-line); stroke-width: 2; }",
+    "rect.boite { fill: var(--p-bg2); stroke: var(--p-line); stroke-width: 3; }",
+    "g.b text { fill: var(--p-fg); font-size: 21px; }",
+    "g.b[data-etat=allume] rect.boite { stroke: var(--p-red); } g.b[data-etat=allume] circle { fill: var(--p-red); }",
+    "g.b[data-etat=eteint] rect.boite { stroke: var(--p-mute); } g.b[data-etat=eteint] circle { fill: var(--p-mute); } g.b[data-etat=eteint] text { fill: var(--p-dim); }",
+    "g.b[data-etat=muet] rect.boite { stroke: var(--p-amber); } g.b[data-etat=muet] circle { fill: var(--p-amber); }",
+    "g.b[data-etat=inconnu] circle { fill: var(--p-line); }",
+    "path.lien { fill: none; stroke: var(--p-dim); stroke-width: 2.5; opacity: 0.55; }",
+    ".vide { color: var(--p-dim); }"
+  ].join("\n");
+  function schemaSvg(tag, attrs, parent, texte) {
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    if (texte != null) n.textContent = texte;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  class IgorPieceSchema extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.donnees = {}; this.zoom = 1; this.doigts = {}; }
+    setPiece(p) {
+      this.donnees = p && p.donnees && typeof p.donnees === "object" ? p.donnees : {};
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + SCHEMA_CSS);
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    // Les colonnes à dessiner : les groupes qui ont des boîtes, plus « Non classé » pour les boîtes sans groupe connu.
+    colonnes() {
+      var d = this.donnees, groupes = (Array.isArray(d.groupes) ? d.groupes : []).slice(0, 20).filter(function (g) { return g && typeof g === "object" && g.id != null; });
+      var boites = (Array.isArray(d.boites) ? d.boites : []).slice(0, 60).filter(function (b) { return b && typeof b === "object" && b.id != null; });
+      var connus = {};
+      var cols = groupes.map(function (g) { connus[g.id] = true; return { id: String(g.id), nom: piecesTexte(g.nom, 60), boites: [] }; });
+      var libre = { id: SCHEMA_NC, nom: "Non classé", boites: [] };
+      boites.forEach(function (b) {
+        var c = cols.filter(function (x) { return x.id === String(b.groupe); })[0];
+        (c || libre).boites.push(b);
+      });
+      cols = cols.filter(function (c) { return c.boites.length; });
+      if (libre.boites.length) {
+        // Un groupe « Non classé » du serveur reçoit aussi les boîtes sans groupe connu : une seule colonne.
+        var deja = cols.filter(function (c) { return c.nom === "Non classé"; })[0];
+        if (deja) deja.boites = deja.boites.concat(libre.boites); else cols.push(libre);
+      }
+      return { cols: cols, boites: boites };
+    }
+    dessiner() {
+      var c = this.c, v = this.colonnes();
+      c.replaceChildren();
+      if (!v.boites.length) { el("div", "vide", c, "Rien à montrer pour le moment."); return; }
+      var cols = v.cols, haut = 0;
+      cols.forEach(function (k) { haut = Math.max(haut, k.boites.length); });
+      var largeur = cols.length * (SCHEMA_COL + SCHEMA_ECART) - SCHEMA_ECART, hauteur = SCHEMA_TETE + haut * SCHEMA_PAS;
+      var zone = el("div", "zone", c);
+      this.zone = zone;
+      var svg = schemaSvg("svg", { viewBox: "0 0 " + largeur + " " + hauteur, role: "img", "aria-label": "Schéma du réseau : " + v.boites.length + " machines" }, zone);
+      this.svg = svg;
+      var place = {};
+      cols.forEach(function (k, i) {
+        var x = i * (SCHEMA_COL + SCHEMA_ECART);
+        var g = schemaSvg("g", { "class": "colonne", "data-groupe": k.id }, svg);
+        schemaSvg("text", { "class": "nom", x: x + 4, y: 30 }, g, piecesTexte(k.nom, 24));
+        schemaSvg("line", { "class": "filet", x1: x, x2: x + SCHEMA_COL, y1: 42, y2: 42 }, g);
+        k.boites.forEach(function (b, j) {
+          var y = SCHEMA_TETE + j * SCHEMA_PAS, etat = ["allume", "eteint", "muet"].indexOf(b.etat) >= 0 ? b.etat : "inconnu";
+          var bg = schemaSvg("g", { "class": "b", "data-etat": etat, "data-boite": String(b.id) }, g);
+          schemaSvg("rect", { "class": "boite", x: x, y: y, width: SCHEMA_COL, height: SCHEMA_H, rx: 14 }, bg);
+          schemaSvg("circle", { cx: x + 24, cy: y + SCHEMA_H / 2, r: 8 }, bg);
+          var nom = piecesTexte(b.nom, 60);
+          schemaSvg("text", { x: x + 44, y: y + SCHEMA_H / 2 + 7 }, bg, nom.length > 15 ? nom.slice(0, 14) + "…" : nom);
+          schemaSvg("title", {}, bg, nom);
+          place[String(b.id)] = { x: x, y: y + SCHEMA_H / 2, col: i };
+        });
+      });
+      // Les liens (sous les boîtes) ; un lien vers une machine inconnue est ignoré.
+      var liens = schemaSvg("g", { "class": "liens" }, null);
+      (Array.isArray(this.donnees.liens) ? this.donnees.liens : []).slice(0, 120).forEach(function (l) {
+        var a = Array.isArray(l) && place[String(l[0])], b = Array.isArray(l) && place[String(l[1])], d;
+        if (!a || !b) return;
+        if (a.col === b.col) { var xr = a.x + SCHEMA_COL, dx = SCHEMA_ECART * 0.8; d = "M" + xr + " " + a.y + " C" + (xr + dx) + " " + a.y + " " + (xr + dx) + " " + b.y + " " + xr + " " + b.y; }
+        else {
+          if (a.col > b.col) { var t = a; a = b; b = t; }
+          var x1 = a.x + SCHEMA_COL, x2 = b.x, m = (x1 + x2) / 2;
+          d = "M" + x1 + " " + a.y + " C" + m + " " + a.y + " " + m + " " + b.y + " " + x2 + " " + b.y;
+        }
+        schemaSvg("path", { "class": "lien", d: d }, liens);
+      });
+      svg.insertBefore(liens, svg.firstChild);
+      this.calibrer(cols.length);
+      this.pincer(zone);
+    }
+    // Largeur du dessin : celle de la pièce, au moins 130 px par colonne, fois le zoom.
+    calibrer(n) {
+      this.n = n || this.n;
+      if (this.svg) this.svg.style.width = "calc(max(100%, " + (this.n * 130) + "px * var(--p-z)) * " + this.zoom + ")";
+    }
+    // Deux doigts : le zoom suit l'écart, de 1 à 3 fois ; un seul doigt fait défiler (navigateur).
+    pincer(zone) {
+      var doigts = this.doigts = {}, depart = null, self = this;
+      function ecart() { var k = Object.keys(doigts); if (k.length < 2) return 0; var a = doigts[k[0]], b = doigts[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
+      zone.addEventListener("pointerdown", function (e) {
+        doigts[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (Object.keys(doigts).length === 2) depart = { ecart: ecart() || 1, zoom: self.zoom };
+      });
+      zone.addEventListener("pointermove", function (e) {
+        if (!doigts[e.pointerId]) return;
+        doigts[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (depart && Object.keys(doigts).length >= 2) {
+          var avant = self.zoom, z = Math.max(1, Math.min(3, depart.zoom * ecart() / depart.ecart));
+          if (z === avant) return;
+          // Le point milieu des doigts reste sous les doigts.
+          var r = zone.getBoundingClientRect(), k = Object.keys(doigts), mx = (doigts[k[0]].x + doigts[k[1]].x) / 2 - r.left, my = (doigts[k[0]].y + doigts[k[1]].y) / 2 - r.top;
+          var px = (zone.scrollLeft + mx) / avant, py = (zone.scrollTop + my) / avant;
+          self.zoom = z; self.calibrer();
+          zone.scrollLeft = px * z - mx; zone.scrollTop = py * z - my;
+          if (e.cancelable) e.preventDefault();
+        }
+      });
+      var fin = function (e) { delete doigts[e.pointerId]; if (Object.keys(doigts).length < 2) depart = null; };
+      zone.addEventListener("pointerup", fin);
+      zone.addEventListener("pointercancel", fin);
+    }
+    resume() {
+      var v = this.colonnes();
+      return "schéma du réseau : " + v.boites.length + " machine" + (v.boites.length > 1 ? "s" : "") + " en " + v.cols.length + " groupe" + (v.cols.length > 1 ? "s" : "");
+    }
+  }
+  if (!customElements.get("igor-piece-schema")) customElements.define("igor-piece-schema", IgorPieceSchema);
+  piecesEnregistrer("schema", function (p) { return piecesElement("igor-piece-schema", p); });
+  // ----- la pièce « mosaïque » (native) -----
+  // donnees = {tuiles: [{id, nom, etat, mesure?: {libelle, valeur 0..1}, jeton?}]} (40 au plus) : une tuile par
+  // machine. La couleur dit l'état (allumé : l'accent d'Igor ; éteint : gris ; muet : ambre) ; la mesure est une
+  // barre fine. Une tuile qui porte un jeton se touche : ctx.ouvrirFiche(jeton) ouvre sa fiche (jamais une commande).
+  var MOSAIQUE_CSS = [
+    ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--p-z)), 1fr)); gap: calc(8px * var(--p-z)); width: 100%; }",
+    ".tuile { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: calc(4px * var(--p-z)); min-width: 0; min-height: calc(40px * var(--p-z)); padding: calc(8px * var(--p-z)) calc(12px * var(--p-z));",
+    "  text-align: left; background: var(--p-bg2); border: 1px solid var(--p-line); border-radius: calc(12px * var(--p-z)); font: inherit; color: var(--p-fg); }",
+    "div.tuile { cursor: default; }",
+    ".tuile .t { display: flex; align-items: center; gap: calc(8px * var(--p-z)); min-width: 0; max-width: 100%; font-size: calc(14px * var(--p-z)); }",
+    ".tuile .nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".tuile .pastille { flex: none; width: calc(10px * var(--p-z)); height: calc(10px * var(--p-z)); border-radius: 50%; background: var(--p-line); }",
+    ".tuile[data-etat=allume] .pastille { background: var(--p-red); }",
+    ".tuile[data-etat=eteint] .pastille { background: var(--p-mute); } .tuile[data-etat=eteint] .nom { color: var(--p-dim); }",
+    ".tuile[data-etat=muet] .pastille { background: var(--p-amber); } .tuile[data-etat=muet] { border-color: var(--p-amber); }",
+    ".mesure { display: block; width: 100%; font-size: calc(11px * var(--p-z)); color: var(--p-dim); }",
+    ".mesure b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".mesure span { display: block; height: calc(4px * var(--p-z)); margin-top: calc(2px * var(--p-z)); background: var(--p-line); border-radius: 2px; overflow: hidden; }",
+    ".mesure i { display: block; height: 100%; background: var(--p-fg); border-radius: 2px; }",
+    ".tuile[data-etat=allume] .mesure i { background: var(--p-red); }",
+    ".vide { color: var(--p-dim); }"
+  ].join("\n");
+  class IgorPieceMosaique extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.donnees = {}; this.ctx = {}; }
+    setPiece(p, ctx) {
+      this.donnees = p && p.donnees && typeof p.donnees === "object" ? p.donnees : {};
+      this.ctx = ctx || {};
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + MOSAIQUE_CSS);
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    tuiles() { return (Array.isArray(this.donnees.tuiles) ? this.donnees.tuiles : []).slice(0, 40).filter(function (t) { return t && typeof t === "object"; }); }
+    dessiner() {
+      var c = this.c, l = this.tuiles(), ctx = this.ctx;
+      c.replaceChildren();
+      if (!l.length) { el("div", "vide", c, "Rien à montrer pour le moment."); return; }
+      var grille = el("div", "grille", c);
+      l.forEach(function (t) {
+        var jeton = typeof t.jeton === "string" && t.jeton ? t.jeton : "";
+        var n = el(jeton ? "button" : "div", "tuile", grille);
+        n.dataset.etat = ["allume", "eteint", "muet"].indexOf(t.etat) >= 0 ? t.etat : "inconnu";
+        var tete = el("span", "t", n);
+        el("i", "pastille", tete);
+        el("span", "nom", tete, piecesTexte(t.nom, 60));
+        var m = t.mesure && typeof t.mesure === "object" && typeof t.mesure.valeur === "number" && isFinite(t.mesure.valeur) ? t.mesure : null;
+        if (m) {
+          var mes = el("span", "mesure", n);
+          if (m.libelle) el("b", "", mes, piecesTexte(m.libelle, 40));
+          var barre = el("span", "", mes), r = el("i", "", barre);
+          r.style.width = Math.round(Math.max(0, Math.min(1, m.valeur)) * 100) + "%";
+        }
+        if (jeton) {
+          n.type = "button";
+          if (typeof ctx.ouvrirFiche !== "function") n.disabled = true;
+          n.addEventListener("click", function () { if (typeof ctx.ouvrirFiche === "function") ctx.ouvrirFiche(jeton); });
+        }
+      });
+    }
+    resume() {
+      var l = this.tuiles(), eteintes = l.filter(function (t) { return t.etat === "eteint"; }).length;
+      return "home lab : " + l.length + " machine" + (l.length > 1 ? "s" : "") + (eteintes ? ", dont " + eteintes + " éteinte" + (eteintes > 1 ? "s" : "") : "");
+    }
+  }
+  if (!customElements.get("igor-piece-mosaique")) customElements.define("igor-piece-mosaique", IgorPieceMosaique);
+  piecesEnregistrer("mosaique", function (p, hass, ctx) { return piecesElement("igor-piece-mosaique", p, ctx); });
+  // ----- la pièce « chronologie » (native) -----
+  // donnees = {evenements: [{a: ms, titre, detail?}]} (30 au plus) : une frise verticale, par jour, dans l'ordre du temps.
+  // L'heure et le jour sont ceux de l'écran (le fuseau de la maison).
+  var CHRONO_CSS = [
+    ".jour { margin: calc(10px * var(--p-z)) 0 calc(4px * var(--p-z)); color: var(--p-dim); font-size: calc(13px * var(--p-z)); text-transform: capitalize; letter-spacing: 0.02em; }",
+    ".jour:first-child { margin-top: 0; }",
+    ".ev { position: relative; display: flex; gap: calc(14px * var(--p-z)); align-items: flex-start; min-height: calc(36px * var(--p-z)); padding: calc(4px * var(--p-z)) 0 calc(4px * var(--p-z)) calc(18px * var(--p-z)); }",
+    ".ev::before { content: ''; position: absolute; left: calc(4px * var(--p-z)); top: 0; bottom: 0; width: 2px; background: var(--p-line); }",
+    ".ev::after { content: ''; position: absolute; left: 0; top: calc(11px * var(--p-z)); width: calc(10px * var(--p-z)); height: calc(10px * var(--p-z)); border-radius: 50%; background: var(--p-red); }",
+    ".ev .h { flex: none; min-width: calc(56px * var(--p-z)); font-family: var(--p-num); font-variant-numeric: tabular-nums; color: var(--p-amber); }",
+    ".ev .q { min-width: 0; }",
+    ".ev .d { display: block; color: var(--p-dim); font-size: calc(13px * var(--p-z)); }",
+    ".vide { color: var(--p-dim); }"
+  ].join("\n");
+  function chronoJour(a, maintenant) {
+    var d = new Date(a), m = new Date(maintenant);
+    var j = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    var ecart = Math.round((j(d) - j(m)) / 86400000);
+    if (ecart === 0) return "aujourd'hui";
+    if (ecart === 1) return "demain";
+    if (ecart === -1) return "hier";
+    return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  }
+  class IgorPieceChronologie extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.donnees = {}; }
+    setPiece(p) {
+      this.donnees = p && p.donnees && typeof p.donnees === "object" ? p.donnees : {};
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + CHRONO_CSS);
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    evenements() {
+      return (Array.isArray(this.donnees.evenements) ? this.donnees.evenements : []).slice(0, 30)
+        .filter(function (e) { return e && typeof e === "object" && typeof e.a === "number" && isFinite(e.a) && e.titre; })
+        .sort(function (x, y) { return x.a - y.a; });
+    }
+    dessiner() {
+      var c = this.c, l = this.evenements(), jour = "", now = Date.now();
+      c.replaceChildren();
+      if (!l.length) { el("div", "vide", c, "Rien à montrer pour le moment."); return; }
+      l.forEach(function (e) {
+        var j = chronoJour(e.a, now);
+        if (j !== jour) { jour = j; el("div", "jour", c, j); }
+        var r = el("div", "ev", c);
+        el("span", "h", r, new Date(e.a).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
+        var q = el("span", "q", r, piecesTexte(e.titre, 60));
+        if (e.detail) el("span", "d", q, piecesTexte(e.detail, 120));
+      });
+    }
+    resume() {
+      var l = this.evenements(), x = l[0];
+      return "chronologie : " + l.length + " événement" + (l.length > 1 ? "s" : "") + (x ? ", le premier « " + piecesTexte(x.titre, 60) + " »" : "");
+    }
+  }
+  if (!customElements.get("igor-piece-chronologie")) customElements.define("igor-piece-chronologie", IgorPieceChronologie);
+  piecesEnregistrer("chronologie", function (p) { return piecesElement("igor-piece-chronologie", p); });
+  // ----- la pièce « fiche » (native) -----
+  // ref = {jeton} (le jeton de fiche, 10 min, lié à ce mur) ; donnees = {titre, etat?, lignes: [{libelle, valeur}] (12 au
+  // plus), boutons: [{libelle, jeton, lourd?}] (3 au plus)}, lues par GET /toile/fiche?ref=<jeton>. Les boutons sont des
+  // jetons opaques de 2 min : ils passent par POST ctx.agir comme ceux des autres pièces (une action lourde demande un
+  // second toucher). Un jeton de plus de 2 min : la fiche est relue AVANT d'agir, puis l'action part avec le jeton frais
+  // (le même libellé) ; si le bouton a disparu, la fiche est redessinée sans rien faire.
+  var FICHE_VIE_MS = 120000;
+  var FICHE_CSS = [
+    ".tete { display: flex; align-items: center; gap: calc(12px * var(--p-z)); flex-wrap: wrap; margin-bottom: calc(6px * var(--p-z)); }",
+    ".titre { font-size: calc(20px * var(--p-z)); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }",
+    ".etat { padding: calc(2px * var(--p-z)) calc(12px * var(--p-z)); border-radius: calc(14px * var(--p-z)); background: var(--p-bg2); border: 1px solid var(--p-line); font-size: calc(14px * var(--p-z)); }",
+    ".ligne { display: flex; justify-content: space-between; gap: calc(14px * var(--p-z)); padding: calc(5px * var(--p-z)) 0; border-bottom: 1px solid var(--p-line); font-size: calc(15px * var(--p-z)); }",
+    ".ligne:last-of-type { border-bottom: 0; }",
+    ".ligne .l { color: var(--p-dim); min-width: 0; } .ligne .v { text-align: right; min-width: 0; overflow-wrap: anywhere; font-family: var(--p-num); }",
+    ".p-boutons { margin-top: calc(10px * var(--p-z)); }",
+    ".p-confirmer { display: inline-flex; align-items: center; gap: calc(10px * var(--p-z)); flex-wrap: wrap; }",
+    ".p-confirmer button { min-height: calc(32px * var(--p-z)); }",
+    ".vide { color: var(--p-dim); }"
+  ].join("\n");
+  class IgorPieceFiche extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.piece = {}; this.ctx = {}; this.lu = Date.now(); }
+    setPiece(p, ctx) {
+      this.piece = p && typeof p === "object" ? p : {};
+      this.ctx = ctx || this.ctx || {};
+      this.lu = Date.now();
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + PIECES_BOUTONS_CSS.replace(/var\(--igor-zoom, 1\)/g, "var(--p-z)") + "\n" + FICHE_CSS);
+      this.c = el("div", "", this.shadowRoot);
+      this.dessiner();
+    }
+    get donnees() { return this.piece.donnees && typeof this.piece.donnees === "object" ? this.piece.donnees : {}; }
+    lignes() {
+      return (Array.isArray(this.donnees.lignes) ? this.donnees.lignes : []).slice(0, 12).filter(function (x) { return x && typeof x === "object" && x.libelle; });
+    }
+    boutons() {
+      return (Array.isArray(this.donnees.boutons) ? this.donnees.boutons : []).slice(0, 3)
+        .filter(function (b) { return b && typeof b === "object" && b.libelle && typeof b.jeton === "string" && b.jeton; });
+    }
+    dessiner() {
+      var c = this.c, d = this.donnees, self = this;
+      c.replaceChildren();
+      var tete = el("div", "tete", c);
+      el("span", "titre", tete, piecesTexte(d.titre || this.piece.titre || "Fiche", 60));
+      if (d.etat) el("span", "etat", tete, piecesTexte(d.etat, 60));
+      this.lignes().forEach(function (x) {
+        var r = el("div", "ligne", c);
+        el("span", "l", r, piecesTexte(x.libelle, 40));
+        el("span", "v", r, piecesTexte(x.valeur, 80));
+      });
+      var bs = this.boutons();
+      if (!bs.length) return;
+      var ligne = el("div", "p-boutons", c), etat = el("span", "p-etat", null);
+      bs.forEach(function (b) {
+        var n = el("button", "action" + (b.lourd ? " lourd" : ""), ligne, piecesTexte(b.libelle, 40));
+        n.type = "button";
+        n.addEventListener("click", function () { self.agir(b, ligne, etat, n); });
+      });
+      ligne.appendChild(etat);
+    }
+    // L'adresse de la fiche : donnée par le contexte, sinon déduite de celle des actions (même porte, /pieces/agir).
+    adresse() {
+      var ref = this.piece.ref && typeof this.piece.ref.jeton === "string" ? this.piece.ref.jeton : "";
+      if (!ref) return "";
+      if (typeof this.ctx.fiche === "function") return this.ctx.fiche(ref);
+      if (typeof this.ctx.agir === "string" && /\/pieces\/agir$/.test(this.ctx.agir)) return this.ctx.agir.replace(/\/pieces\/agir$/, "/toile/fiche?ref=") + encodeURIComponent(ref);
+      return "";
+    }
+    perimee() {
+      var j = this.piece.vit_jusqua;
+      return Date.now() - this.lu > FICHE_VIE_MS || (typeof j === "number" && Date.now() > j);
+    }
+    // Relit la fiche (les jetons de ses boutons sont neufs) : rend une promesse de vrai si c'est fait.
+    relire() {
+      var url = this.adresse();
+      if (!url) return Promise.resolve(false);
+      return piecesDemander(url).then((r) => {
+        if (r.status === 200 && r.corps && r.corps.piece && r.corps.piece.type === "fiche") { this.setPiece(r.corps.piece, this.ctx); return true; }
+        return false;
+      });
+    }
+    agir(b, ligne, etat, n) {
+      var self = this, libelle = b.libelle;
+      n.disabled = true;
+      var pret = this.perimee() ? this.relire().then(function (ok) {
+        if (!ok) { etat.textContent = "Cette fiche n'est plus valable."; etat.className = "p-etat err"; return null; }
+        // La fiche a été redessinée : le bouton du même nom porte maintenant un jeton frais.
+        var neuf = self.boutons().filter(function (x) { return x.libelle === libelle; })[0];
+        if (!neuf) { var e2 = self.c.querySelector(".p-etat"); if (e2) { e2.textContent = "La fiche a changé : touchez de nouveau."; e2.className = "p-etat err"; } return null; }
+        return { jeton: neuf.jeton, ligne: self.c.querySelector(".p-boutons"), etat: self.c.querySelector(".p-etat") };
+      }) : Promise.resolve({ jeton: b.jeton, ligne: ligne, etat: etat });
+      pret.then(function (x) {
+        if (!x) { n.disabled = false; return; }
+        var ctx = Object.assign({}, self.ctx);
+        return piecesAgir(ctx, x.jeton, x.ligne, x.etat, false).then(function (ok) {
+          n.disabled = false;
+          // Une action faite : l'état de la fiche a changé, on la relit (le message reste dit sous les boutons).
+          if (ok) { var m = x.etat.textContent; self.relire().then(function (re) { if (re) { var e3 = self.c.querySelector(".p-etat"); if (e3) e3.textContent = m; } }); }
+        });
+      });
+    }
+    resume() {
+      var d = this.donnees;
+      return "fiche « " + piecesTexte(d.titre || this.piece.titre || "", 60) + " »" + (d.etat ? " : " + piecesTexte(d.etat, 60) : "") + ", " + this.lignes().length + " ligne" + (this.lignes().length > 1 ? "s" : "");
+    }
+  }
+  if (!customElements.get("igor-piece-fiche")) customElements.define("igor-piece-fiche", IgorPieceFiche);
+  piecesEnregistrer("fiche", function (p, hass, ctx) { return piecesElement("igor-piece-fiche", p, ctx); });
   // ===== les pièces de B2 (conception du 12 décembre 2026 : musique, agenda, listes, page, suivi) =====
   // musique (croquis 132 : A, grande pochette quand la pièce est seule et haute ; B, compacte sinon),
   // bibliotheque, enceintes, morceau, agenda, taches, courses, page, suivi. Le serveur remplit `donnees` ;
@@ -25219,16 +25604,29 @@
     };
   }
   // ----- l'écran Maison du mur (croquis 126) -----
-  // Les pièces de Home Assistant (une rangée de puces, plus « Réseau et home lab »), puis un onglet par type :
+  // La Maison simplifiée : une tuile par pièce (son résumé : « 2 lumières allumées »), plus « Réseau et home lab » ; la tuile
+  // touchée ouvre les commandes de la pièce en grand (« ‹ Maison » revient), avec un onglet par type :
   // Lumières, Volets, Télé et son, Sécurité, Autres. Les boutons sont des jetons ⚡ fabriqués pour la pièce
   // ouverte (GET /toile/maison/<pièce>, relus toutes les 20 s) ; clé présente, tout est commandable, et une action
   // lourde (alarme, serrure, portail, garage, machine) demande un toucher de confirmation (POST /pieces/agir).
   // « Réseau et home lab » (réparation du 13 décembre 2026, avant le croquis de la refonte) : une ligne de synthèse,
   // puis UNE tuile par machine ou conteneur (son état résumé) ; un toucher ouvre son détail. Une panne se dit.
   var TOILE_MAISON_CSS = [
-    ".maison .puces, .maison .onglets { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }",
-    ".maison .puces button, .maison .onglets button { flex: none; height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".maison .puces button.on, .maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .onglets { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }",
+    ".maison .onglets button { flex: none; height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
+    ".maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
+    ".maison .piece-tuile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 140px; padding: 16px 24px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
+    ".maison .piece-tuile .n { font-size: 32px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .piece-tuile .r { font-size: 24px; color: var(--t-dim); max-width: 100%; }",
+    ".maison .piece-tuile.actif .r { color: var(--t-amber); }",
+    ".maison .retour { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
+    ".maison .retour button { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
+    ".maison .retour .quoi { font-size: 32px; font-weight: 600; }",
+    ".maison .demandes { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }",
+    ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
+    ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 14px; }",
     ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
     ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
     ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
@@ -25253,7 +25651,7 @@
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
     el("h2", "", pan, "Maison");
-    var puces = el("div", "puces", pan), onglets = el("div", "onglets", pan);
+    var retour = el("div", "retour", pan), pieces = el("div", "pieces", pan), onglets = el("div", "onglets", pan);
     var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan);
     var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null;
     // Une panne (la maison ne répond pas) n'est pas « rien ici » : le bandeau commun, avec « Réessayer ».
@@ -25263,13 +25661,14 @@
         if (!v || !visible) return;
         toilePanneOter(liste);
         vue = v;
-        if (!piece || (piece !== "reseau" && !v.pieces.some(function (p) { return p.id === piece; }))) piece = v.pieces.length ? v.pieces[0].id : v.reseau ? "reseau" : null;
-        dessinerPuces();
-        lirePiece();
+        if (piece && piece !== "reseau" && !v.pieces.some(function (p) { return p.id === piece; })) piece = null;
+        if (piece === "reseau" && !v.reseau) piece = null;
+        dessinerPieces();
+        if (piece) lirePiece();
       }).catch(enPanne);
     }
     function lirePiece() {
-      if (!piece) { liste.replaceChildren(); el("div", "vide", liste, "Aucun appareil à montrer."); return; }
+      if (!piece) return;
       toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece)).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
         if (!d || !visible) return;
         detail = d;
@@ -25286,10 +25685,47 @@
       b.addEventListener("click", quoi);
       return b;
     }
-    function dessinerPuces() {
-      puces.replaceChildren();
-      (vue.pieces || []).forEach(function (p) { puce(puces, p.nom, p.id === piece, function () { piece = p.id; dessinerPuces(); lirePiece(); }).dataset.piece = p.id; });
-      if (vue.reseau) puce(puces, "Réseau et home lab", piece === "reseau", function () { piece = "reseau"; dessinerPuces(); lirePiece(); }).dataset.piece = "reseau";
+    // Le résumé d'une pièce, dit avec les états déjà lus (jamais vide).
+    function resumePiece(p) {
+      var a = p.appareils || [], n = function (f) { return a.filter(f).length; };
+      var pl = function (k, un, plu) { return k + " " + (k > 1 ? plu : un); };
+      var l = [];
+      var lum = n(function (x) { return x.domaine === "light" && x.etat === "on"; });
+      if (lum) l.push(pl(lum, "lumière allumée", "lumières allumées"));
+      var vol = n(function (x) { return x.domaine === "cover" && x.etat !== "closed"; });
+      if (vol) l.push(pl(vol, "volet ouvert", "volets ouverts"));
+      var tel = n(function (x) { return x.domaine === "media_player" && x.etat === "playing"; });
+      if (tel) l.push(tel > 1 ? tel + " lectures" : "en lecture");
+      var ver = n(function (x) { return x.domaine === "lock" && x.etat === "unlocked"; });
+      if (ver) l.push(pl(ver, "serrure ouverte", "serrures ouvertes"));
+      var al = a.filter(function (x) { return x.domaine === "alarm_control_panel"; })[0];
+      if (al) l.push(al.etat === "triggered" ? "alarme déclenchée" : al.etat === "disarmed" ? "alarme désarmée" : "alarme armée");
+      if (l.length) return { texte: l.slice(0, 3).join(" · "), actif: true };
+      return { texte: a.length ? "Tout est au repos" : "Rien à commander", actif: false };
+    }
+    function tuilePiece(id, nom, resume) {
+      var t = el("button", "piece-tuile" + (resume.actif ? " actif" : ""), pieces); t.type = "button";
+      t.dataset.piece = id;
+      el("span", "n", t, nom);
+      el("span", "r", t, resume.texte);
+      t.addEventListener("click", function () { piece = id; machine = null; dessinerPieces(); lirePiece(); });
+    }
+    function dessinerPieces() {
+      pieces.replaceChildren(); retour.replaceChildren();
+      var racine = !piece;
+      pieces.hidden = !racine;
+      if (racine) {
+        onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
+        onglets.hidden = true;
+        (vue.pieces || []).forEach(function (p) { tuilePiece(p.id, p.nom, resumePiece(p)); });
+        if (vue.reseau) tuilePiece("reseau", "Réseau et home lab", { texte: "Machines, schéma, consommation", actif: false });
+        if (!pieces.children.length) el("div", "vide", pieces, "Aucun appareil à montrer.");
+        return;
+      }
+      var b = el("button", "", retour, "‹ Maison"); b.type = "button"; b.className = "vers-liste";
+      b.addEventListener("click", function () { piece = null; detail = null; machine = null; dessinerPieces(); });
+      var cur = piece === "reseau" ? { nom: "Réseau et home lab" } : (vue.pieces || []).filter(function (p) { return p.id === piece; })[0];
+      el("span", "quoi", retour, cur ? cur.nom : "");
     }
     function dessinerDetail() {
       onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
@@ -25304,7 +25740,7 @@
         if (reseau || (k.indexOf("lumieres") === 0 && onglet !== "lumieres") || (k.indexOf("volets") === 0 && onglet !== "volets")) return;
         toileBoutonJeton(groupes, TOILE_BOUTONS_GROUPE[k], d.groupes[k], toile);
       });
-      if (reseau && Array.isArray(d.machines)) { dessinerMachines(d); return; }
+      if (reseau) { dessinerMachines(d); return; }
       var apps = d.appareils.filter(function (a) { return reseau || a.onglet === onglet; });
       if (!apps.length) el("div", "vide", liste, "Rien ici.");
       apps.forEach(function (a) { ligneApp(liste, a, a.nom); });
@@ -25322,29 +25758,38 @@
       // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
       if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", l, a.appareil);
     }
-    // Réseau et home lab : la synthèse, puis une tuile par machine ; la tuile touchée montre son détail dessous.
+    // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
+    // demandes prêtes envoyées à Igor comme « Demander à Igor ».
+    var DEMANDES = [["Les machines", "Montre-moi les machines"], ["Le schéma réseau", "Fais-moi le schéma réseau"], ["Ce qui consomme", "Montre-moi ce qui consomme"]];
     function dessinerMachines(d) {
-      if (d.synthese) el("div", "synthese", liste, d.synthese);
-      if (!d.machines.length) { el("div", "vide", liste, "Rien ici."); return; }
-      var grille = el("div", "machines", liste);
-      d.machines.forEach(function (m, i) {
-        var ouverte = machine === m.id;
-        var t = el("button", "machine " + (m.etat || "inconnu") + (m.maj ? " maj" : "") + (ouverte ? " ouverte" : ""), grille); t.type = "button";
-        t.dataset.machine = m.id;
-        t.setAttribute("aria-expanded", ouverte ? "true" : "false");
-        el("span", "n", t, m.nom);
-        el("span", "r", t, m.resume || "Voir le détail");
-        t.addEventListener("click", function () { machine = ouverte ? null : m.id; dessinerDetail(); });
-        if (!ouverte) return;
-        // Le détail prend toute la largeur, sous la rangée de sa tuile.
-        var det = el("div", "detail", null);
-        det.style.order = String(Math.floor(i / 2) * 2 + 2);
-        (m.details || []).forEach(function (a) { ligneApp(det, a, a.libelle || a.nom); });
-        if (!(m.details || []).length) el("div", "vide", det, "Rien de plus.");
-        grille.appendChild(det);
+      var tout = Array.isArray(d.machines) ? d.machines : [], ms = tout.slice(0, 8);
+      el("div", "synthese", liste, d.synthese || (tout.length ? tout.length + " machine" + (tout.length > 1 ? "s" : "") + " au total." : "Rien à signaler sur le réseau."));
+      if (ms.length) {
+        var grille = el("div", "machines", liste);
+        ms.forEach(function (m, i) {
+          var ouverte = machine === m.id;
+          var t = el("button", "machine " + (m.etat || "inconnu") + (m.maj ? " maj" : "") + (ouverte ? " ouverte" : ""), grille); t.type = "button";
+          t.dataset.machine = m.id;
+          t.setAttribute("aria-expanded", ouverte ? "true" : "false");
+          el("span", "n", t, m.nom || "Machine");
+          el("span", "r", t, m.resume || "Voir le détail");
+          t.addEventListener("click", function () { machine = ouverte ? null : m.id; dessinerDetail(); });
+          t.style.order = String(Math.floor(i / 2) * 3 + (i % 2) + 1);
+          if (!ouverte) return;
+          // Le détail prend toute la largeur, sous la rangée de sa tuile.
+          var det = el("div", "detail", null);
+          det.style.order = String(Math.floor(i / 2) * 3 + 3);
+          (m.details || []).forEach(function (a) { ligneApp(det, a, a.libelle || a.nom); });
+          if (!(m.details || []).length) el("div", "vide", det, "Rien de plus.");
+          grille.appendChild(det);
+        });
+      }
+      if (tout.length > ms.length) el("div", "reste", liste, "et " + (tout.length - ms.length) + " autres : demandez « Les machines ».");
+      var dem = el("div", "demandes", liste);
+      DEMANDES.forEach(function (x) {
+        var b = el("button", "demande", dem, x[0]); b.type = "button";
+        b.addEventListener("click", function () { toile.envoyerQuestion(x[1]); });
       });
-      // L'ordre des tuiles suit leur rang ; le détail s'intercale après la rangée de la tuile ouverte.
-      [].forEach.call(grille.querySelectorAll(".machine"), function (t, i) { t.style.order = String(i + 1); });
     }
     return {
       montrer: function () {
@@ -25355,7 +25800,7 @@
         relecture = setInterval(lireVue, 20000);
       },
       cacher: function () { visible = false; clearInterval(relecture); },
-      oublier: function () { vue = null; detail = null; piece = null; machine = null; puces.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
+      oublier: function () { vue = null; detail = null; piece = null; machine = null; pieces.replaceChildren(); retour.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
   // ----- les Récents du mur (croquis 126) -----

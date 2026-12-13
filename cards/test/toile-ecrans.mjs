@@ -74,11 +74,16 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await page.waitForTimeout(400);
   // ----- la Maison -----
   const m = await dansToile(page, (r) => r.querySelector(".pan.maison").textContent);
-  check("Maison : les pièces de Home Assistant et « Réseau et home lab »", m.includes("Salon") && m.includes("Entrée") && m.includes("Réseau et home lab"));
-  check("Maison : les onglets Lumières, Volets, Télé et son", m.includes("Lumières") && m.includes("Volets") && m.includes("Télé et son"));
-  check("Maison : les gestes de groupe des lumières", m.includes("Tout éteindre") && m.includes("Tout à 30 %"));
+  check("Maison : une tuile par pièce et « Réseau et home lab »", m.includes("Salon") && m.includes("Entrée") && m.includes("Réseau et home lab"));
+  check("Maison : le résumé d'une pièce (« 1 lumière allumée »)", m.includes("1 lumière allumée"));
   await capture(page, "ecrans-maison.png");
-  await toucher(page, (r) => r.querySelector('.puces button[data-piece="entree"]'));
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
+  await page.waitForTimeout(300);
+  const m2 = await dansToile(page, (r) => r.querySelector(".pan.maison").textContent);
+  check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Volets") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
+  await toucher(page, (r) => r.querySelector(".pan.maison .retour button"));
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]'));
   await page.waitForTimeout(300);
   check("Maison : l'entrée ouvre l'onglet Sécurité", (await dansToile(page, (r) => r.querySelector(".onglets button.on").textContent)) === "Sécurité");
   await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller"));
@@ -88,10 +93,12 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await toucher(page, (r) => r.querySelector(".pan.maison .p-confirmer .oui"));
   await page.waitForTimeout(300);
   check("un toucher de confirmation, puis l'action (confirme)", site.agirs.at(-1)[0].confirme === true);
-  await toucher(page, (r) => r.querySelector('.puces button[data-piece="reseau"]'));
+  await toucher(page, (r) => r.querySelector('.pan.maison .retour button'));
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="reseau"]'));
   await page.waitForTimeout(300);
   const res = await dansToile(page, (r) => r.querySelector(".pan.maison .liste").textContent);
-  check("Réseau et home lab : capteurs et boutons", res.includes("184 Mb/s") && res.includes("Redémarrer la VM 101"));
+  check("Réseau et home lab : une phrase et les trois demandes prêtes", res.includes("Rien à signaler") && res.includes("Les machines") && res.includes("Le schéma réseau") && res.includes("Ce qui consomme"));
   await capture(page, "ecrans-reseau.png");
   await accueil(page);
   check("Accueil (Maison) : un toucher ramène l'accueil", (await mode(page)) === "veille" && (await ecran(page)) === "accueil");

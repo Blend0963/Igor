@@ -179,6 +179,11 @@
       case "commandes": return "Commandes";
       case "recette": return String(p.titre || "Recette");
       case "explorer": return "Carte";
+      // Le mur autonome : le réseau par VLAN, une tuile par machine, une frise du temps, la fiche d'une tuile.
+      case "schema": return "Réseau";
+      case "mosaique": return "Home lab";
+      case "chronologie": return "Chronologie";
+      case "fiche": return String(p.titre || "Fiche");
       // B2 : musique, agenda, listes, page, suivi (pieces-b2.js).
       case "musique": return "Musique";
       case "bibliotheque": return "Bibliothèque";
