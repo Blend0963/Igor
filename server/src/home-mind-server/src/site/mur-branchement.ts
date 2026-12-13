@@ -303,7 +303,8 @@ export function brancherMur(o: {
       const r = await reglagePassagesVoix({ roleMur: roleMur.name, cle: etatCle(o.readState), appareils: o.devices.list(), question, regler: (a, d) => passages.regler(a, d) });
       if (!r) return undefined;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);
-      if (mur) await publierPassagesDits(deps, roleMur, mur, r).catch(() => {});
+      // Un échec de la publication ne retient pas la phrase : elle est dite quand même. Le journal ne dit rien de la maison.
+      if (mur) await publierPassagesDits(deps, roleMur, mur, r).catch(() => { log("Mur : publication des passages dits en échec"); });
       return r.phrase;
     },
     // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.

@@ -1,12 +1,13 @@
 /**
- * Les Récents du mur (croquis 126) : les compositions des 7 derniers jours, rouvertes sans rappeler Mistral.
+ * Les Récents du mur (croquis 126) : les compositions des 30 derniers jours, rouvertes sans rappeler Mistral.
  *
  * On garde le PLAN, jamais les données ni les jetons : la question (pour « Refaire avec Igor »), la phrase, et
  * pour chaque pièce son type, sa référence et son titre. Rouvrir relit les données (les résolveurs, avec des
  * jetons neufs pour CE mur) ; une pièce qui ne se résout plus est laissée de côté.
  *
  * Fichier `mur-recents.json` (mode 600, `.tmp` puis renommage) à côté des données du site, par mur :
- * 60 entrées au plus, 6 épingles au plus (vers l'accueil), 7 jours (les épinglées restent).
+ * 60 entrées au plus, 6 épingles au plus (vers l'accueil), 30 jours (les épinglées restent). Une fenêtre jetée à la
+ * corbeille y entre avec `oublier_a` : un jour plus tard, elle est oubliée (un ancien fichier sans ce champ se lit tel quel).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +17,9 @@ import type { PlanToile } from "../toile-pieces.js";
 
 export const RECENTS_MAX = 60;
 export const EPINGLES_MAX = 6;
-export const RECENTS_JOURS = 7;
+export const RECENTS_JOURS = 30;
+/** Une fenêtre jetée à la corbeille est oubliée au bout d'un jour. */
+export const CORBEILLE_MS = 86_400_000;
 export const FICHIER_RECENTS = "mur-recents.json";
 
 export interface PieceGardee {
@@ -32,6 +35,8 @@ export interface Recent {
   phrase: string;
   pieces: PieceGardee[];
   epingle: boolean;
+  /** Jetée à la corbeille : oubliée à cette date (ms). Absent : gardée les 30 jours. */
+  oublier_a?: number;
 }
 
 /** Les types qui n'ont pas de sens rouverts (une question ou un formulaire du moment, des commandes passées). */
@@ -46,7 +51,7 @@ function lireRecent(x: unknown): Recent | undefined {
     if (!objet(p) || !(TYPES_PIECES as readonly string[]).includes(String(p.type)) || !objet(p.ref)) continue;
     pieces.push({ type: p.type as TypePiece, ref: p.ref, ...(typeof p.titre === "string" ? { titre: p.titre.slice(0, 80) } : {}) });
   }
-  return { id: x.id, a: x.a, question: texte(x.question, 500), phrase: texte(x.phrase, 300), pieces, epingle: x.epingle === true };
+  return { id: x.id, a: x.a, question: texte(x.question, 500), phrase: texte(x.phrase, 300), pieces, epingle: x.epingle === true, ...(typeof x.oublier_a === "number" && Number.isFinite(x.oublier_a) ? { oublier_a: x.oublier_a } : {}) };
 }
 
 export class RecentsMur {
@@ -84,13 +89,15 @@ export class RecentsMur {
 
   private balayer(mur: string): Recent[] {
     const limite = this.now - RECENTS_JOURS * 86_400_000;
-    const l = (this.parMur.get(mur) ?? []).filter((r) => r.epingle || r.a >= limite);
+    const maintenant = this.now;
+    // Une épinglée reste ; une jetée s'oublie à sa date ; les autres au bout de 30 jours.
+    const l = (this.parMur.get(mur) ?? []).filter((r) => r.epingle || ((r.oublier_a === undefined || r.oublier_a > maintenant) && r.a >= limite));
     this.parMur.set(mur, l);
     return l;
   }
 
   /** Note un plan publié par ce mur ; un plan sans pièce rouvrable n'est pas gardé. */
-  ajouter(mur: string, question: string, plan: Pick<PlanToile, "phrase" | "pieces">): Recent | undefined {
+  ajouter(mur: string, question: string, plan: Pick<PlanToile, "phrase" | "pieces">, oublierA?: number, ancien?: string): Recent | undefined {
     const pieces: PieceGardee[] = plan.pieces
       .filter((p) => !NON_ROUVRABLES.has(p.type))
       .slice(0, 3)
@@ -98,12 +105,14 @@ export class RecentsMur {
     if (!pieces.length) return undefined;
     const l = this.balayer(mur);
     const r: Recent = { id: randomUUID(), a: this.now, question: question.trim().slice(0, 500), phrase: plan.phrase.slice(0, 300), pieces, epingle: false };
-    // La même question rouverte ou redemandée remplace l'ancienne (son épingle gardée).
-    const avant = l.findIndex((x) => x.question && x.question.toLowerCase() === r.question.toLowerCase());
+    // La même question rouverte ou redemandée (ou l'élément `ancien` qu'on jette) remplace l'ancienne (son épingle gardée).
+    const avant = l.findIndex((x) => x.id === ancien || (x.question && x.question.toLowerCase() === r.question.toLowerCase()));
     if (avant >= 0) {
       r.epingle = l[avant].epingle;
       l.splice(avant, 1);
     }
+    // Une épinglée jetée reste épinglée : aucun oubli.
+    if (oublierA !== undefined && !r.epingle) r.oublier_a = oublierA;
     l.unshift(r);
     // Au-delà du plafond, les plus anciennes non épinglées partent.
     while (l.length > RECENTS_MAX) {
@@ -113,6 +122,14 @@ export class RecentsMur {
     }
     this.ecrire();
     return r;
+  }
+
+  /**
+   * Une fenêtre part à la corbeille : elle entre dans les Récents (ou remplace son élément `ancien`), oubliée un jour
+   * après `now`. Une épinglée jetée garde son épingle et n'est pas oubliée. Rien de rouvrable : rien de gardé.
+   */
+  jeter(mur: string, question: string, plan: Pick<PlanToile, "phrase" | "pieces">, now: number = this.now, ancien?: string): Recent | undefined {
+    return this.ajouter(mur, question, plan, now + CORBEILLE_MS, ancien);
   }
 
   liste(mur: string): Recent[] {
@@ -130,6 +147,8 @@ export class RecentsMur {
     if (!r) return false;
     if (oui && !r.epingle && l.filter((x) => x.epingle).length >= EPINGLES_MAX) return false;
     r.epingle = oui;
+    // Épinglée, une fenêtre jetée n'est plus à oublier.
+    if (oui) delete r.oublier_a;
     this.ecrire();
     return true;
   }

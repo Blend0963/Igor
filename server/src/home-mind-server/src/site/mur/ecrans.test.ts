@@ -136,6 +136,47 @@ describe("les écrans du mur", () => {
     expect((await post("/toile/recents/oublier", { id: r.id })).status).toBe(404);
   });
 
+  it("la corbeille : jeter une fenêtre la garde un jour dans les Récents de CE mur", async () => {
+    const m = "m".repeat(24);
+    const plan = (pieces: unknown[]) => ({ phrase: "Voici.", pieces: pieces as never });
+    const meteo = { id: "pAAAAAAAAAA", type: "meteo", sorte: "native", ref: { lieu: "maison" }, donnees: {} };
+    const r = recents.ajouter(m, "Météo ?", plan([meteo]))!;
+    const autre = recents.ajouter("x".repeat(24), "Chez l'autre ?", plan([meteo]))!;
+    const ok = await post("/toile/recents/jeter", { plan_id: r.id });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true });
+    const l: any = await (await get("/toile/recents")).json();
+    expect(l.recents).toHaveLength(1);
+    expect(l.recents[0]).toMatchObject({ question: "Météo ?", phrase: "Voici.", pieces: [{ type: "meteo" }] });
+    expect(recents.liste(m)[0].oublier_a).toBe(horloge + 86_400_000);
+    // Les Récents d'un autre mur ne se touchent pas : un id d'un autre appareil est inconnu ici.
+    expect((await post("/toile/recents/jeter", { plan_id: autre.id })).status).toBe(404);
+    expect(recents.liste("x".repeat(24))[0].oublier_a).toBeUndefined();
+  });
+
+  it("la corbeille : plan inconnu 404, corps mal formé 400, jamais d'élément arbitraire", async () => {
+    const m = "m".repeat(24);
+    const avant = recents.liste(m).length;
+    expect((await post("/toile/recents/jeter", { plan_id: "11111111-2222-3333-4444-555555555555" })).status).toBe(404);
+    expect((await post("/toile/recents/jeter", { plan_id: "inconnu" })).status).toBe(404);
+    for (const corps of [{}, { plan_id: 3 }, { plan_id: "" }, { plan_id: "a".repeat(101) }, { plan_id: "a", titre: "x" }, [], null]) {
+      expect((await post("/toile/recents/jeter", corps)).status).toBe(400);
+    }
+    expect(recents.liste(m)).toHaveLength(avant);
+  });
+
+  it("la corbeille : 403 sans clé ou hors d'un rôle de mur, et rien n'est touché", async () => {
+    const m = "m".repeat(24);
+    const r = recents.ajouter(m, "Météo ?", { phrase: "Voici.", pieces: [{ id: "pAAAAAAAAAA", type: "meteo", sorte: "native", ref: { lieu: "maison" }, donnees: {} } as never] })!;
+    cle = "off";
+    expect((await post("/toile/recents/jeter", { plan_id: r.id })).status).toBe(403);
+    cle = "on";
+    roleCourant = role({ wall: false });
+    expect((await post("/toile/recents/jeter", { plan_id: r.id })).status).toBe(403);
+    roleCourant = MUR;
+    expect(recents.lire(m, r.id)?.oublier_a).toBeUndefined();
+  });
+
   it("envoie un lien OpenStreetMap aux téléphones du propriétaire du mur", async () => {
     const r = await post("/toile/envoyer", { lat: 45.123456, lon: 4.5, nom: "Gare" });
     expect(await r.json() as any).toEqual({ ok: true, telephones: 1 });

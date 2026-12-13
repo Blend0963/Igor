@@ -12,6 +12,7 @@
  *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
+ *   POST /toile/recents/jeter      {plan_id} : une fenêtre part à la corbeille ; le Récent de ce mur dont c'est l'id y est gardé un jour (404 s'il est inconnu)
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
@@ -469,6 +470,27 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       return;
     }
     res.status(d.recents.oublier(g.appareil, id) ? 200 : 404).json({ ok: true });
+  });
+
+  // La corbeille : `plan_id` est l'id d'un Récent de CE mur (le plan publié y est gardé par `apresPlan`). Un id inconnu
+  // est 404 : on n'ajoute jamais un élément que la page décrirait elle-même.
+  router.post("/toile/recents/jeter", corps, (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    const b = req.body as unknown;
+    const cles = b && typeof b === "object" && !Array.isArray(b) ? Object.keys(b) : [];
+    const id = cles.length === 1 && cles[0] === "plan_id" ? (b as { plan_id: unknown }).plan_id : undefined;
+    if (typeof id !== "string" || id.length < 1 || id.length > 100) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const r = d.recents.lire(g.appareil, id);
+    if (!r) {
+      res.status(404).json({ error: "inconnu" });
+      return;
+    }
+    d.recents.jeter(g.appareil, r.question, { phrase: r.phrase, pieces: r.pieces as never }, now(), r.id);
+    res.json({ ok: true });
   });
 
   router.post("/toile/envoyer", corps, (req: AvecRole, res: Response) => {

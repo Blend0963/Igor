@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { RecentsMur, EPINGLES_MAX, RECENTS_MAX } from "./recents.js";
+import { RecentsMur, EPINGLES_MAX, RECENTS_MAX, RECENTS_JOURS } from "./recents.js";
 
 const piece = (type: string, ref: Record<string, unknown> = {}) => ({ id: "pAAAAAAAAAA", type, sorte: "native", ref, donnees: { secret: 1 }, boutons: [{ id: "b1", libelle: "x", genre: "action", jeton: "j".repeat(22) }] }) as never;
 const PLAN = { phrase: "Voici la météo.", pieces: [piece("meteo", { lieu: "maison" }), piece("question", { question: "?" })] };
@@ -20,13 +20,13 @@ describe("les Récents du mur", () => {
     expect(new RecentsMur({ fichier }).liste("autre")).toEqual([]);
   });
 
-  it("n'en garde que 7 jours, sauf les épinglées ; 6 épingles au plus", () => {
+  it("n'en garde que 30 jours, sauf les épinglées ; 6 épingles au plus", () => {
     let t = Date.UTC(2026, 11, 1);
     const r = new RecentsMur({ now: () => t });
     const vieux = r.ajouter("m1", "a", PLAN)!;
     const epingle = r.ajouter("m1", "b", PLAN)!;
     expect(r.epingler("m1", epingle.id, true)).toBe(true);
-    t += 8 * 86_400_000;
+    t += 31 * 86_400_000;
     expect(r.liste("m1").map((x) => x.id)).toEqual([epingle.id]);
     expect(r.lire("m1", vieux.id)).toBeUndefined();
     for (let i = 0; i < EPINGLES_MAX - 1; i++) r.epingler("m1", r.ajouter("m1", `q${i}`, PLAN)!.id, true);
@@ -46,5 +46,84 @@ describe("les Récents du mur", () => {
     for (let i = 0; i < RECENTS_MAX + 5; i++) r.ajouter("m1", `q${i}`, PLAN);
     expect(r.liste("m1")).toHaveLength(RECENTS_MAX);
     expect(r.ajouter("m1", "rien", { phrase: "x", pieces: [piece("question")] })).toBeUndefined();
+  });
+
+  it("garde un récent de 29 jours et oublie celui de 31 jours", () => {
+    const J = 86_400_000;
+    let t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    expect(RECENTS_JOURS).toBe(30);
+    const a = r.ajouter("m1", "a", PLAN)!;
+    t += 29 * J;
+    expect(r.lire("m1", a.id)).toBeDefined();
+    t += 2 * J;
+    expect(r.lire("m1", a.id)).toBeUndefined();
+  });
+
+  it("un élément jeté est présent à +23 h et absent à +25 h, sans toucher aux autres", () => {
+    const H = 3_600_000;
+    let t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    const autre = r.ajouter("m1", "autre", PLAN)!;
+    const j = r.jeter("m1", "Quel temps ?", PLAN, t)!;
+    expect(j.oublier_a).toBe(t + 24 * H);
+    t += 23 * H;
+    expect(r.lire("m1", j.id)).toBeDefined();
+    t += 2 * H;
+    expect(r.lire("m1", j.id)).toBeUndefined();
+    expect(r.lire("m1", autre.id)).toBeDefined();
+    expect(r.liste("m2")).toEqual([]);
+  });
+
+  it("jeter la même question remplace l'ancienne ; un jeté qu'on épingle ne s'oublie plus", () => {
+    const H = 3_600_000;
+    let t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    r.ajouter("m1", "Quel temps ?", PLAN);
+    const j = r.jeter("m1", "quel temps ?", PLAN, t)!;
+    expect(r.liste("m1")).toHaveLength(1);
+    expect(r.epingler("m1", j.id, true)).toBe(true);
+    t += 48 * H;
+    expect(r.lire("m1", j.id)).toMatchObject({ epingle: true });
+    expect(r.lire("m1", j.id)?.oublier_a).toBeUndefined();
+  });
+
+  it("jeter une épinglée garde l'épingle et ne programme aucun oubli ; rien de rouvrable : rien de gardé", () => {
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t + 5 * 86_400_000 });
+    const a = r.ajouter("m1", "Quel temps ?", PLAN)!;
+    r.epingler("m1", a.id, true);
+    const j = r.jeter("m1", "Quel temps ?", PLAN, t)!;
+    expect(j.epingle).toBe(true);
+    expect(j.oublier_a).toBeUndefined();
+    expect(r.lire("m1", j.id)).toBeDefined();
+    expect(r.jeter("m1", "rien", { phrase: "x", pieces: [piece("question")] }, t)).toBeUndefined();
+  });
+
+  it("l'oubli est écrit, relu après un redémarrage, et un ancien fichier sans oublier_a se lit sans erreur", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recents-"));
+    const fichier = path.join(dir, "mur-recents.json");
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ fichier, now: () => t });
+    const j = r.jeter("m1", "Quel temps ?", PLAN, t)!;
+    expect(new RecentsMur({ fichier, now: () => t + 3_600_000 }).lire("m1", j.id)?.oublier_a).toBe(t + 86_400_000);
+    expect(new RecentsMur({ fichier, now: () => t + 25 * 3_600_000 }).liste("m1")).toEqual([]);
+    // Ancien format : aucun champ oublier_a.
+    const id = "11111111-2222-3333-4444-555555555555";
+    fs.writeFileSync(fichier, JSON.stringify({ m1: [{ id, a: t, question: "q", phrase: "p", pieces: [{ type: "meteo", ref: { lieu: "maison" } }], epingle: false }] }));
+    const vieux = new RecentsMur({ fichier, now: () => t + 3_600_000 });
+    expect(vieux.liste("m1")).toHaveLength(1);
+    expect(vieux.lire("m1", id)?.oublier_a).toBeUndefined();
+  });
+
+  it("un oublier_a qui n'est pas un nombre est ignoré ; un JSON cassé donne une liste vide", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recents-"));
+    const fichier = path.join(dir, "mur-recents.json");
+    const t = Date.UTC(2026, 11, 1);
+    const id = "11111111-2222-3333-4444-555555555555";
+    fs.writeFileSync(fichier, JSON.stringify({ m1: [{ id, a: t, question: "q", phrase: "p", pieces: [{ type: "meteo", ref: {} }], epingle: false, oublier_a: "demain" }] }));
+    expect(new RecentsMur({ fichier, now: () => t }).lire("m1", id)?.oublier_a).toBeUndefined();
+    fs.writeFileSync(fichier, "{ pas du json");
+    expect(new RecentsMur({ fichier, now: () => t }).liste("m1")).toEqual([]);
   });
 });
