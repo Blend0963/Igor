@@ -54,6 +54,8 @@ import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
+import { brancherCoteMur } from "./mur/commande-distante.js";
+import { coteMurDuBranchement } from "./mur/commande-distante-mur.js";
 
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
@@ -302,6 +304,8 @@ export function brancherMur(o: {
 
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
+  // L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : sa toile, ses quotas, l'ordre `ecran`, ses pièces.
+  brancherCoteMur(coteMurDuBranchement({ roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
   return {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;

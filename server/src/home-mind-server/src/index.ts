@@ -493,6 +493,8 @@ const coeur = new Coeur({
 });
 // L'agenda : la synchronisation avec Nextcloud, quand elle est réglée (Réglages d'Igor › Agenda).
 coeur.demarrerAgenda();
+// L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : qui est le propriétaire, et la clé de présence.
+(await import("./site/mur/commande-distante.js")).brancherCoteProprietaire({ proprietaire: () => coeur.proprietaire(), presenceCle: presenceKey });
 
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {
@@ -683,8 +685,10 @@ if (siteRolesFile && siteProxies.length) {
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
+        // L7 : la voix du téléphone personnel connaît ce qui vient d'être dit à la maison (llm/contexte-oral.ts).
+        const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
