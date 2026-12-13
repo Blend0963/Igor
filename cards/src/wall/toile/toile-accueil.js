@@ -83,7 +83,7 @@
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
       cours.replaceChildren();
       var t = Date.now();
-      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
+      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.pause != null ? "⏸ " + toileReste(m.pause) : m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
       if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {
@@ -105,8 +105,30 @@
         });
       }).catch(function () {});
     }
+    var epingleVu = "";
+    // L'arrêt épinglé a changé (l'Explorer) : les passages sont relus tout de suite.
+    function epingleChange() { var k = JSON.stringify(exArretEpingle()); if (k !== epingleVu) { epingleVu = k; passagesA = 0; } }
     function chargerPassages() {
       passagesA = Date.now();
+      // Un arrêt épinglé depuis l'Explorer (explorer-fiches.js) : ses passages, par la porte d'igor-geo du mur.
+      var epingle = exArretEpingle();
+      if (epingle) {
+        tPass.textContent = "Prochains passages · " + epingle.name;
+        exGeo(toile).passages(epingle).then(function (r) {
+          pass.replaceChildren();
+          var groupes = r && r.ok !== false ? exGrouper(r.departures) : [];
+          if (!r || r.enabled === false || r.ok === false) { el("div", "vide", pass, "Les passages ne répondent pas."); return; }
+          if (!groupes.length) { el("div", "vide", pass, "Aucun départ dans les 2 h."); return; }
+          groupes.slice(0, 4).forEach(function (g) {
+            var l = el("div", "ligne", pass);
+            el("span", "h", l, g.mins[0] <= 0 ? "à quai" : g.mins[0] + " min");
+            el("span", "l", l, g.ligne || g.mode || "—");
+            el("span", "", l, g.direction || "");
+            if (g.retard) el("span", "r", l, "+" + g.retard + " min");
+          });
+        });
+        return;
+      }
       toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }).then(function (p) {
         pass.replaceChildren();
         if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; el("div", "vide", pass, p && p.etat === "aucun" ? "Aucun arrêt près de la maison." : "Les passages ne répondent pas."); return; }
@@ -155,15 +177,17 @@
         bascule.hidden = bTravail.hidden;
         travail(false); lecteurB2(); horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
+        epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
       tic: function () {
         horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
+        epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
       cacher: function () { panneau.el.hidden = true; },
-      fermerPanneaux: function () { panneau.el.hidden = true; travail(false); horloge(); },
+      fermerPanneaux: function () { panneau.el.hidden = true; travail(false); horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
       // Les mots de la maison, pour le clavier : les noms des appareils que la page lit.
       hass: function (h) {
         var noms = [];

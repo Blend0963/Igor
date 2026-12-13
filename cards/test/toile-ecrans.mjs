@@ -52,10 +52,12 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await page.waitForTimeout(600);
   check("Explorer : un raccourci liste les lieux autour de la maison", (await dansToile(page, (r) => r.querySelector(".resultats").textContent)).includes("Boulangerie du Marché"));
   await toucher(page, (r) => r.querySelector(".resultats button"));
-  check("Explorer : la fiche du lieu", (await dansToile(page, (r) => r.querySelector(".fiche .n").textContent)) === "Boulangerie du Marché");
-  await toucher(page, (r) => r.querySelector(".fiche .envoyer-tel"));
+  check("Explorer : la fiche du lieu", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Boulangerie du Marché");
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille button")].find((b) => b.textContent === "Envoyer au téléphone"));
   await page.waitForTimeout(300);
   check("« Envoyer au téléphone » : la position et le nom partent au site", site.envois.length === 1 && site.envois[0].lat === 45.7601 && site.envois[0].nom === "Boulangerie du Marché");
+  await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
+  check("Explorer : la croix ferme la fiche, la recherche revient", await dansToile(page, (r) => r.querySelector(".feuille").hidden && !r.querySelector(".cherche").hidden));
   // Recherche par le clavier flottant.
   await toucher(page, (r) => r.querySelector(".cherche textarea"));
   check("Explorer : la recherche ouvre le clavier flottant", await dansToile(page, (r) => !r.querySelector("igor-clavier").hidden));

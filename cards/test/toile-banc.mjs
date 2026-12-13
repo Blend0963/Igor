@@ -52,6 +52,7 @@ export async function ouvrirMur(browser, opts = {}) {
     // Écrans du mur (B1) : l'accueil, la maison, les Récents, les passages, les lieux d'igor-geo, les envois.
     accueil: opts.accueil || ACCUEIL, maison: opts.maison || MAISON, recents: opts.recents || [], passages: opts.passages || PASSAGES,
     lieux: opts.lieux || LIEUX, envois: [], rouverts: [], gestesRecents: [], services: [],
+    geo: opts.geo || null, geoAppels: [],
   };
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1, hasTouch: false });
   const page = await context.newPage();
@@ -108,6 +109,13 @@ export async function ouvrirMur(browser, opts = {}) {
       if (quoi === "oublier") { site.recents = site.recents.filter((x) => x.id !== b.id); return json({ ok: true }); }
     }
     if (p === "/site/app/mur/api/toile/envoyer" && m === "POST") { site.envois.push(JSON.parse(route.request().postData() || "{}")); return json({ ok: true, telephones: 1 }); }
+    // igor-geo par la porte du mur : une fonction de l'essai (chemin après …/geo/, paramètres, méthode, corps) → [statut, corps].
+    if (p.startsWith("/site/app/mur/api/geo/") && site.geo) {
+      const b = m === "POST" ? JSON.parse(route.request().postData() || "{}") : null;
+      site.geoAppels.push({ chemin: p.slice("/site/app/mur/api/geo/".length), q: url.search, m, b, site: route.request().headers()["x-igor-site"] || "" });
+      const r = site.geo(p.slice("/site/app/mur/api/geo/".length), url.searchParams, m, b);
+      if (r) return json(r[1], r[0]);
+    }
     if (p === "/site/app/mur/api/geo/places/near") return json({ ok: true, library: "ready", places: site.lieux });
     if (p === "/site/app/mur/api/states") return json(Object.values(opts.states || ETATS_MAISON));
     if (p === "/site/app/mur/api/me") return json({ user: "", name: "mur", role: "mur" });

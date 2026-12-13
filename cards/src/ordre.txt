@@ -122,6 +122,9 @@ wall/toile/toile-accueil.js
 wall/toile/toile-maison.js
 wall/toile/toile-recents.js
 wall/toile/toile-nuit.js
+wall/toile/explorer-geo.js
+wall/toile/explorer-carte.js
+wall/toile/explorer-fiches.js
 wall/toile/toile-explorer.js
 wall/toile/toile-ecrans.js
 wall/toile/toile-b2.js

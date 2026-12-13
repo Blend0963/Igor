@@ -527,8 +527,9 @@ export function createAppRouter(options: AppOptions): Router {
       // réponse prend alors le style de la voix de la maison (phrases courtes, aucune mise en forme). Seul le
       // booléen vrai compte ; toute autre valeur : le style écrit d'un fil.
       const spoken = object(req)?.voix === true || req.role!.vehicle === true;
-      // Les pièces d'Igor (llm/pieces-outils.ts) : seulement pour un écran qui annonce ce qu'il dessine (X-Igor-Pieces).
-      const pieces = req.headers["x-igor-pieces"] && !spoken
+      // Les pièces d'Igor (llm/pieces-outils.ts) : seulement pour un écran qui annonce ce qu'il dessine (X-Igor-Pieces),
+      // que le tour soit écrit ou dit à la voix (la tablette et le téléphone montrent les pièces sous la réponse vocale).
+      const pieces = req.headers["x-igor-pieces"]
         ? demandeDeLAppareil({ entete: req.headers["x-igor-pieces"], device: d, role: req.role!, reach: reach ?? (await reachOf(req.role!)), cartes: catalogue(await dashboards(), req.role!.dashboards) })
         : undefined;
       const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces);
@@ -540,7 +541,10 @@ export function createAppRouter(options: AppOptions): Router {
         const cards = catalogue(await dashboards(), req.role!.dashboards);
         if (cards.length) scene = parsePick(await options.judge(SCENE_SYSTEM, sceneQuestion(text.trim(), said.answer, cards)).catch(() => undefined), cards).map((c) => c.config);
       }
-      res.json({ answer: said.answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}) });
+      // Un tour dit à la voix avec une composition : la voix ne lit que sa phrase (sans mise en forme, 300 caractères
+      // au plus) ; les pièces montrent le reste.
+      const answer = spoken && said.composition?.phrase ? said.composition.phrase : said.answer;
+      res.json({ answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}) });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }
