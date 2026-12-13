@@ -20,6 +20,8 @@
  *   POST /toile/bureau/note {texte}    → {ok} : une note dictée (note fermée à Igor), ou une note de réunion
  *   POST /toile/bureau/reunion {action: debut|fin} → l'état (+ {actions} à la fin)
  *   POST /toile/bureau/tache {ligne, coche} → {ok} : coche une ligne de la liste « Travail »
+ *   POST /toile/bureau/liste {}        → l'état : crée la liste « Travail » si elle manque (une note de sorte
+ *                                        liste, ouverte à Igor en ajout) ; ne fait rien si elle existe
  */
 import { json, Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -191,12 +193,25 @@ export function mountBureau(router: Router, d: BureauDeps, garde: GardeBureau): 
     const e = b.etat();
     if (!personne) return e;
     const ctx = { ecran: "mur" as const, lisible: () => false, etats: async () => [], personne, now };
-    const agenda = await resoudreAgenda({}, ctx).catch(() => undefined);
-    const liste = d.notes ? trouverListe(personne, "Travail", "Travail") : undefined;
+    // Une panne n'est pas « rien aujourd'hui » : `pannes` dit ce qui n'a pas pu être lu (le mur le montre).
+    const pannes: string[] = [];
+    const agenda = await resoudreAgenda({}, ctx).catch((err: unknown) => {
+      log(`[bureau] agenda illisible : ${err instanceof Error ? err.message.slice(0, 120) : "?"}`);
+      return undefined;
+    });
+    if (!agenda?.ok) pannes.push("agenda");
+    let liste: ReturnType<typeof trouverListe>;
+    try {
+      liste = d.notes ? trouverListe(personne, "Travail", "Travail") : undefined;
+    } catch {
+      log("[bureau] listes illisibles");
+      pannes.push("taches");
+    }
     return {
       ...e,
       agenda: agenda?.ok ? agenda.donnees : null,
       taches: liste ? { liste: liste.id, nom: liste.titre.slice(0, 60), elements: cases(liste.corps).slice(0, 40) } : null,
+      ...(pannes.length ? { pannes } : {}),
     };
   };
 
@@ -252,6 +267,21 @@ export function mountBureau(router: Router, d: BureauDeps, garde: GardeBureau): 
     } catch { erreur(res, 409, "refusee"); }
   });
 
+  router.post("/toile/bureau/liste", corps, async (req, res) => {
+    if (!garde(req, res)) return;
+    if (req.body && Object.keys(req.body).length) return erreur(res, 400, "requete");
+    const personne = d.personne(req, res);
+    if (!personne) return;
+    if (!d.notes) return erreur(res, 503, "non_reglee");
+    if (!trouverListe(personne, "Travail", "Travail")) {
+      try {
+        d.notes.creer(personne, { corps: LISTE_TRAVAIL, sorte: "liste", igor: "ajout", etiquettes: ["bureau"] }, "site");
+        log("[bureau] liste Travail créée");
+      } catch { return erreur(res, 409, "refusee"); }
+    }
+    res.json(await complet(personne));
+  });
+
   router.post("/toile/bureau/tache", corps, (req, res) => {
     if (!garde(req, res)) return;
     const p = tacheSchema.safeParse(req.body);
@@ -267,6 +297,9 @@ export function mountBureau(router: Router, d: BureauDeps, garde: GardeBureau): 
     } catch { erreur(res, 409, "refusee"); }
   });
 }
+
+/** Le texte de la liste « Travail » créée depuis le mur : son titre seul. */
+export const LISTE_TRAVAIL = "# Travail\n";
 
 /** Le niveau 1 du Bureau : « je travaille », « j'ai fini ». */
 export function phraseBureau(question: string): "entrer" | "sortir" | undefined {

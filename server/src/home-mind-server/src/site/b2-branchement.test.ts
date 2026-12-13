@@ -163,6 +163,22 @@ describe("B2 : la musique, les pages, le Bureau et le pont", () => {
     expect((await get("/mur/toile/bureau")).j.taches.elements.every((x: Json) => x.coche)).toBe(true);
   });
 
+  it("réparation du mur : sans liste « Travail », un bouton la crée (liste, ouverte à Igor en ajout), une seule fois", async () => {
+    for (const n of notes.lister("camille")) notes.supprimer("camille", n.id);
+    expect((await get("/mur/toile/bureau")).j.taches).toBeNull();
+    const r = await post("/mur/toile/bureau/liste", {});
+    expect(r.s).toBe(200);
+    expect(r.j.taches).toMatchObject({ nom: "Travail", elements: [] });
+    const n = notes.lire("camille", r.j.taches.liste);
+    expect(n).toMatchObject({ sorte: "liste", igor: "ajout", titre: "Travail" });
+    // Un second toucher ne crée pas une seconde liste.
+    expect((await post("/mur/toile/bureau/liste", {})).j.taches.liste).toBe(r.j.taches.liste);
+    expect(notes.lister("camille").filter((x) => !x.supprimee)).toHaveLength(1);
+    expect((await post("/mur/toile/bureau/liste", { nom: "Autre" })).s).toBe(400);
+    cle = "off";
+    expect((await post("/mur/toile/bureau/liste", {})).s).toBe(403);
+  });
+
   it("les pages : admin sans adresse, ouverture par l'ordre `lien` au mur, au téléphone", async () => {
     const p = await get("/mur/toile/pages");
     expect(p.j.admin).toEqual([{ id: expect.any(String), nom: "Pare-feu" }]);

@@ -57,11 +57,16 @@ export interface ToileDeps {
   /** Le compte des tours du jour du mur (les essais) ; sinon TOURS_PAR_JOUR. */
   tours?: PlafondToile;
   now?: () => number;
+  /** Le journal : la cause d'une panne (jamais la question, la réponse ni l'écran). */
+  log?: (ligne: string) => void;
   /** Écrans du mur (B1) : chaque plan publié par ce mur, pour ses Récents (site/mur/recents.ts). */
   apresPlan?: (appareil: string, question: string, plan: PlanToile) => void;
 }
 
 export const MAX_QUESTION = 500;
+/** Ce que le mur affiche quand le tour d'Igor ne rend ni texte ni pièce. */
+export const PHRASE_VIDE = "Igor n'a rien répondu. Réessayez dans un instant.";
+const cause = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 160);
 /** Demandes de niveau 2 (une réponse d'Igor chacune) par minute. */
 export const DEMANDES_PAR_MINUTE = 10;
 /** Tours d'Igor demandés depuis le mur, par jour (comme le quota de /igor/ask d'un appareil). */
@@ -186,7 +191,10 @@ export function createToileRouter(d: ToileDeps): Router {
     const reponseAttendue = appareil ? questions.repondre(appareil, question, { garder: true }) : undefined;
     // B2 : la musique et le Bureau (niveau 1, sans modèle), avant le reste ; leurs plans vont aux Récents.
     for (const n1 of reponseAttendue ? [] : d.niveau1 ?? []) {
-      const p = await n1(question, { ...(appareil ? { appareil } : {}), role }).catch(() => undefined);
+      const p = await n1(question, { ...(appareil ? { appareil } : {}), role }).catch((e: unknown) => {
+        d.log?.(`[toile] niveau 1 en échec : ${cause(e)}`);
+        return undefined;
+      });
       if (!p) continue;
       const plein = await remplir(p, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
@@ -232,8 +240,20 @@ export function createToileRouter(d: ToileDeps): Router {
       const r = await d.repondre(reponseAttendue ?? question, role, appareil, { ...(ecran ? { ecran } : {}), types });
       reponse = typeof r === "string" ? r : r.texte;
       composition = typeof r === "string" ? undefined : r.composition;
-    } catch {
+    } catch (e) {
+      // Un tour qui n'a pas abouti ne compte pas : il est rendu aux deux plafonds.
+      toursDuJour.rendre();
+      d.plafond.rendre();
+      d.log?.(`[toile] tour d'Igor en échec : ${cause(e)}`);
       res.status(502).json({ error: "igor unavailable" });
+      return;
+    }
+    // Ni texte ni pièce : rien à montrer. Le mur le dit, et le tour est rendu.
+    if (!reponse.trim() && !composition?.pieces.length) {
+      toursDuJour.rendre();
+      d.plafond.rendre();
+      d.log?.("[toile] tour d'Igor sans réponse");
+      res.status(502).json({ error: "vide", phrase: PHRASE_VIDE });
       return;
     }
     const plan = await composerEtPublier(d, reponseAttendue ?? question, reponse, "mur", role, ecran, composition);

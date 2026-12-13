@@ -26,7 +26,7 @@ import type { ReglesMaison } from "../../jobs/maison-eteinte.js";
 import type { PlanToile } from "../toile-pieces.js";
 import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
 import { fabriqueJetons } from "./jetons-mur.js";
-import { detailPiece, lumieresAllumees, vueMaison, type PieceHa } from "./maison.js";
+import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { blocNuit } from "./nuit.js";
 import type { SourcePassages } from "./passages.js";
 import type { RecentsMur, Recent } from "./recents.js";
@@ -47,6 +47,8 @@ export interface DepsEcrans {
   etats: () => Promise<readonly EtatHa[]>;
   /** Les pièces de Home Assistant (TopologyScanner) ; vide : « Toute la maison ». */
   pieces: () => readonly PieceHa[];
+  /** Le registre de Home Assistant (site/mur/registre.ts) : entités cachées, appareils ; absent ou en panne : undefined. */
+  registre?: () => RegistreHa | undefined;
   /** Ce que ce rôle (effectif, clé présente) lit et commande. */
   portee: (role: Role) => Promise<PorteeMur>;
   /** Le propriétaire du mur (Device.owner), pour l'agenda et « Envoyer au téléphone ». */
@@ -117,8 +119,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     if (!g) return;
     try {
       const p = await d.portee(g.role);
-      const v = vueMaison(await d.etats(), d.pieces(), p.lisible);
-      res.json({ pieces: v.pieces, reseau: v.reseau.length > 0 });
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
+      res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map(({ appareilId, ...a }) => a) })), reseau: v.reseau.length > 0 });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }
@@ -134,7 +136,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     try {
       const p = await d.portee(g.role);
-      const v = vueMaison(await d.etats(), d.pieces(), p.lisible);
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
       const detail = detailPiece(v, id, jetonsPour(g.role, g.appareil, p));
       if (!detail) {
         res.status(404).json({ error: "pièce inconnue" });
@@ -170,11 +172,17 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     // L'agenda du jour du propriétaire du mur : heure et titre seulement, 5 au plus, clé présente.
     const personne = d.proprietaire(g.appareil);
     let agenda: { titre: string; debut: number; journee: boolean }[] = [];
+    const pannes: string[] = [];
     if (personne && d.agenda) {
       const j = journee(t, d.fuseau());
       try {
         agenda = d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map((o) => ({ titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee }));
-      } catch { agenda = []; }
+      } catch {
+        // Une panne n'est pas « rien à l'agenda » : le mur le dit (`pannes`).
+        agenda = [];
+        pannes.push("agenda");
+        log("[mur] agenda illisible");
+      }
     }
     const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
     res.json({
@@ -184,6 +192,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       epingles: d.recents.epingles(g.appareil).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
       envoyer: !!(d.envoyerLien && personne),
       nuit,
+      ...(pannes.length ? { pannes } : {}),
     });
   });
 

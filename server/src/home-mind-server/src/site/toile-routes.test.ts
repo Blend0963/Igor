@@ -180,6 +180,36 @@ describe("POST /toile/demander", () => {
     expect(b.appels).toEqual({ oneShot: 0, repondre: 0 });
   });
 
+  it("réparation du mur : une réponse vide d'Igor devient une erreur dite, et le tour est rendu", async () => {
+    b.composition = undefined;
+    b.d.repondre = async () => { b.appels.repondre++; return { texte: "  " }; };
+    const r = await post("/toile/demander", { question: "compare ma conso" });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "vide", phrase: "Igor n'a rien répondu. Réessayez dans un instant." });
+    expect(b.d.plafond.compte()).toBe(0);
+    // Rien n'est publié : la toile ne montre pas une réponse vide.
+    expect(((await (await fetch(b.url + "/toile/etat")).json()) as { mode: string }).mode).not.toBe("toile");
+  });
+
+  it("réparation du mur : Igor en panne, 502, le tour est rendu et l'erreur est journalisée (sans la question)", async () => {
+    const lignes: string[] = [];
+    b.d.log = (l) => lignes.push(l);
+    b.d.repondre = async () => { throw new Error("modèle injoignable"); };
+    const r = await post("/toile/demander", { question: "compare ma conso secrète" });
+    expect(r.status).toBe(502);
+    expect(b.d.plafond.compte()).toBe(0);
+    expect(lignes.join("\n")).toContain("modèle injoignable");
+    expect(lignes.join("\n")).not.toContain("secrète");
+  });
+
+  it("réparation du mur : une erreur du niveau 1 est journalisée, et la demande continue", async () => {
+    const lignes: string[] = [];
+    b.d.log = (l) => lignes.push(l);
+    b.d.niveau1 = [async () => { throw new Error("musique cassée"); }];
+    expect((await post("/toile/demander", { question: "compare ma conso" })).status).toBe(200);
+    expect(lignes.join("\n")).toContain("musique cassée");
+  });
+
   it("le plan est publié sur la toile", async () => {
     await post("/toile/demander", { question: "compare ma conso" });
     const e = (await (await fetch(b.url + "/toile/etat")).json()) as { mode: string; plan?: { pieces: Array<Record<string, unknown>> } };
