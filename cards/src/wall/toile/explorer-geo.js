@@ -3,7 +3,7 @@
   // niveau `carte` du rôle) : aucun jeton dans la page. La position de la maison part arrondie au millième
   // (une centaine de mètres) ; jamais celle d'un GPS (le mur n'en a pas).
   //   recherche      POST call/car_search {query, limit, latitude, longitude}   (le moteur de la carte du site)
-  //   autour         GET  places/near?p=&r=&n=&s=
+  //   autour         GET  places/near?p=&r=&n=&s=   ; bibliothèque locale vide : places/box?bbox=s,o,n,e&s=&n=
   //   fiche          GET  places/info?id=   ou places/near à 120 m, même nom   (les horaires d'OpenStreetMap)
   //   passages       GET  transit?lat=&lon=&name=                              (PRIM, SNCF : départs, perturbations)
   //   itinéraire     POST call/route {from, to, mode: "transit", alternatives}  (HERE ; gardé 5 min par lieu)
@@ -35,6 +35,14 @@
   }
   function exEstArret(p) { return !!p && EX_ARRET.test([p.sub, p.kind, p.cls].filter(Boolean).join(" ").toLowerCase()); }
   function exTexte(x, n) { return typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n) : ""; }
+  // Un texte dans la partie ?… d'une adresse : le Nginx du mur n'y laisse passer que [A-Za-z0-9_.~%=&+,:-] ;
+  // encodeURIComponent garde ! ' ( ) * tels quels, on les encode aussi.
+  function exQuery(x) { return encodeURIComponent(String(x)).replace(/[!'()*]/g, function (c) { return "%" + c.charCodeAt(0).toString(16).toUpperCase(); }); }
+  // La boîte « sud,ouest,nord,est » d'un cercle autour d'un point (places/box).
+  function exBoite(m, rayon) {
+    var dLat = rayon / 111320, dLon = dLat / Math.max(0.1, Math.cos(m.lat * Math.PI / 180));
+    return [m.lat - dLat, m.lon - dLon, m.lat + dLat, m.lon + dLon].map(function (x) { return x.toFixed(5); }).join(",");
+  }
   function exNom(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
   function exGeo(toile) {
     var cache = {};
@@ -54,17 +62,27 @@
           return l.filter(function (p) { return isFinite(p.lat) && isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180; }).map(function (p) { if (m) p.d = exDistance(m, p); return p; });
         });
       },
+      // Les lieux autour d'un point. La bibliothèque locale d'igor-geo n'est plus fabriquée partout : quand elle
+      // se dit vide (`library: "empty"`), une liste vide ne veut pas dire « rien ici » ; on demande alors les
+      // mêmes sortes dans la boîte du cercle (places/box, qui exige des sortes), gardées au rayon demandé.
       autour: function (m, rayon, sortes, n) {
-        return g.get("places/near?p=" + m.lat + "," + m.lon + "&r=" + rayon + "&n=" + (n || 30) + (sortes ? "&s=" + sortes.join(",") : "")).then(function (j) {
+        function ranger(j, max) {
           return (j && Array.isArray(j.places) ? j.places : []).filter(function (p) { return p && typeof p.lat === "number" && typeof p.lon === "number" && p.name; })
             .map(function (p) { return { name: exTexte(p.name, 60), lat: p.lat, lon: p.lon, sub: exTexte(p.subclass, 30), cls: exTexte(p.class, 30), id: exTexte(p.id, 24), oh: exTexte(p.opening_hours, 300), d: exDistance(m, p) }; })
+            .filter(function (p) { return max == null || p.d <= max; })
             .sort(function (a, b) { return a.d - b.d; });
+        }
+        var s = sortes && sortes.length ? sortes.map(exQuery).join(",") : "";
+        return g.get("places/near?p=" + m.lat + "," + m.lon + "&r=" + rayon + "&n=" + (n || 30) + (s ? "&s=" + s : "")).then(function (j) {
+          var l = ranger(j);
+          if (l.length || !j || j.library !== "empty" || !s) return l;
+          return g.get("places/box?bbox=" + exBoite(m, rayon) + "&s=" + s + "&n=" + (n || 30)).then(function (b) { return ranger(b, rayon).slice(0, n || 30); });
         });
       },
       // Les horaires (et l'adresse, le site) d'OpenStreetMap, comme la fiche du site (placeDetail).
       fiche: function (p) {
         if (p.oh) return Promise.resolve({ oh: p.oh });
-        var parId = /^[nwr]\d+$/.test(p.id || "") ? g.get("places/info?id=" + encodeURIComponent(p.id)).then(function (r) { return r && r.ok && r.place ? r.place : null; }) : Promise.resolve(null);
+        var parId = /^[nwr]\d+$/.test(p.id || "") ? g.get("places/info?id=" + exQuery(p.id)).then(function (r) { return r && r.ok && r.place ? r.place : null; }) : Promise.resolve(null);
         return parId.then(function (t) {
           if (t) return t;
           return g.get("places/near?p=" + p.lat.toFixed(5) + "," + p.lon.toFixed(5) + "&r=120&n=40").then(function (r) {
@@ -77,7 +95,7 @@
         });
       },
       passages: function (p) {
-        return g.get("transit?lat=" + p.lat.toFixed(5) + "&lon=" + p.lon.toFixed(5) + "&name=" + encodeURIComponent(String(p.name || "").slice(0, 80)));
+        return g.get("transit?lat=" + p.lat.toFixed(5) + "&lon=" + p.lon.toFixed(5) + "&name=" + exQuery(String(p.name || "").slice(0, 80)));
       },
       // Les trajets en transports depuis la maison (HERE : une requête, ses options) ; gardés 5 minutes par lieu.
       transports: function (m, p) {

@@ -72,6 +72,24 @@ check("champ vide : des phrases fréquentes", phrases.length >= 1);
 await page.evaluate(() => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const c = k.shadowRoot.querySelector(".coin"); c.click(); });
 check("le coin change la taille (L → S) et la garde", (await dansClavier((k) => k.shadowRoot.querySelector(".coin").textContent)) === "S" && JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.clavier"))).taille === "S");
 check("taille S : touches d'au moins 64 px", await dansClavier((k) => [...k.shadowRoot.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 64 && r.width >= 64; })));
+// Aucune touche ne sort du cadre du clavier : S, M et L, collé et flottant, lettres et chiffres.
+{
+  const dehors = await page.evaluate(() => {
+    const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"), avant = JSON.stringify(k.reglage), page0 = k.page, rate = [];
+    for (const flottant of [false, true]) for (const taille of ["S", "M", "L"]) for (const pg of ["abc", "123"]) {
+      Object.assign(k.reglage, { taille, flottant, x: 40, y: 600 }); k.page = pg; k.dessinerTouches(); k.appliquerPlace();
+      const c = k.getBoundingClientRect();
+      for (const b of k.shadowRoot.querySelectorAll("button")) {
+        const r = b.getBoundingClientRect();
+        if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5 || r.width < 64 || r.height < 64) rate.push(taille + (flottant ? " flottant " : " collé ") + pg + " « " + b.textContent + " »");
+      }
+      if (c.left < 0 || c.right > 1080) rate.push(taille + (flottant ? " flottant" : " collé") + " : le clavier sort de l'écran");
+    }
+    k.reglage = JSON.parse(avant); k.page = page0; k.dessinerTouches(); k.appliquerPlace();
+    return rate;
+  });
+  check("aucune touche ne sort du cadre (S, M, L ; collé et flottant ; lettres et chiffres)" + (dehors.length ? " : " + dehors.slice(0, 6).join(", ") : ""), dehors.length === 0);
+}
 const pg = await dansClavier((k) => { const r = k.shadowRoot.querySelector(".poignee").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
 await page.mouse.move(pg.x, pg.y); await page.mouse.down(); await page.mouse.move(pg.x + 80, pg.y - 500, { steps: 8 }); await page.mouse.up();
 check("la poignée fait flotter le clavier", await dansClavier((k) => k.hasAttribute("flottant") && k.getBoundingClientRect().top < 1300));
