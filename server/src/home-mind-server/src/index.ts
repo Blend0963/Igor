@@ -667,7 +667,7 @@ if (siteRolesFile && siteProxies.length) {
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
-    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.

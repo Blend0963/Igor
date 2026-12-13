@@ -24,6 +24,7 @@ import type { DeviceMessages } from "./device-messages.js";
 import { deviceAdminRoutes } from "./devices-admin.js";
 import { editorRoutes, type EditorOptions } from "./editor-routes.js";
 import { siteSettingsRouter } from "./settings-keys.js";
+import { reglagesMurRouter, type ReglagesMurDeps } from "./reglages-mur-routes.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { catalogue, parsePick, sceneQuestion, SCENE_SYSTEM } from "./scene.js";
 import { answerPhrase, type Phrase, type PhraseQuota } from "../llm/phrase.js";
@@ -103,6 +104,8 @@ export interface SiteOptions {
   coeur?: (router: Router) => void;
   /** La montre (site/app-montre.ts) : le carnet de la personne connectée, en lecture et gestes. */
   montre?: MontreOptions;
+  /** « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) : la mémoire du mur, quand il est branché. */
+  reglagesMur?: Pick<ReglagesMurDeps, "memoire" | "proprietaire">;
   log?: (line: string) => void;
 }
 
@@ -445,6 +448,7 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
   siteMontreRoutes(router, { montre: options.montre, log });
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
+  if (options.reglagesMur) router.use("/reglages/mur", reglagesMurRouter({ ...options.reglagesMur, log }));
   router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, log }));
   router.use("/editeur", json({ limit: "64kb" }));
   editorRoutes(router, {

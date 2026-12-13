@@ -88,6 +88,8 @@ export interface BranchementMur {
   piecesVoix: () => Promise<DemandePieces | undefined>;
   /** « les prochains arrêts de la ligne J » dit : la phrase du réglage à dire (sans modèle), ou undefined. */
   passagesVoix: (question: string) => Promise<string | undefined>;
+  /** La mémoire du mur, une seule : « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) y écrit. */
+  memoire: MemoireMur;
   arreter: () => void;
 }
 
@@ -325,6 +327,7 @@ export function brancherMur(o: {
         return { ...demandeDuMur(roleMur!, appareil, reach, [...TYPES_PIECES], undefined, demande), fin: () => enCours.finirSi(appareil, demande) };
       },
     }),
+    memoire,
     arreter: () => {
       clearInterval(minuterie);
       clearInterval(minuterieTransitions);

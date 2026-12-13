@@ -1,0 +1,62 @@
+/*
+ * « Réglages d'Igor », le mur (public/site/reglages.html) : les sujets sur lesquels le mur peut proposer, et le
+ * compteur du jour (site/reglages-mur-routes.ts). Aucune clé, aucune valeur sensible dans ce fichier.
+ */
+(function () {
+  "use strict";
+  var API = "/site/api/reglages/mur", $ = function (id) { return document.getElementById(id); };
+  var SUJETS = [
+    ["depart", "Départs et transports", "Un départ à prendre, un trajet à lancer."],
+    ["securite", "Sécurité", "Une alerte, une porte ou une fenêtre restée ouverte."],
+    ["chauffage", "Chauffage et énergie", "Une température ou une consommation qui sort de l'ordinaire."],
+    ["homelab", "Home lab", "Une machine qui ne répond plus ou qui demande une mise à jour."],
+    ["muette", "Entités muettes", "Un appareil devenu indisponible depuis plus d'une demi-heure."]
+  ];
+  var etat = null;
+  function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
+  function say(text) { $("mur-msg").textContent = text || ""; }
+  function why(r) {
+    throw new Error(r.status === 403 ? "Ces réglages sont réservés au propriétaire d'Igor." : r.status === 503 ? "Le mur n'est pas branché : ses réglages sont indisponibles." : "La demande a échoué.");
+  }
+  function ask(method, body) {
+    var o = { method: method, credentials: "same-origin", headers: {} };
+    if (method !== "GET") o.headers["X-Igor-Site"] = "1";
+    if (body !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch(API, o).then(function (r) { return r.ok ? r.json() : why(r); });
+  }
+  function draw() {
+    var box = $("mur-form"); box.textContent = "";
+    var c = el("div", "c", box);
+    var boxes = {};
+    el("div", "m", c, "Le mur ne propose jamais rien la nuit (de 22 h à 6 h), ni avec du son. Décochez un sujet pour qu'il se taise.");
+    SUJETS.forEach(function (s) {
+      var f = el("div", "f", c), l = el("label", "", f);
+      var cb = el("input", "", l); cb.type = "checkbox"; cb.id = "mur-" + s[0];
+      cb.checked = etat.sujets_coupes.indexOf(s[0]) < 0;
+      cb.style.cssText = "width:22px;min-width:22px;min-height:22px;vertical-align:-4px;margin-right:10px";
+      l.appendChild(document.createTextNode(s[1]));
+      l.htmlFor = cb.id;
+      el("div", "m", f, s[2]);
+      boxes[s[0]] = cb;
+    });
+    var f = el("div", "f", c), l = el("label", "", f);
+    var cpt = el("input", "", l); cpt.type = "checkbox"; cpt.id = "mur-compteur"; cpt.checked = etat.compteur;
+    cpt.style.cssText = "width:22px;min-width:22px;min-height:22px;vertical-align:-4px;margin-right:10px";
+    l.appendChild(document.createTextNode("Compteur du jour"));
+    l.htmlFor = cpt.id;
+    el("div", "m", f, "Montre sur le mur ce qu'Igor a fait aujourd'hui.");
+    var foot = el("div", "foot", c);
+    var ok = el("span", "ok", foot);
+    var save = el("button", "go", foot, "Enregistrer"); save.type = "button";
+    save.addEventListener("click", function () {
+      save.disabled = true; ok.textContent = ""; say("");
+      ask("PUT", {
+        sujets_coupes: SUJETS.map(function (s) { return s[0]; }).filter(function (k) { return !boxes[k].checked; }),
+        compteur: cpt.checked
+      }).then(function (r) { etat = r; draw(); $("mur-form").querySelector(".ok").textContent = "Enregistré."; })
+        .catch(function (e) { say(e.message); save.disabled = false; });
+    });
+  }
+  ask("GET").then(function (r) { etat = r; $("mur").hidden = false; draw(); })
+    .catch(function (e) { if (/réservés|branché/.test(e.message)) { $("mur").hidden = false; say(e.message); } });
+})();
