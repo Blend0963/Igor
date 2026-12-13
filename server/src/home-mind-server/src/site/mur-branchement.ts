@@ -128,6 +128,8 @@ export function brancherMur(o: {
     geo?: GeoRelay;
     /** Home Assistant pour le « Oui » d'un moment (le même chemin que /pieces/agir) ; sans lui, « Oui » ouvre la fiche. */
     ha?: AgirDeps["ha"];
+    /** « L'avis d'Igor » sur un lieu touché dans l'Explorer du mur (llm/phrase-lieu.ts, lot L3). */
+    lieu?: import("../llm/phrase-lieu.js").PhraseLieu;
   };
 }): BranchementMur {
   const log = o.log ?? (() => {});
@@ -257,18 +259,7 @@ export function brancherMur(o: {
           noterPlan(deps, appareil, r.question, plan);
           return pourLeRole(plan, catalogue(tableaux, role.dashboards));
         },
-        ...(o.messages ? {
-          envoyerLien: (personne: string, lien: string) => {
-            // « Envoyer au téléphone » : l'ordre `lien` aux téléphones actifs (`phone: "tout"`) de cette personne.
-            let n = 0;
-            for (const t of o.devices.list()) {
-              const r = o.roles.find((x) => x.name === t.role);
-              if (t.state !== "active" || t.owner !== personne || (r as { phone?: string } | undefined)?.phone !== "tout") continue;
-              n += o.messages!.order(t.id, { kind: "lien", value: lien }) ?? 0;
-            }
-            return n;
-          },
-        } : {}),
+        ...(o.messages ? { envoyerDestination: (personne: string, dest: Parameters<DeviceMessages["destination"]>[1]) => o.messages!.destination(personne, dest) } : {}), ...(ecrans.lieu ? { lieu: ecrans.lieu } : {}),
         ...(o.messages ? { eteindreEcran: (appareil: string) => (o.messages!.order(appareil, { kind: "ecran", value: "veille" }) ?? 0) > 0 } : {}),
         ...(ecrans.geo ? { geo: ecrans.geo } : {}),
         log,

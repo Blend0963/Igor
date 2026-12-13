@@ -726,6 +726,7 @@ if (siteRolesFile && siteProxies.length) {
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,
           ha: siteHa,
+          ...(lieu ? { lieu } : {}),
         },
       });
       app.use("/site/app", createAppRouter({

@@ -15,7 +15,8 @@
  *   POST /toile/recents/jeter      {recent_id|plan_id, piece?} : une fenêtre part à la corbeille ; le Récent de ce mur est oublié un jour plus tard (404 s'il est inconnu)
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
- *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
+ *   POST /toile/envoyer            {lat, lon, nom, mode?} → l'ordre `destination` aux téléphones du propriétaire du mur
+ *   POST /toile/trajet, /toile/lieu   l'Explorer du mur : le trajet en quatre modes, l'avis d'Igor (explorer-routes.ts)
  *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
  *
@@ -46,6 +47,9 @@ import { AGIR_PAR_JOUR, AGIR_PAR_MINUTE } from "../../pieces/agir-routes.js";
 import { VIDES } from "./reglages-moments.js";
 import type { SourcePassages } from "./passages.js";
 import { piecesVivantes, type RecentsMur, type Recent } from "./recents.js";
+import { monterExplorerMur } from "./explorer-routes.js";
+import { MODES_DESTINATION, type ModeDestination } from "../device-messages.js";
+import type { PhraseLieu } from "../../llm/phrase-lieu.js";
 
 export interface PorteeMur {
   lisible: (id: string) => boolean;
@@ -80,8 +84,10 @@ export interface DepsEcrans {
   rouvrir: (role: Role, appareil: string, r: Recent) => Promise<PlanToile | undefined>;
   /** L'id du Récent que `rouvrir` vient de garder pour ce mur (rendu avec le plan), si le cœur le connaît. */
   recentId?: (appareil: string) => string | undefined;
-  /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
-  envoyerLien?: (personne: string, lien: string) => number;
+  /** « Au téléphone » : l'ordre `destination` aux téléphones `phone: "tout"` de cette personne ; leur nombre. */
+  envoyerDestination?: (personne: string, d: { value: ModeDestination; nom: string; lat: number; lon: number }) => number;
+  /** « L'avis d'Igor » sur un lieu touché dans l'Explorer (llm/phrase-lieu.ts) ; absent : 503. */
+  lieu?: PhraseLieu;
   /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
   eteindreEcran?: (appareil: string) => boolean;
   geo?: GeoRelay;
@@ -120,12 +126,6 @@ export function journee(now: number, fuseau: string): { de: number; a: number } 
   const local = now + decalage;
   const de = Math.floor(local / 86_400_000) * 86_400_000 - decalage;
   return { de, a: de + 86_400_000 };
-}
-
-/** Un lien https vers OpenStreetMap pour ce point (jamais Google). */
-export function lienCarte(lat: number, lon: number): string {
-  const la = lat.toFixed(5), lo = lon.toFixed(5);
-  return `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`;
 }
 
 export function createEcransMurRouter(d: DepsEcrans): Router {
@@ -318,7 +318,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       agenda,
       allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
       epingles: d.recents.epingles(g.appareil).map((r) => ({ ...r, pieces: piecesVivantes(r) })).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
-      envoyer: !!(d.envoyerLien && personne),
+      envoyer: !!(d.envoyerDestination && personne),
       moments: candidats.slice(0, plafond).map((c) => c.moment),
       autres: Math.max(0, candidats.length - plafond),
       nuit,
@@ -519,22 +519,26 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     res.json({ ok: true });
   });
 
+  // « Au téléphone » : le lieu et le mode choisis partent en ordre `destination` (contrat L3 ↔ application) ;
+  // l'application ouvre Explorer sur ce lieu, rien ne se lance sans l'utilisateur. 0 téléphone : la page le dit.
   router.post("/toile/envoyer", corps, (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
-    const b = (req.body ?? {}) as { lat?: unknown; lon?: unknown };
+    const b = (req.body ?? {}) as { lat?: unknown; lon?: unknown; nom?: unknown; mode?: unknown };
     const ok = (x: unknown, m: number): x is number => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= m;
-    if (!ok(b.lat, 90) || !ok(b.lon, 180) || Object.keys(b).some((k) => !["lat", "lon", "nom"].includes(k))) {
+    const mode = b.mode === undefined ? "transit" : b.mode;
+    if (typeof b !== "object" || Array.isArray(b) || !ok(b.lat, 90) || !ok(b.lon, 180) || typeof b.nom !== "string" || !b.nom.trim() || b.nom.length > 480
+      || !(MODES_DESTINATION as readonly unknown[]).includes(mode) || Object.keys(b).some((k) => !["lat", "lon", "nom", "mode"].includes(k))) {
       res.status(400).json({ error: "bad request" });
       return;
     }
     const personne = d.proprietaire(g.appareil);
-    if (!personne || !d.envoyerLien) {
+    if (!personne || !d.envoyerDestination) {
       res.status(404).json({ error: "aucun téléphone" });
       return;
     }
-    const n = d.envoyerLien(personne, lienCarte(b.lat, b.lon));
-    log(`[mur] lieu envoyé au téléphone (${n})`);
+    const n = d.envoyerDestination(personne, { value: mode as ModeDestination, nom: b.nom, lat: b.lat, lon: b.lon });
+    log(`[mur] trajet envoyé au téléphone (${n})`);
     res.json({ ok: true, telephones: n });
   });
 
@@ -558,6 +562,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     log("[mur] écran mis en veille au toucher");
     res.json({ ok: true });
   });
+
+  monterExplorerMur(router, garde, { etats: d.etats, ...(d.geo ? { geo: d.geo } : {}), ...(d.admission ? { admission: d.admission } : {}), ...(d.lieu ? { lieu: d.lieu } : {}), log });
 
   // igor-geo pour la carte du mur : le cookie du mur n'atteint pas /site/geo/.
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }), (req: AvecRole, res: Response) => {
