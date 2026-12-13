@@ -200,6 +200,32 @@ describe("le mur, clé présente : une action lourde d'un tour d'Igor n'est jama
     expect(done).toEqual([]);
   });
 
+  it("C-1bis : un nom écrit avec une majuscule (« Off », « Switch ») est jugé et exécuté sous le même nom", async () => {
+    for (const input of [
+      { domain: "switch", service: "Off", entity_id: "switch.vm_igor" },
+      { domain: "Switch", service: "turn_off", entity_id: "switch.vm_igor" },
+      { domain: "SWITCH", service: "OFF", entity_id: "switch.vm_igor" },
+      { domain: "Cover", service: "Open", entity_id: "cover.portail" },
+    ]) {
+      const c = compositeur();
+      await handleToolCall(ha, "call_service", input, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: c });
+      expect([input.domain, input.service, c.suite.length]).toEqual([input.domain, input.service, 1]);
+      expect(jetons.lire(c.suite[0].jeton)?.arguments).toMatchObject({ domain: input.domain.toLowerCase() });
+    }
+    expect(done).toEqual([]);
+    // Le nom jugé est celui exécuté : « On » sur la VM n'est pas lourd et part comme switch.turn_on.
+    await handleToolCall(ha, "call_service", { domain: "Switch", service: "On", entity_id: "switch.vm_igor" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: compositeur() });
+    expect(done).toEqual(["switch.turn_on"]);
+    done.length = 0;
+  });
+
+  it("C-1bis : questionLourde traduit elle-même le nom (minuscules et alias)", async () => {
+    const { questionLourde } = await import("../site/mur/lourdes.js");
+    expect(questionLourde({ service: "switch.Off", entites: ["switch.vm_igor"] })).toBeDefined();
+    expect(questionLourde({ service: "Switch.off", entites: ["switch.vm_igor"] })).toBeDefined();
+    expect(questionLourde({ service: "cover.open", entites: ["cover.portail"] })).toBeDefined();
+  });
+
   it("sans écran pour poser le bouton : l'appel lourd est refusé", async () => {
     const r = (await handleToolCall(ha, "call_service", { domain: "lock", service: "unlock", entity_id: "lock.entree" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR })) as { error?: string };
     expect(typeof r.error).toBe("string");

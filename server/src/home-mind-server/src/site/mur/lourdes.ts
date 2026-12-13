@@ -14,20 +14,22 @@
  * domaine du service (`homeassistant.turn_off switch.vm_x` est lourd comme `switch.turn_off`). Sont lourds aussi :
  * les scripts (y compris le service nu `script.<nom>`), les scènes, le déclenchement ou la (dés)activation d'une
  * automatisation, `nives.disarm` et `nives.unlock_screen`, tout `opnsense.*` sauf ses lectures, et toute entité
- * de DEVICE_PROTECTED_ENTITIES (relecture de sécurité de la 0.88).
+ * de DEVICE_PROTECTED_ENTITIES, et tout groupe (group.* : il peut mener n'importe quoi) (relecture de sécurité de
+ * la 0.88). Arrêter comprend aussi remettre à zéro, suspendre, hiberner et mettre en pause une machine.
  */
 import { protegeesActuelles } from "../../llm/device-turn.js";
+import { canonicalService } from "../../llm/service-aliases.js";
 
 /** Les domaines toujours lourds. */
-const DOMAINES = new Set(["lock", "alarm_control_panel"]);
+const DOMAINES = new Set(["lock", "alarm_control_panel", "group"]);
 /** Les services qui arrêtent, redémarrent, coupent ou retirent. */
-const ARRET = /(^|_)(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arret|turn_off|disable|desactiv|delete|remove|supprim)/;
+const ARRET = /(^|_)(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arret|turn_off|disable|desactiv|delete|remove|supprim|reset|suspend|hibernate|hibern|veille|pause)/;
 /** Des machines et ce qui les relie. */
 const MACHINE = /(^|_)(vm|lxc|qemu|kvm|proxmox|pve|opnsense|pfsense|firewall|pare_?feu|docker|container|conteneur|portainer|serveur|server|nas|truenas|hyperviseur|homelab|routeur|router)(_|$)|vm_?\d+/;
 const RESEAU = /(^|_)(interface|passerelle|gateway|wan|lan|vlan|wireguard|vpn|uplink)(_|$)/;
 const REGLE = /(^|_)(regle|rule|filter|filtre|nat|alias)(_|$)/;
 /** Un bouton qui redémarre ou arrête porte ce mot dans son nom (button.vm_101_reboot). */
-const BOUTON_ARRET = /(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arret|arreter|disable|desactiv|delete|supprim|remove)/;
+const BOUTON_ARRET = /(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arret|arreter|disable|desactiv|delete|supprim|remove|reset|suspend|hibernate|hibern|pause)/;
 /** Les entités qui mènent un portail ou un garage. */
 const PORTAIL_DOMAINES = new Set(["cover", "switch", "button", "input_boolean", "input_button", "valve"]);
 /** Les services toujours lourds, sans regarder l'entité. */
@@ -52,6 +54,8 @@ function verbe(service: string): string {
   if (/delete|remove|supprim/.test(s)) return "Supprimer";
   if (/disable|desactiv/.test(s)) return "Désactiver";
   if (/shutdown|halt|power_?off|arret|stop/.test(s)) return "Arrêter";
+  if (/reset/.test(s)) return "Remettre à zéro";
+  if (/suspend|hibern|pause/.test(s)) return "Suspendre";
   if (s === "turn_off") return "Couper";
   if (s === "unlock" || s === "open") return "Ouvrir";
   if (s === "lock") return "Verrouiller";
@@ -67,9 +71,11 @@ function verbe(service: string): string {
 
 /** La question de confirmation pour cette action, ou undefined (elle agit au premier toucher). */
 export function questionLourde(c: CibleLourde): string | undefined {
-  const service = c.service.trim().toLowerCase();
-  const domaine = service.slice(0, service.indexOf("."));
-  const nom = service.slice(service.indexOf(".") + 1);
+  // Le nom tel que Home Assistant le recevra : minuscules et alias (« switch.Off » → switch.turn_off).
+  const brut = c.service.trim().toLowerCase();
+  const domaine = brut.slice(0, brut.indexOf("."));
+  const nom = String(canonicalService(domaine, brut.slice(brut.indexOf(".") + 1)));
+  const service = `${domaine}.${nom}`;
   const ids = c.entites.map((e) => e.trim().toLowerCase());
   const objets = ids.map((e) => e.slice(e.indexOf(".") + 1));
   const protegees = c.protegees ?? protegeesActuelles();

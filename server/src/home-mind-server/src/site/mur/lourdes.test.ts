@@ -74,6 +74,21 @@ describe("les actions lourdes (§ 8)", () => {
     }
   });
 
+  it("I-b : remettre à zéro, suspendre, hiberner, mettre en pause une machine ; tout groupe", () => {
+    expect(q("button.press", "button.vm_101_reset")).toBeDefined();
+    expect(q("button.press", "button.pc_suspend")).toBeDefined();
+    expect(q("button.press", "button.pc_hibernate")).toBeDefined();
+    expect(q("button.press", "button.lxc_200_pause")).toBeDefined();
+    expect(q("proxmoxve.suspend", "sensor.node")).toBeDefined();
+    expect(q("docker.pause", "switch.docker_jellyfin")).toBeDefined();
+    expect(q("switch.reset", "switch.vm_igor")).toBeDefined();
+    expect(q("homeassistant.turn_off", "group.tout")).toBeDefined();
+    expect(q("group.set", "group.lumieres")).toBeDefined();
+    expect(q("light.turn_on", "group.lumieres")).toBeDefined();
+    // La pause d'un lecteur reste ordinaire.
+    expect(q("media_player.media_pause", "media_player.tele")).toBeUndefined();
+  });
+
   it("toute entité de DEVICE_PROTECTED_ENTITIES est lourde", () => {
     const protegees = new Set(["input_boolean.alarme_maison"]);
     expect(questionLourde({ service: "input_boolean.turn_off", entites: ["input_boolean.alarme_maison"], protegees })).toBeDefined();

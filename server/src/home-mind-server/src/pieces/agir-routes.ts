@@ -86,6 +86,8 @@ interface Toucheur {
   qui: string;
   droits: DroitsAction;
   lisible: (id: string) => boolean;
+  /** Le mur hors de sa session (porte des applications) : aucune action lourde, la confirmation n'existe pas ici. */
+  sansLourdes?: boolean;
 }
 
 /** Qui touche, et ses droits recalculés maintenant ; undefined quand le refus est parti. */
@@ -135,6 +137,7 @@ async function toucheur(req: Request, res: Response, porte: PorteAgir, deps: Agi
     qui: `« ${d.name} » (${role.name})`,
     droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
     lisible: (id) => reach.mayRead(id),
+    ...(role.wall ? { sansLourdes: true } : {}),
   };
 }
 
@@ -189,14 +192,15 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
     const jeton = corps.jeton;
     const cible = cibleDeLAction(garde.outil, garde.arguments);
     const quoi = `${garde.outil}${cible ? ` ${cible.service}` : ""}`;
-    if (!actionPermise(garde.outil, garde.arguments, t.droits)) {
+    const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites }) !== undefined;
+    if (!actionPermise(garde.outil, garde.arguments, t.droits) || (lourde && t.sansLourdes)) {
       deps.log(`[pieces] ${t.qui} : ${quoi} : refusé`);
       return erreur(res, 403, "not allowed");
     }
 
     // Les actions lourdes : une question d'abord, rien n'est fait ni consommé ; `confirme: true` ne vaut qu'avec le
     // nonce de la question (30 s, lié à ce jeton) : sans lui, la question est reposée (M-1).
-    if (cible && questionLourde({ service: cible.service, entites: cible.entites }) && !(corps.confirme === true && jetons.nonceValide(jeton, corps.nonce))) {
+    if (cible && lourde && !(corps.confirme === true && jetons.nonceValide(jeton, corps.nonce))) {
       const noms = new Map<string, string>();
       if (deps.ha.states) {
         const etats = await deps.ha.states().catch(() => [] as EtatLu[]);

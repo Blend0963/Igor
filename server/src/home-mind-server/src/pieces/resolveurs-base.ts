@@ -7,6 +7,7 @@
  */
 import { enregistrerResolveur, type BoutonResolu, type ContexteResolution, type EtatHa, type Resolution } from "./resolveurs.js";
 import type { TypePiece } from "./schema.js";
+import { remiseLourde } from "./remise.js";
 import { centieme, type Position } from "../site/meteo/service.js";
 import type { Meteo } from "../site/meteo/contrat.js";
 
@@ -155,7 +156,8 @@ async function resoudreCommandes(_ref: Record<string, unknown>, ctx: ContexteRes
   const etats = await ctx.etats().catch(() => [] as EtatHa[]);
   const parId = new Map(etats.map((e) => [e.entity_id, e]));
   const donnees = { lignes: lignes.map((l) => ({ ...l, nom: nomDe(parId.get(l.entite), l.entite) })) };
-  const remettre = lignes.filter((l) => l.ok && l.avant && REMETTABLES.has(l.avant) && l.avant !== l.apres).map((l) => ({ entite: l.entite, etat: l.avant! }));
+  // Jamais une remise lourde (éteindre une VM allumée, rouvrir le portail) : « Annuler » agit d'un seul toucher.
+  const remettre = lignes.filter((l) => l.ok && l.avant && REMETTABLES.has(l.avant) && l.avant !== l.apres).map((l) => ({ entite: l.entite, etat: l.avant! })).filter((e) => !remiseLourde(e));
   const boutons: BoutonResolu[] = [];
   if (remettre.length) {
     const jeton = ctx.jeton?.({ libelle: "Annuler", outil: "annuler", arguments: { etats: remettre }, duree: 30_000 });

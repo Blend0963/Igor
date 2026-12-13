@@ -6,6 +6,7 @@
  * Ajouter une action (autres équipes, la musique…) : `enregistrerActionPiece("jouer_musique", {permis, executer})`
  * au démarrage ; l'outil devient alors acceptable dans `proposer` et par `POST /pieces/agir`.
  */
+import { remiseLourde, serviceQuiRemet } from "./remise.js";
 import { executerReglerSon } from "../llm/son-outil.js";
 import { enregistrerOutilAction } from "./compositeur.js";
 import type { EtatAvant } from "./actions.js";
@@ -66,14 +67,6 @@ export function lireAppel(args: Record<string, unknown>): { service: string; ent
   return { service: `${domain}.${service}`, entites, data: data as Record<string, unknown> };
 }
 
-/** Le service qui remet un état d'avant (on/off, ouvert/fermé). */
-export function serviceQuiRemet(e: EtatAvant): string | undefined {
-  const d = e.entite.slice(0, e.entite.indexOf("."));
-  if (e.etat === "on" || e.etat === "off") return ["light", "switch", "fan", "input_boolean", "media_player", "climate", "humidifier"].includes(d) ? `${d}.turn_${e.etat}` : undefined;
-  if (d === "cover" && (e.etat === "open" || e.etat === "closed")) return e.etat === "open" ? "cover.open_cover" : "cover.close_cover";
-  return undefined;
-}
-
 function lireEtats(args: Record<string, unknown>): EtatAvant[] | undefined {
   const l = Array.isArray(args.etats) ? args.etats : [];
   const out: EtatAvant[] = [];
@@ -115,7 +108,7 @@ enregistrerActionPiece("regler_son", {
 enregistrerActionPiece("annuler", {
   permis: (args, droits) => {
     const etats = lireEtats(args);
-    return !!etats && etats.every((e) => droits.peutAppeler(serviceQuiRemet(e)!, [e.entite]));
+    return !!etats && etats.every((e) => !remiseLourde(e) && droits.peutAppeler(serviceQuiRemet(e)!, [e.entite]));
   },
   executer: async (args, deps) => {
     const etats = lireEtats(args)!;
@@ -144,3 +137,5 @@ export async function executerAction(outil: string, args: Record<string, unknown
   if (!e) return { ok: false };
   return e.executer(args, deps);
 }
+
+export { remiseLourde, serviceQuiRemet };

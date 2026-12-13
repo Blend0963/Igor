@@ -298,7 +298,10 @@ async function runToolCall(
       return { error: pasDeMaj };
     }
     if (ctx?.fromDevice) {
-      const asked = toolName === "call_service" ? { ...input, service: canonicalService(input.domain, input.service) } : input;
+      // Le nom en minuscules d'abord, puis l'alias, une seule fois : ce qui est jugé ici est exactement ce qui part
+      // (« switch.Off » est jugé et exécuté comme switch.turn_off).
+      const bas = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v);
+      const asked = toolName === "call_service" ? { ...input, domain: bas(input.domain), service: canonicalService(bas(input.domain), bas(input.service)) } : input;
       const notHere = deviceToolRefusal(toolName, asked, ctx.fromDevice, protectedEntities);
       if (notHere) {
         console.log(`[tool] ${toolName} REFUSED to a device turn`);
@@ -552,7 +555,8 @@ async function runToolCall(
 
       case "call_service": {
         // "open" for a cover is open_cover: fix the name before anything checks it.
-        input.service = canonicalService(input.domain, input.service);
+        // (Un tour d'appareil a déjà son nom jugé et traduit plus haut : il part tel quel.)
+        if (!ctx?.fromDevice) input.service = canonicalService(input.domain, input.service);
         const sensitive = sensitiveServiceIdentity(input);
         if (sensitive) {
           const gate = gateSensitiveService(ctx, sensitive, input);

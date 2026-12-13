@@ -36,6 +36,9 @@ describe("ce qu'un bouton ⚡ peut lancer", () => {
     expect(serviceQuiRemet({ entite: "lock.p", etat: "unlocked" })).toBeUndefined();
     expect(actionPermise("annuler", { etats: [{ entite: "lock.p", etat: "unlocked" }] }, tout)).toBe(false);
     expect(actionPermise("annuler", { etats: [{ entite: "light.a", etat: "off" }] }, tout)).toBe(true);
+    // I-a : une remise lourde (éteindre une VM, ouvrir le portail) n'est jamais un « Annuler » d'un toucher.
+    expect(actionPermise("annuler", { etats: [{ entite: "switch.vm_igor", etat: "off" }] }, tout)).toBe(false);
+    expect(actionPermise("annuler", { etats: [{ entite: "light.a", etat: "off" }, { entite: "cover.portail", etat: "open" }] }, tout)).toBe(false);
   });
 
   it("exécute l'appel tel qu'il a été relu", async () => {

@@ -223,6 +223,18 @@ describe("POST /pieces/agir", () => {
     setPiecesAcces({});
   });
 
+  it("M-a : le mur par la porte des applications : jamais une action lourde (la confirmation n'existe que dans sa session)", async () => {
+    const MUR_APP: Device = { id: MUR, name: "Mur", role: "mur", publicKey: "x", fingerprint: "x", state: "active", createdAt: 0, owner: "camille" };
+    const m = await monter({ appareils: [...APPAREILS, MUR_APP] });
+    const acteur: Acteur = { porte: "app", personne: "camille", role: "mur", appareil: MUR };
+    const ouvrir = m.jetons.creer({ acteur, libelle: "Ouvrir", outil: "call_service", arguments: { domain: "lock", service: "unlock", entity_id: ["lock.porte"] } });
+    expect((await m.poster("/app/pieces/agir", { jeton: ouvrir }, { "x-test-device": MUR })).status).toBe(403);
+    expect((await m.poster("/app/pieces/agir", { jeton: ouvrir, confirme: true, nonce: "A".repeat(22) }, { "x-test-device": MUR })).status).toBe(403);
+    const lampe = m.jetons.creer({ acteur, libelle: "x", outil: "call_service", arguments: allumer });
+    expect((await m.poster("/app/pieces/agir", { jeton: lampe }, { "x-test-device": MUR })).status).toBe(200);
+    expect(m.appels).toEqual(["light.turn_on light.salon"]);
+  });
+
   it("M-2 : GET /pieces/meteo refusé à un appareil verrouillé (clé retirée) ou sans lecture", async () => {
     const SANS = "s".repeat(24);
     const m = await monter({ appareils: [...APPAREILS, { id: SANS, name: "Sans", role: "mur-verrouille", publicKey: "x", fingerprint: "x", state: "active", createdAt: 0 }] });

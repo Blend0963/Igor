@@ -154,6 +154,20 @@ describe("le compositeur d'un tour", () => {
     expect(comp!.phrase).toBe("Voici.");
   });
 
+  it("I-a : pas d'« Annuler » quand la remise serait une action lourde (une VM allumée, à éteindre)", async () => {
+    const c = new Compositeur({ ecran: "fil", types: tous, contexte: ctx() });
+    c.noterCommande({ entite: "switch.vm_igor", service: "switch.turn_on", avant: "off", apres: "on", ok: true });
+    const comp = await c.finir("Fait.");
+    const cmd = comp!.pieces.find((p) => p.type === "commandes")!;
+    expect(cmd.boutons ?? []).toEqual([]);
+    // Une lampe à côté : l'Annuler ne remet que la lampe.
+    const c2 = new Compositeur({ ecran: "fil", types: tous, contexte: ctx() });
+    c2.noterCommande({ entite: "switch.vm_igor", service: "switch.turn_on", avant: "off", apres: "on", ok: true });
+    c2.noterCommande({ entite: "light.salon", service: "light.turn_off", avant: "on", apres: "off", ok: true });
+    const cmd2 = (await c2.finir("Fait."))!.pieces.find((p) => p.type === "commandes")!;
+    expect(cmd2.boutons?.[0]).toMatchObject({ libelle: "Annuler" });
+  });
+
   it("finir : rien à montrer, pas de composition", async () => {
     const c = new Compositeur({ ecran: "fil", types: tous, contexte: ctx() });
     expect(await c.finir("Bonjour.")).toBeUndefined();
