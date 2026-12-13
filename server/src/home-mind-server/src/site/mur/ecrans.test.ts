@@ -21,6 +21,7 @@ let server: Server;
 let url: string;
 let cle: string;
 let roleCourant: Role;
+let verrouille = false;
 let envois: { personne: string; lien: string }[];
 let recents: RecentsMur;
 let veilles: string[];
@@ -43,6 +44,7 @@ const MUR_ID = "m".repeat(24);
 beforeEach(async () => {
   cle = "on";
   roleCourant = MUR;
+  verrouille = false;
   envois = [];
   veilles = [];
   horloge = T;
@@ -84,6 +86,7 @@ beforeEach(async () => {
   app.use((req: Request, res: Response, next: NextFunction) => {
     (req as Request & { role?: Role }).role = roleCourant;
     res.locals.murDevice = "m".repeat(24);
+    if (verrouille) res.locals.murVerrouille = true;
     next();
   });
   app.use(createEcransMurRouter(d));
@@ -283,6 +286,9 @@ describe("les écrans du mur", () => {
 describe("« Éteindre l'écran » du mur", () => {
   it("met en veille ce mur seul, même clé retirée", async () => {
     cle = "off";
+    // Clé retirée : la porte du mur donne le rôle verrouillé (sans `wall`) et pose murVerrouille.
+    roleCourant = role({ wall: false });
+    verrouille = true;
     const r = await post("/toile/ecran/veille", {});
     expect(r.status).toBe(200);
     expect(veilles).toEqual(["m".repeat(24)]);

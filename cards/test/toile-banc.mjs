@@ -15,6 +15,24 @@ const FRONT = path.join(racine, "nives/rootfs/opt/nives/frontend");
 const PAGE = path.join(racine, "server/src/home-mind-server/public/site/mur-toile.html");
 const SITE_HASS = path.join(racine, "server/src/home-mind-server/public/site/site-hass.js");
 export const ORIGINE = "http://mur.test";
+// Le vrai moteur de carte (mapbox-gl, `npm install` dans cards/) pour les essais de l'Explorer (`carte: true`),
+// et les vrais pictogrammes (@mdi/js du serveur) ; absents, un essai qui en a besoin le dit.
+let mapboxDist = null, mdi = null;
+try { mapboxDist = path.dirname(require.resolve("mapbox-gl/dist/mapbox-gl.js")); } catch (e) { /* sans moteur */ }
+try { mdi = createRequire(path.join(racine, "server/src/home-mind-server/package.json"))("@mdi/js"); } catch (e) { /* un tracé de remplacement */ }
+export const MOTEUR_CARTE = !!mapboxDist;
+// Chromium doit dessiner du WebGL sans carte graphique (comme cards/test/banc.mjs).
+export const ARGS_CARTE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const STYLE_BANC = { version: 8, name: "banc", glyphs: "mapbox://fonts/mapbox/{fontstack}/{range}.pbf", sources: {}, layers: [{ id: "fond", type: "background", paint: { "background-color": "#1b2a4a" } }] };
+// Le Nginx devant le mur : sous …/api/, des segments [A-Za-z0-9_-] séparés par des points isolés (ni « % » ni
+// « : » dans le chemin) ; dans la partie ?…, seulement [A-Za-z0-9_.~%=&+,:-]. Le reste : 404, comme en vrai.
+const CHEMIN_NGINX = /^(\/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)+\/?$/, QUERY_NGINX = /^[A-Za-z0-9_.~%=&+,:-]*$/;
+function traceIcone(nom) {
+  const m = /^([a-z]+)[:.]([a-z0-9-]+)$/.exec(nom);
+  if (!m || m[1] !== "mdi") return null;
+  if (!mdi) return "M3 3H21V21H3Z";
+  return mdi["mdi" + m[2].split("-").map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join("")] || null;
+}
 
 export function playwright() {
   try { return require("playwright"); } catch (e) {
@@ -53,12 +71,27 @@ export async function ouvrirMur(browser, opts = {}) {
     accueil: opts.accueil || ACCUEIL, maison: opts.maison || MAISON, recents: opts.recents || [], passages: opts.passages || PASSAGES,
     lieux: opts.lieux || LIEUX, envois: [], rouverts: [], gestesRecents: [], services: [],
     geo: opts.geo || null, geoAppels: [],
+    // Ce que le Nginx du mur aurait refusé (chemin ou paramètres), les pictogrammes demandés, les fenêtres ouvertes.
+    refusNginx: [], icones: [], fenetres: 0, dehors: [],
   };
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: opts.echelle || 1, hasTouch: false });
   const page = await context.newPage();
   page.on("pageerror", (e) => { console.log("ERREUR DE LA PAGE : " + e.message); site.erreurs = (site.erreurs || 0) + 1; });
   page.on("dialog", (d) => { site.dialogues = (site.dialogues || 0) + 1; d.dismiss(); });
+  context.on("page", (autre) => { if (autre !== page) { site.fenetres++; autre.close().catch(() => {}); } });
   if (opts.horloge) await page.clock.install({ time: opts.horloge });
+  // Un script de l'essai, lancé avant la page (une fausse géolocalisation, par exemple).
+  if (opts.init) await page.addInitScript(opts.init);
+  // Rien ne sort du banc : toute adresse extérieure est coupée et notée (la carte en demande à OpenStreetMap, etc.).
+  await context.route((u) => u.origin !== ORIGINE, (route) => { site.dehors.push(new URL(route.request().url()).hostname); return route.abort(); });
+  // Le moteur de carte de Mapbox, servi depuis cards/node_modules ; un style vide tient lieu du sien.
+  await page.route(/^https:\/\/[a-z0-9.-]*mapbox\.com\//, (route) => {
+    const u = new URL(route.request().url());
+    const m = /^\/mapbox-gl-js\/v[\d.]+\/(mapbox-gl\.(?:js|css))$/.exec(u.pathname);
+    if (mapboxDist && u.hostname === "api.mapbox.com" && m) return route.fulfill({ path: path.join(mapboxDist, m[1]) });
+    if (u.hostname === "api.mapbox.com" && u.pathname.startsWith("/styles/")) return route.fulfill({ json: STYLE_BANC });
+    return route.fulfill({ status: 204, body: "" });
+  });
   await page.route(ORIGINE + "/**", async (route) => {
     const url = new URL(route.request().url());
     const p = url.pathname, m = route.request().method();
@@ -72,6 +105,19 @@ export async function ouvrirMur(browser, opts = {}) {
     }
     if (p === "/site/app/mur/ouvrir") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>ouvrir</title><p>ouvrir</p>" });
     if (site.muet) return route.abort("failed");
+    if (p.startsWith("/site/app/mur/api/")) {
+      const brut = route.request().url().slice(ORIGINE.length), q = brut.indexOf("?");
+      const chemin = (q < 0 ? brut : brut.slice(0, q)).slice("/site/app/mur/api".length), query = q < 0 ? "" : brut.slice(q + 1);
+      if (!CHEMIN_NGINX.test(chemin) || !QUERY_NGINX.test(query)) { site.refusNginx.push(brut); return route.fulfill({ status: 404, body: "" }); }
+    }
+    // Les pictogrammes : la route du site (router.ts, /icon/:name), « mdi.close » pour « mdi:close ».
+    if (p.startsWith("/site/app/mur/api/icon/")) {
+      const nom = p.slice("/site/app/mur/api/icon/".length), d = traceIcone(nom);
+      site.icones.push(nom);
+      return d && !site.sansIcones ? json({ path: d }) : json({ error: "not found" }, 404);
+    }
+    // La carte (igor-gps-card) : son jeton public vient du service de la carte ; ici un faux, le style est simulé.
+    if (p === "/site/app/mur/api/geo/mapbox" && opts.carte) return json({ ok: true, token: "pk.banc", style: "mapbox://styles/mapbox/standard" });
     if (p === "/site/app/mur/renouveler" && m === "POST") { site.renouvellements++; return route.fulfill({ status: site.renouveler, body: "" }); }
     if (p === "/site/app/mur/api/toile/etat") return json(site.etat);
     if (p === "/site/app/mur/api/toile/compteur") return json(site.compteur);

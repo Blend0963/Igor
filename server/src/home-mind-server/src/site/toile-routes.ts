@@ -175,6 +175,9 @@ export function noterPlan(d: ToileDeps, appareil: string, question: string, plan
   return id;
 }
 
+/** Un refus du tour AVANT tout appel au modèle (mur sans propriétaire, rôle muet, Igor non branché) : rendu aux plafonds. */
+export class AvantModele extends Error {}
+
 /**
  * Compose la toile pour une question et la réponse d'Igor, puis la publie. `composition` : les pièces que le
  * tour d'Igor a composées (le mur). Sans composition : la voix de la maison compose encore par `oneShot`, sous
@@ -304,18 +307,19 @@ export function createToileRouter(d: ToileDeps): Router {
       reponse = typeof r === "string" ? r : r.texte;
       composition = typeof r === "string" ? undefined : r.composition;
     } catch (e) {
-      // Un tour qui n'a pas abouti ne compte pas : il est rendu aux deux plafonds.
-      toursDuJour.rendre();
-      d.plafond.rendre();
+      // Un tour refusé avant le modèle ne compte pas : il est rendu aux deux plafonds. Un tour qui a échoué
+      // après des appels au modèle (délai, boucle d'outils) a déjà coûté : il reste compté.
+      if (e instanceof AvantModele) {
+        toursDuJour.rendre();
+        d.plafond.rendre();
+      }
       fini();
       d.log?.(`[toile] tour d'Igor en échec : ${cause(e)}`);
       res.status(502).json({ error: "igor unavailable" });
       return;
     }
-    // Ni texte ni pièce : rien à montrer. Le mur le dit, et le tour est rendu.
+    // Ni texte ni pièce : rien à montrer. Le mur le dit (le modèle a répondu : le tour reste compté).
     if (!reponse.trim() && !composition?.pieces.length) {
-      toursDuJour.rendre();
-      d.plafond.rendre();
       fini();
       d.log?.("[toile] tour d'Igor sans réponse");
       res.status(502).json({ error: "vide", phrase: PHRASE_VIDE });

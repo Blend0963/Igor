@@ -5,7 +5,7 @@
  *   GET  /states   the entities your role may read, nothing else
  *   POST /service  one service on named entities, if your role lists it
  *   GET  /dashboards, /dashboard/:name   the dashboards your role may open
- *   GET  /icon/:name   the drawing of an icon ("mdi:home")
+ *   GET  /icon/:name   the drawing of an icon ("mdi:home", or "mdi.home": the wall's proxy refuses ":" in a path)
  *
  * Home Assistant is never reachable from outside: the site holds the one
  * connection and lets through, role by role, what is written in the roles
@@ -300,8 +300,10 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
   });
 
   // Icons are the same for everyone and never change: the browser keeps them.
+  // "mdi.home" is read as "mdi:home": the proxy in front of the wall refuses ":" (and "%3A") in a path.
   router.get("/icon/:name", (req: Asked, res: Response) => {
-    const path = /^[a-z]+:[a-z0-9-]+$/.test(String(req.params.name)) ? options.icon?.(String(req.params.name)) : undefined;
+    const name = String(req.params.name);
+    const path = /^[a-z]+[:.][a-z0-9-]+$/.test(name) ? options.icon?.(name.replace(".", ":")) : undefined;
     if (!path) {
       res.status(404).json({ error: "not found" });
       return;

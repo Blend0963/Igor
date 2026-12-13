@@ -523,8 +523,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
 
   // « Éteindre l'écran » : sans la clé (un geste sans danger, sur ce mur seul : jamais un autre appareil).
   router.post("/toile/ecran/veille", corps, (req: AvecRole, res: Response) => {
+    // Clé retirée, le rôle effectif est le rôle verrouillé (jamais `wall`) : la porte du mur n'a posé
+    // `murDevice` et `murVerrouille` qu'après avoir vérifié que le rôle de BASE de l'appareil est un mur.
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
-    if (!estMur(req.role) || !appareil) {
+    if (!appareil || !(estMur(req.role) || res.locals.murVerrouille === true)) {
       res.status(403).json({ error: "not allowed" });
       return;
     }

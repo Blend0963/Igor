@@ -49,6 +49,21 @@ function maison(etats: readonly EtatHa[]): { lat: number; lon: number } | undefi
   return nombre(lat) && nombre(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
 }
 
+/** Le pas de la grille des boîtes (degrés) : la boîte demandée dehors n'est jamais centrée sur la maison. */
+export const PAS_GRILLE = 0.02;
+
+/**
+ * La boîte de recherche des arrêts : elle couvre le rayon autour de la maison, mais ses bords sont calés
+ * sur une grille fixe de PAS_GRILLE degrés (Overpass et TomTom ne reçoivent donc pas les coordonnées de la
+ * maison au centre d'une boîte : seulement les cases de la grille qui la contiennent).
+ */
+export function boiteSurGrille(m: { lat: number; lon: number }): string {
+  const dLat = RAYON_M / 111_320, dLon = dLat / Math.max(0.1, Math.cos((m.lat * Math.PI) / 180));
+  const bas = (x: number) => Math.floor(x / PAS_GRILLE) * PAS_GRILLE;
+  const haut = (x: number) => Math.ceil(x / PAS_GRILLE) * PAS_GRILLE;
+  return [bas(m.lat - dLat), bas(m.lon - dLon), haut(m.lat + dLat), haut(m.lon + dLon)].map((x) => x.toFixed(2)).join(",");
+}
+
 /** Un arrêt proche de la maison : sa position ne sort jamais de cette classe (ni vers le mur, ni vers le journal). */
 interface ArretProche {
   nom: string;
@@ -145,8 +160,7 @@ export class SourcePassages {
     let lieux: unknown[] = Array.isArray(r.body.places) ? r.body.places : [];
     // Bibliothèque non fabriquée (`library: "empty"`) ou rien autour : la recherche par boîte (Overpass).
     if (r.body.library === "empty" || !lieux.length) {
-      const dLat = RAYON_M / 111_320, dLon = dLat / Math.max(0.1, Math.cos((m.lat * Math.PI) / 180));
-      const bbox = [m.lat - dLat, m.lon - dLon, m.lat + dLat, m.lon + dLon].map((x) => x.toFixed(5)).join(",");
+      const bbox = boiteSurGrille(m);
       const b = await geo.internal("GET", `/geo/places/box?bbox=${bbox}&s=${ARRETS_BOITE.join(",")}&n=${N_ARRETS}`, "mur:passages");
       if (b.status !== 200 || !objet(b.body) || b.body.ok === false) return { etat: "indisponible" };
       lieux = Array.isArray(b.body.places) ? b.body.places : [];
