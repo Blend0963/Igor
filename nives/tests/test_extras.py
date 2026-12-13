@@ -88,3 +88,20 @@ def test_along_line():
     assert X.along_line([[2, 48]], items, 50) == []
     pts = X.sample_every(line, 5000)
     assert pts[0] == [2.0, 48.0] and pts[-1] == [2.1, 48.1] and 4 <= len(pts) <= 6
+
+
+def test_disruptions_html_entities_decoded_and_kept_whole():
+    """Les alertes de PRIM arrivent en HTML (entités, balises) : texte propre, entier (2000 caractères au plus)."""
+    long = "Le trafic de la ligne J sera perturb&#233; le 13 d&#233;cembre.<br/>Pr&#233;voir 1 train sur 2&nbsp;; " + "suite " * 60 + "fin."
+    body = {"departures": [], "disruptions": [
+        {"messages": [{"text": "<p>Trafic perturb&#233; &amp; ralenti</p>"}]},
+        {"messages": [{"text": long}]},
+        {"messages": [{"text": "Gare : ascenseur &eacute;teint &lt;quai 1&gt;"}]},
+    ]}
+    r = X.parse_departures(body)
+    assert r["disruptions"][0] == "Trafic perturbé & ralenti"
+    assert "&#" not in r["disruptions"][1] and "perturbé le 13 décembre. Prévoir 1 train sur 2 ;" in r["disruptions"][1]
+    assert r["disruptions"][1].endswith("fin.") and "  " not in r["disruptions"][1]
+    assert r["disruptions"][2] == "Gare : ascenseur éteint <quai 1>"
+    huge = {"departures": [], "disruptions": [{"messages": [{"text": "a" * 5000}]}]}
+    assert len(X.parse_departures(huge)["disruptions"][0]) == 2000

@@ -22,6 +22,8 @@
     ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
     ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
+    ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 14px; }",
+    ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
     ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
     ".accueil .bas > * { flex: 1 1 150px; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
@@ -191,16 +193,36 @@
     var epingleVu = "";
     // L'arrêt épinglé a changé (l'Explorer) : les passages sont relus tout de suite.
     function epingleChange() { var k = JSON.stringify(exArretEpingle()); if (k !== epingleVu) { epingleVu = k; passagesA = 0; } }
-    function lignePassage(h, ligne, direction, retard) {
-      var l = el("div", "ligne", pass);
-      el("span", "h", l, h <= 0 ? "à quai" : h + " min");
-      el("span", "l", l, ligne || "—");
-      el("span", "", l, direction || "");
-      if (retard) el("span", "r", l, "+" + retard + " min");
+    // Un passage : sa pastille aux couleurs de la ligne ; touché, l'Explorer ouvre la fiche de l'arrêt, cette
+    // ligne mise en avant avec ses prochains départs (explorer-plus.js, toile-explorer.js).
+    function lignePassage(d, arret) {
+      var mode = { metro: "Métro", rer: "RER", tram: "Tram", bus: "Bus" }[String(d.mode || "").toLowerCase()] || exTexte(String(d.mode || ""), 20);
+      var l = el("button", "ligne", pass); l.type = "button";
+      el("span", "h", l, d.min <= 0 ? "à quai" : d.min + " min");
+      exPastille(l, mode, exTexte(String(d.ligne || ""), 12), d.couleur, d.texte);
+      el("span", "", l, exTexte(String(d.direction || ""), 60));
+      if (d.retard) el("span", "r", l, "+" + d.retard + " min");
+      l.setAttribute("aria-label", "Ligne " + (d.ligne || d.mode || "") + " vers " + (d.direction || "") + " : ouvrir l'arrêt dans l'Explorer");
+      l.addEventListener("click", function () {
+        nav.aller("explorer");
+        if (arret) exDemanderArret({ nom: arret.nom, lat: arret.lat, lon: arret.lon, ligne: d.ligne || d.mode, direction: d.direction });
+      });
     }
     // « Aucun départ » cite la ligne réglée, quand il y en a une.
     function aucunDepart(reglage) { return reglage && reglage.ligne ? "Aucun départ de la ligne " + String(reglage.ligne).slice(0, 20) + " dans les 2 h." : "Aucun départ dans les 2 h."; }
     function passagesEnPanne() { pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas"); }
+    // Les passages par le chemin de la fiche d'arrêt d'Explorer (l'arrêt le plus proche de la maison, par la porte
+    // d'igor-geo du mur) : le repli quand le site ne les donne pas ; sinon, la panne.
+    function passagesRepli() {
+      exPassagesProches(exGeo(toile)).then(function (x) {
+        if (!x) { passagesEnPanne(); return; }
+        tPass.textContent = "Prochains passages · " + x.arret.name;
+        pass.replaceChildren(); cPass.hidden = false;
+        var groupes = exGrouper(x.r.departures);
+        if (!groupes.length) { el("div", "vide", pass, aucunDepart(null)); return; }
+        groupes.slice(0, 4).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: x.arret.name, lat: x.arret.lat, lon: x.arret.lon }); });
+      }, passagesEnPanne);
+    }
     function chargerPassages() {
       passagesA = Date.now();
       // Un arrêt épinglé depuis l'Explorer (explorer-fiches.js) : ses passages, par la porte d'igor-geo du mur.
@@ -212,19 +234,19 @@
           pass.replaceChildren(); cPass.hidden = false;
           var groupes = exGrouper(r.departures);
           if (!groupes.length) { el("div", "vide", pass, aucunDepart(r.reglage)); return; }
-          groupes.slice(0, 4).forEach(function (g) { lignePassage(g.mins[0], g.ligne || g.mode, g.direction, g.retard); });
+          groupes.slice(0, 4).forEach(function (g) { lignePassage({ min: g.mins[0], ligne: g.ligne, mode: g.mode, direction: g.direction, retard: g.retard, couleur: g.couleur, texte: g.texte }, { nom: epingle.name, lat: epingle.lat, lon: epingle.lon }); });
         }, passagesEnPanne);
         return;
       }
       toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (p) {
         // Aucun arrêt connu près de la maison : la carte ne s'affiche pas (un arrêt s'épingle dans l'Explorer).
         if (p && p.etat === "aucun") { pass.replaceChildren(); cPass.hidden = true; return; }
-        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesEnPanne(); return; }
+        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesRepli(); return; }
         pass.replaceChildren(); cPass.hidden = false;
         tPass.textContent = "Prochains passages · " + p.arret.nom;
         if (!p.departs.length) el("div", "vide", pass, aucunDepart(p.reglage));
-        p.departs.slice(0, 4).forEach(function (d) { lignePassage(d.min, d.ligne || d.mode, d.direction, d.retard); });
-      }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesEnPanne(); } });
+        p.departs.slice(0, 4).forEach(function (d) { lignePassage(d, { nom: p.arret.nom }); });
+      }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesRepli(); } });
     }
     // La suite d'un « Oui » : l'écran demandé, par les moyens de navigation de la toile.
     function ouvrirEcran(cible) {

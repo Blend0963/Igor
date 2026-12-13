@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createEcransMurRouter, journee, lienCarte, type DepsEcrans } from "./ecrans.js";
+import { createEcransMurRouter, journee, type DepsEcrans } from "./ecrans.js";
 import { RecentsMur } from "./recents.js";
 import { JETONS } from "../../pieces/actions.js";
 import { JetonsFiche } from "./jetons-mur.js";
@@ -22,7 +22,7 @@ let url: string;
 let cle: string;
 let roleCourant: Role;
 let verrouille = false;
-let envois: { personne: string; lien: string }[];
+let envois: { personne: string; d: unknown }[];
 let recents: RecentsMur;
 let veilles: string[];
 let accuseEcran: "accuse" | "sans_accuse" | "injoignable" | undefined;
@@ -86,7 +86,7 @@ beforeEach(async () => {
     admission: { prendre: (r) => admissionCourante?.prendre(r) },
     recentId: () => recentCourant,
     rouvrir: async (_r, _a, rec) => (rouvertes.push(rec), { v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
-    envoyerLien: (personne, lien) => { envois.push({ personne, lien }); return 1; },
+    envoyerDestination: (personne, d) => { envois.push({ personne, d }); return 1; },
     regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
     eteindreEcran: async (a) => { if (!accuseEcran) { veilles.push(a); return "accuse"; } return accuseEcran; },
     fiches,
@@ -289,23 +289,33 @@ describe("les écrans du mur", () => {
     expect(j.recent_id).toBe("frais-1");
   });
 
-  it("envoie un lien OpenStreetMap aux téléphones du propriétaire du mur", async () => {
+  it("envoie le lieu en ordre destination aux téléphones du propriétaire du mur (plus de lien)", async () => {
     const r = await post("/toile/envoyer", { lat: 45.123456, lon: 4.5, nom: "Gare" });
     expect(await r.json() as any).toEqual({ ok: true, telephones: 1 });
-    expect(envois).toEqual([{ personne: "alice", lien: "https://www.openstreetmap.org/?mlat=45.12346&mlon=4.50000#map=17/45.12346/4.50000" }]);
-    expect((await post("/toile/envoyer", { lat: 200, lon: 0 })).status).toBe(400);
-    expect((await post("/toile/envoyer", { lat: 1, lon: 1, autre: 1 })).status).toBe(400);
+    expect(envois).toEqual([{ personne: "alice", d: { value: "transit", nom: "Gare", lat: 45.123456, lon: 4.5 } }]);
+    expect((await post("/toile/envoyer", { lat: 200, lon: 0, nom: "Gare" })).status).toBe(400);
+    expect((await post("/toile/envoyer", { lat: 1, lon: 1, nom: "Gare", autre: 1 })).status).toBe(400);
+  });
+
+  it("un lieu sans nom (pièces de la conversation) part sous un nom par défaut, à pied s'il le dit", async () => {
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5 })).status).toBe(200);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: "  ", mode: "pedestrian" })).status).toBe(200);
+    expect(envois.map((e) => e.d)).toEqual([
+      { value: "transit", nom: "Lieu choisi sur le mur", lat: 45.1, lon: 4.5 },
+      { value: "pedestrian", nom: "Lieu choisi sur le mur", lat: 45.1, lon: 4.5 },
+    ]);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: 3 })).status).toBe(400);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, mode: "avion" })).status).toBe(400);
   });
 
   it("igor-geo : 503 sans carte réglée", async () => {
     expect((await get("/geo/tiles/1/2/3")).status).toBe(503);
   });
 
-  it("calcule la journée de la maison et le lien de carte", () => {
+  it("calcule la journée de la maison", () => {
     const j = journee(T, "Europe/Paris");
     expect(new Date(j.de).toISOString()).toBe("2026-12-11T23:00:00.000Z");
     expect(j.a - j.de).toBe(86_400_000);
-    expect(lienCarte(1, 2)).toMatch(/^https:\/\/www\.openstreetmap\.org\//);
   });
 });
 

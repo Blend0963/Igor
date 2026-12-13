@@ -153,6 +153,8 @@ export function brancherMur(o: {
     phrase?: (personne: string | undefined) => Promise<{ phrase: string; mot: string | null } | undefined>;
     /** Home Assistant pour le « Oui » d'un moment (le même chemin que /pieces/agir) ; sans lui, « Oui » ouvre la fiche. */
     ha?: AgirDeps["ha"];
+    /** « L'avis d'Igor » sur un lieu touché dans l'Explorer du mur (llm/phrase-lieu.ts, lot L3). */
+    lieu?: import("../llm/phrase-lieu.js").PhraseLieu;
   };
 }): BranchementMur {
   const log = o.log ?? (() => {});
@@ -199,7 +201,7 @@ export function brancherMur(o: {
   let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
   const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
   const ecrans = o.ecrans;
-  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire }) : undefined;
+  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire, log }) : undefined;
   if (passages) brancherPiecePassages(passages);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   // Les quotas du mur, un seul jeu pour la toile et « Rouvrir » (un trajet rouvert rappelle igor-geo).
@@ -285,18 +287,7 @@ export function brancherMur(o: {
           noterPlan(deps, appareil, r.question, plan);
           return pourLeRole(plan, catalogue(tableaux, role.dashboards));
         },
-        ...(o.messages ? {
-          envoyerLien: (personne: string, lien: string) => {
-            // « Envoyer au téléphone » : l'ordre `lien` aux téléphones actifs (`phone: "tout"`) de cette personne.
-            let n = 0;
-            for (const t of o.devices.list()) {
-              const r = o.roles.find((x) => x.name === t.role);
-              if (t.state !== "active" || t.owner !== personne || (r as { phone?: string } | undefined)?.phone !== "tout") continue;
-              n += o.messages!.order(t.id, { kind: "lien", value: lien }) ?? 0;
-            }
-            return n;
-          },
-        } : {}),
+        ...(o.messages ? { envoyerDestination: (personne: string, dest: Parameters<DeviceMessages["destination"]>[1]) => o.messages!.destination(personne, dest) } : {}), ...(ecrans.lieu ? { lieu: ecrans.lieu } : {}),
         // L'ordre part à cet appareil seul, puis on attend l'accusé de l'agent du mur (5 s) : sans lui, le bouton le dit.
         ...(o.messages ? { eteindreEcran: async (appareil: string) => {
           const suivi = o.messages!.ordreSuivi(appareil, { kind: "ecran", value: "veille" }, ACCUSE_ECRAN_MS);

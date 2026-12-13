@@ -14,6 +14,7 @@ read. The keys come from Igor's options and never reach the card.
 from __future__ import annotations
 
 import base64
+import html
 import re
 import unicodedata
 from datetime import datetime
@@ -216,9 +217,21 @@ def parse_departures(body: Any, limit: int = 12) -> dict[str, Any]:
             "headsign": str(info.get("headsign") or "")[:20],
         })
     out.sort(key=lambda x: x["min"])
-    disruptions = [str((m.get("messages") or [{}])[0].get("text") or "")[:240] for m in body.get("disruptions") or []
+    disruptions = [str((m.get("messages") or [{}])[0].get("text") or "")[:20000] for m in body.get("disruptions") or []
                    if isinstance(m, dict) and (m.get("messages") or [{}])[0].get("text")]
-    return {"departures": out[:limit], "disruptions": [re.sub(r"<[^>]+>", " ", x).strip() for x in disruptions[:3]]}
+    return {"departures": out[:limit], "disruptions": [clean_alert(x) for x in disruptions[:3]]}
+
+
+ALERT_MAX = 2000
+
+
+def clean_alert(text: str) -> str:
+    """Une alerte de PRIM ou de la SNCF (du HTML) en texte : balises retirées, PUIS entités décodées
+    (« &#233; » → « é » ; une balise écrite « &lt;quai&gt; » reste du texte), blancs resserrés,
+    entière jusqu'à ALERT_MAX caractères (la page la coupe et l'ouvre en entier au toucher)."""
+    t = re.sub(r"<[^>]+>", " ", str(text or ""))
+    t = html.unescape(t).replace("\xa0", " ")
+    return re.sub(r"\s+", " ", t).strip()[:ALERT_MAX]
 
 
 # ----- the IGN's altitudes (Géoplateforme, no key; France, the world coarser) -----

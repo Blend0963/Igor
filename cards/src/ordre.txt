@@ -132,6 +132,7 @@ wall/toile/toile-homelab.js
 wall/toile/toile-recents.js
 wall/toile/toile-nuit.js
 wall/toile/explorer-geo.js
+wall/toile/explorer-plus.js
 wall/toile/explorer-carte.js
 wall/toile/explorer-fiches.js
 wall/toile/toile-explorer.js

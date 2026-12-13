@@ -743,6 +743,7 @@ if (siteRolesFile && siteProxies.length) {
           geo: geoRelay,
           phrase: (personne) => coeur.moments?.phraseMur(personne) ?? Promise.resolve(undefined),
           ha: siteHa,
+          ...(lieu ? { lieu } : {}),
         },
       });
       app.use("/site/app", createAppRouter({

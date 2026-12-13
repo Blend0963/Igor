@@ -87,6 +87,11 @@ export const GESTES_DEEZER = ["lecture", "pause", "suivant", "precedent", "cherc
 export type GesteDeezer = (typeof GESTES_DEEZER)[number];
 export const DEEZER_TEXTE_MAX = 120;
 
+/** L3 (mur complet) : « Au téléphone » depuis l'Explorer du mur, le mode présélectionné du trajet. */
+export const MODES_DESTINATION = ["car", "transit", "pedestrian", "bicycle"] as const;
+export type ModeDestination = (typeof MODES_DESTINATION)[number];
+export const DESTINATION_NOM_MAX = 120;
+
 const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
 const none = z.null().optional().transform(() => null);
 const orderSchema = z.discriminatedUnion("kind", [
@@ -110,11 +115,19 @@ const orderSchema = z.discriminatedUnion("kind", [
     kind: z.literal("deezer"), value: z.enum(GESTES_DEEZER),
     texte: z.string().refine((v) => Array.from(v).length <= DEEZER_TEXTE_MAX * 4).transform((v) => cleanText(v, DEEZER_TEXTE_MAX, false)).optional(),
   }).strict(),
+  // L3 : un lieu et son mode, ouverts dans Explorer sur le téléphone (rien ne se lance sans l'utilisateur).
+  // Ne part que par `destination()`, aux téléphones `phone: "tout"` du propriétaire ; jamais par `order()`.
+  z.object({
+    kind: z.literal("destination"), value: z.enum(MODES_DESTINATION),
+    nom: z.string().refine((v) => Array.from(v).length <= DESTINATION_NOM_MAX * 4).transform((v) => cleanText(v, DESTINATION_NOM_MAX, false)).refine((v) => v.length > 0),
+    lat: z.number().finite().min(-90).max(90),
+    lon: z.number().finite().min(-180).max(180),
+  }).strict(),
 ]).refine((o) => o.kind !== "deezer" || (o.value === "chercher") === !!o.texte);
 export type Order = z.infer<typeof orderSchema>;
-export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer"] as const;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer", "destination"] as const;
 /** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
-export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer"]);
+export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination"]);
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -456,6 +469,21 @@ export class DeviceMessages {
     if (!checked || checked.kind !== "deezer" || typeof owner !== "string" || !owner) return 0;
     const devices = this.active().filter((d) => !!d.owner && d.owner === owner && !!this.roleOf(d)?.vehicle && !!this.roleOf(d)?.device);
     if (devices.length) this.enqueue(devices, "ordre", { kind: "deezer", value: checked.value, ...(checked.texte ? { texte: checked.texte } : {}) });
+    return devices.length;
+  }
+
+  /**
+   * L3 (« Au téléphone » de l'Explorer du mur) : l'ordre `{kind: "destination", value, nom, lat, lon}`, par la
+   * file habituelle (rejoué moins de 2 minutes), aux seuls appareils actifs dont le rôle a `phone: "tout"` et dont
+   * `owner` est renseigné et égal à `owner`. Coordonnées arrondies à 5 décimales, nom nettoyé (120 caractères).
+   * Rend le nombre de téléphones ; un ordre invalide ou une personne vide : 0, rien ne part.
+   */
+  destination(owner: string, d: { value: ModeDestination; nom: string; lat: number; lon: number }): number {
+    const r5 = (x: unknown): unknown => (typeof x === "number" && Number.isFinite(x) ? Math.round(x * 1e5) / 1e5 : x);
+    const checked = parseOrder({ kind: "destination", value: d?.value, nom: d?.nom, lat: r5(d?.lat), lon: r5(d?.lon) });
+    if (!checked || checked.kind !== "destination" || typeof owner !== "string" || !owner) return 0;
+    const devices = this.active().filter((x) => !!x.owner && x.owner === owner && this.roleOf(x)?.phone === "tout");
+    if (devices.length) this.enqueue(devices, "ordre", { kind: "destination", value: checked.value, nom: checked.nom, lat: checked.lat, lon: checked.lon });
     return devices.length;
   }
 

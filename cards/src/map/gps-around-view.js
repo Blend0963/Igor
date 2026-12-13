@@ -12,7 +12,7 @@
       try { if (this.mapboxCfg && !map.getSource("igor-mbx")) map.addSource("igor-mbx", { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" }); } catch (e) { /* none */ }
       // The map's own place icons, blurred with the scene, give way to Igor's sharp tags.
       this.arPoiLayers = [];
-      ["igor-mbx-poi", "igor-lieux", "igor-lieux-db", "igor-views", "igor-peaks", "igor-transit-stops", "igor-tl-stc", "igor-tl-stt", "igor-tl-sts"].forEach((id) => {
+      ["igor-mbx-poi", "igor-lieux", "igor-lieux-db", "igor-views", "igor-peaks", "igor-transit-stops", "igor-tl-stc"].forEach((id) => {
         try { if (map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none") { map.setLayoutProperty(id, "visibility", "none"); this.arPoiLayers.push(id); } } catch (e) { /* fine */ }
       });
       if (this.mapboxCfg && map.setConfigProperty) {

@@ -1,9 +1,12 @@
   // ----- l'Explorer du mur : les fiches (croquis 127, planches 2, 4 et 5) -----
-  // La fiche d'un arrêt (les passages par ligne et par direction, les perturbations, les correspondances, l'avis
-  // « en partant maintenant… », « Épingler sur l'accueil », « Itinéraire »), celle d'un lieu (ouvert ou fermé, les
-  // horaires de la semaine, le temps depuis la maison à pied, en transports et à vélo, « Y aller en transports »,
-  // « Envoyer au téléphone », « Garder ») et l'itinéraire en transports depuis la maison, SANS guidage (la frise
-  // des étapes, leur liste, les autres trajets, « Envoyer au téléphone », « Effacer le trajet »). Tout texte
+  // La fiche d'un arrêt (les passages par ligne et par direction — une ligne touchée est mise en avant avec ses
+  // prochains départs —, les perturbations, entières au toucher, les correspondances, l'avis « en partant
+  // maintenant… », « Épingler sur l'accueil », « Itinéraire »), celle d'un lieu (ouvert ou fermé, les horaires de
+  // la semaine, l'avis d'Igor, les prix d'une station-service, le temps depuis la maison à pied, en transports et à
+  // vélo, « Itinéraire », « Envoyer au téléphone », « Garder ») et l'itinéraire depuis la maison en quatre modes
+  // (voiture avec le trafic, transports, à pied, vélo : un toucher sur un mode montre son tracé), SANS guidage (pour
+  // les transports, la frise des étapes, leur liste, les autres trajets), « Envoyer au téléphone » (l'ordre
+  // « destination », avec le mode choisi), « Effacer le trajet ». Tout texte
   // d'igor-geo par textContent. La croix d'une fiche REVIENT d'un niveau (ctx.fermer, la pile de toile-explorer.js) ;
   // toucher son en-tête la replie pour voir la carte (ctx.replier). Le trajet tracé reste jusqu'à « Effacer le trajet ».
   // Ce qui reste sur le mur, et rien qu'à lui (localStorage du kiosque) : l'arrêt épinglé, les lieux gardés.
@@ -84,11 +87,15 @@
     b.addEventListener("click", function () { f(b); });
     return b;
   }
-  function exEnvoyer(parent, ctx, p, nom, etat) {
+  // `mode` : une fonction qui rend le mode de l'ordre « destination » (car, transit, pedestrian, bicycle).
+  function exEnvoyer(parent, ctx, p, nom, etat, mode) {
     if (!ctx.envoiPermis()) return null;
     return exBouton(parent, "Envoyer au téléphone", "", function (b) {
       b.disabled = true;
-      ctx.envoyer({ lat: p.lat, lon: p.lon, nom: String(nom || p.name).slice(0, 60) }).then(function (t) { etat.textContent = t; b.disabled = false; });
+      var corps = { lat: p.lat, lon: p.lon, nom: String(nom || p.name).slice(0, 60) };
+      var m = typeof mode === "function" ? mode() : null;
+      if (m) corps.mode = m;
+      ctx.envoyer(corps).then(function (t) { etat.textContent = t; b.disabled = false; });
     });
   }
 
@@ -99,6 +106,9 @@
     exTete(f, "arret", p.name, ["Arrêt", d != null ? marche + " min à pied de la maison" : ""].filter(Boolean).join(" · "), function () { actif = false; ctx.fermer(); }, ctx);
     var sec = el("div", "sec", f); el("span", "", sec, "Prochains passages"); var maj = el("span", "", sec, "");
     var alertes = el("div", "", f);
+    // Une ligne touchée (ici, ou depuis l'accueil) : mise en avant, avec ses prochains départs.
+    var focus = el("div", "focus", f); focus.hidden = true;
+    var choix = p.ligne ? { ligne: exTexte(String(p.ligne), 12), direction: exTexte(String(p.direction || ""), 60) } : null, dernier = null;
     var liste = el("div", "departs", f);
     el("div", "vide", liste, "Recherche des passages…");
     var cTitre = el("div", "sec", f, "Correspondances ici"); cTitre.hidden = true;
@@ -125,26 +135,67 @@
       if (ctx.visible && !ctx.visible()) { setTimeout(lire, 5000); return; }
       ctx.geo.passages(p).then(function (r) {
         if (!actif || !f.isConnected) return;
-        liste.replaceChildren(); alertes.replaceChildren();
-        if (!r || r.enabled === false) { el("div", "vide", liste, r && r.enabled === false ? "Pas de passages en temps réel pour cet arrêt." : "Les passages ne répondent pas."); return; }
-        maj.textContent = (r.ok === false ? "indisponibles · " : "temps réel · ") + "mis à jour à " + hhmm(new Date());
-        (Array.isArray(r.disruptions) ? r.disruptions : []).slice(0, 3).forEach(function (t) { el("div", "alerte", alertes, "⚠ " + exTexte(t, 240)); });
-        var groupes = exGrouper(r.departures);
-        if (!groupes.length) { el("div", "vide", liste, r.ok === false ? "Départs indisponibles pour l'instant." : "Pas de départ dans les deux heures."); conseil.hidden = true; return; }
-        var ent = el("div", "ent", liste); ["ligne", "direction", "prochain", "suivant"].forEach(function (t) { el("span", "", ent, t); });
-        groupes.slice(0, 10).forEach(function (g) {
-          var l = el("div", "d", liste);
-          var c = el("span", "", l); exPastille(c, g.mode, g.ligne, g.couleur, g.texte);
-          var dir = el("span", "dir", l, g.direction || g.mode);
-          if (g.retard) el("small", "", dir, "+" + g.retard + " min");
-          var pro = el("span", "pro", l);
-          if (g.mins[0] <= 0) pro.textContent = "à quai"; else { pro.textContent = String(g.mins[0]); el("small", "", pro, "min"); }
-          el("span", "sui", l, g.mins[1] != null ? String(g.mins[1]) : "—");
-        });
-        var c = exConseil(groupes, marche);
-        conseil.hidden = !c; conseilTx.textContent = c;
+        dernier = r;
+        dessinerPassages(r);
       });
       setTimeout(lire, 30000);
+    }
+    // Une perturbation : le début, et tout le texte au toucher (et retour au début d'un autre toucher).
+    function alerte(t) {
+      var tout = exDecoder(t, 2000), court = tout.length > 160 ? tout.slice(0, 150).replace(/\s+\S*$/, "") + "…" : tout;
+      var b = el("button", "alerte", alertes); b.type = "button";
+      var tx = el("span", "", b, "⚠ " + court), aide = court !== tout ? el("small", "", b, "Toucher pour lire tout") : null;
+      b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", function () {
+        if (!aide) return;
+        var ouvert = b.getAttribute("aria-expanded") !== "true";
+        tx.textContent = "⚠ " + (ouvert ? tout : court);
+        aide.textContent = ouvert ? "Toucher pour replier" : "Toucher pour lire tout";
+        b.setAttribute("aria-expanded", ouvert ? "true" : "false");
+      });
+    }
+    function memeLigne(g) { return !!choix && exNom(g.ligne) === exNom(choix.ligne) && (!choix.direction || exNom(g.direction) === exNom(choix.direction)); }
+    function dessinerFocus(r) {
+      focus.replaceChildren();
+      var gs = choix ? exGrouper(r && r.departures).filter(memeLigne) : [];
+      focus.hidden = !choix;
+      if (!choix) return;
+      var g = gs[0];
+      var l = el("div", "l", focus); exPastille(l, g ? g.mode : "", choix.ligne, g && g.couleur, g && g.texte);
+      el("span", "", l, choix.direction ? "→ " + choix.direction : "Toutes les directions");
+      // Tous ses départs connus (le service en donne une quarantaine), pas seulement les deux du tableau.
+      var mins = (Array.isArray(r && r.departures) ? r.departures : []).filter(function (d) {
+        return d && typeof d.min === "number" && exNom(exTexte(d.line, 12)) === exNom(choix.ligne) && (!choix.direction || exNom(exTexte(d.direction, 60)) === exNom(choix.direction));
+      }).map(function (d) { return Math.max(0, Math.round(d.min)); }).sort(function (a, b) { return a - b; }).slice(0, 6);
+      var h = el("div", "h", focus);
+      if (!mins.length) el("div", "vide", h, "Pas de départ de cette ligne dans les deux heures.");
+      mins.forEach(function (n) { var s = el("span", "", h, n <= 0 ? "à quai" : String(n)); if (n > 0) el("small", "", s, "min"); });
+      exBouton(focus, "Toutes les lignes", "", function () { choix = null; dessinerPassages(dernier); });
+    }
+    function dessinerPassages(r) {
+      liste.replaceChildren(); alertes.replaceChildren();
+      if (!r || r.enabled === false) { focus.hidden = true; el("div", "vide", liste, r && r.enabled === false ? "Pas de passages en temps réel pour cet arrêt." : "Les passages ne répondent pas."); return; }
+      maj.textContent = (r.ok === false ? "indisponibles · " : "temps réel · ") + "mis à jour à " + hhmm(new Date());
+      (Array.isArray(r.disruptions) ? r.disruptions : []).slice(0, 3).forEach(alerte);
+      dessinerFocus(r);
+      var groupes = exGrouper(r.departures);
+      if (!groupes.length) { el("div", "vide", liste, r.ok === false ? "Départs indisponibles pour l'instant." : "Pas de départ dans les deux heures."); conseil.hidden = true; return; }
+      var ent = el("div", "ent", liste); ["ligne", "direction", "prochain", "suivant"].forEach(function (t) { el("span", "", ent, t); });
+      groupes.slice(0, 10).forEach(function (g) {
+        var l = el("div", "d" + (memeLigne(g) ? " on" : ""), liste);
+        // Toucher une ligne la met en avant (ses prochains départs) ; la toucher encore revient à toutes.
+        l.setAttribute("role", "button"); l.tabIndex = 0;
+        l.setAttribute("aria-label", "Ligne " + (g.ligne || g.mode) + (g.direction ? " vers " + g.direction : "") + " : ses prochains départs");
+        l.addEventListener("click", function () { choix = memeLigne(g) ? null : { ligne: g.ligne || g.mode, direction: g.direction }; dessinerPassages(dernier); });
+        var c = el("span", "", l); exPastille(c, g.mode, g.ligne, g.couleur, g.texte);
+        var dir = el("span", "dir", l, g.direction || g.mode);
+        if (g.retard) el("small", "", dir, "+" + g.retard + " min");
+        var pro = el("span", "pro", l);
+        if (g.mins[0] <= 0) pro.textContent = "à quai"; else { pro.textContent = String(g.mins[0]); el("small", "", pro, "min"); }
+        el("span", "sui", l, g.mins[1] != null ? String(g.mins[1]) : "—");
+      });
+      var c = exConseil(groupes, marche);
+      conseil.hidden = !c; conseilTx.textContent = c;
     }
     lire();
     // Les correspondances : les autres arrêts à moins de 300 m (un toucher, leur fiche).
@@ -161,12 +212,26 @@
   // ---- la fiche d'un lieu ----
   function exFicheLieu(f, p, ctx) {
     var m = ctx.maison(), d = m ? exDistance(m, p) : null;
-    var sous = exTete(f, "lieu", p.name, [p.libelle || p.sub || p.kind || "", p.address || ""].filter(Boolean).join(" · "), function () { ctx.fermer(); }, ctx);
+    var genre = p.libelle || (exEstStation(p) ? "Station-service" : "") || p.sub || p.kind || "";
+    var sous = exTete(f, "lieu", p.name, [genre, p.address || ""].filter(Boolean).join(" · "), function () { ctx.fermer(); }, ctx);
     var puces = el("div", "puces", f);
     var pOuvert = el("span", "", puces); pOuvert.hidden = true;
     if (m) el("span", "", puces, "Maison · " + exCap(m, p) + " · " + exMetres(d));
     var hTitre = el("div", "sec", f, "Horaires"); hTitre.hidden = true;
     var semaine = el("div", "semaine", f); semaine.hidden = true;
+    // L'avis d'Igor : rien tant qu'il n'a rien à dire.
+    var avis = el("div", "avis", f); avis.hidden = true;
+    toileOeil(avis); var avisTx = el("span", "", avis);
+    // Une station-service : ses prix (le flux du ministère, comme la carte de l'application).
+    if (exEstStation(p)) {
+      el("div", "sec", f, "Prix des carburants");
+      var prix = el("div", "prix", f); el("div", "np", prix, "Lecture des prix…");
+      exPrixStation(ctx.geo, p).then(function (x) {
+        if (!f.isConnected) return;
+        if (!x) { prix.replaceChildren(); el("div", "np", prix, "Les prix ne répondent pas."); return; }
+        exDessinerPrix(prix, x);
+      }, function () { if (f.isConnected) { prix.replaceChildren(); el("div", "np", prix, "Les prix ne répondent pas."); } });
+    }
     el("div", "sec", f, "Depuis la maison");
     var depuis = el("div", "depuis", f);
     function tuile(titre, val, sousTx) { var t = el("div", "", depuis, titre); var b = el("b", "", t, val); if (sousTx) el("small", "", b, sousTx); var s = el("div", "", t, ""); return { b: b, s: s }; }
@@ -175,8 +240,9 @@
     var tc = tuile("En transports", "…", "");
     var velo = tuile("À vélo", m ? "≈ " + exMinutes(d, EX_PAS_VELO) : "—", "min");
     velo.s.textContent = m ? exMetres(d) : "";
-    var actions = el("div", "actions", f);
-    exBouton(actions, "Y aller en transports", "prem", function () { ctx.itineraire(p); });
+    // « Itinéraire » reste sous le doigt quand la fiche, longue (horaires, avis, prix), défile.
+    var actions = el("div", "actions colle", f); actions.style.marginBottom = "0";
+    exBouton(actions, "Itinéraire", "prem", function () { ctx.itineraire(p); });
     var second = el("div", "actions second", f);
     var etat = el("div", "etat", f);
     exEnvoyer(second, ctx, p, p.name, etat);
@@ -185,8 +251,9 @@
     dessinerGarde();
     // Les horaires d'OpenStreetMap : l'état et la semaine, aujourd'hui mis en avant.
     ctx.geo.fiche(p).then(function (t) {
+      if (f.isConnected && ctx.avis) ctx.avis(p, t || {}).then(function (mot) { if (f.isConnected && mot) { avisTx.textContent = mot; avis.hidden = false; } });
       if (!f.isConnected || !t) return;
-      if (t.rue && !p.address) sous.textContent = [p.libelle || p.sub || p.kind || t.sub || "", t.rue].filter(Boolean).join(" · ");
+      if (t.rue && !p.address) sous.textContent = [genre || t.sub || "", t.rue].filter(Boolean).join(" · ");
       var st = t.oh ? gpsOpenState(t.oh) : null, sem = t.oh ? gpsOhParse(t.oh) : null;
       if (st) { pOuvert.hidden = false; pOuvert.textContent = st.text; pOuvert.className = st.open ? "ouvert" : "ferme"; }
       if (sem) {
@@ -229,82 +296,126 @@
   function exLigne(l) { return ((l.kind || "") + " " + (l.line || "")).trim() || "transport"; }
   // « 4 min à pied · TER J · métro 12 · métro 4 · 4 min à pied » : le trajet en une ligne, marches comprises.
   function exResume(etapes) { return etapes.map(function (e) { return e.marche ? e.min + " min à pied" : exLigne(e.leg); }).join(" · "); }
+  // Le détail d'un trajet en transports (une option de HERE) : heures, résumé, frise, étapes, autres trajets.
+  function exDetailTransports(corps, p, routes, choisi, choisir) {
+    var o = routes[choisi], min = Math.round((o.trip_s || o.duration || 0) / 60);
+    var h = el("div", "heures", corps); el("span", "", h, (o.dep || "") + " → " + (o.arr || "")); el("span", "", h, min + " min");
+    var etapes = exEtapes(o.legs), tr = (o.transfers || 0);
+    // La marche en tout : la somme de ce que la fiche montre (à défaut d'étapes, le chiffre du service).
+    var marches = etapes.filter(function (e) { return e.marche; }), marche = marches.length ? marches.reduce(function (a, e) { return a + e.min; }, 0) : (typeof o.walk_min === "number" ? o.walk_min : null);
+    if (etapes.length) el("div", "resume", corps, exResume(etapes));
+    el("div", "vide", corps, [marche != null ? marche + " min de marche en tout" : "", tr ? tr + " correspondance" + (tr > 1 ? "s" : "") : "sans correspondance"].filter(Boolean).join(" · "));
+    // La frise : chaque étape à proportion de sa durée ; la marche est un vrai segment, lisible aux deux bouts
+    // (le piéton et ses minutes), jamais plus étroit que son texte.
+    var total = etapes.reduce(function (a, e) { return a + Math.max(60, e.duree); }, 0) || 1;
+    var frise = el("div", "frise", corps);
+    etapes.forEach(function (e) {
+      var l = e.leg, i = el("i", e.marche ? "marche" : "", frise);
+      i.style.flex = String(Math.max(60, e.duree) / total) + " 0 auto";
+      if (e.marche) {
+        var ic = document.createElement("ha-icon"); ic.setAttribute("icon", "mdi:walk"); i.appendChild(ic);
+        el("span", "", i, e.min + " min");
+        i.setAttribute("aria-label", e.min + " minutes à pied");
+      } else {
+        i.textContent = l.line || l.kind || "";
+        i.style.background = /^#[0-9a-f]{6}$/i.test(l.color || "") ? l.color : "#6e8494"; i.style.color = /^#[0-9a-f]{6}$/i.test(l.text_color || "") ? l.text_color : "#fff";
+      }
+    });
+    // La liste des étapes : d'où, quelle ligne, quelle direction, quel quai, combien d'arrêts ; une marche dit
+    // jusqu'où elle mène (l'arrêt de l'étape suivante, ou l'arrivée).
+    var et = el("div", "etapes", corps);
+    etapes.forEach(function (e, n) {
+      var l = e.leg, row = el("div", "e" + (e.marche ? " marche" : ""), et), pt = el("span", "pt", row);
+      if (!e.marche && /^#[0-9a-f]{6}$/i.test(l.color || "")) pt.style.borderColor = l.color;
+      var tx = el("div", "", row);
+      var de = l.departure && l.departure.name || l.from || (n === 0 ? "Maison" : "");
+      el("div", "n", tx, exTexte(de, 60) || (e.marche ? "À pied" : "Départ"));
+      var suite = etapes[n + 1], vers = suite ? exTexte((suite.leg.departure && suite.leg.departure.name) || suite.leg.from || "", 40) : "";
+      var det = e.marche
+        ? "À pied · " + e.min + " min" + (e.distance ? " · " + exMetres(e.distance) : "") + (suite ? (vers ? " jusqu'à " + vers : "") : " jusqu'à l'arrivée")
+        : [exLigne(l), l.headsign ? "direction " + exTexte(l.headsign, 40) : "", l.departure && l.departure.platform ? "quai " + exTexte(String(l.departure.platform), 10) : "", typeof l.stops === "number" ? (l.stops + 1) + " arrêts" : ""].filter(Boolean).join(" · ");
+      el("div", "s", tx, det);
+      el("span", "h", row, exTexte(l.dep || (l.departure && l.departure.hhmm) || "", 5));
+    });
+    var fin = el("div", "e", et); el("span", "pt", fin); var ftx = el("div", "", fin); el("div", "n", ftx, p.name); el("span", "h", fin, exTexte(o.arr || "", 5));
+    // Les autres trajets possibles.
+    if (routes.length > 1) {
+      el("div", "sec", corps, "Autres trajets");
+      var au = el("div", "autres", corps);
+      routes.forEach(function (x, i) {
+        var b = exBouton(au, Math.round((x.trip_s || x.duration || 0) / 60) + " min · " + ((x.lines || []).map(function (l) { return l.line || l.kind; }).filter(Boolean).slice(0, 3).join(" + ") || "à pied"), i === choisi ? "on" : "", function () { choisir(i); });
+        b.setAttribute("aria-pressed", i === choisi ? "true" : "false");
+      });
+    }
+  }
+  // Le détail d'un trajet en voiture, à pied ou à vélo : la durée, la distance, le trafic.
+  function exDetailSimple(corps, m) {
+    var def = EX_MODES.filter(function (x) { return x[0] === m.mode; })[0];
+    var h = el("div", "heures", corps); el("span", "", h, def[1]); el("span", "", h, exDuree(m.minutes));
+    var dit = [typeof m.distance_m === "number" && m.distance_m > 0 ? exMetres(m.distance_m) : "",
+      m.mode === "voiture" ? (typeof m.retard_min === "number" && m.retard_min > 0 ? "dont " + exDuree(m.retard_min) + " de ralentissements" : "trafic fluide") : ""].filter(Boolean).join(" · ");
+    if (dit) el("div", "resume", corps, dit);
+  }
   function exItineraire(f, p, ctx) {
     var m = ctx.maison();
     // La croix (et « Voir sur la carte ») : la fiche s'en va, le trajet reste dessiné et la carte le montre en entier.
-    exTete(f, "trajet", "Maison → " + p.name, "En transports, en partant maintenant", function () { ctx.voirTrajet(); }, ctx, "Fermer la fiche et voir le trajet sur la carte");
+    exTete(f, "trajet", "Maison → " + p.name, "En partant maintenant · sans guidage", function () { ctx.voirTrajet(); }, ctx, "Fermer la fiche et voir le trajet sur la carte");
+    var rangee = el("div", "modes", f);
     var corps = el("div", "", f);
     corps.style.cssText = "display:flex;flex-direction:column;gap:16px";
     el("div", "vide", corps, "Calcul du trajet…");
     el("div", "sansguide", f, "Pas de guidage sur le mur : le téléphone vous guide. Le trajet reste sur la carte jusqu'à « Effacer le trajet ».");
     var etat = el("div", "etat", f), bas = el("div", "actions colle", f);
-    exEnvoyer(bas, ctx, p, p.name, etat);
+    var modes = [], mode = null, option = 0;
+    exEnvoyer(bas, ctx, p, p.name, etat, function () { return exModeDestination(mode || "transports"); });
     var voir = exBouton(bas, "Voir sur la carte", "prem", function () { ctx.voirTrajet(); });
     // Le trajet reste sur la carte (et sa pastille) tant qu'on ne touche pas ce bouton, même fiche fermée.
     var effacer = exBouton(bas, "Effacer le trajet", "eff", function () { ctx.effacerTrajet(); ctx.fermer(); });
     effacer.hidden = voir.hidden = !ctx.trajetDe(p);
     if (!m) { corps.replaceChildren(); el("div", "vide", corps, "La position de la maison n'est pas connue."); return; }
-    ctx.geo.transports(m, p).then(function (r) {
-      if (!f.isConnected) return;
+    function dessiner() {
+      // Un seul mode calculé : pas de rangée à choisir (son détail dit tout).
+      rangee.hidden = modes.length < 2;
+      if (modes.length < 2) rangee.replaceChildren();
+      else exRangeeModes(rangee, modes, mode, function (nom) { if (nom !== mode) { mode = nom; option = 0; dessiner(); } });
       corps.replaceChildren();
-      if (!r.ok) { el("div", "vide", corps, r.error || "Pas de transports en commun pour ce trajet."); return; }
-      // Le trajet déjà choisi pour ce lieu (fiche rouverte) reste le même.
-      var garde = ctx.trajetDe(p), choisi = garde && garde.choisi < r.routes.length ? garde.choisi : 0;
-      function dessiner() {
-        corps.replaceChildren();
-        var o = r.routes[choisi], min = Math.round((o.trip_s || o.duration || 0) / 60);
-        var h = el("div", "heures", corps); el("span", "", h, (o.dep || "") + " → " + (o.arr || "")); el("span", "", h, min + " min");
-        var etapes = exEtapes(o.legs), tr = (o.transfers || 0);
-        // La marche en tout : la somme de ce que la fiche montre (à défaut d'étapes, le chiffre du service).
-        var marches = etapes.filter(function (e) { return e.marche; }), marche = marches.length ? marches.reduce(function (a, e) { return a + e.min; }, 0) : (typeof o.walk_min === "number" ? o.walk_min : null);
-        if (etapes.length) el("div", "resume", corps, exResume(etapes));
-        el("div", "vide", corps, [marche != null ? marche + " min de marche en tout" : "", tr ? tr + " correspondance" + (tr > 1 ? "s" : "") : "sans correspondance"].filter(Boolean).join(" · "));
-        // La frise : chaque étape à proportion de sa durée ; la marche est un vrai segment, lisible aux deux bouts
-        // (le piéton et ses minutes), jamais plus étroit que son texte.
-        var total = etapes.reduce(function (a, e) { return a + Math.max(60, e.duree); }, 0) || 1;
-        var frise = el("div", "frise", corps);
-        etapes.forEach(function (e) {
-          var l = e.leg, i = el("i", e.marche ? "marche" : "", frise);
-          i.style.flex = String(Math.max(60, e.duree) / total) + " 0 auto";
-          if (e.marche) {
-            var ic = document.createElement("ha-icon"); ic.setAttribute("icon", "mdi:walk"); i.appendChild(ic);
-            el("span", "", i, e.min + " min");
-            i.setAttribute("aria-label", e.min + " minutes à pied");
-          } else {
-            i.textContent = l.line || l.kind || "";
-            i.style.background = /^#[0-9a-f]{6}$/i.test(l.color || "") ? l.color : "#6e8494"; i.style.color = /^#[0-9a-f]{6}$/i.test(l.text_color || "") ? l.text_color : "#fff";
-          }
-        });
-        // La liste des étapes : d'où, quelle ligne, quelle direction, quel quai, combien d'arrêts ; une marche dit
-        // jusqu'où elle mène (l'arrêt de l'étape suivante, ou l'arrivée).
-        var et = el("div", "etapes", corps);
-        etapes.forEach(function (e, n) {
-          var l = e.leg, row = el("div", "e" + (e.marche ? " marche" : ""), et), pt = el("span", "pt", row);
-          if (!e.marche && /^#[0-9a-f]{6}$/i.test(l.color || "")) pt.style.borderColor = l.color;
-          var tx = el("div", "", row);
-          var de = l.departure && l.departure.name || l.from || (n === 0 ? "Maison" : "");
-          el("div", "n", tx, exTexte(de, 60) || (e.marche ? "À pied" : "Départ"));
-          var suite = etapes[n + 1], vers = suite ? exTexte((suite.leg.departure && suite.leg.departure.name) || suite.leg.from || "", 40) : "";
-          var det = e.marche
-            ? "À pied · " + e.min + " min" + (e.distance ? " · " + exMetres(e.distance) : "") + (suite ? (vers ? " jusqu'à " + vers : "") : " jusqu'à l'arrivée")
-            : [exLigne(l), l.headsign ? "direction " + exTexte(l.headsign, 40) : "", l.departure && l.departure.platform ? "quai " + exTexte(String(l.departure.platform), 10) : "", typeof l.stops === "number" ? (l.stops + 1) + " arrêts" : ""].filter(Boolean).join(" · ");
-          el("div", "s", tx, det);
-          el("span", "h", row, exTexte(l.dep || (l.departure && l.departure.hhmm) || "", 5));
-        });
-        var fin = el("div", "e", et); el("span", "pt", fin); var ftx = el("div", "", fin); el("div", "n", ftx, p.name); el("span", "h", fin, exTexte(o.arr || "", 5));
-        // Les autres trajets possibles.
-        if (r.routes.length > 1) {
-          el("div", "sec", corps, "Autres trajets");
-          var au = el("div", "autres", corps);
-          r.routes.forEach(function (x, i) {
-            var b = exBouton(au, Math.round((x.trip_s || x.duration || 0) / 60) + " min · " + ((x.lines || []).map(function (l) { return l.line || l.kind; }).filter(Boolean).slice(0, 3).join(" + ") || "à pied"), i === choisi ? "on" : "", function () { choisi = i; dessiner(); });
-            b.setAttribute("aria-pressed", i === choisi ? "true" : "false");
-          });
-        }
-        effacer.hidden = voir.hidden = false;
-        // Tracé une fois la fiche à sa hauteur : la carte cadre le trajet entier dans ce qui reste visible.
-        ctx.tracerTrajet(p, o, choisi, min);
+      var x = modes.filter(function (y) { return y.mode === mode; })[0];
+      if (!x) return;
+      var route, min;
+      if (x.mode === "transports") {
+        option = option < x.options.length ? option : 0;
+        var o = x.options[option];
+        exDetailTransports(corps, p, x.options, option, function (i) { option = i; dessiner(); });
+        route = exTraceMode(x, o); min = Math.round((o.trip_s || o.duration || 0) / 60);
+      } else {
+        exDetailSimple(corps, x);
+        route = exTraceMode(x); min = Math.round(x.minutes);
       }
+      effacer.hidden = voir.hidden = false;
+      // Tracé une fois la fiche à sa hauteur : la carte cadre le trajet entier dans ce qui reste visible.
+      ctx.tracerTrajet(p, route, { mode: x.mode, option: option }, min);
+    }
+    function montrer(liste) {
+      if (!f.isConnected) return;
+      modes = liste;
+      if (!modes.length) { corps.replaceChildren(); el("div", "vide", corps, "Aucun trajet n'a pu être calculé pour l'instant."); return; }
+      // Le trajet déjà choisi pour ce lieu (fiche rouverte) reste le même ; sinon les transports, sinon le premier.
+      var garde = ctx.trajetDe(p), g = garde && garde.choisi && typeof garde.choisi === "object" ? garde.choisi : null;
+      var noms = modes.map(function (y) { return y.mode; });
+      mode = g && noms.indexOf(g.mode) >= 0 ? g.mode : noms.indexOf("transports") >= 0 ? "transports" : noms[0];
+      option = g && g.mode === mode && typeof g.option === "number" ? g.option : 0;
       dessiner();
+    }
+    // Une seule demande au site (les quatre modes) ; un site d'avant la route : les transports seuls, par igor-geo.
+    (ctx.trajet ? ctx.trajet(p) : Promise.resolve({ status: 404, modes: [] })).then(function (r) {
+      if (!f.isConnected) return;
+      if (r.modes.length) { montrer(r.modes); return; }
+      if (r.status === 429) { corps.replaceChildren(); el("div", "vide", corps, "Trop de trajets demandés pour aujourd'hui : réessayez plus tard."); return; }
+      ctx.geo.transports(m, p).then(function (t) {
+        if (!f.isConnected) return;
+        if (!t.ok) { corps.replaceChildren(); el("div", "vide", corps, t.error || "Pas de transports en commun pour ce trajet."); return; }
+        var o0 = t.routes[0];
+        montrer([{ mode: "transports", minutes: Math.round((o0.trip_s || o0.duration || 0) / 60), options: t.routes }]);
+      });
     });
   }
