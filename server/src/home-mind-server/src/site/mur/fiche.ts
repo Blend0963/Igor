@@ -4,7 +4,8 @@
  * une pièce `fiche` (pieces/schema.ts : 12 lignes et 3 boutons au plus).
  *
  * - Les lignes : d'abord les autres entités de la machine (CPU, mémoire…), puis les attributs simples de l'entité.
- *   Jamais une structure imbriquée, un horodatage, ni un attribut qui a l'air d'un secret (jeton, mot de passe…).
+ *   Jamais une structure imbriquée, un horodatage, ni un attribut qui a l'air d'un secret (jeton, mot de passe…),
+ *   ni une adresse (IP, MAC, nom d'hôte) : ni par le nom de l'attribut, ni par l'allure de la valeur.
  * - Les boutons ne portent PAS de commande : `{libelle, service, entites, lourd}` est transformé par la route en
  *   jeton opaque (jetons-mur.ts), revérifié au toucher ; `lourd` dit que `/pieces/agir` demandera un second
  *   toucher (lourdes.ts) : arrêter, redémarrer, portail, serrure…
@@ -51,6 +52,12 @@ function etatLisible(e: EtatHa): string {
 /** Les attributs que la fiche ne montre jamais : du bruit, ou ce qui a l'air d'un secret. */
 const ATTRIBUT_MUET = /^(friendly_name|icon|entity_picture|supported_features|supported_color_modes|attribution|device_class|state_class|unit_of_measurement|restored|editable|assumed_state|id)$/;
 const SECRET = /token|secret|pass|pwd|api_?key|auth|credential|cookie|session|bearer|cle_|_cle|key/i;
+const ATTRIBUT_ADRESSE = /^(ip_?address|ip|ipv[46](_address)?|host|hostname|mac|mac_?address)$/i;
+const IPV4 = /\b\d{1,3}(\.\d{1,3}){3}\b/;
+const MAC = /\b[0-9a-f]{2}([:-])[0-9a-f]{2}(\1[0-9a-f]{2}){4}\b/i;
+const IPV6 = /(^|[^0-9a-f:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}($|[^0-9a-f:])/i;
+/** Une valeur qui a l'allure d'une adresse IPv4, IPv6 ou MAC. */
+export const ressembleAdresse = (t: string): boolean => IPV4.test(t) || MAC.test(t) || (IPV6.test(t) && /[0-9a-f]:[0-9a-f:]*:/i.test(t));
 const HORODATAGE = /^\d{4}-\d\d-\d\d[T ]\d\d:/;
 
 function valeurAttribut(v: unknown, unite?: string): string | undefined {
@@ -58,7 +65,7 @@ function valeurAttribut(v: unknown, unite?: string): string | undefined {
   if (typeof v === "number") return valeurLisible(String(v), unite);
   if (typeof v !== "string") return undefined;
   const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
-  if (!t || HORODATAGE.test(t)) return undefined;
+  if (!t || HORODATAGE.test(t) || ressembleAdresse(t)) return undefined;
   return t.slice(0, 80);
 }
 
@@ -75,13 +82,14 @@ function boutonsDe(e: EtatHa, titre: string): BoutonFiche[] {
   const id = e.entity_id;
   const d = domaine(id);
   const etat = String(e.state);
-  const b = (libelle: string, service: string): BoutonFiche => ({
-    libelle: libelle.slice(0, BORNES.libelle), service, entites: [id], lourd: questionLourde({ service, entites: [id] }) !== undefined,
+  const b = (libelle: string, service: string, lourd = questionLourde({ service, entites: [id] }) !== undefined): BoutonFiche => ({
+    libelle: libelle.slice(0, BORNES.libelle), service, entites: [id], lourd,
   });
   switch (d) {
     case "light": case "switch": case "fan": case "input_boolean": {
       const arret = questionLourde({ service: `${d}.turn_off`, entites: [id] }) !== undefined;
-      return etat === "on" ? [b(arret ? "Arrêter" : "Éteindre", `${d}.turn_off`)] : etat === "off" ? [b(arret ? "Démarrer" : "Allumer", `${d}.turn_on`)] : [];
+      // Démarrer une machine est lourd comme l'arrêter (même reconnaissance de la machine).
+      return etat === "on" ? [b(arret ? "Arrêter" : "Éteindre", `${d}.turn_off`)] : etat === "off" ? [b(arret ? "Démarrer" : "Allumer", `${d}.turn_on`, arret)] : [];
     }
     case "cover":
       return etat === "open" ? [b("Fermer", "cover.close_cover")] : etat === "closed" ? [b("Ouvrir", "cover.open_cover")] : [b("Ouvrir", "cover.open_cover"), b("Fermer", "cover.close_cover")];
@@ -109,12 +117,13 @@ export function ficheDe(entite: EtatHa, voisines: readonly EtatHa[], lisible: (i
   const lisibles = voisines.filter((v) => v.entity_id !== entite.entity_id && lisible(v.entity_id));
   for (const v of lisibles) {
     if (SANS_LIGNE.has(domaine(v.entity_id))) continue;
-    poser(sansPrefixe(nomDe(v), titre), etatLisible(v));
+    const valeur = etatLisible(v);
+    if (!ressembleAdresse(valeur)) poser(sansPrefixe(nomDe(v), titre), valeur);
   }
   const unite = typeof entite.attributes?.unit_of_measurement === "string" ? entite.attributes.unit_of_measurement : undefined;
   for (const [k, v] of Object.entries(entite.attributes ?? {})) {
     if (lignes.length >= BORNES.lignesFiche) break;
-    if (ATTRIBUT_MUET.test(k) || SECRET.test(k)) continue;
+    if (ATTRIBUT_MUET.test(k) || ATTRIBUT_ADRESSE.test(k) || SECRET.test(k)) continue;
     const t = valeurAttribut(v, k === "value" ? unite : undefined);
     if (t !== undefined) poser(k.replace(/_/g, " ").trim(), t);
   }

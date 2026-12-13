@@ -65,7 +65,8 @@ async function machinesDe(ctx: ContexteResolution): Promise<Machine[]> {
   let registre;
   try { registre = ctx.registre?.(); } catch { registre = undefined; }
   const apps = appareilsReseau(etats, ctx.lisible, registre).map((a) => ({ ...a, jetons: {} }));
-  return machinesReseau(apps).map((m) => {
+  // Sans limite : elle s'applique après les filtres (vlan, état), pas avant.
+  return machinesReseau(apps, Infinity).map((m) => {
     const pct = m.details.find((d) => d.unite === "%" && /^-?\d+(\.\d+)?$/.test(d.etat));
     const temoin = m.details.find((d) => ["binary_sensor", "switch", "device_tracker"].includes(d.domaine)) ?? m.details[0];
     const mesure = pct ? { libelle: pct.libelle.slice(0, 40), valeur: Math.max(0, Math.min(1, Number(pct.etat) / 100)) } : undefined;

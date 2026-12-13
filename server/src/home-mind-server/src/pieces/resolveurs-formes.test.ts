@@ -185,6 +185,22 @@ describe("la chronologie", () => {
   });
 });
 
+describe("la limite s'applique après les filtres", () => {
+  const beaucoup = (n: number): EtatHa[] => Array.from({ length: n }, (_, i) =>
+    E(`binary_sensor.docker_svc${i}`, "on", { friendly_name: `Docker Svc${String(i).padStart(2, "0")}`, device_class: "running", ...(i === 49 ? { ip_address: "198.51.100.9" } : {}) }));
+
+  it("une machine au-delà de la 40e est trouvée par le filtre vlan", async () => {
+    const r = await resoudre("mosaique", ref("mosaique", { vlan: "invites" }), ctx({ etats: async () => beaucoup(55), reseau: () => RESEAU }));
+    expect(tuiles(r).map((x) => x.nom)).toEqual(["Docker Svc49"]);
+  });
+
+  it("un schéma de 55 machines a 55 boîtes ; une mosaïque est coupée à 40", async () => {
+    const s = await schema(ctx({ etats: async () => beaucoup(55) }));
+    expect(s!.boites.length).toBe(55);
+    expect(tuiles(await resoudre("mosaique", ref("mosaique"), ctx({ etats: async () => beaucoup(55) }))).length).toBe(40);
+  });
+});
+
 describe("le contexte d'un tour de mur", () => {
   it("les tuiles portent un jeton de fiche lié à ce mur, seulement pour un mur", async () => {
     const { contexteDuTour } = await import("./demande.js");

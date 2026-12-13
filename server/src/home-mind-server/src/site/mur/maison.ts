@@ -317,7 +317,7 @@ function prefixeMachine(nom: string): string {
 const LIBELLES_DOMAINE: Record<string, string> = { update: "Mise à jour", switch: "Interrupteur", button: "Bouton" };
 
 /** Les entités du réseau rangées par machine : l'appareil du registre, sinon le préfixe commun des noms. */
-export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Commandes })[]): MachineVue[] {
+export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Commandes })[], limite: number = MAX_MACHINES): MachineVue[] {
   const prefixes = new Map<string, number>();
   for (const a of appareils) if (!a.appareilId) { const p = prefixeMachine(a.nom).toLowerCase(); prefixes.set(p, (prefixes.get(p) ?? 0) + 1); }
   const groupes = new Map<string, { nom: string; membres: (AppareilVu & { jetons: Commandes })[] }>();
@@ -360,7 +360,7 @@ export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Comma
   }
   // Ce qui demande un regard d'abord : les arrêtés, puis les mises à jour, puis par nom.
   const rang = (m: MachineVue): number => (m.etat === "arret" ? 0 : m.maj ? 1 : 2);
-  return machines.sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr")).slice(0, MAX_MACHINES);
+  return machines.sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr")).slice(0, limite);
 }
 
 /** « 14 conteneurs en marche · 1 mise à jour » : ce qu'il faut savoir sans rien ouvrir. */

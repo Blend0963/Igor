@@ -72,6 +72,32 @@ describe("le réseau par VLAN", () => {
   });
 });
 
+describe("les CIDR limites", () => {
+  const un = (reseau: string): Reseau => ({ vlans: [{ id: "v", nom: "V", reseau }] });
+  it("/0 couvre toute adresse", () => {
+    expect(vlanDe({ nom: "x", adresse: "203.0.113.4" }, un("0.0.0.0/0"))).toBe("v");
+  });
+  it("/32 ne couvre qu'une adresse", () => {
+    expect(vlanDe({ nom: "x", adresse: "192.0.2.7" }, un("192.0.2.7/32"))).toBe("v");
+    expect(vlanDe({ nom: "x", adresse: "192.0.2.8" }, un("192.0.2.7/32"))).toBeUndefined();
+  });
+  it("des bits d'hôte dans la base : 192.0.2.7/24 couvre 192.0.2.0/24", () => {
+    const r = un("192.0.2.7/24");
+    expect(vlanDe({ nom: "x", adresse: "192.0.2.200" }, r)).toBe("v");
+    expect(vlanDe({ nom: "x", adresse: "192.0.3.1" }, r)).toBeUndefined();
+  });
+  it("un motif pathologique est ignoré, vite", () => {
+    const r: Reseau = { vlans: [{ id: "v", nom: "V", reseau: "192.0.2.0/24" }], machines: [{ motif: "*a".repeat(16) + "*b", vlan: "v" }] };
+    const t = Date.now();
+    expect(vlanDe({ nom: "a".repeat(40) }, r)).toBeUndefined();
+    expect(Date.now() - t).toBeLessThan(100);
+  });
+  it("les * consécutifs sont fusionnés", () => {
+    const r: Reseau = { vlans: [{ id: "v", nom: "V", reseau: "192.0.2.0/24" }], machines: [{ motif: "a****b", vlan: "v" }] };
+    expect(vlanDe({ nom: "axxb" }, r)).toBe("v");
+  });
+});
+
 describe("chargerReseau", () => {
   const dossiers: string[] = [];
   afterEach(() => { for (const d of dossiers.splice(0)) rmSync(d, { recursive: true, force: true }); });

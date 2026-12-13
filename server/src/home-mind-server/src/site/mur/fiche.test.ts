@@ -65,6 +65,22 @@ describe("la fiche d'une entité ou d'une machine", () => {
     expect(f.lignes).toHaveLength(3);
   });
 
+  it("ne montre ni adresse IP, ni adresse MAC, ni nom d'hôte", () => {
+    const f = ficheDe(E("sensor.x", "1", {
+      friendly_name: "X", ip_address: "192.0.2.5", ip: "192.0.2.6", host: "192.0.2.7", hostname: "198.51.100.1", mac: "00:00:5e:00:53:01", mac_address: "00-00-5E-00-53-02",
+      reseau: "203.0.113.9", v6: "2001:db8::1", autre_mac: "00:00:5e:00:53:03", ok: "visible",
+    }), [E("sensor.x_ip", "192.0.2.50", { friendly_name: "X Adresse" })], tout);
+    const texte = JSON.stringify(f);
+    for (const a of ["192.0.2", "198.51.100", "203.0.113", "00:00:5e", "00-00-5E", "2001:db8"]) expect(texte).not.toContain(a);
+    expect(f.lignes).toEqual([{ libelle: "Ok", valeur: "visible" }]);
+  });
+
+  it("démarrer une machine est lourd aussi, pas allumer une lampe", () => {
+    expect(ficheDe(E("switch.vm_101", "off", { friendly_name: "VM 101" }), [], tout).boutons[0]).toMatchObject({ libelle: "Démarrer", service: "switch.turn_on", lourd: true });
+    expect(ficheDe(E("switch.docker_a", "off", { friendly_name: "Docker A" }), [], tout).boutons[0].lourd).toBe(true);
+    expect(ficheDe(E("light.salon", "off", { friendly_name: "Salon" }), [], tout).boutons[0].lourd).toBe(false);
+  });
+
   it("dit l'état en français", () => {
     expect(ficheDe(E("switch.x", "on"), [], tout).etat).toBe("Allumé");
     expect(ficheDe(E("sensor.x", "unavailable"), [], tout).etat).toBe("Indisponible");

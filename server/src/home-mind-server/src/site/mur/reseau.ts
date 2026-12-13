@@ -80,9 +80,16 @@ export function lireReseau(brut: unknown): Reseau {
   return { vlans, ...(machines.length ? { machines } : {}) };
 }
 
-/** Un motif « * ? » (sans autre syntaxe) comme expression, casse ignorée. */
-function glob(motif: string): RegExp {
-  const re = motif.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+const MAX_ETOILES = 4;
+
+/**
+ * Un motif « * ? » (sans autre syntaxe) comme expression, casse ignorée. Les `*` consécutifs sont fusionnés ;
+ * un motif à plus de 4 `*` est refusé (undefined : il est ignoré), pour éviter le retour arrière exponentiel.
+ */
+function glob(motif: string): RegExp | undefined {
+  const m = motif.replace(/\*+/g, "*");
+  if ((m.match(/\*/g) ?? []).length > MAX_ETOILES) return undefined;
+  const re = m.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
   return new RegExp(`^${re}$`, "i");
 }
 
@@ -101,7 +108,7 @@ export function vlanDe(m: { nom: string; adresse?: string }, r: Reseau): string 
     if (meilleur) return meilleur.id;
   }
   for (const x of r.machines ?? []) {
-    if (r.vlans.some((v) => v.id === x.vlan) && glob(x.motif).test(m.nom)) return x.vlan;
+    if (r.vlans.some((v) => v.id === x.vlan) && glob(x.motif)?.test(m.nom)) return x.vlan;
   }
   return undefined;
 }
