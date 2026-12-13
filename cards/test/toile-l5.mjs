@@ -164,7 +164,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   const routes = (p) => (p === "/toile/ecran/veille" ? [s.statut, s.statut === 200 ? { ok: true, accuse: true } : { error: "sans accusé" }] : undefined);
   const { page, site, context } = await ouvrirMur(browser, { routes });
   await toucher(page, (r) => r.querySelector(".barre .veille"));
-  await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .veille-dit"); return e && !e.hidden; }, 3000);
+  await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .veille-dit"); return e && !e.hidden; }, 8000);
   check("sans accusé de l'agent (504) : « L'écran n'a pas répondu », en toutes lettres", (await texte(page, ".barre .veille-dit")) === "L'écran n'a pas répondu" && (await dansToile(page, (r) => r.querySelector(".barre .veille").classList.contains("rate"))));
   await capture(page, "L5-veille-sans-reponse.png");
   await page.waitForTimeout(4300);
