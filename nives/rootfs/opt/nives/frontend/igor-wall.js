@@ -24585,7 +24585,7 @@
         });
       }).catch(function () {});
     }
-    function lirePassages() {
+    function chargerPassages() {
       passagesA = Date.now();
       toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }).then(function (p) {
         pass.replaceChildren();
@@ -24635,12 +24635,12 @@
         bascule.hidden = bTravail.hidden;
         travail(false); lecteurB2(); horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
-        if (Date.now() - passagesA > 60000) lirePassages();
+        if (Date.now() - passagesA > 60000) chargerPassages();
       },
       tic: function () {
         horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
-        if (Date.now() - passagesA > 60000) lirePassages();
+        if (Date.now() - passagesA > 60000) chargerPassages();
       },
       cacher: function () { panneau.el.hidden = true; },
       fermerPanneaux: function () { panneau.el.hidden = true; travail(false); horloge(); },
@@ -24972,7 +24972,7 @@
       etat = el("span", "p-etat", bt);
       if (carte && carte.catOpen) { try { carte.catOpen({ name: p.name, sub: p.subclass, id: p.id }, [p.lon, p.lat]); } catch (x) { /* la carte peut ne pas être prête */ } }
     }
-    function lirePassages() {
+    function chargerPassages() {
       passA = Date.now();
       toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }).then(function (p) {
         dPasse.replaceChildren();
@@ -24998,7 +24998,7 @@
         visible = true;
         if (h) hass = h;
         creerCarte();
-        if (Date.now() - passA > 60000) lirePassages();
+        if (Date.now() - passA > 60000) chargerPassages();
       },
       cacher: function () { visible = false; fiche.hidden = true; resultats.hidden = true; },
       hass: function (h) { hass = h; if (carte && visible) carte.hass = h; },
