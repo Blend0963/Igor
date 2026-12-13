@@ -44,6 +44,8 @@ const DEVICE_TOOLS = new Set([
   "regler_son",
   // Les pièces d'Igor (llm/pieces-outils.ts) : elles ne touchent à rien ; un bouton ⚡ est revérifié au toucher.
   "montrer", "demander_choix", "proposer", "remplir_formulaire",
+  // Les passages du mur (llm/mur-outils.ts) : le réglage de CE mur, rien d'autre dans la maison.
+  "regler_passages_mur",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 

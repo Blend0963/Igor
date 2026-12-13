@@ -59,6 +59,7 @@ import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.j
 import { executerAutoradioDeezer, isAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
 import { executerOutilPieces, isOutilPieces } from "./pieces-outils.js";
+import { executerReglerPassagesMur, isReglerPassagesMur } from "./mur-outils.js";
 import type { Compositeur } from "../pieces/compositeur.js";
 import { noterCommandes } from "../pieces/commandes-tour.js";
 import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-reconnues-outil.js";
@@ -144,6 +145,8 @@ export interface ToolContext {
   son?: boolean;
   /** Le compositeur des pièces d'un tour avec écran (llm/pieces-outils.ts) ; absent : pas d'écran. */
   compositeur?: Compositeur;
+  /** L'appareil du mur qui demande (llm/mur-outils.ts) ; absent : pas une demande du mur. */
+  murAppareil?: string;
 }
 
 /**
@@ -379,6 +382,13 @@ async function runToolCall(
     if (isOutilPieces(toolName)) {
       const out = await executerOutilPieces(toolName, input, ctx?.compositeur);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "posé"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Les passages du mur (llm/mur-outils.ts) : le réglage de ce mur ; le journal ne dit que l'outil.
+    if (isReglerPassagesMur(toolName)) {
+      const out = await executerReglerPassagesMur(input, ctx?.murAppareil, ctx?.compositeur);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"} (${Date.now() - start}ms)`);
       return out;
     }
 

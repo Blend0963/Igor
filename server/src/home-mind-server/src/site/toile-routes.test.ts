@@ -11,6 +11,8 @@ import type { Composition, PieceIgor } from "../pieces/schema.js";
 import { EnCoursMur } from "./mur/en-cours.js";
 import { setPiecesAcces } from "../pieces/demande.js";
 import "../pieces/resolveurs-base.js";
+import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
+import { MemoireMur } from "./mur/memoire-mur.js";
 
 // Le champ `wall` arrive dans roleSchema par une autre équipe : objets construits à la main.
 const role = (o: Partial<Role> & { wall?: boolean }): Role => ({ name: "x", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, disarm: false, admin: false, edit: [], notify: false, sendPosition: false, positions: [], ...o }) as unknown as Role;
@@ -449,5 +451,71 @@ describe("l'itinéraire dit à la voix (niveau 1, sans composition ni modèle)",
     expect(j.plan.niveau).toBe(1);
     expect(j.plan.pieces[0]).toMatchObject({ type: "explorer", donnees: { itineraire: { minutes: 15 } } });
     expect(b.appels.repondre).toBe(0);
+  });
+});
+
+describe("les passages d'une ligne, demandés au mur (niveau 1, sans modèle)", () => {
+  const APP = "m".repeat(24);
+  let memoire: MemoireMur;
+  const MAISON = { entity_id: "zone.home", state: "0", attributes: { latitude: 45.5, longitude: 4.8 } };
+  beforeEach(() => {
+    memoire = new MemoireMur();
+    const geo = {
+      enabled: true,
+      internal: async (_m: string, c: string) => c.startsWith("/geo/places/near")
+        ? { status: 200, body: { ok: true, library: "ready", places: [{ name: "Gare", lat: 45.5005, lon: 4.8 }] } }
+        : { status: 200, body: { ok: true, departures: [{ line: "J", direction: "Pontoise", min: 6 }] } },
+    };
+    const source = new SourcePassages({ geo: geo as never, etats: async () => [MAISON], memoire });
+    brancherPiecePassages(source);
+    setPiecesAcces({ etats: async () => [MAISON] });
+    b.d.reglerPassages = (a, r) => source.regler(a, r);
+  });
+  afterEach(() => setPiecesAcces({}));
+
+  it("écrit : règle le mur, publie l'écran passages, aucun appel au modèle", async () => {
+    const r = await post("/toile/demander", { question: "je veux que tu me mettes tous les prochains arrêts de la ligne J" });
+    const j = (await r.json()) as { plan: { niveau: number; phrase: string; pieces: Array<{ type: string; titre?: string }> } };
+    expect(r.status).toBe(200);
+    expect(j.plan.niveau).toBe(1);
+    expect(j.plan.pieces).toMatchObject([{ type: "passages", titre: "Gare" }]);
+    expect(j.plan.phrase).toContain("ligne J");
+    expect(memoire.passages(APP)).toEqual({ arret: "Gare", ligne: "J" });
+    expect(b.appels).toEqual({ oneShot: 0, repondre: 0 });
+  });
+
+  it("aucun arrêt ne sert la ligne : rien n'est gardé, une pièce texte porte la phrase", async () => {
+    const r = await post("/toile/demander", { question: "les prochains trains de la ligne Z" });
+    const j = (await r.json()) as { plan: { phrase: string; pieces: Array<{ type: string; ref: { corps?: string } }> } };
+    expect(j.plan.phrase).toBe("Je ne trouve pas d'arrêt de la ligne Z près de la maison.");
+    expect(j.plan.pieces).toMatchObject([{ type: "texte", ref: { corps: j.plan.phrase } }]);
+    expect(memoire.passages(APP)).toBeUndefined();
+  });
+
+  it("une commande de la maison ne règle rien", async () => {
+    await post("/toile/demander", { question: "allume la ligne de lumières" });
+    expect(memoire.passages(APP)).toBeUndefined();
+    expect(b.appels.repondre).toBe(1);
+  });
+
+  it("clé retirée : 403, rien n'est réglé", async () => {
+    b.etats.set("binary_sensor.igor_cle", "off");
+    roleCourant = VERROUILLE;
+    expect((await post("/toile/demander", { question: "mets-moi la ligne J" })).status).toBe(403);
+    expect(memoire.passages(APP)).toBeUndefined();
+  });
+
+  it("dit à voix haute (composerEtPublier avec l'appareil du mur) : même réglage, même écran", async () => {
+    const plan = await composerEtPublier(b.d, "mets-moi la ligne J", "D'accord.", "voix", MUR, undefined, undefined, APP);
+    expect(plan.pieces).toMatchObject([{ type: "passages" }]);
+    expect(memoire.passages(APP)).toEqual({ arret: "Gare", ligne: "J" });
+    expect(b.d.tableau.etat("on", false).plan).toEqual(plan);
+  });
+
+  it("dit sans appareil connu, ou avec une composition du tour : le règle n'agit pas", async () => {
+    await composerEtPublier(b.d, "mets-moi la ligne J", "D'accord.", "voix", MUR);
+    expect(memoire.passages(APP)).toBeUndefined();
+    await composerEtPublier(b.d, "mets-moi la ligne J", "D'accord.", "voix", MUR, undefined, b.composition, APP);
+    expect(memoire.passages(APP)).toBeUndefined();
   });
 });

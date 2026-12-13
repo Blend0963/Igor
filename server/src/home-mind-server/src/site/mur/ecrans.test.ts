@@ -30,6 +30,7 @@ let lisibleFiche: (id: string) => boolean;
 let agendaCourant: { titre: string; debut: number; journee: boolean }[];
 let etatsCourants: ReturnType<typeof E>[];
 let passagesCourants: Passages;
+let passagesVus: (string | undefined)[];
 let memoire: MemoireMur;
 let agirAppels: { jeton: string }[];
 let agirReponse: { status: number; body: Record<string, unknown> };
@@ -47,6 +48,7 @@ beforeEach(async () => {
   agendaCourant = [{ titre: "Dentiste", debut: T + 3_600_000, journee: false }, { titre: "Passé", debut: T - 5 * 3_600_000, journee: false }];
   etatsCourants = [E("light.salon", "on"), E("light.cuisine", "off"), E("lock.entree", "locked"), E("sensor.proxmox_cpu", "12", { unit_of_measurement: "%" }), E("switch.vm_101", "on", { friendly_name: "VM 101" })];
   passagesCourants = { etat: "indisponible", departs: [] };
+  passagesVus = [];
   memoire = new MemoireMur();
   agirAppels = [];
   agirReponse = { status: 200, body: { ok: true, etats: [] } };
@@ -60,7 +62,7 @@ beforeEach(async () => {
     portee: async () => ({ lisible: (id: string) => lisibleFiche(id), droits: { peutAppeler: (s) => appelPermis(s), son: false } }),
     proprietaire: (a) => (a === "m".repeat(24) ? "alice" : undefined),
     agenda: () => agendaCourant,
-    passages: { proches: async () => passagesCourants } as never,
+    passages: { proches: async (a?: string) => { passagesVus.push(a); return passagesCourants; } } as never,
     memoire,
     transitions: new Transitions(),
     agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); if (agirAttente.p) await agirAttente.p; return agirReponse; },
@@ -386,5 +388,45 @@ describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre
     horloge = T + 13 * 3_600_000; // 23 h à Paris
     rdvProche();
     expect(await proposition()).toBeUndefined();
+  });
+});
+
+describe("les passages réglés du mur", () => {
+  const MUR_M = "m".repeat(24);
+
+  it("GET /toile/passages lit le réglage de CE mur, et un « aucun » n'a pas de texte à afficher", async () => {
+    passagesCourants = { etat: "aucun", departs: [] };
+    const p: any = await (await get("/toile/passages")).json();
+    expect(passagesVus).toEqual([MUR_M]);
+    expect(p).toEqual({ etat: "aucun", departs: [] });
+    expect(JSON.stringify(p)).not.toMatch(/aucun arrêt/i);
+  });
+
+  it("l'accueil ne porte aucune carte de passages", async () => {
+    passagesCourants = { etat: "aucun", departs: [] };
+    const a: any = await (await get("/toile/accueil")).json();
+    expect(Object.keys(a).filter((k) => /passage/i.test(k))).toEqual([]);
+    expect(JSON.stringify(a)).not.toMatch(/aucun arrêt/i);
+  });
+
+  it("POST /toile/passages/annuler remet le réglage d'avant", async () => {
+    memoire.reglerPassages(MUR_M, { arret: "Gare", ligne: "J" });
+    memoire.reglerPassages(MUR_M, { arret: "Mairie", ligne: "91" });
+    const r = await post("/toile/passages/annuler", {});
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true });
+    expect(memoire.passages(MUR_M)).toEqual({ arret: "Gare", ligne: "J" });
+    expect((await post("/toile/passages/annuler", {})).status).toBe(404);
+    expect((await post("/toile/passages/annuler", { x: 1 })).status).toBe(400);
+  });
+
+  it("annuler exige le rôle mur et la clé", async () => {
+    memoire.reglerPassages(MUR_M, { arret: "Gare", ligne: "J" });
+    cle = "off";
+    expect((await post("/toile/passages/annuler", {})).status).toBe(403);
+    cle = "on";
+    roleCourant = role({ wall: false });
+    expect((await post("/toile/passages/annuler", {})).status).toBe(403);
+    expect(memoire.passages(MUR_M)).toEqual({ arret: "Gare", ligne: "J" });
   });
 });

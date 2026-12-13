@@ -161,6 +161,12 @@ export function brancherMur(o: {
     // Le plan en cours : chaque pièce gardée est annoncée au mur, sous l'id de CETTE demande.
     ...(demande ? { surPiece: (p) => enCours.ajouter(appareil, demande, p) } : {}),
   });
+  // Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/ecrans.ts).
+  let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
+  const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
+  const ecrans = o.ecrans;
+  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire }) : undefined;
+  if (passages) brancherPiecePassages(passages);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   const deps: ToileDeps = {
     oneShot: o.oneShot ?? (async () => undefined),
@@ -191,16 +197,11 @@ export function brancherMur(o: {
     log,
     apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
     ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),
+    ...(passages ? { reglerPassages: (appareil: string, a: { ligne: string }) => passages.regler(appareil, a) } : {}),
   };
 
-  // Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/ecrans.ts).
-  let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
-  const ecrans = o.ecrans;
-  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats }) : undefined;
-  if (passages) brancherPiecePassages(passages);
   // La table des transitions (depuis quand chaque entité est dans son état) : à chaque lecture de l'accueil, et toutes les 30 s.
   const transitions = new Transitions();
-  const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
   const noterTransitions = (): void => {
     if (!ecrans) return;
     ecrans.etats().then((e) => transitions.noter(e, Date.now())).catch(() => {});
@@ -290,7 +291,7 @@ export function brancherMur(o: {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);
-      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition)
+      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition, mur)
         .catch(() => {})
         .finally(() => { if (mur) enCours.finir(mur); });
     },

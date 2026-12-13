@@ -12,6 +12,7 @@ import { HA_TOOLS } from "./tools.js";
 import { filterTools } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
 import { outilsSon } from "./son-outil.js";
+import { outilsMur } from "./mur-outils.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -121,6 +122,7 @@ export class LLMClient implements IChatEngine {
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
     if (compositeur) toolCtx.compositeur = compositeur;
+    if (request.pieces?.ecran === "mur" && request.pieces.acteur.porte === "mur" && request.pieces.acteur.appareil) toolCtx.murAppareil = request.pieces.acteur.appareil;
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.
@@ -236,7 +238,7 @@ export class LLMClient implements IChatEngine {
     const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
-    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsAutoradioDeezer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy)), ...toAnthropicTools(outilsSon(turnPolicy)), ...(compositeur ? toAnthropicTools(outilsPieces(request, turnPolicy)) : [])], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
+    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsAutoradioDeezer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy)), ...toAnthropicTools(outilsSon(turnPolicy)), ...toAnthropicTools(outilsMur(request, turnPolicy)), ...(compositeur ? toAnthropicTools(outilsPieces(request, turnPolicy)) : [])], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,

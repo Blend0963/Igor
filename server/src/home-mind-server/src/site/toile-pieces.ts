@@ -67,6 +67,15 @@ export function reconnaitreToile(question: string, cameras: readonly string[] = 
   return undefined;
 }
 
+/**
+ * Le plan d'une demande de passages réglée (niveau 1) : l'écran passages si le réglage est gardé (le résolveur le
+ * remplit avec le réglage de ce mur), sinon une pièce texte avec la phrase de l'outil.
+ */
+export function planPassages(phrase: string, regle: boolean): PlanToile {
+  const p = regle ? versPieceIgor({ type: "passages" } as unknown as Piece) : versPieceIgor({ type: "texte", corps: phrase } as Piece);
+  return { v: 1, phrase: phrase.slice(0, MAX_PHRASE), pieces: p ? [p] : [], suite: [], niveau: 1, raison: RAISON_NIVEAU1 };
+}
+
 /** Un plan de l'ancien format (niveau 1, voix) au format des pièces. */
 export function depuisPlat(plan: Plan): PlanToile {
   const pieces = plan.pieces.map((p) => versPieceIgor(p)).filter((p): p is PieceIgor => !!p);
@@ -97,6 +106,8 @@ export async function remplir(plan: PlanToile, ctx: ContexteResolution): Promise
     if (Object.keys(p.donnees).length) return p;
     const r = await resoudre(p.type, p.ref, ctx);
     if (!r.ok) {
+      // Jamais une carte de passages vide : sans arrêt lisible, la pièce est retirée (la phrase reste).
+      if (p.type === "passages") return undefined;
       if (p.type === "explorer" && p.ref.itineraire) {
         let dit = r.erreur.replace(/ Ask the person[^]*$/, "");
         if (/^Plusieurs lieux/.test(dit)) dit += " Dites-moi lequel.";

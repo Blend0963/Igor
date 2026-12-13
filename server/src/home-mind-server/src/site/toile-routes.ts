@@ -29,7 +29,8 @@ import type { SceneCard } from "./scene.js";
 import { etatCle, type LireEtat } from "./mur-types.js";
 import { CENTIMES_PAR_COMPOSITION, MAX_ECRAN, MAX_PHRASE, PlafondToile, RAISON_ILLISIBLE, RAISON_NIVEAU2, RAISON_PLAFOND, TOILE_SYSTEM, parsePlan, toileQuestion } from "./toile.js";
 import type { SourceToile, TableauToile } from "./regisseur.js";
-import { depuisComposition, depuisPlat, pourLeRole, reconnaitreToile, remplir, texteSeulToile, type PlanToile } from "./toile-pieces.js";
+import { depuisComposition, depuisPlat, planPassages, pourLeRole, reconnaitreToile, remplir, texteSeulToile, type PlanToile } from "./toile-pieces.js";
+import { reconnaitrePassages } from "../pieces/passages-ligne.js";
 import { lireTypesAnnonces, type Composition, type TypePiece } from "../pieces/schema.js";
 import { piecesAcces } from "../pieces/demande.js";
 import type { ContexteResolution, EtatHa } from "../pieces/resolveurs.js";
@@ -64,6 +65,8 @@ export interface ToileDeps {
   apresPlan?: (appareil: string, question: string, plan: PlanToile) => void;
   /** Le plan en cours de chaque mur (site/mur/en-cours.ts) : `GET /toile/etat` en rend les pièces déjà composées. */
   enCours?: EnCoursMur;
+  /** Le réglage des passages d'un mur (site/mur/passages.ts `reglerPassagesMur`), pour la règle de niveau 1. */
+  reglerPassages?: (appareil: string, a: { ligne: string }) => Promise<{ phrase: string; regle: boolean }>;
 }
 
 export const MAX_QUESTION = 500;
@@ -112,7 +115,7 @@ function alarmeActive(d: ToileDeps): boolean {
 }
 
 /** Le contexte des résolveurs pour un rôle du mur (niveau 1 : aucun bouton ⚡, aucun jeton). */
-function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[]): ContexteResolution {
+function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[], appareil?: string): ContexteResolution {
   const a = piecesAcces();
   return {
     ecran: "mur",
@@ -122,8 +125,24 @@ function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[]): Co
     ...(a.geo ? { geo: a.geo } : {}),
     ...(a.entitesDeLaPiece ? { entitesDeLaPiece: a.entitesDeLaPiece } : {}),
     cartes,
+    ...(appareil ? { appareil } : {}),
     now: d.now ?? Date.now,
   };
+}
+
+/**
+ * « les prochains arrêts de la ligne J » (niveau 1, sans modèle) : règle les passages de CE mur, comme l'outil
+ * `regler_passages_mur`, et rend le plan (l'écran passages, ou la phrase). Rien sans appareil du mur connu.
+ */
+async function planDesPassages(d: ToileDeps, question: string, appareil: string | undefined): Promise<PlanToile | undefined> {
+  if (!appareil || !d.reglerPassages) return undefined;
+  const demande = reconnaitrePassages(question);
+  if (!demande) return undefined;
+  const r = await d.reglerPassages(appareil, demande).catch((e: unknown) => {
+    d.log?.(`[toile] réglage des passages en échec : ${cause(e)}`);
+    return undefined;
+  });
+  return r ? planPassages(r.phrase, r.regle) : undefined;
 }
 
 /**
@@ -131,8 +150,15 @@ function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[]): Co
  * tour d'Igor a composées (le mur). Sans composition : la voix de la maison compose encore par `oneShot`, sous
  * le plafond ; le mur montre la réponse en texte. Le niveau 1 ne consomme pas le plafond.
  */
-export async function composerEtPublier(d: ToileDeps, question: string, reponse: string, source: SourceToile, role: Role, ecran?: string, composition?: Composition): Promise<PlanToile> {
+export async function composerEtPublier(d: ToileDeps, question: string, reponse: string, source: SourceToile, role: Role, ecran?: string, composition?: Composition, appareil?: string): Promise<PlanToile> {
   const cartes = d.catalogue(role);
+  // Les passages d'une ligne, dits : le même réglage que l'outil (qui a déjà posé sa composition, le cas échéant).
+  const passages = composition ? undefined : await planDesPassages(d, question, appareil);
+  if (passages) {
+    const plein = await remplir(passages, contexteMur(d, role, cartes, appareil));
+    d.tableau.publier(plein, source);
+    return plein;
+  }
   let plan = reconnaitreToile(question, camerasLisibles(d, role, cartes));
   if (plan) {
     if (reponse.trim()) plan = { ...plan, phrase: reponse.trim().slice(0, MAX_PHRASE) };
@@ -201,6 +227,14 @@ export function createToileRouter(d: ToileDeps): Router {
       });
       if (!p) continue;
       const plein = await remplir(p, contexteMur(d, role, cartes));
+      d.tableau.publier(plein, "mur");
+      if (appareil) d.apresPlan?.(appareil, question, plein);
+      res.json({ plan: pourLeRole(plein, cartes) });
+      return;
+    }
+    const reglage = reponseAttendue ? undefined : await planDesPassages(d, question, appareil);
+    if (reglage) {
+      const plein = await remplir(reglage, contexteMur(d, role, cartes, appareil));
       d.tableau.publier(plein, "mur");
       if (appareil) d.apresPlan?.(appareil, question, plein);
       res.json({ plan: pourLeRole(plein, cartes) });

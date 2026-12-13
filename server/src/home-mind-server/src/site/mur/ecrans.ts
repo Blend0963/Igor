@@ -6,7 +6,8 @@
  *   GET  /toile/accueil            agenda du jour, « En ce moment » (moments, autres), lumières allumées, épingles, nuit
  *   GET  /toile/maison             les pièces et leurs appareils (états, sans jeton)
  *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
- *   GET  /toile/passages           les passages de l'arrêt le plus proche de la maison
+ *   GET  /toile/passages           les passages réglés pour ce mur, sinon ceux de l'arrêt le plus proche de la maison
+ *   POST /toile/passages/annuler   remet le réglage d'avant (404 s'il n'y en a pas)
  *   GET  /toile/recents            les Récents de ce mur
  *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
  *   POST /toile/recents/epingle    {id, oui}
@@ -123,7 +124,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -219,8 +220,26 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   });
 
   router.get("/toile/passages", async (req: AvecRole, res: Response) => {
-    if (!garde(req, res)) return;
-    res.json(d.passages ? await d.passages.proches() : { etat: "indisponible", departs: [] });
+    const g = garde(req, res);
+    if (!g) return;
+    // Le réglage de CE mur (sa ligne, son arrêt), sinon l'arrêt le plus proche. « aucun » : la page cache la carte.
+    res.json(d.passages ? await d.passages.proches(g.appareil) : { etat: "indisponible", departs: [] });
+  });
+
+  // « Annuler » sous « Réglé… » : remet le réglage d'avant de ce mur (rôle `wall`, clé présente).
+  router.post("/toile/passages/annuler", corps, (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    if (Object.keys((req.body ?? {}) as object).length) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!memoire.annulerPassages(g.appareil)) {
+      res.status(404).json({ error: "rien à annuler" });
+      return;
+    }
+    log("[mur] réglage des passages annulé");
+    res.json({ ok: true });
   });
 
   /** L'agenda du jour du propriétaire de ce mur (heure et titre) ; `panne` quand il est illisible. */
@@ -249,7 +268,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     };
     // Les passages ne sont lus que s'il y a un rendez-vous proche : jamais un appel à igor-geo pour rien.
     let passages = false;
-    if (!nuit && d.passages && rendezVousProche(agenda, t)) passages = ((await d.passages.proches().catch(() => undefined))?.departs.length ?? 0) > 0;
+    if (!nuit && d.passages && rendezVousProche(agenda, t)) passages = ((await d.passages.proches(appareil).catch(() => undefined))?.departs.length ?? 0) > 0;
     const proposition = proposer({ ...base, nuit, passages });
     return { candidats: candidatsDuMur({ ...base, ...(proposition ? { proposition: proposition.moment } : {}) }), ...(proposition ? { proposition } : {}) };
   };

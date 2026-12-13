@@ -10,7 +10,7 @@
 import type { GeoRelay } from "../geo-relay.js";
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import { enregistrerResolveur } from "../../pieces/resolveurs.js";
-import type { MemoireMur, ReglagePassages } from "./memoire-mur.js";
+import { ARRET_MAX, LIGNE_MAX, SENS_MAX, type MemoireMur, type ReglagePassages } from "./memoire-mur.js";
 
 export const ARRETS = ["station", "halt", "subway_entrance", "tram_stop", "bus_stop", "platform", "ferry_terminal"];
 /** Les sortes d'arrêts que `places/box` connaît (geo : lieux_boite.py SORTES). */
@@ -56,16 +56,13 @@ interface ArretProche {
   lat: number;
   lon: number;
 }
-type Chargement = { etat: "ok"; arrets: ArretProche[] } | { etat: "indisponible" | "aucun" };
+type Chargement = { etat: "ok"; arrets: ArretProche[] } | { etat: "indisponible" } | { etat: "aucun" };
 
 /** Au plus tant d'arrêts interrogés pour trouver celui qui sert une ligne. */
 export const ARRETS_INTERROGES = 8;
 /** Les arrêts proches gardés (les plus proches d'abord). */
 const ARRETS_GARDES = 12;
 const GARDES_PAR_MUR = 20;
-export const ARRET_MAX = 80;
-export const LIGNE_MAX = 20;
-export const SENS_MAX = 80;
 
 export interface DemandeReglage {
   ligne?: string;
