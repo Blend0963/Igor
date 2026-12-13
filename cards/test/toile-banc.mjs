@@ -266,7 +266,7 @@ export const ACCUEIL = {
   envoyer: true,
   nuit: { active: false, eteindre: false, restes: [] },
 };
-export const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, departs: [{ mode: "bus", ligne: "4", direction: "Hôtel de ville", min: 3, retard: 2 }, { mode: "tram", ligne: "T1", direction: "Campus", min: 7 }, { mode: "train", ligne: "TER", direction: "Nord", min: 14 }] };
+export const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, departs: [{ mode: "bus", ligne: "4", direction: "Hôtel de ville", min: 3, retard: 2, couleur: "#B5427F", texte: "#FFFFFF" }, { mode: "tram", ligne: "T1", direction: "Campus", min: 7 }, { mode: "train", ligne: "TER", direction: "Nord", min: 14 }] };
 const J = (c) => c.repeat(22);
 export const MAISON = {
   pieces: [

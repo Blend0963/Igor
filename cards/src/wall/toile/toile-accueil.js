@@ -29,7 +29,7 @@
     ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
-    ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
+    ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); } .accueil .ciel svg { width: 60px; height: 60px; fill: var(--t-fg); align-self: center; } .accueil .heures svg { display: block; width: 34px; height: 34px; margin: 4px auto 0; fill: var(--t-fg); }",
     ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
     ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 14px; }",
@@ -181,6 +181,8 @@
         if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
         cMeteo.hidden = false;
         var c = el("div", "ciel", meteo);
+        // Le pictogramme du ciel (toile-meteo.js : codes WMO et conditions de Home Assistant), le soir en lune.
+        meteoMurIcone(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour, c);
         el("b", "", c, piecesDeg(mt.maintenant.temp));
         el("span", "", c, piecesCiel(mt.maintenant.code));
         var hs = el("div", "heures", meteo);
@@ -188,6 +190,7 @@
           var d = el("div", "", hs);
           var t = new Date(h.t);
           d.appendChild(document.createTextNode(isFinite(t.getTime()) ? pad(t.getHours()) + " h" : ""));
+          meteoMurIcone(h.code != null ? h.code : h.condition, h.jour, d);
           el("b", "", d, piecesDeg(h.temp));
           if (typeof h.pluieProba === "number" && h.pluieProba >= 30) el("i", "", d, Math.round(h.pluieProba) + " %");
         });

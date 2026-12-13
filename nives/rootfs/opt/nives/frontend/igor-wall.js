@@ -26122,7 +26122,7 @@
     ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
-    ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
+    ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); } .accueil .ciel svg { width: 60px; height: 60px; fill: var(--t-fg); align-self: center; } .accueil .heures svg { display: block; width: 34px; height: 34px; margin: 4px auto 0; fill: var(--t-fg); }",
     ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
     ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 14px; }",
@@ -26274,6 +26274,8 @@
         if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
         cMeteo.hidden = false;
         var c = el("div", "ciel", meteo);
+        // Le pictogramme du ciel (toile-meteo.js : codes WMO et conditions de Home Assistant), le soir en lune.
+        meteoMurIcone(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour, c);
         el("b", "", c, piecesDeg(mt.maintenant.temp));
         el("span", "", c, piecesCiel(mt.maintenant.code));
         var hs = el("div", "heures", meteo);
@@ -26281,6 +26283,7 @@
           var d = el("div", "", hs);
           var t = new Date(h.t);
           d.appendChild(document.createTextNode(isFinite(t.getTime()) ? pad(t.getHours()) + " h" : ""));
+          meteoMurIcone(h.code != null ? h.code : h.condition, h.jour, d);
           el("b", "", d, piecesDeg(h.temp));
           if (typeof h.pluieProba === "number" && h.pluieProba >= 30) el("i", "", d, Math.round(h.pluieProba) + " %");
         });
@@ -27244,7 +27247,7 @@
       var cle = (d.mode || "") + "|" + (d.line || "") + "|" + (d.direction || "");
       var g = parCle[cle];
       if (!g) {
-        g = parCle[cle] = { mode: exTexte(d.mode, 20), ligne: exTexte(d.line, 12), direction: exTexte(d.direction, 60), couleur: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#6e8494", texte: /^#[0-9a-f]{6}$/i.test(d.text_color || "") ? d.text_color : "#ffffff", mins: [], retard: 0, temps_reel: false };
+        g = parCle[cle] = { mode: exTexte(d.mode, 20), ligne: exTexte(d.line, 12), direction: exTexte(d.direction, 60), couleur: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "", texte: /^#[0-9a-f]{6}$/i.test(d.text_color || "") ? d.text_color : "", mins: [], retard: 0, temps_reel: false };
         groupes.push(g);
       }
       if (g.mins.length < 2) g.mins.push(Math.max(0, Math.round(d.min)));
@@ -27260,10 +27263,28 @@
   function exPastille(parent, mode, ligne, couleur, texte) {
     var pre = mode === "Métro" ? "M " : mode === "RER" ? "RER " : mode === "Tram" && !/^T/i.test(ligne) ? "T" : "";
     var p = el("i", "pastille", parent, (pre + (ligne || mode || "?")).slice(0, 10));
-    // Des couleurs venues du service : seulement un « #rrggbb », comme la frise de l'itinéraire (explorer-fiches.js).
-    p.style.background = /^#[0-9a-f]{6}$/i.test(couleur || "") ? couleur : "#6e8494";
-    p.style.color = /^#[0-9a-f]{6}$/i.test(texte || "") ? texte : "#fff";
+    // Les couleurs officielles de la ligne, venues du service (PRIM, SNCF…) : seulement un « #rrggbb », comme la frise
+    // de l'itinéraire (explorer-fiches.js). Sans couleur (ou le gris par défaut du service), celle du mode. Le texte
+    // garde la couleur donnée si elle se lit (contraste ≥ 3, gros caractères gras), sinon blanc ou noir.
+    var fond = /^#[0-9a-f]{6}$/i.test(couleur || "") && couleur.toLowerCase() !== "#6e8494" ? couleur : exCouleurMode(mode);
+    p.style.background = fond;
+    p.style.color = exTexteLisible(fond, texte);
     return p;
+  }
+  var EX_COULEURS_MODES = [[/metro/, "#3d7cc9"], [/rer/, "#8a5cc2"], [/tram/, "#2e9c7c"], [/bus|car\b|autocar/, "#c8892c"], [/train|ter|transilien|tgv|intercit/, "#8c6a4a"], [/cable|funi|navette|bateau|ferry/, "#4d93a8"]];
+  function exCouleurMode(mode) {
+    var m = String(mode || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (var i = 0; i < EX_COULEURS_MODES.length; i++) if (EX_COULEURS_MODES[i][0].test(m)) return EX_COULEURS_MODES[i][1];
+    return "#6e8494";
+  }
+  function exLuminance(hex) {
+    var v = [1, 3, 5].map(function (i) { var c = parseInt(hex.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  function exContraste(a, b) { var x = exLuminance(a), y = exLuminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function exTexteLisible(fond, texte) {
+    if (/^#[0-9a-f]{6}$/i.test(texte || "") && exContraste(fond, texte) >= 3) return texte;
+    return exContraste(fond, "#ffffff") >= exContraste(fond, "#000000") ? "#ffffff" : "#000000";
   }
   // « En partant maintenant (6 min à pied), vous attrapez le 1 de 14:10 » : le premier départ qu'on peut attraper.
   function exConseil(groupes, marche, maintenant) {
@@ -29836,6 +29857,13 @@
     orage: "M6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14H7A1,1 0 0,1 8,15A1,1 0 0,1 7,16H6M12,11H15L13,15H15L11.25,22L12,17H9.5L12,11Z",
     brouillard: "M3,15H13A1,1 0 0,1 14,16A1,1 0 0,1 13,17H3A1,1 0 0,1 2,16A1,1 0 0,1 3,15M16,15H21A1,1 0 0,1 22,16A1,1 0 0,1 21,17H16A1,1 0 0,1 15,16A1,1 0 0,1 16,15M1,12A5,5 0 0,1 6,7C7,4.65 9.3,3 12,3C15.43,3 18.24,5.66 18.5,9.03L19,9C21.19,9 22.97,10.76 23,13H21A2,2 0 0,0 19,11H17V10A5,5 0 0,0 12,5C9.5,5 7.45,6.82 7.06,9.19C6.73,9.07 6.37,9 6,9A3,3 0 0,0 3,12C3,12.35 3.06,12.69 3.17,13H1.1L1,12M3,19H5A1,1 0 0,1 6,20A1,1 0 0,1 5,21H3A1,1 0 0,1 2,20A1,1 0 0,1 3,19M8,19H21A1,1 0 0,1 22,20A1,1 0 0,1 21,21H8A1,1 0 0,1 7,20A1,1 0 0,1 8,19Z"
   };
+  // Pictogrammes ajoutés (0.90.0) : grêle, vent, phénomène exceptionnel (dessins d'Igor, 24 × 24).
+  METEO_MUR_ICONES.grele = "M6,14A1,1 0 0,1 7,15A1,1 0 0,1 6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14M8 17a1.3 1.3 0 1 0 0 2.6A1.3 1.3 0 0 0 8 17zm4 2.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM16 17a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z";
+  METEO_MUR_ICONES.vent = "M3 8h11.5A2.5 2.5 0 1 0 12 5.5h-2A4.5 4.5 0 1 1 14.5 10H3zm0 4h15.5a3.5 3.5 0 1 1-3.5 3.5h2a1.5 1.5 0 1 0 1.5-1.5H3zm0 4h8v2H3z";
+  METEO_MUR_ICONES.alerte = "M12 2 1 21h22zm-1 7h2v6h-2zm0 8h2v2h-2z";
+  // Les conditions de Home Assistant (weather.*) vers les mêmes pictogrammes que les codes WMO.
+  var METEO_MUR_HA = { "sunny": "soleil", "clear-night": "lune", "partlycloudy": "peu", "cloudy": "nuage", "fog": "brouillard", "rainy": "pluie", "pouring": "forte",
+    "lightning": "orage", "lightning-rainy": "orage", "snowy": "neige", "snowy-rainy": "neige", "hail": "grele", "windy": "vent", "windy-variant": "vent", "exceptional": "alerte" };
   var TOILE_METEO_CSS = [
     ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 28px 40px 48px; display: flex; flex-direction: column; gap: 26px; font-size: 24px; }",
     ".meteo-mur .m-tete { display: flex; align-items: center; gap: 28px; }",
@@ -29881,15 +29909,19 @@
       85: "Averses de neige", 86: "Averses de neige", 95: "Orage", 96: "Orage et grêle", 99: "Orage et grêle" };
     return t[c] || "";
   }
+  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…).
   function meteoMurIcone(code, jour, parent) {
     var c = Number(code), k = "nuage";
-    if (c === 0) k = jour === false ? "lune" : "soleil";
+    if (typeof code === "string" && METEO_MUR_HA[code]) { k = METEO_MUR_HA[code]; if (jour === false && (k === "soleil" || k === "peu")) k = "lune"; }
+    else if (typeof code !== "number" && !(typeof code === "string" && code.trim() !== "" && isFinite(c))) k = "nuage";
+    else if (c === 0) k = jour === false ? "lune" : "soleil";
     else if (c === 1 || c === 2) k = jour === false ? "lune" : "peu";
     else if (c === 45 || c === 48) k = "brouillard";
     else if (c >= 51 && c <= 57) k = "bruine";
     else if (c === 65 || c === 82) k = "forte";
     else if ((c >= 61 && c <= 67) || (c >= 80 && c <= 81)) k = "pluie";
     else if ((c >= 71 && c <= 77) || c === 85 || c === 86) k = "neige";
+    else if (c === 96 || c === 99) k = "grele";
     else if (c >= 95) k = "orage";
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");

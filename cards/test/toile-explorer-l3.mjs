@@ -177,8 +177,8 @@ const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, 
   // ----- l'accueil : pastilles colorées, touchables -----
   await aller(page, "accueil");
   await page.waitForTimeout(600);
-  const lignes = await dansToile(page, (r) => [...r.querySelectorAll(".accueil .passages button.ligne")].map((b) => ({ t: b.textContent, fond: b.querySelector(".pastille").style.background.replace(/\s/g, ""), h: b.getBoundingClientRect().height })));
-  check("accueil : chaque passage est un bouton avec sa pastille colorée (couleur fausse → défaut)", lignes.length === 3 && lignes[0].fond === "rgb(205,200,63)" && lignes[1].fond === "rgb(46,125,50)" && lignes[2].fond === "rgb(110,132,148)" && lignes.every((l) => l.h >= 56), JSON.stringify(lignes));
+  const lignes = await dansToile(page, (r) => [...r.querySelectorAll(".accueil .passages button.ligne")].map((b) => ({ t: b.textContent, fond: b.querySelector(".pastille").style.background.replace(/\s/g, ""), encre: b.querySelector(".pastille").style.color.replace(/\s/g, ""), h: b.getBoundingClientRect().height })));
+  check("accueil : chaque passage est un bouton avec la couleur officielle de sa ligne (couleur fausse → celle du mode), texte lisible", lignes.length === 3 && lignes[0].fond === "rgb(205,200,63)" && lignes[0].encre === "rgb(0,0,0)" && lignes[1].fond === "rgb(46,125,50)" && lignes[1].encre === "rgb(255,255,255)" && lignes[2].fond === "rgb(46,156,124)" && lignes[2].encre === "rgb(0,0,0)" && lignes.every((l) => l.h >= 56), JSON.stringify(lignes));
   await capture(page, "L3-accueil-passages.png");
   await toucher(page, (r) => [...r.querySelectorAll(".accueil .passages button.ligne")][1]);
   await page.waitForTimeout(900);

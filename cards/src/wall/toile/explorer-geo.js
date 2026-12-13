@@ -119,7 +119,7 @@
       var cle = (d.mode || "") + "|" + (d.line || "") + "|" + (d.direction || "");
       var g = parCle[cle];
       if (!g) {
-        g = parCle[cle] = { mode: exTexte(d.mode, 20), ligne: exTexte(d.line, 12), direction: exTexte(d.direction, 60), couleur: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#6e8494", texte: /^#[0-9a-f]{6}$/i.test(d.text_color || "") ? d.text_color : "#ffffff", mins: [], retard: 0, temps_reel: false };
+        g = parCle[cle] = { mode: exTexte(d.mode, 20), ligne: exTexte(d.line, 12), direction: exTexte(d.direction, 60), couleur: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "", texte: /^#[0-9a-f]{6}$/i.test(d.text_color || "") ? d.text_color : "", mins: [], retard: 0, temps_reel: false };
         groupes.push(g);
       }
       if (g.mins.length < 2) g.mins.push(Math.max(0, Math.round(d.min)));
@@ -135,10 +135,28 @@
   function exPastille(parent, mode, ligne, couleur, texte) {
     var pre = mode === "Métro" ? "M " : mode === "RER" ? "RER " : mode === "Tram" && !/^T/i.test(ligne) ? "T" : "";
     var p = el("i", "pastille", parent, (pre + (ligne || mode || "?")).slice(0, 10));
-    // Des couleurs venues du service : seulement un « #rrggbb », comme la frise de l'itinéraire (explorer-fiches.js).
-    p.style.background = /^#[0-9a-f]{6}$/i.test(couleur || "") ? couleur : "#6e8494";
-    p.style.color = /^#[0-9a-f]{6}$/i.test(texte || "") ? texte : "#fff";
+    // Les couleurs officielles de la ligne, venues du service (PRIM, SNCF…) : seulement un « #rrggbb », comme la frise
+    // de l'itinéraire (explorer-fiches.js). Sans couleur (ou le gris par défaut du service), celle du mode. Le texte
+    // garde la couleur donnée si elle se lit (contraste ≥ 3, gros caractères gras), sinon blanc ou noir.
+    var fond = /^#[0-9a-f]{6}$/i.test(couleur || "") && couleur.toLowerCase() !== "#6e8494" ? couleur : exCouleurMode(mode);
+    p.style.background = fond;
+    p.style.color = exTexteLisible(fond, texte);
     return p;
+  }
+  var EX_COULEURS_MODES = [[/metro/, "#3d7cc9"], [/rer/, "#8a5cc2"], [/tram/, "#2e9c7c"], [/bus|car\b|autocar/, "#c8892c"], [/train|ter|transilien|tgv|intercit/, "#8c6a4a"], [/cable|funi|navette|bateau|ferry/, "#4d93a8"]];
+  function exCouleurMode(mode) {
+    var m = String(mode || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (var i = 0; i < EX_COULEURS_MODES.length; i++) if (EX_COULEURS_MODES[i][0].test(m)) return EX_COULEURS_MODES[i][1];
+    return "#6e8494";
+  }
+  function exLuminance(hex) {
+    var v = [1, 3, 5].map(function (i) { var c = parseInt(hex.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  function exContraste(a, b) { var x = exLuminance(a), y = exLuminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function exTexteLisible(fond, texte) {
+    if (/^#[0-9a-f]{6}$/i.test(texte || "") && exContraste(fond, texte) >= 3) return texte;
+    return exContraste(fond, "#ffffff") >= exContraste(fond, "#000000") ? "#ffffff" : "#000000";
   }
   // « En partant maintenant (6 min à pied), vous attrapez le 1 de 14:10 » : le premier départ qu'on peut attraper.
   function exConseil(groupes, marche, maintenant) {

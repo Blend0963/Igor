@@ -62,6 +62,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   const ph = await dansToile(page, (r) => { const e = r.querySelector(".accueil .phrase-igor"); if (!e) return null; const x = e.getBoundingClientRect(), h = r.querySelector(".accueil .heure").getBoundingClientRect(); return { t: e.textContent, mot: (e.querySelector(".mot") || {}).textContent, haut: x.top < h.top }; });
   check("la phrase d'Igor est en haut de l'accueil, avec son mot coloré", ph && ph.t === "Il fait 8 °C et le ciel est voilé." && ph.mot === "8 °C" && ph.haut);
   check("une seule lecture au départ", s.phrases === 1);
+  check("la météo de l'accueil a son pictogramme du ciel, et chaque heure le sien", await dansToile(page, (r) => !!r.querySelector(".accueil .ciel svg path") && [...r.querySelectorAll(".accueil .heures > div")].every((d) => !!d.querySelector("svg path"))));
   s.texte = "Pluie probable vers 15 h.";
   await avancer(page, 9 * 60000, 20000);
   check("pas de relecture avant 10 minutes", s.phrases === 1);
