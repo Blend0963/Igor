@@ -8,14 +8,17 @@
  *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
  *   GET  /toile/passages           les passages réglés pour ce mur, sinon ceux de l'arrêt le plus proche de la maison
  *   POST /toile/passages/annuler   remet le réglage d'avant (404 s'il n'y en a pas)
+ *   GET  /toile/mots               la liste de mots français du clavier (texte brut, un mot par ligne, mise en cache)
  *   GET  /toile/recents            les Récents de ce mur
  *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
  *   POST /toile/recents/jeter      {recent_id|plan_id, piece?} : une fenêtre part à la corbeille ; le Récent de ce mur est oublié un jour plus tard (404 s'il est inconnu)
+ *   GET  /toile/options?e=<entité> la feuille d'options d'un appareil (appui long ; jetons, dont « avec valeur »)
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
- *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
+ *   POST /toile/envoyer            {lat, lon, nom?, mode?} → l'ordre `destination` aux téléphones du propriétaire du mur
+ *   POST /toile/trajet, /toile/lieu   l'Explorer du mur : le trajet en quatre modes, l'avis d'Igor (explorer-routes.ts)
  *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
  *
@@ -32,10 +35,13 @@ import type { PlanToile } from "../toile-pieces.js";
 import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
 import { FICHES, fabriqueJetons, jetonFiche, type JetonsFiche } from "./jetons-mur.js";
 import { ficheDe, voisinesDe } from "./fiche.js";
+import { monterOptions } from "./options-route.js";
+import { monterChiffres } from "./chiffres.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
-import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
-import { blocNuit, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
+import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
+import { readFileSync } from "node:fs";
+import { maisonNoire, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
 import type { ReponseAgir, Toucheur } from "../../pieces/agir-routes.js";
 import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_ALERTE_MS, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
 import { proposer, rendezVousProche, type Geste, type PropositionFaite } from "./propositions.js";
@@ -45,7 +51,13 @@ import { PhraseQuota } from "../../llm/phrase.js";
 import { AGIR_PAR_JOUR, AGIR_PAR_MINUTE } from "../../pieces/agir-routes.js";
 import { VIDES } from "./reglages-moments.js";
 import type { SourcePassages } from "./passages.js";
+
+/** Le nom donné au téléphone quand le mur envoie un lieu sans nom (une pièce de la conversation). */
+const NOM_PAR_DEFAUT = "Lieu choisi sur le mur";
 import { piecesVivantes, type RecentsMur, type Recent } from "./recents.js";
+import { monterExplorerMur } from "./explorer-routes.js";
+import { MODES_DESTINATION, type ModeDestination } from "../device-messages.js";
+import type { PhraseLieu } from "../../llm/phrase-lieu.js";
 
 export interface PorteeMur {
   lisible: (id: string) => boolean;
@@ -61,6 +73,8 @@ export interface RendezVous {
 export interface DepsEcrans {
   readState: LireEtat;
   etats: () => Promise<readonly EtatHa[]>;
+  /** L'historique pour « La maison en chiffres » (essais) ; absent : celui des pièces d'Igor (piecesAcces). */
+  historiqueChiffres?: (id: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
   /** Les pièces de Home Assistant (TopologyScanner) ; vide : « Toute la maison ». */
   pieces: () => readonly PieceHa[];
   /** Le registre de Home Assistant (site/mur/registre.ts) : entités cachées, appareils ; absent ou en panne : undefined. */
@@ -80,10 +94,16 @@ export interface DepsEcrans {
   rouvrir: (role: Role, appareil: string, r: Recent) => Promise<PlanToile | undefined>;
   /** L'id du Récent que `rouvrir` vient de garder pour ce mur (rendu avec le plan), si le cœur le connaît. */
   recentId?: (appareil: string) => string | undefined;
-  /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
-  envoyerLien?: (personne: string, lien: string) => number;
-  /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
-  eteindreEcran?: (appareil: string) => boolean;
+  /** « Au téléphone » : l'ordre `destination` aux téléphones `phone: "tout"` de cette personne ; leur nombre. */
+  envoyerDestination?: (personne: string, d: { value: ModeDestination; nom: string; lat: number; lon: number }) => number;
+  /** « L'avis d'Igor » sur un lieu touché dans l'Explorer (llm/phrase-lieu.ts) ; absent : 503. */
+  lieu?: PhraseLieu;
+  /**
+   * « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul, puis l'accusé de réception de l'agent du mur
+   * (au plus 5 s) : « accuse » (l'agent l'a reçu), « sans_accuse » (rien en 5 s : agent absent ou coupé),
+   * « injoignable » (appareil inconnu ou retiré, l'ordre n'est pas parti).
+   */
+  eteindreEcran?: (appareil: string) => Promise<"accuse" | "sans_accuse" | "injoignable">;
   geo?: GeoRelay;
   /**
    * Les quotas du mur (ceux de `POST /toile/demander`, site/toile-routes.ts `Admission`) : « Rouvrir » un Récent qui
@@ -98,6 +118,10 @@ export interface DepsEcrans {
   memoire?: MemoireMur;
   /** `mur-moments.json` (sonnettes, alertes, fins) ; sans lui, aucune sonnette et les alertes par défaut. */
   reglagesMoments?: () => ReglagesMoments;
+  /** La phrase de tête du moment de cette personne (site/moments/moteur.ts `phraseMur`), gardée côté cœur : pas d'appel au modèle par lecture. */
+  phraseMoment?: (personne: string | undefined) => Promise<{ phrase: string; mot: string | null } | undefined>;
+  /** Le fichier de mots français du clavier du mur (liste de fréquence libre, public/site/mur-mots-fr.txt) ; absent : 404. */
+  motsFr?: string;
   /** Le toucher d'un bouton ⚡ par le chemin de `POST /pieces/agir` (jeton revérifié, second toucher des actions lourdes). */
   agir?: (t: Toucheur, corps: { jeton: string }) => Promise<ReponseAgir>;
   now?: () => number;
@@ -122,19 +146,13 @@ export function journee(now: number, fuseau: string): { de: number; a: number } 
   return { de, a: de + 86_400_000 };
 }
 
-/** Un lien https vers OpenStreetMap pour ce point (jamais Google). */
-export function lienCarte(lat: number, lon: number): string {
-  const la = lat.toFixed(5), lo = lon.toFixed(5);
-  return `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`;
-}
-
 export function createEcransMurRouter(d: DepsEcrans): Router {
   const router = Router();
   const now = d.now ?? Date.now;
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment", "/toile/phrase"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -154,13 +172,18 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const reglagesMoments = d.reglagesMoments ?? (() => VIDES);
   const jetonsPour = (role: Role, appareil: string, p: PorteeMur) => fabriqueJetons({ porte: "mur", personne: "maison", role: role.name, appareil }, p.droits);
 
+  // La feuille d'options d'un appareil (appui long dans la Maison, options-route.ts).
+  monterOptions(router, { garde, portee: d.portee, etats: d.etats, jetonsPour: async (role, appareil) => jetonsPour(role, appareil, await d.portee(role)), now, log });
+  // « La maison en chiffres » de l'accueil (chiffres.ts) : lecture seule.
+  monterChiffres(router, { garde, portee: d.portee, etats: d.etats, pieces: d.pieces, ...(d.historiqueChiffres ? { historique: d.historiqueChiffres } : {}), now });
+
   router.get("/toile/maison", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
     try {
       const p = await d.portee(g.role);
       const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
-      res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map(({ appareilId, ...a }) => a) })), reseau: v.reseau.length > 0 });
+      res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map((a) => pourLeMur(a)) })), reseau: v.reseau.length > 0 });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }
@@ -312,18 +335,49 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const { candidats } = await calculerMoments(g.appareil, p, etats, agenda, t);
     // `?tous=1` : le panneau « et N autres » demande tous les moments (20 au plus) ; mêmes règles d'accès.
     const plafond = req.query.tous === "1" ? MOMENTS_TOUS_MAX : MOMENTS_MAX;
-    const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
+    const noir = maisonNoire({ eteinteDepuis: d.eteinteDepuis?.(), delaiS: d.regles?.()?.delai_s, now: t });
     res.json({
       a: t,
       agenda,
       allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
       epingles: d.recents.epingles(g.appareil).map((r) => ({ ...r, pieces: piecesVivantes(r) })).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
-      envoyer: !!(d.envoyerLien && personne),
+      envoyer: !!(d.envoyerDestination && personne),
       moments: candidats.slice(0, plafond).map((c) => c.moment),
       autres: Math.max(0, candidats.length - plafond),
-      nuit,
+      noir,
       ...(pannes.length ? { pannes } : {}),
     });
+  });
+
+  // La phrase d'Igor en haut de l'accueil : celle du widget du téléphone (« phrase du moment »), relue par le mur
+  // toutes les 10 min. Le moteur la garde 20 min : aucun appel au modèle ici. Absente : 204 (le mur se tait).
+  // La liste de mots français de la correction du clavier : servie à part (jamais dans igor-wall.js), gardée en cache
+  // par le navigateur du mur ; texte brut, un mot par ligne, mêmes règles d'accès que le reste du mur.
+  let motsCache: string | undefined;
+  router.get("/toile/mots", (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    try {
+      if (!d.motsFr) { res.status(404).end(); return; }
+      motsCache ??= readFileSync(d.motsFr, "utf8");
+      res.set("Cache-Control", "private, max-age=86400").type("text/plain; charset=utf-8").send(motsCache);
+    } catch {
+      res.status(404).end();
+    }
+  });
+
+  router.get("/toile/phrase", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    try {
+      const p = d.phraseMoment ? await d.phraseMoment(d.proprietaire(g.appareil)) : undefined;
+      const phrase = typeof p?.phrase === "string" ? p.phrase.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+      if (!phrase) { res.status(204).end(); return; }
+      const mot = typeof p?.mot === "string" && p.mot && phrase.includes(p.mot) ? p.mot : null;
+      res.json({ phrase, mot });
+    } catch {
+      res.status(204).end();
+    }
   });
 
   const CHOIX = new Set(["oui", "non", "plus_tard"]);
@@ -331,6 +385,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   // touchers simultanés n'agissent qu'une fois (le second reçoit 409).
   const quota = new PhraseQuota(now, AGIR_PAR_MINUTE, AGIR_PAR_JOUR);
   const enCours = new Set<string>();
+  // Les gestes qui n'appellent ni le modèle ni Home Assistant mais mettent un ordre en file ou une notification
+  // chez le propriétaire : 10 par minute et par mur (M3, M4).
+  const quotaVeille = new PhraseQuota(now, 10, 500);
+  const quotaEnvoi = new PhraseQuota(now, 10, 200);
   const NON_MASQUE_MS = 24 * 3_600_000;
 
   // Oui, Non, Plus tard : « Oui » n'appelle jamais le modèle ; chaque règle a son geste. Le moment est recalculé
@@ -519,27 +577,37 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     res.json({ ok: true });
   });
 
+  // « Au téléphone » : le lieu et le mode choisis partent en ordre `destination` (contrat L3 ↔ application) ;
+  // l'application ouvre Explorer sur ce lieu, rien ne se lance sans l'utilisateur. 0 téléphone : la page le dit.
   router.post("/toile/envoyer", corps, (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
-    const b = (req.body ?? {}) as { lat?: unknown; lon?: unknown };
+    const b = (req.body ?? {}) as { lat?: unknown; lon?: unknown; nom?: unknown; mode?: unknown };
     const ok = (x: unknown, m: number): x is number => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= m;
-    if (!ok(b.lat, 90) || !ok(b.lon, 180) || Object.keys(b).some((k) => !["lat", "lon", "nom"].includes(k))) {
+    const mode = b.mode === undefined ? "transit" : b.mode;
+    if (typeof b !== "object" || Array.isArray(b) || !ok(b.lat, 90) || !ok(b.lon, 180) || (b.nom !== undefined && (typeof b.nom !== "string" || b.nom.length > 480))
+      || !(MODES_DESTINATION as readonly unknown[]).includes(mode) || Object.keys(b).some((k) => !["lat", "lon", "nom", "mode"].includes(k))) {
       res.status(400).json({ error: "bad request" });
       return;
     }
     const personne = d.proprietaire(g.appareil);
-    if (!personne || !d.envoyerLien) {
+    if (!personne || !d.envoyerDestination) {
       res.status(404).json({ error: "aucun téléphone" });
       return;
     }
-    const n = d.envoyerLien(personne, lienCarte(b.lat, b.lon));
-    log(`[mur] lieu envoyé au téléphone (${n})`);
+    if (!quotaEnvoi.take(g.appareil)) {
+      res.status(429).json({ error: "trop de demandes" });
+      return;
+    }
+    // Une pièce de la conversation peut envoyer un lieu sans nom : le téléphone en reçoit un par défaut.
+    const nom = typeof b.nom === "string" && b.nom.trim() ? b.nom : NOM_PAR_DEFAUT;
+    const n = d.envoyerDestination(personne, { value: mode as ModeDestination, nom, lat: b.lat, lon: b.lon });
+    log(`[mur] trajet envoyé au téléphone (${n})`);
     res.json({ ok: true, telephones: n });
   });
 
   // « Éteindre l'écran » : sans la clé (un geste sans danger, sur ce mur seul : jamais un autre appareil).
-  router.post("/toile/ecran/veille", corps, (req: AvecRole, res: Response) => {
+  router.post("/toile/ecran/veille", corps, async (req: AvecRole, res: Response) => {
     // Clé retirée, le rôle effectif est le rôle verrouillé (jamais `wall`) : la porte du mur n'a posé
     // `murDevice` et `murVerrouille` qu'après avoir vérifié que le rôle de BASE de l'appareil est un mur.
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
@@ -551,13 +619,31 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(400).json({ error: "bad request" });
       return;
     }
-    if (!d.eteindreEcran?.(appareil)) {
+    if (!quotaVeille.take(appareil)) {
+      res.status(429).json({ error: "trop de demandes" });
+      return;
+    }
+    let accuse: "accuse" | "sans_accuse" | "injoignable" = "injoignable";
+    try {
+      if (d.eteindreEcran) accuse = await d.eteindreEcran(appareil);
+    } catch {
+      accuse = "injoignable";
+    }
+    if (accuse === "injoignable") {
       res.status(503).json({ error: "écran injoignable" });
       return;
     }
-    log("[mur] écran mis en veille au toucher");
-    res.json({ ok: true });
+    // L'ordre est parti mais l'agent du mur ne l'a pas accusé : le bouton le dit, au lieu de se taire.
+    if (accuse === "sans_accuse") {
+      log("[mur] écran : ordre de veille sans accusé de l'agent du mur");
+      res.status(504).json({ error: "sans accusé" });
+      return;
+    }
+    log("[mur] écran mis en veille au toucher (accusé par l'agent)");
+    res.json({ ok: true, accuse: true });
   });
+
+  monterExplorerMur(router, garde, { etats: d.etats, ...(d.geo ? { geo: d.geo } : {}), ...(d.admission ? { admission: d.admission } : {}), ...(d.lieu ? { lieu: d.lieu } : {}), log });
 
   // igor-geo pour la carte du mur : le cookie du mur n'atteint pas /site/geo/.
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }), (req: AvecRole, res: Response) => {

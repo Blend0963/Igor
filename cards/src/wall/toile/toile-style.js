@@ -5,8 +5,12 @@
   // opacity (la puce graphique de l'ordinateur du mur). Tout texte venu du plan passe par
   // textContent (el()), jamais par innerHTML.
   var TOILE_VARS = [
-    ":host { --t-bg: #131211; --t-card: #1b1a18; --t-card2: #22201e; --t-line: #2c2a27; --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6b665e;",
-    "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea;",
+    // Palette du croquis 134 (0.90.0) : le fond en dégradé bleu nuit (`--t-fond`, la toile et ses grands écrans),
+    // `--t-bg` sa teinte du bas (fondus), la barre presque opaque, et le turquoise des tracés.
+    ":host { --t-bg: #161819; --t-fond: linear-gradient(172deg, #2a3038 0%, #1f242a 40%, #181b1f 75%, #151719 100%);",
+    "  --t-card: #1b1a18; --t-card2: #22201e; --t-line: #2c2a27; --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6b665e;",
+    "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd;",
+    "  --t-barre: rgba(27, 26, 24, 0.96);",
     "  --t-font: Barlow, Rubik, system-ui, sans-serif; --t-num: Rubik, Barlow, system-ui, sans-serif;",
     "  font-family: var(--t-font); color: var(--t-fg); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }",
     "* { box-sizing: border-box; }",
@@ -64,3 +68,14 @@
     ".oeil i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-red); }",
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
   ].join("\n");
+  // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
+  function toilePicto(d, parent, cls) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    if (cls) s.setAttribute("class", cls);
+    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", d); p.setAttribute("fill-rule", "evenodd");
+    s.appendChild(p);
+    if (parent) parent.appendChild(s);
+    return s;
+  }

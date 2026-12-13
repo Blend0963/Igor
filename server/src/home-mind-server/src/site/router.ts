@@ -105,7 +105,7 @@ export interface SiteOptions {
   /** La montre (site/app-montre.ts) : le carnet de la personne connectée, en lecture et gestes. */
   montre?: MontreOptions;
   /** « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) : la mémoire du mur, quand il est branché. */
-  reglagesMur?: Pick<ReglagesMurDeps, "memoire" | "proprietaire">;
+  reglagesMur?: Pick<ReglagesMurDeps, "memoire" | "proprietaire" | "compteur">;
   log?: (line: string) => void;
 }
 
@@ -451,7 +451,7 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
   if (options.reglagesMur) router.use("/reglages/mur", reglagesMurRouter({ ...options.reglagesMur, log }));
-  router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, log }));
+  router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, ...(options.reglagesMur ? { proprietaire: options.reglagesMur.proprietaire as () => string | undefined } : {}), log }));
   router.use("/editeur", json({ limit: "64kb" }));
   editorRoutes(router, {
     editor: options.editor,

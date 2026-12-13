@@ -627,3 +627,31 @@ describe("le journal et le flux", () => {
     }
   });
 });
+
+describe("la phrase du moment pour le mur (phraseMur)", () => {
+  let m: Monde;
+  beforeEach(() => { m = monde(); });
+
+  it("rend la phrase de tête déjà calculée pour le téléphone, sans appeler le modèle une fois de plus", async () => {
+    m.reponses.push("Une phrase pour la maison.");
+    const mo = moteur(m);
+    await mo.tourner();
+    const appels = m.demandes.length;
+    const p = await mo.phraseMur("camille");
+    expect(p?.phrase).toBe("Une phrase pour la maison.");
+    // Dix demandes de plus du mur : aucun appel de plus (la phrase est gardée côté cœur).
+    for (let i = 0; i < 10; i++) await mo.phraseMur("camille");
+    expect(m.demandes.length).toBe(appels);
+  });
+
+  it("sans téléphone d'Igor pour cette personne : la phrase toute faite, sans modèle ni quota", async () => {
+    const mo = moteur(m);
+    const p = await mo.phraseMur("personne-sans-telephone");
+    expect(p?.phrase).toBeTruthy();
+    expect(m.demandes.length).toBe(0);
+  });
+
+  it("sans propriétaire connu : rien (le mur se tait)", async () => {
+    expect(await moteur(m).phraseMur(undefined)).toBeUndefined();
+  });
+});

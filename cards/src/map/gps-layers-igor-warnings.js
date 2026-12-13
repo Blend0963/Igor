@@ -1170,7 +1170,9 @@
     },
     // The tilt follows the zoom, as a game's map: full 3D close up, flat
     // seen from high — eased (smoothstep), so it never jumps.
-    pitchOn() { var L = this.look || {}; return L.zp != null ? !!Number(L.zp) : this.config.pitch_by_zoom !== false; },
+    // Au mur (`mur`), la loi du zoom ne touche jamais l'inclinaison : celle que l'utilisateur donne à deux doigts reste
+    // (la loi, à base 0 sur le mur, remettait la carte à plat en plein geste puis à chaque suivi), jusqu'au bouton 2D/3D.
+    pitchOn() { if (this.config.mur) return false; var L = this.look || {}; return L.zp != null ? !!Number(L.zp) : this.config.pitch_by_zoom !== false; },
     pitchBase() { var L = this.look || {}, p = L.pi != null ? L.pi : this.config.pitch; p = Number(p); return isFinite(p) ? p : 45; },
     pitchLaw(z, p0) {
       if (!this.pitchOn()) return p0;

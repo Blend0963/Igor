@@ -45,4 +45,15 @@ describe("deviceAskRequest", () => {
     expect(deviceAskRequest({ ...base, spoken: false, sante: true }).notesPour).toBe("pierre");
     expect(deviceAskRequest({ ...base, spoken: true }).reasoning).toBeUndefined();
   });
+
+  it("le téléphone personnel (phone: tout) peut commander le mur ; un autre appareil non (L7)", () => {
+    expect(deviceAskRequest({ ...base, spoken: true, sante: true }).murDistant).toBe(true);
+    expect(deviceAskRequest({ ...base, spoken: true }).murDistant).toBeUndefined();
+    expect(deviceAskRequest({ ...base, spoken: true, sante: false }).murDistant).toBeUndefined();
+  });
+
+  it("le contexte oral de la maison passe en situation, seulement s'il y en a un (L7)", () => {
+    expect(deviceAskRequest({ ...base, spoken: true, sante: true, contexteOral: "À la maison, il y a 5 min : …" }).situation).toBe("À la maison, il y a 5 min : …");
+    expect("situation" in deviceAskRequest({ ...base, spoken: true, sante: true })).toBe(false);
+  });
 });

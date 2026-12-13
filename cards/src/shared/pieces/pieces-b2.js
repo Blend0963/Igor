@@ -4,6 +4,8 @@
   // les images sont des identifiants que l'écran demande à SA porte de la musique (ctx.musique : au mur
   // « …/toile/musique », dans un fil « /site/api/musique/lecteur ») : jamais une adresse venue d'ailleurs.
   // « Deezer » est écrit en texte simple, sans logo ni couleur de marque. Tout texte passe par el() (textContent).
+  // La musique sans Music Assistant trouvé (réponse 503 `non_reglee`) : ce qu'il faut faire, pas seulement le constat.
+  var PIECES_MUSIQUE_NON_REGLEE = "La musique n'est pas réglée : Igor n'a pas trouvé Music Assistant dans Home Assistant. Vérifiez que l'intégration y est installée et chargée, ou saisissez son identifiant dans les Réglages d'Igor (« Musique : identifiant de Music Assistant »).";
   var B2_CSS = [
     ":host { display: block; min-height: 0; height: 100%; }",
     ".defile { height: 100%; overflow: auto; touch-action: pan-y; }",
@@ -40,7 +42,7 @@
     ".suivants { margin-top: calc(10px * var(--p-z)); }",
     ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
     // La bibliothèque.
-    ".onglets { display: flex; gap: calc(6px * var(--p-z)); overflow-x: auto; padding-bottom: calc(6px * var(--p-z)); }",
+    ".onglets { display: flex; flex-wrap: wrap; gap: calc(6px * var(--p-z)); padding-bottom: calc(6px * var(--p-z)); }",
     ".onglets button { flex: none; }",
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
@@ -130,7 +132,7 @@
       this.dire("…");
       return piecesDemander(this.ctx.musique + chemin, corps || {}).then((r) => {
         if (r.status === 200) { this.dire(""); return r.corps; }
-        this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
+        this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
         return null;
       });
     }
@@ -148,7 +150,7 @@
       var l = this.d.lecteur ? "?lecteur=" + encodeURIComponent(this.d.lecteur) : "";
       piecesDemander(this.ctx.musique + l).then((r) => {
         // Une panne se dit (et s'efface à la relecture suivante) : « rien ne joue » n'est pas « ne répond pas ».
-        if (r.status !== 200 || !r.corps.etat) { if (r.status === 0 || r.status >= 500) { this.enPanne = true; this.dire(r.status === 503 ? "La musique n'est pas réglée." : "La musique ne répond pas.", true); } return; }
+        if (r.status !== 200 || !r.corps.etat) { if (r.status === 0 || r.status >= 500) { this.enPanne = true; this.dire(r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : "La musique ne répond pas.", true); } return; }
         if (this.enPanne) { this.enPanne = false; this.dire(""); }
         var avant = JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants);
         this.d = Object.assign({}, this.d, { detail: r.corps.etat, etat: r.corps.etat.etat, suivants: (r.corps.file && r.corps.file.suivants) || this.d.suivants || [] });
@@ -234,7 +236,7 @@
       piecesDemander(this.ctx.musique + url).then((r) => {
         if (this.onglet !== x[0]) return;
         this.charge = false;
-        if (r.status !== 200) { this.liste = []; this.dessiner(); this.grille.replaceChildren(); this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 403 ? "Ce n'est pas permis ici." : "La musique ne répond pas.", true); return; }
+        if (r.status !== 200) { this.liste = []; this.dessiner(); this.grille.replaceChildren(); this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : r.status === 403 ? "Ce n'est pas permis ici." : "La musique ne répond pas.", true); return; }
         this.dire("");
         this.liste = x[0] === "reconnues" ? (r.corps.reconnues || []).map(function (m) { return { reconnue: m.id, nom: m.titre, artiste: m.artiste }; }) : r.corps.elements || [];
         this.dessiner();

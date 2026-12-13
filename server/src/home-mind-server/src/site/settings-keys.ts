@@ -51,6 +51,8 @@ const refused = (status: number, error: string): Answer => ({ status, body: { ok
 export interface KeysDeps {
   relay?: GeoRelay;
   ha?: Pick<HaGate, "call">;
+  /** Le propriétaire d'Igor : un appel venu du mur n'est reçu que de lui (et seulement s'il est posé). */
+  proprietaire?: () => string | undefined;
   log: (line: string) => void;
 }
 
@@ -110,7 +112,7 @@ export async function changeKey(deps: KeysDeps, name: unknown, value: unknown, w
   return refused(502, "igor-geo n'a pas enregistré la clé");
 }
 
-type Asked = Request & { who?: Identity; role?: Role };
+type Asked = Request & { who?: Identity; role?: Role; deMur?: boolean };
 
 /**
  * Les routes du navigateur, montées par site/router.ts sous /reglages (après l'identification
@@ -120,7 +122,9 @@ export function siteSettingsRouter(deps: KeysDeps): Router {
   const router = Router();
   router.use((req: Asked, res: Response, next: NextFunction) => {
     const role = req.role;
-    if (!role || !role.pages.includes("appareils") || role.device) {
+    const proprio = deps.proprietaire?.();
+    const duMurSansDroit = req.deMur === true && (typeof proprio !== "string" || proprio !== req.who?.user);
+    if (!role || !role.pages.includes("appareils") || role.device || duMurSansDroit) {
       deps.log(`[site] ${req.who?.user ?? "?"} (${role?.name ?? "?"}): REFUSED the settings`);
       res.status(403).json({ ok: false, error: "not allowed" });
       return;
@@ -142,10 +146,10 @@ export function siteSettingsRouter(deps: KeysDeps): Router {
       send(res, refused(400, "valeur vide : pour retirer la clé, utilisez « Effacer »"));
       return;
     }
-    send(res, await changeKey(deps, String(req.params.name), value, who(req), req.who!.user, "le site", "[site]"));
+    send(res, await changeKey(deps, String(req.params.name), value, who(req), req.who!.user, req.deMur === true ? "le mur" : "le site", "[site]"));
   });
   router.delete("/cles/:name", async (req: Asked, res: Response) => {
-    send(res, await changeKey(deps, String(req.params.name), null, who(req), req.who!.user, "le site", "[site]"));
+    send(res, await changeKey(deps, String(req.params.name), null, who(req), req.who!.user, req.deMur === true ? "le mur" : "le site", "[site]"));
   });
   router.use((_req: Request, res: Response) => {
     res.status(404).json({ ok: false, error: "not found" });

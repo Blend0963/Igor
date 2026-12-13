@@ -14,6 +14,7 @@ import { creerCompositeur, outilsPieces, situationEcran } from "./pieces-outils.
 import { outilsMusique } from "./musique-outil.js";
 import { outilsSon } from "./son-outil.js";
 import { outilsMur } from "./mur-outils.js";
+import { murDistantOffert } from "../site/mur/commande-distante.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -345,6 +346,8 @@ export class OpenAIChatEngine implements IChatEngine {
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
     if (compositeur) toolCtx.compositeur = compositeur;
     if (request.pieces?.ecran === "mur" && request.pieces.acteur.porte === "mur" && request.pieces.acteur.appareil) toolCtx.murAppareil = request.pieces.acteur.appareil;
+    // L7 : commander le mur d'ailleurs (llm/mur-outils.ts) ; les conditions sont relues à l'exécution.
+    if (murDistantOffert(request)) toolCtx.murDistant = true;
     // Something private was read this turn (the phone, the watch's health log): kept out of memory and
     // journals, and nothing leaves the house afterwards (llm/phone-tools.ts, llm/sante-outils.ts).
     let lecturePrivee = false;

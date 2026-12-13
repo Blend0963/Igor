@@ -96,6 +96,27 @@
     this.pickAt = Date.now();
     var lieu = null;
     try {
+      // Une station-service (l'épingle de ses prix, ou une station du flux du ministère sous le doigt) : la fiche du
+      // mur reçoit ses prix déjà lus, des nombres seulement (toile-explorer.js les relit).
+      var st = null, tap = [e.lngLat.lng, e.lngLat.lat];
+      try {
+        var pf = map.getLayer("pois") ? map.queryRenderedFeatures(e.point, { layers: ["pois", "pois-icons"].filter(function (id) { return map.getLayer(id); }) }) : [];
+        for (var k = 0; k < pf.length; k++) if (pf[k].properties && pf[k].properties.kind === "fuel") { st = { p: pf[k].geometry.coordinates, label: pf[k].properties.label || pf[k].properties.brand || "" }; break; }
+      } catch (err) { st = null; }
+      var proche = null, pd = st ? 150 : 50, centre = st ? st.p : tap;
+      (this.fluxFuel || []).forEach(function (s) { var d = gpsDist(s.p, centre); if (d < pd) { pd = d; proche = s; } });
+      if (st || proche) {
+        var ou = st ? st.p : proche.p, prix = {}, rup = {};
+        if (proche) GPS_FUELS.forEach(function (f) {
+          var v = (proche.prices || {})[f[0]], r = (proche.rupture || {})[f[0]];
+          if (typeof v === "number" && isFinite(v)) prix[f[0]] = v;
+          if (r) rup[f[0]] = r === "definitive" ? "definitive" : "temporaire";
+        });
+        var nomSt = String((st && st.label) || (proche && (proche.brand || proche.label)) || "Station-service").trim().slice(0, 60);
+        lieu = { name: nomSt, sub: "fuel", cls: "amenity", id: "", libelle: "Station-service", lat: ou[1], lon: ou[0], carburant: proche ? { prices: prix, rupture: rup } : null };
+      }
+    } catch (err) { lieu = null; }
+    if (!lieu) try {
       var o = this.placeAt(e.point), p = o && o.props;
       if (p) {
         var ll = Array.isArray(o.ll) && isFinite(o.ll[0]) && isFinite(o.ll[1]) ? o.ll : [e.lngLat.lng, e.lngLat.lat];
@@ -168,6 +189,8 @@
     ":host(.mur) #dbar, :host(.mur) #card.dock .btns, :host(.mur) #card .hud { display: none !important; }",
     ":host(.mur) .pvig, :host(.mur) .mappick, :host(.mur) #panel, :host(.mur) .panel, :host(.mur) .lpanel, :host(.mur) .mapboxgl-popup, :host(.mur) .maplibregl-popup { display: none !important; }",
     ":host(.mur) .mapboxgl-ctrl-attrib, :host(.mur) .mapboxgl-ctrl-logo, :host(.mur) .maplibregl-ctrl-attrib, :host(.mur) .maplibregl-ctrl-logo { display: none !important; }",
+    // Le bandeau de rue (la rue de la maison, toujours la même) passait sous la poignée et la feuille : pas sur le mur.
+    ":host(.mur) #card .street { display: none !important; }",
     ":host(.mur) #card .toast { top: 240px !important; bottom: auto !important; left: 24px !important; right: 136px !important; width: auto !important; }",
     ":host(.mur) #card.dock .dside { top: 136px !important; bottom: auto !important; right: 24px !important; gap: 14px !important; }",
     ":host(.mur) #card.dock .dside button { width: 88px !important; height: 88px !important; border-radius: 22px !important; font-size: 18px; --mdc-icon-size: 36px; gap: 4px !important; background: " + GPS_DA.carte + " !important; border: 1px solid " + GPS_DA.trait + " !important; color: " + GPS_DA.texte + " !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }",

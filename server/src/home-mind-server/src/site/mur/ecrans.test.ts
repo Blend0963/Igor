@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createEcransMurRouter, journee, lienCarte, type DepsEcrans } from "./ecrans.js";
+import { createEcransMurRouter, journee, type DepsEcrans } from "./ecrans.js";
 import { RecentsMur } from "./recents.js";
 import { JETONS } from "../../pieces/actions.js";
 import { JetonsFiche } from "./jetons-mur.js";
@@ -22,9 +22,10 @@ let url: string;
 let cle: string;
 let roleCourant: Role;
 let verrouille = false;
-let envois: { personne: string; lien: string }[];
+let envois: { personne: string; d: unknown }[];
 let recents: RecentsMur;
 let veilles: string[];
+let accuseEcran: "accuse" | "sans_accuse" | "injoignable" | undefined;
 let fiches: JetonsFiche;
 let horloge: number;
 let lisibleFiche: (id: string) => boolean;
@@ -37,6 +38,8 @@ let rouvertes: Array<{ pieces: Array<{ type: string }> }>;
 let memoire: MemoireMur;
 let admissionCourante: { prendre: (r: Role) => { status: 403 | 429; corps: { error: string } } | undefined } | undefined;
 let agirAppels: { jeton: string }[];
+let phraseCourante: { phrase: string; mot: string | null } | undefined;
+let phrasesDemandees: (string | undefined)[];
 let agirReponse: { status: number; body: Record<string, unknown> };
 const agirAttente: { p?: Promise<void> } = {};
 let appelPermis: (s: string) => boolean;
@@ -48,6 +51,7 @@ beforeEach(async () => {
   verrouille = false;
   envois = [];
   veilles = [];
+  accuseEcran = undefined;
   horloge = T;
   lisibleFiche = () => true;
   agendaCourant = [{ titre: "Dentiste", debut: T + 3_600_000, journee: false }, { titre: "Passé", debut: T - 5 * 3_600_000, journee: false }];
@@ -59,6 +63,8 @@ beforeEach(async () => {
   memoire = new MemoireMur();
   admissionCourante = undefined;
   agirAppels = [];
+  phraseCourante = { phrase: "Cinq degrés et ciel clair.", mot: "Cinq degrés" };
+  phrasesDemandees = [];
   agirReponse = { status: 200, body: { ok: true, etats: [] } };
   appelPermis = (s) => s !== "lock.unlock";
   fiches = new JetonsFiche(() => horloge);
@@ -74,14 +80,16 @@ beforeEach(async () => {
     memoire,
     transitions: new Transitions(),
     agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); if (agirAttente.p) await agirAttente.p; return agirReponse; },
+    motsFr: new URL("../../../public/site/mur-mots-fr.txt", import.meta.url).pathname,
+    phraseMoment: async (personne) => { phrasesDemandees.push(personne); return phraseCourante; },
     fuseau: () => "Europe/Paris",
     recents,
     admission: { prendre: (r) => admissionCourante?.prendre(r) },
     recentId: () => recentCourant,
     rouvrir: async (_r, _a, rec) => (rouvertes.push(rec), { v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
-    envoyerLien: (personne, lien) => { envois.push({ personne, lien }); return 1; },
+    envoyerDestination: (personne, d) => { envois.push({ personne, d }); return 1; },
     regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
-    eteindreEcran: (a) => { veilles.push(a); return true; },
+    eteindreEcran: async (a) => { if (!accuseEcran) { veilles.push(a); return "accuse"; } return accuseEcran; },
     fiches,
     now: () => horloge,
   };
@@ -125,13 +133,13 @@ describe("les écrans du mur", () => {
     expect((await get("/toile/maison/..%2Fx")).status).toBe(400);
   });
 
-  it("sert l'accueil : agenda du jour, « Tout éteindre », nuit", async () => {
+  it("sert l'accueil : agenda du jour, « Tout éteindre », pas de noir", async () => {
     const a: any = await (await get("/toile/accueil")).json();
     expect(a.agenda).toEqual([{ titre: "Dentiste", debut: T + 3_600_000, journee: false }]);
     expect(a.allumes.n).toBe(1);
     expect(JETONS.lire(a.allumes.jeton)?.arguments).toMatchObject({ domain: "light", service: "turn_off", entity_id: ["light.salon"] });
-    expect(a.nuit).toMatchObject({ active: false, eteindre: false });
-    expect(a.nuit.restes[0].entite).toBe("light.salon");
+    expect(a.noir).toBe(false);
+    expect(a.nuit).toBeUndefined();
     expect(a.envoyer).toBe(true);
   });
 
@@ -282,23 +290,50 @@ describe("les écrans du mur", () => {
     expect(j.recent_id).toBe("frais-1");
   });
 
-  it("envoie un lien OpenStreetMap aux téléphones du propriétaire du mur", async () => {
+  it("envoie le lieu en ordre destination aux téléphones du propriétaire du mur (plus de lien)", async () => {
     const r = await post("/toile/envoyer", { lat: 45.123456, lon: 4.5, nom: "Gare" });
     expect(await r.json() as any).toEqual({ ok: true, telephones: 1 });
-    expect(envois).toEqual([{ personne: "alice", lien: "https://www.openstreetmap.org/?mlat=45.12346&mlon=4.50000#map=17/45.12346/4.50000" }]);
-    expect((await post("/toile/envoyer", { lat: 200, lon: 0 })).status).toBe(400);
-    expect((await post("/toile/envoyer", { lat: 1, lon: 1, autre: 1 })).status).toBe(400);
+    expect(envois).toEqual([{ personne: "alice", d: { value: "transit", nom: "Gare", lat: 45.123456, lon: 4.5 } }]);
+    expect((await post("/toile/envoyer", { lat: 200, lon: 0, nom: "Gare" })).status).toBe(400);
+    expect((await post("/toile/envoyer", { lat: 1, lon: 1, nom: "Gare", autre: 1 })).status).toBe(400);
+  });
+
+  it("un lieu sans nom (pièces de la conversation) part sous un nom par défaut, à pied s'il le dit", async () => {
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5 })).status).toBe(200);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: "  ", mode: "pedestrian" })).status).toBe(200);
+    expect(envois.map((e) => e.d)).toEqual([
+      { value: "transit", nom: "Lieu choisi sur le mur", lat: 45.1, lon: 4.5 },
+      { value: "pedestrian", nom: "Lieu choisi sur le mur", lat: 45.1, lon: 4.5 },
+    ]);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: 3 })).status).toBe(400);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, mode: "avion" })).status).toBe(400);
   });
 
   it("igor-geo : 503 sans carte réglée", async () => {
     expect((await get("/geo/tiles/1/2/3")).status).toBe(503);
   });
 
-  it("calcule la journée de la maison et le lien de carte", () => {
+  it("calcule la journée de la maison", () => {
     const j = journee(T, "Europe/Paris");
     expect(new Date(j.de).toISOString()).toBe("2026-12-11T23:00:00.000Z");
     expect(j.a - j.de).toBe(86_400_000);
-    expect(lienCarte(1, 2)).toMatch(/^https:\/\/www\.openstreetmap\.org\//);
+  });
+});
+
+describe("quotas des gestes sans clé ou sans coût (M3, M4)", () => {
+  it("/toile/envoyer : 10 par minute et par mur, puis 429", async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: "Gare" })).status);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(2);
+    expect(codes.slice(0, 3)).not.toContain(429);
+  });
+  it("/toile/ecran/veille : 10 par minute et par mur, puis 429, même clé retirée", async () => {
+    cle = "off";
+    roleCourant = role({ wall: false });
+    verrouille = true;
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await post("/toile/ecran/veille", {})).status);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -312,6 +347,25 @@ describe("« Éteindre l'écran » du mur", () => {
     expect(r.status).toBe(200);
     expect(veilles).toEqual(["m".repeat(24)]);
     expect(r.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("l'ordre part et l'agent l'accuse : 200 avec accuse: true", async () => {
+    const r = await post("/toile/ecran/veille", {});
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, accuse: true });
+  });
+
+  it("pas d'accusé de l'agent dans le délai : 504 « sans accusé » (le bouton dit que l'écran n'a pas répondu)", async () => {
+    accuseEcran = "sans_accuse";
+    const r = await post("/toile/ecran/veille", {});
+    expect(r.status).toBe(504);
+    expect(await r.json()).toEqual({ error: "sans accusé" });
+  });
+
+  it("aucun écran joignable (appareil inconnu ou retiré) : 503", async () => {
+    accuseEcran = "injoignable";
+    const r = await post("/toile/ecran/veille", {});
+    expect(r.status).toBe(503);
   });
 
   it("refuse hors d'un rôle de mur, et sans corps inattendu", async () => {
@@ -607,5 +661,49 @@ describe("les passages réglés du mur", () => {
     roleCourant = role({ wall: false });
     expect((await post("/toile/passages/annuler", {})).status).toBe(403);
     expect(memoire.passages(MUR_M)).toEqual({ arret: "Gare", ligne: "J" });
+  });
+});
+
+describe("la liste de mots du clavier (GET /toile/mots)", () => {
+  it("rend les mots français en texte brut, gardés en cache par le navigateur", async () => {
+    const r = await get("/toile/mots");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/plain");
+    expect(r.headers.get("cache-control")).toContain("max-age");
+    const mots = (await r.text()).split("\n");
+    expect(mots.length).toBeGreaterThan(10000);
+    expect(mots).toContain("bonjour");
+    expect(mots.every((m) => /^[^\s]{1,30}$/.test(m))).toBe(true);
+  });
+  it("sans clé ou hors d'un rôle de mur : 403", async () => {
+    cle = "off";
+    expect((await get("/toile/mots")).status).toBe(403);
+    cle = "on";
+  });
+});
+
+describe("la phrase d'Igor de l'accueil du mur (GET /toile/phrase)", () => {
+  it("rend la phrase du moment du propriétaire du mur, sans cache navigateur", async () => {
+    const r = await get("/toile/phrase");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({ phrase: "Cinq degrés et ciel clair.", mot: "Cinq degrés" });
+    expect(phrasesDemandees).toEqual(["alice"]);
+  });
+  it("sans clé ou hors d'un rôle de mur : 403, et le moteur n'est pas interrogé", async () => {
+    cle = "off";
+    expect((await get("/toile/phrase")).status).toBe(403);
+    cle = "on"; roleCourant = role({});
+    expect((await get("/toile/phrase")).status).toBe(403);
+    expect(phrasesDemandees).toEqual([]);
+  });
+  it("rien à dire : 204 (le mur se tait, sans erreur)", async () => {
+    phraseCourante = undefined;
+    expect((await get("/toile/phrase")).status).toBe(204);
+  });
+  it("la phrase est bornée (300 caractères) et nettoyée avant de partir", async () => {
+    phraseCourante = { phrase: "x".repeat(500), mot: null };
+    const j = await (await get("/toile/phrase")).json() as { phrase: string };
+    expect(j.phrase.length).toBeLessThanOrEqual(300);
   });
 });

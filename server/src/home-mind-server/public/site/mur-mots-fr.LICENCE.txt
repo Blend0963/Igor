@@ -1,0 +1,9 @@
+mur-mots-fr.txt : liste des 15 000 mots français les plus fréquents, utilisée par le clavier du mur
+pour la correction et les suggestions.
+
+Source : les données de fréquence de wordfreq (Robyn Speer et contributeurs),
+https://github.com/rspeer/wordfreq ; sélection et mise en forme (un mot par ligne) pour Igor.
+
+Licence : Creative Commons Attribution-Partage dans les mêmes conditions 4.0 (CC BY-SA 4.0),
+https://creativecommons.org/licenses/by-sa/4.0/
+Cette liste dérivée est distribuée sous la même licence. Le reste du dépôt n'est pas concerné.

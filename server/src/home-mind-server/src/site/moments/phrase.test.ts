@@ -16,6 +16,8 @@ describe("la demande au modèle", () => {
     expect(CONSIGNE_MOMENT).toMatch(/« Maintenant »/);
     expect(CONSIGNE_MOMENT).toMatch(/« À venir »/);
     expect(CONSIGNE_MOMENT).toMatch(/même proposition/);
+    expect(CONSIGNE_MOMENT).toMatch(/« vous jouez à »/);
+    expect(CONSIGNE_MOMENT).toMatch(/jamais « vous lisez »/);
     expect(CONSIGNE_MOMENT).toContain("« 5 °C et ciel clair ; pluie probable vers 3 h »");
   });
 

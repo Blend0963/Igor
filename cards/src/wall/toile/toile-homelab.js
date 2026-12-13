@@ -1,0 +1,93 @@
+  // ===== l'écran Homelab du mur (lot L2 du mur complet) =====
+  // Une grande fenêtre au-dessus de l'écran, jamais sur la barre du bas, avec cinq sous-onglets : Machines (Proxmox et
+  // Docker), Réseau (le schéma complet), DNS (AdGuard en direct), Monde (où vont les connexions) et Bavards (les
+  // appareils les plus actifs). Ce sont les cartes du site (`src/system/igor-*-card.js`), réutilisées telles quelles
+  // dans une pièce « carte » (`igor-piece-carte`) : même source que le site, aucune copie. Leurs lectures passent par
+  // la porte du Homelab du mur (site/mur/homelab.ts, clé en place seulement) via site-hass.js.
+  // Ouvrir : `window.IgorToileHomelab.ouvrir("reseau")` (sous-onglet facultatif), `fermer()`, `ouvert()`. Clé retirée
+  // ou verrou : la toile appelle `oublier()`, tout disparaît.
+  var TOILE_HOMELAB_ONGLETS = [["machines", "Machines"], ["reseau", "Réseau"], ["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"]];
+  var TOILE_HOMELAB_CARTES = {
+    machines: [{ type: "custom:igor-proxmox-card", title: "proxmox" }, { type: "custom:igor-docker-card", title: "docker" }],
+    reseau: [{ type: "custom:igor-netmap-card", title: "réseau", animate: false }],
+    dns: [{ type: "custom:igor-dns-card", title: "dns · en direct", interval: 5 }],
+    monde: [{ type: "custom:igor-map-card", title: "le monde · 15 min", minutes: 15, interval: 30, animate: false }],
+    bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
+  };
+  var TOILE_HOMELAB_CSS = [
+    ".homelab { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
+    ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
+    ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
+    ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
+    ".homelab .hl-onglets { flex: none; display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }",
+    ".homelab .hl-onglets button { height: 72px; min-width: 64px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
+    ".homelab .hl-onglets button.on { " + TOILE_CHOISI + " }",
+    ".homelab .hl-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; overflow-x: hidden; }",
+    ".homelab .hl-corps > igor-piece-carte { flex: 1 1 auto; min-height: 0; }",
+    ".homelab .hl-corps.seul > igor-piece-carte { flex: 1 1 0; }",
+    ".homelab .hl-corps > igor-piece-carte > [data-carte] { min-height: 0; height: 100%; }",
+    ".homelab .hl-corps.multiple > igor-piece-carte { flex: none; }",
+    ".homelab .hl-corps.multiple > igor-piece-carte > [data-carte] { height: auto; min-height: 300px; }"
+  ].join("\n");
+  function toileHomelab(parent, toile) {
+    var boite = el("div", "homelab", parent);
+    boite.hidden = true;
+    var haut = el("div", "hl-haut", boite);
+    var retour = el("button", "hl-retour", haut, "‹ Retour"); retour.type = "button";
+    el("h2", "", haut, "Homelab");
+    var onglets = el("div", "hl-onglets", boite);
+    var corps = el("div", "hl-corps", boite);
+    var sous = "machines", cartes = [];
+    function hassFrais() {
+      var base = toile.hassCourant, site = window.IgorSite && window.IgorSite.hass ? window.IgorSite.hass() : null;
+      if (!site) return base || null;
+      return base && base.states ? Object.assign(site, { states: base.states }) : site;
+    }
+    function vider() { cartes.forEach(function (c) { c.remove(); }); cartes = []; corps.replaceChildren(); }
+    function dessinerOnglets() {
+      onglets.replaceChildren();
+      TOILE_HOMELAB_ONGLETS.forEach(function (o) {
+        var b = el("button", o[0] === sous ? "on" : "", onglets, o[1]); b.type = "button";
+        b.dataset.onglet = o[0];
+        b.addEventListener("click", function () { choisir(o[0]); });
+      });
+    }
+    function choisir(nom) {
+      if (!TOILE_HOMELAB_CARTES[nom]) nom = "machines";
+      sous = nom;
+      dessinerOnglets();
+      vider();
+      var liste = TOILE_HOMELAB_CARTES[nom];
+      corps.className = "hl-corps " + (liste.length > 1 ? "multiple" : "seul");
+      var h = hassFrais();
+      liste.forEach(function (cfg) {
+        var c = document.createElement("igor-piece-carte");
+        c.setAttribute("data-type", "carte");
+        c.setPiece({ type: "carte", config: cfg });
+        corps.appendChild(c);
+        if (h) c.hass = h;
+        cartes.push(c);
+      });
+      // Les registres (Proxmox, Docker) arrivent un instant après : les cartes reçoivent alors le « hass » à jour.
+      if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers().then(function () { api.hass(hassFrais()); });
+    }
+    retour.addEventListener("click", function () { api.fermer(); });
+    var api = {
+      ouvrir: function (nom) {
+        // Au-dessus de tout le reste des écrans : on ferme ce qui est ouvert au-dessus (menu, champ, son).
+        if (toile.fermerTout) toile.fermerTout();
+        boite.hidden = false;
+        choisir(typeof nom === "string" ? nom : sous);
+        return true;
+      },
+      fermer: function () { if (boite.hidden) return; boite.hidden = true; vider(); },
+      ouvert: function () { return !boite.hidden; },
+      sousOnglet: function () { return boite.hidden ? null : sous; },
+      hass: function (h) { cartes.forEach(function (c) { try { c.hass = h; } catch (e) { /* une carte fautive reste seule */ } }); },
+      oublier: function () { api.fermer(); }
+    };
+    window.IgorToileHomelab = api;
+    // Le contrat des onglets du mur : l'événement `igor-mur-onglet` {id: "homelab"} et `igorMur.ouvrirOnglet("homelab")`
+    // passent par toile-onglets.js (qui vérifie le verrou), qui appelle cet écran ; pas d'écouteur ici (sinon deux ouvertures).
+    return api;
+  }

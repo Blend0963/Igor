@@ -23,6 +23,7 @@ import type { NotesStore } from "../notes/store.js";
 import type { Agenda } from "../agenda/agenda.js";
 import type { ReconnuesStore } from "../musique/reconnues.js";
 import { MusicAssistant, type PorteHaMusique } from "../musique/ma.js";
+import { DetecteurEntreeMusique } from "../musique/entree-auto.js";
 import { Lecteur } from "../musique/lecteur.js";
 import { EcoutesStore, SuiviEcoutes } from "../musique/ecoutes.js";
 import { boutonFavori, mountMusique } from "../musique/routes.js";
@@ -72,9 +73,12 @@ export function brancherB2(o: {
   log?: (l: string) => void;
   /** La résolution des noms du relais de lecture (les essais ; sinon le DNS de la machine). */
   resoudre?: Resoudre;
+  /** Une commande du websocket de Home Assistant : pour trouver Music Assistant quand `musique_entree` est vide. */
+  demanderHa?: (commande: { type: string; domain: string }) => Promise<unknown>;
 }): B2 {
   const log = o.log ?? (() => {});
-  const ma = new MusicAssistant(o.ha);
+  const detecteur = o.demanderHa ? new DetecteurEntreeMusique(o.demanderHa, Date.now, log) : undefined;
+  const ma = new MusicAssistant(o.ha, process.env, detecteur ? () => detecteur.entree() : undefined);
   const lecteur = new Lecteur(ma);
   const images = new RelaisImages({ ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);

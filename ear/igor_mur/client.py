@@ -146,6 +146,13 @@ class Site:
             raise SiteErreur(200, None, "pas de lien dans la réponse")
         return url
 
+    def vivant(self):
+        """Depuis combien de ms la page du kiosque n'a rien demandé au site (None : jamais vue depuis son démarrage)."""
+        v = self._appel("POST", "/site/app/mur/api/vivant", b"{}").get("muette_ms")
+        if v is None or (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+            return v
+        raise SiteErreur(200, None, "réponse illisible")
+
     def recu(self, ids: list) -> None:
         for i in range(0, len(ids), PAQUET_RECU):
             corps = json.dumps({"ids": list(ids[i:i + PAQUET_RECU])}, separators=(",", ":")).encode()

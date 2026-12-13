@@ -265,6 +265,18 @@ export class Moments {
     return this.calculer(personne, maison, false, garder, appareil);
   }
 
+  /**
+   * La phrase de tête pour l'accueil du mur (`GET /toile/phrase`) : celle que le moteur a déjà calculée pour
+   * cette personne (la même que le widget du téléphone), lue sans rien recalculer ni appeler le modèle ; sans
+   * elle, la phrase toute faite (`pour` n'appelle le modèle que pour une personne qui a un téléphone d'Igor,
+   * dans son plafond, et la garde 20 min). Rien sans personne. Le mur peut donc la relire toutes les 10 min.
+   */
+  async phraseMur(personne: string | undefined): Promise<{ phrase: string; mot: string | null } | undefined> {
+    if (!personne) return undefined;
+    const tete = this.personnes.get(personne)?.liste?.[0] ?? (await this.pour(personne)).liste[0];
+    return tete?.phrase ? { phrase: tete.phrase, mot: tete.mot } : undefined;
+  }
+
   private aLOuverture(d: Device): Outgoing[] {
     if (!d.owner || this.roleDe(d)?.phone !== "tout") return [];
     const p = this.personnes.get(d.owner)?.appareils.get(d.id)?.paquet;

@@ -146,6 +146,8 @@ export async function ouvrirMur(browser, opts = {}) {
       site.meteos.push(url.searchParams.get("lieu"));
       return json(site.meteo);
     }
+    // La liste de mots du clavier (comme GET /toile/mots du site).
+    if (p === "/site/app/mur/api/toile/mots") return route.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: readFileSync(fileURLToPath(new URL("../../server/src/home-mind-server/public/site/mur-mots-fr.txt", import.meta.url)), "utf8") });
     // Écrans du mur (B1).
     if (p === "/site/app/mur/api/toile/accueil") return json(site.accueil);
     if (p === "/site/app/mur/api/toile/passages") return json(site.passages);
@@ -266,7 +268,7 @@ export const ACCUEIL = {
   envoyer: true,
   nuit: { active: false, eteindre: false, restes: [] },
 };
-export const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, departs: [{ mode: "bus", ligne: "4", direction: "Hôtel de ville", min: 3, retard: 2 }, { mode: "tram", ligne: "T1", direction: "Campus", min: 7 }, { mode: "train", ligne: "TER", direction: "Nord", min: 14 }] };
+export const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, departs: [{ mode: "bus", ligne: "4", direction: "Hôtel de ville", min: 3, retard: 2, couleur: "#B5427F", texte: "#FFFFFF" }, { mode: "tram", ligne: "T1", direction: "Campus", min: 7 }, { mode: "train", ligne: "TER", direction: "Nord", min: 14 }] };
 const J = (c) => c.repeat(22);
 export const MAISON = {
   pieces: [

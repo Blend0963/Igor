@@ -106,7 +106,8 @@ check("Accueil (clavier ouvert) : veille, clavier et champ fermés", (await mode
 // Toucher hors du champ ferme le clavier ; Valider envoie la demande.
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
-await page.mouse.click(540, 300);
+// Un point vide de l'accueil (depuis la 0.90.0, la météo, l'heure, la date et la phrase d'Igor se touchent : on les évite).
+await page.mouse.click(1000, 120);
 check("toucher hors du champ ferme le clavier", !(await clavierOuvert()));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
 for (const k of ["l", "a", " ", "m"]) await touche(k);
@@ -117,6 +118,22 @@ await attendre(page, () => document.querySelector("igor-toile").shadowRoot.query
 check("« Valider » envoie la demande", site.demandes.length === 1 && site.demandes[0].question === "la météo");
 check("après l'envoi, le clavier est fermé et la toile affiche la réponse", !(await clavierOuvert()) && (await mode(page)) === "toile");
 check("la demande est gardée sur le mur (30 jours)", JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.demandes")))[0].t === "la météo");
+// La correction automatique : « commenr » + espace devient « comment » ; un retour arrière la défait ; un mot connu reste.
+await toucher(page, (r) => r.querySelector(".barre .demande"));
+await toucher(page, (r) => r.querySelector(".demander .champ"));
+await page.waitForTimeout(400);
+for (const k of "commenr") await touche(k);
+check("trois suggestions au plus au-dessus du clavier, la correction d'abord", await dansClavier((k) => { const b = [...k.shadowRoot.querySelectorAll(".mots button")]; return b.length >= 1 && b.length <= 3 && b[0].textContent === "comment"; }));
+await touche(" ");
+check("correction à l'espace : « commenr » devient « comment »", (await champ()) === "comment ");
+await touche("⌫");
+check("retour arrière juste après : le mot tapé revient", (await champ()) === "commenr ");
+await touche("⌫"); for (let i = 0; i < 6; i++) await touche("⌫");
+for (const k of "maison") await touche(k);
+await touche(" ");
+check("un mot connu n'est pas corrigé", (await champ()) === "maison ");
+for (let i = 0; i < 7; i++) await touche("⌫");
+await toucher(page, (r) => r.querySelector(".demander .fermer-demande"));
 // Une phrase fréquente part tout de suite.
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 await toucher(page, (r) => r.querySelector(".demander .champ"));

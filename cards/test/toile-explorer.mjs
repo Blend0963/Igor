@@ -48,7 +48,7 @@ const TRAJETS = {
         // Deux marches qui se suivent au départ (3 min + 1 min) et à l'arrivée (1 min + 3 min), comme HERE les rend.
         { mode: "pedestrian", kind: "à pied", from: "Maison", to: "Place du Banc", dep: "14:04", arr: "14:07", duration: 180, distance: 160, coords: [[4.84, 45.76], [4.838, 45.7615]] },
         { mode: "pedestrian", kind: "à pied", from: "Place du Banc", to: "Cordeliers", dep: "14:07", arr: "14:08", duration: 60, distance: 80, departure: { name: "Place du Banc" }, coords: [[4.838, 45.7615], [4.836, 45.763]] },
-        { mode: "subway", kind: "métro", line: "A", color: "#E2231A", text_color: "#FFFFFF", headsign: "Perrache", from: "Cordeliers", to: "Hôtel de Ville", dep: "14:13", arr: "14:20", stops: 1, duration: 420, departure: { name: "Cordeliers", hhmm: "14:13", platform: "2" }, coords: [[4.836, 45.763], [4.836, 45.7677]] },
+        { mode: "subway", kind: "métro", line: "A", color: "#E2231A", text_color: "#FFFFFF", headsign: "Perrache", from: "Cordeliers", to: "Hôtel de Ville", dep: "14:13", arr: "14:20", stops: 1, duration: 420, departure: { name: "Cordeliers", hhmm: "14:13", platform: "2", lat: 45.763, lon: 4.836 }, arrival: { name: "Hôtel de Ville", hhmm: "14:20", lat: 45.7677, lon: 4.836 }, intermediate: [{ name: "Bellecour", hhmm: "14:16", lat: 45.765, lon: 4.836 }], coords: [[4.836, 45.763], [4.836, 45.7677]] },
         { mode: "pedestrian", kind: "à pied", from: "Hôtel de Ville", to: "Entrée / Sortie", dep: "14:22", arr: "14:23", duration: 60, distance: 90, departure: { name: "Hôtel de Ville" }, coords: [[4.836, 45.7677], [4.835, 45.7675]] },
         { mode: "pedestrian", kind: "à pied", from: "Entrée / Sortie", to: "Musée des Beaux-Arts", dep: "14:23", arr: "14:26", duration: 180, distance: 200, departure: { name: "Entrée / Sortie" }, coords: [[4.835, 45.7675], [4.8336, 45.767]] },
       ] },
@@ -113,7 +113,7 @@ async function chercher(page, q) {
   check("arrêt : « à quai » pour un départ à 0 min", lignes.some((l) => l.includes("Cuire|à quai")));
   check("arrêt : le retard affiché", lignes.some((l) => l.includes("Vaulx-en-Velin+2 min")));
   check("arrêt : les couleurs des lignes", await dansToile(page, (r) => r.querySelector(".departs .pastille").style.background.replace(/\s/g, "") === "rgb(226,35,26)"));
-  check("arrêt : une couleur mal formée donne la couleur par défaut (M-7)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".departs .pastille")].find((p) => p.textContent.trim() === "C3"); return !!c && c.style.background.replace(/\s/g, "") === "rgb(110,132,148)" && c.style.color.replace(/\s/g, "") === "rgb(255,255,255)"; }));
+  check("arrêt : une couleur mal formée donne la couleur du mode, texte lisible (M-7)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".departs .pastille")].find((p) => p.textContent.trim() === "C3"); return !!c && c.style.background.replace(/\s/g, "") === "rgb(200,137,44)" && c.style.color.replace(/\s/g, "") === "rgb(0,0,0)"; }));
   check("arrêt : la perturbation en cours", arret.includes("trafic ralenti"));
   check("arrêt : les correspondances (autres arrêts à moins de 300 m)", await dansToile(page, (r) => [...r.querySelectorAll(".corresp button")].some((b) => b.textContent.startsWith("Terreaux"))));
   check("arrêt : le conseil « en partant maintenant… »", /En partant maintenant \(\d+ min à pied\), vous attrapez le/.test(arret));
@@ -133,9 +133,14 @@ async function chercher(page, q) {
   await page.waitForTimeout(800);
   const lieu = await dansToile(page, (r) => r.querySelector(".feuille").textContent);
   check("lieu : sa fiche, la direction et la distance de la maison", lieu.includes("Musée des Beaux-Arts") && /Maison · (nord|nord-ouest|ouest)[^·]*· [\d,]+ (km|m)/.test(lieu));
+  check("vignette : petite (moins de 460 px), pictogramme du lieu à la place du carré, boutons Itinéraire, Plus", await dansToile(page, (r) => { const f = r.querySelector(".feuille"); const b = [...f.querySelectorAll(".actions button:not([hidden])")].map((x) => x.textContent); return f.classList.contains("vig") && f.getBoundingClientRect().height < 460 && !f.querySelector(".semaine:not([hidden])") && !!f.querySelector(".tete .ic.pic svg") && !f.querySelector(".tete .ic.lieu") && b.includes("Itinéraire") && b.includes("Plus"); }));
+  await capture(page, "L9-vignette.png");
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Plus"));
+  await page.waitForTimeout(500);
+  check("vignette : « Plus » ouvre la fiche complète", await dansToile(page, (r) => !r.querySelector(".feuille").classList.contains("vig") && !!r.querySelector(".feuille .depuis")));
   check("lieu : les horaires de la semaine (mardi fermé, aujourd'hui mis en avant)", await dansToile(page, (r) => { const j = [...r.querySelectorAll(".semaine div")]; return j.length === 7 && j[1].textContent.includes("fermé") && j[0].textContent.includes("10-18") && r.querySelectorAll(".semaine .auj").length === 1; }));
   check("lieu : à pied, en transports (HERE : 22 min) et à vélo depuis la maison", await dansToile(page, (r) => { const t = [...r.querySelectorAll(".depuis > div")].map((d) => d.textContent); return t.length === 3 && /≈ \d+min/.test(t[0]) && t[1].includes("22min") && /≈ \d+min/.test(t[2]); }));
-  check("lieu : « Y aller en transports » en premier, puis Envoyer au téléphone et Garder", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".feuille .actions button")].map((x) => x.textContent); return b[0] === "Y aller en transports" && b.includes("Envoyer au téléphone") && b.includes("Garder"); }));
+  check("lieu : « Itinéraire » en premier, puis Envoyer au téléphone et Garder", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".feuille .actions button")].map((x) => x.textContent); return b[0] === "Itinéraire" && b.includes("Envoyer au téléphone") && b.includes("Garder"); }));
   check("lieu : toutes les cibles font au moins 64 px", await dansToile(page, (r) => [...r.querySelectorAll(".feuille button")].every((b) => { const x = b.getBoundingClientRect(); return x.height >= 64 && x.width >= 64; })));
   await capture(page, "explorer-lieu.png");
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Garder"));
@@ -146,7 +151,7 @@ async function chercher(page, q) {
 
   // ----- l'itinéraire en transports -----
   const avant = site.geoAppels.filter((a) => a.chemin === "call/route").length;
-  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Y aller en transports"));
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Itinéraire"));
   await page.waitForTimeout(500);
   const it = await dansToile(page, (r) => r.querySelector(".feuille").textContent);
   check("itinéraire : les heures et la durée", it.includes("14:04 → 14:26") && it.includes("22 min"));
@@ -159,6 +164,14 @@ async function chercher(page, q) {
   const pas = await dansToile(page, (r) => [...r.querySelectorAll(".etapes .e")].map((e) => [...e.children].map((c) => c.textContent).join("|")));
   check("itinéraire : les petites marches qui se suivent sont réunies (« À pied · 4 min · 240 m jusqu'à Cordeliers », « … jusqu'à l'arrivée »)", pas.length === 4 && pas[0] === "|MaisonÀ pied · 4 min · 240 m jusqu'à Cordeliers|14:04" && pas[2] === "|Hôtel de VilleÀ pied · 4 min · 290 m jusqu'à l'arrivée|14:22" && pas[3].includes("Musée des Beaux-Arts"));
   check("itinéraire : la liste des étapes (direction, quai, arrêts)", it.includes("direction Perrache") && it.includes("quai 2") && it.includes("2 arrêts"));
+  check("itinéraire : le tronçon dit la ligne, la direction, « de … à … » et le nombre d'arrêts", it.includes("de Cordeliers à Hôtel de Ville"));
+  check("itinéraire : les stations intermédiaires sont repliées", await dansToile(page, (r) => { const a = r.querySelector(".etapes .e.depliable .arrets"); return !!a && a.hidden; }));
+  await toucher(page, (r) => r.querySelector(".etapes .e.depliable"));
+  await page.waitForTimeout(300);
+  check("itinéraire : un toucher déplie toutes les stations (nom et heure)", await dansToile(page, (r) => { const a = r.querySelector(".etapes .e.depliable .arrets"); return !a.hidden && a.textContent.includes("Bellecour") && a.textContent.includes("14:16"); }));
+  await capture(page, "L9-stations-detail.png");
+  await toucher(page, (r) => r.querySelector(".etapes .e.depliable"));
+  await page.waitForTimeout(200);
   check("itinéraire : les autres trajets", await dansToile(page, (r) => r.querySelectorAll(".autres button").length === 2));
   check("itinéraire : pas de guidage, « Envoyer au téléphone »", it.includes("Pas de guidage sur le mur") && it.includes("Envoyer au téléphone"));
   const route = site.geoAppels.find((a) => a.chemin === "call/route");
@@ -173,7 +186,7 @@ async function chercher(page, q) {
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("« Voir la carte » replie la feuille : elle ne couvre plus la carte", await dansToile(page, (r) => !r.querySelector(".feuille").offsetParent && r.querySelector(".bas-ex").getBoundingClientRect().height < 120));
   check("feuille repliée : la poignée dit ce qui attend (« Trajet vers … · Rouvrir »)", (await dansToile(page, (r) => r.querySelector(".poignee .plier").textContent)).includes("Trajet vers Musée des Beaux-Arts"));
-  check("feuille repliée : la pastille « Maison → … · 27 min » est sur la carte", await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && !!p.offsetParent && p.textContent.includes("Maison → Musée des Beaux-Arts · 27 min") && p.getBoundingClientRect().height >= 88; }));
+  check("feuille repliée : la pastille « Maison → … · 27 min » est sur la carte", await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && !!p.offsetParent && p.textContent.includes("Maison → Musée des Beaux-Arts · transports 27 min") && p.getBoundingClientRect().height >= 88; }));
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("un toucher la rouvre, telle qu'elle était (le trajet choisi compris)", await dansToile(page, (r) => !!r.querySelector(".feuille").offsetParent && r.querySelector(".feuille .heures").textContent.includes("14:08") && r.querySelector(".trajet-pastille").hidden));
   await toucher(page, (r) => r.querySelector(".feuille .tete .n"));
@@ -364,17 +377,44 @@ else {
   // Les résultats numérotés sur la carte, puis le trajet : tracé, gardé replié, gardé après la croix, gardé après Accueil.
   await chercher(page, "arts");
   await page.waitForTimeout(900);
-  check("recherche : les numéros sont sur la carte (64 px)", await dansCarte((c) => { const n = [...c.shadowRoot.querySelectorAll(".igor-mur-num")]; return n.length === 3 && n.every((b) => b.getBoundingClientRect().width >= 64); }));
+  check("recherche : de petites épingles sans chiffre sur la carte (cible d'au moins 56 px)", await dansCarte((c) => { const n = [...c.shadowRoot.querySelectorAll(".igor-mur-num")]; return n.length === 3 && n.every((b) => b.getBoundingClientRect().width >= 56 && !/\d/.test(b.textContent) && !!b.querySelector("canvas")); }));
+  // L'inclinaison donnée à deux doigts reste : pendant le geste (zoom du pincement), à son bout, et après un suivi/rafraîchissement.
+  check("inclinaison : gardée pendant et après un geste à deux doigts, et après un rafraîchissement", await dansCarte(async (c) => {
+    c.map.jumpTo({ pitch: 50 });
+    c.map.fire("zoom", { originalEvent: { type: "touchmove" } });
+    const pendant = c.map.getPitch();
+    c.map.fire("zoomend", { originalEvent: { type: "touchend" } });
+    c.map.fire("pitchend", { originalEvent: { type: "touchend" } });
+    await new Promise((r) => setTimeout(r, 700));
+    const apres = c.map.getPitch();
+    c.viewKey = null; if (c.hass) c.hass = c.hass;
+    await new Promise((r) => setTimeout(r, 1200));
+    const refresh = c.map.getPitch();
+    c.map.jumpTo({ pitch: 0 });
+    return Math.abs(pendant - 50) < 1 && Math.abs(apres - 50) < 1 && Math.abs(refresh - 50) < 1;
+  }));
+  // Le filtre des lieux : « Lieux » > « Tout masquer » coupe les lieux de la carte (réglage gardé sur le mur), « Tout afficher » les rend.
+  await toucher(page, (r) => [...r.querySelectorAll(".raccourcis button")].find((b) => b.textContent === "Lieux"));
+  await page.waitForTimeout(300);
+  check("filtre : les familles de la carte et « Tout masquer »", await dansToile(page, (r) => { const f = r.querySelector(".filtre-lieux"); return !f.hidden && f.querySelectorAll(".fg button").length === 9 && f.textContent.includes("Manger et boire") && f.textContent.includes("Tout masquer"); }));
+  await toucher(page, (r) => [...r.querySelectorAll(".filtre-lieux .tout")].find((b) => b.textContent === "Tout masquer"));
+  await page.waitForTimeout(400);
+  check("filtre : tout masqué, les lieux sont cachés et le choix est gardé", await dansCarte((c) => c.poiOff === true && (!c.map.getLayer("igor-lieux") || c.map.getLayoutProperty("igor-lieux", "visibility") === "none")) && (await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("igor-place-fam-off") || "{}")).length)) === 9);
+  await toucher(page, (r) => [...r.querySelectorAll(".filtre-lieux .tout")].find((b) => b.textContent === "Tout afficher"));
+  await page.waitForTimeout(400);
+  check("filtre : tout affiché, les lieux reviennent", await dansCarte((c) => c.poiOff === false && c.placesOn() === true));
+  await toucher(page, (r) => r.querySelector(".filtre-lieux .fx"));
   const num = await dansCarte((c) => { const r = c.shadowRoot.querySelector(".igor-mur-num").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   const bandeRes = await dansToile(page, (r) => r.querySelector(".bas-ex").getBoundingClientRect().top);
   check("recherche : les numéros sont cadrés au-dessus de la liste", num.y < bandeRes);
   await page.mouse.click(num.x, num.y);
   await page.waitForTimeout(700);
   check("un numéro touché sur la carte ouvre la fiche du mur, sans bulle de la carte", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Musée des Beaux-Arts" && (await ouvertes()) === 0);
-  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Y aller en transports"));
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Itinéraire"));
   await page.waitForTimeout(900);
   const trace = () => dansCarte((c) => !!c.map.getSource("igor-mur-trajet") && !!c.map.getLayer("igor-mur-trajet-ligne") && !!c.map.getLayer("igor-mur-trajet-marche"));
   check("itinéraire : le trajet est tracé sur la carte", await trace());
+  check("itinéraire : un point à chaque station du parcours, avec son nom", await dansCarte((c) => { const s = c.map.getSource("igor-mur-stations"); const d = s && s._data; const n = d && d.features ? d.features.map((f) => f.properties.nom) : []; return !!c.map.getLayer("igor-mur-stations") && n.join("|") === "Cordeliers|Bellecour|Hôtel de Ville"; }));
   const depart = site.geoAppels.filter((a) => a.chemin === "call/route").pop();
   check("itinéraire : il part de la maison, la géolocalisation toujours pas demandée", !!depart && depart.b.from[0] === 45.76 && depart.b.from[1] === 4.84 && (await page.evaluate(() => window.__geo)) === 0);
   // La capture après le glissement de la carte (prise pendant, le moteur logiciel du banc la rend noire).
@@ -404,7 +444,7 @@ else {
   const visX = await dansCarte((c) => { const r = c.map.getCanvas().getBoundingClientRect(); return [[4.84, 45.76], [4.8336, 45.767]].map((p) => { const q = c.map.project(p); return { x: r.left + q.x, y: r.top + q.y }; }); });
   const bandeX = await dansToile(page, (r) => ({ haut: r.querySelector(".haut-ex").getBoundingClientRect().bottom, bas: r.querySelector(".bas-ex").getBoundingClientRect().top, feuille: !!r.querySelector(".feuille").offsetParent, pastille: r.querySelector(".trajet-pastille").textContent }));
   check("la croix de l'itinéraire : la fiche s'en va, le trajet reste tracé et la carte le montre en entier", (await trace()) && !bandeX.feuille && bandeX.bas > 1400 && visX.every((p) => p.y > bandeX.haut && p.y < bandeX.bas));
-  check("sa pastille « Maison → Musée des Beaux-Arts · 22 min » est là pour rouvrir la fiche", bandeX.pastille.startsWith("→Maison → Musée des Beaux-Arts · 22 min"));
+  check("sa pastille « Maison → Musée des Beaux-Arts · transports 22 min » est là pour rouvrir la fiche", bandeX.pastille.startsWith("→Maison → Musée des Beaux-Arts · transports 22 min"));
   await capture(page, "explorer-carte-croix.png");
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));

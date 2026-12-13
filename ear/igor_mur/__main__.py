@@ -1,4 +1,4 @@
-"""python3 -m igor_mur appairer --site HOTE CODE | service | lien | ecran"""
+"""python3 -m igor_mur appairer --site HOTE CODE | service | lien | ecran | essai-ecran off|on"""
 import argparse
 import json
 import os
@@ -112,10 +112,17 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     sub.add_parser("service", help="l'agent (compte igor-mur-agent)")
     sub.add_parser("lien", help="affiche le lien d'ouverture du kiosque")
     sub.add_parser("ecran", help="le service d'écran (session de l'utilisateur mur)")
+    e = sub.add_parser("essai-ecran", help="essai à la main : éteint (off) ou rallume (on) l'écran, dans la session GNOME de l'utilisateur mur")
+    e.add_argument("valeur", choices=("off", "on"))
     args = p.parse_args(argv)
 
     if args.commande == "appairer":
         return appairer(args, creer_site, dormir, sortie, monotone)
+    if args.commande == "essai-ecran":
+        # Les mêmes méthodes que le service d'écran (économiseur de GNOME, puis repli Mutter), journal à l'écran.
+        ok = Ecran(log=sortie).appliquer(args.valeur)
+        sortie("Résultat : " + ("l'ordre est passé (regardez l'écran)" if ok else "AUCUNE méthode n'a répondu"))
+        return 0 if ok else 1
     if args.commande == "lien":
         reponse = commande_prise(chemin_prise(), "lien")
         if not reponse.startswith("https://"):
@@ -131,6 +138,7 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
         return 0
     agent = Agent(charger_site(creer_site), prise=chemin_prise())
     agent.ouvrir_prise()
+    threading.Thread(target=agent.garder, args=(arret,), daemon=True).start()
     try:
         agent.boucle(arret)
     finally:

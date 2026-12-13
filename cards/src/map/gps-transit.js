@@ -1,9 +1,8 @@
   // ----- The transport lines in their own colours, and their stations -----
   // From OpenStreetMap through Igor's server (zoom-11 squares kept 30 days):
   // each line drawn in its colour with its number along it (the layer
-  // « Transports en commun »); each station a badge in its first line's
-  // colour — M for the metro, the RER's or Transilien's letter, the tram's
-  // number — and, close up, all the lines that call there.
+  // « Transports en commun »); each station one pin of its mode, without
+  // text (its lines are in its card, as on the application).
   Object.assign(IgorGpsCard.prototype, {
     tlLayers(map) {
       if (!map || !map.getStyle || map.getSource("igor-tl")) return;
@@ -18,15 +17,10 @@
       map.addLayer({ id: "igor-tl-ref", type: "symbol", source: "igor-tl", filter: ["all", line, ["!=", ["get", "ref"], ""]], minzoom: 13,
         layout: { "symbol-placement": "line", "symbol-spacing": 380, "text-field": ["get", "ref"], "text-font": font, "text-size": 12, visibility: "none" },
         paint: { "text-color": ["get", "colour"], "text-halo-color": "#ffffff", "text-halo-width": 2 } });
-      map.addLayer({ id: "igor-tl-stc", type: "circle", source: "igor-tl", filter: pt, minzoom: 12.5,
-        paint: { "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.8,
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.5, ["+", 6, ["*", 1.6, ["length", ["get", "badge"]]]], 16, ["+", 8, ["*", 2.4, ["length", ["get", "badge"]]]]] } });
-      map.addLayer({ id: "igor-tl-stt", type: "symbol", source: "igor-tl", filter: pt, minzoom: 12.5,
-        layout: { "text-field": ["get", "badge"], "text-font": font, "text-size": ["interpolate", ["linear"], ["zoom"], 12.5, 9.5, 16, 12.5], "text-allow-overlap": true, "text-ignore-placement": true },
-        paint: { "text-color": ["case", ["in", ["get", "colour"], ["literal", ["#FFCE00", "#D5C900", "#F3A4BA", "#98D4E2", "#CEADD2", "#E3B32A", "#83C491"]]], "#1b1f29", "#ffffff"] } });
-      map.addLayer({ id: "igor-tl-sts", type: "symbol", source: "igor-tl", filter: ["all", pt, ["!=", ["get", "refs"], ""]], minzoom: 15.2,
-        layout: { "text-field": ["get", "refs"], "text-font": font, "text-size": 11, "text-offset": [0, 1.6], "text-anchor": "top", "text-optional": true },
-        paint: { "text-color": "#e3eaff", "text-halo-color": "#111a2e", "text-halo-width": 1.4 } });
+      // A station is one pin of its mode, as on the application: no badge, no list of lines.
+      map.addLayer({ id: "igor-tl-stc", type: "symbol", source: "igor-tl", filter: pt, minzoom: 12.5,
+        layout: { "icon-image": ["match", ["get", "mode"], "subway", "igl|transport|subway-variant", "tram", "igl|transport|tram", "bus", "igl|transport|bus", "igl|transport|train"],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 12.5, 0.8, 16, 1.1, 18, 1.35], "icon-anchor": "bottom", "icon-allow-overlap": false, "icon-padding": 2 } });
       map.on("moveend", () => this.tlTick());
     },
     tlVisible() {
@@ -34,7 +28,7 @@
       if (!map || !map.getLayer("igor-tl-line")) return;
       var C = this.calquesGet(), lines = !!C.transit, st = this.placesOn() && this.placesFamilies().indexOf("transport") >= 0;
       ["igor-tl-case", "igor-tl-line", "igor-tl-ref"].forEach((id) => map.setLayoutProperty(id, "visibility", lines ? "visible" : "none"));
-      ["igor-tl-stc", "igor-tl-stt", "igor-tl-sts"].forEach((id) => map.setLayoutProperty(id, "visibility", st ? "visible" : "none"));
+      map.setLayoutProperty("igor-tl-stc", "visibility", st ? "visible" : "none");
       // The lines in their colours replace the plain rails while known here.
       if (map.getLayer("igor-transit-lines")) map.setLayoutProperty("igor-transit-lines", "visibility", lines && !this.tlAny ? "visible" : "none");
     },
@@ -73,7 +67,7 @@
       var any = st.length > 0 || lines.length > 0;
       if (any !== this.tlAny) {
         this.tlAny = any;
-        // The map's own stop icons for metro, rail and tram give way to the badges (their names stay).
+        // The map's own stop icons for metro, rail and tram give way to Igor's pins (their names stay).
         try {
           if (map.getLayer("igor-transit-stops")) map.setLayoutProperty("igor-transit-stops", "icon-image", any
             ? ["match", ["get", "mode"], ["ferry"], "igl|transport|ferry", ""]

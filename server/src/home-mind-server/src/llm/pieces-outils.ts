@@ -50,6 +50,8 @@ const REFS_COURTS: Record<string, string> = {
   taches: '{"liste"?: "Travail"}: a to-do list of the person\'s notes',
   courses: '{"liste"?: "Courses"}: the shopping list',
   page: '{"url": "https://…"}: a web page to open',
+  // L7 : un onglet du mur en grande fenêtre (contrat des onglets ; la page l'ouvre elle-même).
+  onglet: '{"onglet": "maison"|"homelab"|"explorer"|"musique"|"meteo"|"agenda"|"notes"|"rappels"|"fils"|"memoire"|"sante"|"sport"|"couts"|"reglages"|"pages"}: opens that tab of the wall in a big window',
   suivi: '{"gabarit": "Libellé : {taches:Liste}\\nÉchéance : {agenda:mot}\\nReste : {reste:Liste}"}: a follow-up board, written once, filled by the server from notes, lists and agenda',
 };
 

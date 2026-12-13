@@ -132,7 +132,7 @@ describe("les passages d'une ligne, dits : la voix répond la phrase du réglage
     expect(r.status).toBe(200);
     expect(JSON.parse(r.texte).response).toBe("Voici les prochains passages de la ligne J à l'arrêt Gare.");
     expect(r.llm.chat).not.toHaveBeenCalled();
-    expect(passagesVoix).toHaveBeenCalledWith(Q);
+    expect(passagesVoix).toHaveBeenCalledWith(Q, "u"); // la personne du tour : seul le propriétaire commande le mur de vive voix
     expect(r.voix).toHaveBeenCalledWith("fin", "Voici les prochains passages de la ligne J à l'arrêt Gare.");
     expect(r.mur).not.toHaveBeenCalled();
   });

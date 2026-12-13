@@ -48,6 +48,11 @@ export interface ChatRequest {
   /** The paired device that asks (site/devices.ts), if any: the phone tools aim at it when it is a phone of Igor. */
   deviceId?: string;
   /**
+   * L7 : ce tour d'appareil vient du téléphone personnel (`phone: "tout"`, llm/device-ask.ts), le seul appareil à qui
+   * `mur_afficher` peut être offert (site/mur/commande-distante.ts `murDistantOffert`).
+   */
+  murDistant?: boolean;
+  /**
    * The asking device can listen to the music around it and recognise it (a signed device whose role
    * talks: site/app-router.ts /igor/ask). Only then is `ecouter_musique` offered (llm/musique-outil.ts).
    */

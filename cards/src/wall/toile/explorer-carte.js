@@ -6,7 +6,7 @@
   // à droite les boutons), pour cadrer dans ce qui reste visible. Le trajet tracé est gardé (`dernier`) : il
   // revient si le fond de carte se recharge, et ne s'efface que par `effacerTrajet`.
   function exCarte(carteDe, marges) {
-    var marques = [], SRC = "igor-mur-trajet", dernier = null;
+    var marques = [], SRC = "igor-mur-trajet", SRC_STATIONS = "igor-mur-stations", dernier = null, epingle = null;
     function marge() { var m = null; try { m = marges && marges(); } catch (e) { m = null; } return m || { top: 220, bottom: 900, left: 90, right: 160 }; }
     function carte() { var c = carteDe(); return c && c.map && typeof c.gl === "function" && c.gl() ? c : null; }
     function effacerMarques() { marques.forEach(function (m) { try { m.remove(); } catch (e) { /* déjà retirée */ } }); marques = []; }
@@ -36,8 +36,9 @@
       var c = carte();
       if (!c) return;
       try {
-        ["igor-mur-trajet-marche", "igor-mur-trajet-ligne"].forEach(function (id) { if (c.map.getLayer(id)) c.map.removeLayer(id); });
+        ["igor-mur-stations-nom", "igor-mur-stations", "igor-mur-trajet-marche", "igor-mur-trajet-ligne"].forEach(function (id) { if (c.map.getLayer(id)) c.map.removeLayer(id); });
         if (c.map.getSource(SRC)) c.map.removeSource(SRC);
+        if (c.map.getSource(SRC_STATIONS)) c.map.removeSource(SRC_STATIONS);
       } catch (e) { /* le style a changé */ }
     }
     return {
@@ -47,16 +48,51 @@
         var c = carte();
         if (!c) return;
         items.forEach(function (p, i) {
+          // Une petite épingle sans chiffre, celle de la carte (gpsPlaceIcon : sa famille et son pictogramme quand le
+          // lieu en a, sinon l'épingle simple) ; l'ordre de la liste reste dans la liste.
           var n = document.createElement("button");
-          n.type = "button"; n.className = "igor-mur-num"; n.textContent = String(i + 1);
-          n.setAttribute("aria-label", "Résultat " + (i + 1) + " : " + p.name);
-          n.style.cssText = "width:64px;height:64px;border-radius:50%;border:4px solid #ece7de;background:#62b6ea;color:#131211;font:600 28px Rubik,Barlow,sans-serif;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,.5);cursor:pointer;padding:0";
+          n.type = "button"; n.className = "igor-mur-num";
+          n.setAttribute("aria-label", "Résultat : " + p.name);
+          n.style.cssText = "width:56px;height:70px;border:0;background:none;padding:0;cursor:pointer;display:block;filter:drop-shadow(0 3px 5px rgba(0,0,0,.55))";
+          var o = typeof GPS_PLACE_OF === "object" ? GPS_PLACE_OF[p.sub] || GPS_PLACE_OF[p.kind] || GPS_PLACE_OF[p.cls] : null;
+          try {
+            var im = gpsPlaceIcon(o ? o[0] : "", o ? o[1] : "map-marker"), cv = document.createElement("canvas");
+            cv.width = im.width; cv.height = im.height; cv.getContext("2d").putImageData(im, 0, 0);
+            cv.style.cssText = "width:56px;height:70px;display:block;pointer-events:none";
+            n.appendChild(cv);
+          } catch (e) { n.style.cssText += ";width:36px;height:36px;border-radius:50%;background:#62b6ea;border:4px solid #ece7de"; }
           n.addEventListener("click", function (e) { e.stopPropagation(); toucher(p); });
-          try { marques.push(new (c.gl().Marker)({ element: n, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(c.map)); } catch (e) { /* la carte n'est pas prête */ }
+          try { marques.push(new (c.gl().Marker)({ element: n, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(c.map)); } catch (e) { /* la carte n'est pas prête */ }
         });
         if (!sansCadrer) voir(items.map(function (p) { return [p.lon, p.lat]; }));
       },
       effacerMarques: effacerMarques,
+      // Le point d'un appui long : une épingle ambre (une seule) ; null la retire.
+      epingler: function (p) {
+        if (epingle) { try { epingle.remove(); } catch (e) { /* déjà retirée */ } epingle = null; }
+        var c = carte();
+        if (!c || !p) return;
+        var d = document.createElement("div");
+        d.className = "igor-mur-point";
+        d.style.cssText = "width:36px;height:36px;border-radius:50%;border:5px solid #ece7de;background:#e2a94a;box-shadow:0 4px 12px rgba(0,0,0,.5);pointer-events:none";
+        try { epingle = new (c.gl().Marker)({ element: d, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(c.map); } catch (e) { epingle = null; }
+      },
+      // Le filtre des lieux (comme l'application et la carte : mêmes familles, même réglage « igor-place-fam-off »,
+      // gardé sur ce mur) : la liste des familles, une famille, tout.
+      familles: function () {
+        var c = carte(), off = c && c.famOffSet ? c.famOffSet() : {};
+        return Object.keys(GPS_PLACE_FAM).map(function (id) { return { id: id, nom: GPS_PLACE_FAM[id].name, couleur: GPS_PLACE_FAM[id].color, on: !off[id] }; });
+      },
+      regler: function (id, tout) {
+        var c = carte();
+        if (!c || !c.famOffSet) return;
+        var off = c.famOffSet(), all = Object.keys(GPS_PLACE_FAM);
+        if (id === null) all.forEach(function (f) { if (tout) delete off[f]; else off[f] = 1; });
+        else if (GPS_PLACE_FAM[id]) { if (off[id]) delete off[id]; else off[id] = 1; }
+        try { window.localStorage.setItem("igor-place-fam-off", JSON.stringify(off)); } catch (e) { /* pour cette fois */ }
+        c.poiOff = all.every(function (f) { return off[f]; });
+        try { c.placesApply(); } catch (e) { /* pas de carte encore */ }
+      },
       effacerTrajet: function () { dernier = null; trajetEffacer(); },
       aTrajet: function () { var c = carte(); try { return !!(c && c.map.getSource(SRC)); } catch (e) { return false; } },
       aller: function (p, zoom) {
@@ -89,6 +125,15 @@
           c.map.addSource(SRC, { type: "geojson", data: { type: "FeatureCollection", features: feats } });
           c.map.addLayer({ id: "igor-mur-trajet-ligne", type: "line", source: SRC, filter: ["==", ["get", "marche"], 0], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "couleur"], "line-width": 9 } });
           c.map.addLayer({ id: "igor-mur-trajet-marche", type: "line", source: SRC, filter: ["==", ["get", "marche"], 1], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ece7de", "line-width": 6, "line-dasharray": [0.6, 1.8] } });
+          // Un point à chaque station du parcours, avec son nom (celui du service ; le nom manque : le point seul).
+          var stations = exStations(route);
+          if (stations.length) {
+            c.map.addSource(SRC_STATIONS, { type: "geojson", data: { type: "FeatureCollection", features: stations.map(function (s) { return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { nom: s.nom, bout: s.bout } }; }) } });
+            c.map.addLayer({ id: "igor-mur-stations", type: "circle", source: SRC_STATIONS, paint: { "circle-radius": ["case", ["==", ["get", "bout"], 1], 9, 6], "circle-color": "#ffffff", "circle-stroke-color": "#15181c", "circle-stroke-width": 3 } });
+            var police = null;
+            (c.map.getStyle().layers || []).some(function (l) { var f = l.layout && l.layout["text-font"]; if (Array.isArray(f) && typeof f[0] === "string") { police = f; return true; } return false; });
+            if (police) c.map.addLayer({ id: "igor-mur-stations-nom", type: "symbol", source: SRC_STATIONS, layout: { "text-field": ["get", "nom"], "text-font": police, "text-size": 22, "text-anchor": "top", "text-offset": [0, 0.9], "text-optional": true, "text-max-width": 9 }, paint: { "text-color": "#ffffff", "text-halo-color": "#15181c", "text-halo-width": 2.4 } });
+          }
         } catch (e) { /* le style se recharge : remis à son chargement */ }
         if (!sansCadrer) voir(tous);
       }

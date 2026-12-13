@@ -27,7 +27,7 @@ import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
 import { Admission, AvantModele, TOURS_PAR_JOUR, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
-import { PlafondToile } from "./toile.js";
+import { CENTIMES_PAR_COMPOSITION, PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
@@ -54,16 +54,29 @@ import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
+import { createOngletsMurRouter, moiDuMur } from "./mur/onglets.js";
+import { createHomelabRouter } from "./mur/homelab.js";
+import type { HaAsk } from "./ha-ws.js";
+import type { HaGate } from "./router.js";
+import { brancherCoteMur } from "./mur/commande-distante.js";
+import { coteMurDuBranchement } from "./mur/commande-distante-mur.js";
+import { createNotificationsMurRouter } from "./mur/notifications.js";
 
-/** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
+/**
+ * Ce que l'API de la TOILE ne sert jamais au mur (sans casse, décodé). Clé présente, les pages du propriétaire
+ * passent par un seul autre chemin, /moi (mur/onglets.ts, sa liste fermée), qui revérifie la clé ; clé retirée,
+ * le verrou de la porte refuse tout avant d'arriver ici.
+ */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
 
 /**
  * L'API du site servie au mur, derrière le verrou de sa porte (mur-router.ts) : le filtre ci-dessus, puis le
  * son de la maison (`son`, son/routes.ts, qui ne laisse passer qu'un rôle `wall` ayant `son`), puis l'API du site.
  */
-export function apiDuMur(siteApi: Router, son?: Router): Router {
+export function apiDuMur(siteApi: Router, son?: Router, moi?: Router): Router {
   const api = Router();
+  // « Tout ce qu'a le téléphone » (L4) : l'API du propriétaire, seulement sous /moi, rien ne retombe plus bas.
+  if (moi) api.use("/moi", moi);
   // Écrans du mur (B1) : /service passe par la confirmation des actions lourdes (site/mur/service-confirme.ts).
   api.use(serviceConfirme());
   api.use((req: Request, res: Response, next: NextFunction) => {
@@ -90,8 +103,15 @@ export interface BranchementMur {
   passagesVoix: (question: string) => Promise<string | undefined>;
   /** La mémoire du mur, une seule : « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) y écrit. */
   memoire: MemoireMur;
+  /** Les demandes du jour à l'IA (compositions du mur), leur plafond et leur coût estimé : « Réglages › Le mur ». */
+  compteur: () => CompteurDuJour;
   arreter: () => void;
 }
+
+export interface CompteurDuJour { aujourdhui: number; plafond: number; estimation_centimes: number }
+
+/** Le délai de l'accusé de réception de l'agent du mur pour l'ordre « éteindre l'écran » (le bouton ⏻). */
+export const ACCUSE_ECRAN_MS = 5_000;
 
 export function brancherMur(o: {
   app: Express;
@@ -104,6 +124,14 @@ export function brancherMur(o: {
   siteApi: Router;
   /** Le son de la maison (son/routes.ts, porte « site ») : atteint clé ouverte, si le rôle du mur a `son`. */
   son?: Router;
+  /**
+   * L'API du site pour le propriétaire du mur (router.ts `siteApiRoutes` avec le cœur et la montre, base
+   * /site/app/mur/api/moi), servie clé présente seulement, par mur/onglets.ts `moiDuMur` ; avec elle, les
+   * pages du site sous /site/app/mur/onglets. Absente : rien de neuf n'est monté.
+   */
+  moi?: Router;
+  /** Le propriétaire d'Igor (réglage `proprietaire`) : sans lui, Réglages, Mémoire, Coûts et Fils restent fermés au mur. */
+  proprietaire?: () => string | undefined;
   /** Les boutons ⚡ des pièces (pieces/agir-routes.ts, porte « mur ») : montés avant le verrou, clé revérifiée. */
   pieces?: Router;
   publicDir: string;
@@ -116,6 +144,8 @@ export function brancherMur(o: {
   reachOf: (role: Role) => Promise<DeviceReach>;
   /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
   b2?: Pick<B2, "routeurMur" | "niveau1">;
+  /** L'écran Homelab (site/mur/homelab.ts) : les lectures du réseau et les registres de Home Assistant, clé présente seulement. */
+  homelab?: { ha: Pick<HaGate, "call">; ask?: HaAsk };
   log?: (line: string) => void;
   /** Écrans du mur (B1, site/mur/ecrans.ts) : les sources de l'accueil, de Maison, de Nuit et de l'Explorer. */
   ecrans?: {
@@ -126,8 +156,12 @@ export function brancherMur(o: {
     agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
     fuseau: () => string;
     geo?: GeoRelay;
+    /** La phrase de tête du moment (site/moments/moteur.ts `phraseMur`), pour la phrase d'Igor de l'accueil. */
+    phrase?: (personne: string | undefined) => Promise<{ phrase: string; mot: string | null } | undefined>;
     /** Home Assistant pour le « Oui » d'un moment (le même chemin que /pieces/agir) ; sans lui, « Oui » ouvre la fiche. */
     ha?: AgirDeps["ha"];
+    /** « L'avis d'Igor » sur un lieu touché dans l'Explorer du mur (llm/phrase-lieu.ts, lot L3). */
+    lieu?: import("../llm/phrase-lieu.js").PhraseLieu;
   };
 }): BranchementMur {
   const log = o.log ?? (() => {});
@@ -161,6 +195,8 @@ export function brancherMur(o: {
     lisible: (id) => reach.mayRead(id),
     geo: role.geo,
     cartes: catalogue(tableaux, role.dashboards),
+    // Le schéma complet du réseau (nives.net_map) pour la pièce `schema` : seulement un rôle de mur (clé en place).
+    ...(o.homelab && (role as { wall?: boolean }).wall === true ? { reseauComplet: () => o.homelab!.ha.call("nives", "net_map", [], {}, true) } : {}),
     // Le réseau par VLAN (`reseau.json` de l'atelier, lu côté serveur) et le registre de Home Assistant.
     ...(o.dataDir ? { reseau: () => chargerReseau(o.dataDir!) } : {}),
     ...(o.ecrans?.registre ? { registre: o.ecrans.registre } : {}),
@@ -172,7 +208,7 @@ export function brancherMur(o: {
   let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
   const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
   const ecrans = o.ecrans;
-  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire }) : undefined;
+  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire, log }) : undefined;
   if (passages) brancherPiecePassages(passages);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   // Les quotas du mur, un seul jeu pour la toile et « Rouvrir » (un trajet rouvert rappelle igor-geo).
@@ -227,6 +263,8 @@ export function brancherMur(o: {
         transitions,
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
+        ...(ecrans.phrase ? { phraseMoment: ecrans.phrase } : {}),
+        motsFr: path.join(o.publicDir, "site", "mur-mots-fr.txt"),
         ...(ecrans.ha ? { agir: (t, corps) => agirSurJeton({ ha: ecrans.ha!, log }, JETONS, t, corps) } : {}),
         readState: o.readState,
         etats: ecrans.etats,
@@ -257,19 +295,12 @@ export function brancherMur(o: {
           noterPlan(deps, appareil, r.question, plan);
           return pourLeRole(plan, catalogue(tableaux, role.dashboards));
         },
-        ...(o.messages ? {
-          envoyerLien: (personne: string, lien: string) => {
-            // « Envoyer au téléphone » : l'ordre `lien` aux téléphones actifs (`phone: "tout"`) de cette personne.
-            let n = 0;
-            for (const t of o.devices.list()) {
-              const r = o.roles.find((x) => x.name === t.role);
-              if (t.state !== "active" || t.owner !== personne || (r as { phone?: string } | undefined)?.phone !== "tout") continue;
-              n += o.messages!.order(t.id, { kind: "lien", value: lien }) ?? 0;
-            }
-            return n;
-          },
-        } : {}),
-        ...(o.messages ? { eteindreEcran: (appareil: string) => (o.messages!.order(appareil, { kind: "ecran", value: "veille" }) ?? 0) > 0 } : {}),
+        ...(o.messages ? { envoyerDestination: (personne: string, dest: Parameters<DeviceMessages["destination"]>[1]) => o.messages!.destination(personne, dest) } : {}), ...(ecrans.lieu ? { lieu: ecrans.lieu } : {}),
+        // L'ordre part à cet appareil seul, puis on attend l'accusé de l'agent du mur (5 s) : sans lui, le bouton le dit.
+        ...(o.messages ? { eteindreEcran: async (appareil: string) => {
+          const suivi = o.messages!.ordreSuivi(appareil, { kind: "ecran", value: "veille" }, ACCUSE_ECRAN_MS);
+          return suivi ? await suivi.resultat : "injoignable" as const;
+        } } : {}),
         ...(ecrans.geo ? { geo: ecrans.geo } : {}),
         log,
       })
@@ -282,10 +313,23 @@ export function brancherMur(o: {
     readState: o.readState,
     host: o.host,
     trustedProxies: o.trustedProxies,
-    siteApi: apiDuMur(o.siteApi, o.son),
+    siteApi: apiDuMur(o.siteApi, o.son, o.moi
+      ? moiDuMur({
+          api: o.moi,
+          proprietaire: o.proprietaire ?? (() => undefined),
+          proprietaireDe: (appareil) => {
+            const d = o.devices.list().find((x) => x.id === appareil && x.state === "active");
+            return d?.owner ? { owner: d.owner, name: d.name } : undefined;
+          },
+          log,
+        })
+      : undefined),
+    ...(o.moi ? { onglets: createOngletsMurRouter({ dossier: path.join(o.publicDir, "site"), log }) } : {}),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
-    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : [])],
+    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []),
+      ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
+      /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), devices: o.devices, readState: o.readState, log })],
     log,
   }));
 
@@ -302,6 +346,8 @@ export function brancherMur(o: {
 
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
+  // L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : sa toile, ses quotas, l'ordre `ecran`, ses pièces.
+  brancherCoteMur(coteMurDuBranchement({ roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
   return {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
@@ -335,6 +381,10 @@ export function brancherMur(o: {
       },
     }),
     memoire,
+    compteur: () => {
+      const n = plafondToile.compte();
+      return { aujourdhui: n, plafond: plafondToile.parJour, estimation_centimes: Math.round(n * CENTIMES_PAR_COMPOSITION * 10) / 10 };
+    },
     arreter: () => {
       clearInterval(minuterie);
       clearInterval(minuterieTransitions);

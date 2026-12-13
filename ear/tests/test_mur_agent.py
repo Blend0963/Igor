@@ -249,3 +249,24 @@ def test_ordre_veille_relaye():
     a.diffuser = vus.append
     a.traiter(*ordre(value="veille"))
     assert vus == [{"kind": "ecran", "value": "veille"}]
+
+
+def test_ordre_ecran_veille_est_accuse_au_site_et_journalise():
+    """Le cœur attend cet accusé (5 s) pour le bouton ⏻ : l'agent l'envoie dès qu'il a relayé l'ordre."""
+    site = FauxSite()
+    journal = []
+    a = Agent(site, prise=prise_courte(), log=journal.append)
+    vus = []
+    a.diffuser = vus.append
+    a.traiter(*ordre(value="veille", id="o-veille"))
+    assert vus == [{"kind": "ecran", "value": "veille"}]
+    assert site.recus == [["o-veille"]]
+    assert any("ordre écran « veille » reçu" in l for l in journal)
+    assert any("accusé de réception de l'ordre écran" in l for l in journal)
+
+
+def test_ordre_ecran_perime_est_quand_meme_accuse():
+    site = FauxSite()
+    a = Agent(site, prise=prise_courte(), log=lambda m: None)
+    a.traiter("ordre", {"id": "vieux", "at": T - 10 * 60_000, "kind": "ecran", "value": "veille"})
+    assert site.recus == [["vieux"]]

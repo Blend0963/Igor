@@ -40,6 +40,8 @@ export const POSITION_FRESH = 10 * 60_000;
 export const POSITION_EVERY = 5_000;
 export const STATE_EVERY = 2_000;
 export const QUEUE_MAX = 200;
+/** Les ordres dont on attend l'accusé en même temps (au-delà, `ordreSuivi` ne fait rien). */
+export const ACCUSES_MAX = 100;
 export const TITLE_MAX = 80;
 export const TEXT_MAX = 1000;
 const DAY = 86_400_000;
@@ -87,6 +89,11 @@ export const GESTES_DEEZER = ["lecture", "pause", "suivant", "precedent", "cherc
 export type GesteDeezer = (typeof GESTES_DEEZER)[number];
 export const DEEZER_TEXTE_MAX = 120;
 
+/** L3 (mur complet) : « Au téléphone » depuis l'Explorer du mur, le mode présélectionné du trajet. */
+export const MODES_DESTINATION = ["car", "transit", "pedestrian", "bicycle"] as const;
+export type ModeDestination = (typeof MODES_DESTINATION)[number];
+export const DESTINATION_NOM_MAX = 120;
+
 const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
 const none = z.null().optional().transform(() => null);
 const orderSchema = z.discriminatedUnion("kind", [
@@ -110,11 +117,19 @@ const orderSchema = z.discriminatedUnion("kind", [
     kind: z.literal("deezer"), value: z.enum(GESTES_DEEZER),
     texte: z.string().refine((v) => Array.from(v).length <= DEEZER_TEXTE_MAX * 4).transform((v) => cleanText(v, DEEZER_TEXTE_MAX, false)).optional(),
   }).strict(),
+  // L3 : un lieu et son mode, ouverts dans Explorer sur le téléphone (rien ne se lance sans l'utilisateur).
+  // Ne part que par `destination()`, aux téléphones `phone: "tout"` du propriétaire ; jamais par `order()`.
+  z.object({
+    kind: z.literal("destination"), value: z.enum(MODES_DESTINATION),
+    nom: z.string().refine((v) => Array.from(v).length <= DESTINATION_NOM_MAX * 4).transform((v) => cleanText(v, DESTINATION_NOM_MAX, false)).refine((v) => v.length > 0),
+    lat: z.number().finite().min(-90).max(90),
+    lon: z.number().finite().min(-180).max(180),
+  }).strict(),
 ]).refine((o) => o.kind !== "deezer" || (o.value === "chercher") === !!o.texte);
 export type Order = z.infer<typeof orderSchema>;
-export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer"] as const;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer", "destination"] as const;
 /** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
-export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer"]);
+export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer", "destination"]);
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -175,8 +190,16 @@ export interface DeviceMessagesOptions {
 
 export type Posted = "ok" | "not allowed" | "too soon" | "bad request";
 
+/**
+ * Ce que DeviceMessages dit de CHAQUE notification partie (notify et notifyRoles) : titre et texte déjà nettoyés,
+ * `ouvre` validé, et `deLApi` (vrai : `POST /api/devices/notify`, l'extérieur). Pour les notifications du mur.
+ */
+export interface NotePartie { title: string; text: string; ouvre?: string; deLApi: boolean }
+
 export class DeviceMessages {
   private queues = new Map<string, Entry[]>();
+  /** Les ordres dont on attend l'accusé (`ordreSuivi`), par identifiant d'ordre ; jamais gardés sur disque. */
+  private accuses = new Map<string, { device: string; fait: () => void }>();
   private positionsOf = new Map<string, Kept>();
   private states = new Map<string, ReportedState>();
   private stateTimes = new Map<string, number>();
@@ -185,6 +208,7 @@ export class DeviceMessages {
   /** Ceux qui veulent savoir quand le premier flux d'un appareil s'ouvre et quand le dernier se ferme. */
   private streamWatchers: Array<(deviceId: string, open: boolean) => void> = [];
   private notified: Array<(devices: Device[], note: NoteIgor) => void> = [];
+  private toutesNotes: Array<(devices: Device[], note: NotePartie) => void> = [];
   private forgotten: Array<(deviceId: string) => void> = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
@@ -336,16 +360,38 @@ export class DeviceMessages {
     return active.filter((d) => d.role === to || this.roleOf(d)?.key_locked === to);
   }
 
-  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): void {
+  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): string[] {
     const at = this.now();
+    const ids: string[] = [];
     for (const d of devices) {
       const entry: Entry = { id: randomUUID(), event, at, data: { ...data, at } };
       const queue = this.queues.get(d.id) ?? [];
       queue.push(entry);
       this.queues.set(d.id, queue.slice(-QUEUE_MAX));
       this.push(d.id, { event, data: { id: entry.id, ...entry.data } });
+      ids.push(entry.id);
     }
     this.save();
+    return ids;
+  }
+
+  /**
+   * Un ordre pour UN appareil actif, dont on attend l'accusé de réception (l'appareil acquitte par `POST /recu`,
+   * `ack`). `resultat` vaut « accuse » dès l'acquittement, « sans_accuse » après `delaiMs` ; l'ordre reste alors en
+   * file (rejoué à l'ouverture du flux s'il a moins de 2 minutes). undefined si l'appareil n'est pas actif ou si
+   * l'ordre est invalide ou personnel : rien n'est parti.
+   */
+  ordreSuivi(deviceId: string, order: Order, delaiMs: number): { id: string; resultat: Promise<"accuse" | "sans_accuse"> } | undefined {
+    const checked = parseOrder(order);
+    const device = this.activeDevice(deviceId);
+    if (!checked || !device || ORDRES_PERSONNELS.has(checked.kind) || this.accuses.size >= ACCUSES_MAX) return undefined;
+    const [id] = this.enqueue([device], "ordre", { kind: checked.kind, value: checked.value });
+    const resultat = new Promise<"accuse" | "sans_accuse">((resolve) => {
+      const fin = setTimeout(() => { this.accuses.delete(id); resolve("sans_accuse"); }, delaiMs);
+      fin.unref?.();
+      this.accuses.set(id, { device: deviceId, fait: () => { clearTimeout(fin); this.accuses.delete(id); resolve("accuse"); } });
+    });
+    return { id, resultat };
   }
 
   /**
@@ -354,6 +400,22 @@ export class DeviceMessages {
    */
   onNotification(listener: (devices: Device[], note: NoteIgor) => void): void {
     this.notified.push(listener);
+  }
+
+  /** Told of every notification queued for devices (notify and notifyRoles); a listener that fails never fails the sending. */
+  onEveryNotification(listener: (devices: Device[], note: NotePartie) => void): void {
+    this.toutesNotes.push(listener);
+  }
+
+  private tellEvery(devices: Device[], note: NotePartie): void {
+    if (!devices.length) return;
+    for (const listener of this.toutesNotes) {
+      try {
+        listener(devices, { ...note });
+      } catch {
+        this.log("[devices] a notification could not be journaled");
+      }
+    }
   }
 
   private tellNotified(devices: Device[], title: string, text: string, extra?: NotificationExtra): void {
@@ -381,6 +443,7 @@ export class DeviceMessages {
     const dest = ouvreValide(ouvre);
     const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true), ...(dest ? { ouvre: dest } : {}) };
     if (devices.length) this.enqueue(devices, "message", message);
+    this.tellEvery(devices, { title: message.title, text: message.text, ...(dest ? { ouvre: dest } : {}), deLApi: !!extra });
     if (extra) this.tellNotified(devices, title, text, extra);
     return devices.length;
   }
@@ -389,7 +452,9 @@ export class DeviceMessages {
   notifyRoles(title: string, text: string, extra?: NotificationExtra): number {
     const roles = new Set(this.options.roles.filter((r) => r.device && r.notify).map((r) => r.name));
     const devices = this.active().filter((d) => roles.has(d.role));
-    if (devices.length) this.enqueue(devices, "message", { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) });
+    const propre = { title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) };
+    if (devices.length) this.enqueue(devices, "message", { kind: "notification", ...propre });
+    this.tellEvery(devices, { ...propre, deLApi: false });
     // Les notifications d'Igor lui-même : « maison », texte gardé (site/igor-autoradio.ts).
     this.tellNotified(devices, title, text, { ...extra, sorte: extra?.sorte ?? "maison" });
     return devices.length;
@@ -432,6 +497,21 @@ export class DeviceMessages {
     if (!checked || checked.kind !== "deezer" || typeof owner !== "string" || !owner) return 0;
     const devices = this.active().filter((d) => !!d.owner && d.owner === owner && !!this.roleOf(d)?.vehicle && !!this.roleOf(d)?.device);
     if (devices.length) this.enqueue(devices, "ordre", { kind: "deezer", value: checked.value, ...(checked.texte ? { texte: checked.texte } : {}) });
+    return devices.length;
+  }
+
+  /**
+   * L3 (« Au téléphone » de l'Explorer du mur) : l'ordre `{kind: "destination", value, nom, lat, lon}`, par la
+   * file habituelle (rejoué moins de 2 minutes), aux seuls appareils actifs dont le rôle a `phone: "tout"` et dont
+   * `owner` est renseigné et égal à `owner`. Coordonnées arrondies à 5 décimales, nom nettoyé (120 caractères).
+   * Rend le nombre de téléphones ; un ordre invalide ou une personne vide : 0, rien ne part.
+   */
+  destination(owner: string, d: { value: ModeDestination; nom: string; lat: number; lon: number }): number {
+    const r5 = (x: unknown): unknown => (typeof x === "number" && Number.isFinite(x) ? Math.round(x * 1e5) / 1e5 : x);
+    const checked = parseOrder({ kind: "destination", value: d?.value, nom: d?.nom, lat: r5(d?.lat), lon: r5(d?.lon) });
+    if (!checked || checked.kind !== "destination" || typeof owner !== "string" || !owner) return 0;
+    const devices = this.active().filter((x) => !!x.owner && x.owner === owner && this.roleOf(x)?.phone === "tout");
+    if (devices.length) this.enqueue(devices, "ordre", { kind: "destination", value: checked.value, nom: checked.nom, lat: checked.lat, lon: checked.lon });
     return devices.length;
   }
 
@@ -503,6 +583,10 @@ export class DeviceMessages {
     const queue = this.queues.get(deviceId);
     if (!queue || !this.activeDevice(deviceId)) return 0;
     const gone = new Set(ids);
+    for (const id of ids) {
+      const attente = this.accuses.get(id);
+      if (attente && attente.device === deviceId) attente.fait();
+    }
     const left = queue.filter((e) => !gone.has(e.id));
     const removed = queue.length - left.length;
     if (!removed) return 0;

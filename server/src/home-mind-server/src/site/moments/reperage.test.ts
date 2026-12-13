@@ -27,6 +27,35 @@ describe("le repérage : les lecteurs multimédia", () => {
     expect(r.ecoutees.has("media_player.salon")).toBe(true);
   });
 
+  it("un jeu (console ou type « game ») : « Vous jouez à », jamais « lisez » ni « en lecture »", () => {
+    const r = reperer([
+      etat("media_player.console_salon", "playing", { friendly_name: "Console du salon", media_title: "Un jeu de course", media_content_type: "game" }),
+      etat("media_player.ps5_chambre", "playing", { friendly_name: "PlayStation 5", media_title: "Un autre jeu", media_content_type: "app" }),
+    ], T0);
+    expect(r.trouves).toHaveLength(2);
+    expect(r.trouves[0].phrase).toBe("Vous jouez à Un jeu de course sur Console du salon");
+    expect(r.trouves[1].phrase).toBe("Vous jouez à Un autre jeu sur PlayStation 5");
+    for (const t of r.trouves) {
+      expect(t.donnees.join(" ")).toMatch(/Vous jouez à/);
+      expect(t.donnees.join(" ")).not.toMatch(/en lecture|lisez/i);
+    }
+  });
+
+  it("un jeu sans titre : la console est « en jeu »", () => {
+    const r = reperer([etat("media_player.xbox", "playing", { friendly_name: "Xbox", media_content_type: "game" })], T0);
+    expect(r.trouves[0].phrase).toBe("Xbox : en jeu");
+  });
+
+  it("de la musique : « Vous écoutez » dans les données, de la vidéo : « Vous regardez »", () => {
+    const r = reperer([
+      etat("media_player.enceinte", "playing", { friendly_name: "Enceinte", media_title: "Un titre", media_content_type: "music" }),
+      etat("media_player.tele", "playing", { friendly_name: "Télé", media_title: "Un film", media_content_type: "movie" }),
+    ], T0);
+    expect(r.trouves[0].donnees.join(" ")).toMatch(/Vous écoutez Un titre sur Enceinte/);
+    expect(r.trouves[1].donnees.join(" ")).toMatch(/Vous regardez Un film sur Télé/);
+    expect(r.trouves[0].phrase).toBe("Enceinte : Un titre");
+  });
+
   it("une console en veille, un lecteur indisponible, éteint ou en pause : rien", () => {
     const r = reperer([
       etat("media_player.console", "standby", { friendly_name: "Console", media_title: "Un jeu" }),

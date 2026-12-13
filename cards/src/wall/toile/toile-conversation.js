@@ -10,7 +10,7 @@
   //         ids() (les ids des pièces des échanges d'avant), garder(plan, question), replier().
   var TOILE_CONVERSATION_MS = 120000;
   var TOILE_CONVERSATION_CSS = [
-    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 104px 40px 16px; background: var(--t-bg); }",
+    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 104px 40px 16px; background: var(--t-fond); }",
     ".haut { z-index: 71; }",
     ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 42px; line-height: 1; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",

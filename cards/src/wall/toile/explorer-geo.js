@@ -34,6 +34,26 @@
     return ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"][Math.round(c / 45) % 8];
   }
   function exEstArret(p) { return !!p && EX_ARRET.test([p.sub, p.kind, p.cls].filter(Boolean).join(" ").toLowerCase()); }
+  // Les stations d'un trajet en transports pour la carte : départ, stations intermédiaires et arrivée de chaque
+  // tronçon qui n'est pas une marche, tels que le service les donne (jamais inventées), sans doublon.
+  function exStations(route) {
+    var out = [], vu = {};
+    function ajouter(s, quoi) {
+      if (!s || typeof s !== "object" || !isFinite(s.lon) || !isFinite(s.lat) || out.length >= 150) return;
+      var nom = typeof s.name === "string" ? s.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 60) : "";
+      var k = nom + "|" + (+s.lon).toFixed(4) + "|" + (+s.lat).toFixed(4);
+      if (vu[k]) return;
+      vu[k] = 1;
+      out.push({ nom: nom, lon: +s.lon, lat: +s.lat, bout: quoi });
+    }
+    (route && Array.isArray(route.legs) ? route.legs : []).forEach(function (l) {
+      if (!l || l.mode === "pedestrian") return;
+      ajouter(l.departure, 1);
+      (Array.isArray(l.intermediate) ? l.intermediate : []).slice(0, 80).forEach(function (s) { ajouter(s, 0); });
+      ajouter(l.arrival, 1);
+    });
+    return out;
+  }
   function exTexte(x, n) { return typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n) : ""; }
   // Un texte dans la partie ?… d'une adresse : le Nginx du mur n'y laisse passer que [A-Za-z0-9_.~%=&+,:-] ;
   // encodeURIComponent garde ! ' ( ) * tels quels, on les encode aussi.
@@ -91,8 +111,14 @@
           });
         }).then(function (t) {
           if (!t) return {};
-          return { oh: exTexte(t.opening_hours, 300), site: exTexte(t.website || t["contact:website"], 200), rue: [exTexte(t["addr:housenumber"], 10), exTexte(t["addr:street"], 60)].filter(Boolean).join(" "), sub: exTexte(t.subclass, 30) };
+          return { oh: exTexte(t.opening_hours, 300), site: exTexte(t.website || t["contact:website"], 200), wikipedia: exTexte(t.wikipedia, 120), wikidata: /^Q[1-9][0-9]{0,11}$/.test(String(t.wikidata || "")) ? String(t.wikidata) : "", rue: [exTexte(t["addr:housenumber"], 10), exTexte(t["addr:street"], 60)].filter(Boolean).join(" "), sub: exTexte(t.subclass, 30) };
         });
+      },
+      // L'article de Wikipédia du lieu (igor-geo, place/wiki : l'étiquette d'OSM, Wikidata, puis le nom) ; null : rien.
+      wiki: function (p, t) {
+        var q = [["wikipedia", t && t.wikipedia], ["wikidata", t && t.wikidata], ["name", p.name]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + "=" + exQuery(String(x[1]).slice(0, 120)); }).join("&");
+        if (!q) return Promise.resolve(null);
+        return g.get("place/wiki?" + q).then(function (r) { return r && r.ok === true && typeof r.extract === "string" && /^https:\/\/[a-z-]+\.wikipedia\.org\/wiki\//.test(String(r.url || "")) ? { titre: exTexte(r.title, 120), extrait: r.extract.slice(0, 1200), url: r.url, repli: !!r.repli } : null; }, function () { return null; });
       },
       passages: function (p) {
         return g.get("transit?lat=" + p.lat.toFixed(5) + "&lon=" + p.lon.toFixed(5) + "&name=" + exQuery(String(p.name || "").slice(0, 80)));
@@ -119,7 +145,7 @@
       var cle = (d.mode || "") + "|" + (d.line || "") + "|" + (d.direction || "");
       var g = parCle[cle];
       if (!g) {
-        g = parCle[cle] = { mode: exTexte(d.mode, 20), ligne: exTexte(d.line, 12), direction: exTexte(d.direction, 60), couleur: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#6e8494", texte: /^#[0-9a-f]{6}$/i.test(d.text_color || "") ? d.text_color : "#ffffff", mins: [], retard: 0, temps_reel: false };
+        g = parCle[cle] = { mode: exTexte(d.mode, 20), ligne: exTexte(d.line, 12), direction: exTexte(d.direction, 60), couleur: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "", texte: /^#[0-9a-f]{6}$/i.test(d.text_color || "") ? d.text_color : "", mins: [], retard: 0, temps_reel: false };
         groupes.push(g);
       }
       if (g.mins.length < 2) g.mins.push(Math.max(0, Math.round(d.min)));
@@ -135,10 +161,28 @@
   function exPastille(parent, mode, ligne, couleur, texte) {
     var pre = mode === "Métro" ? "M " : mode === "RER" ? "RER " : mode === "Tram" && !/^T/i.test(ligne) ? "T" : "";
     var p = el("i", "pastille", parent, (pre + (ligne || mode || "?")).slice(0, 10));
-    // Des couleurs venues du service : seulement un « #rrggbb », comme la frise de l'itinéraire (explorer-fiches.js).
-    p.style.background = /^#[0-9a-f]{6}$/i.test(couleur || "") ? couleur : "#6e8494";
-    p.style.color = /^#[0-9a-f]{6}$/i.test(texte || "") ? texte : "#fff";
+    // Les couleurs officielles de la ligne, venues du service (PRIM, SNCF…) : seulement un « #rrggbb », comme la frise
+    // de l'itinéraire (explorer-fiches.js). Sans couleur (ou le gris par défaut du service), celle du mode. Le texte
+    // garde la couleur donnée si elle se lit (contraste ≥ 3, gros caractères gras), sinon blanc ou noir.
+    var fond = /^#[0-9a-f]{6}$/i.test(couleur || "") && couleur.toLowerCase() !== "#6e8494" ? couleur : exCouleurMode(mode);
+    p.style.background = fond;
+    p.style.color = exTexteLisible(fond, texte);
     return p;
+  }
+  var EX_COULEURS_MODES = [[/metro/, "#3d7cc9"], [/rer/, "#8a5cc2"], [/tram/, "#2e9c7c"], [/bus|car\b|autocar/, "#c8892c"], [/train|ter|transilien|tgv|intercit/, "#8c6a4a"], [/cable|funi|navette|bateau|ferry/, "#4d93a8"]];
+  function exCouleurMode(mode) {
+    var m = String(mode || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (var i = 0; i < EX_COULEURS_MODES.length; i++) if (EX_COULEURS_MODES[i][0].test(m)) return EX_COULEURS_MODES[i][1];
+    return "#6e8494";
+  }
+  function exLuminance(hex) {
+    var v = [1, 3, 5].map(function (i) { var c = parseInt(hex.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  function exContraste(a, b) { var x = exLuminance(a), y = exLuminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function exTexteLisible(fond, texte) {
+    if (/^#[0-9a-f]{6}$/i.test(texte || "") && exContraste(fond, texte) >= 3) return texte;
+    return exContraste(fond, "#ffffff") >= exContraste(fond, "#000000") ? "#ffffff" : "#000000";
   }
   // « En partant maintenant (6 min à pied), vous attrapez le 1 de 14:10 » : le premier départ qu'on peut attraper.
   function exConseil(groupes, marche, maintenant) {

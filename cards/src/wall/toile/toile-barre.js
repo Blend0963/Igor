@@ -1,17 +1,26 @@
   // ----- la barre du bas de la toile -----
   // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul toucher, quoi qu'il y ait
   // d'ouvert), « Maison » (l'écran de la Maison), « Demander à Igor » (le champ et le clavier), « Son » (toile-son.js),
-  // le bouton d'extinction de l'écran (toile-veille.js), et le compteur du jour (« Aujourd'hui N · ≈ X c »).
+  // « Tout » (la grille des onglets, toile-onglets.js) et le bouton d'extinction de l'écran (toile-veille.js).
+  // 0.90.0, croquis 134 : des pilules icône + libellé à gauche, « Demander à Igor » (rouge, l'œil) tout à droite ;
+  // le compteur du jour a quitté la barre (il reste dans Réglages › Le mur). Tout tient sur la largeur du mur
+  // (1080 px), « Son » et « Éteindre » compris. Les sélecteurs « .barre > .gauche > … » l'emportent sur ceux de
+  // toile-son.js et toile-veille.js.
   var TOILE_BARRE_CSS = [
-    ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;",
-    "  padding: 0 16px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; }",
-    ".barre .accueil { justify-self: start; display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 44px; }",
-    ".barre .maison { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
-    ".barre .accueil svg, .barre .maison svg { width: 32px; height: 32px; fill: currentColor; }",
-    ".barre .demande { display: inline-flex; align-items: center; gap: 14px; height: 88px; padding: 0 28px; border-radius: 44px; background: var(--t-red); color: #fff; font-size: 27px; font-weight: 500; }",
-    ".barre .demande .oeil { width: 34px; height: 34px; border-color: #fff; } .barre .demande .oeil i { background: #fff; }",
-    ".barre .compteur { justify-self: end; text-align: right; color: var(--t-dim); font-size: 20px; line-height: 1.3; }",
-    ".barre .compteur b { color: var(--t-fg); font-weight: 500; font-family: var(--t-num); }"
+    ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: flex; align-items: center; gap: 12px;",
+    "  padding: 0 14px; background: var(--t-barre); border: 1px solid var(--t-line); border-radius: 28px; box-sizing: border-box; }",
+    ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }",
+    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 88px; min-width: 88px; padding: 0 18px; font-size: 24px; line-height: 1.1; background: var(--t-card2); border: 2px solid transparent; border-radius: 44px; color: var(--t-fg); white-space: nowrap; }",
+    ".barre > .gauche > button[hidden] { display: none; }",
+    ".barre > .gauche > button svg { width: 30px; height: 30px; fill: currentColor; flex: none; }",
+    ".barre > .gauche > .son, .barre > .gauche > .veille, .barre > .gauche > .cloche { width: 88px; flex: none; padding: 0; border-radius: 44px; }",
+    ".barre > .gauche > .son > span { display: none; }",
+    ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
+    ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
+    ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
+    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 22px 0 18px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 24px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; }",
+    ".barre > .demande .insec { white-space: nowrap; }",
+    ".barre > .demande .oeil { width: 32px; height: 32px; border-color: #fff; flex: none; } .barre > .demande .oeil i { background: #fff; }"
   ].join("\n");
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
@@ -28,22 +37,24 @@
     mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
     el("span", "", mai, "Maison");
     mai.addEventListener("click", function () { actions.maison(); });
+    // « Tout » : la grille des onglets (toile-onglets.js).
+    var tout = el("button", "tout", gauche);
+    tout.type = "button";
+    tout.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + ONGLETS_ICONES.tout + "'/></svg>";
+    el("span", "", tout, "Tout");
+    tout.setAttribute("aria-label", "Tous les onglets");
+    tout.addEventListener("click", function () { if (actions.tout) actions.tout(); });
     var dem = el("button", "demande", b);
     dem.type = "button";
     toileOeil(dem, false);
-    el("span", "", dem, "Demander à Igor");
+    var demT = el("span", "", dem, "Demander ");
+    el("span", "insec", demT, "à Igor");
     dem.addEventListener("click", function () { actions.demander(); });
-    var cpt = el("div", "compteur", b);
-    var l1 = el("div", "", cpt), l2 = el("div", "", cpt);
     return {
       el: b,
       gauche: gauche,
-      compteur: function (c) {
-        if (!c || typeof c.aujourdhui !== "number") { l1.textContent = ""; l2.textContent = ""; return; }
-        l1.textContent = "Aujourd'hui ";
-        el("b", "", l1, String(c.aujourdhui));
-        var cts = Number(c.estimation_centimes) || 0;
-        l2.textContent = "≈ " + toileNombre(Math.round(cts * 10) / 10) + " c" + (c.plafond ? " · plafond " + c.plafond : "");
-      }
+      tout: tout,
+      // Le compteur du jour n'est plus dans la barre (croquis 134) : gardé sans effet pour les appels d'avant.
+      compteur: function () {}
     };
   }

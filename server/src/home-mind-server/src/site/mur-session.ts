@@ -34,6 +34,8 @@ export class SessionsMur {
   private readonly now: () => number;
   private readonly jetons = new Map<string, Entree>();
   private readonly cookies = new Map<string, Entree>();
+  /** Par appareil : l'heure de la dernière demande de la page avec un cookie valable (le chien de garde de l'agent). */
+  private readonly vues = new Map<string, number>();
 
   constructor(o: { now?: () => number } = {}) {
     this.now = o.now ?? (() => Date.now());
@@ -57,7 +59,16 @@ export class SessionsMur {
   qui(cookie: string): string | undefined {
     if (typeof cookie !== "string" || !FORME.test(cookie)) return undefined;
     this.balayer();
-    return this.cookies.get(empreinte(cookie))?.deviceId;
+    const deviceId = this.cookies.get(empreinte(cookie))?.deviceId;
+    if (deviceId) this.vues.set(deviceId, this.now());
+    return deviceId;
+  }
+
+  /** Depuis combien de ms la page de cet appareil n'a rien demandé avec un cookie valable ; null : jamais vue
+   *  depuis le démarrage du site. Lu par l'agent du mur (signé) : une page bloquée sur « Reconnexion… » se tait. */
+  muetteDepuis(deviceId: string): number | null {
+    const t = this.vues.get(deviceId);
+    return t === undefined ? null : Math.max(0, this.now() - t);
   }
 
   /** Un nouveau cookie de 15 min ; l'ancien ne vaut plus rien. */
@@ -69,6 +80,7 @@ export class SessionsMur {
   /** Tout ce qui est ouvert pour cet appareil tombe (il est retiré). */
   oublier(deviceId: string): void {
     for (const m of [this.jetons, this.cookies]) for (const [k, e] of m) if (e.deviceId === deviceId) m.delete(k);
+    this.vues.delete(deviceId);
   }
 
   private session(deviceId: string): string {

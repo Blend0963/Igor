@@ -13,6 +13,7 @@ import { filterTools } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
 import { outilsSon } from "./son-outil.js";
 import { outilsMur } from "./mur-outils.js";
+import { murDistantOffert } from "../site/mur/commande-distante.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -123,6 +124,8 @@ export class LLMClient implements IChatEngine {
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
     if (compositeur) toolCtx.compositeur = compositeur;
     if (request.pieces?.ecran === "mur" && request.pieces.acteur.porte === "mur" && request.pieces.acteur.appareil) toolCtx.murAppareil = request.pieces.acteur.appareil;
+    // L7 : commander le mur d'ailleurs (llm/mur-outils.ts) ; les conditions sont relues à l'exécution.
+    if (murDistantOffert(request)) toolCtx.murDistant = true;
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.

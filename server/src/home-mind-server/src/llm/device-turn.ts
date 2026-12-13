@@ -46,6 +46,8 @@ const DEVICE_TOOLS = new Set([
   "montrer", "demander_choix", "proposer", "remplir_formulaire",
   // Les passages du mur (llm/mur-outils.ts) : le réglage de CE mur, rien d'autre dans la maison.
   "regler_passages_mur",
+  // Commander le mur (llm/mur-outils.ts, L7) : le propriétaire seulement, depuis son téléphone personnel ; chez lui, clé en place.
+  "mur_afficher",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 

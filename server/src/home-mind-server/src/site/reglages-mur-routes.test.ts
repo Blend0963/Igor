@@ -17,8 +17,9 @@ const role = (n: string): Role => ROLES.find((r) => r.name === n)!;
 
 let memoire: MemoireMur | undefined;
 let proprio: string | undefined;
+let duJour: { aujourdhui: number; plafond: number; estimation_centimes: number } | undefined;
 let server: Server, base = "";
-beforeEach(() => { memoire = new MemoireMur(); proprio = undefined; });
+beforeEach(() => { memoire = new MemoireMur(); proprio = undefined; duJour = undefined; });
 beforeAll(async () => {
   const app = express();
   app.use("/site/api", (req: Request & { who?: unknown; role?: Role }, _res: Response, next: NextFunction) => {
@@ -26,7 +27,7 @@ beforeAll(async () => {
     if (typeof user === "string") { req.who = { user }; req.role = role(user === "zoe" ? "invite" : user === "mur" ? "mur" : "proprietaire"); }
     next();
   });
-  app.use("/site/api/reglages/mur", (req, res, next) => reglagesMurRouter({ memoire: () => memoire, proprietaire: () => proprio, log: () => {} })(req, res, next));
+  app.use("/site/api/reglages/mur", (req, res, next) => reglagesMurRouter({ memoire: () => memoire, proprietaire: () => proprio, compteur: () => duJour, log: () => {} })(req, res, next));
   server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/site/api/reglages/mur`;
@@ -43,6 +44,15 @@ describe("Réglages d'Igor : le mur", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(await r.json()).toEqual({ sujets_coupes: [], compteur: true, silences: {} });
+  });
+
+  it("rend les chiffres du jour (demandes, plafond, coût estimé) quand le mur est branché, au seul propriétaire", async () => {
+    duJour = { aujourdhui: 7, plafond: 200, estimation_centimes: 1.4 };
+    expect(((await (await call("GET", owner)).json()) as { du_jour: unknown }).du_jour).toEqual({ aujourdhui: 7, plafond: 200, estimation_centimes: 1.4 });
+    expect((await call("GET", { "remote-user": "zoe" })).status).toBe(403);
+    expect((await call("GET", { "remote-user": "mur" })).status).toBe(403);
+    // Le PUT ne sait pas les écrire : un champ en trop est refusé.
+    expect((await call("PUT", owner, { sujets_coupes: [], compteur: true, du_jour: { aujourdhui: 0 } })).status).toBe(400);
   });
 
   it("PUT valide puis GET rend la même valeur, et la mémoire du mur la voit", async () => {

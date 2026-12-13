@@ -11,7 +11,7 @@
   // sa cause et reste jusqu'au toucher (« Réessayer »), la réponse reste 2 min sans toucher, et la vue garde un
   // fil court : les échanges d'avant, résumés au-dessus (un toucher en remontre un), remis à zéro par « Accueil ».
   var TOILE_CSS = [
-    ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-bg); --barre-h: 164px; }",
+    ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-fond); --barre-h: 164px; }",
     ".haut { position: absolute; left: 48px; right: 48px; top: 0; height: 104px; display: flex; align-items: center; gap: 20px; }",
     ".haut .marque { font-family: var(--t-font); font-weight: 600; font-size: 30px; letter-spacing: 0.18em; }",
     ".haut .statut { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 26px; color: var(--t-dim); }",
@@ -39,6 +39,9 @@
     ".erreur .re { " + TOILE_CHOISI + " }",
     ".phrase { flex: none; font-size: 36px; line-height: 1.3; margin: 0; }",
     ".phrase:empty { display: none; }",
+    // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
+    MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
+    ".avant .lui .md { display: block; max-width: 100%; }",
     ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
     ".piece { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; touch-action: none;",
     "  animation: arrive 0.45s cubic-bezier(.2,.7,.2,1) both; transition: transform 0.25s ease, opacity 0.25s ease; }",
@@ -85,6 +88,7 @@
     ".reco { position: absolute; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; color: var(--t-dim); font-size: 40px; }",
     "@media (prefers-reduced-motion: reduce) { .piece, .voile, .menu, igor-clavier, .attente, .haut .statut.compose i { animation: none; } .piece { transition: none; } }"
   ].join("\n");
+  var TOILE_RETOUR_AUTO_MS = 300000;
   // Une réponse demandée ici reste 2 min sans toucher ; une demande à Igor attend au plus 90 s.
   var TOILE_REPONSE_MS = 120000;
   var TOILE_DEMANDE_MS = 90000;
@@ -116,7 +120,11 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        // « Tout » : les onglets du mur et la météo détaillée (L4).
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
+        // Les notifications : la cloche de la barre et son panneau (L8).
+        TOILE_NOTIFS_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -131,7 +139,7 @@
       this.dem.innerHTML = TOILE_MICRO;
       var dq = el("div", "", this.dem);
       this.demQ = el("div", "q", dq); this.demS = el("div", "s", dq);
-      this.phrase = el("p", "phrase", this.vue);
+      this.phrase = el("div", "phrase", this.vue);
       this.pile = el("div", "pile", this.vue);
       // Les boutons de suite de la réponse (contrat des pièces, § 3), sous les pièces.
       this.suite = el("div", "suite", this.vue);
@@ -147,9 +155,11 @@
         occupe: () => this.minuteurEnCours(),
         replier: () => this.replierConversation(),
       });
+      // L'écran Homelab (toile-homelab.js) : une grande fenêtre au-dessus des écrans, jamais sur la barre.
+      this.homelab = toileHomelab(r, this);
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
-      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null) });
+      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
         api: () => this.api,
@@ -159,6 +169,14 @@
       });
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
       toileBoutonVeille(this.barre.gauche, { api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
+      // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et son panneau.
+      this.cloche = toileCloche(r, this.barre.gauche, {
+        api: () => this.api,
+        demander: (chemin, init) => this.demander_(chemin, init),
+        poster: (chemin, corps) => this.poster(chemin, corps),
+        avantOuvrir: () => this.fermerTout(),
+        ouvrirOnglet: (id) => { if (window.igorMur && window.igorMur.ouvrirOnglet) window.igorMur.ouvrirOnglet(id); },
+      });
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
       // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
@@ -191,6 +209,8 @@
       en.addEventListener("click", () => this.envoyer());
       this.clavier = el("igor-clavier", "", r);
       r.addEventListener("clavier-change", () => this.placerChamp());
+      // « Tout » (toile-onglets.js) : la grille, la grande fenêtre d'un onglet, window.igorMur, la pièce `onglet`.
+      this.onglets = toileOnglets(this);
       this.verrou = toileVerrou(r);
       // Un geste sur la toile la garde (POST touche), au plus une fois toutes les 10 s.
       this.vue.addEventListener("pointerdown", () => { this.conversation.geste(); if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
@@ -237,8 +257,14 @@
       if (!this.r) this.construire();
       if (!customElements.get("ha-card")) customElements.define("ha-card", class extends HTMLElement {});
       this.dernierOk = Date.now();
+      clavierChargerMots(this);
       this.sonder();
       this.minuterie = setInterval(() => this.sonder(), 2000);
+      // Retour seul à l'accueil : 5 min sans aucun toucher (tout écran, onglet ou fenêtre ouvert se range comme avec « Accueil »).
+      this.dernierToucher = Date.now(); this.retourFait = false;
+      var touche = () => { this.dernierToucher = Date.now(); this.retourFait = false; };
+      this.r.addEventListener("pointerdown", touche, true); this.r.addEventListener("keydown", touche, true);
+      this.retourAuto = setInterval(() => this.retourSeul(), 1000);
       this.renouvellement = setInterval(() => this.renouveler(), 5 * 60000);
       this.lecture = setInterval(() => this.lireMaison(), 5000);
       this.comptage = setInterval(() => this.lireCompteur(), 30000);
@@ -272,6 +298,7 @@
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;
       this.son.lire();
+      if (this.cloche) this.cloche.lire();
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -279,17 +306,18 @@
         if (!Array.isArray(liste) || (this.mode !== "toile" && this.mode !== "veille")) return;
         var states = {};
         liste.forEach(function (s) { if (s && s.entity_id) states[s.entity_id] = s; });
+        // Les registres de Home Assistant (Proxmox, Docker) : relus au plus une fois par minute (site-hass.js).
+        if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers();
         var h = window.IgorSite && window.IgorSite.hass ? Object.assign(window.IgorSite.hass(), { states: states }) : { states: states, callService: function () { return Promise.reject(new Error("pas de site")); } };
         this.hassCourant = h;
         this.veille.hass(h);
+        if (this.homelab) this.homelab.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
       }).catch(() => {});
     }
-    lireCompteur() {
-      if (this.mode !== "toile" && this.mode !== "veille") return;
-      this.demander_(this.api + "/toile/compteur").then((x) => (x.ok ? x.json() : null)).then((c) => { if (c) this.barre.compteur(c); }).catch(() => {});
-    }
+    // Le compteur du jour a quitté la barre du mur (0.90.0, croquis 134) : il se lit dans Réglages › Le mur.
+    lireCompteur() {}
     touche() {
       if (this.mode !== "toile" || Date.now() - (this.derniereTouche || 0) < 10000) return;
       this.derniereTouche = Date.now();
@@ -327,6 +355,14 @@
       if (this.mode !== "veille") { this.vider(true); this.viderFil(); this.cle = null; this.plan = null; this.ici = false; }
       this.montrerMode("veille");
     }
+    // Pas de retour pendant une réponse attendue, un minuteur ou une saisie (clavier ouvert, champ actif).
+    retourSeul() {
+      if (this.retourFait || Date.now() - this.dernierToucher < TOILE_RETOUR_AUTO_MS) return;
+      var actif = this.r.activeElement, saisie = !!(actif && /^(input|textarea)$/i.test(actif.localName || "")) || !!(this.clavier && !this.clavier.hidden);
+      if (this.attendues || this.minuteurEnCours() || saisie) return;
+      this.retourFait = true;
+      this.accueil();
+    }
     minuteurEnCours() { return toileMinuteursEnCours() || this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
     montrerMode(m) {
       if (this.mode === m && !(m === "verrou" && this.pieces.length)) return;
@@ -337,14 +373,19 @@
       if (ferme) {
         // Rien de la maison ne reste à l'écran : pièces, veille, menus, clavier, états.
         this.fermerTout();
+        if (this.onglets) this.onglets.fermer();
         this.fenetres.oublier();
         this.envoi++;
         this.vider(false); this.viderFil();
         this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        if (this.homelab) this.homelab.oublier();
         this.son.oublier();
+        if (this.cloche) this.cloche.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
+      // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
+      else if (this.onglets) this.onglets.fermer();
       this.verrou.montrer(m);
       this.haut.hidden = m !== "toile";
       this.vue.hidden = m !== "toile";
@@ -367,7 +408,7 @@
         this.demQ.textContent = "« " + question + " »";
         this.demS.textContent = "demandé au doigt · " + (plan.niveau === 1 ? "compris par Igor, sans Mistral" : "composé par Mistral");
       }
-      this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
+      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
@@ -392,7 +433,7 @@
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
-      this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
+      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
       if (this.suite) this.suite.replaceChildren();
       toileReponses(this.suite, plan.suite, this.contexte());
     }
@@ -542,7 +583,7 @@
       this.pieces = [];
       this.pile.replaceChildren();
       if (this.suite) this.suite.replaceChildren();
-      this.phrase.textContent = "";
+      this.phrase.replaceChildren();
       this.dem.hidden = true;
       this.composer(false);
     }
@@ -567,7 +608,7 @@
         b.setAttribute("aria-label", "Revoir cette réponse");
         if (x.q) el("span", "moi", b, x.q);
         var l = el("span", "lui", b);
-        if (x.phrase) el("span", "", l, x.phrase);
+        if (x.phrase) mdrRendre(el("span", "md", l), x.phrase, { max: 300 });
         x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
         b.addEventListener("click", () => this.revoir(x));
       });
@@ -595,6 +636,8 @@
     accueil() {
       this.envoi++;
       this.fermerTout();
+      if (this.onglets) this.onglets.fermer();
+      if (this.homelab) this.homelab.fermer();
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
       this.fenetres.toutRanger();
@@ -608,7 +651,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });

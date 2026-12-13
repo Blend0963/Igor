@@ -119,8 +119,9 @@ const browser = await chromium.launch();
   await page.waitForTimeout(1500);
   check("veille : les écrans du mur (accueil) remplacent la carte de veille", await dansToile(page, (r) => !!r.querySelector(".ecrans") && !r.querySelector(".ecrans").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
   check("veille : « Accueil » est visible en bas", await dansToile(page, (r) => { const b = r.querySelector(".barre .accueil").getBoundingClientRect(); return b.bottom <= 1920 && b.top > 1600 && b.height >= 64; }));
-  const compteur = await dansToile(page, (r) => r.querySelector(".barre .compteur").textContent);
-  check("le compteur du jour s'affiche (Aujourd'hui N · ≈ X c)", compteur.includes("Aujourd'hui") && compteur.includes("12") && compteur.includes("≈ 2,4 c"));
+  // 0.90.0 (croquis 134) : le compteur du jour a quitté la barre (il reste dans Réglages › Le mur).
+  check("le compteur du jour n'est plus dans la barre", await dansToile(page, (r) => !r.querySelector(".barre .compteur") && !/Aujourd'hui|plafond/.test(r.querySelector(".barre").textContent)));
+  check("« Demander à Igor » est tout à droite de la barre", await dansToile(page, (r) => { const b = r.querySelector(".barre").getBoundingClientRect(), d = r.querySelector(".barre .demande").getBoundingClientRect(); return b.right - d.right <= 24 && [...r.querySelectorAll(".barre .gauche > button")].every((x) => x.hidden || x.getBoundingClientRect().right <= d.left); }));
   await capture(page, "toile-veille.png");
 
   site.etat = { mode: "toile", version: 2, plan: PLAN_DEUX };

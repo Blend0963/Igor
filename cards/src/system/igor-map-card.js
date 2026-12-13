@@ -14,7 +14,7 @@
   var WORLD = null;
   function world() {
     if (!WORLD) {
-      WORLD = fetch(FRONTEND_BASE + "/igor-world.json")
+      WORLD = fetch(typeof window.IGOR_WORLD_URL === "string" ? window.IGOR_WORLD_URL : FRONTEND_BASE + "/igor-world.json")
         .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
     return WORLD;

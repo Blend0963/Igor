@@ -40,6 +40,8 @@ const NEEDS_A_PERSON = new Set([
   "regler_son",
   // Les passages du mur (llm/mur-outils.ts) : une demande du mur, quelqu'un devant.
   "regler_passages_mur",
+  // Commander le mur d'ailleurs (llm/mur-outils.ts) : le propriétaire, là, qui le demande.
+  "mur_afficher",
 ]);
 
 let configEdits: ConfigEdits = "automations";

@@ -6,6 +6,8 @@
  *
  *   POST /jeton        SIGNÉ (le même middleware que la porte des applications, app-signature.ts),
  *                      appareil d'un rôle `wall` → { url: "/site/app/mur/ouvrir?j=<jeton>" }
+ *   POST /api/vivant   SIGNÉ, appareil `wall` → { muette_ms: ms depuis la dernière demande de la page | null }
+ *                      (le chien de garde de l'agent : une page bloquée sur « Reconnexion… » se tait)
  *   GET  /ouvrir?j=    pose le cookie `igor_mur` puis 302 vers /site/app/mur/ ; sinon 403 et une
  *                      page « Reconnexion… » (texte seul) qui ne dit rien de plus
  *   Avec le cookie seulement (Path=/site/app/mur : jamais envoyé ailleurs, jamais lu ailleurs) :
@@ -49,6 +51,8 @@ export interface MurOptions {
   host: string;
   /** Des routeurs montés sous /api après l'identité (la toile), atteints même verrouillé. */
   api?: Router[];
+  /** Les pages du site adaptées au mur (mur/onglets.ts), sous /onglets : elles revérifient la clé elles-mêmes. */
+  onglets?: Router;
   /** Les adresses du mandataire : quand elles sont données, personne d'autre n'a de réponse. */
   trustedProxies?: readonly string[];
   log?: (line: string) => void;
@@ -57,6 +61,8 @@ export interface MurOptions {
 type Mur = Signed & { who?: Identity };
 
 const RECONNEXION = '<!doctype html>\n<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Igor</title></head><body><p>Reconnexion…</p></body></html>\n';
+/** La toile : la politique des pages du site, plus ses fenêtres d'onglets (les pages du site, même origine, L4). */
+export const TOILE_CSP = `${SITE_PAGE_CSP}; frame-src 'self'`;
 const RECONNEXION_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const MAX_AGE = Math.round(SESSION_MS / 1000);
 
@@ -127,6 +133,24 @@ export function createMurRouter(opts: MurOptions): Router {
     },
   );
 
+  // Le chien de garde de l'agent (signé, comme /jeton ; sous api/ pour la porte Nginx) : depuis combien de temps la
+  // page du kiosque n'a rien demandé avec un cookie valable. Une page restée sur « Reconnexion… » se tait : l'agent
+  // fait alors relancer le navigateur. Rien d'autre : ni le cookie, ni l'adresse, ni ce que montre la page.
+  router.post(
+    "/api/vivant",
+    signedHeadersPresent(opts.registry),
+    raw({ type: () => true, limit: 1024 }),
+    verifySigned({ devices: opts.registry, roles: opts.roles, host: opts.host, readState: opts.readState, log }),
+    (req: Mur, res: Response) => {
+      const d = req.device!;
+      if (!roleMur(d.id)) {
+        res.status(403).json({ error: "not allowed" });
+        return;
+      }
+      res.json({ muette_ms: opts.sessions.muetteDepuis(d.id) });
+    },
+  );
+
   router.get("/ouvrir", (req: Mur, res: Response) => {
     const j = typeof req.query.j === "string" ? req.query.j : "";
     const ouvert = j ? opts.sessions.ouvrir(j) : undefined;
@@ -182,7 +206,7 @@ export function createMurRouter(opts: MurOptions): Router {
       if (err && !res.headersSent) res.status(404).json({ error: "not found" });
     });
   };
-  router.get("/", servir(opts.page, SITE_PAGE_CSP));
+  router.get("/", servir(opts.page, TOILE_CSP));
   router.get("/cartes.js", servir(opts.cartes));
   router.get("/site-hass.js", servir(path.join(path.dirname(opts.page), "site-hass.js")));
   // Les polices d'Igor (Barlow, Rubik), à côté du fichier des cartes : un nom simple, rien d'autre.
@@ -201,6 +225,7 @@ export function createMurRouter(opts: MurOptions): Router {
     }
     next();
   };
+  if (opts.onglets) router.use("/onglets", verrou, opts.onglets);
   router.use("/api", ...(opts.api ?? []), verrou, opts.siteApi);
 
   router.use((_req: Request, res: Response) => {

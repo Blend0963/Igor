@@ -4,9 +4,9 @@
   // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
   // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
   // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
-  // La nuit (toile-nuit.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
+  // Le noir de la maison éteinte (toile-noir.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
   // B2 accroche ses écrans par window.IgorToileEcrans.enregistrer("travail" | "mini-lecteur", fabrique).
-  var TOILE_ECRANS_RETOUR_MS = 120000;
+  var TOILE_ECRANS_RETOUR_MS = 300000;
   var TOILE_ECRANS_FABRIQUES = {};
   window.IgorToileEcrans = window.IgorToileEcrans || {
     // "travail" : fabrique(toile) → la carte du mode Travail (ses méthodes `ouvrir` et `quitter` servent la bascule).
@@ -20,12 +20,13 @@
   };
   var TOILE_ECRANS_CSS = [
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); overflow: hidden; }",
-    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 96px; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
+    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     ".ecrans h2 { margin: 0 0 18px; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); }",
-    ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 20px; }",
-    ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
+    ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; margin-bottom: 20px; }",
+    // Les en-têtes de sections en petites capitales espacées (croquis 134).
+    ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 14px; }",
     ".ecrans .vide { color: var(--t-mute); font-size: 24px; }",
     ".ecrans button.g { height: 72px; min-width: 64px; padding: 0 24px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
     ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { " + TOILE_CHOISI + " }",
@@ -81,7 +82,7 @@
       if (!boite.hidden) { sonnette.cacher(); return; }
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
     }
-    var nuit = toileNuit(boite, toile, { reveil: function () { dernier = Date.now(); } });
+    var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
       if (i < 0 || i > 2) return;
       ici = i;
@@ -103,18 +104,22 @@
       if (!depart) return;
       var dx = e.clientX - depart.x, dy = e.clientY - depart.y;
       depart = null;
-      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) aller(ici + (dx < 0 ? 1 : -1));
-      else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) ouvrirRecents();
+      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
+      else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) { glisse = Date.now(); ouvrirRecents(); }
     });
     piste.addEventListener("pointercancel", function () { depart = null; });
-    // Tout toucher compte : 2 min sans toucher, retour à l'accueil.
+    // Un glisser commencé et fini sur la même ligne touchable (une ligne de passage prend toute la largeur) ne la
+    // « touche » pas en plus : le clic qui suit un geste reconnu est avalé.
+    var glisse = 0;
+    piste.addEventListener("click", function (e) { if (Date.now() - glisse < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+    // Tout toucher compte : 5 min sans toucher, retour à l'accueil.
     boite.addEventListener("pointerdown", function () { dernier = Date.now(); }, true);
     function lireAccueil() {
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (a) {
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
-        nuit.donner(a.nuit || null);
+        nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {
         // Verrouillé (403) ou session finie (401) : la sonde s'en charge. Sinon, une panne se dit (« Réessayer »).

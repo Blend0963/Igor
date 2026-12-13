@@ -340,3 +340,62 @@ describe("le réglage des passages tient dans 15 s (M-3)", () => {
     expect(memoire.passages("mur1")).toBeUndefined();
   });
 });
+
+describe("les passages : la cause d'une panne, la taille des réponses, les couleurs (lot L3)", () => {
+  function geoJournal(r: (chemin: string) => { status: number; body: unknown } | Error) {
+    const opts: Array<{ chemin: string; max?: number }> = [];
+    return {
+      opts,
+      geo: { enabled: true, internal: async (_m: string, chemin: string, _q: string, _b: unknown, o?: { maxAnswer?: number }) => {
+        opts.push({ chemin, ...(o?.maxAnswer ? { max: o.maxAnswer } : {}) });
+        const x = r(chemin);
+        if (x instanceof Error) throw x;
+        return x;
+      } } as never,
+    };
+  }
+  const PLACES = { status: 200, body: { ok: true, library: "ready", places: [{ name: "Gare", lat: 45.501, lon: 4.8, subclass: "station" }] } };
+
+  it("écrit la cause exacte de « indisponible » dans le journal, sans position ni nom d'arrêt", async () => {
+    const cas: Array<[string, (c: string) => { status: number; body: unknown } | Error, RegExp]> = [
+      ["transit trop gros", (c) => (c.startsWith("/geo/places") ? PLACES : new Error("too large")), /transit : too large/],
+      ["transit refusé", (c) => (c.startsWith("/geo/places") ? PLACES : { status: 403, body: {} }), /transit : HTTP 403/],
+      ["transit ok:false", (c) => (c.startsWith("/geo/places") ? PLACES : { status: 200, body: { ok: false, error: "PRIM a répondu 401" } }), /transit : PRIM a répondu 401/],
+      ["places en panne", () => ({ status: 502, body: {} }), /places\/near : HTTP 502/],
+      ["relais coupé", () => new Error("off"), /places\/near : off/],
+    ];
+    for (const [nom, r, attendu] of cas) {
+      const journal: string[] = [];
+      const p = await new SourcePassages({ geo: geoJournal(r).geo, etats: async () => [ZONE], log: (l) => journal.push(l) }).proches();
+      expect(p.etat, nom).toBe("indisponible");
+      expect(journal.join("\n"), nom).toMatch(attendu);
+      expect(journal.join("\n"), nom).not.toMatch(/45\.|Gare/);
+    }
+    const journal: string[] = [];
+    await new SourcePassages({ geo: geoJournal(() => PLACES).geo, etats: async () => [], log: (l) => journal.push(l) }).proches();
+    expect(journal.join("\n")).toMatch(/position de la maison inconnue/);
+  });
+
+  it("une même cause n'est écrite qu'une fois par minute", async () => {
+    let t = 0;
+    const journal: string[] = [];
+    const s = new SourcePassages({ geo: geoJournal(() => ({ status: 502, body: {} })).geo, etats: async () => [ZONE], log: (l) => journal.push(l), now: () => t });
+    await s.proches(); t += 31_000; await s.proches();
+    expect(journal).toHaveLength(1);
+    t += 60_000; await s.proches();
+    expect(journal).toHaveLength(2);
+  });
+
+  it("les réponses d'igor-geo peuvent dépasser 64 Ko (alertes, 40 départs) : 1 Mo permis", async () => {
+    const g = geoJournal((c) => (c.startsWith("/geo/places") ? PLACES : { status: 200, body: { ok: true, departures: [] } }));
+    await new SourcePassages({ geo: g.geo, etats: async () => [ZONE] }).proches();
+    expect(g.opts.map((o) => o.max)).toEqual([1024 * 1024, 1024 * 1024]);
+  });
+
+  it("chaque départ porte la couleur de sa ligne et celle de son texte (#rrggbb seulement)", () => {
+    expect(lireDeparts([{ mode: "RER", line: "J", direction: "Ermont", min: 4, color: "#CEC73D", text_color: "#000000" }, { mode: "Bus", line: "261", direction: "Gare", min: 1, color: "red", text_color: "#fff" }])).toEqual([
+      { mode: "Bus", ligne: "261", direction: "Gare", min: 1 },
+      { mode: "RER", ligne: "J", direction: "Ermont", min: 4, couleur: "#CEC73D", texte: "#000000" },
+    ]);
+  });
+});

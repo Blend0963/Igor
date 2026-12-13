@@ -33,7 +33,7 @@ export function setMusiqueAcces(a: AccesMusique | undefined): void {
   acces = a;
 }
 
-const PAS_REGLEE = "La musique n'est pas réglée.";
+const PAS_REGLEE = "La musique n'est pas réglée : vérifiez Music Assistant dans Home Assistant, ou les réglages de la musique dans les Réglages d'Igor.";
 const personneDe = (ctx: ContexteResolution): string | undefined => (ctx.personne && ctx.personne !== "maison" ? ctx.personne : undefined) ?? acces?.proprietaire();
 
 export async function resoudreMusique(ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {

@@ -493,6 +493,8 @@ const coeur = new Coeur({
 });
 // L'agenda : la synchronisation avec Nextcloud, quand elle est réglée (Réglages d'Igor › Agenda).
 coeur.demarrerAgenda();
+// L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : qui est le propriétaire, et la clé de présence.
+(await import("./site/mur/commande-distante.js")).brancherCoteProprietaire({ proprietaire: () => coeur.proprietaire(), presenceCle: presenceKey });
 
 // Mount API routes
 app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt, conversations, stt ?? undefined, tts ?? undefined, config.ttsLanguage, mergeMarkerPath, {
@@ -664,10 +666,12 @@ if (siteRolesFile && siteProxies.length) {
     const arreter = () => void process.kill(process.pid, "SIGTERM");
     b2 = (await import("./site/b2-branchement.js")).brancherB2({
       ha: siteHa, readState: (id) => b2LireEtat?.(id), devices, roles, messages: deviceMessages, dataDir, oneShot: createOneShot(config, "toile"),
+      // Music Assistant trouvé dans Home Assistant quand `musique_entree` est vide (musique/entree-auto.ts).
+      demanderHa: async (commande) => (await siteAsk([commande]))[0],
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
-    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -683,8 +687,10 @@ if (siteRolesFile && siteProxies.length) {
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
       const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
+        // L7 : la voix du téléphone personnel connaît ce qui vient d'être dit à la maison (llm/contexte-oral.ts).
+        const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -707,6 +713,15 @@ if (siteRolesFile && siteProxies.length) {
         app, roles, devices, messages: deviceMessages, readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
+        // « Tout ce qu'a le téléphone » (L4) : clé présente, l'API du site pour le PROPRIÉTAIRE du mur, sous
+        // /site/app/mur/api/moi (liste fermée et clé revérifiée dans site/mur/onglets.ts), et ses pages.
+        proprietaire: () => coeur.proprietaire(),
+        moi: siteApiRoutes({
+          roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay,
+          coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }),
+          reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire(), compteur: () => mur?.compteur() },
+          ...(montre ? { montre } : {}),
+        }, "/site/app/mur/api/moi"),
         // Le son de la maison (son/routes.ts) : clé ouverte, pour un rôle `wall` qui a `son`.
         son: coeur.routeurSonDuMur(),
         // Les boutons ⚡ des pièces (pieces/agir-routes.ts), avant le verrou : la clé est revérifiée à chaque toucher.
@@ -716,6 +731,8 @@ if (siteRolesFile && siteProxies.length) {
         ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         ...(b2 ? { b2 } : {}),
+        // L'écran Homelab du mur : les lectures du réseau et les registres (site/mur/homelab.ts).
+        homelab: { ha: siteHa, ask: siteAsk },
         log: (line) => console.log(line),
         // Écrans du mur (B1, site/mur/) : états, pièces de Home Assistant, agenda du propriétaire du mur, igor-geo.
         ecrans: {
@@ -725,7 +742,9 @@ if (siteRolesFile && siteProxies.length) {
           agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,
+          phrase: (personne) => coeur.moments?.phraseMur(personne) ?? Promise.resolve(undefined),
           ha: siteHa,
+          ...(lieu ? { lieu } : {}),
         },
       });
       app.use("/site/app", createAppRouter({

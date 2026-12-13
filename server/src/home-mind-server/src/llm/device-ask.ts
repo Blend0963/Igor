@@ -41,6 +41,8 @@ export function deviceAskRequest(a: {
   /** Un écran qui dessine des pièces (le mur, l'application) : les outils de pièces du tour (llm/pieces-outils.ts). */
   pieces?: DemandePieces;
   signal?: AbortSignal;
+  /** L7 : les derniers échanges dits à la maison (llm/contexte-oral.ts), pour la voix du téléphone personnel. */
+  contexteOral?: string;
 }): ChatRequest {
   const spoken = a.spoken === true;
   const persona = devicePersona(a.prompts, spoken);
@@ -65,5 +67,9 @@ export function deviceAskRequest(a: {
     ...(a.reach ? { fromDevice: a.reach } : {}),
     ...(a.son === true ? { son: true } : {}),
     ...(a.pieces ? { pieces: a.pieces } : {}),
+    // L7 : le téléphone personnel (`phone: "tout"`) peut commander le mur (llm/mur-outils.ts) ; les conditions
+    // (le propriétaire, chez lui, la clé du mur en place) sont relues à l'exécution.
+    ...(a.sante ? { murDistant: true } : {}),
+    ...(a.contexteOral ? { situation: a.contexteOral } : {}),
   };
 }

@@ -5,7 +5,10 @@ navigateur du kiosque un lien à usage unique. Les autres comptes lui parlent pa
 0660 (groupe `mur`, fixé par systemd) :
 
     lien\\n     -> l'adresse complète d'ouverture de la session du kiosque
-    ecouter\\n  -> un flux de lignes JSON, une par ordre d'écran frais
+    ecouter\\n  -> un flux de lignes JSON, une par ordre d'écran frais (et `{"kind":"relancer"}` du chien de garde)
+
+Le chien de garde (garde.py) relève toutes les 15 s si la page du kiosque parle encore au site ; muette plus de
+60 s, il fait relancer le navigateur par le service d'écran.
 """
 import json
 import os
@@ -17,6 +20,7 @@ import threading
 import time
 
 from .client import Refuse, Silence, SiteErreur
+from .garde import RELEVE_S, ChienDeGarde
 
 FRAIS_PASSE_MS = 120_000   # un ordre plus vieux est ignoré
 FRAIS_FUTUR_MS = 300_000   # un ordre trop loin dans le futur aussi
@@ -69,13 +73,19 @@ class Agent:
             )
         )
         if pret:
+            if kind == "ecran":
+                self._log(f"agent : ordre écran « {valeur} » reçu, relayé au service d'écran")
             self.diffuser({"kind": kind, "value": valeur})
         else:
             self._log(f"agent : ordre ignoré ({str(kind)[:20]})")
-        # Accusé de tout ordre reçu, frais ou non : le site n'a pas à le rendre une seconde fois.
+        # Accusé de tout ordre reçu, frais ou non : le site n'a pas à le rendre une seconde fois. Pour l'ordre d'écran
+        # (le bouton ⏻), c'est cet accusé que le cœur attend (5 s) avant de répondre au mur : sans lui, le mur dit
+        # « L'écran n'a pas répondu ».
         if isinstance(identifiant, str) and identifiant:
             try:
                 self.site.recu([identifiant])
+                if kind == "ecran":
+                    self._log("agent : accusé de réception de l'ordre écran envoyé au site")
             except (SiteErreur, Silence) as e:
                 self._log(f"agent : accusé non envoyé ({e})")
 
@@ -112,6 +122,34 @@ class Agent:
             if dormir(ATTENTES_S[rang]):
                 return
             rang = min(rang + 1, len(ATTENTES_S) - 1)
+
+    # --- le chien de garde du kiosque --------------------------------------
+
+    def garder_une_fois(self, garde: ChienDeGarde) -> bool:
+        """Un relevé ; rend vrai si une relance a été demandée au service d'écran."""
+        try:
+            muette = self.site.vivant()
+        except (SiteErreur, Silence):
+            return False  # site injoignable ou refus : kiosque.sh s'en occupe déjà (page locale, nouvel essai)
+        cause = garde.observer(muette)
+        if not cause:
+            return False
+        with self._verrou:
+            ecouteurs = len(self._ecouteurs)
+        if not ecouteurs:
+            self._log(f"agent : page du kiosque bloquée ({cause}), mais aucun service d'écran pour relancer le navigateur")
+            return False
+        self._log(f"agent : navigateur du kiosque relancé ({cause})")
+        self.diffuser({"kind": "relancer"})
+        return True
+
+    def garder(self, arret: threading.Event, garde: ChienDeGarde = None, pause: float = RELEVE_S) -> None:
+        garde = garde or ChienDeGarde()
+        while not arret.wait(pause):
+            try:
+                self.garder_une_fois(garde)
+            except Exception as e:  # noqa: BLE001 - la garde ne doit jamais tomber
+                self._log(f"agent : chien de garde en erreur ({type(e).__name__})")
 
     # --- la prise Unix ------------------------------------------------------
 

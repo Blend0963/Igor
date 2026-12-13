@@ -54,7 +54,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("Explorer : un raccourci liste les lieux autour de la maison", (await dansToile(page, (r) => r.querySelector(".resultats").textContent)).includes("Boulangerie du Marché"));
   await toucher(page, (r) => r.querySelector(".resultats button"));
   check("Explorer : la fiche du lieu", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Boulangerie du Marché");
-  await toucher(page, (r) => [...r.querySelectorAll(".feuille button")].find((b) => b.textContent === "Envoyer au téléphone"));
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille button")].find((b) => b.textContent === "Au téléphone"));
   await page.waitForTimeout(300);
   check("« Envoyer au téléphone » : la position et le nom partent au site", site.envois.length === 1 && site.envois[0].lat === 45.7601 && site.envois[0].nom === "Boulangerie du Marché");
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
@@ -82,11 +82,12 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await page.waitForTimeout(300);
   const m2 = await dansToile(page, (r) => r.querySelector(".pan.maison").textContent);
   check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Volets") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
-  await toucher(page, (r) => r.querySelector(".pan.maison .retour button"));
-  await page.waitForTimeout(200);
+  check("Maison : les appareils de la pièce en tuiles, avec leur état", await dansToile(page, (r) => { const t = r.querySelector('.pan.maison .app[data-entite="light.salon"] .tuile'); return !!t && /allumé · 60 %/.test(t.textContent) && t.getBoundingClientRect().height >= 56; }));
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]'));
   await page.waitForTimeout(300);
   check("Maison : l'entrée ouvre l'onglet Sécurité", (await dansToile(page, (r) => r.querySelector(".onglets button.on").textContent)) === "Sécurité");
+  await toucher(page, (r) => r.querySelector('.app[data-entite="lock.entree"] .tuile'));
+  await page.waitForTimeout(200);
   await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller"));
   await page.waitForTimeout(300);
   check("action lourde : une question de confirmation", (await dansToile(page, (r) => r.querySelector(".pan.maison .p-confirmer") ? r.querySelector(".pan.maison .p-confirmer").textContent : "")).includes("Déverrouiller Serrure ?"));
@@ -94,8 +95,6 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await toucher(page, (r) => r.querySelector(".pan.maison .p-confirmer .oui"));
   await page.waitForTimeout(300);
   check("un toucher de confirmation, puis l'action (confirme)", site.agirs.at(-1)[0].confirme === true);
-  await toucher(page, (r) => r.querySelector('.pan.maison .retour button'));
-  await page.waitForTimeout(200);
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="reseau"]'));
   await page.waitForTimeout(300);
   const res = await dansToile(page, (r) => r.querySelector(".pan.maison .liste").textContent);
@@ -144,46 +143,35 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await context.close();
 }
 
-// ----- retour seul à l'accueil après 2 min -----
+// ----- retour seul à l'accueil après 5 min -----
 {
   const { page, site, context } = await ouvrirMur(browser, { horloge: Date.now() });
   await avancer(page, 3000, 500);
   await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
-  await avancer(page, 60000, 5000);
-  check("après 1 min sans toucher : toujours la Maison", (await ecran(page)) === "maison");
-  await avancer(page, 65000, 5000);
-  check("après 2 min sans toucher : l'accueil, seul", (await ecran(page)) === "accueil");
+  await avancer(page, 125000, 5000);
+  check("après 2 min sans toucher : toujours la Maison", (await ecran(page)) === "maison");
+  await avancer(page, 185000, 5000);
+  check("après 5 min sans toucher : l'accueil, seul", (await ecran(page)) === "accueil");
   check("aucune erreur dans la page (horloge)", !site.erreurs);
   await context.close();
 }
 
-// ----- la nuit -----
+// ----- le noir de la maison éteinte (plus d'écran Nuit ni d'horaire) -----
 {
-  const nuit = { ...ACCUEIL, nuit: { active: true, eteindre: false, reveil: Date.now() + 7 * 3600000, restes: [{ entite: "light.couloir", nom: "Couloir", etat: "on", jeton: "N".repeat(22) }, { entite: "cover.salon", nom: "Volet du salon", etat: "open", jeton: "V".repeat(22) }] } };
-  const { page, site, context } = await ouvrirMur(browser, { accueil: nuit, agir: () => [200, { ok: true, message: "Fait." }] });
-  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
+  const { page, site, context } = await ouvrirMur(browser, { accueil: { ...ACCUEIL, noir: false }, agir: () => [200, { ok: true, message: "Fait." }] });
   await page.waitForTimeout(1200);
-  check("nuit : l'heure, le réveil, ce qui est resté allumé", await dansToile(page, (r) => { const n = r.querySelector(".nuit"); return !n.hidden && n.textContent.includes("Réveil") && n.textContent.includes("Couloir") && n.textContent.includes("Volet du salon"); }));
-  check("nuit : « Accueil » reste visible", await dansToile(page, (r) => { const b = r.querySelector(".barre .accueil").getBoundingClientRect(); return b.height >= 64 && b.bottom <= 1920; }));
-  await capture(page, "ecrans-nuit.png");
-  await toucher(page, (r) => [...r.querySelectorAll(".nuit .restes button")].find((b) => b.textContent === "Éteindre"));
-  await page.waitForTimeout(300);
-  check("nuit : le bouton éteint ce qui est resté allumé (jeton)", site.agirs.length === 1 && site.agirs[0][0].jeton === "N".repeat(22));
-  await page.mouse.click(540, 300);
-  await page.waitForTimeout(300);
-  check("nuit : un toucher réveille (les écrans pour 30 s)", await dansToile(page, (r) => r.querySelector(".nuit").hidden));
-  site.accueil = { ...nuit, nuit: { ...nuit.nuit, eteindre: true } };
-  await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".nuit").dispatchEvent(new Event("x")));
+  check("plus d'écran Nuit : aucun élément .nuit, l'accueil reste visible", await dansToile(page, (r) => !r.querySelector(".nuit") && r.querySelector(".noir-maison").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
+  site.accueil = { ...ACCUEIL, noir: true };
+  await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".noir-maison").dispatchEvent(new Event("x")));
   await page.waitForTimeout(31000);
-  check("maison éteinte depuis le délai : l'écran passe au noir", await dansToile(page, (r) => { const n = r.querySelector(".nuit"); return !n.hidden && n.classList.contains("noir"); }));
-  await capture(page, "ecrans-nuit-noir.png");
+  check("maison éteinte : l'écran est au noir", await dansToile(page, (r) => !r.querySelector(".noir-maison").hidden));
+  await capture(page, "ecrans-noir.png");
   await page.mouse.click(540, 600);
   await page.waitForTimeout(300);
-  check("noir : un toucher montre la nuit", await dansToile(page, (r) => { const n = r.querySelector(".nuit"); return !n.hidden && !n.classList.contains("noir"); }));
-  await accueil(page);
-  await page.waitForTimeout(300);
-  check("Accueil depuis la nuit : l'accueil, d'un seul toucher", await dansToile(page, (r) => r.querySelector(".nuit").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
-  check("aucune erreur dans la page (nuit)", !site.erreurs);
+  check("noir : un toucher rallume le mur normal", await dansToile(page, (r) => r.querySelector(".noir-maison").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
+  await page.waitForTimeout(2500);
+  check("noir : il reste allumé (2 min sans toucher avant de se rééteindre)", await dansToile(page, (r) => r.querySelector(".noir-maison").hidden));
+  check("aucune erreur dans la page (noir)", !site.erreurs);
   await context.close();
 }
 
