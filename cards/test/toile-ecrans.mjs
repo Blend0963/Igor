@@ -3,6 +3,8 @@
 // toucher depuis tout état. Captures 1080×1920 de chaque écran dans cards/test/sortie/.
 //   node cards/test/toile-ecrans.mjs
 // Le fond de carte (mapbox-gl) n'est pas rendu ici : la carte de l'Explorer est essayée sans son moteur.
+// Les écrans se rejoignent par la barre (Maison), l'accueil (Explorer) et le glisser ; l'essai passe par l'API de l'écran.
+const aller = (page, nom) => page.evaluate((n) => document.querySelector("igor-toile").veille.aller(n), nom).then(() => page.waitForTimeout(300));
 import { playwright, check, bilan, ouvrirMur, mode, dansToile, toucher, attendre, capture, accueil, avancer, ACCUEIL, RECENTS } from "./toile-banc.mjs";
 
 const { chromium } = playwright();
@@ -23,8 +25,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("accueil : agenda du jour", texte.includes("Dentiste") && texte.includes("journée"));
   check("accueil : la pièce épinglée", texte.includes("La météo de la semaine"));
   check("accueil : en bas, Tout éteindre, Minuteur, Rappel et l'emplacement du mini-lecteur", await dansToile(page, (r) => !!r.querySelector(".pan.accueil .bas .eteindre") && !!r.querySelector(".bas .minuteur") && !!r.querySelector(".bas .rappel") && !!r.querySelector(".bas .lecteur")));
-  check("accueil : la bascule Maison/Travail est là (l'écran Travail du Bureau est enregistré)", await dansToile(page, (r) => !r.querySelector(".bascule").hidden));
-  check("rangée « ‹ Maison · ●●● · Récents · Explorer › » visible", await dansToile(page, (r) => { const b = r.querySelector(".rangee").getBoundingClientRect(); return b.height >= 72 && b.bottom <= 1920 - 164; }));
+  check("accueil : plus de bascule Maison/Travail ni de rangée « ‹ Maison · Récents · Explorer › » (tâche 12)", await dansToile(page, (r) => !r.querySelector(".bascule") && !r.querySelector(".rangee")));
   await capture(page, "ecrans-accueil.png");
   await toucher(page, (r) => r.querySelector(".bas .eteindre"));
   await page.waitForTimeout(300);
@@ -113,7 +114,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("Rouvrir : la toile montre le plan, sans demander à Igor", (await mode(page)) === "toile" && site.rouverts.length === 1 && site.demandes.length === 0);
   check("le plan rouvert est dessiné", (await dansToile(page, (r) => r.querySelector(".phrase").textContent)) === "Les prochains bus.");
   await accueil(page);
-  await toucher(page, (r) => r.querySelector(".rangee .vers-recents"));
+  await aller(page, "recents");
   await page.waitForTimeout(500);
   await toucher(page, (r) => [...r.querySelectorAll(".tiroir .rec")[1].querySelectorAll("button")].find((b) => b.textContent === "Épingler"));
   await page.waitForTimeout(300);
@@ -125,9 +126,9 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   // ----- retour à l'accueil d'un toucher, depuis tout état -----
   const etats = {
     "la toile (une réponse)": async () => {},
-    "la Maison": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".rangee .vers-maison")); },
-    "l'Explorer, clavier ouvert": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".rangee .vers-explorer")); await toucher(page, (r) => r.querySelector(".cherche textarea")); },
-    "les Récents": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".rangee .vers-recents")); },
+    "la Maison": async () => { await accueil(page); await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); },
+    "l'Explorer, clavier ouvert": async () => { await accueil(page); await aller(page, "explorer"); await toucher(page, (r) => r.querySelector(".cherche textarea")); },
+    "les Récents": async () => { await accueil(page); await aller(page, "recents"); },
     "le panneau Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
     "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
   };
@@ -147,7 +148,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
 {
   const { page, site, context } = await ouvrirMur(browser, { horloge: Date.now() });
   await avancer(page, 3000, 500);
-  await toucher(page, (r) => r.querySelector(".rangee .vers-maison"));
+  await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
   await avancer(page, 60000, 5000);
   check("après 1 min sans toucher : toujours la Maison", (await ecran(page)) === "maison");
   await avancer(page, 65000, 5000);

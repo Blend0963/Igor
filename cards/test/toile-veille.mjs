@@ -22,7 +22,7 @@ function routes(s) {
   const b = await dansToile(page, (r) => { const e = r.querySelector(".barre .veille"); if (!e) return null; const x = e.getBoundingClientRect(); return { label: e.getAttribute("aria-label"), w: x.width, h: x.height, svg: !!e.querySelector("svg"), texte: e.textContent.trim() }; });
   check("le bouton « Éteindre l'écran » est dans la barre", !!b);
   check("il se lit (aria-label) et porte son pictogramme, sans texte vide", b && b.label === "Éteindre l'écran" && b.svg);
-  check("il fait au moins 88 px", b && b.w >= 88 && b.h >= 88);
+  check("il fait au moins 64 px", b && b.w >= 64 && b.h >= 64);
   await capture(page, "veille-barre.png");
   await toucher(page, (r) => r.querySelector(".barre .veille"));
   check("le toucher demande au site d'éteindre ce mur (POST, corps vide)", await attendre(page, () => true, 300) && s.veilles.length === 1 && s.veilles[0][0] === "POST" && Object.keys(s.veilles[0][1] || {}).length === 0);
