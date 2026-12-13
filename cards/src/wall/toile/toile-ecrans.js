@@ -20,7 +20,7 @@
   };
   var TOILE_ECRANS_CSS = [
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); overflow: hidden; }",
-    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 96px; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
+    ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     ".ecrans h2 { margin: 0 0 18px; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); }",

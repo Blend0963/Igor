@@ -135,7 +135,7 @@ async function chercher(page, q) {
   check("lieu : sa fiche, la direction et la distance de la maison", lieu.includes("Musée des Beaux-Arts") && /Maison · (nord|nord-ouest|ouest)[^·]*· [\d,]+ (km|m)/.test(lieu));
   check("lieu : les horaires de la semaine (mardi fermé, aujourd'hui mis en avant)", await dansToile(page, (r) => { const j = [...r.querySelectorAll(".semaine div")]; return j.length === 7 && j[1].textContent.includes("fermé") && j[0].textContent.includes("10-18") && r.querySelectorAll(".semaine .auj").length === 1; }));
   check("lieu : à pied, en transports (HERE : 22 min) et à vélo depuis la maison", await dansToile(page, (r) => { const t = [...r.querySelectorAll(".depuis > div")].map((d) => d.textContent); return t.length === 3 && /≈ \d+min/.test(t[0]) && t[1].includes("22min") && /≈ \d+min/.test(t[2]); }));
-  check("lieu : « Y aller en transports » en premier, puis Envoyer au téléphone et Garder", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".feuille .actions button")].map((x) => x.textContent); return b[0] === "Y aller en transports" && b.includes("Envoyer au téléphone") && b.includes("Garder"); }));
+  check("lieu : « Itinéraire » en premier, puis Envoyer au téléphone et Garder", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".feuille .actions button")].map((x) => x.textContent); return b[0] === "Itinéraire" && b.includes("Envoyer au téléphone") && b.includes("Garder"); }));
   check("lieu : toutes les cibles font au moins 64 px", await dansToile(page, (r) => [...r.querySelectorAll(".feuille button")].every((b) => { const x = b.getBoundingClientRect(); return x.height >= 64 && x.width >= 64; })));
   await capture(page, "explorer-lieu.png");
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Garder"));
@@ -146,7 +146,7 @@ async function chercher(page, q) {
 
   // ----- l'itinéraire en transports -----
   const avant = site.geoAppels.filter((a) => a.chemin === "call/route").length;
-  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Y aller en transports"));
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Itinéraire"));
   await page.waitForTimeout(500);
   const it = await dansToile(page, (r) => r.querySelector(".feuille").textContent);
   check("itinéraire : les heures et la durée", it.includes("14:04 → 14:26") && it.includes("22 min"));
@@ -173,7 +173,7 @@ async function chercher(page, q) {
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("« Voir la carte » replie la feuille : elle ne couvre plus la carte", await dansToile(page, (r) => !r.querySelector(".feuille").offsetParent && r.querySelector(".bas-ex").getBoundingClientRect().height < 120));
   check("feuille repliée : la poignée dit ce qui attend (« Trajet vers … · Rouvrir »)", (await dansToile(page, (r) => r.querySelector(".poignee .plier").textContent)).includes("Trajet vers Musée des Beaux-Arts"));
-  check("feuille repliée : la pastille « Maison → … · 27 min » est sur la carte", await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && !!p.offsetParent && p.textContent.includes("Maison → Musée des Beaux-Arts · 27 min") && p.getBoundingClientRect().height >= 88; }));
+  check("feuille repliée : la pastille « Maison → … · 27 min » est sur la carte", await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && !!p.offsetParent && p.textContent.includes("Maison → Musée des Beaux-Arts · transports 27 min") && p.getBoundingClientRect().height >= 88; }));
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   check("un toucher la rouvre, telle qu'elle était (le trajet choisi compris)", await dansToile(page, (r) => !!r.querySelector(".feuille").offsetParent && r.querySelector(".feuille .heures").textContent.includes("14:08") && r.querySelector(".trajet-pastille").hidden));
   await toucher(page, (r) => r.querySelector(".feuille .tete .n"));
@@ -371,7 +371,7 @@ else {
   await page.mouse.click(num.x, num.y);
   await page.waitForTimeout(700);
   check("un numéro touché sur la carte ouvre la fiche du mur, sans bulle de la carte", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Musée des Beaux-Arts" && (await ouvertes()) === 0);
-  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Y aller en transports"));
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Itinéraire"));
   await page.waitForTimeout(900);
   const trace = () => dansCarte((c) => !!c.map.getSource("igor-mur-trajet") && !!c.map.getLayer("igor-mur-trajet-ligne") && !!c.map.getLayer("igor-mur-trajet-marche"));
   check("itinéraire : le trajet est tracé sur la carte", await trace());
@@ -404,7 +404,7 @@ else {
   const visX = await dansCarte((c) => { const r = c.map.getCanvas().getBoundingClientRect(); return [[4.84, 45.76], [4.8336, 45.767]].map((p) => { const q = c.map.project(p); return { x: r.left + q.x, y: r.top + q.y }; }); });
   const bandeX = await dansToile(page, (r) => ({ haut: r.querySelector(".haut-ex").getBoundingClientRect().bottom, bas: r.querySelector(".bas-ex").getBoundingClientRect().top, feuille: !!r.querySelector(".feuille").offsetParent, pastille: r.querySelector(".trajet-pastille").textContent }));
   check("la croix de l'itinéraire : la fiche s'en va, le trajet reste tracé et la carte le montre en entier", (await trace()) && !bandeX.feuille && bandeX.bas > 1400 && visX.every((p) => p.y > bandeX.haut && p.y < bandeX.bas));
-  check("sa pastille « Maison → Musée des Beaux-Arts · 22 min » est là pour rouvrir la fiche", bandeX.pastille.startsWith("→Maison → Musée des Beaux-Arts · 22 min"));
+  check("sa pastille « Maison → Musée des Beaux-Arts · transports 22 min » est là pour rouvrir la fiche", bandeX.pastille.startsWith("→Maison → Musée des Beaux-Arts · transports 22 min"));
   await capture(page, "explorer-carte-croix.png");
   await toucher(page, (r) => r.querySelector(".poignee .plier"));
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));

@@ -10,12 +10,14 @@
   // rouvre d'un toucher, sans rien perdre. Le trajet tracé reste jusqu'à « Effacer le trajet », y compris quand on
   // quitte l'Explorer et qu'on y revient ; feuille repliée ou fermée, une pastille « Trajet vers … » le rouvre.
   // Pendant la frappe, la recherche monte au-dessus du clavier flottant. Tout passe par la porte du mur
-  // (…/api/geo/, explorer-geo.js) : aucun jeton dans la page. « Envoyer au téléphone » : un lien de la carte aux
-  // téléphones du propriétaire du mur. Les panneaux posés sur la carte sont opaques (lisibles sur tout fond).
+  // (…/api/geo/, explorer-geo.js) : aucun jeton dans la page. « Envoyer au téléphone » : l'ordre « destination »
+  // (lieu et mode) aux téléphones du propriétaire du mur. Les panneaux posés sur la carte sont opaques. Tout ce qui
+  // a un sens se touche : un passage du bandeau du haut ouvre la fiche de son arrêt, sa ligne mise en avant.
   var TOILE_EXPLORER_CSS = [
     ".explorer .haut-ex { position: absolute; left: 24px; right: 24px; top: 20px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; } .explorer .haut-ex > * { pointer-events: auto; }",
     ".explorer .passe { align-self: stretch; background: #1b1a18; border: 1px solid var(--t-line); border-radius: 22px; padding: 14px 20px; font-size: 26px; display: flex; align-items: center; gap: 16px; }",
-    ".explorer .passe .gauche { flex: 1; min-width: 0; } .explorer .passe .t { color: var(--t-dim); font-size: 22px; } .explorer .passe .d { display: flex; gap: 22px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; margin-top: 6px; } .explorer .passe .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .explorer .passe .d span b { color: var(--t-amber); font-family: var(--t-num); font-weight: 400; }",
+    ".explorer .passe .gauche { flex: 1; min-width: 0; } .explorer .passe .t { color: var(--t-dim); font-size: 22px; } .explorer .passe .d { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; } .explorer .passe .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .explorer .passe .d b { color: var(--t-amber); font-family: var(--t-num); font-weight: 400; }",
+    ".explorer .passe .d button { display: inline-flex; align-items: center; gap: 10px; min-height: 56px; max-width: 100%; padding: 0 14px 0 6px; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .explorer .passe .d button .pastille { height: 40px; min-width: 44px; font-size: 20px; }",
     ".explorer .passe button { flex: none; height: 72px; padding: 0 22px; font-size: 24px; border-radius: 36px; background: var(--t-card2); color: var(--t-fg); }",
     ".explorer .trajet-pastille { max-width: calc(100% - 120px); min-height: 88px; padding: 0 28px 0 12px; border-radius: 44px; background: #1b1a18; border: 2px solid var(--t-amber); color: var(--t-fg); font-size: 27px; display: flex; align-items: center; gap: 14px; text-align: left; box-shadow: 0 6px 18px rgba(0,0,0,0.5); }",
     ".explorer .trajet-pastille i { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--t-amber); color: #131211; font-style: normal; font-size: 32px; font-weight: 600; }",
@@ -38,13 +40,14 @@
     ".explorer .cherche textarea { flex: 1; height: 60px; resize: none; border: 0; background: transparent; color: var(--t-fg); font: 28px var(--t-font); padding: 14px 18px; outline: none; }",
     ".explorer .cherche button { height: 72px; min-width: 140px; border-radius: 36px; background: var(--t-red); color: #fff; font-size: 26px; }",
     ".explorer .cherche button.eff { min-width: 72px; background: var(--t-card2); color: var(--t-dim); }"
-  ].join("\n") + "\n" + EXPLORER_FICHES_CSS;
+  ].join("\n") + "\n" + EXPLORER_FICHES_CSS + "\n" + EXPLORER_PLUS_CSS;
   var TOILE_RACCOURCIS = [
     ["Transports", ARRETS_MUR],
     ["Boulangeries", ["bakery"]],
     ["Pharmacies", ["pharmacy"]],
     ["Cafés", ["cafe", "bar"]],
     ["Courses", ["supermarket", "convenience", "greengrocer"]],
+    ["Carburants", ["fuel"]],
     ["Restaurants", ["restaurant", "fast_food"]],
     ["Parcs", ["park", "playground"]]
   ];
@@ -88,7 +91,7 @@
       if (r.height - top - bottom < 260) bottom = Math.max(60, Math.round(r.height - top - 260));
       return { top: top, bottom: bottom, left: 70, right: 150 };
     }
-    var geo = exGeo(toile), surCarte = exCarte(function () { return carte; }, marges);
+    var geo = exGeo(toile), surCarte = exCarte(function () { return carte; }, marges), trajets = exTrajets(toile);
     function memeLieu(a, b) { return !!a && !!b && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lon - b.lon) < 1e-5; }
     var ctx = {
       geo: geo,
@@ -97,9 +100,12 @@
       visible: function () { return visible; },
       envoiPermis: function () { return envoiPermis; },
       envoyer: function (p) {
-        return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; })
-          .then(function (j) { return j && j.telephones ? "Envoyé au téléphone." : "Aucun téléphone joignable."; });
+        return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) { return x.ok || x.status === 404 ? x.json().catch(function () { return {}; }) : null; }).catch(function () { return null; })
+          .then(function (j) { return !j ? "L'envoi n'est pas passé." : j.telephones ? "Envoyé au téléphone." : "Aucun téléphone ne peut recevoir ce trajet."; });
       },
+      // Le trajet en quatre modes (une demande au site), l'avis d'Igor sur un lieu (explorer-plus.js).
+      trajet: function (p) { return trajets(p); },
+      avis: function (p, t) { return exAvis(toile, p, t); },
       arret: function (p) { pousser({ t: "arret", p: p }); },
       lieu: function (p) { pousser({ t: "lieu", p: p }); },
       itineraire: function (p) { pile = pile.filter(function (n) { return n.t !== "itineraire"; }); pousser({ t: "itineraire", p: p }); },
@@ -119,6 +125,7 @@
       // Le trajet : gardé avec son lieu jusqu'à « Effacer le trajet ».
       trajetDe: function (p) { return trajet && memeLieu(trajet.p, p) ? trajet : null; },
       tracerTrajet: function (p, route, choisi, min) { trajet = { p: p, route: route, choisi: choisi || 0, min: min, a: Date.now() }; surCarte.tracer(route); majPastille(); },
+      // La fiche d'un arrêt, une ligne mise en avant (un passage touché ici ou sur l'accueil).
       effacerTrajet: function () { trajet = null; surCarte.effacerTrajet(); majPastille(); }
     };
     champ.addEventListener("pointerdown", function () { ouvrirClavier(champ); });
@@ -138,7 +145,10 @@
       // Une fiche touchée sur la carte en remplace une autre (pas d'empilement à chaque toucher).
       var dessus = pile[pile.length - 1];
       if (dessus && dessus.carte) pile.pop();
-      pousser({ t: exEstArret(l) ? "arret" : "lieu", p: { name: exTexte(String(l.name), 60), lat: Number(l.lat), lon: Number(l.lon), sub: exTexte(String(l.sub || ""), 30), cls: exTexte(String(l.cls || ""), 30), id: exTexte(String(l.id || ""), 24), libelle: exTexte(String(l.libelle || ""), 30) }, carte: true });
+      var lieu = { name: exTexte(String(l.name), 60), lat: Number(l.lat), lon: Number(l.lon), sub: exTexte(String(l.sub || ""), 30), cls: exTexte(String(l.cls || ""), 30), id: exTexte(String(l.id || ""), 24), libelle: exTexte(String(l.libelle || ""), 30) };
+      // Une station de la carte : ses prix déjà lus par la carte (des nombres seulement, relus par exLirePrix).
+      if (l.carburant && typeof l.carburant === "object") { var x = exLirePrix({ prices: l.carburant.prices, rupture: l.carburant.rupture }); lieu.carburant = { prices: x.prix, rupture: x.rupture }; }
+      pousser({ t: exEstArret(l) ? "arret" : "lieu", p: lieu, carte: true });
     });
     // La carte prête, ou repartie (fond changé, secours) : elle a perdu ce que le mur y avait posé.
     cadre.addEventListener("igor-mur-carte", function () {
@@ -213,7 +223,8 @@
       pastille.hidden = !trajet || ouvert;
       if (!trajet) return;
       pastilleTx.replaceChildren();
-      pastilleTx.appendChild(document.createTextNode("Maison → " + trajet.p.name + (typeof trajet.min === "number" ? " · " + trajet.min + " min" : "")));
+      var mode = trajet.choisi && typeof trajet.choisi === "object" ? EX_MODES.filter(function (x) { return x[0] === trajet.choisi.mode; })[0] : null;
+      pastilleTx.appendChild(document.createTextNode("Maison → " + trajet.p.name + (typeof trajet.min === "number" ? " · " + (mode ? mode[1].toLowerCase() + " " : "") + exDuree(trajet.min) : "")));
       el("small", "", pastilleTx, "Toucher pour rouvrir le trajet");
       pastille.setAttribute("aria-label", "Rouvrir le trajet vers " + trajet.p.name);
     }
@@ -298,11 +309,20 @@
     }
     function chargerPassages() {
       passA = Date.now();
-      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }).then(function (p) {
+      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }, function () { return null; }).then(function (p) {
         dPasse.replaceChildren();
-        if (!p || p.etat !== "ok" || !p.arret) { tPasse.textContent = "Près de la maison · passages indisponibles"; toutVoir.hidden = true; return; }
+        if (!p || p.etat !== "ok" || !p.arret) {
+          // Le site ne les donne pas : le chemin de la fiche d'arrêt (l'arrêt le plus proche, par igor-geo).
+          tPasse.textContent = "Près de la maison · recherche des passages…"; toutVoir.hidden = true;
+          return exPassagesProches(geo).then(function (x) {
+            if (!x) { tPasse.textContent = "Près de la maison · passages indisponibles"; return; }
+            arretProche = x.arret; toutVoir.hidden = false;
+            tPasse.textContent = "Près de la maison · " + x.arret.name;
+            exGrouper(x.r.departures).slice(0, 3).forEach(function (g) { passage({ ligne: g.ligne, mode: g.mode, direction: g.direction, min: g.mins[0], couleur: g.couleur, texte: g.texte }); });
+          });
+        }
         tPasse.textContent = "Près de la maison · " + p.arret.nom;
-        p.departs.slice(0, 3).forEach(function (d) { var s = el("span", "", dPasse, (d.ligne || d.mode) + " " + (d.direction || "") + " "); el("b", "", s, d.min <= 0 ? "à quai" : d.min + " min"); });
+        p.departs.slice(0, 3).forEach(passage);
         // L'arrêt lui-même (le serveur ne donne que son nom) : retrouvé autour de la maison pour sa fiche.
         var m = ctx.maison();
         if (!m) return;
@@ -313,6 +333,29 @@
         });
       }).catch(function () {});
     }
+    // Un passage du bandeau : sa pastille colorée ; touché, la fiche de l'arrêt, cette ligne mise en avant.
+    function passage(d) {
+      var mode = { metro: "Métro", rer: "RER", tram: "Tram", bus: "Bus" }[String(d.mode || "").toLowerCase()] || exTexte(String(d.mode || ""), 20);
+      var b = el("button", "", dPasse); b.type = "button";
+      exPastille(b, mode, exTexte(String(d.ligne || ""), 12), d.couleur, d.texte);
+      el("span", "", b, exTexte(String(d.direction || ""), 40) + " ");
+      el("b", "", b, d.min <= 0 ? "à quai" : d.min + " min");
+      b.setAttribute("aria-label", "Ligne " + (d.ligne || d.mode || "") + " vers " + (d.direction || "") + " : la fiche de l'arrêt");
+      b.addEventListener("click", function () { ouvrirArret(arretProche, d.ligne || d.mode, d.direction); });
+    }
+    // La fiche d'un arrêt, une ligne mise en avant : l'arrêt connu, sinon retrouvé par son nom autour de la maison.
+    function ouvrirArret(a, ligne, direction) {
+      var avec = function (q) { return Object.assign({}, q, ligne ? { ligne: exTexte(String(ligne), 12), direction: exTexte(String(direction || ""), 60) } : {}); };
+      if (a && isFinite(a.lat) && isFinite(a.lon)) { pile = pile.filter(function (n) { return n.t === "resultats"; }); ctx.arret(avec(a)); return; }
+      var m = ctx.maison();
+      if (!m || !a || !a.name) return;
+      geo.autour(m, 1500, ARRETS_MUR, 20).then(function (l) {
+        var n = exNom(a.name), q = l.filter(function (x) { return exNom(x.name) === n; })[0] || null;
+        if (q) { pile = pile.filter(function (k) { return k.t === "resultats"; }); ctx.arret(avec(q)); }
+      });
+    }
+    // L'accueil a touché une ligne : la fiche de son arrêt (l'Explorer est déjà à l'écran, ou va l'être).
+    EX_ARRET_DEMANDE = function (d) { if (d && d.nom) ouvrirArret({ name: exTexte(String(d.nom), 60), lat: d.lat, lon: d.lon }, d.ligne, d.direction); };
     function creerCarte() {
       if (carte || !customElements.get("igor-gps-card")) {
         if (!carte && !cadre.firstChild) el("div", "sans", cadre, "La carte n'est pas disponible ici.");
@@ -332,7 +375,7 @@
         var absent = quitte ? Date.now() - quitte : 0;
         quitte = 0;
         visible = true;
-        if (h) hass = h;
+        if (h) { hass = h; exRetenirMaison(h); }
         creerCarte();
         suivreClavier();
         if (Date.now() - passA > 60000) chargerPassages();
@@ -344,7 +387,7 @@
       },
       // Quitter l'Explorer ne ferme ni n'efface rien : la destination et son trajet attendent le retour.
       cacher: function () { if (visible) quitte = Date.now(); visible = false; bas.style.bottom = ""; },
-      hass: function (h) { hass = h; if (carte && visible) carte.hass = h; },
+      hass: function (h) { hass = h; exRetenirMaison(h); if (carte && visible) carte.hass = h; },
       envoyerPermis: function (oui) { envoiPermis = !!oui; }
     };
   }
