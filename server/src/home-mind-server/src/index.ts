@@ -741,6 +741,7 @@ if (siteRolesFile && siteProxies.length) {
           agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,
+          phrase: (personne) => coeur.moments?.phraseMur(personne) ?? Promise.resolve(undefined),
           ha: siteHa,
         },
       });

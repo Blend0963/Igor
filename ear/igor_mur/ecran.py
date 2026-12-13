@@ -65,13 +65,21 @@ class Ecran:
         self._idle_prec = None    # le relevé précédent, tant que l'écran est éteint
         self._verrou = threading.Lock()
 
-    def _lancer(self, args: list) -> bool:
+    def _lancer(self, args: list, methode: str = "") -> bool:
+        """Lance la commande ; journalise la méthode essayée et son résultat (jamais de secret : seulement gdbus)."""
+        nom = methode or args[0]
         try:
             r = self._executer(args, capture_output=True, text=True, timeout=DELAI_S, check=False)
         except (OSError, subprocess.SubprocessError) as e:
-            self._log(f"écran : {args[0]} a échoué ({e})")
+            self._log(f"écran : méthode {nom} : échec ({type(e).__name__}: {e})")
             return False
-        return r.returncode == 0
+        bon = r.returncode == 0
+        if bon:
+            self._log(f"écran : méthode {nom} : ok")
+        else:
+            erreur = " ".join(str(getattr(r, "stderr", "") or "").split())[:120]
+            self._log(f"écran : méthode {nom} : échec (code {r.returncode}{', ' + erreur if erreur else ''})")
+        return bon
 
     def appliquer(self, valeur: str) -> bool:
         """« off » éteint, « on » rallume. Rend vrai si une des deux méthodes a répondu."""
@@ -79,15 +87,15 @@ class Ecran:
             self._log(f"écran : valeur ignorée ({valeur!r})")
             return False
         eteindre = valeur == "off"
-        bon = self._lancer(_gdbus(*SCREENSAVER, "true" if eteindre else "false"))
+        bon = self._lancer(_gdbus(*SCREENSAVER, "true" if eteindre else "false"), f"GNOME ScreenSaver.SetActive({'true' if eteindre else 'false'})")
         if eteindre:
             self._par_mutter = False
             if not bon:
                 # Session GNOME Kiosk : pas d'économiseur d'écran, on coupe par le gestionnaire d'affichage.
-                bon = self._lancer(_gdbus(*MUTTER, "<int32 3>"))
+                bon = self._lancer(_gdbus(*MUTTER, "<int32 3>"), "repli Mutter PowerSaveMode=3 (éteint)")
                 self._par_mutter = bon
         elif not bon or self._par_mutter:
-            bon = self._lancer(_gdbus(*MUTTER, "<int32 0>")) or bon
+            bon = self._lancer(_gdbus(*MUTTER, "<int32 0>"), "Mutter PowerSaveMode=0 (allumé)") or bon
             self._par_mutter = False
         if not bon:
             self._log(f"écran : impossible de passer à {valeur}")
@@ -97,6 +105,7 @@ class Ecran:
         if valeur not in ("on", "off", "veille"):
             self._log(f"écran : valeur ignorée ({valeur!r})")
             return
+        self._log(f"écran : ordre « {valeur} » reçu de l'agent")
         with self._verrou:
             if valeur == "on":
                 self._sommeil = False

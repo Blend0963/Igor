@@ -157,3 +157,20 @@ def test_appairer_en_root_devient_le_compte_de_l_agent_avant_d_ecrire(tmp_path):
     assert racine.appels == []
     with pytest.raises(SystemExit):
         _devenir_proprietaire(tmp_path, _FauxOs(0, 990, dossier=False))  # lien symbolique
+
+
+def test_essai_ecran_journalise_et_rend_le_resultat(monkeypatch):
+    import subprocess
+    appels = []
+
+    def faux(args, **kw):
+        appels.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    from igor_mur.ecran import Ecran
+    monkeypatch.setattr(cli, "Ecran", lambda log=None: Ecran(executer=faux, log=log))
+    sorties = []
+    assert cli.main(["essai-ecran", "off"], sortie=sorties.append) == 0
+    assert appels and appels[0][0] == "gdbus"
+    assert any("SetActive(true) : ok" in l for l in sorties)
+    assert any("Résultat" in l for l in sorties)
