@@ -24858,7 +24858,7 @@
     ".suivants { margin-top: calc(10px * var(--p-z)); }",
     ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
     // La bibliothèque.
-    ".onglets { display: flex; gap: calc(6px * var(--p-z)); overflow-x: auto; padding-bottom: calc(6px * var(--p-z)); }",
+    ".onglets { display: flex; flex-wrap: wrap; gap: calc(6px * var(--p-z)); padding-bottom: calc(6px * var(--p-z)); }",
     ".onglets button { flex: none; }",
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
@@ -25425,17 +25425,23 @@
   // ----- la barre du bas de la toile -----
   // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul toucher, quoi qu'il y ait
   // d'ouvert), « Maison » (l'écran de la Maison), « Demander à Igor » (le champ et le clavier), « Son » (toile-son.js),
-  // le bouton d'extinction de l'écran (toile-veille.js), et le compteur du jour (« Aujourd'hui N · ≈ X c »).
+  // « Tout » (la grille des onglets, toile-onglets.js), le bouton d'extinction de l'écran (toile-veille.js), et le
+  // compteur du jour (« Aujourd'hui N · ≈ X c »).
+  // Tout tient sur la largeur du mur (1080 px), « Son » et « Éteindre » compris : les boutons de gauche sont des
+  // pavés icône sur libellé, « Demander à Igor » prend la place qui reste (sur deux lignes s'il le faut), le
+  // compteur rétrécit. Les sélecteurs « .barre > .gauche > … » l'emportent sur ceux de toile-son.js et toile-veille.js.
   var TOILE_BARRE_CSS = [
-    ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;",
-    "  padding: 0 16px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; }",
-    ".barre .accueil { justify-self: start; display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 44px; }",
-    ".barre .maison { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
-    ".barre .accueil svg, .barre .maison svg { width: 32px; height: 32px; fill: currentColor; }",
-    ".barre .demande { display: inline-flex; align-items: center; gap: 14px; height: 88px; padding: 0 28px; border-radius: 44px; background: var(--t-red); color: #fff; font-size: 27px; font-weight: 500; }",
-    ".barre .demande .oeil { width: 34px; height: 34px; border-color: #fff; } .barre .demande .oeil i { background: #fff; }",
-    ".barre .compteur { justify-self: end; text-align: right; color: var(--t-dim); font-size: 20px; line-height: 1.3; }",
-    ".barre .compteur b { color: var(--t-fg); font-weight: 500; font-family: var(--t-num); }"
+    ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: flex; align-items: center; gap: 14px;",
+    "  padding: 0 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; box-sizing: border-box; }",
+    ".barre > .gauche { flex: none; display: flex; align-items: center; gap: 8px; }",
+    ".barre > .gauche > button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 96px; height: 96px; padding: 0; font-size: 19px; line-height: 1.1; background: var(--t-card2); border-radius: 24px; color: var(--t-fg); }",
+    ".barre > .gauche > button[hidden] { display: none; }",
+    ".barre > .gauche > button svg { width: 34px; height: 34px; fill: currentColor; }",
+    ".barre > .gauche > .tout.on { background: var(--t-fg); color: #161513; }",
+    ".barre > .demande { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 18px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 25px; font-weight: 500; line-height: 1.15; text-align: left; }",
+    ".barre > .demande .oeil { width: 34px; height: 34px; border-color: #fff; flex: none; } .barre > .demande .oeil i { background: #fff; }",
+    ".barre > .compteur { flex: 0 1 auto; min-width: 0; max-width: 170px; text-align: right; color: var(--t-dim); font-size: 19px; line-height: 1.3; overflow: hidden; }",
+    ".barre > .compteur b { color: var(--t-fg); font-weight: 500; font-family: var(--t-num); }"
   ].join("\n");
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
@@ -25452,6 +25458,13 @@
     mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
     el("span", "", mai, "Maison");
     mai.addEventListener("click", function () { actions.maison(); });
+    // « Tout » : la grille des onglets (toile-onglets.js).
+    var tout = el("button", "tout", gauche);
+    tout.type = "button";
+    tout.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + ONGLETS_ICONES.tout + "'/></svg>";
+    el("span", "", tout, "Tout");
+    tout.setAttribute("aria-label", "Tous les onglets");
+    tout.addEventListener("click", function () { if (actions.tout) actions.tout(); });
     var dem = el("button", "demande", b);
     dem.type = "button";
     toileOeil(dem, false);
@@ -25462,6 +25475,7 @@
     return {
       el: b,
       gauche: gauche,
+      tout: tout,
       compteur: function (c) {
         if (!c || typeof c.aujourdhui !== "number") { l1.textContent = ""; l2.textContent = ""; return; }
         l1.textContent = "Aujourd'hui ";
@@ -25803,7 +25817,7 @@
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
     ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
-    ".accueil .bas > * { flex: 1 1 0; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
+    ".accueil .bas > * { flex: 1 1 150px; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
     // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
@@ -28713,6 +28727,468 @@
       else if (o.fenetres) o.fenetres.ouvrir(piece, toileTitre(piece), { recent_id: null, rang: i });
     });
   }
+  // ----- La météo détaillée du mur (onglet « Météo », L4) -----
+  // Reprise de l'écran Météo de l'application Android (MeteoEcran, Ciel, PhraseMeteo), sur le contrat du site
+  // `GET /meteo?lieu=maison` (site/meteo/contrat.ts), lu par l'API du propriétaire du mur (/moi, clé présente).
+  // En-tête, phrase, vigilance, pluie des deux heures, prochaines heures, jours, qualité de l'air, pollens, mesures,
+  // sources. Rien que des nœuds et du texte (textContent) : aucune donnée du serveur ne passe par innerHTML.
+  // Les pictogrammes du ciel : Material Design Icons (@mdi/js, licence Apache 2.0).
+  var METEO_MUR_ICONES = {
+    soleil: "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",
+    lune: "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z",
+    peu: "M12.74,5.47C15.1,6.5 16.35,9.03 15.92,11.46C17.19,12.56 18,14.19 18,16V16.17C18.31,16.06 18.65,16 19,16A3,3 0 0,1 22,19A3,3 0 0,1 19,22H6A4,4 0 0,1 2,18A4,4 0 0,1 6,14H6.27C5,12.45 4.6,10.24 5.5,8.26C6.72,5.5 9.97,4.24 12.74,5.47M11.93,7.3C10.16,6.5 8.09,7.31 7.31,9.07C6.85,10.09 6.93,11.22 7.41,12.13C8.5,10.83 10.16,10 12,10C12.7,10 13.38,10.12 14,10.34C13.94,9.06 13.18,7.86 11.93,7.3M13.55,3.64C13,3.4 12.45,3.23 11.88,3.12L14.37,1.82L15.27,4.71C14.76,4.29 14.19,3.93 13.55,3.64M6.09,4.44C5.6,4.79 5.17,5.19 4.8,5.63L4.91,2.82L7.87,3.5C7.25,3.71 6.65,4.03 6.09,4.44M18,9.71C17.91,9.12 17.78,8.55 17.59,8L19.97,9.5L17.92,11.73C18.03,11.08 18.05,10.4 18,9.71M3.04,11.3C3.11,11.9 3.24,12.47 3.43,13L1.06,11.5L3.1,9.28C3,9.93 2.97,10.61 3.04,11.3M19,18H16V16A4,4 0 0,0 12,12A4,4 0 0,0 8,16H6A2,2 0 0,0 4,18A2,2 0 0,0 6,20H19A1,1 0 0,0 20,19A1,1 0 0,0 19,18Z",
+    nuage: "M6,19A5,5 0 0,1 1,14A5,5 0 0,1 6,9C7,6.65 9.3,5 12,5C15.43,5 18.24,7.66 18.5,11.03L19,11A4,4 0 0,1 23,15A4,4 0 0,1 19,19H6M19,13H17V12A5,5 0 0,0 12,7C9.5,7 7.45,8.82 7.06,11.19C6.73,11.07 6.37,11 6,11A3,3 0 0,0 3,14A3,3 0 0,0 6,17H19A2,2 0 0,0 21,15A2,2 0 0,0 19,13Z",
+    bruine: "M12.75,4.47C15.1,5.5 16.35,8.03 15.92,10.46C17.19,11.56 18,13.19 18,15V15.17C18.31,15.06 18.65,15 19,15A3,3 0 0,1 22,18A3,3 0 0,1 19,21H17C17,21 16,21 16,20C16,19 17,19 17,19H19A1,1 0 0,0 20,18A1,1 0 0,0 19,17H16V15A4,4 0 0,0 12,11A4,4 0 0,0 8,15H6A2,2 0 0,0 4,17A2,2 0 0,0 6,19H7C7,19 8,19 8,20C8,21 7,21 7,21H6A4,4 0 0,1 2,17A4,4 0 0,1 6,13H6.27C5,11.45 4.6,9.24 5.5,7.25C6.72,4.5 9.97,3.24 12.75,4.47M11.93,6.3C10.16,5.5 8.09,6.31 7.31,8.07C6.85,9.09 6.93,10.22 7.41,11.13C8.5,9.83 10.16,9 12,9C12.7,9 13.38,9.12 14,9.34C13.94,8.06 13.18,6.86 11.93,6.3M13.55,2.63C13,2.4 12.45,2.23 11.88,2.12L14.37,0.82L15.27,3.71C14.76,3.29 14.19,2.93 13.55,2.63M6.09,3.44C5.6,3.79 5.17,4.19 4.8,4.63L4.91,1.82L7.87,2.5C7.25,2.71 6.65,3.03 6.09,3.44M18,8.71C17.91,8.12 17.78,7.55 17.59,7L19.97,8.5L17.92,10.73C18.03,10.08 18.05,9.4 18,8.71M3.04,10.3C3.11,10.9 3.25,11.47 3.43,12L1.06,10.5L3.1,8.28C3,8.93 2.97,9.61 3.04,10.3M12,18.91C12.59,19.82 13,20.63 13,21A1,1 0 0,1 12,22A1,1 0 0,1 11,21C11,20.63 11.41,19.82 12,18.91M12,15.62C12,15.62 9,19 9,21A3,3 0 0,0 12,24A3,3 0 0,0 15,21C15,19 12,15.62 12,15.62Z",
+    pluie: "M6,14.03A1,1 0 0,1 7,15.03C7,15.58 6.55,16.03 6,16.03C3.24,16.03 1,13.79 1,11.03C1,8.27 3.24,6.03 6,6.03C7,3.68 9.3,2.03 12,2.03C15.43,2.03 18.24,4.69 18.5,8.06L19,8.03A4,4 0 0,1 23,12.03C23,14.23 21.21,16.03 19,16.03H18C17.45,16.03 17,15.58 17,15.03C17,14.47 17.45,14.03 18,14.03H19A2,2 0 0,0 21,12.03A2,2 0 0,0 19,10.03H17V9.03C17,6.27 14.76,4.03 12,4.03C9.5,4.03 7.45,5.84 7.06,8.21C6.73,8.09 6.37,8.03 6,8.03A3,3 0 0,0 3,11.03A3,3 0 0,0 6,14.03M12,14.15C12.18,14.39 12.37,14.66 12.56,14.94C13,15.56 14,17.03 14,18C14,19.11 13.1,20 12,20A2,2 0 0,1 10,18C10,17.03 11,15.56 11.44,14.94C11.63,14.66 11.82,14.4 12,14.15M12,11.03L11.5,11.59C11.5,11.59 10.65,12.55 9.79,13.81C8.93,15.06 8,16.56 8,18A4,4 0 0,0 12,22A4,4 0 0,0 16,18C16,16.56 15.07,15.06 14.21,13.81C13.35,12.55 12.5,11.59 12.5,11.59",
+    forte: "M9,12C9.53,12.14 9.85,12.69 9.71,13.22L8.41,18.05C8.27,18.59 7.72,18.9 7.19,18.76C6.65,18.62 6.34,18.07 6.5,17.54L7.78,12.71C7.92,12.17 8.47,11.86 9,12M13,12C13.53,12.14 13.85,12.69 13.71,13.22L11.64,20.95C11.5,21.5 10.95,21.8 10.41,21.66C9.88,21.5 9.56,20.97 9.7,20.43L11.78,12.71C11.92,12.17 12.47,11.86 13,12M17,12C17.53,12.14 17.85,12.69 17.71,13.22L16.41,18.05C16.27,18.59 15.72,18.9 15.19,18.76C14.65,18.62 14.34,18.07 14.5,17.54L15.78,12.71C15.92,12.17 16.47,11.86 17,12M17,10V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11C3,12.11 3.6,13.08 4.5,13.6V13.59C5,13.87 5.14,14.5 4.87,14.96C4.59,15.43 4,15.6 3.5,15.32V15.33C2,14.47 1,12.85 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12C23,13.5 22.2,14.77 21,15.46V15.46C20.5,15.73 19.91,15.57 19.63,15.09C19.36,14.61 19.5,14 20,13.72V13.73C20.6,13.39 21,12.74 21,12A2,2 0 0,0 19,10H17Z",
+    neige: "M6,14A1,1 0 0,1 7,15A1,1 0 0,1 6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14M7.88,18.07L10.07,17.5L8.46,15.88C8.07,15.5 8.07,14.86 8.46,14.46C8.85,14.07 9.5,14.07 9.88,14.46L11.5,16.07L12.07,13.88C12.21,13.34 12.76,13.03 13.29,13.17C13.83,13.31 14.14,13.86 14,14.4L13.41,16.59L15.6,16C16.14,15.86 16.69,16.17 16.83,16.71C16.97,17.24 16.66,17.79 16.12,17.93L13.93,18.5L15.54,20.12C15.93,20.5 15.93,21.15 15.54,21.54C15.15,21.93 14.5,21.93 14.12,21.54L12.5,19.93L11.93,22.12C11.79,22.66 11.24,22.97 10.71,22.83C10.17,22.69 9.86,22.14 10,21.6L10.59,19.41L8.4,20C7.86,20.14 7.31,19.83 7.17,19.29C7.03,18.76 7.34,18.21 7.88,18.07Z",
+    orage: "M6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14H7A1,1 0 0,1 8,15A1,1 0 0,1 7,16H6M12,11H15L13,15H15L11.25,22L12,17H9.5L12,11Z",
+    brouillard: "M3,15H13A1,1 0 0,1 14,16A1,1 0 0,1 13,17H3A1,1 0 0,1 2,16A1,1 0 0,1 3,15M16,15H21A1,1 0 0,1 22,16A1,1 0 0,1 21,17H16A1,1 0 0,1 15,16A1,1 0 0,1 16,15M1,12A5,5 0 0,1 6,7C7,4.65 9.3,3 12,3C15.43,3 18.24,5.66 18.5,9.03L19,9C21.19,9 22.97,10.76 23,13H21A2,2 0 0,0 19,11H17V10A5,5 0 0,0 12,5C9.5,5 7.45,6.82 7.06,9.19C6.73,9.07 6.37,9 6,9A3,3 0 0,0 3,12C3,12.35 3.06,12.69 3.17,13H1.1L1,12M3,19H5A1,1 0 0,1 6,20A1,1 0 0,1 5,21H3A1,1 0 0,1 2,20A1,1 0 0,1 3,19M8,19H21A1,1 0 0,1 22,20A1,1 0 0,1 21,21H8A1,1 0 0,1 7,20A1,1 0 0,1 8,19Z"
+  };
+  var TOILE_METEO_CSS = [
+    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 28px 40px 48px; display: flex; flex-direction: column; gap: 26px; font-size: 24px; }",
+    ".meteo-mur .m-tete { display: flex; align-items: center; gap: 28px; }",
+    ".meteo-mur .m-temp { font-family: var(--t-num); font-size: 132px; font-weight: 300; line-height: 1; }",
+    ".meteo-mur .m-ciel { display: flex; flex-direction: column; gap: 6px; } .meteo-mur .m-ciel b { font-size: 34px; font-weight: 500; } .meteo-mur .m-ciel span { color: var(--t-dim); font-size: 24px; }",
+    ".meteo-mur .m-tete svg { width: 120px; height: 120px; fill: var(--t-fg); margin-left: auto; }",
+    ".meteo-mur .m-phrase { font-size: 30px; line-height: 1.35; }",
+    ".meteo-mur .m-carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; }",
+    ".meteo-mur .m-carte h3 { margin: 0; font-size: 22px; font-weight: 500; color: var(--t-dim); text-transform: uppercase; letter-spacing: 0.06em; }",
+    ".meteo-mur .m-vig.jaune { border-color: #d8b13a; } .meteo-mur .m-vig.orange { border-color: #e8833a; } .meteo-mur .m-vig.rouge { border-color: var(--t-red); }",
+    ".meteo-mur .m-vig b { font-size: 28px; } .meteo-mur .m-petit { color: var(--t-dim); font-size: 21px; }",
+    ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; }",
+    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
+    ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
+    ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
+    ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg { width: 48px; height: 48px; fill: var(--t-fg); }",
+    ".meteo-mur .m-heure .h { color: var(--t-dim); font-size: 20px; } .meteo-mur .m-heure .t { font-family: var(--t-num); font-size: 28px; } .meteo-mur .m-heure .pp { color: var(--t-blue); font-size: 19px; min-height: 23px; }",
+    ".meteo-mur .m-jour { display: grid; grid-template-columns: 110px 52px 80px 70px 1fr 70px; align-items: center; gap: 12px; min-height: 64px; }",
+    ".meteo-mur .m-jour svg { width: 46px; height: 46px; fill: var(--t-fg); } .meteo-mur .m-jour .pp { color: var(--t-blue); font-size: 20px; }",
+    ".meteo-mur .m-jour .mn { color: var(--t-dim); text-align: right; font-family: var(--t-num); } .meteo-mur .m-jour .mx { font-family: var(--t-num); }",
+    ".meteo-mur .m-echelle { position: relative; height: 10px; border-radius: 5px; background: var(--t-card2); } .meteo-mur .m-echelle i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, var(--t-blue), var(--t-amber)); }",
+    ".meteo-mur .m-segs { display: flex; gap: 6px; } .meteo-mur .m-segs i { flex: 1; height: 12px; border-radius: 6px; background: var(--t-card2); }",
+    ".meteo-mur .m-pollen { display: grid; grid-template-columns: 200px 1fr 160px; align-items: center; gap: 16px; }",
+    ".meteo-mur .m-minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
+    ".meteo-mur .m-mini { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }",
+    ".meteo-mur .m-mini span { color: var(--t-dim); font-size: 19px; } .meteo-mur .m-mini b { font-size: 30px; font-weight: 500; font-family: var(--t-num); } .meteo-mur .m-mini small { color: var(--t-dim); font-size: 19px; }",
+    ".meteo-mur .m-sources { color: var(--t-mute); font-size: 19px; }"
+  ].join("\n");
+  var METEO_MUR_AIR = ["Bon", "Assez bon", "Moyen", "Mauvais", "Très mauvais", "Extrêmement mauvais"];
+  var METEO_MUR_AIR_COULEURS = ["#7fc79a", "#7fc79a", "#e2a94a", "#e8833a", "#e0372f", "#a070d0"];
+  var METEO_MUR_POLLENS = { graminees: "Graminées", bouleau: "Bouleau", aulne: "Aulne", armoise: "Armoise", olivier: "Olivier", ambroisie: "Ambroisie" };
+  var METEO_MUR_NIVEAUX = ["", "faible", "moyen", "élevé", "très élevé"];
+  var METEO_MUR_JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+  function meteoMurNombre(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+  function meteoMurDeg(v) { var n = meteoMurNombre(v); return n == null ? "–" : Math.round(n) + "°"; }
+  // Le ciel en mots (codes WMO, comme Ciel.texte de l'application).
+  function meteoMurCiel(code, jour) {
+    var c = Number(code);
+    if (c === 0) return jour === false ? "Ciel clair" : "Ensoleillé";
+    var t = { 1: "Peu nuageux", 2: "Partiellement nuageux", 3: "Couvert", 45: "Brouillard", 48: "Brouillard", 51: "Bruine", 53: "Bruine", 55: "Bruine",
+      56: "Bruine verglaçante", 57: "Bruine verglaçante", 61: "Pluie faible", 63: "Pluie", 65: "Forte pluie", 66: "Pluie verglaçante", 67: "Pluie verglaçante",
+      71: "Neige faible", 73: "Neige", 75: "Forte neige", 77: "Grains de neige", 80: "Averses faibles", 81: "Averses", 82: "Fortes averses",
+      85: "Averses de neige", 86: "Averses de neige", 95: "Orage", 96: "Orage et grêle", 99: "Orage et grêle" };
+    return t[c] || "";
+  }
+  function meteoMurIcone(code, jour, parent) {
+    var c = Number(code), k = "nuage";
+    if (c === 0) k = jour === false ? "lune" : "soleil";
+    else if (c === 1 || c === 2) k = jour === false ? "lune" : "peu";
+    else if (c === 45 || c === 48) k = "brouillard";
+    else if (c >= 51 && c <= 57) k = "bruine";
+    else if (c === 65 || c === 82) k = "forte";
+    else if ((c >= 61 && c <= 67) || (c >= 80 && c <= 81)) k = "pluie";
+    else if ((c >= 71 && c <= 77) || c === 85 || c === 86) k = "neige";
+    else if (c >= 95) k = "orage";
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", METEO_MUR_ICONES[k]);
+    s.appendChild(p);
+    if (parent) parent.appendChild(s);
+    return s;
+  }
+  function meteoMurHeure(ms) { var d = new Date(ms); return isFinite(d.getTime()) ? d.getHours() + " h" : ""; }
+  function meteoMurHeureMin(v) {
+    if (typeof v === "number") { var d = new Date(v); return isFinite(d.getTime()) ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") : ""; }
+    var m = /(\d{2}):(\d{2})/.exec(String(v || ""));
+    return m ? m[1] + ":" + m[2] : "";
+  }
+  // La phrase d'en haut, dans l'ordre de PhraseMeteo : vigilance forte, pluie, vigilance jaune, gel, rafales, UV, sinon le calme.
+  function meteoMurPhrase(m, maintenant) {
+    var now = typeof maintenant === "number" ? maintenant : Date.now();
+    var vig = m.vigilance, risques = vig && Array.isArray(vig.risques) ? vig.risques.map(function (r) { return String(r && r.nom || ""); }).filter(Boolean) : [];
+    var dirVig = function () { return "Vigilance " + vig.couleur + (risques.length ? " : " + risques.join(", ") : "") + "."; };
+    if (vig && (vig.couleur === "orange" || vig.couleur === "rouge")) return dirVig();
+    var pl = Array.isArray(m.pluie15) ? m.pluie15 : [];
+    if (pl.length && meteoMurNombre(pl[0].mm) >= 0.1 && meteoMurNombre(pl[0].t) <= now + 15 * 60000) return "Il pleut en ce moment.";
+    for (var i = 0; i < pl.length; i++) {
+      if (meteoMurNombre(pl[i].mm) >= 0.1) {
+        var min = Math.max(0, Math.round((Number(pl[i].t) - now) / 60000 / 5) * 5);
+        return min < 5 ? "Pluie imminente." : "Pluie dans " + min + " min.";
+      }
+    }
+    if (vig && vig.couleur === "jaune") return dirVig();
+    var heures = (Array.isArray(m.heures) ? m.heures : []).filter(function (h) { return Number(h.t) >= now - 3600000 && Number(h.t) <= now + 12 * 3600000 && meteoMurNombre(h.temp) != null; });
+    var froid = heures.reduce(function (a, h) { return !a || h.temp < a.temp ? h : a; }, null);
+    if (froid && froid.temp <= 0) {
+      var hh = new Date(Number(froid.t)).getHours();
+      return "Gelée " + (hh >= 18 || hh < 6 ? "cette nuit" : "ce matin") + ", jusqu'à " + Math.round(froid.temp) + "°.";
+    }
+    var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
+    var raf = Math.max(meteoMurNombre(m.maintenant && m.maintenant.rafalesKmh) || 0, meteoMurNombre(auj.rafalesMax) || 0);
+    if (raf >= 70) return "Rafales jusqu'à " + Math.round(raf) + " km/h.";
+    var uv = Math.max(meteoMurNombre(m.maintenant && m.maintenant.uv) || 0, meteoMurNombre(auj.uvMax) || 0);
+    if (uv >= 6 && new Date(now).getHours() < 16) return "UV forts aujourd'hui : protégez-vous.";
+    var air = m.air && meteoMurNombre(m.air.indice);
+    return "Pas de pluie prévue." + (air >= 4 ? " Air mauvais : limitez l'effort dehors." : "");
+  }
+  function meteoMurCarte(parent, titre, cls) {
+    var c = el("section", "m-carte" + (cls ? " " + cls : ""), parent);
+    if (titre) el("h3", "", c, titre);
+    return c;
+  }
+  function meteoMurSegments(parent, n, plein, couleur) {
+    var s = el("div", "m-segs", parent);
+    for (var i = 0; i < n; i++) { var x = el("i", "", s); if (i < plein) x.style.background = couleur; }
+    return s;
+  }
+  // Dessine toute la météo dans `corps` (vidé d'abord). `m` : la réponse du site, relue prudemment.
+  function meteoMurDessiner(corps, m, maintenant) {
+    var now = typeof maintenant === "number" ? maintenant : Date.now();
+    corps.replaceChildren();
+    var w = el("div", "meteo-mur", corps);
+    var mt = m.maintenant || {};
+    var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
+    // En-tête : la température, le ciel, le ressenti, max et min.
+    var tete = el("div", "m-tete", w);
+    el("div", "m-temp", tete, meteoMurDeg(mt.temp));
+    var ciel = el("div", "m-ciel", tete);
+    el("b", "", ciel, meteoMurCiel(mt.code, mt.jour) || "Météo");
+    var sous = [];
+    if (meteoMurNombre(mt.ressentie) != null) sous.push("Ressenti " + meteoMurDeg(mt.ressentie));
+    if (meteoMurNombre(auj.max) != null) sous.push("max " + meteoMurDeg(auj.max) + " · min " + meteoMurDeg(auj.min));
+    el("span", "", ciel, sous.join(" · "));
+    if (m.lieu && m.lieu.nom) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
+    meteoMurIcone(mt.code, mt.jour, tete);
+    el("p", "m-phrase", w, meteoMurPhrase(m, now));
+    // Vigilance (rien si verte).
+    var vig = m.vigilance;
+    if (vig && ["jaune", "orange", "rouge"].indexOf(vig.couleur) >= 0) {
+      var v = meteoMurCarte(w, null, "m-vig " + vig.couleur);
+      var risques = Array.isArray(vig.risques) ? vig.risques : [];
+      var forts = risques.filter(function (r) { return r && r.couleur === vig.couleur; }), autres = risques.filter(function (r) { return r && r.couleur !== vig.couleur && r.couleur !== "verte"; });
+      el("b", "", v, "Vigilance " + vig.couleur + (forts.length ? " · " + forts.map(function (r) { return String(r.nom || ""); }).join(", ") : "") + (vig.fin ? " jusqu'à " + meteoMurHeureMin(vig.fin) : ""));
+      if (autres.length) el("span", "m-petit", v, "Aussi : " + autres.map(function (r) { return String(r.nom || "") + " (" + r.couleur + ")"; }).join(", "));
+      el("span", "m-petit", v, vig.source === "ha" ? "Source : Home Assistant" : "Source : Météo-France");
+    }
+    // Pluie, deux heures (quarts d'heure).
+    var pl = Array.isArray(m.pluie15) ? m.pluie15.slice(0, 8) : [];
+    if (pl.length) {
+      var p = meteoMurCarte(w, "Pluie, deux heures");
+      var barres = el("div", "m-barres", p);
+      pl.forEach(function (q) {
+        var mm = Math.max(0, meteoMurNombre(q.mm) || 0), b = el("i", mm >= 0.1 ? "p" : "", barres);
+        b.style.height = Math.round(Math.min(mm / 2, 1) * 100) + "%";
+        b.title = toileNombre(Math.round(mm * 10) / 10) + " mm";
+      });
+      var lg = el("div", "m-legende", p);
+      ["maint.", "+30 min", "+1 h", "+1 h 30", "+2 h"].forEach(function (t) { el("span", "", lg, t); });
+    }
+    // Prochaines heures (12).
+    var hs = (Array.isArray(m.heures) ? m.heures : []).filter(function (h) { return Number(h.t) >= now - 3600000; }).slice(0, 12);
+    if (hs.length) {
+      var hc = meteoMurCarte(w, "Prochaines heures"), grille = el("div", "m-heures", hc);
+      hs.forEach(function (h) {
+        var x = el("div", "m-heure", grille);
+        el("span", "h", x, meteoMurHeure(Number(h.t)));
+        meteoMurIcone(h.code, h.jour, x);
+        el("span", "t", x, meteoMurDeg(h.temp));
+        el("span", "pp", x, meteoMurNombre(h.pluieProba) >= 20 ? Math.round(h.pluieProba) + " %" : "");
+      });
+    }
+    // Les jours, sur une échelle commune.
+    var js = (Array.isArray(m.jours) ? m.jours : []).slice(0, 10).filter(function (j) { return meteoMurNombre(j.min) != null && meteoMurNombre(j.max) != null; });
+    if (js.length) {
+      var jc = meteoMurCarte(w, js.length + " jours");
+      var bas = Math.min.apply(null, js.map(function (j) { return j.min; })), haut = Math.max.apply(null, js.map(function (j) { return j.max; })), e = Math.max(1, haut - bas);
+      var aujd = new Date(now), cle = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+      var demain = new Date(now + 86400000);
+      js.forEach(function (j) {
+        var l = el("div", "m-jour", jc), date = String(j.date || "");
+        var nom = date === cle(aujd) ? "Auj." : date === cle(demain) ? "Dem." : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
+        el("span", "", l, nom);
+        meteoMurIcone(j.code, true, l);
+        el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
+        el("span", "mn", l, meteoMurDeg(j.min));
+        var ech = el("div", "m-echelle", l), i = el("i", "", ech);
+        i.style.left = Math.round((j.min - bas) / e * 100) + "%";
+        i.style.width = Math.max(3, Math.round((j.max - j.min) / e * 100)) + "%";
+        el("span", "mx", l, meteoMurDeg(j.max));
+      });
+    }
+    // Qualité de l'air.
+    var air = m.air, ind = air && meteoMurNombre(air.indice);
+    if (ind >= 1 && ind <= 6) {
+      var ac = meteoMurCarte(w, "Qualité de l'air"), n = Math.round(ind);
+      var lab = METEO_MUR_AIR[n - 1] + " · " + n + "/6";
+      el("b", "", ac, lab);
+      meteoMurSegments(ac, 6, n, METEO_MUR_AIR_COULEURS[n - 1]);
+      var dom = air.dominant ? String(air.dominant).slice(0, 20) : "";
+      el("span", "m-petit", ac, n < 3 ? "Rien à signaler." : (dom ? "À cause de : " + dom + ". " : "") + (n >= 4 ? "Limitez l'effort dehors." : ""));
+    }
+    // Pollens.
+    var pol = Array.isArray(m.pollens) ? m.pollens.filter(function (x) { return x && METEO_MUR_POLLENS[x.nom]; }) : [];
+    if (pol.length) {
+      var pc = meteoMurCarte(w, "Pollens");
+      pol.filter(function (x) { return x.niveau > 0; }).sort(function (a, b) { return b.niveau - a.niveau; }).forEach(function (x) {
+        var r = el("div", "m-pollen", pc), nv = Math.max(1, Math.min(4, Math.round(x.niveau)));
+        el("span", "", r, METEO_MUR_POLLENS[x.nom]);
+        meteoMurSegments(r, 4, nv, nv >= 3 ? "#e8833a" : "#e2a94a");
+        el("span", "m-petit", r, METEO_MUR_NIVEAUX[nv]);
+      });
+      var zero = pol.filter(function (x) { return !(x.niveau > 0); }).map(function (x) { return METEO_MUR_POLLENS[x.nom]; });
+      if (zero.length) el("span", "m-petit", pc, zero.join(", ") + " : rien aujourd'hui");
+    }
+    // Les mesures.
+    var minis = el("div", "m-minis", w);
+    var mini = function (titre, valeur, detail) {
+      if (!valeur) return;
+      var x = el("div", "m-mini", minis);
+      el("span", "", x, titre); el("b", "", x, valeur); if (detail) el("small", "", x, detail);
+    };
+    var uv = meteoMurNombre(mt.uv);
+    mini("UV", uv == null ? "" : String(Math.round(uv)), uv == null ? "" : uv < 3 ? "faible" : uv < 6 ? "modéré" : uv < 8 ? "élevé" : uv < 11 ? "très élevé" : "extrême");
+    mini("Vent", meteoMurNombre(mt.ventKmh) == null ? "" : Math.round(mt.ventKmh) + " km/h", meteoMurNombre(mt.rafalesKmh) == null ? "" : "rafales " + Math.round(mt.rafalesKmh));
+    mini("Humidité", meteoMurNombre(mt.humidite) == null ? "" : Math.round(mt.humidite) + " %", "");
+    mini("Pression", meteoMurNombre(mt.pression) == null ? "" : Math.round(mt.pression) + " hPa", "");
+    var lev = meteoMurHeureMin(auj.lever), cou = meteoMurHeureMin(auj.coucher);
+    mini("Soleil", lev && cou ? lev + " · " + cou : "", lev && cou ? "lever · coucher" : "");
+    var vis = meteoMurNombre(mt.visibiliteM);
+    mini("Visibilité", vis == null ? "" : (vis >= 10000 ? "10+ km" : toileNombre(Math.round(vis / 100) / 10) + " km"), "");
+    var src = Array.isArray(m.sources) ? m.sources.map(function (s) { return String(s).slice(0, 30); }).filter(Boolean) : [];
+    var age = meteoMurNombre(m.t) == null ? null : Math.max(0, Math.round((now - m.t) / 60000));
+    el("p", "m-sources", w, (src.length ? "Sources : " + src.join(", ") : "") + (age == null ? "" : (src.length ? " · " : "") + (age < 1 ? "lu à l'instant" : "lu il y a " + age + " min")));
+    return w;
+  }
+  // Lit la météo de la maison par l'API du propriétaire (/moi) et la dessine ; en panne, un bandeau « Réessayer ».
+  function toileMeteoDetail(corps, toile) {
+    var faute = function (t) { var e = new Error(t); e.igor = true; return e; };
+    var lire = function () {
+      corps.replaceChildren();
+      el("p", "m-attente", corps, "Lecture de la météo…").style.cssText = "padding: 40px; color: var(--t-dim); font-size: 26px;";
+      toile.demander_(toile.api + "/moi/meteo?lieu=maison").then(function (x) {
+        if (x.status === 403) throw faute("La météo détaillée s'ouvre clé présente seulement");
+        if (x.status === 404) throw faute("La position de la maison n'est pas connue");
+        if (!x.ok) throw faute("La météo ne répond pas");
+        return x.json();
+      }).then(function (m) {
+        if (!m || typeof m !== "object" || !m.maintenant) throw faute("La météo ne répond pas");
+        if (corps.isConnected) meteoMurDessiner(corps, m);
+      }).catch(function (e) {
+        corps.replaceChildren();
+        toilePanne(corps, lire, e && e.igor ? e.message : "La météo ne répond pas");
+      });
+    };
+    lire();
+  }
+  // ----- « Tout » : les onglets du mur (conception « le mur complet », lot L4) -----
+  // Un bouton « Tout » de la barre ouvre la grille des onglets (contrat-onglets : maison, homelab, explorer,
+  // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages). Chaque onglet
+  // s'ouvre en grande fenêtre au-dessus de la barre : les pages du propriétaire sont celles du site, servies par
+  // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
+  // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
+  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js).
+  // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
+  // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
+  // verrou ou alarme : rien.
+  // Les pictogrammes des onglets : tracés de Material Design Icons (@mdi/js, licence Apache 2.0), ceux du site.
+  var ONGLETS_ICONES = {
+    maison: "M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22",
+    homelab: "M13,19H14A1,1 0 0,1 15,20H22V22H15A1,1 0 0,1 14,23H10A1,1 0 0,1 9,22H2V20H9A1,1 0 0,1 10,19H11V17H4A1,1 0 0,1 3,16V12A1,1 0 0,1 4,11H20A1,1 0 0,1 21,12V16A1,1 0 0,1 20,17H13V19M4,3H20A1,1 0 0,1 21,4V8A1,1 0 0,1 20,9H4A1,1 0 0,1 3,8V4A1,1 0 0,1 4,3M9,7H10V5H9V7M9,15H10V13H9V15M5,5V7H7V5H5M5,13V15H7V13H5Z",
+    explorer: "M7,17L10.2,10.2L17,7L13.8,13.8L7,17M12,11.1A0.9,0.9 0 0,0 11.1,12A0.9,0.9 0 0,0 12,12.9A0.9,0.9 0 0,0 12.9,12A0.9,0.9 0 0,0 12,11.1M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z",
+    musique: "M21,3V15.5A3.5,3.5 0 0,1 17.5,19A3.5,3.5 0 0,1 14,15.5A3.5,3.5 0 0,1 17.5,12C18.04,12 18.55,12.12 19,12.34V6.47L9,8.6V17.5A3.5,3.5 0 0,1 5.5,21A3.5,3.5 0 0,1 2,17.5A3.5,3.5 0 0,1 5.5,14C6.04,14 6.55,14.12 7,14.34V6L21,3Z",
+    meteo: "M12.74,5.47C15.1,6.5 16.35,9.03 15.92,11.46C17.19,12.56 18,14.19 18,16V16.17C18.31,16.06 18.65,16 19,16A3,3 0 0,1 22,19A3,3 0 0,1 19,22H6A4,4 0 0,1 2,18A4,4 0 0,1 6,14H6.27C5,12.45 4.6,10.24 5.5,8.26C6.72,5.5 9.97,4.24 12.74,5.47M11.93,7.3C10.16,6.5 8.09,7.31 7.31,9.07C6.85,10.09 6.93,11.22 7.41,12.13C8.5,10.83 10.16,10 12,10C12.7,10 13.38,10.12 14,10.34C13.94,9.06 13.18,7.86 11.93,7.3M13.55,3.64C13,3.4 12.45,3.23 11.88,3.12L14.37,1.82L15.27,4.71C14.76,4.29 14.19,3.93 13.55,3.64M6.09,4.44C5.6,4.79 5.17,5.19 4.8,5.63L4.91,2.82L7.87,3.5C7.25,3.71 6.65,4.03 6.09,4.44M18,9.71C17.91,9.12 17.78,8.55 17.59,8L19.97,9.5L17.92,11.73C18.03,11.08 18.05,10.4 18,9.71M3.04,11.3C3.11,11.9 3.24,12.47 3.43,13L1.06,11.5L3.1,9.28C3,9.93 2.97,10.61 3.04,11.3M19,18H16V16A4,4 0 0,0 12,12A4,4 0 0,0 8,16H6A2,2 0 0,0 4,18A2,2 0 0,0 6,20H19A1,1 0 0,0 20,19A1,1 0 0,0 19,18Z",
+    agenda: "M7 11H9V13H7V11M21 5V19C21 20.11 20.11 21 19 21H5C3.89 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3H6V1H8V3H16V1H18V3H19C20.11 3 21 3.9 21 5M5 7H19V5H5V7M19 19V9H5V19H19M15 13V11H17V13H15M11 13V11H13V13H11M7 15H9V17H7V15M15 17V15H17V17H15M11 17V15H13V17H11Z",
+    notes: "M15 3H5A2 2 0 0 0 3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V9L15 3M19 19H5V5H14V10H19M17 14H7V12H17M14 17H7V15H14",
+    rappels: "M10 21H14C14 22.1 13.1 23 12 23S10 22.1 10 21M21 19V20H3V19L5 17V11C5 7.9 7 5.2 10 4.3V4C10 2.9 10.9 2 12 2S14 2.9 14 4V4.3C17 5.2 19 7.9 19 11V17L21 19M17 11C17 8.2 14.8 6 12 6S7 8.2 7 11V18H17V11Z",
+    fils: "M15,4V11H5.17L4,12.17V4H15M16,2H3A1,1 0 0,0 2,3V17L6,13H16A1,1 0 0,0 17,12V3A1,1 0 0,0 16,2M21,6H19V15H6V17A1,1 0 0,0 7,18H18L22,22V7A1,1 0 0,0 21,6Z",
+    memoire: "M21.33,12.91C21.42,14.46 20.71,15.95 19.44,16.86L20.21,18.35C20.44,18.8 20.47,19.33 20.27,19.8C20.08,20.27 19.69,20.64 19.21,20.8L18.42,21.05C18.25,21.11 18.06,21.14 17.88,21.14C17.37,21.14 16.89,20.91 16.56,20.5L14.44,18C13.55,17.85 12.71,17.47 12,16.9C11.5,17.05 11,17.13 10.5,17.13C9.62,17.13 8.74,16.86 8,16.34C7.47,16.5 6.93,16.57 6.38,16.56C5.59,16.57 4.81,16.41 4.08,16.11C2.65,15.47 1.7,14.07 1.65,12.5C1.57,11.78 1.69,11.05 2,10.39C1.71,9.64 1.68,8.82 1.93,8.06C2.3,7.11 3,6.32 3.87,5.82C4.45,4.13 6.08,3 7.87,3.12C9.47,1.62 11.92,1.46 13.7,2.75C14.12,2.64 14.56,2.58 15,2.58C16.36,2.55 17.65,3.15 18.5,4.22C20.54,4.75 22,6.57 22.08,8.69C22.13,9.8 21.83,10.89 21.22,11.82C21.29,12.18 21.33,12.54 21.33,12.91M16.33,11.5C16.9,11.57 17.35,12 17.35,12.57A1,1 0 0,1 16.35,13.57H15.72C15.4,14.47 14.84,15.26 14.1,15.86C14.35,15.95 14.61,16 14.87,16.07C20,16 19.4,12.87 19.4,12.82C19.34,11.39 18.14,10.27 16.71,10.33A1,1 0 0,1 15.71,9.33A1,1 0 0,1 16.71,8.33C17.94,8.36 19.12,8.82 20.04,9.63C20.09,9.34 20.12,9.04 20.12,8.74C20.06,7.5 19.5,6.42 17.25,6.21C16,3.25 12.85,4.89 12.85,5.81V5.81C12.82,6.04 13.06,6.53 13.1,6.56A1,1 0 0,1 14.1,7.56C14.1,8.11 13.65,8.56 13.1,8.56V8.56C12.57,8.54 12.07,8.34 11.67,8C11.19,8.31 10.64,8.5 10.07,8.56V8.56C9.5,8.61 9.03,8.21 9,7.66C8.92,7.1 9.33,6.61 9.88,6.56C10.04,6.54 10.82,6.42 10.82,5.79V5.79C10.82,5.13 11.07,4.5 11.5,4C10.58,3.75 9.59,4.08 8.59,5.29C6.75,5 6,5.25 5.45,7.2C4.5,7.67 4,8 3.78,9C4.86,8.78 5.97,8.87 7,9.25C7.5,9.44 7.78,10 7.59,10.54C7.4,11.06 6.82,11.32 6.3,11.13C5.57,10.81 4.75,10.79 4,11.07C3.68,11.34 3.68,11.9 3.68,12.34C3.68,13.08 4.05,13.77 4.68,14.17C5.21,14.44 5.8,14.58 6.39,14.57C6.24,14.31 6.11,14.04 6,13.76C5.81,13.22 6.1,12.63 6.64,12.44C7.18,12.25 7.77,12.54 7.96,13.08C8.36,14.22 9.38,15 10.58,15.13C11.95,15.06 13.17,14.25 13.77,13C14,11.62 15.11,11.5 16.33,11.5M18.33,18.97L17.71,17.67L17,17.83L18,19.08L18.33,18.97M13.68,10.36C13.7,9.83 13.3,9.38 12.77,9.33C12.06,9.29 11.37,9.53 10.84,10C10.27,10.58 9.97,11.38 10,12.19A1,1 0 0,0 11,13.19C11.57,13.19 12,12.74 12,12.19C12,11.92 12.07,11.65 12.23,11.43C12.35,11.33 12.5,11.28 12.66,11.28C13.21,11.31 13.68,10.9 13.68,10.36Z",
+    sante: "M7.5,4A5.5,5.5 0 0,0 2,9.5C2,10 2.09,10.5 2.22,11H6.3L7.57,7.63C7.87,6.83 9.05,6.75 9.43,7.63L11.5,13L12.09,11.58C12.22,11.25 12.57,11 13,11H21.78C21.91,10.5 22,10 22,9.5A5.5,5.5 0 0,0 16.5,4C14.64,4 13,4.93 12,6.34C11,4.93 9.36,4 7.5,4V4M3,12.5A1,1 0 0,0 2,13.5A1,1 0 0,0 3,14.5H5.44L11,20C12,20.9 12,20.9 13,20L18.56,14.5H21A1,1 0 0,0 22,13.5A1,1 0 0,0 21,12.5H13.4L12.47,14.8C12.07,15.81 10.92,15.67 10.55,14.83L8.5,9.5L7.54,11.83C7.39,12.21 7.05,12.5 6.6,12.5H3Z",
+    sport: "M13.5,5.5C14.59,5.5 15.5,4.58 15.5,3.5C15.5,2.38 14.59,1.5 13.5,1.5C12.39,1.5 11.5,2.38 11.5,3.5C11.5,4.58 12.39,5.5 13.5,5.5M9.89,19.38L10.89,15L13,17V23H15V15.5L12.89,13.5L13.5,10.5C14.79,12 16.79,13 19,13V11C17.09,11 15.5,10 14.69,8.58L13.69,7C13.29,6.38 12.69,6 12,6C11.69,6 11.5,6.08 11.19,6.08L6,8.28V13H8V9.58L9.79,8.88L8.19,17L3.29,16L2.89,18L9.89,19.38Z",
+    couts: "M15 18.5C12.5 18.5 10.32 17.08 9.24 15H15L16 13H8.58C8.53 12.67 8.5 12.34 8.5 12S8.53 11.33 8.58 11H15L16 9H9.24C10.32 6.92 12.5 5.5 15 5.5C16.61 5.5 18.09 6.09 19.23 7.07L21 5.3C19.41 3.87 17.3 3 15 3C11.08 3 7.76 5.5 6.5 9H3L2 11H6.06C6 11.33 6 11.66 6 12S6 12.67 6.06 13H3L2 15H6.5C7.76 18.5 11.08 21 15 21C17.31 21 19.41 20.13 21 18.7L19.22 16.93C18.09 17.91 16.62 18.5 15 18.5Z",
+    reglages: "M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z",
+    pages: "M16.36,14C16.44,13.34 16.5,12.68 16.5,12C16.5,11.32 16.44,10.66 16.36,10H19.74C19.9,10.64 20,11.31 20,12C20,12.69 19.9,13.36 19.74,14M14.59,19.56C15.19,18.45 15.65,17.25 15.97,16H18.92C17.96,17.65 16.43,18.93 14.59,19.56M14.34,14H9.66C9.56,13.34 9.5,12.68 9.5,12C9.5,11.32 9.56,10.65 9.66,10H14.34C14.43,10.65 14.5,11.32 14.5,12C14.5,12.68 14.43,13.34 14.34,14M12,19.96C11.17,18.76 10.5,17.43 10.09,16H13.91C13.5,17.43 12.83,18.76 12,19.96M8,8H5.08C6.03,6.34 7.57,5.06 9.4,4.44C8.8,5.55 8.35,6.75 8,8M5.08,16H8C8.35,17.25 8.8,18.45 9.4,19.56C7.57,18.93 6.03,17.65 5.08,16M4.26,14C4.1,13.36 4,12.69 4,12C4,11.31 4.1,10.64 4.26,10H7.64C7.56,10.66 7.5,11.32 7.5,12C7.5,12.68 7.56,13.34 7.64,14M12,4.03C12.83,5.23 13.5,6.57 13.91,8H10.09C10.5,6.57 11.17,5.23 12,4.03M18.92,8H15.97C15.65,6.75 15.19,5.55 14.59,4.44C16.43,5.07 17.96,6.34 18.92,8M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z",
+    tout: "M16,20H20V16H16M16,14H20V10H16M10,8H14V4H10M16,8H20V4H16M10,14H14V10H10M4,14H8V10H4M4,20H8V16H4M10,20H14V16H10M4,8H8V4H4V8Z"
+  };
+  // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
+  var ONGLETS_MUR = [
+    ["maison", "Maison", null], ["homelab", "Homelab", null], ["explorer", "Explorer", null],
+    ["musique", "Musique", null], ["meteo", "Météo", null], ["agenda", "Agenda", "agenda"],
+    ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Fils", "fils"],
+    ["memoire", "Mémoire", "memoire"], ["sante", "Santé", "sante"], ["sport", "Sport", "sport"],
+    ["couts", "Coûts", "couts"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null]
+  ];
+  var ONGLETS_ZOOM = 1.5;
+  var TOILE_ONGLETS_CSS = [
+    ".grille-tout { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; animation: fondu 0.2s both; }",
+    ".grille-tout[hidden] { display: none; }",
+    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 148px; padding: 12px 8px; border-radius: 22px; background: var(--t-card2); color: var(--t-fg); font-size: 26px; min-width: 0; }",
+    ".grille-tout .tuile svg { width: 56px; height: 56px; fill: currentColor; }",
+    ".grille-tout .tuile:active { background: var(--t-line); }",
+    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 115; background: var(--t-bg); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
+    ".onglet-mur[hidden] { display: none; }",
+    ".onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
+    ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
+    ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 28px; border-radius: 40px; background: var(--t-card2); color: var(--t-fg); font-size: 27px; }",
+    ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
+    ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: var(--t-bg); width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
+    ".piece-onglet { display: flex; align-items: center; gap: 16px; padding: 16px 20px; font-size: 26px; }",
+    ".piece-onglet button { min-height: 72px; padding: 0 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-fg); font-size: 24px; }"
+  ].join("\n");
+  function ongletsSvg(id, parent) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", ONGLETS_ICONES[id] || ONGLETS_ICONES.tout);
+    s.appendChild(p);
+    if (parent) parent.appendChild(s);
+    return s;
+  }
+  function ongletDe(id) {
+    for (var i = 0; i < ONGLETS_MUR.length; i++) if (ONGLETS_MUR[i][0] === id) return ONGLETS_MUR[i];
+    return null;
+  }
+  // Les champs de texte d'une page du site : le clavier du mur (clavier-flottant.js), pas celui du système.
+  var ONGLETS_CHAMPS = /^(text|search|email|url|tel|password|number|)$/;
+  function ongletsChampTexte(t) {
+    if (!t || !t.tagName) return false;
+    if (t.tagName === "TEXTAREA") return !t.readOnly && !t.disabled;
+    return t.tagName === "INPUT" && ONGLETS_CHAMPS.test(String(t.getAttribute("type") || "").toLowerCase()) && !t.readOnly && !t.disabled;
+  }
+  function toileOnglets(toile) {
+    var r = toile.r;
+    var enregistres = {};
+    var grille = el("div", "grille-tout", r); grille.hidden = true;
+    grille.setAttribute("role", "dialog"); grille.setAttribute("aria-label", "Tous les onglets");
+    var ecran = el("div", "onglet-mur", r); ecran.hidden = true;
+    var tete = el("div", "o-tete", ecran), icone = el("span", "", tete), titre = el("div", "o-titre", tete);
+    var fermerB = el("button", "o-fermer", tete, "Fermer"); fermerB.type = "button";
+    var corps = el("div", "o-corps", ecran);
+    var courant = null;
+    ONGLETS_MUR.forEach(function (o) {
+      var b = el("button", "tuile", grille); b.type = "button";
+      b.setAttribute("data-onglet", o[0]);
+      ongletsSvg(o[0], b);
+      el("span", "", b, o[1]);
+      b.addEventListener("click", function () { ouvrir(o[0]); });
+    });
+    var ferme = function () { return toile.mode === "verrou" || toile.mode === "alarme" || !toile.mode; };
+    var bouton = function (on) { if (toile.barre && toile.barre.tout) toile.barre.tout.classList.toggle("on", on); };
+    function fermerGrille() { grille.hidden = true; bouton(false); }
+    function fermerEcran() {
+      if (toile.clavier && !toile.clavier.hidden && toile.clavier.champ && !toile.r.contains(toile.clavier.champ)) toile.clavier.fermer();
+      corps.replaceChildren();
+      ecran.hidden = true; courant = null;
+    }
+    fermerB.addEventListener("click", fermerEcran);
+    function basculerGrille() {
+      if (ferme()) return;
+      if (!grille.hidden) { fermerGrille(); return; }
+      toile.fermerTout();
+      grille.hidden = false; bouton(true);
+    }
+    // Le clavier du mur pour les champs de la page (même origine) : focus → inputmode none + clavier flottant.
+    function brancherClavier(cadre) {
+      var doc;
+      try { doc = cadre.contentDocument; } catch (e) { doc = null; }
+      if (!doc) return;
+      doc.addEventListener("focusin", function (e) {
+        var c = e.target;
+        if (!ongletsChampTexte(c) || !toile.clavier) return;
+        c.setAttribute("inputmode", "none");
+        if (!c.__igorValider) {
+          c.__igorValider = true;
+          c.addEventListener("valider", function () {
+            if (c.tagName === "TEXTAREA") return;
+            var f = c.form;
+            if (f && f.requestSubmit) { try { f.requestSubmit(); return; } catch (x) { /* rien */ } }
+            var K = c.ownerDocument.defaultView.KeyboardEvent;
+            c.dispatchEvent(new K("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        }
+        toile.clavier.ouvrir(c);
+        setTimeout(function () { try { c.scrollIntoView({ block: "center" }); } catch (x) { /* rien */ } }, 50);
+      });
+    }
+    function montrerEcran(o) {
+      toile.fermerTout();
+      fermerGrille();
+      corps.replaceChildren();
+      icone.replaceChildren(); ongletsSvg(o[0], icone);
+      titre.textContent = o[1];
+      courant = o[0];
+      ecran.hidden = false;
+    }
+    function ouvrir(id) {
+      var o = ongletDe(String(id || ""));
+      if (!o || ferme()) return false;
+      if (o[2]) {
+        montrerEcran(o);
+        var cadre = el("iframe", "", corps);
+        cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads");
+        cadre.setAttribute("title", o[1]);
+        cadre.setAttribute("referrerpolicy", "no-referrer");
+        cadre.addEventListener("load", function () { brancherClavier(cadre); });
+        cadre.src = toile.base + "/onglets/" + o[2];
+        return true;
+      }
+      if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }
+      fermerEcran(); fermerGrille();
+      if (o[0] === "maison" || o[0] === "explorer") { toile.accueil(); toile.veille.aller(o[0]); return true; }
+      if (o[0] === "musique" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { toile.fermerTout(); window.IgorToileMusique.ouvrir(); return true; }
+      if (o[0] === "pages" && window.IgorToileB2 && window.IgorToileB2.ouvrirPages) { toile.fermerTout(); window.IgorToileB2.ouvrirPages(); return true; }
+      if (o[0] === "homelab") {
+        toile.fermerTout();
+        if (typeof enregistres.homelab === "function") { try { enregistres.homelab(); return true; } catch (e) { igorFault(null, e); } }
+        // Repli : la pièce native « home lab » en grande fenêtre.
+        toile.ouvrirFenetre({ type: "homelab", sorte: "native", titre: "Home lab" }, null, null, { plein: true });
+        return true;
+      }
+      return false;
+    }
+    var api = {
+      ouvrir: ouvrir,
+      basculerGrille: basculerGrille,
+      fermer: function () { fermerGrille(); fermerEcran(); },
+      fermerGrille: fermerGrille,
+      courant: function () { return courant; }
+    };
+    window.igorMur = Object.assign(window.igorMur || {}, {
+      ouvrirOnglet: function (id) { return ouvrir(id); },
+      enregistrerOnglet: function (id, fn) { if (ongletDe(String(id)) && typeof fn === "function") { enregistres[id] = fn; return true; } return false; },
+      onglets: function () { return ONGLETS_MUR.map(function (o) { return o[0]; }); }
+    });
+    window.addEventListener("igor-mur-onglet", function (e) { if (e && e.detail && typeof e.detail.id === "string") ouvrir(e.detail.id); });
+    // La pièce `onglet` (contrat-onglets, rendu L4) : ouvre l'onglet une fois par pièce, laisse « Rouvrir ».
+    var dejaOuvertes = {};
+    if (window.IgorPieces && window.IgorPieces.enregistrer) {
+      window.IgorPieces.enregistrer("onglet", function (p) {
+        var d = (p && p.donnees) || (p && p.ref) || {}, id = String(d.onglet || ""), o = ongletDe(id);
+        var n = document.createElement("div"); n.className = "piece-onglet";
+        if (!o) { el("span", "", n, "Cet onglet n'existe pas ici"); return n; }
+        ongletsSvg(o[0], n).style.cssText = "width:40px;height:40px;fill:currentColor";
+        el("span", "", n, o[1]);
+        var b = el("button", "", n, "Ouvrir"); b.type = "button";
+        b.addEventListener("click", function () { ouvrir(o[0]); });
+        var cle = String((p && p.id) || "") + ":" + o[0];
+        if (!dejaOuvertes[cle]) { dejaOuvertes[cle] = true; setTimeout(function () { ouvrir(o[0]); }, 0); }
+        return n;
+      });
+    }
+    return api;
+  }
   // ===== <igor-toile> : la page du mur (croquis 89) =====
   // Le site décide de la scène (GET api/toile/etat, toutes les 2 s) : verrou, alarme,
   // toile (le plan d'Igor : une phrase et au plus 3 pièces) ou veille. Sans réponse
@@ -28831,7 +29307,9 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        // « Tout » : les onglets du mur et la météo détaillée (L4).
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -28864,7 +29342,7 @@
       });
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
-      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null) });
+      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
         api: () => this.api,
@@ -28906,6 +29384,8 @@
       en.addEventListener("click", () => this.envoyer());
       this.clavier = el("igor-clavier", "", r);
       r.addEventListener("clavier-change", () => this.placerChamp());
+      // « Tout » (toile-onglets.js) : la grille, la grande fenêtre d'un onglet, window.igorMur, la pièce `onglet`.
+      this.onglets = toileOnglets(this);
       this.verrou = toileVerrou(r);
       // Un geste sur la toile la garde (POST touche), au plus une fois toutes les 10 s.
       this.vue.addEventListener("pointerdown", () => { this.conversation.geste(); if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
@@ -29052,6 +29532,7 @@
       if (ferme) {
         // Rien de la maison ne reste à l'écran : pièces, veille, menus, clavier, états.
         this.fermerTout();
+        if (this.onglets) this.onglets.fermer();
         this.fenetres.oublier();
         this.envoi++;
         this.vider(false); this.viderFil();
@@ -29060,6 +29541,8 @@
         this.son.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
+      // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
+      else if (this.onglets) this.onglets.fermer();
       this.verrou.montrer(m);
       this.haut.hidden = m !== "toile";
       this.vue.hidden = m !== "toile";
@@ -29310,6 +29793,7 @@
     accueil() {
       this.envoi++;
       this.fermerTout();
+      if (this.onglets) this.onglets.fermer();
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
       this.fenetres.toutRanger();
@@ -29323,7 +29807,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });

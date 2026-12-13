@@ -138,6 +138,8 @@ wall/toile/toile-musique.js
 wall/toile/toile-fenetres.js
 wall/toile/toile-conversation.js
 wall/toile/toile-dite.js
+wall/toile/toile-meteo.js
+wall/toile/toile-onglets.js
 wall/toile/igor-toile.js
 shared/register.js
 wall/no-top-bar.js
