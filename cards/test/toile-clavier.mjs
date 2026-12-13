@@ -106,7 +106,8 @@ check("Accueil (clavier ouvert) : veille, clavier et champ fermés", (await mode
 // Toucher hors du champ ferme le clavier ; Valider envoie la demande.
 await toucher(page, (r) => r.querySelector(".barre .demande"));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
-await page.mouse.click(540, 300);
+// Un point vide de l'accueil (depuis la 0.90.0, la météo, l'heure, la date et la phrase d'Igor se touchent : on les évite).
+await page.mouse.click(1000, 120);
 check("toucher hors du champ ferme le clavier", !(await clavierOuvert()));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
 for (const k of ["l", "a", " ", "m"]) await touche(k);
