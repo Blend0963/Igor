@@ -39,7 +39,7 @@ import { monterChiffres } from "./chiffres.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
-import { blocNuit, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
+import { maisonNoire, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
 import type { ReponseAgir, Toucheur } from "../../pieces/agir-routes.js";
 import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_ALERTE_MS, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
 import { proposer, rendezVousProche, type Geste, type PropositionFaite } from "./propositions.js";
@@ -331,7 +331,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const { candidats } = await calculerMoments(g.appareil, p, etats, agenda, t);
     // `?tous=1` : le panneau « et N autres » demande tous les moments (20 au plus) ; mêmes règles d'accès.
     const plafond = req.query.tous === "1" ? MOMENTS_TOUS_MAX : MOMENTS_MAX;
-    const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
+    const noir = maisonNoire({ eteinteDepuis: d.eteinteDepuis?.(), delaiS: d.regles?.()?.delai_s, now: t });
     res.json({
       a: t,
       agenda,
@@ -340,7 +340,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       envoyer: !!(d.envoyerDestination && personne),
       moments: candidats.slice(0, plafond).map((c) => c.moment),
       autres: Math.max(0, candidats.length - plafond),
-      nuit,
+      noir,
       ...(pannes.length ? { pannes } : {}),
     });
   });

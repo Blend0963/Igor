@@ -4,7 +4,7 @@
   // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
   // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
   // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
-  // La nuit (toile-nuit.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
+  // Le noir de la maison éteinte (toile-noir.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
   // B2 accroche ses écrans par window.IgorToileEcrans.enregistrer("travail" | "mini-lecteur", fabrique).
   var TOILE_ECRANS_RETOUR_MS = 120000;
   var TOILE_ECRANS_FABRIQUES = {};
@@ -82,7 +82,7 @@
       if (!boite.hidden) { sonnette.cacher(); return; }
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
     }
-    var nuit = toileNuit(boite, toile, { reveil: function () { dernier = Date.now(); } });
+    var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
       if (i < 0 || i > 2) return;
       ici = i;
@@ -119,7 +119,7 @@
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
-        nuit.donner(a.nuit || null);
+        nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {
         // Verrouillé (403) ou session finie (401) : la sonde s'en charge. Sinon, une panne se dit (« Réessayer »).

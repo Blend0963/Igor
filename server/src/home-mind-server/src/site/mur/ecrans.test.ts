@@ -132,13 +132,13 @@ describe("les écrans du mur", () => {
     expect((await get("/toile/maison/..%2Fx")).status).toBe(400);
   });
 
-  it("sert l'accueil : agenda du jour, « Tout éteindre », nuit", async () => {
+  it("sert l'accueil : agenda du jour, « Tout éteindre », pas de noir", async () => {
     const a: any = await (await get("/toile/accueil")).json();
     expect(a.agenda).toEqual([{ titre: "Dentiste", debut: T + 3_600_000, journee: false }]);
     expect(a.allumes.n).toBe(1);
     expect(JETONS.lire(a.allumes.jeton)?.arguments).toMatchObject({ domain: "light", service: "turn_off", entity_id: ["light.salon"] });
-    expect(a.nuit).toMatchObject({ active: false, eteindre: false });
-    expect(a.nuit.restes[0].entite).toBe("light.salon");
+    expect(a.noir).toBe(false);
+    expect(a.nuit).toBeUndefined();
     expect(a.envoyer).toBe(true);
   });
 

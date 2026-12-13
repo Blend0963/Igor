@@ -27285,66 +27285,31 @@
       oublier: function () { liste.replaceChildren(); }
     };
   }
-  // ----- la nuit du mur (croquis 126) -----
-  // De 22 h à 6 h, ou quand la maison est éteinte (la règle de jobs/maison-eteinte.ts, lue par le serveur) :
-  // des tons très sombres, l'heure, le réveil, ce qui est resté allumé avec son bouton (jeton ⚡). Quand la règle
-  // éteint l'écran (même délai), la nuit passe au noir. Un toucher réveille : le noir montre la nuit, la nuit
-  // laisse voir les écrans, pendant 30 s. « Accueil » réveille aussi.
-  var TOILE_NUIT_CSS = [
-    ".nuit { position: absolute; inset: 0; z-index: 40; background: #050505; color: #6d6862; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding: 40px; box-sizing: border-box; }",
-    ".nuit .h { font-family: var(--t-num); font-weight: 200; font-size: 220px; line-height: 1; color: #8a847b; }",
-    ".nuit .reveil { font-size: 34px; } .nuit .reveil b { color: #a89a7a; font-weight: 400; }",
-    ".nuit .restes { width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 12px; }",
-    ".nuit .restes .t { font-size: 26px; color: #5a5650; } .nuit .restes .l { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 30px; }",
-    ".nuit button.g { background: #151413; color: #a39d94; }",
-    ".nuit .indice { font-size: 22px; color: #3c3936; }",
-    ".nuit.noir { background: #000; } .nuit.noir > * { visibility: hidden; }"
-  ].join("\n");
-  function toileNuit(parent, toile, nav) {
-    var n = el("div", "nuit", parent);
+  // ----- le noir de la maison éteinte -----
+  // Plus d'écran Nuit ni d'horaire. Seule la règle « maison éteinte » (jobs/maison-eteinte.ts : lumières, vidéoprojecteur
+  // éteints, volets fermés, 2 min) met l'écran au noir. Un toucher rallume le mur normal ; il ne se rééteint qu'après
+  // 2 min sans aucun toucher, si la maison est toujours éteinte.
+  var TOILE_NOIR_MS = 120000;
+  var TOILE_NOIR_CSS = ".noir-maison { position: absolute; inset: 0; z-index: 40; background: #000; }";
+  function toileNoir(parent, toile, nav) {
+    var n = el("div", "noir-maison", parent);
     n.hidden = true;
-    var h = el("div", "h", n), reveil = el("div", "reveil", n), restes = el("div", "restes", n);
-    el("div", "indice", n, "Touchez l'écran pour le réveiller");
-    var bloc = null, eveille = 0, minuterie = null, cle = "";
-    function decider() {
-      var maintenant = Date.now();
-      var actif = !!(bloc && bloc.active) && maintenant >= eveille;
-      n.hidden = !actif;
-      n.classList.toggle("noir", !!(actif && bloc.eteindre && n.dataset.vu !== "1"));
-      if (actif) h.textContent = hhmm(new Date());
+    var eteinte = false, eveille = 0, minuterie = null;
+    function decider() { n.hidden = !(eteinte && Date.now() >= eveille); }
+    function toucher() { eveille = Date.now() + TOILE_NOIR_MS; decider(); }
+    // Tout toucher, noir ou non, repousse l'extinction ; celui qui tombe sur le noir le lève sans rien actionner dessous.
+    function surToucher(e) {
+      var etaitNoir = !n.hidden;
+      toucher();
+      if (etaitNoir) { e.stopPropagation(); e.preventDefault(); if (nav && nav.reveil) nav.reveil(); }
     }
-    function dessiner() {
-      reveil.replaceChildren();
-      if (bloc && typeof bloc.reveil === "number") { reveil.appendChild(document.createTextNode("Réveil ")); el("b", "", reveil, hhmm(new Date(bloc.reveil))); }
-      restes.replaceChildren();
-      var l = (bloc && bloc.restes) || [];
-      if (l.length) {
-        el("div", "t", restes, l.length === 1 ? "Resté allumé ou ouvert" : "Restés allumés ou ouverts");
-        l.forEach(function (r) {
-          var ligne = el("div", "l", restes);
-          el("span", "", ligne, r.nom);
-          toileBoutonJeton(ligne, r.entite.indexOf("cover.") === 0 ? "Fermer" : "Éteindre", r.jeton, toile);
-        });
-      }
-    }
-    n.addEventListener("pointerdown", function (e) {
-      if (e.target.closest && e.target.closest("button")) return;
-      if (n.classList.contains("noir")) { n.dataset.vu = "1"; setTimeout(function () { delete n.dataset.vu; decider(); }, 30000); decider(); return; }
-      eveille = Date.now() + 30000;
-      if (nav && nav.reveil) nav.reveil();
-      decider();
-    });
-    minuterie = setInterval(function () { if (!n.hidden || (bloc && bloc.active)) decider(); }, 1000);
+    document.addEventListener("pointerdown", surToucher, true);
+    minuterie = setInterval(decider, 1000);
     return {
-      donner: function (b) {
-        bloc = b && typeof b === "object" ? b : null;
-        var k = JSON.stringify(bloc || {});
-        if (k !== cle) { cle = k; dessiner(); }
-        decider();
-      },
-      reveiller: function () { eveille = Date.now() + 30000; decider(); },
+      donner: function (noir) { eteinte = noir === true; decider(); },
+      reveiller: toucher,
       cacher: function () { n.hidden = true; },
-      arreter: function () { clearInterval(minuterie); }
+      arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); }
     };
   }
   // ----- l'Explorer du mur : ce qu'il demande à igor-geo (croquis 127) -----
@@ -28698,7 +28663,7 @@
   // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
   // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
   // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
-  // La nuit (toile-nuit.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
+  // Le noir de la maison éteinte (toile-noir.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
   // B2 accroche ses écrans par window.IgorToileEcrans.enregistrer("travail" | "mini-lecteur", fabrique).
   var TOILE_ECRANS_RETOUR_MS = 120000;
   var TOILE_ECRANS_FABRIQUES = {};
@@ -28776,7 +28741,7 @@
       if (!boite.hidden) { sonnette.cacher(); return; }
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
     }
-    var nuit = toileNuit(boite, toile, { reveil: function () { dernier = Date.now(); } });
+    var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
       if (i < 0 || i > 2) return;
       ici = i;
@@ -28813,7 +28778,7 @@
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
-        nuit.donner(a.nuit || null);
+        nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {
         // Verrouillé (403) ou session finie (401) : la sonde s'en charge. Sinon, une panne se dit (« Réessayer »).
@@ -30762,7 +30727,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).

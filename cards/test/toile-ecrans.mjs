@@ -156,33 +156,22 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await context.close();
 }
 
-// ----- la nuit -----
+// ----- le noir de la maison éteinte (plus d'écran Nuit ni d'horaire) -----
 {
-  const nuit = { ...ACCUEIL, nuit: { active: true, eteindre: false, reveil: Date.now() + 7 * 3600000, restes: [{ entite: "light.couloir", nom: "Couloir", etat: "on", jeton: "N".repeat(22) }, { entite: "cover.salon", nom: "Volet du salon", etat: "open", jeton: "V".repeat(22) }] } };
-  const { page, site, context } = await ouvrirMur(browser, { accueil: nuit, agir: () => [200, { ok: true, message: "Fait." }] });
-  await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
+  const { page, site, context } = await ouvrirMur(browser, { accueil: { ...ACCUEIL, noir: false }, agir: () => [200, { ok: true, message: "Fait." }] });
   await page.waitForTimeout(1200);
-  check("nuit : l'heure, le réveil, ce qui est resté allumé", await dansToile(page, (r) => { const n = r.querySelector(".nuit"); return !n.hidden && n.textContent.includes("Réveil") && n.textContent.includes("Couloir") && n.textContent.includes("Volet du salon"); }));
-  check("nuit : « Accueil » reste visible", await dansToile(page, (r) => { const b = r.querySelector(".barre .accueil").getBoundingClientRect(); return b.height >= 64 && b.bottom <= 1920; }));
-  await capture(page, "ecrans-nuit.png");
-  await toucher(page, (r) => [...r.querySelectorAll(".nuit .restes button")].find((b) => b.textContent === "Éteindre"));
-  await page.waitForTimeout(300);
-  check("nuit : le bouton éteint ce qui est resté allumé (jeton)", site.agirs.length === 1 && site.agirs[0][0].jeton === "N".repeat(22));
-  await page.mouse.click(540, 300);
-  await page.waitForTimeout(300);
-  check("nuit : un toucher réveille (les écrans pour 30 s)", await dansToile(page, (r) => r.querySelector(".nuit").hidden));
-  site.accueil = { ...nuit, nuit: { ...nuit.nuit, eteindre: true } };
-  await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".nuit").dispatchEvent(new Event("x")));
+  check("plus d'écran Nuit : aucun élément .nuit, l'accueil reste visible", await dansToile(page, (r) => !r.querySelector(".nuit") && r.querySelector(".noir-maison").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
+  site.accueil = { ...ACCUEIL, noir: true };
+  await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".noir-maison").dispatchEvent(new Event("x")));
   await page.waitForTimeout(31000);
-  check("maison éteinte depuis le délai : l'écran passe au noir", await dansToile(page, (r) => { const n = r.querySelector(".nuit"); return !n.hidden && n.classList.contains("noir"); }));
-  await capture(page, "ecrans-nuit-noir.png");
+  check("maison éteinte : l'écran est au noir", await dansToile(page, (r) => !r.querySelector(".noir-maison").hidden));
+  await capture(page, "ecrans-noir.png");
   await page.mouse.click(540, 600);
   await page.waitForTimeout(300);
-  check("noir : un toucher montre la nuit", await dansToile(page, (r) => { const n = r.querySelector(".nuit"); return !n.hidden && !n.classList.contains("noir"); }));
-  await accueil(page);
-  await page.waitForTimeout(300);
-  check("Accueil depuis la nuit : l'accueil, d'un seul toucher", await dansToile(page, (r) => r.querySelector(".nuit").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
-  check("aucune erreur dans la page (nuit)", !site.erreurs);
+  check("noir : un toucher rallume le mur normal", await dansToile(page, (r) => r.querySelector(".noir-maison").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
+  await page.waitForTimeout(2500);
+  check("noir : il reste allumé (2 min sans toucher avant de se rééteindre)", await dansToile(page, (r) => r.querySelector(".noir-maison").hidden));
+  check("aucune erreur dans la page (noir)", !site.erreurs);
   await context.close();
 }
 
