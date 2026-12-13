@@ -63,9 +63,25 @@ for (const [nom, cap] of [["reseau", "L2-reseau.png"], ["dns", "L2-dns.png"], ["
 }
 check("les lectures passent par /homelab/lire", appels.includes("nives.net_map") && appels.includes("nives.dns_log"));
 
+await page.evaluate(() => window.IgorToileHomelab.fermer());
 await page.evaluate(() => window.dispatchEvent(new CustomEvent("igor-mur-onglet", { detail: { id: "homelab" } })));
 await page.waitForTimeout(300);
 check("l'événement igor-mur-onglet ouvre le Homelab", await page.evaluate(() => window.IgorToileHomelab.ouvert()));
+
+// Assemblage : « Tout » (L4) ouvre cet écran, et un autre onglet passe devant en le fermant.
+await page.evaluate(() => window.IgorToileHomelab.fermer());
+await toucher(page, (r) => r.querySelector(".barre .tout"));
+await toucher(page, (r) => r.querySelector('.grille-tout [data-onglet="homelab"]'));
+await page.waitForTimeout(300);
+check("« Tout » › Homelab ouvre l'écran Homelab (grille refermée)", await page.evaluate(() => window.IgorToileHomelab.ouvert()) && await dansToile(page, (r) => r.querySelector(".grille-tout").hidden));
+check("ouvrirOnglet(\"homelab\") rend vrai", await page.evaluate(() => window.igorMur.ouvrirOnglet("homelab") === true && window.IgorToileHomelab.ouvert()));
+await page.evaluate(() => window.igorMur.ouvrirOnglet("meteo"));
+await page.waitForTimeout(300);
+check("un autre onglet (Météo) ferme l'écran Homelab", await page.evaluate(() => !window.IgorToileHomelab.ouvert()) && await dansToile(page, (r) => !r.querySelector(".onglet-mur").hidden));
+await page.evaluate(() => window.igorMur.ouvrirOnglet("maison"));
+// La pièce `onglet` (L7) publiée sur le mur ouvre l'écran Homelab.
+site.etat = { mode: "toile", version: 90, plan: { v: 1, phrase: "J'ouvre le Homelab sur le mur.", pieces: [{ id: "pONGLETHLAB", type: "onglet", sorte: "native", ref: { onglet: "homelab" }, donnees: { onglet: "homelab" } }], suite: [], niveau: 1, raison: "outil" } };
+check("la pièce `onglet` homelab ouvre l'écran Homelab", await attendre(page, () => window.IgorToileHomelab.ouvert(), 6000));
 await page.evaluate(() => window.IgorToileHomelab.fermer());
 check("fermer", await page.evaluate(() => !window.IgorToileHomelab.ouvert()));
 check("aucune erreur de la page", !site.erreurs);

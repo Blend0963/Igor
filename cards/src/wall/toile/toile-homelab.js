@@ -87,7 +87,7 @@
       oublier: function () { api.fermer(); }
     };
     window.IgorToileHomelab = api;
-    // Le contrat des onglets du mur (L4) : l'événement `igor-mur-onglet` {id: "homelab"} ouvre aussi cet écran.
-    window.addEventListener("igor-mur-onglet", function (e) { if (e && e.detail && e.detail.id === "homelab") api.ouvrir(); });
+    // Le contrat des onglets du mur : l'événement `igor-mur-onglet` {id: "homelab"} et `igorMur.ouvrirOnglet("homelab")`
+    // passent par toile-onglets.js (qui vérifie le verrou), qui appelle cet écran ; pas d'écouteur ici (sinon deux ouvertures).
     return api;
   }

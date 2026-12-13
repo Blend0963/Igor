@@ -137,6 +137,27 @@ await page.waitForTimeout(300);
 check("un préréglage envoie sa valeur", JSON.stringify(site.agirs[2][0]) === JSON.stringify({ jeton: J("V"), valeur: "film" }));
 check("ce qui joue est dit dans la feuille", await dansToile(page, (r) => /Un morceau/.test(r.querySelector(".opt-faits").textContent)));
 await capture(page, "L1-options-enceinte.png");
+await toucher(page, (r) => r.querySelector(".opt-tete .fermer"));
+await page.waitForTimeout(200);
+
+// Assemblage : la Maison ouverte depuis « Tout » (L4) est celle-ci (lignes et feuille d'options), et la feuille
+// (fond compris) ne passe jamais sous la barre refaite par L4.
+await toucher(page, (r) => r.querySelector(".barre .accueil"));
+await page.waitForTimeout(300);
+await toucher(page, (r) => r.querySelector(".barre .tout"));
+await toucher(page, (r) => r.querySelector('.grille-tout [data-onglet="maison"]'));
+await page.waitForTimeout(400);
+check("« Tout » › Maison ouvre la Maison des options (lignes de la télé, « Réglages › »)", await dansToile(page, (r) => r.querySelector(".grille-tout").hidden && !!r.querySelector('.pan.maison .onglets button[data-onglet="tele"]')));
+await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="tele"]'));
+await page.waitForTimeout(300);
+await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.enceinte"] button')].find((x) => /Réglages/.test(x.textContent)));
+await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".opt-feuille .opt-groupe"));
+check("depuis « Tout » : la feuille et son fond s'arrêtent au-dessus de la barre, la barre reste touchable", await dansToile(page, (r) => {
+  const b = r.querySelector(".barre").getBoundingClientRect(), f = r.querySelector(".opt-feuille").getBoundingClientRect(), fond = r.querySelector(".opt-fond").getBoundingClientRect();
+  const dessus = r.elementFromPoint(b.left + 60, b.top + b.height / 2);
+  return f.bottom <= b.top + 1 && fond.bottom <= b.top + 1 && !!dessus && !!dessus.closest(".barre");
+}));
+await toucher(page, (r) => r.querySelector(".opt-tete .fermer"));
 check("la feuille est relue de temps en temps, jamais en boucle", lectures >= 3 && lectures < 20);
 check("aucune erreur de la page", !site.erreurs);
 check("rien n'est parti hors du site", site.dehors.length === 0);

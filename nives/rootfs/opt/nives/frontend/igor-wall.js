@@ -26537,8 +26537,8 @@
       oublier: function () { api.fermer(); }
     };
     window.IgorToileHomelab = api;
-    // Le contrat des onglets du mur (L4) : l'événement `igor-mur-onglet` {id: "homelab"} ouvre aussi cet écran.
-    window.addEventListener("igor-mur-onglet", function (e) { if (e && e.detail && e.detail.id === "homelab") api.ouvrir(); });
+    // Le contrat des onglets du mur : l'événement `igor-mur-onglet` {id: "homelab"} et `igorMur.ouvrirOnglet("homelab")`
+    // passent par toile-onglets.js (qui vérifie le verrou), qui appelle cet écran ; pas d'écouteur ici (sinon deux ouvertures).
     return api;
   }
   // ----- les Récents du mur (croquis 126) -----
@@ -29417,6 +29417,8 @@
     function ouvrir(id) {
       var o = ongletDe(String(id || ""));
       if (!o || ferme()) return false;
+      // Un autre onglet passe devant l'écran Homelab (L2) : on le ferme plutôt que de le laisser dessous.
+      if (o[0] !== "homelab" && window.IgorToileHomelab && window.IgorToileHomelab.fermer) window.IgorToileHomelab.fermer();
       if (o[2]) {
         montrerEcran(o);
         var cadre = el("iframe", "", corps);
@@ -29435,6 +29437,8 @@
       if (o[0] === "homelab") {
         toile.fermerTout();
         if (typeof enregistres.homelab === "function") { try { enregistres.homelab(); return true; } catch (e) { igorFault(null, e); } }
+        // L'écran Homelab du mur (toile-homelab.js, L2) : Machines, Réseau, DNS, Monde, Bavards.
+        if (window.IgorToileHomelab && window.IgorToileHomelab.ouvrir) { try { window.IgorToileHomelab.ouvrir(); return true; } catch (e) { igorFault(null, e); } }
         // Repli : la pièce native « home lab » en grande fenêtre.
         toile.ouvrirFenetre({ type: "homelab", sorte: "native", titre: "Home lab" }, null, null, { plein: true });
         return true;
