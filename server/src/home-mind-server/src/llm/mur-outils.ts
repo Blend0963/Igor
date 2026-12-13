@@ -15,6 +15,8 @@ import type { Compositeur } from "../pieces/compositeur.js";
 import { toolRefusal, type TurnPolicy } from "./tool-policy.js";
 import { ARRET_MAX, LIGNE_MAX, SENS_MAX } from "../site/mur/memoire-mur.js";
 import { reglerPassagesMur } from "../site/mur/passages.js";
+import { commanderMur, murDistantOffert, TYPES_DISTANTS, type CompositeurDuMur } from "../site/mur/commande-distante.js";
+import { ONGLETS_MUR } from "../pieces/schema.js";
 
 export const REGLER_PASSAGES_MUR = "regler_passages_mur";
 export const isReglerPassagesMur = (name: string): boolean => name === REGLER_PASSAGES_MUR;
@@ -37,11 +39,58 @@ export const REGLER_PASSAGES_MUR_DEF: ToolDefinition = {
   },
 };
 
-/** L'outil, pour ce tour, ou rien : seulement une demande du mur, avec son appareil. */
+/**
+ * L'outil `mur_afficher` (L7, site/mur/commande-distante.ts) : commander le mur d'ailleurs (le téléphone, un fil, la
+ * voix de la maison). Offert au propriétaire seulement ; à l'exécution, le serveur relit qu'il est à la maison et que
+ * la clé du mur est en place, et rend sinon la raison, à dire telle quelle.
+ */
+export const MUR_AFFICHER = "mur_afficher";
+export const isMurAfficher = (name: string): boolean => name === MUR_AFFICHER;
+
+export const MUR_AFFICHER_DEF: ToolDefinition = {
+  name: MUR_AFFICHER,
+  description:
+    "Control the house's wall screen (the big touch screen at home) from wherever the person talks to you: this phone, a thread or the house's voice. " +
+    "Use it whenever they ask for something « sur le mur » / « au mur »: « ouvre une calculatrice sur le mur » → {quoi: \"piece\", type: \"calculatrice\"}; " +
+    "« affiche la météo sur le mur » → {quoi: \"onglet\", onglet: \"meteo\"}; « vide le mur » → {quoi: \"vider\"}; « éteins l'écran du mur » → {quoi: \"eteindre_ecran\"}. " +
+    "A piece takes the same `ref` as the piece tool (page {url}, calculatrice {expression?}, minuteur {secondes, nom?}, explorer {itineraire…}, passages {arret: \"habituel\"}, " +
+    "schema/mosaique {source}, tableau {titre, colonnes, lignes}, texte {titre?, corps}). Only for Igor's owner, only while they are at home and the wall's key is in its holder: " +
+    "the server checks and otherwise returns why, which you say plainly (never claim the wall has no such thing). Reply with the short sentence it returns.",
+  parameters: {
+    type: "object",
+    properties: {
+      quoi: { type: "string", enum: ["onglet", "piece", "vider", "eteindre_ecran", "rallumer_ecran"], description: "What to do on the wall." },
+      onglet: { type: "string", enum: [...ONGLETS_MUR], description: "For quoi=onglet: the wall's tab to open." },
+      type: { type: "string", enum: [...TYPES_DISTANTS], description: "For quoi=piece: the piece to show." },
+      ref: { type: "object", description: "For quoi=piece: the piece's ref, as for the piece tool (often {})." },
+    },
+    required: ["quoi"],
+  },
+};
+
+/** Les outils du mur pour ce tour : les passages pour une demande du mur, `mur_afficher` pour le propriétaire d'ailleurs. */
 export function outilsMur(request: ChatRequest, turn: TurnPolicy): ToolDefinition[] {
+  const defs: ToolDefinition[] = [];
   const p = request.pieces;
-  if (!p || p.ecran !== "mur" || p.acteur.porte !== "mur" || !p.acteur.appareil || request.unattended || turn.unattended) return [];
-  return toolRefusal(REGLER_PASSAGES_MUR, turn) ? [] : [REGLER_PASSAGES_MUR_DEF];
+  if (p && p.ecran === "mur" && p.acteur.porte === "mur" && p.acteur.appareil && !request.unattended && !turn.unattended && !toolRefusal(REGLER_PASSAGES_MUR, turn)) defs.push(REGLER_PASSAGES_MUR_DEF);
+  if (!turn.unattended && murDistantOffert(request) && !toolRefusal(MUR_AFFICHER, turn)) defs.push(MUR_AFFICHER_DEF);
+  return defs;
+}
+
+/**
+ * Exécute `mur_afficher` : seulement si l'outil était offert à ce tour (`murDistant`, posé par les moteurs), pour la
+ * personne du tour. Un tour de la voix qui compose déjà pour le mur y pose la pièce (elle part avec la réponse).
+ */
+export async function executerMurAfficher(
+  input: Record<string, unknown>,
+  ctx: { murDistant?: boolean; ownerId?: string; compositeur?: { ecran?: string } & CompositeurDuMur },
+): Promise<{ success: true; message: string } | { error: string }> {
+  if (!ctx.murDistant) return { error: "The wall cannot be controlled from this conversation: nothing was shown. Say so plainly." };
+  const compositeurMur = ctx.compositeur?.ecran === "mur" ? ctx.compositeur : undefined;
+  const r = await commanderMur(input, ctx.ownerId, compositeurMur ? { compositeurMur } : {});
+  return r.ok
+    ? { success: true, message: `${r.phrase} Reply with this sentence, nothing more.` }
+    : { error: `${r.raison} Nothing was shown on the wall: say this to the person plainly and do not try another way.` };
 }
 
 const argsSchema = z.object({

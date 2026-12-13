@@ -59,7 +59,7 @@ import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.j
 import { executerAutoradioDeezer, isAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
 import { executerOutilPieces, isOutilPieces } from "./pieces-outils.js";
-import { executerReglerPassagesMur, isReglerPassagesMur } from "./mur-outils.js";
+import { executerMurAfficher, executerReglerPassagesMur, isMurAfficher, isReglerPassagesMur } from "./mur-outils.js";
 import type { Compositeur } from "../pieces/compositeur.js";
 import { noterCommandes } from "../pieces/commandes-tour.js";
 import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-reconnues-outil.js";
@@ -147,6 +147,8 @@ export interface ToolContext {
   compositeur?: Compositeur;
   /** L'appareil du mur qui demande (llm/mur-outils.ts) ; absent : pas une demande du mur. */
   murAppareil?: string;
+  /** L7 : `mur_afficher` est offert à ce tour (site/mur/commande-distante.ts `murDistantOffert`, posé par les moteurs). */
+  murDistant?: boolean;
 }
 
 /**
@@ -388,6 +390,13 @@ async function runToolCall(
     // Les passages du mur (llm/mur-outils.ts) : le réglage de ce mur ; le journal ne dit que l'outil.
     if (isReglerPassagesMur(toolName)) {
       const out = await executerReglerPassagesMur(input, ctx?.murAppareil, ctx?.compositeur);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Commander le mur d'ailleurs (llm/mur-outils.ts, L7) : propriétaire, chez lui, clé en place, relus ici.
+    if (isMurAfficher(toolName)) {
+      const out = await executerMurAfficher(input, { murDistant: ctx?.murDistant, ownerId: ctx?.ownerId, compositeur: ctx?.compositeur });
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"} (${Date.now() - start}ms)`);
       return out;
     }
