@@ -24822,6 +24822,8 @@
   // les images sont des identifiants que l'écran demande à SA porte de la musique (ctx.musique : au mur
   // « …/toile/musique », dans un fil « /site/api/musique/lecteur ») : jamais une adresse venue d'ailleurs.
   // « Deezer » est écrit en texte simple, sans logo ni couleur de marque. Tout texte passe par el() (textContent).
+  // La musique sans Music Assistant trouvé (réponse 503 `non_reglee`) : ce qu'il faut faire, pas seulement le constat.
+  var PIECES_MUSIQUE_NON_REGLEE = "La musique n'est pas réglée : Igor n'a pas trouvé Music Assistant dans Home Assistant. Vérifiez que l'intégration y est installée et chargée, ou saisissez son identifiant dans les Réglages d'Igor (« Musique : identifiant de Music Assistant »).";
   var B2_CSS = [
     ":host { display: block; min-height: 0; height: 100%; }",
     ".defile { height: 100%; overflow: auto; touch-action: pan-y; }",
@@ -24948,7 +24950,7 @@
       this.dire("…");
       return piecesDemander(this.ctx.musique + chemin, corps || {}).then((r) => {
         if (r.status === 200) { this.dire(""); return r.corps; }
-        this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
+        this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
         return null;
       });
     }
@@ -24966,7 +24968,7 @@
       var l = this.d.lecteur ? "?lecteur=" + encodeURIComponent(this.d.lecteur) : "";
       piecesDemander(this.ctx.musique + l).then((r) => {
         // Une panne se dit (et s'efface à la relecture suivante) : « rien ne joue » n'est pas « ne répond pas ».
-        if (r.status !== 200 || !r.corps.etat) { if (r.status === 0 || r.status >= 500) { this.enPanne = true; this.dire(r.status === 503 ? "La musique n'est pas réglée." : "La musique ne répond pas.", true); } return; }
+        if (r.status !== 200 || !r.corps.etat) { if (r.status === 0 || r.status >= 500) { this.enPanne = true; this.dire(r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : "La musique ne répond pas.", true); } return; }
         if (this.enPanne) { this.enPanne = false; this.dire(""); }
         var avant = JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants);
         this.d = Object.assign({}, this.d, { detail: r.corps.etat, etat: r.corps.etat.etat, suivants: (r.corps.file && r.corps.file.suivants) || this.d.suivants || [] });
@@ -25052,7 +25054,7 @@
       piecesDemander(this.ctx.musique + url).then((r) => {
         if (this.onglet !== x[0]) return;
         this.charge = false;
-        if (r.status !== 200) { this.liste = []; this.dessiner(); this.grille.replaceChildren(); this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 403 ? "Ce n'est pas permis ici." : "La musique ne répond pas.", true); return; }
+        if (r.status !== 200) { this.liste = []; this.dessiner(); this.grille.replaceChildren(); this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : r.status === 403 ? "Ce n'est pas permis ici." : "La musique ne répond pas.", true); return; }
         this.dire("");
         this.liste = x[0] === "reconnues" ? (r.corps.reconnues || []).map(function (m) { return { reconnue: m.id, nom: m.titre, artiste: m.artiste }; }) : r.corps.elements || [];
         this.dessiner();
@@ -26044,6 +26046,171 @@
       }
     };
   }
+  // ----- la feuille d'options d'un appareil du mur (appui long dans la Maison, conception du mur complet L1) -----
+  // Reprise de la feuille du site (public/site/site-more.js) et de celle du téléphone : intensité, blanc, couleurs,
+  // effets ; vitesse et préréglages d'un ventilateur ; position d'un volet ; lecture, volume et source ; aspirateur ;
+  // consigne d'un thermostat. Le serveur décide de tout (GET /toile/options?e=…, selon ce que sait l'appareil et ce
+  // que permet le rôle, clé présente) : la feuille ne dessine que ce qu'il rend. Un bouton porte un jeton ; un curseur,
+  // une couleur ou un préréglage un jeton « avec valeur » : la page n'envoie que la valeur, que le serveur borne.
+  // Adaptée au mur : cibles d'au moins 64 px, curseurs larges, rangées qui passent à la ligne, rien sous le doigt qui
+  // bouge pendant un glissé. Tout texte passe par el() (textContent).
+  var TOILE_OPTIONS_CSS = [
+    // Au-dessus des écrans, sous la barre du mur (qui reste touchable) et sous le cadre « Demander à Igor ».
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h, 0px); z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px 40px; }",
+    ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
+    ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
+    ".opt-tete .e { color: var(--t-dim); font-size: 26px; margin-top: 6px; }",
+    ".opt-tete .fermer { flex: none; min-height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; }",
+    ".opt-groupe { margin-top: 26px; }",
+    ".opt-groupe > .l { display: flex; justify-content: space-between; gap: 16px; color: var(--t-dim); font-size: 24px; margin-bottom: 12px; }",
+    ".opt-groupe > .l b { color: var(--t-fg); font-weight: 600; font-family: var(--t-num); }",
+    ".opt-btns { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }",
+    ".opt-btns > span { display: contents; }",
+    ".opt-btns button { flex: 1 1 200px; min-height: 72px; padding: 0 24px; font-size: 26px; border-radius: 20px; background: var(--t-card2); border: 2px solid transparent; }",
+    ".opt-btns button.choisi { " + TOILE_CHOISI + " }",
+    ".opt-btns .p-etat, .opt-groupe .p-etat { flex-basis: 100%; color: var(--t-dim); font-size: 22px; min-height: 0; }",
+    ".opt-btns .p-etat:empty { display: none; } .opt-groupe .p-etat.err { color: var(--t-amber); }",
+    ".opt-btns .p-confirmer { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 24px; }",
+    ".opt-curseur { width: 100%; height: 72px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: none; }",
+    ".opt-curseur::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: var(--t-line); }",
+    ".opt-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 56px; height: 56px; margin-top: -20px; border-radius: 50%; background: var(--t-fg); border: 4px solid var(--t-card); }",
+    ".opt-curseur::-moz-range-track { height: 16px; border-radius: 8px; background: var(--t-line); }",
+    ".opt-curseur::-moz-range-thumb { width: 56px; height: 56px; border-radius: 50%; background: var(--t-fg); border: 4px solid var(--t-card); }",
+    ".opt-couleurs { display: flex; flex-wrap: wrap; gap: 16px; }",
+    ".opt-couleurs button { flex: none; width: 80px; height: 80px; min-width: 0; min-height: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); padding: 0; }",
+    ".opt-faits { margin-top: 26px; color: var(--t-dim); font-size: 24px; line-height: 1.6; }",
+    ".opt-faits b { color: var(--t-fg); font-weight: 400; }",
+    ".opt-vide { color: var(--t-dim); font-size: 26px; margin-top: 22px; }"
+  ].join("\n");
+  var TOILE_OPTIONS_ETATS = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", playing: "en lecture", paused: "en pause", idle: "inactif", standby: "en veille", cleaning: "nettoie", docked: "sur sa base", returning: "rentre", heat: "chauffe", cool: "refroidit", locked: "verrouillé", unlocked: "déverrouillé", disarmed: "désarmée", armed_away: "armée", armed_home: "armée (présence)", armed_night: "armée (nuit)", unavailable: "indisponible", unknown: "inconnu" };
+  var TOILE_OPTIONS_RELIRE_MS = 15000;
+
+  // L'appui long (600 ms, comme les tuiles du site) : `quoi` est appelé, et le clic qui suit le lâcher est avalé.
+  function toileAppuiLong(node, quoi) {
+    var minuterie = null, tenu = false, x0 = 0, y0 = 0;
+    function stop() { clearTimeout(minuterie); minuterie = null; }
+    node.addEventListener("pointerdown", function (e) {
+      tenu = false; x0 = e.clientX; y0 = e.clientY; stop();
+      minuterie = setTimeout(function () { minuterie = null; tenu = true; quoi(); }, 600);
+    });
+    node.addEventListener("pointermove", function (e) { if (minuterie && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 16) stop(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (n) { node.addEventListener(n, stop); });
+    // Le lâcher après un appui long ne doit pas toucher le bouton sous le doigt.
+    node.addEventListener("click", function (e) { if (tenu) { tenu = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    node.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  }
+
+  // Ouvre la feuille de `entite` dans `racine` (la racine d'ombre de la toile) ; `apres` : relire l'écran d'où elle vient.
+  function toileOptionsOuvrir(toile, racine, entite, apres) {
+    var ctx = toile.contexte(), api = toile.api;
+    var fond = el("div", "opt-fond", racine), feuille = el("div", "opt-feuille", fond);
+    feuille.setAttribute("role", "dialog"); feuille.setAttribute("aria-modal", "true");
+    var tete = el("div", "opt-tete", feuille), t = el("div", "t", tete);
+    var titre = el("h3", "", t, "…"), etat = el("div", "e", t);
+    var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
+    var corps = el("div", "", feuille);
+    var tient = false, relecture = null, ouverte = true, derniere = null;
+    function clore() {
+      if (!ouverte) return;
+      ouverte = false; clearInterval(relecture); fond.remove();
+      if (apres) apres();
+    }
+    fermer.addEventListener("click", clore);
+    fond.addEventListener("click", function (e) { if (e.target === fond) clore(); });
+    function lire() {
+      if (!ouverte || tient) return Promise.resolve(null);
+      return toile.demander_(api + "/toile/options?e=" + encodeURIComponent(entite)).then(function (x) {
+        return x.json().catch(function () { return null; }).then(function (b) { return { status: x.status, b: b }; });
+      }, function () { return { status: 0, b: null }; }).then(function (r) {
+        if (!ouverte || tient) return null;
+        if (r.status !== 200 || !r.b || !r.b.options) {
+          corps.replaceChildren();
+          el("div", "opt-vide", corps, r.status === 403 ? "Pas sans la clé." : r.status === 404 || r.status === 400 ? "Cet appareil ne s'ouvre pas ici." : r.status === 429 ? "Trop de demandes : réessayez dans un instant." : "La maison ne répond pas.");
+          return null;
+        }
+        derniere = r.b.options;
+        dessiner(derniere);
+        return derniere;
+      });
+    }
+    // Une valeur (curseur, couleur, préréglage) : POST /pieces/agir {jeton, valeur}. Un jeton périmé : la feuille est relue
+    // et la valeur renvoyée une fois avec le jeton neuf du même réglage.
+    function envoyer(libelle, jeton, valeur, ligne, deja) {
+      var e = ligne.querySelector(".p-etat") || el("span", "p-etat", ligne);
+      e.className = "p-etat"; e.textContent = "…";
+      return piecesDemander(ctx.agir, { jeton: jeton, valeur: valeur }).then(function (r) {
+        if (r.status === 200 && r.corps && r.corps.ok) { e.textContent = ""; setTimeout(lire, 700); return; }
+        if (r.status === 404 && !deja) {
+          tient = false;
+          return lire().then(function (o) {
+            var g = o && (o.groupes || []).filter(function (x) { return x.libelle === libelle; })[0];
+            var neuf = derniere && g && g.jeton;
+            var l2 = neuf && corps.querySelector("[data-groupe='" + CSS.escape(libelle) + "']");
+            if (neuf && l2) return envoyer(libelle, neuf, valeur, l2, true);
+          });
+        }
+        e.textContent = piecesErreur(r); e.className = "p-etat err";
+      });
+    }
+    function groupeDe(g) {
+      var d = el("div", "opt-groupe", corps);
+      d.dataset.groupe = g.libelle;
+      var l = el("div", "l", d); el("span", "", l, g.libelle);
+      return { d: d, l: l };
+    }
+    function dessiner(o) {
+      titre.textContent = o.titre || entite;
+      etat.textContent = TOILE_OPTIONS_ETATS[o.etat] || o.etat || "";
+      corps.replaceChildren();
+      (o.groupes || []).forEach(function (g) {
+        var x = groupeDe(g);
+        if (g.genre === "boutons") {
+          var r = el("div", "opt-btns", x.d), e = el("span", "p-etat", null);
+          (g.boutons || []).forEach(function (b) {
+            var n = el("button", b.choisi ? "choisi" : "", r, b.libelle); n.type = "button";
+            n.addEventListener("click", function () {
+              n.disabled = true;
+              piecesAgir(ctx, b.jeton, r, e, false).then(function (ok) { n.disabled = false; if (ok) setTimeout(lire, 700); });
+            });
+          });
+          r.appendChild(e);
+        } else if (g.genre === "curseur") {
+          var div = g.diviseur || 1, montre = el("b", "", x.l, Math.round(g.valeur) + " " + g.unite);
+          var c = el("input", "opt-curseur", x.d);
+          c.type = "range"; c.min = g.min; c.max = g.max; c.step = g.pas || 1; c.value = g.valeur;
+          c.setAttribute("aria-label", g.libelle);
+          c.addEventListener("input", function () { tient = true; montre.textContent = c.value + " " + g.unite; });
+          c.addEventListener("change", function () {
+            var v = Number(c.value) / div;
+            envoyer(g.libelle, g.jeton, div === 1 ? v : Math.round(v * 100) / 100, x.d).then(function () { setTimeout(function () { tient = false; }, 1500); });
+          });
+        } else if (g.genre === "couleurs") {
+          var cs = el("div", "opt-couleurs", x.d);
+          (g.couleurs || []).forEach(function (rgb) {
+            var p = el("button", "", cs); p.type = "button";
+            p.style.background = "rgb(" + rgb.map(Number).join(",") + ")";
+            p.setAttribute("aria-label", "Couleur");
+            p.addEventListener("click", function () { envoyer(g.libelle, g.jeton, rgb.slice(0, 3), x.d); });
+          });
+        } else if (g.genre === "choix") {
+          var rc = el("div", "opt-btns", x.d);
+          (g.choix || []).forEach(function (ch) {
+            var n = el("button", ch.choisi ? "choisi" : "", rc, ch.libelle); n.type = "button";
+            n.addEventListener("click", function () { envoyer(g.libelle, g.jeton, ch.valeur, x.d); });
+          });
+        }
+      });
+      if (!(o.groupes || []).length) el("div", "opt-vide", corps, "Rien à régler sur cet appareil : il se montre seulement.");
+      if ((o.faits || []).length) {
+        var f = el("div", "opt-faits", corps);
+        o.faits.forEach(function (x) { f.appendChild(document.createTextNode(x.libelle + " : ")); el("b", "", f, x.valeur); el("br", "", f); });
+      }
+    }
+    lire();
+    relecture = setInterval(lire, TOILE_OPTIONS_RELIRE_MS);
+    return { fermer: clore, element: fond };
+  }
   // ----- l'écran Maison du mur (croquis 126) -----
   // La Maison simplifiée : une tuile par pièce (son résumé : « 2 lumières allumées »), plus « Réseau et home lab » ; la tuile
   // touchée ouvre les commandes de la pièce en grand (« ‹ Maison » revient), avec un onglet par type :
@@ -26083,10 +26250,14 @@
     ".maison .groupes { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 18px; }",
     ".maison .app { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--t-line); }",
     ".maison .app .nom { flex: 1 1 300px; font-size: 28px; } .maison .app .etat { color: var(--t-dim); font-size: 24px; min-width: 120px; }",
-    ".maison .app .etat.on { color: var(--t-amber); }"
-  ].join("\n");
+    ".maison .app .etat.on { color: var(--t-amber); }",
+    ".maison .app .joue { flex-basis: 100%; color: var(--t-dim); font-size: 22px; margin-top: -8px; overflow-wrap: anywhere; }",
+    ".maison .app button.options { padding: 0 24px; font-size: 24px; border-radius: 16px; background: var(--t-card); border: 1px solid var(--t-line); }"
+  ].join("\n") + "\n" + TOILE_OPTIONS_CSS;
   var TOILE_ONGLETS = [["lumieres", "Lumières"], ["volets", "Volets"], ["tele", "Télé et son"], ["securite", "Sécurité"], ["autres", "Autres"]];
-  var TOILE_BOUTONS_APP = { basculer: "Basculer", n30: "30 %", n60: "60 %", n100: "100 %", ouvrir: "Ouvrir", fermer: "Fermer", stop: "Stop", lecture: "Lecture", plus: "Plus fort", moins: "Moins fort", verrouiller: "Verrouiller", deverrouiller: "Déverrouiller", armer: "Armer", desarmer: "Désarmer", activer: "Activer", appuyer: "Appuyer" };
+  // Les boutons d'une ligne : le serveur ne pose que ceux que l'appareil sait faire (supported_features).
+  var TOILE_BOUTONS_APP = { basculer: "Basculer", allumer: "Allumer", eteindre: "Éteindre", n30: "30 %", n60: "60 %", n100: "100 %", ouvrir: "Ouvrir", fermer: "Fermer", stop: "Stop", lecture: "Lecture / pause", plus: "Plus fort", moins: "Moins fort", demarrer: "Lancer", pause: "Pause", verrouiller: "Verrouiller", deverrouiller: "Déverrouiller", armer: "Armer", armerMaison: "Armer (présence)", desarmer: "Désarmer", activer: "Activer", appuyer: "Appuyer" };
+  var TOILE_BOUTON_OPTIONS = { source: "Source", reglages: "Réglages" };
   var TOILE_BOUTONS_GROUPE = { lumieresEteindre: "Tout éteindre", lumieresTrente: "Tout à 30 %", lumieresAllumer: "Tout allumer", voletsOuvrir: "Tout ouvrir", voletsFermer: "Tout fermer" };
   var TOILE_ETATS = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", locked: "verrouillé", unlocked: "déverrouillé", playing: "en lecture", paused: "en pause", idle: "inactif", standby: "en veille", unavailable: "indisponible", unknown: "inconnu", disarmed: "désarmée", armed_away: "armée", armed_home: "armée (présence)", armed_night: "armée (nuit)", triggered: "déclenchée" };
   function toileMaison(pan, toile) {
@@ -26120,6 +26291,11 @@
         }
         dessinerDetail();
       }).catch(enPanne);
+    }
+    var feuille = null;
+    function ouvrirOptions(entite) {
+      if (feuille) feuille.fermer();
+      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); });
     }
     function puce(parent, texte, on, quoi) {
       var b = el("button", on ? "on" : "", parent, texte); b.type = "button";
@@ -26196,6 +26372,14 @@
       if (a.valeur) etat = a.valeur; else if (a.unite) etat = a.etat + " " + a.unite;
       el("span", "etat" + (a.etat === "on" || a.etat === "open" || a.etat === "playing" ? " on" : ""), l, etat);
       Object.keys(TOILE_BOUTONS_APP).forEach(function (k) { if (a.jetons && a.jetons[k]) toileBoutonJeton(l, TOILE_BOUTONS_APP[k], a.jetons[k], toile); });
+      // Ce que la feuille d'options offre de plus (la source d'un projecteur, l'intensité, la vitesse…) : un bouton,
+      // et l'appui long (600 ms) sur toute la ligne. Un appareil qui ne se commande pas n'a ni l'un ni l'autre.
+      if (a.options && TOILE_BOUTON_OPTIONS[a.options]) {
+        var bo = el("button", "options", l, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
+        bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
+      }
+      if (a.options || (a.jetons && Object.keys(a.jetons).length)) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
+      if (a.joue) el("span", "joue", l, a.joue);
       // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
       if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", l, a.appareil);
     }
@@ -26240,7 +26424,7 @@
         clearInterval(relecture);
         relecture = setInterval(lireVue, 20000);
       },
-      cacher: function () { visible = false; clearInterval(relecture); },
+      cacher: function () { visible = false; clearInterval(relecture); if (feuille) feuille.fermer(); },
       oublier: function () { vue = null; detail = null; piece = null; machine = null; pieces.replaceChildren(); retour.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
@@ -28059,7 +28243,7 @@
       return p;
     }
     function pourquoi(err, defaut) {
-      return err === 403 || err === "refuse" ? "Ce mur n'a pas le droit de commander la musique." : err === 503 || err === "non_reglee" ? "La musique n'est pas réglée." : err === 429 || err === "limite" ? "Trop de demandes : réessayez dans un instant." : defaut || "La musique ne répond pas.";
+      return err === 403 || err === "refuse" ? "Ce mur n'a pas le droit de commander la musique." : err === 503 || err === "non_reglee" ? PIECES_MUSIQUE_NON_REGLEE : err === 429 || err === "limite" ? "Trop de demandes : réessayez dans un instant." : defaut || "La musique ne répond pas.";
     }
 
     // ===== l'écran =====
@@ -28104,7 +28288,7 @@
           }
         }, function (s) {
           if (!ici()) return;
-          if (s === 403 || s === 503) dire(s === 403 ? "La musique n'est pas permise sur ce mur." : "La musique n'est pas réglée.", true);
+          if (s === 403 || s === 503) dire(s === 403 ? "La musique n'est pas permise sur ce mur." : PIECES_MUSIQUE_NON_REGLEE, true);
           else toilePanne(alerte, lire, "La musique ne répond pas");
         });
       }
