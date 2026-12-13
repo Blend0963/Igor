@@ -396,6 +396,16 @@ describe("composerEtPublier (le branchement voix)", () => {
   });
 });
 
+describe("GET /toile/etat : la source du plan", () => {
+  it("un plan dit à la voix porte source « voix » (le mur n'en montre que les pièces) ; un plan du mur, « mur »", async () => {
+    await composerEtPublier(b.d, "compare ma conso", "Vous avez consommé 12 kWh.", "voix", MUR);
+    const lire = async () => (await (await fetch(b.url + "/toile/etat")).json()) as { plan?: { source?: string } };
+    expect((await lire()).plan?.source).toBe("voix");
+    await composerEtPublier(b.d, "compare ma conso", "Vous avez consommé 12 kWh.", "mur", MUR);
+    expect((await lire()).plan?.source).toBe("mur");
+  });
+});
+
 describe("l'itinéraire dit à la voix (niveau 1, sans composition ni modèle)", () => {
   const MAISON = { entity_id: "zone.home", state: "zoning", attributes: { latitude: 48.8675, longitude: 2.3638 } };
   const appels: string[] = [];

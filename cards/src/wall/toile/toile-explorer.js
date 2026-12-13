@@ -144,11 +144,24 @@
       racc.hidden = false; cherche.hidden = false; passe.hidden = false;
     }
     // Pendant la frappe, la recherche et ses résultats montent juste au-dessus du clavier.
+    // Un trajet venu d'une pièce (« Ouvrir l'Explorer ») : tracé sur la carte dès qu'elle est prête.
+    function trajetMur(e) {
+      var it = e && e.detail && e.detail.itineraire;
+      if (!it || !Array.isArray(it.tracé)) return;
+      var route = { legs: it.tracé.map(function (g) { return { mode: g && g.pied ? "pedestrian" : "transit", color: g && g.couleur, coords: g && g.coords }; }) };
+      var essais = 0;
+      (function essayer() {
+        if (!visible) return;
+        if (surCarte.pret()) { surCarte.tracer(route); return; }
+        if (++essais < 20) setTimeout(essayer, 500);
+      })();
+    }
     function suivreClavier() {
       if (ecoute) return;
       var racine = pan.getRootNode && pan.getRootNode();
       if (!racine || !racine.addEventListener) return;
       ecoute = true;
+      racine.addEventListener("trajet-mur", trajetMur);
       function placer() {
         var k = racine.querySelector && racine.querySelector("igor-clavier");
         if (!visible || !k || k.hidden) { bas.style.bottom = ""; return; }
