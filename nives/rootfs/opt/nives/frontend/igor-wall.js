@@ -13040,6 +13040,11 @@
       } catch (e) { add("caméra", "? " + e.message); }
       try { var pj = map.getProjection && map.getProjection(); add("projection", (pj && pj.name) || "?"); } catch (e) { /* */ }
       try { add("lumière", map.getConfigProperty ? map.getConfigProperty("basemap", "lightPreset") : this.mbPreset); } catch (e) { /* */ }
+      try {
+        var gc = document.createElement("canvas"), g2 = gc.getContext("webgl2"), gx = g2 || gc.getContext("webgl"), ext = gx && gx.getExtension("WEBGL_debug_renderer_info");
+        add("WebGL 2", g2 ? "oui" : "non");
+        add("moteur de rendu", ext ? String(gx.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "inconnu");
+      } catch (e) { add("WebGL 2", "inconnu"); add("moteur de rendu", "inconnu"); }
       add("sources", Object.keys(D.src || {}).map((k) => k + " " + D.src[k].ok + "✓" + (D.src[k].bad ? " " + D.src[k].bad + "✗" : "")).join(" · ") || "aucune donnée");
       add("erreurs", (D.err || []).length ? "\n  " + D.err.join("\n  ") : "aucune");
       L.push(""); L.push(this.mbDiagServices());

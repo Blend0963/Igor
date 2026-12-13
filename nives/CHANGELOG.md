@@ -5,6 +5,7 @@
 - **Musique** : la pause et les autres commandes répondent tout de suite (le site ne relit plus toute la maison trois fois par geste), plus de « … » pendant un geste, un seul message d'erreur sous le titre, le lecteur s'appelle « Salon ». L'encart « ce qui joue » de l'accueil tient sur une rangée : pochette (ou note de musique), titre, artiste, barre de progression, lecture/pause.
 - **Volume** : le bouton de la barre ouvre une petite fenêtre avec une barre à tirer par source (Maison, Télé, et le lecteur qui joue) ; le volume part à la fin du geste. Les boutons − et + disparaissent.
 - **Homelab** : noms de machines nettoyés, « refusé ×8 » devient « 8 blocages ».
+- **Diagnostic de la carte Explorer** : deux lignes de plus, « WebGL 2 : oui/non » et le moteur de rendu, pour savoir si l'écran du mur peut dessiner les monuments 3D de Mapbox.
 - **Accueil et notifications** : « Tout éteindre » et les raccourcis du bas respirent ; « Toucher encore pour tout effacer » est centré dans son bouton.
 
 ## 0.90.0 — Le mur complet : la page d'administration d'Igor, au doigt
