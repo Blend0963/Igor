@@ -149,7 +149,7 @@
       });
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
-      this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
+      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null) });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
         api: () => this.api,

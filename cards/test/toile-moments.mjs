@@ -8,14 +8,23 @@ mkdirSync(SORTIE, { recursive: true });
 const { chromium } = playwright();
 const browser = await chromium.launch();
 
-const M = (id, genre, titre, extra = {}) => ({ id, genre, titre, icone: "mdi:x", boutons: [{ libelle: "Oui", choix: "oui" }, { libelle: "Plus tard", choix: "plus_tard" }], ...extra });
+// Les boutons ont la forme réelle du cœur (en-ce-moment.ts, propositions.ts) : la page n'en ajoute aucun.
+const BOUTONS = {
+  sonnette: [{ libelle: "Ignorer", choix: "non" }],
+  alerte: [{ libelle: "Voir", choix: "oui" }, { libelle: "Plus tard", choix: "plus_tard" }],
+  fin: [{ libelle: "OK", choix: "non" }],
+  proposition: [{ libelle: "Oui", choix: "oui" }, { libelle: "Non", choix: "non" }, { libelle: "Plus tard", choix: "plus_tard" }],
+  bientot: [], en_cours: [], epingle: [{ libelle: "Retirer", choix: "non" }],
+};
+const M = (id, genre, titre, extra = {}) => ({ id, genre, titre, icone: "mdi:x", boutons: (BOUTONS[genre] || BOUTONS.proposition).map((b) => ({ ...b })), ...extra });
 const CINQ = [
-  M("sonnette-aaaaaaaaaaaa", "sonnette", "On sonne à l'entrée", { sous_titre: "Il y a une minute", boutons: [{ libelle: "Oui", choix: "oui" }, { libelle: "Ignorer", choix: "non" }] }),
-  M("alerte-bbbbbbbbbbbb", "alerte", "Fumée au garage", { boutons: [{ libelle: "Voir", choix: "oui" }, { libelle: "Plus tard", choix: "plus_tard" }] }),
+  M("sonnette-aaaaaaaaaaaa", "sonnette", "On sonne à l'entrée", { sous_titre: "Il y a une minute" }),
+  M("alerte-bbbbbbbbbbbb", "alerte", "Fumée au garage"),
   M("fin-cccccccccccc", "fin", "La lessive est finie"),
   M("bientot-dddddddddddd", "bientot", "Dentiste dans 40 min"),
-  M("en_cours-eeeeeeeeeeee", "en_cours", "Musique : un titre", { boutons: [] }),
+  M("en_cours-eeeeeeeeeeee", "en_cours", "Musique : un titre"),
 ];
+const PROP = M("proposition-ffffffffffff", "proposition", "Départ dans 40 min", { sous_titre: "Voir les passages ?" });
 const accueilAvec = (moments, autres = 0, plus = {}) => ({ ...ACCUEIL, moments, autres, ...plus });
 const textes = (page, sel) => dansToile(page, (r, s) => [...r.querySelectorAll(s)].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), sel);
 
@@ -42,6 +51,7 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   check("« et 2 autres »", (await textes(page, ".moments .autres")).join() === "et 2 autres");
   check("chaque bouton de carte a un texte et fait 56 px au moins", await dansToile(page, (r) => [...r.querySelectorAll(".moments .moment button")].every((b) => b.textContent.trim() && b.getBoundingClientRect().height >= 56)));
   check("l'ancienne carte « Aujourd'hui » et « Épinglé » cède la place aux moments", await dansToile(page, (r) => r.querySelector(".carte.agenda").hidden && r.querySelector(".carte.epingles").hidden));
+  check("les boutons sont exactement ceux du cœur : sonnette [Ignorer], alerte [Voir, Plus tard], fin [OK]", JSON.stringify(await dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .moments .moment")].map((c) => [...c.querySelectorAll("button")].map((b) => b.textContent.trim())))) === JSON.stringify([["Ignorer"], ["Voir", "Plus tard"], ["OK"]]));
   await capture(page, "accueil-compose.png");
   await toucher(page, (r) => [...r.querySelectorAll(".moments .moment")][1].querySelector("button"));
   await page.waitForTimeout(300);
@@ -113,7 +123,34 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   check("le voile de la sonnette laisse la barre au doigt", await dansToile(page, (r) => { const v = r.querySelector(".sonnette-voile").getBoundingClientRect(), b = r.querySelector(".barre").getBoundingClientRect(); return v.bottom <= b.top + 1; }));
   await toucher(page, (r) => r.querySelector(".sonnette-voile .moment button"));
   await page.waitForTimeout(400);
-  check("« Oui » sur la sonnette : la réponse part, le voile se ferme", s.reponses.length === 1 && s.reponses[0].choix === "oui" && await dansToile(page, (r) => r.querySelector(".sonnette-voile").hidden));
+  check("« Ignorer » sur la sonnette : la réponse part, le voile se ferme", s.reponses.length === 1 && s.reponses[0].choix === "non" && await dansToile(page, (r) => r.querySelector(".sonnette-voile").hidden));
+  await context.close();
+}
+
+// ----- la sonnette reste visible et touchable au-dessus de la conversation plein écran et des fenêtres -----
+{
+  const s = nouveau();
+  const plan = { phrase: "Voici la météo.", niveau: 2, raison: "essai", pieces: [{ type: "texte", corps: "Une réponse." }] };
+  const { page, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 3, plan }, accueil: accueilAvec(CINQ), routes: routes(s) });
+  await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".sonnette-voile"); return e && !e.hidden && e.offsetParent; }, 6000);
+  const piece = (i) => ({ id: "pf" + i, type: "texte", titre: "Fenêtre " + i, corps: "Contenu " + i });
+  await page.evaluate((ps) => { const t = document.querySelector("igor-toile"); t.ouvrirFenetre(ps[0], 0, null); t.ouvrirFenetre(ps[1], 1, null); }, [piece(1), piece(2)]);
+  await page.waitForTimeout(400);
+  // Le point central du bouton de la sonnette est bien celui du voile : rien (conversation, fenêtre) ne passe devant.
+  const devant = () => dansToile(page, (r) => {
+    const b = r.querySelector(".sonnette-voile .moment button"); if (!b) return "pas de bouton";
+    const q = b.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+    const e = r.elementFromPoint(x, y);
+    return !!e && !!e.closest(".sonnette-voile");
+  });
+  check("la sonnette est au-dessus de la conversation et de deux fenêtres", (await devant()) === true);
+  await page.evaluate(() => { const t = document.querySelector("igor-toile"); const f = t.fenetres; if (f && f.chaque) f.chaque((x) => { if (f.basculerPlein) try { f.basculerPlein(x); } catch (e) {} }); });
+  await page.waitForTimeout(400);
+  check("la sonnette reste au-dessus d'une fenêtre en plein écran", (await devant()) === true);
+  await toucher(page, (r) => r.querySelector(".sonnette-voile .moment button"));
+  await page.waitForTimeout(400);
+  check("« Ignorer » touché par-dessus les fenêtres : la réponse part", s.reponses.length === 1 && s.reponses[0].choix === "non");
+  await capture(page, "sonnette-devant-fenetres.png");
   await context.close();
 }
 
@@ -161,7 +198,7 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
 // ----- « Oui » suit `ouvrir` -----
 {
   const s = nouveau({ repondre: () => [200, { ok: true, ouvrir: { ecran: "explorer" } }] });
-  const { page, context } = await ouvrirMur(browser, { accueil: accueilAvec([CINQ[3]]), routes: routes(s) });
+  const { page, context } = await ouvrirMur(browser, { accueil: accueilAvec([PROP]), routes: routes(s) });
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".moments .moment"));
   await toucher(page, (r) => r.querySelector(".pan.accueil .moments .moment button"));
   await page.waitForTimeout(600);
@@ -170,7 +207,7 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
 }
 {
   const s = nouveau({ repondre: () => [200, { ok: true, ouvrir: { ecran: "passages" } }] });
-  const { page, context } = await ouvrirMur(browser, { accueil: accueilAvec([CINQ[3]]), routes: routes(s) });
+  const { page, context } = await ouvrirMur(browser, { accueil: accueilAvec([PROP]), routes: routes(s) });
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".moments .moment"));
   await toucher(page, (r) => r.querySelector(".pan.accueil .moments .moment button"));
   await page.waitForTimeout(600);
@@ -194,6 +231,24 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   await toucher(page, (r) => r.querySelector(".pan.accueil .moments .moment button"));
   await page.waitForTimeout(800);
   check("ouvrir « fiche » sans fenêtre modulable : la fiche est lue (GET /toile/fiche) et montrée", s.fiches === 1);
+  await context.close();
+}
+
+// ----- les passages, chemin des arrêts épinglés (groupes) : « Aucun départ » cite la ligne réglée -----
+{
+  const geo = (c) => (c.startsWith("transit") ? [200, { enabled: true, ok: true, stop: { name: "Gare Centre" }, departures: [], reglage: { ligne: "T1", annulable: true } }] : null);
+  const stockage = { "igor.mur.arret": JSON.stringify({ nom: "Gare Centre", lat: 48.85, lon: 2.35 }) };
+  const { page, context } = await ouvrirMur(browser, { accueil: accueilAvec([]), geo, stockage });
+  await page.waitForTimeout(1200);
+  check("passages épinglés : « Aucun départ de la ligne T1 dans les 2 h. »", (await textes(page, ".carte.passages .vide")).join() === "Aucun départ de la ligne T1 dans les 2 h.");
+  await context.close();
+}
+{
+  const geo = (c) => (c.startsWith("transit") ? [200, { enabled: true, ok: true, stop: { name: "Gare Centre" }, departures: [] }] : null);
+  const stockage = { "igor.mur.arret": JSON.stringify({ nom: "Gare Centre", lat: 48.85, lon: 2.35 }) };
+  const { page, context } = await ouvrirMur(browser, { accueil: accueilAvec([]), geo, stockage });
+  await page.waitForTimeout(1200);
+  check("passages épinglés sans ligne réglée : « Aucun départ dans les 2 h. »", (await textes(page, ".carte.passages .vide")).join() === "Aucun départ dans les 2 h.");
   await context.close();
 }
 

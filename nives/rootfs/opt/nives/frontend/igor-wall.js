@@ -25290,17 +25290,12 @@
     acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
     el("span", "", acc, "Accueil");
     acc.addEventListener("click", function () { actions.accueil(); });
-    // « Maison » : l'écran de la Maison (l'action `maison` de la toile, à défaut l'accueil puis l'écran par IgorToileEcrans).
+    // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
     var mai = el("button", "maison", gauche);
     mai.type = "button";
     mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
     el("span", "", mai, "Maison");
-    mai.addEventListener("click", function () {
-      if (actions.maison) { actions.maison(); return; }
-      actions.accueil();
-      var e = window.IgorToileEcrans && window.IgorToileEcrans.courant;
-      if (e && e.aller) e.aller("maison");
-    });
+    mai.addEventListener("click", function () { actions.maison(); });
     var dem = el("button", "demande", b);
     dem.type = "button";
     toileOeil(dem, false);
@@ -28486,7 +28481,7 @@
       });
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
-      this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
+      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null) });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
         api: () => this.api,

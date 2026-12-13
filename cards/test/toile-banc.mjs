@@ -54,7 +54,7 @@ export async function ouvrirMur(browser, opts = {}) {
     lieux: opts.lieux || LIEUX, envois: [], rouverts: [], gestesRecents: [], services: [],
     geo: opts.geo || null, geoAppels: [],
   };
-  const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1, hasTouch: false });
+  const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: opts.echelle || 1, hasTouch: false });
   const page = await context.newPage();
   page.on("pageerror", (e) => { console.log("ERREUR DE LA PAGE : " + e.message); site.erreurs = (site.erreurs || 0) + 1; });
   page.on("dialog", (d) => { site.dialogues = (site.dialogues || 0) + 1; d.dismiss(); });
@@ -162,6 +162,7 @@ export async function ouvrirMur(browser, opts = {}) {
     if (p.startsWith("/site/app/mur/api/")) return json({ error: "inconnu" }, 404);
     return route.fulfill({ status: 404, body: "" });
   });
+  if (opts.stockage) await page.addInitScript((kv) => { for (const k in kv) localStorage.setItem(k, kv[k]); }, opts.stockage);
   await page.goto(ORIGINE + "/site/app/mur/");
   return { page, site, context };
 }
