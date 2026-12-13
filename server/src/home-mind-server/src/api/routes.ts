@@ -343,6 +343,8 @@ export function createRouter(
     attachments?: AttachmentStore;
     /** Le mur (site/mur-branchement.ts) : une réponse dite par la voix de la maison y est publiée, clé présente. */
     mur?: (question: string, reponse: string) => void;
+    /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
+    voix?: (etape: "debut" | "fin", reponse?: string) => void;
   } = {}
 ): Router {
   const router = Router();
@@ -361,8 +363,15 @@ export function createRouter(
   }
 
   /** The cost counter: one row per request that reached a model. */
+  /** B2 : le début et la fin d'une demande dite à la voix de la maison (la musique baisse puis revient). */
+  function voixMaison(res: Response, isVoice: boolean, conversationId: string | undefined, etape: "debut" | "fin", reponse?: string): void {
+    if (!extras.voix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return;
+    try { extras.voix(etape, reponse); } catch { /* la musique ne gêne jamais la voix */ }
+  }
+
   /** Une réponse de la voix de la maison (porte de Home Assistant, satellite, hors fil) part au mur, sans attente. */
   function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown): void {
+    voixMaison(res, isVoice, conversationId, "fin", typeof reponse === "string" ? reponse : "");
     if (!extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return;
     try { extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
   }
@@ -428,6 +437,7 @@ export function createRouter(
       );
       // A thread starts with an empty memory on purpose.
       if (!isThreadId(parsed.data.conversationId)) void checkEmptyBucket?.(parsed.data.userId);
+      voixMaison(res, parsed.data.isVoice === true, parsed.data.conversationId, "debut");
       // A code-mode request marks the thread itself as a code thread, server-side,
       // so the mode follows it to every client and survives a restart (the
       // panel's localStorage copy is only a cache of this).
@@ -501,6 +511,7 @@ export function createRouter(
       );
       // A thread starts with an empty memory on purpose.
       if (!isThreadId(parsed.data.conversationId)) void checkEmptyBucket?.(parsed.data.userId);
+      voixMaison(res, parsed.data.isVoice === true, parsed.data.conversationId, "debut");
       // A code-mode request marks the thread itself as a code thread, server-side,
       // so the mode follows it to every client and survives a restart (the
       // panel's localStorage copy is only a cache of this).

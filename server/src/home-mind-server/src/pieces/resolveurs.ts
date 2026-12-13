@@ -57,6 +57,8 @@ export interface ContexteResolution {
   jeton?: (d: DemandeJeton) => string | undefined;
   /** Les commandes de ce tour (pièce `commandes`). */
   commandes?: () => readonly LigneCommande[];
+  /** La personne du tour (B2 : agenda, listes, suivi) ; absente ou « maison » : le propriétaire d'Igor. */
+  personne?: string;
   now: () => number;
 }
 

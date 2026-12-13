@@ -1,0 +1,13 @@
+/* La page « Pont » (croquis 131) : la charte des pages du cœur, des cibles de 64 px. */
+.pont-zone { border: 2px dashed var(--ligne, #3a3632); border-radius: 18px; padding: 28px; text-align: center; font-family: Rubik, sans-serif; }
+.pont-zone.dessus { border-color: #e0372f; }
+.pont-zone textarea { width: 100%; min-height: 96px; box-sizing: border-box; font: 16px Barlow, sans-serif; border-radius: 12px; padding: 12px; background: transparent; color: inherit; border: 1px solid var(--ligne, #3a3632); }
+.pont-gestes { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 14px; }
+.pont-gestes button { min-height: 64px; min-width: 160px; border-radius: 14px; font: 600 16px Barlow, sans-serif; }
+.pont-liste { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; }
+.pont-el { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; background: var(--carte, #1d1b19); min-height: 64px; }
+.pont-el .quoi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pont-el .de { font: 12px Rubik, sans-serif; opacity: .7; display: block; }
+.pont-el .mur { color: #e0372f; }
+.pont-el img { max-width: 160px; max-height: 120px; border-radius: 10px; }
+.pont-el button { min-height: 48px; min-width: 48px; }

@@ -52,6 +52,7 @@ export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => 
     ...(acces.entitesDeLaPiece ? { entitesDeLaPiece: acces.entitesDeLaPiece } : {}),
     ...(acces.meteo ? { meteo: acces.meteo } : {}),
     ...(d.cartes ? { cartes: d.cartes } : {}),
+    personne: d.acteur.personne,
     jeton: (j) => (actionPermise(j.outil, j.arguments, d.droits) ? JETONS.creer({ acteur: d.acteur, ...j }) : undefined),
     now: o.now ?? Date.now,
   };

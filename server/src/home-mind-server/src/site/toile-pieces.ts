@@ -24,6 +24,8 @@ export interface PlanToile {
   question?: string;
   niveau: 1 | 2;
   raison: string;
+  /** B2 : l'écran à ouvrir (« je travaille » ouvre le Bureau, « j'ai fini » revient à la maison). */
+  ecran?: "bureau" | "maison";
 }
 
 /** Une pièce de l'ancien plan plat, en PieceIgor (sans données : le résolveur les remplit). */

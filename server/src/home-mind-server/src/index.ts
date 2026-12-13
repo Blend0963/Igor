@@ -336,6 +336,9 @@ let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefin
 let deviceRegistry: import("./site/devices.js").DeviceRegistry | undefined;
 /** Le mur (site/mur-branchement.ts) : la voix d'Assist y publie ses réponses, clé présente. */
 let mur: import("./site/mur-branchement.js").BranchementMur | undefined;
+// B2 (travail, pages, musique : site/b2-branchement.ts), branché avec le site.
+let b2: import("./site/b2-branchement.js").B2 | undefined;
+let b2LireEtat: import("./site/mur-types.js").LireEtat | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
 const toDevices = (title: string, message: string): void => {
@@ -502,6 +505,7 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   diagnostics,
   models,
   mur: (question: string, reponse: string) => mur?.voix(question, reponse),
+  voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   running,
   attachments,
 }));
@@ -654,7 +658,12 @@ if (siteRolesFile && siteProxies.length) {
     });
     // « Redémarrer » des Réglages d'Igor : un arrêt propre ; le conteneur est relancé (restart unless-stopped).
     const arreter = () => void process.kill(process.pid, "SIGTERM");
-    app.use("/site/api", createSiteRouter({ coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }), roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
+    b2 = (await import("./site/b2-branchement.js")).brancherB2({
+      ha: siteHa, readState: (id) => b2LireEtat?.(id), devices, roles, messages: deviceMessages, dataDir, oneShot: createOneShot(config, "toile"),
+      notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
+      log: (line) => console.log(line),
+    });
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -681,6 +690,7 @@ if (siteRolesFile && siteProxies.length) {
       // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.
       const { creerLecteurEtats } = await import("./site/etats-lecteur.js");
       const etats = creerLecteurEtats({ states: () => siteHa.states(), events: siteEvents });
+      b2LireEtat = etats.lire;
       const { brancherMur } = await import("./site/mur-branchement.js");
       const { siteApiRoutes } = await import("./site/router.js");
       const { deviceReach } = await import("./site/app-router.js");
@@ -698,6 +708,7 @@ if (siteRolesFile && siteProxies.length) {
         oneShot: createOneShot(config, "toile"),
         ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
+        ...(b2 ? { b2 } : {}),
         log: (line) => console.log(line),
       });
       app.use("/site/app", createAppRouter({
@@ -725,7 +736,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));
