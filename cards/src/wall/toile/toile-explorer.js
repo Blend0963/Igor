@@ -101,9 +101,12 @@
       carte: surCarte,
       visible: function () { return visible; },
       envoiPermis: function () { return envoiPermis; },
+      // 0.90.1 : chaque refus du site se dit (avant, tout échec se confondait en « n'est pas passé » et rien ne se voyait).
       envoyer: function (p) {
-        return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) { return x.ok || x.status === 404 ? x.json().catch(function () { return {}; }) : null; }).catch(function () { return null; })
-          .then(function (j) { return !j ? "L'envoi n'est pas passé." : j.telephones ? "Envoyé au téléphone." : "Aucun téléphone ne peut recevoir ce trajet."; });
+        return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) {
+          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "Envoyé au téléphone." : "Aucun téléphone ne peut recevoir ce trajet."; });
+          return x.status === 404 ? "Aucun téléphone ne peut recevoir ce trajet." : x.status === 429 ? "Trop d'envois : réessayez dans un instant." : x.status === 403 || x.status === 401 ? "L'envoi demande la clé dans son réceptacle." : "L'envoi n'est pas passé (" + x.status + ").";
+        }).catch(function () { return "L'envoi n'est pas passé : le site ne répond pas."; });
       },
       // Le trajet en quatre modes (une demande au site), l'avis d'Igor sur un lieu (explorer-plus.js).
       trajet: function (p) { return trajets(p); },

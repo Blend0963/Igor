@@ -168,7 +168,7 @@
         avantOuvrir: () => this.fermerTout(),
       });
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
-      toileBoutonVeille(this.barre.gauche, { api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
+      toileBoutonVeille(this.barre.gauche, { noir: () => this.veille.noir(), api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
       // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et son panneau.
       this.cloche = toileCloche(r, this.barre.gauche, {
         api: () => this.api,

@@ -23,6 +23,8 @@
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
+    // 0.90.1 : sur Explorer, la carte descend jusqu'au bas de l'écran ; la barre flotte par-dessus (plus de bande grise).
+    ".ecrans[data-ecran=explorer] { bottom: 0; } .ecrans[data-ecran=explorer] .pan.explorer .bas-ex { bottom: calc(var(--barre-h) + 12px); } .ecrans[data-ecran=explorer] .pan.explorer .filtre-lieux { bottom: calc(var(--barre-h) + 360px); }",
     ".ecrans h2 { margin: 0 0 18px; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); }",
     ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; margin-bottom: 20px; }",
     // Les en-têtes de sections en petites capitales espacées (croquis 134).
@@ -151,6 +153,7 @@
         maison.cacher(); explorer.cacher(); nuit.cacher(); accueil.cacher();
       },
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
+      noir: function () { nuit.eteindre(); },
       accueil: function () { dernier = Date.now(); aller(1); fermerRecents(); nuit.reveiller(); accueil.fermerPanneaux(); },
       hass: function (h) { hassCourant = h; explorer.hass(h); accueil.hass(h); },
       oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },

@@ -31,6 +31,8 @@
       else if ((m = /^ZFS .*?(?:Pool )?(\S+)$/.exec(name)) && /^ZFS/.test(name)) { box.label = d.name_by_user || m[1]; out.pools.push(box); }
       else if ((m = /^Disk [^:]+: (.+)$/.exec(name))) { box.label = d.name_by_user || m[1]; out.disks.push(box); }
     });
+    // 0.90.1 : un nom propre (pas de parenthèse ni d'espace qui traîne devant ou derrière).
+    [out.node].concat(out.guests, out.storages, out.pools, out.disks).forEach(function (b) { if (b && b.label) b.label = String(b.label).replace(/^[\s(\[]+|[\s(\[]+$/g, "").replace(/\s*[)\]]+$/, "") || b.label; });
     out.guests.sort(function (a, b) { return a.vmid - b.vmid; });
     return out;
   }

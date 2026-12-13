@@ -86,6 +86,8 @@
     var etat = el("div", "sous lien-etat", parent, "");
     return b;
   }
+  // Le nom d'un lecteur à l'écran : le nom technique de la machine du son devient un nom de pièce (affichage seulement).
+  function piecesNomLecteur(n) { return /^vm[ _-]?son$/i.test(String(n || "").trim()) ? "Salon" : piecesTexte(n, 40); }
   // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
   function b2Pochette(parent, url) {
     var p = el("div", "poch", parent);
@@ -126,12 +128,15 @@
     }
     disconnectedCallback() { clearInterval(this.minuterie); clearInterval(this.tic); if (this.ro) this.ro.disconnect(); }
     fermer() { this.disconnectedCallback(); }
-    dire(t, err) { if (this.etatTx) { this.etatTx.textContent = t || ""; this.etatTx.className = "etat" + (err ? " err" : ""); } }
+    dire(t, err) {
+      // Sur l'écran Musique du mur : un seul message, sous le titre, au-dessus de « Ce qui joue » (jamais « … » pendant un geste).
+      if (typeof this.d.dire === "function") { this.d.dire(t || "", !!err); return; }
+      if (this.etatTx) { this.etatTx.textContent = t || ""; this.etatTx.className = "etat" + (err ? " err" : ""); }
+    }
     poster(chemin, corps) {
       if (!this.ctx.musique) { this.dire("Pas de musique ici.", true); return Promise.resolve(null); }
-      this.dire("…");
       return piecesDemander(this.ctx.musique + chemin, corps || {}).then((r) => {
-        if (r.status === 200) { this.dire(""); return r.corps; }
+        if (r.status === 200) { if (this.enPanne) { this.enPanne = false; this.dire(""); } return r.corps; }
         this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? PIECES_MUSIQUE_NON_REGLEE : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
         return null;
       });
@@ -180,7 +185,7 @@
       if (e.etat === "lecture" || e.etat === "pause") {
         el("div", "titre", info, piecesTexte(e.titre || "Sans titre", 120));
         el("div", "sous", info, [e.artiste, e.album].filter(Boolean).map(function (x) { return piecesTexte(x, 80); }).join(" · "));
-        el("div", "src", info, [piecesTexte(e.nom, 40), e.source === "Deezer" ? "Deezer" : ""].filter(Boolean).join(" · "));
+        el("div", "src", info, [piecesNomLecteur(e.nom), e.source === "Deezer" ? "Deezer" : ""].filter(Boolean).join(" · "));
         var b = el("div", "barre", info);
         this.barreB = el("b", "", b);
         this.barreB.style.width = (e.duree ? Math.round((100 * (e.position || 0)) / e.duree) : 0) + "%";
@@ -189,14 +194,14 @@
         el("span", "", t, b2Duree(e.duree));
       } else {
         el("div", "titre", info, e.etat === "indisponible" ? "Lecteur indisponible" : "Rien ne joue");
-        el("div", "src", info, piecesTexte(e.nom, 40));
+        el("div", "src", info, piecesNomLecteur(e.nom));
       }
       var cmd = el("div", "cmd", c);
       b2Icone(cmd, "precedent", "Précédent", () => this.commande("precedent"));
       b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
       b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
-      b2Bouton(cmd, "−", () => this.commande("moins")).setAttribute("aria-label", "Moins fort");
-      b2Bouton(cmd, "+", () => this.commande("plus")).setAttribute("aria-label", "Plus fort");
+      // 0.90.1 : plus de − / + ; « Volume » ouvre la fenêtre des barres (toile-son.js) sur le mur.
+      b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
       if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
       // Sur le mur : l'écran Musique complet (chercher, bibliothèque, enceintes), quand la pièce n'y est pas déjà.
       if (this.ctx.ouvrirMusique && !this.d.dansMusique) {

@@ -17,31 +17,11 @@
     b.setAttribute("aria-label", NOM);
     b.title = NOM;
     b.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M11 2h2v10h-2zm-4.2 3.2 1.4 1.4A6 6 0 1 0 15.8 6.6l1.4-1.4A8 8 0 1 1 6.8 5.2z'/></svg>";
-    var minuterie = null;
-    var dit = el("span", "veille-dit", parent);
-    dit.hidden = true; dit.setAttribute("role", "status");
-    function dire(rate, texte) {
-      clearTimeout(minuterie);
-      b.classList.toggle("rate", rate);
-      var t = rate ? texte : NOM;
-      b.setAttribute("aria-label", t); b.title = t;
-      dit.hidden = !rate; dit.textContent = rate ? texte : "";
-      if (rate) minuterie = setTimeout(function () { dire(false); }, 4000);
-    }
-    var envoi = 0;
     b.addEventListener("click", function () {
-      var n = ++envoi, fini = false;
-      function fin(rate, texte) { if (fini || n !== envoi) return; fini = true; dire(rate, texte); }
-      // Le site répond après l'accusé de l'agent (5 s au plus) : sans réponse en 8 s, l'écran n'a pas répondu.
-      var garde = setTimeout(function () { fin(true, "L'écran n'a pas répondu"); }, 8000);
-      Promise.resolve(actions.poster(actions.api() + "/toile/ecran/veille", {}))
-        .then(function (x) {
-          clearTimeout(garde);
-          if (x && x.ok) fin(false);
-          else if (x && x.status === 504) fin(true, "L'écran n'a pas répondu");
-          else fin(true, "L'écran ne s'éteint pas d'ici");
-        })
-        .catch(function () { clearTimeout(garde); fin(true, "L'écran ne s'éteint pas d'ici"); });
+      // 0.90.1 : le voile noir tombe tout de suite (même voile que « maison éteinte », un toucher le lève) ;
+      // l'extinction réelle est demandée en plus à l'agent du mur, et sans réponse de lui, le noir reste, sans message.
+      if (actions.noir) actions.noir();
+      try { Promise.resolve(actions.poster(actions.api() + "/toile/ecran/veille", {})).catch(function () {}); } catch (e) { /* le noir suffit */ }
     });
     return b;
   }

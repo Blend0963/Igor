@@ -3,7 +3,8 @@
   // montré seulement quand le site propose /son à ce mur (son rôle a `son`, le son est réglé ;
   // relu au plus toutes les minutes, et toutes les 5 s quand le panneau est ouvert). Le panneau :
   // le volume général (−, +, la glissière), Muet, et la télé quand sa boucle est là.
-  // Un volume part quand la glissière est lâchée, ou à chaque −/+ (5 points).
+  // 0.90.1 : « Volume » ouvre une petite fenêtre, une barre verticale à tirer par source (Maison, Télé, et le lecteur qui joue) ;
+  // le volume part à la fin du geste. Plus de − / +.
   var TOILE_SON_CSS = [
     // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
@@ -14,11 +15,13 @@
     ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
     ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
-    ".panneau-son .ligne { display: grid; grid-template-columns: 120px 88px 1fr 88px 110px; align-items: center; gap: 16px; }",
-    ".panneau-son .nom { font-size: 26px; color: var(--t-dim); }",
-    ".panneau-son .ligne button { height: 88px; font-size: 40px; }",
-    ".panneau-son .val { font-family: var(--t-num); font-size: 32px; text-align: right; }",
-    ".panneau-son input { width: 100%; height: 64px; accent-color: var(--t-red); }",
+    ".panneau-son .cols { display: flex; justify-content: center; gap: 28px; }",
+    ".panneau-son .col { flex: 0 1 200px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }",
+    ".panneau-son .col[hidden] { display: none; }",
+    ".panneau-son .nom { font-size: 26px; color: var(--t-fg); max-width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".panneau-son .val { font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
+    ".panneau-son .glisse { position: relative; width: 120px; height: 380px; border-radius: 36px; background: var(--t-card2); overflow: hidden; touch-action: none; }",
+    ".panneau-son .glisse .rempli { position: absolute; left: 0; right: 0; bottom: 0; background: var(--t-red); opacity: 0.9; }",
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
     ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
     ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
@@ -31,8 +34,8 @@
     var bouton = el("button", "son", gauche);
     bouton.type = "button";
     bouton.innerHTML = TOILE_HP;
-    el("span", "", bouton, "Son");
-    bouton.setAttribute("aria-label", "Son de la maison");
+    el("span", "", bouton, "Volume");
+    bouton.setAttribute("aria-label", "Volume");
     bouton.hidden = true;
     var p = el("div", "panneau-son", parent);
     p.hidden = true;
@@ -42,31 +45,50 @@
     var t = el("div", "t", p);
     el("span", "", t, "Son de la maison");
     var etatTx = el("span", "etat", t, "");
-    function ligne(nom, cible) {
-      var l = el("div", "ligne", p);
-      el("span", "nom", l, nom);
-      var moins = el("button", "", l, "−"); moins.type = "button"; moins.setAttribute("aria-label", nom + " moins fort");
-      var r = el("input", "", l); r.type = "range"; r.min = 0; r.max = 100; r.step = 1; r.setAttribute("aria-label", "Volume " + nom);
-      var plus = el("button", "", l, "+"); plus.type = "button"; plus.setAttribute("aria-label", nom + " plus fort");
-      var v = el("span", "val", l, "—");
-      var x = { l: l, r: r, v: v, bouge: false, valeur: null };
-      var regler = function (n) {
-        n = Math.max(0, Math.min(100, Math.round(n)));
-        x.valeur = n; r.value = n; v.textContent = n + " %";
-        envoyer("volume", { cible: cible, volume: n });
-      };
-      moins.addEventListener("click", function () { if (x.valeur != null) regler(x.valeur - 5); });
-      plus.addEventListener("click", function () { if (x.valeur != null) regler(x.valeur + 5); });
-      r.addEventListener("input", function () { x.bouge = true; v.textContent = r.value + " %"; });
-      r.addEventListener("change", function () { x.bouge = false; regler(Number(r.value)); });
+    var cols = el("div", "cols", p);
+    // Une colonne : une barre à tirer (0–100). L'envoi se fait à la fin du geste ; `envoi(n)` pose le volume.
+    function colonne(nom, envoi) {
+      var c = el("div", "col", cols);
+      var v = el("span", "val", c, "—");
+      var g = el("div", "glisse", c), plein = el("div", "rempli", g);
+      var nomEl = el("span", "nom", c, nom);
+      g.setAttribute("role", "slider"); g.setAttribute("aria-valuemin", "0"); g.setAttribute("aria-valuemax", "100"); g.setAttribute("aria-label", "Volume " + nom);
+      var x = { l: c, v: v, g: g, nom: nomEl, bouge: false, valeur: null };
+      function montrer(n) { plein.style.height = n + "%"; v.textContent = n + " %"; g.setAttribute("aria-valuenow", String(n)); }
+      x.poser = function (n) { x.valeur = n; montrer(n); };
+      function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (r.bottom - e.clientY) / (r.height || 1)))); }
+      var en = 0;
+      g.addEventListener("pointerdown", function (e) { x.bouge = true; en = depuis(e); try { g.setPointerCapture(e.pointerId); } catch (_) {} montrer(en); });
+      g.addEventListener("pointermove", function (e) { if (x.bouge) { en = depuis(e); montrer(en); } });
+      g.addEventListener("pointerup", function (e) { if (!x.bouge) return; x.bouge = false; en = depuis(e); x.valeur = en; montrer(en); envoi(en); });
+      g.addEventListener("pointercancel", function () { x.bouge = false; if (x.valeur != null) montrer(x.valeur); });
       return x;
     }
-    var gen = ligne("Maison", "general");
-    var tele = ligne("Télé", "tele");
+    var gen = colonne("Maison", function (n) { envoyer("volume", { cible: "general", volume: n }); });
+    var tele = colonne("Télé", function (n) { envoyer("volume", { cible: "tele", volume: n }); });
+    // La colonne du lecteur qui joue (Musique ou autre), seulement tant qu'il joue.
+    var joue = null;
+    var colJoue = colonne("", function (n) {
+      if (!joue) return;
+      o.poster(o.api() + "/toile/musique/commande", { commande: "volume", valeur: n, lecteur: joue.lecteur }).catch(function () {});
+    });
+    colJoue.l.hidden = true;
+    function lireJoue() {
+      if (!ouvert) return;
+      o.demander(o.api() + "/toile/musique").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+        var e = j && j.etat;
+        if (!e || e.etat !== "lecture") { joue = null; colJoue.l.hidden = true; return; }
+        joue = { lecteur: j.lecteur || e.lecteur };
+        colJoue.l.hidden = false;
+        colJoue.nom.textContent = piecesNomLecteur(e.nom || "Lecteur");
+        if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
+      }).catch(function () {});
+    }
     var bas = el("div", "bas", p);
     var muet = el("button", "muet", bas, "Muet"); muet.type = "button";
     var fermer = el("button", "", bas, "Fermer"); fermer.type = "button";
     var etat = null, vuA = 0, ouvert = false;
+    document.defaultView && window.addEventListener("igor-mur-volume", function () { if (!ouvert) bouton.click(); });
 
     function dessiner(e) {
       etat = e;
@@ -76,7 +98,7 @@
         var n = typeof c[1] === "number" ? c[1] : null;
         c[0].l.hidden = c[0] === tele && n == null;
         if (c[0].bouge || n == null) return;
-        c[0].valeur = n; c[0].r.value = n; c[0].v.textContent = n + " %";
+        c[0].poser(n);
       });
       muet.classList.toggle("on", !!e.general.muet);
       muet.textContent = e.general.muet ? "Remettre le son" : "Muet";
@@ -107,7 +129,7 @@
       o.avantOuvrir();
       ouvert = true; p.hidden = false;
       if (etat) dessiner(etat);
-      lire(true);
+      lire(true); lireJoue();
     });
     muet.addEventListener("click", function () { if (etat) envoyer("muet", { muet: !etat.general.muet }); });
     fermer.addEventListener("click", fermerPanneau);

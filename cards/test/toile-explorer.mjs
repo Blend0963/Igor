@@ -90,6 +90,7 @@ async function chercher(page, q) {
   const disp = await dansToile(page, (r) => { const p = r.querySelector(".explorer .passe").getBoundingClientRect(), c = r.querySelector(".explorer .cherche").getBoundingClientRect(), k = r.querySelector(".explorer .raccourcis").getBoundingClientRect(); return { passe: p.top, cherche: c.bottom, racc: k.top, hc: c.height }; });
   check("variante B : les passages en haut, raccourcis et recherche en bas, à portée de main", disp.passe < 120 && disp.cherche > 1500 && disp.racc > 1400 && disp.hc >= 72);
   check("« Tout voir » : l'arrêt le plus proche retrouvé pour sa fiche", await dansToile(page, (r) => !r.querySelector(".passe button").hidden));
+  check("0.90.1 : la carte descend jusqu'au bas de l'écran (aucune bande grise sous elle)", await dansToile(page, (r) => { const c = r.querySelector(".explorer .carte-mur"); return !!c && Math.round(c.getBoundingClientRect().bottom) >= 1900; }));
   await capture(page, "explorer-repos.png");
 
   // ----- la recherche par le moteur de la carte -----
