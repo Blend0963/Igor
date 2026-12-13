@@ -410,7 +410,7 @@
     }
 
     // ===== la lecture d'une page =====
-    var historique = [];
+    var historique = [], autoOuvertes = {};
     function ouvrirPage(url, retour) {
       // Une adresse qui n'est pas en https ne s'ouvre pas : le dire (sur l'écran Pages), au lieu de ne rien faire.
       if (!/^https:\/\/\S+$/.test(String(url))) { ouvrirPages(B2_PAS_HTTPS); return; }
@@ -445,6 +445,17 @@
         var b = el("div", "bloc non-lisible", e.corps);
         el("div", "grand", b, "Cette page ne se lit pas ici");
         el("div", "moyen", b, pourquoi);
+        // 0.90.0 : plutôt que d'attendre un toucher, la page s'ouvre d'elle-même sur l'ordinateur du mur (une seule
+        // fois par adresse en 2 min : « Retour » ne la rouvre pas). Une courte mention dit ce qui s'est passé ;
+        // le bouton reste, pour réessayer.
+        var mention = el("div", "moyen mention-ordi", b);
+        var t0 = autoOuvertes[url];
+        if (t0 && Date.now() - t0 < 120000) mention.hidden = true;
+        else {
+          autoOuvertes[url] = Date.now();
+          mention.textContent = "Ouverture sur l'ordinateur du mur…";
+          ouvrirSurOrdinateur(url).then(function (t) { mention.textContent = t; });
+        }
         var rg = el("div", "rangee", b);
         bouton(rg, "Ouvrir sur l'ordinateur du mur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); e.corps.scrollTop = 0; }); }, "fort ouvrir-ordi");
       };

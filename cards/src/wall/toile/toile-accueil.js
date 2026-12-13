@@ -9,7 +9,14 @@
   // une panne n'est pas « vide » : elle se dit dans la carte (« La maison ne répond pas · Réessayer ») ; le
   // mini-lecteur a sa rangée, montrée seulement quand quelque chose joue ; « Pages » et « Musique » ont leur
   // raccourci ; la bascule Maison / Travail montre le mode Travail du site et ne cache plus les cartes.
+  // 0.90.0 : la phrase d'Igor en tête (celle du widget du téléphone, GET /toile/phrase, renouvelée toutes les 10 min et
+  // au retour de veille ; le cœur la garde : aucun appel au modèle par lecture ; silencieuse si indisponible) et la
+  // météo qui s'ouvre en grande fenêtre (window.igorMur.ouvrirOnglet("meteo"), onglets du mur).
+  var TOILE_PHRASE_MS = 600000;
   var TOILE_ACCUEIL_CSS = [
+    ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
+    ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
+    ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
     ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
@@ -52,6 +59,8 @@
   function toileAccueil(pan, toile, nav) {
     var vue = el("div", "vue-accueil", pan);
     var travailVue = null, travailEtat = false, meteoA = 0, passagesA = 0, dernier = null;
+    var phraseIgor = el("div", "phrase-igor", vue), phraseA = 0;
+    phraseIgor.setAttribute("aria-live", "polite");
     var heure = el("div", "heure", vue), date = el("div", "date", vue);
     var cours = el("div", "minuteurs-cours", vue);
     // L'emplacement du bandeau de panne de l'accueil (toilePanne), puis les cartes : chacune reste cachée tant
@@ -63,6 +72,35 @@
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
     var cEp = el("div", "carte epingles", vue); el("div", "t", cEp, "Épinglé"); var epingles = el("div", "", cEp);
     [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
+    // La météo : un toucher ouvre sa grande fenêtre (L4). Sans l'onglet dans cette copie de la page : rien ne se passe.
+    cMeteo.classList.add("ouvrable"); cMeteo.setAttribute("role", "button"); cMeteo.tabIndex = 0;
+    cMeteo.setAttribute("aria-label", "Ouvrir la météo");
+    function ouvrirMeteo(ev) {
+      if (ev && ev.target && ev.target.closest && ev.target.closest("button")) return;
+      var mur = window.igorMur;
+      if (mur && typeof mur.ouvrirOnglet === "function") mur.ouvrirOnglet("meteo");
+    }
+    cMeteo.addEventListener("click", ouvrirMeteo);
+    // 0.90.0, « tout est un bouton, avec un sens » : l'heure et la date ouvrent l'agenda (onglet du mur, L4) ; la phrase
+    // d'Igor ouvre la conversation, avec elle comme point de départ.
+    [heure, date].forEach(function (n) {
+      n.classList.add("ouvrable"); n.setAttribute("role", "button"); n.tabIndex = 0; n.setAttribute("aria-label", "Ouvrir l'agenda");
+      var ouvrir = function () { var mur = window.igorMur; if (mur && typeof mur.ouvrirOnglet === "function") mur.ouvrirOnglet("agenda"); };
+      n.addEventListener("click", ouvrir);
+      n.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrir(); } });
+    });
+    phraseIgor.setAttribute("role", "button"); phraseIgor.tabIndex = 0;
+    function parlerDeLaPhrase() {
+      var t = phraseIgor.textContent.trim();
+      if (!t) return;
+      toile.ouvrirDemande(null);
+      toile.sur.textContent = "À propos de ce qu'Igor vient de dire";
+      toile.champ.value = "Au sujet de « " + t.slice(0, 200) + " » : ";
+      toile.champ.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    phraseIgor.addEventListener("click", parlerDeLaPhrase);
+    phraseIgor.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); parlerDeLaPhrase(); } });
+    cMeteo.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrirMeteo(); } });
     var bas = el("div", "bas", pan);
     // Le mini-lecteur (toile-musique.js, IgorToileEcrans.enregistrer("mini-lecteur", …)) : caché quand rien ne joue.
     var lecteur = el("div", "lecteur", bas, "");
@@ -129,6 +167,27 @@
         meteo.replaceChildren(); cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas");
       });
     }
+    // La phrase d'Igor : repli silencieux (rien n'est affiché si le cœur ne répond pas ou n'a rien à dire).
+    function lirePhrase() {
+      phraseA = Date.now();
+      toile.demander_(toile.api + "/toile/phrase").then(function (x) {
+        // 200 : une phrase ; 204 : rien à dire (la ligne s'efface) ; toute autre réponse est une panne : la phrase d'avant reste.
+        if (x.status === 204) return { phrase: "" };
+        return x.status === 200 ? x.json() : null;
+      }).then(function (j) {
+        if (!j) return;
+        var t = typeof j.phrase === "string" ? j.phrase.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+        phraseIgor.replaceChildren();
+        if (!t) return;
+        var mot = typeof j.mot === "string" && j.mot ? j.mot : "", i = mot ? t.indexOf(mot) : -1;
+        if (i < 0) { phraseIgor.textContent = t; return; }
+        phraseIgor.appendChild(document.createTextNode(t.slice(0, i)));
+        el("span", "mot", phraseIgor, mot);
+        phraseIgor.appendChild(document.createTextNode(t.slice(i + mot.length)));
+      }).catch(function () { /* silencieux : la phrase d'avant reste */ });
+    }
+    // Retour de veille (l'écran se rallume, l'onglet redevient visible) : relue sans attendre les 10 min.
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && Date.now() - phraseA > 60000) lirePhrase(); });
     var epingleVu = "";
     // L'arrêt épinglé a changé (l'Explorer) : les passages sont relus tout de suite.
     function epingleChange() { var k = JSON.stringify(exArretEpingle()); if (k !== epingleVu) { epingleVu = k; passagesA = 0; } }
@@ -232,12 +291,14 @@
       montrer: function () {
         bPages.hidden = !window.IgorToileB2;
         lecteurB2(); horloge();
+        if (Date.now() - phraseA > 60000) lirePhrase();
         if (Date.now() - meteoA > 600000) lireMeteo();
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
       tic: function () {
         horloge();
+        if (Date.now() - phraseA > TOILE_PHRASE_MS) lirePhrase();
         if (Date.now() - meteoA > 600000) lireMeteo();
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
@@ -252,7 +313,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = [];
+        dernier = null; zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = 0; phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }

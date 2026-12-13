@@ -39,6 +39,9 @@
     ".erreur .re { " + TOILE_CHOISI + " }",
     ".phrase { flex: none; font-size: 36px; line-height: 1.3; margin: 0; }",
     ".phrase:empty { display: none; }",
+    // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
+    MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
+    ".avant .lui .md { display: block; max-width: 100%; }",
     ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
     ".piece { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; touch-action: none;",
     "  animation: arrive 0.45s cubic-bezier(.2,.7,.2,1) both; transition: transform 0.25s ease, opacity 0.25s ease; }",
@@ -131,7 +134,7 @@
       this.dem.innerHTML = TOILE_MICRO;
       var dq = el("div", "", this.dem);
       this.demQ = el("div", "q", dq); this.demS = el("div", "s", dq);
-      this.phrase = el("p", "phrase", this.vue);
+      this.phrase = el("div", "phrase", this.vue);
       this.pile = el("div", "pile", this.vue);
       // Les boutons de suite de la réponse (contrat des pièces, § 3), sous les pièces.
       this.suite = el("div", "suite", this.vue);
@@ -367,7 +370,7 @@
         this.demQ.textContent = "« " + question + " »";
         this.demS.textContent = "demandé au doigt · " + (plan.niveau === 1 ? "compris par Igor, sans Mistral" : "composé par Mistral");
       }
-      this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
+      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
@@ -392,7 +395,7 @@
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
-      this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
+      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
       if (this.suite) this.suite.replaceChildren();
       toileReponses(this.suite, plan.suite, this.contexte());
     }
@@ -542,7 +545,7 @@
       this.pieces = [];
       this.pile.replaceChildren();
       if (this.suite) this.suite.replaceChildren();
-      this.phrase.textContent = "";
+      this.phrase.replaceChildren();
       this.dem.hidden = true;
       this.composer(false);
     }
@@ -567,7 +570,7 @@
         b.setAttribute("aria-label", "Revoir cette réponse");
         if (x.q) el("span", "moi", b, x.q);
         var l = el("span", "lui", b);
-        if (x.phrase) el("span", "", l, x.phrase);
+        if (x.phrase) mdrRendre(el("span", "md", l), x.phrase, { max: 300 });
         x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
         b.addEventListener("click", () => this.revoir(x));
       });

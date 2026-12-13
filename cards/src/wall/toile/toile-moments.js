@@ -10,6 +10,7 @@
     ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
     ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 32px; font-weight: 500; line-height: 1.15; } .moment .sous { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
     ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { background: var(--t-red); color: #fff; } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
+    ".moment .tete.ouvrable { cursor: pointer; min-height: 72px; }",
     ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
     ".moment .actions button.oui { background: var(--t-red); color: #fff; }",
     ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
@@ -44,6 +45,20 @@
     var tx = el("div", "texte", tete);
     el("div", "titre", tx, String(m.titre).slice(0, 120));
     if (typeof m.sous_titre === "string" && m.sous_titre.trim()) el("div", "sous", tx, m.sous_titre.slice(0, 160));
+    // « Tout est un bouton, avec un sens » : toucher la carte (hors boutons) ouvre ce qui la concerne : ce qui joue →
+    // la Musique ; sinon son bouton « Voir » (la fiche), s'il en a un. Jamais une action : seulement voir.
+    function ouvrirCarte() {
+      if (m.genre === "en_cours" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { window.IgorToileMusique.ouvrir(); return true; }
+      var voir = [].filter.call(carte.querySelectorAll(".actions button"), function (b) { return /^voir\b/i.test(b.textContent.trim()) && !b.disabled; })[0];
+      if (voir) { voir.click(); return true; }
+      return false;
+    }
+    var ouvrable = m.genre === "en_cours" || (Array.isArray(m.boutons) && m.boutons.some(function (b) { return b && /^voir\b/i.test(String(b.libelle || "").trim()); }));
+    if (ouvrable) {
+      tete.classList.add("ouvrable"); tete.setAttribute("role", "button"); tete.tabIndex = 0;
+      tete.addEventListener("click", ouvrirCarte);
+      tete.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrirCarte(); } });
+    }
     var boutons = (Array.isArray(m.boutons) ? m.boutons : []).filter(function (b) { return b && typeof b.libelle === "string" && b.libelle.trim(); }).slice(0, 3);
     if (!boutons.length) return carte;
     var actions = el("div", "actions", carte);
