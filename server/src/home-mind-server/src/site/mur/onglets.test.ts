@@ -66,14 +66,15 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
         vus.push({ user: req.who?.user, device: req.role?.device, wall: req.role?.wall, pages: req.role?.pages, admin: req.role?.admin });
         res.json({ ok: true, user: req.who?.user });
       };
-      for (const p of ["/fils", "/memoire", "/rappels", "/couts", "/notes", "/agenda/evenements", "/meteo", "/reglages/coeur", "/reglages/coeur/redemarrer", "/reglages/ha", "/reglages/ha/code", "/reglages/cles/tomtom_key", "/igor/ask", "/phrase"]) {
+      for (const p of ["/fils", "/memoire", "/rappels", "/couts", "/notes", "/agenda/evenements", "/meteo", "/reglages/coeur", "/reglages/coeur/redemarrer", "/reglages/ha", "/reglages/ha/code", "/reglages/cles/tomtom_key", "/igor/stt", "/igor/tts", "/pieces/agir", "/igor/ask", "/phrase"]) {
         r.get(p, echo);
         r.post(p, echo);
         r.put(p, echo);
         r.delete(p, echo);
       }
     };
-    const moi = siteApiRoutes({ roles: ROLES, trustedProxies: [], ha, devices: registry, coeur, log: () => {} }, "/site/app/mur/api/moi");
+    const igor = { ask: async () => ({ answer: "" }), transcribe: async () => "bonjour", speak: async () => Buffer.from("x") } as never;
+    const moi = siteApiRoutes({ roles: ROLES, trustedProxies: [], ha, devices: registry, coeur, igor, log: () => {} }, "/site/app/mur/api/moi");
     const toile = siteApiRoutes({ roles: ROLES, trustedProxies: [], ha, devices: registry, coeur, log: () => {} }, "/site/app/mur/api");
     const app = express();
     app.use("/site/app/mur", createMurRouter({
@@ -167,7 +168,7 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
       expect(vus).toEqual([]);
     });
 
-    const SENSIBLES = ["/reglages/coeur", "/reglages/cles/tomtom_key", "/memoire", "/couts", "/fils"];
+    const SENSIBLES = ["/reglages/coeur", "/reglages/cles/tomtom_key", "/memoire", "/couts", "/fils", "/igor/stt", "/igor/tts", "/pieces/agir"];
     const aucun = ["PUT", "DELETE", "POST", "GET"] as const;
     const appel = (m: string, p: string, c = cookie) => fetch(origin + "/site/app/mur/api/moi" + p, { method: m, headers: { cookie: `igor_mur=${c}`, "content-type": "application/json", "x-igor-site": "1" }, ...(m === "GET" || m === "DELETE" ? {} : { body: "{}" }) });
 
@@ -192,6 +193,19 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
       proprio = "x";
       expect((await get("/site/app/mur/api/moi/notes")).status).toBe(200);
       expect(vus[0]?.pages).not.toContain("appareils");
+    });
+
+    it("la dictée, la voix et les boutons ⚡ des Fils : clé retirée 403, autre propriétaire 403, propriétaire d'Igor 200 ; /igor/ask reste 404", async () => {
+      const audio = (p: string, c = cookie) => fetch(origin + "/site/app/mur/api/moi" + p, { method: "POST", headers: { cookie: `igor_mur=${c}`, "content-type": p.endsWith("stt") ? "audio/webm" : "application/json", "x-igor-site": "1" }, body: p.endsWith("stt") ? Buffer.from("abc") : JSON.stringify({ text: "x" }) });
+      for (const p of ["/igor/stt", "/igor/tts"]) expect((await audio(p)).status, p).toBe(200);
+      expect((await appel("POST", "/pieces/agir")).status).toBe(200);
+      expect((await appel("POST", "/igor/ask")).status).toBe(404);
+      expect((await appel("POST", "/igor/%61sk")).status).toBe(404);
+      cle = "off";
+      for (const p of ["/igor/stt", "/igor/tts", "/pieces/agir"]) expect((await audio(p)).status, p).toBe(403);
+      cle = "on";
+      proprio = "autre";
+      for (const p of ["/igor/stt", "/igor/tts", "/pieces/agir"]) expect((await audio(p)).status, p).toBe(403);
     });
 
     it("l'appairage de Home Assistant et le redémarrage du cœur : refusés (403) au mur, même pour le propriétaire", async () => {
