@@ -26,7 +26,7 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { AvantModele, createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
@@ -146,9 +146,9 @@ export function brancherMur(o: {
     repondre: async (question, role, appareil, extra) => {
       const d = appareil ? o.devices.list().find((x) => x.id === appareil) : undefined;
       // Sans tour possible, une erreur dite (journalisée par la toile, 502 au mur) plutôt qu'une réponse vide.
-      if (!o.askFromDevice) throw new Error("Igor n'est pas branché à ce mur");
-      if (!d || !d.owner) throw new Error("ce mur n'a pas de propriétaire");
-      if (!role.talk) throw new Error("ce rôle ne parle pas à Igor");
+      if (!o.askFromDevice) throw new AvantModele("Igor n'est pas branché à ce mur");
+      if (!d || !d.owner) throw new AvantModele("ce mur n'a pas de propriétaire");
+      if (!role.talk) throw new AvantModele("ce rôle ne parle pas à Igor");
       // `role` est le rôle effectif (selon la clé) : son droit `son` décide de l'outil du son.
       const reach = await o.reachOf(role);
       // Les pièces du tour (llm/pieces-outils.ts) : celles que la page dessine, les droits du mur clé présente,

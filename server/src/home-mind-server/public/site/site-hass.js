@@ -166,7 +166,8 @@
     });
   }
   function geoFetch(method, path, body) {
-    path = plainQuery(String(path));
+    // Une demi-paire UTF-16 isolée fait lever encodeURIComponent : une promesse rejetée, pas une exception.
+    try { path = plainQuery(String(path)); } catch (e) { return Promise.reject(e); }
     var init = { method: method, credentials: "same-origin", headers: {} };
     if (method !== "GET" && method !== "HEAD") {
       init.headers["X-Igor-Site"] = "1";

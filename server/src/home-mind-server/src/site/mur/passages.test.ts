@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lireDeparts, SourcePassages, brancherPiecePassages } from "./passages.js";
+import { lireDeparts, SourcePassages, brancherPiecePassages, boiteSurGrille, RAYON_M } from "./passages.js";
 import { resoudre } from "../../pieces/resolveurs.js";
 
 const ZONE = { entity_id: "zone.home", state: "0", attributes: { latitude: 45.5, longitude: 4.8 } };
@@ -59,7 +59,7 @@ describe("les passages près de la maison", () => {
       expect(p).toMatchObject({ etat: "ok", arret: { nom: "Mairie" } });
       expect(appels[0]).toContain("r=1500&n=30");
       const box = appels.find((a) => a.startsWith("/geo/places/box"))!;
-      expect(box).toMatch(/bbox=45\.48\d+,4\.7\d+,45\.51\d+,4\.8\d+&s=station,halt,subway,tram_stop,bus_stop,bus&n=30$/);
+      expect(box).toMatch(/bbox=45\.48,4\.78,45\.52,4\.82&s=station,halt,subway,tram_stop,bus_stop,bus&n=30$/);
     }
   });
 
@@ -92,5 +92,21 @@ describe("les passages près de la maison", () => {
     brancherPiecePassages(new SourcePassages({ geo, etats: async () => [ZONE] }));
     const r = await resoudre("passages", { arret: "habituel" }, { ecran: "mur", lisible: () => true, etats: async () => [], now: () => 0 } as never);
     expect(r).toMatchObject({ ok: true, titre: "Gare", donnees: { arret: { nom: "Gare" } } });
+  });
+});
+
+describe("La boîte de recherche des arrêts, calée sur une grille", () => {
+  it("couvre le rayon sans être centrée sur la maison", () => {
+    const m = { lat: 45.5071, lon: 4.8133 };
+    const [s, o, n, e] = boiteSurGrille(m).split(",").map(Number);
+    const dLat = RAYON_M / 111_320, dLon = dLat / Math.cos((m.lat * Math.PI) / 180);
+    expect(s).toBeLessThanOrEqual(m.lat - dLat);
+    expect(n).toBeGreaterThanOrEqual(m.lat + dLat);
+    expect(o).toBeLessThanOrEqual(m.lon - dLon);
+    expect(e).toBeGreaterThanOrEqual(m.lon + dLon);
+    for (const x of [s, o, n, e]) expect(Math.abs(x * 50 - Math.round(x * 50))).toBeLessThan(1e-9);
+    expect(Math.abs((s + n) / 2 - m.lat) + Math.abs((o + e) / 2 - m.lon)).toBeGreaterThan(0.001);
+    // Deux maisons proches de la même case donnent la même boîte.
+    expect(boiteSurGrille({ lat: 45.5074, lon: 4.8131 })).toBe(boiteSurGrille(m));
   });
 });
