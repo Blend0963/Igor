@@ -74,7 +74,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS].join("\n"));
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -92,6 +92,13 @@
       this.pile = el("div", "pile", this.vue);
       this.veille = toileVeille(r);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
+      // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
+      this.son = toileSonMaison(r, this.barre.gauche, {
+        api: () => this.api,
+        demander: (chemin, init) => this.demander_(chemin, init),
+        poster: (chemin, corps) => this.poster(chemin, corps),
+        avantOuvrir: () => this.fermerTout(),
+      });
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;
@@ -172,6 +179,7 @@
     }
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;
+      this.son.lire();
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -225,6 +233,7 @@
         this.vider(false);
         this.cle = null; this.plan = null;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        this.son.oublier();
       }
       this.verrou.montrer(m);
       this.haut.hidden = m !== "toile";
@@ -327,7 +336,7 @@
       this.cle = null; this.plan = null; this.doigt = null; this.garde = 0;
       this.montrerMode("veille");
     }
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });
@@ -350,6 +359,7 @@
     // ----- « Demander à Igor » : le champ, le clavier, puis la demande -----
     ouvrirDemande(sur) {
       this.fermerMenu();
+      this.son.fermer();
       this.sur.textContent = sur ? "Sur la ligne « " + sur + " »" : "Votre question à Igor";
       if (!sur && this.doigt && this.doigt.ligne) this.doigt = null;
       this.champ.value = "";

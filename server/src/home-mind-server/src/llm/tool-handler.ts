@@ -55,6 +55,7 @@ import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
 import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js";
 import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.js";
+import { executerReglerSon, isReglerSon } from "./son-outil.js";
 import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-reconnues-outil.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -134,6 +135,8 @@ export interface ToolContext {
   santePour?: string;
   /** The person whose notes this turn may reach (llm/notes-outils.ts); unset = none. */
   notesPour?: string;
+  /** The turn may set the house's sound (llm/son-outil.ts, `TurnPolicy.son`). */
+  son?: boolean;
 }
 
 /**
@@ -271,7 +274,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -336,6 +339,13 @@ async function runToolCall(
       if (ctx && !isAgendaEcriture(toolName)) ctx.lecturePrivee = true;
       const out = await outilAgenda(toolName, input, { personne: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, userMessage: ctx?.userMessage, unattended: ctx?.unattended, actions: ctx?.actions });
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : out.confirmation_required ? "aperçu" : Array.isArray(out.evenements) ? `${out.evenements.length} événement(s)` : "fait"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Le son de la maison (llm/son-outil.ts) : l'API de la machine du son, réglages relus à chaque appel.
+    if (isReglerSon(toolName)) {
+      const out = await executerReglerSon(input);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé ou injoignable" : "fait"} (${Date.now() - start}ms)`);
       return out;
     }
 

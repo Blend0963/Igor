@@ -15,7 +15,7 @@
  *    et le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`.
  */
 import path from "node:path";
-import type { Router } from "express";
+import { Router as RouterExpress, type Router } from "express";
 import type { ReglagesStore } from "./settings/store.js";
 import { applySettingsToEnv } from "./settings/apply.js";
 import type { HaLink } from "./api/ha-link.js";
@@ -70,6 +70,7 @@ import { IdsRanges, mountEchangesDegrades } from "./site/echanges-degrades.js";
 import { rangeurReconnues, ReconnuesStore, type RangerReconnue } from "./musique/reconnues.js";
 import { mountReconnues } from "./musique/reconnues-routes.js";
 import { setReconnuesAccess } from "./llm/musiques-reconnues-outil.js";
+import { mountSon } from "./son/routes.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -353,10 +354,17 @@ export class Coeur {
     }
   }
 
+  /** Le son de la maison pour la porte du mur (`/site/app/mur/api/son…`, porte « site », rôle `wall` avec `son`). */
+  routeurSonDuMur(): Router {
+    const r = RouterExpress();
+    mountSon(r, { proprietaire: () => this.proprietaire(), log: this.log }, "site");
+    return r;
+  }
+
   /**
    * Les routes du cœur sur une porte du site, à monter AVANT `/reglages` (settings-keys.ts) :
    * `/reglages/coeur`, `/reglages/ha`, `/fils`, `/memoire`, `/rappels`, `/couts`, `/notes`, `/meteo`,
-   * `/moment` (porte des applications seulement), `/agenda`.
+   * `/moment` (porte des applications seulement), `/agenda`, `/son` (le son de la maison, son/routes.ts).
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
   monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined; lecteurs?: (role: Role) => Promise<Set<string>> }): void {
@@ -383,6 +391,7 @@ export class Coeur {
     mountReconnues(router, { store: () => this.reconnues, proprietaire: () => this.proprietaire(), log: this.log, ...(jouer ? { jouer } : {}) }, porte);
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    mountSon(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountAgenda(router, {
       agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log,
       synchro: { etat: () => this.synchro.etat(), tourner: () => this.synchro.tourner(), personne: () => (this.reglageNextcloud() ? this.personneNextcloud() : undefined) },

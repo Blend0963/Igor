@@ -4,7 +4,8 @@
  *
  * - la porte du mur, /site/app/mur (site/mur-router.ts), montée AVANT /site/app ;
  * - la toile et le régisseur (site/toile-routes.ts, site/regisseur.ts) sous sa porte ;
- * - « maison éteinte » (jobs/maison-eteinte.ts) : l'écran du mur et de la tablette.
+ * - « maison éteinte » (jobs/maison-eteinte.ts) : l'écran du mur et de la tablette ;
+ * - le son de la maison (son/routes.ts) sous sa porte, clé ouverte, pour un rôle `wall` qui a `son`.
  *
  * Le rôle d'un mur peut porter `talk` (la toile répond par Igor). Sous la session du navigateur
  * (/site/app/mur), son API du site est montée sans Igor, phrase, lieu, cœur, montre ni éditeur : la
@@ -33,7 +34,11 @@ import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
 
-export function apiDuMur(siteApi: Router): Router {
+/**
+ * L'API du site servie au mur, derrière le verrou de sa porte (mur-router.ts) : le filtre ci-dessus, puis le
+ * son de la maison (`son`, son/routes.ts, qui ne laisse passer qu'un rôle `wall` ayant `son`), puis l'API du site.
+ */
+export function apiDuMur(siteApi: Router, son?: Router): Router {
   const api = Router();
   api.use((req: Request, res: Response, next: NextFunction) => {
     let chemin = req.path;
@@ -41,6 +46,7 @@ export function apiDuMur(siteApi: Router): Router {
     if (FERMEES_AU_MUR.test(req.path) || FERMEES_AU_MUR.test(chemin)) { res.status(404).json({ error: "not found" }); return; }
     next();
   });
+  if (son) api.use(son);
   api.use(siteApi);
   return api;
 }
@@ -63,13 +69,15 @@ export function brancherMur(o: {
   host: string;
   trustedProxies: readonly string[];
   siteApi: Router;
+  /** Le son de la maison (son/routes.ts, porte « site ») : atteint clé ouverte, si le rôle du mur a `son`. */
+  son?: Router;
   publicDir: string;
   cardsFile: string;
   dataDir?: string;
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string) => Promise<{ answer: string }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean) => Promise<{ answer: string }>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   log?: (line: string) => void;
 }): BranchementMur {
@@ -96,7 +104,8 @@ export function brancherMur(o: {
     repondre: async (question, role, appareil) => {
       const d = appareil ? o.devices.list().find((x) => x.id === appareil) : undefined;
       if (!o.askFromDevice || !d || !d.owner || !role.talk) return "";
-      const r = await o.askFromDevice(d.owner, d.id, await o.reachOf(role), question);
+      // `role` est le rôle effectif (selon la clé) : son droit `son` décide de l'outil du son.
+      const r = await o.askFromDevice(d.owner, d.id, await o.reachOf(role), question, role.son);
       return r.answer ?? "";
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
@@ -114,7 +123,7 @@ export function brancherMur(o: {
     readState: o.readState,
     host: o.host,
     trustedProxies: o.trustedProxies,
-    siteApi: apiDuMur(o.siteApi),
+    siteApi: apiDuMur(o.siteApi, o.son),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
     api: [createToileRouter(deps)],

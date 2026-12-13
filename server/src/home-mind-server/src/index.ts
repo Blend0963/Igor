@@ -541,8 +541,9 @@ if (siteRolesFile && siteProxies.length) {
     // Igor on the site: the same engine as Assist, a conversation per visitor.
     const sceneJudge = createOneShot(config, "scene");
     const siteIgor = {
-      ask: async (user: string, text: string) => {
-        const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr" });
+      ask: async (user: string, text: string, droits?: { son?: boolean }) => {
+        const son = droits?.son === true || user === coeur.proprietaire();
+        const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}) });
         coeur.compterTour("site", user, r.usage);
         return { answer: r.response, actions: r.actions };
       },
@@ -667,10 +668,10 @@ if (siteRolesFile && siteProxies.length) {
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
-      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean) => {
+      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, signal: AbortSignal.timeout(90_000),
+          owner, deviceId, text, reach, images, spoken, sante, son, signal: AbortSignal.timeout(90_000),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -689,9 +690,11 @@ if (siteRolesFile && siteProxies.length) {
         app, roles, devices, messages: deviceMessages, readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
+        // Le son de la maison (son/routes.ts) : clé ouverte, pour un rôle `wall` qui a `son`.
+        son: coeur.routeurSonDuMur(),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
-        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string) => askFromDevice(owner, deviceId, reach, text) } : {}),
+        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         log: (line) => console.log(line),
       });

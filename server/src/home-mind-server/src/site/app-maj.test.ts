@@ -8,7 +8,9 @@ import { createMajIgor } from "./maj-igor.js";
 import { createMajMaison } from "./maj-maison.js";
 import { createMajJournal } from "./maj-journal.js";
 import { annonceAdmins, APK_LIEN } from "./maj-veille.js";
-import { majDeps, type MajOptions } from "./app-maj.js";
+import { GENERATION_ATTENDUE, majDeps, type MajOptions } from "./app-maj.js";
+import { fileURLToPath } from "node:url";
+import { dirname as path_dirname } from "node:path";
 import type { SiteState } from "./router.js";
 import type { SiteContexte } from "./contexte.js";
 
@@ -422,6 +424,19 @@ describe("majDeps", () => {
     expect(deps.igor).toBeUndefined();
     expect(deps.maison).toBeDefined();
     expect(deps.application).toBeDefined();
+  });
+
+  it("sans IGOR_MAJ_GENERATION, le site attend la génération 2 (0.87.0) : un service de génération 1 dit « intervention »", async () => {
+    expect(GENERATION_ATTENDUE).toBe(2);
+    expect(JSON.parse(readFileSync(join(path_dirname(fileURLToPath(import.meta.url)), "../../../../deploiement.json"), "utf8"))).toEqual({ infra: GENERATION_ATTENDUE });
+    const ancienne = majDeps(contexte({ IGOR_MAJ_DIR: dossier, IGOR_IMAGE_VERSION: "0.66.1" }, dossier))!;
+    expect(await ancienne.igor!.preparer("a".repeat(24))).toMatchObject({ ok: false, status: 409, error: "intervention" });
+    writeFileSync(join(dossier, "etat", "etat.json"), JSON.stringify({ ...ETAT, generation: 2 }));
+    const neuve = majDeps(contexte({ IGOR_MAJ_DIR: dossier, IGOR_IMAGE_VERSION: "0.66.1" }, dossier))!;
+    expect(await neuve.igor!.preparer("a".repeat(24))).not.toMatchObject({ error: "intervention" });
+    const forcee = majDeps(contexte({ IGOR_MAJ_DIR: dossier, IGOR_MAJ_GENERATION: "x", IGOR_IMAGE_VERSION: "0.66.1" }, dossier))!;
+    writeFileSync(join(dossier, "etat", "etat.json"), JSON.stringify(ETAT));
+    expect(await forcee.igor!.preparer("a".repeat(24))).toMatchObject({ error: "intervention" });
   });
 
   it("avec un dossier qui existe : Igor est branché ; un dossier douteux est refusé", async () => {

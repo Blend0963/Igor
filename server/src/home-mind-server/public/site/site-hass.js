@@ -223,6 +223,14 @@
         return r.blob();
       }).then(function (b) { return { url: URL.createObjectURL(b) }; });
     }
+    // Le son de la maison (/son : l'API de la machine du son par le site, le droit `son` du rôle) : igor-sound-card.
+    var son = /^igor\/son(\/(volume|muet|bluetooth))?$/.exec(String(path));
+    if (son && ((method === "GET" && !son[1]) || (method === "POST" && son[1]))) {
+      var go = method === "GET" ? fetch(API + "/son", { credentials: "same-origin" }) : postJson("/son" + son[1], arguments[2] || {});
+      return go.then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (b) { if (!r.ok) throw haError(r.status, b); return b; });
+      });
+    }
     // Igor Explorer's addresses (nives/…): the map's server, except the voice (nives/stt), not there.
     if (/^nives\//.test(String(path)) && !/^nives\/stt(\?|$)/.test(String(path))) {
       var body = arguments[2];
@@ -265,6 +273,8 @@
       callService: callService, callWS: callWS,
       callApi: callApi,
       fetchWithAuth: fetchWithAuth,
+      // The cards know they are on Igor's site (igor-sound-card asks the site for the house's sound).
+      igorSite: true,
       // Where Igor Explorer finds its server here (in Home Assistant: /api/nives/).
       nivesBase: GEO,
       connection: {

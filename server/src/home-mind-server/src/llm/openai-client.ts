@@ -11,6 +11,7 @@ import { toolsForMode, toOpenAITools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneArgsForLog, phoneReads, phoneToolsFor, phoneTraceDetail, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { outilsMusique } from "./musique-outil.js";
+import { outilsSon } from "./son-outil.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -335,6 +336,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ecouteMusique: request.ecouteMusique === true,
       ...(santePour ? { santePour } : {}),
       ...(notesPour ? { notesPour } : {}),
+      ...(request.son === true ? { son: true } : {}),
     };
     // Something private was read this turn (the phone, the watch's health log): kept out of memory and
     // journals, and nothing leaves the house afterwards (llm/phone-tools.ts, llm/sante-outils.ts).
@@ -526,11 +528,11 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy))],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy))],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools

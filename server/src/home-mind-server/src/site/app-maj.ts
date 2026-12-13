@@ -60,11 +60,17 @@ export type MajOptions = Pick<MajDeps, "igor" | "maison" | "application" | "jour
 const IGOR_ABSENT: IgorVue = { installee: null, disponible: null, verifiee_a: null, a_jour: false, service: "absent", etat: null, journal: [] };
 const MAJ_DOSSIER = /^\/[A-Za-z0-9/_.-]{1,200}$/;
 const APK_TOUTES_LES_MS = 6 * 3_600_000;
+/**
+ * La génération du service de mise à jour que cette version attend quand `IGOR_MAJ_GENERATION` n'est pas posée :
+ * la même que `server/deploiement.json` (`{"infra": n}`). 2 depuis la 0.87.0 (le son de la maison : la machine du son et son
+ * jeton posés par maj-tout.sh) ; un service plus ancien fait dire « intervention » à l'écran des mises à jour.
+ */
+export const GENERATION_ATTENDUE = 2;
 
 /**
  * Les dépendances des mises à jour, tirées du site tel qu'il s'assemble (index.ts).
  * - Igor : seulement si `IGOR_MAJ_DIR` nomme un dossier qui existe (sinon l'écran dit « service absent ») ;
- *   `IGOR_MAJ_GENERATION` (1 par défaut) est la génération du service que le site attend,
+ *   `IGOR_MAJ_GENERATION` (`GENERATION_ATTENDUE` par défaut) est la génération du service que le site attend,
  *   `IGOR_IMAGE_VERSION` la version de l'image en service.
  * - La maison : toujours (la passerelle vers Home Assistant existe).
  * - Le journal et « déjà annoncé » : dans le dossier des données, s'il y en a un.
@@ -83,14 +89,14 @@ export function majDeps(site: SiteContexte): MajOptions | undefined {
     try {
       existe = MAJ_DOSSIER.test(dossier) && !dossier.includes("..") && existsSync(dossier) && statSync(dossier).isDirectory();
     } catch { /* pas de dossier */ }
-    const generation = Number((site.env.IGOR_MAJ_GENERATION ?? "1").trim());
+    const generation = Number((site.env.IGOR_MAJ_GENERATION ?? String(GENERATION_ATTENDUE)).trim());
     const installee = (site.env.IGOR_IMAGE_VERSION ?? "").trim();
     if (!existe) log("[maj] IGOR_MAJ_DIR ne nomme pas un dossier : la mise à jour d'Igor depuis l'application est fermée");
     else {
       igor = createMajIgor({
         dossier,
         ...(MAJ_VERSION.test(installee) ? { installee } : {}),
-        generation: Number.isInteger(generation) && generation >= 1 && generation <= 9999 ? generation : 1,
+        generation: Number.isInteger(generation) && generation >= 1 && generation <= 9999 ? generation : GENERATION_ATTENDUE,
         versionDeMaster: () => versionDeMaster(),
         infraDeMaster: () => infraDeMaster(),
         quiALance: (id) => journal.parDe(id),

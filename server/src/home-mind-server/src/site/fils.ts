@@ -92,6 +92,8 @@ export interface Personne {
   sante?: boolean;
   /** Igor peut atteindre les notes de cette personne (llm/notes-outils.ts), selon l'accès donné note par note : mêmes cas que `sante`. */
   notes?: boolean;
+  /** Le rôle de la personne a `son` (llm/son-outil.ts) ; le propriétaire d'Igor l'a toujours. */
+  son?: boolean;
 }
 
 export const FILS_LIMITES = {
@@ -707,6 +709,7 @@ export class Fils {
       ...(proprio && f.effort ? { reasoning: f.effort } : {}),
       ...(p.sante ? { santePour: p.user } : {}),
       ...(p.notes ? { notesPour: p.user } : {}),
+      ...(p.son || proprio ? { son: true } : {}),
     };
     let response: ChatResponse | undefined;
     try {

@@ -101,6 +101,7 @@ wall/toile/pieces.js
 wall/toile/toile-verrou.js
 wall/toile/toile-veille.js
 wall/toile/toile-barre.js
+wall/toile/toile-son.js
 wall/toile/igor-toile.js
 shared/register.js
 wall/no-top-bar.js

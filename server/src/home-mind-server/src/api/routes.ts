@@ -452,6 +452,8 @@ export function createRouter(
             // No conversation (an AI Task request from Home Assistant, a bare
             // API call): nobody can answer a confirmation.
             unattended: !request.conversationId,
+            // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
+            son: true,
             ...(live ? { signal: live.signal } : {}),
           },
           live ? { onChunk: live.chunk, onTurn: live.newTurn, onStatus: live.status } : undefined
@@ -555,6 +557,8 @@ export function createRouter(
             // No conversation (an AI Task request from Home Assistant, a bare
             // API call): nobody can answer a confirmation.
             unattended: !request.conversationId,
+            // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
+            son: true,
             ...(live ? { signal: live.signal } : {}),
           },
           {

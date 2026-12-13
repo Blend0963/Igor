@@ -23,7 +23,20 @@ describe("le schéma des réglages du cœur (K2)", () => {
     ]) expect(cles).toContain(c);
     expect(REGLAGES.find((r) => r.cle === "voix")!.env).toBe("TTS_VOICE");
     expect(REGLAGES.find((r) => r.cle === "memoire_apprentissage")!.defaut).toBe("explicit");
-    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"], ["mistral_appareils", undefined]]);
+    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"], ["mistral_appareils", undefined], ["son_jeton", "SON_API_TOKEN"]]);
+  });
+
+  it("le son de la maison : l'adresse en http seulement vers une adresse privée, le jeton en secret à motif", () => {
+    const url = REGLAGES.find((r) => r.cle === "son_url")!;
+    expect([url.famille, url.env, url.redemarrage]).toEqual(["Son de la maison", "SON_URL", false]);
+    for (const bon of ["http://10.0.0.5:8790", "http://192.168.1.30:8790", "http://172.20.1.2:8790/", "https://son.lan", "https://10.0.0.5:8443", ""]) expect(verifierValeur("son_url", bon).ok, bon).toBe(true);
+    for (const mauvais of ["http://son.example.org", "https://son.example.org", "http://203.0.113.5:8790", "http://127.0.0.1:8790", "https://a:b@son.example.org", "http://10.0.0.5/?x", "ftp://10.0.0.5"]) expect(verifierValeur("son_url", mauvais).ok, mauvais).toBe(false);
+    const jeton = SECRETS.find((s) => s.cle === "son_jeton")!;
+    expect(jeton.env).toBe("SON_API_TOKEN");
+    expect(jeton.motif!.re.test("x".repeat(31))).toBe(false);
+    expect(jeton.motif!.re.test("x".repeat(32))).toBe(true);
+    expect(verifierValeur("son_jeton", "x".repeat(40)).ok).toBe(false);
+    expect(JSON.stringify(secretsPublics())).not.toMatch(/SON_API_TOKEN/);
   });
 
   it("l'agenda : le fuseau connu, Nextcloud en https seulement, le mot de passe en secret", () => {
@@ -140,7 +153,7 @@ describe("le magasin des réglages du cœur", () => {
 
   it("les secrets : un fichier 600 par clé, « reglee » ou « vide », jamais dans reglages.json ni l'historique ni le journal", () => {
     const s = open();
-    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide", mistral_appareils: "vide" });
+    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide", mistral_appareils: "vide", son_jeton: "vide" });
     expect(s.ecrireSecret("mistral", SECRET, "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("reglee");
     const f = path.join(dir, "secrets", "mistral");

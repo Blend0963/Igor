@@ -100,6 +100,12 @@ const roleSchema = z.object({
    */
   wall: z.boolean().optional(),
   /**
+   * Le son de la maison (son/routes.ts, l'API de la machine du son) : régler le volume général et celui de la télé,
+   * le muet et le Bluetooth depuis le site, le téléphone, la tablette ou le mur. Faux par défaut ; le
+   * propriétaire d'Igor y a droit au navigateur sans ce champ.
+   */
+  son: z.boolean().default(false),
+  /**
    * Le rôle donné à la place de celui-ci quand la clé (`binary_sensor.igor_cle`) n'est pas
    * exactement « on » (site/key-gate.ts) : un rôle d'appareil, ni administrateur, ni lui-même.
    */
@@ -148,10 +154,10 @@ export function parseRoles(json: unknown): Role[] {
     for (const from of role.positions) if (!roles.some((r) => r.device && r.name === from)) throw new Error(`role "${role.name}" receives the positions of "${from}", which is not a device role`);
     if (role.key_locked !== undefined && !roles.some((r) => r.device && !r.admin && r.name === role.key_locked)) throw new Error(`role "${role.name}": key_locked names "${role.key_locked}", which is not a device role (nor may it be an admin one)`);
     if (role.key_locked !== undefined) {
-      // Le rôle verrouillé ne fait rien : ni mur, ni parole, ni commande, ni second verrou.
+      // Le rôle verrouillé ne fait rien : ni mur, ni parole, ni commande, ni son, ni second verrou.
       const ferme = roles.find((r) => r.name === role.key_locked)!;
-      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none")
-        throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, phone, drive nor see the map`);
+      if (ferme.wall || ferme.talk || ferme.call.length || ferme.key_locked !== undefined || ferme.phone !== "none" || ferme.vehicle || ferme.geo !== "none" || ferme.son)
+        throw new Error(`role "${role.name}": its locked role "${ferme.name}" must not be a wall, talk, call services, set the sound, phone, drive nor see the map`);
     }
     for (const rule of role.call) if (!rule.bare && !rule.entities.length) throw new Error(`role "${role.name}" has a call rule with neither entities nor bare`);
   }

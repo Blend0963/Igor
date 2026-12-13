@@ -1,6 +1,6 @@
   // ----- la barre du bas de la toile -----
   // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul
-  // toucher, quoi qu'il y ait d'ouvert), « Demander à Igor » (le champ et le clavier),
+  // toucher, quoi qu'il y ait d'ouvert), le son de la maison (toile-son.js), « Demander à Igor » (le champ et le clavier),
   // et le compteur du jour (« Aujourd'hui N · ≈ X c », une estimation).
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;",
@@ -14,7 +14,9 @@
   ].join("\n");
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
-    var acc = el("button", "accueil", b);
+    // À gauche : « Accueil », puis le bouton du son (toile-son.js) quand le site le propose.
+    var gauche = el("div", "gauche", b);
+    var acc = el("button", "accueil", gauche);
     acc.type = "button";
     acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
     el("span", "", acc, "Accueil");
@@ -28,6 +30,7 @@
     var l1 = el("div", "", cpt), l2 = el("div", "", cpt);
     return {
       el: b,
+      gauche: gauche,
       compteur: function (c) {
         if (!c || typeof c.aujourdhui !== "number") { l1.textContent = ""; l2.textContent = ""; return; }
         l1.textContent = "Aujourd'hui ";

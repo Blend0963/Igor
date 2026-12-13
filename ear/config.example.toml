@@ -118,6 +118,18 @@ loopback_source = ""           # the source the television's loopback reads; emp
 pair_seconds = 120
 poll = 3                       # seconds between two readings of the real state
 
+[son_api]
+# The sound API, inside igor-sound (sound_api.py): Igor sets the general
+# volume (wpctl, the default output), the television's volume and the
+# Bluetooth over HTTP; a change is written back to the helpers above. Section
+# absent, or token file missing or unsafe: no API, the rest works as before.
+# Every request: its address must be in `autorise` (403), and carry
+# "Authorization: Bearer <token>" (401). GET /son; POST /son/volume,
+# /son/muet, /son/bluetooth (JSON, 1 KB at most).
+# ecoute = "192.0.2.10:8790"                 # this machine's address and port
+# jeton_fichier = "~/.config/igor-ear/son-jeton"  # mode 0600, 32 to 128 characters
+# autorise = ["192.0.2.1"]                   # Igor's core
+
 [log]
 # Notes kept in ~/.local/state/igor-ear/observations.jsonl, on this machine only.
 keep_days = 7

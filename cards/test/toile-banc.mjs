@@ -43,6 +43,8 @@ export async function ouvrirMur(browser, opts = {}) {
     muet: false,             // le site ne répond plus (réseau coupé)
     renouveler: 204,
     demandes: [], touches: 0, renouvellements: 0,
+    // Le son de la maison (/son) : un état du contrat, ou rien (404 : pas de bouton) ; les gestes reçus.
+    son: opts.son || null, sonGestes: [],
   };
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1, hasTouch: false });
   const page = await context.newPage();
@@ -85,6 +87,15 @@ export async function ouvrirMur(browser, opts = {}) {
         ? temps.map((t, i) => ({ datetime: new Date(+t0 + (i + 1) * 3600000).toISOString(), temperature: t, condition: ciel[i], precipitation_probability: [0, 0, 5, 5, 10, 30, 70, 80, 40, 20, 5, 0][i] }))
         : [9, 7, 11, 6, 8].map((t, i) => ({ datetime: new Date(+t0 + i * 86400000).toISOString(), temperature: t, templow: t - 6, condition: ["partlycloudy", "rainy", "sunny", "cloudy", "partlycloudy"][i], precipitation_probability: [10, 80, 0, 30, 20][i] }));
       return json({ response: { [b.entity_id]: { forecast } } });
+    }
+    if (p === "/site/app/mur/api/son" && m === "GET" && site.son) return json(site.son);
+    if (p.startsWith("/site/app/mur/api/son/") && m === "POST" && site.son) {
+      const b = JSON.parse(route.request().postData() || "{}"), quoi = p.slice("/site/app/mur/api/son/".length);
+      site.sonGestes.push([quoi, b, route.request().headers()["x-igor-site"] || ""]);
+      if (quoi === "volume" && b.cible === "general") site.son = { ...site.son, general: { ...site.son.general, volume: b.volume } };
+      if (quoi === "volume" && b.cible === "tele") site.son = { ...site.son, tele: { volume: b.volume } };
+      if (quoi === "muet") site.son = { ...site.son, general: { ...site.son.general, muet: b.muet } };
+      return json(site.son);
     }
     if (p.startsWith("/site/app/mur/api/")) return json({ error: "inconnu" }, 404);
     return route.fulfill({ status: 404, body: "" });
