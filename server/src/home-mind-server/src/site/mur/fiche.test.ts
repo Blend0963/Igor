@@ -29,7 +29,7 @@ describe("la fiche d'une entité ou d'une machine", () => {
   });
 
   it("un portail ou un bouton de redémarrage est lourd", () => {
-    expect(ficheDe(E("cover.portail", "closed", { friendly_name: "Portail" }), [], tout).boutons[0]).toMatchObject({ service: "cover.open_cover", lourd: true });
+    expect(ficheDe(E("cover.portail", "closed", { friendly_name: "Portail", supported_features: 3 }), [], tout).boutons[0]).toMatchObject({ service: "cover.open_cover", lourd: true });
     expect(ficheDe(E("button.vm_101_reboot", "unknown", { friendly_name: "VM 101 Redémarrer" }), [], tout).boutons[0]).toMatchObject({ service: "button.press", lourd: true });
   });
 
@@ -97,5 +97,14 @@ describe("la fiche d'une entité ou d'une machine", () => {
     expect(voisinesDe("binary_sensor.docker_a", etats, tout).map((e) => e.entity_id)).toEqual(["sensor.docker_a_cpu"]);
     expect(voisinesDe("binary_sensor.docker_a", etats, (id) => id !== "sensor.docker_a_cpu")).toEqual([]);
     expect(voisinesDe("light.salon", etats, tout)).toEqual([]);
+  });
+});
+
+describe("la fiche suit ce que sait l'appareil", () => {
+  const E2 = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) => ({ entity_id, state, attributes });
+  it("un volet sans « ouvrir » ni « fermer », un ventilateur qui ne s'éteint pas : aucun bouton inventé", () => {
+    expect(ficheDe(E2("cover.store", "closed", { friendly_name: "Store", supported_features: 4 }), [], () => true).boutons).toEqual([]);
+    expect(ficheDe(E2("fan.extracteur", "on", { friendly_name: "Extracteur", supported_features: 32 }), [], () => true).boutons).toEqual([]);
+    expect(ficheDe(E2("fan.extracteur", "off", { friendly_name: "Extracteur", supported_features: 32 }), [], () => true).boutons.map((b) => b.service)).toEqual(["fan.turn_on"]);
   });
 });

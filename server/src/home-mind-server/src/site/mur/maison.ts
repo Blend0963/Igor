@@ -21,6 +21,7 @@ import { isTechnical, isUnspeakable } from "../../train/house-inventory.js";
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
 import { NOM_PAR_DEFAUT, nomPropre, sansAdresse } from "./noms.js";
+import { plusQueLaRangee, saitFaire, type Sait } from "./capacites.js";
 
 export type Onglet = "lumieres" | "volets" | "tele" | "securite" | "autres" | "reseau";
 
@@ -47,6 +48,12 @@ export interface AppareilVu {
   appareil?: string;
   /** L'identifiant de cet appareil (jamais rendu au mur : sert à regrouper). */
   appareilId?: string;
+  /** Ce que l'appareil sait faire (capacites.ts ; jamais rendu au mur : sert aux jetons). */
+  sait?: Sait;
+  /** Ce qui joue (un lecteur) : le titre, et l'artiste quand il est connu. */
+  joue?: string;
+  /** La feuille d'options offre plus que la rangée : `source` (un lecteur qui ne fait que changer de source) ou `reglages`. */
+  options?: "source" | "reglages";
 }
 
 /** Ce que le registre de Home Assistant dit (site/mur/registre.ts) ; absent : on regroupe par préfixe de nom. */
@@ -70,7 +77,7 @@ export interface VueMaison {
 }
 
 /** Les domaines qu'on commande depuis le mur. */
-const COMMANDABLES = new Set(["light", "switch", "fan", "cover", "media_player", "lock", "alarm_control_panel", "scene", "script", "button", "input_button", "input_boolean", "climate", "vacuum"]);
+export const COMMANDABLES = new Set(["light", "switch", "fan", "cover", "media_player", "lock", "alarm_control_panel", "scene", "script", "button", "input_button", "input_boolean", "climate", "vacuum"]);
 /** Les entités du réseau et du home lab : des motifs génériques sur l'identifiant, jamais un nom de la maison. */
 export const MOTIF_RESEAU = /(^|[._])(opnsense|pfsense|proxmox|pve|qemu|lxc|vm_?\d*|docker|portainer|truenas|nas|wan|lan|vlan|gateway|passerelle|routeur|router|unifi|homelab|serveur|server|hyperviseur|firewall|wireguard|vpn|uptime|speedtest)([._]|\d|$)/;
 export const MAX_APPAREILS = 160;
@@ -132,6 +139,10 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
   const classe = e.attributes?.device_class;
   const valeur = valeurLisible(String(e.state), unite);
   const app = registre?.appareils.get(e.entity_id);
+  const d = domaine(e.entity_id);
+  const sait = COMMANDABLES.has(d) ? saitFaire(e) : undefined;
+  const options = sait ? plusQueLaRangee(d, sait) : undefined;
+  const joue = d === "media_player" ? ceQuiJoue(e) : undefined;
   return {
     entite: e.entity_id, nom: nomDe(e), domaine: domaine(e.entity_id), etat: String(e.state).slice(0, 40), onglet: onglet ?? ongletDe(e),
     ...(n !== undefined ? { niveau: n } : {}),
@@ -139,7 +150,26 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
     ...(valeur ? { valeur } : {}),
     ...(typeof classe === "string" && classe.length <= 24 ? { classe } : {}),
     ...(app ? { appareil: sansAdresse(app.nom) || NOM_PAR_DEFAUT, appareilId: app.id } : {}),
+    ...(sait ? { sait } : {}),
+    ...(options ? { options } : {}),
+    ...(joue ? { joue } : {}),
   };
+}
+
+/** « Titre · Artiste » d'un lecteur allumé, 80 caractères, sans caractère de contrôle ; undefined sinon. */
+function ceQuiJoue(e: EtatHa): string | undefined {
+  if (["off", "standby", "unavailable", "unknown"].includes(String(e.state))) return undefined;
+  const t = (v: unknown): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "");
+  const titre = t(e.attributes?.media_title) || t(e.attributes?.app_name);
+  if (!titre) return undefined;
+  const artiste = t(e.attributes?.media_artist);
+  return (artiste ? `${titre} · ${artiste}` : titre).slice(0, 80);
+}
+
+/** Ce que le mur reçoit d'un appareil : sans l'identifiant du registre ni les capacités brutes. */
+export function pourLeMur<T extends AppareilVu>(a: T): Omit<T, "appareilId" | "sait"> {
+  const { appareilId, sait, ...reste } = a;
+  return reste;
 }
 
 const HORODATAGE = /^\d{4}-\d\d-\d\d[T ]\d\d:/;
@@ -226,38 +256,53 @@ export interface Commandes {
   [nom: string]: string;
 }
 
-/** Les jetons d'un appareil, selon son domaine et son état. */
+/**
+ * Les jetons d'un appareil, selon son domaine, son état et CE QU'IL SAIT FAIRE (`supported_features`, capacites.ts) :
+ * aucun bouton inventé. Une console sans contrôle n'en a aucun ; un projecteur qui ne sait que changer de source n'a
+ * qu'allumer ou éteindre (la source est dans la feuille d'options, options.ts).
+ */
 export function jetonsAppareil(a: AppareilVu, f: FabriqueJetons): Commandes {
   const j: Commandes = {};
+  const s = a.sait ?? saitFaire({ entity_id: a.entite, state: a.etat });
   const pose = (nom: string, libelle: string, service: string, data?: Record<string, unknown>): void => {
     const t = f.service(`${libelle} ${a.nom}`, service, [a.entite], { repetable: true, ...(data ? { data } : {}) });
     if (t) j[nom] = t;
   };
+  const eteint = a.etat === "off" || a.etat === "standby";
   switch (a.domaine) {
     case "light":
       pose("basculer", "Basculer", "light.toggle");
-      for (const n of [30, 60, 100]) pose(`n${n}`, `${n} %`, "light.turn_on", { brightness_pct: n });
+      if (s.intensite) for (const n of [30, 60, 100]) pose(`n${n}`, `${n} %`, "light.turn_on", { brightness_pct: n });
       break;
-    case "switch": case "fan": case "input_boolean":
+    case "switch": case "input_boolean":
       pose("basculer", "Basculer", `${a.domaine}.toggle`);
       break;
+    case "fan":
+      if (s.allumer && s.eteindre) pose("basculer", "Basculer", "fan.toggle");
+      else if (s.allumer && a.etat !== "on") pose("allumer", "Allumer", "fan.turn_on");
+      else if (s.eteindre && a.etat === "on") pose("eteindre", "Éteindre", "fan.turn_off");
+      break;
     case "cover":
-      pose("ouvrir", "Ouvrir", "cover.open_cover");
-      pose("fermer", "Fermer", "cover.close_cover");
-      pose("stop", "Arrêter", "cover.stop_cover");
+      if (s.ouvrir) pose("ouvrir", "Ouvrir", "cover.open_cover");
+      if (s.fermer) pose("fermer", "Fermer", "cover.close_cover");
+      if (s.stop) pose("stop", "Arrêter", "cover.stop_cover");
       break;
     case "media_player":
-      pose("basculer", a.etat === "off" ? "Allumer" : "Éteindre", a.etat === "off" ? "media_player.turn_on" : "media_player.turn_off");
-      pose("lecture", "Lecture ou pause", "media_player.media_play_pause");
-      pose("plus", "Plus fort", "media_player.volume_up");
-      pose("moins", "Moins fort", "media_player.volume_down");
+      if (eteint) { if (s.allumer) pose("allumer", "Allumer", "media_player.turn_on"); }
+      else if (s.eteindre) pose("eteindre", "Éteindre", "media_player.turn_off");
+      if (!eteint && s.lecture) pose("lecture", "Lecture ou pause", "media_player.media_play_pause");
+      if (!eteint && s.volumePas) {
+        pose("plus", "Plus fort", "media_player.volume_up");
+        pose("moins", "Moins fort", "media_player.volume_down");
+      }
       break;
     case "lock":
       pose("verrouiller", "Verrouiller", "lock.lock");
       pose("deverrouiller", "Déverrouiller", "lock.unlock");
       break;
     case "alarm_control_panel":
-      pose("armer", "Armer", "alarm_control_panel.alarm_arm_away");
+      if (s.armerAbsent) pose("armer", "Armer", "alarm_control_panel.alarm_arm_away");
+      if (s.armerMaison) pose("armerMaison", "Armer (présence)", "alarm_control_panel.alarm_arm_home");
       pose("desarmer", "Désarmer", "alarm_control_panel.alarm_disarm");
       break;
     case "scene":
@@ -270,7 +315,8 @@ export function jetonsAppareil(a: AppareilVu, f: FabriqueJetons): Commandes {
       pose("appuyer", "Appuyer sur", `${a.domaine}.press`);
       break;
     case "vacuum":
-      pose("basculer", "Lancer ou arrêter", "vacuum.start_pause");
+      if (a.etat === "cleaning") { if (s.pause) pose("pause", "Mettre en pause", "vacuum.pause"); }
+      else if (s.demarrer) pose("demarrer", "Lancer", "vacuum.start");
       break;
     default:
       break;
@@ -387,9 +433,9 @@ export function detailPiece(v: VueMaison, id: string, f: FabriqueJetons): Detail
   const p = id === "reseau" ? { id: "reseau", nom: "Réseau et home lab", appareils: v.reseau } : v.pieces.find((x) => x.id === id);
   if (!p) return undefined;
   // L'identifiant de l'appareil du registre ne quitte pas le serveur.
-  const appareils = p.appareils.map(({ appareilId, ...a }) => ({ ...a, jetons: jetonsAppareil(a, f) }));
+  const appareils = p.appareils.map((a) => ({ ...pourLeMur(a), jetons: jetonsAppareil(a, f) }));
   if (id === "reseau") {
-    const machines = machinesReseau(p.appareils.map((a) => ({ ...a, jetons: jetonsAppareil(a, f) }))).map((m) => ({ ...m, details: m.details.map(({ appareilId, ...x }) => x) }));
+    const machines = machinesReseau(p.appareils.map((a) => ({ ...a, jetons: jetonsAppareil(a, f) }))).map((m) => ({ ...m, details: m.details.map((x) => pourLeMur(x)) }));
     return { id: p.id, nom: p.nom, appareils: appareils.slice(0, 60), groupes: {}, machines, synthese: syntheseReseau(machines) };
   }
   const groupes: Commandes = {};
