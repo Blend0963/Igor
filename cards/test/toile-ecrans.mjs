@@ -23,7 +23,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("accueil : agenda du jour", texte.includes("Dentiste") && texte.includes("journée"));
   check("accueil : la pièce épinglée", texte.includes("La météo de la semaine"));
   check("accueil : en bas, Tout éteindre, Minuteur, Rappel et l'emplacement du mini-lecteur", await dansToile(page, (r) => !!r.querySelector(".pan.accueil .bas .eteindre") && !!r.querySelector(".bas .minuteur") && !!r.querySelector(".bas .rappel") && !!r.querySelector(".bas .lecteur")));
-  check("accueil : pas de bascule Maison/Travail sans écran Travail (B2)", await dansToile(page, (r) => r.querySelector(".bascule").hidden));
+  check("accueil : la bascule Maison/Travail est là (l'écran Travail du Bureau est enregistré)", await dansToile(page, (r) => !r.querySelector(".bascule").hidden));
   check("rangée « ‹ Maison · ●●● · Récents · Explorer › » visible", await dansToile(page, (r) => { const b = r.querySelector(".rangee").getBoundingClientRect(); return b.height >= 72 && b.bottom <= 1920 - 164; }));
   await capture(page, "ecrans-accueil.png");
   await toucher(page, (r) => r.querySelector(".bas .eteindre"));

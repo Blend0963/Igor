@@ -22,6 +22,7 @@
  * le canal de secours n'ont pas cette ligne, sauf pour une liste commune (son compte). Les alertes de
  * l'agenda (agenda/alertes.ts) passent par ce même chemin (`livrerAlerteAgenda`).
  */
+import { direAnnonce } from "./annonces-maison.js";
 import { z } from "zod";
 import { localParts, WHERE_RING, type Schedule, type ScheduledTask, type Scheduler, type WhereRing } from "../jobs/scheduler.js";
 import type { Device } from "./devices.js";
@@ -228,7 +229,8 @@ export function livraisonRappels(deps: RappelsDeps) {
       const tts = deps.ttsEntite?.();
       if (lecteur && ENTITE.test(lecteur) && tts && ENTITE.test(tts)) {
         try {
-          await deps.ha.call("tts", "speak", [tts], { media_player_entity_id: lecteur, message: pourTous });
+          // B2 : retenue pendant le Bureau (site/bureau.ts), musique baissée pendant qu'elle est dite.
+          await direAnnonce(o.sorte ?? "maison", pourTous, () => deps.ha!.call("tts", "speak", [tts], { media_player_entity_id: lecteur, message: pourTous }));
           fait.maison = true;
         } catch {
           deps.log("[rappels] la voix d'Igor n'a pas pu dire un rappel dans la maison");

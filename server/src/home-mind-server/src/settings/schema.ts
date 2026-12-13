@@ -76,6 +76,7 @@ const MUSIQUE = "Reconnaissance musicale";
 const AGENDA = "Agenda";
 const DEGRADE = "Mode dégradé des appareils";
 const SON = "Son de la maison";
+const MUR_B2 = "Musique et navigateur du mur";
 
 export const REGLAGES: readonly DefReglage[] = [
   // Igor
@@ -146,6 +147,10 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "appareils_cle_site", famille: DEGRADE, titre: "Donner aussi la clé Mistral du site aux appareils", aide: "Quand la « Clé Mistral des appareils (mode dégradé) » est vide, le téléphone et l'autoradio reçoivent la clé Mistral principale du site pour parler à Igor quand le site est injoignable. En cas de vol d'un appareil, il faudra révoquer la clé principale du site. Une clé dédiée aux appareils évite cela.", type: "interrupteur", defaut: false, redemarrage: false, valider: z.boolean() },
   // Son de la maison (son/client.ts) : l'API de la machine du son, lue à chaud (process.env à chaque appel) ; le jeton est un secret (plus bas).
   { cle: "son_url", famille: SON, titre: "Son de la maison : adresse", aide: "L'adresse de l'API du son (la machine du son), par exemple http://192.168.1.30:8790. http:// seulement vers une adresse privée (10.x, 172.16 à 172.31, 192.168.x) ; https:// vers une adresse privée ou un nom du réseau local (sans point, ou finissant par .lan, .local, .internal, .home.arpa), jamais un serveur public. Le jeton se saisit plus bas. Vide : pas de réglage du son depuis Igor.", type: "texte", defaut: "", redemarrage: false, env: "SON_URL", valider: z.string().max(300).refine((v) => v === "" || adresseSonValide(v), "http://<adresse privée>:<port> ou https://<adresse privée ou nom local>, sans identifiant ni requête") },
+  // Musique (musique/ma.ts) et navigateur du mur (site/lecture/pages.ts) : lus à chaud (process.env à chaque appel).
+  { cle: "musique_lecteur", famille: MUR_B2, titre: "Musique : lecteur par défaut", aide: "Le lecteur de Music Assistant où Igor joue la musique, par exemple media_player.salon. Vide : le premier lecteur de Music Assistant.", type: "texte", defaut: "", redemarrage: false, env: "MUSIQUE_LECTEUR", valider: ligne(100, /^(media_player\.[a-z0-9_]{1,80})?$/, "media_player.<nom>") },
+  { cle: "musique_entree", famille: MUR_B2, titre: "Musique : identifiant de Music Assistant", aide: "L'identifiant de l'intégration Music Assistant dans Home Assistant (config_entry_id : Paramètres › Appareils et services › Music Assistant, dans l'adresse de la page). Vide : ni recherche ni bibliothèque.", type: "texte", defaut: "", redemarrage: false, env: "MUSIQUE_ENTREE", valider: ligne(64, /^([A-Za-z0-9_-]{6,64})?$/, "lettres, chiffres, _ et -") },
+  { cle: "mur_pages_admin", famille: MUR_B2, titre: "Mur : pages d'administration", aide: "Une ligne par page : « Nom|https://adresse ». Ouvertes dans le vrai navigateur du mur, jamais par le mode lecture. https seulement, 12 au plus.", type: "liste", defaut: [], redemarrage: false, env: "MUR_PAGES_ADMIN", valider: liste(/^[^|,\n]{1,40}\|https:\/\/[^\s,|]{3,300}$/, "Nom|https://adresse", 12) },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];

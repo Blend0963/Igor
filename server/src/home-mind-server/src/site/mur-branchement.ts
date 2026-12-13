@@ -44,6 +44,7 @@ import { RecentsMur, fichierRecents } from "./mur/recents.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa } from "./mur/maison.js";
+import type { B2 } from "./b2-branchement.js";
 
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
@@ -97,6 +98,8 @@ export function brancherMur(o: {
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; composition?: Composition }>;
   reachOf: (role: Role) => Promise<DeviceReach>;
+  /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
+  b2?: Pick<B2, "routeurMur" | "niveau1">;
   log?: (line: string) => void;
   /** Écrans du mur (B1, site/mur/ecrans.ts) : les sources de l'accueil, de Maison, de Nuit et de l'Explorer. */
   ecrans?: {
@@ -156,6 +159,7 @@ export function brancherMur(o: {
     plafond: new PlafondToile(),
     tableau,
     apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
+    ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),
   };
 
   // Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/ecrans.ts).
@@ -218,7 +222,7 @@ export function brancherMur(o: {
     siteApi: apiDuMur(o.siteApi, o.son),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
-    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []), ...(o.pieces ? [o.pieces] : [])],
+    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : [])],
     log,
   }));
 

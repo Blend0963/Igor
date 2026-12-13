@@ -21,7 +21,18 @@ from .client import Refuse, Silence, SiteErreur
 FRAIS_PASSE_MS = 120_000   # un ordre plus vieux est ignoré
 FRAIS_FUTUR_MS = 300_000   # un ordre trop loin dans le futur aussi
 ATTENTES_S = (5, 10, 30, 60)
-KINDS = ("ecran", "luminosite")
+KINDS = ("ecran", "luminosite", "lien")
+LIEN_MAX = 2000
+
+
+def lien_valide(valeur) -> bool:
+    """« Ouvrir une page » (B2) : https seulement, sans identifiant, sans espace ni caractère de contrôle."""
+    if not isinstance(valeur, str) or not valeur.startswith("https://") or len(valeur) > LIEN_MAX:
+        return False
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in valeur):
+        return False
+    hote = valeur[len("https://"):].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    return bool(hote) and "@" not in hote
 PRISE = "/run/igor-mur/agent.sock"
 
 
@@ -51,7 +62,11 @@ class Agent:
         pret = (
             kind in KINDS
             and self.frais(data.get("at"))
-            and (valeur in ("on", "off") if kind == "ecran" else isinstance(valeur, (str, int, float)) and not isinstance(valeur, bool))
+            and (
+                valeur in ("on", "off") if kind == "ecran"
+                else lien_valide(valeur) if kind == "lien"
+                else isinstance(valeur, (str, int, float)) and not isinstance(valeur, bool)
+            )
         )
         if pret:
             self.diffuser({"kind": kind, "value": valeur})

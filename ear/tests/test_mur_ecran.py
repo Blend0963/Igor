@@ -129,3 +129,14 @@ def test_servir_lit_la_prise_et_se_reconnecte():
     t.join(2)
     assert recu == ["ecouter\n", "ecouter\n"]
     assert [a[-1] for a in ex.appels] == ["true", "false"]
+
+
+def test_lien_ouvert_dans_le_navigateur_sans_shell(monkeypatch):
+    from igor_mur.ecran import Ecran
+    appels = []
+    monkeypatch.setenv("IGOR_MUR_NAVIGATEUR", "firefox --new-window")
+    e = Ecran(executer=lambda args, **k: appels.append(args), log=lambda m: None)
+    e.traiter('{"kind":"lien","value":"https://exemple.fr/a"}')
+    e.traiter('{"kind":"lien","value":"http://exemple.fr/a"}')
+    e.traiter('{"kind":"lien","value":"https://exemple.fr/a; rm -rf ~"}')
+    assert appels == [["firefox", "--new-window", "https://exemple.fr/a"]]

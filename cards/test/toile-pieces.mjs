@@ -112,7 +112,7 @@ const browser = await chromium.launch();
       graphique: q(f({ type: "graphique", entites: ["sensor.a"], heures: 24 })).localName,
       homelab: q(f({ type: "homelab" })).localName,
       carte: q(f({ type: "carte", id: "x", config: { type: "custom:igor-clock-card" } })).localName,
-      inconnu: q(f({ type: "page", url: "http://x" })).localName,
+      inconnu: q(f({ type: "plan-de-vol", url: "http://x" })).localName,
     };
   });
   check("météo : igor-weather-card", tags.meteo === "igor-weather-card");

@@ -179,6 +179,16 @@
       case "commandes": return "Commandes";
       case "recette": return String(p.titre || "Recette");
       case "explorer": return "Carte";
+      // B2 : musique, agenda, listes, page, suivi (pieces-b2.js).
+      case "musique": return "Musique";
+      case "bibliotheque": return "Bibliothèque";
+      case "enceintes": return "Enceintes";
+      case "morceau": return String(p.titre || "Morceau");
+      case "agenda": return "Agenda";
+      case "taches": return "Tâches";
+      case "courses": return "Courses";
+      case "page": return "Page";
+      case "suivi": return String(p.titre || "Suivi");
       default: return "Pièce";
     }
   }

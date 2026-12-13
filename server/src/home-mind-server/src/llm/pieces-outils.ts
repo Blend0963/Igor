@@ -38,6 +38,16 @@ const REFS_COURTS: Record<string, string> = {
   "graphique-valeurs": '{"type": "line"|"bar"|"area"|"stacked"|"pie", "title"?, "unit"?, "labels": [...], "series": [{"name", "data": [...]}]}: real values from tools only',
   commandes: "{} (built by the server from this turn's call_service)",
   recette: '{"titre"?: "…", "etapes": ["…"]}',
+  // B2 : la musique et la vie de la maison (musique/pieces.ts, pieces/resolveurs-vie.ts).
+  musique: '{"lecteur"?: "media_player.x"}: what plays and the queue (the house player by default)',
+  bibliotheque: '{"onglet"?: "pour-vous"|"playlists"|"favoris"|"recents"|"albums"|"radios"|"reconnues", "recherche"?: "…"}',
+  enceintes: "{}: the speakers and their groups",
+  morceau: '{"reconnue": "<id of a recognised song>"} | {"deezer": "<digits>"}: one song, with Play at home / Add to queue',
+  agenda: '{"jour"?: "aujourdhui"|"demain"|"AAAA-MM-JJ"}: the person\'s agenda of that day',
+  taches: '{"liste"?: "Travail"}: a to-do list of the person\'s notes',
+  courses: '{"liste"?: "Courses"}: the shopping list',
+  page: '{"url": "https://…"}: a web page to open',
+  suivi: '{"gabarit": "Libellé : {taches:Liste}\\nÉchéance : {agenda:mot}\\nReste : {reste:Liste}"}: a follow-up board, written once, filled by the server from notes, lists and agenda',
 };
 
 /** Les définitions des quatre outils, pour les types que cet écran dessine. */

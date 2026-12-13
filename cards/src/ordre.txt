@@ -111,6 +111,7 @@ shared/pieces/piece-recette.js
 shared/pieces/piece-absente.js
 shared/pieces/fabriquer.js
 shared/pieces/piece-passages.js
+shared/pieces/pieces-b2.js
 shared/pieces/igor-composition.js
 wall/toile/piece-explorer.js
 wall/toile/toile-verrou.js
@@ -123,6 +124,7 @@ wall/toile/toile-recents.js
 wall/toile/toile-nuit.js
 wall/toile/toile-explorer.js
 wall/toile/toile-ecrans.js
+wall/toile/toile-b2.js
 wall/toile/igor-toile.js
 shared/register.js
 wall/no-top-bar.js

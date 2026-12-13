@@ -109,6 +109,8 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
       });
+      // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
+      this.b2 = toileB2(this);
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;

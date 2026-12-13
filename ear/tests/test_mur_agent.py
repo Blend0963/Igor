@@ -230,3 +230,13 @@ def test_boucle_traite_les_ordres_du_flux():
     a.boucle(arret, dormir=lambda s: arret.set() or True)
     assert vus == [{"kind": "ecran", "value": "off"}]
     assert site.recus == [["o1"]]
+
+
+def test_lien_https_relaye_et_le_reste_ignore():
+    a = Agent(FauxSite(), prise=prise_courte())
+    vus = []
+    a.diffuser = vus.append
+    a.traiter("ordre", {"id": "o1", "at": T, "kind": "lien", "value": "https://exemple.fr/page"})
+    for mauvais in ("http://exemple.fr", "https://moi:mdp@exemple.fr/", "https://exemple.fr/a b", "javascript:alert(1)", "https://", 42):
+        a.traiter("ordre", {"id": "o2", "at": T, "kind": "lien", "value": mauvais})
+    assert vus == [{"kind": "lien", "value": "https://exemple.fr/page"}]

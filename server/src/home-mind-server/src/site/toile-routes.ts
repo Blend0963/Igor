@@ -50,6 +50,8 @@ export interface ToileDeps {
   alarmes: () => string[];
   plafond: PlafondToile;
   tableau: TableauToile;
+  /** B2 : les phrases de niveau 1 de la musique et du Bureau (site/b2-branchement.ts), essayées en premier. */
+  niveau1?: ReadonlyArray<(question: string, o: { appareil?: string; role: Role }) => Promise<PlanToile | undefined>>;
   /** Les questions en attente, par mur (pieces/question-attente.ts). */
   questions?: QuestionsEnAttente;
   now?: () => number;
@@ -177,6 +179,15 @@ export function createToileRouter(d: ToileDeps): Router {
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : undefined;
     const types = lireTypesAnnonces(req.headers["x-igor-pieces"]);
     // La réponse à la question en attente (« la troisième », « oui ») : un tour d'Igor, la question rappelée.
+    // B2 : la musique et le Bureau (niveau 1, sans modèle), avant tout le reste.
+    for (const n1 of d.niveau1 ?? []) {
+      const p = await n1(question, { ...(appareil ? { appareil } : {}), role }).catch(() => undefined);
+      if (!p) continue;
+      const plein = await remplir(p, contexteMur(d, role, cartes));
+      d.tableau.publier(plein, "mur");
+      res.json({ plan: pourLeRole(plein, cartes) });
+      return;
+    }
     const reponseAttendue = appareil ? questions.repondre(appareil, question) : undefined;
     const simple = reponseAttendue ? undefined : reconnaitreToile(question, camerasLisibles(d, role, cartes));
     if (simple) {

@@ -318,7 +318,7 @@
   // Une réponse peut porter une composition (météo, question, appareils…). Les pièces sont dessinées par
   // <igor-composition>, du paquet de cartes d'Igor, chargé seulement quand une réponse en a ; sans lui,
   // une ligne de texte les nomme. Les boutons ✦ et les questions ne répondent que dans la dernière réponse.
-  var PIECES_TYPES = "meteo,question,formulaire,texte,graphique-valeurs,commandes,appareils,recette";
+  var PIECES_TYPES = "meteo,question,formulaire,texte,graphique-valeurs,commandes,appareils,recette,musique,bibliotheque,enceintes,morceau,agenda,taches,courses,page,suivi";
   var cartes = null;
   function chargerCartes() {
     if (window.IgorPieces) return Promise.resolve(true);
@@ -344,6 +344,10 @@
       e.setComposition(c, {
         agir: "/site/api/pieces/agir",
         meteo: function (lieu) { return "/site/api/pieces/meteo?lieu=" + encodeURIComponent(lieu); },
+        // B2 : la porte de la musique du site (droit du son) ; une page ou un lien s'ouvrent dans un onglet.
+        musique: "/site/api/musique/lecteur",
+        lien: function (u) { if (/^https:\/\//.test(String(u))) window.open(String(u), "_blank", "noopener"); return Promise.resolve("Ouvert dans un onglet."); },
+        lirePage: function (u) { if (/^https:\/\//.test(String(u))) window.open(String(u), "_blank", "noopener"); },
         envoyer: actif && S.parler ? function (t) { if (!S.envoi) envoyer(t, []); } : null
       });
     });

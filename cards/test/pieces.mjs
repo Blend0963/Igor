@@ -79,14 +79,14 @@ const METEO_OK = { etat: "ok", lieu: { id: "maison", nom: "Maison" }, quand: "ma
 {
   const plan = { v: 1, phrase: "Quelle lampe ?", niveau: 2, raison: "essai", suite: [], question: "pQ000000001", pieces: [
     { id: "pQ000000001", type: "question", sorte: "question", ref: { question: "Quelle lampe ?", choix: [{ texte: "Salon" }, { texte: "Cuisine", detail: "au-dessus de l'évier" }] }, donnees: {}, vit_jusqua: Date.now() + 60000 },
-    { id: "pQ000000002", type: "musique", sorte: "native", titre: "<b>Morceau</b>", ref: {}, donnees: {} },
+    { id: "pQ000000002", type: "plan-de-vol", sorte: "native", titre: "<b>Morceau</b>", ref: {}, donnees: {} },
     { id: "pQ000000003", type: "texte", sorte: "composee", ref: { titre: "Note", corps: "<img src=x onerror=\"window.__pwn=1\"> bonjour" }, donnees: {} }] };
   const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 1, plan }, plan: { v: 1, phrase: "C'est allumé.", niveau: 2, raison: "essai", pieces: [], suite: [] } });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile");
   await page.waitForTimeout(1000);
   check("question : étiquette « question » (ambre), les deux choix", (await dansToile(page, (r) => r.querySelector(".piece[data-type=question] .badge").textContent)) === "question"
     && (await dansToile(page, (r) => r.querySelector(".piece[data-type=question] .contenu > *").shadowRoot.querySelectorAll(".choix button").length)) === 2);
-  check("repli : « Cette pièce n'existe pas encore ici », le titre en texte", (await dansToile(page, (r) => r.querySelector(".piece[data-type=musique] .contenu > *").shadowRoot.textContent)).includes("Cette pièce n'existe pas encore ici (« <b>Morceau</b> »)"));
+  check("repli : « Cette pièce n'existe pas encore ici », le titre en texte", (await dansToile(page, (r) => r.querySelector(".piece[data-type=plan-de-vol] .contenu > *").shadowRoot.textContent)).includes("Cette pièce n'existe pas encore ici (« <b>Morceau</b> »)"));
   check("texte : le balisage du modèle reste du texte", (await dansToile(page, (r) => r.querySelector(".piece[data-type=texte] .contenu > *").shadowRoot.querySelector(".defile").textContent)).startsWith("<img") && !(await page.evaluate(() => window.__pwn)));
   await toucher(page, (r) => [...r.querySelector(".piece[data-type=question] .contenu > *").shadowRoot.querySelectorAll(".choix button")].find((b) => b.textContent.startsWith("Cuisine")));
   await page.waitForTimeout(800);
