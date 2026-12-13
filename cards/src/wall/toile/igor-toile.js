@@ -342,7 +342,7 @@
       if (!this.pieces.length && this.plan && (this.plan.pieces || []).length) this.accueil();
     }
     vider(oublier) {
-      this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer(); });
+      this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer("accueil"); });
       this.pieces = [];
       this.pile.replaceChildren();
       if (this.suite) this.suite.replaceChildren();

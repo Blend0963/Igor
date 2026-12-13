@@ -22964,10 +22964,10 @@
   }
   if (!customElements.get("igor-piece-calculatrice")) customElements.define("igor-piece-calculatrice", IgorPieceCalculatrice);
   // ----- la pièce « minuteur » de la toile -----
-  // Le décompte, son nom, et « Fini » à la fin avec un son court joué par la page.
-  // L'heure de fin est gardée dans sessionStorage : un rechargement de la page
-  // (relance du kiosque) retrouve le même décompte. La croix ou « Accueil »
-  // l'oublient (fermer()).
+  // Le décompte, son nom, et « Fini » à la fin avec un son court joué par la page. Le minuteur vit dans le
+  // magasin des minuteurs du mur (toile-minuteurs.js, un seul magasin) : il apparaît aussi à l'accueil et dans
+  // le panneau « Minuteur », survit à un rechargement de la page et ne sonne qu'une fois. La croix de la pièce
+  // l'arrête ; « Accueil » le laisse tourner (il reste à l'accueil), et n'oublie que s'il est fini.
   function toileDuree(s) {
     s = Math.max(0, Math.ceil(s));
     var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
@@ -22994,18 +22994,31 @@
     setPiece(p) {
       this.secondes = Math.max(1, Math.min(86400, Math.round(Number(p && p.secondes) || 60)));
       this.nom = String((p && p.nom) || "").slice(0, 60);
-      this.cle = "igor-toile-minuteur:" + this.nom + ":" + this.secondes;
-      var garde = null;
-      try { garde = JSON.parse(sessionStorage.getItem(this.cle) || "null"); } catch (e) { garde = null; }
-      // Un minuteur fini depuis plus de 10 minutes ne se « retrouve » pas : on recommence.
-      if (garde && typeof garde.fin === "number" && (garde.pause != null || garde.fin > Date.now() - 600000)) { this.fin = garde.fin; this.pause = garde.pause; this.sonne = garde.fin <= Date.now(); }
+      this.cle = "piece:" + (p && typeof p.id === "string" ? p.id + ":" : "") + this.nom + ":" + this.secondes;
+      var garde = toileMinuteurParCle(this.cle);
+      // Un minuteur fini depuis plus de 2 minutes est déjà sorti du magasin : on recommence.
+      if (garde) { this.id = garde.id; this.local = null; }
       else this.depart();
     }
-    depart() { this.fin = Date.now() + this.secondes * 1000; this.pause = null; this.sonne = false; this.garder(); }
-    garder() { try { sessionStorage.setItem(this.cle, JSON.stringify({ fin: this.fin, pause: this.pause })); } catch (e) { /* navigation privée */ } }
-    fermer() { try { sessionStorage.removeItem(this.cle); } catch (e) { /* rien */ } }
-    reste() { return this.pause != null ? this.pause : Math.max(0, (this.fin - Date.now()) / 1000); }
-    enCours() { return this.reste() > 0 || Date.now() - this.fin < 120000; }
+    depart() {
+      if (this.id) toileMinuteursRetirer(this.id);
+      var m = toileMinuteursAjouterMs(this.secondes * 1000, this.nom || toileDuree(this.secondes), this.cle);
+      // Magasin plein (8 minuteurs) : la pièce garde son décompte pour elle seule.
+      this.id = m ? m.id : null;
+      this.local = m ? null : { id: "", fin: Date.now() + this.secondes * 1000, duree: this.secondes * 1000, sonne: false, pause: null };
+    }
+    minuteur() { return this.local || (this.id ? toileMinuteur(this.id) : null); }
+    changer(f) { if (this.local) f(this.local); else if (this.id) toileMinuteurChanger(this.id, f); }
+    fermer(pourquoi) {
+      if (!this.id) return;
+      var m = toileMinuteur(this.id);
+      // « Accueil » (vider) : un minuteur qui tourne reste à l'accueil ; la croix l'arrête.
+      if (pourquoi === "accueil" && m && (m.pause != null || m.fin > Date.now())) return;
+      toileMinuteursRetirer(this.id);
+    }
+    reste() { var m = this.minuteur(); return m ? toileMinuteurReste(m) / 1000 : 0; }
+    enPause() { var m = this.minuteur(); return !!(m && m.pause != null); }
+    enCours() { var m = this.minuteur(); return !!m && (m.pause != null || m.fin > Date.now() - 120000); }
     connectedCallback() {
       if (!this.cle) this.setPiece({});
       if (!this.r) {
@@ -23029,15 +23042,21 @@
         var bt = el("div", "bt", this.r);
         this.bp = el("button", "", bt, "Pause"); this.bp.type = "button";
         this.bp.addEventListener("click", () => {
-          if (this.pause != null) { this.fin = Date.now() + this.pause * 1000; this.pause = null; }
-          else if (this.reste() > 0) this.pause = this.reste();
-          this.garder(); this.dessiner();
+          this.changer(function (m) {
+            if (m.pause != null) { m.fin = Date.now() + m.pause; m.pause = null; }
+            else if (m.fin > Date.now()) m.pause = m.fin - Date.now();
+          });
+          this.dessiner();
         });
         var plus = el("button", "", bt, "+1 min"); plus.type = "button";
         plus.addEventListener("click", () => {
-          if (this.pause != null) this.pause += 60;
-          else { this.fin = Math.max(this.fin, Date.now()) + 60000; this.sonne = false; }
-          this.garder(); this.dessiner();
+          if (!this.minuteur()) this.depart();
+          this.changer(function (m) {
+            if (m.pause != null) m.pause += 60000;
+            else { m.fin = Math.max(m.fin, Date.now()) + 60000; m.sonne = false; }
+            m.duree += 60000;
+          });
+          this.dessiner();
         });
         var re = el("button", "", bt, "Recommencer"); re.type = "button";
         re.addEventListener("click", () => { this.depart(); this.dessiner(); });
@@ -23048,15 +23067,18 @@
     }
     disconnectedCallback() { clearInterval(this.tic); this.tic = null; }
     dessiner() {
-      var s = this.reste(), fini = s <= 0;
+      var m = this.minuteur();
+      // Le magasin fait sonner une seule fois, que ce soit ici, à l'accueil ou dans le panneau.
+      if (m && !this.local && !m.sonne && m.pause == null && m.fin <= Date.now()) { toileMinuteursTic(); m = this.minuteur(); }
+      var s = this.reste(), fini = s <= 0, total = m ? m.duree / 1000 : this.secondes;
       this.n.textContent = this.nom ? "Minuteur · " + this.nom : "Minuteur";
       this.n.hidden = this.dansCadre();
       this.v.textContent = fini ? "Fini" : toileDuree(s);
       this.r.classList.toggle("fini", fini);
-      this.j.style.transform = "scaleX(" + Math.max(0, Math.min(1, s / this.secondes)).toFixed(4) + ")";
-      this.bp.textContent = this.pause != null ? "Reprendre" : "Pause";
+      this.j.style.transform = "scaleX(" + Math.max(0, Math.min(1, s / Math.max(1, total))).toFixed(4) + ")";
+      this.bp.textContent = this.enPause() ? "Reprendre" : "Pause";
       this.bp.disabled = fini;
-      if (fini && !this.sonne) { this.sonne = true; toileSon(); }
+      if (fini && this.local && !this.local.sonne) { this.local.sonne = true; toileSon(); }
     }
     // Dans un cadre de la toile, le nom est déjà dans sa tête.
     dansCadre() { return !!(this.parentNode && this.parentNode.classList && this.parentNode.classList.contains("contenu")); }
@@ -23064,9 +23086,11 @@
   }
   if (!customElements.get("igor-piece-minuteur")) customElements.define("igor-piece-minuteur", IgorPieceMinuteur);
   // ----- les minuteurs multiples du mur -----
-  // Un magasin de minuteurs (sessionStorage du mur : ils survivent à un rechargement de la page, pas à la
-  // fermeture du kiosque), lancés depuis l'accueil (« Minuteur ») ; chacun sonne une fois à sa fin (toileSon,
-  // piece-minuteur.js). La toile reste ouverte tant qu'un minuteur tourne (toileMinuteursEnCours).
+  // Un seul magasin de minuteurs (sessionStorage du mur : ils survivent à un rechargement de la page, pas à la
+  // fermeture du kiosque), lancés depuis l'accueil (« Minuteur ») ou par la pièce « minuteur » de la toile
+  // (piece-minuteur.js, repérée par `cle`) ; chacun sonne une fois à sa fin (toileSon), où qu'il soit montré.
+  // `pause` : les millisecondes qui restaient quand on l'a mis en pause (sa fin ne compte plus).
+  // La toile reste ouverte tant qu'un minuteur tourne (toileMinuteursEnCours).
   var TOILE_MINUTEURS = "igor.mur.minuteurs";
   function toileMinuteursLire() {
     var l = [];
@@ -23075,21 +23099,38 @@
   }
   function toileMinuteursEcrire(l) { try { sessionStorage.setItem(TOILE_MINUTEURS, JSON.stringify(l.slice(0, 8))); } catch (e) { /* rien */ } }
   function toileMinuteursAjouter(minutes, nom) {
+    return toileMinuteursAjouterMs(minutes * 60000, nom || minutes + " min");
+  }
+  // `cle` : la pièce de la toile qui l'a lancé (pour le retrouver après un rechargement).
+  function toileMinuteursAjouterMs(ms, nom, cle) {
     var l = toileMinuteursLire();
     if (l.length >= 8) return null;
-    var m = { id: "m" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), fin: Date.now() + minutes * 60000, duree: minutes * 60000, nom: String(nom || minutes + " min").slice(0, 30), sonne: false };
+    var m = { id: "m" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), fin: Date.now() + ms, duree: ms, nom: String(nom || "Minuteur").slice(0, 30), sonne: false };
+    if (cle) m.cle = String(cle).slice(0, 120);
     l.push(m);
     toileMinuteursEcrire(l);
     return m;
   }
+  function toileMinuteur(id) { return toileMinuteursLire().filter(function (m) { return m.id === id; })[0] || null; }
+  function toileMinuteurParCle(cle) { return toileMinuteursLire().filter(function (m) { return m.cle === cle; })[0] || null; }
+  // Change un minuteur du magasin (f reçoit l'objet et le modifie) ; rend le minuteur, ou null s'il n'y est plus.
+  function toileMinuteurChanger(id, f) {
+    var l = toileMinuteursLire(), m = l.filter(function (x) { return x.id === id; })[0];
+    if (!m) return null;
+    f(m);
+    toileMinuteursEcrire(l);
+    return m;
+  }
+  // Ce qui reste (ms) : figé en pause, sinon jusqu'à la fin.
+  function toileMinuteurReste(m) { return m.pause != null ? Math.max(0, m.pause) : Math.max(0, m.fin - Date.now()); }
   function toileMinuteursRetirer(id) { toileMinuteursEcrire(toileMinuteursLire().filter(function (m) { return m.id !== id; })); }
-  function toileMinuteursEnCours() { var t = Date.now(); return toileMinuteursLire().some(function (m) { return m.fin > t; }); }
+  function toileMinuteursEnCours() { var t = Date.now(); return toileMinuteursLire().some(function (m) { return m.pause != null || m.fin > t; }); }
   // Fait sonner ceux qui viennent de finir (une fois chacun) ; rend la liste.
   function toileMinuteursTic() {
     var l = toileMinuteursLire(), t = Date.now(), change = false;
-    l.forEach(function (m) { if (!m.sonne && m.fin <= t) { m.sonne = true; change = true; toileSon(); } });
-    // Un minuteur fini part de la liste 2 minutes après sa fin.
-    var garde = l.filter(function (m) { return m.fin > t - 120000; });
+    l.forEach(function (m) { if (!m.sonne && m.pause == null && m.fin <= t) { m.sonne = true; change = true; toileSon(); } });
+    // Un minuteur fini part de la liste 2 minutes après sa fin ; un minuteur en pause reste.
+    var garde = l.filter(function (m) { return m.pause != null || m.fin > t - 120000; });
     if (change || garde.length !== l.length) toileMinuteursEcrire(garde);
     return garde;
   }
@@ -23117,9 +23158,10 @@
       liste.replaceChildren();
       var t = Date.now();
       toileMinuteursTic().forEach(function (m) {
-        var l = el("div", "m" + (m.fin <= t ? " fini" : ""), liste);
+        var fini = m.pause == null && m.fin <= t;
+        var l = el("div", "m" + (fini ? " fini" : ""), liste);
         el("span", "n", l, m.nom);
-        el("b", "", l, m.fin <= t ? "Terminé" : toileReste(m.fin - t));
+        el("b", "", l, fini ? "Terminé" : toileReste(toileMinuteurReste(m)) + (m.pause != null ? " · pause" : ""));
         var x = el("button", "", l, "Arrêter");
         x.type = "button";
         x.addEventListener("click", function () { toileMinuteursRetirer(m.id); dessiner(); });
@@ -24563,7 +24605,7 @@
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
       cours.replaceChildren();
       var t = Date.now();
-      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
+      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.pause != null ? "⏸ " + toileReste(m.pause) : m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
       if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {
@@ -25495,7 +25537,7 @@
       if (!this.pieces.length && this.plan && (this.plan.pieces || []).length) this.accueil();
     }
     vider(oublier) {
-      this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer(); });
+      this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer("accueil"); });
       this.pieces = [];
       this.pile.replaceChildren();
       if (this.suite) this.suite.replaceChildren();

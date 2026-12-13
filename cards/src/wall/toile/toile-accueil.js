@@ -83,7 +83,7 @@
       date.textContent = TOILE_JOURS[d.getDay()] + " " + d.getDate() + " " + TOILE_MOIS[d.getMonth()];
       cours.replaceChildren();
       var t = Date.now();
-      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
+      toileMinuteursTic().forEach(function (m) { el("span", "", cours, m.pause != null ? "⏸ " + toileReste(m.pause) : m.fin > t ? "⏱ " + toileReste(m.fin - t) : "⏱ terminé"); });
       if (!panneau.el.hidden) panneau.dessiner();
     }
     function lireMeteo() {
