@@ -116,7 +116,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -152,6 +152,12 @@
       this.b2 = toileB2(this);
       // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
       toileMusique(this, this.b2);
+      // Les fenêtres (toile-fenetres.js) : les pièces hors conversation, au-dessus de l'écran, jamais sur la barre.
+      this.fenetres = new FenetresMur(r, {
+        hautBarre: () => parseFloat(getComputedStyle(this).getPropertyValue("--barre-h")) || 164,
+        fabriquer: (piece, corps) => this.fabriquerFenetre(piece, corps),
+        versRecents: (piece, jete, meta) => this.versRecents(piece, jete, meta),
+      });
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;
@@ -254,6 +260,7 @@
         this.hassCourant = h;
         this.veille.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
+        this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
       }).catch(() => {});
     }
     lireCompteur() {
@@ -296,6 +303,7 @@
       if (ferme) {
         // Rien de la maison ne reste à l'écran : pièces, veille, menus, clavier, états.
         this.fermerTout();
+        this.fenetres.oublier();
         this.envoi++;
         this.vider(false); this.viderFil();
         this.cle = null; this.plan = null; this.ici = false;
@@ -350,6 +358,25 @@
       this.pieces.push(entree);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
+    }
+    // ----- les fenêtres : une pièce hors conversation -----
+    // `rang` : le rang de la pièce dans plan.pieces, `recentId` : le Récent du plan d'où elle vient (absent : jamais jetée côté site).
+    ouvrirFenetre(piece, rang, recentId) {
+      return this.fenetres.ouvrir(piece, toileTitre(piece), { recent_id: typeof recentId === "string" && recentId ? recentId : null, rang: Number.isInteger(rang) && rang >= 0 && rang <= 2 ? rang : null });
+    }
+    fabriquerFenetre(piece, corps) {
+      var ctx = this.contexte();
+      var node = fabriquerPiece(piece, this.hassCourant, ctx);
+      corps.appendChild(node);
+      piecesDessinerBoutons(corps.parentNode, piece && piece.boutons, piecesCtxDe(ctx, node), piece);
+      return node;
+    }
+    // La croix et « Accueil » rangent aux Récents (le plan y est déjà) ; la corbeille appelle le site, si l'on connaît le Récent.
+    versRecents(piece, jete, meta) {
+      if (!jete || !meta || !meta.recent_id) return;
+      var corps = { recent_id: meta.recent_id };
+      if (meta.rang !== null && meta.rang !== undefined) corps.piece = meta.rang;
+      this.poster(this.api + "/toile/recents/jeter", corps).catch(function () {});
     }
     // Glisser une pièce vers le bas la ferme (au-delà de 160 px) ; en deçà, elle revient.
     glisser(entree) {
@@ -451,6 +478,7 @@
       this.fermerTout();
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
+      this.fenetres.toutRanger();
       // Une confirmation restée ouverte dans un écran (Maison) : comme « Annuler ».
       [].forEach.call(this.r.querySelectorAll(".ecrans .p-confirmer button:not(.oui)"), function (b) { b.click(); });
       this.ecarter();
