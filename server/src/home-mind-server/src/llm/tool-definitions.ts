@@ -78,9 +78,11 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       "Call a Home Assistant service to control devices (turn on/off lights, set thermostat, etc.). " +
       "Services that return data (weather.get_forecasts, calendar.get_events, todo.get_items, ...) " +
       "work too: their result comes back in `service_response`, with no extra flag needed. " +
-      "FORECASTS: weather entities do NOT carry a forecast in their attributes. For tomorrow's " +
-      "weather, rain, or any forecast, call weather.get_forecasts with entity_id set to the weather " +
-      "entity and data {\"type\": \"daily\"} (or \"hourly\"), then read service_response.",
+      "WEATHER: never pick a weather entity yourself (a house can have several: the car's, another place's). " +
+      "When the piece tool `montrer` is offered, show {type: \"meteo\", ref: {lieu: \"maison\"}}: the server reads the " +
+      "house's weather itself. Otherwise use weather.get_forecasts ONLY on the house's weather entity named in the " +
+      "room map (weather.home / forecast_home, or the one named like the home zone), with data {\"type\": \"daily\"} " +
+      "(or \"hourly\"), then read service_response; if you cannot tell which one is the house's, say so.",
     parameters: {
       type: "object",
       properties: {

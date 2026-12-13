@@ -16,6 +16,7 @@
  * modèle ; aucun nom de personne, aucun titre d'agenda, aucun article de la liste.
  * Une source dont il manque le nécessaire (igor-geo, la mémoire, le réglage) est absente.
  */
+import { meteoDeLaMaison } from "../ha/meteo-maison.js";
 import type { SiteContexte } from "../site/contexte.js";
 import type { LieuFaits, LieuSource, LieuSourceFn } from "./phrase-lieu.js";
 import { faitHoraires } from "./horaires-lieu.js";
@@ -134,7 +135,8 @@ export function lieuSources(site: SiteContexte, options: LieuSourcesOptions = {}
     const chezNous = maison ? point({ lat: maison.attributes?.latitude, lon: maison.attributes?.longitude }) : undefined;
     // La météo est celle de la maison : loin d'elle (ou sans savoir où elle est), on ne dit rien.
     if (!chezNous || metres(f, chezNous) > METEO_RAYON_M) return undefined;
-    const meteo = states.find((s) => s.entity_id.startsWith("weather."));
+    // L'entité de la maison, par une règle fixe (ha/meteo-maison.ts), jamais la première venue.
+    const meteo = meteoDeLaMaison(states);
     if (!meteo) return undefined;
     if (PLUIE.has(String(meteo.state))) return "Il pleut ou il neige en ce moment dans le secteur (météo de la maison).";
     const raw = await site.ha.call("weather", "get_forecasts", [meteo.entity_id], { type: "hourly" }, true);
