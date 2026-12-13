@@ -319,6 +319,23 @@ describe("les écrans du mur", () => {
   });
 });
 
+describe("quotas des gestes sans clé ou sans coût (M3, M4)", () => {
+  it("/toile/envoyer : 10 par minute et par mur, puis 429", async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: "Gare" })).status);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(2);
+    expect(codes.slice(0, 3)).not.toContain(429);
+  });
+  it("/toile/ecran/veille : 10 par minute et par mur, puis 429, même clé retirée", async () => {
+    cle = "off";
+    roleCourant = role({ wall: false });
+    verrouille = true;
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await post("/toile/ecran/veille", {})).status);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
 describe("« Éteindre l'écran » du mur", () => {
   it("met en veille ce mur seul, même clé retirée", async () => {
     cle = "off";

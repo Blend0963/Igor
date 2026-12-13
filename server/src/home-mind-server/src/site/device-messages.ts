@@ -40,6 +40,8 @@ export const POSITION_FRESH = 10 * 60_000;
 export const POSITION_EVERY = 5_000;
 export const STATE_EVERY = 2_000;
 export const QUEUE_MAX = 200;
+/** Les ordres dont on attend l'accusé en même temps (au-delà, `ordreSuivi` ne fait rien). */
+export const ACCUSES_MAX = 100;
 export const TITLE_MAX = 80;
 export const TEXT_MAX = 1000;
 const DAY = 86_400_000;
@@ -382,7 +384,7 @@ export class DeviceMessages {
   ordreSuivi(deviceId: string, order: Order, delaiMs: number): { id: string; resultat: Promise<"accuse" | "sans_accuse"> } | undefined {
     const checked = parseOrder(order);
     const device = this.activeDevice(deviceId);
-    if (!checked || !device || ORDRES_PERSONNELS.has(checked.kind)) return undefined;
+    if (!checked || !device || ORDRES_PERSONNELS.has(checked.kind) || this.accuses.size >= ACCUSES_MAX) return undefined;
     const [id] = this.enqueue([device], "ordre", { kind: checked.kind, value: checked.value });
     const resultat = new Promise<"accuse" | "sans_accuse">((resolve) => {
       const fin = setTimeout(() => { this.accuses.delete(id); resolve("sans_accuse"); }, delaiMs);

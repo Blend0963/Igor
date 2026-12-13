@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseRoles } from "./roles.js";
 import type { Device } from "./devices.js";
-import { cleanText, DeviceMessages, parseOrder, parsePosition, type Outgoing } from "./device-messages.js";
+import { ACCUSES_MAX, cleanText, DeviceMessages, parseOrder, parsePosition, type Outgoing } from "./device-messages.js";
 
 const ROLES = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, notify: true, sendPosition: true },
@@ -367,6 +367,12 @@ describe("un ordre suivi : l'accusé de réception de l'appareil", () => {
     const [id] = m.pending(TAB).filter((o) => o.event === "ordre").map((o) => String(o.data.id));
     m.ack(CAR, [id]);
     expect(await suivi!.resultat).toBe("sans_accuse");
+  });
+
+  it("les attentes d'accusé sont bornées : au-delà de ACCUSES_MAX, rien ne part (undefined)", () => {
+    const { m } = make();
+    for (let i = 0; i < ACCUSES_MAX; i++) expect(m.ordreSuivi(TAB, { kind: "ecran", value: "veille" }, 5_000), String(i)).toBeDefined();
+    expect(m.ordreSuivi(TAB, { kind: "ecran", value: "veille" }, 5_000)).toBeUndefined();
   });
 
   it("appareil inconnu ou retiré, ordre invalide ou personnel : rien ne part (undefined)", () => {

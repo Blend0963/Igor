@@ -366,6 +366,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   // touchers simultanés n'agissent qu'une fois (le second reçoit 409).
   const quota = new PhraseQuota(now, AGIR_PAR_MINUTE, AGIR_PAR_JOUR);
   const enCours = new Set<string>();
+  // Les gestes qui n'appellent ni le modèle ni Home Assistant mais mettent un ordre en file ou une notification
+  // chez le propriétaire : 10 par minute et par mur (M3, M4).
+  const quotaVeille = new PhraseQuota(now, 10, 500);
+  const quotaEnvoi = new PhraseQuota(now, 10, 200);
   const NON_MASQUE_MS = 24 * 3_600_000;
 
   // Oui, Non, Plus tard : « Oui » n'appelle jamais le modèle ; chaque règle a son geste. Le moment est recalculé
@@ -572,6 +576,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(404).json({ error: "aucun téléphone" });
       return;
     }
+    if (!quotaEnvoi.take(g.appareil)) {
+      res.status(429).json({ error: "trop de demandes" });
+      return;
+    }
     // Une pièce de la conversation peut envoyer un lieu sans nom : le téléphone en reçoit un par défaut.
     const nom = typeof b.nom === "string" && b.nom.trim() ? b.nom : NOM_PAR_DEFAUT;
     const n = d.envoyerDestination(personne, { value: mode as ModeDestination, nom, lat: b.lat, lon: b.lon });
@@ -590,6 +598,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     if (Object.keys((req.body ?? {}) as object).length) {
       res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!quotaVeille.take(appareil)) {
+      res.status(429).json({ error: "trop de demandes" });
       return;
     }
     let accuse: "accuse" | "sans_accuse" | "injoignable" = "injoignable";
