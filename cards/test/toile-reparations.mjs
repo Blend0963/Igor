@@ -223,7 +223,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
     "la Musique": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir")); await attendre(page, () => window.IgorToileB2.ouvert() === "musique"); },
     "la Musique, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir")); await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 .saisie textarea")); await toucher(page, (r) => r.querySelector(".musique-b2 .saisie textarea")); },
     "la Maison": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-maison")); },
-    "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.puces button[data-piece="entree"]')); await page.waitForTimeout(300); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
+    "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]')); await page.waitForTimeout(300); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
     "l'Explorer, une fiche ouverte": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-explorer")); await page.waitForTimeout(400); await toucher(page, (r) => [...r.querySelectorAll(".raccourcis button")].find((b) => b.textContent === "Boulangeries")); await page.waitForTimeout(600); await toucher(page, (r) => r.querySelector(".resultats button")); },
     "les Récents": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-recents")); },
     "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); await toucher(page, (r) => r.querySelector(".demander .champ")); },
@@ -252,7 +252,10 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   check("style : la bascule choisie (plus de bouton blanc)", choisi(await style(page, ".accueil .bascule button.on")));
   await toucher(page, (r) => r.querySelector(".rangee .vers-maison"));
   await page.waitForTimeout(500);
-  check("style : la puce de pièce choisie de Maison", choisi(await style(page, ".pan.maison .puces button.on")));
+  await page.evaluate(() => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".pan.maison .retour button"); if (b) b.click(); });
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
+  await page.waitForTimeout(300);
   check("style : l'onglet choisi de Maison", choisi(await style(page, ".pan.maison .onglets button.on")));
   check("style : le point choisi de la rangée (la référence)", choisi(await style(page, ".ecrans button.g.on")) || (await style(page, ".ecrans button.g.on")) === null);
   await accueil(page); await page.waitForTimeout(450);
@@ -503,7 +506,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   await page.waitForTimeout(800);
   await toucher(page, (r) => r.querySelector(".rangee .vers-maison"));
   await page.waitForTimeout(500);
-  await toucher(page, (r) => r.querySelector('.puces button[data-piece="reseau"]'));
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="reseau"]'));
   await page.waitForTimeout(500);
   check("Réseau : la ligne de synthèse en tête", (await texte(page, ".pan.maison .synthese")) === "2 conteneurs en marche · 1 arrêté · 1 mise à jour");
   const tuiles = await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .machine")].map((t) => ({ n: t.querySelector(".n").textContent, r: t.querySelector(".r").textContent, c: t.className, h: t.getBoundingClientRect().height, w: t.getBoundingClientRect().width })));

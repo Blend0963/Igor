@@ -25604,16 +25604,29 @@
     };
   }
   // ----- l'écran Maison du mur (croquis 126) -----
-  // Les pièces de Home Assistant (une rangée de puces, plus « Réseau et home lab »), puis un onglet par type :
+  // La Maison simplifiée : une tuile par pièce (son résumé : « 2 lumières allumées »), plus « Réseau et home lab » ; la tuile
+  // touchée ouvre les commandes de la pièce en grand (« ‹ Maison » revient), avec un onglet par type :
   // Lumières, Volets, Télé et son, Sécurité, Autres. Les boutons sont des jetons ⚡ fabriqués pour la pièce
   // ouverte (GET /toile/maison/<pièce>, relus toutes les 20 s) ; clé présente, tout est commandable, et une action
   // lourde (alarme, serrure, portail, garage, machine) demande un toucher de confirmation (POST /pieces/agir).
   // « Réseau et home lab » (réparation du 13 décembre 2026, avant le croquis de la refonte) : une ligne de synthèse,
   // puis UNE tuile par machine ou conteneur (son état résumé) ; un toucher ouvre son détail. Une panne se dit.
   var TOILE_MAISON_CSS = [
-    ".maison .puces, .maison .onglets { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }",
-    ".maison .puces button, .maison .onglets button { flex: none; height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".maison .puces button.on, .maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .onglets { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }",
+    ".maison .onglets button { flex: none; height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
+    ".maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
+    ".maison .piece-tuile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 140px; padding: 16px 24px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
+    ".maison .piece-tuile .n { font-size: 32px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .piece-tuile .r { font-size: 24px; color: var(--t-dim); max-width: 100%; }",
+    ".maison .piece-tuile.actif .r { color: var(--t-amber); }",
+    ".maison .retour { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
+    ".maison .retour button { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
+    ".maison .retour .quoi { font-size: 32px; font-weight: 600; }",
+    ".maison .demandes { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }",
+    ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
+    ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 14px; }",
     ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
     ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
     ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
@@ -25638,7 +25651,7 @@
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
     el("h2", "", pan, "Maison");
-    var puces = el("div", "puces", pan), onglets = el("div", "onglets", pan);
+    var retour = el("div", "retour", pan), pieces = el("div", "pieces", pan), onglets = el("div", "onglets", pan);
     var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan);
     var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null;
     // Une panne (la maison ne répond pas) n'est pas « rien ici » : le bandeau commun, avec « Réessayer ».
@@ -25648,13 +25661,14 @@
         if (!v || !visible) return;
         toilePanneOter(liste);
         vue = v;
-        if (!piece || (piece !== "reseau" && !v.pieces.some(function (p) { return p.id === piece; }))) piece = v.pieces.length ? v.pieces[0].id : v.reseau ? "reseau" : null;
-        dessinerPuces();
-        lirePiece();
+        if (piece && piece !== "reseau" && !v.pieces.some(function (p) { return p.id === piece; })) piece = null;
+        if (piece === "reseau" && !v.reseau) piece = null;
+        dessinerPieces();
+        if (piece) lirePiece();
       }).catch(enPanne);
     }
     function lirePiece() {
-      if (!piece) { liste.replaceChildren(); el("div", "vide", liste, "Aucun appareil à montrer."); return; }
+      if (!piece) return;
       toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece)).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
         if (!d || !visible) return;
         detail = d;
@@ -25671,10 +25685,47 @@
       b.addEventListener("click", quoi);
       return b;
     }
-    function dessinerPuces() {
-      puces.replaceChildren();
-      (vue.pieces || []).forEach(function (p) { puce(puces, p.nom, p.id === piece, function () { piece = p.id; dessinerPuces(); lirePiece(); }).dataset.piece = p.id; });
-      if (vue.reseau) puce(puces, "Réseau et home lab", piece === "reseau", function () { piece = "reseau"; dessinerPuces(); lirePiece(); }).dataset.piece = "reseau";
+    // Le résumé d'une pièce, dit avec les états déjà lus (jamais vide).
+    function resumePiece(p) {
+      var a = p.appareils || [], n = function (f) { return a.filter(f).length; };
+      var pl = function (k, un, plu) { return k + " " + (k > 1 ? plu : un); };
+      var l = [];
+      var lum = n(function (x) { return x.domaine === "light" && x.etat === "on"; });
+      if (lum) l.push(pl(lum, "lumière allumée", "lumières allumées"));
+      var vol = n(function (x) { return x.domaine === "cover" && x.etat !== "closed"; });
+      if (vol) l.push(pl(vol, "volet ouvert", "volets ouverts"));
+      var tel = n(function (x) { return x.domaine === "media_player" && x.etat === "playing"; });
+      if (tel) l.push(tel > 1 ? tel + " lectures" : "en lecture");
+      var ver = n(function (x) { return x.domaine === "lock" && x.etat === "unlocked"; });
+      if (ver) l.push(pl(ver, "serrure ouverte", "serrures ouvertes"));
+      var al = a.filter(function (x) { return x.domaine === "alarm_control_panel"; })[0];
+      if (al) l.push(al.etat === "triggered" ? "alarme déclenchée" : al.etat === "disarmed" ? "alarme désarmée" : "alarme armée");
+      if (l.length) return { texte: l.slice(0, 3).join(" · "), actif: true };
+      return { texte: a.length ? "Tout est au repos" : "Rien à commander", actif: false };
+    }
+    function tuilePiece(id, nom, resume) {
+      var t = el("button", "piece-tuile" + (resume.actif ? " actif" : ""), pieces); t.type = "button";
+      t.dataset.piece = id;
+      el("span", "n", t, nom);
+      el("span", "r", t, resume.texte);
+      t.addEventListener("click", function () { piece = id; machine = null; dessinerPieces(); lirePiece(); });
+    }
+    function dessinerPieces() {
+      pieces.replaceChildren(); retour.replaceChildren();
+      var racine = !piece;
+      pieces.hidden = !racine;
+      if (racine) {
+        onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
+        onglets.hidden = true;
+        (vue.pieces || []).forEach(function (p) { tuilePiece(p.id, p.nom, resumePiece(p)); });
+        if (vue.reseau) tuilePiece("reseau", "Réseau et home lab", { texte: "Machines, schéma, consommation", actif: false });
+        if (!pieces.children.length) el("div", "vide", pieces, "Aucun appareil à montrer.");
+        return;
+      }
+      var b = el("button", "", retour, "‹ Maison"); b.type = "button"; b.className = "vers-liste";
+      b.addEventListener("click", function () { piece = null; detail = null; machine = null; dessinerPieces(); });
+      var cur = piece === "reseau" ? { nom: "Réseau et home lab" } : (vue.pieces || []).filter(function (p) { return p.id === piece; })[0];
+      el("span", "quoi", retour, cur ? cur.nom : "");
     }
     function dessinerDetail() {
       onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
@@ -25689,7 +25740,7 @@
         if (reseau || (k.indexOf("lumieres") === 0 && onglet !== "lumieres") || (k.indexOf("volets") === 0 && onglet !== "volets")) return;
         toileBoutonJeton(groupes, TOILE_BOUTONS_GROUPE[k], d.groupes[k], toile);
       });
-      if (reseau && Array.isArray(d.machines)) { dessinerMachines(d); return; }
+      if (reseau) { dessinerMachines(d); return; }
       var apps = d.appareils.filter(function (a) { return reseau || a.onglet === onglet; });
       if (!apps.length) el("div", "vide", liste, "Rien ici.");
       apps.forEach(function (a) { ligneApp(liste, a, a.nom); });
@@ -25707,29 +25758,38 @@
       // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
       if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", l, a.appareil);
     }
-    // Réseau et home lab : la synthèse, puis une tuile par machine ; la tuile touchée montre son détail dessous.
+    // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
+    // demandes prêtes envoyées à Igor comme « Demander à Igor ».
+    var DEMANDES = [["Les machines", "Montre-moi les machines"], ["Le schéma réseau", "Fais-moi le schéma réseau"], ["Ce qui consomme", "Montre-moi ce qui consomme"]];
     function dessinerMachines(d) {
-      if (d.synthese) el("div", "synthese", liste, d.synthese);
-      if (!d.machines.length) { el("div", "vide", liste, "Rien ici."); return; }
-      var grille = el("div", "machines", liste);
-      d.machines.forEach(function (m, i) {
-        var ouverte = machine === m.id;
-        var t = el("button", "machine " + (m.etat || "inconnu") + (m.maj ? " maj" : "") + (ouverte ? " ouverte" : ""), grille); t.type = "button";
-        t.dataset.machine = m.id;
-        t.setAttribute("aria-expanded", ouverte ? "true" : "false");
-        el("span", "n", t, m.nom);
-        el("span", "r", t, m.resume || "Voir le détail");
-        t.addEventListener("click", function () { machine = ouverte ? null : m.id; dessinerDetail(); });
-        if (!ouverte) return;
-        // Le détail prend toute la largeur, sous la rangée de sa tuile.
-        var det = el("div", "detail", null);
-        det.style.order = String(Math.floor(i / 2) * 2 + 2);
-        (m.details || []).forEach(function (a) { ligneApp(det, a, a.libelle || a.nom); });
-        if (!(m.details || []).length) el("div", "vide", det, "Rien de plus.");
-        grille.appendChild(det);
+      var tout = Array.isArray(d.machines) ? d.machines : [], ms = tout.slice(0, 8);
+      el("div", "synthese", liste, d.synthese || (tout.length ? tout.length + " machine" + (tout.length > 1 ? "s" : "") + " au total." : "Rien à signaler sur le réseau."));
+      if (ms.length) {
+        var grille = el("div", "machines", liste);
+        ms.forEach(function (m, i) {
+          var ouverte = machine === m.id;
+          var t = el("button", "machine " + (m.etat || "inconnu") + (m.maj ? " maj" : "") + (ouverte ? " ouverte" : ""), grille); t.type = "button";
+          t.dataset.machine = m.id;
+          t.setAttribute("aria-expanded", ouverte ? "true" : "false");
+          el("span", "n", t, m.nom || "Machine");
+          el("span", "r", t, m.resume || "Voir le détail");
+          t.addEventListener("click", function () { machine = ouverte ? null : m.id; dessinerDetail(); });
+          t.style.order = String(Math.floor(i / 2) * 3 + (i % 2) + 1);
+          if (!ouverte) return;
+          // Le détail prend toute la largeur, sous la rangée de sa tuile.
+          var det = el("div", "detail", null);
+          det.style.order = String(Math.floor(i / 2) * 3 + 3);
+          (m.details || []).forEach(function (a) { ligneApp(det, a, a.libelle || a.nom); });
+          if (!(m.details || []).length) el("div", "vide", det, "Rien de plus.");
+          grille.appendChild(det);
+        });
+      }
+      if (tout.length > ms.length) el("div", "reste", liste, "et " + (tout.length - ms.length) + " autres : demandez « Les machines ».");
+      var dem = el("div", "demandes", liste);
+      DEMANDES.forEach(function (x) {
+        var b = el("button", "demande", dem, x[0]); b.type = "button";
+        b.addEventListener("click", function () { toile.envoyerQuestion(x[1]); });
       });
-      // L'ordre des tuiles suit leur rang ; le détail s'intercale après la rangée de la tuile ouverte.
-      [].forEach.call(grille.querySelectorAll(".machine"), function (t, i) { t.style.order = String(i + 1); });
     }
     return {
       montrer: function () {
@@ -25740,7 +25800,7 @@
         relecture = setInterval(lireVue, 20000);
       },
       cacher: function () { visible = false; clearInterval(relecture); },
-      oublier: function () { vue = null; detail = null; piece = null; machine = null; puces.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
+      oublier: function () { vue = null; detail = null; piece = null; machine = null; pieces.replaceChildren(); retour.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
   // ----- les Récents du mur (croquis 126) -----
