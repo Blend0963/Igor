@@ -27,6 +27,8 @@ import { createFile } from "../files/create.js";
 import { AttachmentStore } from "../files/attachments.js";
 import type { DiagnosticResult } from "./diagnostics.js";
 import type { ModelChoices } from "../llm/model-list.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 
 /**
  * Limits for the one multipart endpoint this server has (`POST /api/stt`).
@@ -342,7 +344,12 @@ export function createRouter(
     models?: () => Promise<ModelChoices>;
     attachments?: AttachmentStore;
     /** Le mur (site/mur-branchement.ts) : une réponse dite par la voix de la maison y est publiée, clé présente. */
-    mur?: (question: string, reponse: string) => void;
+    mur?: (question: string, reponse: string, composition?: Composition) => void;
+    /**
+     * Les pièces que le mur montre pour une demande dite (porte ha, hors fil), ou undefined quand le mur ne
+     * montre rien (clé retirée, pas de mur) : alors rien n'est composé ni envoyé au mur.
+     */
+    piecesVoix?: () => DemandePieces | undefined | Promise<DemandePieces | undefined>;
     /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
     voix?: (etape: "debut" | "fin", reponse?: string) => void;
   } = {}
@@ -369,11 +376,25 @@ export function createRouter(
     try { extras.voix(etape, reponse); } catch { /* la musique ne gêne jamais la voix */ }
   }
 
+  /**
+   * Les pièces d'une demande dite (porte ha, hors fil) : celles du mur, ou rien. `muet` : le mur ne montre rien
+   * (piecesVoix est branchée et ne rend rien, ou jette) : la réponse ne lui est pas envoyée non plus.
+   */
+  async function piecesDeLaVoix(res: Response, isVoice: boolean, conversationId: string | undefined): Promise<{ pieces?: DemandePieces; muet: boolean }> {
+    if (!extras.piecesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return { muet: false };
+    try {
+      const pieces = await extras.piecesVoix();
+      return pieces ? { pieces, muet: false } : { muet: true };
+    } catch {
+      return { muet: true };
+    }
+  }
+
   /** Une réponse de la voix de la maison (porte de Home Assistant, satellite, hors fil) part au mur, sans attente. */
-  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown): void {
+  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown, composition?: Composition, muet = false): void {
     voixMaison(res, isVoice, conversationId, "fin", typeof reponse === "string" ? reponse : "");
-    if (!extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return;
-    try { extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
+    if (muet || !extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return;
+    try { if (composition) extras.mur(question, reponse, composition); else extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
   }
 
   function recordUsage(userId: string, conversationId: string | undefined, usage: RequestUsage | undefined): void {
@@ -452,6 +473,7 @@ export function createRouter(
       }
       const saveTitle = await titleForNewThread(request);
       const live = track(request);
+      const voix = await piecesDeLaVoix(res, parsed.data.isVoice === true, request.conversationId);
       try {
         // Use streaming internally (no callback = just faster processing)
         const response = await llm.chat(
@@ -465,11 +487,12 @@ export function createRouter(
             // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
             son: true,
             ...(live ? { signal: live.signal } : {}),
+            ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
           live ? { onChunk: live.chunk, onTurn: live.newTurn, onStatus: live.status } : undefined
         );
         recordUsage(request.userId, request.conversationId, response.usage);
-        versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
+        versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition, voix.muet);
         const title = await saveTitle?.().catch(() => undefined);
         res.json(title ? { ...response, title } : response);
       } finally {
@@ -558,6 +581,7 @@ export function createRouter(
         .then((title) => { if (title) send("title", { title }); })
         .catch((err) => console.warn("[title] not saved:", err instanceof Error ? err.message : err));
       const live = track(request);
+      const voix = await piecesDeLaVoix(res, parsed.data.isVoice === true, request.conversationId);
       let response;
       try {
         response = await llm.chat(
@@ -571,6 +595,7 @@ export function createRouter(
             // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
             son: true,
             ...(live ? { signal: live.signal } : {}),
+            ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
           {
             onTurn: () => { live?.newTurn(); send("turn", {}); },
@@ -583,7 +608,7 @@ export function createRouter(
         live?.finish();
       }
       recordUsage(request.userId, request.conversationId, response.usage);
-      versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
+      versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition, voix.muet);
       await titled;
 
       // Send final complete response

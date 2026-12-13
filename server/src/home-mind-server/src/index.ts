@@ -1,4 +1,5 @@
 import "dotenv/config";
+import type { Composition } from "./pieces/schema.js";
 import express from "express";
 import cors from "cors";
 import { createRequire } from "module";
@@ -504,7 +505,8 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   scheduler,
   diagnostics,
   models,
-  mur: (question: string, reponse: string) => mur?.voix(question, reponse),
+  mur: (question: string, reponse: string, composition?: Composition) => mur?.voix(question, reponse, composition),
+  piecesVoix: () => mur?.piecesVoix(),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   running,
   attachments,

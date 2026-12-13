@@ -108,6 +108,13 @@ describe("POST /toile/demander", () => {
     expect(b.d.plafond.compte()).toBe(1);
   });
 
+  it("composerEtPublier : une composition de la voix n'appelle pas oneShot, et le plan est publié", async () => {
+    const plan = await composerEtPublier(b.d, "compare ma conso", "Voici.", "voix", MUR, undefined, b.composition);
+    expect(b.appels.oneShot).toBe(0);
+    expect(plan.pieces).toHaveLength(1);
+    expect(b.d.tableau.sourceDuDernier()).toBe("voix");
+  });
+
   it("niveau 2 sans pièce composée : la réponse longue en texte", async () => {
     b.composition = undefined;
     b.texte = "a".repeat(400);

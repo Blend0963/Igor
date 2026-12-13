@@ -76,7 +76,9 @@ const RELIRE_TABLEAUX_MS = 60_000;
 
 export interface BranchementMur {
   /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
-  voix: (question: string, reponse: string) => void;
+  voix: (question: string, reponse: string, composition?: Composition) => void;
+  /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
+  piecesVoix: () => Promise<DemandePieces | undefined>;
   arreter: () => void;
 }
 
@@ -268,9 +270,19 @@ export function brancherMur(o: {
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
   return {
-    voix: (question, reponse) => {
+    voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
-      void composerEtPublier(deps, question, reponse, "voix", roleMur).catch(() => {});
+      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition).catch(() => {});
+    },
+    // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
+    piecesVoix: async (): Promise<DemandePieces | undefined> => {
+      if (!roleMur || etatCle(o.readState) !== "on") return undefined;
+      const mur = o.devices.list().find((x) => x.state === "active" && x.role === roleMur.name);
+      if (!mur) return undefined;
+      const reach = await o.reachOf(roleMur);
+      const demande = randomUUID();
+      enCours.commencer(mur.id, demande);
+      return demandeDuMur(roleMur, mur.id, reach, [...TYPES_PIECES], undefined, demande);
     },
     arreter: () => {
       clearInterval(minuterie);
