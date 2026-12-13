@@ -32,6 +32,7 @@ export const ETATS_MAISON = {
   "weather.maison": { ...st("partlycloudy", { temperature: 9, friendly_name: "Maison" }), entity_id: "weather.maison" },
   "sensor.dedans": { ...st("20.5", { unit_of_measurement: "°C" }), entity_id: "sensor.dedans" },
   "binary_sensor.igor_cle": { ...st("on"), entity_id: "binary_sensor.igor_cle" },
+  "zone.home": { ...st("0", { latitude: 45.76, longitude: 4.84, friendly_name: "Maison" }), entity_id: "zone.home" },
 };
 
 // Ouvre la page du mur. `site` : l'état simulé du site, modifiable ensuite (site.etat = …).
@@ -48,6 +49,9 @@ export async function ouvrirMur(browser, opts = {}) {
     // Les pièces d'Igor : en-têtes reçus par /toile/demander, touchers de /pieces/agir et leur réponse
     // (une fonction du corps reçu → [statut, corps]), la météo d'un lieu (/toile/meteo).
     entetes: [], agirs: [], agir: opts.agir || null, meteo: opts.meteo || null, meteos: [],
+    // Écrans du mur (B1) : l'accueil, la maison, les Récents, les passages, les lieux d'igor-geo, les envois.
+    accueil: opts.accueil || ACCUEIL, maison: opts.maison || MAISON, recents: opts.recents || [], passages: opts.passages || PASSAGES,
+    lieux: opts.lieux || LIEUX, envois: [], rouverts: [], gestesRecents: [], services: [],
   };
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1, hasTouch: false });
   const page = await context.newPage();
@@ -86,12 +90,33 @@ export async function ouvrirMur(browser, opts = {}) {
       site.meteos.push(url.searchParams.get("lieu"));
       return json(site.meteo);
     }
+    // Écrans du mur (B1).
+    if (p === "/site/app/mur/api/toile/accueil") return json(site.accueil);
+    if (p === "/site/app/mur/api/toile/passages") return json(site.passages);
+    if (p === "/site/app/mur/api/toile/maison") return json({ pieces: site.maison.pieces.map(({ id, nom, appareils }) => ({ id, nom, appareils: appareils.map(({ jetons, ...a }) => a) })), reseau: !!site.maison.reseau });
+    if (p.startsWith("/site/app/mur/api/toile/maison/")) {
+      const id = p.slice("/site/app/mur/api/toile/maison/".length);
+      const d = id === "reseau" ? site.maison.reseau : site.maison.pieces.find((x) => x.id === id);
+      return d ? json({ groupes: {}, ...d }) : json({ error: "pièce inconnue" }, 404);
+    }
+    if (p === "/site/app/mur/api/toile/recents") return json({ recents: site.recents });
+    if (p.startsWith("/site/app/mur/api/toile/recents/") && m === "POST") {
+      const b = JSON.parse(route.request().postData() || "{}"), quoi = p.slice("/site/app/mur/api/toile/recents/".length);
+      site.gestesRecents.push([quoi, b]);
+      if (quoi === "rouvrir") { site.rouverts.push(b.id); const r = site.recents.find((x) => x.id === b.id); return r ? json({ plan: { v: 1, phrase: r.phrase, pieces: [{ id: "pAAAAAAAAAA", type: "texte", sorte: "native", ref: { texte: "Rouvert sans Mistral." }, donnees: {} }], suite: [], niveau: 2, raison: "rouvert" } }) : json({ error: "inconnu" }, 404); }
+      if (quoi === "epingle") { site.recents = site.recents.map((x) => (x.id === b.id ? { ...x, epingle: b.oui } : x)); return json({ ok: true }); }
+      if (quoi === "oublier") { site.recents = site.recents.filter((x) => x.id !== b.id); return json({ ok: true }); }
+    }
+    if (p === "/site/app/mur/api/toile/envoyer" && m === "POST") { site.envois.push(JSON.parse(route.request().postData() || "{}")); return json({ ok: true, telephones: 1 }); }
+    if (p === "/site/app/mur/api/geo/places/near") return json({ ok: true, library: "ready", places: site.lieux });
     if (p === "/site/app/mur/api/states") return json(Object.values(opts.states || ETATS_MAISON));
     if (p === "/site/app/mur/api/me") return json({ user: "", name: "mur", role: "mur" });
     if (p === "/site/app/mur/api/dashboard/igor-mur") return json({ views: [{ path: "veille", cards: [{ type: "custom:igor-standby-card", glance: [{ entity: "weather.maison", name: "Dehors" }, { entity: "sensor.dedans", name: "Dedans" }], calm: "Tout va bien à la maison." }] }] });
     // Les prévisions de la météo (weather.get_forecasts), par la porte du mur ou l'ancienne base de site-hass.js.
     if ((p === "/site/app/mur/api/service" || p === "/site/api/service") && m === "POST") {
       const b = JSON.parse(route.request().postData() || "{}");
+      // Écrans du mur (B1) : une action lourde par /service demande une confirmation (409), comme au serveur.
+      if (b.service === "lock.unlock") { site.services.push(b); return b.confirme ? json({ ok: true }) : json({ ok: false, confirmer: "Ouvrir la serrure ?" }, 409); }
       if (b.service !== "weather.get_forecasts") return json({ error: "non" }, 403);
       const t0 = new Date(); t0.setMinutes(0, 0, 0);
       const horaire = b.data && b.data.type === "hourly";
@@ -160,3 +185,42 @@ export const PLAN_DEUX = {
     { type: "meteo" },
   ],
 };
+
+// ----- Écrans du mur (B1) : les données simulées -----
+const T0 = Date.now();
+export const ACCUEIL = {
+  a: T0,
+  agenda: [{ titre: "Dentiste", debut: T0 + 2 * 3600000, journee: false }, { titre: "Anniversaire de Léa", debut: T0, journee: true }],
+  allumes: { n: 2, jeton: "J".repeat(22) },
+  epingles: [{ id: "00000000-0000-4000-8000-000000000001", question: "La météo de la semaine", phrase: "Voici la semaine.", pieces: [{ type: "meteo" }] }],
+  envoyer: true,
+  nuit: { active: false, eteindre: false, restes: [] },
+};
+export const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, departs: [{ mode: "bus", ligne: "4", direction: "Hôtel de ville", min: 3, retard: 2 }, { mode: "tram", ligne: "T1", direction: "Campus", min: 7 }, { mode: "train", ligne: "TER", direction: "Nord", min: 14 }] };
+const J = (c) => c.repeat(22);
+export const MAISON = {
+  pieces: [
+    { id: "salon", nom: "Salon", appareils: [
+      { entite: "light.salon", nom: "Plafonnier", domaine: "light", etat: "on", onglet: "lumieres", niveau: 60, jetons: { basculer: J("a"), n30: J("b"), n60: J("c"), n100: J("d") } },
+      { entite: "light.lampe", nom: "Lampe", domaine: "light", etat: "off", onglet: "lumieres", jetons: { basculer: J("e"), n30: J("f"), n60: J("g"), n100: J("h") } },
+      { entite: "cover.salon", nom: "Volet", domaine: "cover", etat: "open", onglet: "volets", niveau: 100, jetons: { ouvrir: J("i"), fermer: J("k"), stop: J("l") } },
+      { entite: "media_player.tele", nom: "Télé", domaine: "media_player", etat: "playing", onglet: "tele", niveau: 30, jetons: { basculer: J("m"), lecture: J("n"), plus: J("o"), moins: J("p") } },
+    ], groupes: { lumieresEteindre: J("q"), lumieresAllumer: J("r"), lumieresTrente: J("s"), voletsOuvrir: J("t"), voletsFermer: J("u") } },
+    { id: "entree", nom: "Entrée", appareils: [
+      { entite: "lock.entree", nom: "Serrure", domaine: "lock", etat: "locked", onglet: "securite", jetons: { verrouiller: J("v"), deverrouiller: J("w") } },
+      { entite: "alarm_control_panel.maison", nom: "Alarme", domaine: "alarm_control_panel", etat: "disarmed", onglet: "securite", jetons: { armer: J("x"), desarmer: J("y") } },
+    ] },
+  ],
+  reseau: { id: "reseau", nom: "Réseau et home lab", appareils: [
+    { entite: "sensor.opnsense_wan", nom: "Débit WAN", domaine: "sensor", etat: "184", unite: "Mb/s", onglet: "reseau", jetons: {} },
+    { entite: "button.vm_101_reboot", nom: "Redémarrer la VM 101", domaine: "button", etat: "unknown", onglet: "reseau", jetons: { appuyer: J("z") } },
+  ], groupes: {} },
+};
+export const LIEUX = [
+  { id: "1", name: "Boulangerie du Marché", subclass: "bakery", lat: 45.7601, lon: 4.8401 },
+  { id: "2", name: "Pharmacie Centrale", subclass: "pharmacy", lat: 45.7612, lon: 4.8419 },
+];
+export const RECENTS = [
+  { id: "00000000-0000-4000-8000-000000000001", a: T0 - 3600000, question: "La météo de la semaine", phrase: "Voici la semaine.", epingle: true, pieces: [{ type: "meteo" }] },
+  { id: "00000000-0000-4000-8000-000000000002", a: T0 - 86400000, question: "Les passages du bus", phrase: "Les prochains bus.", epingle: false, pieces: [{ type: "passages", titre: "Gare Centre" }] },
+];

@@ -35,6 +35,9 @@
     bouton.hidden = true;
     var p = el("div", "panneau-son", parent);
     p.hidden = true;
+    // Écrans du mur (B1) : l'emplacement du mini-lecteur, que l'équipe B2 remplit (vide et caché d'ici là).
+    var miniLecteur = el("div", "mini-lecteur", p);
+    miniLecteur.hidden = true;
     var t = el("div", "t", p);
     el("span", "", t, "Son de la maison");
     var etatTx = el("span", "etat", t, "");

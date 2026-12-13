@@ -70,7 +70,7 @@ const METEO_OK = { etat: "ok", lieu: { id: "maison", nom: "Maison" }, quand: "ma
   const h = site.entetes[0] || {};
   const types = String(h["x-igor-pieces"] || "").split(",");
   check("✦ « Et demain ? » part à /toile/demander", site.demandes.length === 1 && site.demandes[0].question === "Et demain ?");
-  check("X-Igor-Pieces annonce les types dessinés", ["meteo", "question", "appareils", "commandes", "formulaire", "graphique-valeurs", "texte", "vignette", "tableau"].every((t) => types.includes(t)) && !types.includes("carte") && !types.includes("explorer"));
+  check("X-Igor-Pieces annonce les types dessinés", ["meteo", "question", "appareils", "commandes", "formulaire", "graphique-valeurs", "texte", "vignette", "tableau"].every((t) => types.includes(t)) && !types.includes("carte") && types.includes("explorer") && types.includes("passages"));
   check("aucune erreur de la page", !site.erreurs);
   await context.close();
 }
@@ -114,8 +114,9 @@ const METEO_OK = { etat: "ok", lieu: { id: "maison", nom: "Maison" }, quand: "ma
     });
   }, exemples);
   for (const x of r) {
-    const attendu = x.nom === "explorer.json" ? ["explorer"] : [];
-    check(`exemple ${x.nom} : ${x.pieces} pièce(s) dessinée(s)` + (attendu.length ? " (explorer : repli)" : ""), x.cadres === x.pieces && JSON.stringify(x.absentes) === JSON.stringify(attendu));
+    // L'explorer est désormais une pièce native du mur (piece-explorer.js) : plus aucun repli.
+    const attendu = [];
+    check(`exemple ${x.nom} : ${x.pieces} pièce(s) dessinée(s)`, x.cadres === x.pieces && JSON.stringify(x.absentes) === JSON.stringify(attendu));
   }
   await page.setViewportSize({ width: 520, height: 1900 });
   await page.waitForTimeout(800);

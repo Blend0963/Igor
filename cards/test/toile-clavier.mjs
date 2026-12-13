@@ -1,4 +1,5 @@
-// Essai du clavier d'Igor dans la page du mur (T9b) : AZERTY, accents, chiffres, Valider, Fermer, Accueil.
+// Essai du clavier d'Igor dans la page du mur (T9b, puis le clavier flottant du croquis 129) : AZERTY, accents
+// par appui long, page 123, trois mots proposés, phrases fréquentes, poignée, taille, Valider, Fermer, Accueil.
 //   node cards/test/toile-clavier.mjs
 import { playwright, check, bilan, ouvrirMur, mode, dansToile, toucher, centre, attendre, capture, accueil, PLAN_DEUX } from "./toile-banc.mjs";
 
@@ -15,6 +16,13 @@ const touche = async (t) => {
   if (!b) throw new Error("touche absente : " + t);
   await page.mouse.click(b.x, b.y);
 };
+// L'appui long sur une lettre, puis l'accent choisi dans la bulle.
+const accent = async (lettre, a) => {
+  const b = await page.evaluate((t) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const e = [...k.shadowRoot.querySelectorAll(".corps button")].find((x) => x.dataset.k === t); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, lettre);
+  await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
+  await touche(a);
+};
+const dansClavier = (fn) => page.evaluate((f) => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); return new Function("k", "return (" + f + ")(k)")(k); }, fn.toString());
 
 // « Demander à Igor » (barre du bas) ouvre le champ ; toucher le champ ouvre le clavier.
 await toucher(page, (r) => r.querySelector(".barre .demande"));
@@ -27,8 +35,11 @@ await toucher(page, (r) => r.querySelector(".demander .champ"));
 check("toucher le champ ouvre le clavier", await clavierOuvert());
 check("le champ ne fait pas venir un autre clavier (inputmode none)", (await dansToile(page, (r) => r.querySelector(".demander .champ").getAttribute("inputmode"))) === "none");
 
-for (const k of ["m", "é", "t", "é", "o", " ", "ç", "a", " ", "2"]) await touche(k);
-check("« é », « ç », « 2 » s'écrivent", (await champ()) === "météo ça 2");
+await touche("m"); await accent("e", "é"); await touche("t"); await accent("e", "é"); await touche("o"); await touche(" ");
+await accent("c", "ç"); await touche("a"); await touche(" ");
+await touche("123"); await touche("2");
+check("appui long : « é », « ç » ; page 123 : « 2 »", (await champ()) === "météo ça 2");
+await touche("ABC");
 await touche("⌫");
 check("effacer retire le dernier caractère", (await champ()) === "météo ça ");
 await touche("⇧"); await touche("a");
@@ -44,6 +55,32 @@ check("le clavier ne couvre pas la barre du bas (clavier " + Math.round(bk.top) 
 check("les touches font au moins 64 px", await page.evaluate(() => [...document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").shadowRoot.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 64 && r.width >= 64; })));
 await capture(page, "toile-clavier.png");
 
+// Trois mots proposés : ceux de la maison d'abord, puis la liste livrée avec la page.
+await page.evaluate(() => { window.IgorMotsMaison = ["Salon bleu", "Salle de bain"]; });
+for (let i = 0; i < 12; i++) await touche("⌫");
+await touche("s"); await touche("a");
+const mots = await dansClavier((k) => [...k.shadowRoot.querySelectorAll(".mots button")].map((b) => b.textContent));
+check("trois mots proposés, la maison d'abord (" + mots.join(", ") + ")", mots.length === 3 && mots[0] === "salon" && mots[1] === "salle");
+await page.evaluate(() => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const b = k.shadowRoot.querySelector(".mots button"); const r = b.getBoundingClientRect(); window.__mot = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+await page.mouse.click(...(await page.evaluate(() => [window.__mot.x, window.__mot.y])));
+check("un mot proposé complète le mot en cours", (await champ()) === "salon ");
+// Champ vide : les phrases fréquentes.
+for (let i = 0; i < 8; i++) await touche("⌫");
+const phrases = await dansClavier((k) => [...k.shadowRoot.querySelectorAll(".mots button.freq")].map((b) => b.textContent));
+check("champ vide : des phrases fréquentes", phrases.length >= 1);
+// La taille : S, M, L, gardée sur le mur ; la poignée le fait flotter ; un double toucher le recolle.
+await page.evaluate(() => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const c = k.shadowRoot.querySelector(".coin"); c.click(); });
+check("le coin change la taille (L → S) et la garde", (await dansClavier((k) => k.shadowRoot.querySelector(".coin").textContent)) === "S" && JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.clavier"))).taille === "S");
+check("taille S : touches d'au moins 64 px", await dansClavier((k) => [...k.shadowRoot.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 64 && r.width >= 64; })));
+const pg = await dansClavier((k) => { const r = k.shadowRoot.querySelector(".poignee").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+await page.mouse.move(pg.x, pg.y); await page.mouse.down(); await page.mouse.move(pg.x + 80, pg.y - 500, { steps: 8 }); await page.mouse.up();
+check("la poignée fait flotter le clavier", await dansClavier((k) => k.hasAttribute("flottant") && k.getBoundingClientRect().top < 1300));
+await capture(page, "toile-clavier-flottant.png");
+const pg2 = await dansClavier((k) => { const r = k.shadowRoot.querySelector(".poignee").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+await page.mouse.click(pg2.x, pg2.y); await page.mouse.click(pg2.x, pg2.y);
+check("un double toucher sur la poignée le recolle en bas", await dansClavier((k) => !k.hasAttribute("flottant")));
+for (let i = 0; i < 2; i++) await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier").shadowRoot.querySelector(".coin").click());
+
 // Accueil, clavier ouvert : un seul toucher.
 await accueil(page);
 check("Accueil (clavier ouvert) : veille, clavier et champ fermés", (await mode(page)) === "veille" && !(await clavierOuvert()) && (await dansToile(page, (r) => !r.querySelector(".demander").offsetParent)));
@@ -54,12 +91,21 @@ await toucher(page, (r) => r.querySelector(".demander .champ"));
 await page.mouse.click(540, 300);
 check("toucher hors du champ ferme le clavier", !(await clavierOuvert()));
 await toucher(page, (r) => r.querySelector(".demander .champ"));
-for (const k of ["l", "a", " ", "m", "é", "t", "é", "o"]) await touche(k);
+for (const k of ["l", "a", " ", "m"]) await touche(k);
+await accent("e", "é"); await touche("t"); await accent("e", "é"); await touche("o");
 site.plan = { phrase: "Voici la météo.", niveau: 1, raison: "compris par Igor · sans Mistral", pieces: [{ type: "meteo" }] };
 await touche("Valider");
 await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".phrase").textContent === "Voici la météo.", 4000);
 check("« Valider » envoie la demande", site.demandes.length === 1 && site.demandes[0].question === "la météo");
 check("après l'envoi, le clavier est fermé et la toile affiche la réponse", !(await clavierOuvert()) && (await mode(page)) === "toile");
+check("la demande est gardée sur le mur (30 jours)", JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.demandes")))[0].t === "la météo");
+// Une phrase fréquente part tout de suite.
+await toucher(page, (r) => r.querySelector(".barre .demande"));
+await toucher(page, (r) => r.querySelector(".demander .champ"));
+const freq = await dansClavier((k) => { const b = k.shadowRoot.querySelector(".mots button.freq"); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, t: b.textContent }; });
+await page.mouse.click(freq.x, freq.y);
+await page.waitForTimeout(300);
+check("une phrase fréquente part tout de suite (" + freq.t + ")", site.demandes.length === 2 && site.demandes[1].question === freq.t);
 check("aucune erreur dans la page", !site.erreurs);
 
 await context.close();

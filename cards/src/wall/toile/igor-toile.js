@@ -78,7 +78,9 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS].join("\n"));
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS,
+        // Écrans du mur (B1).
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -97,7 +99,8 @@
       // Les boutons de suite de la réponse (contrat des pièces, § 3), sous les pièces.
       this.suite = el("div", "suite", this.vue);
       this.suite.style.setProperty("--igor-zoom", "2");
-      this.veille = toileVeille(r);
+      // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
+      this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
@@ -151,6 +154,8 @@
         agir: api + "/pieces/agir",
         meteo: function (lieu) { return api + "/toile/meteo?lieu=" + encodeURIComponent(lieu); },
         envoyer: (texte) => this.envoyerQuestion(texte),
+        // Écrans du mur (B1) : « Plein écran » d'une pièce explorer ouvre l'écran Explorer.
+        ouvrir: (cible) => { if (cible && cible.ecran === "explorer") { this.accueil(); this.veille.aller("explorer"); } },
       };
     }
     // ----- la boucle -----
@@ -165,7 +170,6 @@
       this.renouvellement = setInterval(() => this.renouveler(), 5 * 60000);
       this.lecture = setInterval(() => this.lireMaison(), 5000);
       this.comptage = setInterval(() => this.lireCompteur(), 30000);
-      this.demander_(this.api + "/dashboard/igor-mur").then((x) => (x.ok ? x.json() : null)).then((t) => this.veille.reglage(toileConfigVeille(t) || {})).catch(() => {});
     }
     sonder() {
       if (Date.now() - this.dernierOk > 30000) this.montrerMode("verrou");
@@ -236,7 +240,7 @@
       if (this.mode !== "veille") { this.vider(true); this.cle = null; }
       this.montrerMode("veille");
     }
-    minuteurEnCours() { return this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
+    minuteurEnCours() { return toileMinuteursEnCours() || this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
     montrerMode(m) {
       if (this.mode === m && !(m === "verrou" && this.pieces.length)) return;
       var avant = this.mode;
@@ -272,8 +276,8 @@
       }
       this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
-      this.suite.replaceChildren();
-      piecesDessinerBoutons(this.suite, plan.suite, this.contexte(), null);
+      // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
+      toileReponses(this.suite, plan.suite, this.contexte());
     }
     poser(piece, i, plan) {
       var cadre = el("section", "piece", this.pile);
@@ -357,6 +361,7 @@
       this.vider(true);
       this.cle = null; this.plan = null; this.doigt = null; this.garde = 0;
       this.montrerMode("veille");
+      this.veille.accueil();
     }
     fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
@@ -396,12 +401,14 @@
       this.placerChamp();
     }
     placerChamp() {
-      var h = this.clavier && !this.clavier.hidden ? this.clavier.getBoundingClientRect().height : 0;
+      // Le clavier flottant (clavier-flottant.js) ne pousse pas le champ.
+      var h = this.clavier && !this.clavier.hidden && !this.clavier.flottant ? this.clavier.getBoundingClientRect().height : 0;
       this.style.setProperty("--clavier-h", Math.round(h) + "px");
     }
     envoyer() {
       var q = String(this.champ.value || "").trim().slice(0, 500);
       if (!q) return;
+      clavierNoter(q);
       this.envoyerQuestion(q);
     }
     // Une demande à Igor : tapée, ou un bouton ✦ / un choix d'une question touchés sur la toile.
