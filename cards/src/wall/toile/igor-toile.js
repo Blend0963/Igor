@@ -11,7 +11,7 @@
   // sa cause et reste jusqu'au toucher (« Réessayer »), la réponse reste 2 min sans toucher, et la vue garde un
   // fil court : les échanges d'avant, résumés au-dessus (un toucher en remontre un), remis à zéro par « Accueil ».
   var TOILE_CSS = [
-    ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-bg); --barre-h: 164px; }",
+    ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-fond); --barre-h: 164px; }",
     ".haut { position: absolute; left: 48px; right: 48px; top: 0; height: 104px; display: flex; align-items: center; gap: 20px; }",
     ".haut .marque { font-family: var(--t-font); font-weight: 600; font-size: 30px; letter-spacing: 0.18em; }",
     ".haut .statut { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 26px; color: var(--t-dim); }",
@@ -298,10 +298,8 @@
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
       }).catch(() => {});
     }
-    lireCompteur() {
-      if (this.mode !== "toile" && this.mode !== "veille") return;
-      this.demander_(this.api + "/toile/compteur").then((x) => (x.ok ? x.json() : null)).then((c) => { if (c) this.barre.compteur(c); }).catch(() => {});
-    }
+    // Le compteur du jour a quitté la barre du mur (0.90.0, croquis 134) : il se lit dans Réglages › Le mur.
+    lireCompteur() {}
     touche() {
       if (this.mode !== "toile" || Date.now() - (this.derniereTouche || 0) < 10000) return;
       this.derniereTouche = Date.now();

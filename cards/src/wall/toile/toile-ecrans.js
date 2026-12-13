@@ -24,8 +24,9 @@
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     ".ecrans h2 { margin: 0 0 18px; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); }",
-    ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 20px; }",
-    ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
+    ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; margin-bottom: 20px; }",
+    // Les en-têtes de sections en petites capitales espacées (croquis 134).
+    ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 14px; }",
     ".ecrans .vide { color: var(--t-mute); font-size: 24px; }",
     ".ecrans button.g { height: 72px; min-width: 64px; padding: 0 24px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
     ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { " + TOILE_CHOISI + " }",

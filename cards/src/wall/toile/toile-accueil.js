@@ -25,10 +25,16 @@
     ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
     ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 14px; }",
+    // Les passages comme au croquis 134 : la pastille carrée de la ligne, la direction, le retard en ambre, les minutes
+    // à droite en grand (l'ordre visuel seulement : le bouton et son contenu restent ceux de lignePassage).
+    ".accueil .passages .ligne .pastille { order: 0; min-width: 64px; height: 56px; padding: 0 12px; border-radius: 14px; font-size: 30px; }",
+    ".accueil .passages .ligne > span:not(.h):not(.r) { order: 1; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".accueil .passages .ligne .r { order: 2; color: var(--t-amber); font-size: 22px; flex: none; }",
+    ".accueil .passages .ligne .h { order: 3; min-width: 0; flex: none; color: var(--t-fg); font-size: 40px; text-align: right; }",
     ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
-    ".accueil .bas > * { flex: 1 1 150px; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
+    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(rgba(24, 27, 31, 0), rgba(24, 27, 31, 0.94) 30%); }",
+    ".accueil .bas > * { flex: 1 1 150px; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 24px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",

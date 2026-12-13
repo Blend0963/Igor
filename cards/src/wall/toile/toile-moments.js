@@ -5,7 +5,7 @@
   // Aucune commande ni aucun identifiant de la maison ici : des identifiants opaques et des jetons.
   var TOILE_MOMENTS_MAX = 3;
   var TOILE_MOMENTS_CSS = [
-    ".moments { margin-bottom: 20px; } .moments .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
+    ".moments { margin-bottom: 20px; } .moments .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 12px; }",
     ".moment { display: flex; flex-direction: column; gap: 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 14px; }",
     ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
     ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 32px; font-weight: 500; line-height: 1.15; } .moment .sous { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",

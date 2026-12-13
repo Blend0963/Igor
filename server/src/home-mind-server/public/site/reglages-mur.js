@@ -52,12 +52,8 @@
       }
       boxes[s[0]] = cb;
     });
-    var f = el("div", "f", c), l = el("label", "", f);
-    var cpt = el("input", "", l); cpt.type = "checkbox"; cpt.id = "mur-compteur"; cpt.checked = etat.compteur;
-    cpt.style.cssText = "width:22px;min-width:22px;min-height:22px;vertical-align:-4px;margin-right:10px";
-    l.appendChild(document.createTextNode("Compteur du jour"));
-    l.htmlFor = cpt.id;
-    el("div", "m", f, "Montre sur le mur ce qu'Igor a fait aujourd'hui.");
+    // 0.90.0 (croquis 134) : le compteur du jour a quitté la barre du mur ; la case qui le montrait n'a plus d'effet
+    // et n'est plus proposée (la valeur enregistrée est gardée telle quelle).
     var foot = el("div", "foot", c);
     var ok = el("span", "ok", foot);
     var save = el("button", "go", foot, "Enregistrer"); save.type = "button";
@@ -65,7 +61,7 @@
       save.disabled = true; ok.textContent = ""; say("");
       ask("PUT", {
         sujets_coupes: SUJETS.map(function (s) { return s[0]; }).filter(function (k) { return !boxes[k].checked; }),
-        compteur: cpt.checked
+        compteur: etat.compteur
       }).then(function (r) { etat = r; draw(); $("mur-form").querySelector(".ok").textContent = "Enregistré."; })
         .catch(function (e) { say(e.message); save.disabled = false; });
     });

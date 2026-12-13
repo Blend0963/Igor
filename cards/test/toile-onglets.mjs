@@ -78,12 +78,12 @@ async function ouvrir(opts = {}) {
   const barre = await dansToile(page, (r) => {
     const b = r.querySelector(".barre").getBoundingClientRect();
     const boutons = [...r.querySelectorAll(".barre button")].filter((x) => !x.hidden && x.offsetParent).map((x) => { const q = x.getBoundingClientRect(); return { c: x.className, g: q.left, d: q.right, h: q.height, w: q.width }; });
-    const cpt = r.querySelector(".barre .compteur").getBoundingClientRect();
-    return { g: b.left, d: b.right, boutons, cpt: { g: cpt.left, d: cpt.right }, son: !!r.querySelector(".barre .son:not([hidden])") };
+    return { g: b.left, d: b.right, boutons, compteur: !!r.querySelector(".barre .compteur"), son: !!r.querySelector(".barre .son:not([hidden])") };
   });
   check("la barre a le bouton Son (état du son simulé)", barre.son);
   check("la barre a « Tout » à côté d'Accueil et Maison", ["accueil", "maison", "tout"].every((c) => barre.boutons.some((b) => b.c.split(" ").includes(c))));
-  check("aucun bouton de la barre ne dépasse (gauche et droite)", barre.boutons.every((b) => b.g >= barre.g - 0.5 && b.d <= barre.d + 0.5) && barre.cpt.d <= barre.d + 0.5);
+  check("aucun bouton de la barre ne dépasse (gauche et droite)", barre.boutons.every((b) => b.g >= barre.g - 0.5 && b.d <= barre.d + 0.5));
+  check("plus de compteur du jour dans la barre (croquis 134)", !barre.compteur);
   check("aucun bouton de la barre ne se chevauche", barre.boutons.every((a, i) => barre.boutons.every((b, j) => i === j || a.d <= b.g + 0.5 || b.d <= a.g + 0.5)));
   check("chaque bouton de la barre fait au moins 56 px", barre.boutons.every((b) => b.h >= 56 && b.w >= 56));
 
