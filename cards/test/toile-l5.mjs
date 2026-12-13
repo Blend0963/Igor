@@ -68,19 +68,28 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   await avancer(page, 2 * 60000, 20000);
   check("relue après 10 minutes (une seule fois de plus)", s.phrases === 2 && (await texte(page, ".accueil .phrase-igor")) === "Pluie probable vers 15 h.");
   await capture(page, "L5-accueil-phrase.png");
-  // La météo s'ouvre en grande fenêtre.
-  await page.evaluate(() => { window.__onglets = []; window.igorMur = { ouvrirOnglet: (id) => window.__onglets.push(id) }; });
+  // La météo s'ouvre en grande fenêtre : le vrai onglet du mur (toile-onglets.js, L4), assemblage 0.90.0.
+  const ongletOuvert = () => dansToile(page, (r) => { const e = r.querySelector(".onglet-mur"); const f = r.querySelector(".onglet-mur iframe"); return e && !e.hidden ? { titre: r.querySelector(".onglet-mur .o-titre").textContent, src: f ? f.getAttribute("src") : "" } : null; });
   await toucher(page, (r) => r.querySelector(".accueil .carte.meteo"));
-  check("toucher la météo ouvre l'onglet « meteo »", JSON.stringify(await page.evaluate(() => window.__onglets)) === '["meteo"]');
-  await page.evaluate(() => { delete window.igorMur; });
+  await page.waitForTimeout(300);
+  const om = await ongletOuvert();
+  check("toucher la météo ouvre la grande fenêtre Météo (onglet « meteo » de L4)", !!om && om.titre === "Météo" && !om.src);
+  await dansToile(page, (r) => r.querySelector(".barre .accueil").click());
+  await page.waitForTimeout(200);
+  check("Accueil referme la fenêtre de l'onglet", (await ongletOuvert()) === null);
+  await page.evaluate(() => { window.__sauve = window.igorMur; delete window.igorMur; });
   await toucher(page, (r) => r.querySelector(".accueil .carte.meteo"));
-  check("sans window.igorMur dans la page : rien ne se passe, aucune erreur", !site.erreurs);
+  check("sans window.igorMur dans la page : rien ne se passe, aucune erreur", !site.erreurs && (await ongletOuvert()) === null);
+  await page.evaluate(() => { window.igorMur = window.__sauve; });
   // Heure et date → agenda ; phrase → conversation.
-  await page.evaluate(() => { window.__onglets = []; window.igorMur = { ouvrirOnglet: (id) => window.__onglets.push(id) }; });
-  await toucher(page, (r) => r.querySelector(".accueil .heure"));
-  await toucher(page, (r) => r.querySelector(".accueil .date"));
-  check("toucher l'heure ou la date ouvre l'agenda", JSON.stringify(await page.evaluate(() => window.__onglets)) === '["agenda","agenda"]');
-  await page.evaluate(() => { delete window.igorMur; });
+  for (const quoi of [".heure", ".date"]) {
+    await toucher(page, (r, q) => r.querySelector(".accueil " + q), quoi);
+    await page.waitForTimeout(300);
+    const oa = await ongletOuvert();
+    check("toucher " + (quoi === ".heure" ? "l'heure" : "la date") + " ouvre l'onglet Agenda (page du propriétaire au mur)", !!oa && oa.titre === "Agenda" && /\/onglets\/agenda$/.test(oa.src));
+    await dansToile(page, (r) => r.querySelector(".barre .accueil").click());
+    await page.waitForTimeout(200);
+  }
   await toucher(page, (r) => r.querySelector(".accueil .phrase-igor"));
   check("toucher la phrase d'Igor ouvre la demande avec la phrase comme point de départ", await dansToile(page, (r) => /Pluie probable vers 15 h/.test(r.querySelector(".demander .champ").value) && !r.querySelector(".demander").hidden));
   await dansToile(page, (r) => r.querySelector(".barre .accueil").click());
@@ -138,7 +147,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   await page.waitForTimeout(1200);
   await page.evaluate(() => { window.__mus = 0; window.IgorToileMusique = { ouvrir: () => window.__mus++ }; });
   await toucher(page, (r) => r.querySelector(".moment[data-genre=en_cours] .tete"));
-  check("ce qui joue : toucher la carte ouvre la Musique", (await page.evaluate(() => window.__mus)) === 1);
+  check("ce qui joue : toucher la carte ouvre la Musique (par l'onglet « musique » de L4)", (await page.evaluate(() => window.__mus)) === 1 && await page.evaluate(() => typeof window.igorMur.ouvrirOnglet === "function"));
   await toucher(page, (r) => r.querySelector(".moment[data-genre=alerte] .tete"));
   await page.waitForTimeout(300);
   check("une alerte : toucher la carte revient à son bouton « Voir »", rep.length === 1 && rep[0].id === "m2");

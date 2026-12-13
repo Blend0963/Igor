@@ -25855,7 +25855,12 @@
     // « Tout est un bouton, avec un sens » : toucher la carte (hors boutons) ouvre ce qui la concerne : ce qui joue →
     // la Musique ; sinon son bouton « Voir » (la fiche), s'il en a un. Jamais une action : seulement voir.
     function ouvrirCarte() {
-      if (m.genre === "en_cours" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { window.IgorToileMusique.ouvrir(); return true; }
+      if (m.genre === "en_cours") {
+        // L'onglet Musique du mur (toile-onglets.js : verrou vérifié, le reste fermé) ; à défaut, l'écran Musique seul.
+        var mur = window.igorMur;
+        if (mur && typeof mur.ouvrirOnglet === "function") { if (mur.ouvrirOnglet("musique")) return true; }
+        else if (window.IgorToileMusique && window.IgorToileMusique.ouvrir) { window.IgorToileMusique.ouvrir(); return true; }
+      }
       var voir = [].filter.call(carte.querySelectorAll(".actions button"), function (b) { return /^voir\b/i.test(b.textContent.trim()) && !b.disabled; })[0];
       if (voir) { voir.click(); return true; }
       return false;
