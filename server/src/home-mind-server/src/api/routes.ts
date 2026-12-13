@@ -350,6 +350,11 @@ export function createRouter(
      * montre rien (clé retirée, pas de mur) : alors rien n'est composé ni envoyé au mur.
      */
     piecesVoix?: () => DemandePieces | undefined | Promise<DemandePieces | undefined>;
+    /**
+     * « les prochains arrêts de la ligne J » dit à la voix (porte ha, hors fil) : règle les passages du mur, le publie,
+     * et rend la phrase du réglage, DITE à la place d'un tour du modèle ; undefined : le tour du modèle comme avant.
+     */
+    passagesVoix?: (question: string) => Promise<string | undefined>;
     /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
     voix?: (etape: "debut" | "fin", reponse?: string) => void;
   } = {}
@@ -387,6 +392,17 @@ export function createRouter(
       return pieces ? { pieces } : {};
     } catch {
       return {};
+    }
+  }
+
+  /** La phrase des passages réglés à la voix (niveau 1, sans modèle), ou undefined : le tour du modèle suit. Ne lève jamais. */
+  async function passagesDits(res: Response, isVoice: boolean, conversationId: string | undefined, question: string): Promise<string | undefined> {
+    if (!extras.passagesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return undefined;
+    try {
+      const phrase = await extras.passagesVoix(question);
+      return phrase || undefined;
+    } catch {
+      return undefined;
     }
   }
 
@@ -471,6 +487,12 @@ export function createRouter(
       if (confirm) {
         // Nothing is read or stored until the caller resends with ocr: yes/no.
         return res.status(409).json({ error: "ocr_confirmation_required", ocr: confirm });
+      }
+      // Les passages d'une ligne, dits : la phrase du réglage est la réponse dite, le modèle n'est pas appelé.
+      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message);
+      if (dite) {
+        voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
+        return res.json({ response: dite, toolsUsed: [], factsLearned: 0, actions: [] });
       }
       const saveTitle = await titleForNewThread(request);
       const live = track(request);
@@ -576,6 +598,15 @@ export function createRouter(
         // The panel asks the user and resends with ocr: "yes" or "no";
         // nothing was sent to the model or stored.
         send("ocr_confirm", confirm);
+        res.end();
+        return;
+      }
+      // Les passages d'une ligne, dits : la phrase du réglage est la réponse dite, le modèle n'est pas appelé.
+      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message);
+      if (dite) {
+        voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
+        send("chunk", { text: dite });
+        res.write(`event: done\ndata: ${JSON.stringify({ response: dite, toolsUsed: [], factsLearned: 0, actions: [] })}\n\n`);
         res.end();
         return;
       }

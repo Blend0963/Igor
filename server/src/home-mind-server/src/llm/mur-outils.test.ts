@@ -58,7 +58,7 @@ describe("l'outil regler_passages_mur", () => {
 
     it("la ligne Z : rien n'est gardé, et la réponse le dit", async () => {
       const r = await executerReglerPassagesMur({ ligne: "Z" }, "d1", undefined);
-      expect(r).toMatchObject({ success: true, message: "Je ne trouve pas d'arrêt de la ligne Z près de la maison." });
+      expect(r).toMatchObject({ success: true, message: "Je ne vois pas de départ de la ligne Z dans les 2 prochaines heures près de la maison." });
       expect(memoire.passages("d1")).toBeUndefined();
     });
 

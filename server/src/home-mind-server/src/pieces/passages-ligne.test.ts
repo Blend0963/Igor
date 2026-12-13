@@ -19,6 +19,12 @@ describe("la règle de niveau 1 des passages d'une ligne", () => {
     ["quels sont les prochains trains de la ligne j ?", "J"],
     ["affiche la ligne T3a", "T3A"],
     ["montre-moi les horaires de la ligne 12b", "12B"],
+    ["règle les passages sur la ligne J", "J"],
+    ["donne-moi les prochains bus de la ligne 91", "91"],
+    ["je veux la ligne J", "J"],
+    ["peux-tu me mettre les prochains trains de la ligne J", "J"],
+    ["les prochains trains de la ligne J", "J"],
+    ["tous les prochains arrêts de la ligne J", "J"],
   ])("« %s » donne la ligne %s", (q, ligne) => {
     expect(reconnaitrePassages(q)).toEqual({ ligne });
   });
@@ -37,6 +43,19 @@ describe("la règle de niveau 1 des passages d'une ligne", () => {
     "mets la musique",
     "ouvre le volet de la ligne 3",
     "les prochains trains de la ligne A grande vitesse pour Lyon demain matin",
+    // Relecture : retraits, négations, conversation.
+    "ne me montre plus les arrêts de la ligne J",
+    "arrête de m'afficher les passages de la ligne J",
+    "enlève les prochains trains de la ligne J",
+    "retire les passages de la ligne J",
+    "supprime les arrêts de la ligne 91",
+    "ne mets pas la ligne J",
+    "mets plus la ligne J",
+    "je prends le bus de la ligne 91",
+    "j'ai pris le train de la ligne J",
+    "y a-t-il un bus de la ligne 91",
+    "mets-moi le bus du 12",
+    "remets la ligne J",
   ])("« %s » ne donne rien", (q) => {
     expect(reconnaitrePassages(q)).toBeUndefined();
   });

@@ -146,19 +146,21 @@ async function planDesPassages(d: ToileDeps, question: string, appareil: string 
 }
 
 /**
+ * Publie sur la toile le plan d'un réglage de passages dit à la voix (site/mur/pieces-voix.ts `reglagePassagesVoix`) :
+ * l'écran passages, ou la phrase si rien n'est gardé.
+ */
+export async function publierPassagesDits(d: ToileDeps, role: Role, appareil: string, r: { phrase: string; regle: boolean }): Promise<void> {
+  const plein = await remplir(planPassages(r.phrase, r.regle), contexteMur(d, role, d.catalogue(role), appareil));
+  d.tableau.publier(plein, "voix");
+}
+
+/**
  * Compose la toile pour une question et la réponse d'Igor, puis la publie. `composition` : les pièces que le
  * tour d'Igor a composées (le mur). Sans composition : la voix de la maison compose encore par `oneShot`, sous
  * le plafond ; le mur montre la réponse en texte. Le niveau 1 ne consomme pas le plafond.
  */
-export async function composerEtPublier(d: ToileDeps, question: string, reponse: string, source: SourceToile, role: Role, ecran?: string, composition?: Composition, appareil?: string): Promise<PlanToile> {
+export async function composerEtPublier(d: ToileDeps, question: string, reponse: string, source: SourceToile, role: Role, ecran?: string, composition?: Composition): Promise<PlanToile> {
   const cartes = d.catalogue(role);
-  // Les passages d'une ligne, dits : le même réglage que l'outil (qui a déjà posé sa composition, le cas échéant).
-  const passages = composition ? undefined : await planDesPassages(d, question, appareil);
-  if (passages) {
-    const plein = await remplir(passages, contexteMur(d, role, cartes, appareil));
-    d.tableau.publier(plein, source);
-    return plein;
-  }
   let plan = reconnaitreToile(question, camerasLisibles(d, role, cartes));
   if (plan) {
     if (reponse.trim()) plan = { ...plan, phrase: reponse.trim().slice(0, MAX_PHRASE) };

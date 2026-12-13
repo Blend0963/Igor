@@ -104,3 +104,60 @@ describe("la réponse dite compose vraiment", () => {
     expect(chatMock.mock.calls[0][0]).not.toHaveProperty("pieces");
   });
 });
+
+describe("les passages d'une ligne, dits : la voix répond la phrase du réglage, sans modèle", () => {
+  const Q = "je veux que tu me mettes tous les prochains arrêts de la ligne J";
+  async function dire(porte: string | undefined, body: Record<string, unknown>, passagesVoix: (q: string) => Promise<string | undefined>, chemin = "/api/chat") {
+    const llm = { chat: vi.fn().mockResolvedValue({ response: "Je ne sais pas.", toolsUsed: [], factsLearned: 0 }) } as unknown as IChatEngine & { chat: ReturnType<typeof vi.fn> };
+    const mur = vi.fn();
+    const voix = vi.fn();
+    const router = createRouter(llm, {} as IMemoryStore, "shodh", "0", undefined, undefined, undefined, undefined, undefined, undefined, {}, { mur, voix, passagesVoix } as never);
+    const app = express();
+    app.use((_req, res, next) => { if (porte) res.locals.porte = porte; next(); });
+    app.use(express.json());
+    app.use("/api", router);
+    const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => { const s = app.listen(0, () => resolve(s)); });
+    try {
+      const { port } = server.address() as AddressInfo;
+      const r = await fetch(`http://127.0.0.1:${port}${chemin}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: "u", ...body }) });
+      return { texte: await r.text(), status: r.status, llm, mur, voix };
+    } finally {
+      server.close();
+    }
+  }
+
+  it("la voix dit la phrase du réglage, le modèle n'est pas appelé, la musique remonte", async () => {
+    const passagesVoix = vi.fn(async () => "Voici les prochains passages de la ligne J à l'arrêt Gare.");
+    const r = await dire("ha", { message: Q, isVoice: true, conversationId: "ha:u:01" }, passagesVoix);
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.texte).response).toBe("Voici les prochains passages de la ligne J à l'arrêt Gare.");
+    expect(r.llm.chat).not.toHaveBeenCalled();
+    expect(passagesVoix).toHaveBeenCalledWith(Q);
+    expect(r.voix).toHaveBeenCalledWith("fin", "Voici les prochains passages de la ligne J à l'arrêt Gare.");
+    expect(r.mur).not.toHaveBeenCalled();
+  });
+
+  it("en flux aussi : un événement done avec la phrase, sans modèle", async () => {
+    const r = await dire("ha", { message: Q, isVoice: true, conversationId: "ha:u:01" }, async () => "Voici la ligne J.", "/api/chat/stream");
+    expect(r.texte).toContain("event: done");
+    expect(r.texte).toContain("Voici la ligne J.");
+    expect(r.llm.chat).not.toHaveBeenCalled();
+  });
+
+  it("non reconnue (undefined), écrite, dans un fil ou par une autre porte : le comportement d'avant, passagesVoix pas même appelée hors voix", async () => {
+    const non = vi.fn(async () => undefined);
+    expect((await dire("ha", { message: "allume le salon", isVoice: true, conversationId: "ha:u:01" }, non)).llm.chat).toHaveBeenCalled();
+    const jamais = vi.fn(async () => "réglé");
+    for (const [porte, corps] of [["ha", { isVoice: false, conversationId: "ha:u:01" }], ["ha", { isVoice: true, conversationId: "mado-thread:t1" }], ["complet", { isVoice: true, conversationId: "c1" }], [undefined, { isVoice: true, conversationId: "c1" }]] as const) {
+      const r = await dire(porte, { message: Q, ...corps }, jamais);
+      expect(r.llm.chat).toHaveBeenCalled();
+    }
+    expect(jamais).not.toHaveBeenCalled();
+  });
+
+  it("un passagesVoix qui jette : la voix retombe sur le modèle", async () => {
+    const r = await dire("ha", { message: Q, isVoice: true, conversationId: "ha:u:01" }, async () => { throw new Error("boum"); });
+    expect(r.status).toBe(200);
+    expect(r.llm.chat).toHaveBeenCalled();
+  });
+});

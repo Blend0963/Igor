@@ -26,12 +26,12 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { createToileRouter, composerEtPublier, publierPassagesDits, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
-import { appareilDuMur, piecesVoix } from "./mur/pieces-voix.js";
+import { appareilDuMur, piecesVoix, reglagePassagesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
@@ -86,6 +86,8 @@ export interface BranchementMur {
   voix: (question: string, reponse: string, composition?: Composition) => void;
   /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
   piecesVoix: () => Promise<DemandePieces | undefined>;
+  /** « les prochains arrêts de la ligne J » dit : la phrase du réglage à dire (sans modèle), ou undefined. */
+  passagesVoix: (question: string) => Promise<string | undefined>;
   arreter: () => void;
 }
 
@@ -291,9 +293,18 @@ export function brancherMur(o: {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
       const mur = appareilDuMur(o.devices.list(), roleMur.name);
-      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition, mur)
+      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition)
         .catch(() => {})
         .finally(() => { if (mur) enCours.finir(mur); });
+    },
+    // « les prochains arrêts de la ligne J » dit : règle CE mur avant le modèle, publie l'écran, rend la phrase à dire.
+    passagesVoix: async (question) => {
+      if (!roleMur || !passages) return undefined;
+      const r = await reglagePassagesVoix({ roleMur: roleMur.name, cle: etatCle(o.readState), appareils: o.devices.list(), question, regler: (a, d) => passages.regler(a, d) });
+      if (!r) return undefined;
+      const mur = appareilDuMur(o.devices.list(), roleMur.name);
+      if (mur) await publierPassagesDits(deps, roleMur, mur, r).catch(() => {});
+      return r.phrase;
     },
     // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
     piecesVoix: () => piecesVoix({

@@ -79,12 +79,19 @@ export interface ResultatReglage {
 
 /** Sans casse ni accents, pour comparer une ligne, un arrêt ou un sens. */
 const plier = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** Une ligne comparée : sans casse, sans espaces, sans « ligne », « RER », « bus », « tram », « métro » en tête. */
+export function normaliserLigne(s: string): string {
+  let l = plier(s);
+  for (let i = 0; i < 3; i++) l = l.replace(/^(?:ligne|rer|bus|tram(?:way)?|metro|train|noctilien)\s+/, "");
+  return l.replace(/\s+/g, "");
+}
 
 export class SourcePassages {
   private arrets?: { liste: ArretProche[]; a: number };
   private dernier = new Map<string, { p: Passages; a: number }>();
   private enVol = new Map<string, Promise<Passages>>();
-  private departsPar = new Map<string, { d: Depart[]; a: number }>();
+  private departsPar = new Map<string, { d: Depart[]; lignes: string[]; a: number }>();
+  private chargement?: Promise<Chargement>;
   private aucunA = 0;
 
   constructor(private readonly o: { geo?: Geo; etats: () => Promise<readonly EtatHa[]>; now?: () => number; memoire?: MemoireMur }) {}
@@ -119,8 +126,13 @@ export class SourcePassages {
     return p;
   }
 
-  /** Les arrêts proches de la maison, le plus proche d'abord. */
-  private async charger(): Promise<Chargement> {
+  /** Les arrêts proches de la maison, le plus proche d'abord ; les demandes simultanées partagent la même lecture. */
+  private charger(): Promise<Chargement> {
+    this.chargement ??= this.chargerVraiment().finally(() => { this.chargement = undefined; });
+    return this.chargement;
+  }
+
+  private async chargerVraiment(): Promise<Chargement> {
     const geo = this.o.geo;
     if (!geo?.enabled) return { etat: "indisponible" };
     if (this.arrets && this.now - this.arrets.a <= ARRET_FRAIS_MS) return { etat: "ok", arrets: this.arrets.liste };
@@ -160,21 +172,25 @@ export class SourcePassages {
     return { etat: "ok", arrets: liste };
   }
 
-  /** Les départs d'un arrêt (40 au plus, les plus proches d'abord), gardés 30 s ; undefined en cas de panne. */
-  private async departs(a: ArretProche): Promise<Depart[] | undefined> {
+  /**
+   * Les départs d'un arrêt dans les 2 h (40 lus au plus, les plus proches d'abord) et toutes les lignes que le service
+   * a citées (même sans départ dans les 2 h), gardés 30 s ; undefined en cas de panne.
+   */
+  private async departs(a: ArretProche): Promise<{ d: Depart[]; lignes: string[] } | undefined> {
     const vu = this.departsPar.get(a.nom);
-    if (vu && this.now - vu.a < FRAIS_MS) return vu.d;
+    if (vu && this.now - vu.a < FRAIS_MS) return vu;
     const r = await this.o.geo!.internal("GET", `/geo/transit?lat=${a.lat}&lon=${a.lon}&name=${encodeURIComponent(a.nom)}`, "mur:passages");
     if (r.status !== 200 || !objet(r.body) || r.body.ok !== true) return undefined;
     const d = lireTousDeparts(r.body.departures);
+    const lignes = lireLignes(r.body.departures);
     this.departsPar.delete(a.nom);
-    this.departsPar.set(a.nom, { d, a: this.now });
+    this.departsPar.set(a.nom, { d, lignes, a: this.now });
     while (this.departsPar.size > ARRETS_GARDES * 2) {
       const premier = this.departsPar.keys().next().value;
       if (premier === undefined) break;
       this.departsPar.delete(premier);
     }
-    return d;
+    return { d, lignes };
   }
 
   private async lire(reg: ReglagePassages | undefined, annulable: boolean): Promise<Passages> {
@@ -187,7 +203,7 @@ export class SourcePassages {
     const indicatif = { arret: { nom: a.nom, sorte: a.sorte }, ...(filtre || annulable ? { reglage: { ...(filtre?.ligne ? { ligne: filtre.ligne } : {}), ...(filtre?.sens ? { sens: filtre.sens } : {}), annulable } } : {}) };
     const d = await this.departs(a);
     if (!d) return { etat: "indisponible", arret: indicatif.arret, departs: [] };
-    return { etat: "ok", ...indicatif, departs: filtrer(d, filtre).slice(0, 6) };
+    return { etat: "ok", ...indicatif, departs: filtrer(d.d, filtre).slice(0, 6) };
   }
 
   /**
@@ -213,36 +229,62 @@ export class SourcePassages {
     const c = await this.charger().catch((): Chargement => ({ etat: "indisponible" }));
     if (c.etat === "indisponible") return pas("Les passages sont indisponibles pour le moment.");
     if (c.etat === "aucun") return pas(introuvable);
-    const candidats = (arret ? c.arrets.filter((x) => plier(x.nom).includes(plier(arret))) : c.arrets).slice(0, ARRETS_INTERROGES);
+    const pliee = plier(arret);
+    // Un nom qui se plie en vide ne correspond à rien.
+    if (arret && !pliee) return pas(introuvable);
+    const candidats = (arret ? c.arrets.filter((x) => plier(x.nom).includes(pliee)) : c.arrets).slice(0, ARRETS_INTERROGES);
     if (!candidats.length) return pas(introuvable);
     if (!ligne) {
       memoire.reglerPassages(appareil, { arret: candidats[0].nom });
       return { phrase: `Voici les prochains passages à l'arrêt ${candidats[0].nom}.`, regle: true };
     }
+    const voulue = normaliserLigne(ligne);
+    const sansDepart = `Je ne vois pas de départ de la ligne ${ligne}${sens ? ` vers ${sens}` : ""} dans les 2 prochaines heures près de la maison.`;
     let panne = false;
+    let connue: { arret: string; ligne: string } | undefined;
     for (const x of candidats) {
-      const d = await this.departs(x).catch(() => undefined);
-      if (!d) { panne = true; continue; }
-      const servis = d.filter((y) => plier(y.ligne) === plier(ligne));
-      if (!servis.length) continue;
+      const r = await this.departs(x).catch(() => undefined);
+      if (!r) { panne = true; continue; }
+      const servis = r.d.filter((y) => normaliserLigne(y.ligne) === voulue);
+      if (!servis.length) {
+        // La ligne est citée par l'arrêt, mais sans départ dans les 2 h : le réglage est gardé quand même.
+        const citee = r.lignes.find((l) => normaliserLigne(l) === voulue);
+        if (citee && !connue && !sens) connue = { arret: x.nom, ligne: citee };
+        continue;
+      }
       if (sens && !servis.some((y) => plier(y.direction).includes(plier(sens)))) continue;
       const nom = servis[0].ligne;
       memoire.reglerPassages(appareil, { arret: x.nom, ligne: nom, ...(sens ? { sens } : {}) });
       return { phrase: `Voici les prochains passages de la ligne ${nom}${sens ? ` vers ${sens}` : ""} à l'arrêt ${x.nom}.`, regle: true };
     }
-    return pas(panne ? "Les passages sont indisponibles pour le moment." : introuvable);
+    if (connue) {
+      memoire.reglerPassages(appareil, { arret: connue.arret, ligne: connue.ligne });
+      return { phrase: `Pas de départ de la ligne ${connue.ligne} dans les 2 prochaines heures.`, regle: true };
+    }
+    return pas(panne ? "Les passages sont indisponibles pour le moment." : sansDepart);
   }
 }
 
 /** Les départs d'un arrêt réglé : la ligne et le sens, s'ils sont dits. */
 function filtrer(d: Depart[], reg: ReglagePassages | undefined): Depart[] {
   if (!reg) return d;
-  return d.filter((x) => (!reg.ligne || plier(x.ligne) === plier(reg.ligne)) && (!reg.sens || plier(x.direction).includes(plier(reg.sens))));
+  return d.filter((x) => (!reg.ligne || normaliserLigne(x.ligne) === normaliserLigne(reg.ligne)) && (!reg.sens || plier(x.direction).includes(plier(reg.sens))));
 }
 
 /** Les départs d'igor-geo relus champ par champ : 6 au plus, dans les 2 h, les plus proches d'abord. */
 export function lireDeparts(x: unknown): Depart[] {
   return lireTousDeparts(x).slice(0, 6);
+}
+
+/** Toutes les lignes citées par les départs (40 lus au plus), même hors des 2 h : l'arrêt les dessert. */
+export function lireLignes(x: unknown): string[] {
+  const l = new Set<string>();
+  for (const d of Array.isArray(x) ? x.slice(0, 40) : []) {
+    if (!objet(d)) continue;
+    const ligne = texte(d.line, 12);
+    if (ligne) l.add(ligne);
+  }
+  return [...l];
 }
 
 /** Les mêmes, sans la limite de 6 (40 lus au plus) : pour trouver les lignes qu'un arrêt dessert. */

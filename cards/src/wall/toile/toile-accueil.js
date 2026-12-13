@@ -168,7 +168,7 @@
         if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesEnPanne(); return; }
         pass.replaceChildren(); cPass.hidden = false;
         tPass.textContent = "Prochains passages · " + p.arret.nom;
-        if (!p.departs.length) el("div", "vide", pass, "Aucun départ dans les 2 h.");
+        if (!p.departs.length) el("div", "vide", pass, p.reglage && p.reglage.ligne ? "Aucun départ de la ligne " + p.reglage.ligne + " dans les 2 h." : "Aucun départ dans les 2 h.");
         p.departs.slice(0, 4).forEach(function (d) { lignePassage(d.min, d.ligne || d.mode, d.direction, d.retard); });
       }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesEnPanne(); } });
     }

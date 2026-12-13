@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { createToileRouter, composerEtPublier, publierPassagesDits, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import type { Role } from "./roles.js";
@@ -457,6 +457,7 @@ describe("l'itinéraire dit à la voix (niveau 1, sans composition ni modèle)",
 describe("les passages d'une ligne, demandés au mur (niveau 1, sans modèle)", () => {
   const APP = "m".repeat(24);
   let memoire: MemoireMur;
+  let source: SourcePassages;
   const MAISON = { entity_id: "zone.home", state: "0", attributes: { latitude: 45.5, longitude: 4.8 } };
   beforeEach(() => {
     memoire = new MemoireMur();
@@ -466,7 +467,7 @@ describe("les passages d'une ligne, demandés au mur (niveau 1, sans modèle)", 
         ? { status: 200, body: { ok: true, library: "ready", places: [{ name: "Gare", lat: 45.5005, lon: 4.8 }] } }
         : { status: 200, body: { ok: true, departures: [{ line: "J", direction: "Pontoise", min: 6 }] } },
     };
-    const source = new SourcePassages({ geo: geo as never, etats: async () => [MAISON], memoire });
+    source = new SourcePassages({ geo: geo as never, etats: async () => [MAISON], memoire });
     brancherPiecePassages(source);
     setPiecesAcces({ etats: async () => [MAISON] });
     b.d.reglerPassages = (a, r) => source.regler(a, r);
@@ -487,7 +488,7 @@ describe("les passages d'une ligne, demandés au mur (niveau 1, sans modèle)", 
   it("aucun arrêt ne sert la ligne : rien n'est gardé, une pièce texte porte la phrase", async () => {
     const r = await post("/toile/demander", { question: "les prochains trains de la ligne Z" });
     const j = (await r.json()) as { plan: { phrase: string; pieces: Array<{ type: string; ref: { corps?: string } }> } };
-    expect(j.plan.phrase).toBe("Je ne trouve pas d'arrêt de la ligne Z près de la maison.");
+    expect(j.plan.phrase).toBe("Je ne vois pas de départ de la ligne Z dans les 2 prochaines heures près de la maison.");
     expect(j.plan.pieces).toMatchObject([{ type: "texte", ref: { corps: j.plan.phrase } }]);
     expect(memoire.passages(APP)).toBeUndefined();
   });
@@ -505,17 +506,11 @@ describe("les passages d'une ligne, demandés au mur (niveau 1, sans modèle)", 
     expect(memoire.passages(APP)).toBeUndefined();
   });
 
-  it("dit à voix haute (composerEtPublier avec l'appareil du mur) : même réglage, même écran", async () => {
-    const plan = await composerEtPublier(b.d, "mets-moi la ligne J", "D'accord.", "voix", MUR, undefined, undefined, APP);
-    expect(plan.pieces).toMatchObject([{ type: "passages" }]);
-    expect(memoire.passages(APP)).toEqual({ arret: "Gare", ligne: "J" });
-    expect(b.d.tableau.etat("on", false).plan).toEqual(plan);
-  });
-
-  it("dit sans appareil connu, ou avec une composition du tour : le règle n'agit pas", async () => {
-    await composerEtPublier(b.d, "mets-moi la ligne J", "D'accord.", "voix", MUR);
-    expect(memoire.passages(APP)).toBeUndefined();
-    await composerEtPublier(b.d, "mets-moi la ligne J", "D'accord.", "voix", MUR, undefined, b.composition, APP);
-    expect(memoire.passages(APP)).toBeUndefined();
+  it("dit à voix haute : publierPassagesDits publie l'écran passages (ou la phrase seule) de CE mur", async () => {
+    await source.regler(APP, { ligne: "J" });
+    await publierPassagesDits(b.d, MUR, APP, { phrase: "Voici la ligne J.", regle: true });
+    expect((b.d.tableau.etat("on", false).plan as unknown as { pieces: Array<{ type: string }> }).pieces).toMatchObject([{ type: "passages" }]);
+    await publierPassagesDits(b.d, MUR, APP, { phrase: "Je ne vois pas de départ.", regle: false });
+    expect((b.d.tableau.etat("on", false).plan as unknown as { pieces: Array<{ type: string }>; phrase: string })).toMatchObject({ phrase: "Je ne vois pas de départ.", pieces: [{ type: "texte" }] });
   });
 });

@@ -509,6 +509,8 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   mur: (question: string, reponse: string, composition?: Composition) => mur?.voix(question, reponse, composition),
   // Un modèle local réglé garde la voix sur son chemin d'avant (site/mur/pieces-voix.ts).
   ...(voixComposee(config) ? { piecesVoix: () => mur?.piecesVoix() } : {}),
+  // « les prochains arrêts de la ligne J » : la règle de niveau 1 sert la voix aussi avec un modèle local (pas d'outil).
+  passagesVoix: (question: string) => mur?.passagesVoix(question) ?? Promise.resolve(undefined),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   running,
   attachments,

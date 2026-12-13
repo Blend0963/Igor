@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appareilDuMur, piecesVoix, voixComposee } from "./pieces-voix.js";
+import { appareilDuMur, piecesVoix, reglagePassagesVoix, voixComposee } from "./pieces-voix.js";
 import type { DemandePieces } from "../../pieces/demande.js";
 
 const DEMANDE = { ecran: "mur" } as unknown as DemandePieces;
@@ -36,5 +36,30 @@ describe("piecesVoix : la décision", () => {
     expect(await piecesVoix({ cle: "on", appareils: APPAREILS, construire })).toBeUndefined();
     expect(await piecesVoix({ roleMur: "mur", cle: "on", appareils: [APPAREILS[0], APPAREILS[1]], construire })).toBeUndefined();
     expect(construire).not.toHaveBeenCalled();
+  });
+});
+
+describe("reglagePassagesVoix : « les prochains arrêts de la ligne J » dit à la voix", () => {
+  const regler = () => vi.fn(async () => ({ phrase: "Voici la ligne J.", regle: true }));
+  const Q = "je veux que tu me mettes tous les prochains arrêts de la ligne J";
+
+  it("clé présente, rôle mur, appareil actif : règle ce mur et rend la phrase du réglage", async () => {
+    const r = regler();
+    expect(await reglagePassagesVoix({ roleMur: "mur", cle: "on", appareils: APPAREILS, question: Q, regler: r })).toEqual({ phrase: "Voici la ligne J.", regle: true });
+    expect(r).toHaveBeenCalledWith("a3", { ligne: "J" });
+  });
+
+  it("clé retirée, pas de rôle mur, pas d'appareil actif, phrase non reconnue : rien, rien n'est réglé", async () => {
+    const r = regler();
+    expect(await reglagePassagesVoix({ roleMur: "mur", cle: "off", appareils: APPAREILS, question: Q, regler: r })).toBeUndefined();
+    expect(await reglagePassagesVoix({ cle: "on", appareils: APPAREILS, question: Q, regler: r })).toBeUndefined();
+    expect(await reglagePassagesVoix({ roleMur: "mur", cle: "on", appareils: [APPAREILS[0], APPAREILS[1]], question: Q, regler: r })).toBeUndefined();
+    expect(await reglagePassagesVoix({ roleMur: "mur", cle: "on", appareils: APPAREILS, question: "allume la ligne de lumières", regler: r })).toBeUndefined();
+    expect(r).not.toHaveBeenCalled();
+  });
+
+  it("un réglage qui jette : rien (la voix retombe sur le modèle)", async () => {
+    const r = vi.fn(async () => { throw new Error("boum"); });
+    expect(await reglagePassagesVoix({ roleMur: "mur", cle: "on", appareils: APPAREILS, question: Q, regler: r })).toBeUndefined();
   });
 });
