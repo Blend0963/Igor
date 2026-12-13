@@ -151,7 +151,7 @@ export interface AppOptions {
    * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature) ; `lecteurs`, les
    * `media_player` que montrent les vues du rôle, hors entités protégées (jouer une musique reconnue).
    */
-  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined, lecteurs: (role: Role) => Promise<Set<string>>) => void;
+  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined, lecteurs: (role: Role) => Promise<Set<string>>, reachOf: (role: Role) => Promise<DeviceReach>) => void;
   /** Igor sur la route (site/igor-autoradio.ts), partagé avec les rappels ; sans lui, le routeur crée le sien. */
   autoradio?: IgorAutoradio;
   /** La montre (site/app-montre.ts) : ce que `montreDeps` a préparé ; sans elle, /montre/* répond 503 `non réglé`. */
@@ -175,6 +175,12 @@ const NEVER_SHOWN_DOMAINS = new Set(["lock", "alarm_control_panel"]);
  * - else: the closed list of deviceMayCall (the car).
  */
 export function deviceReach(role: Role, shown: Set<string> | undefined, protectedEntities: ReadonlySet<string> = new Set()): DeviceReach {
+  // Le mur, clé présente (un rôle `wall` n'est le rôle effectif qu'avec la clé, site/key-gate.ts) : ce que son rôle
+  // liste (`call`, `read`), jamais NEVER, sans la règle des vues ni DEVICE_PROTECTED_ENTITIES : la serrure et
+  // l'alarme passent, avec la confirmation des actions lourdes (site/mur/lourdes.ts). Conception de la toile, § 4.
+  if (role.wall && role.device && !role.admin) {
+    return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id), sansProtegees: true };
+  }
   if (role.admin) {
     return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id) };
   }
@@ -701,7 +707,7 @@ export function createAppRouter(options: AppOptions): Router {
     const montres = entitiesShown(await dashboards(), role);
     return new Set([...montres].filter((e) => e.startsWith("media_player.") && !options.protectedEntities?.has(e)));
   };
-  options.coeur?.(router, (req) => object(req), lecteursOf);
+  options.coeur?.(router, (req) => object(req), lecteursOf, reachOf);
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 

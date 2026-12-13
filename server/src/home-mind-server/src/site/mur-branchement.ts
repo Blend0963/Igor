@@ -71,6 +71,8 @@ export function brancherMur(o: {
   siteApi: Router;
   /** Le son de la maison (son/routes.ts, porte « site ») : atteint clé ouverte, si le rôle du mur a `son`. */
   son?: Router;
+  /** Les boutons ⚡ des pièces (pieces/agir-routes.ts, porte « mur ») : montés avant le verrou, clé revérifiée. */
+  pieces?: Router;
   publicDir: string;
   cardsFile: string;
   dataDir?: string;
@@ -126,7 +128,7 @@ export function brancherMur(o: {
     siteApi: apiDuMur(o.siteApi, o.son),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
-    api: [createToileRouter(deps)],
+    api: [createToileRouter(deps), ...(o.pieces ? [o.pieces] : [])],
     log,
   }));
 

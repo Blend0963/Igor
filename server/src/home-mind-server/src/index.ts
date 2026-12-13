@@ -692,6 +692,8 @@ if (siteRolesFile && siteProxies.length) {
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
         // Le son de la maison (son/routes.ts) : clé ouverte, pour un rôle `wall` qui a `son`.
         son: coeur.routeurSonDuMur(),
+        // Les boutons ⚡ des pièces (pieces/agir-routes.ts), avant le verrou : la clé est revérifiée à chaque toucher.
+        pieces: coeur.routeurPiecesDuMur({ ha: siteHa, readState: etats.lire, reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities) }),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
         ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son) } : {}),
@@ -700,7 +702,7 @@ if (siteRolesFile && siteProxies.length) {
       });
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
-        coeur: (router, bodyOf, lecteurs) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs }),
+        coeur: (router, bodyOf, lecteurs, reachOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }),
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
