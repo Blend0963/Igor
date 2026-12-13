@@ -88,6 +88,7 @@
     ".reco { position: absolute; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; color: var(--t-dim); font-size: 40px; }",
     "@media (prefers-reduced-motion: reduce) { .piece, .voile, .menu, igor-clavier, .attente, .haut .statut.compose i { animation: none; } .piece { transition: none; } }"
   ].join("\n");
+  var TOILE_RETOUR_AUTO_MS = 300000;
   // Une réponse demandée ici reste 2 min sans toucher ; une demande à Igor attend au plus 90 s.
   var TOILE_REPONSE_MS = 120000;
   var TOILE_DEMANDE_MS = 90000;
@@ -256,8 +257,14 @@
       if (!this.r) this.construire();
       if (!customElements.get("ha-card")) customElements.define("ha-card", class extends HTMLElement {});
       this.dernierOk = Date.now();
+      clavierChargerMots(this);
       this.sonder();
       this.minuterie = setInterval(() => this.sonder(), 2000);
+      // Retour seul à l'accueil : 5 min sans aucun toucher (tout écran, onglet ou fenêtre ouvert se range comme avec « Accueil »).
+      this.dernierToucher = Date.now(); this.retourFait = false;
+      var touche = () => { this.dernierToucher = Date.now(); this.retourFait = false; };
+      this.r.addEventListener("pointerdown", touche, true); this.r.addEventListener("keydown", touche, true);
+      this.retourAuto = setInterval(() => this.retourSeul(), 1000);
       this.renouvellement = setInterval(() => this.renouveler(), 5 * 60000);
       this.lecture = setInterval(() => this.lireMaison(), 5000);
       this.comptage = setInterval(() => this.lireCompteur(), 30000);
@@ -347,6 +354,14 @@
       if (this.mode === "toile" && (Date.now() < this.garde || this.minuteurEnCours())) return;
       if (this.mode !== "veille") { this.vider(true); this.viderFil(); this.cle = null; this.plan = null; this.ici = false; }
       this.montrerMode("veille");
+    }
+    // Pas de retour pendant une réponse attendue, un minuteur ou une saisie (clavier ouvert, champ actif).
+    retourSeul() {
+      if (this.retourFait || Date.now() - this.dernierToucher < TOILE_RETOUR_AUTO_MS) return;
+      var actif = this.r.activeElement, saisie = !!(actif && /^(input|textarea)$/i.test(actif.localName || "")) || !!(this.clavier && !this.clavier.hidden);
+      if (this.attendues || this.minuteurEnCours() || saisie) return;
+      this.retourFait = true;
+      this.accueil();
     }
     minuteurEnCours() { return toileMinuteursEnCours() || this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
     montrerMode(m) {

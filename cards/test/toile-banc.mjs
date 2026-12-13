@@ -146,6 +146,8 @@ export async function ouvrirMur(browser, opts = {}) {
       site.meteos.push(url.searchParams.get("lieu"));
       return json(site.meteo);
     }
+    // La liste de mots du clavier (comme GET /toile/mots du site).
+    if (p === "/site/app/mur/api/toile/mots") return route.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", body: readFileSync(fileURLToPath(new URL("../../server/src/home-mind-server/public/site/mur-mots-fr.txt", import.meta.url)), "utf8") });
     // Écrans du mur (B1).
     if (p === "/site/app/mur/api/toile/accueil") return json(site.accueil);
     if (p === "/site/app/mur/api/toile/passages") return json(site.passages);

@@ -86,14 +86,33 @@
           if (k === "⌫") b.setAttribute("aria-label", "effacer");
           if (k === "⇧") b.setAttribute("aria-label", "majuscule");
           // Le champ garde le focus et le curseur : la touche ne le prend pas.
-          b.addEventListener("pointerdown", (e) => { e.preventDefault(); this.appuiLong(b, k); });
+          b.addEventListener("pointerdown", (e) => { e.preventDefault(); this.viser(b, k, e); this.appuiLong(b, k); });
           b.addEventListener("pointerup", () => clearTimeout(this.minuteLong));
           b.addEventListener("pointerleave", () => clearTimeout(this.minuteLong));
-          b.addEventListener("click", () => { if (this.longFait) { this.longFait = false; return; } this.taper(k); });
+          b.addEventListener("click", () => { if (this.longFait) { this.longFait = false; return; } var v = this.vise && this.vise.b === b && Date.now() - this.vise.t < 1500 ? this.vise.k : k; this.vise = null; this.taper(v); });
           this.touches.push(b);
         });
       });
       this.majuscules();
+    }
+    // Le doigt tombe près d'une frontière entre deux lettres : la plus probable après le début du mot (le doigt dedans
+    // reste prioritaire, un voisin à moins de 10 px peut l'emporter s'il est bien plus vraisemblable).
+    viser(b, k, e) {
+      this.vise = null;
+      if (this.page !== "abc" || !/^[a-z]$/.test(k) || !this.champ || typeof e.clientX !== "number") return;
+      var cand = [];
+      this.touches.forEach((t) => {
+        var kk = t.dataset.k;
+        if (!/^[a-z]$/.test(kk)) return;
+        var r = t.getBoundingClientRect(), dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom), d = Math.hypot(dx, dy);
+        if (d <= 10) cand.push({ k: kk, d: d, b: t });
+      });
+      if (cand.length < 2) return;
+      var c = this.champ, avant = String(c.value || "").slice(0, c.selectionStart == null ? undefined : c.selectionStart);
+      var debut = (avant.match(/[^\s'’,.;:!?()]+$/) || [""])[0];
+      var choix = clavierChoisir(cand, debut);
+      var cible = cand.filter((x) => x.k === choix)[0];
+      if (cible && cible.k !== k) this.vise = { b: b, k: cible.k, t: Date.now() };
     }
     appuiLong(b, k) {
       clearTimeout(this.minuteLong);
@@ -142,7 +161,11 @@
         s.dernieres.slice(0, 2).forEach((t) => bouton(t, "dern", () => this.remplir(t)));
         return;
       }
-      clavierPropositions(debut).forEach((m) => bouton(m, "", () => this.completer(debut, m)));
+      var vues = clavierPropositions(debut);
+      var plus = clavierSuggestionsListe(debut, vues);
+      // La correction (un mot inconnu) passe en premier ; trois suggestions au plus.
+      var toutes = (plus.length && clavierCorriger(debut) === plus[0] ? plus.slice(0, 1).concat(vues) : vues.concat(plus)).slice(0, 3);
+      toutes.forEach((m) => bouton(m, "", () => this.completer(debut, m)));
     }
     completer(debut, mot) {
       var c = this.champ, fin = c.selectionStart == null ? c.value.length : c.selectionStart;
@@ -253,6 +276,23 @@
       if (k === "Valider") { this.fermer(); c.dispatchEvent(new CustomEvent("valider", { bubbles: true })); return; }
       if (k === "⇧") { this.maj = !this.maj; this.majuscules(); return; }
       var debut = c.selectionStart == null ? c.value.length : c.selectionStart, fin = c.selectionEnd == null ? debut : c.selectionEnd;
+      // Un retour arrière juste après une correction la défait : le mot tapé revient, la séparation reste.
+      var a = this.annule; this.annule = null;
+      if (k === "⌫" && a && debut === fin && debut === a.fin && c.value.slice(a.debut, a.fin) === a.corrige + a.sep) {
+        c.setRangeText(a.original + a.sep, a.debut, a.fin, "end");
+        c.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+      }
+      if (/^[ .,;:!?)]$/.test(k) && debut === fin && this.page === "abc") {
+        var avant = String(c.value || "").slice(0, debut), mot = (avant.match(/[A-Za-zÀ-ÿ]+$/) || [""])[0];
+        var cor = mot ? clavierCorriger(mot) : null;
+        if (cor && cor !== mot && avant.slice(-mot.length - 1, -mot.length) !== "'" ) {
+          c.setRangeText(cor + k, debut - mot.length, debut, "end");
+          this.annule = { original: mot, corrige: cor, sep: k, debut: debut - mot.length, fin: debut - mot.length + cor.length + 1 };
+          c.dispatchEvent(new Event("input", { bubbles: true }));
+          return;
+        }
+      }
       if (k === "⌫") {
         if (debut === fin && debut > 0) debut--;
         c.setRangeText("", debut, fin, "end");

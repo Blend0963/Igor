@@ -8,6 +8,7 @@
  *   GET  /toile/maison/:piece      une pièce (ou « reseau ») avec ses jetons ⚡
  *   GET  /toile/passages           les passages réglés pour ce mur, sinon ceux de l'arrêt le plus proche de la maison
  *   POST /toile/passages/annuler   remet le réglage d'avant (404 s'il n'y en a pas)
+ *   GET  /toile/mots               la liste de mots français du clavier (texte brut, un mot par ligne, mise en cache)
  *   GET  /toile/recents            les Récents de ce mur
  *   POST /toile/recents/rouvrir    {id} → {plan} (données relues, jetons neufs, aucun appel à Mistral)
  *   POST /toile/recents/epingle    {id, oui}
@@ -39,6 +40,7 @@ import { monterChiffres } from "./chiffres.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
+import { readFileSync } from "node:fs";
 import { maisonNoire, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
 import type { ReponseAgir, Toucheur } from "../../pieces/agir-routes.js";
 import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_ALERTE_MS, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
@@ -118,6 +120,8 @@ export interface DepsEcrans {
   reglagesMoments?: () => ReglagesMoments;
   /** La phrase de tête du moment de cette personne (site/moments/moteur.ts `phraseMur`), gardée côté cœur : pas d'appel au modèle par lecture. */
   phraseMoment?: (personne: string | undefined) => Promise<{ phrase: string; mot: string | null } | undefined>;
+  /** Le fichier de mots français du clavier du mur (liste de fréquence libre, public/site/mur-mots-fr.txt) ; absent : 404. */
+  motsFr?: string;
   /** Le toucher d'un bouton ⚡ par le chemin de `POST /pieces/agir` (jeton revérifié, second toucher des actions lourdes). */
   agir?: (t: Toucheur, corps: { jeton: string }) => Promise<ReponseAgir>;
   now?: () => number;
@@ -347,6 +351,21 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
 
   // La phrase d'Igor en haut de l'accueil : celle du widget du téléphone (« phrase du moment »), relue par le mur
   // toutes les 10 min. Le moteur la garde 20 min : aucun appel au modèle ici. Absente : 204 (le mur se tait).
+  // La liste de mots français de la correction du clavier : servie à part (jamais dans igor-wall.js), gardée en cache
+  // par le navigateur du mur ; texte brut, un mot par ligne, mêmes règles d'accès que le reste du mur.
+  let motsCache: string | undefined;
+  router.get("/toile/mots", (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    try {
+      if (!d.motsFr) { res.status(404).end(); return; }
+      motsCache ??= readFileSync(d.motsFr, "utf8");
+      res.set("Cache-Control", "private, max-age=86400").type("text/plain; charset=utf-8").send(motsCache);
+    } catch {
+      res.status(404).end();
+    }
+  });
+
   router.get("/toile/phrase", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;

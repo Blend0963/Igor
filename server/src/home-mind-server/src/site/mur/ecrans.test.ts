@@ -80,6 +80,7 @@ beforeEach(async () => {
     memoire,
     transitions: new Transitions(),
     agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); if (agirAttente.p) await agirAttente.p; return agirReponse; },
+    motsFr: new URL("../../../public/site/mur-mots-fr.txt", import.meta.url).pathname,
     phraseMoment: async (personne) => { phrasesDemandees.push(personne); return phraseCourante; },
     fuseau: () => "Europe/Paris",
     recents,
@@ -643,6 +644,24 @@ describe("les passages réglés du mur", () => {
     roleCourant = role({ wall: false });
     expect((await post("/toile/passages/annuler", {})).status).toBe(403);
     expect(memoire.passages(MUR_M)).toEqual({ arret: "Gare", ligne: "J" });
+  });
+});
+
+describe("la liste de mots du clavier (GET /toile/mots)", () => {
+  it("rend les mots français en texte brut, gardés en cache par le navigateur", async () => {
+    const r = await get("/toile/mots");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/plain");
+    expect(r.headers.get("cache-control")).toContain("max-age");
+    const mots = (await r.text()).split("\n");
+    expect(mots.length).toBeGreaterThan(10000);
+    expect(mots).toContain("bonjour");
+    expect(mots.every((m) => /^[^\s]{1,30}$/.test(m))).toBe(true);
+  });
+  it("sans clé ou hors d'un rôle de mur : 403", async () => {
+    cle = "off";
+    expect((await get("/toile/mots")).status).toBe(403);
+    cle = "on";
   });
 });
 
