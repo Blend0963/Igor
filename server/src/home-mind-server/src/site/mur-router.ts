@@ -6,6 +6,8 @@
  *
  *   POST /jeton        SIGNÉ (le même middleware que la porte des applications, app-signature.ts),
  *                      appareil d'un rôle `wall` → { url: "/site/app/mur/ouvrir?j=<jeton>" }
+ *   POST /api/vivant   SIGNÉ, appareil `wall` → { muette_ms: ms depuis la dernière demande de la page | null }
+ *                      (le chien de garde de l'agent : une page bloquée sur « Reconnexion… » se tait)
  *   GET  /ouvrir?j=    pose le cookie `igor_mur` puis 302 vers /site/app/mur/ ; sinon 403 et une
  *                      page « Reconnexion… » (texte seul) qui ne dit rien de plus
  *   Avec le cookie seulement (Path=/site/app/mur : jamais envoyé ailleurs, jamais lu ailleurs) :
@@ -128,6 +130,24 @@ export function createMurRouter(opts: MurOptions): Router {
         return;
       }
       res.json({ url: `${CHEMIN_MUR}/ouvrir?j=${opts.sessions.lien(d.id)}` });
+    },
+  );
+
+  // Le chien de garde de l'agent (signé, comme /jeton ; sous api/ pour la porte Nginx) : depuis combien de temps la
+  // page du kiosque n'a rien demandé avec un cookie valable. Une page restée sur « Reconnexion… » se tait : l'agent
+  // fait alors relancer le navigateur. Rien d'autre : ni le cookie, ni l'adresse, ni ce que montre la page.
+  router.post(
+    "/api/vivant",
+    signedHeadersPresent(opts.registry),
+    raw({ type: () => true, limit: 1024 }),
+    verifySigned({ devices: opts.registry, roles: opts.roles, host: opts.host, readState: opts.readState, log }),
+    (req: Mur, res: Response) => {
+      const d = req.device!;
+      if (!roleMur(d.id)) {
+        res.status(403).json({ error: "not allowed" });
+        return;
+      }
+      res.json({ muette_ms: opts.sessions.muetteDepuis(d.id) });
     },
   );
 

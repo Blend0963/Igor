@@ -1,6 +1,7 @@
 """L'écran du mur : allumé et éteint par les ordres du site, dans la session GNOME de l'utilisateur `mur`.
 
-Il ouvre aussi les pages que le site demande (ordre `lien`, https seulement : le navigateur du mur, B2) dans
+Il ferme aussi le navigateur du kiosque quand le chien de garde de l'agent le demande (`relancer` : la page
+est restée muette plus de 60 s ; kiosque.sh le relance). Il ouvre aussi les pages que le site demande (ordre `lien`, https seulement : le navigateur du mur, B2) dans
 une fenêtre à part du vrai navigateur (`IGOR_MUR_NAVIGATEUR`, par défaut `xdg-open`), jamais par un shell.
 À ESSAYER SUR L'ORDINATEUR DU MUR : la fenêtre à part au-dessus du kiosque n'a été essayée qu'avec un faux lanceur.
 
@@ -29,6 +30,7 @@ import threading
 DELAI_S = 10
 REVEILLE_S = 30      # maison éteinte : l'écran rallumé au toucher se rééteint après 30 s sans toucher
 RELEVE_S = 1.0       # le relevé de l'inactivité, tant qu'il sert
+PROFILS = "~/.local/share/igor-mur/"   # les profils du navigateur du kiosque (kiosque.sh, dépôt de travail)
 
 
 def _gdbus(*args: str) -> list:
@@ -159,6 +161,23 @@ class Ecran:
             return False
         return True
 
+    def relancer(self) -> bool:
+        """Le chien de garde de l'agent : ferme le navigateur du kiosque (comme Alt+F4) ; kiosque.sh le relance
+        avec un lien neuf. Seulement le navigateur de cet utilisateur lancé sur un profil du kiosque (comme
+        `arreter` de kiosque.sh : Firefox `--profile`, Chromium `--user-data-dir=`, sous PROFILS ; jamais la session
+        GNOME Kiosk elle-même) ; `IGOR_MUR_RELANCE` pour une autre commande ; jamais par un shell."""
+        commande = shlex.split(os.environ.get("IGOR_MUR_RELANCE") or "") or [
+            "pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + os.path.expanduser(PROFILS)]
+        try:
+            r = self._executer(commande, capture_output=True, text=True, timeout=DELAI_S, check=False)
+        except (OSError, subprocess.SubprocessError) as e:
+            self._log(f"écran : relance du navigateur impossible ({type(e).__name__})")
+            return False
+        # pkill : 0 = fermé, 1 = rien à fermer (kiosque.sh relance de toute façon s'il tourne).
+        self._log("écran : navigateur du kiosque fermé, kiosque.sh le relance" if r.returncode == 0
+                  else f"écran : aucun navigateur du kiosque à fermer (code {r.returncode})")
+        return r.returncode == 0
+
     def traiter(self, ligne: str) -> None:
         try:
             ordre = json.loads(ligne)
@@ -170,6 +189,8 @@ class Ecran:
             self.ordre_ecran(ordre["value"])
         elif ordre["kind"] == "lien":
             self.ouvrir(ordre.get("value"))
+        elif ordre["kind"] == "relancer":
+            self.relancer()
         elif ordre["kind"] == "luminosite":
             self._log("écran : luminosité reçue, pas encore prise en charge (ignorée)")
 

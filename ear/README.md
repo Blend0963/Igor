@@ -280,6 +280,12 @@ python3 -m igor_mur ecran                       # allume/éteint l'écran (sessi
 - État : `/var/lib/igor-mur-agent/etat.json` et `cle.pem` (en `0600`), dossier changeable par `IGOR_MUR_ETAT`.
 - Prise Unix : `/run/igor-mur/agent.sock` (`0660`, groupe `mur` fixé par systemd), changeable par `IGOR_MUR_PRISE`.
   Commandes : `lien` et `ecouter` (flux des ordres d'écran).
+- Chien de garde (`igor_mur/garde.py`) : toutes les 15 s, l'agent demande au site depuis combien de temps la page du
+  kiosque n'a rien demandé (`POST /site/app/mur/api/vivant`, signé). Muette plus de 60 s (bloquée sur « Reconnexion… »),
+  il envoie `{"kind":"relancer"}` au service d'écran, qui ferme le navigateur du kiosque (`pkill` sur son profil,
+  `~/.local/share/igor-mur/`, ou la commande `IGOR_MUR_RELANCE`) ; `kiosque.sh` le relance avec un lien neuf. Au plus
+  une relance toutes les 2 min, puis 5, puis 10 min ; chaque relance est journalisée avec sa cause. Site injoignable :
+  rien (le kiosque montre déjà sa page locale et réessaie seul).
 - Seuls les ordres `ecran` frais (120 s au plus, selon l'heure du site) sont relayés ; `luminosite` est ignorée pour l'instant.
 - L'écran passe par `gdbus` (`org.gnome.ScreenSaver`), avec repli sur `org.gnome.Mutter.DisplayConfig` (`PowerSaveMode`)
   sous GNOME Kiosk. Ce point n'est pas essayé hors de la vraie machine.

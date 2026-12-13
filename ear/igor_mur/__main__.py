@@ -138,6 +138,7 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
         return 0
     agent = Agent(charger_site(creer_site), prise=chemin_prise())
     agent.ouvrir_prise()
+    threading.Thread(target=agent.garder, args=(arret,), daemon=True).start()
     try:
         agent.boucle(arret)
     finally:

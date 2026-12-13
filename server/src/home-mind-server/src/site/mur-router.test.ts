@@ -117,6 +117,32 @@ describe("la porte du mur (/site/app/mur)", () => {
     });
   });
 
+  describe("POST /api/vivant (le chien de garde de l'agent)", () => {
+    it("non signé : 401 ; un cookie seul ne suffit pas", async () => {
+      const m = appareil("mur");
+      const c = await session(m);
+      expect((await post("/site/app/mur/api/vivant", c)).status).toBe(401);
+    });
+    it("signé par un rôle sans wall : 403", async () => {
+      expect((await appareil("tablette").signe("POST", "/site/app/mur/api/vivant")).status).toBe(403);
+    });
+    it("null avant toute page ; puis le temps depuis la dernière demande de la page, rien d'autre", async () => {
+      const m = appareil("mur");
+      const lire = async () => (await (await m.signe("POST", "/site/app/mur/api/vivant")).json()) as Record<string, unknown>;
+      expect(await lire()).toEqual({ muette_ms: null });
+      const c = await session(m);
+      expect((await get("/site/app/mur/api/toile/etat", c)).status).toBe(200);
+      t += 70_000;
+      expect(await lire()).toEqual({ muette_ms: 70_000 });
+      expect((await get("/site/app/mur/api/toile/etat", c)).status).toBe(200);
+      expect(await lire()).toEqual({ muette_ms: 0 });
+      // Une demande sans cookie valable (la page « Reconnexion… ») ne compte pas.
+      t += 5_000;
+      await get("/site/app/mur/", "x".repeat(43));
+      expect(await lire()).toEqual({ muette_ms: 5_000 });
+    });
+  });
+
   describe("GET /ouvrir", () => {
     it("pose un cookie HttpOnly, Secure, SameSite=Strict, Path=/site/app/mur, 15 min, puis 302", async () => {
       const m = appareil("mur");
