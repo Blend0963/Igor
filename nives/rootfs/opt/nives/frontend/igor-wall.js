@@ -28279,10 +28279,14 @@
       if (!depart) return;
       var dx = e.clientX - depart.x, dy = e.clientY - depart.y;
       depart = null;
-      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) aller(ici + (dx < 0 ? 1 : -1));
-      else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) ouvrirRecents();
+      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
+      else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) { glisse = Date.now(); ouvrirRecents(); }
     });
     piste.addEventListener("pointercancel", function () { depart = null; });
+    // Un glisser commencé et fini sur la même ligne touchable (une ligne de passage prend toute la largeur) ne la
+    // « touche » pas en plus : le clic qui suit un geste reconnu est avalé.
+    var glisse = 0;
+    piste.addEventListener("click", function (e) { if (Date.now() - glisse < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
     // Tout toucher compte : 2 min sans toucher, retour à l'accueil.
     boite.addEventListener("pointerdown", function () { dernier = Date.now(); }, true);
     function lireAccueil() {
