@@ -305,6 +305,7 @@
     // Un sondage ne répond que dans la dernière réponse, quand personne n'a encore écrit et qu'Igor ne travaille pas.
     var actif = !!(dernier && S.parler && S.fil && !S.fil.enCours && !S.envoi);
     rendre(corps, m.texte, { actif: actif, suivant: suivant && suivant.role === "user" ? suivant.texte : null });
+    if (m.composition && typeof m.composition === "object" && ((m.composition.pieces || []).length || (m.composition.suite || []).length)) composer(d, m.composition, actif);
     outilsReponse(d, m, dernier);
     if (m.texte.length > 2500) {
       var h = el("div", "haut"); d.insertBefore(h, corps);
@@ -312,6 +313,44 @@
       hb.onclick = function () { d.scrollIntoView({ behavior: "smooth", block: "start" }); };
     }
     return d;
+  }
+  // ----- les pièces d'Igor (contrat v1, docs/pieces-igor.md) -----
+  // Une réponse peut porter une composition (météo, question, appareils…). Les pièces sont dessinées par
+  // <igor-composition>, du paquet de cartes d'Igor, chargé seulement quand une réponse en a ; sans lui,
+  // une ligne de texte les nomme. Les boutons ✦ et les questions ne répondent que dans la dernière réponse.
+  var PIECES_TYPES = "meteo,question,formulaire,texte,graphique-valeurs,commandes,appareils,recette,musique,bibliotheque,enceintes,morceau,agenda,taches,courses,page,suivi";
+  var cartes = null;
+  function chargerCartes() {
+    if (window.IgorPieces) return Promise.resolve(true);
+    if (!cartes) cartes = new Promise(function (ok) {
+      var s = document.createElement("script");
+      s.src = "/site/nives_static/igor-wall.js";
+      s.onload = function () { ok(!!window.IgorPieces); };
+      s.onerror = function () { cartes = null; ok(false); };
+      document.head.appendChild(s);
+    });
+    return cartes;
+  }
+  function composer(d, c, actif) {
+    var box = el("div", "composition", d);
+    var pieces = Array.isArray(c.pieces) ? c.pieces : [];
+    chargerCartes().then(function (ok) {
+      if (!ok || !customElements.get("igor-composition")) {
+        if (pieces.length) el("div", "composition-repli", box, "Pièces : " + pieces.map(function (p) { return propre((p && (p.titre || p.type)) || "pièce", 40); }).join(", ") + " (non affichées ici)");
+        return;
+      }
+      var e = document.createElement("igor-composition");
+      box.appendChild(e);
+      e.setComposition(c, {
+        agir: "/site/api/pieces/agir",
+        meteo: function (lieu) { return "/site/api/pieces/meteo?lieu=" + encodeURIComponent(lieu); },
+        // B2 : la porte de la musique du site (droit du son) ; une page ou un lien s'ouvrent dans un onglet.
+        musique: "/site/api/musique/lecteur",
+        lien: function (u) { if (/^https:\/\//.test(String(u))) window.open(String(u), "_blank", "noopener"); return Promise.resolve("Ouvert dans un onglet."); },
+        lirePage: function (u) { if (/^https:\/\//.test(String(u))) window.open(String(u), "_blank", "noopener"); },
+        envoyer: actif && S.parler ? function (t) { if (!S.envoi) envoyer(t, []); } : null
+      });
+    });
   }
   function outilsReponse(d, m, dernier) {
     var o = el("div", "outils", d);
@@ -654,7 +693,7 @@
     marquerEnCours(f.id, true);
     fetch(API + "/" + f.id + "/message", {
       method: "POST", credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-Igor-Site": "1" },
+      headers: { "Content-Type": "application/json", "X-Igor-Site": "1", "X-Igor-Pieces": PIECES_TYPES },
       body: JSON.stringify({ texte: texte, images: images.map(function (i) { return { type: i.type, donnees: i.donnees, nom: i.nom }; }) })
     }).then(function (r) {
       if (!r.ok) return r.json().catch(function () { return {}; }).then(function (b) { var e = new Error(b.error || "La demande a échoué."); e.status = r.status; throw e; });

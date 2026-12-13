@@ -1,10 +1,16 @@
 """L'écran du mur : allumé et éteint par les ordres du site, dans la session GNOME de l'utilisateur `mur`.
 
+Il ouvre aussi les pages que le site demande (ordre `lien`, https seulement : le navigateur du mur, B2) dans
+une fenêtre à part du vrai navigateur (`IGOR_MUR_NAVIGATEUR`, par défaut `xdg-open`), jamais par un shell.
+À ESSAYER SUR L'ORDINATEUR DU MUR : la fenêtre à part au-dessus du kiosque n'a été essayée qu'avec un faux lanceur.
+
 Le service se branche sur la prise de l'agent (commande `ecouter`) et reçoit des lignes JSON
 `{"kind":"ecran","value":"off"}`. Il tourne dans la session de l'utilisateur, car `gdbus --session`
 doit parler au bus de cette session.
 """
 import json
+import os
+import shlex
 import socket
 import subprocess
 import sys
@@ -55,6 +61,22 @@ class Ecran:
             self._log(f"écran : impossible de passer à {valeur}")
         return bon
 
+    def ouvrir(self, url) -> bool:
+        """Ouvre une page https dans le vrai navigateur (une fenêtre à part)."""
+        from .agent import lien_valide
+        if not lien_valide(url):
+            self._log("écran : lien refusé")
+            return False
+        commande = shlex.split(os.environ.get("IGOR_MUR_NAVIGATEUR") or "xdg-open")
+        if not commande:
+            return False
+        try:
+            self._executer([*commande, url], capture_output=True, text=True, timeout=DELAI_S, check=False)
+        except (OSError, subprocess.SubprocessError) as e:
+            self._log(f"écran : navigateur indisponible ({e})")
+            return False
+        return True
+
     def traiter(self, ligne: str) -> None:
         try:
             ordre = json.loads(ligne)
@@ -64,6 +86,8 @@ class Ecran:
             return
         if ordre["kind"] == "ecran" and isinstance(ordre.get("value"), str):
             self.appliquer(ordre["value"])
+        elif ordre["kind"] == "lien":
+            self.ouvrir(ordre.get("value"))
         elif ordre["kind"] == "luminosite":
             self._log("écran : luminosité reçue, pas encore prise en charge (ignorée)")
 

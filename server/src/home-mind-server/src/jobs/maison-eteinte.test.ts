@@ -108,7 +108,7 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([]);
   });
 
-  it("clé non on depuis 5 min : off au mur seul ; la clé revient : on", () => {
+  it("clé non on depuis 5 min : off au mur et à la tablette ; la clé revient : on", () => {
     let t = 0;
     const m = maison({ "light.a": "on" });
     const me = new MaisonEteinte(regles, () => t);
@@ -118,11 +118,23 @@ describe("MaisonEteinte", () => {
     t = 10_000 + 299_000;
     expect(me.tick(m.lire, "inconnu")).toEqual([]);
     t = 10_000 + 300_000;
-    expect(me.tick(m.lire, "off")).toEqual([{ to: "mur", kind: "ecran", value: "off" }]);
+    expect(me.tick(m.lire, "off")).toEqual([{ to: "mur", kind: "ecran", value: "off" }, { to: "tablette", kind: "ecran", value: "off" }]);
     t += 1000;
     expect(me.tick(m.lire, "off")).toEqual([]);
     t += 1000;
-    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }]);
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }, { to: "tablette", kind: "ecran", value: "on" }]);
+  });
+
+  it("clé retirée : seulement les rôles de la règle (une règle sans tablette ne l'éteint pas)", () => {
+    let t = 0;
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], roles: ["mur"] });
+    const m = maison({ "light.a": "on" });
+    const me = new MaisonEteinte(r, () => t);
+    me.tick(m.lire, "on");
+    t = 1000;
+    me.tick(m.lire, "off");
+    t = 1000 + 300_000;
+    expect(me.tick(m.lire, "off")).toEqual([{ to: "mur", kind: "ecran", value: "off" }]);
   });
 
   it("clé absente de 4 min puis revenue : rien", () => {

@@ -16,11 +16,13 @@ import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
 import { isMontreRentrer, outilsMontreRentrer } from "./montre-rentrer-outil.js";
+import { isAutoradioDeezer, outilsAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { isMusiquesReconnues, outilsMusiquesReconnues } from "./musiques-reconnues-outil.js";
 import { toAnthropicTools } from "./tool-definitions.js";
 import { getPhoneAccess, isPhoneTool, missingPhonePreview, phoneReads, phoneToolsFor, toolsAfterPhoneRead, withPhoneTools } from "./phone-tools.js";
 import { randomUUID } from "node:crypto";
 import { handleToolCall, extractAndStoreFacts, type ToolContext } from "./tool-handler.js";
+import { creerCompositeur, outilsPieces, situationEcran } from "./pieces-outils.js";
 import { describeLongBatch } from "./long-task.js";
 import { SpokenGuard } from "./runaway.js";
 import { leanMode } from "./lean.js";
@@ -116,6 +118,9 @@ export class LLMClient implements IChatEngine {
     // Les notes : seulement pour la personne du tour elle-même (llm/notes-outils.ts).
     const notesPour = request.notesPour && request.notesPour === userId && !request.unattended && !request.fromDevice ? request.notesPour : undefined;
     const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true, ...(santePour ? { santePour } : {}), ...(notesPour ? { notesPour } : {}), ...(request.son === true ? { son: true } : {}) };
+    // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
+    const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
+    if (compositeur) toolCtx.compositeur = compositeur;
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it: a small call decides before the main model is called.
@@ -161,8 +166,9 @@ export class LLMClient implements IChatEngine {
       }
     }
 
-    if (request.situation) {
-      const now = `## Right now\n${request.situation}`;
+    const ecran = compositeur ? situationEcran(request) : undefined;
+    if (request.situation || ecran) {
+      const now = [request.situation ? `## Right now\n${request.situation}` : "", ecran ? `## The screen\n${ecran}` : ""].filter(Boolean).join("\n\n");
       systemPrompt = Array.isArray(systemPrompt) ? [...systemPrompt, { type: "text", text: now }] : `${systemPrompt}\n\n${now}`;
     }
 
@@ -230,7 +236,7 @@ export class LLMClient implements IChatEngine {
     const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
-    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy)), ...toAnthropicTools(outilsSon(turnPolicy))], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
+    const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsAutoradioDeezer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy)), ...toAnthropicTools(outilsSon(turnPolicy)), ...(compositeur ? toAnthropicTools(outilsPieces(request, turnPolicy)) : [])], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);
     let response = await this.streamMessage(
       systemPrompt,
       messages,
@@ -341,7 +347,7 @@ export class LLMClient implements IChatEngine {
     // forget_memory call touched this turn are filtered out of the extraction
     // so they can't be re-learned from the "forget that X" transcript.
     // Nor a turn that used the phone: what was read there is never learned.
-    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isMusiquesReconnues(t))) {
+    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
       extractAndStoreFacts(
         this.memory,
         this.extractor,
@@ -370,6 +376,9 @@ export class LLMClient implements IChatEngine {
       ? responseText + (isVoice ? VOICE_TRUNCATION_NOTICE : TRUNCATION_NOTICE)
       : responseText;
 
+    // Les pièces du tour (llm/pieces-outils.ts) : une composition relue, ou rien.
+    const composition = compositeur ? await compositeur.finir(finalText).catch(() => undefined) : undefined;
+
     // Count facts learned (we don't wait for extraction, so return 0 for now)
     return {
       response: finalText,
@@ -377,6 +386,7 @@ export class LLMClient implements IChatEngine {
       ...(toolCtx.actions?.length ? { actions: toolCtx.actions } : {}),
       factsLearned: 0,
       ...(error ? { error } : {}),
+      ...(composition ? { composition } : {}),
     };
   }
 

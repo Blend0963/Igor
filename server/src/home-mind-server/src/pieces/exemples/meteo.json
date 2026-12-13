@@ -1,0 +1,112 @@
+{
+  "v": 1,
+  "phrase": "Il fait 7 degrés à la maison.",
+  "pieces": [
+    {
+      "id": "pEx00000000",
+      "type": "meteo",
+      "sorte": "native",
+      "titre": "Météo · Maison",
+      "ref": {
+        "lieu": "maison"
+      },
+      "donnees": {
+        "etat": "ok",
+        "lieu": {
+          "id": "maison",
+          "nom": "Maison"
+        },
+        "meteo": {
+          "lieu": "Maison",
+          "t": 1765540800000,
+          "departement": null,
+          "maintenant": {
+            "temp": 7.5,
+            "ressentie": 5,
+            "code": 3,
+            "jour": true,
+            "humidite": 80,
+            "ventKmh": 12,
+            "rafalesKmh": 30,
+            "ventDir": 220,
+            "pression": 1012,
+            "uv": 1,
+            "visibiliteM": 10000
+          },
+          "pluie15": [],
+          "heures": [
+            {
+              "t": 1765544400000,
+              "temp": 8,
+              "code": 3,
+              "jour": true,
+              "pluieProba": 10,
+              "pluieMm": 0
+            },
+            {
+              "t": 1765548000000,
+              "temp": 9,
+              "code": 61,
+              "jour": true,
+              "pluieProba": 70,
+              "pluieMm": 1.2
+            }
+          ],
+          "jours": [
+            {
+              "date": "2025-12-12",
+              "min": 3,
+              "max": 9,
+              "code": 61,
+              "pluieProba": 70,
+              "pluieMm": 4,
+              "uvMax": 1,
+              "rafalesMax": 40,
+              "lever": 1765524000000,
+              "coucher": 1765553400000
+            }
+          ],
+          "air": null,
+          "pollens": null,
+          "vigilance": null,
+          "sources": [
+            "exemple"
+          ]
+        },
+        "quand": "maintenant",
+        "lieux": [
+          {
+            "id": "maison",
+            "nom": "Maison"
+          },
+          {
+            "id": "zone.travail",
+            "nom": "Travail"
+          }
+        ]
+      },
+      "boutons": [
+        {
+          "id": "b1",
+          "libelle": "Travail",
+          "genre": "local",
+          "cible": {
+            "lieu": "zone.travail"
+          }
+        }
+      ],
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": [
+    {
+      "id": "b2",
+      "libelle": "Et demain ?",
+      "genre": "demande",
+      "texte": "Et demain ?"
+    }
+  ]
+}

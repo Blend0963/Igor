@@ -23,6 +23,8 @@ const AUTOMATION_WRITE_TOOLS = new Set(["create_automation", "update_automation"
 /** Tools that only make sense with a person there to confirm, or that act again later. */
 const NEEDS_A_PERSON = new Set([
   ...AUTOMATION_WRITE_TOOLS,
+  // Les pièces d'Igor (llm/pieces-outils.ts) : il faut un écran et quelqu'un devant.
+  "montrer", "demander_choix", "proposer", "remplir_formulaire",
   "write_config_file",
   "forget_memory",
   "schedule_task",
@@ -118,6 +120,10 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (SANTE_TOOLS.has(name) && (!turn.sante || turn.unattended || turn.fromDevice)) {
     return "The watch's health log is only read for the person asking, from their own phone or their own thread on the site: not available here.";
+  }
+  // B2 : Deezer sur l'autoradio de la personne (llm/autoradio-deezer-outil.ts), même public que « rentrer ».
+  if (name === "autoradio_deezer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
+    return "The car's music is only for the person asking, from their own phone or their own thread on the site: not available here.";
   }
   if (name === "montre_rentrer" && (!turn.rentrer || turn.unattended || turn.fromDevice)) {
     return "Going home with the watch is only for the person asking, from their own phone or their own thread on the site: not available here.";

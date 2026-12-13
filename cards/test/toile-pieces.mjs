@@ -62,6 +62,44 @@ const browser = await chromium.launch();
   await context.close();
 }
 
+// ---------- la pièce minuteur et l'accueil partagent un seul magasin de minuteurs ----------
+{
+  const plan = { phrase: "Un minuteur de 5 minutes pour les pâtes.", niveau: 1, raison: "", pieces: [{ type: "minuteur", secondes: 300, nom: "pâtes" }] };
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 1, plan }, horloge: new Date("2026-12-12T18:00:00") });
+  await avancer(page, 2500, 500);
+  const magasin = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("igor.mur.minuteurs") || "[]"));
+  let l = await magasin();
+  check("minuteur multiple : la pièce est rangée dans le magasin des minuteurs du mur", l.length === 1 && l[0].nom === "pâtes" && l[0].duree === 300000);
+  const min = (f) => dansToile(page, `(r) => { const c = r.querySelector(".piece[data-type=minuteur] .contenu > *").shadowRoot; return (${f})(c); }`);
+  await min("(c) => [...c.querySelectorAll('button')].find((b) => b.textContent === 'Pause').click()");
+  l = await magasin();
+  check("minuteur multiple : « Pause » est gardée dans le magasin", typeof l[0].pause === "number" && l[0].pause > 290000);
+  await avancer(page, 30000, 2000);
+  check("minuteur multiple : en pause, le décompte ne bouge plus", /^4:5\d$/.test(await min("(c) => c.querySelector('.reste').textContent")));
+  await min("(c) => [...c.querySelectorAll('button')].find((b) => b.textContent === 'Reprendre').click()");
+  // Le même plan relu (rechargement) retrouve le même minuteur, sans en créer un second.
+  await page.reload();
+  await avancer(page, 2500, 500);
+  check("minuteur multiple : rechargé, toujours un seul minuteur", (await magasin()).length === 1);
+  site.etat = { mode: "veille", version: 2 };
+  await accueil(page);
+  await avancer(page, 2000, 1000);
+  check("minuteur multiple : « Accueil » le laisse tourner, il s'affiche à l'accueil", (await magasin()).length === 1 && (await dansToile(page, (r) => r.querySelectorAll(".minuteurs-cours span").length)) >= 1);
+  const avant = await page.evaluate(() => window.__igorSon || 0);
+  await avancer(page, 300000, 5000);
+  check("minuteur multiple : à la fin, un seul son, même montré à l'accueil", (await page.evaluate(() => window.__igorSon || 0)) - avant === 1);
+  await context.close();
+}
+{
+  const plan = { phrase: "Un minuteur.", niveau: 1, raison: "", pieces: [{ type: "minuteur", secondes: 120, nom: "œufs" }] };
+  const { page, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 1, plan }, horloge: new Date("2026-12-12T18:00:00") });
+  await avancer(page, 2500, 500);
+  await dansToile(page, (r) => r.querySelector(".piece[data-type=minuteur] .fermer").click());
+  await avancer(page, 1000, 500);
+  check("minuteur multiple : la croix de la pièce l'arrête (retiré du magasin)", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("igor.mur.minuteurs") || "[]").length)) === 0);
+  await context.close();
+}
+
 // ---------- capture de la calculatrice (sans horloge simulée : les animations vont à leur rythme) ----------
 {
   const plan = { phrase: "La météo de ce week-end, et la calculatrice.", niveau: 1, raison: "", pieces: [{ type: "meteo" }, { type: "calculatrice", expression: "1 450 x 12 - 3 %" }] };
@@ -112,7 +150,7 @@ const browser = await chromium.launch();
       graphique: q(f({ type: "graphique", entites: ["sensor.a"], heures: 24 })).localName,
       homelab: q(f({ type: "homelab" })).localName,
       carte: q(f({ type: "carte", id: "x", config: { type: "custom:igor-clock-card" } })).localName,
-      inconnu: q(f({ type: "page", url: "http://x" })).localName,
+      inconnu: q(f({ type: "plan-de-vol", url: "http://x" })).localName,
     };
   });
   check("météo : igor-weather-card", tags.meteo === "igor-weather-card");
@@ -120,7 +158,7 @@ const browser = await chromium.launch();
   check("graphique : igor-history-card", tags.graphique === "igor-history-card");
   check("home lab : igor-proxmox-card", tags.homelab === "igor-proxmox-card");
   check("carte : la carte du catalogue (IgorSite.createCard)", tags.carte === "igor-clock-card");
-  check("type inconnu : une pièce texte, jamais d'injection", tags.inconnu === "igor-piece-texte");
+  check("type inconnu : « Cette pièce n'existe pas encore ici », jamais d'injection", tags.inconnu === "igor-piece-absente");
   await context.close();
 }
 

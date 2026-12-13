@@ -45,6 +45,10 @@ class FakeLlm implements IChatEngine {
       return { response: "Je cherche", toolsUsed: [], factsLearned: 0, interrupted: true };
     }
     if (request.message === "avec etat") ev.onStatus?.("Réflexion…");
+    if (request.message === "pièces" && request.pieces) {
+      this.store.storeMessage(request.conversationId!, request.userId, "assistant", "Voici.");
+      return { response: "Voici.", toolsUsed: ["montrer"], factsLearned: 0, composition: { v: 1 as const, phrase: "Voici.", suite: [], pieces: [{ id: "pAAAAAAAAAA", type: "meteo" as const, sorte: "native" as const, ref: { lieu: "maison" }, donnees: {} }] } };
+    }
     ev.onChunk?.("Elle était ");
     ev.onChunk?.("fermée.");
     this.store.storeMessage(request.conversationId!, request.userId, "assistant", "Elle était fermée.");
@@ -102,7 +106,8 @@ async function bench(): Promise<Bench> {
     req.role = role;
     next();
   });
-  mountFils(site, fils, "site");
+  // Le propriétaire d'Igor (réglage `proprietaire`) : sam.
+  mountFils(site, fils, "site", () => {}, () => "sam");
   siteApp.use("/site/api", site);
 
   // The applications: a verified device is on the request (site/app-router.ts does it).
@@ -588,5 +593,20 @@ describe("Le nom des fils choisi par Igor", () => {
     expect(n).toBe(1);
     // Sans appel, le nom montré est celui de la liste (les premiers mots), jamais vide.
     expect(r.titre).toBeTruthy();
+  });
+});
+
+describe("les pièces d'Igor dans un fil", () => {
+  it("une page qui annonce ce qu'elle dessine reçoit et retrouve la composition ; sans en-tête, aucun outil de pièce", async () => {
+    const id = await create("sam");
+    const fin = await events(await as("sam", "POST", `/fils/${id}/message`, { texte: "pièces" }, { "x-igor-pieces": "meteo,question" }));
+    expect(b.llm.asked.at(-1)?.pieces).toMatchObject({ ecran: "fil", types: ["meteo", "question"], acteur: { porte: "site", personne: "sam" } });
+    // M-5 : le propriétaire a le son pour ses boutons ⚡, même si son rôle ne le dit pas.
+    expect(b.llm.asked.at(-1)?.pieces?.droits.son).toBe(true);
+    expect(fin.at(-1)).toMatchObject({ type: "fin", composition: { pieces: [{ type: "meteo" }] } });
+    const lu = (await (await as("sam", "GET", `/fils/${id}`)).json()) as { messages: Array<Record<string, unknown>> };
+    expect(lu.messages.at(-1)).toMatchObject({ role: "assistant", composition: { v: 1, phrase: "Voici." } });
+    await events(await as("sam", "POST", `/fils/${id}/message`, { texte: "sans" }));
+    expect(b.llm.asked.at(-1)?.pieces).toBeUndefined();
   });
 });

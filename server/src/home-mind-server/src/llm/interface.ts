@@ -8,6 +8,8 @@ import type { ThreadMemory } from "../memory/memory-scope.js";
  */
 
 import type { ExtractedFact, Fact } from "../memory/types.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 
 // Chat types (LLM-agnostic)
 export interface ChatRequest {
@@ -90,6 +92,11 @@ export interface ChatRequest {
    * formatting, no table), like the house's voice. Goes with isVoice.
    */
   spoken?: boolean;
+  /**
+   * Le tour a un écran qui dessine des pièces (llm/pieces-outils.ts) : posé par la porte qui a lu l'en-tête
+   * `X-Igor-Pieces` (le mur, le fil du site, `/igor/ask`). Absent : aucun outil de pièce, aucune composition.
+   */
+  pieces?: DemandePieces;
 }
 
 /** The tokens one request spent, for the cost counter. */
@@ -143,6 +150,8 @@ export interface ChatResponse {
   /** An order carried out without a word (the local model's "-"): the empty
    *  reply is the answer, not a failure, and nothing is spoken. */
   silent?: boolean;
+  /** Les pièces composées pendant le tour (pieces/schema.ts), pour un tour avec écran seulement. */
+  composition?: Composition;
 }
 
 export type StreamCallback = (chunk: string) => void;

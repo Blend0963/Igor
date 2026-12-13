@@ -3,8 +3,8 @@
  *
  * Quand toutes les lumières sont éteintes et tous les volets fermés depuis
  * `delai_s`, l'écran des rôles est éteint ; il se rallume dès qu'une lumière
- * s'allume ou que la clé revient. Le mur seul s'éteint aussi quand la clé
- * n'est pas « on » depuis `cle_retiree_min`.
+ * s'allume ou que la clé revient. Les mêmes rôles (le mur et la tablette)
+ * s'éteignent aussi quand la clé n'est pas « on » depuis `cle_retiree_min`.
  *
  * Les règles viennent d'un fichier JSON (par exemple `maison-eteinte.json`
  * dans le dossier de données) : absent ou invalide, la règle est désactivée,
@@ -84,6 +84,11 @@ export class MaisonEteinte {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Depuis quand la maison est éteinte (ms), ou undefined : lu par l'écran Nuit du mur (site/mur/nuit.ts). */
+  get eteinteDepuis(): number | undefined {
+    return this.depuis;
+  }
+
   private envoyer(sorties: Ordre[], to: string, value: "on" | "off"): void {
     if (this.dernier.get(to) === value) return;
     this.dernier.set(to, value);
@@ -136,7 +141,7 @@ export class MaisonEteinte {
       for (const r of roles) this.envoyer(sorties, r, "off");
     }
     if (this.cleDepuis !== undefined && t - this.cleDepuis >= this.regles.cle_retiree_min * 60_000) {
-      this.envoyer(sorties, "mur", "off");
+      for (const r of roles) this.envoyer(sorties, r, "off");
     }
     return sorties;
   }
@@ -149,7 +154,7 @@ export function demarrerMaisonEteinte(o: {
   abonner?: (f: () => void) => () => void;
   intervalleMs?: number;
   log?: (m: string) => void;
-}): { arreter(): void } | undefined {
+}): { arreter(): void; eteinteDepuis(): number | undefined } | undefined {
   const log = o.log ?? ((m: string) => console.log(m));
   let regles: ReglesMaison | undefined;
   try {
@@ -188,6 +193,7 @@ export function demarrerMaisonEteinte(o: {
   tick();
   log("[maison-eteinte] règle active");
   return {
+    eteinteDepuis: () => moteur.eteinteDepuis,
     arreter() {
       clearInterval(timer);
       try {

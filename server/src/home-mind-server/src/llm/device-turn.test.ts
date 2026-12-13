@@ -160,6 +160,84 @@ describe("the tool handler, in a device turn", async () => {
   });
 });
 
+describe("le mur, clé présente : une action lourde d'un tour d'Igor n'est jamais faite par le modèle (C-1)", async () => {
+  const { handleToolCall, setProtectedEntities } = await import("./tool-handler.js");
+  const { Compositeur } = await import("../pieces/compositeur.js");
+  const { JetonsAction } = await import("../pieces/actions.js");
+  // La portée du mur clé présente (site/app-router.ts deviceReach) : tout ce que liste son rôle, sans la liste protégée.
+  const MUR: DeviceReach = { mayCall: () => true, mayRead: () => true, sansProtegees: true };
+  const done: string[] = [];
+  const ha = { callService: async (d: string, s: string) => { done.push(`${d}.${s}`); return []; }, getEntities: async () => [] } as never;
+  const jetons = new JetonsAction();
+  const compositeur = () => new Compositeur({
+    ecran: "mur", types: ["meteo"],
+    contexte: { now: () => 0, jeton: (d: { libelle: string; outil: string; arguments: Record<string, unknown> }) => jetons.creer({ acteur: { porte: "mur", personne: "maison", role: "mur", appareil: "d" }, ...d }) } as never,
+  });
+
+  it("lock.unlock : Home Assistant n'est pas appelé, un bouton ⚡ de confirmation est posé", async () => {
+    setProtectedEntities(ALARM);
+    const c = compositeur();
+    const r = (await handleToolCall(ha, "call_service", { domain: "lock", service: "unlock", entity_id: "lock.entree" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: c })) as { error?: string; success?: boolean; message?: string };
+    expect(done).toEqual([]);
+    expect(r.message ?? r.error).toMatch(/NOTHING was done/);
+    expect(c.suite).toHaveLength(1);
+    expect(c.suite[0].genre).toBe("action");
+    const garde = jetons.lire(c.suite[0].jeton);
+    expect(garde?.outil).toBe("call_service");
+    expect(garde?.arguments).toMatchObject({ domain: "lock", service: "unlock", entity_id: ["lock.entree"] });
+  });
+
+  it("une entité protégée, une scène, un script : la même chose", async () => {
+    for (const input of [
+      { domain: "input_boolean", service: "turn_off", entity_id: ALARM },
+      { domain: "scene", service: "turn_on", entity_id: "scene.cinema" },
+      { domain: "homeassistant", service: "turn_on", entity_id: "cover.portail" },
+    ]) {
+      const c = compositeur();
+      await handleToolCall(ha, "call_service", input, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: c });
+      expect([input.entity_id, c.suite.length]).toEqual([input.entity_id, 1]);
+    }
+    expect(done).toEqual([]);
+  });
+
+  it("C-1bis : un nom écrit avec une majuscule (« Off », « Switch ») est jugé et exécuté sous le même nom", async () => {
+    for (const input of [
+      { domain: "switch", service: "Off", entity_id: "switch.vm_igor" },
+      { domain: "Switch", service: "turn_off", entity_id: "switch.vm_igor" },
+      { domain: "SWITCH", service: "OFF", entity_id: "switch.vm_igor" },
+      { domain: "Cover", service: "Open", entity_id: "cover.portail" },
+    ]) {
+      const c = compositeur();
+      await handleToolCall(ha, "call_service", input, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: c });
+      expect([input.domain, input.service, c.suite.length]).toEqual([input.domain, input.service, 1]);
+      expect(jetons.lire(c.suite[0].jeton)?.arguments).toMatchObject({ domain: input.domain.toLowerCase() });
+    }
+    expect(done).toEqual([]);
+    // Le nom jugé est celui exécuté : « On » sur la VM n'est pas lourd et part comme switch.turn_on.
+    await handleToolCall(ha, "call_service", { domain: "Switch", service: "On", entity_id: "switch.vm_igor" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: compositeur() });
+    expect(done).toEqual(["switch.turn_on"]);
+    done.length = 0;
+  });
+
+  it("C-1bis : questionLourde traduit elle-même le nom (minuscules et alias)", async () => {
+    const { questionLourde } = await import("../site/mur/lourdes.js");
+    expect(questionLourde({ service: "switch.Off", entites: ["switch.vm_igor"] })).toBeDefined();
+    expect(questionLourde({ service: "Switch.off", entites: ["switch.vm_igor"] })).toBeDefined();
+    expect(questionLourde({ service: "cover.open", entites: ["cover.portail"] })).toBeDefined();
+  });
+
+  it("sans écran pour poser le bouton : l'appel lourd est refusé", async () => {
+    const r = (await handleToolCall(ha, "call_service", { domain: "lock", service: "unlock", entity_id: "lock.entree" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR })) as { error?: string };
+    expect(typeof r.error).toBe("string");
+    expect(done).toEqual([]);
+  });
+
+  it("l'ordinaire agit tout de suite", async () => {
+    await handleToolCall(ha, "call_service", { domain: "light", service: "turn_on", entity_id: "light.salon" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: MUR, compositeur: compositeur() });
+    expect(done).toEqual(["light.turn_on"]);
+  });
+});
+
 describe("a device's own thread", () => {
   it("cannot be continued from the people's side, where its words would lose the mark", async () => {
     const { ChatRequestSchema } = await import("../api/routes.js");

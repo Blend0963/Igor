@@ -77,7 +77,7 @@ describe("the applications' own door (/site/app)", () => {
     expect(made.fingerprint).toMatch(/^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/);
     return { id: made.deviceId, key };
   };
-  const asks: { owner: string; deviceId: string; bounded: boolean; text: string; spoken?: boolean }[] = [];
+  const asks: { owner: string; deviceId: string; bounded: boolean; text: string; spoken?: boolean; pieces?: { ecran: string; types: string[] } }[] = [];
   const phrases: PhraseRequest[] = [];
   const spoken: string[] = [];
   const active = async (role: string, name: string) => {
@@ -88,7 +88,7 @@ describe("the applications' own door (/site/app)", () => {
 
   beforeAll(async () => {
     const app = express();
-    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text, _images, spoken) => { asks.push({ owner, deviceId, bounded: !!reach, text, ...(spoken ? { spoken } : {}) }); if (text === "panne") throw new Error("x"); return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
+    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text, _images, spoken, _sante, _son, pieces) => { asks.push({ owner, deviceId, bounded: !!reach, text, ...(spoken ? { spoken } : {}), ...(pieces ? { pieces: { ecran: pieces.ecran, types: [...pieces.types] } } : {}) }); if (text === "panne") throw new Error("x"); if (pieces && text === "la météo") return { answer: "**Il fait** beau.\n\n| a | b |\n|---|---|", composition: { v: 1, phrase: "Il fait beau.", pieces: [], suite: [] } }; return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
       speak: async (text) => { spoken.push(text); if (text === "panne") throw new Error("x"); return Buffer.from("ID3-" + text.length); },
       phrase: { say: async (r) => { phrases.push(r); return r.contexte === "panne" ? { ok: false, error: "igor unavailable" } : { ok: true, text: r.format === "json" ? '{"dire":"Oui"}' : "Un bon café." }; }, quota: new PhraseQuota(() => now) } }));
     server = app.listen(0, "127.0.0.1");
@@ -494,6 +494,21 @@ describe("the applications' own door (/site/app)", () => {
         expect((await signed(d, "POST", "/igor/ask", { text: "écrit", voix })).status).toBe(200);
         expect(asks.at(-1)!.spoken).toBeUndefined();
       }
+    });
+    it("un tour dit à la voix reçoit aussi les pièces quand l'appareil les annonce ; la voix ne lit que la phrase", async () => {
+      const d = await active("tablette", "Tablette parlante");
+      const res = await signed(d, "POST", "/igor/ask", { text: "la météo", voix: true }, { headers: { "x-igor-pieces": "meteo,question" } });
+      expect(res.status).toBe(200);
+      expect(asks.at(-1)).toMatchObject({ text: "la météo", spoken: true, pieces: { types: ["meteo", "question"] } });
+      const j = (await res.json()) as { answer: string; composition?: { phrase: string } };
+      expect(j.composition?.phrase).toBe("Il fait beau.");
+      expect(j.answer).toBe("Il fait beau.");
+      // Écrit, la réponse garde tout son texte.
+      const e = (await (await signed(d, "POST", "/igor/ask", { text: "la météo" }, { headers: { "x-igor-pieces": "meteo" } })).json()) as { answer: string };
+      expect(e.answer).toContain("**Il fait** beau.");
+      // Sans l'en-tête, aucune pièce, même à la voix.
+      await signed(d, "POST", "/igor/ask", { text: "la météo", voix: true });
+      expect(asks.at(-1)!.pieces).toBeUndefined();
     });
     it("a head unit's question always takes the voice's style", async () => {
       const d = await active("voiture", "Autoradio parlant");

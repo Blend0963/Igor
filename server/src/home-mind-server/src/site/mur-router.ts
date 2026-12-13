@@ -1,6 +1,6 @@
 /**
  * La porte du mur (/site/app/mur) : la seule partie du site qu'un NAVIGATEUR atteint sans le
- * portail (plan du mur, T3 et T4 ; conception du ThinkPad, §3). Le mur n'a aucun mot de passe :
+ * portail (plan du mur, T3 et T4 ; conception de l'ordinateur du mur, §3). Le mur n'a aucun mot de passe :
  * son agent (signé, comme le téléphone) demande un lien à usage unique, le kiosque l'ouvre et
  * reçoit un cookie de 15 min que la page renouvelle (site/mur-session.ts).
  *

@@ -82,6 +82,11 @@ function isHttpsLink(value: string): boolean {
 export const MODES_RENTRER = ["pied", "velo"] as const;
 export type ModeRentrer = (typeof MODES_RENTRER)[number];
 
+/** B2 (musique) : ce que l'autoradio fait de Deezer quand Igor le lui demande (l'ordre « deezer »). */
+export const GESTES_DEEZER = ["lecture", "pause", "suivant", "precedent", "chercher"] as const;
+export type GesteDeezer = (typeof GESTES_DEEZER)[number];
+export const DEEZER_TEXTE_MAX = 120;
+
 const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
 const none = z.null().optional().transform(() => null);
 const orderSchema = z.discriminatedUnion("kind", [
@@ -98,11 +103,17 @@ const orderSchema = z.discriminatedUnion("kind", [
   // « Rentrer » (la montre) : le téléphone calcule le chemin de la maison et l'envoie à la montre.
   // Ne part que par `rentrer()`, aux téléphones `phone: "tout"` du propriétaire ; jamais par `order()`.
   z.object({ kind: z.literal("rentrer"), value: z.enum(MODES_RENTRER) }).strict(),
-]);
+  // B2 : Deezer sur l'autoradio (`deezer()`, aux autoradios du propriétaire ; jamais par `order()`).
+  // `texte` (ce qu'il faut chercher) seulement, et obligatoirement, avec « chercher ».
+  z.object({
+    kind: z.literal("deezer"), value: z.enum(GESTES_DEEZER),
+    texte: z.string().refine((v) => Array.from(v).length <= DEEZER_TEXTE_MAX * 4).transform((v) => cleanText(v, DEEZER_TEXTE_MAX, false)).optional(),
+  }).strict(),
+]).refine((o) => o.kind !== "deezer" || (o.value === "chercher") === !!o.texte);
 export type Order = z.infer<typeof orderSchema>;
-export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer"] as const;
+export const ORDER_KINDS = ["ecran", "luminosite", "accueil", "sonner", "ouvrir", "lien", "texte", "obd", "rentrer", "deezer"] as const;
 /** Les ordres que seul le site envoie lui-même, à une personne précise : jamais par `order()` ni par l'API. */
-export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer"]);
+export const ORDRES_PERSONNELS: ReadonlySet<string> = new Set(["rentrer", "deezer"]);
 
 /** An order of the closed list, or undefined. */
 export function parseOrder(value: unknown): Order | undefined {
@@ -310,6 +321,8 @@ export class DeviceMessages {
   /**
    * The active devices `to` names: "all", a device's id, or a device role's
    * name. Undefined when it names nothing (an unknown id, a removed device).
+   * Un appareil garde le rôle de son appairage (« tablette ») même quand la clé retirée lui donne celui de
+   * son `key_locked` (« tablette-verrouillee ») : il est nommé par l'un comme par l'autre.
    */
   recipients(to: string): Device[] | undefined {
     const active = this.active();
@@ -319,7 +332,7 @@ export class DeviceMessages {
       return one ? [one] : undefined;
     }
     if (!this.options.roles.some((r) => r.device && r.name === to)) return undefined;
-    return active.filter((d) => d.role === to);
+    return active.filter((d) => d.role === to || this.roleOf(d)?.key_locked === to);
   }
 
   private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): void {
@@ -405,6 +418,19 @@ export class DeviceMessages {
     if (!checked || typeof owner !== "string" || !owner) return 0;
     const devices = this.active().filter((d) => !!d.owner && d.owner === owner && this.roleOf(d)?.phone === "tout");
     if (devices.length) this.enqueue(devices, "ordre", { kind: checked.kind, value: checked.value });
+    return devices.length;
+  }
+
+  /**
+   * B2 (llm/autoradio-deezer-outil.ts) : l'ordre `{kind: "deezer", value, texte?}`, par la file habituelle
+   * (rejoué moins de 2 minutes), aux seuls autoradios actifs (rôle d'appareil `vehicle`) dont `owner` est
+   * renseigné et égal à `owner`. Rend le nombre d'autoradios ; un ordre invalide ou une personne vide : 0.
+   */
+  deezer(owner: string, value: GesteDeezer, texte?: string): number {
+    const checked = parseOrder({ kind: "deezer", value, ...(texte !== undefined ? { texte } : {}) });
+    if (!checked || checked.kind !== "deezer" || typeof owner !== "string" || !owner) return 0;
+    const devices = this.active().filter((d) => !!d.owner && d.owner === owner && !!this.roleOf(d)?.vehicle && !!this.roleOf(d)?.device);
+    if (devices.length) this.enqueue(devices, "ordre", { kind: "deezer", value: checked.value, ...(checked.texte ? { texte: checked.texte } : {}) });
     return devices.length;
   }
 

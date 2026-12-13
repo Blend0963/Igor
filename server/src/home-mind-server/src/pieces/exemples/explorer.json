@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "phrase": "Voici la carte autour de la maison.",
+  "pieces": [
+    {
+      "id": "pEx00000007",
+      "type": "explorer",
+      "sorte": "native",
+      "titre": "Carte",
+      "ref": {
+        "centre": "maison"
+      },
+      "donnees": {
+        "centre": {
+          "lat": 48.86,
+          "lon": 2.35
+        },
+        "zoom": 14,
+        "maison": true
+      },
+      "boutons": [
+        {
+          "id": "b3",
+          "libelle": "Plein écran",
+          "genre": "ouvrir",
+          "cible": {
+            "ecran": "explorer"
+          }
+        }
+      ],
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

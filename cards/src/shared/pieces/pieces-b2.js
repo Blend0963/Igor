@@ -1,0 +1,330 @@
+  // ===== les pièces de B2 (conception du 12 décembre 2026 : musique, agenda, listes, page, suivi) =====
+  // musique (croquis 132 : A, grande pochette quand la pièce est seule et haute ; B, compacte sinon),
+  // bibliotheque, enceintes, morceau, agenda, taches, courses, page, suivi. Le serveur remplit `donnees` ;
+  // les images sont des identifiants que l'écran demande à SA porte de la musique (ctx.musique : au mur
+  // « …/toile/musique », dans un fil « /site/api/musique/lecteur ») : jamais une adresse venue d'ailleurs.
+  // « Deezer » est écrit en texte simple, sans logo ni couleur de marque. Tout texte passe par el() (textContent).
+  var B2_CSS = [
+    ":host { display: block; min-height: 0; height: 100%; }",
+    ".defile { height: 100%; overflow: auto; touch-action: pan-y; }",
+    ".lignes { display: flex; flex-direction: column; gap: calc(6px * var(--p-z)); }",
+    ".ligne { display: flex; align-items: center; gap: calc(10px * var(--p-z)); min-height: calc(32px * var(--p-z)); }",
+    ".ligne .h { font-family: var(--p-num); color: var(--p-dim); min-width: calc(52px * var(--p-z)); }",
+    ".ligne .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".ligne.passe { opacity: 0.5; } .ligne.encours .x { color: var(--p-turq); }",
+    ".case { width: calc(20px * var(--p-z)); height: calc(20px * var(--p-z)); border: 2px solid var(--p-dim); border-radius: calc(5px * var(--p-z)); flex: none; }",
+    ".case.on { background: var(--p-green); border-color: var(--p-green); }",
+    ".coche .x { text-decoration: line-through; color: var(--p-mute); }",
+    ".vide { color: var(--p-mute); }",
+    ".btns { display: flex; flex-wrap: wrap; gap: calc(8px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
+    ".etat { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }",
+    ".etat.err { color: var(--p-amber); }",
+    // La musique.
+    ".mus { display: grid; grid-template-columns: calc(96px * var(--p-z)) 1fr; gap: calc(14px * var(--p-z)); align-items: center; }",
+    ":host([grand]) .mus { grid-template-columns: 1fr; justify-items: center; text-align: center; }",
+    ".poch { width: calc(96px * var(--p-z)); aspect-ratio: 1; border-radius: calc(12px * var(--p-z)); background: var(--p-bg2); object-fit: cover; display: grid; place-items: center; overflow: hidden; }",
+    ":host([grand]) .poch { width: min(100%, calc(300px * var(--p-z))); }",
+    ".poch img { width: 100%; height: 100%; object-fit: cover; }",
+    ".poch i { width: 40%; aspect-ratio: 1; border-radius: 50%; border: calc(5px * var(--p-z)) solid var(--p-red); }",
+    ".titre { font-size: calc(19px * var(--p-z)); font-weight: 600; overflow-wrap: anywhere; }",
+    ".sous { color: var(--p-dim); overflow-wrap: anywhere; }",
+    ".src { color: var(--p-mute); font-size: calc(12px * var(--p-z)); letter-spacing: 0.04em; }",
+    ".barre { height: calc(5px * var(--p-z)); background: var(--p-bg2); border-radius: 3px; margin: calc(8px * var(--p-z)) 0 calc(4px * var(--p-z)); overflow: hidden; width: 100%; }",
+    ".barre b { display: block; height: 100%; background: var(--p-turq); width: 0; }",
+    ".temps { display: flex; justify-content: space-between; font-family: var(--p-num); color: var(--p-mute); font-size: calc(12px * var(--p-z)); width: 100%; }",
+    ".cmd { display: flex; gap: calc(10px * var(--p-z)); justify-content: center; margin-top: calc(10px * var(--p-z)); }",
+    ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); }",
+    ".cmd .lecture { background: var(--p-fg); color: var(--p-bg); }",
+    ".suivants { margin-top: calc(10px * var(--p-z)); }",
+    ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
+    // La bibliothèque.
+    ".onglets { display: flex; gap: calc(6px * var(--p-z)); overflow-x: auto; padding-bottom: calc(6px * var(--p-z)); }",
+    ".onglets button.on { background: var(--p-fg); color: var(--p-bg); }",
+    ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
+    ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
+    ".tuile .poch { width: 100%; }",
+    ".tuile .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }",
+    // Le suivi.
+    ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
+  ].join("\n");
+
+  function b2Duree(s) {
+    if (typeof s !== "number" || !isFinite(s) || s < 0) return "—";
+    s = Math.round(s);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function b2Bouton(parent, texte, action, cls) {
+    var b = el("button", cls || "", parent, texte);
+    b.type = "button";
+    if (action) b.addEventListener("click", action);
+    return b;
+  }
+  // « Ouvrir sur l'ordinateur » : la réponse du mur (ouvert, refusé parce que l'adresse est privée…) s'écrit sous le bouton.
+  function b2Lien(parent, texte, lien, url) {
+    var b = b2Bouton(parent, texte, function () {
+      var r = lien(url);
+      if (r && typeof r.then === "function") r.then(function (t) { if (typeof t === "string") etat.textContent = t; });
+    });
+    var etat = el("div", "sous lien-etat", parent, "");
+    return b;
+  }
+  // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
+  function b2Pochette(parent, url) {
+    var p = el("div", "poch", parent);
+    if (url) {
+      var i = el("img", "", p);
+      i.alt = ""; i.loading = "lazy"; i.src = url;
+      i.addEventListener("error", function () { i.remove(); el("i", "", p); });
+    } else el("i", "", p);
+    return p;
+  }
+
+  class IgorPieceB2 extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.p = {}; this.d = {}; this.ctx = {}; }
+    setPiece(p, ctx) {
+      this.p = p || {};
+      this.d = this.p.donnees && typeof this.p.donnees === "object" ? this.p.donnees : {};
+      this.ref = this.p.ref && typeof this.p.ref === "object" ? this.p.ref : {};
+      this.ctx = ctx || {};
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + B2_CSS);
+      this.c = el("div", "defile", this.shadowRoot);
+      this.etatTx = el("div", "etat", this.shadowRoot);
+      if (window.ResizeObserver) {
+        this.ro = new ResizeObserver(() => {
+          var grand = this.getBoundingClientRect().height > 640;
+          if (grand !== this.hasAttribute("grand")) this.toggleAttribute("grand", grand);
+        });
+        this.ro.observe(this);
+      }
+      this.dessiner();
+      if (this.p.type === "musique" && this.ctx.musique) this.minuterie = setInterval(() => this.relire(), 5000);
+      if (this.p.type === "musique") this.tic = setInterval(() => this.avancer(), 1000);
+    }
+    disconnectedCallback() { clearInterval(this.minuterie); clearInterval(this.tic); if (this.ro) this.ro.disconnect(); }
+    fermer() { this.disconnectedCallback(); }
+    dire(t, err) { if (this.etatTx) { this.etatTx.textContent = t || ""; this.etatTx.className = "etat" + (err ? " err" : ""); } }
+    poster(chemin, corps) {
+      if (!this.ctx.musique) { this.dire("Pas de musique ici.", true); return Promise.resolve(null); }
+      this.dire("…");
+      return piecesDemander(this.ctx.musique + chemin, corps || {}).then((r) => {
+        if (r.status === 200) { this.dire(""); return r.corps; }
+        this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
+        return null;
+      });
+    }
+    image(id) { return id && this.ctx.musique ? this.ctx.musique + "/image/" + encodeURIComponent(id) : ""; }
+    dessiner() {
+      var c = this.c;
+      c.replaceChildren();
+      var f = this["dessiner_" + String(this.p.type || "").replace(/-/g, "_")];
+      if (typeof f === "function") f.call(this, c);
+      else el("div", "vide", c, "Cette pièce n'existe pas encore ici.");
+    }
+    // ----- musique -----
+    relire() {
+      if (!this.ctx.musique || !this.isConnected || !this.getClientRects().length) return;
+      var l = this.d.lecteur ? "?lecteur=" + encodeURIComponent(this.d.lecteur) : "";
+      piecesDemander(this.ctx.musique + l).then((r) => {
+        if (r.status !== 200 || !r.corps.etat) return;
+        var avant = JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants);
+        this.d = Object.assign({}, this.d, { detail: r.corps.etat, etat: r.corps.etat.etat, suivants: (r.corps.file && r.corps.file.suivants) || this.d.suivants || [] });
+        if (avant !== JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants)) this.dessiner();
+      });
+    }
+    avancer() {
+      var e = this.d.detail;
+      if (!e || e.etat !== "lecture" || typeof e.position !== "number") return;
+      e.position = Math.min(e.duree || Infinity, e.position + 1);
+      if (this.barreB) this.barreB.style.width = (e.duree ? Math.round((100 * e.position) / e.duree) : 0) + "%";
+      if (this.posTx) this.posTx.textContent = b2Duree(e.position);
+    }
+    commande(c, valeur) {
+      var corps = { commande: c };
+      if (this.d.lecteur) corps.lecteur = this.d.lecteur;
+      if (valeur != null) corps.valeur = valeur;
+      this.poster("/commande", corps).then((r) => { if (r && r.etat) { this.d.detail = r.etat; this.d.etat = r.etat.etat; this.dessiner(); } });
+    }
+    dessiner_musique(c) {
+      // `detail` : tout l'état ; sinon les champs à plat (titre, artiste, album, etat) de la pièce.
+      var e = this.d.detail || { etat: this.d.etat, titre: this.d.titre, artiste: this.d.artiste, album: this.d.album };
+      var m = el("div", "mus", c);
+      var poch = e.pochette && this.ctx.musique ? this.ctx.musique + "/pochette?lecteur=" + encodeURIComponent(e.lecteur || this.d.lecteur || "") + "&v=" + encodeURIComponent(e.pochette) : "";
+      b2Pochette(m, poch);
+      var info = el("div", "", m);
+      if (e.etat === "lecture" || e.etat === "pause") {
+        el("div", "titre", info, piecesTexte(e.titre || "Sans titre", 120));
+        el("div", "sous", info, [e.artiste, e.album].filter(Boolean).map(function (x) { return piecesTexte(x, 80); }).join(" · "));
+        el("div", "src", info, [piecesTexte(e.nom, 40), e.source === "Deezer" ? "Deezer" : ""].filter(Boolean).join(" · "));
+        var b = el("div", "barre", info);
+        this.barreB = el("b", "", b);
+        this.barreB.style.width = (e.duree ? Math.round((100 * (e.position || 0)) / e.duree) : 0) + "%";
+        var t = el("div", "temps", info);
+        this.posTx = el("span", "", t, b2Duree(e.position));
+        el("span", "", t, b2Duree(e.duree));
+      } else {
+        el("div", "titre", info, e.etat === "indisponible" ? "Lecteur indisponible" : "Rien ne joue");
+        el("div", "src", info, piecesTexte(e.nom, 40));
+      }
+      var cmd = el("div", "cmd", c);
+      b2Bouton(cmd, "⏮", () => this.commande("precedent")).setAttribute("aria-label", "Précédent");
+      b2Bouton(cmd, e.etat === "lecture" ? "⏸" : "▶", () => this.commande("basculer"), "lecture").setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
+      b2Bouton(cmd, "⏭", () => this.commande("suivant")).setAttribute("aria-label", "Suivant");
+      b2Bouton(cmd, "−", () => this.commande("moins")).setAttribute("aria-label", "Moins fort");
+      b2Bouton(cmd, "+", () => this.commande("plus")).setAttribute("aria-label", "Plus fort");
+      if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
+      if (s.length) {
+        var sv = el("div", "suivants", c);
+        el("div", "t", sv, "À suivre");
+        var l = el("div", "lignes", sv);
+        s.forEach(function (x) { var li = el("div", "ligne", l); el("span", "x", li, piecesTexte(x.nom, 80) + (x.artiste ? " · " + piecesTexte(x.artiste, 60) : "")); });
+      }
+    }
+    // ----- bibliothèque -----
+    dessiner_bibliotheque(c) {
+      var ONG = [["pour-vous", "Pour vous", "playlist"], ["playlists", "Playlists", "playlist"], ["favoris", "Favoris", "track&favori=1"], ["albums", "Albums", "album"], ["radios", "Radios", "radio"], ["reconnues", "Reconnues", ""]];
+      var actif = this.onglet || this.d.onglet || "pour-vous";
+      var o = el("div", "onglets", c);
+      ONG.forEach((x) => {
+        var b = b2Bouton(o, x[1], () => { this.onglet = x[0]; this.charger(x); }, x[0] === actif ? "on" : "");
+        b.setAttribute("aria-pressed", x[0] === actif ? "true" : "false");
+      });
+      this.grille = el("div", "grille", c);
+      if (this.liste) this.tuiles(this.liste);
+      else if (actif === (this.d.onglet || "pour-vous")) this.tuiles(this.d.onglet === "reconnues" ? (this.d.reconnues || []).map(function (r) { return { reconnue: r.id, nom: r.titre, artiste: r.artiste }; }) : this.d.elements || []);
+    }
+    charger(x) {
+      this.liste = null;
+      this.dessiner();
+      if (!this.ctx.musique) return;
+      var url = x[0] === "reconnues" ? "/reconnues" : "/bibliotheque?type=" + x[2];
+      piecesDemander(this.ctx.musique + url).then((r) => {
+        if (r.status !== 200) { this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : "La musique ne répond pas.", true); return; }
+        this.liste = x[0] === "reconnues" ? (r.corps.reconnues || []).map(function (m) { return { reconnue: m.id, nom: m.titre, artiste: m.artiste }; }) : r.corps.elements || [];
+        this.dessiner();
+      });
+    }
+    tuiles(liste) {
+      var g = this.grille;
+      if (!liste.length) { el("div", "vide", g, "Rien ici pour l'instant."); return; }
+      liste.slice(0, 24).forEach((x) => {
+        var t = b2Bouton(g, "", () => {
+          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
+          else this.poster("/jouer", { uri: x.uri, type: x.type }).then((r) => { if (r) this.dire("C'est parti."); });
+        }, "tuile");
+        b2Pochette(t, this.image(x.image));
+        el("span", "n", t, piecesTexte(x.nom, 80));
+        if (x.artiste) el("span", "n dim", t, piecesTexte(x.artiste, 60));
+      });
+    }
+    // ----- enceintes -----
+    dessiner_enceintes(c) {
+      var l = el("div", "lignes", c);
+      var tous = Array.isArray(this.d.lecteurs) ? this.d.lecteurs : [];
+      if (!tous.length) { el("div", "vide", l, "Aucune enceinte de Music Assistant."); return; }
+      var chef = tous[0];
+      tous.forEach((x, i) => {
+        var li = el("div", "ligne", l);
+        el("span", "x", li, piecesTexte(x.nom, 40) + (x.etat === "lecture" && x.titre ? " · " + piecesTexte(x.titre, 60) : ""));
+        if (i === 0) return;
+        var dedans = (chef.groupe || []).indexOf(x.lecteur) >= 0;
+        b2Bouton(li, dedans ? "Retirer" : "Avec " + piecesTexte(chef.nom, 20), () => {
+          this.poster("/groupe", { lecteur: chef.lecteur, avec: [x.lecteur], action: dedans ? "quitter" : "joindre" }).then((r) => {
+            if (!r) return;
+            chef.groupe = dedans ? (chef.groupe || []).filter(function (g) { return g !== x.lecteur; }) : (chef.groupe || []).concat([x.lecteur]);
+            this.dessiner();
+          });
+        });
+      });
+    }
+    // ----- morceau -----
+    dessiner_morceau(c) {
+      var d = this.d;
+      var m = el("div", "mus", c);
+      b2Pochette(m, "");
+      var info = el("div", "", m);
+      el("div", "titre", info, piecesTexte(d.titre || "Morceau", 120));
+      el("div", "sous", info, [d.artiste, d.album].filter(Boolean).map(function (x) { return piecesTexte(x, 80); }).join(" · "));
+      el("div", "src", info, [d.dureeS ? b2Duree(d.dureeS) : "", d.source === "Deezer" ? "Deezer" : ""].filter(Boolean).join(" · "));
+      // Les boutons ⚡ du serveur (là où l'écran a des jetons) passent avant : sinon, la porte de la musique.
+      if ((Array.isArray(this.p.boutons) && this.p.boutons.length) || !this.ctx.musique || !d.media) return;
+      var b = el("div", "btns", c);
+      b2Bouton(b, "Jouer à la maison", () => this.poster("/jouer", d.deezer ? { uri: d.media, type: "track" } : { recherche: String(d.media).slice(0, 100), type: "track" }).then((r) => { if (r) this.dire("C'est parti."); }));
+      b2Bouton(b, "Mettre dans la file", () => this.poster("/jouer", Object.assign(d.deezer ? { uri: d.media } : { recherche: String(d.media).slice(0, 100) }, { type: "track", mode: "add" })).then((r) => { if (r) this.dire("Ajouté à la file."); }));
+      b2Bouton(b, "Ajouter à mes favoris", () => this.poster("/favori", {}).then((r) => { if (r) this.dire("Ajouté aux favoris."); }));
+    }
+    // ----- agenda -----
+    dessiner_agenda(c) {
+      var ev = Array.isArray(this.d.evenements) ? this.d.evenements : [];
+      var l = el("div", "lignes", c);
+      if (!ev.length) { el("div", "vide", l, "Aucun rendez-vous."); return; }
+      ev.forEach((x) => {
+        var li = el("div", "ligne" + (x.passe ? " passe" : x.enCours ? " encours" : ""), l);
+        el("span", "h", li, x.journee ? "Jour" : piecesTexte(x.debut, 5));
+        el("span", "x", li, piecesTexte(x.titre, 120) + (x.lieu ? " · " + piecesTexte(x.lieu, 60) : ""));
+        if (x.lien && this.ctx.lien && !x.passe) b2Lien(li, "Ouvrir le lien sur l'ordinateur", this.ctx.lien, String(x.lien));
+      });
+    }
+    // ----- tâches et courses -----
+    dessiner_taches(c) {
+      var els = Array.isArray(this.d.elements) ? this.d.elements : [];
+      var l = el("div", "lignes", c);
+      if (!this.d.liste) { el("div", "vide", l, "Liste « " + piecesTexte(this.d.nom || "Travail", 40) + " » introuvable."); return; }
+      if (!els.length) { el("div", "vide", l, "La liste est vide."); return; }
+      els.forEach((x) => {
+        var li = el("div", "ligne" + (x.coche ? " coche" : ""), l);
+        var k = el("span", "case" + (x.coche ? " on" : ""), li);
+        k.setAttribute("aria-hidden", "true");
+        el("span", "x", li, piecesTexte(x.texte, 200));
+        if (this.ctx.cocher) {
+          li.style.cursor = "pointer";
+          li.addEventListener("click", () => this.ctx.cocher(this.d.liste, x.ligne, !x.coche).then((ok) => { if (ok) { x.coche = !x.coche; this.dessiner(); } }));
+        }
+      });
+    }
+    dessiner_courses(c) { this.dessiner_taches(c); }
+    // ----- page -----
+    dessiner_page(c) {
+      el("div", "titre", c, piecesTexte(this.p.titre || this.d.site || "Page", 120));
+      el("div", "sous", c, piecesTexte(this.d.url || (this.ref && this.ref.url) || "", 300));
+      var url = String(this.d.url || (this.ref && this.ref.url) || "");
+      var b = el("div", "btns", c);
+      b2Bouton(b, "Lire ici", () => this.ctx.lirePage(url)).disabled = !this.ctx.lirePage || !/^https:\/\//.test(url);
+      b2Lien(b, "Ouvrir sur l'ordinateur", (u) => this.ctx.lien(u), url).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
+    }
+    // ----- suivi (épinglé : une ligne qui se déplie) -----
+    dessiner_suivi(c) {
+      var lignes = Array.isArray(this.d.lignes) ? this.d.lignes : [];
+      var l = el("div", "lignes suivi", c);
+      if (!lignes.length) { el("div", "vide", l, "Rien à suivre."); return; }
+      var montrees = this.replie ? lignes.slice(0, 1) : lignes;
+      montrees.forEach(function (x) {
+        var li = el("div", "ligne " + (x.ton || ""), l);
+        el("span", "x", li, piecesTexte(x.libelle, 120));
+        if (x.valeur) el("span", "v", li, piecesTexte(x.valeur, 120));
+      });
+      if (lignes.length > 1) b2Bouton(c, this.replie ? "Tout voir ▾" : "Replier ▴", () => { this.replie = !this.replie; this.dessiner(); });
+    }
+    resume() {
+      var t = this.p.type, d = this.d;
+      if (t === "musique") return d.etat === "lecture" ? "musique : " + piecesTexte(d.titre, 60) + (d.artiste ? ", de " + piecesTexte(d.artiste, 40) : "") : "musique : rien ne joue";
+      if (t === "agenda") return "agenda : " + (d.evenements || []).length + " rendez-vous";
+      if (t === "taches" || t === "courses") return t + " : " + (d.elements || []).filter(function (x) { return !x.coche; }).length + " à faire";
+      if (t === "morceau") return "morceau « " + piecesTexte(d.titre, 60) + " »";
+      if (t === "suivi") return "suivi de " + (d.lignes || []).length + " lignes";
+      return t || "pièce";
+    }
+  }
+  if (!customElements.get("igor-piece-b2")) customElements.define("igor-piece-b2", IgorPieceB2);
+  ["musique", "bibliotheque", "enceintes", "morceau", "agenda", "taches", "courses", "page", "suivi"].forEach(function (t) {
+    piecesEnregistrer(t, function (p, hass, ctx) {
+      var n = document.createElement("igor-piece-b2");
+      n.setAttribute("data-type", t);
+      n.setPiece(p, ctx);
+      return n;
+    });
+  });

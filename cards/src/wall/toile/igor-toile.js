@@ -31,10 +31,14 @@
     ".piece .tete { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 10px 6px 28px; min-height: 88px; }",
     ".piece .tete::before { content: ''; position: absolute; left: 50%; width: 64px; height: 5px; border-radius: 3px; background: var(--t-line); transform: translate(-50%, -34px); }",
     ".piece .badge { flex: none; font-size: 21px; border: 1px solid currentColor; border-radius: 20px; padding: 3px 14px; color: var(--t-green); opacity: 0.9; }",
-    ".piece .badge.composee { color: var(--t-blue); }",
+    ".piece .badge.composee { color: var(--t-turq, #4cc4b4); }",
+    ".piece .badge.question { color: var(--t-amber); }",
+    ".piece .p-boutons { flex: none; padding: 0 28px 22px; --igor-zoom: 2; }",
+    ".suite { flex: none; }",
+    ".suite:empty { display: none; }",
     ".piece .titre { flex: 1; min-width: 0; font-size: 26px; color: var(--t-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".piece .fermer { flex: none; width: 72px; height: 72px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
-    ".piece .contenu { flex: 1; min-height: 0; padding: 0 28px 24px; display: flex; flex-direction: column; }",
+    ".piece .contenu { flex: 1; min-height: 0; padding: 0 28px 24px; display: flex; flex-direction: column; --igor-zoom: 2; }",
     ".piece .contenu > * { flex: 1; min-height: 0; }",
     "igor-piece-carte { display: flex; flex-direction: column; gap: 16px; --igor-zoom: 2; --igor-text: 1; --igor-font: var(--t-font); --ha-card-background: transparent; --ha-card-border-width: 0px; --ha-card-border-radius: 0px;",
     "  --primary-text-color: var(--t-fg); --secondary-text-color: var(--t-dim); --disabled-text-color: var(--t-mute); --divider-color: var(--t-line); --card-background-color: transparent; --primary-color: var(--t-blue); }",
@@ -74,7 +78,9 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, TOILE_VERROU_CSS, TOILE_VEILLE_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS].join("\n"));
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS,
+        // Écrans du mur (B1).
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -90,7 +96,11 @@
       this.demQ = el("div", "q", dq); this.demS = el("div", "s", dq);
       this.phrase = el("p", "phrase", this.vue);
       this.pile = el("div", "pile", this.vue);
-      this.veille = toileVeille(r);
+      // Les boutons de suite de la réponse (contrat des pièces, § 3), sous les pièces.
+      this.suite = el("div", "suite", this.vue);
+      this.suite.style.setProperty("--igor-zoom", "2");
+      // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
+      this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
@@ -99,6 +109,8 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
       });
+      // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
+      this.b2 = toileB2(this);
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;
@@ -134,8 +146,19 @@
       init = Object.assign({ credentials: "same-origin", cache: "no-store", signal: c.signal }, init || {});
       return fetch(chemin, init).finally(function () { clearTimeout(t); });
     }
-    poster(chemin, corps) {
-      return this.demander_(chemin, { method: "POST", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(corps || {}) }, 30000);
+    poster(chemin, corps, entetes) {
+      return this.demander_(chemin, { method: "POST", headers: Object.assign({ "Content-Type": "application/json", "X-Igor-Site": "1" }, entetes || {}), body: JSON.stringify(corps || {}) }, 30000);
+    }
+    // Ce que les pièces savent faire ici : agir (⚡), relire la météo, envoyer un texte (✦, une réponse).
+    contexte() {
+      var api = this.api;
+      return {
+        agir: api + "/pieces/agir",
+        meteo: function (lieu) { return api + "/toile/meteo?lieu=" + encodeURIComponent(lieu); },
+        envoyer: (texte) => this.envoyerQuestion(texte),
+        // Écrans du mur (B1) : « Plein écran » d'une pièce explorer ouvre l'écran Explorer.
+        ouvrir: (cible) => { if (cible && cible.ecran === "explorer") { this.accueil(); this.veille.aller("explorer"); } },
+      };
     }
     // ----- la boucle -----
     demarrer() {
@@ -149,7 +172,6 @@
       this.renouvellement = setInterval(() => this.renouveler(), 5 * 60000);
       this.lecture = setInterval(() => this.lireMaison(), 5000);
       this.comptage = setInterval(() => this.lireCompteur(), 30000);
-      this.demander_(this.api + "/dashboard/igor-mur").then((x) => (x.ok ? x.json() : null)).then((t) => this.veille.reglage(toileConfigVeille(t) || {})).catch(() => {});
     }
     sonder() {
       if (Date.now() - this.dernierOk > 30000) this.montrerMode("verrou");
@@ -220,7 +242,7 @@
       if (this.mode !== "veille") { this.vider(true); this.cle = null; }
       this.montrerMode("veille");
     }
-    minuteurEnCours() { return this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
+    minuteurEnCours() { return toileMinuteursEnCours() || this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
     montrerMode(m) {
       if (this.mode === m && !(m === "verrou" && this.pieces.length)) return;
       var avant = this.mode;
@@ -256,6 +278,8 @@
       }
       this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
+      // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
+      toileReponses(this.suite, plan.suite, this.contexte());
     }
     poser(piece, i, plan) {
       var cadre = el("section", "piece", this.pile);
@@ -263,14 +287,17 @@
       cadre.style.animationDelay = (0.12 + i * 0.18) + "s";
       var tete = el("div", "tete", cadre);
       tete.style.position = "relative";
-      var natif = ["meteo", "calculatrice", "minuteur", "homelab", "camera"].indexOf(piece && piece.type) >= 0;
-      el("span", "badge" + (natif ? "" : " composee"), tete, natif ? "native" : (plan && plan.niveau === 1 ? "native" : "composée"));
+      // L'étiquette : la sorte de la pièce (contrat v1) ; l'ancien plan plat la déduit du type et du niveau.
+      var sorte = piece && piece.sorte ? piecesSorte(piece) : (["meteo", "calculatrice", "minuteur", "homelab", "camera"].indexOf(piece && piece.type) >= 0 || (plan && plan.niveau === 1) ? "native" : "composee");
+      el("span", "badge" + (sorte === "native" ? "" : " " + sorte), tete, sorte === "composee" ? "composée" : sorte);
       el("span", "titre", tete, toileTitre(piece));
       var croix = el("button", "fermer", tete, "×"); croix.type = "button";
       croix.setAttribute("aria-label", "Fermer la pièce");
       var contenu = el("div", "contenu", cadre);
-      var node = fabriquerPiece(piece, this.hassCourant);
+      var ctx = this.contexte();
+      var node = fabriquerPiece(piece, this.hassCourant, ctx);
       contenu.appendChild(node);
+      piecesDessinerBoutons(cadre, piece && piece.boutons, piecesCtxDe(ctx, node), piece);
       var entree = { piece: piece, cadre: cadre, contenu: node };
       this.pieces.push(entree);
       croix.addEventListener("click", () => this.retirer(entree));
@@ -317,9 +344,10 @@
       if (!this.pieces.length && this.plan && (this.plan.pieces || []).length) this.accueil();
     }
     vider(oublier) {
-      this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer(); });
+      this.pieces.forEach(function (p) { if (oublier && p.contenu.fermer) p.contenu.fermer("accueil"); });
       this.pieces = [];
       this.pile.replaceChildren();
+      if (this.suite) this.suite.replaceChildren();
       this.phrase.textContent = "";
       this.dem.hidden = true;
       this.composer(false);
@@ -335,6 +363,7 @@
       this.vider(true);
       this.cle = null; this.plan = null; this.doigt = null; this.garde = 0;
       this.montrerMode("veille");
+      this.veille.accueil();
     }
     fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
@@ -374,11 +403,19 @@
       this.placerChamp();
     }
     placerChamp() {
-      var h = this.clavier && !this.clavier.hidden ? this.clavier.getBoundingClientRect().height : 0;
+      // Le clavier flottant (clavier-flottant.js) ne pousse pas le champ.
+      var h = this.clavier && !this.clavier.hidden && !this.clavier.flottant ? this.clavier.getBoundingClientRect().height : 0;
       this.style.setProperty("--clavier-h", Math.round(h) + "px");
     }
     envoyer() {
       var q = String(this.champ.value || "").trim().slice(0, 500);
+      if (!q) return;
+      clavierNoter(q);
+      this.envoyerQuestion(q);
+    }
+    // Une demande à Igor : tapée, ou un bouton ✦ / un choix d'une question touchés sur la toile.
+    envoyerQuestion(q) {
+      q = String(q || "").trim().slice(0, 500);
       if (!q) return;
       var ecran = this.mode === "toile" ? resumeEcran(this.pieces.map(function (p) { return p.contenu; }), this.doigt) : "écran : veille";
       this.fermerDemande();
@@ -393,7 +430,7 @@
       this.composer(true);
       el("div", "attente", this.pile, "Igor compose…");
       var n = (this.envoi = (this.envoi || 0) + 1);
-      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }).then((x) => {
+      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }).then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         if (x.status === 429) return { trop: true };
         return x.ok ? x.json() : null;

@@ -269,6 +269,12 @@ export class PlafondToile {
     return true;
   }
 
+  /** Rend une composition prise pour rien (un autre plafond a refusé ensuite). */
+  rendre(): void {
+    this.aJour();
+    if (this.n > 0) this.n--;
+  }
+
   compte(): number {
     this.aJour();
     return this.n;

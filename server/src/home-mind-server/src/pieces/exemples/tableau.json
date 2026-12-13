@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "phrase": "Les trois dernières factures.",
+  "pieces": [
+    {
+      "id": "pEx00000012",
+      "type": "tableau",
+      "sorte": "composee",
+      "ref": {
+        "titre": "Factures",
+        "colonnes": [
+          "Mois",
+          "Montant"
+        ],
+        "lignes": [
+          [
+            "Octobre",
+            62
+          ],
+          [
+            "Novembre",
+            71
+          ]
+        ]
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

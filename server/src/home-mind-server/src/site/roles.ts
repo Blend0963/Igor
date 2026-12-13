@@ -95,7 +95,7 @@ const roleSchema = z.object({
    */
   vehicle: z.boolean().default(false),
   /**
-   * Le mur (le ThinkPad du couloir) : un appareil de ce rôle peut ouvrir la session courte
+   * Le mur (l'ordinateur du mur) : un appareil de ce rôle peut ouvrir la session courte
    * de son navigateur (site/mur-router.ts). Jamais pour une personne.
    */
   wall: z.boolean().optional(),

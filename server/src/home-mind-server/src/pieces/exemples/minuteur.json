@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "phrase": "Voici le minuteur de 10 min.",
+  "pieces": [
+    {
+      "id": "pEx00000010",
+      "type": "minuteur",
+      "sorte": "native",
+      "ref": {
+        "secondes": 600,
+        "nom": "gratin"
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

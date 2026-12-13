@@ -48,14 +48,19 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
-import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { questionLourde } from "../site/mur/lourdes.js";
+import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
 import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js";
 import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.js";
+import { executerAutoradioDeezer, isAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
+import { executerOutilPieces, isOutilPieces } from "./pieces-outils.js";
+import type { Compositeur } from "../pieces/compositeur.js";
+import { noterCommandes } from "../pieces/commandes-tour.js";
 import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-reconnues-outil.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -137,6 +142,8 @@ export interface ToolContext {
   notesPour?: string;
   /** The turn may set the house's sound (llm/son-outil.ts, `TurnPolicy.son`). */
   son?: boolean;
+  /** Le compositeur des pièces d'un tour avec écran (llm/pieces-outils.ts) ; absent : pas d'écran. */
+  compositeur?: Compositeur;
 }
 
 /**
@@ -230,8 +237,13 @@ export function normalizeTimestamp(ts: string | undefined): string | undefined {
 
 /** Things no device turn touches (DEVICE_PROTECTED_ENTITIES: the alarm when it is not an alarm_control_panel…). */
 let protectedEntities: ReadonlySet<string> = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES).entities;
+const HEAVY_BUTTON = "NOTHING was done yet: this is a heavy action, so a confirmation button (⚡) is shown under your answer; the person touches it to do it. Say so in one short sentence. Do not call it again nor try another way.";
+const HEAVY_REFUSAL = "NOTHING was done: this is a heavy action and this conversation has no screen to show a confirmation button. Say so plainly: it is done on the wall's screen or on the site. Do not try another way.";
+
 export function setProtectedEntities(list: string | undefined): void {
   protectedEntities = parseProtected(list).entities;
+  // Les boutons ⚡ proposés à un appareil (llm/pieces-outils.ts) suivent la même liste.
+  setProtegeesEnVigueur(protectedEntities);
 }
 
 export async function handleToolCall(
@@ -269,7 +281,7 @@ async function runToolCall(
     return { error: PHONE_READ_REFUSAL };
   }
   // A note's or an event's words never reach the journal either: the tool's name only.
-  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) || isMusiquesReconnues(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  console.log(phoneCall ? `[tool] ${phoneTraceDetail(toolName, input)} called` : isNotesOutil(toolName) || isAgendaOutil(toolName) || isMontreRentrer(toolName) || isAutoradioDeezer(toolName) || isMusiquesReconnues(toolName) ? `[tool] ${toolName} called` : `[tool] ${toolName} called with: ${JSON.stringify(input)}`);
 
   try {
     let result: unknown;
@@ -286,13 +298,28 @@ async function runToolCall(
       return { error: pasDeMaj };
     }
     if (ctx?.fromDevice) {
-      const asked = toolName === "call_service" ? { ...input, service: canonicalService(input.domain, input.service) } : input;
+      // Le nom en minuscules d'abord, puis l'alias, une seule fois : ce qui est jugé ici est exactement ce qui part
+      // (« switch.Off » est jugé et exécuté comme switch.turn_off).
+      const bas = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v);
+      const asked = toolName === "call_service" ? { ...input, domain: bas(input.domain), service: canonicalService(bas(input.domain), bas(input.service)) } : input;
       const notHere = deviceToolRefusal(toolName, asked, ctx.fromDevice, protectedEntities);
       if (notHere) {
         console.log(`[tool] ${toolName} REFUSED to a device turn`);
         return { error: notHere };
       }
-      if (toolName === "call_service") input = normalizedCall(asked);
+      if (toolName === "call_service") {
+        input = normalizedCall(asked);
+        // Une action lourde (site/mur/lourdes.ts) n'est jamais faite par le modèle d'un tour d'appareil, même au mur
+        // clé présente : un bouton ⚡ de confirmation est posé à sa place, que la personne touche (la clé et le droit
+        // sont revérifiés au toucher, pieces/agir-routes.ts). Sans écran pour le poser : refusé.
+        const question = questionLourde({ service: `${input.domain}.${input.service}`, entites: input.entity_id as string[], protegees: protectedEntities });
+        if (question) {
+          const libelle = question.replace(/\s*\?$/, "");
+          const pose = ctx.compositeur?.proposerAction(libelle.length > 40 ? `${libelle.slice(0, 39)}…` : libelle, "call_service", input);
+          console.log(`[tool] call_service ${input.domain}.${input.service}: action lourde, ${pose ? "bouton de confirmation posé" : "REFUSED (no screen)"}`);
+          return pose ? { success: true, message: HEAVY_BUTTON } : { error: HEAVY_REFUSAL };
+        }
+      }
     }
 
     // Le carnet de la montre (llm/sante-outils.ts) : lu pour la personne du tour seulement ; le journal ne dit
@@ -327,6 +354,12 @@ async function runToolCall(
 
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones de la personne du tour ; le journal
     // ne dit que le nom de l'outil.
+    // B2 : Deezer sur l'autoradio de la personne du tour (llm/autoradio-deezer-outil.ts).
+    if (isAutoradioDeezer(toolName)) {
+      const out = executerAutoradioDeezer(input, ctx?.notesPour);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"}`);
+      return out;
+    }
     if (isMontreRentrer(toolName)) {
       const out = executerMontreRentrer(input, ctx?.notesPour);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"}`);
@@ -339,6 +372,13 @@ async function runToolCall(
       if (ctx && !isAgendaEcriture(toolName)) ctx.lecturePrivee = true;
       const out = await outilAgenda(toolName, input, { personne: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, userMessage: ctx?.userMessage, unattended: ctx?.unattended, actions: ctx?.actions });
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : out.confirmation_required ? "aperçu" : Array.isArray(out.evenements) ? `${out.evenements.length} événement(s)` : "fait"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Les pièces d'Igor (llm/pieces-outils.ts) : composées pendant le tour, rien n'est touché dans la maison.
+    if (isOutilPieces(toolName)) {
+      const out = await executerOutilPieces(toolName, input, ctx?.compositeur);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "posé"} (${Date.now() - start}ms)`);
       return out;
     }
 
@@ -515,7 +555,8 @@ async function runToolCall(
 
       case "call_service": {
         // "open" for a cover is open_cover: fix the name before anything checks it.
-        input.service = canonicalService(input.domain, input.service);
+        // (Un tour d'appareil a déjà son nom jugé et traduit plus haut : il part tel quel.)
+        if (!ctx?.fromDevice) input.service = canonicalService(input.domain, input.service);
         const sensitive = sensitiveServiceIdentity(input);
         if (sensitive) {
           const gate = gateSensitiveService(ctx, sensitive, input);
@@ -524,14 +565,22 @@ async function runToolCall(
             break;
           }
         }
-        result = compactServiceResult(
-          await ha.callService(
+        // La pièce « commandes » : l'état d'avant, lu seulement pour un tour avec écran.
+        const avant = ctx?.compositeur ? await noterCommandes.avant(ha, input) : undefined;
+        let brut: unknown;
+        try {
+          brut = await ha.callService(
             input.domain as string,
             input.service as string,
             input.entity_id as string | undefined,
             input.data as Record<string, unknown> | undefined
-          )
-        );
+          );
+        } catch (e) {
+          if (ctx?.compositeur) noterCommandes.apres(ctx.compositeur, input, avant, undefined, false);
+          throw e;
+        }
+        if (ctx?.compositeur) noterCommandes.apres(ctx.compositeur, input, avant, brut, true);
+        result = compactServiceResult(brut);
         if (ctx?.actions) addChips(ctx.actions, chipsFromServiceCall(input, result, await chipNames(ha, input, result)));
         break;
       }

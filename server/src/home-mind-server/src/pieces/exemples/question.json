@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "phrase": "Quelle lampe ?",
+  "pieces": [
+    {
+      "id": "pEx00000002",
+      "type": "question",
+      "sorte": "question",
+      "ref": {
+        "question": "Quelle lampe ?",
+        "choix": [
+          {
+            "texte": "Salon"
+          },
+          {
+            "texte": "Cuisine"
+          },
+          {
+            "texte": "Chambre"
+          }
+        ]
+      },
+      "donnees": {},
+      "vit_jusqua": 1765540860000,
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": [],
+  "question": "pEx00000002"
+}

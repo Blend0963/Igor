@@ -11,7 +11,8 @@
   // (window.IGOR_API_BASE = "/site/app/mur/api", its short session). Only a plain path is believed.
   var API = typeof window.IGOR_API_BASE === "string" && /^\/[a-z0-9/_-]*[a-z0-9_-]$/.test(window.IGOR_API_BASE) ? window.IGOR_API_BASE : "/site/api";
   // The map's own server (igor-geo), through the site: Igor Explorer's /api/nives/* and nives.* services.
-  var GEO = "/site/geo/";
+  // The map's door: the wall has its own under its session (window.IGOR_GEO_BASE = "/site/app/mur/api/geo/"). Only a plain path.
+  var GEO = typeof window.IGOR_GEO_BASE === "string" && /^\/[a-z0-9/_-]*\/$/.test(window.IGOR_GEO_BASE) ? window.IGOR_GEO_BASE : "/site/geo/";
   // The nives.* services that are not the map's (the wall, the network, the screen, the alarm):
   // they keep going through the site's gateway to Home Assistant, by the role's lists.
   var NIVES_OF_HA = ["listen", "screen", "disarm", "journal", "news", "notifications", "dns_log", "dns_map", "net_map", "wifi_clients", "wifi_scan", "unlock_screen"];
@@ -170,6 +171,20 @@
     if (ids !== undefined && ids !== null) body.entity_id = ids;
     if (wantResponse) body.return_response = true;
     return postJson("/service", body).then(function (r) {
+      // The wall asks before a heavy action (alarm, lock, gate…): 409 {confirmer}, then the same request with confirme.
+      if (r.status === 409 && !body.confirme && typeof window.IgorConfirmer === "function") {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          return Promise.resolve(window.IgorConfirmer(typeof j.confirmer === "string" ? j.confirmer : "Confirmer ?")).then(function (oui) {
+            if (!oui) throw new Error("cancelled");
+            body.confirme = true;
+            // The question's nonce (30 s, this very request): without it the server asks again.
+            if (typeof j.nonce === "string") body.nonce = j.nonce;
+            return postJson("/service", body);
+          });
+        });
+      }
+      return r;
+    }).then(function (r) {
       // What only reads fails quietly: the card says so itself.
       if (r.status === 403) { if (!wantResponse) toast("Votre rôle ne permet pas cette commande."); throw new Error("not allowed"); }
       if (!r.ok) { if (!wantResponse) toast("La commande n'est pas passée."); throw new Error(String(r.status)); }

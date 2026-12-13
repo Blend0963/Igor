@@ -1,0 +1,270 @@
+/**
+ * Les routes de la musique d'Igor (croquis 132, conception du 12 décembre 2026 § 6) : un seul jeu de routes,
+ * monté sous deux préfixes avec deux gardes.
+ *
+ *   le mur   `/site/app/mur/api/toile/musique…` : rôle `wall`, clé présente ; les gestes exigent en plus `son`
+ *            (le droit du son de la maison) ; les reconnues (du propriétaire du mur) seulement clé présente.
+ *   le site  `/site/api/musique/lecteur…` (les pièces dans les fils) : la personne dont le rôle a `son`, ou le
+ *            propriétaire d'Igor ; `X-Igor-Site` sur les gestes.
+ *
+ *   GET  ""                    ?lecteur= → {lecteur, etat, file?, lecteurs: [{lecteur, nom, etat}]}
+ *   GET  /pochette             ?lecteur=&v= → l'image de ce qui joue (relayée : jamais son adresse)
+ *   GET  /image/:id            une image de la bibliothèque ou d'une recherche (identifiant du relais)
+ *   GET  /chercher             ?q= → {titres, albums, artistes, playlists, radios} (images en identifiants)
+ *   GET  /bibliotheque         ?type=playlist|album|artist|track|radio&favori=1&q= → {elements}
+ *   POST /commande             {lecteur?, commande, valeur?} → {etat}
+ *   POST /jouer                {lecteur?, uri? | recherche?, type?, mode?: play|next|add|replace, radio?} → {ok}
+ *   POST /groupe               {lecteur, avec: [lecteurs], action: joindre|quitter} → {ok}
+ *   POST /favori               {lecteur?} → {ok} | 409 « favori impossible » (seulement ce qui joue, à vérifier)
+ *   GET  /reconnues            (mur, clé présente) → {reconnues: ≤ 20}
+ *   POST /reconnues/:id/jouer  (mur) {lecteur?, mode?} → {ok}
+ *
+ * Erreurs fermées `{ok: false, error}` : 400 `requete`, 403 `refuse`, 404 `introuvable`, 429 `limite`,
+ * 502 `injoignable`, 503 `non_reglee`. Le journal dit le geste, jamais un titre ni une recherche.
+ * NON ESSAYÉ contre un vrai Music Assistant : Home Assistant est simulé dans les essais.
+ */
+import { json, Router, type Request, type Response } from "express";
+import { z } from "zod";
+import { ErreurMusique, LECTEUR, TYPES_MEDIA, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
+import { COMMANDES, etatDuLecteur, versionPochette, type Lecteur } from "./lecteur.js";
+import type { RelaisImages } from "../site/lecture/images.js";
+import type { ReconnuesStore } from "./reconnues.js";
+
+export const MUSIQUE_PAR_MINUTE = 60;
+
+/** La garde d'une porte : rend la clé de quota, ou undefined quand la réponse (refus) est déjà partie. */
+export type GardeMusique = (req: Request, res: Response, geste: boolean) => string | undefined;
+
+export interface MusiqueDeps {
+  ma: MusicAssistant;
+  lecteur: Lecteur;
+  images: RelaisImages;
+  ha: PorteHaMusique;
+  /** Le mur seulement : les reconnues de la personne du mur (son propriétaire). */
+  reconnues?: (req: Request, res: Response) => { store: ReconnuesStore; personne: string } | undefined;
+  log?: (l: string) => void;
+  now?: () => number;
+}
+
+const erreur = (res: Response, code: number, error: string): void => {
+  res.status(code).json({ ok: false, error });
+};
+
+function echec(res: Response, e: unknown): void {
+  if (e instanceof ErreurMusique) {
+    if (e.code === "non_reglee") return erreur(res, 503, "non_reglee");
+    if (e.code === "refuse") return erreur(res, 400, "requete");
+  }
+  erreur(res, 502, "injoignable");
+}
+
+/** Un élément pour l'écran : l'image devient un identifiant du relais. */
+export function pourEcran(e: ElementMusique, images: RelaisImages): Omit<ElementMusique, "image"> & { image?: string } {
+  const { image, ...reste } = e;
+  const id = images.garder(image);
+  return { ...reste, ...(id ? { image: id } : {}) };
+}
+
+const recherchePourEcran = (r: ResultatsRecherche, images: RelaisImages) => ({
+  titres: r.titres.map((e) => pourEcran(e, images)),
+  albums: r.albums.map((e) => pourEcran(e, images)),
+  artistes: r.artistes.map((e) => pourEcran(e, images)),
+  playlists: r.playlists.map((e) => pourEcran(e, images)),
+  radios: r.radios.map((e) => pourEcran(e, images)),
+});
+
+const lecteurOpt = z.string().regex(LECTEUR).optional();
+const commandeSchema = z.object({ lecteur: lecteurOpt, commande: z.enum(COMMANDES), valeur: z.number().finite().optional() }).strict();
+const jouerSchema = z.object({
+  lecteur: lecteurOpt,
+  uri: z.string().min(3).max(300).regex(/^[a-z][a-z0-9_+.-]{1,40}:\/\/\S+$/i).optional(),
+  recherche: z.string().min(1).max(100).optional(),
+  type: z.enum(TYPES_MEDIA).optional(),
+  mode: z.enum(["play", "next", "add", "replace"]).optional(),
+  radio: z.boolean().optional(),
+}).strict().refine((b) => !!b.uri !== !!b.recherche);
+const groupeSchema = z.object({ lecteur: z.string().regex(LECTEUR), avec: z.array(z.string().regex(LECTEUR)).max(12), action: z.enum(["joindre", "quitter"]) }).strict();
+const favoriSchema = z.object({ lecteur: lecteurOpt }).strict();
+const reconnueJouerSchema = z.object({ lecteur: lecteurOpt, mode: z.enum(["play", "next", "add"]).optional() }).strict();
+
+/** Le bouton « favori » de ce qui joue, que l'intégration Music Assistant crée par lecteur (nom à vérifier à la maison). */
+export function boutonFavori(etats: readonly { entity_id: string }[], lecteur: string): string | undefined {
+  const objet = lecteur.slice("media_player.".length);
+  return etats.map((e) => e.entity_id).find((id) => id.startsWith(`button.${objet}`) && /favou?rite|favori/.test(id));
+}
+
+export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps, garde: GardeMusique): void {
+  const log = deps.log ?? (() => {});
+  const now = deps.now ?? Date.now;
+  const fenetres = new Map<string, number[]>();
+  const corps = json({ limit: "4kb" });
+
+  const passer = (req: Request, res: Response, geste: boolean): string | undefined => {
+    const cle = garde(req, res, geste);
+    if (!cle) return undefined;
+    const t = now();
+    const f = (fenetres.get(cle) ?? []).filter((x) => t - x < 60_000);
+    if (f.length >= MUSIQUE_PAR_MINUTE) {
+      erreur(res, 429, "limite");
+      return undefined;
+    }
+    f.push(t);
+    fenetres.set(cle, f);
+    if (fenetres.size > 500) fenetres.delete(fenetres.keys().next().value as string);
+    res.setHeader("Cache-Control", "no-store");
+    return cle;
+  };
+
+  const leLecteur = async (demande: unknown): Promise<string | undefined> =>
+    typeof demande === "string" && LECTEUR.test(demande) ? demande : deps.lecteur.parDefaut();
+
+  router.get(prefixe, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    try {
+      const lecteur = await leLecteur(req.query.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      const [lecture, tous] = await Promise.all([deps.lecteur.lire(lecteur), deps.ma.lecteurs()]);
+      const file = lecture.file
+        ? { ...lecture.file, courant: lecture.file.courant ? pourEcran(lecture.file.courant, deps.images) : undefined, suivants: lecture.file.suivants.map((e) => pourEcran(e, deps.images)) }
+        : undefined;
+      res.json({
+        lecteur, etat: lecture.etat, ...(file ? { file } : {}),
+        lecteurs: tous.map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; }),
+      });
+    } catch (e) { echec(res, e); }
+  });
+
+  router.get(`${prefixe}/pochette`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const lecteur = typeof req.query.lecteur === "string" && LECTEUR.test(req.query.lecteur) ? req.query.lecteur : undefined;
+    if (!lecteur) return erreur(res, 400, "requete");
+    try {
+      const e = await deps.ma.etat(lecteur);
+      const adresse = typeof e?.attributes?.entity_picture === "string" ? e.attributes.entity_picture : "";
+      if (!adresse || (req.query.v !== undefined && req.query.v !== versionPochette(adresse))) return erreur(res, 404, "introuvable");
+      const id = deps.images.garder(adresse);
+      const image = id ? await deps.images.servir(id) : undefined;
+      if (!image) return erreur(res, 404, "introuvable");
+      res.setHeader("Content-Type", image.type);
+      res.setHeader("Cache-Control", "private, max-age=600");
+      res.end(image.corps);
+    } catch (e) { echec(res, e); }
+  });
+
+  router.get(`${prefixe}/image/:id`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const image = await deps.images.servir(String(req.params.id)).catch(() => undefined);
+    if (!image) return erreur(res, 404, "introuvable");
+    res.setHeader("Content-Type", image.type);
+    res.setHeader("Cache-Control", "private, max-age=600");
+    res.end(image.corps);
+  });
+
+  router.get(`${prefixe}/chercher`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (!q || q.length > 100) return erreur(res, 400, "requete");
+    try {
+      res.json(recherchePourEcran(await deps.ma.chercher(q, { limite: 8 }), deps.images));
+    } catch (e) { echec(res, e); }
+  });
+
+  router.get(`${prefixe}/bibliotheque`, async (req, res) => {
+    if (!passer(req, res, false)) return;
+    const type = typeof req.query.type === "string" && (TYPES_MEDIA as readonly string[]).includes(req.query.type) ? (req.query.type as (typeof TYPES_MEDIA)[number]) : "playlist";
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    try {
+      const elements = await deps.ma.bibliotheque(type, { favori: req.query.favori === "1", ...(q ? { recherche: q } : {}), limite: 30 });
+      res.json({ type, elements: elements.map((e) => pourEcran(e, deps.images)) });
+    } catch (e) { echec(res, e); }
+  });
+
+  router.post(`${prefixe}/commande`, corps, async (req, res) => {
+    const qui = passer(req, res, true);
+    if (!qui) return;
+    const b = commandeSchema.safeParse(req.body);
+    if (!b.success) return erreur(res, 400, "requete");
+    try {
+      const lecteur = await leLecteur(b.data.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      const etat = await deps.lecteur.commande(lecteur, b.data.commande, b.data.valeur);
+      log(`[musique] ${qui} : ${b.data.commande}`);
+      res.json({ ok: true, etat });
+    } catch (e) {
+      if (e instanceof Error && e.message === "commande mal formée") return erreur(res, 400, "requete");
+      echec(res, e);
+    }
+  });
+
+  router.post(`${prefixe}/jouer`, corps, async (req, res) => {
+    const qui = passer(req, res, true);
+    if (!qui) return;
+    const b = jouerSchema.safeParse(req.body);
+    if (!b.success) return erreur(res, 400, "requete");
+    try {
+      const lecteur = await leLecteur(b.data.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      await deps.ma.jouer(lecteur, { media: (b.data.uri ?? b.data.recherche)!, ...(b.data.type ? { type: b.data.type } : {}), enqueue: b.data.mode ?? "play", ...(b.data.radio ? { radio: true } : {}) });
+      log(`[musique] ${qui} : jouer (${b.data.mode ?? "play"})`);
+      res.json({ ok: true });
+    } catch (e) { echec(res, e); }
+  });
+
+  router.post(`${prefixe}/groupe`, corps, async (req, res) => {
+    const qui = passer(req, res, true);
+    if (!qui) return;
+    const b = groupeSchema.safeParse(req.body);
+    if (!b.success) return erreur(res, 400, "requete");
+    try {
+      const connus = new Set((await deps.ma.lecteurs()).map((e) => e.entity_id));
+      if (!connus.has(b.data.lecteur) || b.data.avec.some((x) => !connus.has(x))) return erreur(res, 404, "introuvable");
+      if (b.data.action === "joindre") await deps.ma.service("media_player", "join", [b.data.lecteur], { group_members: b.data.avec });
+      else await deps.ma.service("media_player", "unjoin", b.data.avec.length ? b.data.avec : [b.data.lecteur]);
+      log(`[musique] ${qui} : groupe ${b.data.action}`);
+      res.json({ ok: true });
+    } catch (e) { echec(res, e); }
+  });
+
+  router.post(`${prefixe}/favori`, corps, async (req, res) => {
+    const qui = passer(req, res, true);
+    if (!qui) return;
+    const b = favoriSchema.safeParse(req.body ?? {});
+    if (!b.success) return erreur(res, 400, "requete");
+    try {
+      const lecteur = await leLecteur(b.data.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      const bouton = boutonFavori(await deps.ha.states(), lecteur);
+      if (!bouton) return erreur(res, 409, "favori impossible");
+      await deps.ha.call("button", "press", [bouton], {});
+      log(`[musique] ${qui} : favori`);
+      res.json({ ok: true });
+    } catch (e) { echec(res, e); }
+  });
+
+  if (!deps.reconnues) return;
+  router.get(`${prefixe}/reconnues`, (req, res) => {
+    if (!passer(req, res, false)) return;
+    const r = deps.reconnues!(req, res);
+    if (!r) return;
+    res.json({ reconnues: r.store.lister(r.personne, { n: 20 }).reconnues });
+  });
+
+  router.post(`${prefixe}/reconnues/:id/jouer`, corps, async (req, res) => {
+    const qui = passer(req, res, true);
+    if (!qui) return;
+    const b = reconnueJouerSchema.safeParse(req.body ?? {});
+    if (!b.success) return erreur(res, 400, "requete");
+    const r = deps.reconnues!(req, res);
+    if (!r) return;
+    const m = r.store.lire(r.personne, String(req.params.id));
+    if (!m) return erreur(res, 404, "introuvable");
+    try {
+      const lecteur = await leLecteur(b.data.lecteur);
+      if (!lecteur) return erreur(res, 503, "non_reglee");
+      const media = m.deezer ? `deezer://track/${m.deezer}` : m.artiste ? `${m.artiste} - ${m.titre}` : m.titre;
+      await deps.ma.jouer(lecteur, { media, type: "track", enqueue: b.data.mode ?? "play" });
+      log(`[musique] ${qui} : reconnue jouée (${b.data.mode ?? "play"})`);
+      res.json({ ok: true });
+    } catch (e) { echec(res, e); }
+  });
+}

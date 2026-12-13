@@ -34,6 +34,10 @@
  * route with it.
  */
 
+import { questionLourde } from "./mur/lourdes.js";
+import { demandeDeLAppareil } from "../pieces/portes.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
@@ -97,7 +101,7 @@ export interface AppOptions {
    * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
    * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition }>;
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
@@ -151,7 +155,7 @@ export interface AppOptions {
    * /memoire, /rappels, /couts. `bodyOf` donne le corps (lu en octets avant la signature) ; `lecteurs`, les
    * `media_player` que montrent les vues du rôle, hors entités protégées (jouer une musique reconnue).
    */
-  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined, lecteurs: (role: Role) => Promise<Set<string>>) => void;
+  coeur?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined, lecteurs: (role: Role) => Promise<Set<string>>, reachOf: (role: Role) => Promise<DeviceReach>) => void;
   /** Igor sur la route (site/igor-autoradio.ts), partagé avec les rappels ; sans lui, le routeur crée le sien. */
   autoradio?: IgorAutoradio;
   /** La montre (site/app-montre.ts) : ce que `montreDeps` a préparé ; sans elle, /montre/* répond 503 `non réglé`. */
@@ -175,6 +179,12 @@ const NEVER_SHOWN_DOMAINS = new Set(["lock", "alarm_control_panel"]);
  * - else: the closed list of deviceMayCall (the car).
  */
 export function deviceReach(role: Role, shown: Set<string> | undefined, protectedEntities: ReadonlySet<string> = new Set()): DeviceReach {
+  // Le mur, clé présente (un rôle `wall` n'est le rôle effectif qu'avec la clé, site/key-gate.ts) : ce que son rôle
+  // liste (`call`, `read`), jamais NEVER, sans la règle des vues ni DEVICE_PROTECTED_ENTITIES : la serrure et
+  // l'alarme passent, avec la confirmation des actions lourdes (site/mur/lourdes.ts). Conception de la toile, § 4.
+  if (role.wall && role.device && !role.admin) {
+    return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id), sansProtegees: true };
+  }
   if (role.admin) {
     return { mayCall: (service, ids) => !NEVER.test(service) && canCall(role, service, ids), mayRead: (id) => canRead(role, id) };
   }
@@ -419,7 +429,10 @@ export function createAppRouter(options: AppOptions): Router {
     const isFavorite = favorite !== undefined && !options.protectedEntities?.has(entities[0]) && (await favoritesOf(req.role!)).has(favorite);
     // Les mises à jour ont leur seul chemin (/maj, site/app-maj.ts) : jamais par ici, quel que soit le rôle.
     const isUpdate = service.startsWith("update.") || entities.some((e) => e.startsWith("update."));
-    if (isUpdate || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
+    // Le mur : la confirmation des actions lourdes n'existe que dans sa session (site/mur/service-confirme.ts,
+    // pieces/agir-routes.ts) ; à cette porte signée, une action lourde est refusée, `confirme` ou non.
+    const lourdAuMur = !!req.role!.wall && questionLourde({ service, entites: entities, protegees: options.protectedEntities }) !== undefined;
+    if (isUpdate || lourdAuMur || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
@@ -518,7 +531,12 @@ export function createAppRouter(options: AppOptions): Router {
       // réponse prend alors le style de la voix de la maison (phrases courtes, aucune mise en forme). Seul le
       // booléen vrai compte ; toute autre valeur : le style écrit d'un fil.
       const spoken = object(req)?.voix === true || req.role!.vehicle === true;
-      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son);
+      // Les pièces d'Igor (llm/pieces-outils.ts) : seulement pour un écran qui annonce ce qu'il dessine (X-Igor-Pieces),
+      // que le tour soit écrit ou dit à la voix (la tablette et le téléphone montrent les pièces sous la réponse vocale).
+      const pieces = req.headers["x-igor-pieces"]
+        ? demandeDeLAppareil({ entete: req.headers["x-igor-pieces"], device: d, role: req.role!, reach: reach ?? (await reachOf(req.role!)), cartes: catalogue(await dashboards(), req.role!.dashboards) })
+        : undefined;
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces);
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).
@@ -527,7 +545,10 @@ export function createAppRouter(options: AppOptions): Router {
         const cards = catalogue(await dashboards(), req.role!.dashboards);
         if (cards.length) scene = parsePick(await options.judge(SCENE_SYSTEM, sceneQuestion(text.trim(), said.answer, cards)).catch(() => undefined), cards).map((c) => c.config);
       }
-      res.json({ answer: said.answer, actions: said.actions ?? [], scene });
+      // Un tour dit à la voix avec une composition : la voix ne lit que sa phrase (sans mise en forme, 300 caractères
+      // au plus) ; les pièces montrent le reste.
+      const answer = spoken && said.composition?.phrase ? said.composition.phrase : said.answer;
+      res.json({ answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}) });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }
@@ -701,7 +722,7 @@ export function createAppRouter(options: AppOptions): Router {
     const montres = entitiesShown(await dashboards(), role);
     return new Set([...montres].filter((e) => e.startsWith("media_player.") && !options.protectedEntities?.has(e)));
   };
-  options.coeur?.(router, (req) => object(req), lecteursOf);
+  options.coeur?.(router, (req) => object(req), lecteursOf, reachOf);
   appSettingsRoutes(router, { relay: options.geo, ha: options.ha, log, bodyOf: (req) => object(req) });
   appDeviceRoutes(router, { devices: options.devices, roles: options.roles, messages: options.messages, bodyOf: (req) => object(req), log, tell });
 

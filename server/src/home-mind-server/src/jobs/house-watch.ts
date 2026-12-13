@@ -20,6 +20,7 @@
  * user can answer them like any message.
  */
 
+import { meteoDeLaMaison } from "../ha/meteo-maison.js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { AutomationTrace, EntityState } from "../ha/client.js";
 import type { IConversationStore } from "../memory/types.js";
@@ -440,8 +441,10 @@ export async function houseContext(
   key?: KeyPresence
 ): Promise<string[]> {
   const lines: string[] = [];
-  const weather = states.filter((s) => s.entity_id.startsWith("weather."));
-  for (const w of weather.slice(0, 2)) {
+  // La météo de la maison seulement (ha/meteo-maison.ts) : jamais celle de la voiture ou d'un autre lieu.
+  const maison = meteoDeLaMaison(states);
+  const weather = maison ? [maison] : [];
+  for (const w of weather) {
     const a = w.attributes;
     lines.push(`Weather ${nameOf(w)}: ${w.state}, ${a.temperature ?? "?"}${a.temperature_unit ?? "°"}, humidity ${a.humidity ?? "?"}%, wind ${a.wind_speed ?? "?"}`);
   }

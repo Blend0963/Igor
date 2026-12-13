@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "phrase": "Les étapes.",
+  "pieces": [
+    {
+      "id": "pEx00000013",
+      "type": "recette",
+      "sorte": "composee",
+      "ref": {
+        "titre": "Gratin",
+        "etapes": [
+          "Éplucher les pommes de terre.",
+          "Cuire 45 minutes."
+        ]
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

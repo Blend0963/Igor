@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "phrase": "Je règle le chauffage ?",
+  "pieces": [
+    {
+      "id": "pEx00000003",
+      "type": "formulaire",
+      "sorte": "composee",
+      "titre": "Chauffage",
+      "ref": {
+        "titre": "Chauffage",
+        "champs": [
+          {
+            "nom": "temperature",
+            "libelle": "Température",
+            "genre": "nombre",
+            "min": 15,
+            "max": 25,
+            "pas": 0.5,
+            "valeur": 20
+          },
+          {
+            "nom": "piece",
+            "libelle": "Pièce",
+            "genre": "choix",
+            "options": [
+              "Salon",
+              "Chambre"
+            ],
+            "valeur": "Salon"
+          }
+        ],
+        "action": "Régler"
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

@@ -1,0 +1,151 @@
+/**
+ * Les Récents du mur (croquis 126) : les compositions des 7 derniers jours, rouvertes sans rappeler Mistral.
+ *
+ * On garde le PLAN, jamais les données ni les jetons : la question (pour « Refaire avec Igor »), la phrase, et
+ * pour chaque pièce son type, sa référence et son titre. Rouvrir relit les données (les résolveurs, avec des
+ * jetons neufs pour CE mur) ; une pièce qui ne se résout plus est laissée de côté.
+ *
+ * Fichier `mur-recents.json` (mode 600, `.tmp` puis renommage) à côté des données du site, par mur :
+ * 60 entrées au plus, 6 épingles au plus (vers l'accueil), 7 jours (les épinglées restent).
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { TYPES_PIECES, type TypePiece } from "../../pieces/schema.js";
+import type { PlanToile } from "../toile-pieces.js";
+
+export const RECENTS_MAX = 60;
+export const EPINGLES_MAX = 6;
+export const RECENTS_JOURS = 7;
+export const FICHIER_RECENTS = "mur-recents.json";
+
+export interface PieceGardee {
+  type: TypePiece;
+  ref: Record<string, unknown>;
+  titre?: string;
+}
+
+export interface Recent {
+  id: string;
+  a: number;
+  question: string;
+  phrase: string;
+  pieces: PieceGardee[];
+  epingle: boolean;
+}
+
+/** Les types qui n'ont pas de sens rouverts (une question ou un formulaire du moment, des commandes passées). */
+const NON_ROUVRABLES = new Set<string>(["question", "formulaire", "commandes"]);
+const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+const texte = (x: unknown, n: number): string => (typeof x === "string" ? x.slice(0, n) : "");
+
+function lireRecent(x: unknown): Recent | undefined {
+  if (!objet(x) || typeof x.id !== "string" || !/^[0-9a-f-]{36}$/.test(x.id) || typeof x.a !== "number" || !Array.isArray(x.pieces)) return undefined;
+  const pieces: PieceGardee[] = [];
+  for (const p of x.pieces.slice(0, 3)) {
+    if (!objet(p) || !(TYPES_PIECES as readonly string[]).includes(String(p.type)) || !objet(p.ref)) continue;
+    pieces.push({ type: p.type as TypePiece, ref: p.ref, ...(typeof p.titre === "string" ? { titre: p.titre.slice(0, 80) } : {}) });
+  }
+  return { id: x.id, a: x.a, question: texte(x.question, 500), phrase: texte(x.phrase, 300), pieces, epingle: x.epingle === true };
+}
+
+export class RecentsMur {
+  private parMur = new Map<string, Recent[]>();
+
+  constructor(private readonly o: { fichier?: string; now?: () => number; log?: (l: string) => void } = {}) {
+    if (o.fichier) {
+      try {
+        const brut = JSON.parse(fs.readFileSync(o.fichier, "utf8")) as unknown;
+        if (objet(brut)) {
+          for (const [mur, liste] of Object.entries(brut)) {
+            if (!/^[A-Za-z0-9_-]{1,64}$/.test(mur) || !Array.isArray(liste)) continue;
+            this.parMur.set(mur, liste.map(lireRecent).filter((r): r is Recent => !!r).slice(0, RECENTS_MAX));
+          }
+        }
+      } catch { /* absent ou illisible : on repart de rien */ }
+    }
+  }
+
+  private get now(): number {
+    return (this.o.now ?? Date.now)();
+  }
+
+  private ecrire(): void {
+    if (!this.o.fichier) return;
+    try {
+      const tmp = `${this.o.fichier}.tmp`;
+      fs.mkdirSync(path.dirname(this.o.fichier), { recursive: true });
+      fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.parMur)), { mode: 0o600 });
+      fs.renameSync(tmp, this.o.fichier);
+    } catch {
+      this.o.log?.("[mur] récents : écriture impossible");
+    }
+  }
+
+  private balayer(mur: string): Recent[] {
+    const limite = this.now - RECENTS_JOURS * 86_400_000;
+    const l = (this.parMur.get(mur) ?? []).filter((r) => r.epingle || r.a >= limite);
+    this.parMur.set(mur, l);
+    return l;
+  }
+
+  /** Note un plan publié par ce mur ; un plan sans pièce rouvrable n'est pas gardé. */
+  ajouter(mur: string, question: string, plan: Pick<PlanToile, "phrase" | "pieces">): Recent | undefined {
+    const pieces: PieceGardee[] = plan.pieces
+      .filter((p) => !NON_ROUVRABLES.has(p.type))
+      .slice(0, 3)
+      .map((p) => ({ type: p.type, ref: JSON.parse(JSON.stringify(p.ref ?? {})) as Record<string, unknown>, ...(p.titre ? { titre: p.titre.slice(0, 80) } : {}) }));
+    if (!pieces.length) return undefined;
+    const l = this.balayer(mur);
+    const r: Recent = { id: randomUUID(), a: this.now, question: question.trim().slice(0, 500), phrase: plan.phrase.slice(0, 300), pieces, epingle: false };
+    // La même question rouverte ou redemandée remplace l'ancienne (son épingle gardée).
+    const avant = l.findIndex((x) => x.question && x.question.toLowerCase() === r.question.toLowerCase());
+    if (avant >= 0) {
+      r.epingle = l[avant].epingle;
+      l.splice(avant, 1);
+    }
+    l.unshift(r);
+    // Au-delà du plafond, les plus anciennes non épinglées partent.
+    while (l.length > RECENTS_MAX) {
+      const i = l.map((x) => x.epingle).lastIndexOf(false);
+      if (i < 0) break;
+      l.splice(i, 1);
+    }
+    this.ecrire();
+    return r;
+  }
+
+  liste(mur: string): Recent[] {
+    return this.balayer(mur).map((r) => ({ ...r, pieces: r.pieces.map((p) => ({ ...p })) }));
+  }
+
+  lire(mur: string, id: string): Recent | undefined {
+    return this.balayer(mur).find((r) => r.id === id);
+  }
+
+  /** Épingle (vers l'accueil) ou retire l'épingle ; false si inconnue ou plafond atteint. */
+  epingler(mur: string, id: string, oui: boolean): boolean {
+    const l = this.balayer(mur);
+    const r = l.find((x) => x.id === id);
+    if (!r) return false;
+    if (oui && !r.epingle && l.filter((x) => x.epingle).length >= EPINGLES_MAX) return false;
+    r.epingle = oui;
+    this.ecrire();
+    return true;
+  }
+
+  oublier(mur: string, id: string): boolean {
+    const l = this.balayer(mur);
+    const i = l.findIndex((x) => x.id === id);
+    if (i < 0) return false;
+    l.splice(i, 1);
+    this.ecrire();
+    return true;
+  }
+
+  epingles(mur: string): Recent[] {
+    return this.liste(mur).filter((r) => r.epingle);
+  }
+}
+
+export const fichierRecents = (dataDir: string): string => path.join(dataDir, FICHIER_RECENTS);

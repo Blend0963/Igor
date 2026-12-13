@@ -1,0 +1,263 @@
+/**
+ * Music Assistant, moteur invisible de la musique d'Igor (croquis 132, conception du 12 décembre 2026 § 6.1).
+ *
+ * Igor ne montre jamais l'interface de Music Assistant : il passe par les services de Home Assistant, avec le
+ * jeton du site, côté serveur.
+ *
+ *   music_assistant.search        {config_entry_id, name, media_type?, limit}       → {tracks, albums, artists, playlists, radio}
+ *   music_assistant.get_library   {config_entry_id, media_type, favorite?, search?, limit, order_by?} → {items}
+ *   music_assistant.play_media    cible un lecteur ; {media_id, media_type?, enqueue?: play|next|add|replace, radio_mode?}
+ *   music_assistant.get_queue     cible un lecteur → {<lecteur>: {items?, current_item, next_item, shuffle_enabled, repeat_mode…}}
+ *   media_player.*                pause, suivant, volume, aléatoire, répétition, join/unjoin (les groupes)
+ *
+ * Les réglages : `musique_lecteur` (MUSIQUE_LECTEUR, le lecteur par défaut, l'enceinte du salon aujourd'hui) et
+ * `musique_entree` (MUSIQUE_ENTREE, l'identifiant de l'intégration Music Assistant dans Home Assistant, exigé par
+ * `search` et `get_library`). Tout est lu défensivement : une forme inattendue devient « rien », jamais une panne.
+ * Une adresse d'image (pochette) reste sur le serveur (musique/images.ts) : elle ne va jamais au navigateur.
+ *
+ * NON ESSAYÉ contre un vrai Music Assistant ni Deezer (M0 de la conception) : les formes viennent de la
+ * documentation des services ; les essais simulent Home Assistant.
+ */
+import type { EtatHa } from "../pieces/resolveurs.js";
+
+export interface PorteHaMusique {
+  call(domain: string, service: string, entityIds: string[], data: Record<string, unknown>, wantResponse?: boolean): Promise<unknown>;
+  states(): Promise<EtatHa[]>;
+  picture?(path: string): Promise<{ type: string; body: Buffer }>;
+}
+
+export const LECTEUR = /^media_player\.[a-z0-9_]{1,80}$/;
+const ENTREE = /^[A-Za-z0-9_-]{6,64}$/;
+
+export interface ReglageMusique {
+  lecteur?: string;
+  entree?: string;
+}
+
+/** Les réglages du moment (relus à chaque appel : un changement dans « Réglages d'Igor » vaut tout de suite). */
+export function reglageMusique(env: NodeJS.ProcessEnv = process.env): ReglageMusique {
+  const lecteur = (env.MUSIQUE_LECTEUR ?? "").trim();
+  const entree = (env.MUSIQUE_ENTREE ?? "").trim();
+  return { ...(LECTEUR.test(lecteur) ? { lecteur } : {}), ...(ENTREE.test(entree) ? { entree } : {}) };
+}
+
+export const TYPES_MEDIA = ["track", "album", "artist", "playlist", "radio"] as const;
+export type TypeMedia = (typeof TYPES_MEDIA)[number];
+
+/** Un élément de la musique, tel qu'Igor le garde (l'image reste ici). */
+export interface ElementMusique {
+  uri: string;
+  type: TypeMedia;
+  nom: string;
+  artiste?: string;
+  album?: string;
+  duree?: number;
+  image?: string;
+  favori?: boolean;
+}
+
+const texte = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
+const URI = /^[a-z][a-z0-9_+.-]{1,40}:\/\/[^\s]{1,300}$/i;
+
+function imageDe(o: Record<string, unknown>): string | undefined {
+  const brut = o.image;
+  if (typeof brut === "string" && brut) return brut.slice(0, 1000);
+  if (brut && typeof brut === "object") {
+    const p = (brut as Record<string, unknown>).path ?? (brut as Record<string, unknown>).url;
+    if (typeof p === "string" && p) return p.slice(0, 1000);
+  }
+  const meta = o.metadata && typeof o.metadata === "object" ? (o.metadata as Record<string, unknown>) : undefined;
+  const images = Array.isArray(meta?.images) ? meta!.images : [];
+  for (const i of images) {
+    const p = i && typeof i === "object" ? (i as Record<string, unknown>).path : undefined;
+    if (typeof p === "string" && p) return p.slice(0, 1000);
+  }
+  return undefined;
+}
+
+function nomArtiste(o: Record<string, unknown>): string | undefined {
+  const a = o.artists;
+  if (Array.isArray(a)) {
+    const noms = a.map((x) => (x && typeof x === "object" ? texte((x as Record<string, unknown>).name, 80) : texte(x, 80))).filter(Boolean);
+    if (noms.length) return noms.slice(0, 3).join(", ");
+  }
+  const s = texte(o.artist, 120);
+  return s || undefined;
+}
+
+/** Un élément lu d'une réponse de Music Assistant, ou undefined s'il n'a ni adresse ni nom. */
+export function lireElement(brut: unknown, typeParDefaut?: TypeMedia): ElementMusique | undefined {
+  if (!brut || typeof brut !== "object") return undefined;
+  const o = brut as Record<string, unknown>;
+  const uri = typeof o.uri === "string" && URI.test(o.uri) ? o.uri : typeof o.media_id === "string" && URI.test(o.media_id) ? o.media_id : "";
+  const nom = texte(o.name ?? o.title, 120);
+  const t = typeof o.media_type === "string" ? o.media_type.toLowerCase() : typeParDefaut;
+  const type = (TYPES_MEDIA as readonly string[]).includes(String(t)) ? (t as TypeMedia) : undefined;
+  if (!uri || !nom || !type) return undefined;
+  const album = o.album && typeof o.album === "object" ? texte((o.album as Record<string, unknown>).name, 120) : texte(o.album, 120);
+  const duree = typeof o.duration === "number" && Number.isFinite(o.duration) && o.duration > 0 ? Math.round(o.duration) : undefined;
+  const artiste = nomArtiste(o);
+  const image = imageDe(o);
+  return {
+    uri, type, nom,
+    ...(artiste ? { artiste } : {}),
+    ...(album ? { album } : {}),
+    ...(duree ? { duree } : {}),
+    ...(image ? { image } : {}),
+    ...(o.favorite === true ? { favori: true } : {}),
+  };
+}
+
+export interface ResultatsRecherche {
+  titres: ElementMusique[];
+  albums: ElementMusique[];
+  artistes: ElementMusique[];
+  playlists: ElementMusique[];
+  radios: ElementMusique[];
+}
+
+export const vides = (): ResultatsRecherche => ({ titres: [], albums: [], artistes: [], playlists: [], radios: [] });
+
+/** Les résultats d'un `music_assistant.search` (la réponse peut venir à plat ou sous une clé). */
+export function lireRecherche(brut: unknown, n = 8): ResultatsRecherche {
+  const o = brut && typeof brut === "object" ? (brut as Record<string, unknown>) : {};
+  const liste = (cles: string[], type: TypeMedia) => {
+    for (const k of cles) {
+      if (Array.isArray(o[k])) return (o[k] as unknown[]).map((x) => lireElement(x, type)).filter((x): x is ElementMusique => !!x).slice(0, n);
+    }
+    return [];
+  };
+  return {
+    titres: liste(["tracks", "track"], "track"),
+    albums: liste(["albums", "album"], "album"),
+    artistes: liste(["artists", "artist"], "artist"),
+    playlists: liste(["playlists", "playlist"], "playlist"),
+    radios: liste(["radio", "radios"], "radio"),
+  };
+}
+
+export interface FileMusique {
+  aleatoire: boolean;
+  repetition: "off" | "one" | "all";
+  courant?: ElementMusique;
+  suivants: ElementMusique[];
+  total: number;
+}
+
+/** La file d'un lecteur (`music_assistant.get_queue`), ou undefined. */
+export function lireFile(brut: unknown, lecteur: string, n = 24): FileMusique | undefined {
+  const tout = brut && typeof brut === "object" ? (brut as Record<string, unknown>) : undefined;
+  const q = tout && tout[lecteur] && typeof tout[lecteur] === "object" ? (tout[lecteur] as Record<string, unknown>) : tout;
+  if (!q || typeof q !== "object") return undefined;
+  const elementDe = (x: unknown): ElementMusique | undefined => {
+    if (!x || typeof x !== "object") return undefined;
+    const it = x as Record<string, unknown>;
+    return lireElement(it.media_item ?? it, "track") ?? lireElement({ ...it, uri: it.uri ?? (it.queue_item_id ? `mass://queue/${String(it.queue_item_id).slice(0, 60)}` : undefined), media_type: "track" });
+  };
+  const courant = elementDe(q.current_item);
+  const items = Array.isArray(q.items) ? q.items : [];
+  const suivants = (items.length ? items.map(elementDe) : [elementDe(q.next_item)]).filter((x): x is ElementMusique => !!x);
+  const indexCourant = typeof q.current_index === "number" ? q.current_index : -1;
+  const apres = items.length && indexCourant >= 0 ? suivants.slice(indexCourant + 1) : suivants.filter((s) => s.uri !== courant?.uri);
+  const rep = String(q.repeat_mode ?? "off");
+  return {
+    aleatoire: q.shuffle_enabled === true,
+    repetition: rep === "one" || rep === "all" ? rep : "off",
+    ...(courant ? { courant } : {}),
+    suivants: apres.slice(0, n),
+    total: typeof q.items === "number" ? q.items : Math.max(apres.length, items.length),
+  };
+}
+
+/** Un lecteur de Music Assistant (ses attributs le disent), ou le lecteur réglé. */
+export function estLecteurMusique(e: EtatHa, reglage: ReglageMusique = reglageMusique()): boolean {
+  if (!LECTEUR.test(e.entity_id)) return false;
+  if (reglage.lecteur === e.entity_id) return true;
+  const a = e.attributes ?? {};
+  return "mass_player_type" in a || "mass_player_id" in a || a.app_id === "music_assistant";
+}
+
+export class ErreurMusique extends Error {
+  constructor(readonly code: "non_reglee" | "injoignable" | "refuse", message: string) {
+    super(message);
+  }
+}
+
+export class MusicAssistant {
+  constructor(private readonly ha: PorteHaMusique, private readonly env: NodeJS.ProcessEnv = process.env) {}
+
+  get reglage(): ReglageMusique {
+    return reglageMusique(this.env);
+  }
+
+  /** Les lecteurs de Music Assistant de la maison (le réglé d'abord). */
+  async lecteurs(): Promise<EtatHa[]> {
+    const r = this.reglage;
+    const tous = (await this.ha.states()).filter((e) => estLecteurMusique(e, r));
+    return tous.sort((a, b) => (a.entity_id === r.lecteur ? -1 : b.entity_id === r.lecteur ? 1 : a.entity_id.localeCompare(b.entity_id)));
+  }
+
+  async etat(lecteur: string): Promise<EtatHa | undefined> {
+    return (await this.ha.states()).find((e) => e.entity_id === lecteur);
+  }
+
+  private entree(): string {
+    const e = this.reglage.entree;
+    if (!e) throw new ErreurMusique("non_reglee", "Music Assistant n'est pas réglé dans Igor (musique_entree).");
+    return e;
+  }
+
+  private async appeler(domain: string, service: string, ids: string[], data: Record<string, unknown>, reponse = false): Promise<unknown> {
+    try {
+      return await this.ha.call(domain, service, ids, data, reponse);
+    } catch (e) {
+      throw new ErreurMusique("injoignable", e instanceof Error ? e.message : "Home Assistant ne répond pas");
+    }
+  }
+
+  async chercher(nom: string, o: { types?: TypeMedia[]; limite?: number } = {}): Promise<ResultatsRecherche> {
+    const q = texte(nom, 100);
+    if (!q) return vides();
+    const r = await this.appeler("music_assistant", "search", [], {
+      config_entry_id: this.entree(), name: q, limit: Math.min(25, Math.max(1, o.limite ?? 8)),
+      ...(o.types?.length ? { media_type: o.types } : {}),
+    }, true);
+    return lireRecherche(r, o.limite ?? 8);
+  }
+
+  async bibliotheque(type: TypeMedia, o: { favori?: boolean; recherche?: string; limite?: number; ordre?: string } = {}): Promise<ElementMusique[]> {
+    const r = await this.appeler("music_assistant", "get_library", [], {
+      config_entry_id: this.entree(), media_type: type, limit: Math.min(50, Math.max(1, o.limite ?? 24)),
+      ...(o.favori ? { favorite: true } : {}),
+      ...(o.recherche ? { search: texte(o.recherche, 100) } : {}),
+      ...(o.ordre ? { order_by: o.ordre } : {}),
+    }, true);
+    const items = r && typeof r === "object" && Array.isArray((r as Record<string, unknown>).items) ? ((r as Record<string, unknown>).items as unknown[]) : Array.isArray(r) ? r : [];
+    return items.map((x) => lireElement(x, type)).filter((x): x is ElementMusique => !!x);
+  }
+
+  /** Joue (ou met dans la file) : une adresse de Music Assistant (`deezer://track/1`…) ou une recherche (« jazz »). */
+  async jouer(lecteur: string, o: { media: string; type?: TypeMedia; enqueue?: "play" | "next" | "add" | "replace"; radio?: boolean }): Promise<void> {
+    if (!LECTEUR.test(lecteur)) throw new ErreurMusique("refuse", "lecteur invalide");
+    const media = texte(o.media, 300);
+    if (!media) throw new ErreurMusique("refuse", "rien à jouer");
+    await this.appeler("music_assistant", "play_media", [lecteur], {
+      media_id: media,
+      ...(o.type ? { media_type: o.type } : {}),
+      ...(o.enqueue ? { enqueue: o.enqueue } : {}),
+      ...(o.radio ? { radio_mode: true } : {}),
+    });
+  }
+
+  async file(lecteur: string): Promise<FileMusique | undefined> {
+    try {
+      return lireFile(await this.ha.call("music_assistant", "get_queue", [lecteur], {}, true), lecteur);
+    } catch {
+      return undefined; // une version de Music Assistant sans get_queue : la pièce montre ce qui joue, sans la file
+    }
+  }
+
+  async service(domain: "media_player", service: string, lecteurs: string[], data: Record<string, unknown> = {}): Promise<void> {
+    await this.appeler(domain, service, lecteurs, data);
+  }
+}

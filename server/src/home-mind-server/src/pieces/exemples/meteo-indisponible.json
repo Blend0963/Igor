@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "phrase": "La météo ne répond pas pour l'instant.",
+  "pieces": [
+    {
+      "id": "pEx00000001",
+      "type": "meteo",
+      "sorte": "native",
+      "titre": "Météo · Maison",
+      "ref": {
+        "lieu": "maison"
+      },
+      "donnees": {
+        "etat": "indisponible",
+        "lieu": {
+          "id": "maison",
+          "nom": "Maison"
+        },
+        "quand": "maintenant",
+        "lieux": [
+          {
+            "id": "maison",
+            "nom": "Maison"
+          }
+        ]
+      },
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

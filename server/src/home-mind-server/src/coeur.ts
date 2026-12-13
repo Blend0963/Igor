@@ -42,6 +42,7 @@ import { fuseauValide } from "./agenda/temps.js";
 import { mountAgenda } from "./site/agenda-routes.js";
 import { setAgendaAccess } from "./llm/agenda-outils.js";
 import { setMontreRentrerAccess } from "./llm/montre-rentrer-outil.js";
+import { setAutoradioDeezerAccess } from "./llm/autoradio-deezer-outil.js";
 import { reglagesCoeurSiteRouter, appReglagesCoeurRoutes } from "./site/reglages-coeur-routes.js";
 import type { RunningTurns } from "./api/running-turns.js";
 import type { IChatEngine, RequestUsage } from "./llm/interface.js";
@@ -71,6 +72,10 @@ import { rangeurReconnues, ReconnuesStore, type RangerReconnue } from "./musique
 import { mountReconnues } from "./musique/reconnues-routes.js";
 import { setReconnuesAccess } from "./llm/musiques-reconnues-outil.js";
 import { mountSon } from "./son/routes.js";
+import { mountAgir } from "./pieces/agir-routes.js";
+import { setPiecesAcces } from "./pieces/demande.js";
+import type { DeviceReach } from "./llm/device-turn.js";
+import type { LireEtat } from "./site/mur-types.js";
 
 export interface CoeurOptions {
   reglages?: ReglagesStore;
@@ -315,6 +320,8 @@ export class Coeur {
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones `phone: "tout"` de la personne du tour.
     const messages = s.messages;
     setMontreRentrerAccess(messages ? { envoyer: (personne, mode) => messages.rentrer(personne, mode) } : undefined);
+    // B2 : Deezer sur l'autoradio de la personne du tour (llm/autoradio-deezer-outil.ts).
+    setAutoradioDeezerAccess(messages ? { envoyer: (personne, geste, texte) => messages.deezer(personne, geste, texte) } : undefined);
     this.prevenir = prevenirProprietaire({ proprietaire: () => this.proprietaire(), appareils, roles: s.roles, messages: s.messages, repli: s.repli });
     const maisonVoix = () => {
       const v = this.getSetting("maison_voix");
@@ -341,6 +348,8 @@ export class Coeur {
     // La météo (site/meteo/) et le widget vivant (site/moments/).
     const meteo = new ServiceMeteo({ geo: s.geo, etats: () => s.ha.states() });
     this.meteo = meteo;
+    // Les pièces d'Igor (pieces/demande.ts) : les états de la maison et la météo d'Igor pour leurs résolveurs.
+    setPiecesAcces({ etats: () => s.ha.states(), meteo: () => meteo });
     if (s.devices && s.messages && !this.moments) {
       this.moments = new Moments({
         roles: s.roles, devices: s.devices, messages: s.messages,
@@ -352,6 +361,13 @@ export class Coeur {
       });
       this.moments.demarrer();
     }
+  }
+
+  /** Les boutons ⚡ des pièces pour la porte du mur (`/site/app/mur/api/pieces/agir`, avant son verrou : clé revérifiée). */
+  routeurPiecesDuMur(o: { ha: Pick<HaGate, "call" | "states">; readState: LireEtat; reachOf: (role: Role) => Promise<DeviceReach> }): Router {
+    const r = RouterExpress();
+    mountAgir(r, { ha: o.ha, readState: o.readState, reachOf: o.reachOf, proprietaire: () => this.proprietaire(), log: this.log }, "mur");
+    return r;
   }
 
   /** Le son de la maison pour la porte du mur (`/site/app/mur/api/son…`, porte « site », rôle `wall` avec `son`). */
@@ -367,7 +383,7 @@ export class Coeur {
    * `/moment` (porte des applications seulement), `/agenda`, `/son` (le son de la maison, son/routes.ts).
    * Pour l'application, le corps brut est déjà lu (app-router.ts) : `bodyOf` le donne en objet.
    */
-  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call">; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined; lecteurs?: (role: Role) => Promise<Set<string>> }): void {
+  monter(router: Router, porte: "site" | "app", opts: { ha?: Pick<HaGate, "call"> & Partial<Pick<HaGate, "states">>; arreter?: () => void; bodyOf?: (req: import("express").Request) => Record<string, unknown> | undefined; lecteurs?: (role: Role) => Promise<Set<string>>; reachOf?: (role: Role) => Promise<DeviceReach> }): void {
     const store = this.o.reglages;
     const appliquer = store ? () => applySettingsToEnv(store) : undefined;
     const apresChangement = () => { this.annonceCleDegradee.annoncer(); };
@@ -381,7 +397,7 @@ export class Coeur {
       mountEchangesDegrades(router, { conversations: this.o.conversations, ids: this.idsDegrades, bodyOf: opts.bodyOf ?? (() => undefined), log: this.log });
     }
     mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
-    mountFils(router, this.fils, porte, this.log);
+    mountFils(router, this.fils, porte, this.log, () => this.proprietaire());
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
@@ -392,6 +408,8 @@ export class Coeur {
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountSon(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    // Les boutons ⚡ des pièces d'Igor (pieces/agir-routes.ts).
+    if (opts.ha) mountAgir(router, { ha: opts.ha, ...(opts.reachOf ? { reachOf: opts.reachOf } : {}), proprietaire: () => this.proprietaire(), log: this.log, ...(porte === "app" && opts.bodyOf ? { bodyOf: opts.bodyOf } : {}) }, porte);
     mountAgenda(router, {
       agenda: this.agenda, proprietaire: () => this.proprietaire(), log: this.log,
       synchro: { etat: () => this.synchro.etat(), tourner: () => this.synchro.tourner(), personne: () => (this.reglageNextcloud() ? this.personneNextcloud() : undefined) },

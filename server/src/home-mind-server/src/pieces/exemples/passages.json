@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "phrase": "Les prochains passages près de la maison.",
+  "pieces": [
+    {
+      "id": "pEx00000020",
+      "type": "passages",
+      "sorte": "native",
+      "titre": "Gare",
+      "ref": {
+        "arret": "habituel"
+      },
+      "donnees": {
+        "arret": { "nom": "Gare", "sorte": "station" },
+        "departs": [
+          { "mode": "bus", "ligne": "4", "direction": "Centre", "min": 3, "retard": 2 },
+          { "mode": "train", "ligne": "TER", "direction": "Nord", "min": 12 }
+        ]
+      },
+      "boutons": [
+        { "id": "b1", "libelle": "Carte", "genre": "ouvrir", "cible": { "ecran": "explorer" } }
+      ],
+      "cout": { "niveau": 2, "centimes": 0 }
+    }
+  ],
+  "suite": []
+}

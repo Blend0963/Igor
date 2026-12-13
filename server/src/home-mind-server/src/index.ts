@@ -336,6 +336,9 @@ let deviceMessages: import("./site/device-messages.js").DeviceMessages | undefin
 let deviceRegistry: import("./site/devices.js").DeviceRegistry | undefined;
 /** Le mur (site/mur-branchement.ts) : la voix d'Assist y publie ses réponses, clé présente. */
 let mur: import("./site/mur-branchement.js").BranchementMur | undefined;
+// B2 (travail, pages, musique : site/b2-branchement.ts), branché avec le site.
+let b2: import("./site/b2-branchement.js").B2 | undefined;
+let b2LireEtat: import("./site/mur-types.js").LireEtat | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
 const toDevices = (title: string, message: string): void => {
@@ -502,6 +505,7 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   diagnostics,
   models,
   mur: (question: string, reponse: string) => mur?.voix(question, reponse),
+  voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   running,
   attachments,
 }));
@@ -541,11 +545,11 @@ if (siteRolesFile && siteProxies.length) {
     // Igor on the site: the same engine as Assist, a conversation per visitor.
     const sceneJudge = createOneShot(config, "scene");
     const siteIgor = {
-      ask: async (user: string, text: string, droits?: { son?: boolean }) => {
+      ask: async (user: string, text: string, droits?: { son?: boolean; pieces?: import("./pieces/demande.js").DemandePieces }) => {
         const son = droits?.son === true || user === coeur.proprietaire();
-        const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}) });
+        const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}), ...(droits?.pieces ? { pieces: droits.pieces } : {}) });
         coeur.compterTour("site", user, r.usage);
-        return { answer: r.response, actions: r.actions };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}) };
       },
       ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
       ...(stt ? { transcribe: (audio: Buffer, mime: string) => stt.transcribe(audio, mime, mime.includes("wav") ? "audio.wav" : mime.includes("mp4") ? "audio.mp4" : "audio.webm", "fr") } : {}),
@@ -654,7 +658,12 @@ if (siteRolesFile && siteProxies.length) {
     });
     // « Redémarrer » des Réglages d'Igor : un arrêt propre ; le conteneur est relancé (restart unless-stopped).
     const arreter = () => void process.kill(process.pid, "SIGTERM");
-    app.use("/site/api", createSiteRouter({ coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }), roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
+    b2 = (await import("./site/b2-branchement.js")).brancherB2({
+      ha: siteHa, readState: (id) => b2LireEtat?.(id), devices, roles, messages: deviceMessages, dataDir, oneShot: createOneShot(config, "toile"),
+      notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
+      log: (line) => console.log(line),
+    });
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -668,19 +677,20 @@ if (siteRolesFile && siteProxies.length) {
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
-      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean) => {
+      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, signal: AbortSignal.timeout(90_000),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
         coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
-        return { answer: r.response, actions: r.actions };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}) };
       };
       // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.
       const { creerLecteurEtats } = await import("./site/etats-lecteur.js");
       const etats = creerLecteurEtats({ states: () => siteHa.states(), events: siteEvents });
+      b2LireEtat = etats.lire;
       const { brancherMur } = await import("./site/mur-branchement.js");
       const { siteApiRoutes } = await import("./site/router.js");
       const { deviceReach } = await import("./site/app-router.js");
@@ -692,15 +702,26 @@ if (siteRolesFile && siteProxies.length) {
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
         // Le son de la maison (son/routes.ts) : clé ouverte, pour un rôle `wall` qui a `son`.
         son: coeur.routeurSonDuMur(),
+        // Les boutons ⚡ des pièces (pieces/agir-routes.ts), avant le verrou : la clé est revérifiée à chaque toucher.
+        pieces: coeur.routeurPiecesDuMur({ ha: siteHa, readState: etats.lire, reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities) }),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
-        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son) } : {}),
+        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
+        ...(b2 ? { b2 } : {}),
         log: (line) => console.log(line),
+        // Écrans du mur (B1, site/mur/) : états, pièces de Home Assistant, agenda du propriétaire du mur, igor-geo.
+        ecrans: {
+          etats: () => siteHa.states(),
+          pieces: () => topology.getRooms().map((r) => ({ nom: r.name, entites: r.entities.map((e) => e.id) })),
+          agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
+          fuseau: () => coeur.fuseau(),
+          geo: geoRelay,
+        },
       });
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
-        coeur: (router, bodyOf, lecteurs) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs }),
+        coeur: (router, bodyOf, lecteurs, reachOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }),
         ...(igorAutoradio ? { autoradio: igorAutoradio } : {}),
         roles, trustedProxies: siteProxies, devices, ha: siteHa, ask: siteAsk, host: sitePublicHost, messages: deviceMessages, phone: phoneBridge,
         dashboards, icon: mdiIcon, protectedEntities: guarded.entities, editor: siteEditor, geo: geoRelay,
@@ -723,7 +744,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));

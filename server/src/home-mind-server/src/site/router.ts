@@ -12,6 +12,9 @@
  * file. Everything else is refused, and every refusal and every call is
  * logged with the user's name.
  */
+import { demandeDuSite } from "../pieces/portes.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 import { Router, json, type Request, type Response, type NextFunction } from "express";
 import { identityOf } from "./identity.js";
 import { canCall, canRead, roleOf, type Identity, type Role } from "./roles.js";
@@ -57,7 +60,7 @@ export interface Dashboard {
 /** What the gateway needs of Igor to let a visitor talk to him. */
 export interface SiteIgor {
   /** `son` : le rôle de la personne a `son` (le propriétaire d'Igor l'a toujours, index.ts). */
-  ask(user: string, text: string, droits?: { son?: boolean }): Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  ask(user: string, text: string, droits?: { son?: boolean; pieces?: DemandePieces }): Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition }>;
   /** A short judgement of the model (which cards answer); undefined when it fails. */
   judge?(system: string, user: string): Promise<string | undefined>;
   transcribe?(audio: Buffer, mime: string): Promise<string>;
@@ -226,14 +229,16 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
       return;
     }
     try {
-      const said = await options.igor!.ask(req.who!.user, text, { son: req.role!.son });
+      // Les pièces d'Igor : seulement si la page annonce ce qu'elle dessine (X-Igor-Pieces).
+      const pieces = req.headers["x-igor-pieces"] ? demandeDuSite({ entete: req.headers["x-igor-pieces"], personne: req.who!.user, role: req.role!, cartes: catalogue(await dashboards(), req.role!.dashboards) }) : undefined;
+      const said = await options.igor!.ask(req.who!.user, text, { son: req.role!.son, ...(pieces ? { pieces } : {}) });
       log(`[site] ${req.who!.user} (${req.role!.name}): asked Igor`);
       let scene: unknown[] = [];
       if (options.igor!.judge && said.answer) {
         const cards = catalogue(await dashboards(), req.role!.dashboards);
         if (cards.length) scene = parsePick(await options.igor!.judge(SCENE_SYSTEM, sceneQuestion(text, said.answer, cards)), cards).map((c) => c.config);
       }
-      res.json({ answer: said.answer, actions: said.actions ?? [], scene });
+      res.json({ answer: said.answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}) });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }

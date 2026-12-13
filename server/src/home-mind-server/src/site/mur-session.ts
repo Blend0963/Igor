@@ -1,5 +1,5 @@
 /**
- * La session courte du navigateur du mur (plan du mur, T3 ; conception du ThinkPad, §3).
+ * La session courte du navigateur du mur (plan du mur, T3 ; conception de l'ordinateur du mur, §3).
  *
  * L'agent du mur (signé, comme le téléphone) demande un LIEN : un jeton de 32 octets
  * aléatoires, valable 60 s, à usage unique. Le kiosque l'ouvre ; le site pose alors un

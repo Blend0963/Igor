@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "phrase": "Deux lampes sont allumées.",
+  "pieces": [
+    {
+      "id": "pEx00000008",
+      "type": "appareils",
+      "sorte": "native",
+      "titre": "Appareils",
+      "ref": {
+        "type": "light"
+      },
+      "donnees": {
+        "appareils": [
+          {
+            "entite": "light.salon",
+            "nom": "Salon",
+            "etat": "on",
+            "domaine": "light",
+            "jeton": "AbCdEfGhIjKlMnOpQrStUv"
+          },
+          {
+            "entite": "light.cuisine",
+            "nom": "Cuisine",
+            "etat": "off",
+            "domaine": "light",
+            "jeton": "vUtSrQpOnMlKjIhGfEdCbA"
+          }
+        ]
+      },
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": [
+    {
+      "id": "b4",
+      "libelle": "Tout éteindre",
+      "genre": "action",
+      "jeton": "ZzCdEfGhIjKlMnOpQrStUv"
+    }
+  ]
+}

@@ -117,7 +117,7 @@ const browser = await chromium.launch();
   const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 } });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await page.waitForTimeout(1500);
-  check("veille : la carte de veille d'Igor est réutilisée", await dansToile(page, (r) => !!r.querySelector("igor-standby-card")));
+  check("veille : les écrans du mur (accueil) remplacent la carte de veille", await dansToile(page, (r) => !!r.querySelector(".ecrans") && !r.querySelector(".ecrans").hidden && r.querySelector(".ecrans").dataset.ecran === "accueil"));
   check("veille : « Accueil » est visible en bas", await dansToile(page, (r) => { const b = r.querySelector(".barre .accueil").getBoundingClientRect(); return b.bottom <= 1920 && b.top > 1600 && b.height >= 64; }));
   const compteur = await dansToile(page, (r) => r.querySelector(".barre .compteur").textContent);
   check("le compteur du jour s'affiche (Aujourd'hui N · ≈ X c)", compteur.includes("Aujourd'hui") && compteur.includes("12") && compteur.includes("≈ 2,4 c"));
