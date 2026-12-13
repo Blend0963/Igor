@@ -58,6 +58,13 @@ const heure = (ms: number, tz: string): string => {
   return `${String(l.h).padStart(2, "0")}:${String(l.mi).padStart(2, "0")}`;
 };
 
+/** Les rendez-vous de la personne du tour entre deux instants (ms), triés ; undefined si l'agenda n'est pas branché. */
+export function occurrencesAgenda(ctx: ContexteResolution, de: number, a: number): Occurrence[] | undefined {
+  const p = personneDe(ctx);
+  if (!acces?.agenda || !p) return undefined;
+  return acces.agenda.occurrences(p, de, a).sort((x, y) => x.debut - y.debut);
+}
+
 export async function resoudreAgenda(ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {
   const p = personneDe(ctx);
   if (!acces?.agenda || !p) return { ok: false, erreur: "L'agenda n'est pas disponible ici." };

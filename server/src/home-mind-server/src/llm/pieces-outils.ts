@@ -25,7 +25,7 @@ export const isOutilPieces = (name: string): boolean => (OUTILS_PIECES as readon
 
 const REFS_COURTS: Record<string, string> = {
   meteo: '{"lieu": "maison" (default) | "zone.<id>", "quand"?: "maintenant"|"demain"|"AAAA-MM-JJ"}: the place is fixed by the server, never pick a weather entity',
-  explorer: '{"centre": "maison" | {"recherche": "boulangerie"} | {"lieu": "<id>"}, "calque"?: "transports"}: the real map (never draw a map or a plan with characters)',
+  explorer: '{"centre": "maison" | {"recherche": "boulangerie"} | {"lieu": "<id>"}, "calque"?: "transports", "itineraire"?: {"de": "maison" | {"recherche": "gare de Lyon"}, "a": {"recherche": "Porte d\'Orléans"} | {"lieu": "<id>"}, "mode"?: "transports"|"voiture"|"pied"}}: the real map (never draw a map or a plan with characters); "itineraire" shows a route computed by the server (walk, lines, minutes): if it says several places match, ask the person which one with a question piece',
   appareils: '{"piece"?: "<area_id>", "type"?: "light"|"cover"|"media_player"|"switch"|"climate"|"fan"|…, "entites"?: ["light.x"]}',
   vignette: '{"id": "c3"}: a card of this screen\'s catalogue',
   minuteur: '{"secondes": 600, "nom"?: "gratin"}',
@@ -33,7 +33,10 @@ const REFS_COURTS: Record<string, string> = {
   tableau: '{"titre": "…", "colonnes": ["…"], "lignes": [["…", 1]]}: only values said by tools or the person',
   texte: '{"titre"?: "…", "corps": "…"}: plain text, never a drawing',
   camera: '{"entite": "camera.x"}',
-  homelab: "{}",
+  homelab: "{}: same as mosaique with the machines of the house",
+  schema: '{"source": "homelab.schema", "filtre"?: {"vlan"?: "<id>", "etat"?: "allume"|"eteint"|"muet"}}: network diagram by VLAN, one box per machine',
+  mosaique: '{"source": "homelab.machines", "filtre"?: {"vlan"?: "<id>", "etat"?: "allume"|"eteint"|"muet"}}: one tile per machine, with its state',
+  chronologie: '{"source": "agenda", "jours"?: 1..31} | {"source": "entite", "entite": "sensor.x", "jours"?: 1..31}: a timeline of the agenda or of the state changes of one entity',
   graphique: '{"entites": ["sensor.x"], "heures": 24}: the history of entities',
   "graphique-valeurs": '{"type": "line"|"bar"|"area"|"stacked"|"pie", "title"?, "unit"?, "labels": [...], "series": [{"name", "data": [...]}]}: real values from tools only',
   commandes: "{} (built by the server from this turn's call_service)",
@@ -141,6 +144,7 @@ export function creerCompositeur(request: ChatRequest, o: { etatsDeSecours?: () 
     ecran: d.ecran,
     types: d.types,
     contexte,
+    ...(d.surPiece ? { surPiece: d.surPiece } : {}),
     // La politique du tour au moment de la proposition : celle d'un appareil, les mises à jour, l'outil lui-même.
     refusAction: (outil, args) =>
       updateRefusal(outil, args) ??

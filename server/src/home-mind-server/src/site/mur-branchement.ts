@@ -26,9 +26,12 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { AvantModele, createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { Admission, AvantModele, TOURS_PAR_JOUR, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
+import { randomUUID } from "node:crypto";
+import { EnCoursMur } from "./mur/en-cours.js";
+import { appareilDuMur, piecesVoix, reglagePassagesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
@@ -41,6 +44,12 @@ import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
+import { Transitions } from "./mur/transitions.js";
+import { MemoireMur, FICHIER_PROPOSITIONS } from "./mur/memoire-mur.js";
+import { lecteurReglagesMoments } from "./mur/reglages-moments.js";
+import { agirSurJeton, type AgirDeps } from "../pieces/agir-routes.js";
+import { JETONS } from "../pieces/actions.js";
+import { chargerReseau } from "./mur/reseau.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
@@ -70,10 +79,17 @@ export function apiDuMur(siteApi: Router, son?: Router): Router {
 
 export const FICHIER_MAISON = "maison-eteinte.json";
 const RELIRE_TABLEAUX_MS = 60_000;
+const TRANSITIONS_MS = 30_000;
 
 export interface BranchementMur {
   /** La toile, pour la voix (api/routes.ts) : publie la réponse d'une demande dite dans la maison. */
-  voix: (question: string, reponse: string) => void;
+  voix: (question: string, reponse: string, composition?: Composition) => void;
+  /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
+  piecesVoix: () => Promise<DemandePieces | undefined>;
+  /** « les prochains arrêts de la ligne J » dit : la phrase du réglage à dire (sans modèle), ou undefined. */
+  passagesVoix: (question: string) => Promise<string | undefined>;
+  /** La mémoire du mur, une seule : « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) y écrit. */
+  memoire: MemoireMur;
   arreter: () => void;
 }
 
@@ -110,6 +126,8 @@ export function brancherMur(o: {
     agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
     fuseau: () => string;
     geo?: GeoRelay;
+    /** Home Assistant pour le « Oui » d'un moment (le même chemin que /pieces/agir) ; sans lui, « Oui » ouvre la fiche. */
+    ha?: AgirDeps["ha"];
   };
 }): BranchementMur {
   const log = o.log ?? (() => {});
@@ -129,18 +147,38 @@ export function brancherMur(o: {
   const minuterie = setInterval(relire, RELIRE_TABLEAUX_MS);
   minuterie.unref?.();
 
+  // Le plan en cours de chaque mur : vidé à toute publication.
+  const enCours = new EnCoursMur();
+  // L'id du Récent du dernier plan de chaque mur : la page le reçoit avec le plan et s'en sert pour jeter une fenêtre.
+  const derniersRecents = new Map<string, string>();
   const tableau = new TableauToile();
   /** Les pièces d'un tour (ou d'un Récent rouvert) pour CE mur : ses droits clé présente, ses jetons. */
-  const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string): DemandePieces => ({
+  const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string, demande?: string): DemandePieces => ({
     ecran: "mur",
     types,
     acteur: { porte: "mur", personne: "maison", role: role.name, appareil },
     droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
     lisible: (id) => reach.mayRead(id),
+    geo: role.geo,
     cartes: catalogue(tableaux, role.dashboards),
+    // Le réseau par VLAN (`reseau.json` de l'atelier, lu côté serveur) et le registre de Home Assistant.
+    ...(o.dataDir ? { reseau: () => chargerReseau(o.dataDir!) } : {}),
+    ...(o.ecrans?.registre ? { registre: o.ecrans.registre } : {}),
     ...(ecran ? { resumeEcran: ecran } : {}),
+    // Le plan en cours : chaque pièce gardée est annoncée au mur, sous l'id de CETTE demande.
+    ...(demande ? { surPiece: (p) => enCours.ajouter(appareil, demande, p) } : {}),
   });
+  // Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/ecrans.ts).
+  let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
+  const memoire = new MemoireMur(o.dataDir ? path.join(o.dataDir, FICHIER_PROPOSITIONS) : undefined, log);
+  const ecrans = o.ecrans;
+  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire }) : undefined;
+  if (passages) brancherPiecePassages(passages);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
+  // Les quotas du mur, un seul jeu pour la toile et « Rouvrir » (un trajet rouvert rappelle igor-geo).
+  const plafondToile = new PlafondToile();
+  const toursDuJour = new PlafondToile(TOURS_PAR_JOUR);
+  const admission = new Admission(() => toursDuJour, () => plafondToile, Date.now);
   const deps: ToileDeps = {
     oneShot: o.oneShot ?? (async () => undefined),
     repondre: async (question, role, appareil, extra) => {
@@ -153,7 +191,10 @@ export function brancherMur(o: {
       const reach = await o.reachOf(role);
       // Les pièces du tour (llm/pieces-outils.ts) : celles que la page dessine, les droits du mur clé présente,
       // les boutons ⚡ pour CE mur (revérifiés au toucher, pieces/agir-routes.ts).
-      const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran) : undefined;
+      const demande = randomUUID();
+      const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran, demande) : undefined;
+      if (pieces) enCours.commencer(d.id, demande);
+      // Le plan en cours est fini par la toile (toile-routes.ts) : après la publication, ou l'échec du tour.
       const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
       return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}) };
     },
@@ -161,20 +202,32 @@ export function brancherMur(o: {
     lisible: (role, id) => canRead(role, id),
     readState: o.readState,
     alarmes: () => regles?.alarmes ?? [],
-    plafond: new PlafondToile(),
+    plafond: plafondToile,
+    admission,
     tableau,
+    enCours,
     log,
-    apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
+    apresPlan: (appareil, question, plan) => recents.ajouter(appareil, question, plan)?.id,
+    derniersRecents,
     ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),
+    ...(passages ? { reglerPassages: (appareil: string, a: { ligne: string }) => passages.regler(appareil, a) } : {}),
   };
 
-  // Écrans du mur (B1) : accueil, Maison, Récents, Nuit, Explorer (site/mur/ecrans.ts).
-  let maisonEteinte: { eteinteDepuis(): number | undefined } | undefined;
-  const ecrans = o.ecrans;
-  const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats }) : undefined;
-  if (passages) brancherPiecePassages(passages);
+  // La table des transitions (depuis quand chaque entité est dans son état) : à chaque lecture de l'accueil, et toutes les 30 s.
+  const transitions = new Transitions();
+  const noterTransitions = (): void => {
+    if (!ecrans) return;
+    ecrans.etats().then((e) => transitions.noter(e, Date.now())).catch(() => {});
+  };
+  noterTransitions();
+  const minuterieTransitions = setInterval(noterTransitions, TRANSITIONS_MS);
+  minuterieTransitions.unref?.();
   const routeurEcrans = ecrans
     ? createEcransMurRouter({
+        transitions,
+        memoire,
+        reglagesMoments: lecteurReglagesMoments(o.dataDir),
+        ...(ecrans.ha ? { agir: (t, corps) => agirSurJeton({ ha: ecrans.ha!, log }, JETONS, t, corps) } : {}),
         readState: o.readState,
         etats: ecrans.etats,
         pieces: ecrans.pieces,
@@ -190,6 +243,8 @@ export function brancherMur(o: {
         eteinteDepuis: () => maisonEteinte?.eteinteDepuis(),
         fuseau: ecrans.fuseau,
         recents,
+        admission,
+        recentId: (appareil) => derniersRecents.get(appareil),
         rouvrir: async (role, appareil, r) => {
           // Le plan gardé, les données relues et des jetons neufs : aucun appel au modèle.
           const reach = await o.reachOf(role);
@@ -199,7 +254,7 @@ export function brancherMur(o: {
           if (!composition?.pieces.length) return undefined;
           const plan = depuisComposition(composition, r.phrase, "rouvert depuis les Récents");
           tableau.publier(plan, "mur");
-          recents.ajouter(appareil, r.question, plan);
+          noterPlan(deps, appareil, r.question, plan);
           return pourLeRole(plan, catalogue(tableaux, role.dashboards));
         },
         ...(o.messages ? {
@@ -248,12 +303,41 @@ export function brancherMur(o: {
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
   return {
-    voix: (question, reponse) => {
+    voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
-      void composerEtPublier(deps, question, reponse, "voix", roleMur).catch(() => {});
+      const mur = appareilDuMur(o.devices.list(), roleMur.name);
+      void composerEtPublier(deps, question, reponse, "voix", roleMur, undefined, composition)
+        // La réponse dite entre aussi dans les Récents de ce mur : ses fenêtres peuvent être jetées.
+        .then((plan) => { if (mur) noterPlan(deps, mur, question, plan); })
+        .catch(() => {})
+        .finally(() => { if (mur) enCours.finir(mur); });
     },
+    // « les prochains arrêts de la ligne J » dit : règle CE mur avant le modèle, publie l'écran, rend la phrase à dire.
+    passagesVoix: async (question) => {
+      if (!roleMur || !passages) return undefined;
+      const r = await reglagePassagesVoix({ roleMur: roleMur.name, cle: etatCle(o.readState), appareils: o.devices.list(), question, regler: (a, d) => passages.regler(a, d) });
+      if (!r) return undefined;
+      const mur = appareilDuMur(o.devices.list(), roleMur.name);
+      // Un échec de la publication ne retient pas la phrase : elle est dite quand même. Le journal ne dit rien de la maison.
+      if (mur) await publierPassagesDits(deps, roleMur, mur, { ...r, question }).catch(() => { log("[mur] publication des passages dits en échec"); });
+      return r.phrase;
+    },
+    // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
+    piecesVoix: () => piecesVoix({
+      ...(roleMur ? { roleMur: roleMur.name } : {}),
+      cle: etatCle(o.readState),
+      appareils: o.devices.list(),
+      construire: async (appareil) => {
+        const reach = await o.reachOf(roleMur!);
+        const demande = randomUUID();
+        enCours.commencer(appareil, demande);
+        return { ...demandeDuMur(roleMur!, appareil, reach, [...TYPES_PIECES], undefined, demande), fin: () => enCours.finirSi(appareil, demande) };
+      },
+    }),
+    memoire,
     arreter: () => {
       clearInterval(minuterie);
+      clearInterval(minuterieTransitions);
       maison?.arreter();
     },
   };

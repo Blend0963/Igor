@@ -27,6 +27,8 @@ import { createFile } from "../files/create.js";
 import { AttachmentStore } from "../files/attachments.js";
 import type { DiagnosticResult } from "./diagnostics.js";
 import type { ModelChoices } from "../llm/model-list.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 
 /**
  * Limits for the one multipart endpoint this server has (`POST /api/stt`).
@@ -321,6 +323,9 @@ export function healthCapabilities(
   };
 }
 
+/** Le réglage des passages dit à la voix : 15 s au plus, puis le tour du modèle comme avant. */
+export const DELAI_PASSAGES_DITS_MS = 15_000;
+
 export function createRouter(
   llm: IChatEngine,
   memory: IMemoryStore,
@@ -342,7 +347,19 @@ export function createRouter(
     models?: () => Promise<ModelChoices>;
     attachments?: AttachmentStore;
     /** Le mur (site/mur-branchement.ts) : une réponse dite par la voix de la maison y est publiée, clé présente. */
-    mur?: (question: string, reponse: string) => void;
+    mur?: (question: string, reponse: string, composition?: Composition) => void;
+    /**
+     * Les pièces que le mur montre pour une demande dite (porte ha, hors fil), ou undefined quand le mur ne
+     * montre rien (clé retirée, pas de mur) : alors rien n'est composé ni envoyé au mur.
+     */
+    piecesVoix?: () => DemandePieces | undefined | Promise<DemandePieces | undefined>;
+    /**
+     * « les prochains arrêts de la ligne J » dit à la voix (porte ha, hors fil) : règle les passages du mur, le publie,
+     * et rend la phrase du réglage, DITE à la place d'un tour du modèle ; undefined : le tour du modèle comme avant.
+     */
+    passagesVoix?: (question: string) => Promise<string | undefined>;
+    /** Le délai d'attente de `passagesVoix` (les essais) ; sinon DELAI_PASSAGES_DITS_MS. */
+    delaiPassagesMs?: number;
     /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
     voix?: (etape: "debut" | "fin", reponse?: string) => void;
   } = {}
@@ -369,11 +386,40 @@ export function createRouter(
     try { extras.voix(etape, reponse); } catch { /* la musique ne gêne jamais la voix */ }
   }
 
+  /**
+   * Les pièces d'une demande dite (porte ha, hors fil) : celles du mur, ou rien (clé retirée, pas de mur, ou
+   * une erreur). Que la réponse parte ensuite au mur, c'est le mur qui le décide (sa clé).
+   */
+  async function piecesDeLaVoix(res: Response, isVoice: boolean, conversationId: string | undefined): Promise<{ pieces?: DemandePieces }> {
+    if (!extras.piecesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return {};
+    try {
+      const pieces = await extras.piecesVoix();
+      return pieces ? { pieces } : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** La phrase des passages réglés à la voix (niveau 1, sans modèle), ou undefined : le tour du modèle suit. Ne lève jamais. */
+  async function passagesDits(res: Response, isVoice: boolean, conversationId: string | undefined, question: string): Promise<string | undefined> {
+    if (!extras.passagesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return undefined;
+    try {
+      // 15 s au plus : Home Assistant n'attend pas plus longtemps une réponse vocale (M-3).
+      let minuterie: ReturnType<typeof setTimeout> | undefined;
+      const limite = new Promise<undefined>((resolve) => { minuterie = setTimeout(() => resolve(undefined), extras.delaiPassagesMs ?? DELAI_PASSAGES_DITS_MS); minuterie.unref?.(); });
+      const phrase = await Promise.race([extras.passagesVoix(question), limite]).finally(() => clearTimeout(minuterie));
+      return phrase || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Une réponse de la voix de la maison (porte de Home Assistant, satellite, hors fil) part au mur, sans attente. */
-  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown): void {
+  function versMur(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, reponse: unknown, composition?: Composition): boolean {
     voixMaison(res, isVoice, conversationId, "fin", typeof reponse === "string" ? reponse : "");
-    if (!extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return;
-    try { extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
+    if (!extras.mur || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof reponse !== "string" || !reponse) return false;
+    try { if (composition) extras.mur(question, reponse, composition); else extras.mur(question, reponse); } catch { /* le mur ne gêne jamais la voix */ }
+    return true;
   }
 
   function recordUsage(userId: string, conversationId: string | undefined, usage: RequestUsage | undefined): void {
@@ -450,8 +496,15 @@ export function createRouter(
         // Nothing is read or stored until the caller resends with ocr: yes/no.
         return res.status(409).json({ error: "ocr_confirmation_required", ocr: confirm });
       }
+      // Les passages d'une ligne, dits : la phrase du réglage est la réponse dite, le modèle n'est pas appelé.
+      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message);
+      if (dite) {
+        voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
+        return res.json({ response: dite, toolsUsed: [], factsLearned: 0, actions: [] });
+      }
       const saveTitle = await titleForNewThread(request);
       const live = track(request);
+      const voix = await piecesDeLaVoix(res, parsed.data.isVoice === true, request.conversationId);
       try {
         // Use streaming internally (no callback = just faster processing)
         const response = await llm.chat(
@@ -465,13 +518,18 @@ export function createRouter(
             // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
             son: true,
             ...(live ? { signal: live.signal } : {}),
+            ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
           live ? { onChunk: live.chunk, onTurn: live.newTurn, onStatus: live.status } : undefined
         );
         recordUsage(request.userId, request.conversationId, response.usage);
-        versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
+        // La réponse ne part pas au mur (vide, hors porte) : son plan en cours est fini ici ; sinon le mur le finit.
+        if (!versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition)) voix.pieces?.fin?.();
         const title = await saveTitle?.().catch(() => undefined);
         res.json(title ? { ...response, title } : response);
+      } catch (err) {
+        voix.pieces?.fin?.();
+        throw err;
       } finally {
         live?.finish();
       }
@@ -551,6 +609,15 @@ export function createRouter(
         res.end();
         return;
       }
+      // Les passages d'une ligne, dits : la phrase du réglage est la réponse dite, le modèle n'est pas appelé.
+      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message);
+      if (dite) {
+        voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
+        send("chunk", { text: dite });
+        res.write(`event: done\ndata: ${JSON.stringify({ response: dite, toolsUsed: [], factsLearned: 0, actions: [] })}\n\n`);
+        res.end();
+        return;
+      }
       // The title is written while the reply streams, and sent as soon as
       // it exists; a panel that left early finds it in the thread list.
       const saveTitle = await titleForNewThread(request);
@@ -558,6 +625,7 @@ export function createRouter(
         .then((title) => { if (title) send("title", { title }); })
         .catch((err) => console.warn("[title] not saved:", err instanceof Error ? err.message : err));
       const live = track(request);
+      const voix = await piecesDeLaVoix(res, parsed.data.isVoice === true, request.conversationId);
       let response;
       try {
         response = await llm.chat(
@@ -571,6 +639,7 @@ export function createRouter(
             // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
             son: true,
             ...(live ? { signal: live.signal } : {}),
+            ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
           {
             onTurn: () => { live?.newTurn(); send("turn", {}); },
@@ -579,11 +648,14 @@ export function createRouter(
             onTool: (t) => { send("tool", t); },
           }
         );
+      } catch (err) {
+        voix.pieces?.fin?.();
+        throw err;
       } finally {
         live?.finish();
       }
       recordUsage(request.userId, request.conversationId, response.usage);
-      versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response);
+      if (!versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition)) voix.pieces?.fin?.();
       await titled;
 
       // Send final complete response

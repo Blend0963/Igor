@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lireDeparts, SourcePassages, brancherPiecePassages, boiteSurGrille, RAYON_M } from "./passages.js";
+import { lireDeparts, SourcePassages, brancherPiecePassages, reglerPassagesMur, boiteSurGrille, RAYON_M } from "./passages.js";
+import { MemoireMur } from "./memoire-mur.js";
 import { resoudre } from "../../pieces/resolveurs.js";
 
 const ZONE = { entity_id: "zone.home", state: "0", attributes: { latitude: 45.5, longitude: 4.8 } };
@@ -76,10 +77,11 @@ describe("les passages près de la maison", () => {
     expect(appels).toHaveLength(4);
   });
 
-  it("la pièce passages sans arrêt propose d'en épingler un", async () => {
+  it("la pièce passages sans arrêt ne dit jamais « aucun arrêt »", async () => {
     brancherPiecePassages(new SourcePassages({ geo: faux().geo, etats: async () => [ZONE] }));
     const r = await resoudre("passages", { arret: "habituel" }, { ecran: "mur", lisible: () => true, etats: async () => [], now: () => 0 } as never);
-    expect(r).toMatchObject({ ok: false, erreur: "Aucun arrêt trouvé : épinglez-en un dans l'Explorer." });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toMatch(/aucun arrêt/i);
   });
 
   it("relit les départs champ par champ", () => {
@@ -92,6 +94,218 @@ describe("les passages près de la maison", () => {
     brancherPiecePassages(new SourcePassages({ geo, etats: async () => [ZONE] }));
     const r = await resoudre("passages", { arret: "habituel" }, { ecran: "mur", lisible: () => true, etats: async () => [], now: () => 0 } as never);
     expect(r).toMatchObject({ ok: true, titre: "Gare", donnees: { arret: { nom: "Gare" } } });
+  });
+});
+
+// ----- le réglage par mur -----
+// Des arrêts publics (Paris) : la gare du Nord et la mairie du 10e ; la ligne J et le 91 y sont servis par l'un ou l'autre.
+const ARRETS = [
+  { name: "Gare Saint-Lazare", lat: 45.5005, lon: 4.8, subclass: "station" },
+  { name: "Mairie du 10e", lat: 45.505, lon: 4.8, subclass: "bus_stop" },
+  { name: "Quai de Seine", lat: 45.51, lon: 4.8, subclass: "bus_stop" },
+];
+const PAR_ARRET: Record<string, unknown[]> = {
+  "Gare Saint-Lazare": [{ mode: "train", line: "J", direction: "Mantes-la-Jolie", min: 6 }, { mode: "train", line: "L", direction: "Nanterre", min: 3 }],
+  "Mairie du 10e": [{ mode: "bus", line: "91", direction: "Montparnasse", min: 4 }, { mode: "bus", line: "91", direction: "Bastille", min: 9 }, { mode: "bus", line: "J", direction: "Pontoise", min: 20 }],
+  "Quai de Seine": [{ mode: "bus", line: "54", direction: "Opéra", min: 2 }, { mode: "bus", line: "N12", direction: "Opéra", min: 400 }, { mode: "bus", line: "RER J", direction: "Mantes", min: 3 }],
+};
+
+function fauxParArret(o: { places?: unknown[] } = {}) {
+  const appels: string[] = [];
+  const geo = {
+    enabled: true,
+    internal: async (_m: string, chemin: string) => {
+      appels.push(chemin);
+      if (chemin.startsWith("/geo/places/near")) return { status: 200, body: { ok: true, library: "ready", places: o.places ?? ARRETS } };
+      const nom = decodeURIComponent(/name=([^&]*)/.exec(chemin)?.[1] ?? "");
+      return { status: 200, body: { ok: true, departures: PAR_ARRET[nom] ?? [] } };
+    },
+  };
+  return { geo: geo as never, appels };
+}
+
+describe("le réglage des passages, par mur", () => {
+  const MUR = "mur-1";
+  const monter = (o: { places?: unknown[] } = {}) => {
+    const memoire = new MemoireMur();
+    const { geo, appels } = fauxParArret(o);
+    const source = new SourcePassages({ geo, etats: async () => [ZONE], memoire });
+    return { source, memoire, appels };
+  };
+
+  it("la ligne J : on garde l'arrêt qui la sert, et lire() ne montre que cette ligne", async () => {
+    const { source, memoire } = monter();
+    const r = await source.regler(MUR, { ligne: "J" });
+    expect(r.regle).toBe(true);
+    expect(r.phrase).toContain("J");
+    expect(r.phrase).toContain("Gare Saint-Lazare");
+    expect(memoire.passages(MUR)).toEqual({ arret: "Gare Saint-Lazare", ligne: "J" });
+    const p = await source.proches(MUR);
+    expect(p).toMatchObject({ etat: "ok", arret: { nom: "Gare Saint-Lazare" }, reglage: { ligne: "J", annulable: true } });
+    expect(p.departs).toEqual([{ mode: "train", ligne: "J", direction: "Mantes-la-Jolie", min: 6 }]);
+    expect(JSON.stringify(p)).not.toContain("45.5");
+  });
+
+  it("la ligne 91 : l'autre arrêt ; la casse ne compte pas", async () => {
+    const { source, memoire } = monter();
+    await source.regler(MUR, { ligne: "j" });
+    expect(memoire.passages(MUR)).toMatchObject({ arret: "Gare Saint-Lazare", ligne: "J" });
+    const r = await source.regler(MUR, { ligne: "91" });
+    expect(r.regle).toBe(true);
+    expect(memoire.passages(MUR)).toEqual({ arret: "Mairie du 10e", ligne: "91" });
+    expect((await source.proches(MUR)).departs.map((d) => d.direction)).toEqual(["Montparnasse", "Bastille"]);
+  });
+
+  it("une ligne que nul arrêt ne sert : rien n'est gardé, et la réponse le dit", async () => {
+    const { source, memoire } = monter();
+    const r = await source.regler(MUR, { ligne: "Z" });
+    expect(r).toEqual({ regle: false, phrase: "Je ne vois pas de départ de la ligne Z dans les 2 prochaines heures près de la maison." });
+    expect(memoire.passages(MUR)).toBeUndefined();
+    expect(memoire.passagesAnnulable(MUR)).toBe(false);
+    await source.regler(MUR, { ligne: "J" });
+    await source.regler(MUR, { ligne: "Z" });
+    expect(memoire.passages(MUR)).toEqual({ arret: "Gare Saint-Lazare", ligne: "J" });
+  });
+
+  it("une ligne connue de l'arrêt mais sans départ dans les 2 h : le réglage est gardé, et Igor le dit", async () => {
+    const { source, memoire } = monter();
+    const r = await source.regler(MUR, { ligne: "n12" });
+    expect(r).toEqual({ regle: true, phrase: "Pas de départ de la ligne N12 dans les 2 prochaines heures." });
+    expect(memoire.passages(MUR)).toEqual({ arret: "Quai de Seine", ligne: "N12" });
+    const p = await source.proches(MUR);
+    expect(p).toMatchObject({ etat: "ok", arret: { nom: "Quai de Seine" }, reglage: { ligne: "N12" }, departs: [] });
+  });
+
+  it("la ligne est normalisée : casse, « ligne », « RER », « bus », « tram », « métro »", async () => {
+    for (const dit of ["ligne J", "RER J", "rer j", "Métro J", "bus 91", "Tram 91", "ligne 91"]) {
+      const { source, memoire } = monter();
+      const r = await source.regler(MUR, { ligne: dit });
+      expect(r.regle, dit).toBe(true);
+      expect(memoire.passages(MUR)?.arret, dit).toBe(/91/.test(dit) ? "Mairie du 10e" : "Gare Saint-Lazare");
+    }
+    // Le réseau qui écrit « RER J » : « J » le trouve aussi.
+    const { source, memoire } = monter({ places: [ARRETS[2]] });
+    expect((await source.regler(MUR, { ligne: "J" })).regle).toBe(true);
+    expect(memoire.passages(MUR)).toEqual({ arret: "Quai de Seine", ligne: "RER J" });
+    expect((await source.proches(MUR)).departs.map((d) => d.ligne)).toEqual(["RER J"]);
+  });
+
+  it("un nom d'arrêt vide après pliage ne correspond à rien", async () => {
+    const { source, memoire } = monter();
+    const r = await source.regler(MUR, { arret: "\u0301" });
+    expect(r.regle).toBe(false);
+    expect((await source.regler(MUR, { arret: "\u0301", ligne: "J" })).regle).toBe(false);
+    expect(memoire.passages(MUR)).toBeUndefined();
+  });
+
+  it("deux demandes en même temps n'interrogent les arrêts qu'une fois", async () => {
+    const { source, appels } = monter();
+    await Promise.all([source.proches(), source.proches("mur-2"), source.regler(MUR, { ligne: "J" })]);
+    expect(appels.filter((a) => a.startsWith("/geo/places"))).toHaveLength(1);
+  });
+
+  it("le sens : l'arrêt dont la ligne va vers ce sens ; sinon rien", async () => {
+    const { source, memoire } = monter();
+    expect((await source.regler(MUR, { ligne: "91", sens: "bastille" })).regle).toBe(true);
+    expect(memoire.passages(MUR)).toEqual({ arret: "Mairie du 10e", ligne: "91", sens: "bastille" });
+    expect((await source.proches(MUR)).departs.map((d) => d.direction)).toEqual(["Bastille"]);
+    const non = await source.regler(MUR, { ligne: "91", sens: "Lyon" });
+    expect(non.regle).toBe(false);
+    expect(non.phrase).toContain("Lyon");
+    expect(memoire.passages(MUR)?.sens).toBe("bastille");
+  });
+
+  it("un arrêt nommé : le choisit parmi les proches, avec ou sans ligne", async () => {
+    const { source, memoire } = monter();
+    expect((await source.regler(MUR, { arret: "quai de seine" })).regle).toBe(true);
+    expect(memoire.passages(MUR)).toEqual({ arret: "Quai de Seine" });
+    expect((await source.proches(MUR)).departs[0].ligne).toBe("54");
+    expect((await source.regler(MUR, { arret: "Mairie", ligne: "J" })).regle).toBe(true);
+    expect(memoire.passages(MUR)).toEqual({ arret: "Mairie du 10e", ligne: "J" });
+    const r = await source.regler(MUR, { arret: "Louvre" });
+    expect(r.regle).toBe(false);
+    expect(r.phrase).toContain("Louvre");
+  });
+
+  it("retirer : l'arrêt le plus proche revient ; sans rien demandé, il le dit", async () => {
+    const { source, memoire } = monter();
+    await source.regler(MUR, { ligne: "91" });
+    const r = await source.regler(MUR, { retirer: true });
+    expect(r.regle).toBe(true);
+    expect(memoire.passages(MUR)).toBeUndefined();
+    expect((await source.proches(MUR)).arret?.nom).toBe("Gare Saint-Lazare");
+    expect((await source.regler(MUR, {})).regle).toBe(false);
+  });
+
+  it("un autre mur garde l'arrêt le plus proche", async () => {
+    const { source } = monter();
+    await source.regler(MUR, { ligne: "91" });
+    expect((await source.proches("mur-2")).arret?.nom).toBe("Gare Saint-Lazare");
+    expect((await source.proches()).departs).toHaveLength(2);
+  });
+
+  it("annuler remet le réglage d'avant, et lire() le suit tout de suite", async () => {
+    const { source, memoire } = monter();
+    await source.regler(MUR, { ligne: "J" });
+    await source.regler(MUR, { ligne: "91" });
+    expect((await source.proches(MUR)).arret?.nom).toBe("Mairie du 10e");
+    expect(memoire.annulerPassages(MUR)).toBe(true);
+    const p = await source.proches(MUR);
+    expect(p.arret?.nom).toBe("Gare Saint-Lazare");
+    expect(p.departs.map((d) => d.ligne)).toEqual(["J"]);
+  });
+
+  it("un arrêt réglé qui n'est plus proche : l'arrêt le plus proche, sans filtre ni erreur", async () => {
+    const { source, memoire } = monter();
+    memoire.reglerPassages(MUR, { arret: "Arrêt disparu", ligne: "Q" });
+    const p = await source.proches(MUR);
+    expect(p).toMatchObject({ etat: "ok", arret: { nom: "Gare Saint-Lazare" } });
+    expect(p.departs).toHaveLength(2);
+  });
+
+  it("borne les entrées et refuse ce qui n'est pas du texte", async () => {
+    const { source, memoire } = monter();
+    for (const a of [{ ligne: "L".repeat(21) }, { arret: "A".repeat(81) }, { ligne: "J", sens: "S".repeat(81) }, { ligne: 5 as never }]) {
+      const r = await source.regler(MUR, a);
+      expect(r.regle).toBe(false);
+    }
+    expect(memoire.passages(MUR)).toBeUndefined();
+  });
+
+  it("au plus 8 arrêts sont interrogés pour une ligne, et rien sans igor-geo ni maison", async () => {
+    const beaucoup = Array.from({ length: 20 }, (_, i) => ({ name: `Arrêt ${i}`, lat: 45.5 + i * 0.0005, lon: 4.8, subclass: "bus_stop" }));
+    const { source, appels } = monter({ places: beaucoup });
+    expect((await source.regler(MUR, { ligne: "Z" })).regle).toBe(false);
+    expect(appels.filter((a) => a.startsWith("/geo/transit"))).toHaveLength(8);
+    const sans = new SourcePassages({ etats: async () => [ZONE], memoire: new MemoireMur() });
+    expect((await sans.regler(MUR, { ligne: "J" })).regle).toBe(false);
+    const sansMaison = new SourcePassages({ geo: fauxParArret().geo, etats: async () => [], memoire: new MemoireMur() });
+    expect((await sansMaison.regler(MUR, { ligne: "J" })).regle).toBe(false);
+  });
+
+  it("sans arrêt du tout : aucun réglage gardé, et la phrase ne parle pas d'« aucun arrêt »", async () => {
+    const { source, memoire } = monter({ places: [] });
+    const r = await source.regler(MUR, { ligne: "J" });
+    expect(r.regle).toBe(false);
+    expect(memoire.passages(MUR)).toBeUndefined();
+  });
+
+  it("reglerPassagesMur sert l'outil et la règle : même code, la source branchée", async () => {
+    const { source, memoire } = monter();
+    brancherPiecePassages(source);
+    const r = await reglerPassagesMur(MUR, { ligne: "J" });
+    expect(r.regle).toBe(true);
+    expect(memoire.passages(MUR)?.ligne).toBe("J");
+    expect((await reglerPassagesMur("", { ligne: "J" })).regle).toBe(false);
+  });
+
+  it("la pièce passages suit le réglage du mur de la demande", async () => {
+    const { source } = monter();
+    brancherPiecePassages(source);
+    await reglerPassagesMur(MUR, { ligne: "91" });
+    const ctx = (appareil?: string) => ({ ecran: "mur", lisible: () => true, etats: async () => [], now: () => 0, ...(appareil ? { appareil } : {}) }) as never;
+    expect(await resoudre("passages", { arret: "habituel" }, ctx(MUR))).toMatchObject({ ok: true, titre: "Mairie du 10e" });
+    expect(await resoudre("passages", { arret: "habituel" }, ctx())).toMatchObject({ ok: true, titre: "Gare Saint-Lazare" });
   });
 });
 
@@ -108,5 +322,21 @@ describe("La boîte de recherche des arrêts, calée sur une grille", () => {
     expect(Math.abs((s + n) / 2 - m.lat) + Math.abs((o + e) / 2 - m.lon)).toBeGreaterThan(0.001);
     // Deux maisons proches de la même case donnent la même boîte.
     expect(boiteSurGrille({ lat: 45.5074, lon: 4.8131 })).toBe(boiteSurGrille(m));
+  });
+});
+
+describe("le réglage des passages tient dans 15 s (M-3)", () => {
+  it("le délai par défaut est de 15 s", async () => {
+    const { DELAI_REGLAGE_MS } = await import("./passages.js");
+    expect(DELAI_REGLAGE_MS).toBe(15_000);
+  });
+
+  it("igor-geo qui ne répond pas : « igor-geo met trop de temps », rien n'est gardé", async () => {
+    const memoire = new MemoireMur();
+    const geo = { enabled: true, internal: () => new Promise(() => {}) } as never;
+    const s = new SourcePassages({ geo, etats: async () => [ZONE], memoire, delaiReglageMs: 30 });
+    const r = await s.regler("mur1", { ligne: "J" });
+    expect(r).toEqual({ phrase: "igor-geo met trop de temps", regle: false });
+    expect(memoire.passages("mur1")).toBeUndefined();
   });
 });

@@ -4,6 +4,8 @@
 // Maison › Réseau par machine. Le site est simulé (ni Igor, ni Music Assistant, ni Home Assistant réels).
 //   node cards/test/toile-reparations.mjs     (captures dans cards/test/sortie/)
 import { mkdirSync } from "node:fs";
+// Les écrans se rejoignent par la barre (Maison), l'accueil (Explorer) et le glisser ; l'essai passe par l'API de l'écran.
+const aller = (page, nom) => page.evaluate((n) => document.querySelector("igor-toile").veille.aller(n), nom).then(() => page.waitForTimeout(300));
 import { playwright, check, bilan, ouvrirMur, mode, dansToile, toucher, attendre, capture, accueil, avancer, SORTIE, MAISON, RECENTS, PASSAGES } from "./toile-banc.mjs";
 
 mkdirSync(SORTIE, { recursive: true });
@@ -217,15 +219,15 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   const b2 = (quoi) => attendre(page, (q) => window.IgorToileB2.ouvert() === q, 4000).then(() => page.evaluate(() => window.IgorToileB2.ouvert()));
   let confirmation = null;
   const etats = {
-    "le Bureau": async () => { await toucher(page, (r) => [...r.querySelectorAll(".accueil .bascule button")].find((b) => b.textContent === "Travail")); await attendre(page, () => window.IgorToileB2.ouvert() === "bureau"); },
+    "le Bureau": async () => { await page.evaluate(() => document.querySelector("igor-toile").veille.travailOuvrir()); await attendre(page, () => window.IgorToileB2.ouvert() === "bureau"); },
     "les Pages": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .pages")); await attendre(page, () => window.IgorToileB2.ouvert() === "pages"); },
     "la lecture d'une page": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .pages")); await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2 .liste-b2 button")); await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .liste-b2 button")].find((b) => b.textContent.startsWith("Recettes"))); await attendre(page, () => window.IgorToileB2.ouvert() === "lecture"); },
     "la Musique": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir")); await attendre(page, () => window.IgorToileB2.ouvert() === "musique"); },
     "la Musique, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir")); await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 .saisie textarea")); await toucher(page, (r) => r.querySelector(".musique-b2 .saisie textarea")); },
-    "la Maison": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-maison")); },
-    "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.puces button[data-piece="entree"]')); await page.waitForTimeout(300); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
-    "l'Explorer, une fiche ouverte": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-explorer")); await page.waitForTimeout(400); await toucher(page, (r) => [...r.querySelectorAll(".raccourcis button")].find((b) => b.textContent === "Boulangeries")); await page.waitForTimeout(600); await toucher(page, (r) => r.querySelector(".resultats button")); },
-    "les Récents": async () => { await toucher(page, (r) => r.querySelector(".rangee .vers-recents")); },
+    "la Maison": async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); },
+    "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]')); await page.waitForTimeout(300); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
+    "l'Explorer, une fiche ouverte": async () => { await aller(page, "explorer"); await page.waitForTimeout(400); await toucher(page, (r) => [...r.querySelectorAll(".raccourcis button")].find((b) => b.textContent === "Boulangeries")); await page.waitForTimeout(600); await toucher(page, (r) => r.querySelector(".resultats button")); },
+    "les Récents": async () => { await aller(page, "recents"); },
     "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); await toucher(page, (r) => r.querySelector(".demander .champ")); },
     "une confirmation (/service)": async () => {
       confirmation = page.evaluate(() => window.IgorSite.hass().callService("lock", "unlock", {}, { entity_id: "lock.entree" }).then(() => "ok", (e) => "refus"));
@@ -246,13 +248,15 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   }
   check("Accueil sur une confirmation vaut « Annuler » (l'action ne part pas)", (await confirmation) === "refus" && site.services.every((x) => !x.confirme));
   check("Accueil ne quitte pas le mode Travail du site (aucun POST {actif: false})", !appel(s, "POST", "/toile/bureau").some((a) => a[2].actif === false) && s.bureau.actif === true);
-  check("la bascule montre toujours « Travail »", (await dansToile(page, (r) => r.querySelector(".accueil .bascule button.on").textContent)) === "Travail");
+  check("la carte « Travail » reste à l'accueil tant que le mode Travail dure", await dansToile(page, (r) => { const c = r.querySelector(".accueil .carte.travail"); return !!c && !c.hidden; }));
 
   // ----- 3. le style commun des boutons choisis -----
-  check("style : la bascule choisie (plus de bouton blanc)", choisi(await style(page, ".accueil .bascule button.on")));
-  await toucher(page, (r) => r.querySelector(".rangee .vers-maison"));
+  await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
   await page.waitForTimeout(500);
-  check("style : la puce de pièce choisie de Maison", choisi(await style(page, ".pan.maison .puces button.on")));
+  await page.evaluate(() => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".pan.maison .retour button"); if (b) b.click(); });
+  await page.waitForTimeout(200);
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
+  await page.waitForTimeout(300);
   check("style : l'onglet choisi de Maison", choisi(await style(page, ".pan.maison .onglets button.on")));
   check("style : le point choisi de la rangée (la référence)", choisi(await style(page, ".ecrans button.g.on")) || (await style(page, ".ecrans button.g.on")) === null);
   await accueil(page); await page.waitForTimeout(450);
@@ -288,11 +292,11 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   check("les raccourcis de l'accueil : Minuteur, Rappel, Pages, Musique, 64 px au moins et sans débordement", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".accueil .bas button")].filter((x) => x.offsetParent); return ["Minuteur", "Rappel", "Pages", "Musique"].every((t) => b.some((x) => x.textContent === t)) && b.every((x) => { const c = x.getBoundingClientRect(); return c.height >= 64 && c.left >= 0 && c.right <= 1080 && x.scrollWidth <= x.clientWidth + 1; }); }));
   await capture(page, "rep-accueil-vide.png");
   // La bascule : Travail puis Maison ne fait pas réapparaître une carte vide.
-  await toucher(page, (r) => [...r.querySelectorAll(".accueil .bascule button")].find((b) => b.textContent === "Travail"));
+  await page.evaluate(() => document.querySelector("igor-toile").veille.travailOuvrir());
   await attendre(page, () => window.IgorToileB2.ouvert() === "bureau");
   await accueil(page); await page.waitForTimeout(450);
   await page.waitForTimeout(400);
-  await toucher(page, (r) => [...r.querySelectorAll(".accueil .bascule button")].find((b) => b.textContent === "Maison"));
+  await page.evaluate(() => document.querySelector("igor-toile").veille.travailQuitter());
   await page.waitForTimeout(600);
   check("« Maison » de la bascule quitte le mode Travail (POST {actif: false})", appel(s, "POST", "/toile/bureau").some((a) => a[2].actif === false));
   check("retour de Travail : « Épinglé » vide ne revient pas, aucune carte vide", !(await cartes()).some((t) => /épinglé/i.test(t)) && (await vides()) === 0);
@@ -326,11 +330,11 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   check("l'accueil en panne : « La maison ne répond pas » et « Réessayer »", /La maison ne répond pas/.test(await texte(page, ".pan.accueil .alerte .panne")) && (await dansToile(page, (r) => { const b = r.querySelector(".pan.accueil .alerte .panne button"); return !!b && b.textContent === "Réessayer" && b.getBoundingClientRect().height >= 64; })));
   check("les passages en panne : la carte le dit (ce n'est pas « aucun arrêt »)", /ne répondent pas/.test(await texte(page, ".pan.accueil")));
   await capture(page, "rep-accueil-panne.png");
-  await toucher(page, (r) => r.querySelector(".rangee .vers-recents"));
+  await aller(page, "recents");
   await page.waitForTimeout(500);
   check("les Récents en panne : le bandeau, pas « rien »", /La maison ne répond pas/.test(await texte(page, ".tiroir .panne")));
   await accueil(page); await page.waitForTimeout(450);
-  await toucher(page, (r) => r.querySelector(".rangee .vers-maison"));
+  await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
   await page.waitForTimeout(500);
   check("la Maison en panne : le bandeau", /ne répond pas/.test(await texte(page, ".pan.maison .panne")));
   await accueil(page); await page.waitForTimeout(450);
@@ -348,7 +352,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   const { page, site, context } = await ouvrirMur(browser, { routes: routes(s), meteo: METEO });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await page.waitForTimeout(800);
-  await toucher(page, (r) => [...r.querySelectorAll(".accueil .bascule button")].find((b) => b.textContent === "Travail"));
+  await page.evaluate(() => document.querySelector("igor-toile").veille.travailOuvrir());
   await attendre(page, () => window.IgorToileB2.ouvert() === "bureau");
   await page.waitForTimeout(1200);
   const piecesB2 = (f) => dansToile(page, `(r) => { for (const p of r.querySelectorAll(".ecran-b2 igor-piece-b2")) { const x = (${f})(p.shadowRoot); if (x) return x; } return null; }`);
@@ -501,9 +505,9 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   const { page, site, context } = await ouvrirMur(browser, { routes: routes(s), meteo: METEO, maison: { ...MAISON, reseau: MACHINES }, agir: () => [200, { ok: true, message: "Fait." }] });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await page.waitForTimeout(800);
-  await toucher(page, (r) => r.querySelector(".rangee .vers-maison"));
+  await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
   await page.waitForTimeout(500);
-  await toucher(page, (r) => r.querySelector('.puces button[data-piece="reseau"]'));
+  await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="reseau"]'));
   await page.waitForTimeout(500);
   check("Réseau : la ligne de synthèse en tête", (await texte(page, ".pan.maison .synthese")) === "2 conteneurs en marche · 1 arrêté · 1 mise à jour");
   const tuiles = await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .machine")].map((t) => ({ n: t.querySelector(".n").textContent, r: t.querySelector(".r").textContent, c: t.className, h: t.getBoundingClientRect().height, w: t.getBoundingClientRect().width })));

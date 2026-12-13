@@ -12,6 +12,15 @@ export const DUREE_JETON_MS = 2 * 60_000;
 export const DUREE_ANNULER_MS = 30_000;
 /** Au plus tant de jetons vivants ; au-delà, les plus anciens partent. */
 export const JETONS_MAX = 5_000;
+/**
+ * Au plus tant de jetons vivants par appareil (ou par personne sur le site) : au-delà, les plus anciens de CET appareil
+ * partent, avant le plafond global. Une page « Maison » en fabrique jusqu'à 640 (160 appareils, 4 boutons) : le plafond
+ * les laisse passer ; il empêche seulement un appareil bavard de faire expulser les jetons des autres.
+ */
+export const JETONS_PAR_APPAREIL = 1_000;
+
+/** Qui compte pour le plafond par appareil : l'appareil, sinon la porte et la personne. */
+const cleActeur = (a: Acteur): string => a.appareil ?? `${a.porte}:${a.personne}`;
 
 export type Porte = "site" | "app" | "mur";
 
@@ -51,9 +60,18 @@ export class JetonsAction {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  private balayer(): void {
+  private balayer(cle: string): void {
     const t = this.now();
     for (const [k, a] of this.actions) if (a.expire <= t) this.actions.delete(k);
+    // Le plafond de cet appareil d'abord : il ne fait partir que ses propres jetons, les plus anciens.
+    let siens = 0;
+    for (const a of this.actions.values()) if (cleActeur(a.acteur) === cle) siens++;
+    for (const [k, a] of this.actions) {
+      if (siens < JETONS_PAR_APPAREIL) break;
+      if (cleActeur(a.acteur) !== cle) continue;
+      this.actions.delete(k);
+      siens--;
+    }
     while (this.actions.size >= JETONS_MAX) {
       const premier = this.actions.keys().next().value;
       if (premier === undefined) break;
@@ -63,7 +81,7 @@ export class JetonsAction {
 
   /** Fabrique un jeton ; il vit `duree` ms (2 min par défaut). */
   creer(a: { acteur: Acteur; libelle: string; outil: string; arguments: Record<string, unknown>; usage?: "unique" | "repetable"; duree?: number }): string {
-    this.balayer();
+    this.balayer(cleActeur(a.acteur));
     const jeton = randomBytes(16).toString("base64url");
     this.actions.set(jeton, {
       jeton, acteur: { ...a.acteur }, libelle: a.libelle, outil: a.outil,

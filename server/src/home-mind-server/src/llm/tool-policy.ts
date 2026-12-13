@@ -38,6 +38,8 @@ const NEEDS_A_PERSON = new Set([
   "phone_notifications",
   // Le son de la maison (llm/son-outil.ts) : seulement quand quelqu'un le demande.
   "regler_son",
+  // Les passages du mur (llm/mur-outils.ts) : une demande du mur, quelqu'un devant.
+  "regler_passages_mur",
 ]);
 
 let configEdits: ConfigEdits = "automations";

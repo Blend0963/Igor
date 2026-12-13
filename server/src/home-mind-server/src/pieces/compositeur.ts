@@ -42,6 +42,8 @@ export interface OptionsCompositeur {
   contexte: ContexteResolution;
   /** Pourquoi cette action ⚡ serait refusée à ce tour (la politique du tour, au moment de la proposition), ou undefined. */
   refusAction?: (outil: string, args: Record<string, unknown>) => string | undefined;
+  /** Appelé après chaque pièce gardée (un remplacement compris) ; une exception est avalée. */
+  surPiece?: (p: PieceIgor) => void;
 }
 
 export class Compositeur {
@@ -79,14 +81,21 @@ export class Compositeur {
       if (this.pieces.length >= maxPieces(this.o.ecran)) return { error: `The screen already holds ${maxPieces(this.o.ecran)} pieces: replace one (remplace: its id) or answer in text.` };
       this.pieces.push(lu.data);
     }
+    try { this.o.surPiece?.(lu.data); } catch { /* le plan en cours ne gêne jamais le tour */ }
     return { ok: true, message: id };
   }
 
   /** `montrer {type, ref, remplace?}`. */
   async montrer(input: Record<string, unknown>): Promise<Retour> {
-    const type = typeof input.type === "string" ? input.type.trim().toLowerCase().replace(/^carte$/, "vignette") : "";
-    if (!this.permis(type)) return { error: `This screen does not show pieces of type « ${type || "?"} »: answer in text.` };
-    const ref = lireRef(type, input.ref ?? {});
+    const demande = typeof input.type === "string" ? input.type.trim().toLowerCase().replace(/^carte$/, "vignette") : "";
+    if (!this.permis(demande)) return { error: `This screen does not show pieces of type « ${demande || "?"} »: answer in text.` };
+    let type: TypePiece = demande;
+    let ref = lireRef(type, input.ref ?? {});
+    // L'ancien nom `homelab` devient une mosaïque des machines (comme `carte` devient `vignette`).
+    if (type === "homelab" && ref) {
+      type = ref.type as TypePiece;
+      ref = ref.ref as Record<string, unknown>;
+    }
     if (!ref) return { error: `Bad ref for « ${type} »: check its fields (and never draw a map or a plan with characters).` };
     const r = await resoudre(type, ref, this.o.contexte);
     if (!r.ok) return { error: `${r.erreur} Answer in text instead.` };

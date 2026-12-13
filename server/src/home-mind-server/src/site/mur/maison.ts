@@ -20,6 +20,7 @@
 import { isTechnical, isUnspeakable } from "../../train/house-inventory.js";
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
+import { NOM_PAR_DEFAUT, nomPropre, sansAdresse } from "./noms.js";
 
 export type Onglet = "lumieres" | "volets" | "tele" | "securite" | "autres" | "reseau";
 
@@ -81,10 +82,13 @@ export const MAX_PIECES = 40;
 
 const domaine = (id: string): string => id.slice(0, id.indexOf("."));
 
-function nomDe(e: EtatHa): string {
+/** Le nom montré : le `friendly_name`, jamais une adresse ni un nom d'hôte (site/mur/noms.ts). */
+const nomDe = nomPropre;
+/** Le nom tel que Home Assistant le donne (pour juger si l'entité est « dicible », jamais pour l'afficher). */
+const nomBrutDe = (e: EtatHa): string => {
   const n = e.attributes?.friendly_name;
   return (typeof n === "string" && n.trim() ? n.trim() : e.entity_id.slice(e.entity_id.indexOf(".") + 1).replace(/_/g, " ")).slice(0, 60);
-}
+};
 
 function ongletDe(e: EtatHa): Onglet {
   const d = domaine(e.entity_id);
@@ -134,13 +138,13 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
     ...(unite ? { unite } : {}),
     ...(valeur ? { valeur } : {}),
     ...(typeof classe === "string" && classe.length <= 24 ? { classe } : {}),
-    ...(app ? { appareil: app.nom, appareilId: app.id } : {}),
+    ...(app ? { appareil: sansAdresse(app.nom) || NOM_PAR_DEFAUT, appareilId: app.id } : {}),
   };
 }
 
 const HORODATAGE = /^\d{4}-\d\d-\d\d[T ]\d\d:/;
 /** Ce que le registre cache, et ce que personne ne peut dire (un identifiant de machine dans le nom). */
-const cachee = (e: EtatHa, registre?: RegistreHa): boolean => !!registre?.caches.has(e.entity_id) || isUnspeakable(e.entity_id, nomDe(e));
+const cachee = (e: EtatHa, registre?: RegistreHa): boolean => !!registre?.caches.has(e.entity_id) || isUnspeakable(e.entity_id, nomBrutDe(e));
 /** Une entité du réseau qu'on montre : ni événement, ni horodatage, ni diagnostic ou configuration, ni cachée. */
 function montrableReseau(e: EtatHa, registre?: RegistreHa): boolean {
   if (domaine(e.entity_id) === "event" || e.attributes?.device_class === "timestamp" || HORODATAGE.test(String(e.state))) return false;
@@ -200,6 +204,22 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   if (reste.length) vues.push({ id: vues.length ? "ailleurs" : "maison", nom: vues.length ? "Ailleurs" : "Toute la maison", appareils: reste });
   const reseau = etats.filter((e) => estReseau(e.entity_id) && lisible(e.entity_id) && montrableReseau(e, registre)).slice(0, MAX_RESEAU).map((e) => vu(e, "reseau", registre));
   return { pieces: vues, reseau };
+}
+
+/**
+ * Les entités des machines du home lab que ce rôle lit, pour le schéma et la mosaïque : celles du réseau
+ * (Proxmox, Portainer, OPNsense…) et les `device_tracker` posés par un routeur (jamais un téléphone : ceux qui
+ * ont une position GPS), sans les entités cachées ni de diagnostic.
+ */
+export function appareilsReseau(etats: readonly EtatHa[], lisible: (id: string) => boolean, registre?: RegistreHa): AppareilVu[] {
+  const out: AppareilVu[] = [];
+  for (const e of etats) {
+    if (out.length >= MAX_RESEAU) break;
+    if (!lisible(e.entity_id) || !montrableReseau(e, registre)) continue;
+    const suiveur = domaine(e.entity_id) === "device_tracker" && e.attributes?.source_type !== "gps" && typeof e.attributes?.latitude !== "number";
+    if (estReseau(e.entity_id) || suiveur) out.push(vu(e, "reseau", registre));
+  }
+  return out;
 }
 
 export interface Commandes {
@@ -301,7 +321,7 @@ function prefixeMachine(nom: string): string {
 const LIBELLES_DOMAINE: Record<string, string> = { update: "Mise à jour", switch: "Interrupteur", button: "Bouton" };
 
 /** Les entités du réseau rangées par machine : l'appareil du registre, sinon le préfixe commun des noms. */
-export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Commandes })[]): MachineVue[] {
+export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Commandes })[], limite: number = MAX_MACHINES): MachineVue[] {
   const prefixes = new Map<string, number>();
   for (const a of appareils) if (!a.appareilId) { const p = prefixeMachine(a.nom).toLowerCase(); prefixes.set(p, (prefixes.get(p) ?? 0) + 1); }
   const groupes = new Map<string, { nom: string; membres: (AppareilVu & { jetons: Commandes })[] }>();
@@ -344,7 +364,7 @@ export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Comma
   }
   // Ce qui demande un regard d'abord : les arrêtés, puis les mises à jour, puis par nom.
   const rang = (m: MachineVue): number => (m.etat === "arret" ? 0 : m.maj ? 1 : 2);
-  return machines.sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr")).slice(0, MAX_MACHINES);
+  return machines.sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr")).slice(0, limite);
 }
 
 /** « 14 conteneurs en marche · 1 mise à jour » : ce qu'il faut savoir sans rien ouvrir. */

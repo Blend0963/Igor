@@ -1,4 +1,6 @@
 import "dotenv/config";
+import type { Composition } from "./pieces/schema.js";
+import { extrasVoix } from "./site/mur/pieces-voix.js";
 import express from "express";
 import cors from "cors";
 import { createRequire } from "module";
@@ -504,7 +506,9 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   scheduler,
   diagnostics,
   models,
-  mur: (question: string, reponse: string) => mur?.voix(question, reponse),
+  mur: (question: string, reponse: string, composition?: Composition) => mur?.voix(question, reponse, composition),
+  // Les pièces et les passages de la voix (site/mur/pieces-voix.ts) : un modèle local réglé garde la voix sur son chemin d'avant.
+  ...extrasVoix(config, () => mur),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   running,
   attachments,
@@ -663,7 +667,7 @@ if (siteRolesFile && siteProxies.length) {
       notes: coeur.notes, agenda: coeur.agenda, reconnues: coeur.reconnues, proprietaire: () => coeur.proprietaire(), fuseau: () => coeur.fuseau(),
       log: (line) => console.log(line),
     });
-    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
+    app.use("/site/api", createSiteRouter({ coeur: (router) => { coeur.monter(router, "site", { ha: siteHa, arreter }); b2?.monterSite(router); }, roles, trustedProxies: siteProxies, ha: siteHa, editor: siteEditor, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay, reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire() }, ...(phraseSay ? { phrase: { say: phraseSay, quota: phraseQuota } } : {}), ...(lieu ? { lieu } : {}), ...(montre ? { montre } : {}) }));
     app.use("/site/geo", createGeoSiteRouter({ roles, trustedProxies: siteProxies, relay: geoRelay }));
     console.log(geoSetup.config ? `Site: the map goes to igor-geo at ${geoSetup.config.url}` : `Site: the map is off (${geoSetup.problem})`);
     // The applications' own door: there only when the site's public name is set, since devices sign it.
@@ -721,6 +725,7 @@ if (siteRolesFile && siteProxies.length) {
           agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,
+          ha: siteHa,
         },
       });
       app.use("/site/app", createAppRouter({

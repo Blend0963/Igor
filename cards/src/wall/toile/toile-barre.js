@@ -1,15 +1,16 @@
   // ----- la barre du bas de la toile -----
-  // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul
-  // toucher, quoi qu'il y ait d'ouvert), le son de la maison (toile-son.js), « Demander à Igor » (le champ et le clavier),
-  // et le compteur du jour (« Aujourd'hui N · ≈ X c », une estimation).
+  // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul toucher, quoi qu'il y ait
+  // d'ouvert), « Maison » (l'écran de la Maison), « Demander à Igor » (le champ et le clavier), « Son » (toile-son.js),
+  // le bouton d'extinction de l'écran (toile-veille.js), et le compteur du jour (« Aujourd'hui N · ≈ X c »).
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;",
     "  padding: 0 16px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; }",
-    ".barre .accueil { justify-self: start; display: inline-flex; align-items: center; gap: 14px; height: 88px; padding: 0 30px 0 22px; font-size: 30px; background: var(--t-card2); border-radius: 44px; }",
-    ".barre .accueil svg { width: 36px; height: 36px; fill: currentColor; }",
-    ".barre .demande { display: inline-flex; align-items: center; gap: 14px; height: 96px; padding: 0 36px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 30px; font-weight: 500; }",
+    ".barre .accueil { justify-self: start; display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 44px; }",
+    ".barre .maison { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
+    ".barre .accueil svg, .barre .maison svg { width: 32px; height: 32px; fill: currentColor; }",
+    ".barre .demande { display: inline-flex; align-items: center; gap: 14px; height: 88px; padding: 0 28px; border-radius: 44px; background: var(--t-red); color: #fff; font-size: 27px; font-weight: 500; }",
     ".barre .demande .oeil { width: 34px; height: 34px; border-color: #fff; } .barre .demande .oeil i { background: #fff; }",
-    ".barre .compteur { justify-self: end; text-align: right; color: var(--t-dim); font-size: 24px; line-height: 1.3; }",
+    ".barre .compteur { justify-self: end; text-align: right; color: var(--t-dim); font-size: 20px; line-height: 1.3; }",
     ".barre .compteur b { color: var(--t-fg); font-weight: 500; font-family: var(--t-num); }"
   ].join("\n");
   function toileBarre(parent, actions) {
@@ -21,6 +22,12 @@
     acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
     el("span", "", acc, "Accueil");
     acc.addEventListener("click", function () { actions.accueil(); });
+    // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
+    var mai = el("button", "maison", gauche);
+    mai.type = "button";
+    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
+    el("span", "", mai, "Maison");
+    mai.addEventListener("click", function () { actions.maison(); });
     var dem = el("button", "demande", b);
     dem.type = "button";
     toileOeil(dem, false);

@@ -13,6 +13,7 @@ import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { creerCompositeur, outilsPieces, situationEcran } from "./pieces-outils.js";
 import { outilsMusique } from "./musique-outil.js";
 import { outilsSon } from "./son-outil.js";
+import { outilsMur } from "./mur-outils.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
 import { isNotesOutil, NOTES_LECTURES, outilsNotes } from "./notes-outils.js";
 import { isAgendaOutil, outilsAgenda } from "./agenda-outils.js";
@@ -343,6 +344,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
     if (compositeur) toolCtx.compositeur = compositeur;
+    if (request.pieces?.ecran === "mur" && request.pieces.acteur.porte === "mur" && request.pieces.acteur.appareil) toolCtx.murAppareil = request.pieces.acteur.appareil;
     // Something private was read this turn (the phone, the watch's health log): kept out of memory and
     // journals, and nothing leaves the house afterwards (llm/phone-tools.ts, llm/sante-outils.ts).
     let lecturePrivee = false;
@@ -538,7 +540,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsAutoradioDeezer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy)), ...(compositeur ? toOpenAITools(outilsPieces(request, turnPolicy)) : [])],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsAutoradioDeezer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy)), ...toOpenAITools(outilsMur(request, turnPolicy)), ...(compositeur ? toOpenAITools(outilsPieces(request, turnPolicy)) : [])],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools

@@ -18,6 +18,8 @@ export const TYPES_PIECES = [
   "meteo", "minuteur", "calculatrice", "tableau", "texte", "camera", "homelab", "graphique",
   "vignette", "explorer", "passages", "appareils", "commandes", "question", "formulaire", "graphique-valeurs",
   "musique", "bibliotheque", "enceintes", "morceau", "agenda", "taches", "courses", "page", "suivi", "recette",
+  // Le mur autonome : le réseau par VLAN, une tuile par machine, une frise du temps, la fiche d'une tuile.
+  "schema", "mosaique", "chronologie", "fiche",
 ] as const;
 export type TypePiece = (typeof TYPES_PIECES)[number];
 
@@ -46,6 +48,11 @@ export const BORNES = {
   lignes: 50,
   colonnes: 8,
   etapes: 30,
+  tuiles: 40,
+  boites: 60,
+  evenements: 30,
+  lignesFiche: 12,
+  boutonsFiche: 3,
 } as const;
 
 /** La sorte d'un type : l'étiquette verte (native), turquoise (composée) ou ambre (question). */
@@ -79,6 +86,9 @@ export function estUnDessin(s: string): boolean {
   return n >= 12 || (visibles > 0 && n / visibles > 0.15);
 }
 
+/** Un jeton d'action : 128 bits en base64url (22 caractères). */
+export const JETON = /^[A-Za-z0-9_-]{22}$/;
+
 export const ENTITE = /^[a-z_]+\.[a-z0-9_]+$/;
 const entite = z.string().max(120).regex(ENTITE);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -89,6 +99,12 @@ export const EXPRESSION = /^[0-9 +\-x×*/÷%(),.]{1,80}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const LIEU_METEO = z.union([z.literal("maison"), z.string().regex(/^zone\.[a-z0-9_]{1,60}$/), z.string().regex(UUID)]);
+
+/** Le `ref` du schéma réseau et de la mosaïque : la source et un filtre (VLAN, état). */
+const FORME_RESEAU = z.object({
+  source: z.enum(["homelab.machines", "homelab.schema"]),
+  filtre: z.object({ vlan: z.string().max(40).optional(), etat: z.enum(["allume", "eteint", "muet"]).optional() }).strict().optional(),
+}).strict();
 
 /** Le schéma de `ref`, type par type (strict : une clé inconnue refuse la pièce). */
 export const REFS = {
@@ -108,6 +124,12 @@ export const REFS = {
   explorer: z.object({
     centre: z.union([z.literal("maison"), z.object({ recherche: texteRempli(100) }).strict(), z.object({ lieu: z.string().regex(/^[A-Za-z0-9_:.-]{1,80}$/) }).strict()]).default("maison"),
     calque: z.literal("transports").optional(),
+    /** Le trajet d'un lieu à un autre : igor-geo le calcule côté serveur (pieces/itineraire.ts). Le mode vaut `transports` par défaut. */
+    itineraire: z.object({
+      de: z.union([z.literal("maison"), z.object({ recherche: texteRempli(100) }).strict()]),
+      a: z.union([z.object({ recherche: texteRempli(100) }).strict(), z.object({ lieu: z.string().regex(/^[A-Za-z0-9_:.-]{1,80}$/) }).strict()]),
+      mode: z.enum(["transports", "voiture", "pied"]).optional(),
+    }).strict().optional(),
   }).strict(),
   passages: z.object({ arret: z.union([z.literal("habituel"), z.string().regex(/^[A-Za-z0-9_:.-]{1,80}$/)]).default("habituel") }).strict(),
   appareils: z.object({
@@ -152,10 +174,24 @@ export const REFS = {
   page: z.object({ url: z.string().max(2000).url().refine((u) => u.startsWith("https://"), "https seulement") }).strict(),
   suivi: z.object({ gabarit: texteRempli(500, true) }).strict(),
   recette: z.object({ titre: texteRempli(60).optional(), etapes: z.array(texteRempli(300)).min(1).max(BORNES.etapes) }).strict(),
+  schema: FORME_RESEAU,
+  mosaique: FORME_RESEAU,
+  chronologie: z.object({
+    source: z.enum(["agenda", "entite"]),
+    entite: entite.optional(),
+    jours: z.number().int().min(1).max(31).optional(),
+  }).strict().refine((r) => r.source !== "entite" || !!r.entite, "entite exigée pour la source « entite »"),
+  // Pas offerte au modèle : le serveur seul la pose (jeton opaque, lié au mur, 10 min).
+  fiche: z.object({ jeton: z.string().regex(JETON) }).strict(),
 } satisfies Record<TypePiece, z.ZodType>;
 
-/** Le `ref` d'un type, relu ; undefined s'il est faux. Une pièce texte ou tableau faite de dessin est refusée. */
+/** Le `ref` d'un type, relu ; undefined s'il est faux. `homelab` rend `{type: "mosaique", ref}`. Une pièce texte ou tableau faite de dessin est refusée. */
 export function lireRef(type: TypePiece, ref: unknown): Record<string, unknown> | undefined {
+  // L'ancien type `homelab` est relu comme une mosaïque des machines.
+  if (type === "homelab") {
+    if (!REFS.homelab.safeParse(ref ?? {}).success) return undefined;
+    return { type: "mosaique", ref: { source: "homelab.machines" } };
+  }
   const r = REFS[type].safeParse(ref ?? {});
   if (!r.success) return undefined;
   const v = r.data as Record<string, unknown>;
@@ -164,11 +200,40 @@ export function lireRef(type: TypePiece, ref: unknown): Record<string, unknown> 
   return v;
 }
 
+const etatMachine = z.enum(["allume", "eteint", "muet", "inconnu"]);
+const idForme = z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/);
+
+/**
+ * Les `donnees` des quatre formes du mur autonome (écrites par le serveur seul), relues et coupées aux bornes :
+ * une liste trop longue est tronquée, pas refusée. Les autres types gardent des `donnees` libres.
+ */
+export const DONNEES = {
+  schema: z.object({
+    groupes: z.preprocess(coupe(20), z.array(z.object({ id: idForme, nom: texteRempli(60) }).strict())),
+    boites: z.preprocess(coupe(BORNES.boites), z.array(z.object({ id: idForme, nom: texteRempli(60), groupe: idForme, etat: etatMachine }).strict())),
+    liens: z.preprocess(coupe(120), z.array(z.tuple([idForme, idForme]))),
+  }).strict(),
+  mosaique: z.object({
+    tuiles: z.preprocess(coupe(BORNES.tuiles), z.array(z.object({
+      id: idForme, nom: texteRempli(60), etat: etatMachine,
+      mesure: z.object({ libelle: texte(40), valeur: z.number().finite().min(0).max(1) }).strict().optional(),
+      jeton: z.string().regex(JETON).optional(),
+    }).strict())),
+  }).strict(),
+  chronologie: z.object({
+    evenements: z.preprocess(coupe(BORNES.evenements), z.array(z.object({ a: z.number().finite().min(0).max(1e13), titre: texteRempli(60), detail: texte(120).optional() }).strict())),
+  }).strict(),
+  fiche: z.object({
+    titre: texteRempli(60),
+    etat: texte(60).optional(),
+    lignes: z.preprocess(coupe(BORNES.lignesFiche), z.array(z.object({ libelle: texteRempli(40), valeur: texte(80) }).strict())),
+    boutons: z.preprocess(coupe(BORNES.boutonsFiche), z.array(z.object({ libelle: texteRempli(BORNES.libelle), jeton: z.string().regex(JETON), lourd: z.boolean().optional() }).strict())),
+  }).strict(),
+} as const;
+const AVEC_DONNEES = ["schema", "mosaique", "chronologie", "fiche"] as const;
+
 const ID_PIECE = /^p[A-Za-z0-9]{10}$/;
 const ID_BOUTON = /^b[A-Za-z0-9]{1,16}$/;
-/** Un jeton d'action : 128 bits en base64url (22 caractères). */
-export const JETON = /^[A-Za-z0-9_-]{22}$/;
-
 const cibleSchema = z.record(z.string().regex(/^[a-z_]{1,20}$/), z.union([texte(200), z.number().finite(), z.boolean()]))
   .refine((o) => Object.keys(o).length <= 6, "6 clés au plus");
 
@@ -197,6 +262,12 @@ export const pieceIgorSchema = z.object({
   cout: z.object({ niveau: z.union([z.literal(1), z.literal(2)]), centimes: z.number().finite().min(0).max(1000) }).strict().optional(),
 }).strict().superRefine((p, ctx) => {
   if (!lireRef(p.type, p.ref)) ctx.addIssue({ code: "custom", message: `ref invalide pour ${p.type}` });
+  if ((AVEC_DONNEES as readonly string[]).includes(p.type) && !DONNEES[p.type as (typeof AVEC_DONNEES)[number]].safeParse(p.donnees).success) ctx.addIssue({ code: "custom", message: `donnees invalides pour ${p.type}` });
+}).transform((p) => {
+  // Les formes du mur : les listes trop longues sont coupées aux bornes.
+  if (!(AVEC_DONNEES as readonly string[]).includes(p.type)) return p;
+  const lu = DONNEES[p.type as (typeof AVEC_DONNEES)[number]].safeParse(p.donnees);
+  return lu.success ? { ...p, donnees: lu.data as Record<string, unknown> } : p;
 });
 export type PieceIgor = z.output<typeof pieceIgorSchema>;
 

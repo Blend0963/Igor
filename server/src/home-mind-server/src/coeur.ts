@@ -349,7 +349,24 @@ export class Coeur {
     const meteo = new ServiceMeteo({ geo: s.geo, etats: () => s.ha.states() });
     this.meteo = meteo;
     // Les pièces d'Igor (pieces/demande.ts) : les états de la maison et la météo d'Igor pour leurs résolveurs.
-    setPiecesAcces({ etats: () => s.ha.states(), meteo: () => meteo });
+    setPiecesAcces({
+      etats: () => s.ha.states(), meteo: () => meteo,
+      // igor-geo, pour l'itinéraire de la pièce `explorer` (le relais « site » : aucune clé n'en sort).
+      ...(s.geo ? { geo: s.geo } : {}),
+      // Les changements d'état d'une entité (pièce `chronologie`), lus défensivement : [[{state, last_changed}, …]].
+      historique: async (id, de, a) => {
+        if (!s.ha.history) throw new Error("pas d'historique");
+        // 7 jours au plus, et les 500 relevés les plus récents (pieces/resolveurs-formes.ts) : le plafond vaut aussi ici.
+        const debut = Math.max(de, a - 7 * 86_400_000);
+        const brut = await s.ha.history(new Date(debut).toISOString(), [id]);
+        const lignes: unknown[] = Array.isArray(brut) && Array.isArray(brut[0]) ? brut[0].slice(-500) : [];
+        return lignes.flatMap((l) => {
+          const h = l as { state?: unknown; last_changed?: unknown };
+          const t = typeof h.last_changed === "string" ? Date.parse(h.last_changed) : NaN;
+          return typeof h.state === "string" && Number.isFinite(t) && t <= a ? [{ a: t, etat: h.state }] : [];
+        });
+      },
+    });
     if (s.devices && s.messages && !this.moments) {
       this.moments = new Moments({
         roles: s.roles, devices: s.devices, messages: s.messages,

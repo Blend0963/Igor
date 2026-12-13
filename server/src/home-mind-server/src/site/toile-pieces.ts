@@ -15,6 +15,7 @@ import { resoudre, type ContexteResolution } from "../pieces/resolveurs.js";
 import { lireComposition, pieceIgorSchema, sorteDe, type Bouton, type Composition, type PieceIgor, type TypePiece } from "../pieces/schema.js";
 import { MAX_CORPS, MAX_PHRASE, normaliser, reconnaitre, RAISON_NIVEAU1, type Piece, type Plan } from "./toile.js";
 import type { SceneCard } from "./scene.js";
+import { DELAI_GEO, REFUS_GEO, reconnaitreTrajet, type RefItineraire } from "../pieces/itineraire.js";
 
 export interface PlanToile {
   v: 1;
@@ -29,10 +30,11 @@ export interface PlanToile {
 }
 
 /** Une pièce de l'ancien plan plat, en PieceIgor (sans données : le résolveur les remplit). */
-export function versPieceIgor(p: Piece | { type: "explorer"; centre?: unknown }): PieceIgor | undefined {
+export function versPieceIgor(p: Piece | { type: "explorer"; centre?: unknown; itineraire?: RefItineraire }): PieceIgor | undefined {
   const { type, ...reste } = p as { type: string } & Record<string, unknown>;
   const t = (type === "carte" ? "vignette" : type) as TypePiece;
-  const ref = t === "meteo" ? { lieu: "maison" } : t === "explorer" ? { centre: "maison" } : reste;
+  const itineraire = (p as { itineraire?: RefItineraire }).itineraire;
+  const ref = t === "meteo" ? { lieu: "maison" } : t === "explorer" ? { centre: "maison", ...(itineraire ? { itineraire } : {}) } : reste;
   const r = pieceIgorSchema.safeParse({ id: nouvelIdPiece(), type: t, sorte: sorteDe(t), ref, donnees: {}, cout: { niveau: 1, centimes: 0 } });
   return r.success ? r.data : undefined;
 }
@@ -51,11 +53,27 @@ export function demandeDeCarte(question: string): boolean {
 export function reconnaitreToile(question: string, cameras: readonly string[] = []): PlanToile | undefined {
   const plan = reconnaitre(question, cameras);
   if (plan) return depuisPlat(plan);
+  // Le trajet (« mon trajet de chez moi jusqu'à… ») : la pièce explorer avec son itinéraire, que `remplir` calcule.
+  const trajet = reconnaitreTrajet(question);
+  if (trajet) {
+    const p = versPieceIgor({ type: "explorer", itineraire: trajet });
+    const but = "recherche" in trajet.a ? trajet.a.recherche : "ce lieu";
+    return p ? { v: 1, phrase: `Voici le trajet jusqu'à ${but}.`.slice(0, MAX_PHRASE), pieces: [p], suite: [], niveau: 1, raison: RAISON_NIVEAU1 } : undefined;
+  }
   if (demandeDeCarte(question)) {
     const p = versPieceIgor({ type: "explorer" });
     return p ? { v: 1, phrase: "Voici la carte autour de la maison.", pieces: [p], suite: [], niveau: 1, raison: RAISON_NIVEAU1 } : undefined;
   }
   return undefined;
+}
+
+/**
+ * Le plan d'une demande de passages réglée (niveau 1) : l'écran passages si le réglage est gardé (le résolveur le
+ * remplit avec le réglage de ce mur), sinon une pièce texte avec la phrase de l'outil.
+ */
+export function planPassages(phrase: string, regle: boolean): PlanToile {
+  const p = regle ? versPieceIgor({ type: "passages" } as unknown as Piece) : versPieceIgor({ type: "texte", corps: phrase } as Piece);
+  return { v: 1, phrase: phrase.slice(0, MAX_PHRASE), pieces: p ? [p] : [], suite: [], niveau: 1, raison: RAISON_NIVEAU1 };
 }
 
 /** Un plan de l'ancien format (niveau 1, voix) au format des pièces. */
@@ -77,15 +95,35 @@ export function texteSeulToile(reponse: string, raison: string, phrase?: string)
   return { v: 1, phrase: (phrase ?? reponse).trim().slice(0, MAX_PHRASE), pieces: p ? [p] : [], suite: [], niveau: 2, raison };
 }
 
-/** Remplit les pièces du niveau 1 (météo de la maison, explorer…) par leurs résolveurs ; une pièce qui échoue garde ses données vides. */
+/**
+ * Remplit les pièces du niveau 1 (météo de la maison, explorer…) par leurs résolveurs ; une pièce qui échoue garde ses
+ * données vides. Un trajet qui échoue n'est jamais une carte vide : la pièce est retirée et la phrase dit pourquoi
+ * (avec, si plusieurs lieux conviennent, leurs noms).
+ */
 export async function remplir(plan: PlanToile, ctx: ContexteResolution): Promise<PlanToile> {
-  const pieces = await Promise.all(plan.pieces.map(async (p) => {
+  let echec: string | undefined;
+  const pieces = (await Promise.all(plan.pieces.map(async (p): Promise<PieceIgor | undefined> => {
     if (Object.keys(p.donnees).length) return p;
     const r = await resoudre(p.type, p.ref, ctx);
-    if (!r.ok) return p;
+    if (!r.ok) {
+      // Jamais une carte de passages vide : sans arrêt lisible, la pièce est retirée (la phrase reste).
+      if (p.type === "passages") return undefined;
+      if (p.type === "explorer" && p.ref.itineraire) {
+        // Un trajet refusé au rôle ou resté sans réponse : une pièce texte, jamais une carte vide.
+        if (r.erreur === REFUS_GEO || r.erreur === DELAI_GEO) {
+          echec ??= r.erreur;
+          return versPieceIgor({ type: "texte", corps: r.erreur } as Piece);
+        }
+        let dit = r.erreur.replace(/ Ask the person[^]*$/, "");
+        if (/^Plusieurs lieux/.test(dit)) dit += " Dites-moi lequel.";
+        echec ??= dit;
+        return undefined;
+      }
+      return p;
+    }
     return { ...p, donnees: r.donnees, ...(r.titre ? { titre: r.titre.slice(0, 60) } : {}) };
-  }));
-  return { ...plan, pieces };
+  }))).filter((p): p is PieceIgor => !!p);
+  return { ...plan, pieces, ...(echec ? { phrase: echec.slice(0, MAX_PHRASE) } : {}) };
 }
 
 /**

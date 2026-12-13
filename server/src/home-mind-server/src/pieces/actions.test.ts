@@ -32,6 +32,18 @@ describe("les jetons d'action", () => {
     expect(j.lire(r)).toBeDefined();
   });
 
+  it("un appareil qui en émet beaucoup n'expulse pas les jetons des autres (plafond par appareil, M-5)", async () => {
+    const { JETONS_PAR_APPAREIL } = await import("./actions.js");
+    const autre: Acteur = { porte: "mur", personne: "maison", role: "mur", appareil: "dev2" };
+    const j = new JetonsAction();
+    const gardé = j.creer({ acteur: autre, libelle: "x", outil: "o", arguments: {} });
+    const premier = j.creer({ acteur: mur, libelle: "x", outil: "o", arguments: {} });
+    for (let i = 0; i < JETONS_PAR_APPAREIL + 50; i++) j.creer({ acteur: mur, libelle: "x", outil: "o", arguments: {} });
+    expect(j.lire(gardé)).toBeDefined();
+    expect(j.lire(premier)).toBeUndefined();
+    expect(j.taille).toBe(JETONS_PAR_APPAREIL + 1);
+  });
+
   it("refuse un jeton mal formé ou inconnu", () => {
     const j = new JetonsAction();
     expect(j.lire("abc")).toBeUndefined();

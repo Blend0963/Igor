@@ -1,13 +1,17 @@
 /**
  * Les résolveurs construits avec le socle (phase A) : météo, explorer (minimal), appareils, commandes,
  * vignette, et les types qui n'ont pas de données à aller chercher (question, formulaire, texte,
- * graphique-valeurs, minuteur, calculatrice, tableau, caméra, home lab, graphique, recette).
+ * graphique-valeurs, minuteur, calculatrice, tableau, caméra, graphique, recette). Le home lab est la mosaïque
+ * des machines (resolveurs-formes.ts).
  * Les autres types (musique, bibliothèque, enceintes, morceau, agenda, tâches, courses, page, suivi, passages)
  * n'ont pas encore de résolveur : `resoudre` rend « pas encore disponible ».
  */
 import { enregistrerResolveur, type BoutonResolu, type ContexteResolution, type EtatHa, type Resolution } from "./resolveurs.js";
 import type { TypePiece } from "./schema.js";
 import { remiseLourde } from "./remise.js";
+import { REFUS_GEO, resoudreItineraire, type RefItineraire } from "./itineraire.js";
+// La mosaïque, le schéma et la chronologie (dont l'alias `homelab`) s'enregistrent en étant chargés.
+import "./resolveurs-formes.js";
 import { centieme, type Position } from "../site/meteo/service.js";
 import type { Meteo } from "../site/meteo/contrat.js";
 
@@ -82,7 +86,21 @@ async function resoudreMeteo(ref: Record<string, unknown>, ctx: ContexteResoluti
   return { ok: true, titre: `Météo · ${lu.lieu.nom}`, donnees, boutons, resume: `météo de ${lu.lieu.nom} : ${extrait}` };
 }
 
+/** Le trajet d'un lieu à un autre (pieces/itineraire.ts) : les données du tracé, ni coordonnées ni position dans le résumé. */
+async function resoudreTrajet(ref: RefItineraire, ctx: ContexteResolution): Promise<Resolution> {
+  // Le droit du rôle d'abord : un rôle `geo: none` ne déclenche ni recherche de lieu ni calcul de trajet.
+  if (ctx.geoNiveau !== "carte" && ctx.geoNiveau !== "tout") return { ok: false, erreur: REFUS_GEO };
+  const etats = await ctx.etats().catch(() => [] as EtatHa[]);
+  const r = await resoudreItineraire(ref, ctx.geo, position(etats.find((e) => e.entity_id === "zone.home")));
+  if (!r.ok) return { ok: false, erreur: r.erreur };
+  const d = r.donnees;
+  const lignes = d.etapes.filter((e) => e.ligne).map((e) => `${e.mode} ${e.ligne}`);
+  const resume = `trajet de ${d.de} à ${d.a} : ${d.minutes} min${lignes.length ? ` (${lignes.join(", ")})` : d.mode === "pied" ? " à pied" : d.mode === "voiture" ? " en voiture" : ""}${d.repli ? `. ${d.repli}` : ""}`;
+  return { ok: true, titre: `Trajet · ${d.a}`.slice(0, 60), donnees: { itineraire: d }, resume: resume.slice(0, 200), boutons: [{ libelle: "Plein écran", genre: "ouvrir", cible: { ecran: "explorer" } }] };
+}
+
 async function resoudreExplorer(ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {
+  if (ref.itineraire && typeof ref.itineraire === "object") return resoudreTrajet(ref.itineraire as RefItineraire, ctx);
   // Résolveur minimal (phase A) : le centre est la maison, arrondie au centième (≈ 1 km) ; une recherche ou un
   // lieu d'igor-geo est passé tel quel à la carte, qui le cherche elle-même par sa porte (pas d'igor-geo ici).
   const etats = await ctx.etats().catch(() => [] as EtatHa[]);
@@ -195,7 +213,6 @@ export function enregistrerResolveursDeBase(): void {
   sansDonnees("calculatrice", () => "calculatrice");
   sansDonnees("tableau", (r) => `tableau « ${String(r.titre).slice(0, 40)} »`);
   sansDonnees("camera", () => "caméra", (r) => [String(r.entite)]);
-  sansDonnees("homelab", () => "home lab");
   sansDonnees("graphique", (r) => `graphique sur ${r.heures} h`, (r) => r.entites as string[]);
   sansDonnees("recette", (r) => `recette en ${(r.etapes as unknown[]).length} étape(s)`);
 }

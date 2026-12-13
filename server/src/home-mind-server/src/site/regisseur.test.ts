@@ -36,6 +36,7 @@ describe("choisir (ordre fixe)", () => {
 });
 
 describe("TableauToile (version, 20 s entre deux modes)", () => {
+
   it("un plan publié passe en toile, la version augmente", () => {
     let t = 100 * S;
     const tab = new TableauToile(() => t);

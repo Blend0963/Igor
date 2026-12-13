@@ -8,7 +8,9 @@
 // liste, les fiches, la pile des feuilles et les appels. Le second tourne avec le vrai mapbox-gl (cards/node_modules,
 // style vide, pas de tuiles) : le toucher sur la carte, les pictogrammes, les boutons, le trajet gardé, le cadrage.
 // Le Nginx du mur est imité par le banc (toile-banc.mjs) : un chemin ou des paramètres qu'il refuserait → 404.
+// Les écrans se rejoignent par la barre (Maison), l'accueil (Explorer) et le glisser ; l'essai passe par l'API de l'écran.
 import { playwright, check, bilan, ouvrirMur, dansToile, toucher, attendre, capture, accueil, MOTEUR_CARTE, ARGS_CARTE } from "./toile-banc.mjs";
+const aller = (page, nom) => page.evaluate((n) => document.querySelector("igor-toile").veille.aller(n), nom).then(() => page.waitForTimeout(300));
 
 const { chromium } = playwright();
 const browser = await chromium.launch({ args: ARGS_CARTE });
@@ -69,7 +71,7 @@ function geo(chemin, q, m, b) {
   return null;
 }
 async function versExplorer(page) {
-  await toucher(page, (r) => r.querySelector(".rangee .vers-explorer"));
+  await aller(page, "explorer");
   await page.waitForTimeout(500);
 }
 async function chercher(page, q) {
@@ -446,6 +448,10 @@ else {
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Effacer le trajet"));
   await page.waitForTimeout(300);
   check("« Effacer le trajet » l'efface de la carte, et sa pastille", !(await trace()) && await dansToile(page, (r) => r.querySelector(".trajet-pastille").hidden));
+  // Un trajet venu d'une pièce (« Ouvrir l'Explorer », événement « trajet-mur ») : il devient le trajet gardé.
+  await dansToile(page, (r) => { r.dispatchEvent(new CustomEvent("trajet-mur", { detail: { itineraire: { a: "Gare de la Pièce", minutes: 12, tracé: [{ pied: true, coords: [[4.84, 45.76], [4.842, 45.762]] }, { couleur: "#3366cc", coords: [[4.842, 45.762], [4.85, 45.77]] }] } } })); });
+  await page.waitForTimeout(400);
+  check("un trajet venu d'une pièce est tracé et gardé, avec sa pastille « Maison → Gare de la Pièce · 12 min »", (await trace()) && (await dansToile(page, (r) => { const p = r.querySelector(".trajet-pastille"); return !p.hidden && p.textContent.startsWith("→Maison → Gare de la Pièce · 12 min"); })));
   check("aucune fenêtre ouverte hors du kiosque, aucun lien suivi", site.fenetres === 0 && page.url().endsWith("/site/app/mur/"));
   check("aucune erreur dans la page (avec la carte)", !site.erreurs);
   if (process.argv.includes("--dehors")) console.log("adresses extérieures demandées par la page : " + ([...new Set(site.dehors)].join(", ") || "aucune"));

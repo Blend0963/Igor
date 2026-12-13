@@ -264,12 +264,29 @@
       var racine = pan.getRootNode && pan.getRootNode(), k = racine && racine.querySelector && racine.querySelector("igor-clavier");
       if (k && !k.hidden && typeof k.fermer === "function") k.fermer();
     }
+    // Un trajet venu d'une pièce (« Ouvrir l'Explorer ») : il devient le trajet gardé de l'Explorer, comme celui
+    // d'une fiche (pastille « Trajet vers … », remis quand la carte est prête ou repart, « Effacer le trajet »).
+    // La destination est le bout du tracé, nommée par la pièce (`a`).
+    function trajetMur(e) {
+      var it = e && e.detail && e.detail.itineraire;
+      if (!it || !Array.isArray(it.tracé) || !it.tracé.length) return;
+      var route = { legs: it.tracé.map(function (g) { return { mode: g && g.pied ? "pedestrian" : "transit", color: g && g.couleur, coords: g && g.coords }; }) };
+      var seg = it.tracé[it.tracé.length - 1], c = seg && Array.isArray(seg.coords) ? seg.coords[seg.coords.length - 1] : null;
+      var nom = exTexte(String(it.a || ""), 60) || "la destination";
+      if (!c || !isFinite(c[0]) || !isFinite(c[1]) || Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90) { surCarte.tracer(route); return; }
+      // Une fiche d'itinéraire ouverte sur un autre lieu s'en va : la pastille dit le nouveau trajet.
+      pile = pile.filter(function (n) { return n.t !== "itineraire"; });
+      replie = pile.length > 0;
+      afficher();
+      ctx.tracerTrajet({ name: nom, lat: Number(c[1]), lon: Number(c[0]) }, route, 0, typeof it.minutes === "number" && isFinite(it.minutes) ? Math.round(it.minutes) : undefined);
+    }
     // Pendant la frappe, la recherche et ses résultats montent juste au-dessus du clavier.
     function suivreClavier() {
       if (ecoute) return;
       var racine = pan.getRootNode && pan.getRootNode();
       if (!racine || !racine.addEventListener) return;
       ecoute = true;
+      racine.addEventListener("trajet-mur", trajetMur);
       function placer() {
         var k = racine.querySelector && racine.querySelector("igor-clavier");
         if (!visible || !k || k.hidden) { bas.style.bottom = ""; return; }
