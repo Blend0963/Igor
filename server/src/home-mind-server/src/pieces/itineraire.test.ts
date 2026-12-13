@@ -64,6 +64,22 @@ describe("reconnaitreTrajet (niveau 1, sans modèle)", () => {
     expect(reconnaitreTrajet("comment je vais mieux")).toBeUndefined();
     expect(reconnaitreTrajet("éteins la lumière, comment aller à la cave")).toBeUndefined();
   });
+  it("un verbe d'état dans la destination : ce n'est pas une demande", () => {
+    expect(reconnaitreTrajet("est-ce que le trajet à pied est long")).toBeUndefined();
+    expect(reconnaitreTrajet("le trajet à Lyon est bloqué")).toBeUndefined();
+  });
+  it("une interpellation ou une salutation en tête est retirée", () => {
+    expect(reconnaitreTrajet("bonjour, comment aller à Lyon")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
+    expect(reconnaitreTrajet("Igor, comment aller à Lyon ?")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
+    expect(reconnaitreTrajet("dis Igor, comment aller à Lyon")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
+    expect(reconnaitreTrajet("salut, itinéraire jusqu'à Nation")).toEqual({ de: "maison", a: { recherche: "Nation" } });
+  });
+  it("« pour demain » coupe la destination, « depuis chez moi » en est retiré", () => {
+    expect(reconnaitreTrajet("trajet jusqu'à Lyon pour demain")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
+    expect(reconnaitreTrajet("comment aller à Lyon pour ce soir")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
+    expect(reconnaitreTrajet("comment aller à Lyon depuis chez moi")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
+    expect(reconnaitreTrajet("itinéraire jusqu'à Lyon depuis la maison en voiture")).toEqual({ de: "maison", a: { recherche: "Lyon" }, mode: "voiture" });
+  });
   it("une adresse garde son « de » ; la destination s'arrête aux mots de temps", () => {
     expect(reconnaitreTrajet("comment aller au 12 rue de la Paix à Paris")).toEqual({ de: "maison", a: { recherche: "12 rue de la Paix à Paris" } });
     expect(reconnaitreTrajet("comment je vais à l'école demain")).toEqual({ de: "maison", a: { recherche: "l'école" } });
@@ -125,6 +141,31 @@ describe("resoudreItineraire", () => {
     expect(r2.ok && r2.donnees.mode).toBe("voiture");
   });
 
+  it("une exception du relais pendant les transports (délai, réponse trop grosse) : le même repli qu'une panne", async () => {
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, coords: [[2.3638, 48.8675], [2.3258, 48.8233]] } };
+    const appels: string[] = [];
+    let n = 0;
+    const geo: GeoItineraire = {
+      enabled: true,
+      internal: async (_m, path, _w, body) => {
+        appels.push(path + ((body as { mode?: string })?.mode ?? ""));
+        if (path.endsWith("car_search")) return { status: 200, body: { results: [ORLEANS] } };
+        if (n++ === 0) throw new Error("too large");
+        return { status: 200, body: voiture };
+      },
+    };
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
+    expect(r.ok && r.donnees.mode).toBe("voiture");
+    expect(appels[2]).toBe("/geo/call/routecar");
+  });
+
+  it("« aucun itinéraire » est un trajet introuvable : pas de repli", async () => {
+    const { geo, appels } = faux([recherche(ORLEANS), { body: { enabled: true, ok: false, error: "Aucun itinéraire trouvé" } }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
+    expect(r.ok).toBe(false);
+    expect(appels).toHaveLength(2);
+  });
+
   it("aucun trajet en transports trouvé : pas de repli, une erreur", async () => {
     const { geo, appels } = faux([recherche(ORLEANS), { body: { enabled: true, ok: false, error: "pas de transports en commun pour ce trajet" } }]);
     const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON);
@@ -132,7 +173,7 @@ describe("resoudreItineraire", () => {
     expect(appels).toHaveLength(2);
   });
 
-  it("sans clé HERE, sous 3 km : à pied", async () => {
+  it("sans clé HERE, sous 2 km : à pied", async () => {
     const proche = { name: "Gare de l'Est", lat: 48.877, lon: 2.359 };
     const pied = { enabled: true, ok: true, route: { mode: "pedestrian", duration: 600, distance: 700, coords: [[2.3638, 48.8675], [2.359, 48.877]] } };
     const { geo, appels } = faux([recherche(proche), { body: { enabled: false, ok: false, error: "x" } }, { body: pied }]);

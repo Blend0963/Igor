@@ -11,7 +11,7 @@
  *     trajet   POST /geo/call/route {from: [lat, lon], to: [lat, lon], mode: "transit"|"car"|"pedestrian", alternatives}
  *              → {enabled, ok, route: {mode, duration (s), distance (m), coords: [[lon, lat]…], legs?: [étapes]}}
  *   (nives/rootfs/opt/nives/__init__.py : `_route`, `_search` ; geo/README.md, « Itinéraire en transports en commun ».)
- * - Sans clé HERE (`enabled: false`) : repli à pied sous 3 km, en voiture au-delà, avec une phrase claire.
+ * - Sans clé HERE (`enabled: false`) : repli à pied sous 2 km, en voiture au-delà, avec une phrase claire.
  * - La position de la maison ne sert qu'à demander le trajet : elle n'est écrite dans aucun journal ni dans le
  *   résumé du modèle ; le tracé est arrondi (1 m) et allégé (300 points au plus par étape).
  */
@@ -68,7 +68,13 @@ const MODE_FIN = /\s+(?:en (?:voiture|auto)|a pied|en transports?(?: en commun)?
 /** Un mot de commande de la maison dans le début de la phrase : ce n'est pas une demande de trajet. */
 const COMMANDE = /\b(?:allume|allumer|eteins|eteindre|ouvre|ouvrir|ferme|fermer|lumieres?|baisse|monte|mets|met|active|desactive|lance|joue|coupe|regle|volet|volets|chauffage|prise)\b/;
 /** Où s'arrête la destination : un mot de temps (demain, ce soir, à 8 h, lundi…). */
-const TEMPS_FIN = /\s+(?:demain|apres-demain|ce (?:soir|matin|midi|week-end)|cet apres-midi|aujourd'hui|maintenant|tout de suite|dans \d+|(?:a|vers) \d{1,2} ?(?:h|heures?)(?: ?\d{2})?|(?:a|vers) \d{1,2}:\d{2}|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b.*$/;
+/** Le départ dit après la destination (« … depuis chez moi ») : retiré de la destination. */
+const DEPUIS_MAISON = /\s+depuis (?:chez moi|chez nous|la maison|ma maison)\b/;
+/** Un verbe d'état dans une destination : une constatation, pas une demande. */
+const ETAT = /\b(?:est|sont|etait|etaient|sera|seront)\b/;
+/** Une interpellation ou une salutation suivie d'une virgule, en tête. */
+const APPEL = /^(?:(?:bonjour|bonsoir|salut|coucou|hey|dis|ok)[\s,]+)?igor\s*,\s*|^(?:bonjour|bonsoir|salut|coucou|hey)\s*,\s*/;
+const TEMPS_FIN = /\s+(?:demain|apres-demain|ce (?:soir|matin|midi|week-end)|cet apres-midi|aujourd'hui|maintenant|tout de suite|dans \d+|(?:a|vers) \d{1,2} ?(?:h|heures?)(?: ?\d{2})?|(?:a|vers) \d{1,2}:\d{2}|pour (?:demain|apres-demain|ce|cet|cette|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d)|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b.*$/;
 // La tournure de déplacement, en tête de demande (quelques mots de politesse avant, aucune commande) :
 // « trajet », « itinéraire », « comment aller / se rendre / je vais / on va », « pour aller ».
 const TOURNURE = "(?:trajet|itineraire|comment (?:aller|se rendre|je vais|on va|y aller)|pour aller|pour se rendre)";
@@ -87,9 +93,14 @@ function propre(s: string): string {
  */
 export function reconnaitreTrajet(question: string): RefItineraire | undefined {
   if (typeof question !== "string") return undefined;
-  const brut = question.replace(/\s+/g, " ").trim();
+  let brut = question.replace(/\s+/g, " ").trim();
   if (!brut || brut.length > 160) return undefined;
-  const plie = plier(brut);
+  let plie = plier(brut);
+  const appel = APPEL.exec(plie);
+  if (appel) {
+    brut = brut.slice(appel[0].length);
+    plie = plie.slice(appel[0].length);
+  }
 
   // Le mode dit en fin de phrase (« … en voiture », « … à pied »), puis la politesse.
   let p = plie.replace(/\s*(?:s'il (?:te|vous) plait|stp|svp|merci)[\s.!?]*$/, "").replace(/[\s.!?]+$/, "");
@@ -105,10 +116,12 @@ export function reconnaitreTrajet(question: string): RefItineraire | undefined {
     if (destination) {
       const c = TEMPS_FIN.exec(plier(t));
       if (c) t = t.slice(0, c.index);
+      const d = DEPUIS_MAISON.exec(plier(t));
+      if (d) t = t.slice(0, d.index) + t.slice(d.index + d[0].length);
     }
     const texte = propre(t).slice(0, 100);
     const f = plier(texte);
-    if (!f || f.length < 2 || TEMPS.test(f)) return undefined;
+    if (!f || f.length < 2 || TEMPS.test(f) || ETAT.test(f)) return undefined;
     return MAISON.test(f) ? { de: "maison" } : { recherche: texte };
   };
   const fini = (de: "maison" | { recherche: string }, a: { recherche: string }): RefItineraire => ({ de, a, ...(mode ? { mode } : {}) });
@@ -239,10 +252,11 @@ const GEO_MODE = { voiture: "car", pied: "pedestrian", transports: "transit" } a
 type Trajet = { route: unknown } | { introuvable: true; erreur: string } | { panne: true; erreur: string };
 
 async function trajet(geo: GeoItineraire, de: Lieu, a: Lieu, mode: ModeItineraire): Promise<Trajet> {
-  const b = await appeler(geo, "POST", "/geo/call/route", { from: [de.lat, de.lon], to: [a.lat, a.lon], mode: GEO_MODE[mode], alternatives: 0 }, REPONSE_MAX);
+  // Une exception du relais (délai dépassé, réponse trop grosse, relais coupé) vaut une panne du service.
+  const b = await appeler(geo, "POST", "/geo/call/route", { from: [de.lat, de.lon], to: [a.lat, a.lon], mode: GEO_MODE[mode], alternatives: 0 }, REPONSE_MAX).catch(() => undefined);
   if (objet(b) && b.ok === true && objet(b.route)) return { route: b.route };
   // Un trajet introuvable (HERE répond, rien à proposer) n'est pas une panne : pas de repli.
-  if (objet(b) && b.enabled === true && b.ok === false && /pas de transports|aucun trajet|no route/i.test(String(b.error ?? ""))) {
+  if (objet(b) && b.enabled === true && b.ok === false && /pas de transports|pas d'itin[eé]raire|aucun (?:trajet|itin[eé]raire)|no route/i.test(String(b.error ?? ""))) {
     return { introuvable: true, erreur: mode === "transports" ? "Aucun trajet en transports en commun n'a été trouvé." : "Aucun trajet n'a été trouvé." };
   }
   if (objet(b) && b.enabled === false) return { panne: true, erreur: "Le calcul d'itinéraire n'est pas disponible." };
