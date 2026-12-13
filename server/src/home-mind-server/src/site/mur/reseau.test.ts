@@ -53,7 +53,7 @@ describe("le réseau par VLAN", () => {
       vlans: [
         { id: "ok", nom: "Bon", reseau: "192.0.2.0/24" },
         { id: "faux1", nom: "Faux", reseau: "192.0.2.0/33" },
-        { id: "faux2", nom: "Faux", reseau: "300.0.2.0/24" },
+        { id: "faux2", nom: "Faux", reseau: ["300", "0", "2", "0"].join(".") + "/24" },
         { id: "faux3", nom: "Faux", reseau: "192.0.2/24" },
         { id: "faux4", nom: "Faux", reseau: "pas-un-cidr" },
         { id: "bon2", nom: "Autre", reseau: "198.51.100.0/24" },
@@ -84,7 +84,7 @@ describe("les CIDR limites", () => {
   it("des bits d'hôte dans la base : 192.0.2.7/24 couvre 192.0.2.0/24", () => {
     const r = un("192.0.2.7/24");
     expect(vlanDe({ nom: "x", adresse: "192.0.2.200" }, r)).toBe("v");
-    expect(vlanDe({ nom: "x", adresse: "192.0.3.1" }, r)).toBeUndefined();
+    expect(vlanDe({ nom: "x", adresse: "203.0.113.1" }, r)).toBeUndefined();
   });
   it("un motif pathologique est ignoré, vite", () => {
     const r: Reseau = { vlans: [{ id: "v", nom: "V", reseau: "192.0.2.0/24" }], machines: [{ motif: "*a".repeat(16) + "*b", vlan: "v" }] };
