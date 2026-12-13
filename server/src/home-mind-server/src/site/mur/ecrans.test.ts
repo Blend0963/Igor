@@ -122,7 +122,7 @@ describe("les écrans du mur", () => {
 
   it("sert la maison sans jeton, puis une pièce avec ses jetons", async () => {
     const v: any = await (await get("/toile/maison")).json();
-    expect(v.pieces.map((p: { id: string }) => p.id)).toEqual(["salon", "ailleurs"]);
+    expect(v.pieces.map((p: { id: string }) => p.id)).toEqual(["salon", "lumieres", "securite"]);
     expect(v.reseau).toBe(true);
     expect(JSON.stringify(v)).not.toContain("jetons");
     const salon: any = await (await get("/toile/maison/salon")).json();

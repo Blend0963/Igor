@@ -23,7 +23,7 @@ const TOUS = [CONSOLE, PROJECTEUR, SOURCE_SEULE, ENCEINTE, TABLETTE, VENTILO_SIM
 function boutons() {
   const jetons = new JetonsAction();
   const f = fabriqueJetons({ porte: "mur", personne: "maison", role: "mur", appareil: "m1" }, { peutAppeler: () => true, son: true }, jetons);
-  const d = detailPiece(vueMaison(TOUS, [], () => true), "maison", f)!;
+  const d = detailPiece(vueMaison(TOUS, [{ nom: "Maison", entites: TOUS.map((e) => e.entity_id) }], () => true), "maison", f)!;
   const de = (id: string) => d.appareils.find((a) => a.entite === id)!;
   return { de, jetons };
 }

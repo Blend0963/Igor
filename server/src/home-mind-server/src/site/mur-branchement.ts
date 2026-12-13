@@ -274,7 +274,9 @@ export function brancherMur(o: {
           const reach = await o.reachOf(role);
           return { lisible: (id) => reach.mayRead(id), droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true } };
         },
-        proprietaire: (appareil) => o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner,
+        // Un mur est un écran de la maison : il n'a souvent pas de personne à lui. Sans elle, c'est le propriétaire d'Igor
+        // (réglage `proprietaire`) : sans ce repli, « Au téléphone » répondait « aucun téléphone » (404) sans rien envoyer.
+        proprietaire: (appareil) => o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner || o.proprietaire?.() || undefined,
         ...(ecrans.agenda ? { agenda: ecrans.agenda } : {}),
         passages,
         regles: () => regles,

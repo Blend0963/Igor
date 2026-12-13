@@ -7,6 +7,8 @@
 - **Homelab** : noms de machines nettoyés, « refusé ×8 » devient « 8 blocages ».
 - **Diagnostic de la carte Explorer** : deux lignes de plus, « WebGL 2 : oui/non » et le moteur de rendu, pour savoir si l'écran du mur peut dessiner les monuments 3D de Mapbox.
 - **Accueil et notifications** : « Tout éteindre » et les raccourcis du bas respirent ; « Toucher encore pour tout effacer » est centré dans son bouton.
+- **Maison** : plus de rubrique « Ailleurs / Autre ». Seuls les appareils de la maison apparaissent (lumières, prises, ventilateurs, volets, climat, médias, serrures, aspirateurs, humidificateurs), rangés par pièce, et ce qui n'a pas de pièce va dans des groupes clairs (Prises, Médias, Climat, Volets…). Les capteurs, les entités de diagnostic ou de configuration et les boutons techniques n'y sont plus. Les **scènes** de Home Assistant sont en tête de la section Lumières (un toucher les active) et les **ambiances** (scripts et boutons, comme un « mode cinéma ») ont leur section « Ambiances ».
+- **Explorer, « Au téléphone »** : le mur n'ayant souvent pas de personne à lui, l'envoi ne trouvait aucun téléphone et rien ne partait ; il passe maintenant par le propriétaire d'Igor.
 
 ## 0.90.0 — Le mur complet : la page d'administration d'Igor, au doigt
 

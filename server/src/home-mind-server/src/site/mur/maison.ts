@@ -77,7 +77,15 @@ export interface VueMaison {
 }
 
 /** Les domaines qu'on commande depuis le mur. */
-export const COMMANDABLES = new Set(["light", "switch", "fan", "cover", "media_player", "lock", "alarm_control_panel", "scene", "script", "button", "input_button", "input_boolean", "climate", "vacuum"]);
+export const COMMANDABLES = new Set(["light", "switch", "fan", "cover", "media_player", "lock", "alarm_control_panel", "scene", "script", "button", "input_button", "input_boolean", "climate", "vacuum", "humidifier"]);
+/** Ce que l'onglet Maison montre : les appareils de la maison, les scènes et les ambiances (scripts et boutons d'ambiance). Ni capteur, ni bouton technique. */
+export const AFFICHES = new Set(["light", "switch", "fan", "cover", "climate", "media_player", "lock", "alarm_control_panel", "vacuum", "humidifier", "scene", "script", "input_button"]);
+/** Les groupes par type des entités sans pièce, au nom clair. */
+export const GROUPES_TYPE: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+  ["scenes", "Scènes", ["scene"]], ["ambiances", "Ambiances", ["script", "input_button"]], ["lumieres", "Lumières", ["light"]],
+  ["prises", "Prises", ["switch"]], ["volets", "Volets", ["cover"]], ["media", "Médias", ["media_player"]],
+  ["climat", "Climat", ["climate", "fan", "humidifier"]], ["securite", "Sécurité", ["lock", "alarm_control_panel"]], ["aspirateurs", "Aspirateurs", ["vacuum"]],
+];
 /** Les entités du réseau et du home lab : des motifs génériques sur l'identifiant, jamais un nom de la maison. */
 export const MOTIF_RESEAU = /(^|[._])(opnsense|pfsense|proxmox|pve|qemu|lxc|vm_?\d*|docker|portainer|truenas|nas|wan|lan|vlan|gateway|passerelle|routeur|router|unifi|homelab|serveur|server|hyperviseur|firewall|wireguard|vpn|uptime|speedtest)([._]|\d|$)/;
 export const MAX_APPAREILS = 160;
@@ -100,7 +108,7 @@ const nomBrutDe = (e: EtatHa): string => {
 function ongletDe(e: EtatHa): Onglet {
   const d = domaine(e.entity_id);
   const classe = typeof e.attributes?.device_class === "string" ? e.attributes.device_class : "";
-  if (d === "light") return "lumieres";
+  if (d === "light" || d === "scene") return "lumieres";
   if (d === "cover") return /gate|garage|door/.test(classe) || /portail|garage/.test(e.entity_id) ? "securite" : "volets";
   if (d === "media_player") return "tele";
   if (d === "lock" || d === "alarm_control_panel") return "securite";
@@ -199,7 +207,10 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   const parId = new Map(etats.map((e) => [e.entity_id, e]));
   const garde = (id: string): EtatHa | undefined => {
     const e = parId.get(id);
-    return e && COMMANDABLES.has(domaine(id)) && !estReseau(id) && lisible(id) ? e : undefined;
+    if (!e || !AFFICHES.has(domaine(id)) || estReseau(id) || !lisible(id)) return undefined;
+    // Un script ou un bouton technique (ou caché) n'est pas une ambiance.
+    if ((domaine(id) === "script" || domaine(id) === "input_button") && technique(e, registre)) return undefined;
+    return e;
   };
   const vues: PieceVue[] = [];
   const vus = new Set<string>();
@@ -231,7 +242,15 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   }
   // Rangés par appareil, puis par nom : ce qui va ensemble se suit.
   reste.sort((a, b) => (a.appareil ?? a.nom).localeCompare(b.appareil ?? b.nom, "fr") || a.nom.localeCompare(b.nom, "fr"));
-  if (reste.length) vues.push({ id: vues.length ? "ailleurs" : "maison", nom: vues.length ? "Ailleurs" : "Toute la maison", appareils: reste });
+  // Sans pièce : des groupes par type au nom clair (plus de fourre-tout « Ailleurs »).
+  for (const [gid, nom, doms] of GROUPES_TYPE) {
+    const appareils = reste.filter((a) => doms.includes(a.domaine));
+    if (!appareils.length) continue;
+    let id = gid;
+    while (ids.has(id)) id += "-2";
+    ids.add(id);
+    vues.push({ id, nom, appareils });
+  }
   const reseau = etats.filter((e) => estReseau(e.entity_id) && lisible(e.entity_id) && montrableReseau(e, registre)).slice(0, MAX_RESEAU).map((e) => vu(e, "reseau", registre));
   return { pieces: vues, reseau };
 }
