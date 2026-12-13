@@ -123,7 +123,7 @@
     function ouvrirSurOrdinateur(url) {
       return poster("/toile/pages/ouvrir", { url: String(url) }).then(function (j) {
         return j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.";
-      }, function () { return "Impossible d'ouvrir cette page."; });
+      }, function (err) { return err === "privee" ? "Cette adresse est privée : elle ne s'ouvre pas d'ici (seulement depuis les pages d'administration)." : "Impossible d'ouvrir cette page."; });
     }
     // Une saisie au clavier flottant du mur (clavier.js), avec son bouton.
     function saisie(parent, invite, libelle, action) {
@@ -400,7 +400,7 @@
         }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
       });
       bouton(e.bas, "Au téléphone", function () {
-        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function () { dire("L'envoi n'est pas passé.", true); });
+        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
       });
       bouton(e.bas, "Sur l'ordinateur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); }); });
       bouton(e.bas, "Épingler", function () {

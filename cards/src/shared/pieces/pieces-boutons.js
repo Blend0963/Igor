@@ -1,6 +1,7 @@
   // ----- les boutons d'une pièce et de la suite (contrat v1, § 3) -----
   // ⚡ action : POST <ctx.agir> {jeton} ; une action lourde répond {ok: false, confirmer} : la question est
-  //   posée ici, et le même jeton repart avec confirme: true. Le bouton ne porte jamais de commande.
+  //   posée ici, et le même jeton repart avec confirme: true et le nonce de la réponse (30 s ; sans lui, le serveur
+  //   repose la question). Le bouton ne porte jamais de commande.
   // ✦ demande : son texte part comme le message suivant de la personne (ctx.envoyer).
   // local : l'écran agit seul (ctx.local, par exemple changer le lieu d'une météo).
   // ouvrir : l'écran ouvre une de ses vues (ctx.ouvrir), sinon le bouton est grisé.
@@ -18,7 +19,7 @@
     if (!ctx || !ctx.agir) { etat.textContent = "Pas d'action possible ici."; etat.className = "p-etat err"; return Promise.resolve(false); }
     etat.textContent = "…"; etat.className = "p-etat";
     var corps = { jeton: jeton };
-    if (confirme) corps.confirme = true;
+    if (confirme) { corps.confirme = true; if (typeof confirme === "string") corps.nonce = confirme; }
     return piecesDemander(ctx.agir, corps).then(function (r) {
       var b = r.corps || {};
       if (r.status === 200 && b.ok) {
@@ -26,14 +27,14 @@
         if (Array.isArray(b.etats) && ctx.etats) { try { ctx.etats(b.etats); } catch (e) { igorFault(null, e); } }
         return true;
       }
-      if (r.status === 200 && b.ok === false && typeof b.confirmer === "string" && !confirme) {
+      if (r.status === 200 && b.ok === false && typeof b.confirmer === "string") {
         etat.textContent = "";
         var q = el("span", "p-confirmer", ligne);
         el("span", "p-etat", q, piecesTexte(b.confirmer, 160) + " ");
         var oui = el("button", "oui", q, "Confirmer"); oui.type = "button";
         var non = el("button", "", q, "Annuler"); non.type = "button";
         non.addEventListener("click", function () { q.remove(); etat.textContent = "Rien n'a été fait."; });
-        oui.addEventListener("click", function () { q.remove(); piecesAgir(ctx, jeton, ligne, etat, true); });
+        oui.addEventListener("click", function () { q.remove(); piecesAgir(ctx, jeton, ligne, etat, typeof b.nonce === "string" ? b.nonce : true); });
         return false;
       }
       etat.textContent = piecesErreur(r); etat.className = "p-etat err";

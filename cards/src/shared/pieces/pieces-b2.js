@@ -59,6 +59,15 @@
     if (action) b.addEventListener("click", action);
     return b;
   }
+  // « Ouvrir sur l'ordinateur » : la réponse du mur (ouvert, refusé parce que l'adresse est privée…) s'écrit sous le bouton.
+  function b2Lien(parent, texte, lien, url) {
+    var b = b2Bouton(parent, texte, function () {
+      var r = lien(url);
+      if (r && typeof r.then === "function") r.then(function (t) { if (typeof t === "string") etat.textContent = t; });
+    });
+    var etat = el("div", "sous lien-etat", parent, "");
+    return b;
+  }
   // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
   function b2Pochette(parent, url) {
     var p = el("div", "poch", parent);
@@ -257,7 +266,7 @@
         var li = el("div", "ligne" + (x.passe ? " passe" : x.enCours ? " encours" : ""), l);
         el("span", "h", li, x.journee ? "Jour" : piecesTexte(x.debut, 5));
         el("span", "x", li, piecesTexte(x.titre, 120) + (x.lieu ? " · " + piecesTexte(x.lieu, 60) : ""));
-        if (x.lien && this.ctx.lien && !x.passe) b2Bouton(li, "Ouvrir le lien sur l'ordinateur", () => this.ctx.lien(String(x.lien)));
+        if (x.lien && this.ctx.lien && !x.passe) b2Lien(li, "Ouvrir le lien sur l'ordinateur", this.ctx.lien, String(x.lien));
       });
     }
     // ----- tâches et courses -----
@@ -285,7 +294,7 @@
       var url = String(this.d.url || (this.ref && this.ref.url) || "");
       var b = el("div", "btns", c);
       b2Bouton(b, "Lire ici", () => this.ctx.lirePage(url)).disabled = !this.ctx.lirePage || !/^https:\/\//.test(url);
-      b2Bouton(b, "Ouvrir sur l'ordinateur", () => this.ctx.lien(url)).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
+      b2Lien(b, "Ouvrir sur l'ordinateur", (u) => this.ctx.lien(u), url).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
     }
     // ----- suivi (épinglé : une ligne qui se déplie) -----
     dessiner_suivi(c) {

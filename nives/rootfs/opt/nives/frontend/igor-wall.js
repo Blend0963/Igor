@@ -22459,7 +22459,7 @@
   // Le mur est un écran tactile en portrait (1080 × 1920), sans clavier ni souris :
   // chaque cible fait au moins 64 px, rien ne dépend du survol, et chaque écran a une
   // sortie au doigt toujours visible. Les animations ne touchent que transform et
-  // opacity (la puce graphique du ThinkPad). Tout texte venu du plan passe par
+  // opacity (la puce graphique de l'ordinateur du mur). Tout texte venu du plan passe par
   // textContent (el()), jamais par innerHTML.
   var TOILE_VARS = [
     ":host { --t-bg: #131211; --t-card: #1b1a18; --t-card2: #22201e; --t-line: #2c2a27; --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6b665e;",
@@ -23369,7 +23369,8 @@
   }
   // ----- les boutons d'une pièce et de la suite (contrat v1, § 3) -----
   // ⚡ action : POST <ctx.agir> {jeton} ; une action lourde répond {ok: false, confirmer} : la question est
-  //   posée ici, et le même jeton repart avec confirme: true. Le bouton ne porte jamais de commande.
+  //   posée ici, et le même jeton repart avec confirme: true et le nonce de la réponse (30 s ; sans lui, le serveur
+  //   repose la question). Le bouton ne porte jamais de commande.
   // ✦ demande : son texte part comme le message suivant de la personne (ctx.envoyer).
   // local : l'écran agit seul (ctx.local, par exemple changer le lieu d'une météo).
   // ouvrir : l'écran ouvre une de ses vues (ctx.ouvrir), sinon le bouton est grisé.
@@ -23387,7 +23388,7 @@
     if (!ctx || !ctx.agir) { etat.textContent = "Pas d'action possible ici."; etat.className = "p-etat err"; return Promise.resolve(false); }
     etat.textContent = "…"; etat.className = "p-etat";
     var corps = { jeton: jeton };
-    if (confirme) corps.confirme = true;
+    if (confirme) { corps.confirme = true; if (typeof confirme === "string") corps.nonce = confirme; }
     return piecesDemander(ctx.agir, corps).then(function (r) {
       var b = r.corps || {};
       if (r.status === 200 && b.ok) {
@@ -23395,14 +23396,14 @@
         if (Array.isArray(b.etats) && ctx.etats) { try { ctx.etats(b.etats); } catch (e) { igorFault(null, e); } }
         return true;
       }
-      if (r.status === 200 && b.ok === false && typeof b.confirmer === "string" && !confirme) {
+      if (r.status === 200 && b.ok === false && typeof b.confirmer === "string") {
         etat.textContent = "";
         var q = el("span", "p-confirmer", ligne);
         el("span", "p-etat", q, piecesTexte(b.confirmer, 160) + " ");
         var oui = el("button", "oui", q, "Confirmer"); oui.type = "button";
         var non = el("button", "", q, "Annuler"); non.type = "button";
         non.addEventListener("click", function () { q.remove(); etat.textContent = "Rien n'a été fait."; });
-        oui.addEventListener("click", function () { q.remove(); piecesAgir(ctx, jeton, ligne, etat, true); });
+        oui.addEventListener("click", function () { q.remove(); piecesAgir(ctx, jeton, ligne, etat, typeof b.nonce === "string" ? b.nonce : true); });
         return false;
       }
       etat.textContent = piecesErreur(r); etat.className = "p-etat err";
@@ -24276,6 +24277,15 @@
     if (action) b.addEventListener("click", action);
     return b;
   }
+  // « Ouvrir sur l'ordinateur » : la réponse du mur (ouvert, refusé parce que l'adresse est privée…) s'écrit sous le bouton.
+  function b2Lien(parent, texte, lien, url) {
+    var b = b2Bouton(parent, texte, function () {
+      var r = lien(url);
+      if (r && typeof r.then === "function") r.then(function (t) { if (typeof t === "string") etat.textContent = t; });
+    });
+    var etat = el("div", "sous lien-etat", parent, "");
+    return b;
+  }
   // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
   function b2Pochette(parent, url) {
     var p = el("div", "poch", parent);
@@ -24474,7 +24484,7 @@
         var li = el("div", "ligne" + (x.passe ? " passe" : x.enCours ? " encours" : ""), l);
         el("span", "h", li, x.journee ? "Jour" : piecesTexte(x.debut, 5));
         el("span", "x", li, piecesTexte(x.titre, 120) + (x.lieu ? " · " + piecesTexte(x.lieu, 60) : ""));
-        if (x.lien && this.ctx.lien && !x.passe) b2Bouton(li, "Ouvrir le lien sur l'ordinateur", () => this.ctx.lien(String(x.lien)));
+        if (x.lien && this.ctx.lien && !x.passe) b2Lien(li, "Ouvrir le lien sur l'ordinateur", this.ctx.lien, String(x.lien));
       });
     }
     // ----- tâches et courses -----
@@ -24502,7 +24512,7 @@
       var url = String(this.d.url || (this.ref && this.ref.url) || "");
       var b = el("div", "btns", c);
       b2Bouton(b, "Lire ici", () => this.ctx.lirePage(url)).disabled = !this.ctx.lirePage || !/^https:\/\//.test(url);
-      b2Bouton(b, "Ouvrir sur l'ordinateur", () => this.ctx.lien(url)).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
+      b2Lien(b, "Ouvrir sur l'ordinateur", (u) => this.ctx.lien(u), url).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
     }
     // ----- suivi (épinglé : une ligne qui se déplie) -----
     dessiner_suivi(c) {
@@ -25392,7 +25402,9 @@
   function exPastille(parent, mode, ligne, couleur, texte) {
     var pre = mode === "Métro" ? "M " : mode === "RER" ? "RER " : mode === "Tram" && !/^T/i.test(ligne) ? "T" : "";
     var p = el("i", "pastille", parent, (pre + (ligne || mode || "?")).slice(0, 10));
-    p.style.background = couleur || "#6e8494"; p.style.color = texte || "#fff";
+    // Des couleurs venues du service : seulement un « #rrggbb », comme la frise de l'itinéraire (explorer-fiches.js).
+    p.style.background = /^#[0-9a-f]{6}$/i.test(couleur || "") ? couleur : "#6e8494";
+    p.style.color = /^#[0-9a-f]{6}$/i.test(texte || "") ? texte : "#fff";
     return p;
   }
   // « En partant maintenant (6 min à pied), vous attrapez le 1 de 14:10 » : le premier départ qu'on peut attraper.
@@ -26208,7 +26220,7 @@
     function ouvrirSurOrdinateur(url) {
       return poster("/toile/pages/ouvrir", { url: String(url) }).then(function (j) {
         return j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.";
-      }, function () { return "Impossible d'ouvrir cette page."; });
+      }, function (err) { return err === "privee" ? "Cette adresse est privée : elle ne s'ouvre pas d'ici (seulement depuis les pages d'administration)." : "Impossible d'ouvrir cette page."; });
     }
     // Une saisie au clavier flottant du mur (clavier.js), avec son bouton.
     function saisie(parent, invite, libelle, action) {
@@ -26485,7 +26497,7 @@
         }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
       });
       bouton(e.bas, "Au téléphone", function () {
-        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function () { dire("L'envoi n'est pas passé.", true); });
+        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
       });
       bouton(e.bas, "Sur l'ordinateur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); }); });
       bouton(e.bas, "Épingler", function () {

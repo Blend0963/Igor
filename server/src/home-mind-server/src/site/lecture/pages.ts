@@ -4,7 +4,7 @@
  *
  * Plus les **pages d'administration de la maison** (pare-feu, home lab…) : réglées côté serveur seulement
  * (`mur_pages_admin` → `MUR_PAGES_ADMIN`, une ligne « Nom|https://adresse »), jamais écrites dans ce dépôt. Elles
- * s'ouvrent dans le VRAI navigateur du ThinkPad (l'ordre `lien` à l'agent du mur), jamais par le relais de lecture,
+ * s'ouvrent dans le VRAI navigateur de l'ordinateur du mur (l'ordre `lien` à l'agent du mur), jamais par le relais de lecture,
  * qui refuse les adresses privées. Leur adresse ne va pas à la page : seulement leur nom et un identifiant.
  */
 import { createHash } from "node:crypto";

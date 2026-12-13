@@ -2,7 +2,7 @@
   // Le mur est un écran tactile en portrait (1080 × 1920), sans clavier ni souris :
   // chaque cible fait au moins 64 px, rien ne dépend du survol, et chaque écran a une
   // sortie au doigt toujours visible. Les animations ne touchent que transform et
-  // opacity (la puce graphique du ThinkPad). Tout texte venu du plan passe par
+  // opacity (la puce graphique de l'ordinateur du mur). Tout texte venu du plan passe par
   // textContent (el()), jamais par innerHTML.
   var TOILE_VARS = [
     ":host { --t-bg: #131211; --t-card: #1b1a18; --t-card2: #22201e; --t-line: #2c2a27; --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6b665e;",

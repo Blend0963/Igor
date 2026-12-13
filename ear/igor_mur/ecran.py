@@ -2,7 +2,7 @@
 
 Il ouvre aussi les pages que le site demande (ordre `lien`, https seulement : le navigateur du mur, B2) dans
 une fenêtre à part du vrai navigateur (`IGOR_MUR_NAVIGATEUR`, par défaut `xdg-open`), jamais par un shell.
-À ESSAYER SUR LE THINKPAD : la fenêtre à part au-dessus du kiosque n'a été essayée qu'avec un faux lanceur.
+À ESSAYER SUR L'ORDINATEUR DU MUR : la fenêtre à part au-dessus du kiosque n'a été essayée qu'avec un faux lanceur.
 
 Le service se branche sur la prise de l'agent (commande `ecouter`) et reçoit des lignes JSON
 `{"kind":"ecran","value":"off"}`. Il tourne dans la session de l'utilisateur, car `gdbus --session`

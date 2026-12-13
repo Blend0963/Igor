@@ -117,7 +117,9 @@
   function exPastille(parent, mode, ligne, couleur, texte) {
     var pre = mode === "Métro" ? "M " : mode === "RER" ? "RER " : mode === "Tram" && !/^T/i.test(ligne) ? "T" : "";
     var p = el("i", "pastille", parent, (pre + (ligne || mode || "?")).slice(0, 10));
-    p.style.background = couleur || "#6e8494"; p.style.color = texte || "#fff";
+    // Des couleurs venues du service : seulement un « #rrggbb », comme la frise de l'itinéraire (explorer-fiches.js).
+    p.style.background = /^#[0-9a-f]{6}$/i.test(couleur || "") ? couleur : "#6e8494";
+    p.style.color = /^#[0-9a-f]{6}$/i.test(texte || "") ? texte : "#fff";
     return p;
   }
   // « En partant maintenant (6 min à pied), vous attrapez le 1 de 14:10 » : le premier départ qu'on peut attraper.
