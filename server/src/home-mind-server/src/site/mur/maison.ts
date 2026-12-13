@@ -20,6 +20,7 @@
 import { isTechnical, isUnspeakable } from "../../train/house-inventory.js";
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
+import { NOM_PAR_DEFAUT, nomPropre, sansAdresse } from "./noms.js";
 
 export type Onglet = "lumieres" | "volets" | "tele" | "securite" | "autres" | "reseau";
 
@@ -81,10 +82,13 @@ export const MAX_PIECES = 40;
 
 const domaine = (id: string): string => id.slice(0, id.indexOf("."));
 
-function nomDe(e: EtatHa): string {
+/** Le nom montré : le `friendly_name`, jamais une adresse ni un nom d'hôte (site/mur/noms.ts). */
+const nomDe = nomPropre;
+/** Le nom tel que Home Assistant le donne (pour juger si l'entité est « dicible », jamais pour l'afficher). */
+const nomBrutDe = (e: EtatHa): string => {
   const n = e.attributes?.friendly_name;
   return (typeof n === "string" && n.trim() ? n.trim() : e.entity_id.slice(e.entity_id.indexOf(".") + 1).replace(/_/g, " ")).slice(0, 60);
-}
+};
 
 function ongletDe(e: EtatHa): Onglet {
   const d = domaine(e.entity_id);
@@ -134,13 +138,13 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
     ...(unite ? { unite } : {}),
     ...(valeur ? { valeur } : {}),
     ...(typeof classe === "string" && classe.length <= 24 ? { classe } : {}),
-    ...(app ? { appareil: app.nom, appareilId: app.id } : {}),
+    ...(app ? { appareil: sansAdresse(app.nom) || NOM_PAR_DEFAUT, appareilId: app.id } : {}),
   };
 }
 
 const HORODATAGE = /^\d{4}-\d\d-\d\d[T ]\d\d:/;
 /** Ce que le registre cache, et ce que personne ne peut dire (un identifiant de machine dans le nom). */
-const cachee = (e: EtatHa, registre?: RegistreHa): boolean => !!registre?.caches.has(e.entity_id) || isUnspeakable(e.entity_id, nomDe(e));
+const cachee = (e: EtatHa, registre?: RegistreHa): boolean => !!registre?.caches.has(e.entity_id) || isUnspeakable(e.entity_id, nomBrutDe(e));
 /** Une entité du réseau qu'on montre : ni événement, ni horodatage, ni diagnostic ou configuration, ni cachée. */
 function montrableReseau(e: EtatHa, registre?: RegistreHa): boolean {
   if (domaine(e.entity_id) === "event" || e.attributes?.device_class === "timestamp" || HORODATAGE.test(String(e.state))) return false;

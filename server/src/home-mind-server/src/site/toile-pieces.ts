@@ -15,7 +15,7 @@ import { resoudre, type ContexteResolution } from "../pieces/resolveurs.js";
 import { lireComposition, pieceIgorSchema, sorteDe, type Bouton, type Composition, type PieceIgor, type TypePiece } from "../pieces/schema.js";
 import { MAX_CORPS, MAX_PHRASE, normaliser, reconnaitre, RAISON_NIVEAU1, type Piece, type Plan } from "./toile.js";
 import type { SceneCard } from "./scene.js";
-import { reconnaitreTrajet, type RefItineraire } from "../pieces/itineraire.js";
+import { DELAI_GEO, REFUS_GEO, reconnaitreTrajet, type RefItineraire } from "../pieces/itineraire.js";
 
 export interface PlanToile {
   v: 1;
@@ -109,6 +109,11 @@ export async function remplir(plan: PlanToile, ctx: ContexteResolution): Promise
       // Jamais une carte de passages vide : sans arrêt lisible, la pièce est retirée (la phrase reste).
       if (p.type === "passages") return undefined;
       if (p.type === "explorer" && p.ref.itineraire) {
+        // Un trajet refusé au rôle ou resté sans réponse : une pièce texte, jamais une carte vide.
+        if (r.erreur === REFUS_GEO || r.erreur === DELAI_GEO) {
+          echec ??= r.erreur;
+          return versPieceIgor({ type: "texte", corps: r.erreur } as Piece);
+        }
         let dit = r.erreur.replace(/ Ask the person[^]*$/, "");
         if (/^Plusieurs lieux/.test(dit)) dit += " Dites-moi lequel.";
         echec ??= dit;

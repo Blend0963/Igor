@@ -103,7 +103,7 @@ describe("resoudreItineraire", () => {
     expect(d.tracé).toHaveLength(3);
     expect(d.tracé.map((t) => t.pied)).toEqual([true, false, true]);
     expect(d.tracé[1].couleur).toBe("#CEC73D");
-    expect(d.tracé[0].coords[0]).toEqual([2.3638, 48.8675]);
+    expect(d.tracé[0].coords[0]).toEqual([2.364, 48.868]);
     expect(d.etapes).toMatchObject([
       { mode: "à pied", de: "Maison", a: "Gare Saint-Lazare", minutes: 4 },
       { mode: "RER", ligne: "J", couleur: "#CEC73D", de: "Gare Saint-Lazare", a: "Pontoise", minutes: 15 },
@@ -115,7 +115,7 @@ describe("resoudreItineraire", () => {
     expect(appels[0]).toMatchObject({ method: "POST", path: "/geo/call/car_search" });
     expect(appels[0].body.query).toBe("Porte d'Orléans");
     expect(appels[1]).toMatchObject({ method: "POST", path: "/geo/call/route" });
-    expect(appels[1].body).toMatchObject({ from: [MAISON.lat, MAISON.lon], to: [ORLEANS.lat, ORLEANS.lon], mode: "transit" });
+    expect(appels[1].body).toMatchObject({ from: [48.868, 2.364], to: [ORLEANS.lat, ORLEANS.lon], mode: "transit" });
   });
 
   it("sans clé HERE, sur 5 km : un nouvel appel en voiture, et le repli le dit", async () => {
@@ -268,7 +268,7 @@ describe("resoudreItineraire", () => {
 
 describe("la pièce explorer avec un itinéraire", () => {
   const ctx = (geo?: GeoItineraire) => ({
-    ecran: "mur" as const, lisible: () => true, now: () => 0, ...(geo ? { geo } : {}),
+    ecran: "mur" as const, lisible: () => true, now: () => 0, geoNiveau: "carte" as const, ...(geo ? { geo } : {}),
     etats: async () => [{ entity_id: "zone.home", state: "zoning", attributes: { latitude: MAISON.lat, longitude: MAISON.lon } }],
   });
 
@@ -290,5 +290,86 @@ describe("la pièce explorer avec un itinéraire", () => {
   it("sans itinéraire, la carte est comme avant", async () => {
     const r = await resoudre("explorer", { centre: "maison" }, ctx());
     expect(r.ok && r.donnees.itineraire).toBeUndefined();
+  });
+});
+
+describe("la position de la maison part arrondie (M-2)", () => {
+  it("le départ du trajet est au millième de degré, jamais la position exacte", async () => {
+    const exacte = { lat: 48.867512, lon: 2.363847 };
+    const { geo, appels } = faux([recherche(ORLEANS), { body: RER_J }]);
+    await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, exacte);
+    const from = (appels[1].body as { from: number[] }).from;
+    expect(from).toEqual([48.868, 2.364]);
+    expect(JSON.stringify(appels)).not.toMatch(/48\.867512|2\.363847/);
+  });
+});
+
+describe("le point de départ du tracé garde la précision arrondie (M-2)", () => {
+  it("un tracé qui part de la maison commence au point arrondi, même si le service rend la position exacte", async () => {
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, coords: [[2.363847, 48.867512], [2.35, 48.86], [2.3258, 48.8233]] } };
+    const { geo } = faux([recherche(ORLEANS), { body: voiture }]);
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "x" }, mode: "voiture" }, geo, { lat: 48.867512, lon: 2.363847 });
+    expect(r.ok && r.donnees.tracé[0].coords[0]).toEqual([2.364, 48.868]);
+    expect(r.ok && r.donnees.tracé[0].coords[2]).toEqual([2.3258, 48.8233]);
+  });
+
+  it("un départ nommé n'est pas arrondi (ce n'est pas la maison)", async () => {
+    const voiture = { enabled: true, ok: true, route: { mode: "car", duration: 900, coords: [[2.363847, 48.867512], [2.3258, 48.8233]] } };
+    const { geo } = faux([recherche({ name: "Gare", lat: 48.867512, lon: 2.363847 }), recherche(ORLEANS), { body: voiture }]);
+    const r = await resoudreItineraire({ de: { recherche: "Gare" }, a: { recherche: "x" }, mode: "voiture" }, geo, MAISON);
+    expect(r.ok && r.donnees.tracé[0].coords[0]).toEqual([2.36385, 48.86751]);
+  });
+});
+
+describe("un trajet entier tient dans 20 s (M-3)", () => {
+  it("passé le délai : « igor-geo met trop de temps », et plus aucun appel ne part", async () => {
+    const appels: string[] = [];
+    const geo: GeoItineraire = {
+      enabled: true,
+      internal: (_m, path) => {
+        appels.push(path);
+        return new Promise((resolve) => setTimeout(() => resolve({ status: 200, body: { ok: true, results: [ORLEANS] } }), 80));
+      },
+    };
+    const r = await resoudreItineraire({ de: "maison", a: { recherche: "Porte d'Orléans" } }, geo, MAISON, 30);
+    expect(r).toEqual({ ok: false, erreur: "igor-geo met trop de temps" });
+    await new Promise((r2) => setTimeout(r2, 200));
+    expect(appels).toEqual(["/geo/call/car_search"]);
+  });
+
+  it("le délai par défaut est de 20 s", async () => {
+    const { DELAI_TRAJET_MS } = await import("./itineraire.js");
+    expect(DELAI_TRAJET_MS).toBe(20_000);
+  });
+});
+
+describe("le droit geo du rôle (I-2)", () => {
+  const ctxNiveau = (geoNiveau?: "none" | "carte" | "tout", geo?: GeoItineraire) => ({
+    ecran: "mur" as const, lisible: () => true, now: () => 0, ...(geoNiveau ? { geoNiveau } : {}), ...(geo ? { geo } : {}),
+    etats: async () => [{ entity_id: "zone.home", state: "zoning", attributes: { latitude: MAISON.lat, longitude: MAISON.lon } }],
+  });
+  const REF = { centre: "maison", itineraire: { de: "maison", a: { recherche: "Porte d'Orléans" } } };
+
+  it("geo none ou niveau inconnu : refus, aucun appel à igor-geo", async () => {
+    for (const niveau of ["none", undefined] as const) {
+      const { geo, appels } = faux([recherche(ORLEANS), { body: RER_J }]);
+      const r = await resoudre("explorer", REF, ctxNiveau(niveau, geo));
+      expect(r).toEqual({ ok: false, erreur: "Les trajets ne sont pas ouverts à cet appareil" });
+      expect(appels).toEqual([]);
+    }
+  });
+
+  it("carte et tout : le trajet est calculé", async () => {
+    for (const niveau of ["carte", "tout"] as const) {
+      const { geo } = faux([recherche(ORLEANS), { body: RER_J }]);
+      expect((await resoudre("explorer", REF, ctxNiveau(niveau, geo))).ok).toBe(true);
+    }
+  });
+
+  it("le contexte d'un tour porte le niveau du rôle (DemandePieces.geo)", async () => {
+    const { contexteDuTour } = await import("./demande.js");
+    const base = { ecran: "mur" as const, types: ["explorer" as const], acteur: { porte: "mur" as const, personne: "maison", role: "mur", appareil: "m" }, droits: { peutAppeler: () => false, son: false } };
+    expect(contexteDuTour({ ...base, geo: "carte" }, {}).geoNiveau).toBe("carte");
+    expect(contexteDuTour(base, {}).geoNiveau).toBeUndefined();
   });
 });

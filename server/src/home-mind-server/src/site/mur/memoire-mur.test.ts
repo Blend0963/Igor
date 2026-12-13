@@ -29,6 +29,26 @@ describe("la mémoire du mur", () => {
     expect(m.coupe("muette", T + 86_400_001)).toBe(false);
   });
 
+  it("le sujet securite ne se coupe pas par deux « Non », même rapprochés (M-6)", () => {
+    const m = new MemoireMur();
+    m.non("securite", T);
+    m.non("securite", T + 1000);
+    m.non("securite", T + 2000);
+    expect(m.coupe("securite", T + 3000)).toBe(false);
+    expect(m.silences(T + 3000)).toEqual({});
+    // Dans « Réglages d'Igor », il se coupe toujours.
+    m.coupeSujet("securite", true);
+    expect(m.coupe("securite", T + 3000)).toBe(true);
+  });
+
+  it("un ancien silence de securite, resté dans le fichier, n'est plus lu (M-6)", () => {
+    const f = path.join(dossier, "p.json");
+    fs.writeFileSync(f, JSON.stringify({ coupesJusqua: { securite: T + SILENCE_MS, homelab: T + SILENCE_MS } }));
+    const m = new MemoireMur(f);
+    expect(m.coupe("securite", T)).toBe(false);
+    expect(m.coupe("homelab", T)).toBe(true);
+  });
+
   it("deux « Non » espacés de plus de 7 jours ne coupent pas", () => {
     const m = new MemoireMur();
     m.non("securite", T);

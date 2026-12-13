@@ -9,7 +9,7 @@
 import { enregistrerResolveur, type BoutonResolu, type ContexteResolution, type EtatHa, type Resolution } from "./resolveurs.js";
 import type { TypePiece } from "./schema.js";
 import { remiseLourde } from "./remise.js";
-import { resoudreItineraire, type RefItineraire } from "./itineraire.js";
+import { REFUS_GEO, resoudreItineraire, type RefItineraire } from "./itineraire.js";
 // La mosaïque, le schéma et la chronologie (dont l'alias `homelab`) s'enregistrent en étant chargés.
 import "./resolveurs-formes.js";
 import { centieme, type Position } from "../site/meteo/service.js";
@@ -88,6 +88,8 @@ async function resoudreMeteo(ref: Record<string, unknown>, ctx: ContexteResoluti
 
 /** Le trajet d'un lieu à un autre (pieces/itineraire.ts) : les données du tracé, ni coordonnées ni position dans le résumé. */
 async function resoudreTrajet(ref: RefItineraire, ctx: ContexteResolution): Promise<Resolution> {
+  // Le droit du rôle d'abord : un rôle `geo: none` ne déclenche ni recherche de lieu ni calcul de trajet.
+  if (ctx.geoNiveau !== "carte" && ctx.geoNiveau !== "tout") return { ok: false, erreur: REFUS_GEO };
   const etats = await ctx.etats().catch(() => [] as EtatHa[]);
   const r = await resoudreItineraire(ref, ctx.geo, position(etats.find((e) => e.entity_id === "zone.home")));
   if (!r.ok) return { ok: false, erreur: r.erreur };

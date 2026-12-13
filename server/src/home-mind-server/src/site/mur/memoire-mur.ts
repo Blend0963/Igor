@@ -18,6 +18,8 @@ import path from "node:path";
 export const FICHIER_PROPOSITIONS = "mur-propositions.json";
 export const SILENCE_MS = 7 * 86_400_000;
 export const NON_MAX = 2;
+/** Les sujets qu'aucun « Non » ne coupe : on ne les coupe que dans « Réglages d'Igor » (une serrure ou une porte oubliée). */
+export const SUJETS_JAMAIS_TUS = new Set<string>(["securite"]);
 /** Au plus tant de moments mis de côté et de « Non » gardés. */
 const GARDES_MAX = 200;
 export const SUJETS_PROPOSITIONS = ["depart", "securite", "chauffage", "homelab", "muette"] as const;
@@ -79,7 +81,7 @@ export class MemoireMur {
     this.autres = reste;
     if (objet(plusTard)) for (const [id, t] of Object.entries(plusTard)) if (nombre(t) && id.length <= 100) this.plusTardJusqua.set(id, t);
     if (objet(non)) for (const [s, l] of Object.entries(non)) if (SUJETS.has(s) && Array.isArray(l)) this.nons.set(s, l.filter(nombre).slice(-NON_MAX));
-    if (objet(coupesJusqua)) for (const [s, t] of Object.entries(coupesJusqua)) if (SUJETS.has(s) && nombre(t)) this.coupesJusqua.set(s, t);
+    if (objet(coupesJusqua)) for (const [s, t] of Object.entries(coupesJusqua)) if (SUJETS.has(s) && !SUJETS_JAMAIS_TUS.has(s) && nombre(t)) this.coupesJusqua.set(s, t);
     if (Array.isArray(coupes)) for (const s of coupes) if (typeof s === "string" && SUJETS.has(s)) this.coupes.add(s);
     if (typeof compteurVisible === "boolean") this.compteur = compteurVisible;
     if (objet(passages)) {
@@ -133,9 +135,10 @@ export class MemoireMur {
     return t !== undefined && now < t;
   }
 
-  /** Un « Non » à une proposition de ce sujet ; le deuxième en 7 jours le coupe 7 jours. */
+  /** Un « Non » à une proposition de ce sujet ; le deuxième en 7 jours le coupe 7 jours (jamais `securite`). */
   non(sujet: string, now: number): void {
-    if (!SUJETS.has(sujet)) return;
+    // Un mur de passage (clé posée) ne fait pas taire la sécurité de toute la maison (M-6).
+    if (!SUJETS.has(sujet) || SUJETS_JAMAIS_TUS.has(sujet)) return;
     const recents = (this.nons.get(sujet) ?? []).filter((t) => now - t < SILENCE_MS);
     recents.push(now);
     if (recents.length >= NON_MAX) {

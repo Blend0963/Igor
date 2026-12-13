@@ -107,11 +107,11 @@ describe("la réponse dite compose vraiment", () => {
 
 describe("les passages d'une ligne, dits : la voix répond la phrase du réglage, sans modèle", () => {
   const Q = "je veux que tu me mettes tous les prochains arrêts de la ligne J";
-  async function dire(porte: string | undefined, body: Record<string, unknown>, passagesVoix: (q: string) => Promise<string | undefined>, chemin = "/api/chat") {
+  async function dire(porte: string | undefined, body: Record<string, unknown>, passagesVoix: (q: string) => Promise<string | undefined>, chemin = "/api/chat", reglages: Record<string, unknown> = {}) {
     const llm = { chat: vi.fn().mockResolvedValue({ response: "Je ne sais pas.", toolsUsed: [], factsLearned: 0 }) } as unknown as IChatEngine & { chat: ReturnType<typeof vi.fn> };
     const mur = vi.fn();
     const voix = vi.fn();
-    const router = createRouter(llm, {} as IMemoryStore, "shodh", "0", undefined, undefined, undefined, undefined, undefined, undefined, {}, { mur, voix, passagesVoix } as never);
+    const router = createRouter(llm, {} as IMemoryStore, "shodh", "0", undefined, undefined, undefined, undefined, undefined, undefined, {}, { mur, voix, passagesVoix, ...reglages } as never);
     const app = express();
     app.use((_req, res, next) => { if (porte) res.locals.porte = porte; next(); });
     app.use(express.json());
@@ -153,6 +153,16 @@ describe("les passages d'une ligne, dits : la voix répond la phrase du réglage
       expect(r.llm.chat).toHaveBeenCalled();
     }
     expect(jamais).not.toHaveBeenCalled();
+  });
+
+  it("un passagesVoix qui n'a pas répondu dans le délai (15 s par défaut) : la voix retombe sur le modèle (M-3)", async () => {
+    const { DELAI_PASSAGES_DITS_MS } = await import("./routes.js");
+    expect(DELAI_PASSAGES_DITS_MS).toBe(15_000);
+    const t0 = Date.now();
+    const r = await dire("ha", { message: Q, isVoice: true, conversationId: "ha:u:01" }, () => new Promise<string | undefined>(() => {}), "/api/chat", { delaiPassagesMs: 40 });
+    expect(r.status).toBe(200);
+    expect(r.llm.chat).toHaveBeenCalled();
+    expect(Date.now() - t0).toBeLessThan(2000);
   });
 
   it("un passagesVoix qui jette : la voix retombe sur le modèle", async () => {

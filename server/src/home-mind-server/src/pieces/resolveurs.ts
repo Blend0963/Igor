@@ -72,6 +72,11 @@ export interface ContexteResolution {
   historique?: (entityId: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
   /** igor-geo, côté serveur (le relais « site »), pour l'itinéraire de la pièce `explorer` ; absent : pas d'itinéraire. */
   geo?: GeoItineraire;
+  /**
+   * Le niveau `geo` du rôle de l'écran (`none`, `carte`, `tout`). Absent vaut `none` : l'itinéraire et la recherche de
+   * lieux ne sont ouverts qu'à un rôle qui a le droit à la carte (comme /site/geo).
+   */
+  geoNiveau?: "none" | "carte" | "tout";
   /** La personne du tour (B2 : agenda, listes, suivi) ; absente ou « maison » : le propriétaire d'Igor. */
   personne?: string;
   /** Le mur de la demande (son réglage des passages) ; absent hors d'un mur. */

@@ -46,6 +46,12 @@ export const REPLI_PIED_MAX_M = 2000;
 /** La réponse d'un trajet en transports (5 options, tracés, arrêts) dépasse les 64 Ko du relais : plafond d'1 Mo pour cet appel. */
 export const REPONSE_MAX = 1024 * 1024;
 export const PROCHE_M = 300;
+/** Ce que dit Igor à un rôle qui n'a pas le droit `geo` (aucun appel à igor-geo n'a eu lieu). */
+export const REFUS_GEO = "Les trajets ne sont pas ouverts à cet appareil";
+/** Ce que dit Igor quand igor-geo n'a pas répondu dans le délai. */
+export const DELAI_GEO = "igor-geo met trop de temps";
+/** Un trajet entier (les recherches et le calcul) : 20 s au plus. */
+export const DELAI_TRAJET_MS = 20_000;
 export const POINTS_MAX = 300;
 const QUI = "mur:itineraire";
 
@@ -162,6 +168,9 @@ function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }
   return Math.sqrt(x * x + y * y) * 6371000;
 }
 
+/** La position de la maison envoyée comme départ : au millième de degré (≈ 100 m), comme l'Explorer, jamais exacte. */
+const millieme = (x: number): number => Math.round(x * 1000) / 1000;
+
 /** Le biais de la recherche : la maison au centième de degré (≈ 1 km), jamais exacte (le moteur de recherche est extérieur). */
 const centieme = (x: number): number => Math.round(x * 100) / 100;
 
@@ -265,15 +274,37 @@ async function trajet(geo: GeoItineraire, de: Lieu, a: Lieu, mode: ModeItinerair
 
 /**
  * Résout un itinéraire : les deux lieux, puis le trajet. Ne lève jamais (une panne est une erreur). `maison` :
- * la position de `zone.home`, côté serveur seulement.
+ * la position de `zone.home`, côté serveur seulement (elle part arrondie à 100 m). Le trajet entier, recherches
+ * comprises, tient dans `delaiMs` (20 s) : au-delà, « igor-geo met trop de temps » et plus aucun appel ne part.
  */
-export async function resoudreItineraire(ref: RefItineraire, geo: GeoItineraire | undefined, maison: { lat: number; lon: number } | undefined): Promise<ResolutionItineraire> {
+export async function resoudreItineraire(ref: RefItineraire, geo: GeoItineraire | undefined, maison: { lat: number; lon: number } | undefined, delaiMs: number = DELAI_TRAJET_MS): Promise<ResolutionItineraire> {
   if (!geo?.enabled) return { ok: false, erreur: "Les itinéraires ne sont pas disponibles pour l'instant." };
+  let fini = false;
+  // Le relais vu de ce trajet seul : passé le délai, il refuse de partir (les appels en vol finissent d'eux-mêmes).
+  const borne: GeoItineraire = {
+    enabled: geo.enabled,
+    internal: (...a) => (fini ? Promise.reject(new Error("délai")) : geo.internal(...a)),
+  };
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<ResolutionItineraire>((resolve) => {
+    minuterie = setTimeout(() => { fini = true; resolve({ ok: false, erreur: DELAI_GEO }); }, delaiMs);
+    minuterie.unref?.();
+  });
+  try {
+    return await Promise.race([calculer(ref, borne, maison), limite]);
+  } finally {
+    clearTimeout(minuterie);
+    fini = true;
+  }
+}
+
+async function calculer(ref: RefItineraire, geo: GeoItineraire, maison: { lat: number; lon: number } | undefined): Promise<ResolutionItineraire> {
   try {
     let de: Lieu;
     if (ref.de === "maison") {
       if (!maison) return { ok: false, erreur: "La position de la maison n'est pas connue : dites d'où partir." };
-      de = { nom: "Maison", lat: maison.lat, lon: maison.lon };
+      // Arrondie dès ici : le départ du trajet, le repli à pied et le tracé partent de ce point, jamais de la maison exacte.
+      de = { nom: "Maison", lat: millieme(maison.lat), lon: millieme(maison.lon) };
     } else {
       const r = await chercher(geo, ref.de, maison);
       if ("erreur" in r) return { ok: false, erreur: r.erreur };
@@ -296,6 +327,8 @@ export async function resoudreItineraire(ref: RefItineraire, geo: GeoItineraire 
     if (!("route" in t)) return { ok: false, erreur: t.erreur };
     const donnees = donneesDuTrajet(t.route, mode, de.nom, a.nom);
     if (!donnees) return { ok: false, erreur: "Le trajet reçu est illisible." };
+    // Le tracé part du point arrondi de la maison, jamais de la position qu'un service aurait pu rendre plus précise.
+    if (ref.de === "maison" && donnees.tracé[0]?.coords.length) donnees.tracé[0].coords[0] = [de.lon, de.lat];
     return { ok: true, donnees: { ...donnees, ...(repli ? { repli } : {}) } };
   } catch {
     return { ok: false, erreur: "igor-geo ne répond pas : l'itinéraire est indisponible." };

@@ -24,6 +24,19 @@ describe("les jetons de fiche", () => {
     expect(f.taille).toBeLessThanOrEqual(2000);
   });
 
+  it("un mur qui en émet beaucoup n'expulse pas les jetons des autres (plafond par appareil, M-5)", async () => {
+    const { FICHES_PAR_APPAREIL, FICHES_MAX } = await import("./jetons-mur.js");
+    expect(FICHES_PAR_APPAREIL).toBe(200);
+    const f = new JetonsFiche(() => 0);
+    const b = f.creer("murB", "light.b");
+    const premier = f.creer("murA", "light.a0");
+    for (let i = 1; i < FICHES_MAX + 500; i++) f.creer("murA", `light.a${i}`);
+    expect(f.lire(b, "murB")).toEqual({ entite: "light.b" });
+    // Le mur A a perdu ses plus anciens, jamais ceux de B.
+    expect(f.lire(premier, "murA")).toBeUndefined();
+    expect(f.taille).toBe(201);
+  });
+
   it("jetonFiche fabrique dans le magasin commun", () => {
     const j = jetonFiche("mur1", "light.salon");
     expect(FICHES.lire(j, "mur1")).toEqual({ entite: "light.salon" });

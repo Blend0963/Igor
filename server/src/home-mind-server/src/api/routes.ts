@@ -323,6 +323,9 @@ export function healthCapabilities(
   };
 }
 
+/** Le réglage des passages dit à la voix : 15 s au plus, puis le tour du modèle comme avant. */
+export const DELAI_PASSAGES_DITS_MS = 15_000;
+
 export function createRouter(
   llm: IChatEngine,
   memory: IMemoryStore,
@@ -355,6 +358,8 @@ export function createRouter(
      * et rend la phrase du réglage, DITE à la place d'un tour du modèle ; undefined : le tour du modèle comme avant.
      */
     passagesVoix?: (question: string) => Promise<string | undefined>;
+    /** Le délai d'attente de `passagesVoix` (les essais) ; sinon DELAI_PASSAGES_DITS_MS. */
+    delaiPassagesMs?: number;
     /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
     voix?: (etape: "debut" | "fin", reponse?: string) => void;
   } = {}
@@ -399,7 +404,10 @@ export function createRouter(
   async function passagesDits(res: Response, isVoice: boolean, conversationId: string | undefined, question: string): Promise<string | undefined> {
     if (!extras.passagesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return undefined;
     try {
-      const phrase = await extras.passagesVoix(question);
+      // 15 s au plus : Home Assistant n'attend pas plus longtemps une réponse vocale (M-3).
+      let minuterie: ReturnType<typeof setTimeout> | undefined;
+      const limite = new Promise<undefined>((resolve) => { minuterie = setTimeout(() => resolve(undefined), extras.delaiPassagesMs ?? DELAI_PASSAGES_DITS_MS); minuterie.unref?.(); });
+      const phrase = await Promise.race([extras.passagesVoix(question), limite]).finally(() => clearTimeout(minuterie));
       return phrase || undefined;
     } catch {
       return undefined;

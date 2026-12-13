@@ -23,6 +23,7 @@ export function demandeDuSite(o: { entete: unknown; personne: string; role: Role
     acteur: { porte: "site", personne: o.personne, role: role.name },
     droits: { peutAppeler: (s, ids) => !JAMAIS.test(s) && canCall(role, s, [...ids]), son: role.son === true || (!!o.proprietaire && o.personne === o.proprietaire) },
     lisible: (id) => canRead(role, id),
+    geo: role.geo,
     ...(o.cartes ? { cartes: o.cartes } : {}),
     ...(o.resumeEcran ? { resumeEcran: o.resumeEcran.slice(0, 1200) } : {}),
   };
@@ -39,6 +40,7 @@ export function demandeDeLAppareil(o: { entete: unknown; device: Device; role: R
     acteur: { porte: "app", personne: o.device.owner, role: o.role.name, appareil: o.device.id },
     droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: o.role.son === true },
     lisible: (id) => reach.mayRead(id),
+    geo: o.role.geo,
     ...(o.cartes ? { cartes: o.cartes } : {}),
   };
 }

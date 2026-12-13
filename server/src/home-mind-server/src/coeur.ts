@@ -356,8 +356,10 @@ export class Coeur {
       // Les changements d'état d'une entité (pièce `chronologie`), lus défensivement : [[{state, last_changed}, …]].
       historique: async (id, de, a) => {
         if (!s.ha.history) throw new Error("pas d'historique");
-        const brut = await s.ha.history(new Date(de).toISOString(), [id]);
-        const lignes: unknown[] = Array.isArray(brut) && Array.isArray(brut[0]) ? brut[0] : [];
+        // 7 jours au plus, et les 500 relevés les plus récents (pieces/resolveurs-formes.ts) : le plafond vaut aussi ici.
+        const debut = Math.max(de, a - 7 * 86_400_000);
+        const brut = await s.ha.history(new Date(debut).toISOString(), [id]);
+        const lignes: unknown[] = Array.isArray(brut) && Array.isArray(brut[0]) ? brut[0].slice(-500) : [];
         return lignes.flatMap((l) => {
           const h = l as { state?: unknown; last_changed?: unknown };
           const t = typeof h.last_changed === "string" ? Date.parse(h.last_changed) : NaN;

@@ -176,6 +176,32 @@ describe("la chronologie", () => {
     expect((await chrono({ source: "entite", entite: "light.salon" }, ctx({ historique: async () => { throw new Error("x"); } }))).ok).toBe(false);
   });
 
+  it("l'historique lu est plafonné : 7 jours au plus, 500 points au plus, les plus récents gardés (M-4)", async () => {
+    const demande: number[] = [];
+    const historique = async (_id: string, de: number, a: number) => {
+      demande.push(a - de);
+      return Array.from({ length: 2000 }, (_, i) => ({ a: T - (2000 - i) * 1000, etat: i % 2 ? "on" : "off" }));
+    };
+    const r = await chrono({ source: "entite", entite: "light.salon", jours: 31 }, ctx({ historique }));
+    expect(demande).toEqual([7 * 86_400_000]);
+    const ev = r.ok ? (r.donnees.evenements as { a: number }[]) : [];
+    // 500 points gardés d'une alternance on/off : 500 changements, dont on ne montre que les 30 derniers.
+    expect(ev.length).toBe(30);
+    expect(ev[29].a).toBe(T - 1000);
+    expect(r.ok && r.resume).toMatch(/sur 7 jours/);
+  });
+
+  it("l'historique d'une entité ne garde que 500 points, même rendus par une source trop bavarde (M-4)", async () => {
+    // 100 points différents puis 500 points égaux : seuls les 500 derniers sont lus, il n'y a donc qu'un changement.
+    const historique = async () => Array.from({ length: 600 }, (_, i) => ({ a: T - (600 - i) * 1000, etat: i < 100 ? `s${i}` : "x" }));
+    const r = await chrono({ source: "entite", entite: "sensor.puissance" }, ctx({ historique }));
+    const ev = r.ok ? (r.donnees.evenements as { a: number }[]) : [];
+    expect(ev.length).toBe(1);
+    expect(ev[0].a).toBe(T - 500 * 1000);
+    const { POINTS_HISTORIQUE_MAX, JOURS_HISTORIQUE_MAX } = await import("./resolveurs-formes.js");
+    expect([POINTS_HISTORIQUE_MAX, JOURS_HISTORIQUE_MAX]).toEqual([500, 7]);
+  });
+
   it("coupe à 30 événements, les plus récents", async () => {
     const historique = async () => Array.from({ length: 50 }, (_, i) => ({ a: T - (50 - i) * 60_000, etat: i % 2 ? "on" : "off" }));
     const r = await chrono({ source: "entite", entite: "light.salon" }, ctx({ historique }));

@@ -35,6 +35,7 @@ let passagesVus: (string | undefined)[];
 let recentCourant: string | undefined;
 let rouvertes: Array<{ pieces: Array<{ type: string }> }>;
 let memoire: MemoireMur;
+let admissionCourante: { prendre: (r: Role) => { status: 403 | 429; corps: { error: string } } | undefined } | undefined;
 let agirAppels: { jeton: string }[];
 let agirReponse: { status: number; body: Record<string, unknown> };
 const agirAttente: { p?: Promise<void> } = {};
@@ -56,6 +57,7 @@ beforeEach(async () => {
   recentCourant = undefined;
   rouvertes = [];
   memoire = new MemoireMur();
+  admissionCourante = undefined;
   agirAppels = [];
   agirReponse = { status: 200, body: { ok: true, etats: [] } };
   appelPermis = (s) => s !== "lock.unlock";
@@ -74,6 +76,7 @@ beforeEach(async () => {
     agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); if (agirAttente.p) await agirAttente.p; return agirReponse; },
     fuseau: () => "Europe/Paris",
     recents,
+    admission: { prendre: (r) => admissionCourante?.prendre(r) },
     recentId: () => recentCourant,
     rouvrir: async (_r, _a, rec) => (rouvertes.push(rec), { v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
     envoyerLien: (personne, lien) => { envois.push({ personne, lien }); return 1; },
@@ -254,6 +257,22 @@ describe("les écrans du mur", () => {
     expect(rouvertes.at(-1)?.pieces.map((p) => p.type)).toEqual(["vignette"]);
     const l: any = await (await get("/toile/recents")).json();
     expect(l.recents.find((x: any) => x.id === r.id).pieces).toEqual([{ type: "vignette" }]);
+  });
+
+  it("rouvrir un Récent avec itinéraire passe sous les quotas du mur, sans les prendre pour une météo (I-1)", async () => {
+    let prises = 0;
+    admissionCourante = { prendre: () => (++prises > 1 ? { status: 429, corps: { error: "too many" } } : undefined) };
+    const trajet = { id: "pBBBBBBBBBB", type: "explorer", sorte: "native", ref: { centre: "maison", itineraire: { de: "maison", a: { recherche: "Porte d'Orléans" } } }, donnees: {} } as never;
+    const t = recents.ajouter(M, "Trajet ?", { phrase: "Voici.", pieces: [trajet] })!;
+    const m = recents.ajouter(M, "Météo ?", { phrase: "Voici.", pieces: [PIECE_METEO] })!;
+    expect((await post("/toile/recents/rouvrir", { id: t.id })).status).toBe(200);
+    expect(prises).toBe(1);
+    const n = rouvertes.length;
+    expect((await post("/toile/recents/rouvrir", { id: t.id })).status).toBe(429);
+    expect(rouvertes.length).toBe(n);
+    expect(prises).toBe(2);
+    expect((await post("/toile/recents/rouvrir", { id: m.id })).status).toBe(200);
+    expect(prises).toBe(2);
   });
 
   it("rouvrir rend le recent_id du Récent frais quand le cœur le connaît", async () => {
@@ -437,6 +456,18 @@ describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre
     const m = ((await (await get("/toile/accueil")).json() as any).moments as any[])[0];
     expect((await post("/toile/moment/repondre", { id: m.id, choix: "plus_tard" })).status).toBe(200);
     expect(((await (await get("/toile/accueil")).json() as any).moments as any[]).length).toBe(0);
+  });
+
+  it("« Plus tard » sur une alerte de sécurité ne la cache que 10 minutes (M-6)", async () => {
+    agendaCourant = [];
+    etatsCourants = [...etatsCourants, E("binary_sensor.fumee_cuisine", "on", { device_class: "smoke", friendly_name: "Fumée" })];
+    const m = ((await (await get("/toile/accueil")).json() as any).moments as any[])[0];
+    expect((await post("/toile/moment/repondre", { id: m.id, choix: "plus_tard" })).status).toBe(200);
+    const vus = async () => ((await (await get("/toile/accueil")).json() as any).moments as any[]).length;
+    horloge = T + 9 * 60_000;
+    expect(await vus()).toBe(0);
+    horloge = T + 10 * 60_000 + 1000;
+    expect(await vus()).toBe(1);
   });
 
   it("« Oui » sur une alerte ouvre sa fiche par un jeton lié à ce mur", async () => {

@@ -5,7 +5,7 @@
  * les réglages de `mur-moments.json`, la mémoire des « Plus tard », l'heure).
  *
  * Ordre et durées (le tableau de la planche 3) :
- *   sonnette    1 min                                  alerte    tant qu'elle dure (« Plus tard » : 1 h)
+ *   sonnette    1 min                                  alerte    tant qu'elle dure (« Plus tard » : 10 min)
  *   fin         10 min après l'arrêt                   bientôt   dès 1 h avant
  *   proposition d'Igor (propositions.ts)               en cours  tant que ça dure
  *   épinglé     jusqu'à ce qu'on l'enlève
@@ -105,6 +105,8 @@ export const SONNETTE_MS = 60_000;
 export const FIN_MS = 10 * 60_000;
 export const BIENTOT_MS = 3_600_000;
 export const PLUS_TARD_MS = 3_600_000;
+/** « Plus tard » sur une alerte (fumée, gaz, eau, alarme) : elle revient après 10 minutes, jamais une heure. */
+export const PLUS_TARD_ALERTE_MS = 10 * 60_000;
 
 const ORDRE: readonly GenreMoment[] = ["sonnette", "alerte", "fin", "bientot", "proposition", "en_cours", "epingle"];
 const CLASSES_ALERTE: Readonly<Record<string, string>> = {

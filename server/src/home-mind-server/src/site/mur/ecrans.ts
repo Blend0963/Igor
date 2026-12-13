@@ -37,7 +37,7 @@ import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { blocNuit, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
 import type { ReponseAgir, Toucheur } from "../../pieces/agir-routes.js";
-import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
+import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_ALERTE_MS, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
 import { proposer, rendezVousProche, type Geste, type PropositionFaite } from "./propositions.js";
 import { MemoireMur } from "./memoire-mur.js";
 import { Transitions } from "./transitions.js";
@@ -85,6 +85,11 @@ export interface DepsEcrans {
   /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
   eteindreEcran?: (appareil: string) => boolean;
   geo?: GeoRelay;
+  /**
+   * Les quotas du mur (ceux de `POST /toile/demander`, site/toile-routes.ts `Admission`) : « Rouvrir » un Récent qui
+   * contient un itinéraire rappelle igor-geo et y passe avant tout appel. Sans lui, pas de quota (les essais).
+   */
+  admission?: { prendre: (role: Role) => { status: 403 | 429; corps: { error: string } } | undefined };
   /** Les jetons de fiche des tuiles (par défaut ceux du site, jetons-mur.ts). */
   fiches?: JetonsFiche;
   /** La table des transitions (depuis quand chaque entité est dans son état), tenue par le branchement. */
@@ -376,8 +381,11 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     const genre = c.moment.genre;
     log(`[mur] moment ${genre} : ${choix}`);
+    // Une alerte (fumée, gaz, eau, alarme) ne se met jamais de côté plus de 10 minutes : un mur n'a pas à la taire
+    // une heure pour toute la maison.
+    const delai = genre === "alerte" ? PLUS_TARD_ALERTE_MS : PLUS_TARD_MS;
     if (choix === "plus_tard") {
-      memoire.plusTard(id, t + PLUS_TARD_MS);
+      memoire.plusTard(id, t + delai);
       res.json({ ok: true });
       return;
     }
@@ -386,7 +394,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
         memoire.non(proposition.sujet, t);
         memoire.plusTard(id, t + NON_MASQUE_MS);
       } else if (genre === "epingle") d.recents.epingler(g.appareil, id.slice("epingle-".length), false);
-      else memoire.plusTard(id, t + PLUS_TARD_MS);
+      else memoire.plusTard(id, t + delai);
       res.json({ ok: true });
       return;
     }
@@ -443,7 +451,16 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(id ? 404 : 400).json({ error: id ? "inconnu" : "bad request" });
       return;
     }
-    const plan = await d.rouvrir(g.role, g.appareil, { ...r, pieces: piecesVivantes(r) }).catch(() => undefined);
+    const pieces = piecesVivantes(r);
+    // Un itinéraire rouvert rappelle igor-geo (recherche, HERE) : les mêmes quotas qu'une demande du mur.
+    if (pieces.some((p) => p.type === "explorer" && !!(p.ref as { itineraire?: unknown }).itineraire)) {
+      const refus = d.admission?.prendre(g.role);
+      if (refus) {
+        res.status(refus.status).json(refus.corps);
+        return;
+      }
+    }
+    const plan = await d.rouvrir(g.role, g.appareil, { ...r, pieces }).catch(() => undefined);
     if (!plan) {
       res.status(410).json({ error: "plus disponible" });
       return;

@@ -21,6 +21,8 @@ export const N_ARRETS = 30;
 export const AUCUN_FRAIS_MS = 600_000;
 export const FRAIS_MS = 30_000;
 export const ARRET_FRAIS_MS = 6 * 3_600_000;
+/** Le réglage d'une ligne (la recherche de l'arrêt, les départs) : 15 s au plus, puis « igor-geo met trop de temps ». */
+export const DELAI_REGLAGE_MS = 15_000;
 
 export interface Depart {
   mode: string;
@@ -109,7 +111,7 @@ export class SourcePassages {
   private chargement?: Promise<Chargement>;
   private aucunA = 0;
 
-  constructor(private readonly o: { geo?: Geo; etats: () => Promise<readonly EtatHa[]>; now?: () => number; memoire?: MemoireMur }) {}
+  constructor(private readonly o: { geo?: Geo; etats: () => Promise<readonly EtatHa[]>; now?: () => number; memoire?: MemoireMur; delaiReglageMs?: number }) {}
 
   private get now(): number {
     return (this.o.now ?? Date.now)();
@@ -225,8 +227,24 @@ export class SourcePassages {
    * parmi les arrêts proches déjà lus, celui qui dessert la ligne ; sinon ne garde rien.
    */
   async regler(appareil: string, a: DemandeReglage): Promise<ResultatReglage> {
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
+    const limite = new Promise<ResultatReglage>((resolve) => {
+      minuterie = setTimeout(() => { expire = true; resolve({ phrase: "igor-geo met trop de temps", regle: false }); }, this.o.delaiReglageMs ?? DELAI_REGLAGE_MS);
+      minuterie.unref?.();
+    });
+    let expire = false;
+    try {
+      return await Promise.race([this.reglerSansDelai(appareil, a, () => expire), limite]);
+    } finally {
+      clearTimeout(minuterie);
+    }
+  }
+
+  private async reglerSansDelai(appareil: string, a: DemandeReglage, expire: () => boolean): Promise<ResultatReglage> {
     const memoire = this.o.memoire;
     const pas = (phrase: string): ResultatReglage => ({ phrase, regle: false });
+    // Passé le délai, la réponse « trop de temps » est partie : rien n'est gardé après coup.
+    const garder = (r: ReglagePassages): void => { if (!expire()) memoire!.reglerPassages(appareil, r); };
     const bornes: Array<[unknown, number]> = [[a?.ligne, LIGNE_MAX], [a?.arret, ARRET_MAX], [a?.sens, SENS_MAX]];
     if (!a || typeof a !== "object" || !appareil || !memoire || bornes.some(([v, n]) => v !== undefined && (typeof v !== "string" || v.length > n)) || (a.retirer !== undefined && typeof a.retirer !== "boolean")) {
       return pas("Je n'ai pas compris ce réglage des passages.");
@@ -249,7 +267,7 @@ export class SourcePassages {
     const candidats = (arret ? c.arrets.filter((x) => plier(x.nom).includes(pliee)) : c.arrets).slice(0, ARRETS_INTERROGES);
     if (!candidats.length) return pas(introuvable);
     if (!ligne) {
-      memoire.reglerPassages(appareil, { arret: candidats[0].nom });
+      garder({ arret: candidats[0].nom });
       return { phrase: `Voici les prochains passages à l'arrêt ${candidats[0].nom}.`, regle: true };
     }
     const voulue = normaliserLigne(ligne);
@@ -257,6 +275,7 @@ export class SourcePassages {
     let panne = false;
     let connue: { arret: string; ligne: string } | undefined;
     for (const x of candidats) {
+      if (expire()) break;
       const r = await this.departs(x).catch(() => undefined);
       if (!r) { panne = true; continue; }
       const servis = r.d.filter((y) => normaliserLigne(y.ligne) === voulue);
@@ -268,11 +287,11 @@ export class SourcePassages {
       }
       if (sens && !servis.some((y) => plier(y.direction).includes(plier(sens)))) continue;
       const nom = servis[0].ligne;
-      memoire.reglerPassages(appareil, { arret: x.nom, ligne: nom, ...(sens ? { sens } : {}) });
+      garder({ arret: x.nom, ligne: nom, ...(sens ? { sens } : {}) });
       return { phrase: `Voici les prochains passages de la ligne ${nom}${sens ? ` vers ${sens}` : ""} à l'arrêt ${x.nom}.`, regle: true };
     }
     if (connue) {
-      memoire.reglerPassages(appareil, { arret: connue.arret, ligne: connue.ligne });
+      garder({ arret: connue.arret, ligne: connue.ligne });
       return { phrase: `Pas de départ de la ligne ${connue.ligne} dans les 2 prochaines heures.`, regle: true };
     }
     return pas(panne ? "Les passages sont indisponibles pour le moment." : sansDepart);

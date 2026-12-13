@@ -13,6 +13,7 @@
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import { BORNES } from "../../pieces/schema.js";
 import { questionLourde } from "./lourdes.js";
+import { nomPropre, ressembleAdresse } from "./noms.js";
 import { appareilsReseau, machinesReseau, valeurLisible, type RegistreHa } from "./maison.js";
 
 export interface BoutonFiche {
@@ -32,10 +33,7 @@ export interface DonneesFiche {
 const domaine = (id: string): string => id.slice(0, id.indexOf("."));
 const maj = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-function nomDe(e: EtatHa): string {
-  const n = e.attributes?.friendly_name;
-  return (typeof n === "string" && n.trim() ? n.trim() : e.entity_id.slice(e.entity_id.indexOf(".") + 1).replace(/_/g, " ")).slice(0, 60);
-}
+const nomDe = nomPropre;
 
 const ETATS: Record<string, string> = {
   on: "Allumé", off: "Éteint", unavailable: "Indisponible", unknown: "Inconnu", open: "Ouvert", closed: "Fermé", opening: "Ouverture", closing: "Fermeture",
@@ -52,12 +50,8 @@ function etatLisible(e: EtatHa): string {
 /** Les attributs que la fiche ne montre jamais : du bruit, ou ce qui a l'air d'un secret. */
 const ATTRIBUT_MUET = /^(friendly_name|icon|entity_picture|supported_features|supported_color_modes|attribution|device_class|state_class|unit_of_measurement|restored|editable|assumed_state|id)$/;
 const SECRET = /token|secret|pass|pwd|api_?key|auth|credential|cookie|session|bearer|cle_|_cle|key/i;
-const ATTRIBUT_ADRESSE = /^(ip_?address|ip|ipv[46](_address)?|host|hostname|mac|mac_?address)$/i;
-const IPV4 = /\b\d{1,3}(\.\d{1,3}){3}\b/;
-const MAC = /\b[0-9a-f]{2}([:-])[0-9a-f]{2}(\1[0-9a-f]{2}){4}\b/i;
-const IPV6 = /(^|[^0-9a-f:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}($|[^0-9a-f:])/i;
-/** Une valeur qui a l'allure d'une adresse IPv4, IPv6 ou MAC. */
-export const ressembleAdresse = (t: string): boolean => IPV4.test(t) || MAC.test(t) || (IPV6.test(t) && /[0-9a-f]:[0-9a-f:]*:/i.test(t));
+const ATTRIBUT_ADRESSE = /^(ip_?address|ip|ipv[46](_address)?|host|host_?name|hostname|mac|mac_?address|.*_mac|.*_ip|.*_ip_?address)$/i;
+export { ressembleAdresse };
 const HORODATAGE = /^\d{4}-\d\d-\d\d[T ]\d\d:/;
 
 function valeurAttribut(v: unknown, unite?: string): string | undefined {

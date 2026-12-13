@@ -116,9 +116,14 @@ const LIBELLE_ETAT: Record<string, string> = {
   locked: "verrouillé", unlocked: "déverrouillé", home: "présent", not_home: "absent", playing: "lecture", paused: "pause", idle: "au repos",
 };
 
+/** L'historique d'une entité : 7 jours et 500 points au plus (un capteur bavard ne remplit pas la mémoire du cœur). */
+export const JOURS_HISTORIQUE_MAX = 7;
+export const POINTS_HISTORIQUE_MAX = 500;
+
 async function resoudreChronologie(ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {
   const now = ctx.now();
-  const jours = typeof ref.jours === "number" ? ref.jours : 7;
+  const joursDemandes = typeof ref.jours === "number" ? ref.jours : 7;
+  const jours = ref.source === "agenda" ? joursDemandes : Math.min(joursDemandes, JOURS_HISTORIQUE_MAX);
   if (ref.source === "agenda") {
     // Chargé à la demande : le module de la vie de la maison enregistre ses propres résolveurs en se chargeant.
     const { occurrencesAgenda } = await import("./resolveurs-vie.js");
@@ -134,8 +139,10 @@ async function resoudreChronologie(ref: Record<string, unknown>, ctx: ContexteRe
   const id = typeof ref.entite === "string" ? ref.entite : "";
   if (!id || !ctx.lisible(id)) return { ok: false, erreur: "Cette entité n'est pas lisible ici." };
   if (!ctx.historique) return { ok: false, erreur: "L'historique n'est pas disponible ici." };
-  const brut = await ctx.historique(id, now - jours * 86_400_000, now).catch(() => undefined);
-  if (!brut) return { ok: false, erreur: "L'historique n'a pas pu être lu." };
+  const lu = await ctx.historique(id, now - jours * 86_400_000, now).catch(() => undefined);
+  if (!lu) return { ok: false, erreur: "L'historique n'a pas pu être lu." };
+  // Un capteur qui change à la seconde : on ne garde que les plus récents (M-4).
+  const brut = lu.slice(-POINTS_HISTORIQUE_MAX);
   const etat = (await ctx.etats().catch(() => [] as EtatHa[])).find((e) => e.entity_id === id);
   const nomBrut = etat?.attributes?.friendly_name;
   const nom = (typeof nomBrut === "string" && nomBrut.trim() ? nomBrut.trim() : id.slice(id.indexOf(".") + 1).replace(/_/g, " ")).slice(0, 40);

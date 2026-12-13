@@ -29,6 +29,8 @@ export function fabriqueJetons(acteur: Acteur, droits: DroitsAction, jetons: Jet
 /** Un jeton de fiche vit 10 minutes ; au plus tant de jetons de fiche vivants à la fois. */
 export const DUREE_FICHE_MS = 10 * 60_000;
 export const FICHES_MAX = 2_000;
+/** Au plus tant de jetons de fiche vivants par mur : au-delà, les plus anciens de CE mur partent, avant le plafond global. */
+export const FICHES_PAR_APPAREIL = 200;
 
 /**
  * Les jetons de fiche : une tuile du mur porte un jeton opaque (128 bits), pas un identifiant d'entité. Il est
@@ -43,6 +45,15 @@ export class JetonsFiche {
   creer(appareil: string, entite: string): string {
     const t = this.now();
     for (const [k, f] of this.fiches) if (f.expire <= t) this.fiches.delete(k);
+    // Le plafond de ce mur d'abord : il ne fait partir que ses propres jetons, les plus anciens.
+    let siens = 0;
+    for (const f of this.fiches.values()) if (f.appareil === appareil) siens++;
+    for (const [k, f] of this.fiches) {
+      if (siens < FICHES_PAR_APPAREIL) break;
+      if (f.appareil !== appareil) continue;
+      this.fiches.delete(k);
+      siens--;
+    }
     while (this.fiches.size >= FICHES_MAX) {
       const premier = this.fiches.keys().next().value;
       if (premier === undefined) break;

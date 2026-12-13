@@ -25,6 +25,8 @@ export interface DemandePieces {
   lisible?: (entityId: string) => boolean;
   /** Le catalogue des cartes du rôle (vignettes). */
   cartes?: readonly SceneCard[];
+  /** Le niveau `geo` du rôle de l'écran : sans lui (ou `none`), aucun appel à igor-geo (itinéraires, lieux). */
+  geo?: "none" | "carte" | "tout";
   /** Le réseau par VLAN (`reseau.json`) : fourni par le mur ; absent, tout est « Non classé ». */
   reseau?: () => Reseau;
   /** Le registre de Home Assistant, pour ranger les machines par appareil. */
@@ -72,6 +74,7 @@ export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => 
     ...(acces.entitesDeLaPiece ? { entitesDeLaPiece: acces.entitesDeLaPiece } : {}),
     ...(acces.meteo ? { meteo: acces.meteo } : {}),
     ...(acces.geo ? { geo: acces.geo } : {}),
+    ...(d.geo ? { geoNiveau: d.geo } : {}),
     ...(d.cartes ? { cartes: d.cartes } : {}),
     ...(d.reseau ? { reseau: d.reseau } : {}),
     ...(d.registre ? { registre: d.registre } : {}),

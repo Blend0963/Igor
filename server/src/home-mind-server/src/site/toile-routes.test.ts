@@ -16,7 +16,7 @@ import { MemoireMur } from "./mur/memoire-mur.js";
 
 // Le champ `wall` arrive dans roleSchema par une autre équipe : objets construits à la main.
 const role = (o: Partial<Role> & { wall?: boolean }): Role => ({ name: "x", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, disarm: false, admin: false, edit: [], notify: false, sendPosition: false, positions: [], ...o }) as unknown as Role;
-const MUR = role({ name: "mur", wall: true, talk: true, read: ["camera.entree", "sensor.*"] });
+const MUR = role({ name: "mur", wall: true, talk: true, geo: "carte", read: ["camera.entree", "sensor.*"] } as never);
 const VERROUILLE = role({ name: "mur-verrouille" });
 
 const CARTES: SceneCard[] = [{ id: "c1", label: "energie · Électricité", config: { type: "custom:igor-energie-card", entity: "sensor.conso" } }];
@@ -583,5 +583,91 @@ describe("recent_id : la page sait quel Récent est sa fenêtre", () => {
     const plan = await composerEtPublier(b.d, "la météo", "Voici.", "voix", MUR);
     expect(noterPlan(b.d, APP, "la météo", plan)).toBe("recent-2");
     expect((await lireEtat()).recent_id).toBe("recent-2");
+  });
+});
+
+describe("le niveau 1 qui sort de la maison passe sous les quotas du mur (I-1)", () => {
+  const MAISON = { entity_id: "zone.home", state: "zoning", attributes: { latitude: 48.8675, longitude: 2.3638 } };
+  const appels: string[] = [];
+  const geo = {
+    enabled: true,
+    internal: async (_m: "GET" | "POST", path: string) => {
+      appels.push(path);
+      if (path.endsWith("car_search")) return { status: 200, body: { ok: true, results: [{ name: "Porte d'Orléans", lat: 48.8233, lon: 2.3258 }] } };
+      return { status: 200, body: { enabled: true, ok: true, route: { mode: "transit", legs: [{ mode: "subway", kind: "métro", line: "4", color: "#BB4C9C", duration: 900, coords: [[2.36, 48.86], [2.33, 48.82]], from: "République", to: "Porte d'Orléans" }] } } };
+    },
+  };
+  beforeEach(() => {
+    appels.length = 0;
+    setPiecesAcces({ etats: async () => [MAISON], geo });
+  });
+  afterEach(() => setPiecesAcces({}));
+
+  it("la 11e demande de trajet dans la minute reçoit 429 et n'appelle pas igor-geo", async () => {
+    for (let i = 0; i < 10; i++) expect((await post("/toile/demander", { question: "trajet jusqu'à Porte d'Orléans" })).status).toBe(200);
+    const avant = appels.length;
+    expect(avant).toBeGreaterThan(0);
+    expect((await post("/toile/demander", { question: "trajet jusqu'à Porte d'Orléans" })).status).toBe(429);
+    expect(appels.length).toBe(avant);
+  });
+
+  it("le plafond du jour s'applique aussi : le trajet compte un tour", async () => {
+    await post("/toile/demander", { question: "trajet jusqu'à Porte d'Orléans" });
+    expect(b.d.plafond.compte()).toBe(1);
+  });
+
+  it("un rôle sans talk : 403, aucun appel à igor-geo", async () => {
+    roleCourant = role({ name: "mur", wall: true, talk: false, geo: "carte" } as never);
+    expect((await post("/toile/demander", { question: "trajet jusqu'à Porte d'Orléans" })).status).toBe(403);
+    expect(appels).toEqual([]);
+  });
+
+  it("le réglage des passages passe sous les mêmes quotas", async () => {
+    let n = 0;
+    b.d.reglerPassages = async () => { n++; return { phrase: "Voici les passages.", regle: false }; };
+    for (let i = 0; i < 10; i++) expect((await post("/toile/demander", { question: "les prochains arrêts de la ligne J" })).status).toBe(200);
+    expect((await post("/toile/demander", { question: "les prochains arrêts de la ligne J" })).status).toBe(429);
+    expect(n).toBe(10);
+    roleCourant = role({ name: "mur", wall: true, talk: false, geo: "carte" } as never);
+    expect((await post("/toile/demander", { question: "les prochains arrêts de la ligne J" })).status).toBe(403);
+    expect(n).toBe(10);
+  });
+
+  it("la carte et la météo (qui ne sortent pas) restent libres de quota", async () => {
+    for (let i = 0; i < 12; i++) expect((await post("/toile/demander", { question: "la carte" })).status).toBe(200);
+    expect(b.d.plafond.compte()).toBe(0);
+  });
+});
+
+describe("le droit geo du rôle pour les trajets (I-2)", () => {
+  const MAISON = { entity_id: "zone.home", state: "zoning", attributes: { latitude: 48.8675, longitude: 2.3638 } };
+  const appels: string[] = [];
+  const geo = { enabled: true, internal: async (_m: string, path: string) => { appels.push(path); return { status: 200, body: { ok: true, results: [] } }; } };
+  const SANS_GEO = role({ name: "mur", wall: true, talk: true, geo: "none", read: [] } as never);
+  beforeEach(() => {
+    appels.length = 0;
+    setPiecesAcces({ etats: async () => [MAISON], geo });
+  });
+  afterEach(() => setPiecesAcces({}));
+
+  it("écrit : un rôle geo none reçoit une pièce texte, sans appel à igor-geo", async () => {
+    roleCourant = SANS_GEO;
+    const r = await post("/toile/demander", { question: "comment aller de chez moi à Porte d'Orléans" });
+    expect(r.status).toBe(200);
+    const j = (await r.json()) as { plan: { phrase: string; pieces: Array<{ type: string; ref: { corps?: string } }> } };
+    expect(j.plan.pieces).toHaveLength(1);
+    expect(j.plan.pieces[0]).toMatchObject({ type: "texte", ref: { corps: "Les trajets ne sont pas ouverts à cet appareil" } });
+    expect(appels).toEqual([]);
+  });
+
+  it("voix : composerEtPublier avec un rôle geo none, même pièce texte, aucun appel", async () => {
+    const plan = await composerEtPublier(b.d, "quel est mon trajet de chez moi jusqu'à Porte d'Orléans", "", "voix", SANS_GEO);
+    expect(plan.pieces).toMatchObject([{ type: "texte", ref: { corps: expect.stringMatching(/ne sont pas ouverts à cet appareil/) } }]);
+    expect(appels).toEqual([]);
+  });
+
+  it("un rôle geo carte garde l'itinéraire", async () => {
+    await composerEtPublier(b.d, "quel est mon trajet de chez moi jusqu'à Porte d'Orléans", "", "voix", MUR);
+    expect(appels.length).toBeGreaterThan(0);
   });
 });

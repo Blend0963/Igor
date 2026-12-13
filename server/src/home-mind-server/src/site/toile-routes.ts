@@ -59,6 +59,11 @@ export interface ToileDeps {
   questions?: QuestionsEnAttente;
   /** Le compte des tours du jour du mur (les essais) ; sinon TOURS_PAR_JOUR. */
   tours?: PlafondToile;
+  /**
+   * Les quotas du mur (rôle `talk`, demandes par minute, plafond du jour), partagés avec `/toile/recents/rouvrir`
+   * (site/mur-branchement.ts) ; sinon ceux de `tours`, de `plafond` et de `now`, tenus par le routeur.
+   */
+  admission?: Admission;
   now?: () => number;
   /** Le journal : la cause d'une panne (jamais la question, la réponse ni l'écran). */
   log?: (ligne: string) => void;
@@ -81,6 +86,40 @@ export const DEMANDES_PAR_MINUTE = 10;
 /** Tours d'Igor demandés depuis le mur, par jour (comme le quota de /igor/ask d'un appareil). */
 export const TOURS_PAR_JOUR = 300;
 const MAX_TOKENS_TOILE = 600;
+
+/**
+ * Les quotas d'une demande du mur qui coûte quelque chose (un tour d'Igor, ou un appel à igor-geo) : le rôle doit
+ * pouvoir parler (`talk`), 10 demandes par minute au plus, puis les plafonds du jour. Un seul jeu de compteurs pour
+ * tout le mur : les trajets et les passages de niveau 1, « Rouvrir », et les tours d'Igor y passent ensemble.
+ */
+export class Admission {
+  private readonly demandes: number[] = [];
+
+  /** Les plafonds sont lus à chaque demande (les essais les remplacent en route). */
+  constructor(private readonly tours: () => PlafondToile, private readonly plafond: () => PlafondToile, private readonly now: () => number) {}
+
+  /** Prend une demande : undefined si elle est admise, sinon le statut et le corps de la réponse. */
+  prendre(role: Role): { status: 403 | 429; corps: { error: string } } | undefined {
+    if (!role.talk) return { status: 403, corps: { error: "not allowed" } };
+    const t = this.now();
+    while (this.demandes.length && t - this.demandes[0] >= 60_000) this.demandes.shift();
+    if (this.demandes.length >= DEMANDES_PAR_MINUTE) return { status: 429, corps: { error: "too many" } };
+    // Le compte des tours du routeur d'abord (M-3) ; le plafond partagé (avec le résumé, la recherche) ne compte qu'un tour qui part : s'il refuse, le tour du jour pris est rendu (M-b).
+    if (!this.tours().prendre()) return { status: 429, corps: { error: "plafond" } };
+    if (!this.plafond().prendre()) {
+      this.tours().rendre();
+      return { status: 429, corps: { error: "plafond" } };
+    }
+    this.demandes.push(t);
+    return undefined;
+  }
+
+  /** Un tour refusé avant le modèle ne compte pas : il est rendu aux deux plafonds. */
+  rendre(): void {
+    this.tours().rendre();
+    this.plafond().rendre();
+  }
+}
 
 type AvecRole = Request & { role?: Role };
 
@@ -126,6 +165,7 @@ function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[], app
     etats: a.etats ?? (async () => [] as EtatHa[]),
     ...(a.meteo ? { meteo: a.meteo } : {}),
     ...(a.geo ? { geo: a.geo } : {}),
+    geoNiveau: role.geo,
     ...(a.entitesDeLaPiece ? { entitesDeLaPiece: a.entitesDeLaPiece } : {}),
     cartes,
     ...(appareil ? { appareil } : {}),
@@ -216,8 +256,8 @@ export function createToileRouter(d: ToileDeps): Router {
   const router = Router();
   const now = d.now ?? Date.now;
   const corps = express.json({ limit: "8kb" });
-  const demandes: number[] = [];
-  const toursDuJour = d.tours ?? new PlafondToile(TOURS_PAR_JOUR, now);
+  const toursParDefaut = new PlafondToile(TOURS_PAR_JOUR, now);
+  const admission = d.admission ?? new Admission(() => d.tours ?? toursParDefaut, () => d.plafond, now);
   const questions = d.questions ?? new QuestionsEnAttente(now);
 
   router.use("/toile", (_req, res, next) => {
@@ -258,44 +298,40 @@ export function createToileRouter(d: ToileDeps): Router {
       res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
       return;
     }
-    const reglage = reponseAttendue ? undefined : await planDesPassages(d, question, appareil);
-    if (reglage) {
-      const plein = await remplir(reglage, contexteMur(d, role, cartes, appareil));
-      d.tableau.publier(plein, "mur");
-      const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
-      res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
-      return;
+    // Le niveau 1 qui sort de la maison (le réglage des passages, un trajet) appelle igor-geo : il passe sous les mêmes
+    // quotas qu'une demande ordinaire (talk, 10 par minute, plafond du jour) AVANT tout appel (I-1). Pris une seule fois.
+    let admis = false;
+    const admettre = (): boolean => {
+      if (admis) return true;
+      const refus = admission.prendre(role);
+      if (refus) {
+        res.status(refus.status).json(refus.corps);
+        return false;
+      }
+      admis = true;
+      return true;
+    };
+    if (!reponseAttendue && appareil && d.reglerPassages && reconnaitrePassages(question)) {
+      if (!admettre()) return;
+      const reglage = await planDesPassages(d, question, appareil);
+      if (reglage) {
+        const plein = await remplir(reglage, contexteMur(d, role, cartes, appareil));
+        d.tableau.publier(plein, "mur");
+        const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
+        res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
+        return;
+      }
     }
     const simple = reponseAttendue ? undefined : reconnaitreToile(question, camerasLisibles(d, role, cartes));
     if (simple) {
+      if (simple.pieces.some((p) => p.type === "explorer" && p.ref.itineraire) && !admettre()) return;
       const plein = await remplir(simple, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
       const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
       res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
       return;
     }
-    if (!role.talk) {
-      res.status(403).json({ error: "not allowed" });
-      return;
-    }
-    const t = now();
-    while (demandes.length && t - demandes[0] >= 60_000) demandes.shift();
-    if (demandes.length >= DEMANDES_PAR_MINUTE) {
-      res.status(429).json({ error: "too many" });
-      return;
-    }
-    // Le plafond du jour compte les tours de Mistral demandés par le mur (plus de second appel).
-    // Le compte des tours du routeur d'abord (M-3) ; le plafond partagé (avec le résumé, la recherche) ne compte qu'un tour qui part : s'il refuse, le tour du jour pris est rendu (M-b).
-    if (!toursDuJour.prendre()) {
-      res.status(429).json({ error: "plafond" });
-      return;
-    }
-    if (!d.plafond.prendre()) {
-      toursDuJour.rendre();
-      res.status(429).json({ error: "plafond" });
-      return;
-    }
-    demandes.push(t);
+    if (!admettre()) return;
     // Le plan en cours de ce mur finit avec son tour : après la publication, ou après un échec.
     const fini = (): void => { if (appareil) d.enCours?.finir(appareil); };
     // Le tour est accepté : la question en attente est consommée maintenant.
@@ -310,8 +346,7 @@ export function createToileRouter(d: ToileDeps): Router {
       // Un tour refusé avant le modèle ne compte pas : il est rendu aux deux plafonds. Un tour qui a échoué
       // après des appels au modèle (délai, boucle d'outils) a déjà coûté : il reste compté.
       if (e instanceof AvantModele) {
-        toursDuJour.rendre();
-        d.plafond.rendre();
+        admission.rendre();
       }
       fini();
       d.log?.(`[toile] tour d'Igor en échec : ${cause(e)}`);

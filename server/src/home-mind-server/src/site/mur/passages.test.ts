@@ -324,3 +324,19 @@ describe("La boîte de recherche des arrêts, calée sur une grille", () => {
     expect(boiteSurGrille({ lat: 45.5074, lon: 4.8131 })).toBe(boiteSurGrille(m));
   });
 });
+
+describe("le réglage des passages tient dans 15 s (M-3)", () => {
+  it("le délai par défaut est de 15 s", async () => {
+    const { DELAI_REGLAGE_MS } = await import("./passages.js");
+    expect(DELAI_REGLAGE_MS).toBe(15_000);
+  });
+
+  it("igor-geo qui ne répond pas : « igor-geo met trop de temps », rien n'est gardé", async () => {
+    const memoire = new MemoireMur();
+    const geo = { enabled: true, internal: () => new Promise(() => {}) } as never;
+    const s = new SourcePassages({ geo, etats: async () => [ZONE], memoire, delaiReglageMs: 30 });
+    const r = await s.regler("mur1", { ligne: "J" });
+    expect(r).toEqual({ phrase: "igor-geo met trop de temps", regle: false });
+    expect(memoire.passages("mur1")).toBeUndefined();
+  });
+});

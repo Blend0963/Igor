@@ -26,7 +26,7 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { AvantModele, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
+import { Admission, AvantModele, TOURS_PAR_JOUR, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
@@ -159,6 +159,7 @@ export function brancherMur(o: {
     acteur: { porte: "mur", personne: "maison", role: role.name, appareil },
     droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
     lisible: (id) => reach.mayRead(id),
+    geo: role.geo,
     cartes: catalogue(tableaux, role.dashboards),
     // Le réseau par VLAN (`reseau.json` de l'atelier, lu côté serveur) et le registre de Home Assistant.
     ...(o.dataDir ? { reseau: () => chargerReseau(o.dataDir!) } : {}),
@@ -174,6 +175,10 @@ export function brancherMur(o: {
   const passages = ecrans ? new SourcePassages({ ...(ecrans.geo ? { geo: ecrans.geo } : {}), etats: ecrans.etats, memoire }) : undefined;
   if (passages) brancherPiecePassages(passages);
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
+  // Les quotas du mur, un seul jeu pour la toile et « Rouvrir » (un trajet rouvert rappelle igor-geo).
+  const plafondToile = new PlafondToile();
+  const toursDuJour = new PlafondToile(TOURS_PAR_JOUR);
+  const admission = new Admission(() => toursDuJour, () => plafondToile, Date.now);
   const deps: ToileDeps = {
     oneShot: o.oneShot ?? (async () => undefined),
     repondre: async (question, role, appareil, extra) => {
@@ -197,7 +202,8 @@ export function brancherMur(o: {
     lisible: (role, id) => canRead(role, id),
     readState: o.readState,
     alarmes: () => regles?.alarmes ?? [],
-    plafond: new PlafondToile(),
+    plafond: plafondToile,
+    admission,
     tableau,
     enCours,
     log,
@@ -237,6 +243,7 @@ export function brancherMur(o: {
         eteinteDepuis: () => maisonEteinte?.eteinteDepuis(),
         fuseau: ecrans.fuseau,
         recents,
+        admission,
         recentId: (appareil) => derniersRecents.get(appareil),
         rouvrir: async (role, appareil, r) => {
           // Le plan gardé, les données relues et des jetons neufs : aucun appel au modèle.
