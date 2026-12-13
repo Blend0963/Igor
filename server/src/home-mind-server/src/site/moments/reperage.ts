@@ -49,6 +49,26 @@ export interface Reperage {
 export const hache = (x: string) => createHash("sha256").update(x).digest("hex").slice(0, 12);
 export const net = (s: string, max: number) => cleanText(s.slice(0, max * 8), max, false);
 
+export type NatureMedia = "jeu" | "musique" | "video" | "autre";
+const CONSOLE = /play\s?station|\bps[2-5]\b|\bxbox\b|nintendo|\bswitch\b|steam\s?deck|console/i;
+const TYPES_JEU = new Set(["game", "games", "jeu", "jeux"]);
+const TYPES_MUSIQUE = new Set(["music", "musique", "playlist", "album", "track", "artist", "podcast"]);
+const TYPES_VIDEO = new Set(["video", "movie", "tvshow", "episode", "channel", "film", "series"]);
+
+/**
+ * Ce qui joue : un jeu (type « game », ou n'importe quel type sur une console), de la musique, de la vidéo,
+ * sinon « autre ». Sert au verbe de la phrase : on joue à un jeu, on écoute, on regarde, jamais « on lit ».
+ */
+export function natureMedia(e: EntityState): NatureMedia {
+  const type = typeof e.attributes?.media_content_type === "string" ? e.attributes.media_content_type.trim().toLowerCase() : "";
+  if (TYPES_JEU.has(type)) return "jeu";
+  const marques = [e.entity_id, e.attributes?.friendly_name, e.attributes?.app_name, e.attributes?.source].filter((x): x is string => typeof x === "string").join(" ");
+  if (CONSOLE.test(marques)) return "jeu";
+  if (TYPES_MUSIQUE.has(type)) return "musique";
+  if (TYPES_VIDEO.has(type)) return "video";
+  return "autre";
+}
+
 export function nomDe(e: EntityState, max = 40): string {
   const f = e.attributes?.friendly_name;
   return net(typeof f === "string" && f.trim() ? f : e.entity_id.split(".")[1] ?? e.entity_id, max) || "Entité";
@@ -129,10 +149,15 @@ export function reperer(etats: readonly EntityState[], now: number, finis: Reado
       const ce = [serie, titre].filter(Boolean).join(" · ");
       const avancement = avancementDe(e, now);
       const id = `media-${hache(e.entity_id)}`;
+      const nature = natureMedia(e);
+      // Le verbe suit ce qui joue : un jeu se joue, une musique s'écoute, une vidéo se regarde (jamais « lisez »).
+      const verbe = nature === "jeu" ? "Vous jouez à" : nature === "musique" ? "Vous écoutez" : nature === "video" ? "Vous regardez" : "";
+      const ceTitre = nature === "jeu" ? titre || serie : ce;
+      const dit = verbe && ceTitre ? `${verbe} ${ceTitre} sur ${nom}` : "";
       trouves.push({
         id, entites: [e.entity_id], sorte: "media", niveau: "loisirs", sujet: "loisirs", nom,
-        phrase: net(ce ? `${nom} : ${ce}` : `${nom} : en lecture`, 90), mot: titre || null,
-        donnees: ["Sujet : loisirs", `En lecture sur ${nom}${ce ? ` : ${ce}` : ""}${appli ? ` (${appli})` : ""}`],
+        phrase: net(nature === "jeu" ? (dit || `${nom} : en jeu`) : ce ? `${nom} : ${ce}` : `${nom} : en lecture`, 90), mot: titre || null,
+        donnees: ["Sujet : loisirs", `${dit || `En lecture sur ${nom}${ce ? ` : ${ce}` : ""}`}${appli ? ` (${appli})` : ""}`],
         cle: `${id}|loisirs|${titre}|${serie}`,
         media: { appli: appli || nom, titre: titre || serie || "En lecture", texte: ce || nom, ...(avancement !== undefined ? { avancement } : {}) },
       });

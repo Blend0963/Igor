@@ -69,13 +69,19 @@ class Agent:
             )
         )
         if pret:
+            if kind == "ecran":
+                self._log(f"agent : ordre écran « {valeur} » reçu, relayé au service d'écran")
             self.diffuser({"kind": kind, "value": valeur})
         else:
             self._log(f"agent : ordre ignoré ({str(kind)[:20]})")
-        # Accusé de tout ordre reçu, frais ou non : le site n'a pas à le rendre une seconde fois.
+        # Accusé de tout ordre reçu, frais ou non : le site n'a pas à le rendre une seconde fois. Pour l'ordre d'écran
+        # (le bouton ⏻), c'est cet accusé que le cœur attend (5 s) avant de répondre au mur : sans lui, le mur dit
+        # « L'écran n'a pas répondu ».
         if isinstance(identifiant, str) and identifiant:
             try:
                 self.site.recu([identifiant])
+                if kind == "ecran":
+                    self._log("agent : accusé de réception de l'ordre écran envoyé au site")
             except (SiteErreur, Silence) as e:
                 self._log(f"agent : accusé non envoyé ({e})")
 

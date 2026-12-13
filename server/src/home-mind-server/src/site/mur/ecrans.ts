@@ -82,8 +82,12 @@ export interface DepsEcrans {
   recentId?: (appareil: string) => string | undefined;
   /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
   envoyerLien?: (personne: string, lien: string) => number;
-  /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
-  eteindreEcran?: (appareil: string) => boolean;
+  /**
+   * « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul, puis l'accusé de réception de l'agent du mur
+   * (au plus 5 s) : « accuse » (l'agent l'a reçu), « sans_accuse » (rien en 5 s : agent absent ou coupé),
+   * « injoignable » (appareil inconnu ou retiré, l'ordre n'est pas parti).
+   */
+  eteindreEcran?: (appareil: string) => Promise<"accuse" | "sans_accuse" | "injoignable">;
   geo?: GeoRelay;
   /**
    * Les quotas du mur (ceux de `POST /toile/demander`, site/toile-routes.ts `Admission`) : « Rouvrir » un Récent qui
@@ -98,6 +102,8 @@ export interface DepsEcrans {
   memoire?: MemoireMur;
   /** `mur-moments.json` (sonnettes, alertes, fins) ; sans lui, aucune sonnette et les alertes par défaut. */
   reglagesMoments?: () => ReglagesMoments;
+  /** La phrase de tête du moment de cette personne (site/moments/moteur.ts `phraseMur`), gardée côté cœur : pas d'appel au modèle par lecture. */
+  phraseMoment?: (personne: string | undefined) => Promise<{ phrase: string; mot: string | null } | undefined>;
   /** Le toucher d'un bouton ⚡ par le chemin de `POST /pieces/agir` (jeton revérifié, second toucher des actions lourdes). */
   agir?: (t: Toucheur, corps: { jeton: string }) => Promise<ReponseAgir>;
   now?: () => number;
@@ -134,7 +140,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment", "/toile/phrase"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -324,6 +330,22 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       nuit,
       ...(pannes.length ? { pannes } : {}),
     });
+  });
+
+  // La phrase d'Igor en haut de l'accueil : celle du widget du téléphone (« phrase du moment »), relue par le mur
+  // toutes les 10 min. Le moteur la garde 20 min : aucun appel au modèle ici. Absente : 204 (le mur se tait).
+  router.get("/toile/phrase", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    try {
+      const p = d.phraseMoment ? await d.phraseMoment(d.proprietaire(g.appareil)) : undefined;
+      const phrase = typeof p?.phrase === "string" ? p.phrase.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+      if (!phrase) { res.status(204).end(); return; }
+      const mot = typeof p?.mot === "string" && p.mot && phrase.includes(p.mot) ? p.mot : null;
+      res.json({ phrase, mot });
+    } catch {
+      res.status(204).end();
+    }
   });
 
   const CHOIX = new Set(["oui", "non", "plus_tard"]);
@@ -539,7 +561,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   });
 
   // « Éteindre l'écran » : sans la clé (un geste sans danger, sur ce mur seul : jamais un autre appareil).
-  router.post("/toile/ecran/veille", corps, (req: AvecRole, res: Response) => {
+  router.post("/toile/ecran/veille", corps, async (req: AvecRole, res: Response) => {
     // Clé retirée, le rôle effectif est le rôle verrouillé (jamais `wall`) : la porte du mur n'a posé
     // `murDevice` et `murVerrouille` qu'après avoir vérifié que le rôle de BASE de l'appareil est un mur.
     const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
@@ -551,12 +573,24 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(400).json({ error: "bad request" });
       return;
     }
-    if (!d.eteindreEcran?.(appareil)) {
+    let accuse: "accuse" | "sans_accuse" | "injoignable" = "injoignable";
+    try {
+      if (d.eteindreEcran) accuse = await d.eteindreEcran(appareil);
+    } catch {
+      accuse = "injoignable";
+    }
+    if (accuse === "injoignable") {
       res.status(503).json({ error: "écran injoignable" });
       return;
     }
-    log("[mur] écran mis en veille au toucher");
-    res.json({ ok: true });
+    // L'ordre est parti mais l'agent du mur ne l'a pas accusé : le bouton le dit, au lieu de se taire.
+    if (accuse === "sans_accuse") {
+      log("[mur] écran : ordre de veille sans accusé de l'agent du mur");
+      res.status(504).json({ error: "sans accusé" });
+      return;
+    }
+    log("[mur] écran mis en veille au toucher (accusé par l'agent)");
+    res.json({ ok: true, accuse: true });
   });
 
   // igor-geo pour la carte du mur : le cookie du mur n'atteint pas /site/geo/.

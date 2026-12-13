@@ -221,3 +221,26 @@ def test_lecture_de_l_inactivite_par_mutter():
     assert vu[0][vu[0].index("--method") + 1] == "org.gnome.Mutter.IdleMonitor.GetIdletime"
     assert lire_inactivite(lambda a, **k: subprocess.CompletedProcess(a, 1, "", "")) is None
     assert lire_inactivite(lambda a, **k: subprocess.CompletedProcess(a, 0, "rien", "")) is None
+
+
+def test_la_methode_essayee_et_son_resultat_sont_journalises():
+    journal = []
+    ex = Executeur(1, 0)
+    Ecran(executer=ex, log=journal.append).appliquer("off")
+    assert any("GNOME ScreenSaver.SetActive(true) : échec (code 1" in l for l in journal)
+    assert any("repli Mutter PowerSaveMode=3" in l and "ok" in l for l in journal)
+
+
+def test_un_ordre_veille_est_journalise_a_la_reception():
+    journal = []
+    ex = Executeur(0)
+    Ecran(executer=ex, log=journal.append).ordre_ecran("veille")
+    assert any("ordre « veille » reçu" in l for l in journal)
+    assert any("SetActive(true) : ok" in l for l in journal)
+
+
+def test_un_gdbus_absent_est_journalise_sans_planter():
+    journal = []
+    ex = Executeur(FileNotFoundError("gdbus"), FileNotFoundError("gdbus"))
+    assert not Ecran(executer=ex, log=journal.append).appliquer("off")
+    assert any("FileNotFoundError" in l for l in journal)

@@ -177,6 +177,8 @@ export type Posted = "ok" | "not allowed" | "too soon" | "bad request";
 
 export class DeviceMessages {
   private queues = new Map<string, Entry[]>();
+  /** Les ordres dont on attend l'accusé (`ordreSuivi`), par identifiant d'ordre ; jamais gardés sur disque. */
+  private accuses = new Map<string, { device: string; fait: () => void }>();
   private positionsOf = new Map<string, Kept>();
   private states = new Map<string, ReportedState>();
   private stateTimes = new Map<string, number>();
@@ -336,16 +338,38 @@ export class DeviceMessages {
     return active.filter((d) => d.role === to || this.roleOf(d)?.key_locked === to);
   }
 
-  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): void {
+  private enqueue(devices: Device[], event: "message" | "ordre", data: Record<string, unknown>): string[] {
     const at = this.now();
+    const ids: string[] = [];
     for (const d of devices) {
       const entry: Entry = { id: randomUUID(), event, at, data: { ...data, at } };
       const queue = this.queues.get(d.id) ?? [];
       queue.push(entry);
       this.queues.set(d.id, queue.slice(-QUEUE_MAX));
       this.push(d.id, { event, data: { id: entry.id, ...entry.data } });
+      ids.push(entry.id);
     }
     this.save();
+    return ids;
+  }
+
+  /**
+   * Un ordre pour UN appareil actif, dont on attend l'accusé de réception (l'appareil acquitte par `POST /recu`,
+   * `ack`). `resultat` vaut « accuse » dès l'acquittement, « sans_accuse » après `delaiMs` ; l'ordre reste alors en
+   * file (rejoué à l'ouverture du flux s'il a moins de 2 minutes). undefined si l'appareil n'est pas actif ou si
+   * l'ordre est invalide ou personnel : rien n'est parti.
+   */
+  ordreSuivi(deviceId: string, order: Order, delaiMs: number): { id: string; resultat: Promise<"accuse" | "sans_accuse"> } | undefined {
+    const checked = parseOrder(order);
+    const device = this.activeDevice(deviceId);
+    if (!checked || !device || ORDRES_PERSONNELS.has(checked.kind)) return undefined;
+    const [id] = this.enqueue([device], "ordre", { kind: checked.kind, value: checked.value });
+    const resultat = new Promise<"accuse" | "sans_accuse">((resolve) => {
+      const fin = setTimeout(() => { this.accuses.delete(id); resolve("sans_accuse"); }, delaiMs);
+      fin.unref?.();
+      this.accuses.set(id, { device: deviceId, fait: () => { clearTimeout(fin); this.accuses.delete(id); resolve("accuse"); } });
+    });
+    return { id, resultat };
   }
 
   /**
@@ -503,6 +527,10 @@ export class DeviceMessages {
     const queue = this.queues.get(deviceId);
     if (!queue || !this.activeDevice(deviceId)) return 0;
     const gone = new Set(ids);
+    for (const id of ids) {
+      const attente = this.accuses.get(id);
+      if (attente && attente.device === deviceId) attente.fait();
+    }
     const left = queue.filter((e) => !gone.has(e.id));
     const removed = queue.length - left.length;
     if (!removed) return 0;

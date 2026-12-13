@@ -343,3 +343,37 @@ describe("le retour à la maison, aux tablettes seulement (Igor Connect M2)", ()
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+describe("un ordre suivi : l'accusé de réception de l'appareil", () => {
+  it("rend l'accusé « accuse » dès que l'appareil acquitte l'ordre", async () => {
+    const { m } = make();
+    const suivi = m.ordreSuivi(TAB, { kind: "ecran", value: "veille" }, 5_000);
+    expect(suivi).toBeDefined();
+    const [id] = m.pending(TAB).filter((o) => o.event === "ordre").map((o) => String(o.data.id));
+    setTimeout(() => m.ack(TAB, [id]), 10);
+    expect(await suivi!.resultat).toBe("accuse");
+  });
+
+  it("sans accusé dans le délai : « sans_accuse », et l'ordre reste en file (rejoué à l'ouverture, moins de 2 min)", async () => {
+    const { m } = make();
+    const suivi = m.ordreSuivi(TAB, { kind: "ecran", value: "veille" }, 30);
+    expect(await suivi!.resultat).toBe("sans_accuse");
+    expect(m.pending(TAB).filter((o) => o.event === "ordre")).toHaveLength(1);
+  });
+
+  it("l'accusé d'un autre appareil ne compte pas", async () => {
+    const { m } = make();
+    const suivi = m.ordreSuivi(TAB, { kind: "ecran", value: "veille" }, 30);
+    const [id] = m.pending(TAB).filter((o) => o.event === "ordre").map((o) => String(o.data.id));
+    m.ack(CAR, [id]);
+    expect(await suivi!.resultat).toBe("sans_accuse");
+  });
+
+  it("appareil inconnu ou retiré, ordre invalide ou personnel : rien ne part (undefined)", () => {
+    const { m } = make();
+    expect(m.ordreSuivi(OLD, { kind: "ecran", value: "veille" }, 30)).toBeUndefined();
+    expect(m.ordreSuivi("f".repeat(24), { kind: "ecran", value: "veille" }, 30)).toBeUndefined();
+    expect(m.ordreSuivi(TAB, { kind: "ecran", value: "dodo" } as never, 30)).toBeUndefined();
+    expect(m.ordreSuivi(TAB, { kind: "rentrer", value: "pied" } as never, 30)).toBeUndefined();
+  });
+});

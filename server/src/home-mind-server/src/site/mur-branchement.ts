@@ -93,6 +93,9 @@ export interface BranchementMur {
   arreter: () => void;
 }
 
+/** Le délai de l'accusé de réception de l'agent du mur pour l'ordre « éteindre l'écran » (le bouton ⏻). */
+export const ACCUSE_ECRAN_MS = 5_000;
+
 export function brancherMur(o: {
   app: Express;
   roles: readonly Role[];
@@ -126,6 +129,8 @@ export function brancherMur(o: {
     agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
     fuseau: () => string;
     geo?: GeoRelay;
+    /** La phrase de tête du moment (site/moments/moteur.ts `phraseMur`), pour la phrase d'Igor de l'accueil. */
+    phrase?: (personne: string | undefined) => Promise<{ phrase: string; mot: string | null } | undefined>;
     /** Home Assistant pour le « Oui » d'un moment (le même chemin que /pieces/agir) ; sans lui, « Oui » ouvre la fiche. */
     ha?: AgirDeps["ha"];
   };
@@ -227,6 +232,7 @@ export function brancherMur(o: {
         transitions,
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
+        ...(ecrans.phrase ? { phraseMoment: ecrans.phrase } : {}),
         ...(ecrans.ha ? { agir: (t, corps) => agirSurJeton({ ha: ecrans.ha!, log }, JETONS, t, corps) } : {}),
         readState: o.readState,
         etats: ecrans.etats,
@@ -269,7 +275,11 @@ export function brancherMur(o: {
             return n;
           },
         } : {}),
-        ...(o.messages ? { eteindreEcran: (appareil: string) => (o.messages!.order(appareil, { kind: "ecran", value: "veille" }) ?? 0) > 0 } : {}),
+        // L'ordre part à cet appareil seul, puis on attend l'accusé de l'agent du mur (5 s) : sans lui, le bouton le dit.
+        ...(o.messages ? { eteindreEcran: async (appareil: string) => {
+          const suivi = o.messages!.ordreSuivi(appareil, { kind: "ecran", value: "veille" }, ACCUSE_ECRAN_MS);
+          return suivi ? await suivi.resultat : "injoignable" as const;
+        } } : {}),
         ...(ecrans.geo ? { geo: ecrans.geo } : {}),
         log,
       })
