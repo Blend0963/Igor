@@ -117,6 +117,7 @@ wall/toile/piece-explorer.js
 wall/toile/toile-verrou.js
 wall/toile/toile-barre.js
 wall/toile/toile-son.js
+wall/toile/toile-veille.js
 wall/toile/toile-reponses.js
 wall/toile/toile-accueil.js
 wall/toile/toile-maison.js
