@@ -116,7 +116,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -215,7 +215,19 @@
         meteo: function (lieu) { return api + "/toile/meteo?lieu=" + encodeURIComponent(lieu); },
         envoyer: (texte) => this.envoyerQuestion(texte),
         // Écrans du mur (B1) : « Plein écran » d'une pièce explorer ouvre l'écran Explorer.
-        ouvrir: (cible) => { if (cible && cible.ecran === "explorer") { this.accueil(); this.veille.aller("explorer"); } },
+        ouvrir: (cible) => {
+          if (!cible || cible.ecran !== "explorer") return;
+          this.accueil(); this.veille.aller("explorer");
+          // L'Explorer du mur dessine ce trajet (toile-explorer.js écoute « trajet-mur »).
+          if (cible.itineraire) this.r.dispatchEvent(new CustomEvent("trajet-mur", { detail: { itineraire: cible.itineraire } }));
+        },
+        // Les fiches (tuiles de la mosaïque, réponses « ouvrir: {ecran: "fiche", ref}  ») : relue au toucher, ouverte en fenêtre.
+        ouvrirFiche: (ref) => this.ouvrirFiche(ref),
+        fiche: (ref) => this.demander_(api + "/toile/fiche?ref=" + encodeURIComponent(String(ref || ""))).then(function (x) { return x.ok ? x.json() : null; }),
+        // La pièce « explorer » (itinéraire) : un lien de la carte au téléphone ; les passages : annuler le réglage, relire.
+        envoyerLieu: (corps) => this.poster(api + "/toile/envoyer", corps).then(function (x) { return x.ok; }),
+        annulerPassages: () => this.poster(api + "/toile/passages/annuler", {}).then(function (x) { return x.ok; }),
+        passages: () => this.demander_(api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }),
       };
     }
     // ----- la boucle -----
@@ -286,6 +298,14 @@
     // ----- l'état venu du site -----
     appliquer(etat) {
       var m = etat.mode;
+      // Une réponse dite (source « voix ») : jamais sa phrase, seulement ses pièces en fenêtres (toile-dite.js).
+      if (m === "toile" && etat.plan && typeof etat.plan === "object" && etat.plan.source === "voix") {
+        if (this.mode === "verrou" || this.mode === "alarme" || !this.mode) this.montrerMode("veille");
+        var cleV = JSON.stringify(etat.plan);
+        this.dernierSite = cleV;
+        if (cleV !== this.cleDite) { this.cleDite = cleV; this.dite(etat.plan, typeof etat.recent_id === "string" ? etat.recent_id : null); }
+        return;
+      }
       if (typeof etat.recent_id === "string" && etat.recent_id) this.recentId = etat.recent_id;
       // Pendant une demande faite ici : les pièces que le cœur a déjà composées s'ajoutent à la conversation.
       if (this.attendues && this.mode === "toile" && etat.en_cours && typeof etat.en_cours === "object") this.conversation.ajouterPieces(etat.en_cours);
@@ -352,6 +372,18 @@
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
       this.conversation.ouvrir();
+    }
+    // GET /toile/fiche?ref= puis une fenêtre portant la pièce `fiche` (dessinée par shared/pieces/piece-fiche.js). Rend la fenêtre, ou null.
+    ouvrirFiche(ref) {
+      if (!ref || typeof ref !== "string") return Promise.resolve(null);
+      return this.demander_(this.api + "/toile/fiche?ref=" + encodeURIComponent(ref)).then((x) => (x.ok ? x.json() : null)).then((j) => {
+        if (!j || typeof j !== "object") return null;
+        var piece = j.piece && typeof j.piece === "object" && j.piece.type === "fiche" ? j.piece : { id: "pFICHE" + String(++this.nFiche).padStart(5, "0"), type: "fiche", sorte: "native", titre: String(j.titre || "Fiche").slice(0, 60), ref: {}, donnees: j };
+        return this.ouvrirFenetre(piece, null, null);
+      }).catch(function () { return null; });
+    }
+    dite(plan, recentId) {
+      toileDite(plan, { fenetres: this.fenetres, conversation: this.conversation, parent: this.r, ouvrir: (p, i) => this.ouvrirFenetre(p, i, recentId) });
     }
     // La fin d'un tour dont les pièces sont déjà à l'écran : le plan, sa phrase et sa suite, sans rien refaire.
     garderPlan(plan, question) {
@@ -700,4 +732,6 @@
     }
   }
   if (!customElements.get("igor-toile")) customElements.define("igor-toile", IgorToile);
-    window.IgorToile = { fabriquerPiece: fabriquerPiece, resumeEcran: resumeEcran, ouvrirClavier: ouvrirClavier, calculer: toileCalculer };
+  window.IgorToileEcrans = window.IgorToileEcrans || {};
+  window.IgorToileEcrans.ouvrirFiche = function (ref) { var t = document.querySelector("igor-toile"); return t ? t.ouvrirFiche(ref) : Promise.resolve(null); };
+  window.IgorToile = { fabriquerPiece: fabriquerPiece, resumeEcran: resumeEcran, ouvrirClavier: ouvrirClavier, calculer: toileCalculer };

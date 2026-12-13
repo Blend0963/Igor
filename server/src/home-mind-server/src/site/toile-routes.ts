@@ -383,7 +383,9 @@ export function createToileRouter(d: ToileDeps): Router {
       ? { demande: suivi.demande, pieces: pourLeRole({ v: 1, phrase: "", pieces: suivi.pieces, suite: [], niveau: 2, raison: "" }, d.catalogue(role)).pieces }
       : undefined;
     const recentId = e.plan && e.mode === "toile" && cleOn && appareil ? d.derniersRecents?.get(appareil) : undefined;
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan as PlanToile, d.catalogue(role)) } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), raison: e.raison, version: e.version });
+    // La source du plan (« voix » : la réponse a été dite, le mur n'en montre que les pièces ; jamais la phrase).
+    const source = e.plan && e.mode === "toile" ? d.tableau.sourceDuDernier() : undefined;
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), raison: e.raison, version: e.version });
   });
 
   router.post("/toile/touche", (req: AvecRole, res: Response) => {

@@ -42,6 +42,7 @@
         voir(items.map(function (p) { return [p.lon, p.lat]; }));
       },
       effacer: function () { effacerMarques(); trajetEffacer(); },
+      pret: function () { return !!carte(); },
       aller: function (p, zoom) {
         var c = carte();
         if (!c) return;

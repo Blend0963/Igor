@@ -24207,8 +24207,9 @@
   // l'arrêt le plus proche de la maison (site/mur/passages.ts). Jamais de position : le nom de l'arrêt seulement.
   class IgorPiecePassages extends HTMLElement {
     constructor() { super(); this.attachShadow({ mode: "open" }); this.donnees = {}; }
-    setPiece(p) {
+    setPiece(p, ctx) {
       this.donnees = p && p.donnees && typeof p.donnees === "object" ? p.donnees : {};
+      this.ctx = ctx || this.ctx || {};
       if (this.c) this.dessiner();
     }
     connectedCallback() {
@@ -24219,7 +24220,10 @@
         ".d .m { font-family: var(--p-num); min-width: calc(64px * var(--p-z)); color: var(--p-amber, #e2a94a); }",
         ".d .l { min-width: calc(44px * var(--p-z)); text-align: center; background: var(--p-bg2); border-radius: calc(8px * var(--p-z)); padding: 0 calc(6px * var(--p-z)); }",
         ".d .r { color: var(--p-red, #e5534b); font-size: calc(13px * var(--p-z)); }",
-        ".vide { color: var(--p-dim); }"
+        ".vide { color: var(--p-dim); }",
+        ".regle { display: flex; align-items: center; flex-wrap: wrap; gap: calc(8px * var(--p-z)); margin-bottom: calc(8px * var(--p-z)); font-size: calc(14px * var(--p-z)); color: var(--p-amber, #e2a94a); }",
+        ".regle button { min-height: 64px; padding: 0 calc(14px * var(--p-z)); font-size: calc(14px * var(--p-z)); border: 1px solid var(--p-amber, #e2a94a); color: var(--p-amber, #e2a94a); background: transparent; }",
+        ".etat { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }"
       ].join("\n"));
       this.c = el("div", "", this.shadowRoot);
       this.dessiner();
@@ -24228,8 +24232,20 @@
       var c = this.c, d = this.donnees, a = d.arret && typeof d.arret === "object" ? d.arret : null;
       c.replaceChildren();
       if (a) el("div", "arret", c, piecesTexte(a.nom, 60));
+      // « Réglé sur la ligne J, vers Pontoise · Annuler » : ce que ce mur a demandé, et le retour d'un toucher.
+      var rg = d.reglage && typeof d.reglage === "object" ? d.reglage : null;
+      var ligne = rg && rg.ligne ? piecesTexte(rg.ligne, 12) : "", sens = rg && rg.sens ? piecesTexte(rg.sens, 40) : "";
+      if (rg && (ligne || sens)) {
+        var rl = el("div", "regle", c);
+        el("span", "", rl, "Réglé sur " + (ligne ? "la ligne " + ligne : "") + (ligne && sens ? ", " : "") + (sens ? "vers " + sens : ""));
+        if (rg.annulable) {
+          var ann = el("button", "annuler", rl, "Annuler"); ann.type = "button";
+          var self = this;
+          ann.addEventListener("click", function () { self.annuler(ann, rl); });
+        }
+      }
       var l = Array.isArray(d.departs) ? d.departs.slice(0, 6) : [];
-      if (!l.length) { el("div", "vide", c, "Aucun départ dans les 2 h."); return; }
+      if (!l.length) { el("div", "vide", c, "Aucun départ" + (ligne ? " de la ligne " + ligne : "") + (sens ? " vers " + sens : "") + " dans les 2 h."); return; }
       l.forEach(function (x) {
         if (!x || typeof x.min !== "number") return;
         var r = el("div", "d", c);
@@ -24239,13 +24255,26 @@
         if (typeof x.retard === "number" && x.retard > 0) el("span", "r", r, "+" + Math.round(x.retard) + " min");
       });
     }
+    // « Annuler » : le site remet le réglage d'avant ; la pièce relit alors les départs de ce mur.
+    annuler(bouton, ligne) {
+      var ctx = this.ctx || {}, self = this;
+      if (!ctx.annulerPassages) return;
+      bouton.disabled = true;
+      var etat = el("span", "etat", ligne, "");
+      ctx.annulerPassages().then(function (ok) {
+        if (!ok) { bouton.disabled = false; etat.textContent = "Rien à annuler."; return; }
+        etat.textContent = "Réglage annulé.";
+        if (!ctx.passages) return;
+        ctx.passages().then(function (j) { if (j && typeof j === "object") { self.donnees = j; self.dessiner(); } }, function () { /* on garde la mention */ });
+      }, function () { bouton.disabled = false; etat.textContent = "L'annulation n'est pas passée."; });
+    }
     resume() {
       var d = this.donnees, a = d.arret || {}, x = (d.departs || [])[0];
       return "passages à « " + piecesTexte(a.nom, 60) + " »" + (x ? " : " + piecesTexte(x.ligne || x.mode, 12) + " dans " + x.min + " min" : "");
     }
   }
   if (!customElements.get("igor-piece-passages")) customElements.define("igor-piece-passages", IgorPiecePassages);
-  piecesEnregistrer("passages", function (p) { return piecesElement("igor-piece-passages", p); });
+  piecesEnregistrer("passages", function (p, hass, ctx) { return piecesElement("igor-piece-passages", p, ctx); });
   // ===== les pièces de B2 (conception du 12 décembre 2026 : musique, agenda, listes, page, suivi) =====
   // musique (croquis 132 : A, grande pochette quand la pièce est seule et haute ; B, compacte sinon),
   // bibliotheque, enceintes, morceau, agenda, taches, courses, page, suivi. Le serveur remplit `donnees` ;
@@ -24671,6 +24700,10 @@
   }
   if (!customElements.get("igor-composition")) customElements.define("igor-composition", IgorComposition);
   // ----- la pièce « explorer » du mur (native) -----
+  // Avec `donnees.itineraire` (pieces/itineraire.ts) : la carte du trajet en haut (le tracé dessiné sur le fond de
+  // secours d'Igor, sans tuile ni jeton : la marche en pointillés, chaque ligne de sa couleur, le départ et l'arrivée),
+  // la phrase de repli quand le mode demandé n'était pas possible, les étapes en bas, « Ouvrir l'Explorer » et
+  // « Envoyer au téléphone ».
   // donnees = {centre: {lat, lon} (au centième), zoom, maison} (pieces/resolveurs-base.ts) : sur la toile, un
   // aperçu sans carte ni jeton, et « Ouvrir la carte » vers l'écran Explorer du mur (ctx.ouvrir) ; le bouton
   // « Plein écran » de la pièce y mène aussi. Remplace le repli « Cette pièce n'existe pas encore ici ».
@@ -24687,21 +24720,106 @@
         ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: radial-gradient(circle at 50% 50%, #2a2724 0 8%, transparent 9%), repeating-linear-gradient(35deg, #1f1d1b 0 18px, #23211f 18px 36px); display: grid; place-items: center; }",
         ".apercu i { width: calc(22px * var(--p-z)); height: calc(22px * var(--p-z)); border-radius: 50%; background: var(--p-red, #e5534b); box-shadow: 0 0 0 calc(8px * var(--p-z)) rgba(229,83,75,0.25); }",
         ".t { color: var(--p-dim); font-size: calc(14px * var(--p-z)); margin: calc(8px * var(--p-z)) 0; }",
-        "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); background: var(--p-bg2); color: var(--p-fg); border: 0; }"
+        "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); background: var(--p-bg2); color: var(--p-fg); border: 0; }",
+        ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; } .c { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: calc(8px * var(--p-z)); }",
+        ".entete { flex: none; font-size: calc(15px * var(--p-z)); }",
+        ".repli { flex: none; font-size: calc(14px * var(--p-z)); color: var(--p-amber, #e2a94a); background: var(--p-bg2); border-radius: calc(10px * var(--p-z)); padding: calc(6px * var(--p-z)) calc(10px * var(--p-z)); }",
+        ".carte-it { flex: none; display: block; width: 100%; height: auto; aspect-ratio: 400 / 260; max-height: 52%; }",
+        ".etapes { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; }",
+        ".etape { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: calc(10px * var(--p-z)); padding: calc(4px * var(--p-z)) 0; font-size: calc(14px * var(--p-z)); border-bottom: 1px solid var(--p-line, #2c2a27); }",
+        ".etape .ligne { min-width: calc(54px * var(--p-z)); text-align: center; border-radius: calc(7px * var(--p-z)); padding: 0 calc(6px * var(--p-z)); background: var(--couleur, var(--p-bg2)); color: #fff; }",
+        ".etape.marche .ligne { background: transparent; color: var(--p-dim); border: 1px dashed var(--p-dim); }",
+        ".etape .min { color: var(--p-dim); font-family: var(--p-num); }",
+        ".bt { flex: none; display: flex; gap: calc(8px * var(--p-z)); flex-wrap: wrap; align-items: center; } .etat { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }"
       ].join("\n"));
-      this.c = el("div", "", this.shadowRoot);
+      this.c = el("div", "c", this.shadowRoot);
       this.dessiner();
     }
     dessiner() {
       var c = this.c, ctx = this.ctx;
       c.replaceChildren();
+      var it = this.donnees.itineraire;
+      if (it && typeof it === "object" && Array.isArray(it.etapes)) { this.dessinerItineraire(c, it, ctx); return; }
       var a = el("div", "apercu", c); el("i", "", a);
       el("div", "t", c, this.donnees.maison ? "Autour de la maison" : "Carte");
       var b = el("button", "", c, "Ouvrir la carte"); b.type = "button";
       if (!ctx.ouvrir) b.disabled = true;
       b.addEventListener("click", function () { if (ctx.ouvrir) ctx.ouvrir({ ecran: "explorer" }); });
     }
-    resume() { return "carte" + (this.donnees.maison ? " autour de la maison" : ""); }
+    // L'itinéraire : la carte, la mention de repli, les étapes, les deux boutons.
+    dessinerItineraire(c, it, ctx) {
+      var MODES = { transports: "en transports", voiture: "en voiture", pied: "à pied" };
+      var tete = el("div", "entete", c);
+      var minutes = typeof it.minutes === "number" && isFinite(it.minutes) ? Math.round(it.minutes) : null;
+      tete.textContent = "De " + piecesTexte(it.de, 60) + " à " + piecesTexte(it.a, 60) + (minutes !== null ? " · " + minutes + " min" : "") + (MODES[it.mode] ? " · " + MODES[it.mode] : "");
+      if (it.repli) {
+        var rp = el("div", "repli", c);
+        el("b", "", rp, it.mode === "voiture" ? "En voiture · " : "À pied · ");
+        rp.appendChild(document.createTextNode(piecesTexte(it.repli, 240)));
+      }
+      var segs = (Array.isArray(it.tracé) ? it.tracé : []).slice(0, 40).map(function (g) {
+        var co = Array.isArray(g && g.coords) ? g.coords.filter(function (q) { return Array.isArray(q) && typeof q[0] === "number" && typeof q[1] === "number" && isFinite(q[0]) && isFinite(q[1]) && Math.abs(q[0]) <= 180 && Math.abs(q[1]) <= 90; }).slice(0, 400) : [];
+        return { co: co, pied: !!(g && g.pied), couleur: g && /^#[0-9a-f]{6}$/i.test(String(g.couleur || "")) ? g.couleur : "#e2a94a" };
+      }).filter(function (g) { return g.co.length >= 2; });
+      if (segs.length) this.dessinerCarte(c, segs);
+      var liste = el("div", "etapes", c);
+      (it.etapes || []).slice(0, 20).forEach(function (e) {
+        if (!e || typeof e !== "object") return;
+        var pied = e.mode === "pied" || e.mode === "pedestrian" || e.mode === "marche";
+        var r = el("div", "etape" + (pied ? " marche" : ""), liste);
+        if (!pied && /^#[0-9a-f]{6}$/i.test(String(e.couleur || ""))) r.style.setProperty("--couleur", e.couleur);
+        el("span", "ligne", r, pied ? "Marche" : piecesTexte(e.ligne || e.mode || "—", 14));
+        el("span", "trajet", r, piecesTexte(e.de, 50) + (e.a && e.a !== e.de ? " → " + piecesTexte(e.a, 50) : ""));
+        if (typeof e.minutes === "number" && isFinite(e.minutes)) el("span", "min", r, Math.max(1, Math.round(e.minutes)) + " min");
+      });
+      var bt = el("div", "bt", c);
+      var etat = el("span", "etat", null);
+      var ou = el("button", "ouvrir", bt, "Ouvrir l'Explorer"); ou.type = "button";
+      if (!ctx.ouvrir) ou.disabled = true;
+      ou.addEventListener("click", function () { if (ctx.ouvrir) ctx.ouvrir({ ecran: "explorer", itineraire: it }); });
+      var fin = segs.length ? segs[segs.length - 1].co[segs[segs.length - 1].co.length - 1] : null;
+      if (ctx.envoyerLieu && fin) {
+        var tel = el("button", "telephone", bt, "Envoyer au téléphone"); tel.type = "button";
+        tel.addEventListener("click", function () {
+          var corps = { lat: fin[1], lon: fin[0] }; if (it.a) corps.nom = piecesTexte(it.a, 80);
+          etat.textContent = "";
+          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
+        });
+      }
+      bt.appendChild(etat);
+    }
+    // Le tracé sur le fond de secours : un plan simple (grille discrète), projeté à plat autour du milieu du trajet.
+    dessinerCarte(c, segs) {
+      var NS = "http://www.w3.org/2000/svg", W = 400, H = 260, M = 26;
+      var tous = [];
+      segs.forEach(function (g) { tous = tous.concat(g.co); });
+      var lat0 = tous.reduce(function (a, q) { return a + q[1]; }, 0) / tous.length, k = Math.cos(lat0 * Math.PI / 180);
+      var pts = function (q) { return [q[0] * k, -q[1]]; };
+      var xs = tous.map(function (q) { return pts(q)[0]; }), ys = tous.map(function (q) { return pts(q)[1]; });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      var dx = x1 - x0, dy = y1 - y0, sc = Math.min(dx > 0 ? (W - 2 * M) / dx : Infinity, dy > 0 ? (H - 2 * M) / dy : Infinity);
+      if (!isFinite(sc)) sc = 1;
+      var ox = (W - dx * sc) / 2 - x0 * sc, oy = (H - dy * sc) / 2 - y0 * sc;
+      var xy = function (q) { var p = pts(q); return [Math.round((p[0] * sc + ox) * 10) / 10, Math.round((p[1] * sc + oy) * 10) / 10]; };
+      var n = function (tag, attrs, parent) { var e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (a) { e.setAttribute(a, attrs[a]); }); parent.appendChild(e); return e; };
+      var svg = n("svg", { "class": "carte-it", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Carte du trajet" }, c);
+      n("rect", { width: W, height: H, rx: 14, fill: "#1b1a18" }, svg);
+      for (var gx = 40; gx < W; gx += 40) n("line", { x1: gx, y1: 0, x2: gx, y2: H, stroke: "#26241f", "stroke-width": 1 }, svg);
+      for (var gy = 40; gy < H; gy += 40) n("line", { x1: 0, y1: gy, x2: W, y2: gy, stroke: "#26241f", "stroke-width": 1 }, svg);
+      segs.forEach(function (g) {
+        var d = g.co.map(function (q, i) { var p = xy(q); return (i ? "L" : "M") + p[0] + " " + p[1]; }).join(" ");
+        if (g.pied) n("path", { "class": "trace marche", d: d, fill: "none", stroke: "#ece7de", "stroke-width": 4, "stroke-dasharray": "2 9", "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
+        else n("path", { "class": "trace", d: d, fill: "none", stroke: g.couleur, "stroke-width": 7, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
+      });
+      var a = xy(segs[0].co[0]), b = xy(segs[segs.length - 1].co[segs[segs.length - 1].co.length - 1]);
+      n("circle", { "class": "depart", cx: a[0], cy: a[1], r: 9, fill: "#7fc79a", stroke: "#131211", "stroke-width": 3 }, svg);
+      n("circle", { "class": "arrivee", cx: b[0], cy: b[1], r: 9, fill: "#e5534b", stroke: "#131211", "stroke-width": 3 }, svg);
+    }
+    resume() {
+      var it = this.donnees.itineraire;
+      if (it && typeof it === "object") return "trajet de " + piecesTexte(it.de, 60) + " à " + piecesTexte(it.a, 60) + (typeof it.minutes === "number" ? ", " + Math.round(it.minutes) + " min" : "");
+      return "carte" + (this.donnees.maison ? " autour de la maison" : "");
+    }
   }
   if (!customElements.get("igor-piece-explorer")) customElements.define("igor-piece-explorer", IgorPieceExplorer);
   piecesEnregistrer("explorer", function (p, hass, ctx) { return piecesElement("igor-piece-explorer", p, ctx); });
@@ -25656,6 +25774,7 @@
         voir(items.map(function (p) { return [p.lon, p.lat]; }));
       },
       effacer: function () { effacerMarques(); trajetEffacer(); },
+      pret: function () { return !!carte(); },
       aller: function (p, zoom) {
         var c = carte();
         if (!c) return;
@@ -26089,11 +26208,24 @@
       racc.hidden = false; cherche.hidden = false; passe.hidden = false;
     }
     // Pendant la frappe, la recherche et ses résultats montent juste au-dessus du clavier.
+    // Un trajet venu d'une pièce (« Ouvrir l'Explorer ») : tracé sur la carte dès qu'elle est prête.
+    function trajetMur(e) {
+      var it = e && e.detail && e.detail.itineraire;
+      if (!it || !Array.isArray(it.tracé)) return;
+      var route = { legs: it.tracé.map(function (g) { return { mode: g && g.pied ? "pedestrian" : "transit", color: g && g.couleur, coords: g && g.coords }; }) };
+      var essais = 0;
+      (function essayer() {
+        if (!visible) return;
+        if (surCarte.pret()) { surCarte.tracer(route); return; }
+        if (++essais < 20) setTimeout(essayer, 500);
+      })();
+    }
     function suivreClavier() {
       if (ecoute) return;
       var racine = pan.getRootNode && pan.getRootNode();
       if (!racine || !racine.addEventListener) return;
       ecoute = true;
+      racine.addEventListener("trajet-mur", trajetMur);
       function placer() {
         var k = racine.querySelector && racine.querySelector("igor-clavier");
         if (!visible || !k || k.hidden) { bas.style.bottom = ""; return; }
@@ -27554,6 +27686,37 @@
       return ligne;
     }
   }
+  // ===== la réponse dite (tâche 14) =====
+  // Un plan `source: "voix"` : Igor a répondu sur les enceintes. La phrase n'est jamais affichée (elle a été dite) ;
+  // on ne montre que les images : une pastille de 8 s, puis chaque pièce dans sa fenêtre, à sa place gardée. Si la
+  // conversation est ouverte, les pièces s'y ajoutent, sans la phrase. Rien ne part au mur sans pièce : un plan sans
+  // pièce ne montre que la pastille.
+  //   o : fenetres, conversation, parent (où poser la pastille), ouvrir(piece, rang) (sinon fenetres.ouvrir direct).
+  var TOILE_DITE_MS = 8000;
+  var TOILE_DITE_CSS = [
+    ".pastille-dite { position: absolute; z-index: 80; left: 50%; top: 24px; transform: translateX(-50%); max-width: 90%; display: flex; align-items: center; gap: 16px; padding: 14px 30px; background: var(--t-card2); border: 1px solid var(--t-line); border-radius: 40px; font-size: 28px; white-space: nowrap; box-shadow: 0 8px 30px rgba(0,0,0,0.5); animation: fondu 0.3s both; }",
+    ".pastille-dite .oeil { width: 30px; height: 30px; border-width: 3px; } .pastille-dite .oeil i { width: 10px; height: 10px; }"
+  ].join("\n");
+  function toileDite(plan, o) {
+    o = o || {};
+    var pieces = (Array.isArray(plan && plan.pieces) ? plan.pieces : []).slice(0, 3);
+    var parent = o.parent || (o.fenetres && o.fenetres.racine && o.fenetres.racine.parentNode) || null;
+    if (parent) {
+      var vieille = parent.querySelector && parent.querySelector(".pastille-dite");
+      if (vieille) vieille.remove();
+      var p = el("div", "pastille-dite", parent);
+      p.setAttribute("role", "status");
+      toileOeil(p, false);
+      el("span", "", p, "Igor vous répond sur les enceintes");
+      setTimeout(function () { p.remove(); }, TOILE_DITE_MS);
+    }
+    if (o.conversation && o.conversation.ouverte) { o.conversation.ajouterDites(pieces); return; }
+    pieces.forEach(function (piece, i) {
+      if (!piece || typeof piece !== "object") return;
+      if (typeof o.ouvrir === "function") o.ouvrir(piece, i);
+      else if (o.fenetres) o.fenetres.ouvrir(piece, toileTitre(piece), { recent_id: null, rang: i });
+    });
+  }
   // ===== <igor-toile> : la page du mur (croquis 89) =====
   // Le site décide de la scène (GET api/toile/etat, toutes les 2 s) : verrou, alarme,
   // toile (le plan d'Igor : une phrase et au plus 3 pièces) ou veille. Sans réponse
@@ -27672,7 +27835,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -27771,7 +27934,19 @@
         meteo: function (lieu) { return api + "/toile/meteo?lieu=" + encodeURIComponent(lieu); },
         envoyer: (texte) => this.envoyerQuestion(texte),
         // Écrans du mur (B1) : « Plein écran » d'une pièce explorer ouvre l'écran Explorer.
-        ouvrir: (cible) => { if (cible && cible.ecran === "explorer") { this.accueil(); this.veille.aller("explorer"); } },
+        ouvrir: (cible) => {
+          if (!cible || cible.ecran !== "explorer") return;
+          this.accueil(); this.veille.aller("explorer");
+          // L'Explorer du mur dessine ce trajet (toile-explorer.js écoute « trajet-mur »).
+          if (cible.itineraire) this.r.dispatchEvent(new CustomEvent("trajet-mur", { detail: { itineraire: cible.itineraire } }));
+        },
+        // Les fiches (tuiles de la mosaïque, réponses « ouvrir: {ecran: "fiche", ref}  ») : relue au toucher, ouverte en fenêtre.
+        ouvrirFiche: (ref) => this.ouvrirFiche(ref),
+        fiche: (ref) => this.demander_(api + "/toile/fiche?ref=" + encodeURIComponent(String(ref || ""))).then(function (x) { return x.ok ? x.json() : null; }),
+        // La pièce « explorer » (itinéraire) : un lien de la carte au téléphone ; les passages : annuler le réglage, relire.
+        envoyerLieu: (corps) => this.poster(api + "/toile/envoyer", corps).then(function (x) { return x.ok; }),
+        annulerPassages: () => this.poster(api + "/toile/passages/annuler", {}).then(function (x) { return x.ok; }),
+        passages: () => this.demander_(api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }),
       };
     }
     // ----- la boucle -----
@@ -27842,6 +28017,14 @@
     // ----- l'état venu du site -----
     appliquer(etat) {
       var m = etat.mode;
+      // Une réponse dite (source « voix ») : jamais sa phrase, seulement ses pièces en fenêtres (toile-dite.js).
+      if (m === "toile" && etat.plan && typeof etat.plan === "object" && etat.plan.source === "voix") {
+        if (this.mode === "verrou" || this.mode === "alarme" || !this.mode) this.montrerMode("veille");
+        var cleV = JSON.stringify(etat.plan);
+        this.dernierSite = cleV;
+        if (cleV !== this.cleDite) { this.cleDite = cleV; this.dite(etat.plan, typeof etat.recent_id === "string" ? etat.recent_id : null); }
+        return;
+      }
       if (typeof etat.recent_id === "string" && etat.recent_id) this.recentId = etat.recent_id;
       // Pendant une demande faite ici : les pièces que le cœur a déjà composées s'ajoutent à la conversation.
       if (this.attendues && this.mode === "toile" && etat.en_cours && typeof etat.en_cours === "object") this.conversation.ajouterPieces(etat.en_cours);
@@ -27908,6 +28091,18 @@
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
       this.conversation.ouvrir();
+    }
+    // GET /toile/fiche?ref= puis une fenêtre portant la pièce `fiche` (dessinée par shared/pieces/piece-fiche.js). Rend la fenêtre, ou null.
+    ouvrirFiche(ref) {
+      if (!ref || typeof ref !== "string") return Promise.resolve(null);
+      return this.demander_(this.api + "/toile/fiche?ref=" + encodeURIComponent(ref)).then((x) => (x.ok ? x.json() : null)).then((j) => {
+        if (!j || typeof j !== "object") return null;
+        var piece = j.piece && typeof j.piece === "object" && j.piece.type === "fiche" ? j.piece : { id: "pFICHE" + String(++this.nFiche).padStart(5, "0"), type: "fiche", sorte: "native", titre: String(j.titre || "Fiche").slice(0, 60), ref: {}, donnees: j };
+        return this.ouvrirFenetre(piece, null, null);
+      }).catch(function () { return null; });
+    }
+    dite(plan, recentId) {
+      toileDite(plan, { fenetres: this.fenetres, conversation: this.conversation, parent: this.r, ouvrir: (p, i) => this.ouvrirFenetre(p, i, recentId) });
     }
     // La fin d'un tour dont les pièces sont déjà à l'écran : le plan, sa phrase et sa suite, sans rien refaire.
     garderPlan(plan, question) {
@@ -28256,7 +28451,9 @@
     }
   }
   if (!customElements.get("igor-toile")) customElements.define("igor-toile", IgorToile);
-    window.IgorToile = { fabriquerPiece: fabriquerPiece, resumeEcran: resumeEcran, ouvrirClavier: ouvrirClavier, calculer: toileCalculer };
+  window.IgorToileEcrans = window.IgorToileEcrans || {};
+  window.IgorToileEcrans.ouvrirFiche = function (ref) { var t = document.querySelector("igor-toile"); return t ? t.ouvrirFiche(ref) : Promise.resolve(null); };
+  window.IgorToile = { fabriquerPiece: fabriquerPiece, resumeEcran: resumeEcran, ouvrirClavier: ouvrirClavier, calculer: toileCalculer };
   function define(name, cls, label, description) {
     if (!customElements.get(name)) customElements.define(name, cls);
     window.customCards = window.customCards || [];
