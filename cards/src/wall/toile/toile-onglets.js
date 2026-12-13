@@ -57,7 +57,7 @@
     ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 28px; border-radius: 40px; background: var(--t-card2); color: var(--t-fg); font-size: 27px; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
-    ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: var(--t-bg); width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
+    ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: transparent; color-scheme: normal; width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
     ".piece-onglet { display: flex; align-items: center; gap: 16px; padding: 16px 20px; font-size: 26px; }",
     ".piece-onglet button { min-height: 72px; padding: 0 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-fg); font-size: 24px; }"
   ].join("\n");

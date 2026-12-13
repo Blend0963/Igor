@@ -1,3 +1,10 @@
+## 0.90.2 — Les onglets du propriétaire aux couleurs du mur
+
+- **Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages** : les pages gardent leur contenu, mais prennent le thème du mur. Le fond dégradé du mur passe derrière la page (plus de fond gris), les cases sont aux couleurs du mur avec leur fine bordure, et le choix en cours est cerné de clair. Une seule colonne, des boutons d'au moins 56 px, rien qui déborde.
+- **Rappels** : le bouton « Nouveau rappel » est rouge, pleine largeur ; les filtres passent à la ligne ; chaque rappel est une grande carte avec son menu à droite.
+- **Sport** : la liste des séances est une colonne de grandes cartes. Toucher une séance ouvre sa fiche en plein écran (chiffres, FIT, GPX, Renommer, suppression, carte sur plus de la moitié de la hauteur) ; « Retour » ramène à la liste. Le panneau ne se superpose plus à la liste, et « Records » ne chevauche plus les séances.
+- **Sport, tracé sur la carte** : le tracé reste vif sur le fond Mapbox Standard (il était presque noir, seul le satellite le montrait bien), avec un fin liseré clair dessous. Cela vaut aussi pour le site.
+
 ## 0.90.1 — Retouches du mur
 
 - **« Éteindre l'écran »** met le mur au noir tout de suite, avec le même voile que « maison éteinte » ; un toucher le rallume. L'extinction réelle est toujours demandée à l'ordinateur du mur, et s'il ne répond pas, le noir reste sans message d'erreur.

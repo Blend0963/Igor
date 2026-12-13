@@ -54,12 +54,17 @@
       var lues = (r.seances || []).filter(function (s) { return !A.sante(s); });
       etat.seances = plus ? etat.seances.concat(lues) : lues;
       etat.suite = r.suite; etat.records = r.records || [];
-      if (!etat.choisie && etat.seances.length) return ouvrir(etat.seances[0].id);
+      // Au mur, on part de la liste des séances (la fiche s'ouvre au toucher, en plein écran) ; ailleurs, la plus récente.
+      if (!etat.choisie && etat.seances.length && !MUR) return ouvrir(etat.seances[0].id);
       dessiner();
     }, function (e) { C.echec(c, e); });
   }
+  /** Au mur (page servie sous les onglets du mur) : la liste, ou la fiche en plein écran avec « Retour ». */
+  var MUR = document.documentElement.classList.contains("mur");
+  if (MUR) document.documentElement.classList.add("fiches");
+  function fiche(ouverte) { if (!MUR) return; document.documentElement.toggleAttribute("data-fiche", ouverte); window.scrollTo(0, 0); }
   function ouvrir(id) {
-    etat.choisie = id;
+    etat.choisie = id; fiche(true);
     return C.api("GET", "/montre/seance/" + encodeURIComponent(id)).then(function (s) {
       s = K.preparer(s);
       return chargerPhotos(s).then(function (photos) {
@@ -166,7 +171,7 @@
       bouton("Annuler", "", pied, null, fermer);
       bouton("Effacer", "red", pied, "delete-outline", function () {
         C.api("DELETE", "/montre/seance/" + encodeURIComponent(s.id)).then(function () {
-          fermer(); C.toast("Séance effacée."); etat.choisie = null; etat.s = null; charger();
+          fermer(); C.toast("Séance effacée."); etat.choisie = null; etat.s = null; fiche(false); charger();
         }, function (e) { err.textContent = e.message; });
       });
     });
@@ -504,6 +509,12 @@
     });
   }
 
-  function dessiner() { gauche(); droite(); }
+  function dessiner() {
+    gauche(); droite();
+    if (MUR && !c.titre.parentNode.parentNode.querySelector(".retour-liste")) {
+      var mh = c.titre.parentNode.parentNode;
+      mh.insertBefore(bouton("Retour", "retour-liste", null, "arrow-left", function () { fiche(false); }), mh.firstChild);
+    }
+  }
   Promise.all([A.pret, chargerDetections()]).then(function () { return charger(); }).then(function () { if (!etat.seances.length) dessiner(); });
 })();

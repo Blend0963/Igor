@@ -249,10 +249,13 @@
       map.addLayer({ id: "igor-passages", type: "heatmap", source: "igor-passages", layout: { visibility: reglages.passages ? "visible" : "none" },
         paint: { "heatmap-color": CHALEUR, "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 10, 4, 15, 14], "heatmap-intensity": 0.6, "heatmap-opacity": 0.85 } });
       map.addSource("igor-portion", { type: "geojson", data: morceau() });
-      map.addLayer({ id: "igor-portion", type: "line", source: "igor-portion", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ece7de", "line-opacity": 0.55, "line-width": 14 } });
+      map.addLayer({ id: "igor-portion", type: "line", source: "igor-portion", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ece7de", "line-opacity": 0.55, "line-width": 14, "line-emissive-strength": 1 } });
       map.addSource("igor-seance", { type: "geojson", lineMetrics: true, data: geo(coords) });
-      map.addLayer({ id: "igor-seance-bord", type: "line", source: "igor-seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#131211", "line-width": 8 } });
-      map.addLayer({ id: "igor-seance", type: "line", source: "igor-seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 5, "line-gradient": degrade(reglages.cl) } });
+      // Mapbox Standard éclaire chaque couche : sans « emissive », le tracé y devient presque noir (vif en satellite).
+      // Un liseré clair discret sous le tracé le détache des fonds sombres.
+      map.addLayer({ id: "igor-seance-lisere", type: "line", source: "igor-seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ece7de", "line-opacity": 0.4, "line-width": 11, "line-emissive-strength": 1 } });
+      map.addLayer({ id: "igor-seance-bord", type: "line", source: "igor-seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#131211", "line-opacity": 0.75, "line-width": 8, "line-emissive-strength": 1 } });
+      map.addLayer({ id: "igor-seance", type: "line", source: "igor-seance", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 5, "line-gradient": degrade(reglages.cl), "line-emissive-strength": 1 } });
     }
     function degrade(cl) { return ["interpolate", ["linear"], ["line-progress"]].concat(K.arrets(s, idx, cl)); }
     var premier = true;

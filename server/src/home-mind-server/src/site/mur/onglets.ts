@@ -87,7 +87,7 @@ export function adapterAuMur(texte: string): string {
 
 /** La page HTML adaptée : ses adresses, puis la feuille du mur en dernier (elle l'emporte sur celles de la page). */
 export function pageDuMur(html: string): string {
-  const adaptee = adapterAuMur(html).replace(/<html(\s|>)/i, '<html data-mur="1"$1');
+  const adaptee = adapterAuMur(html).replace(/<html(\s|>)/i, '<html class="mur" data-mur="1"$1');
   const feuille = `<link rel="stylesheet" href="${BASE_MUR}/onglets/${FEUILLE_MUR}">`;
   return /<\/head>/i.test(adaptee) ? adaptee.replace(/<\/head>/i, `${feuille}\n</head>`) : feuille + adaptee;
 }
