@@ -138,6 +138,19 @@ describe("commanderMur", () => {
     }
   });
 
+  it("relit la clé après l'attente de la présence : retirée entre-temps, rien n'est publié", async () => {
+    let cle = "on";
+    const f = faux({ cle: "on" });
+    f.cote.cle = () => cle as never;
+    const lire = f.cote.lire;
+    f.cote.lire = (id) => { const v = lire(id); cle = "off"; return v; };
+    brancherCoteMur(f.cote);
+    const r = await commanderMur({ quoi: "onglet", onglet: "meteo" }, "proprio");
+    expect(r).toMatchObject({ ok: false });
+    expect((r as { raison: string }).raison).toContain("clé");
+    expect(f.appels.publier.length + f.appels.vider + f.appels.ecran.length).toBe(0);
+  });
+
   it("refuse quand le propriétaire n'est pas à la maison, ou qu'on ne le sait pas", async () => {
     let f = faux({ etats: { "person.proprio": "not_home" } });
     brancherCoteMur(f.cote);

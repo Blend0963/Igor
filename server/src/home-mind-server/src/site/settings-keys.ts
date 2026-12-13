@@ -146,10 +146,10 @@ export function siteSettingsRouter(deps: KeysDeps): Router {
       send(res, refused(400, "valeur vide : pour retirer la clé, utilisez « Effacer »"));
       return;
     }
-    send(res, await changeKey(deps, String(req.params.name), value, who(req), req.who!.user, "le site", "[site]"));
+    send(res, await changeKey(deps, String(req.params.name), value, who(req), req.who!.user, req.deMur === true ? "le mur" : "le site", "[site]"));
   });
   router.delete("/cles/:name", async (req: Asked, res: Response) => {
-    send(res, await changeKey(deps, String(req.params.name), null, who(req), req.who!.user, "le site", "[site]"));
+    send(res, await changeKey(deps, String(req.params.name), null, who(req), req.who!.user, req.deMur === true ? "le mur" : "le site", "[site]"));
   });
   router.use((_req: Request, res: Response) => {
     res.status(404).json({ ok: false, error: "not found" });

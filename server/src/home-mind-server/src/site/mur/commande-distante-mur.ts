@@ -2,7 +2,7 @@
  * Le côté du mur des commandes à distance (L7, site/mur/commande-distante.ts), construit par site/mur-branchement.ts
  * avec ce qu'il a déjà : le rôle du mur, la toile (`deps.tableau`), les Récents, les quotas (`Admission`), l'ordre
  * `ecran` et les pièces du mur clé présente (`demandeDuMur`). Une pièce passe par le même compositeur qu'un tour du
- * mur (« Rouvrir » fait pareil) : `ref` relu, données remplies côté serveur, droits du rôle EFFECTIF du mur.
+ * mur (« Rouvrir » fait pareil) : `ref` relu, données remplies côté serveur, droits du rôle de base du mur (la clé est revérifiée juste avant, par commanderMur).
  */
 import type { DeviceReach } from "../../llm/device-turn.js";
 import type { DemandePieces } from "../../pieces/demande.js";

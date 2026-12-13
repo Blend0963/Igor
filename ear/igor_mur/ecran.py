@@ -167,7 +167,7 @@ class Ecran:
         `arreter` de kiosque.sh : Firefox `--profile`, Chromium `--user-data-dir=`, sous PROFILS ; jamais la session
         GNOME Kiosk elle-même) ; `IGOR_MUR_RELANCE` pour une autre commande ; jamais par un shell."""
         commande = shlex.split(os.environ.get("IGOR_MUR_RELANCE") or "") or [
-            "pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + os.path.expanduser(PROFILS)]
+            "pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser(PROFILS))]
         try:
             r = self._executer(commande, capture_output=True, text=True, timeout=DELAI_S, check=False)
         except (OSError, subprocess.SubprocessError) as e:

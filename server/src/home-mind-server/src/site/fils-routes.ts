@@ -70,7 +70,7 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
         log(`[fils] appareil ${req.device?.id ?? "?"} : refusé (pas administrateur ou sans propriétaire)`);
         return void res.status(403).json({ error: "not allowed" });
       }
-      // Le carnet de la montre : seulement depuis le téléphone de la personne (`phone: "tout"`), jamais le mur.
+      // Le carnet de la montre : seulement depuis le téléphone de la personne (`phone: "tout"`), jamais le mur par la porte des applications. (Par la porte « site », le mur du propriétaire d'Igor passe aussi par /moi : site/mur/onglets.ts.)
       req.personne = { user: owner, parler: role.talk, sante: role.phone === "tout", notes: role.phone === "tout", son: role.son };
     }
     next();

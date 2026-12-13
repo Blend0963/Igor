@@ -41,6 +41,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const deps = () => ({ store, ha, log: (l: string) => lines.push(l), arreter: () => { stops++; } });
 
+const _req_mur = (req: Request) => req.headers["x-mur"] === "1";
+
 describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", () => {
   let server: Server, base = "";
   beforeAll(async () => {
@@ -49,6 +51,7 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     app.use("/site/api", (req: Request & { who?: unknown; role?: Role }, _res: Response, next: NextFunction) => {
       const user = req.headers["remote-user"];
       if (typeof user === "string") { req.who = { user }; req.role = role(user === "zoe" ? "invite" : "proprietaire"); }
+      if (_req_mur(req)) (req as { deMur?: boolean }).deMur = true;
       next();
     });
     // Le magasin change à chaque essai : le routeur le prend par une fonction.
@@ -69,6 +72,18 @@ describe("Réglages du cœur, depuis le navigateur (/site/api/reglages/coeur)", 
     expect((await call("GET", "", { "remote-user": "alex" })).status).toBe(403);
     expect((await call("GET", "", owner)).status).toBe(200);
     expect(store.valeurs()).toEqual({ proprietaire: "camille" });
+  });
+
+  it("un appel venu du mur : refusé tant que `proprietaire` n'est pas posé, journalisé « depuis le mur » ensuite", async () => {
+    const mur = { ...owner, "x-mur": "1" };
+    expect((await call("GET", "", mur)).status).toBe(403);
+    expect((await call("PUT", "", mur, { proprietaire: "camille", voix: "Paul" })).status).toBe(403);
+    expect(store.valeurs()).toEqual({});
+    store.modifier({ proprietaire: "camille" }, "amorce");
+    expect((await call("GET", "", mur)).status).toBe(200);
+    expect((await call("PUT", "", mur, { voix: "Paul" })).status).toBe(200);
+    expect(lines.join("\n")).toContain("camille depuis le mur");
+    expect(lines.join("\n")).not.toContain("camille depuis le site");
   });
 
   it("GET : valeurs, état des secrets, schéma, historique, redémarrage attendu ; jamais un secret", async () => {

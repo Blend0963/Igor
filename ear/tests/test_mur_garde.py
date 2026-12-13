@@ -1,6 +1,7 @@
 """Le chien de garde du kiosque (garde.py), avec une horloge simulée ; l'agent, le client et le service d'écran."""
 import json
 import os
+import re
 
 import pytest
 
@@ -143,7 +144,7 @@ def test_ecran_relancer_ferme_le_navigateur_du_kiosque_sans_shell(monkeypatch):
     ex, journal = Executeur(0), []
     e = Ecran(executer=ex, log=journal.append)
     e.traiter(json.dumps({"kind": "relancer"}))
-    assert ex.appels == [["pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + os.path.expanduser("~/.local/share/igor-mur/")]]
+    assert ex.appels == [["pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser("~/.local/share/igor-mur/"))]]
     assert journal[-1] == "écran : navigateur du kiosque fermé, kiosque.sh le relance"
 
 

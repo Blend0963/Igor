@@ -159,7 +159,7 @@ export function reglagesCoeurSiteRouter(deps: ReglagesCoeurDeps): Router {
     next();
   });
   router.use(json({ limit: REGLAGES_COEUR_MAX_BODY }));
-  const qui = (req: Asked): Auteur => ({ par: `${req.who!.user} depuis le site`, prefix: "[site]", moi: req.who!.user });
+  const qui = (req: Asked): Auteur => ({ par: `${req.who!.user} depuis ${req.deMur === true ? "le mur" : "le site"}`, prefix: "[site]", moi: req.who!.user });
   const send = (res: Response, a: Answer) => res.status(a.status).json(a.body);
 
   router.get("/", (_req, res) => send(res, deps.store ? lireReglages(deps.store) : indisponible));

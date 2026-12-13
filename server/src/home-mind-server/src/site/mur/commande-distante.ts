@@ -159,6 +159,8 @@ export async function commanderMur(brute: unknown, personne: string | undefined,
   if (mur.cle() !== "on") return { ok: false, raison: REFUS.cle };
   const presence = await presenceDuProprietaire({ lire: mur.lire, entite: process.env.MUR_PRESENCE, ...(coteProprietaire?.presenceCle ? { presenceCle: coteProprietaire.presenceCle } : {}) });
   if (presence !== "maison") return { ok: false, raison: presence === "absent" ? REFUS.absent : REFUS.inconnue };
+  // La clé a pu tomber pendant l'attente de la présence : relue juste avant d'agir.
+  if (mur.cle() !== "on") return { ok: false, raison: REFUS.cle };
   const lu = commandeSchema.safeParse(brute);
   if (!lu.success) return { ok: false, raison: REFUS.incompris };
   const c = lu.data;
