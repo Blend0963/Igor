@@ -78,7 +78,8 @@ Construits (un résolveur remplit `donnees`) :
 | `graphique-valeurs` | composee | `{type: line \| bar \| area \| stacked \| pie, title?, unit?, labels, series: [{name, data}]}` | `{}` |
 | `texte` | composee | `{titre?, corps ≤ 1500}` | `{}` |
 | `tableau` | composee | `{titre, colonnes ≤ 8, lignes ≤ 50}` | `{}` |
-| `minuteur`, `calculatrice`, `camera`, `homelab`, `graphique`, `recette` | | voir `pieces/schema.ts` `REFS` | `{}` |
+| `onglet` | native | `{onglet}` : un des 15 onglets du mur (`ONGLETS_MUR` : maison, homelab, explorer, musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages) | `{onglet}` ; le mur ouvre la grande fenêtre de l'onglet (`window.igorMur.ouvrirOnglet`) au lieu d'une fenêtre de texte |
+| `minuteur`, `calculatrice`, `camera`, `homelab`, `graphique`, `recette` | | voir `pieces/schema.ts` `REFS` ; `calculatrice` se calcule dans la page (petit analyseur, sans `eval`) | `{}` |
 
 Déclarés, pas encore construits : `musique`, `bibliotheque`, `enceintes`, `morceau`, `agenda`, `taches`,
 `courses`, `page` (https seulement), `suivi`, `passages`. Leur `ref` est déjà relu ; le serveur répond « Cette
@@ -113,6 +114,17 @@ droit du rôle **recalculé maintenant**, puis, pour une action lourde (redémar
 une interface ou une passerelle, supprimer ou désactiver une règle, une serrure, l'alarme, le portail, le
 garage), répond `{ok: false, confirmer: "Ouvrir « … » ?"}` sans rien faire : l'écran pose la question et
 renvoie le même jeton avec `confirme: true`.
+
+**Jetons « avec valeur »** (feuille d'options du mur, 0.90.0 ; `pieces/agir-valeur.ts`) : délivrés par
+`GET /site/app/mur/api/toile/options?e=<entité>`, jamais proposés au modèle, liés au mur, à l'entité, au service,
+à la clé et aux bornes ; le corps devient `{jeton, valeur}`. Clés en liste fermée : `brightness_pct` 1-100,
+`color_temp_kelvin` dans les bornes de l'entité, `rgb_color` 3 × 0-255, `percentage` 0-100, `preset_mode` parmi
+ceux de l'entité, `position` 0-100, `volume_level` 0-1, `temperature` dans les bornes du thermostat. Valeur
+absente sur un jeton à valeur, ou présente sur un autre : 400. Jamais sur une cible lourde.
+
+**Commander le mur d'ailleurs** (0.90.0) : l'outil `mur_afficher` (propriétaire seul, chez lui, clé du mur en
+place) publie sur le mur un onglet ou une pièce d'une liste fermée (jamais question, formulaire, fiche, commandes
+ni vignette), vide le mur, éteint ou rallume son écran ; Igor dit pourquoi quand il ne peut pas.
 
 Réponses : `{ok: true, message?, etats: [{entite, etat}]}` ; erreurs `{ok: false, error}` : 400 `requête
 refusée`, 401, 403 (`not allowed`, `clé absente`), 404 `bouton périmé`, 429 `too soon` (30 par minute),

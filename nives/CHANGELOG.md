@@ -1,3 +1,34 @@
+## 0.90.0 — Le mur complet : la page d'administration d'Igor, au doigt
+
+- **Clé dans son réceptacle, le mur a tout ce qu'a votre téléphone** : Santé, Sport, Météo détaillée, Agenda, Notes, Fils, Mémoire, Rappels, Coûts et Réglages d'Igor (les secrets restent en écriture seule, comme sur le site). Clé retirée, rien de tout cela ne s'ouvre. Les gestes lourds demandent toujours un second toucher. Limite assumée : clé en place, quelqu'un devant le mur voit ce que vous voyez.
+- **« Tout »** : un nouveau bouton de la barre ouvre la grille des 15 onglets du téléphone avec leurs pictogrammes (Maison, Homelab, Explorer, Musique, Météo, Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages, Pages). Chacun s'ouvre en grande fenêtre, avec le clavier du mur. La barre ne déborde plus.
+- **La météo détaillée**, reprise de l'application : pluie dans les deux heures, les 12 prochaines heures, les jours, l'air, les pollens, la vigilance, les UV et le vent. Toucher la météo de l'accueil l'ouvre.
+- **La Maison avec toutes les options** : un appui long sur un appareil (ou son bouton « Réglages › » / « Source › ») ouvre sa feuille : intensité, blanc chaud ou froid, couleurs, effets, vitesse du ventilateur, position des volets, volume et source, aspirateur, consigne du thermostat. **Les boutons suivent ce que sait l'appareil** : une console sans contrôle n'affiche que ce qui joue, un vidéoprojecteur qui ne sait que changer de source n'a que « Éteindre » et « Source ».
+- **Le Homelab complet** : Machines, Réseau, DNS, Monde et Bavards, avec les mêmes cartes que le site (fini « Aucun conteneur trouvé »). Le schéma réseau en plein écran l'est vraiment, avec les liaisons, les VLAN, la recherche et la fiche.
+- **L'Explorer du mur** :
+  - les arrêts sont de simples repères, sans grosses bulles ;
+  - la carte descend jusqu'à la barre ;
+  - « Itinéraire » calcule les quatre modes (voiture avec le trafic, transports, à pied, vélo) et montre le tracé du mode touché ;
+  - la fiche d'un lieu a l'avis d'Igor, et celle d'une station les prix des carburants ;
+  - « Au téléphone » envoie le trajet à votre téléphone, qui ouvre Explorer sur ce lieu avec le mode choisi, prêt à partir (plus de lien OpenStreetMap).
+- **Les prochains passages** : les lignes ont leurs pastilles de couleur. Toucher une ligne ouvre la fiche de l'arrêt avec cette ligne et ses départs ; une alerte se touche pour se lire en entier, accents compris. Quand les passages ne répondent pas, l'accueil passe par le même chemin que la fiche d'arrêt.
+- **De vrais tableaux** : les réponses d'Igor au mur affichent les tableaux, le gras et les listes, au lieu de caractères bruts.
+- **La phrase d'Igor** en haut de l'accueil (celle du widget du téléphone), renouvelée toutes les 10 minutes. La toucher ouvre la conversation sur elle.
+- **Tout ce qui a un sens se touche** : l'heure et la date ouvrent l'agenda, la carte de ce qui joue ouvre la Musique, une carte « En ce moment » ouvre ce qui la concerne.
+- **Plus de rangées coupées au bord de l'écran** : les boutons et les pastilles passent à la ligne (raccourcis de l'accueil, bibliothèque de la musique, modes d'Explorer, filtres des pages).
+- **Une page web qui ne se lit pas ici** (Google, une application) s'ouvre d'elle-même dans le navigateur de l'ordinateur du mur.
+- **Le bouton ⏻ dit quand l'écran ne répond pas** (« L'écran n'a pas répondu »), au lieu de se taire.
+- **Commander le mur depuis votre téléphone, un fil ou la voix** : « ouvre une calculatrice sur le mur », « affiche la météo sur le mur », « éteins l'écran du mur ». Seulement pour vous, et seulement si vous êtes à la maison **et** que la clé du mur est dans son réceptacle ; sinon Igor vous dit pourquoi. Les phrases simples marchent sans l'IA. Au téléphone, Igor connaît aussi ce que vous venez de lui dire à voix haute à la maison.
+- **Une calculatrice** sur le mur.
+- **La musique « pas réglée »** : Igor trouve seul Music Assistant dans Home Assistant ; le réglage « Musique : identifiant de Music Assistant » ne sert plus qu'à en choisir un autre.
+- **« Vous jouez à … »** : pour une console ou un jeu, la phrase d'Igor (et celle du widget) ne dit plus « Vous lisez ».
+- **À faire après la mise à jour** :
+  - relancer `maj-tout.sh` : la porte du mur doit laisser passer les pages des onglets (`/site/app/mur/onglets/…`) ;
+  - régler « Mur : présence du propriétaire » (`mur_presence`) dans les Réglages d'Igor (votre `person.` par exemple). Sans lui, seule la présence vérifiée de la maison compte, qui repose souvent sur la même clé ;
+  - installer la nouvelle application du téléphone pour recevoir les trajets « Au téléphone ».
+- **Limites connues** : dans Fils au mur, la dictée et les boutons des pièces d'un fil ne marchent pas (écrire et lire, oui). L'appairage de Home Assistant (Réglages, administrateur seulement) reste refusé au mur. Mémoire, Coûts et Réglages ne s'ouvrent que si le propriétaire du mur est le propriétaire d'Igor. L'accusé du bouton ⏻ dit que le mur a reçu l'ordre, pas que l'écran s'est vraiment éteint.
+- *Essayé* : avec les essais du serveur (Home Assistant, Music Assistant, igor-geo, transports et Mistral simulés, près de 4 000 essais), d'igor-geo et de l'agent du mur, et des cartes sur le banc d'essai (captures 1080 × 1920 : « Tout », onglets, météo, feuilles d'options, Homelab, Explorer, tableaux, accueil, calculatrice). *Pas encore essayé* : sur le vrai mur (toucher, appui long, zoom des pages, clavier), contre le vrai Home Assistant, le vrai Music Assistant, le vrai igor-geo et les vrais transporteurs, l'extinction réelle de l'écran, l'arrivée d'un trajet sur le vrai téléphone, et le choix de l'outil par le vrai modèle en ligne.
+
 ## 0.89.0 — Le mur autonome : Igor vous montre, vous répond à voix haute, et le mur se range au doigt
 
 - **« En ce moment », en haut de l'accueil** : jusqu'à trois choses qui comptent maintenant (on sonne, une alerte, une machine qui vient de finir, ce qui joue, un minuteur), chacune avec ses boutons, et « et N autres » pour voir le reste. Une sonnette ignorée ne cache pas la suivante.
