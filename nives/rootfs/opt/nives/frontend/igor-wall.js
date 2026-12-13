@@ -23758,6 +23758,16 @@
       case "commandes": return "Commandes";
       case "recette": return String(p.titre || "Recette");
       case "explorer": return "Carte";
+      // B2 : musique, agenda, listes, page, suivi (pieces-b2.js).
+      case "musique": return "Musique";
+      case "bibliotheque": return "Bibliothèque";
+      case "enceintes": return "Enceintes";
+      case "morceau": return String(p.titre || "Morceau");
+      case "agenda": return "Agenda";
+      case "taches": return "Tâches";
+      case "courses": return "Courses";
+      case "page": return "Page";
+      case "suivi": return String(p.titre || "Suivi");
       default: return "Pièce";
     }
   }
@@ -23790,6 +23800,327 @@
     var e = fabriquerPiece(p, null);
     return typeof e.resume === "function" ? e.resume() : String((p && p.type) || "pièce");
   }
+  // ===== les pièces de B2 (conception du 12 décembre 2026 : musique, agenda, listes, page, suivi) =====
+  // musique (croquis 132 : A, grande pochette quand la pièce est seule et haute ; B, compacte sinon),
+  // bibliotheque, enceintes, morceau, agenda, taches, courses, page, suivi. Le serveur remplit `donnees` ;
+  // les images sont des identifiants que l'écran demande à SA porte de la musique (ctx.musique : au mur
+  // « …/toile/musique », dans un fil « /site/api/musique/lecteur ») : jamais une adresse venue d'ailleurs.
+  // « Deezer » est écrit en texte simple, sans logo ni couleur de marque. Tout texte passe par el() (textContent).
+  var B2_CSS = [
+    ":host { display: block; min-height: 0; height: 100%; }",
+    ".defile { height: 100%; overflow: auto; touch-action: pan-y; }",
+    ".lignes { display: flex; flex-direction: column; gap: calc(6px * var(--p-z)); }",
+    ".ligne { display: flex; align-items: center; gap: calc(10px * var(--p-z)); min-height: calc(32px * var(--p-z)); }",
+    ".ligne .h { font-family: var(--p-num); color: var(--p-dim); min-width: calc(52px * var(--p-z)); }",
+    ".ligne .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".ligne.passe { opacity: 0.5; } .ligne.encours .x { color: var(--p-turq); }",
+    ".case { width: calc(20px * var(--p-z)); height: calc(20px * var(--p-z)); border: 2px solid var(--p-dim); border-radius: calc(5px * var(--p-z)); flex: none; }",
+    ".case.on { background: var(--p-green); border-color: var(--p-green); }",
+    ".coche .x { text-decoration: line-through; color: var(--p-mute); }",
+    ".vide { color: var(--p-mute); }",
+    ".btns { display: flex; flex-wrap: wrap; gap: calc(8px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
+    ".etat { color: var(--p-dim); font-size: calc(13px * var(--p-z)); }",
+    ".etat.err { color: var(--p-amber); }",
+    // La musique.
+    ".mus { display: grid; grid-template-columns: calc(96px * var(--p-z)) 1fr; gap: calc(14px * var(--p-z)); align-items: center; }",
+    ":host([grand]) .mus { grid-template-columns: 1fr; justify-items: center; text-align: center; }",
+    ".poch { width: calc(96px * var(--p-z)); aspect-ratio: 1; border-radius: calc(12px * var(--p-z)); background: var(--p-bg2); object-fit: cover; display: grid; place-items: center; overflow: hidden; }",
+    ":host([grand]) .poch { width: min(100%, calc(300px * var(--p-z))); }",
+    ".poch img { width: 100%; height: 100%; object-fit: cover; }",
+    ".poch i { width: 40%; aspect-ratio: 1; border-radius: 50%; border: calc(5px * var(--p-z)) solid var(--p-red); }",
+    ".titre { font-size: calc(19px * var(--p-z)); font-weight: 600; overflow-wrap: anywhere; }",
+    ".sous { color: var(--p-dim); overflow-wrap: anywhere; }",
+    ".src { color: var(--p-mute); font-size: calc(12px * var(--p-z)); letter-spacing: 0.04em; }",
+    ".barre { height: calc(5px * var(--p-z)); background: var(--p-bg2); border-radius: 3px; margin: calc(8px * var(--p-z)) 0 calc(4px * var(--p-z)); overflow: hidden; width: 100%; }",
+    ".barre b { display: block; height: 100%; background: var(--p-turq); width: 0; }",
+    ".temps { display: flex; justify-content: space-between; font-family: var(--p-num); color: var(--p-mute); font-size: calc(12px * var(--p-z)); width: 100%; }",
+    ".cmd { display: flex; gap: calc(10px * var(--p-z)); justify-content: center; margin-top: calc(10px * var(--p-z)); }",
+    ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); }",
+    ".cmd .lecture { background: var(--p-fg); color: var(--p-bg); }",
+    ".suivants { margin-top: calc(10px * var(--p-z)); }",
+    ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
+    // La bibliothèque.
+    ".onglets { display: flex; gap: calc(6px * var(--p-z)); overflow-x: auto; padding-bottom: calc(6px * var(--p-z)); }",
+    ".onglets button.on { background: var(--p-fg); color: var(--p-bg); }",
+    ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
+    ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
+    ".tuile .poch { width: 100%; }",
+    ".tuile .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }",
+    // Le suivi.
+    ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
+  ].join("\n");
+
+  function b2Duree(s) {
+    if (typeof s !== "number" || !isFinite(s) || s < 0) return "—";
+    s = Math.round(s);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function b2Bouton(parent, texte, action, cls) {
+    var b = el("button", cls || "", parent, texte);
+    b.type = "button";
+    if (action) b.addEventListener("click", action);
+    return b;
+  }
+  // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
+  function b2Pochette(parent, url) {
+    var p = el("div", "poch", parent);
+    if (url) {
+      var i = el("img", "", p);
+      i.alt = ""; i.loading = "lazy"; i.src = url;
+      i.addEventListener("error", function () { i.remove(); el("i", "", p); });
+    } else el("i", "", p);
+    return p;
+  }
+
+  class IgorPieceB2 extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }); this.p = {}; this.d = {}; this.ctx = {}; }
+    setPiece(p, ctx) {
+      this.p = p || {};
+      this.d = this.p.donnees && typeof this.p.donnees === "object" ? this.p.donnees : {};
+      this.ref = this.p.ref && typeof this.p.ref === "object" ? this.p.ref : {};
+      this.ctx = ctx || {};
+      if (this.c) this.dessiner();
+    }
+    connectedCallback() {
+      if (this.c) return;
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + B2_CSS);
+      this.c = el("div", "defile", this.shadowRoot);
+      this.etatTx = el("div", "etat", this.shadowRoot);
+      if (window.ResizeObserver) {
+        this.ro = new ResizeObserver(() => {
+          var grand = this.getBoundingClientRect().height > 640;
+          if (grand !== this.hasAttribute("grand")) this.toggleAttribute("grand", grand);
+        });
+        this.ro.observe(this);
+      }
+      this.dessiner();
+      if (this.p.type === "musique" && this.ctx.musique) this.minuterie = setInterval(() => this.relire(), 5000);
+      if (this.p.type === "musique") this.tic = setInterval(() => this.avancer(), 1000);
+    }
+    disconnectedCallback() { clearInterval(this.minuterie); clearInterval(this.tic); if (this.ro) this.ro.disconnect(); }
+    fermer() { this.disconnectedCallback(); }
+    dire(t, err) { if (this.etatTx) { this.etatTx.textContent = t || ""; this.etatTx.className = "etat" + (err ? " err" : ""); } }
+    poster(chemin, corps) {
+      if (!this.ctx.musique) { this.dire("Pas de musique ici.", true); return Promise.resolve(null); }
+      this.dire("…");
+      return piecesDemander(this.ctx.musique + chemin, corps || {}).then((r) => {
+        if (r.status === 200) { this.dire(""); return r.corps; }
+        this.dire(r.status === 403 ? "Ce n'est pas permis ici." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 409 ? "Seulement pour le morceau qui joue." : "La musique ne répond pas.", true);
+        return null;
+      });
+    }
+    image(id) { return id && this.ctx.musique ? this.ctx.musique + "/image/" + encodeURIComponent(id) : ""; }
+    dessiner() {
+      var c = this.c;
+      c.replaceChildren();
+      var f = this["dessiner_" + String(this.p.type || "").replace(/-/g, "_")];
+      if (typeof f === "function") f.call(this, c);
+      else el("div", "vide", c, "Cette pièce n'existe pas encore ici.");
+    }
+    // ----- musique -----
+    relire() {
+      if (!this.ctx.musique || !this.isConnected || !this.getClientRects().length) return;
+      var l = this.d.lecteur ? "?lecteur=" + encodeURIComponent(this.d.lecteur) : "";
+      piecesDemander(this.ctx.musique + l).then((r) => {
+        if (r.status !== 200 || !r.corps.etat) return;
+        var avant = JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants);
+        this.d = Object.assign({}, this.d, { detail: r.corps.etat, etat: r.corps.etat.etat, suivants: (r.corps.file && r.corps.file.suivants) || this.d.suivants || [] });
+        if (avant !== JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants)) this.dessiner();
+      });
+    }
+    avancer() {
+      var e = this.d.detail;
+      if (!e || e.etat !== "lecture" || typeof e.position !== "number") return;
+      e.position = Math.min(e.duree || Infinity, e.position + 1);
+      if (this.barreB) this.barreB.style.width = (e.duree ? Math.round((100 * e.position) / e.duree) : 0) + "%";
+      if (this.posTx) this.posTx.textContent = b2Duree(e.position);
+    }
+    commande(c, valeur) {
+      var corps = { commande: c };
+      if (this.d.lecteur) corps.lecteur = this.d.lecteur;
+      if (valeur != null) corps.valeur = valeur;
+      this.poster("/commande", corps).then((r) => { if (r && r.etat) { this.d.detail = r.etat; this.d.etat = r.etat.etat; this.dessiner(); } });
+    }
+    dessiner_musique(c) {
+      // `detail` : tout l'état ; sinon les champs à plat (titre, artiste, album, etat) de la pièce.
+      var e = this.d.detail || { etat: this.d.etat, titre: this.d.titre, artiste: this.d.artiste, album: this.d.album };
+      var m = el("div", "mus", c);
+      var poch = e.pochette && this.ctx.musique ? this.ctx.musique + "/pochette?lecteur=" + encodeURIComponent(e.lecteur || this.d.lecteur || "") + "&v=" + encodeURIComponent(e.pochette) : "";
+      b2Pochette(m, poch);
+      var info = el("div", "", m);
+      if (e.etat === "lecture" || e.etat === "pause") {
+        el("div", "titre", info, piecesTexte(e.titre || "Sans titre", 120));
+        el("div", "sous", info, [e.artiste, e.album].filter(Boolean).map(function (x) { return piecesTexte(x, 80); }).join(" · "));
+        el("div", "src", info, [piecesTexte(e.nom, 40), e.source === "Deezer" ? "Deezer" : ""].filter(Boolean).join(" · "));
+        var b = el("div", "barre", info);
+        this.barreB = el("b", "", b);
+        this.barreB.style.width = (e.duree ? Math.round((100 * (e.position || 0)) / e.duree) : 0) + "%";
+        var t = el("div", "temps", info);
+        this.posTx = el("span", "", t, b2Duree(e.position));
+        el("span", "", t, b2Duree(e.duree));
+      } else {
+        el("div", "titre", info, e.etat === "indisponible" ? "Lecteur indisponible" : "Rien ne joue");
+        el("div", "src", info, piecesTexte(e.nom, 40));
+      }
+      var cmd = el("div", "cmd", c);
+      b2Bouton(cmd, "⏮", () => this.commande("precedent")).setAttribute("aria-label", "Précédent");
+      b2Bouton(cmd, e.etat === "lecture" ? "⏸" : "▶", () => this.commande("basculer"), "lecture").setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
+      b2Bouton(cmd, "⏭", () => this.commande("suivant")).setAttribute("aria-label", "Suivant");
+      b2Bouton(cmd, "−", () => this.commande("moins")).setAttribute("aria-label", "Moins fort");
+      b2Bouton(cmd, "+", () => this.commande("plus")).setAttribute("aria-label", "Plus fort");
+      if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
+      if (s.length) {
+        var sv = el("div", "suivants", c);
+        el("div", "t", sv, "À suivre");
+        var l = el("div", "lignes", sv);
+        s.forEach(function (x) { var li = el("div", "ligne", l); el("span", "x", li, piecesTexte(x.nom, 80) + (x.artiste ? " · " + piecesTexte(x.artiste, 60) : "")); });
+      }
+    }
+    // ----- bibliothèque -----
+    dessiner_bibliotheque(c) {
+      var ONG = [["pour-vous", "Pour vous", "playlist"], ["playlists", "Playlists", "playlist"], ["favoris", "Favoris", "track&favori=1"], ["albums", "Albums", "album"], ["radios", "Radios", "radio"], ["reconnues", "Reconnues", ""]];
+      var actif = this.onglet || this.d.onglet || "pour-vous";
+      var o = el("div", "onglets", c);
+      ONG.forEach((x) => {
+        var b = b2Bouton(o, x[1], () => { this.onglet = x[0]; this.charger(x); }, x[0] === actif ? "on" : "");
+        b.setAttribute("aria-pressed", x[0] === actif ? "true" : "false");
+      });
+      this.grille = el("div", "grille", c);
+      if (this.liste) this.tuiles(this.liste);
+      else if (actif === (this.d.onglet || "pour-vous")) this.tuiles(this.d.onglet === "reconnues" ? (this.d.reconnues || []).map(function (r) { return { reconnue: r.id, nom: r.titre, artiste: r.artiste }; }) : this.d.elements || []);
+    }
+    charger(x) {
+      this.liste = null;
+      this.dessiner();
+      if (!this.ctx.musique) return;
+      var url = x[0] === "reconnues" ? "/reconnues" : "/bibliotheque?type=" + x[2];
+      piecesDemander(this.ctx.musique + url).then((r) => {
+        if (r.status !== 200) { this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : "La musique ne répond pas.", true); return; }
+        this.liste = x[0] === "reconnues" ? (r.corps.reconnues || []).map(function (m) { return { reconnue: m.id, nom: m.titre, artiste: m.artiste }; }) : r.corps.elements || [];
+        this.dessiner();
+      });
+    }
+    tuiles(liste) {
+      var g = this.grille;
+      if (!liste.length) { el("div", "vide", g, "Rien ici pour l'instant."); return; }
+      liste.slice(0, 24).forEach((x) => {
+        var t = b2Bouton(g, "", () => {
+          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
+          else this.poster("/jouer", { uri: x.uri, type: x.type }).then((r) => { if (r) this.dire("C'est parti."); });
+        }, "tuile");
+        b2Pochette(t, this.image(x.image));
+        el("span", "n", t, piecesTexte(x.nom, 80));
+        if (x.artiste) el("span", "n dim", t, piecesTexte(x.artiste, 60));
+      });
+    }
+    // ----- enceintes -----
+    dessiner_enceintes(c) {
+      var l = el("div", "lignes", c);
+      var tous = Array.isArray(this.d.lecteurs) ? this.d.lecteurs : [];
+      if (!tous.length) { el("div", "vide", l, "Aucune enceinte de Music Assistant."); return; }
+      var chef = tous[0];
+      tous.forEach((x, i) => {
+        var li = el("div", "ligne", l);
+        el("span", "x", li, piecesTexte(x.nom, 40) + (x.etat === "lecture" && x.titre ? " · " + piecesTexte(x.titre, 60) : ""));
+        if (i === 0) return;
+        var dedans = (chef.groupe || []).indexOf(x.lecteur) >= 0;
+        b2Bouton(li, dedans ? "Retirer" : "Avec " + piecesTexte(chef.nom, 20), () => {
+          this.poster("/groupe", { lecteur: chef.lecteur, avec: [x.lecteur], action: dedans ? "quitter" : "joindre" }).then((r) => {
+            if (!r) return;
+            chef.groupe = dedans ? (chef.groupe || []).filter(function (g) { return g !== x.lecteur; }) : (chef.groupe || []).concat([x.lecteur]);
+            this.dessiner();
+          });
+        });
+      });
+    }
+    // ----- morceau -----
+    dessiner_morceau(c) {
+      var d = this.d;
+      var m = el("div", "mus", c);
+      b2Pochette(m, "");
+      var info = el("div", "", m);
+      el("div", "titre", info, piecesTexte(d.titre || "Morceau", 120));
+      el("div", "sous", info, [d.artiste, d.album].filter(Boolean).map(function (x) { return piecesTexte(x, 80); }).join(" · "));
+      el("div", "src", info, [d.dureeS ? b2Duree(d.dureeS) : "", d.source === "Deezer" ? "Deezer" : ""].filter(Boolean).join(" · "));
+      // Les boutons ⚡ du serveur (là où l'écran a des jetons) passent avant : sinon, la porte de la musique.
+      if ((Array.isArray(this.p.boutons) && this.p.boutons.length) || !this.ctx.musique || !d.media) return;
+      var b = el("div", "btns", c);
+      b2Bouton(b, "Jouer à la maison", () => this.poster("/jouer", d.deezer ? { uri: d.media, type: "track" } : { recherche: String(d.media).slice(0, 100), type: "track" }).then((r) => { if (r) this.dire("C'est parti."); }));
+      b2Bouton(b, "Mettre dans la file", () => this.poster("/jouer", Object.assign(d.deezer ? { uri: d.media } : { recherche: String(d.media).slice(0, 100) }, { type: "track", mode: "add" })).then((r) => { if (r) this.dire("Ajouté à la file."); }));
+      b2Bouton(b, "Ajouter à mes favoris", () => this.poster("/favori", {}).then((r) => { if (r) this.dire("Ajouté aux favoris."); }));
+    }
+    // ----- agenda -----
+    dessiner_agenda(c) {
+      var ev = Array.isArray(this.d.evenements) ? this.d.evenements : [];
+      var l = el("div", "lignes", c);
+      if (!ev.length) { el("div", "vide", l, "Aucun rendez-vous."); return; }
+      ev.forEach((x) => {
+        var li = el("div", "ligne" + (x.passe ? " passe" : x.enCours ? " encours" : ""), l);
+        el("span", "h", li, x.journee ? "Jour" : piecesTexte(x.debut, 5));
+        el("span", "x", li, piecesTexte(x.titre, 120) + (x.lieu ? " · " + piecesTexte(x.lieu, 60) : ""));
+        if (x.lien && this.ctx.lien && !x.passe) b2Bouton(li, "Ouvrir le lien sur l'ordinateur", () => this.ctx.lien(String(x.lien)));
+      });
+    }
+    // ----- tâches et courses -----
+    dessiner_taches(c) {
+      var els = Array.isArray(this.d.elements) ? this.d.elements : [];
+      var l = el("div", "lignes", c);
+      if (!this.d.liste) { el("div", "vide", l, "Liste « " + piecesTexte(this.d.nom || "Travail", 40) + " » introuvable."); return; }
+      if (!els.length) { el("div", "vide", l, "La liste est vide."); return; }
+      els.forEach((x) => {
+        var li = el("div", "ligne" + (x.coche ? " coche" : ""), l);
+        var k = el("span", "case" + (x.coche ? " on" : ""), li);
+        k.setAttribute("aria-hidden", "true");
+        el("span", "x", li, piecesTexte(x.texte, 200));
+        if (this.ctx.cocher) {
+          li.style.cursor = "pointer";
+          li.addEventListener("click", () => this.ctx.cocher(this.d.liste, x.ligne, !x.coche).then((ok) => { if (ok) { x.coche = !x.coche; this.dessiner(); } }));
+        }
+      });
+    }
+    dessiner_courses(c) { this.dessiner_taches(c); }
+    // ----- page -----
+    dessiner_page(c) {
+      el("div", "titre", c, piecesTexte(this.p.titre || this.d.site || "Page", 120));
+      el("div", "sous", c, piecesTexte(this.d.url || (this.ref && this.ref.url) || "", 300));
+      var url = String(this.d.url || (this.ref && this.ref.url) || "");
+      var b = el("div", "btns", c);
+      b2Bouton(b, "Lire ici", () => this.ctx.lirePage(url)).disabled = !this.ctx.lirePage || !/^https:\/\//.test(url);
+      b2Bouton(b, "Ouvrir sur l'ordinateur", () => this.ctx.lien(url)).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
+    }
+    // ----- suivi (épinglé : une ligne qui se déplie) -----
+    dessiner_suivi(c) {
+      var lignes = Array.isArray(this.d.lignes) ? this.d.lignes : [];
+      var l = el("div", "lignes suivi", c);
+      if (!lignes.length) { el("div", "vide", l, "Rien à suivre."); return; }
+      var montrees = this.replie ? lignes.slice(0, 1) : lignes;
+      montrees.forEach(function (x) {
+        var li = el("div", "ligne " + (x.ton || ""), l);
+        el("span", "x", li, piecesTexte(x.libelle, 120));
+        if (x.valeur) el("span", "v", li, piecesTexte(x.valeur, 120));
+      });
+      if (lignes.length > 1) b2Bouton(c, this.replie ? "Tout voir ▾" : "Replier ▴", () => { this.replie = !this.replie; this.dessiner(); });
+    }
+    resume() {
+      var t = this.p.type, d = this.d;
+      if (t === "musique") return d.etat === "lecture" ? "musique : " + piecesTexte(d.titre, 60) + (d.artiste ? ", de " + piecesTexte(d.artiste, 40) : "") : "musique : rien ne joue";
+      if (t === "agenda") return "agenda : " + (d.evenements || []).length + " rendez-vous";
+      if (t === "taches" || t === "courses") return t + " : " + (d.elements || []).filter(function (x) { return !x.coche; }).length + " à faire";
+      if (t === "morceau") return "morceau « " + piecesTexte(d.titre, 60) + " »";
+      if (t === "suivi") return "suivi de " + (d.lignes || []).length + " lignes";
+      return t || "pièce";
+    }
+  }
+  if (!customElements.get("igor-piece-b2")) customElements.define("igor-piece-b2", IgorPieceB2);
+  ["musique", "bibliotheque", "enceintes", "morceau", "agenda", "taches", "courses", "page", "suivi"].forEach(function (t) {
+    piecesEnregistrer(t, function (p, hass, ctx) {
+      var n = document.createElement("igor-piece-b2");
+      n.setAttribute("data-type", t);
+      n.setPiece(p, ctx);
+      return n;
+    });
+  });
   // ===== <igor-composition> : une réponse d'Igor composée, dessinée hors de la toile (un fil du site…) =====
   // setComposition(composition, ctx) : la composition v1 (phrase, pièces, suite, question), chaque pièce dans
   // son cadre (étiquette native, composée ou question ; titre), ses boutons, puis les boutons de suite.
@@ -24094,9 +24425,487 @@
     return {
       lire: function () { lire(false); },
       fermer: fermerPanneau,
+      // B2 : le panneau, où toile-b2.js pose le mini-lecteur de musique.
+      panneau: p,
       // Verrou ou alarme : rien du son ne reste, le bouton se remontre à la prochaine lecture permise.
       oublier: function () { fermerPanneau(); bouton.hidden = true; etat = null; vuA = 0; }
     };
+  }
+  // ----- B2 sur la toile du mur : Bureau, Pages (le mode lecture), mini-lecteur de musique -----
+  // Conception du 12 décembre 2026 (croquis 130, 131, 132). Trois écrans posés par-dessus la vue (jamais
+  // sur la barre du bas, qui garde « Accueil ») :
+  //  - Bureau (variante A, « colonne du jour ») : prochain rendez-vous et « Ouvrir le lien sur l'ordinateur »,
+  //    l'agenda du jour, la liste « Travail », la séance (25/5), la réunion (notes Action/Décision), ce qui
+  //    joue, ce qui vient de l'ordinateur ; en bas : Dicter une note, Vers l'ordinateur, Séance, Quitter Bureau ;
+  //  - Pages : épinglées, favoris, récentes, pages de l'administrateur (ouvertes dans le vrai navigateur),
+  //    une adresse ou « cherche-moi… » (recherche sur le web, plafonnée par le site) ;
+  //  - la lecture d'une page, servie par le site (texte et images relayées), avec son bandeau en bas :
+  //    Retour, Lire, Résumer, Au téléphone, Sur l'ordinateur, Taille, Fermer.
+  // Tout texte passe par el() (textContent) ; aucune adresse d'image venue d'ailleurs : seulement les
+  // identifiants du relais du site. B1 branche son interrupteur Maison/Travail sur window.IgorToileB2.
+  var TOILE_B2_CSS = [
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 110; background: var(--t-bg); display: flex; flex-direction: column; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
+    ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
+    ".ecran-b2 .corps { flex: 1; min-height: 0; overflow: auto; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 20px; touch-action: pan-y; }",
+    ".ecran-b2 .bloc { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; }",
+    ".ecran-b2 .bloc > .t { color: var(--t-dim); font-size: 24px; letter-spacing: 0.04em; }",
+    ".ecran-b2 .grand { font-size: 36px; line-height: 1.25; }",
+    ".ecran-b2 .moyen { font-size: 28px; color: var(--t-dim); }",
+    ".ecran-b2 .rangee { display: flex; flex-wrap: wrap; gap: 14px; }",
+    ".ecran-b2 .rangee button, .ecran-b2 .bas button { font-size: 28px; padding: 0 30px; min-height: 88px; border-radius: 44px; }",
+    ".ecran-b2 button.fort { background: var(--t-fg); color: var(--t-bg); }",
+    ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--t-line); }",
+    ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; }",
+    ".ecran-b2 .piece-b2 { min-height: 120px; }",
+    ".ecran-b2 .chrono { font-family: var(--t-num); font-size: 72px; }",
+    ".ecran-b2 .chrono.pause { color: var(--t-green); }",
+    ".ecran-b2 .liste-b2 { display: flex; flex-direction: column; }",
+    ".ecran-b2 .liste-b2 button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; background: transparent; border-radius: 0; border-bottom: 1px solid var(--t-line); padding: 18px 4px; min-height: 88px; font-size: 30px; }",
+    ".ecran-b2 .liste-b2 button span { color: var(--t-dim); font-size: 22px; }",
+    ".ecran-b2 .liste-b2 .vide { color: var(--t-mute); font-size: 26px; padding: 12px 0; }",
+    ".ecran-b2 .saisie { display: flex; gap: 14px; align-items: stretch; }",
+    ".ecran-b2 .saisie textarea { flex: 1; font: inherit; font-size: 30px; color: var(--t-fg); background: var(--t-card2); border: 2px solid var(--t-line); border-radius: 16px; padding: 14px 18px; min-height: 96px; resize: none; outline: none; user-select: text; -webkit-user-select: text; }",
+    ".ecran-b2 .etat-b2 { color: var(--t-dim); font-size: 24px; min-height: 30px; }",
+    ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
+    ".ecran-b2 .note-r { font-size: 26px; } .ecran-b2 .note-r b { color: var(--t-amber); font-weight: 600; }",
+    // La lecture.
+    ".lecture-b2 .corps { --taille: 32px; font-size: var(--taille); line-height: 1.5; user-select: text; -webkit-user-select: text; }",
+    ".lecture-b2 .site { color: var(--t-mute); font-size: 22px; }",
+    ".lecture-b2 h1, .lecture-b2 h2, .lecture-b2 h3 { margin: 0.4em 0 0.2em; line-height: 1.2; }",
+    ".lecture-b2 h1 { font-size: 1.5em; } .lecture-b2 h2 { font-size: 1.25em; } .lecture-b2 h3 { font-size: 1.1em; }",
+    ".lecture-b2 p { margin: 0 0 0.7em; } .lecture-b2 p.puce::before { content: '• '; color: var(--t-dim); }",
+    ".lecture-b2 p.citation { border-left: 4px solid var(--t-line); padding-left: 18px; color: var(--t-dim); }",
+    ".lecture-b2 .lien { color: var(--t-blue); text-decoration: underline; cursor: pointer; }",
+    ".lecture-b2 img { max-width: 100%; max-height: 900px; object-fit: contain; border-radius: 16px; display: block; margin: 8px 0 16px; }",
+    ".lecture-b2 .resume { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 20px; padding: 18px 24px; font-size: 0.9em; }",
+    // La musique seule sur la toile prend toute la hauteur (croquis 132, A : la grande pochette).
+    ".pile .piece[data-type=musique]:only-child { flex: 1 1 auto; }",
+    // Le mini-lecteur, en tête du panneau du son.
+    ".mini-b2 { min-height: 0; --igor-zoom: 2; }",
+    ".mini-b2[hidden] { display: none; }"
+  ].join("\n");
+
+  function toileB2(toile) {
+    var r = toile.r;
+    el("style", "", r, TOILE_B2_CSS);
+    var api = function () { return toile.api; };
+    var ecran = null, minuteries = [], quoi = null;
+
+    // ----- ce que les pièces savent faire en plus, ici -----
+    var contexteDeBase = toile.contexte.bind(toile);
+    toile.contexte = function () {
+      var c = contexteDeBase();
+      c.musique = api() + "/toile/musique";
+      c.toile = api() + "/toile";
+      c.lien = function (url) { return ouvrirSurOrdinateur(url); };
+      c.lirePage = function (url) { ouvrirPage(url); };
+      return c;
+    };
+    // Le plan d'Igor peut demander un écran (« Igor, je travaille » / « j'ai fini »).
+    var afficherDeBase = toile.afficherPlan.bind(toile);
+    toile.afficherPlan = function (plan, question) {
+      afficherDeBase(plan, question);
+      if (plan && plan.ecran === "bureau") ouvrirBureau(false);
+      else if (plan && plan.ecran === "maison" && quoi === "bureau") fermer();
+    };
+    // Verrou ou alarme : rien de B2 ne reste à l'écran.
+    var montrerDeBase = toile.montrerMode.bind(toile);
+    toile.montrerMode = function (m) {
+      if (m === "verrou" || m === "alarme") fermer();
+      montrerDeBase(m);
+    };
+
+    function demander(chemin) {
+      return toile.demander_(api() + chemin).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); });
+    }
+    function poster(chemin, corps) {
+      return toile.poster(api() + chemin, corps).then(function (x) {
+        return x.json().catch(function () { return {}; }).then(function (j) { return x.ok ? j : Promise.reject((j && j.error) || x.status); });
+      });
+    }
+    function fermer() {
+      minuteries.forEach(clearInterval); minuteries = [];
+      if (ecran) ecran.remove();
+      ecran = null; quoi = null;
+      if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch (e) { /* rien */ }
+    }
+    function nouvelEcran(sorte, titre, classe) {
+      fermer();
+      toile.fermerTout();
+      quoi = sorte;
+      ecran = el("div", "ecran-b2" + (classe ? " " + classe : ""), r);
+      var t = el("div", "entete", ecran);
+      var nom = el("div", "nom", t, titre);
+      var dit = el("div", "dit", t, "");
+      var corps = el("div", "corps", ecran);
+      var bas = el("div", "bas", ecran);
+      return { ecran: ecran, nom: nom, dit: dit, corps: corps, bas: bas };
+    }
+    function bouton(parent, texte, action, cls) {
+      var b = el("button", cls || "", parent, texte);
+      b.type = "button";
+      b.addEventListener("click", action);
+      return b;
+    }
+    function etat(parent) {
+      var e = el("div", "etat-b2", parent, "");
+      return function (t, err) { e.textContent = t || ""; e.className = "etat-b2" + (err ? " err" : ""); };
+    }
+    function ouvrirSurOrdinateur(url) {
+      return poster("/toile/pages/ouvrir", { url: String(url) }).then(function (j) {
+        return j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.";
+      }, function () { return "Impossible d'ouvrir cette page."; });
+    }
+    // Une saisie au clavier flottant du mur (clavier.js), avec son bouton.
+    function saisie(parent, invite, libelle, action) {
+      var s = el("div", "saisie", parent);
+      s.setAttribute("data-clavier-zone", "");
+      var champ = el("textarea", "", s);
+      champ.setAttribute("inputmode", "none");
+      champ.setAttribute("maxlength", "2000");
+      champ.setAttribute("rows", "2");
+      champ.setAttribute("aria-label", invite);
+      champ.placeholder = invite;
+      champ.addEventListener("pointerdown", function () { ouvrirClavier(champ); });
+      var go = function () { var v = String(champ.value || "").trim(); if (v) action(v, function () { champ.value = ""; }); };
+      champ.addEventListener("valider", go);
+      bouton(s, libelle, go, "fort");
+      return champ;
+    }
+    function piece(parent, type, donnees, titre) {
+      var p = fabriquerPiece({ type: type, sorte: "native", titre: titre, donnees: donnees || {} }, null, toile.contexte());
+      p.classList.add("piece-b2");
+      parent.appendChild(p);
+      return p;
+    }
+
+    // ===== le Bureau =====
+    function ouvrirBureau(parLaMain) {
+      var e = nouvelEcran("bureau", "Bureau");
+      var dire = etat(e.corps);
+      var prochain = el("div", "bloc", e.corps);
+      var seance = el("div", "bloc", e.corps);
+      var reunion = el("div", "bloc", e.corps);
+      var jour = el("div", "bloc", e.corps);
+      var taches = el("div", "bloc", e.corps);
+      var joue = el("div", "bloc", e.corps);
+      var venu = el("div", "bloc", e.corps);
+      var saisieBas = el("div", "bloc", e.corps); saisieBas.hidden = true;
+      var dernier = null, finA = 0;
+
+      function dessiner(b) {
+        dernier = b;
+        e.dit.textContent = b.actif ? "Ne pas déranger" + (b.retenues ? " · " + b.retenues + " annonce" + (b.retenues > 1 ? "s" : "") + " gardée" + (b.retenues > 1 ? "s" : "") : "") : "";
+        // Le prochain rendez-vous.
+        prochain.replaceChildren();
+        el("div", "t", prochain, "Prochain rendez-vous");
+        var ev = b.agenda && Array.isArray(b.agenda.evenements) ? b.agenda.evenements : [];
+        var p = ev.filter(function (x) { return !x.passe && !x.journee; })[0];
+        if (p) {
+          el("div", "grand", prochain, piecesTexte(p.debut, 5) + " · " + piecesTexte(p.titre, 120));
+          if (p.lieu) el("div", "moyen", prochain, piecesTexte(p.lieu, 80));
+          if (p.lien) {
+            var rg = el("div", "rangee", prochain);
+            bouton(rg, "Ouvrir le lien sur l'ordinateur", function () { ouvrirSurOrdinateur(p.lien).then(function (t) { dire(t); }); }, "fort");
+          }
+        } else el("div", "moyen", prochain, "Rien d'autre aujourd'hui.");
+        // La séance.
+        seance.replaceChildren();
+        el("div", "t", seance, "Séance de concentration");
+        var s = b.seance;
+        if (s) {
+          finA = Date.now() + s.resteS * 1000;
+          var ch = el("div", "chrono" + (s.phase === "pause" ? " pause" : ""), seance, "");
+          ch.dataset.chrono = "1";
+          el("div", "moyen", seance, (s.phase === "pause" ? "Pause" : "Travail") + " · séance " + s.numero + " · " + s.travail + "/" + s.pause + " min");
+          var rs = el("div", "rangee", seance);
+          bouton(rs, "Arrêter la séance", function () { poster("/toile/bureau/seance", { action: "fin" }).then(relire, function () { dire("La séance n'a pas pu s'arrêter.", true); }); });
+          tic();
+        } else {
+          finA = 0;
+          var rd = el("div", "rangee", seance);
+          [[25, 5], [50, 10], [15, 3]].forEach(function (c) {
+            bouton(rd, c[0] + " / " + c[1], function () { poster("/toile/bureau/seance", { action: "debut", travail: c[0], pause: c[1] }).then(relire, function () { dire("La séance n'a pas pu commencer.", true); }); });
+          });
+          el("div", "moyen", seance, "La fin d'une phase est muette : l'écran seul la montre.");
+        }
+        // La réunion.
+        reunion.replaceChildren();
+        el("div", "t", reunion, "Réunion");
+        if (b.reunion) {
+          el("div", "moyen", reunion, "Igor n'écoute pas : vos notes sont horodatées. Commencez par « Action » ou « Décision ».");
+          (b.reunion.notes || []).slice(-6).forEach(function (n) {
+            var l = el("div", "note-r", reunion);
+            var h = new Date(n.a);
+            el("b", "", l, String(h.getHours()).padStart(2, "0") + ":" + String(h.getMinutes()).padStart(2, "0") + (n.sorte !== "note" ? " " + (n.sorte === "action" ? "Action" : "Décision") : "") + " ");
+            l.appendChild(document.createTextNode(piecesTexte(n.texte, 300)));
+          });
+          saisie(reunion, "Une note de réunion", "Noter", function (v, vider) {
+            poster("/toile/bureau/note", { texte: v }).then(function () { vider(); relire(); }, function () { dire("La note n'est pas passée.", true); });
+          });
+          var rf = el("div", "rangee", reunion);
+          bouton(rf, "Finir la réunion", function () {
+            poster("/toile/bureau/reunion", { action: "fin" }).then(function (j) {
+              var a = (j.actions || []).length, d = (j.decisions || []).length;
+              dire("Réunion finie : " + a + " action" + (a > 1 ? "s" : "") + ", " + d + " décision" + (d > 1 ? "s" : "") + (j.note ? ", compte rendu dans vos notes." : "."));
+              dessiner(Object.assign({}, dernier, j, { reunion: null }));
+              if (a) {
+                var la = el("div", "bloc", e.corps);
+                e.corps.insertBefore(la, prochain);
+                el("div", "t", la, "Actions de la réunion");
+                j.actions.forEach(function (n) { el("div", "note-r", la, "• " + piecesTexte(n.texte, 300)); });
+              }
+            }, function () { dire("La réunion n'a pas pu se finir.", true); });
+          }, "fort");
+        } else {
+          var rr = el("div", "rangee", reunion);
+          bouton(rr, "Commencer une réunion", function () { poster("/toile/bureau/reunion", { action: "debut" }).then(relire, function () { dire("La réunion n'a pas pu commencer.", true); }); });
+        }
+        // L'agenda du jour et la liste « Travail ».
+        jour.replaceChildren(); el("div", "t", jour, "Aujourd'hui");
+        piece(jour, "agenda", b.agenda || { evenements: [] }, "Agenda");
+        taches.replaceChildren(); el("div", "t", taches, b.taches ? piecesTexte(b.taches.nom, 60) : "Travail");
+        var ctxT = toile.contexte();
+        ctxT.cocher = function (liste, ligne, coche) {
+          return poster("/toile/bureau/tache", { ligne: ligne, coche: coche }).then(function () { return true; }, function () { dire("La tâche n'a pas pu changer.", true); return false; });
+        };
+        var pt = fabriquerPiece({ type: "taches", sorte: "native", donnees: b.taches ? { liste: b.taches.liste, nom: b.taches.nom, elements: b.taches.elements } : { liste: null, nom: "Travail", elements: [] } }, null, ctxT);
+        pt.classList.add("piece-b2");
+        taches.appendChild(pt);
+      }
+      function tic() {
+        if (!ecran || quoi !== "bureau") return;
+        var c = ecran.querySelector("[data-chrono]");
+        if (!c || !finA) return;
+        var s = Math.max(0, Math.round((finA - Date.now()) / 1000));
+        c.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+        if (s === 0) setTimeout(relire, 1500);
+      }
+      function relire() {
+        demander("/toile/bureau").then(function (b) { if (quoi === "bureau") dessiner(b); }, function (s) { dire(s === 403 ? "Le Bureau n'est pas permis sur ce mur." : "Le Bureau ne répond pas.", true); });
+      }
+      function lirePont() {
+        demander("/toile/pont").then(function (j) {
+          venu.replaceChildren();
+          el("div", "t", venu, "Venu de l'ordinateur");
+          var l = el("div", "liste-b2", venu);
+          var els = Array.isArray(j.elements) ? j.elements.slice(0, 6) : [];
+          if (!els.length) el("div", "vide", l, "Rien pour l'instant. Déposez sur la page « Pont » du site.");
+          els.forEach(function (x) {
+            if (x.sorte === "fichier") {
+              var i = el("img", "", l); i.alt = piecesTexte(x.nom || "image", 80); i.src = api() + "/toile/pont/" + encodeURIComponent(x.id) + "/fichier";
+              i.style.maxWidth = "100%"; i.style.borderRadius = "16px";
+              return;
+            }
+            var t = piecesTexte(x.texte, 300);
+            var b = bouton(l, t, function () {
+              if (x.sorte === "lien" && /^https:\/\//.test(String(x.texte))) ouvrirPage(String(x.texte));
+            });
+            el("span", "", b, x.sorte === "lien" ? "Lien · toucher pour le lire" : "Texte");
+          });
+        }, function () { venu.hidden = true; });
+      }
+      // Ce qui joue (le mini-lecteur, version compacte).
+      el("div", "t", joue, "Ce qui joue");
+      piece(joue, "musique", {}, "Musique");
+      // En bas.
+      var montrerSaisie = function (invite, libelle, action) {
+        saisieBas.hidden = false; saisieBas.replaceChildren();
+        el("div", "t", saisieBas, invite);
+        var champ = saisie(saisieBas, invite, libelle, function (v, vider) { action(v, function () { vider(); saisieBas.hidden = true; }); });
+        e.corps.insertBefore(saisieBas, e.corps.firstChild.nextSibling);
+        e.corps.scrollTop = 0;
+        ouvrirClavier(champ);
+      };
+      bouton(e.bas, "Dicter une note", function () {
+        montrerSaisie("Une note (gardée fermée à Igor)", "Garder", function (v, fini) {
+          poster("/toile/bureau/note", { texte: v }).then(function () { fini(); dire("Note gardée."); relire(); }, function () { dire("La note n'a pas pu être gardée.", true); });
+        });
+      });
+      bouton(e.bas, "Vers l'ordinateur", function () {
+        montrerSaisie("Un texte ou un lien pour l'ordinateur (page « Pont » du site)", "Envoyer", function (v, fini) {
+          poster("/toile/pont", { texte: v }).then(function () { fini(); dire("Posé sur le pont : ouvrez la page « Pont » sur l'ordinateur."); }, function () { dire("Le pont n'a pas pris ce texte.", true); });
+        });
+      });
+      bouton(e.bas, "Séance", function () { e.corps.scrollTop = seance.offsetTop - 20; });
+      bouton(e.bas, "Quitter Bureau", function () {
+        poster("/toile/bureau", { actif: false }).then(function () { fermer(); }, function () { fermer(); });
+      }, "fort");
+
+      (parLaMain ? poster("/toile/bureau", { actif: true }) : demander("/toile/bureau")).then(function (b) { if (quoi === "bureau") dessiner(b); }, function (s) {
+        dire(s === 403 ? "Le Bureau n'est pas permis sur ce mur." : "Le Bureau ne répond pas.", true);
+      });
+      lirePont();
+      minuteries.push(setInterval(tic, 1000));
+      minuteries.push(setInterval(relire, 15000));
+      minuteries.push(setInterval(lirePont, 30000));
+    }
+
+    // ===== les Pages =====
+    function ouvrirPages() {
+      var e = nouvelEcran("pages", "Pages");
+      var dire = etat(e.corps);
+      var cherche = el("div", "bloc", e.corps);
+      el("div", "t", cherche, "Une adresse, ou ce que vous cherchez");
+      var resultats = el("div", "liste-b2", cherche);
+      saisie(cherche, "https://… ou « recettes de crêpes »", "Aller", function (v) {
+        if (/^https:\/\/\S+$/.test(v)) { ouvrirPage(v); return; }
+        if (/^http:\/\//.test(v)) { dire("Seules les pages en https s'ouvrent ici.", true); return; }
+        dire("Je cherche…");
+        poster("/toile/page/chercher", { q: v.slice(0, 200) }).then(function (j) {
+          dire("");
+          resultats.replaceChildren();
+          var l = Array.isArray(j.resultats) ? j.resultats : [];
+          if (!l.length) el("div", "vide", resultats, "Rien trouvé.");
+          l.forEach(function (x) {
+            var b = bouton(resultats, piecesTexte(x.titre, 140), function () {
+              if (x.video) ouvrirSurOrdinateur(x.url).then(function (t) { dire(t); });
+              else ouvrirPage(x.url);
+            });
+            el("span", "", b, piecesTexte(x.site, 60) + (x.video ? " · vidéo, s'ouvre sur l'ordinateur" : ""));
+          });
+        }, function (err) {
+          dire(err === "plafond" ? "Assez de recherches pour aujourd'hui." : err === "non_reglee" ? "La recherche sur le web n'est pas réglée." : "La recherche ne répond pas.", true);
+        });
+      });
+      var listes = el("div", "bloc", e.corps);
+      demander("/toile/pages").then(function (j) {
+        [["epinglees", "Épinglées"], ["favoris", "Favoris"], ["recentes", "Récentes"]].forEach(function (s) {
+          var l = Array.isArray(j[s[0]]) ? j[s[0]] : [];
+          if (!l.length) return;
+          el("div", "t", listes, s[1]);
+          var ll = el("div", "liste-b2", listes);
+          l.slice(0, 12).forEach(function (p) {
+            var b = bouton(ll, piecesTexte(p.titre, 120), function () { ouvrirPage(p.url); });
+            el("span", "", b, piecesTexte(String(p.url).replace(/^https:\/\/(www\.)?/, "").split("/")[0], 60));
+          });
+        });
+        var adm = Array.isArray(j.admin) ? j.admin : [];
+        if (adm.length) {
+          el("div", "t", listes, "Pages de la maison (sur l'ordinateur)");
+          var la = el("div", "liste-b2", listes);
+          adm.forEach(function (p) {
+            var b = bouton(la, piecesTexte(p.nom, 60), function () {
+              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.", !r2.envoye); }, function () { dire("Impossible d'ouvrir cette page.", true); });
+            });
+            el("span", "", b, "Navigateur de l'ordinateur");
+          });
+        }
+        if (!listes.children.length) el("div", "moyen", listes, "Aucune page gardée pour l'instant.");
+      }, function (s) { dire(s === 403 ? "Les pages ne sont pas permises sur ce mur." : "Les pages ne répondent pas.", true); });
+      bouton(e.bas, "Fermer", fermer, "fort");
+    }
+
+    // ===== la lecture d'une page =====
+    var historique = [];
+    function ouvrirPage(url, retour) {
+      if (!/^https:\/\/\S+$/.test(String(url))) return;
+      if (!retour && quoi === "lecture" && ecran && ecran.dataset.url) historique.push(ecran.dataset.url);
+      if (quoi !== "lecture") historique = [];
+      var e = nouvelEcran("lecture", "Lecture…", "lecture-b2");
+      ecran.dataset.url = url;
+      var dire = etat(e.corps);
+      var taille = Number(window.localStorage && localStorage.getItem("igor.mur.taille")) || 32;
+      e.corps.style.setProperty("--taille", taille + "px");
+      var page = null;
+      bouton(e.bas, "Retour", function () {
+        var p = historique.pop();
+        if (p) ouvrirPage(p, true); else ouvrirPages();
+      });
+      var lire = bouton(e.bas, "Lire", function () {
+        if (!page || !window.speechSynthesis) return;
+        var s = window.speechSynthesis;
+        if (s.speaking) { s.cancel(); lire.textContent = "Lire"; return; }
+        var u = new SpeechSynthesisUtterance(String(page.texte || "").slice(0, 20000));
+        u.lang = page.langue || "fr-FR";
+        u.onend = function () { lire.textContent = "Lire"; };
+        s.speak(u); lire.textContent = "Arrêter";
+      });
+      lire.disabled = !window.speechSynthesis;
+      bouton(e.bas, "Résumer", function () {
+        dire("Igor résume…");
+        poster("/toile/page/resumer", { url: url }).then(function (j) {
+          dire("");
+          var b = el("div", "resume", null, piecesTexte(j.resume, 1500));
+          e.corps.insertBefore(b, e.corps.children[2] || null);
+        }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
+      });
+      bouton(e.bas, "Au téléphone", function () {
+        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function () { dire("L'envoi n'est pas passé.", true); });
+      });
+      bouton(e.bas, "Sur l'ordinateur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); }); });
+      bouton(e.bas, "Épingler", function () {
+        poster("/toile/pages", { ou: "epinglees", url: url, titre: page ? String(page.titre).slice(0, 200) : url.slice(0, 200), garder: true }).then(function () { dire("Épinglée."); }, function (err) { dire(err === "trop" ? "Trop de pages épinglées." : "L'épingle n'a pas tenu.", true); });
+      });
+      bouton(e.bas, "Taille", function () {
+        taille = taille >= 44 ? 26 : taille + 6;
+        e.corps.style.setProperty("--taille", taille + "px");
+        try { localStorage.setItem("igor.mur.taille", String(taille)); } catch (x) { /* rien */ }
+      });
+      bouton(e.bas, "Fermer", fermer, "fort");
+      demander("/toile/page?url=" + encodeURIComponent(url)).then(function (j) {
+        if (quoi !== "lecture" || !ecran || ecran.dataset.url !== url) return;
+        page = j.page;
+        e.nom.textContent = piecesTexte(page.titre, 120);
+        el("div", "site", e.corps, piecesTexte(page.site, 80));
+        if (page.nature === "video") el("div", "moyen", e.corps, "C'est une vidéo : « Sur l'ordinateur » l'ouvre dans le vrai navigateur.");
+        if (page.nature === "compte") el("div", "moyen", e.corps, "Cette page demande un compte : « Sur l'ordinateur » l'ouvre dans le vrai navigateur.");
+        (Array.isArray(page.blocs) ? page.blocs : []).slice(0, 600).forEach(function (b) {
+          if (b.g === "titre") { el("h" + Math.min(3, Math.max(1, Number(b.n) || 2)), "", e.corps, piecesTexte(b.t, 300)); return; }
+          if (b.g === "image") {
+            var i = el("img", "", e.corps); i.alt = piecesTexte(b.alt || "", 200); i.loading = "lazy";
+            i.src = api() + "/toile/page/image/" + encodeURIComponent(b.src);
+            i.addEventListener("error", function () { i.remove(); });
+            return;
+          }
+          if (b.g !== "para") return;
+          var p = el("p", (b.puce ? "puce" : "") + (b.citation ? " citation" : ""), e.corps);
+          (Array.isArray(b.s) ? b.s : []).forEach(function (s) {
+            if (s.lien && /^https:\/\//.test(String(s.lien))) {
+              var a = el("span", "lien", p, piecesTexte(s.t, 2000));
+              a.addEventListener("click", function () { ouvrirPage(String(s.lien)); });
+            } else p.appendChild(document.createTextNode(piecesTexte(s.t, 4000)));
+          });
+        });
+      }, function (s) {
+        e.nom.textContent = "Page";
+        dire(s === 422 ? "Cette page ne se lit pas ici : « Sur l'ordinateur » l'ouvre dans le vrai navigateur." : s === 403 ? "La lecture n'est pas permise sur ce mur." : "La page ne répond pas.", true);
+      });
+    }
+
+    // ===== le mini-lecteur, en tête du panneau du son =====
+    var mini = null;
+    if (toile.son && toile.son.panneau) {
+      mini = el("div", "mini-b2", null);
+      mini.hidden = true;
+      toile.son.panneau.insertBefore(mini, toile.son.panneau.firstChild);
+      var vuMini = 0;
+      var lireMini = function () {
+        if (toile.son.panneau.hidden || Date.now() - vuMini < 4000) return;
+        vuMini = Date.now();
+        demander("/toile/musique").then(function (j) {
+          if (!j || !j.etat) { mini.hidden = true; return; }
+          if (!mini.firstChild) {
+            var p = fabriquerPiece({ type: "musique", sorte: "native", donnees: { lecteur: j.lecteur, etat: j.etat.etat, detail: j.etat, suivants: [] } }, null, toile.contexte());
+            mini.appendChild(p);
+          }
+          mini.hidden = false;
+        }, function () { mini.hidden = true; });
+      };
+      setInterval(lireMini, 1000);
+    }
+
+    var b2 = {
+      ouvrirBureau: function () { ouvrirBureau(true); },
+      ouvrirPages: ouvrirPages,
+      ouvrirPage: function (url) { ouvrirPage(String(url || "")); },
+      fermer: fermer,
+      ouvert: function () { return quoi; }
+    };
+    window.IgorToileB2 = b2;
+    return b2;
   }
   // ===== <igor-toile> : la page du mur (croquis 89) =====
   // Le site décide de la scène (GET api/toile/etat, toutes les 2 s) : verrou, alarme,
@@ -24206,6 +25015,8 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
       });
+      // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
+      this.b2 = toileB2(this);
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;

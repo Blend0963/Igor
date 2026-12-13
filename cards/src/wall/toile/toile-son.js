@@ -110,6 +110,8 @@
     return {
       lire: function () { lire(false); },
       fermer: fermerPanneau,
+      // B2 : le panneau, où toile-b2.js pose le mini-lecteur de musique.
+      panneau: p,
       // Verrou ou alarme : rien du son ne reste, le bouton se remontre à la prochaine lecture permise.
       oublier: function () { fermerPanneau(); bouton.hidden = true; etat = null; vuA = 0; }
     };

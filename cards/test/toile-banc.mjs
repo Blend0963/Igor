@@ -111,6 +111,12 @@ export async function ouvrirMur(browser, opts = {}) {
       if (quoi === "muet") site.son = { ...site.son, general: { ...site.son.general, muet: b.muet } };
       return json(site.son);
     }
+    // Des routes de plus, propres à un essai (B2 : musique, bureau, pages…) : (chemin, méthode, corps, url) → [statut, corps] | undefined.
+    if (opts.routes && p.startsWith("/site/app/mur/api/")) {
+      const corps = m === "GET" ? null : JSON.parse(route.request().postData() || "{}");
+      const r = opts.routes(p.slice("/site/app/mur/api".length), m, corps, url);
+      if (r) return r[2] ? route.fulfill({ status: r[0], contentType: r[2], body: r[1] }) : json(r[1], r[0]);
+    }
     if (p.startsWith("/site/app/mur/api/")) return json({ error: "inconnu" }, 404);
     return route.fulfill({ status: 404, body: "" });
   });
