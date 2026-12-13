@@ -8,10 +8,18 @@
 import { randomBytes } from "node:crypto";
 import { JETONS, type Acteur, type JetonsAction } from "../../pieces/actions.js";
 import { actionPermise, type DroitsAction } from "../../pieces/agir.js";
+import { lireAppelValeur, OUTIL_VALEUR, valeurExemple, type Borne } from "../../pieces/agir-valeur.js";
+import { questionLourde } from "./lourdes.js";
 
 export interface FabriqueJetons {
   /** Un jeton `call_service` pour ces entités, ou undefined (refusé au rôle, mal formé). */
   service: (libelle: string, service: string, entites: readonly string[], o?: { data?: Record<string, unknown>; repetable?: boolean }) => string | undefined;
+  /**
+   * Un jeton « avec valeur » (pieces/agir-valeur.ts) pour UNE entité : la page envoie la valeur au toucher, bornée par
+   * `borne` et la liste fermée des clés. Répétable (un curseur), 2 minutes. Jamais pour une action lourde (portail,
+   * garage…) : la question de confirmation ne porterait pas la valeur. undefined si refusé ou mal formé.
+   */
+  valeur: (libelle: string, service: string, entite: string, cle: string, borne: Borne) => string | undefined;
 }
 
 export function fabriqueJetons(acteur: Acteur, droits: DroitsAction, jetons: JetonsAction = JETONS): FabriqueJetons {
@@ -22,6 +30,14 @@ export function fabriqueJetons(acteur: Acteur, droits: DroitsAction, jetons: Jet
       const args: Record<string, unknown> = { domain: service.slice(0, i), service: service.slice(i + 1), entity_id: [...entites].slice(0, 20), ...(o?.data ? { data: o.data } : {}) };
       if (!actionPermise("call_service", args, droits)) return undefined;
       return jetons.creer({ acteur, libelle: libelle.slice(0, 60), outil: "call_service", arguments: args, usage: o?.repetable ? "repetable" : "unique" });
+    },
+    valeur: (libelle, service, entite, cle, borne) => {
+      const i = service.indexOf(".");
+      if (i < 1) return undefined;
+      const args: Record<string, unknown> = { domain: service.slice(0, i), service: service.slice(i + 1), entity_id: [entite], cle, borne };
+      if (!lireAppelValeur(args) || questionLourde({ service, entites: [entite] }) !== undefined) return undefined;
+      if (!actionPermise(OUTIL_VALEUR, { ...args, valeur: valeurExemple(borne) }, droits)) return undefined;
+      return jetons.creer({ acteur, libelle: libelle.slice(0, 60), outil: OUTIL_VALEUR, arguments: args, usage: "repetable" });
     },
   };
 }

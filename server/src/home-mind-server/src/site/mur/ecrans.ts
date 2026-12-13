@@ -13,6 +13,7 @@
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
  *   POST /toile/recents/jeter      {recent_id|plan_id, piece?} : une fenêtre part à la corbeille ; le Récent de ce mur est oublié un jour plus tard (404 s'il est inconnu)
+ *   GET  /toile/options?e=<entité> la feuille d'options d'un appareil (appui long ; jetons, dont « avec valeur »)
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
@@ -32,9 +33,10 @@ import type { PlanToile } from "../toile-pieces.js";
 import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
 import { FICHES, fabriqueJetons, jetonFiche, type JetonsFiche } from "./jetons-mur.js";
 import { ficheDe, voisinesDe } from "./fiche.js";
+import { monterOptions } from "./options-route.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
-import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
+import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { blocNuit, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
 import type { ReponseAgir, Toucheur } from "../../pieces/agir-routes.js";
 import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_ALERTE_MS, PLUS_TARD_MS, type Candidat, type EntreeMoments, type ReglagesMoments } from "./en-ce-moment.js";
@@ -154,13 +156,16 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const reglagesMoments = d.reglagesMoments ?? (() => VIDES);
   const jetonsPour = (role: Role, appareil: string, p: PorteeMur) => fabriqueJetons({ porte: "mur", personne: "maison", role: role.name, appareil }, p.droits);
 
+  // La feuille d'options d'un appareil (appui long dans la Maison, options-route.ts).
+  monterOptions(router, { garde, portee: d.portee, etats: d.etats, jetonsPour: async (role, appareil) => jetonsPour(role, appareil, await d.portee(role)), now, log });
+
   router.get("/toile/maison", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
     try {
       const p = await d.portee(g.role);
       const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
-      res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map(({ appareilId, ...a }) => a) })), reseau: v.reseau.length > 0 });
+      res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map((a) => pourLeMur(a)) })), reseau: v.reseau.length > 0 });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }

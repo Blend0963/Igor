@@ -37,6 +37,7 @@ import { PhraseQuota } from "../llm/phrase.js";
 import { questionLourde } from "../site/mur/lourdes.js";
 import { JETONS, memeActeur, type Acteur, type ActionGardee, type JetonsAction } from "./actions.js";
 import { actionPermise, cibleDeLAction, executerAction, type DroitsAction } from "./agir.js";
+import { OUTIL_VALEUR } from "./agir-valeur.js";
 import { piecesAcces } from "./demande.js";
 import { lieuxMeteo, meteoDuLieu } from "./resolveurs-base.js";
 import type { EtatHa } from "./resolveurs.js";
@@ -74,7 +75,10 @@ export interface AgirDeps {
 
 type Demande = Request & { who?: Identity; role?: Role; device?: Device };
 
-const corpsSchema = z.object({ jeton: z.string().regex(/^[A-Za-z0-9_-]{22}$/), confirme: z.boolean().optional(), nonce: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional() }).strict();
+/** La valeur d'un jeton « avec valeur » (agir-valeur.ts) : un nombre, un préréglage ou une couleur ; bornée ensuite par le jeton. */
+const valeurSchema = z.union([z.number().finite(), z.string().min(1).max(60), z.array(z.number().int().min(0).max(255)).length(3)]);
+const corpsSchema = z.object({ jeton: z.string().regex(/^[A-Za-z0-9_-]{22}$/), confirme: z.boolean().optional(), nonce: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional(), valeur: valeurSchema.optional() }).strict();
+type CorpsAgir = { jeton: string; confirme?: boolean | undefined; nonce?: string | undefined; valeur?: number | string | number[] | undefined };
 
 const erreur = (res: Response, status: number, mot: string) => {
   res.setHeader("Cache-Control", "no-store");
@@ -195,7 +199,7 @@ export async function agirSurJeton(
   deps: Pick<AgirDeps, "ha" | "log">,
   jetons: JetonsAction,
   t: Toucheur,
-  corps: { jeton: string; confirme?: boolean | undefined; nonce?: string | undefined },
+  corps: CorpsAgir,
 ): Promise<ReponseAgir> {
   const jeton = corps.jeton;
   const lue = jetons.lire(jeton);
@@ -218,13 +222,20 @@ async function executer(
   jetons: JetonsAction,
   t: Toucheur,
   garde: ActionGardee,
-  corps: { jeton: string; confirme?: boolean | undefined; nonce?: string | undefined },
+  corps: CorpsAgir,
 ): Promise<ReponseAgir> {
   const jeton = corps.jeton;
-  const cible = cibleDeLAction(garde.outil, garde.arguments);
+  // Un jeton « avec valeur » exige sa valeur ; tout autre jeton la refuse (la page ne glisse rien d'autre).
+  const avecValeur = garde.outil === OUTIL_VALEUR;
+  if (avecValeur !== (corps.valeur !== undefined)) {
+    deps.log(`[pieces] ${t.qui} : ${garde.outil} : valeur ${avecValeur ? "absente" : "inattendue"}`);
+    return refus(400, "requête refusée");
+  }
+  const args = avecValeur ? { ...garde.arguments, valeur: corps.valeur } : garde.arguments;
+  const cible = cibleDeLAction(garde.outil, args);
   const quoi = `${garde.outil}${cible ? ` ${cible.service}` : ""}`;
   const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites }) !== undefined;
-  if (!actionPermise(garde.outil, garde.arguments, t.droits) || (lourde && t.sansLourdes)) {
+  if (!actionPermise(garde.outil, args, t.droits) || (lourde && t.sansLourdes)) {
     deps.log(`[pieces] ${t.qui} : ${quoi} : refusé`);
     return refus(403, "not allowed");
   }
@@ -249,7 +260,7 @@ async function executer(
   jetons.consommer(jeton);
   let fait;
   try {
-    fait = await executerAction(garde.outil, garde.arguments, { appeler: (d, s, e, data) => deps.ha.call(d, s, e, data) });
+    fait = await executerAction(garde.outil, args, { appeler: (d, s, e, data) => deps.ha.call(d, s, e, data) });
   } catch {
     deps.log(`[pieces] ${t.qui} : ${quoi} : injoignable`);
     return refus(502, "maison injoignable");
