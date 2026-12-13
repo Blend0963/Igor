@@ -52,7 +52,7 @@
       return p;
     }
     function pourquoi(err, defaut) {
-      return err === 403 || err === "refuse" ? "Ce mur n'a pas le droit de commander la musique." : err === 503 || err === "non_reglee" ? "La musique n'est pas réglée." : err === 429 || err === "limite" ? "Trop de demandes : réessayez dans un instant." : defaut || "La musique ne répond pas.";
+      return err === 403 || err === "refuse" ? "Ce mur n'a pas le droit de commander la musique." : err === 503 || err === "non_reglee" ? PIECES_MUSIQUE_NON_REGLEE : err === 429 || err === "limite" ? "Trop de demandes : réessayez dans un instant." : defaut || "La musique ne répond pas.";
     }
 
     // ===== l'écran =====
@@ -97,7 +97,7 @@
           }
         }, function (s) {
           if (!ici()) return;
-          if (s === 403 || s === 503) dire(s === 403 ? "La musique n'est pas permise sur ce mur." : "La musique n'est pas réglée.", true);
+          if (s === 403 || s === 503) dire(s === 403 ? "La musique n'est pas permise sur ce mur." : PIECES_MUSIQUE_NON_REGLEE, true);
           else toilePanne(alerte, lire, "La musique ne répond pas");
         });
       }

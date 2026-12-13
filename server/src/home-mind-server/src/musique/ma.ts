@@ -177,6 +177,9 @@ export function estLecteurMusique(e: EtatHa, reglage: ReglageMusique = reglageMu
   return "mass_player_type" in a || "mass_player_id" in a || a.app_id === "music_assistant";
 }
 
+/** Ce qu'il faut faire quand Igor n'a pas trouvé Music Assistant (dit aussi par l'interface). */
+export const NON_REGLEE = "Igor n'a pas trouvé Music Assistant dans Home Assistant : vérifiez que l'intégration Music Assistant y est installée et chargée, ou saisissez son identifiant (« Musique : identifiant de Music Assistant ») dans les Réglages d'Igor.";
+
 export class ErreurMusique extends Error {
   constructor(readonly code: "non_reglee" | "injoignable" | "refuse", message: string) {
     super(message);
@@ -184,7 +187,11 @@ export class ErreurMusique extends Error {
 }
 
 export class MusicAssistant {
-  constructor(private readonly ha: PorteHaMusique, private readonly env: NodeJS.ProcessEnv = process.env) {}
+  /**
+   * `detecter` : l'identifiant de l'intégration trouvé dans Home Assistant (entree-auto.ts), quand le réglage
+   * `musique_entree` est vide ; le réglage garde la priorité.
+   */
+  constructor(private readonly ha: PorteHaMusique, private readonly env: NodeJS.ProcessEnv = process.env, private readonly detecter?: () => Promise<string | undefined>) {}
 
   get reglage(): ReglageMusique {
     return reglageMusique(this.env);
@@ -201,10 +208,12 @@ export class MusicAssistant {
     return (await this.ha.states()).find((e) => e.entity_id === lecteur);
   }
 
-  private entree(): string {
-    const e = this.reglage.entree;
-    if (!e) throw new ErreurMusique("non_reglee", "Music Assistant n'est pas réglé dans Igor (musique_entree).");
-    return e;
+  private async entree(): Promise<string> {
+    const reglee = this.reglage.entree;
+    if (reglee) return reglee;
+    const trouvee = this.detecter ? await this.detecter().catch(() => undefined) : undefined;
+    if (trouvee) return trouvee;
+    throw new ErreurMusique("non_reglee", NON_REGLEE);
   }
 
   private async appeler(domain: string, service: string, ids: string[], data: Record<string, unknown>, reponse = false): Promise<unknown> {
@@ -219,7 +228,7 @@ export class MusicAssistant {
     const q = texte(nom, 100);
     if (!q) return vides();
     const r = await this.appeler("music_assistant", "search", [], {
-      config_entry_id: this.entree(), name: q, limit: Math.min(25, Math.max(1, o.limite ?? 8)),
+      config_entry_id: await this.entree(), name: q, limit: Math.min(25, Math.max(1, o.limite ?? 8)),
       ...(o.types?.length ? { media_type: o.types } : {}),
     }, true);
     return lireRecherche(r, o.limite ?? 8);
@@ -227,7 +236,7 @@ export class MusicAssistant {
 
   async bibliotheque(type: TypeMedia, o: { favori?: boolean; recherche?: string; limite?: number; ordre?: string } = {}): Promise<ElementMusique[]> {
     const r = await this.appeler("music_assistant", "get_library", [], {
-      config_entry_id: this.entree(), media_type: type, limit: Math.min(50, Math.max(1, o.limite ?? 24)),
+      config_entry_id: await this.entree(), media_type: type, limit: Math.min(50, Math.max(1, o.limite ?? 24)),
       ...(o.favori ? { favorite: true } : {}),
       ...(o.recherche ? { search: texte(o.recherche, 100) } : {}),
       ...(o.ordre ? { order_by: o.ordre } : {}),

@@ -51,7 +51,7 @@ export class PhrasesMusique {
     try {
       return await this.essayer(nettoyer(question), appareil, o.son === true);
     } catch (e) {
-      return plan(e instanceof ErreurMusique && e.code === "non_reglee" ? "La musique n'est pas réglée dans Igor." : "La musique ne répond pas.");
+      return plan(e instanceof ErreurMusique && e.code === "non_reglee" ? "La musique n'est pas réglée : Igor n'a pas trouvé Music Assistant dans Home Assistant." : "La musique ne répond pas.");
     }
   }
 
@@ -67,7 +67,7 @@ export class PhrasesMusique {
       if (!re.test(q)) continue;
       if (!son) return undefined;
       const lecteur = await this.lecteur.parDefaut();
-      if (!lecteur) return plan("La musique n'est pas réglée dans Igor.");
+      if (!lecteur) return plan("La musique n'est pas réglée : Igor n'a pas trouvé Music Assistant dans Home Assistant.");
       await this.lecteur.commande(lecteur, c);
       return plan(phrase, [piece("musique")]);
     }

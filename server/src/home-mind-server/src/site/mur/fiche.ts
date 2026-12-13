@@ -14,6 +14,7 @@ import type { EtatHa } from "../../pieces/resolveurs.js";
 import { BORNES } from "../../pieces/schema.js";
 import { questionLourde } from "./lourdes.js";
 import { nomPropre, ressembleAdresse } from "./noms.js";
+import { saitFaire } from "./capacites.js";
 import { appareilsReseau, machinesReseau, valeurLisible, type RegistreHa } from "./maison.js";
 
 export interface BoutonFiche {
@@ -81,12 +82,17 @@ function boutonsDe(e: EtatHa, titre: string): BoutonFiche[] {
   });
   switch (d) {
     case "light": case "switch": case "fan": case "input_boolean": {
+      // Un ventilateur : seulement ce qu'il sait faire (supported_features, capacites.ts).
+      const s = saitFaire(e);
       const arret = questionLourde({ service: `${d}.turn_off`, entites: [id] }) !== undefined;
       // Démarrer une machine est lourd comme l'arrêter (même reconnaissance de la machine).
-      return etat === "on" ? [b(arret ? "Arrêter" : "Éteindre", `${d}.turn_off`)] : etat === "off" ? [b(arret ? "Démarrer" : "Allumer", `${d}.turn_on`, arret)] : [];
+      return etat === "on" && s.eteindre ? [b(arret ? "Arrêter" : "Éteindre", `${d}.turn_off`)] : etat === "off" && s.allumer ? [b(arret ? "Démarrer" : "Allumer", `${d}.turn_on`, arret)] : [];
     }
-    case "cover":
-      return etat === "open" ? [b("Fermer", "cover.close_cover")] : etat === "closed" ? [b("Ouvrir", "cover.open_cover")] : [b("Ouvrir", "cover.open_cover"), b("Fermer", "cover.close_cover")];
+    case "cover": {
+      const s = saitFaire(e);
+      const ouvrir = s.ouvrir ? [b("Ouvrir", "cover.open_cover")] : [], fermer = s.fermer ? [b("Fermer", "cover.close_cover")] : [];
+      return etat === "open" ? fermer : etat === "closed" ? ouvrir : [...ouvrir, ...fermer];
+    }
     case "lock":
       return etat === "locked" ? [b("Déverrouiller", "lock.unlock")] : [b("Verrouiller", "lock.lock")];
     case "button": case "input_button":

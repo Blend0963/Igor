@@ -42,9 +42,10 @@ export interface ExecutantAction {
 
 const EXECUTANTS = new Map<string, ExecutantAction>();
 
-export function enregistrerActionPiece(nom: string, e: ExecutantAction): void {
+/** `proposable: false` : un outil que seul le serveur pose dans un jeton (jamais le modèle, dans `proposer`). */
+export function enregistrerActionPiece(nom: string, e: ExecutantAction, o: { proposable?: boolean } = {}): void {
   EXECUTANTS.set(nom, e);
-  enregistrerOutilAction(nom);
+  if (o.proposable !== false) enregistrerOutilAction(nom);
 }
 
 /** Les clés de `data` qui viseraient autre chose que les entités nommées : refusées. */
