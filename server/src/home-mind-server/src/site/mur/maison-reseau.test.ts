@@ -69,8 +69,9 @@ describe("Maison › Réseau et home lab : une tuile par machine", () => {
     ];
     const registre: RegistreHa = { caches: new Set(["switch.cachee"]), appareils: new Map([["switch.prise_bureau", { id: "p", nom: "Prise connectée" }]]) };
     const v = vueMaison(etats, [], tout, registre);
-    expect(v.pieces[0].appareils.map((a) => a.entite)).toEqual(["light.couloir", "switch.prise_bureau"]);
-    expect(v.pieces[0].appareils[1].appareil).toBe("Prise connectée");
+    expect(v.pieces.map((p) => p.nom)).toEqual(["Lumières", "Prises"]);
+    expect(v.pieces[1].appareils.map((a) => a.entite)).toEqual(["switch.prise_bureau"]);
+    expect(v.pieces[1].appareils[0].appareil).toBe("Prise connectée");
   });
 
   it("écrit les nombres pour quelqu'un : arrondis, virgule, unités françaises", () => {

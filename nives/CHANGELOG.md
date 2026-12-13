@@ -1,3 +1,15 @@
+## 0.90.1 — Retouches du mur
+
+- **« Éteindre l'écran »** met le mur au noir tout de suite, avec le même voile que « maison éteinte » ; un toucher le rallume. L'extinction réelle est toujours demandée à l'ordinateur du mur, et s'il ne répond pas, le noir reste sans message d'erreur.
+- **Explorer** : la carte descend jusqu'au bas de l'écran (plus de bande grise), la barre flotte par-dessus. Les alertes d'un arrêt ne sont plus collées entre elles. « Au téléphone » dit désormais pourquoi un envoi n'est pas passé.
+- **Musique** : la pause et les autres commandes répondent tout de suite (le site ne relit plus toute la maison trois fois par geste), plus de « … » pendant un geste, un seul message d'erreur sous le titre, le lecteur s'appelle « Salon ». L'encart « ce qui joue » de l'accueil tient sur une rangée : pochette (ou note de musique), titre, artiste, barre de progression, lecture/pause.
+- **Volume** : le bouton de la barre ouvre une petite fenêtre avec une barre à tirer par source (Maison, Télé, et le lecteur qui joue) ; le volume part à la fin du geste. Les boutons − et + disparaissent.
+- **Homelab** : noms de machines nettoyés, « refusé ×8 » devient « 8 blocages ».
+- **Diagnostic de la carte Explorer** : deux lignes de plus, « WebGL 2 : oui/non » et le moteur de rendu, pour savoir si l'écran du mur peut dessiner les monuments 3D de Mapbox.
+- **Accueil et notifications** : « Tout éteindre » et les raccourcis du bas respirent ; « Toucher encore pour tout effacer » est centré dans son bouton.
+- **Maison** : plus de rubrique « Ailleurs / Autre ». Seuls les appareils de la maison apparaissent (lumières, prises, ventilateurs, volets, climat, médias, serrures, aspirateurs, humidificateurs), rangés par pièce, et ce qui n'a pas de pièce va dans des groupes clairs (Prises, Médias, Climat, Volets…). Les capteurs, les entités de diagnostic ou de configuration et les boutons techniques n'y sont plus. Les **scènes** de Home Assistant sont en tête de la section Lumières (un toucher les active) et les **ambiances** (scripts et boutons, comme un « mode cinéma ») ont leur section « Ambiances ».
+- **Explorer, « Au téléphone »** : le mur n'ayant souvent pas de personne à lui, l'envoi ne trouvait aucun téléphone et rien ne partait ; il passe maintenant par le propriétaire d'Igor.
+
 ## 0.90.0 — Le mur complet : la page d'administration d'Igor, au doigt
 
 - **Clé dans son réceptacle, le mur a tout ce qu'a votre téléphone** : Santé, Sport, Météo détaillée, Agenda, Notes, Fils, Mémoire, Rappels, Coûts et Réglages d'Igor (les secrets restent en écriture seule, comme sur le site). Clé retirée, rien de tout cela ne s'ouvre. Les gestes lourds demandent toujours un second toucher. Limite assumée : clé en place, quelqu'un devant le mur voit ce que vous voyez.

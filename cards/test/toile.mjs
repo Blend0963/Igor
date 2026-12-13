@@ -198,12 +198,12 @@ const browser = await chromium.launch();
   check("son : « Accueil » et « Demander à Igor » restent visibles", await dansToile(page, (r) => !!r.querySelector(".barre .accueil").offsetParent && !!r.querySelector(".barre .demande").offsetParent));
   await toucher(page, (r) => r.querySelector(".barre .son"));
   await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son").hidden);
-  check("son : le panneau montre la maison et la télé", await dansToile(page, (r) => { const v = [...r.querySelectorAll(".panneau-son .ligne")].filter((l) => !l.hidden).map((l) => l.querySelector(".val").textContent); return JSON.stringify(v) === JSON.stringify(["40 %", "20 %"]); }));
+  check("son : le panneau montre la maison et la télé", await dansToile(page, (r) => { const v = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden).map((l) => l.querySelector(".val").textContent); return JSON.stringify(v) === JSON.stringify(["40 %", "20 %"]); }));
   await capture(page, "toile-son.png");
-  await toucher(page, (r) => [...r.querySelectorAll(".panneau-son .ligne")][0].querySelectorAll("button")[1]);
+  { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.bottom - 0.45 * x.height }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
   await toucher(page, (r) => r.querySelector(".panneau-son .muet"));
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .muet").classList.contains("on"));
-  check("son : + et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "general", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));
+  check("son : la barre (fin du geste) et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "general", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));
   await accueil(page);
   check("son : « Accueil » ferme le panneau", await dansToile(page, (r) => r.querySelector(".panneau-son").hidden));
   site.etat = { mode: "verrou", version: 2 };

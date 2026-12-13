@@ -13,7 +13,8 @@
     ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; align-items: center; gap: 18px; padding: 0; background: transparent; text-align: left; border-radius: 16px; }",
     ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 14px; background: var(--t-card2); display: grid; place-items: center; overflow: hidden; }",
     ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
-    ".accueil .bas .mini-acc .poch i { width: 36px; height: 36px; border-radius: 50%; border: 5px solid var(--t-red); }",
+    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
+    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--t-card2); overflow: hidden; } .accueil .bas .mini-acc .prog b { display: block; height: 100%; background: var(--t-red); border-radius: 3px; }",
     ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
     ".accueil .bas .mini-acc .ti { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .ar { font-size: 23px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
@@ -43,12 +44,14 @@
     var o = b2.outils;
     var base = function () { return toile.api + "/toile/musique"; };
     var cible = null; // l'enceinte choisie sur l'écran (sinon celle du site)
+    // Sans pochette : une note de musique, dans la palette d'Igor.
+    function note(p) { var s = el("span", "note", p); s.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z'/></svg>"; return s; }
     function pochette(parent, url) {
       var p = el("span", "poch", parent);
       if (url) {
         var i = el("img", "", p); i.alt = ""; i.src = url;
-        i.addEventListener("error", function () { i.remove(); el("i", "", p); });
-      } else el("i", "", p);
+        i.addEventListener("error", function () { i.remove(); note(p); });
+      } else note(p);
       return p;
     }
     function pourquoi(err, defaut) {
@@ -76,11 +79,11 @@
           enceintes.replaceChildren();
           enceintes.hidden = tous.length < 2;
           tous.forEach(function (x) {
-            var b = o.bouton(enceintes, piecesTexte(x.nom, 30), function () { cible = x.lecteur; lire(); }, x.lecteur === vise ? "on" : "");
+            var b = o.bouton(enceintes, piecesNomLecteur(x.nom), function () { cible = x.lecteur; lire(); }, x.lecteur === vise ? "on" : "");
             b.setAttribute("aria-pressed", x.lecteur === vise ? "true" : "false");
           });
           if (lecteur) lecteur.remove();
-          lecteur = fabriquerPiece({ type: "musique", sorte: "native", donnees: { lecteur: vise, etat: j.etat && j.etat.etat, detail: j.etat, suivants: (j.file && j.file.suivants) || [], dansMusique: true } }, null, toile.contexte());
+          lecteur = fabriquerPiece({ type: "musique", sorte: "native", donnees: { dire: dire, lecteur: vise, etat: j.etat && j.etat.etat, detail: j.etat, suivants: (j.file && j.file.suivants) || [], dansMusique: true } }, null, toile.contexte());
           lecteur.classList.add("piece-b2");
           joue.appendChild(lecteur);
           // Les enceintes à jouer ensemble (la pièce `enceintes`), quand il y en a plusieurs.
@@ -173,13 +176,20 @@
         ouvre.setAttribute("aria-label", "Ouvrir la musique");
         var poch = el("span", "poch", ouvre);
         var tx = el("span", "tx", ouvre), ti = el("span", "ti", tx), ar = el("span", "ar", tx);
+        var barre = el("span", "prog", tx), rempli = el("b", "", barre);
+        barre.hidden = true;
         var pp = el("button", "pp", n); pp.type = "button";
-        var etat = null, vuPoch = null;
+        var etat = null, vuPoch = null, tic = null;
         ouvre.addEventListener("click", ouvrir);
+        function avance() {
+          if (!etat || typeof etat.duree !== "number" || etat.duree <= 0 || typeof etat.position !== "number") { barre.hidden = true; return; }
+          var pos = etat.position + (etat.etat === "lecture" ? (Date.now() - etat.vuA) / 1000 : 0);
+          barre.hidden = false; rempli.style.width = Math.max(0, Math.min(100, (100 * pos) / etat.duree)) + "%";
+        }
         function dessiner(e) {
-          etat = e;
+          etat = Object.assign({}, e, { vuA: Date.now() });
           ti.textContent = piecesTexte(e.titre || "Sans titre", 120);
-          ar.textContent = [e.artiste, e.nom].filter(Boolean).map(function (x) { return piecesTexte(x, 60); }).join(" · ");
+          ar.textContent = piecesTexte(e.artiste || "", 80);
           var url = e.pochette ? base() + "/pochette?lecteur=" + encodeURIComponent(e.lecteur || "") + "&v=" + encodeURIComponent(e.pochette) : "";
           if (url !== vuPoch) {
             vuPoch = url;
@@ -189,6 +199,7 @@
           pp.innerHTML = B2_ICONES[e.etat === "lecture" ? "pause" : "lecture"];
           pp.dataset.icone = e.etat === "lecture" ? "pause" : "lecture";
           pp.setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
+          avance(); clearInterval(tic); tic = setInterval(avance, 1000);
         }
         function recu(e) {
           var joue = !!e && (e.etat === "lecture" || e.etat === "pause");

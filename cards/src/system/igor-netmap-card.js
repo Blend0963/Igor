@@ -569,7 +569,7 @@
         Object.keys(nb).forEach((v) => {
           var b = this.B[v];
           var t = svgEl("text", { class: "badge", x: b.x + b.w - 8, y: b.y + b.h - 6, "text-anchor": "end" }, gBlk);
-          t.textContent = "refusé ×" + nb[v];
+          t.textContent = (nb[v] > 1 ? nb[v] + " blocages" : "1 blocage");
         });
       }
       // Nodes.

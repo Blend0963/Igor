@@ -31,13 +31,18 @@ function routes(s) {
 }
 
 {
+  // 0.90.1 : le noir tombe tout de suite ; l'agent ne répond pas : le noir reste, sans message d'erreur ; un toucher le lève.
   const s = { veilles: [], statut: 503 };
   const { page, site, context } = await ouvrirMur(browser, { routes: routes(s) });
+  const noir = () => dansToile(page, (r) => { const n = r.querySelector(".noir-maison"); return !!n && !n.hidden; });
+  check("avant le toucher, pas de noir", !(await noir()));
   await toucher(page, (r) => r.querySelector(".barre .veille"));
-  const dit = await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; const e = r.querySelector(".barre .veille"); return e && e.classList.contains("rate") && /ne s'éteint pas/.test(e.getAttribute("aria-label") || ""); }, 2000);
-  check("un refus du site se dit sur le bouton (ambre, « L'écran ne s'éteint pas d'ici »)", dit);
-  await page.waitForTimeout(4200);
-  check("puis le bouton revient à son état normal", await dansToile(page, (r) => { const e = r.querySelector(".barre .veille"); return !e.classList.contains("rate") && e.getAttribute("aria-label") === "Éteindre l'écran"; }));
+  check("le noir tombe tout de suite", await attendre(page, () => { const n = document.querySelector("igor-toile").shadowRoot.querySelector(".noir-maison"); return !!n && !n.hidden; }, 1500));
+  await page.waitForTimeout(600);
+  check("la demande à l'agent part quand même", s.veilles.length === 1);
+  check("l'agent refuse : le noir reste, aucun message d'erreur", (await noir()) && await dansToile(page, (r) => { const e = r.querySelector(".barre .veille"); const d = r.querySelector(".veille-dit"); return !e.classList.contains("rate") && (!d || d.hidden || d.textContent === ""); }));
+  await page.mouse.click(540, 900);
+  check("un toucher rallume", await attendre(page, () => { const n = document.querySelector("igor-toile").shadowRoot.querySelector(".noir-maison"); return !n || n.hidden; }, 1500));
   check("aucune erreur de la page (refus)", !site.erreurs);
   await context.close();
 }

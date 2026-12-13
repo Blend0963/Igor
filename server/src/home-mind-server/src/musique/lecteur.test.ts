@@ -79,6 +79,18 @@ describe("le lecteur", () => {
     expect((await l.commande("media_player.salon", "pause")).etat).toBe("pause");
   });
 
+  it("0.90.1 : la réponse est celle attendue, sans relire tous les états après l'appel", async () => {
+    const ha = haSimule({ etats: [salon()] });
+    let lectures = 0;
+    const states = ha.states.bind(ha);
+    ha.states = async () => { lectures++; return states(); };
+    const l = new Lecteur(new MusicAssistant(ha, env));
+    const r = await l.commande("media_player.salon", "plus");
+    expect(lectures).toBe(1);
+    expect(r.volume).toBe(45);
+    expect((await l.commande("media_player.salon", "basculer")).etat).toBe("pause");
+  });
+
   it("Bonne nuit : fondu en 5 pas, arrêt, volume d'avant remis", async () => {
     const ha = haSimule({ etats: [salon()] });
     const attentes: number[] = [];

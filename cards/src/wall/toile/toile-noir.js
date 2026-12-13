@@ -7,12 +7,13 @@
   function toileNoir(parent, toile, nav) {
     var n = el("div", "noir-maison", parent);
     n.hidden = true;
-    var eteinte = false, eveille = 0, minuterie = null;
-    function decider() { n.hidden = !(eteinte && Date.now() >= eveille); }
+    var eteinte = false, manuel = false, eveille = 0, minuterie = null;
+    function decider() { n.hidden = !(manuel || (eteinte && Date.now() >= eveille)); }
     function toucher() { eveille = Date.now() + TOILE_NOIR_MS; decider(); }
     // Tout toucher, noir ou non, repousse l'extinction ; celui qui tombe sur le noir le lève sans rien actionner dessous.
     function surToucher(e) {
       var etaitNoir = !n.hidden;
+      manuel = false;
       toucher();
       if (etaitNoir) { e.stopPropagation(); e.preventDefault(); if (nav && nav.reveil) nav.reveil(); }
     }
@@ -20,8 +21,10 @@
     minuterie = setInterval(decider, 1000);
     return {
       donner: function (noir) { eteinte = noir === true; decider(); },
-      reveiller: toucher,
-      cacher: function () { n.hidden = true; },
+      // Le bouton ⏻ : le même voile noir tout de suite, sans attendre la règle ; un toucher le lève.
+      eteindre: function () { manuel = true; decider(); },
+      reveiller: function () { manuel = false; toucher(); },
+      cacher: function () { manuel = false; n.hidden = true; },
       arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); }
     };
   }

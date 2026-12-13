@@ -4,7 +4,7 @@
 //   2. La phrase d'Igor en haut de l'accueil, relue toutes les 10 min, silencieuse en cas de panne.
 //   3. La météo de l'accueil s'ouvre en grande fenêtre (window.igorMur.ouvrirOnglet("meteo")).
 //   4. Une page qui ne se lit pas s'ouvre d'elle-même sur l'ordinateur du mur, avec une courte mention.
-//   5. Le bouton ⏻ : « L'écran n'a pas répondu » sans accusé de l'agent.
+//   5. Le bouton ⏻ : le noir tombe tout de suite, sans accusé de l'agent et sans message d'erreur.
 //   node cards/test/toile-l5.mjs     (captures dans cards/test/sortie/)
 import { mkdirSync } from "node:fs";
 import { playwright, check, bilan, ouvrirMur, mode, dansToile, toucher, attendre, avancer, capture, SORTIE } from "./toile-banc.mjs";
@@ -164,15 +164,10 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   const routes = (p) => (p === "/toile/ecran/veille" ? [s.statut, s.statut === 200 ? { ok: true, accuse: true } : { error: "sans accusé" }] : undefined);
   const { page, site, context } = await ouvrirMur(browser, { routes });
   await toucher(page, (r) => r.querySelector(".barre .veille"));
-  await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .veille-dit"); return e && !e.hidden; }, 8000);
-  check("sans accusé de l'agent (504) : « L'écran n'a pas répondu », en toutes lettres", (await texte(page, ".barre .veille-dit")) === "L'écran n'a pas répondu" && (await dansToile(page, (r) => r.querySelector(".barre .veille").classList.contains("rate"))));
+  // 0.90.1 : le noir tombe tout de suite et reste sans accusé de l'agent (le détail est dans toile-veille.mjs).
+  check("sans accusé de l'agent (504) : le noir tombe", await attendre(page, () => { const n = document.querySelector("igor-toile").shadowRoot.querySelector(".noir-maison"); return !!n && !n.hidden; }, 3000));
+  check("sans accusé de l'agent : aucun message d'erreur", await dansToile(page, (r) => { const e = r.querySelector(".barre .veille"); const d = r.querySelector(".veille-dit"); return !e.classList.contains("rate") && (!d || d.hidden || d.textContent === ""); }));
   await capture(page, "L5-veille-sans-reponse.png");
-  await page.waitForTimeout(4300);
-  check("puis le message s'efface", await dansToile(page, (r) => r.querySelector(".barre .veille-dit").hidden));
-  s.statut = 503;
-  await toucher(page, (r) => r.querySelector(".barre .veille"));
-  await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".barre .veille-dit").hidden, 3000);
-  check("écran injoignable (503) : « L'écran ne s'éteint pas d'ici »", (await texte(page, ".barre .veille-dit")) === "L'écran ne s'éteint pas d'ici");
   check("aucune erreur de la page (⏻)", !site.erreurs);
   await context.close();
 }

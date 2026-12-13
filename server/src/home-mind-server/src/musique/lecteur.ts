@@ -112,6 +112,20 @@ export function serviceDeCommande(c: Commande, etat: EtatLecteur, valeur?: unkno
   }
 }
 
+/** L'état que la commande doit produire (le titre, la pochette, la position restent ceux d'avant). */
+export function attendu(e: EtatLecteur, c: Commande, data: Record<string, unknown>): EtatLecteur {
+  switch (c) {
+    case "lecture": return { ...e, etat: "lecture" };
+    case "pause": case "arreter": return { ...e, etat: c === "pause" ? "pause" : "arret" };
+    case "basculer": return e.etat === "indisponible" || e.etat === "arret" ? e : { ...e, etat: e.etat === "lecture" ? "pause" : "lecture" };
+    case "plus": case "moins": case "volume": return typeof data.volume_level === "number" ? { ...e, volume: Math.round(data.volume_level * 100) } : e;
+    case "muet": return { ...e, muet: !e.muet };
+    case "aleatoire": return { ...e, aleatoire: !e.aleatoire };
+    case "repetition": return typeof data.repeat === "string" ? { ...e, repetition: data.repeat as "off" | "one" | "all" } : e;
+    default: return e;
+  }
+}
+
 export interface Lecture {
   etat: EtatLecteur;
   file?: FileMusique;
@@ -137,12 +151,18 @@ export class Lecteur {
     return { etat, ...(file ? { file } : {}) };
   }
 
+  /**
+   * Une commande. 0.90.1 : la réponse est optimiste. Avant, on relisait TOUS les états de la maison après l'appel (et la
+   * lecture tombait sur le cache de 1,5 s : l'ancien état revenait, « Pause » semblait ne rien faire) ; trois allers-retours
+   * vers Home Assistant par geste, d'où le grand décalage et la panne annoncée quand l'un d'eux tardait. Maintenant : une
+   * lecture (le cache du site suffit), l'appel, et l'état attendu rendu tout de suite ; l'écran relit ensuite.
+   */
   async commande(lecteur: string, c: Commande, valeur?: unknown): Promise<EtatLecteur> {
     const etat = etatDuLecteur(await this.ma.etat(lecteur), lecteur, this.now());
     const s = serviceDeCommande(c, etat, valeur);
     if (!s) throw new Error("commande mal formée");
     await this.ma.service("media_player", s.service, [lecteur], s.data);
-    return etatDuLecteur(await this.ma.etat(lecteur), lecteur, this.now());
+    return attendu(etat, c, s.data);
   }
 
   /** Les lecteurs de Music Assistant qui jouent maintenant. */
