@@ -67,3 +67,35 @@ describe("la porte signée : le rôle suit la clé à chaque demande", () => {
     }
   });
 });
+
+describe("la porte signée /service : le mur n'y fait jamais une action lourde (I-1a)", () => {
+  const roles = parseRoles({
+    roles: [
+      { name: "proprietaire", groups: ["admins"], read: ["*"] },
+      { name: "mur", device: true, wall: true, key_locked: "mur-verrouille", read: ["*"], call: [{ services: ["*"], entities: ["*"], bare: true }] },
+      { name: "mur-verrouille", device: true },
+    ],
+  });
+  let b: Bench, mur: Send;
+  const faits: string[] = [];
+  beforeAll(async () => {
+    b = await bench(roles, {
+      readState: (id) => (id === "binary_sensor.igor_cle" ? { state: "on" } : undefined),
+      ha: { states: async () => STATES, call: async (d: string, s: string) => { faits.push(`${d}.${s}`); } },
+    });
+    mur = await b.device("mur", "Mur");
+  });
+  afterAll(() => b.close());
+
+  it("lock.unlock, une scène, le portail : 403, Home Assistant n'est pas appelé ; une lampe passe", async () => {
+    for (const corps of [
+      { service: "lock.unlock", entity_id: "lock.entree" },
+      { service: "scene.turn_on", entity_id: "scene.cinema" },
+      { service: "homeassistant.turn_on", entity_id: "cover.portail" },
+      { service: "lock.unlock", entity_id: "lock.entree", confirme: true },
+    ]) expect([corps.service, (await mur("POST", "/service", corps)).status]).toEqual([corps.service, 403]);
+    expect(faits).toEqual([]);
+    expect((await mur("POST", "/service", { service: "light.turn_on", entity_id: "light.salon" })).status).toBe(200);
+    expect(faits).toEqual(["light.turn_on"]);
+  });
+});

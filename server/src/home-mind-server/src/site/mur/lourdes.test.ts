@@ -37,7 +37,47 @@ describe("les actions lourdes (§ 8)", () => {
     expect(q("cover.close_cover", "cover.volet_salon")).toBeUndefined();
     expect(q("media_player.media_pause", "media_player.tele")).toBeUndefined();
     expect(q("switch.turn_on", "switch.vm_igor")).toBeUndefined();
-    expect(q("scene.turn_on", "scene.cinema")).toBeUndefined();
+    expect(q("homeassistant.turn_on", "light.salon")).toBeUndefined();
+    expect(q("button.press", "button.cafe")).toBeUndefined();
+    expect(q("opnsense.get_status")).toBeUndefined();
+  });
+
+  it("les motifs portail, garage, machine et réseau valent quel que soit le domaine du service", () => {
+    expect(q("homeassistant.turn_on", "cover.portail")).toBeDefined();
+    expect(q("homeassistant.toggle", "switch.garage")).toBeDefined();
+    expect(q("input_boolean.turn_on", "input_boolean.portail_ouvert")).toBeDefined();
+    expect(q("homeassistant.turn_off", "switch.vm_igor")).toBeDefined();
+    expect(q("homeassistant.toggle", "switch.opnsense_interface_wan")).toBeDefined();
+    expect(q("homeassistant.unlock", "lock.entree")).toBeDefined();
+    // Une lampe du garage reste ordinaire.
+    expect(q("light.turn_on", "light.garage")).toBeUndefined();
+  });
+
+  it("scripts, scènes, automatisations, nives et opnsense sont lourds", () => {
+    expect(q("scene.turn_on", "scene.cinema")).toBeDefined();
+    expect(q("script.turn_on", "script.tout_eteindre")).toBeDefined();
+    expect(q("script.tout_eteindre")).toBeDefined();
+    expect(q("script.toggle", "script.x")).toBeDefined();
+    expect(q("automation.trigger", "automation.a")).toBeDefined();
+    expect(q("automation.turn_on", "automation.a")).toBeDefined();
+    expect(q("automation.turn_off", "automation.a")).toBeDefined();
+    expect(q("nives.disarm")).toBeDefined();
+    expect(q("nives.unlock_screen")).toBeDefined();
+    expect(q("opnsense.reload_interface")).toBeDefined();
+    expect(q("opnsense.start_service")).toBeDefined();
+  });
+
+  it("un bouton dont l'identifiant dit désactiver, supprimer, redémarrer ou arrêter", () => {
+    for (const id of ["button.regle_disable", "button.x_delete", "button.nas_reboot", "button.app_restart", "button.pc_shutdown", "button.job_stop"]) {
+      expect(q("button.press", id), id).toBeDefined();
+      expect(q("homeassistant.press", id), id).toBeDefined();
+    }
+  });
+
+  it("toute entité de DEVICE_PROTECTED_ENTITIES est lourde", () => {
+    const protegees = new Set(["input_boolean.alarme_maison"]);
+    expect(questionLourde({ service: "input_boolean.turn_off", entites: ["input_boolean.alarme_maison"], protegees })).toBeDefined();
+    expect(questionLourde({ service: "input_boolean.turn_off", entites: ["input_boolean.autre"], protegees })).toBeUndefined();
   });
 
   it("le nom de Home Assistant est préféré à l'identifiant", () => {

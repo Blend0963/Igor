@@ -9,7 +9,14 @@
  *
  * La règle lit le domaine, le service et l'identifiant des entités (des motifs génériques, aucun nom de la
  * maison) ; elle rend la question à poser (« Redémarrer « X » ? »), ou undefined.
+ *
+ * Les motifs des identifiants (portail, garage, machine, réseau, règle, bouton d'arrêt) valent quel que soit le
+ * domaine du service (`homeassistant.turn_off switch.vm_x` est lourd comme `switch.turn_off`). Sont lourds aussi :
+ * les scripts (y compris le service nu `script.<nom>`), les scènes, le déclenchement ou la (dés)activation d'une
+ * automatisation, `nives.disarm` et `nives.unlock_screen`, tout `opnsense.*` sauf ses lectures, et toute entité
+ * de DEVICE_PROTECTED_ENTITIES (relecture de sécurité de la 0.88).
  */
+import { protegeesActuelles } from "../../llm/device-turn.js";
 
 /** Les domaines toujours lourds. */
 const DOMAINES = new Set(["lock", "alarm_control_panel"]);
@@ -20,7 +27,13 @@ const MACHINE = /(^|_)(vm|lxc|qemu|kvm|proxmox|pve|opnsense|pfsense|firewall|par
 const RESEAU = /(^|_)(interface|passerelle|gateway|wan|lan|vlan|wireguard|vpn|uplink)(_|$)/;
 const REGLE = /(^|_)(regle|rule|filter|filtre|nat|alias)(_|$)/;
 /** Un bouton qui redémarre ou arrête porte ce mot dans son nom (button.vm_101_reboot). */
-const BOUTON_ARRET = /(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arret|arreter)/;
+const BOUTON_ARRET = /(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arret|arreter|disable|desactiv|delete|supprim|remove)/;
+/** Les entités qui mènent un portail ou un garage. */
+const PORTAIL_DOMAINES = new Set(["cover", "switch", "button", "input_boolean", "input_button", "valve"]);
+/** Les services toujours lourds, sans regarder l'entité. */
+const SERVICES_LOURDS = /^(scene\.(turn_on|apply|create)|script\.[a-z0-9_]+|automation\.(trigger|turn_on|turn_off|toggle)|nives\.(disarm|unlock_screen))$/;
+/** Les lectures d'opnsense (le reste de ce domaine est lourd). */
+const LECTURE = /^(get|list|read|show|query|status|fetch)(_|$)/;
 const PORTAIL = /(^|_)(portail|gate|garage|porte_de_garage|garage_door)(_|$)|portail|garage/;
 
 export interface CibleLourde {
@@ -29,6 +42,8 @@ export interface CibleLourde {
   entites: readonly string[];
   /** Le nom donné dans Home Assistant (friendly_name), s'il est connu. */
   nom?: (id: string) => string | undefined;
+  /** DEVICE_PROTECTED_ENTITIES (par défaut, la liste en vigueur) : toutes lourdes. */
+  protegees?: ReadonlySet<string>;
 }
 
 function verbe(service: string): string {
@@ -45,6 +60,8 @@ function verbe(service: string): string {
   if (/open_cover|toggle/.test(s)) return "Ouvrir ou fermer";
   if (/close_cover/.test(s)) return "Fermer";
   if (s === "press") return "Appuyer sur";
+  if (service.startsWith("scene.") || service.startsWith("script.") || s === "trigger") return "Lancer";
+  if (s === "turn_on") return "Allumer";
   return "Faire";
 }
 
@@ -55,14 +72,23 @@ export function questionLourde(c: CibleLourde): string | undefined {
   const nom = service.slice(service.indexOf(".") + 1);
   const ids = c.entites.map((e) => e.trim().toLowerCase());
   const objets = ids.map((e) => e.slice(e.indexOf(".") + 1));
+  const protegees = c.protegees ?? protegeesActuelles();
+  const domaineDe = (e: string) => e.slice(0, e.indexOf("."));
   let lourd = false;
-  if (DOMAINES.has(domaine) || ids.some((e) => DOMAINES.has(e.slice(0, e.indexOf("."))))) lourd = true;
-  // Portail et garage : toute commande de la couverture ou de l'interrupteur qui les mène.
-  else if ((domaine === "cover" || domaine === "switch" || domaine === "button") && objets.some((o) => PORTAIL.test(o))) lourd = true;
-  // Un bouton qui redémarre ou arrête une machine (ou dont le nom le dit).
-  else if (domaine === "button" && objets.some((o) => BOUTON_ARRET.test(o))) lourd = true;
-  // Arrêter, couper, désactiver ou supprimer une machine, une interface, une passerelle ou une règle.
-  else if (ARRET.test(nom) && objets.some((o) => MACHINE.test(o) || RESEAU.test(o) || REGLE.test(o))) lourd = true;
+  if (DOMAINES.has(domaine) || ids.some((e) => DOMAINES.has(domaineDe(e)))) lourd = true;
+  // DEVICE_PROTECTED_ENTITIES : ce que le propriétaire a désigné (l'alarme quand elle n'est pas un alarm_control_panel…).
+  else if (ids.some((e) => protegees.has(e))) lourd = true;
+  // Scripts, scènes, automatisations, désarmement et déverrouillage de nives : ils peuvent tout lancer.
+  else if (SERVICES_LOURDS.test(service) || ids.some((e) => domaineDe(e) === "script" || domaineDe(e) === "scene" || domaineDe(e) === "automation")) lourd = true;
+  // opnsense : tout, sauf ses lectures.
+  else if (domaine === "opnsense" && !LECTURE.test(nom)) lourd = true;
+  // Portail et garage : toute commande d'une entité qui les mène, quel que soit le domaine du service.
+  // (Seulement les entités qui commandent : une lampe du garage reste ordinaire.)
+  else if (ids.some((e) => PORTAIL_DOMAINES.has(domaineDe(e)) && PORTAIL.test(e.slice(e.indexOf(".") + 1)))) lourd = true;
+  // Un bouton dont le nom dit redémarrer, arrêter, désactiver ou supprimer (quel que soit le service qui l'appuie).
+  else if (ids.some((e) => domaineDe(e) === "button" && BOUTON_ARRET.test(e.slice(e.indexOf(".") + 1)))) lourd = true;
+  // Arrêter, couper, basculer, désactiver ou supprimer une machine, une interface, une passerelle ou une règle.
+  else if ((ARRET.test(nom) || nom === "toggle") && objets.some((o) => MACHINE.test(o) || RESEAU.test(o) || REGLE.test(o))) lourd = true;
   // Un service d'une intégration de machines (proxmoxve, opnsense, docker…) qui arrête ou retire.
   else if (/proxmox|opnsense|pfsense|docker|portainer|truenas|unraid/.test(domaine) && ARRET.test(nom)) lourd = true;
   if (!lourd) return undefined;

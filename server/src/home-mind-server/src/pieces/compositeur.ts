@@ -149,6 +149,19 @@ export class Compositeur {
     return { ok: true, message: `${this.suite.length} button(s) shown${refus.length ? `, refused: ${refus.slice(0, 4).join(", ")}` : ""}.` };
   }
 
+  /**
+   * Un bouton ⚡ posé par le serveur lui-même (pas par le modèle) : la confirmation d'une action lourde qu'un tour
+   * d'appareil n'exécute pas (llm/tool-handler.ts). Le refus du tour est relu ici aussi. Vrai quand il est posé.
+   */
+  proposerAction(libelle: string, outil: string, args: Record<string, unknown>): boolean {
+    if (this.suite.length >= BORNES.suite || !estOutilAction(outil) || this.o.refusAction?.(outil, args)) return false;
+    const jeton = this.o.contexte.jeton?.({ libelle, outil, arguments: args });
+    const bt = jeton ? this.bouton({ libelle, genre: "action", jeton }) : undefined;
+    if (!bt) return false;
+    this.suite.push(bt);
+    return true;
+  }
+
   /** Noté par le gestionnaire de `call_service` (pièce `commandes`). */
   noterCommande(l: LigneCommande): void {
     if (this.commandes.length < 24) this.commandes.push(l);

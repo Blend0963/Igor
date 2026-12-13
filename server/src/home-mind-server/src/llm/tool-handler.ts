@@ -48,6 +48,7 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
+import { questionLourde } from "../site/mur/lourdes.js";
 import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
@@ -236,6 +237,9 @@ export function normalizeTimestamp(ts: string | undefined): string | undefined {
 
 /** Things no device turn touches (DEVICE_PROTECTED_ENTITIES: the alarm when it is not an alarm_control_panel…). */
 let protectedEntities: ReadonlySet<string> = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES).entities;
+const HEAVY_BUTTON = "NOTHING was done yet: this is a heavy action, so a confirmation button (⚡) is shown under your answer; the person touches it to do it. Say so in one short sentence. Do not call it again nor try another way.";
+const HEAVY_REFUSAL = "NOTHING was done: this is a heavy action and this conversation has no screen to show a confirmation button. Say so plainly: it is done on the wall's screen or on the site. Do not try another way.";
+
 export function setProtectedEntities(list: string | undefined): void {
   protectedEntities = parseProtected(list).entities;
   // Les boutons ⚡ proposés à un appareil (llm/pieces-outils.ts) suivent la même liste.
@@ -300,7 +304,19 @@ async function runToolCall(
         console.log(`[tool] ${toolName} REFUSED to a device turn`);
         return { error: notHere };
       }
-      if (toolName === "call_service") input = normalizedCall(asked);
+      if (toolName === "call_service") {
+        input = normalizedCall(asked);
+        // Une action lourde (site/mur/lourdes.ts) n'est jamais faite par le modèle d'un tour d'appareil, même au mur
+        // clé présente : un bouton ⚡ de confirmation est posé à sa place, que la personne touche (la clé et le droit
+        // sont revérifiés au toucher, pieces/agir-routes.ts). Sans écran pour le poser : refusé.
+        const question = questionLourde({ service: `${input.domain}.${input.service}`, entites: input.entity_id as string[], protegees: protectedEntities });
+        if (question) {
+          const libelle = question.replace(/\s*\?$/, "");
+          const pose = ctx.compositeur?.proposerAction(libelle.length > 40 ? `${libelle.slice(0, 39)}…` : libelle, "call_service", input);
+          console.log(`[tool] call_service ${input.domain}.${input.service}: action lourde, ${pose ? "bouton de confirmation posé" : "REFUSED (no screen)"}`);
+          return pose ? { success: true, message: HEAVY_BUTTON } : { error: HEAVY_REFUSAL };
+        }
+      }
     }
 
     // Le carnet de la montre (llm/sante-outils.ts) : lu pour la personne du tour seulement ; le journal ne dit

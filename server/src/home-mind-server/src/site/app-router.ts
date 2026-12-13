@@ -34,6 +34,7 @@
  * route with it.
  */
 
+import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
@@ -428,7 +429,10 @@ export function createAppRouter(options: AppOptions): Router {
     const isFavorite = favorite !== undefined && !options.protectedEntities?.has(entities[0]) && (await favoritesOf(req.role!)).has(favorite);
     // Les mises à jour ont leur seul chemin (/maj, site/app-maj.ts) : jamais par ici, quel que soit le rôle.
     const isUpdate = service.startsWith("update.") || entities.some((e) => e.startsWith("update."));
-    if (isUpdate || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
+    // Le mur : la confirmation des actions lourdes n'existe que dans sa session (site/mur/service-confirme.ts,
+    // pieces/agir-routes.ts) ; à cette porte signée, une action lourde est refusée, `confirme` ou non.
+    const lourdAuMur = !!req.role!.wall && questionLourde({ service, entites: entities, protegees: options.protectedEntities }) !== undefined;
+    if (isUpdate || lourdAuMur || NO_DISARM.test(service) || (!isFavorite && !(await reachOf(req.role!)).mayCall(service, entities))) {
       log(`[app] ${who}: REFUSED ${service} on ${entities.join(",") || "(no entity)"}`);
       res.status(403).json({ error: "not allowed" });
       return;
