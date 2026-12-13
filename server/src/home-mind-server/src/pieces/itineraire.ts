@@ -71,7 +71,7 @@ const COMMANDE = /\b(?:allume|allumer|eteins|eteindre|ouvre|ouvrir|ferme|fermer|
 /** Le départ dit après la destination (« … depuis chez moi ») : retiré de la destination. */
 const DEPUIS_MAISON = /\s+depuis (?:chez moi|chez nous|la maison|ma maison)\b/;
 /** Un verbe d'état dans une destination : une constatation, pas une demande. */
-const ETAT = /\b(?:est|sont|etait|etaient|sera|seront)\b/;
+const ETAT = /(?<!['-])\b(?:est|sont|etait|etaient|sera|seront)\b(?=\s+\S)/;
 /** Une interpellation ou une salutation suivie d'une virgule, en tête. */
 const APPEL = /^(?:(?:bonjour|bonsoir|salut|coucou|hey|dis|ok)[\s,]+)?igor\s*,\s*|^(?:bonjour|bonsoir|salut|coucou|hey)\s*,\s*/;
 const TEMPS_FIN = /\s+(?:demain|apres-demain|ce (?:soir|matin|midi|week-end)|cet apres-midi|aujourd'hui|maintenant|tout de suite|dans \d+|(?:a|vers) \d{1,2} ?(?:h|heures?)(?: ?\d{2})?|(?:a|vers) \d{1,2}:\d{2}|pour (?:demain|apres-demain|ce|cet|cette|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|\d)|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b.*$/;

@@ -68,6 +68,10 @@ describe("reconnaitreTrajet (niveau 1, sans modèle)", () => {
     expect(reconnaitreTrajet("est-ce que le trajet à pied est long")).toBeUndefined();
     expect(reconnaitreTrajet("le trajet à Lyon est bloqué")).toBeUndefined();
   });
+  it("« l'Est » ou « Paris-Est » dans un nom de lieu n'est pas un verbe", () => {
+    expect(reconnaitreTrajet("comment aller à la gare de l'Est")).toEqual({ de: "maison", a: { recherche: "la gare de l'Est" } });
+    expect(reconnaitreTrajet("comment aller à Paris-Est")).toEqual({ de: "maison", a: { recherche: "Paris-Est" } });
+  });
   it("une interpellation ou une salutation en tête est retirée", () => {
     expect(reconnaitreTrajet("bonjour, comment aller à Lyon")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
     expect(reconnaitreTrajet("Igor, comment aller à Lyon ?")).toEqual({ de: "maison", a: { recherche: "Lyon" } });
