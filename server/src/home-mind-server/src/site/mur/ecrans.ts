@@ -39,6 +39,8 @@ import { candidatsDuMur, minuteursDe, musiqueDe, MOMENTS_MAX, PLUS_TARD_MS, type
 import { proposer, rendezVousProche, type Geste, type PropositionFaite } from "./propositions.js";
 import { MemoireMur } from "./memoire-mur.js";
 import { Transitions } from "./transitions.js";
+import { PhraseQuota } from "../../llm/phrase.js";
+import { AGIR_PAR_JOUR, AGIR_PAR_MINUTE } from "../../pieces/agir-routes.js";
 import { VIDES } from "./reglages-moments.js";
 import type { SourcePassages } from "./passages.js";
 import type { RecentsMur, Recent } from "./recents.js";
@@ -294,6 +296,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   });
 
   const CHOIX = new Set(["oui", "non", "plus_tard"]);
+  // Le même quota que /pieces/agir (30 par minute et par mur), et un « Oui » à la fois par moment : deux
+  // touchers simultanés n'agissent qu'une fois (le second reçoit 409).
+  const quota = new PhraseQuota(now, AGIR_PAR_MINUTE, AGIR_PAR_JOUR);
+  const enCours = new Set<string>();
   const NON_MASQUE_MS = 24 * 3_600_000;
 
   // Oui, Non, Plus tard : « Oui » n'appelle jamais le modèle ; chaque règle a son geste. Le moment est recalculé
@@ -309,6 +315,24 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(400).json({ error: "bad request" });
       return;
     }
+    if (!quota.take(`moment:${g.appareil}`)) {
+      res.status(429).json({ error: "too soon" });
+      return;
+    }
+    const verrou = `${g.appareil}|${id}`;
+    if (enCours.has(verrou)) {
+      res.status(409).json({ error: "déjà en cours" });
+      return;
+    }
+    enCours.add(verrou);
+    try {
+      await repondre(g, id, choix, res);
+    } finally {
+      enCours.delete(verrou);
+    }
+  });
+
+  const repondre = async (g: { role: Role; appareil: string }, id: string, choix: string, res: Response): Promise<void> => {
     const t = now();
     let p: PorteeMur, etats: readonly EtatHa[];
     try {
@@ -342,7 +366,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     // « Oui » : le geste de la règle, ou la fiche de l'entité regardée, ou rien.
     const geste: Geste | undefined = genre === "proposition" ? proposition?.oui : c.entite ? { fiche: c.entite } : undefined;
-    if (genre === "proposition") memoire.plusTard(id, t + PLUS_TARD_MS);
+    // Une fiche ou un écran ouvert : la proposition est servie. Une action : seulement quand elle a réussi (ci-dessous).
+    if (genre === "proposition" && geste && !("service" in geste)) memoire.plusTard(id, t + PLUS_TARD_MS);
     const fiche = (entite: string): void => {
       if (!p.lisible(entite)) {
         res.status(404).json({ error: "moment inconnu" });
@@ -368,8 +393,9 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.json({ ok: false, confirmer: r.body.confirmer, ...(typeof r.body.nonce === "string" ? { nonce: r.body.nonce } : {}), jeton });
       return;
     }
+    if (genre === "proposition" && r.status === 200 && r.body.ok === true) memoire.plusTard(id, t + PLUS_TARD_MS);
     res.status(r.status).json(r.body);
-  });
+  };
 
   router.get("/toile/recents", (req: AvecRole, res: Response) => {
     const g = garde(req, res);

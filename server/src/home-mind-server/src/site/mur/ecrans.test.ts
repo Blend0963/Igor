@@ -33,6 +33,7 @@ let passagesCourants: Passages;
 let memoire: MemoireMur;
 let agirAppels: { jeton: string }[];
 let agirReponse: { status: number; body: Record<string, unknown> };
+const agirAttente: { p?: Promise<void> } = {};
 let appelPermis: (s: string) => boolean;
 const MUR_ID = "m".repeat(24);
 
@@ -62,7 +63,7 @@ beforeEach(async () => {
     passages: { proches: async () => passagesCourants } as never,
     memoire,
     transitions: new Transitions(),
-    agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); return agirReponse; },
+    agir: async (_t: unknown, corps: { jeton: string }) => { agirAppels.push(corps); if (agirAttente.p) await agirAttente.p; return agirReponse; },
     fuseau: () => "Europe/Paris",
     recents,
     rouvrir: async (_r, _a, rec) => ({ v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
@@ -305,6 +306,43 @@ describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre
     expect(agirAppels.length).toBe(1);
     expect(JETONS.lire(r.jeton)?.arguments).toMatchObject({ domain: "lock", service: "lock", entity_id: ["lock.entree"] });
     expect(r).toMatchObject({ ok: false, confirmer: lourdeOK.confirmer, nonce: lourdeOK.nonce });
+  });
+
+  it("« Oui » lourd sans confirmation ne masque pas la proposition ; « Oui » réussi non plus ne la rend pas irrattrapable", async () => {
+    etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
+    const p = await proposition();
+    agirReponse = { status: 200, body: lourdeOK };
+    await post("/toile/moment/repondre", { id: p.id, choix: "oui" });
+    expect((await proposition())?.id).toBe(p.id);
+    agirReponse = { status: 502, body: { ok: false, error: "maison injoignable" } };
+    const r = await post("/toile/moment/repondre", { id: p.id, choix: "oui" });
+    expect(r.status).toBe(502);
+    expect((await proposition())?.id).toBe(p.id);
+  });
+
+  it("deux « Oui » simultanés n'agissent qu'une fois : le second reçoit 409", async () => {
+    etatsCourants = [...etatsCourants.filter((e) => e.entity_id !== "lock.entree"), { ...E("lock.entree", "unlocked", { friendly_name: "Porte" }), last_changed: new Date(T - 40 * 60_000).toISOString() }];
+    const p = await proposition();
+    let lacher!: () => void;
+    const attente = new Promise<void>((r) => { lacher = r; });
+    agirReponse = { status: 200, body: lourdeOK };
+    const avant = agirAppels;
+    // le premier agir attend : le second « Oui » arrive pendant ce temps
+    (agirAttente as any).p = attente;
+    const a = post("/toile/moment/repondre", { id: p.id, choix: "oui" });
+    await new Promise((r) => setTimeout(r, 50));
+    const b = await post("/toile/moment/repondre", { id: p.id, choix: "oui" });
+    expect(b.status).toBe(409);
+    lacher();
+    expect((await a).status).toBe(200);
+    expect(avant.length).toBe(1);
+    (agirAttente as any).p = undefined;
+  });
+
+  it("repondre a le même quota que /pieces/agir : 30 par minute", async () => {
+    let dernier = 0;
+    for (let i = 0; i < 31; i++) dernier = (await post("/toile/moment/repondre", { id: "inconnu", choix: "non" })).status;
+    expect(dernier).toBe(429);
   });
 
   it("« Oui » sur une action que le rôle ne peut pas faire ouvre la fiche, sans agir", async () => {

@@ -31,6 +31,15 @@ describe("Igor propose", () => {
     expect(p?.oui).toEqual({ fiche: "sensor.capteur_cave" });
   });
 
+  it("muette : seulement des domaines utiles (pas un bouton, une mise à jour, une scène)", () => {
+    for (const id of ["button.redemarrer", "update.coeur", "scene.soiree", "event.sonnerie", "number.x"]) {
+      expect(proposer(entree([E(id, "unavailable", { friendly_name: "Truc" }, 90 * MIN)]))).toBeUndefined();
+    }
+    for (const id of ["sensor.a", "binary_sensor.a", "light.a", "switch.a", "climate.a", "cover.a", "lock.a", "media_player.a", "camera.a"]) {
+      expect(proposer(entree([E(id, "unavailable", { friendly_name: "Truc" }, 90 * MIN)]))?.sujet).toBe("muette");
+    }
+  });
+
   it("deux « Non » sur homelab coupent le sujet 7 jours", () => {
     const etats = [E("switch.vm_web", "off", { friendly_name: "Machine web" }, 20 * MIN)];
     const memoire = new MemoireMur();

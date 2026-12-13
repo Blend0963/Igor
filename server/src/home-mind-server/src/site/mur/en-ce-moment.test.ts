@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { momentsDuMur, musiqueDe, minuteursDe, type EntreeMoments } from "./en-ce-moment.js";
+import { candidatsDuMur, momentsDuMur, musiqueDe, minuteursDe, type EntreeMoments } from "./en-ce-moment.js";
 import { MemoireMur } from "./memoire-mur.js";
 import { Transitions } from "./transitions.js";
 
@@ -9,6 +9,9 @@ const E = (entity_id: string, state: string, attributes: Record<string, unknown>
 
 function entree(etats: ReturnType<typeof E>[], o: Partial<EntreeMoments> = {}): EntreeMoments {
   const transitions = new Transitions();
+  // Les machines de `fins` étaient en marche juste avant (on a vu leur transition).
+  const fins = new Set(o.reglages?.fins ?? ["switch.lave_linge"]);
+  transitions.noter(etats.map((e) => (fins.has(e.entity_id) ? { ...e, state: "on" } : e)), T - 3_600_000);
   transitions.noter(etats, T);
   return { etats, lisible: () => true, transitions, agenda: [], minuteurs: [], epingles: [], reglages: { sonnettes: ["binary_sensor.sonnette"] }, memoire: new MemoireMur(), now: T, ...o };
 }
@@ -100,6 +103,55 @@ describe("En ce moment", () => {
     const present = f(9 * 60_000);
     expect(present.map((m) => m.genre)).toEqual(["fin"]);
     expect(present[0].jusqua).toBe(T - 9 * 60_000 + 10 * 60_000);
+  });
+
+  it("un passage depuis unavailable ou unknown n'est pas une fin (redémarrage de Home Assistant)", () => {
+    for (const avant of ["unavailable", "unknown"]) {
+      const transitions = new Transitions();
+      transitions.noter([E("switch.lave_linge", avant)], T - 3_600_000);
+      const apres = [E("switch.lave_linge", "off", { friendly_name: "Lave-linge" }, 60_000)];
+      transitions.noter(apres, T);
+      const e = { ...entree(apres, { reglages: { sonnettes: [], fins: ["switch.lave_linge"] } }), transitions };
+      expect(momentsDuMur(e).moments).toEqual([]);
+    }
+  });
+
+  it("une sonnette ignorée n'étouffe pas la sonnerie suivante, ni une alerte « Plus tard » le déclenchement suivant", () => {
+    const memoire = new MemoireMur();
+    const reglages = { sonnettes: ["binary_sensor.sonnette"] };
+    const premiere = momentsDuMur(entree([E("binary_sensor.sonnette", "on", {}, 20_000)], { memoire, reglages })).moments[0];
+    memoire.plusTard(premiere.id, T + 3_600_000);
+    expect(momentsDuMur(entree([E("binary_sensor.sonnette", "on", {}, 20_000)], { memoire, reglages })).moments).toEqual([]);
+    const t5 = T + 5 * 60_000;
+    const seconde = momentsDuMur(entree([E("binary_sensor.sonnette", "on", {}, 20_000)], { memoire, reglages, now: t5 }));
+    // même état relu 5 min plus tard : la nouvelle sonnerie date de t5 - 20 s
+    const e2 = entree([{ ...E("binary_sensor.sonnette", "on"), last_changed: new Date(t5 - 20_000).toISOString() }], { memoire, reglages, now: t5 });
+    const e2b = { ...e2, transitions: (() => { const x = new Transitions(); x.noter(e2.etats, t5); return x; })() };
+    expect(momentsDuMur(e2b).moments.map((m) => m.genre)).toEqual(["sonnette"]);
+    expect(seconde.autres).toBe(0);
+    const alerte = [E("binary_sensor.fuite", "on", { device_class: "moisture", friendly_name: "Fuite" }, 10 * 60_000)];
+    const a1 = momentsDuMur(entree(alerte, { memoire })).moments[0];
+    memoire.plusTard(a1.id, T + 3_600_000);
+    const t20 = T + 20 * 60_000;
+    const retombee = [{ ...alerte[0], last_changed: new Date(t20 - 60_000).toISOString() }];
+    const x = new Transitions(); x.noter(retombee, t20);
+    expect(momentsDuMur({ ...entree(retombee, { memoire, now: t20 }), transitions: x }).moments.map((m) => m.genre)).toEqual(["alerte"]);
+  });
+
+  it("l'ordre complet des sept genres, la proposition entre bientôt et en cours", () => {
+    const etats = [
+      E("binary_sensor.sonnette", "on", {}, 10_000),
+      E("binary_sensor.fuite", "on", { device_class: "moisture", friendly_name: "Fuite" }),
+      E("switch.lave_linge", "off", { friendly_name: "Lave-linge" }, 4 * 60_000),
+    ];
+    const tous = candidatsDuMur(entree(etats, {
+      reglages: { sonnettes: ["binary_sensor.sonnette"], fins: ["switch.lave_linge"] },
+      agenda: [{ titre: "Dentiste", debut: T + 30 * 60_000, journee: false }],
+      minuteurs: [{ id: "t1", titre: "Pâtes", fin: T + 5 * 60_000 }],
+      epingles: [{ id: "r1", titre: "Les machines" }],
+      proposition: { id: "proposition-x", genre: "proposition", titre: "Une idée", icone: "mdi:x", boutons: [] },
+    }));
+    expect(tous.map((c) => c.moment.genre)).toEqual(["sonnette", "alerte", "fin", "bientot", "proposition", "en_cours", "epingle"]);
   });
 
   it("une machine en marche n'est pas une fin, ni une machine hors de la liste", () => {

@@ -5,6 +5,10 @@
  * atomique (fichier temporaire, puis renommage). Un fichier absent ou cassé donne une mémoire vide, jamais une
  * erreur. Les clés qu'il ne connaît pas (le réglage des passages, plus tard) sont gardées à la réécriture.
  * Le journal ne dit rien de ce qui est gardé.
+ *
+ * Un seul mur, une seule instance : la mémoire est commune à tous les murs (un « Plus tard » ou un « Non » vaut
+ * pour la maison) et doit rester UN objet partagé (mur-branchement.ts) : deux instances sur le même fichier
+ * s'écraseraient l'une l'autre. La tâche des passages et la page des réglages reçoivent cette instance.
  */
 import fs from "node:fs";
 import path from "node:path";

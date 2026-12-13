@@ -12,6 +12,8 @@ import type { EtatHa } from "../../pieces/resolveurs.js";
 interface Ligne {
   state: string;
   depuis?: number;
+  /** L'état d'avant, quand on a vu la transition (jamais deviné au premier relevé). */
+  avant?: string;
 }
 
 export class Transitions {
@@ -23,9 +25,11 @@ export class Transitions {
       vus.add(e.entity_id);
       const lc = typeof e.last_changed === "string" ? Date.parse(e.last_changed) : Number.NaN;
       const avant = this.table.get(e.entity_id);
-      if (Number.isFinite(lc)) this.table.set(e.entity_id, { state: e.state, depuis: Math.min(lc, now) });
+      const changement = !!avant && avant.state !== e.state;
+      const precedent = changement ? avant.state : avant?.avant;
+      if (Number.isFinite(lc)) this.table.set(e.entity_id, { state: e.state, depuis: Math.min(lc, now), ...(precedent !== undefined ? { avant: precedent } : {}) });
       else if (!avant) this.table.set(e.entity_id, { state: e.state });
-      else if (avant.state !== e.state) this.table.set(e.entity_id, { state: e.state, depuis: now });
+      else if (changement) this.table.set(e.entity_id, { state: e.state, depuis: now, avant: avant.state });
     }
     // Une entité qui n'est plus lue est oubliée : la table ne grossit pas.
     for (const id of this.table.keys()) if (!vus.has(id)) this.table.delete(id);
@@ -34,6 +38,11 @@ export class Transitions {
   /** Depuis quand cette entité est dans son état (ms), ou undefined quand on ne le sait pas. */
   depuis(id: string): number | undefined {
     return this.table.get(id)?.depuis;
+  }
+
+  /** L'état d'avant le dernier changement vu, ou undefined (jamais vu changer : au démarrage, on ne devine pas). */
+  avant(id: string): string | undefined {
+    return this.table.get(id)?.avant;
   }
 
   get taille(): number {

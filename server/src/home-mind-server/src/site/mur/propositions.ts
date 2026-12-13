@@ -51,6 +51,8 @@ const BOUTONS: Bouton[] = [{ libelle: "Oui", choix: "oui" }, { libelle: "Non", c
 const domaine = (id: string): string => id.slice(0, id.indexOf("."));
 const classeDe = (e: EtatHa): string => (typeof e.attributes?.device_class === "string" ? e.attributes.device_class : "");
 const OUVERTURES = new Set(["door", "window", "opening", "garage_door"]);
+/** Les domaines dont le silence mérite une proposition (pas les boutons, mises à jour, scènes, événements). */
+const MUETTES = new Set(["sensor", "binary_sensor", "light", "switch", "climate", "cover", "lock", "media_player", "camera"]);
 const MACHINE = /(^|_)(vm|lxc|container|conteneur|docker|proxmox|nas|serveur|server|homelab)(_|$)|vm_?\d+/;
 
 /** Ce rendez-vous proche (pour savoir s'il vaut la peine de lire les passages). */
@@ -139,7 +141,7 @@ const REGLES: readonly Regle[] = [
     faire: (e, _lu, depuis) => {
       let meilleur: { x: EtatHa; d: number } | undefined;
       for (const x of e.etats) {
-        if (x.state !== "unavailable" || !e.lisible(x.entity_id)) continue;
+        if (x.state !== "unavailable" || !e.lisible(x.entity_id) || !MUETTES.has(domaine(x.entity_id))) continue;
         const d = depuis(x.entity_id);
         if (d === undefined || e.now - d < MUETTE_MS || e.now - d > PERIME_MS) continue;
         if (!meilleur || d > meilleur.d) meilleur = { x, d };
