@@ -9,7 +9,7 @@
   var TOILE_FENETRES_MIN_L = 360, TOILE_FENETRES_MIN_H = 240, TOILE_FENETRES_MAX = 3, TOILE_FENETRES_AIMANT = 80;
   var TOILE_FENETRES_RANGS = ["gauche", "droite", "haut", "bas", "hg", "hd", "bg", "bd", "plein"];
   var TOILE_FENETRES_CSS = [
-    ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 60; pointer-events: none; overflow: hidden; }",
+    ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
     ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }",
     ".fenetre.tire { box-shadow: 0 20px 60px rgba(0,0,0,0.65); }",
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",

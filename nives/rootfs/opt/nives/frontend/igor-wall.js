@@ -27115,7 +27115,7 @@
   var TOILE_FENETRES_MIN_L = 360, TOILE_FENETRES_MIN_H = 240, TOILE_FENETRES_MAX = 3, TOILE_FENETRES_AIMANT = 80;
   var TOILE_FENETRES_RANGS = ["gauche", "droite", "haut", "bas", "hg", "hd", "bg", "bd", "plein"];
   var TOILE_FENETRES_CSS = [
-    ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 60; pointer-events: none; overflow: hidden; }",
+    ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
     ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }",
     ".fenetre.tire { box-shadow: 0 20px 60px rgba(0,0,0,0.65); }",
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
@@ -27388,6 +27388,172 @@
       return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
     }
   }
+  // ===== la conversation plein écran (tâche 13) =====
+  // Une demande faite ici ouvre la conversation : elle couvre tout sauf la barre du bas, montre la question, « Igor
+  // regarde… » et une silhouette grise, puis les pièces au fur et à mesure que le cœur les compose (la page relit
+  // /toile/etat chaque seconde, `en_cours`) ; la publication finale n'ajoute que ce qui manque et ne refait rien.
+  // Affiner : une pièce qui reprend l'id d'une pièce d'un échange d'avant porte le badge « recomposée » ; l'ancienne
+  // reste, repliée en une ligne, dans le fil au-dessus. Sous chaque pièce : Épingler, Plein écran, Envoyer au téléphone
+  // (quand on sait où). Repliée par la croix, ou après 2 min sans geste. L'affichage d'une pièce (cadre, badge, croix,
+  // glissement) reste celui de la toile : ce morceau pose le cadre de la conversation, pas les pièces.
+  //   ctx : tete (où va la croix), pile, phrase, poser(piece, rang, plan, opts) → entrée, remplacer(entree, piece),
+  //         ids() (les ids des pièces des échanges d'avant), garder(plan, question), replier().
+  var TOILE_CONVERSATION_MS = 120000;
+  var TOILE_CONVERSATION_CSS = [
+    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 104px 40px 16px; background: var(--t-bg); }",
+    ".haut { z-index: 71; }",
+    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 42px; line-height: 1; }",
+    ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
+    ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
+    ".pile .silhouette { height: 520px; flex: none; border: 0; background: linear-gradient(100deg, var(--t-card) 30%, var(--t-card2) 50%, var(--t-card) 70%); background-size: 300% 100%; animation: brille 1.8s linear infinite; }",
+    "@keyframes brille { from { background-position: 100% 0; } to { background-position: 0 0; } }",
+    ".piece .p-actions { flex: none; display: flex; gap: 12px; flex-wrap: wrap; padding: 0 28px 22px; }",
+    ".piece .p-actions button { min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; background: var(--t-card2); color: var(--t-fg); }",
+    ".piece .p-actions button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    ".piece .p-actions .p-etat { align-self: center; color: var(--t-dim); font-size: 22px; }",
+    ".piece .badge.recomposee { color: var(--t-amber); }",
+    "@media (prefers-reduced-motion: reduce) { .pile .silhouette { animation: none; } }"
+  ].join("\n");
+
+  // Où une pièce se trouve (pour « Envoyer au téléphone ») : le bout de l'itinéraire, sinon le centre de la carte.
+  function toilePiecePosition(piece) {
+    var d = piece && piece.donnees && typeof piece.donnees === "object" ? piece.donnees : {};
+    var ok = function (v, m) { return typeof v === "number" && isFinite(v) && Math.abs(v) <= m; };
+    var it = d.itineraire;
+    if (it && Array.isArray(it.tracé) && it.tracé.length) {
+      var seg = it.tracé[it.tracé.length - 1], c = seg && Array.isArray(seg.coords) ? seg.coords[seg.coords.length - 1] : null;
+      if (c && ok(c[0], 180) && ok(c[1], 90)) return { lat: c[1], lon: c[0], nom: it.a ? String(it.a).slice(0, 80) : undefined };
+    }
+    var c2 = d.centre;
+    if (c2 && ok(c2.lat, 90) && ok(c2.lon, 180)) return { lat: c2.lat, lon: c2.lon };
+    return null;
+  }
+
+  class ConversationMur {
+    constructor(parent, ctx) {
+      this.parent = parent; this.ctx = ctx || {};
+      this.ouverte = false; this.tour = null; this.minuteur = null;
+      this.croix = el("button", "fermer-conv", this.ctx.tete, "×"); this.croix.type = "button";
+      this.croix.setAttribute("aria-label", "Fermer la conversation");
+      this.croix.hidden = true;
+      this.croix.addEventListener("click", () => this.replier());
+      this.regarde = el("div", "regarde", null);
+      toileOeil(this.regarde, false);
+      el("span", "", this.regarde, "Igor regarde…");
+      this.regarde.hidden = true;
+      parent.insertBefore(this.regarde, this.ctx.phrase);
+    }
+    // Elle reste ouverte tant qu'on touche ; 2 min sans geste la replient.
+    ouvrir() {
+      this.ouverte = true;
+      this.croix.hidden = false;
+      this.geste();
+    }
+    geste() {
+      if (!this.ouverte) return;
+      clearTimeout(this.minuteur);
+      this.minuteur = setTimeout(() => {
+        // Un minuteur qui tourne garde la toile (comme avant) : on attend 2 min de plus.
+        if (this.ctx.occupe && this.ctx.occupe()) { this.geste(); return; }
+        this.replier();
+      }, TOILE_CONVERSATION_MS);
+    }
+    // La croix, ou 2 min : tout part (les échanges sont aux Récents), la toile revient à l'accueil.
+    replier() {
+      if (!this.ouverte) return;
+      this.remettre();
+      if (typeof this.ctx.replier === "function") this.ctx.replier();
+    }
+    // Rien n'est ouvert (verrou, Accueil, mode qui change) : on oublie sans rien demander.
+    remettre() {
+      clearTimeout(this.minuteur); this.minuteur = null;
+      this.ouverte = false; this.tour = null; this.dites = null;
+      this.croix.hidden = true; this.regarde.hidden = true;
+    }
+    // Une question posée : « Igor regarde… » et la silhouette, jusqu'à la première pièce.
+    demande(question) {
+      this.ouverte = true; this.croix.hidden = false;
+      clearTimeout(this.minuteur); this.minuteur = null; // tant qu'Igor répond, rien ne replie
+      this.tour = { question: question, ids: new Map(), n: 0, vu: false };
+      this.regarde.hidden = false;
+      this.ctx.pile.replaceChildren();
+      var s = el("div", "attente silhouette", this.ctx.pile, "Igor réfléchit…");
+      s.setAttribute("role", "status");
+    }
+    silhouette() { var s = this.ctx.pile.querySelector(".silhouette"); if (s) s.remove(); }
+    // Les pièces de `en_cours` : seules celles dont l'id est nouveau s'ajoutent.
+    ajouterPieces(enCours) {
+      if (!this.tour || !enCours || !Array.isArray(enCours.pieces)) return 0;
+      var avant = this.ctx.ids ? this.ctx.ids() : [], ajoutees = 0;
+      enCours.pieces.slice(0, 3).forEach((p) => {
+        if (!p || typeof p !== "object" || typeof p.id !== "string" || this.tour.ids.has(p.id)) return;
+        this.silhouette();
+        var e = this.ctx.poser(p, this.tour.n++, { niveau: 2 }, { recomposee: avant.indexOf(p.id) >= 0 });
+        this.tour.ids.set(p.id, e);
+        ajoutees++;
+      });
+      return ajoutees;
+    }
+    // La fin du tour : le plan fait foi. Ce qui est déjà là reste (refait seulement si son contenu a changé), ce qui
+    // manque s'ajoute, ce que le plan n'a pas retenu part. Faux quand aucune pièce n'était arrivée : la toile
+    // affiche alors le plan comme d'habitude.
+    publier(plan, question) {
+      var tour = this.tour;
+      if (!tour || !tour.ids.size) return false;
+      var avant = this.ctx.ids ? this.ctx.ids() : [];
+      var pieces = (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3);
+      var gardes = {};
+      pieces.forEach((p, i) => {
+        var id = p && typeof p.id === "string" ? p.id : null;
+        var e = id ? tour.ids.get(id) : null;
+        if (e) {
+          if (JSON.stringify(e.piece) !== JSON.stringify(p)) e = this.ctx.remplacer(e, p);
+          gardes[id] = e; tour.ids.set(id, e);
+        } else {
+          this.silhouette();
+          var n = this.ctx.poser(p, i, plan, { recomposee: id !== null && avant.indexOf(id) >= 0 });
+          if (id) { tour.ids.set(id, n); gardes[id] = n; }
+        }
+      });
+      tour.ids.forEach((e, id) => { if (!gardes[id]) this.ctx.oter(e); });
+      this.silhouette();
+      this.regarde.hidden = true;
+      this.tour = null;
+      this.ctx.garder(plan, question);
+      return true;
+    }
+    // Une réponse dite pendant que la conversation est ouverte : ses pièces s'ajoutent (celles dont l'id est nouveau),
+    // sans la phrase (toile-dite.js). `rang` : leur rang dans le plan dit.
+    ajouterDites(pieces) {
+      this.dites = this.dites || new Set();
+      var avant = this.ctx.ids ? this.ctx.ids() : [];
+      pieces.forEach((p, i) => {
+        if (!p || typeof p !== "object" || typeof p.id !== "string" || this.dites.has(p.id) || (this.tour && this.tour.ids.has(p.id))) return;
+        this.dites.add(p.id);
+        this.silhouette();
+        this.ctx.poser(p, i, { niveau: 1 }, { recomposee: avant.indexOf(p.id) >= 0 });
+      });
+      this.geste();
+    }
+    // Fin d'un tour sans plan (erreur) ou plan montré tel quel par la toile : plus de « Igor regarde… ».
+    fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
+    // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
+    actions(cadre, piece, agir) {
+      var ligne = el("div", "p-actions", cadre);
+      var etat = el("span", "p-etat", null);
+      var epingle = el("button", "epingler", ligne, "Épingler"); epingle.type = "button";
+      epingle.addEventListener("click", () => agir.epingler(epingle, etat));
+      var plein = el("button", "plein", ligne, "Plein écran"); plein.type = "button";
+      plein.addEventListener("click", () => agir.plein());
+      var pos = toilePiecePosition(piece);
+      if (pos && agir.envoyer) {
+        var tel = el("button", "telephone", ligne, "Envoyer au téléphone"); tel.type = "button";
+        tel.addEventListener("click", () => agir.envoyer(pos, etat));
+      }
+      ligne.appendChild(etat);
+      return ligne;
+    }
+  }
   // ===== <igor-toile> : la page du mur (croquis 89) =====
   // Le site décide de la scène (GET api/toile/etat, toutes les 2 s) : verrou, alarme,
   // toile (le plan d'Igor : une phrase et au plus 3 pièces) ou veille. Sans réponse
@@ -27498,7 +27664,7 @@
       this.attachShadow({ mode: "open" });
       this.pieces = []; this.cle = null; this.ecarte = null; this.ecarteSite = null; this.dernierSite = null; this.doigt = null; this.garde = 0; this.hassCourant = null;
       // Le fil court (les échanges d'avant), la question en cours, les demandes parties et pas encore revenues.
-      this.fil = []; this.question = ""; this.envoi = 0; this.attendues = 0; this.ici = false;
+      this.fil = []; this.question = ""; this.envoi = 0; this.attendues = 0; this.ici = false; this.recentId = null; this.nFiche = 0;
     }
     connectedCallback() { if (!this.r) this.construire(); }
     construire() {
@@ -27506,7 +27672,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -27526,6 +27692,17 @@
       // Les boutons de suite de la réponse (contrat des pièces, § 3), sous les pièces.
       this.suite = el("div", "suite", this.vue);
       this.suite.style.setProperty("--igor-zoom", "2");
+      // La conversation plein écran (toile-conversation.js) : couvre tout sauf la barre ; l'affichage des pièces reste ici.
+      this.conversation = new ConversationMur(this.vue, {
+        tete: this.haut, pile: this.pile, phrase: this.phrase,
+        poser: (piece, rang, plan, opts) => this.poser(piece, rang, plan, opts),
+        remplacer: (entree, piece) => this.remplacerPiece(entree, piece),
+        oter: (entree) => this.oterPiece(entree),
+        ids: () => this.idsDuFil(),
+        garder: (plan, q) => this.garderPlan(plan, q),
+        occupe: () => this.minuteurEnCours(),
+        replier: () => this.replierConversation(),
+      });
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), demander: () => this.ouvrirDemande(null) });
@@ -27572,7 +27749,7 @@
       r.addEventListener("clavier-change", () => this.placerChamp());
       this.verrou = toileVerrou(r);
       // Un geste sur la toile la garde (POST touche), au plus une fois toutes les 10 s.
-      this.vue.addEventListener("pointerdown", () => { if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
+      this.vue.addEventListener("pointerdown", () => { this.conversation.geste(); if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
       this.vue.addEventListener("piece-appui-long", (e) => this.appuiLong(e));
       this.montrerMode("verrou");
     }
@@ -27665,6 +27842,9 @@
     // ----- l'état venu du site -----
     appliquer(etat) {
       var m = etat.mode;
+      if (typeof etat.recent_id === "string" && etat.recent_id) this.recentId = etat.recent_id;
+      // Pendant une demande faite ici : les pièces que le cœur a déjà composées s'ajoutent à la conversation.
+      if (this.attendues && this.mode === "toile" && etat.en_cours && typeof etat.en_cours === "object") this.conversation.ajouterPieces(etat.en_cours);
       if (m === "verrou" || m === "alarme") { this.montrerMode(m); return; }
       if (m === "toile" && etat.plan && typeof etat.plan === "object") {
         var cle = JSON.stringify(etat.plan);
@@ -27700,6 +27880,7 @@
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
         this.son.oublier();
       }
+      if (m !== "toile") this.conversation.remettre();
       this.verrou.montrer(m);
       this.haut.hidden = m !== "toile";
       this.vue.hidden = m !== "toile";
@@ -27726,8 +27907,74 @@
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
+      this.conversation.ouvrir();
     }
-    poser(piece, i, plan) {
+    // La fin d'un tour dont les pièces sont déjà à l'écran : le plan, sa phrase et sa suite, sans rien refaire.
+    garderPlan(plan, question) {
+      this.plan = plan;
+      this.question = question || "";
+      this.cle = JSON.stringify(plan);
+      this.doigt = null;
+      this.composer(false);
+      this.phrase.textContent = String(plan.phrase || "").slice(0, 300);
+      if (this.suite) this.suite.replaceChildren();
+      toileReponses(this.suite, plan.suite, this.contexte());
+    }
+    idsDuFil() {
+      var ids = [];
+      this.fil.forEach(function (x) { (Array.isArray(x.plan && x.plan.pieces) ? x.plan.pieces : []).forEach(function (p) { if (p && typeof p.id === "string") ids.push(p.id); }); });
+      return ids;
+    }
+    // Replier la conversation (la croix, 2 min sans geste) : les échanges sont aux Récents, la toile revient à l'accueil.
+    replierConversation() {
+      this.envoi++;
+      this.fermerTout();
+      this.ecarter();
+      this.vider(true); this.viderFil();
+      this.cle = null; this.plan = null; this.question = ""; this.doigt = null; this.garde = 0; this.ici = false;
+      this.montrerMode("veille");
+      this.veille.accueil();
+    }
+    // Un geste sous une pièce de la conversation.
+    actionsDe(piece, rang) {
+      var self = this;
+      return {
+        epingler: function (bouton, etat) {
+          if (!self.recentId) { etat.textContent = "Igor n'a pas fini : réessayez dans un instant."; return; }
+          var oui = !bouton.classList.contains("on");
+          self.poster(self.api + "/toile/recents/epingle", { id: self.recentId, oui: oui }).then(function (x) {
+            if (x.status === 409) { etat.textContent = "6 épingles au plus."; return; }
+            if (!x.ok) { etat.textContent = "L'épingle n'a pas tenu."; return; }
+            bouton.classList.toggle("on", oui); bouton.textContent = oui ? "Désépingler" : "Épingler"; etat.textContent = "";
+          }).catch(function () { etat.textContent = "L'épingle n'a pas tenu."; });
+        },
+        plein: function () { self.ouvrirFenetre(piece, rang, self.recentId, { plein: true }); },
+        envoyer: function (pos, etat) {
+          var corps = { lat: pos.lat, lon: pos.lon }; if (pos.nom) corps.nom = pos.nom;
+          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
+        },
+      };
+    }
+    // Une pièce de la conversation, sans la faire passer par « Accueil » quand c'est la dernière.
+    oterPiece(entree) {
+      var i = this.pieces.indexOf(entree);
+      if (i < 0) return;
+      this.pieces.splice(i, 1);
+      if (entree.contenu.fermer) entree.contenu.fermer();
+      entree.cadre.remove();
+    }
+    // Même id, contenu changé pendant un même tour : la pièce est refaite à sa place, sans badge.
+    remplacerPiece(entree, piece) {
+      var i = this.pieces.indexOf(entree);
+      var n = this.poser(piece, entree.rang, this.plan || { niveau: 2 }, {});
+      this.pieces.splice(this.pieces.indexOf(n), 1);
+      if (i >= 0) this.pieces.splice(i, 1, n); else this.pieces.push(n);
+      entree.cadre.parentNode.insertBefore(n.cadre, entree.cadre);
+      if (entree.contenu.fermer) entree.contenu.fermer();
+      entree.cadre.remove();
+      return n;
+    }
+    poser(piece, i, plan, opts) {
       var cadre = el("section", "piece", this.pile);
       cadre.dataset.type = String(piece && piece.type || "");
       cadre.style.animationDelay = (0.12 + i * 0.18) + "s";
@@ -27736,6 +27983,7 @@
       // L'étiquette : la sorte de la pièce (contrat v1) ; l'ancien plan plat la déduit du type et du niveau.
       var sorte = piece && piece.sorte ? piecesSorte(piece) : (["meteo", "calculatrice", "minuteur", "homelab", "camera"].indexOf(piece && piece.type) >= 0 || (plan && plan.niveau === 1) ? "native" : "composee");
       el("span", "badge" + (sorte === "native" ? "" : " " + sorte), tete, sorte === "composee" ? "composée" : sorte);
+      if (opts && opts.recomposee) el("span", "badge recomposee", tete, "recomposée");
       el("span", "titre", tete, toileTitre(piece));
       var croix = el("button", "fermer", tete, "×"); croix.type = "button";
       croix.setAttribute("aria-label", "Fermer la pièce");
@@ -27744,15 +27992,20 @@
       var node = fabriquerPiece(piece, this.hassCourant, ctx);
       contenu.appendChild(node);
       piecesDessinerBoutons(cadre, piece && piece.boutons, piecesCtxDe(ctx, node), piece);
-      var entree = { piece: piece, cadre: cadre, contenu: node };
+      // Sous la pièce : Épingler, Plein écran, Envoyer au téléphone (toile-conversation.js).
+      this.conversation.actions(cadre, piece, this.actionsDe(piece, i));
+      var entree = { piece: piece, cadre: cadre, contenu: node, rang: i };
       this.pieces.push(entree);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
+      return entree;
     }
     // ----- les fenêtres : une pièce hors conversation -----
     // `rang` : le rang de la pièce dans plan.pieces, `recentId` : le Récent du plan d'où elle vient (absent : jamais jetée côté site).
-    ouvrirFenetre(piece, rang, recentId) {
-      return this.fenetres.ouvrir(piece, toileTitre(piece), { recent_id: typeof recentId === "string" && recentId ? recentId : null, rang: Number.isInteger(rang) && rang >= 0 && rang <= 2 ? rang : null });
+    ouvrirFenetre(piece, rang, recentId, opts) {
+      var f = this.fenetres.ouvrir(piece, toileTitre(piece), { recent_id: typeof recentId === "string" && recentId ? recentId : null, rang: Number.isInteger(rang) && rang >= 0 && rang <= 2 ? rang : null });
+      if (opts && opts.plein && f.rangee !== "plein") this.fenetres.basculerPlein(f);
+      return f;
     }
     fabriquerFenetre(piece, corps) {
       var ctx = this.contexte();
@@ -27869,6 +28122,7 @@
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
       this.fenetres.toutRanger();
+      this.conversation.remettre();
       // Une confirmation restée ouverte dans un écran (Maison) : comme « Annuler ».
       [].forEach.call(this.r.querySelectorAll(".ecrans .p-confirmer button:not(.oui)"), function (b) { b.click(); });
       this.ecarter();
@@ -27953,14 +28207,17 @@
       this.demQ.textContent = "« " + q + " »";
       this.demS.textContent = "demandé au doigt";
       this.composer(true);
-      var att = el("div", "attente", this.pile, "Igor réfléchit…");
-      att.setAttribute("role", "status");
+      // La conversation : « Igor regarde… », la silhouette, puis les pièces au fil de /toile/etat (chaque seconde).
+      this.recentId = null;
+      this.conversation.demande(q);
       var n = ++this.envoi;
       this.attendues++;
+      this.rapide = this.rapide || setInterval(() => { if (this.attendues) this.sonder(); else { clearInterval(this.rapide); this.rapide = null; } }, 1000);
       this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }, TOILE_DEMANDE_MS).then((x) => {
         return x.json().catch(function () { return {}; }).then(function (j) { return { statut: x.status, j: j && typeof j === "object" ? j : {} }; });
       }, function (e) { return { statut: 0, delai: !!(e && e.name === "AbortError"), j: {} }; }).then((r) => {
         this.attendues = Math.max(0, this.attendues - 1);
+        if (!this.attendues && this.rapide) { clearInterval(this.rapide); this.rapide = null; }
         if (r.statut === 401) { this.reconnexion(); return; }
         var plan = r.statut === 200 && r.j.plan && typeof r.j.plan === "object" ? r.j.plan : null;
         if (n !== this.envoi || this.mode !== "toile") {
@@ -27970,12 +28227,16 @@
         }
         if (!plan) {
           this.composer(false);
+          this.conversation.fini();
           this.montrerErreur(toileErreurDemande(r), q);
           return;
         }
         this.ecarte = null; this.ecarteSite = null;
         this.dernierSite = JSON.stringify(plan);
-        this.afficherPlan(plan, q);
+        if (typeof r.j.recent_id === "string" && r.j.recent_id) this.recentId = r.j.recent_id;
+        // Les pièces déjà arrivées pendant le tour restent (rien n'est doublé) ; sinon la toile montre le plan.
+        if (!this.conversation.publier(plan, q)) this.afficherPlan(plan, q);
+        else this.conversation.ouvrir();
         this.resterIci();
         this.lireCompteur();
       });
@@ -27995,7 +28256,7 @@
     }
   }
   if (!customElements.get("igor-toile")) customElements.define("igor-toile", IgorToile);
-  window.IgorToile = { fabriquerPiece: fabriquerPiece, resumeEcran: resumeEcran, ouvrirClavier: ouvrirClavier, calculer: toileCalculer };
+    window.IgorToile = { fabriquerPiece: fabriquerPiece, resumeEcran: resumeEcran, ouvrirClavier: ouvrirClavier, calculer: toileCalculer };
   function define(name, cls, label, description) {
     if (!customElements.get(name)) customElements.define(name, cls);
     window.customCards = window.customCards || [];

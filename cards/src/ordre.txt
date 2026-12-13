@@ -131,6 +131,7 @@ wall/toile/toile-ecrans.js
 wall/toile/toile-b2.js
 wall/toile/toile-musique.js
 wall/toile/toile-fenetres.js
+wall/toile/toile-conversation.js
 wall/toile/igor-toile.js
 shared/register.js
 wall/no-top-bar.js
