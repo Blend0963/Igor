@@ -102,6 +102,8 @@ export interface DepsEcrans {
 type AvecRole = Request & { role?: Role };
 const estMur = (role: Role | undefined): role is Role => !!role && (role as { wall?: boolean }).wall === true;
 const ID = /^[0-9a-f-]{36}$/;
+/** `GET /toile/accueil?tous=1` : tous les moments candidats, 20 au plus. */
+const MOMENTS_TOUS_MAX = 20;
 
 /** Minuit et minuit suivant à l'heure de la maison (approché par le décalage du fuseau à `now`). */
 export function journee(now: number, fuseau: string): { de: number; a: number } {
@@ -303,6 +305,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       log("[mur] agenda illisible");
     }
     const { candidats } = await calculerMoments(g.appareil, p, etats, agenda, t);
+    // `?tous=1` : le panneau « et N autres » demande tous les moments (20 au plus) ; mêmes règles d'accès.
+    const plafond = req.query.tous === "1" ? MOMENTS_TOUS_MAX : MOMENTS_MAX;
     const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
     res.json({
       a: t,
@@ -310,8 +314,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
       epingles: d.recents.epingles(g.appareil).map((r) => ({ ...r, pieces: piecesVivantes(r) })).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
       envoyer: !!(d.envoyerLien && personne),
-      moments: candidats.slice(0, MOMENTS_MAX).map((c) => c.moment),
-      autres: Math.max(0, candidats.length - MOMENTS_MAX),
+      moments: candidats.slice(0, plafond).map((c) => c.moment),
+      autres: Math.max(0, candidats.length - plafond),
       nuit,
       ...(pannes.length ? { pannes } : {}),
     });

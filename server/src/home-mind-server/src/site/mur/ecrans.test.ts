@@ -365,6 +365,24 @@ describe("les moments de l'accueil et leur réponse (POST /toile/moment/repondre
     expect(JSON.stringify(a.moments)).not.toContain("fuite_cave");
   });
 
+  it("?tous=1 rend tous les moments (20 au plus), sans plafond de 3 par défaut ; mêmes règles d'accès", async () => {
+    agendaCourant = [];
+    etatsCourants = [...etatsCourants, ...[1, 2, 3, 4, 5].map((i) => E(`binary_sensor.fuite_${i}`, "on", { device_class: "moisture", friendly_name: `Fuite ${i}` }))];
+    const a: any = await (await get("/toile/accueil")).json();
+    expect(a.moments.length).toBe(3);
+    expect(a.autres).toBe(2);
+    const t: any = await (await get("/toile/accueil?tous=1")).json();
+    expect(t.moments.length).toBe(5);
+    expect(t.autres).toBe(0);
+    expect(t.moments.map((m: any) => m.id)).toEqual(expect.arrayContaining(a.moments.map((m: any) => m.id)));
+    expect(JSON.stringify(t.moments)).not.toContain("fuite_");
+    cle = "off";
+    expect((await get("/toile/accueil?tous=1")).status).toBe(403);
+    cle = "on";
+    roleCourant = role({ wall: false });
+    expect((await get("/toile/accueil?tous=1")).status).toBe(403);
+  });
+
   it("403 clé retirée, 403 hors d'un mur", async () => {
     cle = "off";
     expect((await post("/toile/moment/repondre", { id: "x", choix: "non" })).status).toBe(403);
