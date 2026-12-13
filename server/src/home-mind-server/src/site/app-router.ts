@@ -34,6 +34,9 @@
  * route with it.
  */
 
+import { demandeDeLAppareil } from "../pieces/portes.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
@@ -97,7 +100,7 @@ export interface AppOptions {
    * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
    * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }> }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition }>;
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
@@ -524,7 +527,11 @@ export function createAppRouter(options: AppOptions): Router {
       // réponse prend alors le style de la voix de la maison (phrases courtes, aucune mise en forme). Seul le
       // booléen vrai compte ; toute autre valeur : le style écrit d'un fil.
       const spoken = object(req)?.voix === true || req.role!.vehicle === true;
-      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son);
+      // Les pièces d'Igor (llm/pieces-outils.ts) : seulement pour un écran qui annonce ce qu'il dessine (X-Igor-Pieces).
+      const pieces = req.headers["x-igor-pieces"] && !spoken
+        ? demandeDeLAppareil({ entete: req.headers["x-igor-pieces"], device: d, role: req.role!, reach: reach ?? (await reachOf(req.role!)), cartes: catalogue(await dashboards(), req.role!.dashboards) })
+        : undefined;
+      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces);
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).
@@ -533,7 +540,7 @@ export function createAppRouter(options: AppOptions): Router {
         const cards = catalogue(await dashboards(), req.role!.dashboards);
         if (cards.length) scene = parsePick(await options.judge(SCENE_SYSTEM, sceneQuestion(text.trim(), said.answer, cards)).catch(() => undefined), cards).map((c) => c.config);
       }
-      res.json({ answer: said.answer, actions: said.actions ?? [], scene });
+      res.json({ answer: said.answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}) });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }

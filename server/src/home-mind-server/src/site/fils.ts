@@ -18,6 +18,8 @@
  * chaque envoi (403 si la personne n'est plus le propriétaire) ; trois réponses en cours au plus
  * par personne (429).
  */
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { ChatRequest, ChatResponse, IChatEngine, RequestUsage } from "../llm/interface.js";
@@ -78,6 +80,8 @@ export interface FilFiche {
   /** Par identifiant de message : les étapes d'une réponse, les pièces d'une question. */
   etapes?: Record<string, Etape[]>;
   pieces?: Record<string, Piece[]>;
+  /** Par identifiant de réponse : les pièces d'Igor composées pendant le tour (pieces/schema.ts). */
+  compositions?: Record<string, Composition>;
 }
 
 /** Qui demande, tel que la porte l'a établi. */
@@ -284,7 +288,7 @@ export type Evenement =
   | { type: "texte"; morceau: string }
   | { type: "etat"; texte: string }
   | { type: "titre"; titre: string }
-  | { type: "fin"; texte: string; interrompu?: boolean }
+  | { type: "fin"; texte: string; interrompu?: boolean; composition?: Composition }
   | { type: "erreur"; message: string };
 
 export interface Envoi {
@@ -423,6 +427,7 @@ export class Fils {
         a: at(m.createdAt),
         ...(f.etapes?.[m.id]?.length ? { etapes: f.etapes[m.id] } : {}),
         ...(f.pieces?.[m.id]?.length ? { pieces: f.pieces[m.id] } : {}),
+        ...(f.compositions?.[m.id] ? { composition: f.compositions[m.id] } : {}),
         ...(m.actions?.length ? { actions: m.actions } : {}),
       })),
     };
@@ -666,7 +671,7 @@ export class Fils {
    * Ne lève pas : une panne devient un évènement `erreur`, en français, sans le
    * détail du fournisseur (qui va au journal).
    */
-  async envoyer(p: Personne, id: string, envoi: Envoi, dire: (e: Evenement) => void): Promise<void> {
+  async envoyer(p: Personne, id: string, envoi: Envoi, dire: (e: Evenement) => void, pieces?: DemandePieces): Promise<void> {
     const f = this.fiche(p, id);
     const c = convId(id);
     const proprio = this.estProprietaire(p);
@@ -710,6 +715,8 @@ export class Fils {
       ...(p.sante ? { santePour: p.user } : {}),
       ...(p.notes ? { notesPour: p.user } : {}),
       ...(p.son || proprio ? { son: true } : {}),
+      // Les pièces d'Igor (llm/pieces-outils.ts) : la page annonce ce qu'elle dessine (X-Igor-Pieces) ; pas Igor Code.
+      ...(pieces && f.mode !== "code" ? { pieces } : {}),
     };
     let response: ChatResponse | undefined;
     try {
@@ -741,6 +748,7 @@ export class Fils {
     if (fiche) {
       const next: FilFiche = { ...fiche, maj: this.now() };
       if (reponse && etapes.length) next.etapes = this.borne({ ...(fiche.etapes ?? {}), [reponse.id]: etapes }, apres);
+      if (reponse && response?.composition) next.compositions = this.borne({ ...(fiche.compositions ?? {}), [reponse.id]: response.composition }, apres);
       if (question && envoi.images.length) next.pieces = this.borne({ ...(fiche.pieces ?? {}), [question.id]: envoi.images.map((i, n) => ({ nom: i.nom ?? `image-${n + 1}`, type: i.type })) }, apres);
       if (t && !next.titreDonne) {
         const propreT = propre(t, FILS_LIMITES.titre);
@@ -760,7 +768,7 @@ export class Fils {
         this.log("[fils] coût non compté");
       }
     }
-    if (response) dire({ type: "fin", texte: response.response, ...(response.interrupted ? { interrompu: true } : {}) });
+    if (response) dire({ type: "fin", texte: response.response, ...(response.interrupted ? { interrompu: true } : {}), ...(response.composition ? { composition: response.composition } : {}) });
   }
 
   /** Ne garde que les entrées des messages encore là. */

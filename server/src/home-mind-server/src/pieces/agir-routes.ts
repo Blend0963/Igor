@@ -18,6 +18,10 @@
  * Réponses : `{ok: true, message?, etats: [{entite, etat}]}` ; erreurs `{ok: false, error}` : 400 `requête
  * refusée`, 401, 403, 404 `bouton périmé`, 429 `too soon` (30 par minute par acteur), 502 `maison injoignable`.
  * Le journal dit qui, l'outil et le service, le résultat ; jamais les arguments ni le jeton.
+ *
+ * `GET /pieces/meteo?lieu=maison|zone.<id>` (mêmes portes, même quota) : la météo d'une pièce (« Réessayer »,
+ * un autre lieu), lue par la météo d'Igor (pieces/resolveurs-base.ts `meteoDuLieu`) → `{etat, lieu, meteo?,
+ * lieux}` ; 400 lieu mal formé, 404 lieu inconnu. Le mur l'a aussi sous `/toile/meteo`.
  */
 import { json, type Request, type Response, type Router } from "express";
 import { z } from "zod";
@@ -31,6 +35,9 @@ import { PhraseQuota } from "../llm/phrase.js";
 import { questionLourde } from "../site/mur/lourdes.js";
 import { JETONS, memeActeur, type Acteur, type JetonsAction } from "./actions.js";
 import { actionPermise, cibleDeLAction, executerAction, type DroitsAction } from "./agir.js";
+import { piecesAcces } from "./demande.js";
+import { lieuxMeteo, meteoDuLieu } from "./resolveurs-base.js";
+import type { EtatHa } from "./resolveurs.js";
 
 export const AGIR_PAR_MINUTE = 30;
 const AGIR_PAR_JOUR = 3000;
@@ -133,6 +140,23 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
   const jetons = deps.jetons ?? JETONS;
   const quota = new PhraseQuota(deps.now ?? Date.now, AGIR_PAR_MINUTE, AGIR_PAR_JOUR);
   const lecteurCorps = porte === "app" ? [] : [json({ limit: AGIR_CORPS_MAX })];
+
+  router.get("/pieces/meteo", async (req: Request, res: Response) => {
+    const r = req as Demande;
+    const permis = porte === "site" ? !!r.who && !!r.role && !r.role.device
+      : porte === "mur" ? !!r.role?.wall && !!deps.readState && etatCle(deps.readState) === "on"
+      : !!r.device && !!r.role;
+    if (!permis) return erreur(res, 403, "not allowed");
+    if (!quota.take(`meteo:${porte}:${r.device?.id ?? r.who?.user ?? "mur"}`)) return erreur(res, 429, "too soon");
+    const lieu = typeof req.query.lieu === "string" ? req.query.lieu : "maison";
+    if (lieu !== "maison" && !/^zone\.[a-z0-9_]{1,60}$/.test(lieu)) return erreur(res, 400, "requête refusée");
+    const a = piecesAcces();
+    const etats = a.etats ?? (async () => [] as EtatHa[]);
+    const lu = await meteoDuLieu({ etats, ...(a.meteo ? { meteo: a.meteo } : {}) }, lieu);
+    if (!lu) return erreur(res, 404, "lieu inconnu");
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ...lu, lieux: lieuxMeteo(await etats().catch(() => [] as EtatHa[])) });
+  });
 
   router.post("/pieces/agir", ...lecteurCorps, async (req: Request, res: Response) => {
     const t = await toucheur(req, res, porte, deps);

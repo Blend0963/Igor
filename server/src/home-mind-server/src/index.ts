@@ -541,11 +541,11 @@ if (siteRolesFile && siteProxies.length) {
     // Igor on the site: the same engine as Assist, a conversation per visitor.
     const sceneJudge = createOneShot(config, "scene");
     const siteIgor = {
-      ask: async (user: string, text: string, droits?: { son?: boolean }) => {
+      ask: async (user: string, text: string, droits?: { son?: boolean; pieces?: import("./pieces/demande.js").DemandePieces }) => {
         const son = droits?.son === true || user === coeur.proprietaire();
-        const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}) });
+        const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}), ...(droits?.pieces ? { pieces: droits.pieces } : {}) });
         coeur.compterTour("site", user, r.usage);
-        return { answer: r.response, actions: r.actions };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}) };
       },
       ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
       ...(stt ? { transcribe: (audio: Buffer, mime: string) => stt.transcribe(audio, mime, mime.includes("wav") ? "audio.wav" : mime.includes("mp4") ? "audio.mp4" : "audio.webm", "fr") } : {}),

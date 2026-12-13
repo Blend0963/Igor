@@ -11,6 +11,7 @@ import type { Device } from "../site/devices.js";
 import { deviceReach } from "../site/app-router.js";
 import { JetonsAction, type Acteur } from "./actions.js";
 import { mountAgir } from "./agir-routes.js";
+import { setPiecesAcces } from "./demande.js";
 
 const ROLES = parseRoles({
   roles: [
@@ -78,11 +79,15 @@ describe("POST /pieces/agir", () => {
     app.use("/mur", mur);
     server = app.listen(0);
     const port = (server.address() as AddressInfo).port;
+    const lire = async (chemin: string, headers: Record<string, string> = {}) => {
+      const r = await fetch(`http://127.0.0.1:${port}${chemin}`, { headers });
+      return { status: r.status, body: (await r.json()) as Json };
+    };
     const poster = async (chemin: string, corps: unknown, headers: Record<string, string> = {}) => {
       const r = await fetch(`http://127.0.0.1:${port}${chemin}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(corps) });
       return { status: r.status, body: (await r.json()) as Json };
     };
-    return { appels, lignes, jetons, poster };
+    return { appels, lignes, jetons, poster, lire };
   }
 
   const famille: Acteur = { porte: "site", personne: "alice", role: "famille" };
@@ -163,5 +168,16 @@ describe("POST /pieces/agir", () => {
     let dernier = 0;
     for (let i = 0; i < 31; i++) dernier = (await m.poster("/site/pieces/agir", { jeton: "A".repeat(22) }, enSite)).status;
     expect(dernier).toBe(429);
+  });
+
+  it("GET /pieces/meteo : la météo de la maison par le service d'Igor ; un vrai état indisponible", async () => {
+    const m = await monter();
+    setPiecesAcces({ etats: async () => [{ entity_id: "zone.home", state: "0", attributes: { latitude: 1, longitude: 2 } }], meteo: () => ({ pret: true, deLaMaison: async () => { throw new Error("panne"); }, pour: async () => null }) });
+    const r = await m.lire("/site/pieces/meteo?lieu=maison", { "x-test-user": "alice", "x-test-groups": "famille" });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ etat: "indisponible", lieu: { id: "maison" }, lieux: [{ id: "maison" }] });
+    expect((await m.lire("/site/pieces/meteo?lieu=weather.x", { "x-test-user": "alice", "x-test-groups": "famille" })).status).toBe(400);
+    expect((await m.lire("/site/pieces/meteo?lieu=zone.inconnue", { "x-test-user": "alice", "x-test-groups": "famille" })).status).toBe(404);
+    setPiecesAcces({});
   });
 });

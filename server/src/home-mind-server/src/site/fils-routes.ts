@@ -25,6 +25,13 @@ import { json, type NextFunction, type Request, type Response, type Router } fro
 import type { Role } from "./roles.js";
 import type { Identity } from "./roles.js";
 import { Fils, FilsErreur, type Personne } from "./fils.js";
+import { canCall, canRead } from "./roles.js";
+import type { Device } from "./devices.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import { demandeDeLAppareil, demandeDuSite } from "../pieces/portes.js";
+
+/** Ce qu'aucun bouton ne lance (router.ts NEVER) : la porte des fils n'est ouverte qu'aux appareils administrateurs. */
+const JAMAIS = /^(hassio\.|homeassistant\.(stop|restart|reload_all|reload_core_config|set_location)$|shell_command\.|python_script\.|pyscript\.|recorder\.|backup\.|system_log\.|logger\.|persistent_notification\.dismiss_all$)/;
 
 /** Le plus gros corps : 4 images de 8 Mo en tout, en base64, et le texte. */
 export const FILS_MAX_BODY = 12 * 1024 * 1024;
@@ -68,6 +75,20 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
     }
     next();
   });
+
+  /**
+   * Les pièces d'Igor d'un message (llm/pieces-outils.ts) : seulement si la page annonce ce qu'elle dessine
+   * (X-Igor-Pieces). Site : la personne et son rôle ; application : l'appareil administrateur de son propriétaire.
+   */
+  const demandePieces = (req: Asked): DemandePieces | undefined => {
+    const entete = req.headers["x-igor-pieces"];
+    if (!entete || !req.role) return undefined;
+    if (porte === "site") return req.who ? demandeDuSite({ entete, personne: req.who.user, role: req.role }) : undefined;
+    const role = req.role;
+    const d = req.device as Device | undefined;
+    if (!d || !d.owner) return undefined;
+    return demandeDeLAppareil({ entete, device: d, role, reach: { mayCall: (s, ids) => !JAMAIS.test(s) && canCall(role, s, ids), mayRead: (e) => canRead(role, e) } });
+  };
 
   const handle = (work: (p: Personne, req: Request, res: Response) => Promise<unknown> | unknown, status = 200) =>
     async (req: Asked, res: Response) => {
@@ -128,7 +149,7 @@ export function mountFils(router: Router, fils: Fils, porte: Porte, log: (line: 
     res.on("close", () => { open = false; });
     const beat = setInterval(() => { if (open) res.write(": ping\n\n"); }, HEARTBEAT_MS);
     try {
-      await fils.envoyer(p, id(req), envoi, (e) => { if (open) res.write(`data: ${JSON.stringify(e)}\n\n`); });
+      await fils.envoyer(p, id(req), envoi, (e) => { if (open) res.write(`data: ${JSON.stringify(e)}\n\n`); }, demandePieces(req as Asked));
     } finally {
       clearInterval(beat);
       res.end();
