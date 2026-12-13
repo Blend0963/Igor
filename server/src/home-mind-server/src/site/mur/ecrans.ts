@@ -12,6 +12,7 @@
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
+ *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
  *
  * Aucune réponse ne porte une commande : seulement des jetons opaques (jetons-mur.ts), revérifiés au toucher par
@@ -62,6 +63,8 @@ export interface DepsEcrans {
   rouvrir: (role: Role, appareil: string, r: Recent) => Promise<PlanToile | undefined>;
   /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
   envoyerLien?: (personne: string, lien: string) => number;
+  /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
+  eteindreEcran?: (appareil: string) => boolean;
   geo?: GeoRelay;
   now?: () => number;
   log?: (l: string) => void;
@@ -95,7 +98,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -259,6 +262,25 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const n = d.envoyerLien(personne, lienCarte(b.lat, b.lon));
     log(`[mur] lieu envoyé au téléphone (${n})`);
     res.json({ ok: true, telephones: n });
+  });
+
+  // « Éteindre l'écran » : sans la clé (un geste sans danger, sur ce mur seul : jamais un autre appareil).
+  router.post("/toile/ecran/veille", corps, (req: AvecRole, res: Response) => {
+    const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
+    if (!estMur(req.role) || !appareil) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (Object.keys((req.body ?? {}) as object).length) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!d.eteindreEcran?.(appareil)) {
+      res.status(503).json({ error: "écran injoignable" });
+      return;
+    }
+    log("[mur] écran mis en veille au toucher");
+    res.json({ ok: true });
   });
 
   // igor-geo pour la carte du mur : le cookie du mur n'atteint pas /site/geo/.

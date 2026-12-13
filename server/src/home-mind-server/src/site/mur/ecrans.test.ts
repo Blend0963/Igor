@@ -19,11 +19,13 @@ let cle: string;
 let roleCourant: Role;
 let envois: { personne: string; lien: string }[];
 let recents: RecentsMur;
+let veilles: string[];
 
 beforeEach(async () => {
   cle = "on";
   roleCourant = MUR;
   envois = [];
+  veilles = [];
   recents = new RecentsMur({ now: () => T });
   const d: DepsEcrans = {
     readState: (id) => (id === "binary_sensor.igor_cle" ? { state: cle } : undefined),
@@ -37,6 +39,7 @@ beforeEach(async () => {
     rouvrir: async (_r, _a, rec) => ({ v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
     envoyerLien: (personne, lien) => { envois.push({ personne, lien }); return 1; },
     regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
+    eteindreEcran: (a) => { veilles.push(a); return true; },
     now: () => T,
   };
   const app = express();
@@ -117,5 +120,23 @@ describe("les écrans du mur", () => {
     expect(new Date(j.de).toISOString()).toBe("2026-12-11T23:00:00.000Z");
     expect(j.a - j.de).toBe(86_400_000);
     expect(lienCarte(1, 2)).toMatch(/^https:\/\/www\.openstreetmap\.org\//);
+  });
+});
+
+describe("« Éteindre l'écran » du mur", () => {
+  it("met en veille ce mur seul, même clé retirée", async () => {
+    cle = "off";
+    const r = await post("/toile/ecran/veille", {});
+    expect(r.status).toBe(200);
+    expect(veilles).toEqual(["m".repeat(24)]);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("refuse hors d'un rôle de mur, et sans corps inattendu", async () => {
+    roleCourant = role({ wall: false });
+    expect((await post("/toile/ecran/veille", {})).status).toBe(403);
+    roleCourant = MUR;
+    expect((await post("/toile/ecran/veille", { valeur: "on" })).status).toBe(400);
+    expect(veilles).toEqual([]);
   });
 });

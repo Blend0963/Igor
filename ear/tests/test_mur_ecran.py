@@ -140,3 +140,84 @@ def test_lien_ouvert_dans_le_navigateur_sans_shell(monkeypatch):
     e.traiter('{"kind":"lien","value":"http://exemple.fr/a"}')
     e.traiter('{"kind":"lien","value":"https://exemple.fr/a; rm -rf ~"}')
     assert appels == [["firefox", "--new-window", "https://exemple.fr/a"]]
+
+
+# --- « Éteindre l'écran », réveil au toucher, re-veille de la maison éteinte ---------------------------
+
+class Horloge:
+    """Le temps d'inactivité de la session, tel que Mutter le donnerait (ms)."""
+    def __init__(self):
+        self.idle = 0
+
+
+def _ecran_veille(h):
+    ex = Executeur()
+    e = Ecran(executer=ex, log=lambda m: None, inactivite=lambda: h.idle)
+    return e, ex
+
+
+def _derniers(ex):
+    return [a[-1] for a in ex.appels]
+
+
+def test_bouton_veille_eteint_et_le_toucher_rallume_pour_de_bon():
+    h = Horloge()
+    e, ex = _ecran_veille(h)
+    h.idle = 200                     # le doigt vient de quitter le bouton
+    e.traiter('{"kind":"ecran","value":"veille"}')
+    assert _derniers(ex) == ["true"]
+    h.idle = 1200; e.pas()           # premier relevé : rien
+    h.idle = 2200; e.pas()
+    assert _derniers(ex) == ["true"]
+    h.idle = 300; e.pas()            # un toucher : l'inactivité est retombée
+    assert _derniers(ex) == ["true", "false"]
+    h.idle = 31_000; e.pas()         # la maison ne dort pas : l'écran reste allumé
+    assert _derniers(ex) == ["true", "false"]
+
+
+def test_maison_eteinte_le_toucher_rallume_30_s_puis_reveille():
+    h = Horloge()
+    e, ex = _ecran_veille(h)
+    h.idle = 500_000
+    e.traiter('{"kind":"ecran","value":"off"}')
+    h.idle = 501_000; e.pas()
+    h.idle = 100; e.pas()            # toucher
+    assert _derniers(ex) == ["true", "false"]
+    h.idle = 29_000; e.pas()
+    assert _derniers(ex) == ["true", "false"]
+    h.idle = 30_500; e.pas()         # 30 s sans toucher : de nouveau éteint
+    assert _derniers(ex) == ["true", "false", "true"]
+    h.idle = 31_500; e.pas()
+    h.idle = 50; e.pas()             # et ainsi de suite
+    assert _derniers(ex)[-1] == "false"
+
+
+def test_ordre_on_du_coeur_met_fin_a_la_maison_eteinte():
+    h = Horloge()
+    e, ex = _ecran_veille(h)
+    e.traiter('{"kind":"ecran","value":"off"}')
+    e.traiter('{"kind":"ecran","value":"on"}')
+    n = len(ex.appels)
+    h.idle = 60_000; e.pas()
+    assert len(ex.appels) == n       # plus de re-veille
+
+
+def test_sans_mesure_d_inactivite_rien_ne_bouge():
+    ex = Executeur()
+    e = Ecran(executer=ex, log=lambda m: None, inactivite=lambda: None)
+    e.traiter('{"kind":"ecran","value":"off"}')
+    e.pas(); e.pas()
+    assert _derniers(ex) == ["true"]
+
+
+def test_lecture_de_l_inactivite_par_mutter():
+    from igor_mur.ecran import lire_inactivite
+    vu = []
+
+    def ex(args, **k):
+        vu.append(args)
+        return subprocess.CompletedProcess(args, 0, "(uint64 4321,)\n", "")
+    assert lire_inactivite(ex) == 4321
+    assert vu[0][vu[0].index("--method") + 1] == "org.gnome.Mutter.IdleMonitor.GetIdletime"
+    assert lire_inactivite(lambda a, **k: subprocess.CompletedProcess(a, 1, "", "")) is None
+    assert lire_inactivite(lambda a, **k: subprocess.CompletedProcess(a, 0, "rien", "")) is None

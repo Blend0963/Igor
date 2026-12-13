@@ -38,7 +38,8 @@ describe("cleaning what goes to a device", () => {
 describe("orders, a closed list", () => {
   it("accepts the contract's orders and nothing else", () => {
     expect(parseOrder({ kind: "ecran", value: "on" })).toEqual({ kind: "ecran", value: "on" });
-    expect(parseOrder({ kind: "ecran", value: "veille" })).toBeUndefined();
+    expect(parseOrder({ kind: "ecran", value: "veille" })).toEqual({ kind: "ecran", value: "veille" });
+    expect(parseOrder({ kind: "ecran", value: "dodo" })).toBeUndefined();
     expect(parseOrder({ kind: "luminosite", value: 40 })).toEqual({ kind: "luminosite", value: 40 });
     expect(parseOrder({ kind: "luminosite", value: 101 })).toBeUndefined();
     expect(parseOrder({ kind: "luminosite", value: 2.5 })).toBeUndefined();

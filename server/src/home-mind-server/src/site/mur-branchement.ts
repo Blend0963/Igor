@@ -207,6 +207,7 @@ export function brancherMur(o: {
             return n;
           },
         } : {}),
+        ...(o.messages ? { eteindreEcran: (appareil: string) => (o.messages!.order(appareil, { kind: "ecran", value: "veille" }) ?? 0) > 0 } : {}),
         ...(ecrans.geo ? { geo: ecrans.geo } : {}),
         log,
       })

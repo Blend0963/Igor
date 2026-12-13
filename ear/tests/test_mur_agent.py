@@ -240,3 +240,12 @@ def test_lien_https_relaye_et_le_reste_ignore():
     for mauvais in ("http://exemple.fr", "https://moi:mdp@exemple.fr/", "https://exemple.fr/a b", "javascript:alert(1)", "https://", 42):
         a.traiter("ordre", {"id": "o2", "at": T, "kind": "lien", "value": mauvais})
     assert vus == [{"kind": "lien", "value": "https://exemple.fr/page"}]
+
+
+def test_ordre_veille_relaye():
+    site = FauxSite()
+    a = Agent(site, prise=prise_courte())
+    vus = []
+    a.diffuser = vus.append
+    a.traiter(*ordre(value="veille"))
+    assert vus == [{"kind": "ecran", "value": "veille"}]
