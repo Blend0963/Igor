@@ -22825,6 +22825,17 @@
     ".oeil i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-red); }",
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
   ].join("\n");
+  // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
+  function toilePicto(d, parent, cls) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    if (cls) s.setAttribute("class", cls);
+    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", d); p.setAttribute("fill-rule", "evenodd");
+    s.appendChild(p);
+    if (parent) parent.appendChild(s);
+    return s;
+  }
   // ----- les mots du clavier flottant (croquis 129) -----
   // Trois mots proposés pendant la frappe : les mots de la maison d'abord (noms des pièces et des appareils
   // que la page lit, window.IgorMotsMaison), puis une liste de mots français légère livrée avec la page.
@@ -25593,6 +25604,7 @@
     ".barre > .gauche > button svg { width: 30px; height: 30px; fill: currentColor; flex: none; }",
     ".barre > .gauche > .son, .barre > .gauche > .veille { width: 88px; padding: 0; border-radius: 44px; }",
     ".barre > .gauche > .son > span { display: none; }",
+    ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
     ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
     ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
     ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 14px; height: 96px; max-width: 250px; padding: 0 26px 0 22px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 26px; font-weight: 500; line-height: 1.15; text-align: left; }",
@@ -25999,6 +26011,14 @@
   // au retour de veille ; le cœur la garde : aucun appel au modèle par lecture ; silencieuse si indisponible) et la
   // météo qui s'ouvre en grande fenêtre (window.igorMur.ouvrirOnglet("meteo"), onglets du mur).
   var TOILE_PHRASE_MS = 600000;
+  var TOILE_PICTOS_BAS = {
+    minuteur: "M9 1h6v2H9zm3 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 9.6V8h-2v6.4l4.2 2.5 1-1.7z",
+    rappel: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
+    explorer: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.5 5.5-2.6 6.4-6.4 2.6 2.6-6.4z",
+    pages: "M3 4h18v16H3zm2 4v10h14V8z",
+    musique: "M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z",
+    eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
+  };
   var TOILE_ACCUEIL_CSS = [
     ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
     ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
@@ -26025,6 +26045,13 @@
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
     ".accueil .bas .eteindre { color: var(--t-amber); }",
+    // Les pictogrammes des raccourcis (croquis 134) : au-dessus du libellé.
+    ".accueil .bas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .accueil .bas button svg { width: 32px; height: 32px; fill: currentColor; flex: none; opacity: .85; }",
+    // L'en-tête du croquis : l'œil et IGOR à gauche, « Vous êtes là » à droite (la page n'est ouverte que clé présente).
+    ".accueil .entete { display: flex; align-items: center; gap: 16px; min-height: 56px; margin: -8px 0 18px; }",
+    ".accueil .entete .oeil { width: 34px; height: 34px; border-color: var(--t-red); } .accueil .entete .oeil i { background: var(--t-red); }",
+    ".accueil .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; flex: 1; }",
+    ".accueil .entete .la { color: var(--t-dim); font-size: 25px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
     ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-family: var(--t-num); font-size: 40px; font-weight: 400; } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
@@ -26054,6 +26081,8 @@
   }
   function toileAccueil(pan, toile, nav) {
     var vue = el("div", "vue-accueil", pan);
+    var entete = el("div", "entete", vue), oeil = el("span", "oeil", entete); el("i", "", oeil);
+    el("span", "nom", entete, "IGOR"); el("span", "la", entete, "Vous êtes là");
     var travailVue = null, travailEtat = false, meteoA = 0, passagesA = 0, dernier = null;
     var phraseIgor = el("div", "phrase-igor", vue), phraseA = 0;
     phraseIgor.setAttribute("aria-live", "polite");
@@ -26110,6 +26139,7 @@
     var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
     bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
     var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
+    [[bMin, TOILE_PICTOS_BAS.minuteur], [bRap, TOILE_PICTOS_BAS.rappel], [bExp, TOILE_PICTOS_BAS.explorer], [bPages, TOILE_PICTOS_BAS.pages], [bMus, TOILE_PICTOS_BAS.musique]].forEach(function (x) { x[0].prepend(toilePicto(x[1])); });
     bMus.hidden = true;
     bMus.addEventListener("click", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
     var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
@@ -26287,13 +26317,19 @@
       var n = a.allumes && a.allumes.n || 0;
       var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre");
       b.style.width = "100%"; b.style.height = "96px";
+      b.prepend(toilePicto(TOILE_PICTOS_BAS.eteindre));
     }
     function lecteurB2() {
       var f = window.IgorToileEcrans.fabrique("mini-lecteur");
       if (!f || lecteur.dataset.rempli) return;
       // `montrer(joue, permise)` : la case n'existe que quand quelque chose joue ; sinon le raccourci « Musique »,
       // si la musique est réglée et permise à ce mur.
-      var montrer = function (joue, permise) { lecteur.hidden = !joue; bMus.hidden = !!joue || !permise; };
+      var montrer = function (joue, permise) {
+        lecteur.hidden = !joue; bMus.hidden = !!joue || !permise;
+        // La pastille verte du croquis sur « Son » de la barre : quelque chose joue.
+        var bs = (toile.r || pan.getRootNode()).querySelector(".barre .son");
+        if (bs) bs.classList.toggle("joue", !!joue);
+      };
       try { var n = f(toile, montrer); if (n instanceof HTMLElement) { lecteur.replaceChildren(n); lecteur.dataset.rempli = "1"; } } catch (e) { igorFault(null, e); }
     }
     return {
@@ -26501,25 +26537,47 @@
     return { fermer: clore, element: fond };
   }
   // ----- l'écran Maison du mur (croquis 126) -----
-  // La Maison simplifiée : une tuile par pièce (son résumé : « 2 lumières allumées »), plus « Réseau et home lab » ; la tuile
-  // touchée ouvre les commandes de la pièce en grand (« ‹ Maison » revient), avec un onglet par type :
+  // La Maison (croquis 134, planche 3) : une pilule par pièce, plus « Réseau et home lab », la première choisie d'office ;
+  // sous elles, le résumé de la pièce et ses appareils en tuiles, triés par type :
   // Lumières, Volets, Télé et son, Sécurité, Autres. Les boutons sont des jetons ⚡ fabriqués pour la pièce
   // ouverte (GET /toile/maison/<pièce>, relus toutes les 20 s) ; clé présente, tout est commandable, et une action
   // lourde (alarme, serrure, portail, garage, machine) demande un toucher de confirmation (POST /pieces/agir).
   // « Réseau et home lab » (réparation du 13 décembre 2026, avant le croquis de la refonte) : une ligne de synthèse,
   // puis UNE tuile par machine ou conteneur (son état résumé) ; un toucher ouvre son détail. Une panne se dit.
   var TOILE_MAISON_CSS = [
-    ".maison .onglets { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }",
-    ".maison .onglets button { flex: none; height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
+    // Croquis 134, planche 3 : les pièces en pilules en haut, le résumé de la pièce, ses types en petites puces, puis
+    // ses appareils en tuiles (pictogramme coloré selon l'état, nom, état) ; un toucher bascule, l'appui long ouvre la
+    // feuille d'options ; un appareil sans « basculer » s'ouvre sur toute la largeur et montre ses boutons.
+    ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 18px; }",
+    ".maison .m-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
+    ".maison .m-tete h2 { flex: 1; margin: 0; font: 600 48px var(--t-num); }",
+    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }",
+    ".maison .piece-tuile { flex: none; position: relative; height: 76px; padding: 0 28px; border-radius: 38px; background: var(--t-card); border: 2px solid transparent; color: var(--t-fg); font-size: 27px; }",
+    ".maison .piece-tuile.on { background: #34302b; border-color: var(--t-fg); font-weight: 600; }",
+    ".maison .piece-tuile.actif::after { content: ''; position: absolute; top: 10px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
+    ".maison .resume { color: var(--t-dim); font-size: 24px; margin: 12px 4px 10px; } .maison .resume.actif { color: var(--t-amber); }",
+    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }",
+    ".maison .onglets button { flex: none; height: 60px; min-width: 60px; padding: 0 22px; font-size: 23px; border-radius: 30px; background: transparent; border: 1px solid var(--t-line); color: var(--t-dim); }",
     ".maison .onglets button.on { " + TOILE_CHOISI + " }",
-    ".maison .pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
-    ".maison .piece-tuile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 140px; padding: 16px 24px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
-    ".maison .piece-tuile .n { font-size: 32px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".maison .piece-tuile .r { font-size: 24px; color: var(--t-dim); max-width: 100%; }",
-    ".maison .piece-tuile.actif .r { color: var(--t-amber); }",
-    ".maison .retour { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
-    ".maison .retour button { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
-    ".maison .retour .quoi { font-size: 32px; font-weight: 600; }",
+    ".maison .onglets[hidden], .maison .pieces[hidden] { display: none; }",
+    ".maison .liste.tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }",
+    ".maison .liste.tuiles > .vide, .maison .liste.tuiles > .panne { grid-column: 1 / -1; }",
+    ".maison .app { display: flex; flex-direction: column; background: rgba(255,255,255,.035); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
+    ".maison .app.on { background: #34302b; border-color: rgba(236,232,224,.45); }",
+    ".maison .app.ouverte { grid-column: 1 / -1; }",
+    ".maison .app .tuile { display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 12px 18px; background: transparent; text-align: left; color: var(--t-fg); border-radius: 22px; width: 100%; min-width: 0; }",
+    ".maison .app .tuile svg { width: 44px; height: 44px; fill: var(--t-mute); flex: none; }",
+    ".maison .app.on .tuile svg { fill: var(--t-amber); } .maison .app.on.fan .tuile svg { fill: var(--t-teal); } .maison .app.alerte .tuile svg { fill: var(--t-red); }",
+    ".maison .app .tx { display: flex; flex-direction: column; min-width: 0; gap: 4px; }",
+    ".maison .app .nom { font-size: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app .etat { color: var(--t-dim); font-size: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app .joue, .maison .app .de { color: var(--t-mute); font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app .tuile .p-etat { margin: 0; font-size: 20px; }",
+    ".maison .app .cmd { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 0 18px 16px; }",
+    ".maison .app button.options { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".maison .astuce { color: var(--t-mute); font-size: 21px; margin: 14px 4px 0; }",
+    ".maison .groupes { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 12px; }",
+    ".maison .groupes:empty { display: none; }",
     ".maison .demandes { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }",
     ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
@@ -26535,27 +26593,38 @@
     ".maison .machine.arret .r { color: var(--t-fg); }",
     ".maison .machine.ouverte { " + TOILE_CHOISI + " }",
     ".maison .detail { grid-column: 1 / -1; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 4px 22px 10px; }",
-    ".maison .detail .app:last-child { border-bottom: 0; }",
-    ".maison .app .de { flex-basis: 100%; color: var(--t-mute); font-size: 22px; margin-top: -8px; }",
-    ".maison .groupes { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 18px; }",
-    ".maison .app { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--t-line); }",
-    ".maison .app .nom { flex: 1 1 300px; font-size: 28px; } .maison .app .etat { color: var(--t-dim); font-size: 24px; min-width: 120px; }",
-    ".maison .app .etat.on { color: var(--t-amber); }",
-    ".maison .app .joue { flex-basis: 100%; color: var(--t-dim); font-size: 22px; margin-top: -8px; overflow-wrap: anywhere; }",
-    ".maison .app button.options { padding: 0 24px; font-size: 24px; border-radius: 16px; background: var(--t-card); border: 1px solid var(--t-line); }"
+    ".maison .detail .app { flex-direction: row; flex-wrap: wrap; align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--t-line); border-radius: 0; }",
+    ".maison .detail .app:last-child { border-bottom: 0; } .maison .detail .app .cmd { padding: 0 0 12px; }",
   ].join("\n") + "\n" + TOILE_OPTIONS_CSS;
   var TOILE_ONGLETS = [["lumieres", "Lumières"], ["volets", "Volets"], ["tele", "Télé et son"], ["securite", "Sécurité"], ["autres", "Autres"]];
   // Les boutons d'une ligne : le serveur ne pose que ceux que l'appareil sait faire (supported_features).
   var TOILE_BOUTONS_APP = { basculer: "Basculer", allumer: "Allumer", eteindre: "Éteindre", n30: "30 %", n60: "60 %", n100: "100 %", ouvrir: "Ouvrir", fermer: "Fermer", stop: "Stop", lecture: "Lecture / pause", plus: "Plus fort", moins: "Moins fort", demarrer: "Lancer", pause: "Pause", verrouiller: "Verrouiller", deverrouiller: "Déverrouiller", armer: "Armer", armerMaison: "Armer (présence)", desarmer: "Désarmer", activer: "Activer", appuyer: "Appuyer" };
+  // Les pictogrammes des tuiles, par domaine (croquis 134).
+  var TOILE_PICTOS = {
+    light: "M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z",
+    fan: "M12 10.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM11 2C7.5 2 7 5.5 9.5 8.5L11 10zM13 22c3.5 0 4-3.5 1.5-6.5L13 14zM2 13c0 3.5 3.5 4 6.5 1.5L10 13zM22 11c0-3.5-3.5-4-6.5-1.5L14 11z",
+    cover: "M3 3h18v2H3zm1 3h16v2H4zm0 3h16v2H4zm0 3h16v2H4zm7 3h2v6h-2z",
+    media_player: "M2 5h20v12H2zm6 14h8v2H8z",
+    lock: "M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2 0h6V7a3 3 0 0 0-6 0z",
+    alarm_control_panel: "M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z",
+    "switch": "M8 2h2v5h4V2h2v5h2v5a6 6 0 0 1-5 5.9V22h-2v-4.1A6 6 0 0 1 6 12V7h2z",
+    vacuum: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+    climate: "M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z",
+    scene: "M13 2 4 14h7l-1 8 9-12h-7z",
+    capteur: "M4 18h3v-6H4zm6.5 0h3V6h-3zM17 18h3v-9h-3z"
+  };
+  TOILE_PICTOS.input_boolean = TOILE_PICTOS["switch"]; TOILE_PICTOS.script = TOILE_PICTOS.scene;
   var TOILE_BOUTON_OPTIONS = { source: "Source", reglages: "Réglages" };
   var TOILE_BOUTONS_GROUPE = { lumieresEteindre: "Tout éteindre", lumieresTrente: "Tout à 30 %", lumieresAllumer: "Tout allumer", voletsOuvrir: "Tout ouvrir", voletsFermer: "Tout fermer" };
   var TOILE_ETATS = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", locked: "verrouillé", unlocked: "déverrouillé", playing: "en lecture", paused: "en pause", idle: "inactif", standby: "en veille", unavailable: "indisponible", unknown: "inconnu", disarmed: "désarmée", armed_away: "armée", armed_home: "armée (présence)", armed_night: "armée (nuit)", triggered: "déclenchée" };
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
-    el("h2", "", pan, "Maison");
-    var retour = el("div", "retour", pan), pieces = el("div", "pieces", pan), onglets = el("div", "onglets", pan);
-    var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan);
-    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null;
+    var tete = el("div", "m-tete", pan);
+    toilePicto("M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z", tete);
+    el("h2", "", tete, "Maison");
+    var pieces = el("div", "pieces", pan), resume = el("div", "resume", pan), onglets = el("div", "onglets", pan);
+    var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan), astuce = el("div", "astuce", pan);
+    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null, ouvert = null;
     // Une panne (la maison ne répond pas) n'est pas « rien ici » : le bandeau commun, avec « Réessayer ».
     function enPanne(s) { if (s !== 401 && s !== 403 && visible) toilePanne(liste, lireVue); }
     function lireVue() {
@@ -26610,34 +26679,30 @@
       if (l.length) return { texte: l.slice(0, 3).join(" · "), actif: true };
       return { texte: a.length ? "Tout est au repos" : "Rien à commander", actif: false };
     }
-    function tuilePiece(id, nom, resume) {
-      var t = el("button", "piece-tuile" + (resume.actif ? " actif" : ""), pieces); t.type = "button";
+    // Une pilule par pièce (un point ambre si quelque chose y est allumé ou ouvert) ; la pièce choisie est marquée.
+    function tuilePiece(id, nom, actif) {
+      var t = el("button", "piece-tuile" + (actif ? " actif" : "") + (piece === id ? " on" : ""), pieces, nom); t.type = "button";
       t.dataset.piece = id;
-      el("span", "n", t, nom);
-      el("span", "r", t, resume.texte);
-      t.addEventListener("click", function () { piece = id; machine = null; dessinerPieces(); lirePiece(); });
+      t.addEventListener("click", function () { if (piece === id) return; piece = id; machine = null; ouvert = null; dessinerPieces(); lirePiece(); });
     }
     function dessinerPieces() {
-      pieces.replaceChildren(); retour.replaceChildren();
-      var racine = !piece;
-      pieces.hidden = !racine;
-      if (racine) {
-        onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
-        onglets.hidden = true;
-        (vue.pieces || []).forEach(function (p) { tuilePiece(p.id, p.nom, resumePiece(p)); });
-        if (vue.reseau) tuilePiece("reseau", "Réseau et home lab", { texte: "Machines, schéma, consommation", actif: false });
-        if (!pieces.children.length) el("div", "vide", pieces, "Aucun appareil à montrer.");
-        return;
-      }
-      var b = el("button", "", retour, "‹ Maison"); b.type = "button"; b.className = "vers-liste";
-      b.addEventListener("click", function () { piece = null; detail = null; machine = null; dessinerPieces(); });
-      var cur = piece === "reseau" ? { nom: "Réseau et home lab" } : (vue.pieces || []).filter(function (p) { return p.id === piece; })[0];
-      el("span", "quoi", retour, cur ? cur.nom : "");
+      pieces.replaceChildren();
+      var ps = vue.pieces || [];
+      // Jamais d'écran vide : la première pièce est choisie d'office.
+      if (!piece) piece = ps.length ? ps[0].id : vue.reseau ? "reseau" : null;
+      ps.forEach(function (p) { tuilePiece(p.id, p.nom, resumePiece(p).actif); });
+      if (vue.reseau) tuilePiece("reseau", "Réseau et home lab", false);
+      var cur = ps.filter(function (p) { return p.id === piece; })[0];
+      var r = piece === "reseau" ? { texte: "Machines, schéma, consommation", actif: false } : cur ? resumePiece(cur) : { texte: "Aucun appareil à montrer.", actif: false };
+      resume.textContent = r.texte; resume.className = "resume" + (r.actif ? " actif" : "");
+      if (!piece) { onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); onglets.hidden = true; astuce.textContent = ""; }
     }
     function dessinerDetail() {
       onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren();
       var d = detail, reseau = piece === "reseau";
       onglets.hidden = reseau;
+      liste.className = reseau ? "liste" : "liste tuiles";
+      astuce.textContent = reseau ? "" : "Toucher une tuile : allumer ou éteindre, ou ses boutons · appui long : ses réglages.";
       if (!reseau) TOILE_ONGLETS.forEach(function (o) {
         if (!d.appareils.some(function (a) { return a.onglet === o[0]; })) return;
         puce(onglets, o[1], o[0] === onglet, function () { onglet = o[0]; dessinerDetail(); }).dataset.onglet = o[0];
@@ -26652,26 +26717,51 @@
       if (!apps.length) el("div", "vide", liste, "Rien ici.");
       apps.forEach(function (a) { ligneApp(liste, a, a.nom); });
     }
-    function ligneApp(parent, a, nom) {
-      var l = el("div", "app", parent);
-      l.dataset.entite = a.entite;
-      el("span", "nom", l, nom);
+    function texteEtat(a) {
       var etat = TOILE_ETATS[a.etat] || a.etat;
       if (typeof a.niveau === "number" && a.etat !== "off") etat += " · " + a.niveau + " %";
       // Un capteur : sa valeur écrite par le site (« 35 Mo », « 0,4 % »), sinon l'état et l'unité.
       if (a.valeur) etat = a.valeur; else if (a.unite) etat = a.etat + " " + a.unite;
-      el("span", "etat" + (a.etat === "on" || a.etat === "open" || a.etat === "playing" ? " on" : ""), l, etat);
-      Object.keys(TOILE_BOUTONS_APP).forEach(function (k) { if (a.jetons && a.jetons[k]) toileBoutonJeton(l, TOILE_BOUTONS_APP[k], a.jetons[k], toile); });
-      // Ce que la feuille d'options offre de plus (la source d'un projecteur, l'intensité, la vitesse…) : un bouton,
-      // et l'appui long (600 ms) sur toute la ligne. Un appareil qui ne se commande pas n'a ni l'un ni l'autre.
-      if (a.options && TOILE_BOUTON_OPTIONS[a.options]) {
-        var bo = el("button", "options", l, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
-        bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
-      }
-      if (a.options || (a.jetons && Object.keys(a.jetons).length)) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
-      if (a.joue) el("span", "joue", l, a.joue);
+      return etat;
+    }
+    // Une tuile d'appareil : pictogramme, nom, état (et ce qui joue). Un toucher bascule (jeton « basculer »),
+    // sinon ouvre la tuile en grand avec ses boutons ; l'appui long (600 ms) ouvre la feuille d'options.
+    function ligneApp(parent, a, nom) {
+      var on = a.etat === "on" || a.etat === "open" || a.etat === "opening" || a.etat === "playing" || a.etat === "unlocked" || a.etat === "cleaning" || /^armed/.test(a.etat);
+      var ouverte = ouvert === a.entite;
+      var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (ouverte ? " ouverte" : ""), parent);
+      l.dataset.entite = a.entite;
+      var t = el("button", "tuile", l); t.type = "button";
+      toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
+      var tx = el("span", "tx", t);
+      el("span", "nom", tx, nom);
+      el("span", "etat", tx, texteEtat(a));
+      if (a.joue) el("span", "joue", tx, a.joue);
       // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
-      if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", l, a.appareil);
+      if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", tx, a.appareil);
+      var info = el("span", "p-etat", tx);
+      var j = a.jetons || {}, autres = Object.keys(TOILE_BOUTONS_APP).filter(function (k) { return k !== "basculer" && j[k]; });
+      var aOptions = !!(a.options && TOILE_BOUTON_OPTIONS[a.options]);
+      t.addEventListener("click", function () {
+        if (j.basculer) {
+          t.disabled = true;
+          piecesAgir(toile.contexte(), j.basculer, l, info, false).then(function (ok) { t.disabled = false; if (ok && visible) setTimeout(lirePiece, 600); });
+          return;
+        }
+        if (parent !== liste || (!autres.length && !aOptions)) return;
+        ouvert = ouverte ? null : a.entite;
+        dessinerDetail();
+      });
+      if (ouverte || parent !== liste) {
+        var cmd = el("div", "cmd", l);
+        autres.forEach(function (k) { toileBoutonJeton(cmd, TOILE_BOUTONS_APP[k], j[k], toile); });
+        if (aOptions) {
+          var bo = el("button", "options", cmd, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
+          bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
+        }
+        if (!cmd.children.length) cmd.remove();
+      }
+      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
     }
     // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
     // demandes prêtes envoyées à Igor comme « Demander à Igor ».
@@ -26718,7 +26808,7 @@
         relecture = setInterval(lireVue, 20000);
       },
       cacher: function () { visible = false; clearInterval(relecture); if (feuille) feuille.fermer(); },
-      oublier: function () { vue = null; detail = null; piece = null; machine = null; pieces.replaceChildren(); retour.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
+      oublier: function () { vue = null; detail = null; piece = null; machine = null; ouvert = null; pieces.replaceChildren(); resume.textContent = ""; astuce.textContent = ""; onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
   }
   // ===== l'écran Homelab du mur (lot L2 du mur complet) =====

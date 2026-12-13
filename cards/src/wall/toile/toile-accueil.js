@@ -13,6 +13,14 @@
   // au retour de veille ; le cœur la garde : aucun appel au modèle par lecture ; silencieuse si indisponible) et la
   // météo qui s'ouvre en grande fenêtre (window.igorMur.ouvrirOnglet("meteo"), onglets du mur).
   var TOILE_PHRASE_MS = 600000;
+  var TOILE_PICTOS_BAS = {
+    minuteur: "M9 1h6v2H9zm3 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 9.6V8h-2v6.4l4.2 2.5 1-1.7z",
+    rappel: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
+    explorer: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.5 5.5-2.6 6.4-6.4 2.6 2.6-6.4z",
+    pages: "M3 4h18v16H3zm2 4v10h14V8z",
+    musique: "M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z",
+    eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
+  };
   var TOILE_ACCUEIL_CSS = [
     ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
     ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
@@ -39,6 +47,13 @@
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
     ".accueil .bas .eteindre { color: var(--t-amber); }",
+    // Les pictogrammes des raccourcis (croquis 134) : au-dessus du libellé.
+    ".accueil .bas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .accueil .bas button svg { width: 32px; height: 32px; fill: currentColor; flex: none; opacity: .85; }",
+    // L'en-tête du croquis : l'œil et IGOR à gauche, « Vous êtes là » à droite (la page n'est ouverte que clé présente).
+    ".accueil .entete { display: flex; align-items: center; gap: 16px; min-height: 56px; margin: -8px 0 18px; }",
+    ".accueil .entete .oeil { width: 34px; height: 34px; border-color: var(--t-red); } .accueil .entete .oeil i { background: var(--t-red); }",
+    ".accueil .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; flex: 1; }",
+    ".accueil .entete .la { color: var(--t-dim); font-size: 25px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
     ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-family: var(--t-num); font-size: 40px; font-weight: 400; } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
@@ -68,6 +83,8 @@
   }
   function toileAccueil(pan, toile, nav) {
     var vue = el("div", "vue-accueil", pan);
+    var entete = el("div", "entete", vue), oeil = el("span", "oeil", entete); el("i", "", oeil);
+    el("span", "nom", entete, "IGOR"); el("span", "la", entete, "Vous êtes là");
     var travailVue = null, travailEtat = false, meteoA = 0, passagesA = 0, dernier = null;
     var phraseIgor = el("div", "phrase-igor", vue), phraseA = 0;
     phraseIgor.setAttribute("aria-live", "polite");
@@ -124,6 +141,7 @@
     var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
     bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
     var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
+    [[bMin, TOILE_PICTOS_BAS.minuteur], [bRap, TOILE_PICTOS_BAS.rappel], [bExp, TOILE_PICTOS_BAS.explorer], [bPages, TOILE_PICTOS_BAS.pages], [bMus, TOILE_PICTOS_BAS.musique]].forEach(function (x) { x[0].prepend(toilePicto(x[1])); });
     bMus.hidden = true;
     bMus.addEventListener("click", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
     var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
@@ -301,13 +319,19 @@
       var n = a.allumes && a.allumes.n || 0;
       var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre");
       b.style.width = "100%"; b.style.height = "96px";
+      b.prepend(toilePicto(TOILE_PICTOS_BAS.eteindre));
     }
     function lecteurB2() {
       var f = window.IgorToileEcrans.fabrique("mini-lecteur");
       if (!f || lecteur.dataset.rempli) return;
       // `montrer(joue, permise)` : la case n'existe que quand quelque chose joue ; sinon le raccourci « Musique »,
       // si la musique est réglée et permise à ce mur.
-      var montrer = function (joue, permise) { lecteur.hidden = !joue; bMus.hidden = !!joue || !permise; };
+      var montrer = function (joue, permise) {
+        lecteur.hidden = !joue; bMus.hidden = !!joue || !permise;
+        // La pastille verte du croquis sur « Son » de la barre : quelque chose joue.
+        var bs = (toile.r || pan.getRootNode()).querySelector(".barre .son");
+        if (bs) bs.classList.toggle("joue", !!joue);
+      };
       try { var n = f(toile, montrer); if (n instanceof HTMLElement) { lecteur.replaceChildren(n); lecteur.dataset.rempli = "1"; } } catch (e) { igorFault(null, e); }
     }
     return {

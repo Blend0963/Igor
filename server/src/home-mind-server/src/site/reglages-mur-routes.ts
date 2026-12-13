@@ -1,7 +1,8 @@
 /**
  * « Réglages d'Igor », la section « Le mur » : ce que le mur propose, et le compteur du jour.
  *
- *   GET /site/api/reglages/mur  → { sujets_coupes: string[], compteur: boolean, silences: { sujet: jusqu'à_ms } }
+ *   GET /site/api/reglages/mur  → { sujets_coupes: string[], compteur: boolean, silences: { sujet: jusqu'à_ms },
+ *                                  du_jour?: { aujourdhui, plafond, estimation_centimes } } (lecture seule)
  *   PUT /site/api/reglages/mur  { sujets_coupes, compteur, reactiver?: string[] } → la même forme, relue
  *
  * Lu et écrit par `MemoireMur` (site/mur/memoire-mur.ts), l'instance du cœur partagée avec le mur. Droit :
@@ -19,18 +20,25 @@ export interface ReglagesMurDeps {
   /** La mémoire du mur, quand le mur est branché (elle naît après le routeur du site). */
   memoire: () => MemoireMur | undefined;
   proprietaire?: () => string | undefined;
+  /** Les chiffres du jour des demandes du mur à l'IA (mur-branchement.ts), quand le mur est branché. */
+  compteur?: () => { aujourdhui: number; plafond: number; estimation_centimes: number } | undefined;
   log: (line: string) => void;
 }
 
 type Asked = Request & { who?: Identity; role?: Role };
 type Corps = { sujets_coupes: string[]; compteur: boolean; reactiver: string[] };
-type Lecture = { sujets_coupes: string[]; compteur: boolean; silences: Record<string, number> };
+type DuJour = { aujourdhui: number; plafond: number; estimation_centimes: number };
+type Lecture = { sujets_coupes: string[]; compteur: boolean; silences: Record<string, number>; du_jour?: DuJour };
 
-const lire = (m: MemoireMur): Lecture => ({
-  sujets_coupes: SUJETS_PROPOSITIONS.filter((s) => m.sujetsCoupes.has(s)),
-  compteur: m.compteurVisible,
-  silences: m.silences(),
-});
+const lire = (m: MemoireMur, c?: () => DuJour | undefined): Lecture => {
+  const j = c?.();
+  return {
+    sujets_coupes: SUJETS_PROPOSITIONS.filter((s) => m.sujetsCoupes.has(s)),
+    compteur: m.compteurVisible,
+    silences: m.silences(),
+    ...(j ? { du_jour: { aujourdhui: j.aujourdhui, plafond: j.plafond, estimation_centimes: j.estimation_centimes } } : {}),
+  };
+};
 
 /** Le corps relu strictement, ou la raison du refus. */
 export function lireCorps(corps: unknown): { ok: true; valeur: Corps } | { ok: false; erreur: string } {
@@ -77,7 +85,7 @@ export function reglagesMurRouter(deps: ReglagesMurDeps): Router {
   router.get("/", (_req, res) => {
     const m = deps.memoire();
     if (!m) { res.status(503).json({ error: "le mur n'est pas branché" }); return; }
-    res.json(lire(m));
+    res.json(lire(m, deps.compteur));
   });
   router.put("/", (req: Asked, res) => {
     const m = deps.memoire();
@@ -93,7 +101,7 @@ export function reglagesMurRouter(deps: ReglagesMurDeps): Router {
     for (const s of r.valeur.reactiver) m.reactiver(s);
     if (r.valeur.compteur !== avant.compteur) m.compteurVisible = r.valeur.compteur;
     deps.log(`[site] ${req.who!.user} a réglé les propositions du mur`);
-    res.json(lire(m));
+    res.json(lire(m, deps.compteur));
   });
   router.use((_req: Request, res: Response) => { res.status(404).json({ error: "not found" }); });
   router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -15,6 +15,7 @@
     ".barre > .gauche > button svg { width: 30px; height: 30px; fill: currentColor; flex: none; }",
     ".barre > .gauche > .son, .barre > .gauche > .veille { width: 88px; padding: 0; border-radius: 44px; }",
     ".barre > .gauche > .son > span { display: none; }",
+    ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
     ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
     ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
     ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 14px; height: 96px; max-width: 250px; padding: 0 26px 0 22px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 26px; font-weight: 500; line-height: 1.15; text-align: left; }",

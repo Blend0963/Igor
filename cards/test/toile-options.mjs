@@ -66,10 +66,16 @@ await page.waitForTimeout(300);
 await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="tele"]'));
 await page.waitForTimeout(300);
 
-const boutonsDe = (entite) => dansToile(page, (r, e) => [...r.querySelectorAll(`.app[data-entite="${e}"] button`)].map((b) => b.textContent), entite);
+const boutonsDe = (entite) => dansToile(page, (r, e) => [...r.querySelectorAll(`.app[data-entite="${e}"] .cmd button`)].map((b) => b.textContent), entite);
+const ouvrirTuile = async (entite) => { await toucher(page, (r, e) => r.querySelector(`.app[data-entite="${e}"] .tuile`), entite); await page.waitForTimeout(200); };
 check("une console sans contrôle : aucun bouton, ce qui joue est dit", (await boutonsDe("media_player.console")).length === 0 && await dansToile(page, (r) => /Un jeu de course/.test(r.querySelector('.app[data-entite="media_player.console"] .joue').textContent)));
+await ouvrirTuile("media_player.projecteur");
 check("un vidéoprojecteur : « Éteindre » et « Source › », ni Basculer, ni Lecture, ni volume", (await boutonsDe("media_player.projecteur")).join("|") === "Éteindre|Source ›");
+const projSeul = await dansToile(page, (r) => r.querySelectorAll(".pan.maison .app.ouverte").length === 1);
+await ouvrirTuile("media_player.enceinte");
+check("une seule tuile ouverte à la fois", projSeul && (await boutonsDe("media_player.projecteur")).length === 0);
 check("une enceinte : ses vrais gestes et « Réglages › »", (await boutonsDe("media_player.enceinte")).join("|") === "Éteindre|Lecture / pause|Plus fort|Moins fort|Réglages ›");
+await ouvrirTuile("media_player.projecteur");
 check("aucun bouton d'une ligne ne sort de l'écran", await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .app button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= 1080 && x.left >= 0 && x.height >= 56; })));
 await page.screenshot({ path: path.join(DOSSIER, "L1-maison-lignes.png") });
 
@@ -127,6 +133,7 @@ check("toucher le fond ferme la feuille", await dansToile(page, (r) => !r.queryS
 await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="tele"]'));
 await page.waitForTimeout(300);
 site.agirs.length = 0;
+await ouvrirTuile("media_player.enceinte");
 await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.enceinte"] button')].find((x) => /Réglages/.test(x.textContent)));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector('.opt-groupe[data-groupe="Volume"]'));
 await dansToile(page, (r) => { const c = r.querySelector('.opt-groupe[data-groupe="Volume"] input'); c.value = "42"; c.dispatchEvent(new Event("input")); c.dispatchEvent(new Event("change")); });
@@ -150,6 +157,7 @@ await page.waitForTimeout(400);
 check("« Tout » › Maison ouvre la Maison des options (lignes de la télé, « Réglages › »)", await dansToile(page, (r) => r.querySelector(".grille-tout").hidden && !!r.querySelector('.pan.maison .onglets button[data-onglet="tele"]')));
 await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="tele"]'));
 await page.waitForTimeout(300);
+if (!(await dansToile(page, (r) => r.querySelector('.app[data-entite="media_player.enceinte"]').classList.contains("ouverte")))) await ouvrirTuile("media_player.enceinte");
 await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="media_player.enceinte"] button')].find((x) => /Réglages/.test(x.textContent)));
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".opt-feuille .opt-groupe"));
 check("depuis « Tout » : la feuille et son fond s'arrêtent au-dessus de la barre, la barre reste touchable", await dansToile(page, (r) => {

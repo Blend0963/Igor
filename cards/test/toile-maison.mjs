@@ -9,26 +9,28 @@ const glisser = async (page, x1, y1, x2, y2) => { await page.mouse.move(x1, y1);
 
 const MACHINES = Array.from({ length: 12 }, (_, i) => ({ id: "m" + i, nom: "Machine " + (i + 1), etat: i % 3 === 2 ? "arret" : "marche", maj: i === 4, resume: i % 3 === 2 ? "Arrêtée" : "En marche", details: [] }));
 const maison = { ...MAISON, reseau: { id: "reseau", nom: "Réseau et home lab", appareils: [], groupes: {}, synthese: "12 machines, 4 arrêtées.", machines: MACHINES } };
-const { page, site } = await ouvrirMur(browser, { maison });
+const { page, site } = await ouvrirMur(browser, { maison, agir: () => [200, { ok: true, message: "Fait." }] });
 await attendre(page, () => !!document.querySelector("igor-toile"));
 await page.waitForTimeout(500);
 await glisser(page, 200, 900, 900, 880);
 await page.waitForTimeout(500);
 
 const racine = await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .piece-tuile")].map((t) => t.textContent));
-check("Maison : une tuile par pièce, plus le réseau", racine.length === 3);
-check("Maison : chaque tuile a un texte et un résumé", racine.every((t) => t.trim().length > 4));
-check("Maison : le résumé du salon dit ses lumières, son volet et sa télé", racine[0].includes("1 lumière allumée") && racine[0].includes("1 volet ouvert") && racine[0].includes("en lecture"));
-check("Maison : les tuiles font 56 px au moins", await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .piece-tuile")].every((t) => t.getBoundingClientRect().height >= 56)));
+check("Maison : une pilule par pièce, plus le réseau", racine.join("|") === "Salon|Entrée|Réseau et home lab");
+check("Maison : jamais vide, la première pièce est choisie d'office", await dansToile(page, (r) => r.querySelector('.piece-tuile[data-piece="salon"]').classList.contains("on") && r.querySelectorAll(".pan.maison .liste .app").length > 0));
+check("Maison : le résumé du salon dit ses lumières, son volet et sa télé", await dansToile(page, (r) => { const t = r.querySelector(".pan.maison .resume").textContent; return t.includes("1 lumière allumée") && t.includes("1 volet ouvert") && t.includes("en lecture"); }));
+check("Maison : pilules et tuiles font 56 px au moins, rien ne sort de l'écran", await dansToile(page, (r) => [...r.querySelectorAll(".pan.maison .piece-tuile, .pan.maison .app .tuile")].every((t) => { const x = t.getBoundingClientRect(); return x.height >= 56 && x.right <= 1080; })));
+check("Maison : une tuile allumée est marquée, une éteinte non", await dansToile(page, (r) => r.querySelector('.app[data-entite="light.salon"]').classList.contains("on") && !r.querySelector('.app[data-entite="light.lampe"]').classList.contains("on")));
 await capture(page, "maison-simple.png");
-
-await toucher(page, (r) => r.querySelector('.piece-tuile[data-piece="salon"]'));
+site.agirs.length = 0;
+await toucher(page, (r) => r.querySelector('.app[data-entite="light.salon"] .tuile'));
 await page.waitForTimeout(300);
-check("une pièce touchée : ses commandes en grand, le Plafonnier se commande", await dansToile(page, (r) => { const b = [...r.querySelectorAll('.app[data-entite="light.salon"] button')]; return b.length >= 3 && b.every((x) => x.getBoundingClientRect().height >= 64); }));
-check("une pièce ouverte : les tuiles sont cachées, « ‹ Maison » revient", await dansToile(page, (r) => r.querySelector(".pan.maison .pieces").hidden && !!r.querySelector(".pan.maison .retour button")));
-await toucher(page, (r) => r.querySelector(".pan.maison .retour button"));
+check("toucher la tuile d'une lumière la bascule (son jeton « basculer »)", site.agirs.length === 1 && site.agirs[0][0].jeton === "a".repeat(22));
+await toucher(page, (r) => r.querySelector('.pan.maison .onglets button[data-onglet="volets"]'));
 await page.waitForTimeout(200);
-check("retour : les tuiles reviennent", await dansToile(page, (r) => !r.querySelector(".pan.maison .pieces").hidden));
+await toucher(page, (r) => r.querySelector('.app[data-entite="cover.salon"] .tuile'));
+await page.waitForTimeout(200);
+check("toucher un volet ouvre sa tuile en grand, avec ses boutons de 64 px", await dansToile(page, (r) => { const a = r.querySelector('.app[data-entite="cover.salon"]'); const b = [...a.querySelectorAll(".cmd button")]; return a.classList.contains("ouverte") && b.length === 3 && b.every((x) => x.getBoundingClientRect().height >= 64 && x.getBoundingClientRect().right <= 1080); }));
 
 await toucher(page, (r) => r.querySelector('.piece-tuile[data-piece="reseau"]'));
 await page.waitForTimeout(400);

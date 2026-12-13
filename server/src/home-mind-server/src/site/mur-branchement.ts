@@ -27,7 +27,7 @@ import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
 import { Admission, AvantModele, TOURS_PAR_JOUR, createToileRouter, composerEtPublier, publierPassagesDits, noterPlan, type ToileDeps } from "./toile-routes.js";
-import { PlafondToile } from "./toile.js";
+import { CENTIMES_PAR_COMPOSITION, PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
@@ -102,8 +102,12 @@ export interface BranchementMur {
   passagesVoix: (question: string) => Promise<string | undefined>;
   /** La mémoire du mur, une seule : « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) y écrit. */
   memoire: MemoireMur;
+  /** Les demandes du jour à l'IA (compositions du mur), leur plafond et leur coût estimé : « Réglages › Le mur ». */
+  compteur: () => CompteurDuJour;
   arreter: () => void;
 }
+
+export interface CompteurDuJour { aujourdhui: number; plafond: number; estimation_centimes: number }
 
 /** Le délai de l'accusé de réception de l'agent du mur pour l'ordre « éteindre l'écran » (le bouton ⏻). */
 export const ACCUSE_ECRAN_MS = 5_000;
@@ -371,6 +375,10 @@ export function brancherMur(o: {
       },
     }),
     memoire,
+    compteur: () => {
+      const n = plafondToile.compte();
+      return { aujourdhui: n, plafond: plafondToile.parJour, estimation_centimes: Math.round(n * CENTIMES_PAR_COMPOSITION * 10) / 10 };
+    },
     arreter: () => {
       clearInterval(minuterie);
       clearInterval(minuterieTransitions);

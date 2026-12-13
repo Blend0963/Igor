@@ -1,6 +1,6 @@
 /*
  * « Réglages d'Igor », le mur (public/site/reglages.html) : les sujets sur lesquels le mur peut proposer, et le
- * compteur du jour (site/reglages-mur-routes.ts). Aucune clé, aucune valeur sensible dans ce fichier.
+ * compteur du jour (site/reglages-mur-routes.ts), affiché en une phrase (demandes, plafond, coût estimé). Aucune clé, aucune valeur sensible dans ce fichier.
  */
 (function () {
   "use strict";
@@ -29,6 +29,12 @@
     var box = $("mur-form"); box.textContent = "";
     var c = el("div", "c", box);
     var boxes = {};
+    // Les chiffres du jour (lecture seule) : ce que le mur a demandé à l'IA aujourd'hui, et ce que cela coûte à peu près.
+    var j = etat.du_jour;
+    if (j && typeof j.aujourdhui === "number" && typeof j.plafond === "number" && typeof j.estimation_centimes === "number") {
+      var cts = String(j.estimation_centimes).replace(".", ",");
+      el("div", "m compteur-jour", c, "Demandes à l'IA aujourd'hui : " + j.aujourdhui + " sur " + j.plafond + " autorisées, coût estimé ≈ " + cts + " centime" + (j.estimation_centimes >= 2 ? "s" : "") + ".");
+    }
     el("div", "m", c, "Le mur ne propose jamais rien la nuit (de 22 h à 6 h), ni avec du son. Décochez un sujet pour qu'il se taise.");
     SUJETS.forEach(function (s) {
       var f = el("div", "f", c), l = el("label", "", f);

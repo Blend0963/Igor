@@ -82,11 +82,12 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await page.waitForTimeout(300);
   const m2 = await dansToile(page, (r) => r.querySelector(".pan.maison").textContent);
   check("Maison : la pièce ouvre ses commandes en grand (onglets et gestes de groupe)", m2.includes("Lumières") && m2.includes("Volets") && m2.includes("Télé et son") && m2.includes("Tout éteindre") && m2.includes("Tout à 30 %"));
-  await toucher(page, (r) => r.querySelector(".pan.maison .retour button"));
-  await page.waitForTimeout(200);
+  check("Maison : les appareils de la pièce en tuiles, avec leur état", await dansToile(page, (r) => { const t = r.querySelector('.pan.maison .app[data-entite="light.salon"] .tuile'); return !!t && /allumé · 60 %/.test(t.textContent) && t.getBoundingClientRect().height >= 56; }));
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]'));
   await page.waitForTimeout(300);
   check("Maison : l'entrée ouvre l'onglet Sécurité", (await dansToile(page, (r) => r.querySelector(".onglets button.on").textContent)) === "Sécurité");
+  await toucher(page, (r) => r.querySelector('.app[data-entite="lock.entree"] .tuile'));
+  await page.waitForTimeout(200);
   await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller"));
   await page.waitForTimeout(300);
   check("action lourde : une question de confirmation", (await dansToile(page, (r) => r.querySelector(".pan.maison .p-confirmer") ? r.querySelector(".pan.maison .p-confirmer").textContent : "")).includes("Déverrouiller Serrure ?"));
@@ -94,8 +95,6 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await toucher(page, (r) => r.querySelector(".pan.maison .p-confirmer .oui"));
   await page.waitForTimeout(300);
   check("un toucher de confirmation, puis l'action (confirme)", site.agirs.at(-1)[0].confirme === true);
-  await toucher(page, (r) => r.querySelector('.pan.maison .retour button'));
-  await page.waitForTimeout(200);
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="reseau"]'));
   await page.waitForTimeout(300);
   const res = await dansToile(page, (r) => r.querySelector(".pan.maison .liste").textContent);

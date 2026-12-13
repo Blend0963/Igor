@@ -105,7 +105,7 @@ export interface SiteOptions {
   /** La montre (site/app-montre.ts) : le carnet de la personne connectée, en lecture et gestes. */
   montre?: MontreOptions;
   /** « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) : la mémoire du mur, quand il est branché. */
-  reglagesMur?: Pick<ReglagesMurDeps, "memoire" | "proprietaire">;
+  reglagesMur?: Pick<ReglagesMurDeps, "memoire" | "proprietaire" | "compteur">;
   log?: (line: string) => void;
 }
 
