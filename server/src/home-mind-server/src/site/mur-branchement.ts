@@ -54,16 +54,23 @@ import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
+import { createOngletsMurRouter, moiDuMur } from "./mur/onglets.js";
 
-/** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
+/**
+ * Ce que l'API de la TOILE ne sert jamais au mur (sans casse, décodé). Clé présente, les pages du propriétaire
+ * passent par un seul autre chemin, /moi (mur/onglets.ts, sa liste fermée), qui revérifie la clé ; clé retirée,
+ * le verrou de la porte refuse tout avant d'arriver ici.
+ */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
 
 /**
  * L'API du site servie au mur, derrière le verrou de sa porte (mur-router.ts) : le filtre ci-dessus, puis le
  * son de la maison (`son`, son/routes.ts, qui ne laisse passer qu'un rôle `wall` ayant `son`), puis l'API du site.
  */
-export function apiDuMur(siteApi: Router, son?: Router): Router {
+export function apiDuMur(siteApi: Router, son?: Router, moi?: Router): Router {
   const api = Router();
+  // « Tout ce qu'a le téléphone » (L4) : l'API du propriétaire, seulement sous /moi, rien ne retombe plus bas.
+  if (moi) api.use("/moi", moi);
   // Écrans du mur (B1) : /service passe par la confirmation des actions lourdes (site/mur/service-confirme.ts).
   api.use(serviceConfirme());
   api.use((req: Request, res: Response, next: NextFunction) => {
@@ -104,6 +111,12 @@ export function brancherMur(o: {
   siteApi: Router;
   /** Le son de la maison (son/routes.ts, porte « site ») : atteint clé ouverte, si le rôle du mur a `son`. */
   son?: Router;
+  /**
+   * L'API du site pour le propriétaire du mur (router.ts `siteApiRoutes` avec le cœur et la montre, base
+   * /site/app/mur/api/moi), servie clé présente seulement, par mur/onglets.ts `moiDuMur` ; avec elle, les
+   * pages du site sous /site/app/mur/onglets. Absente : rien de neuf n'est monté.
+   */
+  moi?: Router;
   /** Les boutons ⚡ des pièces (pieces/agir-routes.ts, porte « mur ») : montés avant le verrou, clé revérifiée. */
   pieces?: Router;
   publicDir: string;
@@ -282,7 +295,17 @@ export function brancherMur(o: {
     readState: o.readState,
     host: o.host,
     trustedProxies: o.trustedProxies,
-    siteApi: apiDuMur(o.siteApi, o.son),
+    siteApi: apiDuMur(o.siteApi, o.son, o.moi
+      ? moiDuMur({
+          api: o.moi,
+          proprietaireDe: (appareil) => {
+            const d = o.devices.list().find((x) => x.id === appareil && x.state === "active");
+            return d?.owner ? { owner: d.owner, name: d.name } : undefined;
+          },
+          log,
+        })
+      : undefined),
+    ...(o.moi ? { onglets: createOngletsMurRouter({ dossier: path.join(o.publicDir, "site"), log }) } : {}),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
     api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : [])],

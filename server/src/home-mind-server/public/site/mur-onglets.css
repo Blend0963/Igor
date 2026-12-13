@@ -1,0 +1,14 @@
+/*
+ * Les pages du site ouvertes au mur (onglets de la barre « Tout », mur/onglets.ts) : chargée après les feuilles
+ * de la page. La toile montre la page dans une fenêtre de 720 px agrandie (mise en page du téléphone, cibles
+ * plus grandes) ; ici, seulement ce qui ne sert pas au mur : le retour au site, les liens entre pages (la grille
+ * « Tout » les remplace) et ce qui mène hors des pages servies.
+ */
+html[data-mur] .sh .retour,
+html[data-mur] .ptabs,
+html[data-mur] #side .top,
+html[data-mur] #liens,
+html[data-mur] .links { display: none !important; }
+html[data-mur] body { overscroll-behavior: contain; -webkit-user-select: none; user-select: none; }
+html[data-mur] input, html[data-mur] textarea, html[data-mur] [contenteditable] { -webkit-user-select: text; user-select: text; }
+html[data-mur] button, html[data-mur] a, html[data-mur] input[type="checkbox"], html[data-mur] select { touch-action: manipulation; }
