@@ -307,6 +307,16 @@ describe("gateway", () => {
     expect((await get("/icon/mdi:nothing-like-this", car)).status).toBe(404);
   });
 
+  // Le Nginx devant le mur refuse « : » et « % » dans un chemin : la page demande « mdi.close ».
+  it("sert aussi un pictogramme demandé avec un point à la place des deux-points", async () => {
+    const res = await get("/icon/mdi.ceiling-light", car);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { path: string }).path).toBe(((await (await get("/icon/mdi:ceiling-light", car)).json()) as { path: string }).path);
+    expect((await get("/icon/mdi.nothing-like-this", car)).status).toBe(404);
+    expect((await get("/icon/mdi.a.b", car)).status).toBe(404);
+    expect((await get("/icon/mdi..close", car)).status).toBe(404);
+  });
+
   const all = { "remote-user": "camille", "remote-groups": "admins" };
 
   it("gives the past and the forecast of what the role may read, nothing else", async () => {

@@ -20,7 +20,8 @@
     ["ABC", "-", " ", "?", "Valider", "Fermer"]
   ];
   var CLAVIER_ACCENTS = { a: "àâä", e: "éèêë", i: "îï", o: "ôö", u: "ùûü", c: "ç", y: "ÿ", "'": "’«»" };
-  var CLAVIER_TAILLES = { S: 720, M: 900, L: 1080 };
+  // S : dix touches de 64 px, neuf écarts de 10 px, les marges (2 × 12) et le bord (2 × 1) font 756 px.
+  var CLAVIER_TAILLES = { S: 760, M: 900, L: 1080 };
   var CLAVIER_REGLAGE = "igor.mur.clavier";
   class IgorClavier extends HTMLElement {
     constructor() {

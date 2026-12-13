@@ -49,9 +49,16 @@
     }
     set header(v) { var h = this.shadowRoot.querySelector(".h"); h.textContent = v || ""; h.hidden = !v; }
   });
-  var icons = {};
+  // An icon's drawing: asked as « mdi.close » (the proxy in front of the wall refuses « : » and « %3A » in a
+  // path; the server reads the dot as the colon). A failure is never kept: forgotten at once, and the icon
+  // that stayed empty asks again later (30 s, 2 min, 10 min), so a passing error does not leave it blank.
+  var icons = {}, ICON_RETRY = [30000, 120000, 600000];
   function iconPath(name) {
-    if (!icons[name]) icons[name] = getJson("/icon/" + encodeURIComponent(name)).then(function (j) { return j.path; }).catch(function () { return ""; });
+    if (!/^[a-z]+:[a-z0-9-]+$/.test(name)) return Promise.resolve("");
+    if (!icons[name]) {
+      icons[name] = getJson("/icon/" + name.replace(":", ".")).then(function (j) { return (j && j.path) || ""; }).catch(function () { return ""; })
+        .then(function (d) { if (!d) delete icons[name]; return d; });
+    }
     return icons[name];
   }
   customElements.define("ha-icon", class extends HTMLElement {
@@ -64,12 +71,18 @@
         "<svg viewBox='0 0 24 24' focusable='false' aria-hidden='true'><path></path></svg>";
     }
     get icon() { return this._icon; }
-    set icon(v) { this._icon = v; this.draw(); }
-    attributeChangedCallback(_n, _o, v) { if (v !== this._icon) { this._icon = v; this.draw(); } }
+    set icon(v) { this._icon = v; this._tries = 0; this.draw(); }
+    attributeChangedCallback(_n, _o, v) { if (v !== this._icon) { this._icon = v; this._tries = 0; this.draw(); } }
     draw() {
       var self = this, name = this._icon, p = this.shadowRoot.querySelector("path");
+      clearTimeout(this._retry);
       if (!name) { p.setAttribute("d", ""); return; }
-      iconPath(name).then(function (d) { if (self._icon === name) p.setAttribute("d", d || ""); });
+      iconPath(String(name)).then(function (d) {
+        if (self._icon !== name) return;
+        p.setAttribute("d", d || "");
+        var wait = ICON_RETRY[self._tries || 0];
+        if (!d && wait) { self._tries = (self._tries || 0) + 1; self._retry = setTimeout(function () { if (self.isConnected) self.draw(); }, wait); }
+      });
     }
   });
 
@@ -142,7 +155,18 @@
     return e;
   }
   // A request to the map's server. Anything but a read carries the site's own header.
+  // The proxy in front of the wall only lets [A-Za-z0-9_.~%=&+,:-] through after the « ? » (a tile's
+  // « t=11/1051/730 », a « ; » between points, a name's « ' » were refused, 404): anything else is
+  // written %XX, which the map's server reads as the same thing.
+  function plainQuery(path) {
+    var q = path.indexOf("?");
+    if (q < 0) return path;
+    return path.slice(0, q + 1) + path.slice(q + 1).replace(/[^A-Za-z0-9_.~%=&+,:-]/gu, function (c) {
+      return encodeURIComponent(c).replace(/[!'()*]/g, function (x) { return "%" + x.charCodeAt(0).toString(16).toUpperCase(); });
+    });
+  }
   function geoFetch(method, path, body) {
+    path = plainQuery(String(path));
     var init = { method: method, credentials: "same-origin", headers: {} };
     if (method !== "GET" && method !== "HEAD") {
       init.headers["X-Igor-Site"] = "1";
