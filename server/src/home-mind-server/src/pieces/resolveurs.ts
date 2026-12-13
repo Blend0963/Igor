@@ -74,6 +74,8 @@ export interface ContexteResolution {
   geo?: GeoItineraire;
   /** La personne du tour (B2 : agenda, listes, suivi) ; absente ou « maison » : le propriétaire d'Igor. */
   personne?: string;
+  /** Le mur de la demande (son réglage des passages) ; absent hors d'un mur. */
+  appareil?: string;
   now: () => number;
 }
 

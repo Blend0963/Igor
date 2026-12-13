@@ -79,11 +79,94 @@ describe("la mémoire du mur", () => {
     expect(m.compteurVisible).toBe(true);
   });
 
-  it("garde ce qu'il ne connaît pas à la réécriture (réglage des passages, tâche suivante)", () => {
+  it("garde ce qu'il ne connaît pas à la réécriture", () => {
     const f = path.join(dossier, "mur-propositions.json");
-    fs.writeFileSync(f, JSON.stringify({ passages: { mur1: { arret: "A" } } }));
+    fs.writeFileSync(f, JSON.stringify({ autre: { mur1: { x: "A" } } }));
     const m = new MemoireMur(f);
     m.plusTard("x", T + 1000);
-    expect(JSON.parse(fs.readFileSync(f, "utf8")).passages).toEqual({ mur1: { arret: "A" } });
+    expect(JSON.parse(fs.readFileSync(f, "utf8")).autre).toEqual({ mur1: { x: "A" } });
+  });
+});
+
+describe("le réglage des passages de chaque mur", () => {
+  const f = () => path.join(dossier, "mur-propositions.json");
+
+  it("un fichier d'avant, sans le champ, veut dire aucun réglage ; les autres champs restent", () => {
+    fs.writeFileSync(f(), JSON.stringify({ plusTard: { a: T + 5 }, compteurVisible: false }));
+    const m = new MemoireMur(f());
+    expect(m.passages("mur1")).toBeUndefined();
+    expect(m.passagesAnnulable("mur1")).toBe(false);
+    expect(m.masque("a", T)).toBe(true);
+    expect(m.compteurVisible).toBe(false);
+  });
+
+  it("garde le réglage par mur, et le relit", () => {
+    const m = new MemoireMur(f());
+    m.reglerPassages("mur1", { arret: "Gare", ligne: "J", sens: "Paris" });
+    m.reglerPassages("mur2", { arret: "Mairie" });
+    const relu = new MemoireMur(f());
+    expect(relu.passages("mur1")).toEqual({ arret: "Gare", ligne: "J", sens: "Paris" });
+    expect(relu.passages("mur2")).toEqual({ arret: "Mairie" });
+    expect(relu.passages("mur3")).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(f(), "utf8")).passages.mur2).toEqual({ arret: "Mairie", avant: null });
+  });
+
+  it("annuler remet le réglage d'avant, puis plus rien à annuler", () => {
+    const m = new MemoireMur(f());
+    m.reglerPassages("mur1", { arret: "Gare", ligne: "J" });
+    m.reglerPassages("mur1", { arret: "Mairie", ligne: "91" });
+    expect(m.passages("mur1")).toEqual({ arret: "Mairie", ligne: "91" });
+    expect(m.passagesAnnulable("mur1")).toBe(true);
+    expect(m.annulerPassages("mur1")).toBe(true);
+    expect(m.passages("mur1")).toEqual({ arret: "Gare", ligne: "J" });
+    expect(m.annulerPassages("mur1")).toBe(false);
+    expect(new MemoireMur(f()).passages("mur1")).toEqual({ arret: "Gare", ligne: "J" });
+  });
+
+  it("annuler un premier réglage rend l'arrêt le plus proche (aucun réglage)", () => {
+    const m = new MemoireMur(f());
+    m.reglerPassages("mur1", { arret: "Gare", ligne: "J" });
+    expect(m.annulerPassages("mur1")).toBe(true);
+    expect(m.passages("mur1")).toBeUndefined();
+  });
+
+  it("retirer le réglage se défait aussi", () => {
+    const m = new MemoireMur(f());
+    m.reglerPassages("mur1", { arret: "Gare", ligne: "J" });
+    m.reglerPassages("mur1", undefined);
+    expect(m.passages("mur1")).toBeUndefined();
+    expect(m.passagesAnnulable("mur1")).toBe(true);
+    expect(new MemoireMur(f()).annulerPassages("mur1")).toBe(true);
+  });
+
+  it("redire le même réglage ne perd pas le « avant »", () => {
+    const m = new MemoireMur(f());
+    m.reglerPassages("mur1", { arret: "Gare", ligne: "J" });
+    m.reglerPassages("mur1", { arret: "Mairie", ligne: "91" });
+    m.reglerPassages("mur1", { arret: "Mairie", ligne: "91" });
+    m.annulerPassages("mur1");
+    expect(m.passages("mur1")).toEqual({ arret: "Gare", ligne: "J" });
+  });
+
+  it("borne les textes, le nombre de murs, et ignore les valeurs mal formées", () => {
+    const m = new MemoireMur(f());
+    m.reglerPassages("mur1", { arret: "x".repeat(500), ligne: "L".repeat(50), sens: "s".repeat(500) });
+    const p = m.passages("mur1")!;
+    expect(p.arret).toHaveLength(80);
+    expect(p.ligne).toHaveLength(20);
+    expect(p.sens).toHaveLength(80);
+    m.reglerPassages("", { arret: "A" });
+    m.reglerPassages("i".repeat(101), { arret: "A" });
+    m.reglerPassages("mur2", { arret: "" });
+    expect(m.passages("")).toBeUndefined();
+    expect(m.passages("mur2")).toBeUndefined();
+    for (let i = 0; i < 40; i++) m.reglerPassages(`m${i}`, { arret: "A" });
+    expect(Object.keys(JSON.parse(fs.readFileSync(f(), "utf8")).passages).length).toBeLessThanOrEqual(20);
+    fs.writeFileSync(f(), JSON.stringify({ passages: { a: "x", b: { arret: 3 }, c: { arret: "Ok", ligne: 5, avant: "non" }, d: [] } }));
+    const r = new MemoireMur(f());
+    expect(r.passages("a")).toBeUndefined();
+    expect(r.passages("b")).toBeUndefined();
+    expect(r.passages("c")).toEqual({ arret: "Ok" });
+    expect(r.passages("d")).toBeUndefined();
   });
 });

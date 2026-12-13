@@ -77,6 +77,7 @@ export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => 
     ...(d.registre ? { registre: d.registre } : {}),
     ...(acces.historique ? { historique: acces.historique } : {}),
     personne: d.acteur.personne,
+    ...(appareilMur ? { appareil: appareilMur } : {}),
     jeton: (j) => (actionPermise(j.outil, j.arguments, d.droits) ? JETONS.creer({ acteur: d.acteur, ...j }) : undefined),
     now: o.now ?? Date.now,
   };

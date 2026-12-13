@@ -3,7 +3,9 @@
  * « Non » donnés aux propositions (deux en 7 jours coupent le sujet 7 jours), les sujets coupés dans « Réglages
  * d'Igor », le compteur du jour. Fichier inscriptible du cœur, `mur-propositions.json` (mode 600), écrit de façon
  * atomique (fichier temporaire, puis renommage). Un fichier absent ou cassé donne une mémoire vide, jamais une
- * erreur. Les clés qu'il ne connaît pas (le réglage des passages, plus tard) sont gardées à la réécriture.
+ * erreur. Les clés qu'il ne connaît pas sont gardées à la réécriture. Il garde aussi le réglage des passages de chaque
+ * mur (`passages: {appareil → {arret, ligne?, sens?, avant?}}`), avec le réglage d'avant pour « Annuler » ; un fichier
+ * sans ce champ veut dire aucun réglage.
  * Le journal ne dit rien de ce qui est gardé.
  *
  * Un seul mur, une seule instance : la mémoire est commune à tous les murs (un « Plus tard » ou un « Non » vaut
@@ -20,9 +22,35 @@ export const NON_MAX = 2;
 const GARDES_MAX = 200;
 export const SUJETS_PROPOSITIONS = ["depart", "securite", "chauffage", "homelab", "muette"] as const;
 const SUJETS = new Set<string>(SUJETS_PROPOSITIONS);
+/** Les bornes du réglage des passages : textes, nombre de murs. */
+export const ARRET_MAX = 80;
+export const LIGNE_MAX = 20;
+export const SENS_MAX = 80;
+const MURS_MAX = 20;
+const APPAREIL_MAX = 100;
+
+/** L'arrêt (par son nom), la ligne et le sens que ce mur montre : jamais une coordonnée. */
+export interface ReglagePassages {
+  arret: string;
+  ligne?: string;
+  sens?: string;
+}
+/** Le réglage gardé : `avant` est celui qu'« Annuler » remet (`null` : aucun réglage, l'arrêt le plus proche). */
+type PassagesGardes = Partial<ReglagePassages> & { avant?: ReglagePassages | null };
 
 const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const nombre = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const texteBorne = (x: unknown, n: number): string => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, n) : "");
+
+/** Un réglage relu champ par champ (les textes bornés) ; undefined s'il n'a pas d'arrêt. */
+function lireReglage(x: unknown): ReglagePassages | undefined {
+  if (!objet(x)) return undefined;
+  const arret = texteBorne(x.arret, ARRET_MAX);
+  if (!arret) return undefined;
+  const ligne = texteBorne(x.ligne, LIGNE_MAX), sens = texteBorne(x.sens, SENS_MAX);
+  return { arret, ...(ligne ? { ligne } : {}), ...(sens ? { sens } : {}) };
+}
+const memeReglage = (a: ReglagePassages | undefined, b: ReglagePassages | undefined): boolean => !!a && !!b && a.arret === b.arret && a.ligne === b.ligne && a.sens === b.sens;
 
 export class MemoireMur {
   private plusTardJusqua = new Map<string, number>();
@@ -30,6 +58,7 @@ export class MemoireMur {
   private coupesJusqua = new Map<string, number>();
   private coupes = new Set<string>();
   private compteur = true;
+  private reglesPassages = new Map<string, PassagesGardes>();
   /** Le reste du fichier (clés d'autres tâches), gardé tel quel. */
   private autres: Record<string, unknown> = {};
 
@@ -46,13 +75,22 @@ export class MemoireMur {
       return; // absent ou cassé : mémoire vide
     }
     if (!objet(brut)) return;
-    const { plusTard, non, coupesJusqua, coupes, compteurVisible, ...reste } = brut;
+    const { plusTard, non, coupesJusqua, coupes, compteurVisible, passages, ...reste } = brut;
     this.autres = reste;
     if (objet(plusTard)) for (const [id, t] of Object.entries(plusTard)) if (nombre(t) && id.length <= 100) this.plusTardJusqua.set(id, t);
     if (objet(non)) for (const [s, l] of Object.entries(non)) if (SUJETS.has(s) && Array.isArray(l)) this.nons.set(s, l.filter(nombre).slice(-NON_MAX));
     if (objet(coupesJusqua)) for (const [s, t] of Object.entries(coupesJusqua)) if (SUJETS.has(s) && nombre(t)) this.coupesJusqua.set(s, t);
     if (Array.isArray(coupes)) for (const s of coupes) if (typeof s === "string" && SUJETS.has(s)) this.coupes.add(s);
     if (typeof compteurVisible === "boolean") this.compteur = compteurVisible;
+    if (objet(passages)) {
+      for (const [appareil, v] of Object.entries(passages).slice(0, MURS_MAX)) {
+        if (!appareil || appareil.length > APPAREIL_MAX || !objet(v)) continue;
+        const courant = lireReglage(v);
+        const avant = v.avant === null ? null : lireReglage(v.avant);
+        if (!courant && !avant) continue;
+        this.reglesPassages.set(appareil, { ...(courant ?? {}), ...(avant !== undefined ? { avant } : {}) });
+      }
+    }
   }
 
   private ecrire(): void {
@@ -67,6 +105,7 @@ export class MemoireMur {
         coupesJusqua: Object.fromEntries(this.coupesJusqua),
         coupes: [...this.coupes],
         compteurVisible: this.compteur,
+        passages: Object.fromEntries(this.reglesPassages),
       };
       fs.writeFileSync(tmp, JSON.stringify(contenu), { mode: 0o600 });
       fs.renameSync(tmp, this.fichier);
@@ -139,5 +178,44 @@ export class MemoireMur {
   set compteurVisible(oui: boolean) {
     this.compteur = oui;
     this.ecrire();
+  }
+
+  /** Le réglage des passages de ce mur, ou undefined (l'arrêt le plus proche). */
+  passages(appareil: string): ReglagePassages | undefined {
+    const v = this.reglesPassages.get(appareil);
+    return v?.arret ? { arret: v.arret, ...(v.ligne ? { ligne: v.ligne } : {}), ...(v.sens ? { sens: v.sens } : {}) } : undefined;
+  }
+
+  /** Y a-t-il un réglage d'avant à remettre ? */
+  passagesAnnulable(appareil: string): boolean {
+    return this.reglesPassages.get(appareil)?.avant !== undefined;
+  }
+
+  /** Garde le réglage de ce mur (undefined : le retirer) ; l'ancien devient le « avant » d'« Annuler ». Redire le même réglage ne change rien. */
+  reglerPassages(appareil: string, r: ReglagePassages | undefined): void {
+    if (!appareil || appareil.length > APPAREIL_MAX) return;
+    const nouveau = r === undefined ? undefined : lireReglage(r);
+    if (r !== undefined && !nouveau) return;
+    const ancien = this.passages(appareil);
+    if (memeReglage(ancien, nouveau)) return;
+    if (!ancien && !nouveau) return;
+    this.reglesPassages.delete(appareil);
+    this.reglesPassages.set(appareil, { ...(nouveau ?? {}), avant: ancien ?? null });
+    while (this.reglesPassages.size > MURS_MAX) {
+      const premier = this.reglesPassages.keys().next().value;
+      if (premier === undefined) break;
+      this.reglesPassages.delete(premier);
+    }
+    this.ecrire();
+  }
+
+  /** Remet le réglage d'avant (ou l'arrêt le plus proche) ; faux s'il n'y avait rien à annuler. */
+  annulerPassages(appareil: string): boolean {
+    const v = this.reglesPassages.get(appareil);
+    if (!v || v.avant === undefined) return false;
+    if (v.avant) this.reglesPassages.set(appareil, { ...v.avant });
+    else this.reglesPassages.delete(appareil);
+    this.ecrire();
+    return true;
   }
 }
