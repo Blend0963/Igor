@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "phrase": "C'est éteint.",
+  "pieces": [
+    {
+      "id": "pEx00000009",
+      "type": "commandes",
+      "sorte": "native",
+      "titre": "Commandes",
+      "ref": {},
+      "donnees": {
+        "lignes": [
+          {
+            "entite": "light.salon",
+            "service": "light.turn_off",
+            "avant": "on",
+            "apres": "off",
+            "ok": true,
+            "nom": "Salon"
+          }
+        ]
+      },
+      "boutons": [
+        {
+          "id": "b5",
+          "libelle": "Annuler",
+          "genre": "action",
+          "jeton": "YyCdEfGhIjKlMnOpQrStUv"
+        }
+      ],
+      "vit_jusqua": 1765540830000,
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "phrase": "Voici le calcul.",
+  "pieces": [
+    {
+      "id": "pEx00000011",
+      "type": "calculatrice",
+      "sorte": "native",
+      "ref": {
+        "expression": "1450 x 12"
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

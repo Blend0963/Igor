@@ -1,0 +1,79 @@
+{
+  "v": 1,
+  "phrase": "Il fait 7 degrés à la maison.",
+  "pieces": [
+    {
+      "id": "pEx00000000",
+      "type": "meteo",
+      "sorte": "native",
+      "titre": "Météo · Maison",
+      "ref": {
+        "lieu": "maison"
+      },
+      "donnees": {
+        "etat": "ok",
+        "lieu": {
+          "id": "maison",
+          "nom": "Maison"
+        },
+        "meteo": {
+          "lieu": "Maison",
+          "t": 1765540800000,
+          "departement": null,
+          "maintenant": {
+            "temp": 7.5,
+            "ressenti": 5,
+            "condition": "nuageux",
+            "icone": "cloudy",
+            "vent": 12,
+            "rafales": 30,
+            "humidite": 80,
+            "pluie": 0
+          },
+          "pluie15": [],
+          "heures": [],
+          "jours": [],
+          "air": null,
+          "pollens": null,
+          "vigilance": null,
+          "sources": [
+            "exemple"
+          ]
+        },
+        "quand": "maintenant",
+        "lieux": [
+          {
+            "id": "maison",
+            "nom": "Maison"
+          },
+          {
+            "id": "zone.travail",
+            "nom": "Travail"
+          }
+        ]
+      },
+      "boutons": [
+        {
+          "id": "b1",
+          "libelle": "Travail",
+          "genre": "local",
+          "cible": {
+            "lieu": "zone.travail"
+          }
+        }
+      ],
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": [
+    {
+      "id": "b2",
+      "libelle": "Et demain ?",
+      "genre": "demande",
+      "texte": "Et demain ?"
+    }
+  ]
+}

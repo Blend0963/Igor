@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "phrase": "Votre consommation de la semaine.",
+  "pieces": [
+    {
+      "id": "pEx00000004",
+      "type": "graphique-valeurs",
+      "sorte": "composee",
+      "ref": {
+        "type": "bar",
+        "title": "Consommation",
+        "unit": "kWh",
+        "labels": [
+          "lun",
+          "mar",
+          "mer"
+        ],
+        "series": [
+          {
+            "name": "Électricité",
+            "data": [
+              12,
+              9.5,
+              11
+            ]
+          }
+        ]
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

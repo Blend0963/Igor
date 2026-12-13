@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "phrase": "Voici les lumières.",
+  "pieces": [
+    {
+      "id": "pEx00000006",
+      "type": "vignette",
+      "sorte": "native",
+      "titre": "Lumières",
+      "ref": {
+        "id": "c3"
+      },
+      "donnees": {
+        "config": {
+          "type": "custom:igor-lumieres-card"
+        }
+      },
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}

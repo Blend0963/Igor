@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "phrase": "Voici la recette en bref.",
+  "pieces": [
+    {
+      "id": "pEx00000005",
+      "type": "texte",
+      "sorte": "composee",
+      "ref": {
+        "titre": "En bref",
+        "corps": "Préchauffer le four à 180 degrés.\nCuire 25 minutes."
+      },
+      "donnees": {},
+      "cout": {
+        "niveau": 2,
+        "centimes": 0
+      }
+    }
+  ],
+  "suite": []
+}
