@@ -12,8 +12,10 @@
  *      (`deviceReach`, le rôle effectif), `son` pour `regler_son` ; sinon 403 `not allowed` ;
  *   5. une action lourde (site/mur/lourdes.ts : redémarrer ou arrêter une machine, couper une interface,
  *      supprimer une règle, une serrure, l'alarme, le portail, le garage) : `{ok: false, confirmer: "…?"}`
- *      sans rien faire ; le même jeton renvoyé avec `confirme: true` la lance ;
- *   6. le jeton consommé (sauf répétable), l'action faite, les états d'après relus (ceux que l'acteur lit).
+ *      et un `nonce` (30 s, lié au jeton) sans rien faire ; le même jeton renvoyé avec `confirme: true` ET ce nonce
+ *      la lance (sans nonce valable : la question est reposée) ;
+ *   6. le jeton est réservé dès sa lecture (deux touchers simultanés : le second répond 404), puis consommé
+ *      (sauf répétable) juste avant l'action, l'action faite, les états d'après relus (ceux que l'acteur lit).
  *
  * Réponses : `{ok: true, message?, etats: [{entite, etat}]}` ; erreurs `{ok: false, error}` : 400 `requête
  * refusée`, 401, 403, 404 `bouton périmé`, 429 `too soon` (30 par minute par acteur), 502 `maison injoignable`.
@@ -33,7 +35,7 @@ import { etatCle, type LireEtat } from "../site/mur-types.js";
 import type { DeviceReach } from "../llm/device-turn.js";
 import { PhraseQuota } from "../llm/phrase.js";
 import { questionLourde } from "../site/mur/lourdes.js";
-import { JETONS, memeActeur, type Acteur, type JetonsAction } from "./actions.js";
+import { JETONS, memeActeur, type Acteur, type ActionGardee, type JetonsAction } from "./actions.js";
 import { actionPermise, cibleDeLAction, executerAction, type DroitsAction } from "./agir.js";
 import { piecesAcces } from "./demande.js";
 import { lieuxMeteo, meteoDuLieu } from "./resolveurs-base.js";
@@ -72,7 +74,7 @@ export interface AgirDeps {
 
 type Demande = Request & { who?: Identity; role?: Role; device?: Device };
 
-const corpsSchema = z.object({ jeton: z.string().regex(/^[A-Za-z0-9_-]{22}$/), confirme: z.boolean().optional() }).strict();
+const corpsSchema = z.object({ jeton: z.string().regex(/^[A-Za-z0-9_-]{22}$/), confirme: z.boolean().optional(), nonce: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional() }).strict();
 
 const erreur = (res: Response, status: number, mot: string) => {
   res.setHeader("Cache-Control", "no-store");
@@ -145,7 +147,8 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
     const r = req as Demande;
     const permis = porte === "site" ? !!r.who && !!r.role && !r.role.device
       : porte === "mur" ? !!r.role?.wall && !!deps.readState && etatCle(deps.readState) === "on"
-      : !!r.device && !!r.role;
+      // Un appareil : son rôle d'appairage (jamais celui d'une clé retirée, key_locked) et qui lit quelque chose.
+      : !!r.device && !!r.role && r.role.name === r.device.role && r.role.read.length > 0;
     if (!permis) return erreur(res, 403, "not allowed");
     if (!quota.take(`meteo:${porte}:${r.device?.id ?? r.who?.user ?? "mur"}`)) return erreur(res, 429, "too soon");
     const lieu = typeof req.query.lieu === "string" ? req.query.lieu : "maison";
@@ -166,11 +169,24 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
     const lu = corpsSchema.safeParse(deps.bodyOf ? deps.bodyOf(req) : corpsDe(req));
     if (!lu.success) return erreur(res, 400, "requête refusée");
 
-    const garde = jetons.lire(lu.data.jeton);
-    if (!garde || !memeActeur(garde.acteur, t.acteur)) {
+    const jeton = lu.data.jeton;
+    const lue = jetons.lire(jeton);
+    // Réservé tout de suite, avant tout `await` : deux touchers simultanés n'agissent jamais deux fois (I-5).
+    const garde = lue && memeActeur(lue.acteur, t.acteur) ? jetons.reserver(jeton) : undefined;
+    if (!garde) {
       deps.log(`[pieces] ${t.qui} : bouton périmé`);
       return erreur(res, 404, "bouton périmé");
     }
+    try {
+      await agir(t, garde, lu.data, res);
+    } finally {
+      // Rendu s'il n'a pas été consommé (question posée, refus, répétable).
+      jetons.liberer(jeton);
+    }
+  });
+
+  async function agir(t: Toucheur, garde: ActionGardee, corps: z.infer<typeof corpsSchema>, res: Response): Promise<void> {
+    const jeton = corps.jeton;
     const cible = cibleDeLAction(garde.outil, garde.arguments);
     const quoi = `${garde.outil}${cible ? ` ${cible.service}` : ""}`;
     if (!actionPermise(garde.outil, garde.arguments, t.droits)) {
@@ -178,8 +194,9 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
       return erreur(res, 403, "not allowed");
     }
 
-    // Les actions lourdes : une question d'abord, rien n'est fait ni consommé.
-    if (cible && lu.data.confirme !== true) {
+    // Les actions lourdes : une question d'abord, rien n'est fait ni consommé ; `confirme: true` ne vaut qu'avec le
+    // nonce de la question (30 s, lié à ce jeton) : sans lui, la question est reposée (M-1).
+    if (cible && questionLourde({ service: cible.service, entites: cible.entites }) && !(corps.confirme === true && jetons.nonceValide(jeton, corps.nonce))) {
       const noms = new Map<string, string>();
       if (deps.ha.states) {
         const etats = await deps.ha.states().catch(() => [] as EtatLu[]);
@@ -188,15 +205,15 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
           if (cible.entites.includes(e.entity_id) && typeof n === "string") noms.set(e.entity_id, n);
         }
       }
-      const question = questionLourde({ service: cible.service, entites: cible.entites, nom: (id) => noms.get(id) });
-      if (question) {
-        deps.log(`[pieces] ${t.qui} : ${quoi} : confirmation demandée`);
-        res.setHeader("Cache-Control", "no-store");
-        return res.json({ ok: false, confirmer: question });
-      }
+      const question = questionLourde({ service: cible.service, entites: cible.entites, nom: (id) => noms.get(id) }) ?? "Confirmer ?";
+      const nonce = jetons.poserNonce(jeton);
+      deps.log(`[pieces] ${t.qui} : ${quoi} : confirmation demandée`);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ ok: false, confirmer: question, ...(nonce ? { nonce } : {}) });
+      return;
     }
 
-    jetons.consommer(lu.data.jeton);
+    jetons.consommer(jeton);
     let fait;
     try {
       fait = await executerAction(garde.outil, garde.arguments, { appeler: (d, s, e, data) => deps.ha.call(d, s, e, data) });
@@ -212,7 +229,7 @@ export function mountAgir(router: Router, deps: AgirDeps, porte: PorteAgir): voi
       etats = tous.filter((e) => relire.includes(e.entity_id)).map((e) => ({ entite: e.entity_id, etat: String(e.state).slice(0, 40) }));
     }
     res.setHeader("Cache-Control", "no-store");
-    if (!fait.ok) return res.status(502).json({ ok: false, error: "maison injoignable", ...(fait.message ? { message: fait.message } : {}) });
+    if (!fait.ok) return void res.status(502).json({ ok: false, error: "maison injoignable", ...(fait.message ? { message: fait.message } : {}) });
     res.json({ ok: true, ...(fait.message ? { message: fait.message } : {}), etats });
-  });
+  }
 }

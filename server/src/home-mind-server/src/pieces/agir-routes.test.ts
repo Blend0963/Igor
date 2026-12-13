@@ -33,21 +33,22 @@ describe("POST /pieces/agir", () => {
   let server: Server | undefined;
   afterEach(() => { server?.close(); server = undefined; });
 
-  async function monter(o: { cle?: string; protegees?: string[] } = {}) {
+  async function monter(o: { cle?: string; protegees?: string[]; lent?: number; now?: () => number; appareils?: Device[] } = {}) {
     const appels: string[] = [];
     const lignes: string[] = [];
-    const jetons = new JetonsAction();
+    const jetons = new JetonsAction(o.now);
     const etats = [
       { entity_id: "light.salon", state: "off", attributes: { friendly_name: "Salon" } },
       { entity_id: "lock.porte", state: "locked", attributes: { friendly_name: "Porte d'entrée" } },
     ];
     const deps = {
-      ha: { call: async (d: string, s: string, e: string[]) => { appels.push(`${d}.${s} ${e.join(",")}`); return []; }, states: async () => etats },
+      ha: { call: async (d: string, s: string, e: string[]) => { appels.push(`${d}.${s} ${e.join(",")}`); return []; }, states: async () => { if (o.lent) await new Promise((ok) => setTimeout(ok, o.lent)); return etats; } },
       reachOf: async (r: Role) => deviceReach(r, undefined, new Set(o.protegees ?? [])),
       readState: (id: string) => (id ? { state: o.cle ?? "on" } : undefined),
       proprietaire: () => "camille",
       log: (l: string) => lignes.push(l),
       jetons,
+      ...(o.now ? { now: o.now } : {}),
     };
     const app = express();
     const site = Router();
@@ -61,8 +62,9 @@ describe("POST /pieces/agir", () => {
     const appli = Router();
     appli.use(raw({ type: () => true, limit: 16 * 1024 }));
     appli.use((req: Request, _res: Response, next: NextFunction) => {
-      const d = APPAREILS.find((x) => x.id === req.headers["x-test-device"]);
-      if (d) Object.assign(req, { device: d, role: role(d.role) });
+      const d = (o.appareils ?? APPAREILS).find((x) => x.id === req.headers["x-test-device"]);
+      // Comme la porte signée : le rôle effectif (x-test-role : celui de la clé retirée).
+      if (d) Object.assign(req, { device: d, role: role(String(req.headers["x-test-role"] ?? d.role)) });
       next();
     });
     mountAgir(appli, { ...deps, bodyOf: (req) => (Buffer.isBuffer(req.body) && req.body.length ? JSON.parse(req.body.toString()) : {}) }, "app");
@@ -148,8 +150,48 @@ describe("POST /pieces/agir", () => {
     expect(q.body.ok).toBe(false);
     expect(q.body.confirmer).toMatch(/Porte d'entrée/);
     expect(m.appels).toEqual([]);
-    const r = await m.poster("/mur/pieces/agir", { jeton, confirme: true });
+    expect(q.body.nonce).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const r = await m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: q.body.nonce });
     expect(r.body.ok).toBe(true);
+    expect(m.appels).toEqual(["lock.unlock lock.porte"]);
+  });
+
+  it("I-5 : deux touchers simultanés d'un jeton à usage unique n'agissent qu'une fois", async () => {
+    const m = await monter({ lent: 40 });
+    const jeton = m.jetons.creer({ acteur: famille, libelle: "Allumer", outil: "call_service", arguments: allumer });
+    const [a, b] = await Promise.all([m.poster("/site/pieces/agir", { jeton }, enSite), m.poster("/site/pieces/agir", { jeton }, enSite)]);
+    expect([a.status, b.status].sort()).toEqual([200, 404]);
+    expect(m.appels).toEqual(["light.turn_on light.salon"]);
+  });
+
+  it("I-5 : la question d'une action lourde garde le jeton vivant ; deux confirmations simultanées n'agissent qu'une fois", async () => {
+    const m = await monter({ lent: 40 });
+    const jeton = m.jetons.creer({ acteur: murActeur, libelle: "Ouvrir", outil: "call_service", arguments: { domain: "lock", service: "unlock", entity_id: ["lock.porte"] } });
+    const q = await m.poster("/mur/pieces/agir", { jeton });
+    expect(q.body.confirmer).toBeDefined();
+    const [a, b] = await Promise.all([m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: q.body.nonce }), m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: q.body.nonce })]);
+    expect([a.status, b.status].sort()).toEqual([200, 404]);
+    expect(m.appels).toEqual(["lock.unlock lock.porte"]);
+  });
+
+  it("M-1 : `confirme` sans le nonce de la question (ou faux, ou périmé) repose la question", async () => {
+    let t = 1_000_000;
+    const m = await monter({ now: () => t });
+    const ouvrir = { domain: "lock", service: "unlock", entity_id: ["lock.porte"] };
+    const jeton = m.jetons.creer({ acteur: murActeur, libelle: "Ouvrir", outil: "call_service", arguments: ouvrir });
+    const sans = await m.poster("/mur/pieces/agir", { jeton, confirme: true });
+    expect(sans.body).toMatchObject({ ok: false, confirmer: expect.any(String) });
+    expect((await m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: "B".repeat(22) })).body.confirmer).toBeDefined();
+    // Le nonce d'un autre jeton ne vaut rien pour celui-ci.
+    const autre = m.jetons.creer({ acteur: murActeur, libelle: "Ouvrir", outil: "call_service", arguments: ouvrir });
+    const qa = await m.poster("/mur/pieces/agir", { jeton: autre });
+    expect((await m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: qa.body.nonce })).body.confirmer).toBeDefined();
+    const q = await m.poster("/mur/pieces/agir", { jeton });
+    t += 31_000;
+    expect((await m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: q.body.nonce })).body.confirmer).toBeDefined();
+    expect(m.appels).toEqual([]);
+    const q2 = await m.poster("/mur/pieces/agir", { jeton });
+    expect((await m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: q2.body.nonce })).body.ok).toBe(true);
     expect(m.appels).toEqual(["lock.unlock lock.porte"]);
   });
 
@@ -178,6 +220,16 @@ describe("POST /pieces/agir", () => {
     expect(r.body).toMatchObject({ etat: "indisponible", lieu: { id: "maison" }, lieux: [{ id: "maison" }] });
     expect((await m.lire("/site/pieces/meteo?lieu=weather.x", { "x-test-user": "alice", "x-test-groups": "famille" })).status).toBe(400);
     expect((await m.lire("/site/pieces/meteo?lieu=zone.inconnue", { "x-test-user": "alice", "x-test-groups": "famille" })).status).toBe(404);
+    setPiecesAcces({});
+  });
+
+  it("M-2 : GET /pieces/meteo refusé à un appareil verrouillé (clé retirée) ou sans lecture", async () => {
+    const SANS = "s".repeat(24);
+    const m = await monter({ appareils: [...APPAREILS, { id: SANS, name: "Sans", role: "mur-verrouille", publicKey: "x", fingerprint: "x", state: "active", createdAt: 0 }] });
+    setPiecesAcces({ etats: async () => [{ entity_id: "zone.home", state: "0", attributes: { latitude: 1, longitude: 2 } }], meteo: () => ({ pret: true, deLaMaison: async () => { throw new Error("panne"); }, pour: async () => null }) });
+    expect((await m.lire("/app/pieces/meteo?lieu=maison", { "x-test-device": TEL })).status).toBe(200);
+    expect((await m.lire("/app/pieces/meteo?lieu=maison", { "x-test-device": TEL, "x-test-role": "mur-verrouille" })).status).toBe(403);
+    expect((await m.lire("/app/pieces/meteo?lieu=maison", { "x-test-device": SANS })).status).toBe(403);
     setPiecesAcces({});
   });
 });

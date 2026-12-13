@@ -27,8 +27,22 @@ describe("/service au mur", () => {
     expect(r.status).toBe(409);
     expect(((await r.json()) as { confirmer: string }).confirmer).toMatch(/\?$/);
     expect(recus).toEqual([]);
-    expect((await post({ service: "lock.unlock", entity_id: "lock.entree", confirme: true })).status).toBe(200);
+    const r2 = await post({ service: "lock.unlock", entity_id: "lock.entree" });
+    const { nonce } = (await r2.json()) as { nonce: string };
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect((await post({ service: "lock.unlock", entity_id: "lock.entree", confirme: true, nonce })).status).toBe(200);
     expect(recus).toEqual([{ service: "lock.unlock", entity_id: "lock.entree" }]);
+    // Le nonce ne sert qu'une fois.
+    expect((await post({ service: "lock.unlock", entity_id: "lock.entree", confirme: true, nonce })).status).toBe(409);
+  });
+
+  it("M-1 : `confirme` sans nonce, avec un faux, ou celui d'une autre demande : la question est reposée", async () => {
+    expect((await post({ service: "lock.unlock", entity_id: "lock.entree", confirme: true })).status).toBe(409);
+    expect((await post({ service: "lock.unlock", entity_id: "lock.entree", confirme: true, nonce: "A".repeat(22) })).status).toBe(409);
+    const { nonce } = (await (await post({ service: "lock.lock", entity_id: "lock.entree" })).json()) as { nonce: string };
+    expect((await post({ service: "lock.unlock", entity_id: "lock.entree", confirme: true, nonce })).status).toBe(409);
+    expect((await post({ service: "lock.unlock", entity_id: "lock.garage", confirme: true, nonce })).status).toBe(409);
+    expect(recus).toEqual([]);
   });
 
   it("laisse passer une action ordinaire au premier toucher", async () => {

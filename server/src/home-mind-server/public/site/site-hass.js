@@ -177,6 +177,8 @@
           return Promise.resolve(window.IgorConfirmer(typeof j.confirmer === "string" ? j.confirmer : "Confirmer ?")).then(function (oui) {
             if (!oui) throw new Error("cancelled");
             body.confirme = true;
+            // The question's nonce (30 s, this very request): without it the server asks again.
+            if (typeof j.nonce === "string") body.nonce = j.nonce;
             return postJson("/service", body);
           });
         });

@@ -38,7 +38,13 @@ export interface ActionGardee {
   arguments: Record<string, unknown>;
   expire: number;
   usage: "unique" | "repetable";
+  /** Un toucher est en cours (réservé avant tout `await`) : un second toucher simultané est refusé. */
+  enCours?: boolean;
+  /** La question d'une action lourde posée pour ce jeton : son nonce, à rendre avec `confirme: true`. */
+  nonce?: { valeur: string; expire: number };
 }
+
+export const DUREE_NONCE_MS = 30_000;
 
 export class JetonsAction {
   private readonly actions = new Map<string, ActionGardee>();
@@ -79,6 +85,42 @@ export class JetonsAction {
       return undefined;
     }
     return a;
+  }
+
+  /**
+   * Réserve un jeton vivant pour un toucher, sans rien attendre (à appeler juste après `lire`) : undefined si un
+   * autre toucher l'a déjà réservé. Un répétable n'est jamais réservé. `liberer` le rend, `consommer` l'efface.
+   */
+  reserver(jeton: string): ActionGardee | undefined {
+    const a = this.lire(jeton);
+    if (!a) return undefined;
+    if (a.usage === "repetable") return a;
+    if (a.enCours) return undefined;
+    a.enCours = true;
+    return a;
+  }
+
+  liberer(jeton: string): void {
+    const a = this.actions.get(jeton);
+    if (a) a.enCours = false;
+  }
+
+  /** Pose le nonce de la question d'une action lourde (30 s), lié à ce jeton ; le précédent ne vaut plus. */
+  poserNonce(jeton: string): string | undefined {
+    const a = this.actions.get(jeton);
+    if (!a) return undefined;
+    const valeur = randomBytes(16).toString("base64url");
+    a.nonce = { valeur, expire: this.now() + DUREE_NONCE_MS };
+    return valeur;
+  }
+
+  /** Vrai quand `nonce` est celui, vivant, de la question posée pour ce jeton ; il ne sert qu'une fois. */
+  nonceValide(jeton: string, nonce: unknown): boolean {
+    const a = this.actions.get(jeton);
+    const n = a?.nonce;
+    if (!a || !n || typeof nonce !== "string") return false;
+    a.nonce = undefined;
+    return n.expire > this.now() && n.valeur === nonce;
   }
 
   /** Consomme un jeton à usage unique (un répétable reste). */
