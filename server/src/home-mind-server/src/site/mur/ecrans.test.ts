@@ -32,6 +32,7 @@ let etatsCourants: ReturnType<typeof E>[];
 let passagesCourants: Passages;
 let passagesVus: (string | undefined)[];
 let recentCourant: string | undefined;
+let rouvertes: Array<{ pieces: Array<{ type: string }> }>;
 let memoire: MemoireMur;
 let agirAppels: { jeton: string }[];
 let agirReponse: { status: number; body: Record<string, unknown> };
@@ -51,6 +52,7 @@ beforeEach(async () => {
   passagesCourants = { etat: "indisponible", departs: [] };
   passagesVus = [];
   recentCourant = undefined;
+  rouvertes = [];
   memoire = new MemoireMur();
   agirAppels = [];
   agirReponse = { status: 200, body: { ok: true, etats: [] } };
@@ -71,7 +73,7 @@ beforeEach(async () => {
     fuseau: () => "Europe/Paris",
     recents,
     recentId: () => recentCourant,
-    rouvrir: async (_r, _a, rec) => ({ v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
+    rouvrir: async (_r, _a, rec) => (rouvertes.push(rec), { v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
     envoyerLien: (personne, lien) => { envois.push({ personne, lien }); return 1; },
     regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
     eteindreEcran: (a) => { veilles.push(a); return true; },
@@ -184,9 +186,13 @@ describe("les écrans du mur", () => {
   it("la corbeille : une pièce, c'est une fenêtre ; sans piece, le plan entier", async () => {
     const r = recents.ajouter(M, "Deux ?", { phrase: "Voici.", pieces: [PIECE_METEO, PIECE_VIGNETTE] })!;
     expect((await post("/toile/recents/jeter", { recent_id: r.id, piece: 0 })).status).toBe(200);
-    expect(recents.lire(M, r.id)).toMatchObject({ pieces: [{ type: "vignette" }] });
+    expect(recents.lire(M, r.id)).toMatchObject({ jetees: [0] });
     expect(recents.lire(M, r.id)?.oublier_a).toBeUndefined();
+    // Rejouée : la pièce 1 est toujours là.
     expect((await post("/toile/recents/jeter", { recent_id: r.id, piece: 0 })).status).toBe(200);
+    expect(recents.lire(M, r.id)).toMatchObject({ jetees: [0] });
+    expect(recents.lire(M, r.id)?.oublier_a).toBeUndefined();
+    expect((await post("/toile/recents/jeter", { recent_id: r.id, piece: 1 })).status).toBe(200);
     expect(recents.lire(M, r.id)?.oublier_a).toBe(horloge + 86_400_000);
     const e = recents.ajouter(M, "Entier ?", { phrase: "Voici.", pieces: [PIECE_METEO, PIECE_VIGNETTE] })!;
     expect((await post("/toile/recents/jeter", { recent_id: e.id })).status).toBe(200);
@@ -216,6 +222,15 @@ describe("les écrans du mur", () => {
     expect((await post("/toile/recents/jeter", { recent_id: r.id })).status).toBe(403);
     roleCourant = MUR;
     expect(recents.lire(M, r.id)?.oublier_a).toBeUndefined();
+  });
+
+  it("rouvrir après avoir jeté la pièce 0 : le plan rouvert n'a plus la pièce 0", async () => {
+    const r = recents.ajouter(M, "Deux ?", { phrase: "Voici.", pieces: [PIECE_METEO, PIECE_VIGNETTE] })!;
+    await post("/toile/recents/jeter", { recent_id: r.id, piece: 0 });
+    await post("/toile/recents/rouvrir", { id: r.id });
+    expect(rouvertes.at(-1)?.pieces.map((p) => p.type)).toEqual(["vignette"]);
+    const l: any = await (await get("/toile/recents")).json();
+    expect(l.recents.find((x: any) => x.id === r.id).pieces).toEqual([{ type: "vignette" }]);
   });
 
   it("rouvrir rend le recent_id du Récent frais quand le cœur le connaît", async () => {

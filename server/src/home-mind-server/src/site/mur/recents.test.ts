@@ -177,21 +177,34 @@ describe("les Récents du mur", () => {
     expect(r.lire("m1", b.id)).toBeUndefined();
   });
 
-  it("jeterElement avec une pièce : elle est retirée du plan gardé ; la dernière part, l'élément est oublié", () => {
+  it("jeterElement avec une pièce : elle est notée jetée, les indices restent stables, la rejouer ne fait rien", () => {
     const t = Date.UTC(2026, 11, 1);
     const r = new RecentsMur({ now: () => t });
     const plan = { phrase: "x", pieces: [piece("meteo", { lieu: "maison" }), piece("vignette", { id: "c1" })] };
     const a = r.ajouter("m1", "deux pièces", plan)!;
-    expect(a.pieces).toHaveLength(2);
     expect(r.jeterElement("m1", a.id, t, 0)).toBe(true);
-    expect(r.lire("m1", a.id)).toMatchObject({ pieces: [{ type: "vignette" }] });
+    expect(r.jeterElement("m1", a.id, t, 0)).toBe(true);
+    expect(r.lire("m1", a.id)).toMatchObject({ jetees: [0] });
+    expect(r.lire("m1", a.id)?.pieces).toHaveLength(2);
     expect(r.lire("m1", a.id)?.oublier_a).toBeUndefined();
-    expect(r.jeterElement("m1", a.id, t, 0)).toBe(true);
-    expect(r.lire("m1", a.id)?.oublier_a).toBe(t + 86_400_000);
     // Une pièce au-delà de celles qui sont gardées : rien ne change.
-    const b = r.ajouter("m1", "une pièce", PLAN)!;
-    expect(r.jeterElement("m1", b.id, t, 2)).toBe(true);
-    expect(r.lire("m1", b.id)).toMatchObject({ pieces: [{ type: "meteo" }] });
+    expect(r.jeterElement("m1", a.id, t, 2)).toBe(true);
+    expect(r.lire("m1", a.id)?.jetees).toEqual([0]);
+  });
+
+  it("jeter toutes les pièces pose l'oubli, et les pièces jetées survivent à un redémarrage", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recents-"));
+    const fichier = path.join(dir, "mur-recents.json");
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ fichier, now: () => t });
+    const plan = { phrase: "x", pieces: [piece("meteo"), piece("vignette", { id: "c1" }), piece("meteo", { lieu: "x" })] };
+    const a = r.ajouter("m1", "trois", plan)!;
+    r.jeterElement("m1", a.id, t, 0);
+    r.jeterElement("m1", a.id, t, 2);
+    expect(new RecentsMur({ fichier, now: () => t }).lire("m1", a.id)).toMatchObject({ jetees: [0, 2] });
+    expect(r.lire("m1", a.id)?.oublier_a).toBeUndefined();
+    r.jeterElement("m1", a.id, t, 1);
+    expect(r.lire("m1", a.id)?.oublier_a).toBe(t + 86_400_000);
   });
 
   it("un JSON cassé est mis de côté en .casse avant la première écriture, une seule fois", () => {

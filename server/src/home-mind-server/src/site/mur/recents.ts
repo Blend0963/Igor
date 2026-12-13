@@ -43,6 +43,8 @@ export interface Recent {
   epingle: boolean;
   /** Jetée à la corbeille : oubliée à cette date (ms). Absent : gardée les 30 jours. */
   oublier_a?: number;
+  /** Les pièces (par rang dans `pieces`) dont la fenêtre est jetée : les rangs restent stables, rouvrir les laisse de côté. */
+  jetees?: number[];
 }
 
 /** Les types qui n'ont pas de sens rouverts (une question ou un formulaire du moment, des commandes passées). */
@@ -57,7 +59,8 @@ function lireRecent(x: unknown): Recent | undefined {
     if (!objet(p) || !(TYPES_PIECES as readonly string[]).includes(String(p.type)) || !objet(p.ref)) continue;
     pieces.push({ type: p.type as TypePiece, ref: p.ref, ...(typeof p.titre === "string" ? { titre: p.titre.slice(0, 80) } : {}) });
   }
-  return { id: x.id, a: x.a, question: texte(x.question, 500), phrase: texte(x.phrase, 300), pieces, epingle: x.epingle === true, ...(typeof x.oublier_a === "number" && Number.isFinite(x.oublier_a) ? { oublier_a: x.oublier_a } : {}) };
+  const jetees = Array.isArray(x.jetees) ? [...new Set(x.jetees.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < pieces.length))].sort((a, b) => a - b) : [];
+  return { id: x.id, a: x.a, question: texte(x.question, 500), phrase: texte(x.phrase, 300), pieces, epingle: x.epingle === true, ...(typeof x.oublier_a === "number" && Number.isFinite(x.oublier_a) ? { oublier_a: x.oublier_a } : {}), ...(jetees.length ? { jetees } : {}) };
 }
 
 export class RecentsMur {
@@ -151,17 +154,18 @@ export class RecentsMur {
   /**
    * Une fenêtre part à la corbeille : l'oubli se pose sur l'élément EN PLACE (même id, même date), un jour après `now`,
    * sans jamais reculer un oubli déjà posé : une jetée rejouée ne change rien. Avec `piece`, cette pièce est retirée du
-   * plan gardé, et l'élément n'est oublié que quand il n'en reste plus. Une épinglée n'est jamais touchée.
+   * plan gardé, et l'élément n'est oublié que quand toutes sont jetées. Une épinglée n'est jamais touchée.
    * Faux si l'élément est inconnu pour ce mur.
    */
   jeterElement(mur: string, id: string, now: number = this.now, piece?: number): boolean {
     const r = this.balayer(mur).find((x) => x.id === id);
     if (!r) return false;
     if (r.epingle) return true;
-    if (piece !== undefined && piece < r.pieces.length && r.pieces.length > 1) {
-      r.pieces.splice(piece, 1);
-    } else if (piece !== undefined && piece >= r.pieces.length) {
-      return true;
+    if (piece !== undefined) {
+      // Une pièce au-delà de celles qui sont gardées, ou déjà jetée : rien ne change.
+      if (piece >= r.pieces.length || r.jetees?.includes(piece)) return true;
+      r.jetees = [...(r.jetees ?? []), piece].sort((a, b) => a - b);
+      if (r.jetees.length >= r.pieces.length) r.oublier_a = Math.min(r.oublier_a ?? Infinity, now + CORBEILLE_MS);
     } else {
       r.oublier_a = Math.min(r.oublier_a ?? Infinity, now + CORBEILLE_MS);
     }
@@ -203,5 +207,8 @@ export class RecentsMur {
     return this.liste(mur).filter((r) => r.epingle);
   }
 }
+
+/** Les pièces d'un Récent qui ne sont pas jetées (ce que la page montre et ce que rouvrir recompose). */
+export const piecesVivantes = (r: Recent): PieceGardee[] => r.pieces.filter((_, i) => !r.jetees?.includes(i));
 
 export const fichierRecents = (dataDir: string): string => path.join(dataDir, FICHIER_RECENTS);

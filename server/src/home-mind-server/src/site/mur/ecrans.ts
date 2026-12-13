@@ -45,7 +45,7 @@ import { PhraseQuota } from "../../llm/phrase.js";
 import { AGIR_PAR_JOUR, AGIR_PAR_MINUTE } from "../../pieces/agir-routes.js";
 import { VIDES } from "./reglages-moments.js";
 import type { SourcePassages } from "./passages.js";
-import type { RecentsMur, Recent } from "./recents.js";
+import { piecesVivantes, type RecentsMur, type Recent } from "./recents.js";
 
 export interface PorteeMur {
   lisible: (id: string) => boolean;
@@ -422,7 +422,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   router.get("/toile/recents", (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
-    res.json({ recents: d.recents.liste(g.appareil).map(({ id, a, question, phrase, pieces, epingle, oublier_a }) => ({ id, a, question, phrase, epingle, ...(oublier_a !== undefined ? { oublier_a } : {}), pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })) });
+    res.json({ recents: d.recents.liste(g.appareil).map((r) => ({ ...r, pieces: piecesVivantes(r) })).map(({ id, a, question, phrase, pieces, epingle, oublier_a }) => ({ id, a, question, phrase, epingle, ...(oublier_a !== undefined ? { oublier_a } : {}), pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })) });
   });
 
   const lireId = (req: Request): string | undefined => {
@@ -439,7 +439,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(id ? 404 : 400).json({ error: id ? "inconnu" : "bad request" });
       return;
     }
-    const plan = await d.rouvrir(g.role, g.appareil, r).catch(() => undefined);
+    const plan = await d.rouvrir(g.role, g.appareil, { ...r, pieces: piecesVivantes(r) }).catch(() => undefined);
     if (!plan) {
       res.status(410).json({ error: "plus disponible" });
       return;
