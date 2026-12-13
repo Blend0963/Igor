@@ -21,8 +21,8 @@ describe("les routes du mode lecture", () => {
     const r = Router();
     const oneShot = vi.fn(async () => "Résumé.");
     mountLecture(r, "/toile", {
-      pages: new PagesMur(), images: new RelaisImages({ resoudre: async () => ["93.184.216.34"], transport }), oneShot,
-      prendre: () => o.plafond !== false, envoyer: () => 1, resoudre: async () => ["93.184.216.34"], transport,
+      pages: new PagesMur(), images: new RelaisImages({ resoudre: async () => ["203.0.113.10"], transport }), oneShot,
+      prendre: () => o.plafond !== false, envoyer: () => 1, resoudre: async () => ["203.0.113.10"], transport,
       chercher: async () => ({ ok: true, resultats: [] }),
     }, (_req, res) => (o.garde === false ? (res.status(403).json({}), undefined) : "mur"));
     const app = express().use(r);

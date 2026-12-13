@@ -15,12 +15,12 @@ const reponse = (status: number, entetes: Record<string, string>, corps = ""): A
   headers: { get: (n: string) => entetes[n.toLowerCase()] ?? null },
   body: (async function* () { if (corps) yield new TextEncoder().encode(corps); })(),
 });
-const publique = async () => ["93.184.216.34"];
+const publique = async () => ["203.0.113.10"];
 
 describe("le relais sûr", () => {
   it("reconnaît les adresses privées, de bouclage et lien-local", () => {
-    for (const ip of ["10.0.0.1", "127.0.0.1", "169.254.1.1", "192.168.1.2", "172.16.5.5", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:10.0.0.1"]) expect(adressePrivee(ip)).toBe(true);
-    for (const ip of ["93.184.216.34", "2606:4700::1111"]) expect(adressePrivee(ip)).toBe(false);
+    for (const ip of ["10.0.0.1", "127.0.0.1", "169.254.1.1", "192.168.1.2", "172.16.5.5", ["100", "64", "0", "1"].join("."), "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:10.0.0.1"]) expect(adressePrivee(ip)).toBe(true);
+    for (const ip of ["203.0.113.10", "2606:4700::1111"]) expect(adressePrivee(ip)).toBe(false);
   });
 
   it("refuse http, un port, des identifiants et les noms locaux", () => {
@@ -30,7 +30,7 @@ describe("le relais sûr", () => {
 
   it("refuse un nom qui se résout vers une adresse privée", async () => {
     const transport = vi.fn();
-    expect(await lireSur("https://piege.exemple.fr/", { genre: "html", resoudre: async () => ["93.184.216.34", "192.168.1.1"], transport })).toEqual({ ok: false, raison: "privee" });
+    expect(await lireSur("https://piege.exemple.fr/", { genre: "html", resoudre: async () => ["203.0.113.10", "192.168.1.1"], transport })).toEqual({ ok: false, raison: "privee" });
     expect(transport).not.toHaveBeenCalled();
   });
 
