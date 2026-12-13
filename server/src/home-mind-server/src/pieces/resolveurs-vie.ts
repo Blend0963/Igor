@@ -113,7 +113,7 @@ export async function resoudrePage(ref: Record<string, unknown>): Promise<Resolu
   // Publique seulement (https, 443, ni nom local ni adresse privée, ni la maison) : la pièce s'ouvre dans le vrai
   // navigateur du mur, et l'adresse vient du modèle. La route d'ouverture revérifie en résolvant le nom.
   const u = adresseAcceptable(String(ref.url ?? ""));
-  if (!u || hotesMaison().includes(u.hostname.replace(/^\[|\]$/g, "").toLowerCase())) return { ok: false, erreur: "Adresse refusée (seules les pages publiques s'ouvrent ici)." };
+  if (!u || hotesMaison().includes(u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase())) return { ok: false, erreur: "Adresse refusée (seules les pages publiques s'ouvrent ici)." };
   return { ok: true, donnees: { url: u.toString(), site: u.hostname.replace(/^www\./, "") }, resume: `page de ${u.hostname}`, titre: u.hostname.replace(/^www\./, "") };
 }
 

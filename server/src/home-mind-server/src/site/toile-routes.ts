@@ -54,6 +54,8 @@ export interface ToileDeps {
   niveau1?: ReadonlyArray<(question: string, o: { appareil?: string; role: Role }) => Promise<PlanToile | undefined>>;
   /** Les questions en attente, par mur (pieces/question-attente.ts). */
   questions?: QuestionsEnAttente;
+  /** Le compte des tours du jour du mur (les essais) ; sinon TOURS_PAR_JOUR. */
+  tours?: PlafondToile;
   now?: () => number;
   /** Écrans du mur (B1) : chaque plan publié par ce mur, pour ses Récents (site/mur/recents.ts). */
   apresPlan?: (appareil: string, question: string, plan: PlanToile) => void;
@@ -154,7 +156,7 @@ export function createToileRouter(d: ToileDeps): Router {
   const now = d.now ?? Date.now;
   const corps = express.json({ limit: "8kb" });
   const demandes: number[] = [];
-  const toursDuJour = new PlafondToile(TOURS_PAR_JOUR, now);
+  const toursDuJour = d.tours ?? new PlafondToile(TOURS_PAR_JOUR, now);
   const questions = d.questions ?? new QuestionsEnAttente(now);
 
   router.use("/toile", (_req, res, next) => {
@@ -211,9 +213,13 @@ export function createToileRouter(d: ToileDeps): Router {
       return;
     }
     // Le plafond du jour compte les tours de Mistral demandés par le mur (plus de second appel).
-    // Le compte des tours du routeur d'abord : le plafond partagé (avec le résumé, la recherche) n'est pris que si
-    // le tour part vraiment (M-3).
-    if (!toursDuJour.prendre() || !d.plafond.prendre()) {
+    // Le compte des tours du routeur d'abord (M-3) ; le plafond partagé (avec le résumé, la recherche) ne compte qu'un tour qui part : s'il refuse, le tour du jour pris est rendu (M-b).
+    if (!toursDuJour.prendre()) {
+      res.status(429).json({ error: "plafond" });
+      return;
+    }
+    if (!d.plafond.prendre()) {
+      toursDuJour.rendre();
       res.status(429).json({ error: "plafond" });
       return;
     }

@@ -137,6 +137,25 @@ describe("POST /toile/demander", () => {
     expect(b.questions.at(-1)).toBe("Cave (ma réponse à votre question « Quelle lampe ? »)");
   });
 
+  it("M-b : un plafond partagé qui refuse rend le tour du jour pris", async () => {
+    b.server.close();
+    b = await monter(0);
+    b.server.close();
+    // Un seul tour du jour pour ce banc : s'il était perdu au premier refus, le second échouerait.
+    b.d.tours = new PlafondToile(1, () => Date.UTC(2026, 11, 12, 10, 0));
+    const express2 = (await import("express")).default;
+    const app = express2();
+    app.use((req: Request, res: Response, next: NextFunction) => { (req as Request & { role?: Role }).role = roleCourant; res.locals.murDevice = "m".repeat(24); next(); });
+    app.use("/mur/api", createToileRouter(b.d));
+    b.server = app.listen(0);
+    await new Promise<void>((r) => b.server.once("listening", () => r()));
+    b.url = `http://127.0.0.1:${(b.server.address() as AddressInfo).port}/mur/api`;
+    expect((await post("/toile/demander", { question: "compare ma conso" })).status).toBe(429);
+    expect(b.d.tours.compte()).toBe(0);
+    b.d.plafond = new PlafondToile(200, () => Date.UTC(2026, 11, 12, 10, 0));
+    expect((await post("/toile/demander", { question: "compare ma conso" })).status).toBe(200);
+  });
+
   it("M-5 : le niveau 1 B2 passe par apresPlan (Récents) ; la question d'Igor passe avant la musique", async () => {
     const vus: string[] = [];
     const niveau1: string[] = [];

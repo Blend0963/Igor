@@ -168,6 +168,13 @@ describe("le relais sûr : relecture de sécurité (I-4, M-4)", () => {
     expect(await lireSur("https://igor.exemple.fr/", { genre: "html", resoudre, transport, env })).toEqual({ ok: false, raison: "privee" });
     expect(await lireSur("https://ha.exemple.fr/", { genre: "html", resoudre, transport, env })).toEqual({ ok: false, raison: "privee" });
     expect(await lireSur("https://piege.exemple.fr/", { genre: "html", resoudre, transport, env })).toEqual({ ok: false, raison: "privee" });
+    // M-d : le point final d'un nom ne fait pas passer la maison.
+    // (Le nom avec son point se résout ailleurs que la maison : seul le nom peut le refuser.)
+    const pointe = async (h: string) => (h.endsWith(".") ? ["203.0.113.99"] : ["198.51.100.7"]);
+    expect(await lireSur("https://igor.exemple.fr./", { genre: "html", resoudre: pointe, transport, env })).toEqual({ ok: false, raison: "privee" });
+    const { verifierPublique } = await import("./fetch-sur.js");
+    expect(await verifierPublique("https://IGOR.exemple.fr./", { resoudre: pointe, env })).toEqual({ ok: false, raison: "privee" });
+    expect(await verifierPublique("https://ha.exemple.fr./x", { resoudre: pointe, env })).toEqual({ ok: false, raison: "privee" });
     expect(transport).not.toHaveBeenCalled();
   });
 });

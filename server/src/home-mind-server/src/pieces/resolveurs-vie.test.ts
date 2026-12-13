@@ -53,6 +53,15 @@ describe("les pièces de la vie", () => {
     expect((await resoudre("page", { url: "https://www.exemple.fr/a" }, ctx())).ok).toBe(true);
     expect((await resoudre("page", { url: "http://exemple.fr" }, ctx())).ok).toBe(false);
     // Une adresse privée ou locale venue du modèle ne devient jamais une pièce page (I-2).
+    // M-d : l'hôte public du site, même écrit avec un point final, n'est pas une page.
+    const avant = process.env.SITE_PUBLIC_HOST;
+    process.env.SITE_PUBLIC_HOST = "igor.exemple.fr";
+    try {
+      expect((await resoudre("page", { url: "https://igor.exemple.fr./a" }, ctx())).ok).toBe(false);
+      expect((await resoudre("page", { url: "https://igor.exemple.fr/a" }, ctx())).ok).toBe(false);
+    } finally {
+      if (avant === undefined) delete process.env.SITE_PUBLIC_HOST; else process.env.SITE_PUBLIC_HOST = avant;
+    }
     for (const url of ["https://192.168.1.1/", "https://[fd00::1]/", "https://routeur.lan/", "https://nas/", "https://exemple.fr:8443/"]) expect([url, (await resoudre("page", { url }, ctx())).ok]).toEqual([url, false]);
   });
 });

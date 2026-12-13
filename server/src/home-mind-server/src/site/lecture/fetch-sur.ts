@@ -65,9 +65,9 @@ export function adressePrivee(ip: string): boolean {
 export function hotesMaison(env: NodeJS.ProcessEnv = process.env): string[] {
   const hotes = new Set<string>();
   const site = (env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase();
-  if (site) hotes.add(site.replace(/:\d+$/, ""));
+  if (site) hotes.add(site.replace(/:\d+$/, "").replace(/\.$/, ""));
   for (const brut of [env.HA_URL, env.HA_EXTERNAL_URL]) {
-    try { if (brut) hotes.add(new URL(brut).hostname.replace(/^\[|\]$/g, "").toLowerCase()); } catch { /* illisible : rien */ }
+    try { if (brut) hotes.add(new URL(brut).hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase()); } catch { /* illisible : rien */ }
   }
   return [...hotes].filter(Boolean);
 }
@@ -94,6 +94,10 @@ async function adressesMaison(hotes: string[], resoudre: Resoudre): Promise<Set<
  * L'adresse, si elle est publique de bout en bout : acceptable (https, 443, nom non local), toutes ses adresses
  * résolues publiques, et ni un hôte ni une adresse de la maison. Rend la raison du refus sinon. Pour ce qui
  * s'ouvre ailleurs que dans le relais (le vrai navigateur du mur, le téléphone).
+ *
+ * Pour /pages/ouvrir, c'est une défense en profondeur : le navigateur du mur résout le nom lui-même (un nom qui
+ * change d'adresse entre cette vérification et l'ouverture n'est pas arrêté ici) ; ce qui protège d'abord, c'est
+ * que l'adresse soit https, sur le port 443, et ni un nom local ni une adresse privée écrite en clair.
  */
 export async function verifierPublique(brut: string, o: { resoudre?: Resoudre; env?: NodeJS.ProcessEnv } = {}): Promise<{ ok: true; url: URL } | { ok: false; raison: Raison }> {
   const url = adresseAcceptable(brut);
@@ -104,7 +108,8 @@ export async function verifierPublique(brut: string, o: { resoudre?: Resoudre; e
     return { ok: false, raison: hote && ((isIP(hote) && adressePrivee(hote)) || NOMS_LOCAUX.test(hote) || !hote.includes(".")) ? "privee" : "adresse" };
   }
   const resoudre = o.resoudre ?? resoudreParDefaut;
-  const hote = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  // Sans le point final (« igor.exemple.fr. » est le même hôte) avant de comparer à la maison.
+  const hote = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   const maison = hotesMaison(o.env);
   if (maison.includes(hote)) return { ok: false, raison: "privee" };
   let adresses: string[];
@@ -187,7 +192,7 @@ export async function lireSur(brut: string, o: { genre: "html" | "image"; resoud
       if (adresses.some(adressePrivee)) return { ok: false, raison: "privee" };
       // La maison elle-même (l'hôte public du site, Home Assistant) : jamais, même publique.
       if (maison.length) {
-        if (maison.includes(hote.toLowerCase())) return { ok: false, raison: "privee" };
+        if (maison.includes(hote.replace(/\.$/, "").toLowerCase())) return { ok: false, raison: "privee" };
         const siennes = await adressesMaison(maison, resoudre);
         if (adresses.some((a) => siennes.has(a.toLowerCase()))) return { ok: false, raison: "privee" };
       }
