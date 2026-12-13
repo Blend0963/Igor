@@ -12,3 +12,6 @@ html[data-mur] .links { display: none !important; }
 html[data-mur] body { overscroll-behavior: contain; -webkit-user-select: none; user-select: none; }
 html[data-mur] input, html[data-mur] textarea, html[data-mur] [contenteditable] { -webkit-user-select: text; user-select: text; }
 html[data-mur] button, html[data-mur] a, html[data-mur] input[type="checkbox"], html[data-mur] select { touch-action: manipulation; }
+/* Aucune rangée de boutons coupée au mur : les filtres et les sélecteurs passent à la ligne. */
+html[data-mur] .tri { flex-wrap: wrap !important; overflow: visible !important; }
+html[data-mur] .carte .seg { flex-wrap: wrap !important; overflow: visible !important; }
