@@ -1,8 +1,8 @@
 /**
  * « Réglages d'Igor », la section « Le mur » : ce que le mur propose, et le compteur du jour.
  *
- *   GET /site/api/reglages/mur  → { sujets_coupes: string[], compteur: boolean }
- *   PUT /site/api/reglages/mur  { sujets_coupes, compteur } → la même forme, relue
+ *   GET /site/api/reglages/mur  → { sujets_coupes: string[], compteur: boolean, silences: { sujet: jusqu'à_ms } }
+ *   PUT /site/api/reglages/mur  { sujets_coupes, compteur, reactiver?: string[] } → la même forme, relue
  *
  * Lu et écrit par `MemoireMur` (site/mur/memoire-mur.ts), l'instance du cœur partagée avec le mur. Droit :
  * celui de la page « Appareils », un rôle qui n'est pas un appareil (donc jamais le rôle `wall`), et, une fois le
@@ -23,29 +23,36 @@ export interface ReglagesMurDeps {
 }
 
 type Asked = Request & { who?: Identity; role?: Role };
-type Lecture = { sujets_coupes: string[]; compteur: boolean };
+type Corps = { sujets_coupes: string[]; compteur: boolean; reactiver: string[] };
+type Lecture = { sujets_coupes: string[]; compteur: boolean; silences: Record<string, number> };
 
 const lire = (m: MemoireMur): Lecture => ({
   sujets_coupes: SUJETS_PROPOSITIONS.filter((s) => m.sujetsCoupes.has(s)),
   compteur: m.compteurVisible,
+  silences: m.silences(),
 });
 
 /** Le corps relu strictement, ou la raison du refus. */
-export function lireCorps(corps: unknown): { ok: true; valeur: Lecture } | { ok: false; erreur: string } {
+export function lireCorps(corps: unknown): { ok: true; valeur: Corps } | { ok: false; erreur: string } {
   if (!corps || typeof corps !== "object" || Array.isArray(corps)) return { ok: false, erreur: "un objet { sujets_coupes, compteur } est attendu" };
   const c = corps as Record<string, unknown>;
-  if (Object.keys(c).some((k) => k !== "sujets_coupes" && k !== "compteur")) return { ok: false, erreur: "champ inconnu" };
+  if (Object.keys(c).some((k) => k !== "sujets_coupes" && k !== "compteur" && k !== "reactiver")) return { ok: false, erreur: "champ inconnu" };
   if (typeof c.compteur !== "boolean") return { ok: false, erreur: "compteur : vrai ou faux attendu" };
-  const l = c.sujets_coupes;
-  if (!Array.isArray(l) || l.length > SUJETS_PROPOSITIONS.length) return { ok: false, erreur: "sujets_coupes : une liste de sujets attendue" };
   const connus = new Set<string>(SUJETS_PROPOSITIONS);
-  const vus = new Set<string>();
-  for (const s of l) {
-    if (typeof s !== "string" || !connus.has(s)) return { ok: false, erreur: "sujet inconnu" };
-    vus.add(s);
-  }
-  if (vus.size !== l.length) return { ok: false, erreur: "sujet répété" };
-  return { ok: true, valeur: { sujets_coupes: SUJETS_PROPOSITIONS.filter((s) => vus.has(s)), compteur: c.compteur } };
+  const liste = (v: unknown, nom: string): { ok: true; v: Set<string> } | { ok: false; erreur: string } => {
+    if (!Array.isArray(v) || v.length > SUJETS_PROPOSITIONS.length) return { ok: false, erreur: `${nom} : une liste de sujets attendue` };
+    const vus = new Set<string>();
+    for (const x of v) {
+      if (typeof x !== "string" || !connus.has(x)) return { ok: false, erreur: "sujet inconnu" };
+      vus.add(x);
+    }
+    return vus.size !== v.length ? { ok: false, erreur: "sujet répété" } : { ok: true, v: vus };
+  };
+  const a = liste(c.sujets_coupes, "sujets_coupes");
+  if (!a.ok) return a;
+  const b = c.reactiver === undefined ? { ok: true as const, v: new Set<string>() } : liste(c.reactiver, "reactiver");
+  if (!b.ok) return b;
+  return { ok: true, valeur: { sujets_coupes: SUJETS_PROPOSITIONS.filter((s) => a.v.has(s)), compteur: c.compteur, reactiver: SUJETS_PROPOSITIONS.filter((s) => b.v.has(s)) } };
 }
 
 export function reglagesMurRouter(deps: ReglagesMurDeps): Router {
@@ -83,6 +90,7 @@ export function reglagesMurRouter(deps: ReglagesMurDeps): Router {
       const voulu = r.valeur.sujets_coupes.includes(s);
       if (voulu !== avant.sujets_coupes.includes(s)) m.coupeSujet(s, voulu);
     }
+    for (const s of r.valeur.reactiver) m.reactiver(s);
     if (r.valeur.compteur !== avant.compteur) m.compteurVisible = r.valeur.compteur;
     deps.log(`[site] ${req.who!.user} a réglé les propositions du mur`);
     res.json(lire(m));

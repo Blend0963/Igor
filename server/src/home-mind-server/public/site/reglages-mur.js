@@ -16,14 +16,15 @@
   function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
   function say(text) { $("mur-msg").textContent = text || ""; }
   function why(r) {
-    throw new Error(r.status === 403 ? "Ces réglages sont réservés au propriétaire d'Igor." : r.status === 503 ? "Le mur n'est pas branché : ses réglages sont indisponibles." : "La demande a échoué.");
+    throw new Error(r.status === 403 ? "Ces réglages sont réservés au propriétaire d'Igor." : r.status === 503 ? "Le mur n'est pas branché : ses réglages sont indisponibles." : "Réglages du mur indisponibles");
   }
   function ask(method, body) {
     var o = { method: method, credentials: "same-origin", headers: {} };
     if (method !== "GET") o.headers["X-Igor-Site"] = "1";
     if (body !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
-    return fetch(API, o).then(function (r) { return r.ok ? r.json() : why(r); });
+    return fetch(API, o).catch(function () { throw new Error("Réglages du mur indisponibles"); }).then(function (r) { return r.ok ? r.json() : why(r); });
   }
+  function courants() { return etat.sujets_coupes.slice(); }
   function draw() {
     var box = $("mur-form"); box.textContent = "";
     var c = el("div", "c", box);
@@ -37,6 +38,18 @@
       l.appendChild(document.createTextNode(s[1]));
       l.htmlFor = cb.id;
       el("div", "m", f, s[2]);
+      var fin = etat.silences && etat.silences[s[0]];
+      if (typeof fin === "number") {
+        var ligne = el("div", "row", f);
+        el("span", "tag wait", ligne, "En silence jusqu'au " + new Date(fin).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + " " + new Date(fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
+        var re = el("button", "", ligne, "Réactiver"); re.type = "button";
+        re.addEventListener("click", function () {
+          re.disabled = true; say("");
+          ask("PUT", { sujets_coupes: courants(), compteur: etat.compteur, reactiver: [s[0]] })
+            .then(function (r) { etat = r; draw(); })
+            .catch(function (e) { say(e.message); re.disabled = false; });
+        });
+      }
       boxes[s[0]] = cb;
     });
     var f = el("div", "f", c), l = el("label", "", f);
@@ -58,5 +71,5 @@
     });
   }
   ask("GET").then(function (r) { etat = r; $("mur").hidden = false; draw(); })
-    .catch(function (e) { if (/réservés|branché/.test(e.message)) { $("mur").hidden = false; say(e.message); } });
+    .catch(function (e) { $("mur").hidden = false; say(e && e.message ? e.message : "Réglages du mur indisponibles"); });
 })();

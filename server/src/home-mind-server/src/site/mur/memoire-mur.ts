@@ -171,6 +171,23 @@ export class MemoireMur {
     this.ecrire();
   }
 
+  /** Les sujets en silence après deux « Non » (jusqu'à quand, en ms), sans ceux dont le silence est fini. */
+  silences(now: number = Date.now()): Record<string, number> {
+    const r: Record<string, number> = {};
+    for (const s of SUJETS_PROPOSITIONS) {
+      const t = this.coupesJusqua.get(s);
+      if (t !== undefined && now < t) r[s] = t;
+    }
+    return r;
+  }
+
+  /** Lève le silence des « Non » d'un sujet (sans toucher à « coupé dans les réglages »). */
+  reactiver(sujet: string): void {
+    if (!SUJETS.has(sujet)) return;
+    const avait = this.coupesJusqua.delete(sujet) || this.nons.delete(sujet);
+    if (avait) this.ecrire();
+  }
+
   get compteurVisible(): boolean {
     return this.compteur;
   }

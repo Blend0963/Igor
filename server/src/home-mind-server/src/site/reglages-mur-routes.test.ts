@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import { parseRoles, type Role } from "./roles.js";
 import { MemoireMur } from "./mur/memoire-mur.js";
 import { reglagesMurRouter } from "./reglages-mur-routes.js";
+import { createSiteRouter } from "./router.js";
 
 const ROLES = parseRoles({ roles: [
   { name: "proprietaire", groups: ["admins"], read: ["*"], pages: ["commandes", "appareils"] },
@@ -14,7 +15,7 @@ const ROLES = parseRoles({ roles: [
 ] });
 const role = (n: string): Role => ROLES.find((r) => r.name === n)!;
 
-let memoire: MemoireMur;
+let memoire: MemoireMur | undefined;
 let proprio: string | undefined;
 let server: Server, base = "";
 beforeEach(() => { memoire = new MemoireMur(); proprio = undefined; });
@@ -41,18 +42,18 @@ describe("Réglages d'Igor : le mur", () => {
     const r = await call("GET", owner);
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");
-    expect(await r.json()).toEqual({ sujets_coupes: [], compteur: true });
+    expect(await r.json()).toEqual({ sujets_coupes: [], compteur: true, silences: {} });
   });
 
   it("PUT valide puis GET rend la même valeur, et la mémoire du mur la voit", async () => {
     const put = await call("PUT", owner, { sujets_coupes: ["muette", "depart"], compteur: false });
     expect(put.status).toBe(200);
-    expect(await put.json()).toEqual({ sujets_coupes: ["depart", "muette"], compteur: false });
-    expect(await (await call("GET", owner)).json()).toEqual({ sujets_coupes: ["depart", "muette"], compteur: false });
-    expect(memoire.coupe("depart")).toBe(true);
-    expect(memoire.compteurVisible).toBe(false);
+    expect(await put.json()).toEqual({ sujets_coupes: ["depart", "muette"], compteur: false, silences: {} });
+    expect(await (await call("GET", owner)).json()).toEqual({ sujets_coupes: ["depart", "muette"], compteur: false, silences: {} });
+    expect(memoire!.coupe("depart")).toBe(true);
+    expect(memoire!.compteurVisible).toBe(false);
     await call("PUT", owner, { sujets_coupes: [], compteur: true });
-    expect(memoire.coupe("depart")).toBe(false);
+    expect(memoire!.coupe("depart")).toBe(false);
   });
 
   it("un sujet inconnu, répété ou mal typé, un champ en trop ou manquant : 400, rien n'est changé", async () => {
@@ -64,7 +65,7 @@ describe("Réglages d'Igor : le mur", () => {
       expect((await call("PUT", owner, corps)).status, JSON.stringify(corps)).toBe(400);
     }
     expect((await call("PUT", owner, "{pas du json")).status).toBe(400);
-    expect(await (await call("GET", owner)).json()).toEqual({ sujets_coupes: [], compteur: true });
+    expect(await (await call("GET", owner)).json()).toEqual({ sujets_coupes: [], compteur: true, silences: {} });
   });
 
   it("refuse le rôle du mur, un rôle sans la page, un inconnu et un autre que le propriétaire réglé", async () => {
@@ -85,8 +86,56 @@ describe("Réglages d'Igor : le mur", () => {
 
   it("garde le silence des « Non » d'un sujet que la sauvegarde ne touche pas", async () => {
     const t = Date.now();
-    memoire.non("homelab", t); memoire.non("homelab", t + 1);
+    memoire!.non("homelab", t); memoire!.non("homelab", t + 1);
     await call("PUT", owner, { sujets_coupes: ["depart"], compteur: true });
-    expect(memoire.coupe("homelab")).toBe(true);
+    expect(memoire!.coupe("homelab")).toBe(true);
+  });
+
+  it("GET rend les silences des deux « Non » non expirés, et « reactiver » les efface", async () => {
+    const t = Date.now();
+    memoire!.non("homelab", t - 1000); memoire!.non("homelab", t);
+    memoire!.non("depart", t - 8 * 86_400_000); memoire!.non("depart", t - 8 * 86_400_000 + 1); // expiré
+    const g = await (await call("GET", owner)).json() as { silences: Record<string, number> };
+    expect(Object.keys(g.silences)).toEqual(["homelab"]);
+    expect(g.silences.homelab).toBeGreaterThan(t);
+    const put = await call("PUT", owner, { sujets_coupes: [], compteur: true, reactiver: ["homelab"] });
+    expect(put.status).toBe(200);
+    expect((await put.json() as { silences: object }).silences).toEqual({});
+    expect(memoire!.coupe("homelab")).toBe(false);
+  });
+
+  it("« reactiver » ne touche pas un sujet coupé à la main, et refuse un sujet inconnu", async () => {
+    await call("PUT", owner, { sujets_coupes: ["muette"], compteur: true, reactiver: ["muette"] });
+    expect(memoire!.coupe("muette")).toBe(true);
+    expect((await call("PUT", owner, { sujets_coupes: [], compteur: true, reactiver: ["inconnu"] })).status).toBe(400);
+    expect((await call("PUT", owner, { sujets_coupes: [], compteur: true, reactiver: "homelab" })).status).toBe(400);
+  });
+
+  it("503 quand le mur n'est pas branché", async () => {
+    memoire = undefined;
+    expect((await call("GET", owner)).status).toBe(503);
+    expect((await call("PUT", owner, { sujets_coupes: [], compteur: true })).status).toBe(503);
+  });
+});
+
+describe("Réglages d'Igor : le mur, monté dans createSiteRouter", () => {
+  const roles = parseRoles({ roles: [{ name: "proprietaire", groups: ["admins"], read: ["*"], pages: ["appareils"] }] });
+  let server: Server, base = "";
+  const mem = new MemoireMur();
+  beforeAll(async () => {
+    const app = express();
+    app.use("/site/api", createSiteRouter({ roles, trustedProxies: ["127.0.0.1"], ha: { states: async () => [], call: async () => undefined }, dashboards: async () => new Map(), icon: (async () => undefined) as never, reglagesMur: { memoire: () => mem } } as never));
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/site/api/reglages/mur`;
+  });
+  afterAll(() => server.close());
+  it("la route répond (elle n'est pas masquée par /reglages)", async () => {
+    const h = { "remote-user": "camille", "remote-groups": "admins", "x-igor-site": "1", "content-type": "application/json" };
+    const g = await fetch(base, { headers: h });
+    expect([g.status, await g.json()]).toEqual([200, { sujets_coupes: [], compteur: true, silences: {} }]);
+    const p = await fetch(base, { method: "PUT", headers: h, body: JSON.stringify({ sujets_coupes: ["homelab"], compteur: false }) });
+    expect(p.status).toBe(200);
+    expect(mem.coupe("homelab")).toBe(true);
   });
 });
