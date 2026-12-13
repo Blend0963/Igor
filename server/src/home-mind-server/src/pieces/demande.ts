@@ -2,7 +2,7 @@
  * Ce qu'un tour d'Igor avec écran reçoit pour composer (`ChatRequest.pieces`), et l'accès du site aux données
  * des pièces (la météo d'Igor, les états, les pièces de la maison), posé une fois au démarrage par le cœur.
  */
-import type { Ecran, TypePiece } from "./schema.js";
+import type { Ecran, PieceIgor, TypePiece } from "./schema.js";
 import type { Acteur } from "./actions.js";
 import { JETONS } from "./actions.js";
 import { jetonFiche } from "../site/mur/jetons-mur.js";
@@ -30,6 +30,8 @@ export interface DemandePieces {
   registre?: () => RegistreHa | undefined;
   /** Le résumé de ce que l'écran montre (1 200 caractères au plus), avec les ids des pièces. */
   resumeEcran?: string;
+  /** Appelé après chaque pièce gardée du tour (un remplacement compris) : le plan en cours du mur. Une exception est avalée. */
+  surPiece?: (p: PieceIgor) => void;
 }
 
 export interface AccesPieces {

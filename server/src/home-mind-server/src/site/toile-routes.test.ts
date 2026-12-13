@@ -7,7 +7,8 @@ import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
-import type { Composition } from "../pieces/schema.js";
+import type { Composition, PieceIgor } from "../pieces/schema.js";
+import { EnCoursMur } from "./mur/en-cours.js";
 
 // Le champ `wall` arrive dans roleSchema par une autre équipe : objets construits à la main.
 const role = (o: Partial<Role> & { wall?: boolean }): Role => ({ name: "x", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, disarm: false, admin: false, edit: [], notify: false, sendPosition: false, positions: [], ...o }) as unknown as Role;
@@ -287,6 +288,30 @@ describe("GET /toile/etat", () => {
     roleCourant = VERROUILLE;
     const e = (await (await fetch(b.url + "/toile/etat")).json()) as Record<string, unknown>;
     expect(e).toEqual({ mode: "alarme", version: expect.any(Number) });
+  });
+
+  it("en_cours : les pièces déjà composées, pour le mur clé présente seulement", async () => {
+    const enCours = new EnCoursMur();
+    b.d.enCours = enCours;
+    const appareil = "m".repeat(24);
+    enCours.commencer(appareil, "d1");
+    enCours.ajouter(appareil, "d1", { id: "pAAAAAAAAAA", type: "meteo", sorte: "native", ref: { lieu: "maison" }, donnees: {} } as PieceIgor);
+    const lire = async () => (await (await fetch(b.url + "/toile/etat")).json()) as Record<string, unknown>;
+    const e = await lire();
+    expect(e.en_cours).toMatchObject({ demande: "d1", pieces: [{ id: "pAAAAAAAAAA", type: "meteo" }] });
+    // Clé retirée : le verrou et rien d'autre.
+    b.etats.set("binary_sensor.igor_cle", "off");
+    expect((await lire()).en_cours).toBeUndefined();
+    b.etats.set("binary_sensor.igor_cle", "on");
+    // Un rôle sans `wall` n'y a pas droit.
+    roleCourant = VERROUILLE;
+    expect(Object.keys(await lire()).sort()).toEqual(["mode", "version"]);
+    roleCourant = MUR;
+    // Une demande sans pièce encore : rien à montrer.
+    enCours.commencer(appareil, "d2");
+    expect((await lire()).en_cours).toMatchObject({ demande: "d2", pieces: [] });
+    enCours.finir(appareil);
+    expect((await lire()).en_cours).toBeUndefined();
   });
 
   it("le mur reçoit mode, raison et version", async () => {

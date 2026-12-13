@@ -42,6 +42,8 @@ export interface OptionsCompositeur {
   contexte: ContexteResolution;
   /** Pourquoi cette action ⚡ serait refusée à ce tour (la politique du tour, au moment de la proposition), ou undefined. */
   refusAction?: (outil: string, args: Record<string, unknown>) => string | undefined;
+  /** Appelé après chaque pièce gardée (un remplacement compris) ; une exception est avalée. */
+  surPiece?: (p: PieceIgor) => void;
 }
 
 export class Compositeur {
@@ -79,6 +81,7 @@ export class Compositeur {
       if (this.pieces.length >= maxPieces(this.o.ecran)) return { error: `The screen already holds ${maxPieces(this.o.ecran)} pieces: replace one (remplace: its id) or answer in text.` };
       this.pieces.push(lu.data);
     }
+    try { this.o.surPiece?.(lu.data); } catch { /* le plan en cours ne gêne jamais le tour */ }
     return { ok: true, message: id };
   }
 

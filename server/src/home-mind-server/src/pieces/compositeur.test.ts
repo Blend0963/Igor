@@ -33,6 +33,21 @@ function ctx(over: Partial<ContexteResolution> = {}): ContexteResolution {
 
 const tous = TYPES_PIECES as unknown as TypePiece[];
 
+describe("surPiece : les pièces au fil du tour", () => {
+  it("chaque pièce gardée est annoncée, un refus ne l'est pas, une exception est avalée", async () => {
+    const vues: string[] = [];
+    const c = new Compositeur({ ecran: "mur", types: tous, contexte: ctx(), surPiece: (p) => { vues.push(p.id); } });
+    await c.montrer({ type: "meteo", ref: { lieu: "maison" } });
+    await c.montrer({ type: "meteo", ref: { lieu: "maison" } });
+    expect(vues).toHaveLength(2);
+    const refus = await c.montrer({ type: "inconnu", ref: {} });
+    expect("error" in refus).toBe(true);
+    expect(vues).toHaveLength(2);
+    const qui = new Compositeur({ ecran: "mur", types: tous, contexte: ctx(), surPiece: () => { throw new Error("boum"); } });
+    expect("error" in (await qui.montrer({ type: "meteo", ref: { lieu: "maison" } }))).toBe(false);
+  });
+});
+
 describe("les résolveurs", () => {
   it("météo : la maison par le service d'Igor, jamais une entité weather au hasard", async () => {
     const pour = vi.fn();

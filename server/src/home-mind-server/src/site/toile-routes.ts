@@ -34,6 +34,7 @@ import { lireTypesAnnonces, type Composition, type TypePiece } from "../pieces/s
 import { piecesAcces } from "../pieces/demande.js";
 import type { ContexteResolution, EtatHa } from "../pieces/resolveurs.js";
 import { lieuxMeteo, meteoDuLieu } from "../pieces/resolveurs-base.js";
+import type { EnCoursMur } from "./mur/en-cours.js";
 import { QuestionsEnAttente } from "../pieces/question-attente.js";
 
 export interface ToileDeps {
@@ -61,6 +62,8 @@ export interface ToileDeps {
   log?: (ligne: string) => void;
   /** Écrans du mur (B1) : chaque plan publié par ce mur, pour ses Récents (site/mur/recents.ts). */
   apresPlan?: (appareil: string, question: string, plan: PlanToile) => void;
+  /** Le plan en cours de chaque mur (site/mur/en-cours.ts) : `GET /toile/etat` en rend les pièces déjà composées. */
+  enCours?: EnCoursMur;
 }
 
 export const MAX_QUESTION = 500;
@@ -300,7 +303,13 @@ export function createToileRouter(d: ToileDeps): Router {
       res.json({ mode: alarme ? "alarme" : "verrou", version: e.version });
       return;
     }
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan as PlanToile, d.catalogue(role)) } : {}), raison: e.raison, version: e.version });
+    // Le plan en cours : seulement clé présente (sinon le verrou et rien d'autre), pour CE mur.
+    const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : undefined;
+    const suivi = !alarme && etatCle(d.readState) === "on" && appareil ? d.enCours?.lire(appareil) : undefined;
+    const enCours = suivi
+      ? { demande: suivi.demande, pieces: pourLeRole({ v: 1, phrase: "", pieces: suivi.pieces, suite: [], niveau: 2, raison: "" }, d.catalogue(role)).pieces }
+      : undefined;
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan as PlanToile, d.catalogue(role)) } : {}), ...(enCours ? { en_cours: enCours } : {}), raison: e.raison, version: e.version });
   });
 
   router.post("/toile/touche", (req: AvecRole, res: Response) => {

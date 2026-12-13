@@ -61,9 +61,11 @@ export class TableauToile {
   private affiche?: { mode: ModeToile; depuis: number; numero: number; choix: Choix };
   private version = 0;
 
-  constructor(private readonly now: () => number = Date.now) {}
+  /** `surPublication` : appelé à chaque publication (le plan en cours des murs est vidé, site/mur/en-cours.ts). */
+  constructor(private readonly now: () => number = Date.now, private readonly surPublication?: () => void) {}
 
   publier(plan: Plan, source: SourceToile): void {
+    try { this.surPublication?.(); } catch { /* ne gêne jamais la publication */ }
     this.dernier = { plan, a: this.now(), source, numero: ++this.numero };
   }
 

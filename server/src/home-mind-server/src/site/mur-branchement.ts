@@ -29,6 +29,8 @@ import { createMurRouter } from "./mur-router.js";
 import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
+import { randomUUID } from "node:crypto";
+import { EnCoursMur } from "./mur/en-cours.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
@@ -130,9 +132,11 @@ export function brancherMur(o: {
   const minuterie = setInterval(relire, RELIRE_TABLEAUX_MS);
   minuterie.unref?.();
 
-  const tableau = new TableauToile();
+  // Le plan en cours de chaque mur : vidé à toute publication.
+  const enCours = new EnCoursMur();
+  const tableau = new TableauToile(Date.now, () => enCours.finirTout());
   /** Les pièces d'un tour (ou d'un Récent rouvert) pour CE mur : ses droits clé présente, ses jetons. */
-  const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string): DemandePieces => ({
+  const demandeDuMur = (role: Role, appareil: string, reach: DeviceReach, types: DemandePieces["types"], ecran?: string, demande?: string): DemandePieces => ({
     ecran: "mur",
     types,
     acteur: { porte: "mur", personne: "maison", role: role.name, appareil },
@@ -143,6 +147,8 @@ export function brancherMur(o: {
     ...(o.dataDir ? { reseau: () => chargerReseau(o.dataDir!) } : {}),
     ...(o.ecrans?.registre ? { registre: o.ecrans.registre } : {}),
     ...(ecran ? { resumeEcran: ecran } : {}),
+    // Le plan en cours : chaque pièce gardée est annoncée au mur, sous l'id de CETTE demande.
+    ...(demande ? { surPiece: (p) => enCours.ajouter(appareil, demande, p) } : {}),
   });
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });
   const deps: ToileDeps = {
@@ -157,8 +163,17 @@ export function brancherMur(o: {
       const reach = await o.reachOf(role);
       // Les pièces du tour (llm/pieces-outils.ts) : celles que la page dessine, les droits du mur clé présente,
       // les boutons ⚡ pour CE mur (revérifiés au toucher, pieces/agir-routes.ts).
-      const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran) : undefined;
-      const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
+      const demande = randomUUID();
+      const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran, demande) : undefined;
+      if (pieces) enCours.commencer(d.id, demande);
+      let r;
+      try {
+        r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
+      } catch (e) {
+        // Un tour en échec ne publie rien : son plan en cours est vidé (si c'est encore le sien).
+        if (pieces && enCours.lire(d.id)?.demande === demande) enCours.finir(d.id);
+        throw e;
+      }
       return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}) };
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
@@ -167,6 +182,7 @@ export function brancherMur(o: {
     alarmes: () => regles?.alarmes ?? [],
     plafond: new PlafondToile(),
     tableau,
+    enCours,
     log,
     apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
     ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),

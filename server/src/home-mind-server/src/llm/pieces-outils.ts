@@ -144,6 +144,7 @@ export function creerCompositeur(request: ChatRequest, o: { etatsDeSecours?: () 
     ecran: d.ecran,
     types: d.types,
     contexte,
+    ...(d.surPiece ? { surPiece: d.surPiece } : {}),
     // La politique du tour au moment de la proposition : celle d'un appareil, les mises à jour, l'outil lui-même.
     refusAction: (outil, args) =>
       updateRefusal(outil, args) ??
