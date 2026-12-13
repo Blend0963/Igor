@@ -41,6 +41,7 @@ import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
+import { chargerReseau } from "./mur/reseau.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
@@ -138,6 +139,9 @@ export function brancherMur(o: {
     droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
     lisible: (id) => reach.mayRead(id),
     cartes: catalogue(tableaux, role.dashboards),
+    // Le réseau par VLAN (`reseau.json` de l'atelier, lu côté serveur) et le registre de Home Assistant.
+    ...(o.dataDir ? { reseau: () => chargerReseau(o.dataDir!) } : {}),
+    ...(o.ecrans?.registre ? { registre: o.ecrans.registre } : {}),
     ...(ecran ? { resumeEcran: ecran } : {}),
   });
   const recents = new RecentsMur({ ...(o.dataDir ? { fichier: fichierRecents(o.dataDir) } : {}), log });

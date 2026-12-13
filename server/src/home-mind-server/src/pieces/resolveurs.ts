@@ -11,6 +11,8 @@ import type { Ecran, TypePiece } from "./schema.js";
 import type { SceneCard } from "../site/scene.js";
 import type { Meteo } from "../site/meteo/contrat.js";
 import type { Position } from "../site/meteo/service.js";
+import type { Reseau } from "../site/mur/reseau.js";
+import type { RegistreHa } from "../site/mur/maison.js";
 
 export interface EtatHa {
   entity_id: string;
@@ -57,6 +59,14 @@ export interface ContexteResolution {
   jeton?: (d: DemandeJeton) => string | undefined;
   /** Les commandes de ce tour (pièce `commandes`). */
   commandes?: () => readonly LigneCommande[];
+  /** Le réseau par VLAN (`reseau.json`, site/mur/reseau.ts) ; absent ou en panne : `{vlans: []}`, tout est « Non classé ». */
+  reseau?: () => Reseau;
+  /** Le registre de Home Assistant (appareils, entités cachées), pour ranger les machines. */
+  registre?: () => RegistreHa | undefined;
+  /** Un jeton de fiche pour cette entité (10 min, lié à l'appareil du mur), seulement pour un mur ; sinon absent. */
+  jetonFiche?: (entityId: string) => string | undefined;
+  /** Les changements d'état d'une entité entre deux instants (ms), du plus ancien au plus récent (pièce `chronologie`). */
+  historique?: (entityId: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
   /** La personne du tour (B2 : agenda, listes, suivi) ; absente ou « maison » : le propriétaire d'Igor. */
   personne?: string;
   now: () => number;

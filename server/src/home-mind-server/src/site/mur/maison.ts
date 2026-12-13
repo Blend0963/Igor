@@ -202,6 +202,22 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   return { pieces: vues, reseau };
 }
 
+/**
+ * Les entités des machines du home lab que ce rôle lit, pour le schéma et la mosaïque : celles du réseau
+ * (Proxmox, Portainer, OPNsense…) et les `device_tracker` posés par un routeur (jamais un téléphone : ceux qui
+ * ont une position GPS), sans les entités cachées ni de diagnostic.
+ */
+export function appareilsReseau(etats: readonly EtatHa[], lisible: (id: string) => boolean, registre?: RegistreHa): AppareilVu[] {
+  const out: AppareilVu[] = [];
+  for (const e of etats) {
+    if (out.length >= MAX_RESEAU) break;
+    if (!lisible(e.entity_id) || !montrableReseau(e, registre)) continue;
+    const suiveur = domaine(e.entity_id) === "device_tracker" && e.attributes?.source_type !== "gps" && typeof e.attributes?.latitude !== "number";
+    if (estReseau(e.entity_id) || suiveur) out.push(vu(e, "reseau", registre));
+  }
+  return out;
+}
+
 export interface Commandes {
   [nom: string]: string;
 }

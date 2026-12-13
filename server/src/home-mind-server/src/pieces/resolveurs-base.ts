@@ -1,13 +1,16 @@
 /**
  * Les résolveurs construits avec le socle (phase A) : météo, explorer (minimal), appareils, commandes,
  * vignette, et les types qui n'ont pas de données à aller chercher (question, formulaire, texte,
- * graphique-valeurs, minuteur, calculatrice, tableau, caméra, home lab, graphique, recette).
+ * graphique-valeurs, minuteur, calculatrice, tableau, caméra, graphique, recette). Le home lab est la mosaïque
+ * des machines (resolveurs-formes.ts).
  * Les autres types (musique, bibliothèque, enceintes, morceau, agenda, tâches, courses, page, suivi, passages)
  * n'ont pas encore de résolveur : `resoudre` rend « pas encore disponible ».
  */
 import { enregistrerResolveur, type BoutonResolu, type ContexteResolution, type EtatHa, type Resolution } from "./resolveurs.js";
 import type { TypePiece } from "./schema.js";
 import { remiseLourde } from "./remise.js";
+// La mosaïque, le schéma et la chronologie (dont l'alias `homelab`) s'enregistrent en étant chargés.
+import "./resolveurs-formes.js";
 import { centieme, type Position } from "../site/meteo/service.js";
 import type { Meteo } from "../site/meteo/contrat.js";
 
@@ -195,7 +198,6 @@ export function enregistrerResolveursDeBase(): void {
   sansDonnees("calculatrice", () => "calculatrice");
   sansDonnees("tableau", (r) => `tableau « ${String(r.titre).slice(0, 40)} »`);
   sansDonnees("camera", () => "caméra", (r) => [String(r.entite)]);
-  sansDonnees("homelab", () => "home lab");
   sansDonnees("graphique", (r) => `graphique sur ${r.heures} h`, (r) => r.entites as string[]);
   sansDonnees("recette", (r) => `recette en ${(r.etapes as unknown[]).length} étape(s)`);
 }

@@ -8,6 +8,8 @@ import { JETONS } from "./actions.js";
 import { actionPermise, type DroitsAction } from "./agir.js";
 import type { SceneCard } from "../site/scene.js";
 import type { ContexteResolution, EtatHa, MeteoPieces } from "./resolveurs.js";
+import type { Reseau } from "../site/mur/reseau.js";
+import type { RegistreHa } from "../site/mur/maison.js";
 
 export interface DemandePieces {
   ecran: Ecran;
@@ -21,6 +23,10 @@ export interface DemandePieces {
   lisible?: (entityId: string) => boolean;
   /** Le catalogue des cartes du rôle (vignettes). */
   cartes?: readonly SceneCard[];
+  /** Le réseau par VLAN (`reseau.json`) : fourni par le mur ; absent, tout est « Non classé ». */
+  reseau?: () => Reseau;
+  /** Le registre de Home Assistant, pour ranger les machines par appareil. */
+  registre?: () => RegistreHa | undefined;
   /** Le résumé de ce que l'écran montre (1 200 caractères au plus), avec les ids des pièces. */
   resumeEcran?: string;
 }
@@ -29,6 +35,8 @@ export interface AccesPieces {
   etats?: () => Promise<EtatHa[]>;
   meteo?: () => MeteoPieces | undefined;
   entitesDeLaPiece?: (areaId: string) => Promise<string[] | undefined>;
+  /** Les changements d'état d'une entité entre deux instants (ms) ; la pièce `chronologie` en a besoin. */
+  historique?: (entityId: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
 }
 
 let acces: AccesPieces = {};
@@ -52,6 +60,9 @@ export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => 
     ...(acces.entitesDeLaPiece ? { entitesDeLaPiece: acces.entitesDeLaPiece } : {}),
     ...(acces.meteo ? { meteo: acces.meteo } : {}),
     ...(d.cartes ? { cartes: d.cartes } : {}),
+    ...(d.reseau ? { reseau: d.reseau } : {}),
+    ...(d.registre ? { registre: d.registre } : {}),
+    ...(acces.historique ? { historique: acces.historique } : {}),
     personne: d.acteur.personne,
     jeton: (j) => (actionPermise(j.outil, j.arguments, d.droits) ? JETONS.creer({ acteur: d.acteur, ...j }) : undefined),
     now: o.now ?? Date.now,
