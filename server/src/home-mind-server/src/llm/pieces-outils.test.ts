@@ -33,6 +33,15 @@ describe("les outils des pièces", () => {
     expect(definitionsPieces(["formulaire"]).some((d) => d.name === "remplir_formulaire")).toBe(true);
   });
 
+  it("montrer cite schema et mosaique, jamais fiche (posée par le serveur seul)", () => {
+    const m = definitionsPieces(["schema", "mosaique", "chronologie", "fiche"]).find((d) => d.name === "montrer")!;
+    expect(m.description).toContain("- mosaique:");
+    expect(m.description).toContain("- schema:");
+    expect(m.description).toContain("network diagram by VLAN");
+    expect(m.description).toContain("one tile per machine");
+    expect(m.description).not.toMatch(/- fiche:/);
+  });
+
   it("refusés à un tour sans personne, permis à un appareil", () => {
     expect(toolRefusal("montrer", { unattended: true })).toBeTruthy();
     expect(toolRefusal("proposer", { fromDevice: true })).toBeUndefined();

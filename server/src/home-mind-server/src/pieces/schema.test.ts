@@ -100,4 +100,63 @@ describe("le format des pièces (contrat v1)", () => {
     expect(sorteDe("texte")).toBe("composee");
     expect(sorteDe("question")).toBe("question");
   });
+
+  describe("les formes du mur autonome", () => {
+    const tuile = (i: number) => ({ id: `m${i}`, nom: `Machine ${i}`, etat: "allume" });
+    const mosaique = (n: number) => ({ id: "pAAAAAAAAAA", type: "mosaique", sorte: "native", ref: { source: "homelab.machines" }, donnees: { tuiles: Array.from({ length: n }, (_, i) => tuile(i)) } });
+
+    it("déclare les quatre types, tous natifs", () => {
+      for (const t of ["schema", "mosaique", "chronologie", "fiche"] as const) {
+        expect(TYPES_PIECES).toContain(t);
+        expect(sorteDe(t)).toBe("native");
+      }
+      expect(BORNES).toMatchObject({ tuiles: 40, boites: 60, evenements: 30, lignesFiche: 12, boutonsFiche: 3 });
+    });
+
+    it("mosaïque : source et filtre relus, une autre source refusée", () => {
+      expect(lireRef("mosaique", { source: "homelab.machines", filtre: { etat: "eteint" } })).toBeTruthy();
+      expect(lireRef("mosaique", { source: "autre" })).toBeUndefined();
+      expect(lireRef("mosaique", { source: "homelab.machines", filtre: { etat: "cassé" } })).toBeUndefined();
+      expect(lireRef("schema", { source: "homelab.schema", filtre: { vlan: "x".repeat(41) } })).toBeUndefined();
+      expect(lireRef("mosaique", { source: "homelab.machines", extra: 1 })).toBeUndefined();
+    });
+
+    it("chronologie : l'entité est exigée pour la source entité", () => {
+      expect(lireRef("chronologie", { source: "entite" })).toBeUndefined();
+      expect(lireRef("chronologie", { source: "entite", entite: "sensor.x", jours: 7 })).toBeTruthy();
+      expect(lireRef("chronologie", { source: "agenda", jours: 32 })).toBeUndefined();
+      expect(lireRef("chronologie", { source: "agenda" })).toBeTruthy();
+    });
+
+    it("fiche : un jeton de 22 caractères", () => {
+      expect(lireRef("fiche", { jeton: "A".repeat(22) })).toBeTruthy();
+      expect(lireRef("fiche", { jeton: "court" })).toBeUndefined();
+    });
+
+    it("homelab reste lu comme une mosaïque des machines", () => {
+      expect(lireRef("homelab", {})).toEqual({ type: "mosaique", ref: { source: "homelab.machines" } });
+      expect(lireRef("homelab", { x: 1 })).toBeUndefined();
+    });
+
+    it("coupe une mosaïque à 40 tuiles et un schéma à 60 boîtes", () => {
+      const m = pieceIgorSchema.safeParse(mosaique(41));
+      expect(m.success && (m.data.donnees.tuiles as unknown[]).length).toBe(40);
+      const boites = Array.from({ length: 61 }, (_, i) => ({ id: `b${i}`, nom: `B${i}`, groupe: "g", etat: "eteint" }));
+      const s = pieceIgorSchema.safeParse({ id: "pAAAAAAAAAA", type: "schema", sorte: "native", ref: { source: "homelab.schema" }, donnees: { groupes: [{ id: "g", nom: "G" }], boites, liens: [] } });
+      expect(s.success && (s.data.donnees.boites as unknown[]).length).toBe(60);
+    });
+
+    it("refuse des données qui ne sont pas de la forme", () => {
+      expect(pieceIgorSchema.safeParse({ ...mosaique(1), donnees: { tuiles: [{ id: "a", nom: "A", etat: "bizarre" }] } }).success).toBe(false);
+      expect(pieceIgorSchema.safeParse({ ...mosaique(1), donnees: {} }).success).toBe(false);
+    });
+
+    it("fiche : 12 lignes et 3 boutons au plus", () => {
+      const lignes = Array.from({ length: 20 }, (_, i) => ({ libelle: `L${i}`, valeur: "v" }));
+      const boutons = Array.from({ length: 5 }, (_, i) => ({ libelle: `B${i}`, jeton: "A".repeat(22) }));
+      const r = pieceIgorSchema.safeParse({ id: "pAAAAAAAAAA", type: "fiche", sorte: "native", ref: { jeton: "B".repeat(22) }, donnees: { titre: "T", lignes, boutons } });
+      expect(r.success && (r.data.donnees.lignes as unknown[]).length).toBe(12);
+      expect(r.success && (r.data.donnees.boutons as unknown[]).length).toBe(3);
+    });
+  });
 });

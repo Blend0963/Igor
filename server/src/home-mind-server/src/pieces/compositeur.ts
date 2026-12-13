@@ -84,9 +84,15 @@ export class Compositeur {
 
   /** `montrer {type, ref, remplace?}`. */
   async montrer(input: Record<string, unknown>): Promise<Retour> {
-    const type = typeof input.type === "string" ? input.type.trim().toLowerCase().replace(/^carte$/, "vignette") : "";
-    if (!this.permis(type)) return { error: `This screen does not show pieces of type « ${type || "?"} »: answer in text.` };
-    const ref = lireRef(type, input.ref ?? {});
+    const demande = typeof input.type === "string" ? input.type.trim().toLowerCase().replace(/^carte$/, "vignette") : "";
+    if (!this.permis(demande)) return { error: `This screen does not show pieces of type « ${demande || "?"} »: answer in text.` };
+    let type: TypePiece = demande;
+    let ref = lireRef(type, input.ref ?? {});
+    // L'ancien nom `homelab` devient une mosaïque des machines (comme `carte` devient `vignette`).
+    if (type === "homelab" && ref) {
+      type = ref.type as TypePiece;
+      ref = ref.ref as Record<string, unknown>;
+    }
     if (!ref) return { error: `Bad ref for « ${type} »: check its fields (and never draw a map or a plan with characters).` };
     const r = await resoudre(type, ref, this.o.contexte);
     if (!r.ok) return { error: `${r.erreur} Answer in text instead.` };
