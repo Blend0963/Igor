@@ -2,7 +2,8 @@
  * Les prochains passages à l'arrêt le plus proche de la maison (accueil du mur, pièce `passages`, écran Explorer).
  *
  * igor-geo, au niveau « site » (le relais interne, jamais le navigateur) : l'arrêt le plus proche de `zone.home`
- * par `GET /geo/places/near`, puis ses départs par `GET /geo/transit`. La position de la maison part à igor-geo
+ * par `GET /geo/places/near` (la bibliothèque locale) ou, quand elle est vide ou n'a rien, par
+ * `GET /geo/places/box` (Overpass, à la demande), puis ses départs par `GET /geo/transit`. La position de la maison part à igor-geo
  * (qui la connaît déjà), jamais au mur ni au journal : le mur ne reçoit que le nom de l'arrêt et les départs.
  * Gardé 30 s (l'arrêt trouvé, 6 h) ; une panne rend `indisponible`, jamais une exception.
  */
@@ -11,7 +12,13 @@ import type { EtatHa } from "../../pieces/resolveurs.js";
 import { enregistrerResolveur } from "../../pieces/resolveurs.js";
 
 export const ARRETS = ["station", "halt", "subway_entrance", "tram_stop", "bus_stop", "platform", "ferry_terminal"];
-export const RAYON_M = 800;
+/** Les sortes d'arrêts que `places/box` connaît (geo : lieux_boite.py SORTES). */
+export const ARRETS_BOITE = ["station", "halt", "subway", "tram_stop", "bus_stop", "bus"];
+export const RAYON_M = 1500;
+export const N_ARRETS = 30;
+/** « Aucun arrêt » est gardé 10 min : la recherche par boîte interroge Overpass. */
+export const AUCUN_FRAIS_MS = 600_000;
+export const AUCUN_ARRET = "Aucun arrêt trouvé : épinglez-en un dans l'Explorer.";
 export const FRAIS_MS = 30_000;
 export const ARRET_FRAIS_MS = 6 * 3_600_000;
 
@@ -40,10 +47,26 @@ function maison(etats: readonly EtatHa[]): { lat: number; lon: number } | undefi
   return nombre(lat) && nombre(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
 }
 
+/** Le pas de la grille des boîtes (degrés) : la boîte demandée dehors n'est jamais centrée sur la maison. */
+export const PAS_GRILLE = 0.02;
+
+/**
+ * La boîte de recherche des arrêts : elle couvre le rayon autour de la maison, mais ses bords sont calés
+ * sur une grille fixe de PAS_GRILLE degrés (Overpass et TomTom ne reçoivent donc pas les coordonnées de la
+ * maison au centre d'une boîte : seulement les cases de la grille qui la contiennent).
+ */
+export function boiteSurGrille(m: { lat: number; lon: number }): string {
+  const dLat = RAYON_M / 111_320, dLon = dLat / Math.max(0.1, Math.cos((m.lat * Math.PI) / 180));
+  const bas = (x: number) => Math.floor(x / PAS_GRILLE) * PAS_GRILLE;
+  const haut = (x: number) => Math.ceil(x / PAS_GRILLE) * PAS_GRILLE;
+  return [bas(m.lat - dLat), bas(m.lon - dLon), haut(m.lat + dLat), haut(m.lon + dLon)].map((x) => x.toFixed(2)).join(",");
+}
+
 export class SourcePassages {
   private arret?: { nom: string; sorte: string; lat: number; lon: number; a: number };
   private dernier?: { p: Passages; a: number };
   private enVol?: Promise<Passages>;
+  private aucunA = 0;
 
   constructor(private readonly o: { geo?: Geo; etats: () => Promise<readonly EtatHa[]>; now?: () => number }) {}
 
@@ -66,8 +89,18 @@ export class SourcePassages {
     if (!this.arret || this.now - this.arret.a > ARRET_FRAIS_MS) {
       const m = maison(await this.o.etats());
       if (!m) return { etat: "indisponible", departs: [] };
-      const r = await geo.internal("GET", `/geo/places/near?p=${m.lat},${m.lon}&r=${RAYON_M}&n=5&s=${ARRETS.join(",")}`, "mur:passages");
-      const lieux = r.status === 200 && objet(r.body) && Array.isArray(r.body.places) ? r.body.places : [];
+      if (this.aucunA && this.now - this.aucunA < AUCUN_FRAIS_MS) return { etat: "aucun", departs: [] };
+      // La bibliothèque locale d'abord. Une panne n'est pas « aucun arrêt ».
+      const r = await geo.internal("GET", `/geo/places/near?p=${m.lat},${m.lon}&r=${RAYON_M}&n=${N_ARRETS}&s=${ARRETS.join(",")}`, "mur:passages");
+      if (r.status !== 200 || !objet(r.body)) return { etat: "indisponible", departs: [] };
+      let lieux: unknown[] = Array.isArray(r.body.places) ? r.body.places : [];
+      // Bibliothèque non fabriquée (`library: "empty"`) ou rien autour : la recherche par boîte (Overpass).
+      if (r.body.library === "empty" || !lieux.length) {
+        const bbox = boiteSurGrille(m);
+        const b = await geo.internal("GET", `/geo/places/box?bbox=${bbox}&s=${ARRETS_BOITE.join(",")}&n=${N_ARRETS}`, "mur:passages");
+        if (b.status !== 200 || !objet(b.body) || b.body.ok === false) return { etat: "indisponible", departs: [] };
+        lieux = Array.isArray(b.body.places) ? b.body.places : [];
+      }
       let meilleur: { nom: string; sorte: string; lat: number; lon: number; d: number } | undefined;
       for (const l of lieux) {
         if (!objet(l) || !nombre(l.lat) || !nombre(l.lon)) continue;
@@ -76,7 +109,11 @@ export class SourcePassages {
         if (!nom) continue;
         if (!meilleur || d < meilleur.d) meilleur = { nom, sorte: texte(l.subclass, 30), lat: l.lat, lon: l.lon, d };
       }
-      if (!meilleur) return { etat: "aucun", departs: [] };
+      if (!meilleur) {
+        this.aucunA = this.now;
+        return { etat: "aucun", departs: [] };
+      }
+      this.aucunA = 0;
       this.arret = { nom: meilleur.nom, sorte: meilleur.sorte, lat: meilleur.lat, lon: meilleur.lon, a: this.now };
     }
     const a = this.arret;
@@ -109,7 +146,7 @@ enregistrerResolveur("passages", async (ref) => {
   if (!source) return { ok: false, erreur: "Les passages ne sont pas disponibles." };
   if (ref.arret !== undefined && ref.arret !== "habituel") return { ok: false, erreur: "Seul l'arrêt le plus proche de la maison est connu." };
   const p = await source.proches();
-  if (p.etat !== "ok" || !p.arret) return { ok: false, erreur: p.etat === "aucun" ? "Aucun arrêt près de la maison." : "Les passages sont indisponibles." };
+  if (p.etat !== "ok" || !p.arret) return { ok: false, erreur: p.etat === "aucun" ? AUCUN_ARRET : "Les passages sont indisponibles." };
   const premier = p.departs[0];
   const resume = premier ? `${p.arret.nom} : ${premier.ligne || premier.mode} vers ${premier.direction} dans ${premier.min} min` : `${p.arret.nom} : aucun départ dans les 2 h`;
   return { ok: true, titre: p.arret.nom, donnees: { arret: p.arret, departs: p.departs }, resume: resume.slice(0, 200), boutons: [{ libelle: "Carte", genre: "ouvrir", cible: { ecran: "explorer" } }] };

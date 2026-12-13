@@ -692,6 +692,9 @@ if (siteRolesFile && siteProxies.length) {
       const etats = creerLecteurEtats({ states: () => siteHa.states(), events: siteEvents });
       b2LireEtat = etats.lire;
       const { brancherMur } = await import("./site/mur-branchement.js");
+      // Le registre de Home Assistant pour l'écran Maison du mur (entités cachées, appareils) : lu en arrière-plan.
+      const { RegistreMur } = await import("./site/mur/registre.js");
+      const registreMur = new RegistreMur(async (commande) => (await siteAsk([commande]))[0]);
       const { siteApiRoutes } = await import("./site/router.js");
       const { deviceReach } = await import("./site/app-router.js");
       const { entitiesShown } = await import("./site/shown.js");
@@ -714,6 +717,7 @@ if (siteRolesFile && siteProxies.length) {
         ecrans: {
           etats: () => siteHa.states(),
           pieces: () => topology.getRooms().map((r) => ({ nom: r.name, entites: r.entities.map((e) => e.id) })),
+          registre: () => registreMur.courant(),
           agenda: (personne, de, a) => coeur.agenda.occurrences(personne, de, a),
           fuseau: () => coeur.fuseau(),
           geo: geoRelay,

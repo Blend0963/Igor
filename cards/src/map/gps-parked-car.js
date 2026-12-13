@@ -12,7 +12,9 @@
       var map = this.map, G = this.gl();
       var mine = r && r.tracker && (r.tracker === this.config.entity || r.tracker === this.config.fallback_entity);
       var me = this.livePos || (this.homeHere && this.homeLL) || this.pos;
-      var show = !!(r && r.ok && !r.moving && !mine && map && G && (!me || gpsDist(me, [r.lon, r.lat]) > 60));
+      // Sur le mur (`mur`), « moi » est la maison : la voiture garée devant se montre aussi, à côté de son repère.
+      var pres = !!(r && r.ok && me && gpsDist(me, [r.lon, r.lat]) <= 60);
+      var show = !!(r && r.ok && !r.moving && !mine && map && G && (!pres || this.config.mur));
       this.carAt = show ? { ll: [r.lon, r.lat], since: r.since } : null;
       if (!show) { if (this.carMk) { this.carMk.remove(); this.carMk = null; } return; }
       if (this.carMk && this.carMkMap !== map) { try { this.carMk.remove(); } catch (e) { /* gone */ } this.carMk = null; }
@@ -23,6 +25,7 @@
         el.addEventListener("click", (ev) => { ev.stopPropagation(); this.carVignette(); });
         this.carMk = new G.Marker({ element: el, anchor: "bottom", offset: [0, 18] }).setLngLat(this.carAt.ll).addTo(map);
       } else this.carMk.setLngLat(this.carAt.ll);
+      if (this.config.mur) { try { this.carMk.setOffset(pres ? [64, 18] : [0, 18]); } catch (e) { /* un moteur sans setOffset */ } }
     },
     carSince() {
       var t = this.carAt && Date.parse(this.carAt.since);

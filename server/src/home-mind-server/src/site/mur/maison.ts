@@ -10,7 +10,14 @@
  * effectif : un jeton n'est fabriqué que si l'action est permise (jetons-mur.ts), et le toucher passe par
  * `/pieces/agir`, qui revérifie tout et pose la question des actions lourdes (lourdes.ts).
  * Rien ici ne lit une adresse ou un nom de la maison : tout vient de Home Assistant.
+ *
+ * « Réseau et home lab » (réparation du 13 décembre 2026, en attendant le croquis de la vraie refonte) : UNE tuile
+ * par machine ou conteneur (l'appareil du registre de Home Assistant quand il est connu, sinon le préfixe commun
+ * des noms), son état résumé (en marche, arrêté, mise à jour disponible) et le détail dedans ; ni événements, ni
+ * horodatages, ni entités de diagnostic, de configuration ou cachées ; des nombres arrondis, l'unité lisible.
+ * « Ailleurs » / « Toute la maison » perd de même ses entités techniques ou cachées.
  */
+import { isTechnical, isUnspeakable } from "../../train/house-inventory.js";
 import type { EtatHa } from "../../pieces/resolveurs.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
 
@@ -31,6 +38,22 @@ export interface AppareilVu {
   niveau?: number;
   /** L'unité d'un capteur (onglet réseau). */
   unite?: string;
+  /** La valeur d'un capteur écrite pour quelqu'un (« 35 Mo », « 0,4 % »). */
+  valeur?: string;
+  /** `device_class` de Home Assistant (pour résumer l'état d'une machine). */
+  classe?: string;
+  /** Le nom de l'appareil du registre de Home Assistant, quand il est connu. */
+  appareil?: string;
+  /** L'identifiant de cet appareil (jamais rendu au mur : sert à regrouper). */
+  appareilId?: string;
+}
+
+/** Ce que le registre de Home Assistant dit (site/mur/registre.ts) ; absent : on regroupe par préfixe de nom. */
+export interface RegistreHa {
+  /** Les entités de diagnostic, de configuration, cachées ou désactivées. */
+  caches: ReadonlySet<string>;
+  /** entité → son appareil. */
+  appareils: ReadonlyMap<string, { id: string; nom: string }>;
 }
 
 export interface PieceVue {
@@ -50,7 +73,10 @@ const COMMANDABLES = new Set(["light", "switch", "fan", "cover", "media_player",
 /** Les entités du réseau et du home lab : des motifs génériques sur l'identifiant, jamais un nom de la maison. */
 export const MOTIF_RESEAU = /(^|[._])(opnsense|pfsense|proxmox|pve|qemu|lxc|vm_?\d*|docker|portainer|truenas|nas|wan|lan|vlan|gateway|passerelle|routeur|router|unifi|homelab|serveur|server|hyperviseur|firewall|wireguard|vpn|uptime|speedtest)([._]|\d|$)/;
 export const MAX_APPAREILS = 160;
-export const MAX_RESEAU = 60;
+/** Entités du réseau lues au plus, puis machines et lignes de détail montrées au plus. */
+export const MAX_RESEAU = 400;
+export const MAX_MACHINES = 40;
+export const MAX_DETAILS = 10;
 export const MAX_PIECES = 40;
 
 const domaine = (id: string): string => id.slice(0, id.indexOf("."));
@@ -80,15 +106,49 @@ function niveauDe(e: EtatHa): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : undefined;
 }
 
-function vu(e: EtatHa, onglet?: Onglet): AppareilVu {
+const UNITES: Record<string, string> = { B: "o", kB: "ko", KB: "ko", MB: "Mo", GB: "Go", TB: "To", KiB: "Kio", MiB: "Mio", GiB: "Gio", TiB: "Tio", "MB/s": "Mo/s", "kB/s": "ko/s", "GB/s": "Go/s" };
+
+/** Un nombre de capteur écrit pour quelqu'un : arrondi, virgule décimale, unité française. undefined si ce n'est pas un nombre. */
+export function valeurLisible(etat: string, unite: string | undefined): string | undefined {
+  if (!/^-?\d+(\.\d+)?$/.test(etat.trim())) return undefined;
+  const v = Number(etat);
+  if (!Number.isFinite(v)) return undefined;
+  const a = Math.abs(v);
+  const r = a >= 20 ? Math.round(v) : a >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+  const [ent, dec] = String(Math.abs(r)).split(".");
+  const n = (r < 0 ? "−" : "") + ent.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (dec ? "," + dec : "");
+  const u = unite ? UNITES[unite] ?? unite : "";
+  return u ? `${n} ${u}` : n;
+}
+
+function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
   const n = niveauDe(e);
   const u = e.attributes?.unit_of_measurement;
+  const unite = typeof u === "string" && u.length <= 8 ? u : undefined;
+  const classe = e.attributes?.device_class;
+  const valeur = valeurLisible(String(e.state), unite);
+  const app = registre?.appareils.get(e.entity_id);
   return {
     entite: e.entity_id, nom: nomDe(e), domaine: domaine(e.entity_id), etat: String(e.state).slice(0, 40), onglet: onglet ?? ongletDe(e),
     ...(n !== undefined ? { niveau: n } : {}),
-    ...(typeof u === "string" && u.length <= 8 ? { unite: u } : {}),
+    ...(unite ? { unite } : {}),
+    ...(valeur ? { valeur } : {}),
+    ...(typeof classe === "string" && classe.length <= 24 ? { classe } : {}),
+    ...(app ? { appareil: app.nom, appareilId: app.id } : {}),
   };
 }
+
+const HORODATAGE = /^\d{4}-\d\d-\d\d[T ]\d\d:/;
+/** Ce que le registre cache, et ce que personne ne peut dire (un identifiant de machine dans le nom). */
+const cachee = (e: EtatHa, registre?: RegistreHa): boolean => !!registre?.caches.has(e.entity_id) || isUnspeakable(e.entity_id, nomDe(e));
+/** Une entité du réseau qu'on montre : ni événement, ni horodatage, ni diagnostic ou configuration, ni cachée. */
+function montrableReseau(e: EtatHa, registre?: RegistreHa): boolean {
+  if (domaine(e.entity_id) === "event" || e.attributes?.device_class === "timestamp" || HORODATAGE.test(String(e.state))) return false;
+  return !cachee(e, registre);
+}
+/** Hors d'une pièce : ni technique (voyant, redémarrage, mise à jour…), ni cachée. */
+const technique = (e: EtatHa, registre?: RegistreHa): boolean =>
+  cachee(e, registre) || isTechnical({ entity_id: e.entity_id, state: String(e.state), attributes: e.attributes ?? {}, last_changed: "", last_updated: "" });
 
 /** L'identifiant d'une pièce dans l'URL : ses lettres simples (stable tant que le nom l'est). */
 export function idPiece(nom: string): string {
@@ -101,7 +161,7 @@ export function estReseau(id: string): boolean {
 }
 
 /** Les pièces de Home Assistant avec leurs appareils commandables et lisibles ; repli « Toute la maison ». */
-export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], lisible: (id: string) => boolean): VueMaison {
+export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], lisible: (id: string) => boolean, registre?: RegistreHa): VueMaison {
   const parId = new Map(etats.map((e) => [e.entity_id, e]));
   const garde = (id: string): EtatHa | undefined => {
     const e = parId.get(id);
@@ -131,12 +191,14 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   for (const e of etats) {
     if (total >= MAX_APPAREILS) break;
     if (vus.has(e.entity_id) || !garde(e.entity_id)) continue;
-    if (e.entity_id.startsWith("binary_sensor.igor_cle")) continue;
+    if (e.entity_id.startsWith("binary_sensor.igor_cle") || technique(e, registre)) continue;
     vus.add(e.entity_id); total++;
-    reste.push(vu(e));
+    reste.push(vu(e, undefined, registre));
   }
+  // Rangés par appareil, puis par nom : ce qui va ensemble se suit.
+  reste.sort((a, b) => (a.appareil ?? a.nom).localeCompare(b.appareil ?? b.nom, "fr") || a.nom.localeCompare(b.nom, "fr"));
   if (reste.length) vues.push({ id: vues.length ? "ailleurs" : "maison", nom: vues.length ? "Ailleurs" : "Toute la maison", appareils: reste });
-  const reseau = etats.filter((e) => estReseau(e.entity_id) && lisible(e.entity_id)).slice(0, MAX_RESEAU).map((e) => vu(e, "reseau"));
+  const reseau = etats.filter((e) => estReseau(e.entity_id) && lisible(e.entity_id) && montrableReseau(e, registre)).slice(0, MAX_RESEAU).map((e) => vu(e, "reseau", registre));
   return { pieces: vues, reseau };
 }
 
@@ -202,13 +264,114 @@ export interface DetailPiece {
   appareils: (AppareilVu & { jetons: Commandes })[];
   /** Les gestes de groupe de la pièce : toutes ses lumières, tous ses volets. */
   groupes: Commandes;
+  /** « Réseau et home lab » : une tuile par machine ou conteneur, et la ligne de synthèse. */
+  machines?: MachineVue[];
+  synthese?: string;
+}
+
+export interface MachineVue {
+  id: string;
+  nom: string;
+  etat: "marche" | "arret" | "inconnu";
+  /** Une mise à jour attend. */
+  maj: boolean;
+  /** « En marche », « Arrêté · mise à jour disponible », ou la valeur d'un capteur seul. */
+  resume: string;
+  conteneur: boolean;
+  details: (AppareilVu & { jetons: Commandes; libelle: string })[];
+}
+
+const MOTS_GENERIQUES = /^(docker|proxmox|pve|vm|lxc|qemu|ct|conteneur|container|node|n[oœ]ud|serveur|server|hôte|host)$/i;
+const CONTENEUR = /(^|[._ ])(docker|portainer|lxc|container|conteneur)([._ ]|\d|$)/i;
+const EN_MARCHE = new Set(["on", "running", "online", "up", "started", "healthy", "connected", "home", "ok"]);
+const ARRETE = new Set(["off", "stopped", "exited", "offline", "down", "dead", "paused", "not_home", "disconnected", "created"]);
+const LIBELLE_ETAT = /^(état|etat|statut|status|state|conteneur|container)?$/i;
+
+/** Le préfixe d'un nom qui désigne la machine : ses mots génériques (« Docker », « VM ») et le premier qui ne l'est pas. */
+function prefixeMachine(nom: string): string {
+  const mots = nom.split(/\s+/).filter(Boolean);
+  const pris: string[] = [];
+  for (const m of mots) {
+    pris.push(m);
+    if (!MOTS_GENERIQUES.test(m) || pris.length >= 4) break;
+  }
+  return pris.join(" ");
+}
+
+const LIBELLES_DOMAINE: Record<string, string> = { update: "Mise à jour", switch: "Interrupteur", button: "Bouton" };
+
+/** Les entités du réseau rangées par machine : l'appareil du registre, sinon le préfixe commun des noms. */
+export function machinesReseau(appareils: readonly (AppareilVu & { jetons: Commandes })[]): MachineVue[] {
+  const prefixes = new Map<string, number>();
+  for (const a of appareils) if (!a.appareilId) { const p = prefixeMachine(a.nom).toLowerCase(); prefixes.set(p, (prefixes.get(p) ?? 0) + 1); }
+  const groupes = new Map<string, { nom: string; membres: (AppareilVu & { jetons: Commandes })[] }>();
+  for (const a of appareils) {
+    let cle: string, nom: string;
+    if (a.appareilId) { cle = `a:${a.appareilId}`; nom = a.appareil ?? a.nom; }
+    else {
+      const p = prefixeMachine(a.nom);
+      // Un préfixe que personne d'autre ne porte n'est pas une machine : l'entité garde son nom entier.
+      nom = (prefixes.get(p.toLowerCase()) ?? 0) > 1 ? p : a.nom;
+      cle = `n:${nom.toLowerCase()}`;
+    }
+    const g = groupes.get(cle) ?? { nom, membres: [] };
+    g.membres.push(a);
+    groupes.set(cle, g);
+  }
+  const machines: MachineVue[] = [];
+  for (const [cle, g] of groupes) {
+    const details = g.membres.map((a) => {
+      let libelle = a.nom.toLowerCase().startsWith(g.nom.toLowerCase()) ? a.nom.slice(g.nom.length).trim() : a.nom;
+      if (!libelle) libelle = LIBELLES_DOMAINE[a.domaine] ?? "État";
+      return { ...a, libelle: libelle.charAt(0).toUpperCase() + libelle.slice(1) };
+    });
+    const maj = details.some((x) => x.domaine === "update" && x.etat === "on");
+    // L'entité qui dit si la machine tourne : un capteur binaire « running » ou sans autre nom, un interrupteur
+    // du même nom, un capteur de statut en toutes lettres.
+    const temoin = details.find((x) => x.domaine === "binary_sensor" && (x.classe === "running" || x.classe === "connectivity" || x.classe === "power" || LIBELLE_ETAT.test(x.libelle === "État" ? "" : x.libelle)))
+      ?? details.find((x) => x.domaine === "sensor" && !x.valeur && (EN_MARCHE.has(x.etat.toLowerCase()) || ARRETE.has(x.etat.toLowerCase())))
+      ?? details.find((x) => (x.domaine === "switch" || x.domaine === "device_tracker") && LIBELLE_ETAT.test(x.libelle === "Interrupteur" ? "" : x.libelle));
+    const e = temoin?.etat.toLowerCase() ?? "";
+    const etat: MachineVue["etat"] = EN_MARCHE.has(e) ? "marche" : ARRETE.has(e) ? "arret" : "inconnu";
+    const mesure = details.find((x) => x.valeur);
+    const dit = etat === "marche" ? "En marche" : etat === "arret" ? "Arrêté" : mesure ? (details.length > 1 ? `${mesure.libelle} ${mesure.valeur}` : mesure.valeur!) : "";
+    const resume = maj ? (dit ? `${dit} · mise à jour disponible` : "Mise à jour disponible") : dit;
+    machines.push({
+      id: idPiece(cle.slice(2)), nom: g.nom.slice(0, 60), etat, maj, resume,
+      conteneur: CONTENEUR.test(g.nom) || g.membres.some((a) => CONTENEUR.test(a.entite)),
+      details: details.slice(0, MAX_DETAILS),
+    });
+  }
+  // Ce qui demande un regard d'abord : les arrêtés, puis les mises à jour, puis par nom.
+  const rang = (m: MachineVue): number => (m.etat === "arret" ? 0 : m.maj ? 1 : 2);
+  return machines.sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr")).slice(0, MAX_MACHINES);
+}
+
+/** « 14 conteneurs en marche · 1 mise à jour » : ce qu'il faut savoir sans rien ouvrir. */
+export function syntheseReseau(machines: readonly MachineVue[]): string {
+  const s = (n: number, un: string, plusieurs: string): string => `${n} ${n > 1 ? plusieurs : un}`;
+  const marche = machines.filter((m) => m.etat === "marche");
+  const c = marche.filter((m) => m.conteneur).length, autres = marche.length - c;
+  const arret = machines.filter((m) => m.etat === "arret").length, maj = machines.filter((m) => m.maj).length;
+  const parts = [
+    ...(c ? [s(c, "conteneur en marche", "conteneurs en marche")] : []),
+    ...(autres ? [s(autres, "machine en marche", "machines en marche")] : []),
+    ...(arret ? [s(arret, "arrêté", "arrêtés")] : []),
+    ...(maj ? [s(maj, "mise à jour", "mises à jour")] : []),
+  ];
+  return parts.length ? parts.join(" · ") : s(machines.length, "élément", "éléments");
 }
 
 /** Une pièce (ou « reseau ») avec ses jetons ; undefined si l'identifiant n'est pas connu. */
 export function detailPiece(v: VueMaison, id: string, f: FabriqueJetons): DetailPiece | undefined {
   const p = id === "reseau" ? { id: "reseau", nom: "Réseau et home lab", appareils: v.reseau } : v.pieces.find((x) => x.id === id);
   if (!p) return undefined;
-  const appareils = p.appareils.map((a) => ({ ...a, jetons: jetonsAppareil(a, f) }));
+  // L'identifiant de l'appareil du registre ne quitte pas le serveur.
+  const appareils = p.appareils.map(({ appareilId, ...a }) => ({ ...a, jetons: jetonsAppareil(a, f) }));
+  if (id === "reseau") {
+    const machines = machinesReseau(p.appareils.map((a) => ({ ...a, jetons: jetonsAppareil(a, f) }))).map((m) => ({ ...m, details: m.details.map(({ appareilId, ...x }) => x) }));
+    return { id: p.id, nom: p.nom, appareils: appareils.slice(0, 60), groupes: {}, machines, synthese: syntheseReseau(machines) };
+  }
   const groupes: Commandes = {};
   const lumieres = p.appareils.filter((a) => a.domaine === "light").map((a) => a.entite).slice(0, 20);
   const volets = p.appareils.filter((a) => a.domaine === "cover" && a.onglet === "volets").map((a) => a.entite).slice(0, 20);

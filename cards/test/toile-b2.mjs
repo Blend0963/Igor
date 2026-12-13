@@ -77,7 +77,7 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   await page.waitForTimeout(400);
   const c = appel(s, "POST", "/toile/musique/commande");
   check("⏸ : POST /toile/musique/commande {commande: basculer, lecteur}", c.length === 1 && c[0][2].commande === "basculer" && c[0][2].lecteur === "media_player.salon");
-  check("⏸ : la pièce passe en pause (bouton ▶)", (await dans("(c, s) => s.querySelector('.cmd .lecture').textContent")) === "▶");
+  check("pause : la pièce passe en pause (le bouton montre « lecture »)", (await dans("(c, s) => s.querySelector('.cmd .lecture').dataset.icone")) === "lecture");
   check("aucune erreur de la page", !site.erreurs);
   await context.close();
 }

@@ -33,13 +33,15 @@
     ".barre b { display: block; height: 100%; background: var(--p-turq); width: 0; }",
     ".temps { display: flex; justify-content: space-between; font-family: var(--p-num); color: var(--p-mute); font-size: calc(12px * var(--p-z)); width: 100%; }",
     ".cmd { display: flex; gap: calc(10px * var(--p-z)); justify-content: center; margin-top: calc(10px * var(--p-z)); }",
-    ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); }",
-    ".cmd .lecture { background: var(--p-fg); color: var(--p-bg); }",
+    ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); display: inline-grid; place-items: center; }",
+    ".cmd svg { width: calc(20px * var(--p-z)); height: calc(20px * var(--p-z)); fill: currentColor; display: block; }",
+    // « Choisi » et « fort » : le style commun du mur (toile-style.js TOILE_CHOISI), sans inversion en blanc.
+    ".cmd .lecture, .onglets button.on, button.fort { background: var(--p-bg2); color: var(--p-fg); border: 2px solid var(--p-fg); font-weight: 600; }",
     ".suivants { margin-top: calc(10px * var(--p-z)); }",
     ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
     // La bibliothèque.
     ".onglets { display: flex; gap: calc(6px * var(--p-z)); overflow-x: auto; padding-bottom: calc(6px * var(--p-z)); }",
-    ".onglets button.on { background: var(--p-fg); color: var(--p-bg); }",
+    ".onglets button { flex: none; }",
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
     ".tuile .poch { width: 100%; }",
@@ -48,6 +50,20 @@
     ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
   ].join("\n");
 
+  // Les commandes du lecteur, dessinées (elles ne dépendent pas de la police du système).
+  var B2_ICONES = {
+    precedent: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 5h2.4v14H6zM20 5v14L9.6 12z'/></svg>",
+    suivant: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M15.6 5H18v14h-2.4zM4 5l10.4 7L4 19z'/></svg>",
+    lecture: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 4.5v15l12.5-7.5z'/></svg>",
+    pause: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6.5 5h4v14h-4zM13.5 5h4v14h-4z'/></svg>"
+  };
+  function b2Icone(parent, nom, libelle, action, cls) {
+    var b = b2Bouton(parent, "", action, cls);
+    b.innerHTML = B2_ICONES[nom];
+    b.dataset.icone = nom;
+    b.setAttribute("aria-label", libelle);
+    return b;
+  }
   function b2Duree(s) {
     if (typeof s !== "number" || !isFinite(s) || s < 0) return "—";
     s = Math.round(s);
@@ -101,6 +117,8 @@
         this.ro.observe(this);
       }
       this.dessiner();
+      // La bibliothèque sans éléments donnés (l'écran Musique du mur) : son premier onglet se charge seul.
+      if (this.p.type === "bibliotheque" && this.ctx.musique && !Array.isArray(this.d.elements) && this.d.onglet !== "reconnues") this.charger(B2_ONGLETS[0]);
       if (this.p.type === "musique" && this.ctx.musique) this.minuterie = setInterval(() => this.relire(), 5000);
       if (this.p.type === "musique") this.tic = setInterval(() => this.avancer(), 1000);
     }
@@ -129,7 +147,9 @@
       if (!this.ctx.musique || !this.isConnected || !this.getClientRects().length) return;
       var l = this.d.lecteur ? "?lecteur=" + encodeURIComponent(this.d.lecteur) : "";
       piecesDemander(this.ctx.musique + l).then((r) => {
-        if (r.status !== 200 || !r.corps.etat) return;
+        // Une panne se dit (et s'efface à la relecture suivante) : « rien ne joue » n'est pas « ne répond pas ».
+        if (r.status !== 200 || !r.corps.etat) { if (r.status === 0 || r.status >= 500) { this.enPanne = true; this.dire(r.status === 503 ? "La musique n'est pas réglée." : "La musique ne répond pas.", true); } return; }
+        if (this.enPanne) { this.enPanne = false; this.dire(""); }
         var avant = JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants);
         this.d = Object.assign({}, this.d, { detail: r.corps.etat, etat: r.corps.etat.etat, suivants: (r.corps.file && r.corps.file.suivants) || this.d.suivants || [] });
         if (avant !== JSON.stringify(this.d.detail) + JSON.stringify(this.d.suivants)) this.dessiner();
@@ -170,12 +190,18 @@
         el("div", "src", info, piecesTexte(e.nom, 40));
       }
       var cmd = el("div", "cmd", c);
-      b2Bouton(cmd, "⏮", () => this.commande("precedent")).setAttribute("aria-label", "Précédent");
-      b2Bouton(cmd, e.etat === "lecture" ? "⏸" : "▶", () => this.commande("basculer"), "lecture").setAttribute("aria-label", e.etat === "lecture" ? "Pause" : "Lecture");
-      b2Bouton(cmd, "⏭", () => this.commande("suivant")).setAttribute("aria-label", "Suivant");
+      b2Icone(cmd, "precedent", "Précédent", () => this.commande("precedent"));
+      b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
+      b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
       b2Bouton(cmd, "−", () => this.commande("moins")).setAttribute("aria-label", "Moins fort");
       b2Bouton(cmd, "+", () => this.commande("plus")).setAttribute("aria-label", "Plus fort");
       if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      // Sur le mur : l'écran Musique complet (chercher, bibliothèque, enceintes), quand la pièce n'y est pas déjà.
+      if (this.ctx.ouvrirMusique && !this.d.dansMusique) {
+        var plus = el("div", "btns", c);
+        plus.style.justifyContent = "center";
+        b2Bouton(plus, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
+      }
       var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
       if (s.length) {
         var sv = el("div", "suivants", c);
@@ -186,7 +212,7 @@
     }
     // ----- bibliothèque -----
     dessiner_bibliotheque(c) {
-      var ONG = [["pour-vous", "Pour vous", "playlist"], ["playlists", "Playlists", "playlist"], ["favoris", "Favoris", "track&favori=1"], ["albums", "Albums", "album"], ["radios", "Radios", "radio"], ["reconnues", "Reconnues", ""]];
+      var ONG = B2_ONGLETS;
       var actif = this.onglet || this.d.onglet || "pour-vous";
       var o = el("div", "onglets", c);
       ONG.forEach((x) => {
@@ -195,15 +221,21 @@
       });
       this.grille = el("div", "grille", c);
       if (this.liste) this.tuiles(this.liste);
+      else if (this.charge) el("div", "vide", this.grille, "…");
       else if (actif === (this.d.onglet || "pour-vous")) this.tuiles(this.d.onglet === "reconnues" ? (this.d.reconnues || []).map(function (r) { return { reconnue: r.id, nom: r.titre, artiste: r.artiste }; }) : this.d.elements || []);
     }
     charger(x) {
       this.liste = null;
+      this.onglet = x[0];
+      this.charge = !!this.ctx.musique;
       this.dessiner();
       if (!this.ctx.musique) return;
       var url = x[0] === "reconnues" ? "/reconnues" : "/bibliotheque?type=" + x[2];
       piecesDemander(this.ctx.musique + url).then((r) => {
-        if (r.status !== 200) { this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : "La musique ne répond pas.", true); return; }
+        if (this.onglet !== x[0]) return;
+        this.charge = false;
+        if (r.status !== 200) { this.liste = []; this.dessiner(); this.grille.replaceChildren(); this.dire(x[0] === "reconnues" ? "Les reconnues ne s'ouvrent qu'avec la clé, sur le mur." : r.status === 503 ? "La musique n'est pas réglée." : r.status === 403 ? "Ce n'est pas permis ici." : "La musique ne répond pas.", true); return; }
+        this.dire("");
         this.liste = x[0] === "reconnues" ? (r.corps.reconnues || []).map(function (m) { return { reconnue: m.id, nom: m.titre, artiste: m.artiste }; }) : r.corps.elements || [];
         this.dessiner();
       });
@@ -214,7 +246,7 @@
       liste.slice(0, 24).forEach((x) => {
         var t = b2Bouton(g, "", () => {
           if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
-          else this.poster("/jouer", { uri: x.uri, type: x.type }).then((r) => { if (r) this.dire("C'est parti."); });
+          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then((r) => { if (r) this.dire("C'est parti."); });
         }, "tuile");
         b2Pochette(t, this.image(x.image));
         el("span", "n", t, piecesTexte(x.nom, 80));
@@ -273,7 +305,16 @@
     dessiner_taches(c) {
       var els = Array.isArray(this.d.elements) ? this.d.elements : [];
       var l = el("div", "lignes", c);
-      if (!this.d.liste) { el("div", "vide", l, "Liste « " + piecesTexte(this.d.nom || "Travail", 40) + " » introuvable."); return; }
+      if (!this.d.liste) {
+        // Pas encore de liste à ce nom : sur le Bureau du mur, un bouton la crée (une note-liste, ouverte à Igor).
+        var nomListe = piecesTexte(this.d.nom || "Travail", 40);
+        el("div", "vide", l, "Pas encore de liste « " + nomListe + " ».");
+        if (this.ctx.creerListe) {
+          var bc = el("div", "btns", c);
+          var cr = b2Bouton(bc, "Créer la liste " + nomListe, () => { cr.disabled = true; Promise.resolve(this.ctx.creerListe()).then((ok) => { if (!ok) cr.disabled = false; }); }, "fort creer-liste");
+        }
+        return;
+      }
       if (!els.length) { el("div", "vide", l, "La liste est vide."); return; }
       els.forEach((x) => {
         var li = el("div", "ligne" + (x.coche ? " coche" : ""), l);
@@ -319,6 +360,7 @@
       return t || "pièce";
     }
   }
+  var B2_ONGLETS = [["pour-vous", "Pour vous", "playlist"], ["playlists", "Playlists", "playlist"], ["favoris", "Favoris", "track&favori=1"], ["albums", "Albums", "album"], ["radios", "Radios", "radio"], ["reconnues", "Reconnues", ""]];
   if (!customElements.get("igor-piece-b2")) customElements.define("igor-piece-b2", IgorPieceB2);
   ["musique", "bibliotheque", "enceintes", "morceau", "agenda", "taches", "courses", "page", "suivi"].forEach(function (t) {
     piecesEnregistrer(t, function (p, hass, ctx) {

@@ -63,7 +63,7 @@ class Agent:
             kind in KINDS
             and self.frais(data.get("at"))
             and (
-                valeur in ("on", "off") if kind == "ecran"
+                valeur in ("on", "off", "veille") if kind == "ecran"
                 else lien_valide(valeur) if kind == "lien"
                 else isinstance(valeur, (str, int, float)) and not isinstance(valeur, bool)
             )

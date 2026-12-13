@@ -117,6 +117,7 @@ wall/toile/piece-explorer.js
 wall/toile/toile-verrou.js
 wall/toile/toile-barre.js
 wall/toile/toile-son.js
+wall/toile/toile-veille.js
 wall/toile/toile-reponses.js
 wall/toile/toile-accueil.js
 wall/toile/toile-maison.js
@@ -128,6 +129,7 @@ wall/toile/explorer-fiches.js
 wall/toile/toile-explorer.js
 wall/toile/toile-ecrans.js
 wall/toile/toile-b2.js
+wall/toile/toile-musique.js
 wall/toile/igor-toile.js
 shared/register.js
 wall/no-top-bar.js

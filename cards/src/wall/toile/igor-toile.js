@@ -6,6 +6,10 @@
   // « Reconnexion… » et repart par /ouvrir (le kiosque redemande un lien à l'agent).
   // Tactile seul : « Accueil » en bas ramène la veille d'un seul toucher, quoi qu'il y
   // ait d'ouvert ; chaque pièce a sa croix et se ferme en la glissant vers le bas.
+  // Réparation du 13 décembre 2026 : une demande à Igor amène toujours là où la réponse se voit (le Bureau, les
+  // Pages et la lecture se ferment), l'attente se voit (« Igor réfléchit… », la question posée), une erreur dit
+  // sa cause et reste jusqu'au toucher (« Réessayer »), la réponse reste 2 min sans toucher, et la vue garde un
+  // fil court : les échanges d'avant, résumés au-dessus (un toucher en remontre un), remis à zéro par « Accueil ».
   var TOILE_CSS = [
     ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-bg); --barre-h: 164px; }",
     ".haut { position: absolute; left: 48px; right: 48px; top: 0; height: 104px; display: flex; align-items: center; gap: 20px; }",
@@ -15,10 +19,24 @@
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
     ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px; }",
-    ".dem { flex: none; display: flex; gap: 22px; align-items: flex-start; }",
-    ".dem svg { flex: none; width: 44px; height: 44px; fill: var(--t-fg); margin-top: 6px; }",
-    ".dem .q { font-size: 40px; line-height: 1.22; }",
-    ".dem .s { color: var(--t-mute); font-size: 22px; margin-top: 8px; }",
+    // Le fil court : les échanges d'avant (la question à droite, la phrase d'Igor et le nom de ses pièces à gauche).
+    ".avant { flex: 0 1 auto; min-height: 0; max-height: 400px; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 14px; }",
+    ".avant:empty { display: none; }",
+    ".avant .ech { flex: none; display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 64px; padding: 0; background: transparent; border-radius: 0; text-align: left; font-size: 26px; line-height: 1.25; color: var(--t-dim); }",
+    ".avant .moi { align-self: flex-end; max-width: 82%; background: var(--t-card2); border-radius: 22px 22px 6px 22px; padding: 10px 20px; }",
+    ".avant .lui { align-self: flex-start; max-width: 90%; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }",
+    ".avant .lui i { font-style: normal; font-size: 22px; border: 1px solid var(--t-line); border-radius: 16px; padding: 2px 14px; color: var(--t-mute); }",
+    // La question en cours : une bulle à droite.
+    ".dem { flex: none; align-self: flex-end; max-width: 90%; display: flex; gap: 16px; align-items: flex-start; background: var(--t-card2); border-radius: 28px 28px 8px 28px; padding: 16px 26px; }",
+    ".dem svg { flex: none; width: 34px; height: 34px; fill: var(--t-dim); margin-top: 6px; }",
+    ".dem .q { font-size: 36px; line-height: 1.22; }",
+    ".dem .s { color: var(--t-mute); font-size: 22px; margin-top: 6px; }",
+    // Une erreur : sa cause, « Réessayer », « Fermer » ; elle reste jusqu'au toucher.
+    ".erreur { flex: none; display: flex; flex-direction: column; gap: 20px; background: var(--t-card); border: 1px solid var(--t-line); border-left: 6px solid var(--t-amber); border-radius: 24px; padding: 26px 30px; }",
+    ".erreur .m { font-size: 34px; line-height: 1.3; }",
+    ".erreur .bt { display: flex; gap: 14px; }",
+    ".erreur button { min-height: 88px; padding: 0 36px; font-size: 28px; border-radius: 44px; }",
+    ".erreur .re { " + TOILE_CHOISI + " }",
     ".phrase { flex: none; font-size: 36px; line-height: 1.3; margin: 0; }",
     ".phrase:empty { display: none; }",
     ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
@@ -56,6 +74,7 @@
     // Le champ « Demander à Igor », posé au-dessus du clavier (ou de la barre).
     ".demander { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + var(--clavier-h, 0px) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".demander .sur { color: var(--t-dim); font-size: 24px; }",
+    ".demander .sur.err { color: var(--t-amber); font-size: 28px; }",
     ".demander .champ { font: inherit; font-size: 34px; color: var(--t-fg); background: var(--t-card2); border: 2px solid var(--t-line); border-radius: 16px; padding: 14px 18px; min-height: 120px; resize: none; outline: none; user-select: text; -webkit-user-select: text; }",
     ".demander .champ:focus { border-color: var(--t-dim); }",
     ".demander .bt { display: flex; gap: 16px; justify-content: flex-end; }",
@@ -66,19 +85,36 @@
     ".reco { position: absolute; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; color: var(--t-dim); font-size: 40px; }",
     "@media (prefers-reduced-motion: reduce) { .piece, .voile, .menu, igor-clavier, .attente, .haut .statut.compose i { animation: none; } .piece { transition: none; } }"
   ].join("\n");
+  // Une réponse demandée ici reste 2 min sans toucher ; une demande à Igor attend au plus 90 s.
+  var TOILE_REPONSE_MS = 120000;
+  var TOILE_DEMANDE_MS = 90000;
+  // Pourquoi la demande n'a pas eu de réponse, dit à quelqu'un : pas le droit, plafond, injoignable, trop long.
+  function toileErreurDemande(r) {
+    var s = r.statut, j = r.j || {};
+    if (r.delai) return "Igor met trop de temps à répondre. Vous pouvez réessayer.";
+    if (s === 0) return "Igor est injoignable : le mur ne joint plus la maison.";
+    if (s === 403) return "Ce mur n'a pas le droit de demander cela à Igor.";
+    if (s === 429) return j.error === "plafond" ? "Le plafond de demandes du jour est atteint. Igor répondra de nouveau demain." : "Trop de demandes à la suite : réessayez dans une minute.";
+    if (s === 400) return "Cette demande n'a pas pu être envoyée telle quelle.";
+    if (s === 502 && typeof j.phrase === "string" && j.phrase) return piecesTexte(j.phrase, 200);
+    if (s === 502 || s === 503 || s === 504) return "Igor est injoignable pour l'instant.";
+    return "Igor n'a pas pu répondre (erreur " + s + ").";
+  }
   var TOILE_MICRO = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'/></svg>";
 
   class IgorToile extends HTMLElement {
     constructor() {
       super();
       this.attachShadow({ mode: "open" });
-      this.pieces = []; this.cle = null; this.ecarte = null; this.doigt = null; this.garde = 0; this.hassCourant = null;
+      this.pieces = []; this.cle = null; this.ecarte = null; this.ecarteSite = null; this.dernierSite = null; this.doigt = null; this.garde = 0; this.hassCourant = null;
+      // Le fil court (les échanges d'avant), la question en cours, les demandes parties et pas encore revenues.
+      this.fil = []; this.question = ""; this.envoi = 0; this.attendues = 0; this.ici = false;
     }
     connectedCallback() { if (!this.r) this.construire(); }
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS,
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
@@ -90,6 +126,7 @@
       this.statutTx = el("span", "", this.statut, "Vous êtes là");
       // La toile : la demande, la phrase d'Igor, la pile de pièces.
       this.vue = el("div", "vue", r);
+      this.avant = el("div", "avant", this.vue);
       this.dem = el("div", "dem", this.vue);
       this.dem.innerHTML = TOILE_MICRO;
       var dq = el("div", "", this.dem);
@@ -109,8 +146,12 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
       });
+      // « Éteindre l'écran » : à côté du son (toile-veille.js).
+      toileBoutonVeille(this.barre.gauche, { api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
+      // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
+      toileMusique(this, this.b2);
       // Le menu d'appui long et son voile.
       this.voile = el("div", "voile", r); this.voile.hidden = true;
       this.menu = el("div", "menu", r); this.menu.hidden = true;
@@ -135,7 +176,7 @@
       r.addEventListener("clavier-change", () => this.placerChamp());
       this.verrou = toileVerrou(r);
       // Un geste sur la toile la garde (POST touche), au plus une fois toutes les 10 s.
-      this.vue.addEventListener("pointerdown", () => this.touche());
+      this.vue.addEventListener("pointerdown", () => { if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
       this.vue.addEventListener("piece-appui-long", (e) => this.appuiLong(e));
       this.montrerMode("verrou");
     }
@@ -146,8 +187,8 @@
       init = Object.assign({ credentials: "same-origin", cache: "no-store", signal: c.signal }, init || {});
       return fetch(chemin, init).finally(function () { clearTimeout(t); });
     }
-    poster(chemin, corps, entetes) {
-      return this.demander_(chemin, { method: "POST", headers: Object.assign({ "Content-Type": "application/json", "X-Igor-Site": "1" }, entetes || {}), body: JSON.stringify(corps || {}) }, 30000);
+    poster(chemin, corps, entetes, ms) {
+      return this.demander_(chemin, { method: "POST", headers: Object.assign({ "Content-Type": "application/json", "X-Igor-Site": "1" }, entetes || {}), body: JSON.stringify(corps || {}) }, ms || 30000);
     }
     // Ce que les pièces savent faire ici : agir (⚡), relire la météo, envoyer un texte (✦, une réponse).
     contexte() {
@@ -230,7 +271,10 @@
       if (m === "verrou" || m === "alarme") { this.montrerMode(m); return; }
       if (m === "toile" && etat.plan && typeof etat.plan === "object") {
         var cle = JSON.stringify(etat.plan);
-        if (cle !== this.ecarte) {
+        this.dernierSite = cle;
+        // Tant qu'une demande faite ici n'est pas revenue (en attente, ou abandonnée par « Accueil »), le plan que
+        // le site publie n'est pas montré par la sonde : c'est la réponse à la demande qui le montre, ou l'écarte.
+        if (cle !== this.ecarte && cle !== this.ecarteSite && !this.attendues) {
           if (cle !== this.cle) this.afficherPlan(etat.plan, null);
           this.montrerMode("toile");
           return;
@@ -239,7 +283,7 @@
       // Veille (ou un plan déjà renvoyé par « Accueil ») : la toile reste tant qu'un
       // minuteur tourne, ou juste après une réponse à une demande faite ici.
       if (this.mode === "toile" && (Date.now() < this.garde || this.minuteurEnCours())) return;
-      if (this.mode !== "veille") { this.vider(true); this.cle = null; }
+      if (this.mode !== "veille") { this.vider(true); this.viderFil(); this.cle = null; this.plan = null; this.ici = false; }
       this.montrerMode("veille");
     }
     minuteurEnCours() { return toileMinuteursEnCours() || this.pieces.some(function (p) { return p.contenu.localName === "igor-piece-minuteur" && p.contenu.enCours(); }); }
@@ -252,8 +296,9 @@
       if (ferme) {
         // Rien de la maison ne reste à l'écran : pièces, veille, menus, clavier, états.
         this.fermerTout();
-        this.vider(false);
-        this.cle = null; this.plan = null;
+        this.envoi++;
+        this.vider(false); this.viderFil();
+        this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
         this.son.oublier();
       }
@@ -266,8 +311,11 @@
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
+      this.archiver();
       this.vider(true);
       this.plan = plan;
+      this.question = question || "";
+      this.ici = false;
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
@@ -354,17 +402,64 @@
     }
     composer(oui) {
       this.statut.classList.toggle("compose", !!oui);
-      this.statutTx.textContent = oui ? "Je compose…" : "Vous êtes là";
+      this.statutTx.textContent = oui ? "Igor réfléchit…" : "Vous êtes là";
     }
+    // ----- le fil court : les échanges d'avant -----
+    // L'échange affiché (une réponse d'Igor) monte dans le fil quand un autre le remplace ; 6 au plus.
+    archiver() {
+      if (!this.plan) return;
+      var plan = this.plan;
+      this.fil.push({ q: this.question || "", phrase: String(plan.phrase || "").slice(0, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
+      if (this.fil.length > 6) this.fil.shift();
+      this.plan = null;
+      this.dessinerFil();
+    }
+    dessinerFil() {
+      this.avant.replaceChildren();
+      this.fil.forEach((x) => {
+        var b = el("button", "ech", this.avant); b.type = "button";
+        b.setAttribute("aria-label", "Revoir cette réponse");
+        if (x.q) el("span", "moi", b, x.q);
+        var l = el("span", "lui", b);
+        if (x.phrase) el("span", "", l, x.phrase);
+        x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
+        b.addEventListener("click", () => this.revoir(x));
+      });
+      this.avant.scrollTop = this.avant.scrollHeight;
+    }
+    viderFil() { this.fil = []; if (this.avant) this.avant.replaceChildren(); }
+    // Un échange d'avant, touché : il redevient l'échange affiché (le plan gardé, sans rappeler Igor).
+    revoir(x) {
+      var i = this.fil.indexOf(x);
+      if (i < 0) return;
+      this.fil.splice(i, 1);
+      this.ecarter();
+      this.afficherPlan(x.plan, x.q || null);
+      this.resterIci();
+    }
+    // Le plan affiché, et le dernier que le site a publié (ce n'est pas le même après « revoir »), ne reviennent
+    // pas par la sonde.
+    ecarter() { if (this.cle) this.ecarte = this.cle; if (this.dernierSite) this.ecarteSite = this.dernierSite; }
+    // Une réponse demandée ici reste tant qu'on ne touche pas « Accueil », et 2 min sans toucher.
+    resterIci() { this.ici = true; this.garde = Date.now() + TOILE_REPONSE_MS; }
     // ----- Accueil : la veille, d'un seul toucher -----
+    // Ferme absolument tout calque : le Bureau, les Pages, la lecture et la Musique (B2), les feuilles, les
+    // panneaux, le clavier, une confirmation (comme « Annuler ») ; une demande en vol est abandonnée (sa réponse,
+    // publiée par le site, ne reviendra pas par la sonde). Le mode Travail du site, lui, ne change pas.
     accueil() {
+      this.envoi++;
       this.fermerTout();
-      if (this.cle) this.ecarte = this.cle;
-      this.vider(true);
-      this.cle = null; this.plan = null; this.doigt = null; this.garde = 0;
+      if (this.b2) this.b2.fermer();
+      toileConfirmerAnnuler();
+      // Une confirmation restée ouverte dans un écran (Maison) : comme « Annuler ».
+      [].forEach.call(this.r.querySelectorAll(".ecrans .p-confirmer button:not(.oui)"), function (b) { b.click(); });
+      this.ecarter();
+      this.vider(true); this.viderFil();
+      this.cle = null; this.plan = null; this.question = ""; this.doigt = null; this.garde = 0; this.ici = false;
       this.montrerMode("veille");
       this.veille.accueil();
     }
+    // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
     fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
@@ -390,6 +485,7 @@
       this.fermerMenu();
       this.son.fermer();
       this.sur.textContent = sur ? "Sur la ligne « " + sur + " »" : "Votre question à Igor";
+      this.sur.classList.remove("err");
       if (!sur && this.doigt && this.doigt.ligne) this.doigt = null;
       this.champ.value = "";
       this.demander.hidden = false;
@@ -409,7 +505,13 @@
     }
     envoyer() {
       var q = String(this.champ.value || "").trim().slice(0, 500);
-      if (!q) return;
+      if (!q) {
+        // Un champ vide : le dire, au lieu de ne rien faire.
+        this.sur.textContent = "Écrivez ou dites votre demande";
+        this.sur.classList.add("err");
+        this.sur.setAttribute("role", "status");
+        return;
+      }
       clavierNoter(q);
       this.envoyerQuestion(q);
     }
@@ -419,37 +521,59 @@
       if (!q) return;
       var ecran = this.mode === "toile" ? resumeEcran(this.pieces.map(function (p) { return p.contenu; }), this.doigt) : "écran : veille";
       this.fermerDemande();
-      if (this.cle) this.ecarte = this.cle;
+      // Toujours là où la réponse se voit : le Bureau, les Pages, la lecture, la Musique se ferment (un plan qui
+      // vise le Bureau le rouvre, toile-b2.js), une confirmation restée ouverte est annulée.
+      if (this.b2 && this.b2.ouvert()) this.b2.fermer();
+      toileConfirmerAnnuler();
+      this.archiver();
+      this.ecarter();
       this.vider(true);
-      this.cle = null; this.plan = null;
-      this.garde = Date.now() + 60000;
+      this.cle = null; this.plan = null; this.question = q; this.ici = true;
+      this.garde = Infinity;
       this.montrerMode("toile");
       this.dem.hidden = false;
       this.demQ.textContent = "« " + q + " »";
       this.demS.textContent = "demandé au doigt";
       this.composer(true);
-      el("div", "attente", this.pile, "Igor compose…");
-      var n = (this.envoi = (this.envoi || 0) + 1);
-      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }).then((x) => {
-        if (x.status === 401) { this.reconnexion(); return null; }
-        if (x.status === 429) return { trop: true };
-        return x.ok ? x.json() : null;
-      }).catch(() => null).then((j) => {
-        if (n !== this.envoi || this.mode !== "toile") return;
-        if (!j || !j.plan || typeof j.plan !== "object") {
-          this.composer(false);
-          this.pile.replaceChildren();
-          this.phrase.textContent = j && j.trop
-            ? "Assez de demandes pour l'instant : réessayez plus tard."
-            : "Igor n'a pas pu répondre pour l'instant.";
-          this.garde = Date.now() + 8000;
+      var att = el("div", "attente", this.pile, "Igor réfléchit…");
+      att.setAttribute("role", "status");
+      var n = ++this.envoi;
+      this.attendues++;
+      this.poster(this.api + "/toile/demander", { question: q, ecran: ecran }, { "X-Igor-Pieces": IgorPieces.types().join(",") }, TOILE_DEMANDE_MS).then((x) => {
+        return x.json().catch(function () { return {}; }).then(function (j) { return { statut: x.status, j: j && typeof j === "object" ? j : {} }; });
+      }, function (e) { return { statut: 0, delai: !!(e && e.name === "AbortError"), j: {} }; }).then((r) => {
+        this.attendues = Math.max(0, this.attendues - 1);
+        if (r.statut === 401) { this.reconnexion(); return; }
+        var plan = r.statut === 200 && r.j.plan && typeof r.j.plan === "object" ? r.j.plan : null;
+        if (n !== this.envoi || this.mode !== "toile") {
+          // Abandonnée (« Accueil », verrou, une autre demande) : son plan, publié par le site, ne revient pas par la sonde.
+          if (plan) { var k = JSON.stringify(plan); this.dernierSite = k; if (k !== this.cle) this.ecarteSite = k; }
           return;
         }
-        this.ecarte = null;
-        this.afficherPlan(j.plan, q);
-        this.garde = Date.now() + 8000;
+        if (!plan) {
+          this.composer(false);
+          this.montrerErreur(toileErreurDemande(r), q);
+          return;
+        }
+        this.ecarte = null; this.ecarteSite = null;
+        this.dernierSite = JSON.stringify(plan);
+        this.afficherPlan(plan, q);
+        this.resterIci();
         this.lireCompteur();
       });
+    }
+    // Une demande sans réponse : la cause, « Réessayer » (la même question), « Fermer ». Reste jusqu'au toucher.
+    montrerErreur(message, q) {
+      this.pile.replaceChildren();
+      var e = el("div", "erreur", this.pile);
+      e.setAttribute("role", "alert");
+      el("div", "m", e, message);
+      var bt = el("div", "bt", e);
+      var re = el("button", "re", bt, "Réessayer"); re.type = "button";
+      re.addEventListener("click", () => this.envoyerQuestion(q));
+      var f = el("button", "", bt, "Fermer"); f.type = "button";
+      f.addEventListener("click", () => this.accueil());
+      this.garde = Infinity;
     }
   }
   if (!customElements.get("igor-toile")) customElements.define("igor-toile", IgorToile);

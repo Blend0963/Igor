@@ -1,3 +1,16 @@
+## 0.88.1 — Le mur réparé après le premier essai, et l'écran qui s'éteint d'un geste
+
+- **Les boutons du mur marchent et disent ce qu'ils font** : plus de bouton blanc sans texte ; « Accueil » ramène à l'accueil depuis n'importe quel écran ; une carte sans rien à montrer n'apparaît plus.
+- **« Demander à Igor » répond** : la question part, Igor répond, et en cas de panne le mur dit pourquoi (Igor injoignable, trop long, refusé) avec « Réessayer », au lieu de ne rien faire.
+- **L'Explorer du mur réparé** : la carte part toujours de la maison (le VPN ne la déplace plus), le fond de carte se change, les boutons ne se chevauchent plus, la recherche reste sous la barre de l'Explorer, et la croix d'une fiche ne fait plus disparaître le trajet.
+- **La musique se cherche à la main** : un écran Musique (recherche, bibliothèque, enceintes) en plus de la voix ; le mini-lecteur du bouton Son marche.
+- **Maison › Réseau et home lab allégé** : une tuile par machine, au lieu d'une longue liste d'entités.
+- **Les passages** : quand aucun arrêt n'est épinglé, le mur cherche l'arrêt le plus proche autrement avant de dire qu'il n'en trouve pas (le réglage « la ligne J » en le demandant arrive avec la prochaine version).
+- **Éteindre l'écran d'un geste** : un bouton rond dans la barre du mur, et un petit bouton en bas à droite de la tablette. Un toucher le rallume.
+- **Quand la maison est éteinte** (lumières, vidéoprojecteur, volets fermés), un toucher rallume l'écran du mur ou de la tablette **30 secondes**, puis il se rendort seul.
+- **Cette version demande la mise à jour du mur** (le service de l'écran, sur la machine du mur) et la nouvelle application de la tablette, en plus du déploiement habituel.
+- *Essayé* : avec les essais du serveur, du service de l'écran (GNOME simulé), de l'application et des cartes sur le banc d'essai (captures 1080 × 1920). *Pas encore essayé* : sur le vrai mur et la vraie tablette (le toucher qui rallume, la mise en veille de GNOME), avec le vrai Music Assistant.
+
 ## 0.88.0 — Le mur complet, la musique dans Igor, et des réponses qui composent partout
 
 - **Le mur a de vrais écrans** (croquis 126) : l'accueil au milieu (l'heure, la météo de la maison heure par heure, les prochains passages de l'arrêt le plus proche, l'agenda du jour, une pièce épinglée ; en bas « Tout éteindre », le minuteur, un rappel). Glissez : vers la gauche l'**Explorer**, vers la droite **Maison**, vers le haut les **Récents**. Une rangée « ‹ Maison · ●●● · Récents · Explorer › » reste toujours au doigt, « Accueil » ramène toujours au milieu, et le mur y revient seul après 2 minutes.

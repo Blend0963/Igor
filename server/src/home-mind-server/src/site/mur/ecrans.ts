@@ -12,6 +12,7 @@
  *   POST /toile/recents/epingle    {id, oui}
  *   POST /toile/recents/oublier    {id}
  *   POST /toile/envoyer            {lat, lon, nom?} → un lien OpenStreetMap aux téléphones du propriétaire du mur
+ *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
  *
  * Aucune réponse ne porte une commande : seulement des jetons opaques (jetons-mur.ts), revérifiés au toucher par
@@ -26,7 +27,7 @@ import type { ReglesMaison } from "../../jobs/maison-eteinte.js";
 import type { PlanToile } from "../toile-pieces.js";
 import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
 import { fabriqueJetons } from "./jetons-mur.js";
-import { detailPiece, lumieresAllumees, vueMaison, type PieceHa } from "./maison.js";
+import { detailPiece, lumieresAllumees, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { blocNuit } from "./nuit.js";
 import type { SourcePassages } from "./passages.js";
 import type { RecentsMur, Recent } from "./recents.js";
@@ -47,6 +48,8 @@ export interface DepsEcrans {
   etats: () => Promise<readonly EtatHa[]>;
   /** Les pièces de Home Assistant (TopologyScanner) ; vide : « Toute la maison ». */
   pieces: () => readonly PieceHa[];
+  /** Le registre de Home Assistant (site/mur/registre.ts) : entités cachées, appareils ; absent ou en panne : undefined. */
+  registre?: () => RegistreHa | undefined;
   /** Ce que ce rôle (effectif, clé présente) lit et commande. */
   portee: (role: Role) => Promise<PorteeMur>;
   /** Le propriétaire du mur (Device.owner), pour l'agenda et « Envoyer au téléphone ». */
@@ -62,6 +65,8 @@ export interface DepsEcrans {
   rouvrir: (role: Role, appareil: string, r: Recent) => Promise<PlanToile | undefined>;
   /** Envoie un lien aux téléphones de cette personne ; le nombre de téléphones. */
   envoyerLien?: (personne: string, lien: string) => number;
+  /** « Éteindre l'écran » : l'ordre `ecran: veille` à cet appareil seul ; faux s'il n'est pas joignable. */
+  eteindreEcran?: (appareil: string) => boolean;
   geo?: GeoRelay;
   now?: () => number;
   log?: (l: string) => void;
@@ -95,7 +100,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/recents", "/toile/envoyer", "/toile/ecran"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -117,8 +122,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     if (!g) return;
     try {
       const p = await d.portee(g.role);
-      const v = vueMaison(await d.etats(), d.pieces(), p.lisible);
-      res.json({ pieces: v.pieces, reseau: v.reseau.length > 0 });
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
+      res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map(({ appareilId, ...a }) => a) })), reseau: v.reseau.length > 0 });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
     }
@@ -134,7 +139,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     try {
       const p = await d.portee(g.role);
-      const v = vueMaison(await d.etats(), d.pieces(), p.lisible);
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
       const detail = detailPiece(v, id, jetonsPour(g.role, g.appareil, p));
       if (!detail) {
         res.status(404).json({ error: "pièce inconnue" });
@@ -170,11 +175,17 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     // L'agenda du jour du propriétaire du mur : heure et titre seulement, 5 au plus, clé présente.
     const personne = d.proprietaire(g.appareil);
     let agenda: { titre: string; debut: number; journee: boolean }[] = [];
+    const pannes: string[] = [];
     if (personne && d.agenda) {
       const j = journee(t, d.fuseau());
       try {
         agenda = d.agenda(personne, j.de, j.a).filter((o) => o.journee || o.debut >= t - 3_600_000).slice(0, 5).map((o) => ({ titre: o.titre.slice(0, 60), debut: o.debut, journee: o.journee }));
-      } catch { agenda = []; }
+      } catch {
+        // Une panne n'est pas « rien à l'agenda » : le mur le dit (`pannes`).
+        agenda = [];
+        pannes.push("agenda");
+        log("[mur] agenda illisible");
+      }
     }
     const nuit = blocNuit({ etats, regles: d.regles?.(), eteinteDepuis: d.eteinteDepuis?.(), lisible: p.lisible, jetons: f, now: t, fuseau: d.fuseau() });
     res.json({
@@ -184,6 +195,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       epingles: d.recents.epingles(g.appareil).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
       envoyer: !!(d.envoyerLien && personne),
       nuit,
+      ...(pannes.length ? { pannes } : {}),
     });
   });
 
@@ -259,6 +271,27 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const n = d.envoyerLien(personne, lienCarte(b.lat, b.lon));
     log(`[mur] lieu envoyé au téléphone (${n})`);
     res.json({ ok: true, telephones: n });
+  });
+
+  // « Éteindre l'écran » : sans la clé (un geste sans danger, sur ce mur seul : jamais un autre appareil).
+  router.post("/toile/ecran/veille", corps, (req: AvecRole, res: Response) => {
+    // Clé retirée, le rôle effectif est le rôle verrouillé (jamais `wall`) : la porte du mur n'a posé
+    // `murDevice` et `murVerrouille` qu'après avoir vérifié que le rôle de BASE de l'appareil est un mur.
+    const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : "";
+    if (!appareil || !(estMur(req.role) || res.locals.murVerrouille === true)) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (Object.keys((req.body ?? {}) as object).length) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!d.eteindreEcran?.(appareil)) {
+      res.status(503).json({ error: "écran injoignable" });
+      return;
+    }
+    log("[mur] écran mis en veille au toucher");
+    res.json({ ok: true });
   });
 
   // igor-geo pour la carte du mur : le cookie du mur n'atteint pas /site/geo/.

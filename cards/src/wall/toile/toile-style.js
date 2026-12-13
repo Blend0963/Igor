@@ -15,6 +15,36 @@
     "button:active { opacity: 0.6; }",
     "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }"
   ].join("\n");
+  // « Choisi » et « fort » (réparation du 13 décembre 2026) : un seul style partout, sans inversion en blanc.
+  // Le fond des cartes, une bordure claire de 2 px, le texte clair en graisse 600 : la bascule Maison/Travail,
+  // les puces et les onglets de Maison, les boutons « forts » du Bureau et des Pages, « Désépingler ».
+  var TOILE_CHOISI = "background: var(--t-card2); color: var(--t-fg); border: 2px solid var(--t-fg); font-weight: 600;";
+  // Le bandeau commun d'une panne : discret, sur l'écran concerné, avec « Réessayer ». « Vide » n'est pas « en panne ».
+  var TOILE_PANNE_CSS = [
+    ".panne { display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 22px; margin: 0 0 16px; min-height: 80px; border: 1px solid var(--t-line); border-radius: 22px; background: var(--t-card); color: var(--t-dim); font-size: 24px; }",
+    ".panne::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--t-amber); }",
+    ".panne span { flex: 1; min-width: 0; }",
+    ".panne button { flex: none; min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; color: var(--t-fg); }"
+  ].join("\n");
+  var TOILE_PANNE = "La maison ne répond pas";
+  function toilePanneDe(parent) {
+    for (var i = 0; i < parent.children.length; i++) if (parent.children[i].classList.contains("panne")) return parent.children[i];
+    return null;
+  }
+  // Pose (ou remet) le bandeau en tête de `parent` ; `reessayer` : ce que fait le bouton.
+  function toilePanne(parent, reessayer, texte) {
+    var b = toilePanneDe(parent);
+    if (!b) { b = el("div", "panne", null); parent.insertBefore(b, parent.firstChild); }
+    b.replaceChildren();
+    b.setAttribute("role", "status");
+    el("span", "", b, texte || TOILE_PANNE);
+    if (reessayer) {
+      var r = el("button", "", b, "Réessayer"); r.type = "button";
+      r.addEventListener("click", function () { reessayer(); });
+    }
+    return b;
+  }
+  function toilePanneOter(parent) { var b = toilePanneDe(parent); if (b) b.remove(); }
   // Un nombre à la française : espace entre les milliers, virgule décimale, sans décimales parasites.
   function toileNombre(v) {
     if (typeof v !== "number" || !isFinite(v)) return "";

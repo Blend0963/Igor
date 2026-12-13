@@ -90,7 +90,8 @@ export const DEEZER_TEXTE_MAX = 120;
 const PAGE = /^(conversation|tableau\/[a-z0-9-]{1,64}(\/[a-z0-9-]{1,64})?)$/;
 const none = z.null().optional().transform(() => null);
 const orderSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ecran"), value: z.enum(["on", "off"]) }).strict(),
+  // « veille » : éteint sans dire « la maison dort » (le bouton du mur) ; le toucher rallume pour de bon.
+  z.object({ kind: z.literal("ecran"), value: z.enum(["on", "off", "veille"]) }).strict(),
   z.object({ kind: z.literal("luminosite"), value: z.number().int().min(0).max(100) }).strict(),
   z.object({ kind: z.literal("accueil"), value: none }).strict(),
   z.object({ kind: z.literal("sonner"), value: none }).strict(),

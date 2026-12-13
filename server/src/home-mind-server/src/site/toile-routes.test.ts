@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
-import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { AvantModele, createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import type { Role } from "./roles.js";
@@ -178,6 +178,43 @@ describe("POST /toile/demander", () => {
     const r = await post("/toile/demander", { question: "compare ma conso" });
     expect(r.status).toBe(429);
     expect(b.appels).toEqual({ oneShot: 0, repondre: 0 });
+  });
+
+  it("réparation du mur : une réponse vide d'Igor devient une erreur dite (le modèle a répondu : le tour reste compté)", async () => {
+    b.composition = undefined;
+    b.d.repondre = async () => { b.appels.repondre++; return { texte: "  " }; };
+    const r = await post("/toile/demander", { question: "compare ma conso" });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "vide", phrase: "Igor n'a rien répondu. Réessayez dans un instant." });
+    expect(b.d.plafond.compte()).toBe(1);
+    // Rien n'est publié : la toile ne montre pas une réponse vide.
+    expect(((await (await fetch(b.url + "/toile/etat")).json()) as { mode: string }).mode).not.toBe("toile");
+  });
+
+  it("réparation du mur : Igor en panne, 502, le tour reste compté et l'erreur est journalisée (sans la question)", async () => {
+    const lignes: string[] = [];
+    b.d.log = (l) => lignes.push(l);
+    b.d.repondre = async () => { throw new Error("modèle injoignable"); };
+    const r = await post("/toile/demander", { question: "compare ma conso secrète" });
+    expect(r.status).toBe(502);
+    expect(b.d.plafond.compte()).toBe(1);
+    expect(lignes.join("\n")).toContain("modèle injoignable");
+    expect(lignes.join("\n")).not.toContain("secrète");
+  });
+
+  it("un refus avant le modèle (mur sans propriétaire) rend le tour aux plafonds", async () => {
+    b.d.repondre = async () => { throw new AvantModele("ce mur n'a pas de propriétaire"); };
+    const r = await post("/toile/demander", { question: "compare ma conso" });
+    expect(r.status).toBe(502);
+    expect(b.d.plafond.compte()).toBe(0);
+  });
+
+  it("réparation du mur : une erreur du niveau 1 est journalisée, et la demande continue", async () => {
+    const lignes: string[] = [];
+    b.d.log = (l) => lignes.push(l);
+    b.d.niveau1 = [async () => { throw new Error("musique cassée"); }];
+    expect((await post("/toile/demander", { question: "compare ma conso" })).status).toBe(200);
+    expect(lignes.join("\n")).toContain("musique cassée");
   });
 
   it("le plan est publié sur la toile", async () => {

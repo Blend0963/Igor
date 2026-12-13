@@ -3,17 +3,23 @@
   // Puis : la météo heure par heure de la maison, les prochains passages de l'arrêt le plus proche, l'agenda du
   // jour, les pièces épinglées (Récents). En bas : le mini-lecteur (emplacement de B2), « Tout éteindre »,
   // « Minuteur », « Rappel ». Aucune commande dans la page : des jetons ⚡, revérifiés par le serveur.
+  // Réparation du 13 décembre 2026 : une carte sans contenu ne s'affiche pas (météo, passages, agenda, épinglé) ;
+  // une panne n'est pas « vide » : elle se dit dans la carte (« La maison ne répond pas · Réessayer ») ; le
+  // mini-lecteur a sa rangée, montrée seulement quand quelque chose joue ; « Pages » et « Musique » ont leur
+  // raccourci ; la bascule Maison / Travail montre le mode Travail du site et ne cache plus les cartes.
   var TOILE_ACCUEIL_CSS = [
-    ".accueil .bascule { display: flex; gap: 12px; margin-bottom: 18px; } .accueil .bascule button { height: 72px; min-width: 160px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); } .accueil .bascule button.on { background: var(--t-fg); color: #161513; }",
+    ".accueil .bascule { display: flex; gap: 12px; margin-bottom: 18px; } .accueil .bascule button { height: 72px; min-width: 160px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); } .accueil .bascule button.on { " + TOILE_CHOISI + " }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
     ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
     ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
     ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: sticky; bottom: 0; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 14px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
-    ".accueil .bas > * { min-height: 96px; } .accueil .bas button { height: 96px; font-size: 26px; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
-    ".accueil .bas .lecteur { border-radius: 22px; background: var(--t-card); color: var(--t-mute); display: flex; align-items: center; justify-content: center; font-size: 22px; }",
+    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(transparent, var(--t-bg) 30%); }",
+    ".accueil .bas > * { flex: 1 1 0; min-height: 96px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 96px; width: 100%; padding: 0 8px; font-size: 25px; line-height: 1.1; border-radius: 22px; background: var(--t-card); color: var(--t-fg); }",
+    // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
+    ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
+    ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
     ".accueil .bas .eteindre { color: var(--t-amber); }",
     ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
@@ -50,16 +56,27 @@
     var bTravail = el("button", "", bascule, "Travail"); bTravail.type = "button";
     var heure = el("div", "heure", vue), date = el("div", "date", vue);
     var cours = el("div", "minuteurs-cours", vue);
+    // L'emplacement du bandeau de panne de l'accueil (toilePanne), puis les cartes : chacune reste cachée tant
+    // qu'elle n'a rien à montrer.
+    var alerte = el("div", "alerte", vue);
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
     var cEp = el("div", "carte epingles", vue); el("div", "t", cEp, "Épinglé"); var epingles = el("div", "", cEp);
+    [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
     var bas = el("div", "bas", pan);
-    // Le mini-lecteur : un emplacement que l'équipe B2 remplit (IgorToileEcrans.enregistrer("mini-lecteur", …)).
+    // Le mini-lecteur (toile-musique.js, IgorToileEcrans.enregistrer("mini-lecteur", …)) : caché quand rien ne joue.
     var lecteur = el("div", "lecteur", bas, "");
+    lecteur.hidden = true;
     var eteindre = el("span", "", bas);
     var bMin = el("button", "minuteur", bas, "Minuteur"); bMin.type = "button";
     var bRap = el("button", "rappel", bas, "Rappel"); bRap.type = "button";
+    // « Pages » (le navigateur du mur, toile-b2.js) et « Musique » (toile-musique.js, quand rien ne joue).
+    var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
+    bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
+    var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
+    bMus.hidden = true;
+    bMus.addEventListener("click", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
     var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
     bMin.addEventListener("click", function () { panneau.el.hidden = !panneau.el.hidden; panneau.dessiner(); });
     bRap.addEventListener("click", function () {
@@ -68,15 +85,24 @@
       toile.champ.value = "Rappelle-moi ";
       toile.champ.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // La bascule montre le mode Travail du site. « Travail » ouvre le Bureau ; « Maison » quitte le mode Travail.
+    // Les cartes de l'accueil restent : la carte « Travail » s'ajoute en tête tant que le mode dure.
     function travail(oui) {
       var f = window.IgorToileEcrans.fabrique("travail");
-      if (oui && f && !travailVue) { try { travailVue = f(toile); } catch (e) { igorFault(null, e); travailVue = null; } if (travailVue) pan.insertBefore(travailVue, bas); }
+      if (oui && f && !travailVue) {
+        try { travailVue = f(toile); } catch (e) { igorFault(null, e); travailVue = null; }
+        if (travailVue) { travailVue.classList.add("travail"); vue.insertBefore(travailVue, alerte); }
+      }
       bMaison.classList.toggle("on", !oui); bTravail.classList.toggle("on", !!oui);
-      vue.querySelectorAll(".carte, .heure, .date, .minuteurs-cours").forEach(function (n) { n.hidden = !!oui && !!travailVue; });
+      bMaison.setAttribute("aria-pressed", oui ? "false" : "true"); bTravail.setAttribute("aria-pressed", oui ? "true" : "false");
       if (travailVue) travailVue.hidden = !oui;
     }
-    bMaison.addEventListener("click", function () { travail(false); });
-    bTravail.addEventListener("click", function () { travail(true); });
+    bMaison.addEventListener("click", function () {
+      var avant = bTravail.classList.contains("on");
+      travail(false);
+      if (avant && travailVue && travailVue.quitter) travailVue.quitter(function () { travail(true); });
+    });
+    bTravail.addEventListener("click", function () { travail(true); if (travailVue && travailVue.ouvrir) travailVue.ouvrir(); });
     function horloge() {
       var d = new Date();
       heure.textContent = hhmm(d);
@@ -88,10 +114,12 @@
     }
     function lireMeteo() {
       meteoA = Date.now();
-      toile.demander_(toile.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : null; }).then(function (m) {
+      toile.demander_(toile.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (m) {
         meteo.replaceChildren();
         var mt = m && m.meteo;
-        if (!mt || !mt.maintenant) { el("div", "vide", meteo, "La météo ne répond pas."); return; }
+        // La météo répond qu'elle n'a rien (indisponible) : une panne, pas une carte vide.
+        if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
+        cMeteo.hidden = false;
         var c = el("div", "ciel", meteo);
         el("b", "", c, piecesDeg(mt.maintenant.temp));
         el("span", "", c, piecesCiel(mt.maintenant.code));
@@ -103,11 +131,22 @@
           el("b", "", d, piecesDeg(h.temp));
           if (typeof h.pluieProba === "number" && h.pluieProba >= 30) el("i", "", d, Math.round(h.pluieProba) + " %");
         });
-      }).catch(function () {});
+      }).catch(function (s) {
+        if (s === 401 || s === 403) return;
+        meteo.replaceChildren(); cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas");
+      });
     }
     var epingleVu = "";
     // L'arrêt épinglé a changé (l'Explorer) : les passages sont relus tout de suite.
     function epingleChange() { var k = JSON.stringify(exArretEpingle()); if (k !== epingleVu) { epingleVu = k; passagesA = 0; } }
+    function lignePassage(h, ligne, direction, retard) {
+      var l = el("div", "ligne", pass);
+      el("span", "h", l, h <= 0 ? "à quai" : h + " min");
+      el("span", "l", l, ligne || "—");
+      el("span", "", l, direction || "");
+      if (retard) el("span", "r", l, "+" + retard + " min");
+    }
+    function passagesEnPanne() { pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas"); }
     function chargerPassages() {
       passagesA = Date.now();
       // Un arrêt épinglé depuis l'Explorer (explorer-fiches.js) : ses passages, par la porte d'igor-geo du mur.
@@ -115,37 +154,30 @@
       if (epingle) {
         tPass.textContent = "Prochains passages · " + epingle.name;
         exGeo(toile).passages(epingle).then(function (r) {
-          pass.replaceChildren();
-          var groupes = r && r.ok !== false ? exGrouper(r.departures) : [];
-          if (!r || r.enabled === false || r.ok === false) { el("div", "vide", pass, "Les passages ne répondent pas."); return; }
+          if (!r || r.enabled === false || r.ok === false) { passagesEnPanne(); return; }
+          pass.replaceChildren(); cPass.hidden = false;
+          var groupes = exGrouper(r.departures);
           if (!groupes.length) { el("div", "vide", pass, "Aucun départ dans les 2 h."); return; }
-          groupes.slice(0, 4).forEach(function (g) {
-            var l = el("div", "ligne", pass);
-            el("span", "h", l, g.mins[0] <= 0 ? "à quai" : g.mins[0] + " min");
-            el("span", "l", l, g.ligne || g.mode || "—");
-            el("span", "", l, g.direction || "");
-            if (g.retard) el("span", "r", l, "+" + g.retard + " min");
-          });
-        });
+          groupes.slice(0, 4).forEach(function (g) { lignePassage(g.mins[0], g.ligne || g.mode, g.direction, g.retard); });
+        }, passagesEnPanne);
         return;
       }
-      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : null; }).then(function (p) {
-        pass.replaceChildren();
-        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; el("div", "vide", pass, p && p.etat === "aucun" ? "Aucun arrêt près de la maison." : "Les passages ne répondent pas."); return; }
+      toile.demander_(toile.api + "/toile/passages").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (p) {
+        // Aucun arrêt connu près de la maison : la carte ne s'affiche pas (un arrêt s'épingle dans l'Explorer).
+        if (p && p.etat === "aucun") { pass.replaceChildren(); cPass.hidden = true; return; }
+        if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesEnPanne(); return; }
+        pass.replaceChildren(); cPass.hidden = false;
         tPass.textContent = "Prochains passages · " + p.arret.nom;
         if (!p.departs.length) el("div", "vide", pass, "Aucun départ dans les 2 h.");
-        p.departs.slice(0, 4).forEach(function (d) {
-          var l = el("div", "ligne", pass);
-          el("span", "h", l, d.min <= 0 ? "à quai" : d.min + " min");
-          el("span", "l", l, d.ligne || d.mode || "—");
-          el("span", "", l, d.direction || "");
-          if (d.retard) el("span", "r", l, "+" + d.retard + " min");
-        });
-      }).catch(function () {});
+        p.departs.slice(0, 4).forEach(function (d) { lignePassage(d.min, d.ligne || d.mode, d.direction, d.retard); });
+      }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesEnPanne(); } });
     }
     function dessiner(a) {
       agenda.replaceChildren();
-      if (!a.agenda || !a.agenda.length) el("div", "vide", agenda, "Rien à l'agenda aujourd'hui.");
+      var enPanne = Array.isArray(a.pannes) && a.pannes.indexOf("agenda") >= 0;
+      // Rien à l'agenda : pas de carte. L'agenda illisible : la carte le dit.
+      cAg.hidden = !enPanne && !(a.agenda && a.agenda.length);
+      if (enPanne) toilePanne(agenda, nav.relire, "L'agenda ne répond pas");
       (a.agenda || []).forEach(function (o) {
         var l = el("div", "ligne", agenda);
         el("span", "h", l, o.journee ? "journée" : hhmm(new Date(o.debut)));
@@ -168,14 +200,21 @@
     function lecteurB2() {
       var f = window.IgorToileEcrans.fabrique("mini-lecteur");
       if (!f || lecteur.dataset.rempli) return;
-      try { var n = f(toile); if (n instanceof HTMLElement) { lecteur.replaceChildren(n); lecteur.dataset.rempli = "1"; } } catch (e) { igorFault(null, e); }
+      // `montrer(joue, permise)` : la case n'existe que quand quelque chose joue ; sinon le raccourci « Musique »,
+      // si la musique est réglée et permise à ce mur.
+      var montrer = function (joue, permise) { lecteur.hidden = !joue; bMus.hidden = !!joue || !permise; };
+      try { var n = f(toile, montrer); if (n instanceof HTMLElement) { lecteur.replaceChildren(n); lecteur.dataset.rempli = "1"; } } catch (e) { igorFault(null, e); }
     }
     return {
       donnees: function (a) { dernier = a; dessiner(a); },
+      // L'accueil lui-même ne répond pas : le bandeau commun, en tête (toile-ecrans.js).
+      panne: function (oui, reessayer) { if (oui) toilePanne(alerte, reessayer); else toilePanneOter(alerte); },
+      travailActif: function (oui) { if (bTravail.classList.contains("on") !== !!oui) travail(!!oui); },
       montrer: function () {
         bTravail.hidden = !window.IgorToileEcrans.fabrique("travail");
         bascule.hidden = bTravail.hidden;
-        travail(false); lecteurB2(); horloge();
+        bPages.hidden = !window.IgorToileB2;
+        lecteurB2(); horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
@@ -187,13 +226,18 @@
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
       cacher: function () { panneau.el.hidden = true; },
-      fermerPanneaux: function () { panneau.el.hidden = true; travail(false); horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
+      // « Accueil » : les panneaux fermés. Ni la bascule ni les cartes ne changent (une carte vide reste cachée).
+      fermerPanneaux: function () { panneau.el.hidden = true; horloge(); epingleChange(); if (!passagesA) chargerPassages(); },
       // Les mots de la maison, pour le clavier : les noms des appareils que la page lit.
       hass: function (h) {
         var noms = [];
         Object.keys((h && h.states) || {}).slice(0, 400).forEach(function (id) { var n = h.states[id].attributes && h.states[id].attributes.friendly_name; if (typeof n === "string") noms.push(n); });
         window.IgorMotsMaison = noms;
       },
-      oublier: function () { dernier = null; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = []; }
+      oublier: function () {
+        dernier = null; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = [];
+        [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
+        toilePanneOter(alerte);
+      }
     };
   }

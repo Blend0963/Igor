@@ -46,7 +46,10 @@
       });
     }
     function lire() {
-      toile.demander_(toile.api + "/toile/recents").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) { if (j && Array.isArray(j.recents)) dessiner(j.recents); }).catch(function () {});
+      toile.demander_(toile.api + "/toile/recents").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (j) {
+        toilePanneOter(liste);
+        if (j && Array.isArray(j.recents)) dessiner(j.recents);
+      }).catch(function () { toilePanne(liste, lire); });
     }
     return {
       lire: lire,

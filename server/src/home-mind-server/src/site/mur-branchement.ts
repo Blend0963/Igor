@@ -26,7 +26,7 @@ import type { LireEtat } from "./mur-types.js";
 import { etatCle } from "./mur-types.js";
 import { SessionsMur } from "./mur-session.js";
 import { createMurRouter } from "./mur-router.js";
-import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
+import { AvantModele, createToileRouter, composerEtPublier, type ToileDeps } from "./toile-routes.js";
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
@@ -43,7 +43,7 @@ import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
-import type { PieceHa } from "./mur/maison.js";
+import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
 
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
@@ -105,6 +105,8 @@ export function brancherMur(o: {
   ecrans?: {
     etats: () => Promise<readonly EtatHa[]>;
     pieces: () => readonly PieceHa[];
+    /** Le registre de Home Assistant (site/mur/registre.ts), pour ranger « Réseau et home lab » par appareil. */
+    registre?: () => RegistreHa | undefined;
     agenda?: (personne: string, de: number, a: number) => readonly RendezVous[];
     fuseau: () => string;
     geo?: GeoRelay;
@@ -143,7 +145,10 @@ export function brancherMur(o: {
     oneShot: o.oneShot ?? (async () => undefined),
     repondre: async (question, role, appareil, extra) => {
       const d = appareil ? o.devices.list().find((x) => x.id === appareil) : undefined;
-      if (!o.askFromDevice || !d || !d.owner || !role.talk) return "";
+      // Sans tour possible, une erreur dite (journalisée par la toile, 502 au mur) plutôt qu'une réponse vide.
+      if (!o.askFromDevice) throw new AvantModele("Igor n'est pas branché à ce mur");
+      if (!d || !d.owner) throw new AvantModele("ce mur n'a pas de propriétaire");
+      if (!role.talk) throw new AvantModele("ce rôle ne parle pas à Igor");
       // `role` est le rôle effectif (selon la clé) : son droit `son` décide de l'outil du son.
       const reach = await o.reachOf(role);
       // Les pièces du tour (llm/pieces-outils.ts) : celles que la page dessine, les droits du mur clé présente,
@@ -158,6 +163,7 @@ export function brancherMur(o: {
     alarmes: () => regles?.alarmes ?? [],
     plafond: new PlafondToile(),
     tableau,
+    log,
     apresPlan: (appareil, question, plan) => { recents.ajouter(appareil, question, plan); },
     ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),
   };
@@ -172,6 +178,7 @@ export function brancherMur(o: {
         readState: o.readState,
         etats: ecrans.etats,
         pieces: ecrans.pieces,
+        ...(ecrans.registre ? { registre: ecrans.registre } : {}),
         portee: async (role) => {
           const reach = await o.reachOf(role);
           return { lisible: (id) => reach.mayRead(id), droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true } };
@@ -207,6 +214,7 @@ export function brancherMur(o: {
             return n;
           },
         } : {}),
+        ...(o.messages ? { eteindreEcran: (appareil: string) => (o.messages!.order(appareil, { kind: "ecran", value: "veille" }) ?? 0) > 0 } : {}),
         ...(ecrans.geo ? { geo: ecrans.geo } : {}),
         log,
       })
