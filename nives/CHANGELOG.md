@@ -23,6 +23,7 @@
 - **Une page web qui ne se lit pas ici** (Google, une application) s'ouvre d'elle-même dans le navigateur de l'ordinateur du mur.
 - **Le bouton ⏻ dit quand l'écran ne répond pas** (« L'écran n'a pas répondu »), au lieu de se taire.
 - **Commander le mur depuis votre téléphone, un fil ou la voix** : « ouvre une calculatrice sur le mur », « affiche la météo sur le mur », « éteins l'écran du mur ». Seulement pour vous, et seulement si vous êtes à la maison **et** que la clé du mur est dans son réceptacle ; sinon Igor vous dit pourquoi. Les phrases simples marchent sans l'IA. Au téléphone, Igor connaît aussi ce que vous venez de lui dire à voix haute à la maison.
+- **Les notifications sur le mur** : une cloche dans la barre, avec le nombre de non lues ; elle se balance doucement quand une nouvelle arrive. Son panneau range celles de la maison (Home Assistant), d'Igor et des autres, avec le gras et les listes ; chacune s'efface, ou toutes en deux touchers. Un rappel n'apparaît qu'une fois, même quand il arrive aussi par Home Assistant. Clé retirée, rien ne s'affiche. Les adresses internes et les longues suites de caractères sont masquées.
 - **Une calculatrice** sur le mur.
 - **La musique « pas réglée »** : Igor trouve seul Music Assistant dans Home Assistant ; le réglage « Musique : identifiant de Music Assistant » ne sert plus qu'à en choisir un autre.
 - **« Vous jouez à … »** : pour une console ou un jeu, la phrase d'Igor (et celle du widget) ne dit plus « Vous lisez ».

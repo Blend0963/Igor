@@ -60,6 +60,7 @@ import type { HaAsk } from "./ha-ws.js";
 import type { HaGate } from "./router.js";
 import { brancherCoteMur } from "./mur/commande-distante.js";
 import { coteMurDuBranchement } from "./mur/commande-distante-mur.js";
+import { createNotificationsMurRouter } from "./mur/notifications.js";
 
 /**
  * Ce que l'API de la TOILE ne sert jamais au mur (sans casse, décodé). Clé présente, les pages du propriétaire
@@ -323,7 +324,8 @@ export function brancherMur(o: {
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
     api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []),
-      ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : [])],
+      ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
+      /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), devices: o.devices, readState: o.readState, log })],
     log,
   }));
 
