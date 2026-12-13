@@ -18,9 +18,12 @@
  * chaque adresse ci-dessus est refusée (403), quoi que dise le reste. La porte du mur (mur-router.ts) a déjà
  * vérifié le cookie, l'appareil actif et son rôle `wall` ; ici, la personne est le propriétaire (`owner`) de
  * l'appareil (sans propriétaire : 403), avec un rôle de personne construit à partir du rôle du mur
- * (`roleDuProprietaire`) : jamais un rôle d'appareil, les pages du propriétaire, ses lectures et ses commandes
- * restant celles du rôle du mur. Les routes du site font ensuite leurs propres vérifications, les mêmes que
- * sur le site (propriétaire d'Igor seul pour Mémoire, Coûts et Réglages, `X-Igor-Site` sur les gestes…) ;
+ * (`roleDuProprietaire`) : jamais un rôle d'appareil ; ses lectures et ses appels de services restent ceux du
+ * rôle du mur (services, entités protégées), y compris dans les Fils. Réglages, Mémoire, Coûts et Fils ne
+ * s'ouvrent que si le propriétaire de l'appareil du mur EST le propriétaire d'Igor et que ce réglage est posé
+ * (403 sinon) ; l'appairage de Home Assistant et le redémarrage du cœur sont refusés au mur (403) dans tous
+ * les cas. Les routes du site font ensuite leurs propres vérifications, les mêmes que sur le site
+ * (`X-Igor-Site` sur les gestes…) ;
  * les secrets des Réglages restent en écriture seule (aucune route ne les relit). Rien ici ne lit les en-têtes
  * du portail. Limite assumée : clé en place, quelqu'un devant le mur voit tout.
  */
@@ -52,7 +55,13 @@ const PAGES_CARTE = new Set(["sport"]);
  */
 export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|notes|agenda|meteo|montre|reglages)(\/|$)/i;
 /** Les pages que le rôle de personne du mur ouvre (« appareils » : le droit des Réglages d'Igor, comme sur le site). */
-const PAGES_DU_PROPRIETAIRE = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport", "appareils"];
+const PAGES_DU_PROPRIETAIRE = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport"];
+/** « appareils » (le droit des Réglages d'Igor) : seulement si l'appareil du mur est celui du propriétaire d'Igor. */
+const PAGE_REGLAGES = "appareils";
+/** Ce que seul le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui) ouvre au mur : Réglages, Mémoire, Coûts, Fils. */
+export const CHEMINS_DU_PROPRIETAIRE = /^\/(reglages|memoire|couts|fils)(\/|$)/i;
+/** Jamais au mur, même pour le propriétaire : l'appairage de Home Assistant et l'arrêt du cœur. */
+export const CHEMINS_JAMAIS_AU_MUR = /^\/reglages\/(ha|coeur\/redemarrer)(\/|$)/i;
 
 const BASE_MUR = "/site/app/mur";
 const PAGES = new Set<string>(PAGES_ONGLETS);
@@ -84,13 +93,13 @@ export function pageDuMur(html: string): string {
 }
 
 /** Le rôle de personne du mur, clé présente : celui du mur, sans rien d'un appareil, avec les pages du propriétaire. */
-export function roleDuProprietaire(mur: Role): Role {
+export function roleDuProprietaire(mur: Role, proprietaireDIgor = false): Role {
   return {
     ...mur,
     device: false, admin: false, wall: undefined, key_locked: undefined, views: undefined,
     phone: "none", vehicle: false, disarm: false, notify: false, sendPosition: false, positions: [],
     groups: [], users: [], edit: [],
-    pages: [...new Set([...mur.pages, ...PAGES_DU_PROPRIETAIRE])],
+    pages: [...new Set([...mur.pages, ...PAGES_DU_PROPRIETAIRE, ...(proprietaireDIgor ? [PAGE_REGLAGES] : [])])],
   };
 }
 
@@ -127,7 +136,7 @@ export function createOngletsMurRouter(o: { dossier: string; log?: (l: string) =
   return router;
 }
 
-type Personne = Request & { who?: Identity; role?: Role };
+type Personne = Request & { who?: Identity; role?: Role; deMur?: boolean };
 
 /**
  * L'API du propriétaire pour le mur (monté sous /api/moi, derrière le verrou de la porte du mur) : la clé
@@ -138,6 +147,8 @@ export function moiDuMur(o: {
   api: Router;
   /** Le propriétaire et le nom de l'appareil actif `appareil`, ou undefined. */
   proprietaireDe: (appareil: string) => { owner: string; name: string } | undefined;
+  /** Le propriétaire d'Igor (réglage `proprietaire`), ou undefined tant qu'il n'est pas posé. */
+  proprietaire: () => string | undefined;
   log?: (l: string) => void;
 }): Router {
   const log = o.log ?? (() => {});
@@ -153,8 +164,19 @@ export function moiDuMur(o: {
       log(`[mur] ${appareil}: pages du propriétaire refusées (appareil sans propriétaire)`);
       return void res.status(403).json({ error: "ce mur n'a pas de propriétaire" });
     }
+    if (CHEMINS_JAMAIS_AU_MUR.test(req.path) || CHEMINS_JAMAIS_AU_MUR.test(chemin)) {
+      log(`[mur] ${appareil}: ${req.method} /${chemin.split("/").slice(1, 3).join("/")} refusé (appairage et arrêt hors du mur)`);
+      return void res.status(403).json({ error: "l'appairage de Home Assistant et le redémarrage se font hors du mur" });
+    }
+    const igor = o.proprietaire();
+    const proprietaireDIgor = typeof igor === "string" && igor !== "" && igor === p.owner;
+    if (!proprietaireDIgor && (CHEMINS_DU_PROPRIETAIRE.test(req.path) || CHEMINS_DU_PROPRIETAIRE.test(chemin))) {
+      log(`[mur] ${appareil}: /${chemin.split("/")[1] ?? ""} refusé (le propriétaire de ce mur n'est pas celui d'Igor, ou Igor n'en a pas)`);
+      return void res.status(403).json({ error: "réservé au propriétaire d'Igor" });
+    }
     req.who = { user: p.owner, groups: [], name: p.owner };
-    req.role = roleDuProprietaire(req.role);
+    req.role = roleDuProprietaire(req.role, proprietaireDIgor);
+    (req as Personne).deMur = true;
     if (req.method !== "GET" && req.method !== "HEAD") log(`[mur] ${appareil}: ${req.method} /${chemin.split("/")[1] ?? ""} pour le propriétaire`);
     o.api(req, res, (err?: unknown) => {
       if (err) return next(err);

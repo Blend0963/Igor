@@ -130,6 +130,8 @@ export function brancherMur(o: {
    * pages du site sous /site/app/mur/onglets. Absente : rien de neuf n'est monté.
    */
   moi?: Router;
+  /** Le propriétaire d'Igor (réglage `proprietaire`) : sans lui, Réglages, Mémoire, Coûts et Fils restent fermés au mur. */
+  proprietaire?: () => string | undefined;
   /** Les boutons ⚡ des pièces (pieces/agir-routes.ts, porte « mur ») : montés avant le verrou, clé revérifiée. */
   pieces?: Router;
   publicDir: string;
@@ -313,6 +315,7 @@ export function brancherMur(o: {
     siteApi: apiDuMur(o.siteApi, o.son, o.moi
       ? moiDuMur({
           api: o.moi,
+          proprietaire: o.proprietaire ?? (() => undefined),
           proprietaireDe: (appareil) => {
             const d = o.devices.list().find((x) => x.id === appareil && x.state === "active");
             return d?.owner ? { owner: d.owner, name: d.name } : undefined;

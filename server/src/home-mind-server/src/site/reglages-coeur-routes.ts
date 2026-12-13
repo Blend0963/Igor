@@ -137,7 +137,7 @@ function redemarrer(deps: ReglagesCoeurDeps, res: Response, qui: Auteur): void {
   res.status(202).json({ ok: true });
 }
 
-type Asked = Request & { who?: Identity; role?: Role };
+type Asked = Request & { who?: Identity; role?: Role; deMur?: boolean };
 
 /** Les routes du navigateur, à monter sous /reglages/coeur dans site/router.ts (avant /reglages). */
 export function reglagesCoeurSiteRouter(deps: ReglagesCoeurDeps): Router {
@@ -147,7 +147,7 @@ export function reglagesCoeurSiteRouter(deps: ReglagesCoeurDeps): Router {
     const role = req.role;
     const user = req.who?.user;
     const proprio = deps.store?.valeur("proprietaire");
-    if (!user || !role || !role.pages.includes("appareils") || role.device || (typeof proprio === "string" && proprio !== user)) {
+    if (!user || !role || !role.pages.includes("appareils") || role.device || (typeof proprio === "string" && proprio !== user) || (req.deMur === true && typeof proprio !== "string")) {
       deps.log(`[site] ${user ?? "?"} (${role?.name ?? "?"}): REFUSED the core settings`);
       res.status(403).json({ error: "not allowed" });
       return;

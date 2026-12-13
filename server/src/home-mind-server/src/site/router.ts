@@ -451,7 +451,7 @@ export function siteApiRoutes(options: SiteOptions, base = "/site/api"): Router 
   deviceAdminRoutes(router, options.devices, options.roles, log, options.messages);
   // « Réglages d'Igor » : le même droit que la page « Appareils » (site/settings-keys.ts).
   if (options.reglagesMur) router.use("/reglages/mur", reglagesMurRouter({ ...options.reglagesMur, log }));
-  router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, log }));
+  router.use("/reglages", siteSettingsRouter({ relay: options.geo, ha: options.ha, ...(options.reglagesMur ? { proprietaire: options.reglagesMur.proprietaire as () => string | undefined } : {}), log }));
   router.use("/editeur", json({ limit: "64kb" }));
   editorRoutes(router, {
     editor: options.editor,

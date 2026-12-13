@@ -715,6 +715,7 @@ if (siteRolesFile && siteProxies.length) {
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
         // « Tout ce qu'a le téléphone » (L4) : clé présente, l'API du site pour le PROPRIÉTAIRE du mur, sous
         // /site/app/mur/api/moi (liste fermée et clé revérifiée dans site/mur/onglets.ts), et ses pages.
+        proprietaire: () => coeur.proprietaire(),
         moi: siteApiRoutes({
           roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay,
           coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }),
