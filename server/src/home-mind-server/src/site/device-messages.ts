@@ -175,6 +175,12 @@ export interface DeviceMessagesOptions {
 
 export type Posted = "ok" | "not allowed" | "too soon" | "bad request";
 
+/**
+ * Ce que DeviceMessages dit de CHAQUE notification partie (notify et notifyRoles) : titre et texte déjà nettoyés,
+ * `ouvre` validé, et `deLApi` (vrai : `POST /api/devices/notify`, l'extérieur). Pour les notifications du mur.
+ */
+export interface NotePartie { title: string; text: string; ouvre?: string; deLApi: boolean }
+
 export class DeviceMessages {
   private queues = new Map<string, Entry[]>();
   private positionsOf = new Map<string, Kept>();
@@ -185,6 +191,7 @@ export class DeviceMessages {
   /** Ceux qui veulent savoir quand le premier flux d'un appareil s'ouvre et quand le dernier se ferme. */
   private streamWatchers: Array<(deviceId: string, open: boolean) => void> = [];
   private notified: Array<(devices: Device[], note: NoteIgor) => void> = [];
+  private toutesNotes: Array<(devices: Device[], note: NotePartie) => void> = [];
   private forgotten: Array<(deviceId: string) => void> = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly now: () => number;
@@ -356,6 +363,22 @@ export class DeviceMessages {
     this.notified.push(listener);
   }
 
+  /** Told of every notification queued for devices (notify and notifyRoles); a listener that fails never fails the sending. */
+  onEveryNotification(listener: (devices: Device[], note: NotePartie) => void): void {
+    this.toutesNotes.push(listener);
+  }
+
+  private tellEvery(devices: Device[], note: NotePartie): void {
+    if (!devices.length) return;
+    for (const listener of this.toutesNotes) {
+      try {
+        listener(devices, { ...note });
+      } catch {
+        this.log("[devices] a notification could not be journaled");
+      }
+    }
+  }
+
   private tellNotified(devices: Device[], title: string, text: string, extra?: NotificationExtra): void {
     if (!devices.length) return;
     const note: NoteIgor = { title, text, ...(extra?.sorte !== undefined ? { sorte: extra.sorte } : {}), ...(extra?.de !== undefined ? { de: extra.de } : {}) };
@@ -381,6 +404,7 @@ export class DeviceMessages {
     const dest = ouvreValide(ouvre);
     const message = { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true), ...(dest ? { ouvre: dest } : {}) };
     if (devices.length) this.enqueue(devices, "message", message);
+    this.tellEvery(devices, { title: message.title, text: message.text, ...(dest ? { ouvre: dest } : {}), deLApi: !!extra });
     if (extra) this.tellNotified(devices, title, text, extra);
     return devices.length;
   }
@@ -389,7 +413,9 @@ export class DeviceMessages {
   notifyRoles(title: string, text: string, extra?: NotificationExtra): number {
     const roles = new Set(this.options.roles.filter((r) => r.device && r.notify).map((r) => r.name));
     const devices = this.active().filter((d) => roles.has(d.role));
-    if (devices.length) this.enqueue(devices, "message", { kind: "notification", title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) });
+    const propre = { title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) };
+    if (devices.length) this.enqueue(devices, "message", { kind: "notification", ...propre });
+    this.tellEvery(devices, { ...propre, deLApi: false });
     // Les notifications d'Igor lui-même : « maison », texte gardé (site/igor-autoradio.ts).
     this.tellNotified(devices, title, text, { ...extra, sorte: extra?.sorte ?? "maison" });
     return devices.length;
