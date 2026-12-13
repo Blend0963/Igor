@@ -23,6 +23,8 @@ const AUTOMATION_WRITE_TOOLS = new Set(["create_automation", "update_automation"
 /** Tools that only make sense with a person there to confirm, or that act again later. */
 const NEEDS_A_PERSON = new Set([
   ...AUTOMATION_WRITE_TOOLS,
+  // Les pièces d'Igor (llm/pieces-outils.ts) : il faut un écran et quelqu'un devant.
+  "montrer", "demander_choix", "proposer", "remplir_formulaire",
   "write_config_file",
   "forget_memory",
   "schedule_task",

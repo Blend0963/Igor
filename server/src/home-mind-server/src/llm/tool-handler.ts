@@ -48,7 +48,7 @@ import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
-import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, type DeviceReach } from "./device-turn.js";
+import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
@@ -56,6 +56,9 @@ import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils
 import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js";
 import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
+import { executerOutilPieces, isOutilPieces } from "./pieces-outils.js";
+import type { Compositeur } from "../pieces/compositeur.js";
+import { noterCommandes } from "../pieces/commandes-tour.js";
 import { executerMusiquesReconnues, isMusiquesReconnues } from "./musiques-reconnues-outil.js";
 import { applyConfigWrite, prepareConfigWrite, revertConfigWrite } from "../ha/config-files.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
@@ -137,6 +140,8 @@ export interface ToolContext {
   notesPour?: string;
   /** The turn may set the house's sound (llm/son-outil.ts, `TurnPolicy.son`). */
   son?: boolean;
+  /** Le compositeur des pièces d'un tour avec écran (llm/pieces-outils.ts) ; absent : pas d'écran. */
+  compositeur?: Compositeur;
 }
 
 /**
@@ -232,6 +237,8 @@ export function normalizeTimestamp(ts: string | undefined): string | undefined {
 let protectedEntities: ReadonlySet<string> = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES).entities;
 export function setProtectedEntities(list: string | undefined): void {
   protectedEntities = parseProtected(list).entities;
+  // Les boutons ⚡ proposés à un appareil (llm/pieces-outils.ts) suivent la même liste.
+  setProtegeesEnVigueur(protectedEntities);
 }
 
 export async function handleToolCall(
@@ -339,6 +346,13 @@ async function runToolCall(
       if (ctx && !isAgendaEcriture(toolName)) ctx.lecturePrivee = true;
       const out = await outilAgenda(toolName, input, { personne: ctx?.ownerId, conversationId: ctx?.conversationId, turnId: ctx?.turnId, userMessage: ctx?.userMessage, unattended: ctx?.unattended, actions: ctx?.actions });
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : out.confirmation_required ? "aperçu" : Array.isArray(out.evenements) ? `${out.evenements.length} événement(s)` : "fait"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Les pièces d'Igor (llm/pieces-outils.ts) : composées pendant le tour, rien n'est touché dans la maison.
+    if (isOutilPieces(toolName)) {
+      const out = await executerOutilPieces(toolName, input, ctx?.compositeur);
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "posé"} (${Date.now() - start}ms)`);
       return out;
     }
 
@@ -524,14 +538,22 @@ async function runToolCall(
             break;
           }
         }
-        result = compactServiceResult(
-          await ha.callService(
+        // La pièce « commandes » : l'état d'avant, lu seulement pour un tour avec écran.
+        const avant = ctx?.compositeur ? await noterCommandes.avant(ha, input) : undefined;
+        let brut: unknown;
+        try {
+          brut = await ha.callService(
             input.domain as string,
             input.service as string,
             input.entity_id as string | undefined,
             input.data as Record<string, unknown> | undefined
-          )
-        );
+          );
+        } catch (e) {
+          if (ctx?.compositeur) noterCommandes.apres(ctx.compositeur, input, avant, undefined, false);
+          throw e;
+        }
+        if (ctx?.compositeur) noterCommandes.apres(ctx.compositeur, input, avant, brut, true);
+        result = compactServiceResult(brut);
         if (ctx?.actions) addChips(ctx.actions, chipsFromServiceCall(input, result, await chipNames(ha, input, result)));
         break;
       }

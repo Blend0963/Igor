@@ -27,6 +27,11 @@ const ID = /^[a-z_]+\.[a-z0-9_]+$/;
 export interface DeviceReach {
   mayCall(service: string, entityIds: readonly string[]): boolean;
   mayRead(entityId: string): boolean;
+  /**
+   * Le mur, clé présente (site/app-router.ts deviceReach) : DEVICE_PROTECTED_ENTITIES ne s'applique pas, le rôle
+   * effectif du mur dit seul ce qu'il peut (conception de la toile, § 4). Jamais pour un autre appareil.
+   */
+  sansProtegees?: boolean;
 }
 
 /** The only tools of a device turn. */
@@ -37,6 +42,8 @@ const DEVICE_TOOLS = new Set([
   "ecouter_musique",
   // Le son de la maison (llm/son-outil.ts) : l'API de la machine du son, rien d'autre dans la maison.
   "regler_son",
+  // Les pièces d'Igor (llm/pieces-outils.ts) : elles ne touchent à rien ; un bouton ⚡ est revérifié au toucher.
+  "montrer", "demander_choix", "proposer", "remplir_formulaire",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 
@@ -47,6 +54,13 @@ export function parseProtected(list: string | undefined): { entities: ReadonlySe
   const entries = (list ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
   return { entities: new Set(entries.filter((e) => ID.test(e))), rejected: entries.filter((e) => !ID.test(e)) };
 }
+
+/** La liste protégée en vigueur, posée par llm/tool-handler.ts (setProtectedEntities), lue par llm/pieces-outils.ts. */
+let protegeesEnVigueur: ReadonlySet<string> = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES).entities;
+export function setProtegeesEnVigueur(s: ReadonlySet<string>): void {
+  protegeesEnVigueur = s;
+}
+export const protegeesActuelles = (): ReadonlySet<string> => protegeesEnVigueur;
 
 function ids(value: unknown): string[] {
   const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : value === undefined || value === null ? [] : [value];
@@ -86,7 +100,7 @@ export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceR
   if (domain === "update") return NOT_HERE;
   const named = ids(input.entity_id);
   if (named.some((e) => e.startsWith("update."))) return NOT_HERE;
-  if (named.length === 0 || named.some((e) => !ID.test(e) || protectedEntities.has(e))) return NOT_HERE;
+  if (named.length === 0 || named.some((e) => !ID.test(e) || (!reach.sansProtegees && protectedEntities.has(e)))) return NOT_HERE;
   return reach.mayCall(`${domain}.${service}`, named) ? undefined : NOT_HERE;
 }
 

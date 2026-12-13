@@ -1,0 +1,98 @@
+/**
+ * Les résolveurs des pièces : « Mistral choisit, le serveur remplit » (conception de la toile, § 1). Pour un
+ * type et un `ref` déjà relu (pieces/schema.ts), le résolveur va chercher les valeurs (Home Assistant, la météo
+ * d'Igor, le catalogue de cartes du rôle…) et rend `donnees`, un titre et un résumé court pour le modèle.
+ *
+ * Ajouter un type (autres équipes) : écrire `async (ref, ctx) => Resolution` et l'enregistrer au démarrage par
+ * `enregistrerResolveur("musique", resoudreMusique)`. Le dernier enregistré gagne. Tant qu'un type n'a pas de
+ * résolveur, `resoudre` rend « pas encore disponible ».
+ */
+import type { Ecran, TypePiece } from "./schema.js";
+import type { SceneCard } from "../site/scene.js";
+import type { Meteo } from "../site/meteo/contrat.js";
+import type { Position } from "../site/meteo/service.js";
+
+export interface EtatHa {
+  entity_id: string;
+  state: string;
+  attributes?: Record<string, unknown>;
+}
+
+/** Ce que la météo d'Igor offre aux pièces (site/meteo/service.ts `ServiceMeteo`). */
+export interface MeteoPieces {
+  readonly pret: boolean;
+  deLaMaison(): Promise<{ position?: Position; meteo: Meteo | null }>;
+  pour(p: Position): Promise<Meteo | null>;
+}
+
+/** Une commande du tour, notée par le gestionnaire de `call_service` (pièce `commandes`). */
+export interface LigneCommande {
+  entite: string;
+  service: string;
+  avant?: string;
+  apres?: string;
+  ok: boolean;
+}
+
+export interface DemandeJeton {
+  libelle: string;
+  outil: string;
+  arguments: Record<string, unknown>;
+  usage?: "unique" | "repetable";
+  duree?: number;
+}
+
+export interface ContexteResolution {
+  ecran: Ecran;
+  /** Ce que l'écran (son rôle) lit. */
+  lisible: (entityId: string) => boolean;
+  /** Les états de Home Assistant (toute la maison : filtrer par `lisible`). */
+  etats: () => Promise<EtatHa[]>;
+  /** Les entités d'une pièce de Home Assistant (area_id), ou undefined si on ne sait pas. */
+  entitesDeLaPiece?: (areaId: string) => Promise<string[] | undefined>;
+  meteo?: () => MeteoPieces | undefined;
+  /** Le catalogue des cartes du rôle (pièce `vignette`). */
+  cartes?: readonly SceneCard[];
+  /** Fabrique un jeton d'action, seulement si l'écran a le droit de faire cette action ; sinon undefined. */
+  jeton?: (d: DemandeJeton) => string | undefined;
+  /** Les commandes de ce tour (pièce `commandes`). */
+  commandes?: () => readonly LigneCommande[];
+  now: () => number;
+}
+
+export interface BoutonResolu {
+  libelle: string;
+  genre: "action" | "demande" | "local" | "ouvrir";
+  jeton?: string;
+  texte?: string;
+  cible?: Record<string, string | number | boolean>;
+}
+
+export type Resolution =
+  | { ok: true; donnees: Record<string, unknown>; resume: string; titre?: string; boutons?: BoutonResolu[] }
+  | { ok: false; erreur: string };
+
+export type Resolveur = (ref: Record<string, unknown>, ctx: ContexteResolution) => Promise<Resolution>;
+
+const RESOLVEURS = new Map<TypePiece, Resolveur>();
+
+export const PAS_ENCORE = "Cette pièce n'est pas encore disponible.";
+
+export function enregistrerResolveur(type: TypePiece, r: Resolveur): void {
+  RESOLVEURS.set(type, r);
+}
+
+export function aUnResolveur(type: TypePiece): boolean {
+  return RESOLVEURS.has(type);
+}
+
+/** Remplit une pièce ; ne lève jamais (une panne devient `{ok: false}`). */
+export async function resoudre(type: TypePiece, ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {
+  const r = RESOLVEURS.get(type);
+  if (!r) return { ok: false, erreur: PAS_ENCORE };
+  try {
+    return await r(ref, ctx);
+  } catch {
+    return { ok: false, erreur: "Les données de cette pièce n'ont pas pu être lues." };
+  }
+}

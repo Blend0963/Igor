@@ -1,0 +1,58 @@
+/**
+ * Ce qu'un tour d'Igor avec écran reçoit pour composer (`ChatRequest.pieces`), et l'accès du site aux données
+ * des pièces (la météo d'Igor, les états, les pièces de la maison), posé une fois au démarrage par le cœur.
+ */
+import type { Ecran, TypePiece } from "./schema.js";
+import type { Acteur } from "./actions.js";
+import { JETONS } from "./actions.js";
+import { actionPermise, type DroitsAction } from "./agir.js";
+import type { SceneCard } from "../site/scene.js";
+import type { ContexteResolution, EtatHa, MeteoPieces } from "./resolveurs.js";
+
+export interface DemandePieces {
+  ecran: Ecran;
+  /** Les types que l'écran sait dessiner (en-tête X-Igor-Pieces), déjà relus. */
+  types: TypePiece[];
+  /** Qui reçoit les boutons : la porte, l'appareil ou la personne, le rôle. */
+  acteur: Acteur;
+  /** Les droits de l'écran (les mêmes que ceux revérifiés par POST /pieces/agir). */
+  droits: DroitsAction;
+  /** Ce que l'écran lit ; absent : ce que l'appareil lit (`fromDevice`), sinon tout. */
+  lisible?: (entityId: string) => boolean;
+  /** Le catalogue des cartes du rôle (vignettes). */
+  cartes?: readonly SceneCard[];
+  /** Le résumé de ce que l'écran montre (1 200 caractères au plus), avec les ids des pièces. */
+  resumeEcran?: string;
+}
+
+export interface AccesPieces {
+  etats?: () => Promise<EtatHa[]>;
+  meteo?: () => MeteoPieces | undefined;
+  entitesDeLaPiece?: (areaId: string) => Promise<string[] | undefined>;
+}
+
+let acces: AccesPieces = {};
+
+/** Posé par le cœur (coeur.brancherSite) : la passerelle de Home Assistant du site et la météo d'Igor. */
+export function setPiecesAcces(a: AccesPieces): void {
+  acces = a;
+}
+
+export function piecesAcces(): AccesPieces {
+  return acces;
+}
+
+/** Le contexte de résolution d'un tour avec écran. `etatsDeSecours` : le client de Home Assistant du moteur. */
+export function contexteDuTour(d: DemandePieces, o: { lisible?: (id: string) => boolean; etatsDeSecours?: () => Promise<EtatHa[]>; now?: () => number }): ContexteResolution {
+  const etats = acces.etats ?? o.etatsDeSecours ?? (async () => []);
+  return {
+    ecran: d.ecran,
+    lisible: d.lisible ?? o.lisible ?? (() => true),
+    etats,
+    ...(acces.entitesDeLaPiece ? { entitesDeLaPiece: acces.entitesDeLaPiece } : {}),
+    ...(acces.meteo ? { meteo: acces.meteo } : {}),
+    ...(d.cartes ? { cartes: d.cartes } : {}),
+    jeton: (j) => (actionPermise(j.outil, j.arguments, d.droits) ? JETONS.creer({ acteur: d.acteur, ...j }) : undefined),
+    now: o.now ?? Date.now,
+  };
+}
