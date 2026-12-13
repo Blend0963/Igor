@@ -66,7 +66,7 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
         vus.push({ user: req.who?.user, device: req.role?.device, wall: req.role?.wall, pages: req.role?.pages, admin: req.role?.admin });
         res.json({ ok: true, user: req.who?.user });
       };
-      for (const p of ["/fils", "/memoire", "/rappels", "/couts", "/notes", "/agenda/evenements", "/meteo", "/reglages/coeur", "/reglages/coeur/redemarrer", "/reglages/ha", "/reglages/ha/code", "/reglages/cles/tomtom_key", "/igor/stt", "/igor/tts", "/pieces/agir", "/igor/ask", "/phrase"]) {
+      for (const p of ["/fils", "/fils/f1/message", "/memoire", "/rappels", "/couts", "/notes", "/agenda/evenements", "/meteo", "/reglages/coeur", "/reglages/coeur/redemarrer", "/reglages/ha", "/reglages/ha/code", "/reglages/cles/tomtom_key", "/igor/stt", "/igor/tts", "/pieces/agir", "/igor/ask", "/phrase"]) {
         r.get(p, echo);
         r.post(p, echo);
         r.put(p, echo);
@@ -206,6 +206,16 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
       cle = "on";
       proprio = "autre";
       for (const p of ["/igor/stt", "/igor/tts", "/pieces/agir"]) expect((await audio(p)).status, p).toBe(403);
+    });
+
+    it("les Fils du mur sont ceux du propriétaire : liste, lecture et envoi passent par son identité, jamais celle de l'appareil", async () => {
+      for (const [m, p] of [["GET", "/fils"], ["GET", "/fils/f1/message"], ["POST", "/fils/f1/message"]] as const) {
+        const r = await appel(m, p);
+        expect(r.status, `${m} ${p}`).toBe(200);
+        expect(((await r.json()) as { user: string }).user, p).toBe("proprietaire");
+      }
+      expect(vus.map((v) => v.user)).toEqual(["proprietaire", "proprietaire", "proprietaire"]);
+      expect(vus.some((v) => String(v.user).startsWith("mur:"))).toBe(false);
     });
 
     it("l'appairage de Home Assistant et le redémarrage du cœur : refusés (403) au mur, même pour le propriétaire", async () => {
