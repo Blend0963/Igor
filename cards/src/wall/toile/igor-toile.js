@@ -116,7 +116,9 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS].join("\n"));
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        // « Tout » : les onglets du mur et la météo détaillée (L4).
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -149,7 +151,7 @@
       });
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
-      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null) });
+      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
         api: () => this.api,
@@ -191,6 +193,8 @@
       en.addEventListener("click", () => this.envoyer());
       this.clavier = el("igor-clavier", "", r);
       r.addEventListener("clavier-change", () => this.placerChamp());
+      // « Tout » (toile-onglets.js) : la grille, la grande fenêtre d'un onglet, window.igorMur, la pièce `onglet`.
+      this.onglets = toileOnglets(this);
       this.verrou = toileVerrou(r);
       // Un geste sur la toile la garde (POST touche), au plus une fois toutes les 10 s.
       this.vue.addEventListener("pointerdown", () => { this.conversation.geste(); if (this.ici && isFinite(this.garde)) this.garde = Date.now() + TOILE_REPONSE_MS; this.touche(); });
@@ -337,6 +341,7 @@
       if (ferme) {
         // Rien de la maison ne reste à l'écran : pièces, veille, menus, clavier, états.
         this.fermerTout();
+        if (this.onglets) this.onglets.fermer();
         this.fenetres.oublier();
         this.envoi++;
         this.vider(false); this.viderFil();
@@ -345,6 +350,8 @@
         this.son.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
+      // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
+      else if (this.onglets) this.onglets.fermer();
       this.verrou.montrer(m);
       this.haut.hidden = m !== "toile";
       this.vue.hidden = m !== "toile";
@@ -595,6 +602,7 @@
     accueil() {
       this.envoi++;
       this.fermerTout();
+      if (this.onglets) this.onglets.fermer();
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
       this.fenetres.toutRanger();
@@ -608,7 +616,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });

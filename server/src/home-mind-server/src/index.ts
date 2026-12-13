@@ -707,6 +707,14 @@ if (siteRolesFile && siteProxies.length) {
         app, roles, devices, messages: deviceMessages, readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
+        // « Tout ce qu'a le téléphone » (L4) : clé présente, l'API du site pour le PROPRIÉTAIRE du mur, sous
+        // /site/app/mur/api/moi (liste fermée et clé revérifiée dans site/mur/onglets.ts), et ses pages.
+        moi: siteApiRoutes({
+          roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, igor: siteIgor, devices, messages: deviceMessages, geo: geoRelay,
+          coeur: (router) => coeur.monter(router, "site", { ha: siteHa, arreter }),
+          reglagesMur: { memoire: () => mur?.memoire, proprietaire: () => coeur.proprietaire() },
+          ...(montre ? { montre } : {}),
+        }, "/site/app/mur/api/moi"),
         // Le son de la maison (son/routes.ts) : clé ouverte, pour un rôle `wall` qui a `son`.
         son: coeur.routeurSonDuMur(),
         // Les boutons ⚡ des pièces (pieces/agir-routes.ts), avant le verrou : la clé est revérifiée à chaque toucher.

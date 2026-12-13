@@ -49,6 +49,8 @@ export interface MurOptions {
   host: string;
   /** Des routeurs montés sous /api après l'identité (la toile), atteints même verrouillé. */
   api?: Router[];
+  /** Les pages du site adaptées au mur (mur/onglets.ts), sous /onglets : elles revérifient la clé elles-mêmes. */
+  onglets?: Router;
   /** Les adresses du mandataire : quand elles sont données, personne d'autre n'a de réponse. */
   trustedProxies?: readonly string[];
   log?: (line: string) => void;
@@ -57,6 +59,8 @@ export interface MurOptions {
 type Mur = Signed & { who?: Identity };
 
 const RECONNEXION = '<!doctype html>\n<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Igor</title></head><body><p>Reconnexion…</p></body></html>\n';
+/** La toile : la politique des pages du site, plus ses fenêtres d'onglets (les pages du site, même origine, L4). */
+export const TOILE_CSP = `${SITE_PAGE_CSP}; frame-src 'self'`;
 const RECONNEXION_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const MAX_AGE = Math.round(SESSION_MS / 1000);
 
@@ -182,7 +186,7 @@ export function createMurRouter(opts: MurOptions): Router {
       if (err && !res.headersSent) res.status(404).json({ error: "not found" });
     });
   };
-  router.get("/", servir(opts.page, SITE_PAGE_CSP));
+  router.get("/", servir(opts.page, TOILE_CSP));
   router.get("/cartes.js", servir(opts.cartes));
   router.get("/site-hass.js", servir(path.join(path.dirname(opts.page), "site-hass.js")));
   // Les polices d'Igor (Barlow, Rubik), à côté du fichier des cartes : un nom simple, rien d'autre.
@@ -201,6 +205,7 @@ export function createMurRouter(opts: MurOptions): Router {
     }
     next();
   };
+  if (opts.onglets) router.use("/onglets", verrou, opts.onglets);
   router.use("/api", ...(opts.api ?? []), verrou, opts.siteApi);
 
   router.use((_req: Request, res: Response) => {
