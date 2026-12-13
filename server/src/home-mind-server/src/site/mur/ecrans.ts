@@ -308,7 +308,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       a: t,
       agenda,
       allumes: { n: allumees.length, ...(toutEteindre ? { jeton: toutEteindre } : {}) },
-      epingles: d.recents.epingles(g.appareil).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
+      epingles: d.recents.epingles(g.appareil).map((r) => ({ ...r, pieces: piecesVivantes(r) })).map(({ id, question, phrase, pieces }) => ({ id, question, phrase, pieces: pieces.map((x) => ({ type: x.type, ...(x.titre ? { titre: x.titre } : {}) })) })),
       envoyer: !!(d.envoyerLien && personne),
       moments: candidats.slice(0, MOMENTS_MAX).map((c) => c.moment),
       autres: Math.max(0, candidats.length - MOMENTS_MAX),

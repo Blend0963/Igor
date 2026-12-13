@@ -152,10 +152,8 @@ describe("les écrans du mur", () => {
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ ok: true });
     expect(recents.lire(M, r.id)).toMatchObject({ id: r.id, a: r.a, oublier_a: horloge + 86_400_000 });
-    // La liste rend oublier_a pour un jeté pas encore oublié, et rien pour les autres.
-    const l: any = await (await get("/toile/recents")).json();
-    expect(l.recents).toHaveLength(1);
-    expect(l.recents[0]).toMatchObject({ id: r.id, oublier_a: horloge + 86_400_000 });
+    // Un Récent entièrement jeté n'apparaît plus dans la liste ; les autres ne portent pas oublier_a.
+    expect(((await (await get("/toile/recents")).json()) as any).recents).toEqual([]);
     recents.ajouter(M, "Autre ?", { phrase: "Voici.", pieces: [PIECE_METEO] });
     const l2: any = await (await get("/toile/recents")).json();
     expect(l2.recents.find((x: any) => x.question === "Autre ?")).not.toHaveProperty("oublier_a");
@@ -222,6 +220,28 @@ describe("les écrans du mur", () => {
     expect((await post("/toile/recents/jeter", { recent_id: r.id })).status).toBe(403);
     roleCourant = MUR;
     expect(recents.lire(M, r.id)?.oublier_a).toBeUndefined();
+  });
+
+  it("l'accueil ne montre pas les pièces jetées d'une épinglée ; épingler remet tout", async () => {
+    const r = recents.ajouter(M, "Deux ?", { phrase: "Voici.", pieces: [PIECE_METEO, PIECE_VIGNETTE] })!;
+    await post("/toile/recents/jeter", { recent_id: r.id, piece: 0 });
+    await post("/toile/recents/epingle", { id: r.id, oui: true });
+    const a: any = await (await get("/toile/accueil")).json();
+    expect(a.epingles[0].pieces).toHaveLength(2);
+    // Une épinglée dont une pièce a été jetée avant l'épingle : on la reprend entière.
+    const q = recents.ajouter(M, "Trois ?", { phrase: "Voici.", pieces: [PIECE_METEO, PIECE_VIGNETTE] })!;
+    await post("/toile/recents/jeter", { recent_id: q.id, piece: 1 });
+    recents.lire(M, q.id)!.epingle = true;
+    const b: any = await (await get("/toile/accueil")).json();
+    expect(b.epingles.find((x: any) => x.id === q.id).pieces).toEqual([{ type: "meteo" }]);
+  });
+
+  it("un Récent entièrement jeté n'apparaît plus dans la liste", async () => {
+    const r = recents.ajouter(M, "Deux ?", { phrase: "Voici.", pieces: [PIECE_METEO, PIECE_VIGNETTE] })!;
+    await post("/toile/recents/jeter", { recent_id: r.id });
+    const l: any = await (await get("/toile/recents")).json();
+    expect(l.recents.find((x: any) => x.id === r.id)).toBeUndefined();
+    await post("/toile/recents/jeter", { recent_id: r.id });
   });
 
   it("rouvrir après avoir jeté la pièce 0 : le plan rouvert n'a plus la pièce 0", async () => {

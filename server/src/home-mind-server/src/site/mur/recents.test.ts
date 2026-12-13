@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { RecentsMur, EPINGLES_MAX, RECENTS_MAX, RECENTS_JOURS } from "./recents.js";
+import { RecentsMur, EPINGLES_MAX, RECENTS_MAX, RECENTS_JOURS, piecesVivantes } from "./recents.js";
 
 const piece = (type: string, ref: Record<string, unknown> = {}) => ({ id: "pAAAAAAAAAA", type, sorte: "native", ref, donnees: { secret: 1 }, boutons: [{ id: "b1", libelle: "x", genre: "action", jeton: "j".repeat(22) }] }) as never;
 const PLAN = { phrase: "Voici la météo.", pieces: [piece("meteo", { lieu: "maison" }), piece("question", { question: "?" })] };
@@ -222,5 +222,53 @@ describe("les Récents du mur", () => {
     const neuf = path.join(dir, "autre.json");
     new RecentsMur({ fichier: neuf }).ajouter("m1", "a", PLAN);
     expect(fs.existsSync(`${neuf}.casse`)).toBe(false);
+  });
+
+  it("le rang de la fenêtre est celui du plan : [question, météo, caméra], piece 2 jette la caméra", () => {
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    const a = r.ajouter("m1", "trois", { phrase: "x", pieces: [piece("question"), piece("meteo", { lieu: "maison" }), piece("camera", { entite: "camera.x" })] })!;
+    expect(a.pieces.map((p) => p.type)).toEqual(["meteo", "camera"]);
+    expect(a.rangs).toEqual([1, 2]);
+    expect(r.jeterElement("m1", a.id, t, 2)).toBe(true);
+    expect(piecesVivantes(r.lire("m1", a.id)!).map((p) => p.type)).toEqual(["meteo"]);
+    // Le rang d'une pièce non gardée (la question) ou absent : 200, rien ne change.
+    expect(r.jeterElement("m1", a.id, t, 0)).toBe(true);
+    expect(r.jeterElement("m1", a.id, t, 2)).toBe(true);
+    expect(piecesVivantes(r.lire("m1", a.id)!).map((p) => p.type)).toEqual(["meteo"]);
+    expect(r.lire("m1", a.id)?.oublier_a).toBeUndefined();
+    expect(r.jeterElement("m1", a.id, t, 1)).toBe(true);
+    expect(r.lire("m1", a.id)?.oublier_a).toBe(t + 86_400_000);
+  });
+
+  it("les rangs sont écrits, relus ; un ancien fichier sans rangs se lit comme 0, 1, 2", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recents-"));
+    const fichier = path.join(dir, "mur-recents.json");
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ fichier, now: () => t });
+    const a = r.ajouter("m1", "trois", { phrase: "x", pieces: [piece("question"), piece("meteo", { lieu: "maison" })] })!;
+    expect(new RecentsMur({ fichier, now: () => t }).lire("m1", a.id)?.rangs).toEqual([1]);
+    const id = "11111111-2222-3333-4444-555555555555";
+    fs.writeFileSync(fichier, JSON.stringify({ m1: [{ id, a: t, question: "q", phrase: "p", pieces: [{ type: "meteo", ref: {} }, { type: "camera", ref: {} }], epingle: false }] }));
+    const vieux = new RecentsMur({ fichier, now: () => t });
+    expect(vieux.lire("m1", id)?.rangs).toEqual([0, 1]);
+    vieux.jeterElement("m1", id, t, 1);
+    expect(piecesVivantes(vieux.lire("m1", id)!).map((p) => p.type)).toEqual(["meteo"]);
+  });
+
+  it("épingler remet les pièces jetées ; un Récent entièrement jeté n'apparaît plus dans la liste", () => {
+    const t = Date.UTC(2026, 11, 1);
+    const r = new RecentsMur({ now: () => t });
+    const deux = { phrase: "x", pieces: [piece("meteo", { lieu: "maison" }), piece("camera", { entite: "camera.x" })] };
+    const a = r.ajouter("m1", "a", deux)!;
+    r.jeterElement("m1", a.id, t, 0);
+    expect(r.epingler("m1", a.id, true)).toBe(true);
+    expect(r.lire("m1", a.id)?.jetees).toBeUndefined();
+    expect(piecesVivantes(r.lire("m1", a.id)!)).toHaveLength(2);
+    const b = r.ajouter("m1", "b", deux)!;
+    r.jeterElement("m1", b.id, t, 0);
+    r.jeterElement("m1", b.id, t, 1);
+    expect(r.liste("m1").map((x) => x.id)).toEqual([a.id]);
+    expect(r.lire("m1", b.id)).toBeDefined();
   });
 });

@@ -14,8 +14,9 @@
  *   GET  /toile/meteo?lieu=maison|zone.<id> → { etat: ok|indisponible, lieu, meteo?, lieux } : la météo
  *     d'une pièce (le bouton « Réessayer », un autre lieu), lue par la météo d'Igor (jamais une entité
  *     `weather.*` au hasard). Rôle `wall` et clé `on`.
- *   GET  /toile/etat → { mode, plan?, raison, version } ; un rôle sans `wall` (le mur
- *     verrouillé) ne reçoit que { mode: "verrou" | "alarme", version }.
+ *   GET  /toile/etat → { mode, plan?, recent_id?, raison, version } ; un rôle sans `wall` (le mur
+ *     verrouillé) ne reçoit que { mode: "verrou" | "alarme", version }. Pas de `recent_id` = non jetable
+ *     (aucun Récent gardé pour ce plan : la page n'offre pas la corbeille).
  *   POST /toile/touche → { ok } (rôle `wall`) : un geste garde la toile 5 min.
  *   GET  /toile/compteur → { aujourdhui, plafond, estimation_centimes } (rôle `wall`).
  * Une pièce `vignette` porte dans `donnees.config` la config de la carte dans le catalogue du rôle. La voix de
