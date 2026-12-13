@@ -98,7 +98,62 @@ async function resoudreMosaique(ref: Record<string, unknown>, ctx: ContexteResol
   return { ok: true, titre: "Home lab", donnees: { tuiles }, resume: `${s(tuiles.length, "machine", "machines")}${eteintes ? `, dont ${s(eteintes, "éteinte", "éteintes")}` : ""}` };
 }
 
+const slug = (x: string): string => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "autre";
+const nomCourt = (x: unknown, defaut: string): string => (typeof x === "string" && x.replace(/[\u0000-\u001f\u007f]/g, "").trim() ? x.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) : defaut);
+
+/**
+ * Le schéma complet, tiré de `nives.net_map` (routeur, réseaux, appareils, liaisons) : un groupe par réseau (VLAN)
+ * plus « Routeur » et « Internet », une boîte par nœud (60 au plus : le routeur d'abord, puis les appareils, puis
+ * les opérateurs), un lien par liaison vue. Les identifiants des boîtes sont des numéros : jamais une adresse.
+ * Rend undefined si la lecture est vide, en erreur ou impossible : l'appelant garde alors le schéma deviné.
+ */
+export function schemaDepuisReseau(brut: unknown, filtre?: { vlan?: string }): { groupes: { id: string; nom: string }[]; boites: { id: string; nom: string; groupe: string; etat: EtatForme }[]; liens: [string, string][] } | undefined {
+  if (!brut || typeof brut !== "object") return undefined;
+  const d = brut as { nodes?: unknown; edges?: unknown; error?: unknown };
+  if (d.error || !Array.isArray(d.nodes) || d.nodes.length < 2) return undefined;
+  type Noeud = { id: string; kind: string; name?: unknown; vlan?: unknown; net?: unknown; vpn?: { online?: unknown } };
+  const noeuds = (d.nodes as unknown[]).filter((n): n is Noeud => !!n && typeof n === "object" && typeof (n as Noeud).id === "string" && ["router", "device", "remote"].includes((n as Noeud).kind));
+  const ordre = { router: 0, device: 1, remote: 2 } as const;
+  const gardes = [...noeuds].sort((a, b) => ordre[a.kind as keyof typeof ordre] - ordre[b.kind as keyof typeof ordre]).slice(0, BORNES.boites);
+  const vlanVoulu = filtre?.vlan ? slug(filtre.vlan) : undefined;
+  const groupeDe = (n: Noeud): { id: string; nom: string } => {
+    if (n.kind === "router") return { id: "routeur", nom: "Routeur" };
+    if (n.kind === "remote") return { id: "internet", nom: "Internet" };
+    const nom = nomCourt(n.vlan, "Autre");
+    return { id: `vlan_${slug(nom)}`, nom };
+  };
+  const retenus = gardes.filter((n) => !vlanVoulu || n.kind === "router" || groupeDe(n).id === `vlan_${vlanVoulu}`);
+  const num = new Map<string, string>();
+  retenus.forEach((n, i) => num.set(n.id, `n${i}`));
+  const groupes: { id: string; nom: string }[] = [];
+  const boites = retenus.map((n) => {
+    const g = groupeDe(n);
+    if (!groupes.some((x) => x.id === g.id)) groupes.push(g);
+    const etat: EtatForme = n.vpn && n.vpn.online === false ? "eteint" : "allume";
+    return { id: num.get(n.id)!, nom: nomCourt(n.name, n.kind === "router" ? "Routeur" : "Appareil"), groupe: g.id, etat };
+  });
+  const vus = new Set<string>();
+  const liens: [string, string][] = [];
+  for (const e of Array.isArray(d.edges) ? (d.edges as unknown[]) : []) {
+    const l = e as { a?: unknown; b?: unknown };
+    const a = typeof l?.a === "string" ? num.get(l.a) : undefined, b = typeof l?.b === "string" ? num.get(l.b) : undefined;
+    if (!a || !b || a === b || vus.has(`${a}|${b}`) || vus.has(`${b}|${a}`)) continue;
+    vus.add(`${a}|${b}`);
+    liens.push([a, b]);
+    if (liens.length >= 120) break;
+  }
+  return boites.length >= 2 ? { groupes, boites, liens } : undefined;
+}
+
 async function resoudreSchema(ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {
+  const filtreRef = (ref.filtre && typeof ref.filtre === "object" ? ref.filtre : {}) as { vlan?: string; etat?: string };
+  // Le schéma complet d'abord (un mur clé en place) ; un filtre d'état n'a pas de sens ici (tout y est vu en ligne).
+  if (ctx.reseauComplet && !filtreRef.etat) {
+    const complet = schemaDepuisReseau(await ctx.reseauComplet().catch(() => undefined), filtreRef);
+    if (complet) {
+      return { ok: true, titre: "Réseau", donnees: complet, resume: `schéma complet : ${s(complet.boites.length, "nœud", "nœuds")} en ${s(complet.groupes.length, "groupe", "groupes")}, ${s(complet.liens.length, "liaison", "liaisons")}` };
+    }
+  }
   const gardees = filtrer(await machinesDe(ctx), ref.filtre).slice(0, BORNES.boites);
   if (!gardees.length) return { ok: false, erreur: AUCUNE };
   const reseau = reseauDe(ctx);

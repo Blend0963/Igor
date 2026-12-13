@@ -724,6 +724,8 @@ if (siteRolesFile && siteProxies.length) {
         ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         ...(b2 ? { b2 } : {}),
+        // L'écran Homelab du mur : les lectures du réseau et les registres (site/mur/homelab.ts).
+        homelab: { ha: siteHa, ask: siteAsk },
         log: (line) => console.log(line),
         // Écrans du mur (B1, site/mur/) : états, pièces de Home Assistant, agenda du propriétaire du mur, igor-geo.
         ecrans: {

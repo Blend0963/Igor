@@ -15,7 +15,7 @@
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
     ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
-    ".fenetre .corps { flex: 1; min-height: 0; padding: 12px 24px 20px; display: flex; flex-direction: column; overflow: auto; --igor-zoom: 2; }",
+    ".fenetre .corps { flex: 1; min-height: 0; padding: 12px 24px 20px; display: flex; flex-direction: column; overflow: auto; --igor-zoom: 2; --schema-hmax: none; --schema-h: 100%; }",
     ".fenetre .corps > * { flex: 1; min-height: 0; }",
     ".fenetre .p-boutons { flex: none; padding: 0 24px 20px; --igor-zoom: 2; }",
     ".fenetre .coin-f { position: absolute; right: 0; bottom: 0; width: 60px; height: 60px; min-height: 0; min-width: 0; border-radius: 0; background: transparent; touch-action: none; cursor: nwse-resize; }",

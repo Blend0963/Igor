@@ -5,7 +5,9 @@
   // elle a des boîtes. Un pincement à deux doigts zoome dans la pièce, de 1 à 3 fois.
   var SCHEMA_COL = 220, SCHEMA_ECART = 34, SCHEMA_TETE = 56, SCHEMA_H = 64, SCHEMA_PAS = 80, SCHEMA_NC = "__nc";
   var SCHEMA_CSS = [
-    ".zone { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; max-height: calc(560px * var(--p-z)); border-radius: calc(10px * var(--p-z)); }",
+    ":host { display: block; }",
+    ".racine { height: var(--schema-h, auto); }",
+    ".zone { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; max-height: var(--schema-hmax, calc(560px * var(--p-z))); height: var(--schema-h, auto); border-radius: calc(10px * var(--p-z)); }",
     "svg { display: block; font-family: var(--p-font); }",
     ".colonne text.nom { fill: var(--p-dim); font-size: 22px; font-weight: 600; letter-spacing: 0.02em; }",
     ".colonne line.filet { stroke: var(--p-line); stroke-width: 2; }",
@@ -34,7 +36,7 @@
     connectedCallback() {
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + SCHEMA_CSS);
-      this.c = el("div", "", this.shadowRoot);
+      this.c = el("div", "racine", this.shadowRoot);
       this.dessiner();
     }
     // Les colonnes à dessiner : les groupes qui ont des boîtes, plus « Non classé » pour les boîtes sans groupe connu.

@@ -22,6 +22,7 @@
     ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
     ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 14px; }",
+    ".maison .ouvrir-homelab { height: 80px; padding: 0 32px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); margin: 0 0 18px; }",
     ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
     ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
     ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
@@ -158,6 +159,9 @@
     var DEMANDES = [["Les machines", "Montre-moi les machines"], ["Le schéma réseau", "Fais-moi le schéma réseau"], ["Ce qui consomme", "Montre-moi ce qui consomme"]];
     function dessinerMachines(d) {
       var tout = Array.isArray(d.machines) ? d.machines : [], ms = tout.slice(0, 8);
+      // L'écran Homelab complet (toile-homelab.js) : machines, schéma, DNS, le monde, les plus actifs.
+      var ouv = el("button", "ouvrir-homelab", liste, "Ouvrir le Homelab ›"); ouv.type = "button";
+      ouv.addEventListener("click", function () { if (window.IgorToileHomelab) window.IgorToileHomelab.ouvrir(); });
       el("div", "synthese", liste, d.synthese || (tout.length ? tout.length + " machine" + (tout.length > 1 ? "s" : "") + " au total." : "Rien à signaler sur le réseau."));
       if (ms.length) {
         var grille = el("div", "machines", liste);

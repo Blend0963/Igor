@@ -18,6 +18,11 @@
   var NIVES_OF_HA = ["listen", "screen", "disarm", "journal", "news", "notifications", "dns_log", "dns_map", "net_map", "wifi_clients", "wifi_scan", "unlock_screen"];
   function isMap(domain, service) { return domain === "nives" && NIVES_OF_HA.indexOf(String(service)) < 0; }
   var NOT_HERE = "Pas encore disponible sur le site.";
+  // Le mur (clé en place) : ses lectures du Homelab (réseau, DNS, le monde) et ses registres passent par sa propre porte
+  // (/homelab/…, site/mur/homelab.ts), jamais par /service, et le fond de carte du monde aussi. Sur le site, rien ne change.
+  var WALL = API.indexOf("/site/app/mur/") === 0;
+  var HOMELAB_READS = ["net_map", "dns_log", "dns_map"];
+  if (WALL && typeof window.IGOR_WORLD_URL !== "string") window.IGOR_WORLD_URL = API + "/homelab/monde";
 
   function toast(msg) {
     var t = document.getElementById("site-toast");
@@ -142,7 +147,7 @@
   window.loadCardHelpers = function () { return Promise.resolve({ createCardElement: createCard }); };
 
   // ---- the « hass » object ----
-  var states = {}, top = null, me = { user: "", name: "", role: "" };
+  var states = {}, regEntities = {}, regDevices = {}, regAt = 0, regPending = null, regKey = "", top = null, me = { user: "", name: "", role: "" };
   function unavailable(what) { var e = new Error(NOT_HERE + " (" + what + ")"); e.code = "not_on_site"; return Promise.reject(e); }
   function postJson(path, body) {
     return fetch(API + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify(body) });
@@ -189,6 +194,14 @@
   }
   function callService(domain, service, data, target, _notify, wantResponse) {
     if (isMap(domain, service)) return callNives(service, data, target);
+    if (WALL && wantResponse && domain === "nives" && HOMELAB_READS.indexOf(String(service)) >= 0) {
+      return postJson("/homelab/lire", { service: "nives." + service, data: data || {} }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (b) {
+          if (!r.ok) throw haError(r.status, b);
+          return { context: {}, response: b ? b.resultat : null };
+        });
+      });
+    }
     data = Object.assign({}, data || {});
     var ids = (target && target.entity_id) || data.entity_id;
     delete data.entity_id;
@@ -302,9 +315,23 @@
     }
     return Promise.resolve(function () {});
   }
+  // Les registres que les cartes Proxmox et Docker lisent (hass.entities, hass.devices) : sur le mur seulement, une fois par
+  // minute au plus. Les objets ne changent d'identité que si le contenu change (les cartes refont leur liste alors).
+  function registers() {
+    if (!WALL) return Promise.resolve();
+    if (regPending) return regPending;
+    if (Date.now() - regAt < 60000) return Promise.resolve();
+    regAt = Date.now();
+    regPending = getJson("/homelab/registre").then(function (j) {
+      var e = j && j.entities && typeof j.entities === "object" ? j.entities : {}, d = j && j.devices && typeof j.devices === "object" ? j.devices : {};
+      var key = JSON.stringify([e, d]);
+      if (key !== regKey) { regKey = key; regEntities = e; regDevices = d; }
+    }).catch(function () { regAt = Date.now() - 50000; }).then(function () { regPending = null; });
+    return regPending;
+  }
   function makeHass() {
     return {
-      states: states, entities: {}, devices: {}, areas: {}, services: {},
+      states: states, entities: regEntities, devices: regDevices, areas: {}, services: {},
       user: { id: me.user, name: me.name, is_admin: false, is_owner: false },
       themes: { darkMode: true, theme: "Igor Journal" }, selectedTheme: { dark: true },
       config: { unit_system: { temperature: "°C", length: "km" }, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: "fr" },
@@ -453,7 +480,7 @@
   }
   // For the page's other parts (talking to Igor): the same cards, the same « hass ».
   window.IgorSite = {
-    start: start, createCard: createCard, hass: makeHass, toast: toast, api: API,
+    start: start, createCard: createCard, hass: makeHass, toast: toast, api: API, registers: registers,
     me: function () { return me; },
     onHass: function (w) { watchers.push(w); return function () { watchers = watchers.filter(function (x) { return x !== w; }); }; },
   };

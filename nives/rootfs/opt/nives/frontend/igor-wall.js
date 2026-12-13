@@ -4654,7 +4654,7 @@
   var WORLD = null;
   function world() {
     if (!WORLD) {
-      WORLD = fetch(FRONTEND_BASE + "/igor-world.json")
+      WORLD = fetch(typeof window.IGOR_WORLD_URL === "string" ? window.IGOR_WORLD_URL : FRONTEND_BASE + "/igor-world.json")
         .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
     return WORLD;
@@ -24443,7 +24443,9 @@
   // elle a des boîtes. Un pincement à deux doigts zoome dans la pièce, de 1 à 3 fois.
   var SCHEMA_COL = 220, SCHEMA_ECART = 34, SCHEMA_TETE = 56, SCHEMA_H = 64, SCHEMA_PAS = 80, SCHEMA_NC = "__nc";
   var SCHEMA_CSS = [
-    ".zone { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; max-height: calc(560px * var(--p-z)); border-radius: calc(10px * var(--p-z)); }",
+    ":host { display: block; }",
+    ".racine { height: var(--schema-h, auto); }",
+    ".zone { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; max-height: var(--schema-hmax, calc(560px * var(--p-z))); height: var(--schema-h, auto); border-radius: calc(10px * var(--p-z)); }",
     "svg { display: block; font-family: var(--p-font); }",
     ".colonne text.nom { fill: var(--p-dim); font-size: 22px; font-weight: 600; letter-spacing: 0.02em; }",
     ".colonne line.filet { stroke: var(--p-line); stroke-width: 2; }",
@@ -24472,7 +24474,7 @@
     connectedCallback() {
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + SCHEMA_CSS);
-      this.c = el("div", "", this.shadowRoot);
+      this.c = el("div", "racine", this.shadowRoot);
       this.dessiner();
     }
     // Les colonnes à dessiner : les groupes qui ont des boîtes, plus « Non classé » pour les boîtes sans groupe connu.
@@ -26082,6 +26084,7 @@
     ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
     ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 14px; }",
+    ".maison .ouvrir-homelab { height: 80px; padding: 0 32px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); margin: 0 0 18px; }",
     ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
     ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
     ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
@@ -26218,6 +26221,9 @@
     var DEMANDES = [["Les machines", "Montre-moi les machines"], ["Le schéma réseau", "Fais-moi le schéma réseau"], ["Ce qui consomme", "Montre-moi ce qui consomme"]];
     function dessinerMachines(d) {
       var tout = Array.isArray(d.machines) ? d.machines : [], ms = tout.slice(0, 8);
+      // L'écran Homelab complet (toile-homelab.js) : machines, schéma, DNS, le monde, les plus actifs.
+      var ouv = el("button", "ouvrir-homelab", liste, "Ouvrir le Homelab ›"); ouv.type = "button";
+      ouv.addEventListener("click", function () { if (window.IgorToileHomelab) window.IgorToileHomelab.ouvrir(); });
       el("div", "synthese", liste, d.synthese || (tout.length ? tout.length + " machine" + (tout.length > 1 ? "s" : "") + " au total." : "Rien à signaler sur le réseau."));
       if (ms.length) {
         var grille = el("div", "machines", liste);
@@ -26257,6 +26263,99 @@
       cacher: function () { visible = false; clearInterval(relecture); },
       oublier: function () { vue = null; detail = null; piece = null; machine = null; pieces.replaceChildren(); retour.replaceChildren(); onglets.replaceChildren(); groupes.replaceChildren(); liste.replaceChildren(); }
     };
+  }
+  // ===== l'écran Homelab du mur (lot L2 du mur complet) =====
+  // Une grande fenêtre au-dessus de l'écran, jamais sur la barre du bas, avec cinq sous-onglets : Machines (Proxmox et
+  // Docker), Réseau (le schéma complet), DNS (AdGuard en direct), Monde (où vont les connexions) et Bavards (les
+  // appareils les plus actifs). Ce sont les cartes du site (`src/system/igor-*-card.js`), réutilisées telles quelles
+  // dans une pièce « carte » (`igor-piece-carte`) : même source que le site, aucune copie. Leurs lectures passent par
+  // la porte du Homelab du mur (site/mur/homelab.ts, clé en place seulement) via site-hass.js.
+  // Ouvrir : `window.IgorToileHomelab.ouvrir("reseau")` (sous-onglet facultatif), `fermer()`, `ouvert()`. Clé retirée
+  // ou verrou : la toile appelle `oublier()`, tout disparaît.
+  var TOILE_HOMELAB_ONGLETS = [["machines", "Machines"], ["reseau", "Réseau"], ["dns", "DNS"], ["monde", "Monde"], ["bavards", "Bavards"]];
+  var TOILE_HOMELAB_CARTES = {
+    machines: [{ type: "custom:igor-proxmox-card", title: "proxmox" }, { type: "custom:igor-docker-card", title: "docker" }],
+    reseau: [{ type: "custom:igor-netmap-card", title: "réseau", animate: false }],
+    dns: [{ type: "custom:igor-dns-card", title: "dns · en direct", interval: 5 }],
+    monde: [{ type: "custom:igor-map-card", title: "le monde · 15 min", minutes: 15, interval: 30, animate: false }],
+    bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
+  };
+  var TOILE_HOMELAB_CSS = [
+    ".homelab { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-bg); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
+    ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
+    ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
+    ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
+    ".homelab .hl-onglets { flex: none; display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }",
+    ".homelab .hl-onglets button { height: 72px; min-width: 64px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
+    ".homelab .hl-onglets button.on { " + TOILE_CHOISI + " }",
+    ".homelab .hl-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; overflow-x: hidden; }",
+    ".homelab .hl-corps > igor-piece-carte { flex: 1 1 auto; min-height: 0; }",
+    ".homelab .hl-corps.seul > igor-piece-carte { flex: 1 1 0; }",
+    ".homelab .hl-corps > igor-piece-carte > [data-carte] { min-height: 0; height: 100%; }",
+    ".homelab .hl-corps.multiple > igor-piece-carte { flex: none; }",
+    ".homelab .hl-corps.multiple > igor-piece-carte > [data-carte] { height: auto; min-height: 300px; }"
+  ].join("\n");
+  function toileHomelab(parent, toile) {
+    var boite = el("div", "homelab", parent);
+    boite.hidden = true;
+    var haut = el("div", "hl-haut", boite);
+    var retour = el("button", "hl-retour", haut, "‹ Retour"); retour.type = "button";
+    el("h2", "", haut, "Homelab");
+    var onglets = el("div", "hl-onglets", boite);
+    var corps = el("div", "hl-corps", boite);
+    var sous = "machines", cartes = [];
+    function hassFrais() {
+      var base = toile.hassCourant, site = window.IgorSite && window.IgorSite.hass ? window.IgorSite.hass() : null;
+      if (!site) return base || null;
+      return base && base.states ? Object.assign(site, { states: base.states }) : site;
+    }
+    function vider() { cartes.forEach(function (c) { c.remove(); }); cartes = []; corps.replaceChildren(); }
+    function dessinerOnglets() {
+      onglets.replaceChildren();
+      TOILE_HOMELAB_ONGLETS.forEach(function (o) {
+        var b = el("button", o[0] === sous ? "on" : "", onglets, o[1]); b.type = "button";
+        b.dataset.onglet = o[0];
+        b.addEventListener("click", function () { choisir(o[0]); });
+      });
+    }
+    function choisir(nom) {
+      if (!TOILE_HOMELAB_CARTES[nom]) nom = "machines";
+      sous = nom;
+      dessinerOnglets();
+      vider();
+      var liste = TOILE_HOMELAB_CARTES[nom];
+      corps.className = "hl-corps " + (liste.length > 1 ? "multiple" : "seul");
+      var h = hassFrais();
+      liste.forEach(function (cfg) {
+        var c = document.createElement("igor-piece-carte");
+        c.setAttribute("data-type", "carte");
+        c.setPiece({ type: "carte", config: cfg });
+        corps.appendChild(c);
+        if (h) c.hass = h;
+        cartes.push(c);
+      });
+      // Les registres (Proxmox, Docker) arrivent un instant après : les cartes reçoivent alors le « hass » à jour.
+      if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers().then(function () { api.hass(hassFrais()); });
+    }
+    retour.addEventListener("click", function () { api.fermer(); });
+    var api = {
+      ouvrir: function (nom) {
+        // Au-dessus de tout le reste des écrans : on ferme ce qui est ouvert au-dessus (menu, champ, son).
+        if (toile.fermerTout) toile.fermerTout();
+        boite.hidden = false;
+        choisir(typeof nom === "string" ? nom : sous);
+        return true;
+      },
+      fermer: function () { if (boite.hidden) return; boite.hidden = true; vider(); },
+      ouvert: function () { return !boite.hidden; },
+      sousOnglet: function () { return boite.hidden ? null : sous; },
+      hass: function (h) { cartes.forEach(function (c) { try { c.hass = h; } catch (e) { /* une carte fautive reste seule */ } }); },
+      oublier: function () { api.fermer(); }
+    };
+    window.IgorToileHomelab = api;
+    // Le contrat des onglets du mur (L4) : l'événement `igor-mur-onglet` {id: "homelab"} ouvre aussi cet écran.
+    window.addEventListener("igor-mur-onglet", function (e) { if (e && e.detail && e.detail.id === "homelab") api.ouvrir(); });
+    return api;
   }
   // ----- les Récents du mur (croquis 126) -----
   // Les compositions des 7 derniers jours (GET /toile/recents), qui montent par-dessous l'accueil. Chacune :
@@ -28263,7 +28362,7 @@
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
     ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
-    ".fenetre .corps { flex: 1; min-height: 0; padding: 12px 24px 20px; display: flex; flex-direction: column; overflow: auto; --igor-zoom: 2; }",
+    ".fenetre .corps { flex: 1; min-height: 0; padding: 12px 24px 20px; display: flex; flex-direction: column; overflow: auto; --igor-zoom: 2; --schema-hmax: none; --schema-h: 100%; }",
     ".fenetre .corps > * { flex: 1; min-height: 0; }",
     ".fenetre .p-boutons { flex: none; padding: 0 24px 20px; --igor-zoom: 2; }",
     ".fenetre .coin-f { position: absolute; right: 0; bottom: 0; width: 60px; height: 60px; min-height: 0; min-width: 0; border-radius: 0; background: transparent; touch-action: none; cursor: nwse-resize; }",
@@ -29307,7 +29406,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NUIT_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
@@ -29340,6 +29439,8 @@
         occupe: () => this.minuteurEnCours(),
         replier: () => this.replierConversation(),
       });
+      // L'écran Homelab (toile-homelab.js) : une grande fenêtre au-dessus des écrans, jamais sur la barre.
+      this.homelab = toileHomelab(r, this);
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
@@ -29474,9 +29575,12 @@
         if (!Array.isArray(liste) || (this.mode !== "toile" && this.mode !== "veille")) return;
         var states = {};
         liste.forEach(function (s) { if (s && s.entity_id) states[s.entity_id] = s; });
+        // Les registres de Home Assistant (Proxmox, Docker) : relus au plus une fois par minute (site-hass.js).
+        if (window.IgorSite && window.IgorSite.registers) window.IgorSite.registers();
         var h = window.IgorSite && window.IgorSite.hass ? Object.assign(window.IgorSite.hass(), { states: states }) : { states: states, callService: function () { return Promise.reject(new Error("pas de site")); } };
         this.hassCourant = h;
         this.veille.hass(h);
+        if (this.homelab) this.homelab.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
       }).catch(() => {});
@@ -29538,6 +29642,7 @@
         this.vider(false); this.viderFil();
         this.cle = null; this.plan = null; this.ici = false;
         this.veille.cacher(); this.veille.oublier(); this.hassCourant = null;
+        if (this.homelab) this.homelab.oublier();
         this.son.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
@@ -29794,6 +29899,7 @@
       this.envoi++;
       this.fermerTout();
       if (this.onglets) this.onglets.fermer();
+      if (this.homelab) this.homelab.fermer();
       if (this.b2) this.b2.fermer();
       toileConfirmerAnnuler();
       this.fenetres.toutRanger();
