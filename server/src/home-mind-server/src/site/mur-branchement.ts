@@ -58,6 +58,8 @@ import { createOngletsMurRouter, moiDuMur } from "./mur/onglets.js";
 import { createHomelabRouter } from "./mur/homelab.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { HaGate } from "./router.js";
+import { brancherCoteMur } from "./mur/commande-distante.js";
+import { coteMurDuBranchement } from "./mur/commande-distante-mur.js";
 
 /**
  * Ce que l'API de la TOILE ne sert jamais au mur (sans casse, décodé). Clé présente, les pages du propriétaire
@@ -333,6 +335,8 @@ export function brancherMur(o: {
 
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
+  // L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : sa toile, ses quotas, l'ordre `ecran`, ses pièces.
+  brancherCoteMur(coteMurDuBranchement({ roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
   return {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;

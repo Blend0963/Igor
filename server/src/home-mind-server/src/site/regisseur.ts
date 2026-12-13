@@ -67,6 +67,15 @@ export class TableauToile {
     this.dernier = { plan, a: this.now(), source, numero: ++this.numero };
   }
 
+  /**
+   * Vide la toile (L7, « vide le mur ») : le dernier plan est oublié et la scène change tout de suite (pas d'attente
+   * des 20 s d'une scène) ; la toile revient à l'écran du moment. Clé retirée ou alarme : rien ne change pour elles.
+   */
+  vider(): void {
+    this.dernier = undefined;
+    this.affiche = undefined;
+  }
+
   /** Un geste sur la toile la garde 5 min ; sans effet si la toile n'est plus affichée. */
   toucher(): boolean {
     const t = this.now();

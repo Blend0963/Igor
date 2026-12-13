@@ -7,7 +7,7 @@
  * n'ont pas encore de résolveur : `resoudre` rend « pas encore disponible ».
  */
 import { enregistrerResolveur, type BoutonResolu, type ContexteResolution, type EtatHa, type Resolution } from "./resolveurs.js";
-import type { TypePiece } from "./schema.js";
+import { NOMS_ONGLETS, type OngletMur, type TypePiece } from "./schema.js";
 import { remiseLourde } from "./remise.js";
 import { REFUS_GEO, resoudreItineraire, type RefItineraire } from "./itineraire.js";
 // La mosaïque, le schéma et la chronologie (dont l'alias `homelab`) s'enregistrent en étant chargés.
@@ -214,6 +214,11 @@ export function enregistrerResolveursDeBase(): void {
   sansDonnees("tableau", (r) => `tableau « ${String(r.titre).slice(0, 40)} »`);
   sansDonnees("camera", () => "caméra", (r) => [String(r.entite)]);
   sansDonnees("graphique", (r) => `graphique sur ${r.heures} h`, (r) => r.entites as string[]);
+  // Un onglet du mur (L7) : la page l'ouvre elle-même ; rien de la maison n'est lu ici.
+  enregistrerResolveur("onglet", async (ref) => {
+    const o = ref.onglet as OngletMur;
+    return { ok: true, donnees: { onglet: o }, resume: `onglet ${NOMS_ONGLETS[o] ?? o} ouvert sur le mur` };
+  });
   sansDonnees("recette", (r) => `recette en ${(r.etapes as unknown[]).length} étape(s)`);
 }
 

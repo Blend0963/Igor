@@ -20,8 +20,19 @@ export const TYPES_PIECES = [
   "musique", "bibliotheque", "enceintes", "morceau", "agenda", "taches", "courses", "page", "suivi", "recette",
   // Le mur autonome : le réseau par VLAN, une tuile par machine, une frise du temps, la fiche d'une tuile.
   "schema", "mosaique", "chronologie", "fiche",
+  // Commander le mur (L7) : un onglet du mur ouvert en grande fenêtre (contrat des onglets, rendu par la page).
+  "onglet",
 ] as const;
 export type TypePiece = (typeof TYPES_PIECES)[number];
+
+/** Les onglets du mur (contrat L4 ↔ L7) : identifiants fixes, la page ouvre la grande fenêtre de celui-là. */
+export const ONGLETS_MUR = ["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages"] as const;
+export type OngletMur = (typeof ONGLETS_MUR)[number];
+/** Le nom dit d'un onglet (le résumé rendu au modèle, la phrase du niveau 1). */
+export const NOMS_ONGLETS: Record<OngletMur, string> = {
+  maison: "Maison", homelab: "Homelab", explorer: "Explorer", musique: "Musique", meteo: "Météo", agenda: "Agenda", notes: "Notes",
+  rappels: "Rappels", fils: "Fils", memoire: "Mémoire", sante: "Santé", sport: "Sport", couts: "Coûts", reglages: "Réglages", pages: "Pages",
+};
 
 export const SORTES = ["native", "composee", "question"] as const;
 export type Sorte = (typeof SORTES)[number];
@@ -183,6 +194,7 @@ export const REFS = {
   }).strict().refine((r) => r.source !== "entite" || !!r.entite, "entite exigée pour la source « entite »"),
   // Pas offerte au modèle : le serveur seul la pose (jeton opaque, lié au mur, 10 min).
   fiche: z.object({ jeton: z.string().regex(JETON) }).strict(),
+  onglet: z.object({ onglet: z.enum(ONGLETS_MUR) }).strict(),
 } satisfies Record<TypePiece, z.ZodType>;
 
 /** Le `ref` d'un type, relu ; undefined s'il est faux. `homelab` rend `{type: "mosaique", ref}`. Une pièce texte ou tableau faite de dessin est refusée. */
@@ -229,8 +241,9 @@ export const DONNEES = {
     lignes: z.preprocess(coupe(BORNES.lignesFiche), z.array(z.object({ libelle: texteRempli(40), valeur: texte(80) }).strict())),
     boutons: z.preprocess(coupe(BORNES.boutonsFiche), z.array(z.object({ libelle: texteRempli(BORNES.libelle), jeton: z.string().regex(JETON), lourd: z.boolean().optional() }).strict())),
   }).strict(),
+  onglet: z.object({ onglet: z.enum(ONGLETS_MUR) }).strict(),
 } as const;
-const AVEC_DONNEES = ["schema", "mosaique", "chronologie", "fiche"] as const;
+const AVEC_DONNEES = ["schema", "mosaique", "chronologie", "fiche", "onglet"] as const;
 
 const ID_PIECE = /^p[A-Za-z0-9]{10}$/;
 const ID_BOUTON = /^b[A-Za-z0-9]{1,16}$/;

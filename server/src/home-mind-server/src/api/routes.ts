@@ -357,7 +357,7 @@ export function createRouter(
      * « les prochains arrêts de la ligne J » dit à la voix (porte ha, hors fil) : règle les passages du mur, le publie,
      * et rend la phrase du réglage, DITE à la place d'un tour du modèle ; undefined : le tour du modèle comme avant.
      */
-    passagesVoix?: (question: string) => Promise<string | undefined>;
+    passagesVoix?: (question: string, personne?: string) => Promise<string | undefined>;
     /** Le délai d'attente de `passagesVoix` (les essais) ; sinon DELAI_PASSAGES_DITS_MS. */
     delaiPassagesMs?: number;
     /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
@@ -401,13 +401,13 @@ export function createRouter(
   }
 
   /** La phrase des passages réglés à la voix (niveau 1, sans modèle), ou undefined : le tour du modèle suit. Ne lève jamais. */
-  async function passagesDits(res: Response, isVoice: boolean, conversationId: string | undefined, question: string): Promise<string | undefined> {
+  async function passagesDits(res: Response, isVoice: boolean, conversationId: string | undefined, question: string, personne?: string): Promise<string | undefined> {
     if (!extras.passagesVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId)) return undefined;
     try {
       // 15 s au plus : Home Assistant n'attend pas plus longtemps une réponse vocale (M-3).
       let minuterie: ReturnType<typeof setTimeout> | undefined;
       const limite = new Promise<undefined>((resolve) => { minuterie = setTimeout(() => resolve(undefined), extras.delaiPassagesMs ?? DELAI_PASSAGES_DITS_MS); minuterie.unref?.(); });
-      const phrase = await Promise.race([extras.passagesVoix(question), limite]).finally(() => clearTimeout(minuterie));
+      const phrase = await Promise.race([extras.passagesVoix(question, personne), limite]).finally(() => clearTimeout(minuterie));
       return phrase || undefined;
     } catch {
       return undefined;
@@ -497,7 +497,7 @@ export function createRouter(
         return res.status(409).json({ error: "ocr_confirmation_required", ocr: confirm });
       }
       // Les passages d'une ligne, dits : la phrase du réglage est la réponse dite, le modèle n'est pas appelé.
-      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message);
+      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message, request.userId);
       if (dite) {
         voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
         return res.json({ response: dite, toolsUsed: [], factsLearned: 0, actions: [] });
@@ -610,7 +610,7 @@ export function createRouter(
         return;
       }
       // Les passages d'une ligne, dits : la phrase du réglage est la réponse dite, le modèle n'est pas appelé.
-      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message);
+      const dite = await passagesDits(res, parsed.data.isVoice === true, request.conversationId, request.message, request.userId);
       if (dite) {
         voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
         send("chunk", { text: dite });
