@@ -8,8 +8,8 @@
     // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
     ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 14px; }",
-    ".barre .son { display: inline-grid; place-items: center; width: 88px; height: 88px; padding: 0; background: var(--t-card2); border-radius: 44px; }",
-    ".barre .son svg { width: 36px; height: 36px; fill: currentColor; }",
+    ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
+    ".barre .son svg { width: 32px; height: 32px; fill: currentColor; }",
     ".barre .son.muet { color: var(--t-amber); }",
     ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
@@ -31,6 +31,7 @@
     var bouton = el("button", "son", gauche);
     bouton.type = "button";
     bouton.innerHTML = TOILE_HP;
+    el("span", "", bouton, "Son");
     bouton.setAttribute("aria-label", "Son de la maison");
     bouton.hidden = true;
     var p = el("div", "panneau-son", parent);

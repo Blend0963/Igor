@@ -3,7 +3,7 @@
   // et le premier toucher le rallume (si la maison est éteinte, il se rééteint après 30 s sans toucher).
   // Un refus du site se dit sur le bouton, en ambre, 4 s. Aucune donnée de la maison ici.
   var TOILE_VEILLE_CSS = [
-    ".barre .veille { display: inline-grid; place-items: center; width: 88px; height: 88px; padding: 0; background: var(--t-card2); border-radius: 44px; color: var(--t-fg); }",
+    ".barre .veille { display: inline-grid; place-items: center; width: 80px; height: 80px; padding: 0; background: var(--t-card2); border-radius: 40px; color: var(--t-fg); }",
     ".barre .veille svg { width: 36px; height: 36px; fill: currentColor; }",
     ".barre .veille.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }"
   ].join("\n");

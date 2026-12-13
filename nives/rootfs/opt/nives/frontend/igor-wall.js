@@ -24764,17 +24764,18 @@
     };
   }
   // ----- la barre du bas de la toile -----
-  // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul
-  // toucher, quoi qu'il y ait d'ouvert), le son de la maison (toile-son.js), « Demander à Igor » (le champ et le clavier),
-  // et le compteur du jour (« Aujourd'hui N · ≈ X c », une estimation).
+  // Toujours là hors du verrou et de l'alarme : « Accueil » (ramène la veille, d'un seul toucher, quoi qu'il y ait
+  // d'ouvert), « Maison » (l'écran de la Maison), « Demander à Igor » (le champ et le clavier), « Son » (toile-son.js),
+  // le bouton d'extinction de l'écran (toile-veille.js), et le compteur du jour (« Aujourd'hui N · ≈ X c »).
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;",
     "  padding: 0 16px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; }",
-    ".barre .accueil { justify-self: start; display: inline-flex; align-items: center; gap: 14px; height: 88px; padding: 0 30px 0 22px; font-size: 30px; background: var(--t-card2); border-radius: 44px; }",
-    ".barre .accueil svg { width: 36px; height: 36px; fill: currentColor; }",
-    ".barre .demande { display: inline-flex; align-items: center; gap: 14px; height: 96px; padding: 0 36px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 30px; font-weight: 500; }",
+    ".barre .accueil { justify-self: start; display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 44px; }",
+    ".barre .maison { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
+    ".barre .accueil svg, .barre .maison svg { width: 32px; height: 32px; fill: currentColor; }",
+    ".barre .demande { display: inline-flex; align-items: center; gap: 14px; height: 88px; padding: 0 28px; border-radius: 44px; background: var(--t-red); color: #fff; font-size: 27px; font-weight: 500; }",
     ".barre .demande .oeil { width: 34px; height: 34px; border-color: #fff; } .barre .demande .oeil i { background: #fff; }",
-    ".barre .compteur { justify-self: end; text-align: right; color: var(--t-dim); font-size: 24px; line-height: 1.3; }",
+    ".barre .compteur { justify-self: end; text-align: right; color: var(--t-dim); font-size: 20px; line-height: 1.3; }",
     ".barre .compteur b { color: var(--t-fg); font-weight: 500; font-family: var(--t-num); }"
   ].join("\n");
   function toileBarre(parent, actions) {
@@ -24786,6 +24787,17 @@
     acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
     el("span", "", acc, "Accueil");
     acc.addEventListener("click", function () { actions.accueil(); });
+    // « Maison » : l'écran de la Maison (l'action `maison` de la toile, à défaut l'accueil puis l'écran par IgorToileEcrans).
+    var mai = el("button", "maison", gauche);
+    mai.type = "button";
+    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
+    el("span", "", mai, "Maison");
+    mai.addEventListener("click", function () {
+      if (actions.maison) { actions.maison(); return; }
+      actions.accueil();
+      var e = window.IgorToileEcrans && window.IgorToileEcrans.courant;
+      if (e && e.aller) e.aller("maison");
+    });
     var dem = el("button", "demande", b);
     dem.type = "button";
     toileOeil(dem, false);
@@ -24815,8 +24827,8 @@
     // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
     ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 14px; }",
-    ".barre .son { display: inline-grid; place-items: center; width: 88px; height: 88px; padding: 0; background: var(--t-card2); border-radius: 44px; }",
-    ".barre .son svg { width: 36px; height: 36px; fill: currentColor; }",
+    ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
+    ".barre .son svg { width: 32px; height: 32px; fill: currentColor; }",
     ".barre .son.muet { color: var(--t-amber); }",
     ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
@@ -24838,6 +24850,7 @@
     var bouton = el("button", "son", gauche);
     bouton.type = "button";
     bouton.innerHTML = TOILE_HP;
+    el("span", "", bouton, "Son");
     bouton.setAttribute("aria-label", "Son de la maison");
     bouton.hidden = true;
     var p = el("div", "panneau-son", parent);
@@ -24931,7 +24944,7 @@
   // et le premier toucher le rallume (si la maison est éteinte, il se rééteint après 30 s sans toucher).
   // Un refus du site se dit sur le bouton, en ambre, 4 s. Aucune donnée de la maison ici.
   var TOILE_VEILLE_CSS = [
-    ".barre .veille { display: inline-grid; place-items: center; width: 88px; height: 88px; padding: 0; background: var(--t-card2); border-radius: 44px; color: var(--t-fg); }",
+    ".barre .veille { display: inline-grid; place-items: center; width: 80px; height: 80px; padding: 0; background: var(--t-card2); border-radius: 40px; color: var(--t-fg); }",
     ".barre .veille svg { width: 36px; height: 36px; fill: currentColor; }",
     ".barre .veille.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }"
   ].join("\n");
@@ -24975,8 +24988,152 @@
     piecesDessinerBoutons(boite, l, ctx, null);
     boite.minuteurReponses = setTimeout(function () { boite.replaceChildren(); }, TOILE_REPONSES_MS);
   }
+  // ----- « En ce moment » : les cartes de l'accueil composé du mur (tâche 12) -----
+  // Trois cartes au plus (la sonnette en tête), puis « et N autres ». Chaque bouton répond au site
+  // (`POST /toile/moment/repondre {id, choix}`) ; le site décide de la suite : rien, un écran à ouvrir
+  // (`ouvrir`), ou une action lourde, qui garde son second toucher (la même confirmation que /pieces/agir).
+  // Aucune commande ni aucun identifiant de la maison ici : des identifiants opaques et des jetons.
+  var TOILE_MOMENTS_MAX = 3;
+  var TOILE_MOMENTS_CSS = [
+    ".moments { margin-bottom: 20px; } .moments .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
+    ".moment { display: flex; flex-direction: column; gap: 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 14px; }",
+    ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
+    ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 32px; font-weight: 500; line-height: 1.15; } .moment .sous { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
+    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { background: var(--t-red); color: #fff; } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
+    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
+    ".moment .actions button.oui { background: var(--t-red); color: #fff; }",
+    ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
+    ".moments .tous { margin-top: 14px; }",
+    ".sonnette-voile { position: absolute; left: 24px; right: 24px; top: 60px; z-index: 260; } .sonnette-voile .moments { margin: 0; } .sonnette-voile .moment { box-shadow: 0 8px 40px rgba(0,0,0,0.5); }"
+  ].join("\n");
+  var TOILE_MOMENTS_ICONES = {
+    sonnette: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z",
+    alerte: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+    fin: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z",
+    bientot: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11h-5v-2h3V6h2z",
+    proposition: "M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z",
+    en_cours: "M8 5v14l11-7z",
+    epingle: "M16 9V4h1V2H7v2h1v5l-2 3v2h5v7h2v-7h5v-2z"
+  };
+  function toileMomentsValides(liste) {
+    var t = Date.now();
+    return (Array.isArray(liste) ? liste : []).filter(function (m) {
+      return m && typeof m === "object" && typeof m.id === "string" && typeof m.titre === "string" && m.titre.trim() && !(typeof m.jusqua === "number" && m.jusqua < t);
+    }).map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) {
+      return (b.m.genre === "sonnette") - (a.m.genre === "sonnette") || a.i - b.i;
+    }).map(function (x) { return x.m; });
+  }
+  // `o` : moments, autres, repondre(id, choix) → Promise<{status, corps}>, ouvrir(cible), agir(jeton, ligne, etat, confirme)
+  // → Promise<bool>, confirmer(question) → Promise<bool>, tous() → Promise<moments[]>, apres() (relire l'accueil).
+  function toileMomentsCarte(parent, m, o) {
+    var carte = el("article", "moment", parent);
+    carte.dataset.genre = String(m.genre || "");
+    var tete = el("div", "tete", carte);
+    var ico = el("div", "ico", tete);
+    ico.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + (TOILE_MOMENTS_ICONES[m.genre] || TOILE_MOMENTS_ICONES.proposition) + "'/></svg>";
+    var tx = el("div", "texte", tete);
+    el("div", "titre", tx, String(m.titre).slice(0, 120));
+    if (typeof m.sous_titre === "string" && m.sous_titre.trim()) el("div", "sous", tx, m.sous_titre.slice(0, 160));
+    var boutons = (Array.isArray(m.boutons) ? m.boutons : []).filter(function (b) { return b && typeof b.libelle === "string" && b.libelle.trim(); }).slice(0, 3);
+    if (!boutons.length) return carte;
+    var actions = el("div", "actions", carte);
+    var etat = el("span", "p-etat", actions);
+    var minuterie = null;
+    function dire(t, err, ms) { clearTimeout(minuterie); etat.textContent = t; etat.className = "p-etat" + (err ? " err" : ""); if (ms) minuterie = setTimeout(function () { etat.textContent = ""; }, ms); }
+    var tous = [];
+    function libres(oui) { tous.forEach(function (b) { b.disabled = !oui; }); }
+    function fini() { carte.remove(); if (o.apres) o.apres(); }
+    function reponse(r) {
+      var c = r && r.corps || {};
+      if (r && r.status === 409) { dire("Déjà en cours", false, 3000); libres(true); return; }
+      if (r && r.status === 200 && c.ok) { if (c.ouvrir && o.ouvrir) o.ouvrir(c.ouvrir); fini(); return; }
+      if (r && r.status === 200 && c.ok === false && typeof c.confirmer === "string" && typeof c.jeton === "string") {
+        // Le second toucher : la même confirmation que ailleurs, puis /pieces/agir avec le jeton et le nonce.
+        Promise.resolve(o.confirmer(c.confirmer)).then(function (oui) {
+          if (!oui) { dire("Rien n'a été fait.", false, 3000); libres(true); return; }
+          return o.agir(c.jeton, actions, etat, typeof c.nonce === "string" ? c.nonce : true).then(function (fait) { if (fait) fini(); else libres(true); });
+        });
+        return;
+      }
+      dire(r && r.status === 404 ? "Ce moment n'est plus là." : "Impossible pour l'instant.", true, 4000);
+      libres(true);
+      if (r && r.status === 404 && o.apres) setTimeout(o.apres, 1500);
+    }
+    boutons.forEach(function (b, i) {
+      var n = el("button", b.choix === "oui" ? "oui" : "", actions, b.libelle.slice(0, 40)); n.type = "button";
+      actions.insertBefore(n, etat);
+      tous.push(n);
+      n.addEventListener("click", function () {
+        libres(false); dire("…", false, 0);
+        if (typeof b.jeton === "string" && !b.choix) { o.agir(b.jeton, actions, etat, false).then(function (fait) { if (fait) fini(); else libres(true); }); return; }
+        o.repondre(m.id, b.choix || "oui").then(reponse, function () { dire("Impossible pour l'instant.", true, 4000); libres(true); });
+      });
+    });
+    return carte;
+  }
+  function toileMoments(parent, o) {
+    parent.replaceChildren();
+    var liste = toileMomentsValides(o.moments);
+    parent.hidden = !liste.length;
+    if (!liste.length) return;
+    el("div", "t", parent, "En ce moment");
+    liste.slice(0, TOILE_MOMENTS_MAX).forEach(function (m) { toileMomentsCarte(parent, m, o); });
+    var n = (Number(o.autres) || 0) + Math.max(0, liste.length - TOILE_MOMENTS_MAX);
+    if (n <= 0 || !o.tous) return;
+    var b = el("button", "autres", parent, "et " + n + (n > 1 ? " autres" : " autre")); b.type = "button";
+    var panneau = el("div", "tous", parent); panneau.hidden = true;
+    b.addEventListener("click", function () {
+      if (!panneau.hidden) { panneau.hidden = true; return; }
+      panneau.hidden = false;
+      Promise.resolve(o.tous()).then(function (l) {
+        panneau.replaceChildren();
+        l = toileMomentsValides(l);
+        if (!l.length) { el("div", "vide", panneau, "Rien de plus à montrer."); return; }
+        l.forEach(function (m) { toileMomentsCarte(panneau, m, o); });
+      }, function () { panneau.replaceChildren(); el("div", "vide", panneau, "La liste ne répond pas."); });
+    });
+  }
+  // La sonnette passe devant tout, même la conversation : un voile au-dessus de la toile, au-dessus de la barre.
+  function toileMomentsSonnette(parent, o) {
+    var v = el("div", "sonnette-voile", parent); v.hidden = true;
+    var zone = el("div", "moments", v);
+    return {
+      el: v,
+      montrer: function (moments) {
+        var s = toileMomentsValides(moments).filter(function (m) { return m.genre === "sonnette"; }).slice(0, 1);
+        if (!s.length) { v.hidden = true; zone.replaceChildren(); return; }
+        // Déjà montrée : on ne la redessine pas sous le doigt.
+        if (!v.hidden && zone.dataset.id === s[0].id) return;
+        zone.dataset.id = s[0].id;
+        toileMoments(zone, Object.assign({}, o, { moments: s, autres: 0, tous: null, apres: function () { v.hidden = true; zone.replaceChildren(); delete zone.dataset.id; } }));
+        v.hidden = false;
+      },
+      cacher: function () { v.hidden = true; zone.replaceChildren(); delete zone.dataset.id; }
+    };
+  }
+  // POST /toile/moment/repondre : {status, corps}, jamais une exception pour un statut (un 409 se dit sur la carte).
+  function toileMomentsRepondre(toile, id, choix) {
+    return toile.poster(toile.api + "/toile/moment/repondre", { id: id, choix: choix }).then(function (x) {
+      return x.json().catch(function () { return {}; }).then(function (corps) { return { status: x.status, corps: corps }; });
+    });
+  }
+  // « fiche » : la fenêtre modulable de la toile (`toile.ouvrirFiche(ref)`, équipe B) ; à défaut, la fiche lue
+  // (GET /toile/fiche?ref=) est montrée comme une réponse, par le chemin des plans.
+  function toileMomentsFiche(toile, ref) {
+    if (typeof toile.ouvrirFiche === "function") { toile.ouvrirFiche(ref); return; }
+    toile.demander_(toile.api + "/toile/fiche?ref=" + encodeURIComponent(ref)).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+      var piece = j && (j.piece || (j.pieces && j.pieces[0]));
+      if (!piece) return;
+      toile.ecarte = null;
+      toile.afficherPlan({ v: 1, phrase: "", pieces: [piece], suite: [], niveau: 1, raison: "fiche" }, null);
+      toile.garde = Date.now() + 60000;
+      toile.montrerMode("toile");
+    }).catch(function () {});
+  }
   // ----- l'accueil du mur (croquis 126, accueil B « équilibré ») -----
-  // En haut la bascule Maison / Travail (Travail seulement si un écran Travail est accroché, équipe B2), l'heure.
+  // Composé (tâche 12) : l'heure, la météo, « En ce moment » (toile-moments.js : trois cartes au plus, la sonnette en tête,
+  // « et N autres ») et les raccourcis. Sans `moments` dans la réponse du site, les anciennes cartes (agenda, épinglé) servent.
+  // La bascule Maison / Travail a disparu ; le mode Travail du site montre toujours sa carte en tête.
   // Puis : la météo heure par heure de la maison, les prochains passages de l'arrêt le plus proche, l'agenda du
   // jour, les pièces épinglées (Récents). En bas : le mini-lecteur (emplacement de B2), « Tout éteindre »,
   // « Minuteur », « Rappel ». Aucune commande dans la page : des jetons ⚡, revérifiés par le serveur.
@@ -24985,7 +25142,6 @@
   // mini-lecteur a sa rangée, montrée seulement quand quelque chose joue ; « Pages » et « Musique » ont leur
   // raccourci ; la bascule Maison / Travail montre le mode Travail du site et ne cache plus les cartes.
   var TOILE_ACCUEIL_CSS = [
-    ".accueil .bascule { display: flex; gap: 12px; margin-bottom: 18px; } .accueil .bascule button { height: 72px; min-width: 160px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); } .accueil .bascule button.on { " + TOILE_CHOISI + " }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
     ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); }",
@@ -25002,7 +25158,7 @@
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
     ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-family: var(--t-num); font-size: 40px; font-weight: 400; } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
     ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .accueil .minuteurs-cours span { background: var(--t-card2); border-radius: 18px; padding: 8px 16px; font-size: 26px; font-family: var(--t-num); color: var(--t-amber); }"
-  ].join("\n");
+  ].join("\n") + "\n" + TOILE_MOMENTS_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var TOILE_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   // Rouvre un Récent (accueil, Récents) : la toile le montre, sans rappeler Mistral.
@@ -25027,15 +25183,13 @@
   }
   function toileAccueil(pan, toile, nav) {
     var vue = el("div", "vue-accueil", pan);
-    var travailVue = null, meteoA = 0, passagesA = 0, dernier = null;
-    var bascule = el("div", "bascule", vue);
-    var bMaison = el("button", "on", bascule, "Maison"); bMaison.type = "button";
-    var bTravail = el("button", "", bascule, "Travail"); bTravail.type = "button";
+    var travailVue = null, travailEtat = false, meteoA = 0, passagesA = 0, dernier = null;
     var heure = el("div", "heure", vue), date = el("div", "date", vue);
     var cours = el("div", "minuteurs-cours", vue);
     // L'emplacement du bandeau de panne de l'accueil (toilePanne), puis les cartes : chacune reste cachée tant
     // qu'elle n'a rien à montrer.
     var alerte = el("div", "alerte", vue);
+    var zoneMoments = el("div", "moments", vue); zoneMoments.hidden = true;
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
@@ -25049,6 +25203,8 @@
     var bMin = el("button", "minuteur", bas, "Minuteur"); bMin.type = "button";
     var bRap = el("button", "rappel", bas, "Rappel"); bRap.type = "button";
     // « Pages » (le navigateur du mur, toile-b2.js) et « Musique » (toile-musique.js, quand rien ne joue).
+    var bExp = el("button", "explorer", bas, "Explorer"); bExp.type = "button";
+    bExp.addEventListener("click", function () { nav.aller("explorer"); });
     var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
     bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
     var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
@@ -25062,24 +25218,16 @@
       toile.champ.value = "Rappelle-moi ";
       toile.champ.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    // La bascule montre le mode Travail du site. « Travail » ouvre le Bureau ; « Maison » quitte le mode Travail.
-    // Les cartes de l'accueil restent : la carte « Travail » s'ajoute en tête tant que le mode dure.
+    // Le mode Travail du site (toile-b2.js le dit) : sa carte s'ajoute en tête tant que le mode dure.
     function travail(oui) {
       var f = window.IgorToileEcrans.fabrique("travail");
       if (oui && f && !travailVue) {
         try { travailVue = f(toile); } catch (e) { igorFault(null, e); travailVue = null; }
         if (travailVue) { travailVue.classList.add("travail"); vue.insertBefore(travailVue, alerte); }
       }
-      bMaison.classList.toggle("on", !oui); bTravail.classList.toggle("on", !!oui);
-      bMaison.setAttribute("aria-pressed", oui ? "false" : "true"); bTravail.setAttribute("aria-pressed", oui ? "true" : "false");
+      travailEtat = !!oui;
       if (travailVue) travailVue.hidden = !oui;
     }
-    bMaison.addEventListener("click", function () {
-      var avant = bTravail.classList.contains("on");
-      travail(false);
-      if (avant && travailVue && travailVue.quitter) travailVue.quitter(function () { travail(true); });
-    });
-    bTravail.addEventListener("click", function () { travail(true); if (travailVue && travailVue.ouvrir) travailVue.ouvrir(); });
     function horloge() {
       var d = new Date();
       heure.textContent = hhmm(d);
@@ -25123,6 +25271,8 @@
       el("span", "", l, direction || "");
       if (retard) el("span", "r", l, "+" + retard + " min");
     }
+    // « Aucun départ » cite la ligne réglée, quand il y en a une.
+    function aucunDepart(reglage) { return reglage && reglage.ligne ? "Aucun départ de la ligne " + String(reglage.ligne).slice(0, 20) + " dans les 2 h." : "Aucun départ dans les 2 h."; }
     function passagesEnPanne() { pass.replaceChildren(); cPass.hidden = false; toilePanne(pass, chargerPassages, "Les passages ne répondent pas"); }
     function chargerPassages() {
       passagesA = Date.now();
@@ -25134,7 +25284,7 @@
           if (!r || r.enabled === false || r.ok === false) { passagesEnPanne(); return; }
           pass.replaceChildren(); cPass.hidden = false;
           var groupes = exGrouper(r.departures);
-          if (!groupes.length) { el("div", "vide", pass, "Aucun départ dans les 2 h."); return; }
+          if (!groupes.length) { el("div", "vide", pass, aucunDepart(r.reglage)); return; }
           groupes.slice(0, 4).forEach(function (g) { lignePassage(g.mins[0], g.ligne || g.mode, g.direction, g.retard); });
         }, passagesEnPanne);
         return;
@@ -25145,23 +25295,44 @@
         if (!p || p.etat !== "ok" || !p.arret) { tPass.textContent = "Prochains passages"; passagesEnPanne(); return; }
         pass.replaceChildren(); cPass.hidden = false;
         tPass.textContent = "Prochains passages · " + p.arret.nom;
-        if (!p.departs.length) el("div", "vide", pass, p.reglage && p.reglage.ligne ? "Aucun départ de la ligne " + p.reglage.ligne + " dans les 2 h." : "Aucun départ dans les 2 h.");
+        if (!p.departs.length) el("div", "vide", pass, aucunDepart(p.reglage));
         p.departs.slice(0, 4).forEach(function (d) { lignePassage(d.min, d.ligne || d.mode, d.direction, d.retard); });
       }).catch(function (s) { if (s !== 401 && s !== 403) { tPass.textContent = "Prochains passages"; passagesEnPanne(); } });
     }
+    // La suite d'un « Oui » : l'écran demandé, par les moyens de navigation de la toile.
+    function ouvrirEcran(cible) {
+      if (!cible || typeof cible.ecran !== "string") return;
+      // Les passages se lisent sur l'Explorer (en haut) ; la fiche, en fenêtre quand la toile sait en ouvrir.
+      if (cible.ecran === "explorer" || cible.ecran === "passages") { nav.aller("explorer"); return; }
+      if (cible.ecran === "fiche" && typeof cible.ref === "string") toileMomentsFiche(toile, cible.ref);
+    }
+    function optionsMoments(a) {
+      return {
+        moments: a.moments, autres: a.autres,
+        repondre: function (id, choix) { return toileMomentsRepondre(toile, id, choix); },
+        ouvrir: ouvrirEcran,
+        confirmer: function (q) { return window.IgorConfirmer ? window.IgorConfirmer(q) : Promise.resolve(false); },
+        agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); },
+        tous: function () { return toile.demander_(toile.api + "/toile/accueil?tous=1").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (j) { return j.moments; }); },
+        apres: function () { nav.relire(); }
+      };
+    }
     function dessiner(a) {
+      // Composé : « En ce moment » remplace l'agenda et l'épinglé de l'ancienne réponse.
+      var compose = Array.isArray(a.moments);
+      if (compose) toileMoments(zoneMoments, optionsMoments(a)); else { zoneMoments.replaceChildren(); zoneMoments.hidden = true; }
       agenda.replaceChildren();
       var enPanne = Array.isArray(a.pannes) && a.pannes.indexOf("agenda") >= 0;
       // Rien à l'agenda : pas de carte. L'agenda illisible : la carte le dit.
-      cAg.hidden = !enPanne && !(a.agenda && a.agenda.length);
-      if (enPanne) toilePanne(agenda, nav.relire, "L'agenda ne répond pas");
+      cAg.hidden = compose || (!enPanne && !(a.agenda && a.agenda.length));
+      if (enPanne && !compose) toilePanne(agenda, nav.relire, "L'agenda ne répond pas");
       (a.agenda || []).forEach(function (o) {
         var l = el("div", "ligne", agenda);
         el("span", "h", l, o.journee ? "journée" : hhmm(new Date(o.debut)));
         el("span", "", l, String(o.titre || "").slice(0, 60));
       });
       epingles.replaceChildren();
-      cEp.hidden = !(a.epingles && a.epingles.length);
+      cEp.hidden = compose || !(a.epingles && a.epingles.length);
       (a.epingles || []).forEach(function (r) {
         var l = el("div", "epingle", epingles);
         el("span", "", l, r.question || r.phrase || "Composition");
@@ -25186,10 +25357,11 @@
       donnees: function (a) { dernier = a; dessiner(a); },
       // L'accueil lui-même ne répond pas : le bandeau commun, en tête (toile-ecrans.js).
       panne: function (oui, reessayer) { if (oui) toilePanne(alerte, reessayer); else toilePanneOter(alerte); },
-      travailActif: function (oui) { if (bTravail.classList.contains("on") !== !!oui) travail(!!oui); },
+      // Entrer dans le mode Travail ou le quitter : plus de bascule à l'écran ; un raccourci futur ou un essai l'appelle.
+      travailOuvrir: function () { travail(true); if (travailVue && travailVue.ouvrir) travailVue.ouvrir(); },
+      travailQuitter: function () { var avant = travailEtat; travail(false); if (avant && travailVue && travailVue.quitter) travailVue.quitter(function () { travail(true); }); },
+      travailActif: function (oui) { if (travailEtat !== !!oui) travail(!!oui); },
       montrer: function () {
-        bTravail.hidden = !window.IgorToileEcrans.fabrique("travail");
-        bascule.hidden = bTravail.hidden;
         bPages.hidden = !window.IgorToileB2;
         lecteurB2(); horloge();
         if (Date.now() - meteoA > 600000) lireMeteo();
@@ -25212,7 +25384,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = [];
+        dernier = null; zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = 0; window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }
@@ -26149,8 +26321,8 @@
   // Hors d'une réponse d'Igor, le mur montre trois écrans côte à côte : Maison (à gauche), l'accueil (au milieu),
   // l'Explorer (à droite), et les Récents qui montent par-dessous. « Le doigt pousse » : glisser vers la gauche
   // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
-  // gauche (la carte garde ses gestes). Une rangée « ‹ Maison · ●●● · Récents · Explorer › » est toujours là et se
-  // touche. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
+  // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
+  // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
   // La nuit (toile-nuit.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
   // B2 accroche ses écrans par window.IgorToileEcrans.enregistrer("travail" | "mini-lecteur", fabrique).
   var TOILE_ECRANS_RETOUR_MS = 120000;
@@ -26170,9 +26342,6 @@
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 96px; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
-    ".ecrans .rangee { position: absolute; left: 24px; right: 24px; bottom: 8px; height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 20; }",
-    ".ecrans .rangee button { height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".ecrans .rangee .points { display: flex; gap: 14px; } .ecrans .rangee .points i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-line); } .ecrans .rangee .points i.on { background: var(--t-fg); }",
     ".ecrans h2 { margin: 0 0 18px; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); }",
     ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 20px; }",
     ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
@@ -26217,27 +26386,26 @@
     var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); } });
     var maison = toileMaison(pans[0], toile);
     var explorer = toileExplorer(pans[2], toile);
-    // La rangée d'indication : toujours visible, chaque mot se touche.
-    var rangee = el("div", "rangee", boite);
-    var bm = el("button", "vers-maison", rangee, "‹ Maison"); bm.type = "button";
-    var points = el("div", "points", rangee);
-    [0, 1, 2].forEach(function () { el("i", "", points); });
-    var br = el("button", "vers-recents", rangee, "Récents"); br.type = "button";
-    var be = el("button", "vers-explorer", rangee, "Explorer ›"); be.type = "button";
-    bm.addEventListener("click", function () { aller(ici === 0 ? 1 : 0); });
-    be.addEventListener("click", function () { aller(ici === 2 ? 1 : 2); });
-    br.addEventListener("click", function () { if (recents.ouvert()) fermerRecents(); else ouvrirRecents(); });
     var tiroir = el("div", "tiroir", boite);
     var recents = toileRecents(tiroir, toile, { fermer: function () { fermerRecents(); } });
+    // La sonnette passe devant tout, même la conversation : relue toutes les 5 s quand l'accueil est caché.
+    var sonnette = toileMomentsSonnette(parent, {
+      repondre: function (id, choix) { return toileMomentsRepondre(toile, id, choix); },
+      ouvrir: function (c) { if (c && (c.ecran === "explorer" || c.ecran === "passages")) { toile.accueil(); api.aller("explorer"); } else if (c && c.ecran === "fiche" && typeof c.ref === "string") toileMomentsFiche(toile, c.ref); },
+      confirmer: function (q) { return window.IgorConfirmer(q); },
+      agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); }
+    });
+    var veilleSonnette = null;
+    function lireSonnette() {
+      if (!boite.hidden) { sonnette.cacher(); return; }
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
+    }
     var nuit = toileNuit(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
       if (i < 0 || i > 2) return;
       ici = i;
       boite.dataset.ecran = noms[i];
       piste.style.transform = "translateX(" + (-1080 * i) + "px)";
-      [].forEach.call(points.children, function (p, k) { p.classList.toggle("on", k === i); });
-      bm.textContent = i === 0 ? "Accueil ›" : "‹ Maison";
-      be.textContent = i === 2 ? "‹ Accueil" : "Explorer ›";
       if (i === 0) maison.montrer(); else maison.cacher();
       if (i === 2) explorer.montrer(hassCourant); else explorer.cacher();
       if (toile.fermerTout) toile.fermerTout();
@@ -26272,17 +26440,19 @@
         if (s !== 401 && s !== 403 && !boite.hidden) accueil.panne(true, lireAccueil);
       });
     }
+    veilleSonnette = setInterval(lireSonnette, 5000);
+    setTimeout(lireSonnette, 300);
     var api = {
       reglage: function () { /* la veille d'avant ; plus rien à régler */ },
       montrer: function () {
         if (!boite.hidden) return;
-        boite.hidden = false;
+        boite.hidden = false; sonnette.cacher();
         aller(1); fermerRecents();
         dernier = Date.now();
         accueil.montrer();
         lireAccueil();
         clearInterval(lecture); clearInterval(retour);
-        lecture = setInterval(lireAccueil, 30000);
+        lecture = setInterval(lireAccueil, 10000);
         retour = setInterval(function () {
           if (boite.hidden) return;
           accueil.tic();
@@ -26297,12 +26467,15 @@
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
       accueil: function () { dernier = Date.now(); aller(1); fermerRecents(); nuit.reveiller(); accueil.fermerPanneaux(); },
       hass: function (h) { hassCourant = h; explorer.hass(h); accueil.hass(h); },
-      oublier: function () { hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
+      oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
       ecran: function () { return boite.hidden ? null : recents.ouvert() ? "recents" : noms[ici]; },
       aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); },
       // Le mode Travail du site (toile-b2.js le dit) : la bascule de l'accueil le montre.
-      travail: function (oui) { accueil.travailActif(!!oui); }
+      travail: function (oui) { accueil.travailActif(!!oui); },
+      travailOuvrir: function () { accueil.travailOuvrir(); },
+      travailQuitter: function () { accueil.travailQuitter(); }
     };
+    window.IgorToileEcrans.courant = api;
     return api;
   }
   // ----- B2 sur la toile du mur : Bureau, Pages (le mode lecture), mini-lecteur de musique -----

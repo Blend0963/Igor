@@ -119,6 +119,7 @@ wall/toile/toile-barre.js
 wall/toile/toile-son.js
 wall/toile/toile-veille.js
 wall/toile/toile-reponses.js
+wall/toile/toile-moments.js
 wall/toile/toile-accueil.js
 wall/toile/toile-maison.js
 wall/toile/toile-recents.js

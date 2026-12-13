@@ -6,6 +6,8 @@
 //   node cards/test/toile-explorer.mjs
 // Données simulées. Le fond de carte (mapbox-gl) n'est pas rendu sur ce banc (pas de moteur ni de tuiles) : les
 // numéros et le tracé posés sur la carte n'y sont donc pas vérifiés, seulement la liste, les fiches et les appels.
+// Les écrans se rejoignent par la barre (Maison), l'accueil (Explorer) et le glisser ; l'essai passe par l'API de l'écran.
+const aller = (page, nom) => page.evaluate((n) => document.querySelector("igor-toile").veille.aller(n), nom).then(() => page.waitForTimeout(300));
 import { playwright, check, bilan, ouvrirMur, dansToile, toucher, attendre, capture, accueil } from "./toile-banc.mjs";
 
 const { chromium } = playwright();
@@ -61,7 +63,7 @@ function geo(chemin, q, m, b) {
   return null;
 }
 async function versExplorer(page) {
-  await toucher(page, (r) => r.querySelector(".rangee .vers-explorer"));
+  await aller(page, "explorer");
   await page.waitForTimeout(500);
 }
 async function chercher(page, q) {

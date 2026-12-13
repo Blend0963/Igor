@@ -2,8 +2,8 @@
   // Hors d'une réponse d'Igor, le mur montre trois écrans côte à côte : Maison (à gauche), l'accueil (au milieu),
   // l'Explorer (à droite), et les Récents qui montent par-dessous. « Le doigt pousse » : glisser vers la gauche
   // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
-  // gauche (la carte garde ses gestes). Une rangée « ‹ Maison · ●●● · Récents · Explorer › » est toujours là et se
-  // touche. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
+  // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
+  // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
   // La nuit (toile-nuit.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
   // B2 accroche ses écrans par window.IgorToileEcrans.enregistrer("travail" | "mini-lecteur", fabrique).
   var TOILE_ECRANS_RETOUR_MS = 120000;
@@ -23,9 +23,6 @@
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 96px; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
-    ".ecrans .rangee { position: absolute; left: 24px; right: 24px; bottom: 8px; height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 20; }",
-    ".ecrans .rangee button { height: 72px; min-width: 64px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".ecrans .rangee .points { display: flex; gap: 14px; } .ecrans .rangee .points i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-line); } .ecrans .rangee .points i.on { background: var(--t-fg); }",
     ".ecrans h2 { margin: 0 0 18px; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); }",
     ".ecrans .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 20px; }",
     ".ecrans .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 12px; }",
@@ -70,27 +67,26 @@
     var accueil = toileAccueil(pans[1], toile, { recents: function () { ouvrirRecents(); }, aller: function (n) { aller(noms.indexOf(n)); }, relire: function () { lireAccueil(); } });
     var maison = toileMaison(pans[0], toile);
     var explorer = toileExplorer(pans[2], toile);
-    // La rangée d'indication : toujours visible, chaque mot se touche.
-    var rangee = el("div", "rangee", boite);
-    var bm = el("button", "vers-maison", rangee, "‹ Maison"); bm.type = "button";
-    var points = el("div", "points", rangee);
-    [0, 1, 2].forEach(function () { el("i", "", points); });
-    var br = el("button", "vers-recents", rangee, "Récents"); br.type = "button";
-    var be = el("button", "vers-explorer", rangee, "Explorer ›"); be.type = "button";
-    bm.addEventListener("click", function () { aller(ici === 0 ? 1 : 0); });
-    be.addEventListener("click", function () { aller(ici === 2 ? 1 : 2); });
-    br.addEventListener("click", function () { if (recents.ouvert()) fermerRecents(); else ouvrirRecents(); });
     var tiroir = el("div", "tiroir", boite);
     var recents = toileRecents(tiroir, toile, { fermer: function () { fermerRecents(); } });
+    // La sonnette passe devant tout, même la conversation : relue toutes les 5 s quand l'accueil est caché.
+    var sonnette = toileMomentsSonnette(parent, {
+      repondre: function (id, choix) { return toileMomentsRepondre(toile, id, choix); },
+      ouvrir: function (c) { if (c && (c.ecran === "explorer" || c.ecran === "passages")) { toile.accueil(); api.aller("explorer"); } else if (c && c.ecran === "fiche" && typeof c.ref === "string") toileMomentsFiche(toile, c.ref); },
+      confirmer: function (q) { return window.IgorConfirmer(q); },
+      agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); }
+    });
+    var veilleSonnette = null;
+    function lireSonnette() {
+      if (!boite.hidden) { sonnette.cacher(); return; }
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
+    }
     var nuit = toileNuit(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
       if (i < 0 || i > 2) return;
       ici = i;
       boite.dataset.ecran = noms[i];
       piste.style.transform = "translateX(" + (-1080 * i) + "px)";
-      [].forEach.call(points.children, function (p, k) { p.classList.toggle("on", k === i); });
-      bm.textContent = i === 0 ? "Accueil ›" : "‹ Maison";
-      be.textContent = i === 2 ? "‹ Accueil" : "Explorer ›";
       if (i === 0) maison.montrer(); else maison.cacher();
       if (i === 2) explorer.montrer(hassCourant); else explorer.cacher();
       if (toile.fermerTout) toile.fermerTout();
@@ -125,17 +121,19 @@
         if (s !== 401 && s !== 403 && !boite.hidden) accueil.panne(true, lireAccueil);
       });
     }
+    veilleSonnette = setInterval(lireSonnette, 5000);
+    setTimeout(lireSonnette, 300);
     var api = {
       reglage: function () { /* la veille d'avant ; plus rien à régler */ },
       montrer: function () {
         if (!boite.hidden) return;
-        boite.hidden = false;
+        boite.hidden = false; sonnette.cacher();
         aller(1); fermerRecents();
         dernier = Date.now();
         accueil.montrer();
         lireAccueil();
         clearInterval(lecture); clearInterval(retour);
-        lecture = setInterval(lireAccueil, 30000);
+        lecture = setInterval(lireAccueil, 10000);
         retour = setInterval(function () {
           if (boite.hidden) return;
           accueil.tic();
@@ -150,11 +148,14 @@
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
       accueil: function () { dernier = Date.now(); aller(1); fermerRecents(); nuit.reveiller(); accueil.fermerPanneaux(); },
       hass: function (h) { hassCourant = h; explorer.hass(h); accueil.hass(h); },
-      oublier: function () { hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
+      oublier: function () { sonnette.cacher(); hassCourant = null; accueil.oublier(); maison.oublier(); recents.oublier(); nuit.donner(null); },
       ecran: function () { return boite.hidden ? null : recents.ouvert() ? "recents" : noms[ici]; },
       aller: function (n) { var i = noms.indexOf(n); if (i >= 0) aller(i); if (n === "recents") ouvrirRecents(); },
       // Le mode Travail du site (toile-b2.js le dit) : la bascule de l'accueil le montre.
-      travail: function (oui) { accueil.travailActif(!!oui); }
+      travail: function (oui) { accueil.travailActif(!!oui); },
+      travailOuvrir: function () { accueil.travailOuvrir(); },
+      travailQuitter: function () { accueil.travailQuitter(); }
     };
+    window.IgorToileEcrans.courant = api;
     return api;
   }
