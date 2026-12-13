@@ -125,7 +125,8 @@ describe("POST /toile/envoyer : l'ordre destination aux téléphones du proprié
   });
 
   it("refuse un corps faux", async () => {
-    for (const bad of [{ ...DEST, mode: "avion" }, { ...DEST, nom: 3 }, { lat: 1, lon: 2 }, { ...DEST, lat: 200 }, { ...DEST, x: 1 }]) {
+    // (Un lieu sans nom est accepté : une pièce de la conversation en envoie ; voir ecrans.test.ts.)
+    for (const bad of [{ ...DEST, mode: "avion" }, { ...DEST, nom: 3 }, { ...DEST, nom: "x".repeat(481) }, { ...DEST, lat: 200 }, { ...DEST, x: 1 }]) {
       expect((await post("/toile/envoyer", bad)).status, JSON.stringify(bad)).toBe(400);
     }
     expect(destinations).toEqual([]);

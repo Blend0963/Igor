@@ -290,6 +290,17 @@ describe("les écrans du mur", () => {
     expect((await post("/toile/envoyer", { lat: 1, lon: 1, nom: "Gare", autre: 1 })).status).toBe(400);
   });
 
+  it("un lieu sans nom (pièces de la conversation) part sous un nom par défaut, à pied s'il le dit", async () => {
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5 })).status).toBe(200);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: "  ", mode: "pedestrian" })).status).toBe(200);
+    expect(envois.map((e) => e.d)).toEqual([
+      { value: "transit", nom: "Lieu choisi sur le mur", lat: 45.1, lon: 4.5 },
+      { value: "pedestrian", nom: "Lieu choisi sur le mur", lat: 45.1, lon: 4.5 },
+    ]);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, nom: 3 })).status).toBe(400);
+    expect((await post("/toile/envoyer", { lat: 45.1, lon: 4.5, mode: "avion" })).status).toBe(400);
+  });
+
   it("igor-geo : 503 sans carte réglée", async () => {
     expect((await get("/geo/tiles/1/2/3")).status).toBe(503);
   });

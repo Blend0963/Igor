@@ -15,7 +15,7 @@
  *   POST /toile/recents/jeter      {recent_id|plan_id, piece?} : une fenêtre part à la corbeille ; le Récent de ce mur est oublié un jour plus tard (404 s'il est inconnu)
  *   GET  /toile/fiche?ref=<jeton> la fiche d'une tuile (jeton opaque de 10 min, lié à ce mur) → {piece}
  *   POST /toile/moment/repondre   {id, choix: oui|non|plus_tard} → {ok, ouvrir?} : la réponse à un moment ou à une proposition
- *   POST /toile/envoyer            {lat, lon, nom, mode?} → l'ordre `destination` aux téléphones du propriétaire du mur
+ *   POST /toile/envoyer            {lat, lon, nom?, mode?} → l'ordre `destination` aux téléphones du propriétaire du mur
  *   POST /toile/trajet, /toile/lieu   l'Explorer du mur : le trajet en quatre modes, l'avis d'Igor (explorer-routes.ts)
  *   POST /toile/ecran/veille       {} → « Éteindre l'écran » : l'ordre `ecran: veille` à ce mur seul (clé non exigée)
  *   *    /geo/*                    igor-geo pour la carte du mur, au niveau `geo` du rôle (jamais de jeton au navigateur)
@@ -46,6 +46,9 @@ import { PhraseQuota } from "../../llm/phrase.js";
 import { AGIR_PAR_JOUR, AGIR_PAR_MINUTE } from "../../pieces/agir-routes.js";
 import { VIDES } from "./reglages-moments.js";
 import type { SourcePassages } from "./passages.js";
+
+/** Le nom donné au téléphone quand le mur envoie un lieu sans nom (une pièce de la conversation). */
+const NOM_PAR_DEFAUT = "Lieu choisi sur le mur";
 import { piecesVivantes, type RecentsMur, type Recent } from "./recents.js";
 import { monterExplorerMur } from "./explorer-routes.js";
 import { MODES_DESTINATION, type ModeDestination } from "../device-messages.js";
@@ -527,7 +530,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const b = (req.body ?? {}) as { lat?: unknown; lon?: unknown; nom?: unknown; mode?: unknown };
     const ok = (x: unknown, m: number): x is number => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= m;
     const mode = b.mode === undefined ? "transit" : b.mode;
-    if (typeof b !== "object" || Array.isArray(b) || !ok(b.lat, 90) || !ok(b.lon, 180) || typeof b.nom !== "string" || !b.nom.trim() || b.nom.length > 480
+    if (typeof b !== "object" || Array.isArray(b) || !ok(b.lat, 90) || !ok(b.lon, 180) || (b.nom !== undefined && (typeof b.nom !== "string" || b.nom.length > 480))
       || !(MODES_DESTINATION as readonly unknown[]).includes(mode) || Object.keys(b).some((k) => !["lat", "lon", "nom", "mode"].includes(k))) {
       res.status(400).json({ error: "bad request" });
       return;
@@ -537,7 +540,9 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
       res.status(404).json({ error: "aucun téléphone" });
       return;
     }
-    const n = d.envoyerDestination(personne, { value: mode as ModeDestination, nom: b.nom, lat: b.lat, lon: b.lon });
+    // Une pièce de la conversation peut envoyer un lieu sans nom : le téléphone en reçoit un par défaut.
+    const nom = typeof b.nom === "string" && b.nom.trim() ? b.nom : NOM_PAR_DEFAUT;
+    const n = d.envoyerDestination(personne, { value: mode as ModeDestination, nom, lat: b.lat, lon: b.lon });
     log(`[mur] trajet envoyé au téléphone (${n})`);
     res.json({ ok: true, telephones: n });
   });
