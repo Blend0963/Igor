@@ -11,7 +11,13 @@
  * Le modèle ne décide jamais de l'ordre.
  */
 import type { EtatCle } from "./mur-types.js";
-import type { Plan } from "./toile.js";
+/** Ce que la toile affiche : un plan publié (site/toile-pieces.ts PlanToile ; l'ancien plan plat aussi). */
+export interface Plan {
+  phrase: string;
+  pieces: readonly unknown[];
+  niveau: 1 | 2;
+  raison: string;
+}
 
 export type ModeToile = "verrou" | "alarme" | "toile" | "veille";
 export type SourceToile = "mur" | "voix" | "site";

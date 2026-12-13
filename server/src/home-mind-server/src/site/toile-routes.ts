@@ -4,15 +4,22 @@
  * recalculé à chaque demande selon la clé).
  *
  *   POST /toile/demander {question: 1..500, ecran?: ≤ 1 200 gardés} → { plan }
- *     niveau 1 (règles écrites, gratuit) ; sinon la réponse d'Igor (`repondre`), puis, sous le
- *     plafond du jour, une composition par le modèle (`oneShot`, 600 jetons) ; au-delà, un
- *     texte avec la réponse seule (`raison: "plafond du jour atteint"`). Le plan est publié sur
- *     la toile. Rôle `wall` et clé `on` exigés (403) ; le niveau 2 exige aussi `talk`.
+ *     Le plan est au format des pièces d'Igor (site/toile-pieces.ts PlanToile, docs/pieces-igor.md).
+ *     D'abord la question en attente (« la troisième », « oui », un choix nommé : 1 min, par mur,
+ *     pieces/question-attente.ts) ; puis le niveau 1 (règles écrites, gratuit : minuteur, calcul,
+ *     météo de la maison, carte autour de la maison…) ; sinon UN tour d'Igor (`repondre`) qui compose
+ *     ses pièces pendant le tour (llm/pieces-outils.ts) : plus de second appel au modèle. Le plafond du
+ *     jour compte ces tours de Mistral demandés par le mur. Rôle `wall` et clé `on` exigés (403) ; le
+ *     niveau 2 exige aussi `talk`. L'en-tête `X-Igor-Pieces` dit les types que la page dessine.
+ *   GET  /toile/meteo?lieu=maison|zone.<id> → { etat: ok|indisponible, lieu, meteo?, lieux } : la météo
+ *     d'une pièce (le bouton « Réessayer », un autre lieu), lue par la météo d'Igor (jamais une entité
+ *     `weather.*` au hasard). Rôle `wall` et clé `on`.
  *   GET  /toile/etat → { mode, plan?, raison, version } ; un rôle sans `wall` (le mur
  *     verrouillé) ne reçoit que { mode: "verrou" | "alarme", version }.
  *   POST /toile/touche → { ok } (rôle `wall`) : un geste garde la toile 5 min.
  *   GET  /toile/compteur → { aujourdhui, plafond, estimation_centimes } (rôle `wall`).
- * Une pièce `carte` porte en plus `config`, la config de la carte dans le catalogue du rôle.
+ * Une pièce `vignette` porte dans `donnees.config` la config de la carte dans le catalogue du rôle. La voix de
+ * la maison (`composerEtPublier(…, "voix")`, sans composition) garde la composition par `oneShot`.
  * Le journal ne dit jamais la question, la réponse ni l'écran.
  */
 import express, { Router, type Request, type Response } from "express";
@@ -20,19 +27,31 @@ import type { OneShot } from "../llm/one-shot.js";
 import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
 import { etatCle, type LireEtat } from "./mur-types.js";
-import { CENTIMES_PAR_COMPOSITION, MAX_CORPS, MAX_ECRAN, MAX_PHRASE, PlafondToile, RAISON_ILLISIBLE, RAISON_PLAFOND, TOILE_SYSTEM, parsePlan, reconnaitre, toileQuestion, type Plan } from "./toile.js";
+import { CENTIMES_PAR_COMPOSITION, MAX_ECRAN, MAX_PHRASE, PlafondToile, RAISON_ILLISIBLE, RAISON_NIVEAU2, RAISON_PLAFOND, TOILE_SYSTEM, parsePlan, toileQuestion } from "./toile.js";
 import type { SourceToile, TableauToile } from "./regisseur.js";
+import { depuisComposition, depuisPlat, pourLeRole, reconnaitreToile, remplir, texteSeulToile, type PlanToile } from "./toile-pieces.js";
+import { lireTypesAnnonces, type Composition, type TypePiece } from "../pieces/schema.js";
+import { piecesAcces } from "../pieces/demande.js";
+import type { ContexteResolution, EtatHa } from "../pieces/resolveurs.js";
+import { lieuxMeteo, meteoDuLieu } from "../pieces/resolveurs-base.js";
+import { QuestionsEnAttente } from "../pieces/question-attente.js";
 
 export interface ToileDeps {
   oneShot: OneShot;
-  /** La réponse d'Igor ; `appareil` = l'identifiant du mur appairé (res.locals.murDevice), s'il est connu. */
-  repondre: (question: string, role: Role, appareil?: string) => Promise<string>;
+  /**
+   * La réponse d'Igor ; `appareil` = l'identifiant du mur appairé (res.locals.murDevice), s'il est connu ;
+   * `o.ecran` le résumé de ce que montre la toile, `o.types` les types de pièces que la page dessine. Rend le
+   * texte, ou le texte et la composition du tour.
+   */
+  repondre: (question: string, role: Role, appareil?: string, o?: { ecran?: string; types?: TypePiece[] }) => Promise<string | { texte: string; composition?: Composition }>;
   catalogue: (role: Role) => SceneCard[];
   lisible: (role: Role, entityId: string) => boolean;
   readState: LireEtat;
   alarmes: () => string[];
   plafond: PlafondToile;
   tableau: TableauToile;
+  /** Les questions en attente, par mur (pieces/question-attente.ts). */
+  questions?: QuestionsEnAttente;
   now?: () => number;
 }
 
@@ -78,49 +97,52 @@ function alarmeActive(d: ToileDeps): boolean {
   });
 }
 
-function texteSeul(reponse: string, raison: string): Plan {
-  const corps = reponse.trim().slice(0, MAX_CORPS);
-  return { phrase: reponse.trim().slice(0, MAX_PHRASE), pieces: corps ? [{ type: "texte", corps }] : [], niveau: 2, raison };
+/** Le contexte des résolveurs pour un rôle du mur (niveau 1 : aucun bouton ⚡, aucun jeton). */
+function contexteMur(d: ToileDeps, role: Role, cartes: readonly SceneCard[]): ContexteResolution {
+  const a = piecesAcces();
+  return {
+    ecran: "mur",
+    lisible: (id) => d.lisible(role, id),
+    etats: a.etats ?? (async () => [] as EtatHa[]),
+    ...(a.meteo ? { meteo: a.meteo } : {}),
+    ...(a.entitesDeLaPiece ? { entitesDeLaPiece: a.entitesDeLaPiece } : {}),
+    cartes,
+    now: d.now ?? Date.now,
+  };
 }
 
 /**
- * Compose la toile pour une question et la réponse d'Igor, puis la publie. Utilisée par la route
- * et par le branchement voix (la conversation de Home Assistant). Le niveau 1 ne consomme pas le
- * plafond ; au-delà du plafond, la réponse seule.
+ * Compose la toile pour une question et la réponse d'Igor, puis la publie. `composition` : les pièces que le
+ * tour d'Igor a composées (le mur). Sans composition : la voix de la maison compose encore par `oneShot`, sous
+ * le plafond ; le mur montre la réponse en texte. Le niveau 1 ne consomme pas le plafond.
  */
-export async function composerEtPublier(d: ToileDeps, question: string, reponse: string, source: SourceToile, role: Role, ecran?: string): Promise<Plan> {
+export async function composerEtPublier(d: ToileDeps, question: string, reponse: string, source: SourceToile, role: Role, ecran?: string, composition?: Composition): Promise<PlanToile> {
   const cartes = d.catalogue(role);
-  let plan = reconnaitre(question, camerasLisibles(d, role, cartes));
+  let plan = reconnaitreToile(question, camerasLisibles(d, role, cartes));
   if (plan) {
     if (reponse.trim()) plan = { ...plan, phrase: reponse.trim().slice(0, MAX_PHRASE) };
+  } else if (composition) {
+    plan = depuisComposition(composition, reponse, RAISON_NIVEAU2);
+    if (!plan.pieces.length && reponse.trim().length > plan.phrase.length) plan = texteSeulToile(reponse, RAISON_NIVEAU2, plan.phrase);
+  } else if (source !== "voix") {
+    // Le tour d'Igor n'a rien composé : sa réponse, en texte si elle dépasse la phrase.
+    plan = texteSeulToile(reponse, RAISON_NIVEAU2);
+    if (plan.pieces.length && reponse.trim().length <= MAX_PHRASE) plan = { ...plan, pieces: [] };
   } else if (d.plafond.prendre()) {
     const texte = await d.oneShot(TOILE_SYSTEM, toileQuestion(question, reponse, (ecran ?? "").slice(0, MAX_ECRAN), cartes), MAX_TOKENS_TOILE).catch(() => undefined);
     const lu = parsePlan(texte, { cartes, lisible: (id) => d.lisible(role, id) });
-    if (!lu) plan = texteSeul(reponse, RAISON_ILLISIBLE);
+    if (!lu) plan = texteSeulToile(reponse, RAISON_ILLISIBLE);
     else {
-      plan = lu;
+      plan = depuisPlat(lu);
       if (!plan.phrase) plan = { ...plan, phrase: reponse.trim().slice(0, MAX_PHRASE) };
-      // Rien à montrer, et une réponse plus longue que la phrase : la réponse en texte.
-      if (!plan.pieces.length && reponse.trim().length > plan.phrase.length) plan = { ...plan, pieces: [{ type: "texte", corps: reponse.trim().slice(0, MAX_CORPS) }] };
+      if (!plan.pieces.length && reponse.trim().length > plan.phrase.length) plan = texteSeulToile(reponse, plan.raison, plan.phrase);
     }
   } else {
-    plan = texteSeul(reponse, RAISON_PLAFOND);
+    plan = texteSeulToile(reponse, RAISON_PLAFOND);
   }
+  plan = await remplir(plan, contexteMur(d, role, cartes));
   d.tableau.publier(plan, source);
   return plan;
-}
-
-/** Le plan tel qu'il part à un rôle : chaque carte avec sa config, une carte disparue retirée. */
-function pourLeRole(plan: Plan, cartes: readonly SceneCard[]): Plan & { pieces: Array<Record<string, unknown>> } {
-  const pieces: Array<Record<string, unknown>> = [];
-  for (const p of plan.pieces) {
-    if (p.type !== "carte") pieces.push(p);
-    else {
-      const c = cartes.find((x) => x.id === p.id);
-      if (c) pieces.push({ ...p, config: c.config });
-    }
-  }
-  return { ...plan, pieces } as Plan & { pieces: Array<Record<string, unknown>> };
 }
 
 export function createToileRouter(d: ToileDeps): Router {
@@ -129,6 +151,7 @@ export function createToileRouter(d: ToileDeps): Router {
   const corps = express.json({ limit: "8kb" });
   const demandes: number[] = [];
   const toursDuJour = new PlafondToile(TOURS_PAR_JOUR, now);
+  const questions = d.questions ?? new QuestionsEnAttente(now);
 
   router.use("/toile", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
@@ -149,19 +172,19 @@ export function createToileRouter(d: ToileDeps): Router {
     }
     const ecran = typeof body.ecran === "string" ? body.ecran.slice(0, MAX_ECRAN) : undefined;
     const cartes = d.catalogue(role);
-    const simple = reconnaitre(question, camerasLisibles(d, role, cartes));
+    const appareil = typeof res.locals.murDevice === "string" ? (res.locals.murDevice as string) : undefined;
+    const types = lireTypesAnnonces(req.headers["x-igor-pieces"]);
+    // La réponse à la question en attente (« la troisième », « oui ») : un tour d'Igor, la question rappelée.
+    const reponseAttendue = appareil ? questions.repondre(appareil, question) : undefined;
+    const simple = reponseAttendue ? undefined : reconnaitreToile(question, camerasLisibles(d, role, cartes));
     if (simple) {
-      d.tableau.publier(simple, "mur");
-      res.json({ plan: pourLeRole(simple, cartes) });
+      const plein = await remplir(simple, contexteMur(d, role, cartes));
+      d.tableau.publier(plein, "mur");
+      res.json({ plan: pourLeRole(plein, cartes) });
       return;
     }
     if (!role.talk) {
       res.status(403).json({ error: "not allowed" });
-      return;
-    }
-    // Plafond du jour atteint : plus de tour d'Igor non plus (pas seulement plus de composition).
-    if (d.plafond.compte() >= d.plafond.parJour || !toursDuJour.prendre()) {
-      res.status(429).json({ error: "plafond" });
       return;
     }
     const t = now();
@@ -170,16 +193,51 @@ export function createToileRouter(d: ToileDeps): Router {
       res.status(429).json({ error: "too many" });
       return;
     }
+    // Le plafond du jour compte les tours de Mistral demandés par le mur (plus de second appel).
+    if (!d.plafond.prendre() || !toursDuJour.prendre()) {
+      res.status(429).json({ error: "plafond" });
+      return;
+    }
     demandes.push(t);
     let reponse: string;
+    let composition: Composition | undefined;
     try {
-      reponse = await d.repondre(question, role, typeof res.locals.murDevice === "string" ? res.locals.murDevice : undefined);
+      const r = await d.repondre(reponseAttendue ?? question, role, appareil, { ...(ecran ? { ecran } : {}), types });
+      reponse = typeof r === "string" ? r : r.texte;
+      composition = typeof r === "string" ? undefined : r.composition;
     } catch {
       res.status(502).json({ error: "igor unavailable" });
       return;
     }
-    const plan = await composerEtPublier(d, question, reponse, "mur", role, ecran);
+    const plan = await composerEtPublier(d, reponseAttendue ?? question, reponse, "mur", role, ecran, composition);
+    // Une pièce question posée : la phrase suivante de ce mur, pendant 1 min, peut y répondre.
+    const q = plan.question ? plan.pieces.find((p) => p.id === plan.question) : undefined;
+    if (appareil && q) {
+      const choix = Array.isArray(q.ref.choix) ? (q.ref.choix as Array<{ texte?: unknown }>).map((c) => String(c.texte ?? "")).filter(Boolean) : [];
+      questions.poser(appareil, { question: String(q.ref.question ?? ""), choix });
+    }
     res.json({ plan: pourLeRole(plan, d.catalogue(role)) });
+  });
+
+  router.get("/toile/meteo", async (req: AvecRole, res: Response) => {
+    const role = req.role;
+    if (!estMur(role) || etatCle(d.readState) !== "on") {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const lieu = typeof req.query.lieu === "string" ? req.query.lieu : "maison";
+    if (lieu !== "maison" && !/^zone\.[a-z0-9_]{1,60}$/.test(lieu)) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const ctx = contexteMur(d, role, []);
+    const lu = await meteoDuLieu(ctx, lieu);
+    if (!lu) {
+      res.status(404).json({ error: "lieu inconnu" });
+      return;
+    }
+    const lieux = lieuxMeteo(await ctx.etats().catch(() => [] as EtatHa[]));
+    res.json({ ...lu, lieux });
   });
 
   router.get("/toile/etat", (req: AvecRole, res: Response) => {
@@ -194,7 +252,7 @@ export function createToileRouter(d: ToileDeps): Router {
       res.json({ mode: alarme ? "alarme" : "verrou", version: e.version });
       return;
     }
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan, d.catalogue(role)) } : {}), raison: e.raison, version: e.version });
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: pourLeRole(e.plan as PlanToile, d.catalogue(role)) } : {}), raison: e.raison, version: e.version });
   });
 
   router.post("/toile/touche", (req: AvecRole, res: Response) => {

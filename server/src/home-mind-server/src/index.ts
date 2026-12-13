@@ -668,15 +668,15 @@ if (siteRolesFile && siteProxies.length) {
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
-      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean) => {
+      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, signal: AbortSignal.timeout(90_000),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
         coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
-        return { answer: r.response, actions: r.actions };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}) };
       };
       // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.
       const { creerLecteurEtats } = await import("./site/etats-lecteur.js");
@@ -696,7 +696,7 @@ if (siteRolesFile && siteProxies.length) {
         pieces: coeur.routeurPiecesDuMur({ ha: siteHa, readState: etats.lire, reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities) }),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
-        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son) } : {}),
+        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         log: (line) => console.log(line),
       });

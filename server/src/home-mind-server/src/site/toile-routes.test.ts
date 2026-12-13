@@ -7,6 +7,7 @@ import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
+import type { Composition } from "../pieces/schema.js";
 
 // Le champ `wall` arrive dans roleSchema par une autre équipe : objets construits à la main.
 const role = (o: Partial<Role> & { wall?: boolean }): Role => ({ name: "x", groups: [], users: [], read: [], except: [], call: [], pages: [], dashboards: [], talk: false, device: true, disarm: false, admin: false, edit: [], notify: false, sendPosition: false, positions: [], ...o }) as unknown as Role;
@@ -22,6 +23,10 @@ interface Banc {
   etats: Map<string, string>;
   appels: { oneShot: number; repondre: number };
   reponseModele: string | undefined;
+  texte: string;
+  composition: Composition | undefined;
+  vu?: { ecran?: string; types?: string[] };
+  questions: string[];
 }
 
 let b: Banc;
@@ -30,16 +35,22 @@ let roleCourant: Role | undefined;
 async function monter(plafond = 200): Promise<Banc> {
   const etats = new Map<string, string>([["binary_sensor.igor_cle", "on"]]);
   const appels = { oneShot: 0, repondre: 0 };
-  const banc = { etats, appels, reponseModele: '{"phrase":"Votre conso.","pieces":[{"type":"carte","id":"c1"},{"type":"html"}]}' } as Banc;
+  const banc = {
+    etats, appels, questions: [], texte: "",
+    reponseModele: '{"phrase":"Votre conso.","pieces":[{"type":"carte","id":"c1"},{"type":"html"}]}',
+    composition: { v: 1, phrase: "Votre conso.", suite: [], pieces: [{ id: "pAAAAAAAAAA", type: "vignette", sorte: "native", ref: { id: "c1" }, donnees: {} }] },
+  } as unknown as Banc;
   const t = Date.UTC(2026, 11, 12, 10, 0);
   const d: ToileDeps = {
     oneShot: async () => {
       appels.oneShot++;
       return banc.reponseModele;
     },
-    repondre: async (q) => {
+    repondre: async (q, _role, _appareil, o) => {
       appels.repondre++;
-      return `Réponse à ${q}`;
+      banc.questions.push(q);
+      banc.vu = o;
+      return { texte: banc.texte || `Réponse à ${q}`, ...(banc.composition ? { composition: banc.composition } : {}) };
     },
     catalogue: () => CARTES,
     lisible: (r, id) => (r.read ?? []).some((p) => p === id || (p.endsWith("*") && id.startsWith(p.slice(0, -1)))),
@@ -53,6 +64,7 @@ async function monter(plafond = 200): Promise<Banc> {
   const app = express();
   app.use((req: Request, _res: Response, next: NextFunction) => {
     (req as Request & { role?: Role }).role = roleCourant;
+    _res.locals.murDevice = "m".repeat(24);
     next();
   });
   app.use("/mur/api", createToileRouter(d));
@@ -79,20 +91,36 @@ describe("POST /toile/demander", () => {
     expect(r.status).toBe(200);
     const j = (await r.json()) as { plan: { niveau: number; pieces: unknown[] } };
     expect(j.plan.niveau).toBe(1);
-    expect(j.plan.pieces).toEqual([{ type: "meteo" }]);
+    expect(j.plan.pieces).toMatchObject([{ type: "meteo", sorte: "native", ref: { lieu: "maison" } }]);
     expect(b.appels).toEqual({ oneShot: 0, repondre: 0 });
     expect(b.d.plafond.compte()).toBe(0);
   });
 
-  it("niveau 2 : Igor répond, le modèle compose, la carte porte sa config, le type inconnu est retiré", async () => {
-    const r = await post("/toile/demander", { question: "compare ma conso", ecran: "écran : vide" });
+  it("niveau 2 : UN tour d'Igor qui compose ses pièces, la vignette porte sa config, aucun second appel", async () => {
+    const r = await fetch(b.url + "/toile/demander", { method: "POST", headers: { "content-type": "application/json", "x-igor-pieces": "vignette,meteo,question" }, body: JSON.stringify({ question: "compare ma conso", ecran: "écran : vide" }) });
     expect(r.status).toBe(200);
-    const j = (await r.json()) as { plan: { niveau: number; phrase: string; pieces: Array<Record<string, unknown>> } };
-    expect(j.plan.niveau).toBe(2);
-    expect(j.plan.phrase).toBe("Votre conso.");
-    expect(j.plan.pieces).toEqual([{ type: "carte", id: "c1", config: CARTES[0].config }]);
-    expect(b.appels).toEqual({ oneShot: 1, repondre: 1 });
+    const j = (await r.json()) as { plan: { v: number; niveau: number; phrase: string; pieces: Array<Record<string, unknown>> } };
+    expect(j.plan).toMatchObject({ v: 1, niveau: 2, phrase: "Votre conso." });
+    expect(j.plan.pieces).toMatchObject([{ type: "vignette", ref: { id: "c1" }, donnees: { config: CARTES[0].config } }]);
+    expect(b.appels).toEqual({ oneShot: 0, repondre: 1 });
+    expect(b.vu).toEqual({ ecran: "écran : vide", types: ["vignette", "meteo", "question"] });
     expect(b.d.plafond.compte()).toBe(1);
+  });
+
+  it("niveau 2 sans pièce composée : la réponse longue en texte", async () => {
+    b.composition = undefined;
+    b.texte = "a".repeat(400);
+    const j = (await (await post("/toile/demander", { question: "compare ma conso" })).json()) as { plan: { pieces: Array<Record<string, unknown>> } };
+    expect(j.plan.pieces).toMatchObject([{ type: "texte", sorte: "composee", ref: { corps: "a".repeat(400) } }]);
+    expect(b.appels.oneShot).toBe(0);
+  });
+
+  it("une question posée : « la deuxième » y répond pendant 1 minute, la question rappelée à Igor", async () => {
+    b.composition = { v: 1, phrase: "Laquelle ?", suite: [], question: "pQQQQQQQQQQ", pieces: [{ id: "pQQQQQQQQQQ", type: "question", sorte: "question", ref: { question: "Quelle lampe ?", choix: [{ texte: "Salon" }, { texte: "Cave" }] }, donnees: {} }] };
+    await post("/toile/demander", { question: "allume la lampe" });
+    b.composition = undefined;
+    await post("/toile/demander", { question: "la deuxième" });
+    expect(b.questions.at(-1)).toBe("Cave (ma réponse à votre question « Quelle lampe ? »)");
   });
 
   it("plafond du jour atteint : 429 et Igor n'est pas appelé", async () => {
@@ -107,7 +135,7 @@ describe("POST /toile/demander", () => {
     await post("/toile/demander", { question: "compare ma conso" });
     const e = (await (await fetch(b.url + "/toile/etat")).json()) as { mode: string; plan?: { pieces: Array<Record<string, unknown>> } };
     expect(e.mode).toBe("toile");
-    expect(e.plan?.pieces[0]).toMatchObject({ type: "carte", id: "c1", config: CARTES[0].config });
+    expect(e.plan?.pieces[0]).toMatchObject({ type: "vignette", ref: { id: "c1" }, donnees: { config: CARTES[0].config } });
   });
 
   it("au-delà du plafond : 429 sans appeler Igor ; le niveau 1 continue", async () => {
@@ -116,15 +144,23 @@ describe("POST /toile/demander", () => {
     await post("/toile/demander", { question: "compare ma conso" });
     const r = await post("/toile/demander", { question: "et hier ?" });
     expect(r.status).toBe(429);
-    expect(b.appels).toEqual({ oneShot: 1, repondre: 1 });
+    expect(b.appels).toEqual({ oneShot: 0, repondre: 1 });
     const m = (await (await post("/toile/demander", { question: "la météo" })).json()) as { plan: { niveau: number } };
     expect(m.plan.niveau).toBe(1);
   });
 
-  it("une réponse du modèle illisible donne un texte avec la réponse d'Igor", async () => {
+  it("la voix : une réponse du modèle illisible donne un texte avec la réponse d'Igor", async () => {
     b.reponseModele = "désolé";
-    const j = (await (await post("/toile/demander", { question: "compare ma conso" })).json()) as { plan: { pieces: Array<Record<string, unknown>> } };
-    expect(j.plan.pieces).toEqual([{ type: "texte", corps: "Réponse à compare ma conso" }]);
+    const plan = await composerEtPublier(b.d, "compare ma conso", "Réponse à compare ma conso", "voix", MUR);
+    expect(plan.pieces).toMatchObject([{ type: "texte", ref: { corps: "Réponse à compare ma conso" } }]);
+  });
+
+  it("niveau 1 : « la carte » ouvre explorer centré sur la maison ; pas « la carte bancaire »", async () => {
+    const j = (await (await post("/toile/demander", { question: "montre la carte" })).json()) as { plan: { niveau: number; pieces: Array<Record<string, unknown>> } };
+    expect(j.plan.niveau).toBe(1);
+    expect(j.plan.pieces).toMatchObject([{ type: "explorer", ref: { centre: "maison" } }]);
+    await post("/toile/demander", { question: "où est ma carte bancaire" });
+    expect(b.appels.repondre).toBe(1);
   });
 
   it("le rôle mur-verrouille reçoit 403", async () => {
@@ -151,15 +187,9 @@ describe("POST /toile/demander", () => {
     expect((await post("/toile/demander", { question: "x", ecran: 3 })).status).toBe(400);
   });
 
-  it("l'écran envoyé au modèle est coupé à 1 200 caractères", async () => {
-    let vu = "";
-    b.d.oneShot = async (_s, u) => {
-      vu = u;
-      return '{"phrase":"x","pieces":[]}';
-    };
+  it("l'écran donné au tour d'Igor est coupé à 1 200 caractères", async () => {
     await post("/toile/demander", { question: "compare ma conso", ecran: "z".repeat(5000) });
-    expect(vu).toContain("z".repeat(1200));
-    expect(vu).not.toContain("z".repeat(1201));
+    expect(b.vu?.ecran).toHaveLength(1200);
   });
 });
 
@@ -207,7 +237,8 @@ describe("POST /toile/touche et GET /toile/compteur", () => {
 describe("composerEtPublier (le branchement voix)", () => {
   it("compose et publie avec la source « voix »", async () => {
     const plan = await composerEtPublier(b.d, "compare ma conso", "Vous avez consommé 12 kWh.", "voix", MUR);
-    expect(plan.pieces).toEqual([{ type: "carte", id: "c1" }]);
+    expect(plan.pieces).toMatchObject([{ type: "vignette", ref: { id: "c1" } }]);
+    expect(b.appels.oneShot).toBe(1);
     expect(b.d.tableau.etat("on", false).plan).toEqual(plan);
   });
 });

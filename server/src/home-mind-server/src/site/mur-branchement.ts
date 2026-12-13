@@ -30,6 +30,8 @@ import { createToileRouter, composerEtPublier, type ToileDeps } from "./toile-ro
 import { PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
+import type { DemandePieces } from "../pieces/demande.js";
+import type { Composition } from "../pieces/schema.js";
 
 /** Ce que l'API du site ne sert jamais au mur, même si une version future les branchait (sans casse, décodé). */
 export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
@@ -79,7 +81,7 @@ export function brancherMur(o: {
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean) => Promise<{ answer: string }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; composition?: Composition }>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   log?: (line: string) => void;
 }): BranchementMur {
@@ -103,12 +105,26 @@ export function brancherMur(o: {
   const tableau = new TableauToile();
   const deps: ToileDeps = {
     oneShot: o.oneShot ?? (async () => undefined),
-    repondre: async (question, role, appareil) => {
+    repondre: async (question, role, appareil, extra) => {
       const d = appareil ? o.devices.list().find((x) => x.id === appareil) : undefined;
       if (!o.askFromDevice || !d || !d.owner || !role.talk) return "";
       // `role` est le rôle effectif (selon la clé) : son droit `son` décide de l'outil du son.
-      const r = await o.askFromDevice(d.owner, d.id, await o.reachOf(role), question, role.son);
-      return r.answer ?? "";
+      const reach = await o.reachOf(role);
+      // Les pièces du tour (llm/pieces-outils.ts) : celles que la page dessine, les droits du mur clé présente,
+      // les boutons ⚡ pour CE mur (revérifiés au toucher, pieces/agir-routes.ts).
+      const pieces: DemandePieces | undefined = extra?.types?.length
+        ? {
+            ecran: "mur",
+            types: extra.types,
+            acteur: { porte: "mur", personne: "maison", role: role.name, appareil: d.id },
+            droits: { peutAppeler: (s, ids) => reach.mayCall(s, ids), son: role.son === true },
+            lisible: (id) => reach.mayRead(id),
+            cartes: catalogue(tableaux, role.dashboards),
+            ...(extra.ecran ? { resumeEcran: extra.ecran } : {}),
+          }
+        : undefined;
+      const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
+      return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}) };
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
     lisible: (role, id) => canRead(role, id),

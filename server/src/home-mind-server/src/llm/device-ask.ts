@@ -1,4 +1,5 @@
 import type { ChatRequest } from "./interface.js";
+import type { DemandePieces } from "../pieces/demande.js";
 import type { DeviceReach } from "./device-turn.js";
 
 /**
@@ -37,6 +38,8 @@ export function deviceAskRequest(a: {
   sante?: boolean;
   /** Le rôle EFFECTIF de l'appareil (selon la clé) a `son` : il peut régler le son de la maison (llm/son-outil.ts). */
   son?: boolean;
+  /** Un écran qui dessine des pièces (le mur, l'application) : les outils de pièces du tour (llm/pieces-outils.ts). */
+  pieces?: DemandePieces;
   signal?: AbortSignal;
 }): ChatRequest {
   const spoken = a.spoken === true;
@@ -61,5 +64,6 @@ export function deviceAskRequest(a: {
     ...(a.sante && !a.reach ? { santePour: a.owner, notesPour: a.owner } : {}),
     ...(a.reach ? { fromDevice: a.reach } : {}),
     ...(a.son === true ? { son: true } : {}),
+    ...(a.pieces ? { pieces: a.pieces } : {}),
   };
 }
