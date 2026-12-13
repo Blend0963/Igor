@@ -15,6 +15,7 @@
   - « Au téléphone » envoie le trajet à votre téléphone, qui ouvre Explorer sur ce lieu avec le mode choisi, prêt à partir (plus de lien OpenStreetMap).
 - **Les prochains passages** : les lignes ont leurs pastilles de couleur. Toucher une ligne ouvre la fiche de l'arrêt avec cette ligne et ses départs ; une alerte se touche pour se lire en entier, accents compris. Quand les passages ne répondent pas, l'accueil passe par le même chemin que la fiche d'arrêt.
 - **De vrais tableaux** : les réponses d'Igor au mur affichent les tableaux, le gras et les listes, au lieu de caractères bruts.
+- **« La maison en chiffres »** sur l'accueil, sous la météo : la consommation électrique du moment (le capteur de puissance du compteur) et sa courbe sur 24 h, l'énergie et le coût d'aujourd'hui, de la semaine et du mois quand Home Assistant les donne, et la température et l'humidité de chaque pièce qui en a un capteur (aucun aujourd'hui : la ligne apparaîtra seule quand vous en ajouterez). Un toucher agrandit la courbe.
 - **La phrase d'Igor** en haut de l'accueil (celle du widget du téléphone), renouvelée toutes les 10 minutes. La toucher ouvre la conversation sur elle.
 - **Tout ce qui a un sens se touche** : l'heure et la date ouvrent l'agenda, la carte de ce qui joue ouvre la Musique, une carte « En ce moment » ouvre ce qui la concerne.
 - **Plus de rangées coupées au bord de l'écran** : les boutons et les pastilles passent à la ligne (raccourcis de l'accueil, bibliothèque de la musique, modes d'Explorer, filtres des pages).

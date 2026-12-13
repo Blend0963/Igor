@@ -175,5 +175,34 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   check("aucune erreur de la page (⏻)", !site.erreurs);
   await context.close();
 }
+// ========== La maison en chiffres (sous la météo) ==========
+{
+  const T = Date.now();
+  const CHIFFRES = { puissance: { nom: "Compteur", valeur: 1250, unite: "W", points: Array.from({ length: 300 }, (_, i) => [T - 86400000 + i * 288000, 400 + Math.round(600 * Math.abs(Math.sin(i / 25)))]) }, energie: { jour: { kwh: 6.4, eur: 1.23 }, semaine: { kwh: 41.2 }, mois: { kwh: 180.5, eur: 34.1 } }, interieur: [] };
+  const s = { c: CHIFFRES, lus: 0 };
+  const routes = (p) => (p === "/toile/chiffres" ? (s.lus++, [200, s.c]) : undefined);
+  const { page, site, context } = await ouvrirMur(browser, { meteo: METEO, routes });
+  await page.waitForTimeout(1500);
+  const c = await dansToile(page, (r) => { const e = r.querySelector(".accueil .carte.chiffres"); const m = r.querySelector(".accueil .carte.meteo"); if (!e || e.hidden) return null; return { t: e.textContent, courbe: !!e.querySelector("svg.courbe path.l"), sous: e.getBoundingClientRect().top > m.getBoundingClientRect().top, h: e.querySelector("svg.courbe").getBoundingClientRect().height }; });
+  check("« La maison en chiffres » sous la météo : puissance, courbe de 24 h, jour / semaine / mois", !!c && c.sous && c.courbe && /1,25kW/.test(c.t.replace(/\s/g, "")) && /6,4 kWh · 1,23 €/.test(c.t) && /Semaine 41,2 kWh/.test(c.t) && /180,5 kWh · 34,10 €/.test(c.t));
+  check("sans capteur d'intérieur : pas de ligne de pièces", !(await dansToile(page, (r) => !!r.querySelector(".accueil .chiffres .pieces-c"))));
+  await capture(page, "A-chiffres.png");
+  await toucher(page, (r) => r.querySelector(".accueil .carte.chiffres"));
+  await page.waitForTimeout(200);
+  check("un toucher agrandit la courbe", (await dansToile(page, (r) => r.querySelector(".accueil .chiffres svg.courbe").getBoundingClientRect().height)) > c.h * 2);
+  await capture(page, "A-chiffres-grand.png");
+  check("aucune erreur de la page (chiffres)", !site.erreurs);
+  await context.close();
+  s.c = { energie: {}, interieur: [] };
+  const v = await ouvrirMur(browser, { meteo: METEO, routes });
+  await v.page.waitForTimeout(1500);
+  check("rien à montrer : la carte reste cachée", await dansToile(v.page, (r) => r.querySelector(".accueil .carte.chiffres").hidden));
+  await v.context.close();
+  s.c = { ...CHIFFRES, interieur: [{ piece: "Salon", temperature: 20.5, humidite: 51 }] };
+  const w = await ouvrirMur(browser, { meteo: METEO, routes });
+  await w.page.waitForTimeout(1500);
+  check("un capteur d'intérieur ajouté : sa pièce apparaît seule", /Salon 20,5 °C · 51 %/.test(await dansToile(w.page, (r) => r.querySelector(".accueil .chiffres .pieces-c").textContent)));
+  await w.context.close();
+}
 await browser.close();
 process.exit(bilan() ? 1 : 0);

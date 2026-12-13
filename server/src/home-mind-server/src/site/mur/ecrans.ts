@@ -35,6 +35,7 @@ import { forwardTo, GEO_MAX_BODY, type GeoRelay } from "../geo-relay.js";
 import { FICHES, fabriqueJetons, jetonFiche, type JetonsFiche } from "./jetons-mur.js";
 import { ficheDe, voisinesDe } from "./fiche.js";
 import { monterOptions } from "./options-route.js";
+import { monterChiffres } from "./chiffres.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
@@ -70,6 +71,8 @@ export interface RendezVous {
 export interface DepsEcrans {
   readState: LireEtat;
   etats: () => Promise<readonly EtatHa[]>;
+  /** L'historique pour « La maison en chiffres » (essais) ; absent : celui des pièces d'Igor (piecesAcces). */
+  historiqueChiffres?: (id: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
   /** Les pièces de Home Assistant (TopologyScanner) ; vide : « Toute la maison ». */
   pieces: () => readonly PieceHa[];
   /** Le registre de Home Assistant (site/mur/registre.ts) : entités cachées, appareils ; absent ou en panne : undefined. */
@@ -167,6 +170,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
 
   // La feuille d'options d'un appareil (appui long dans la Maison, options-route.ts).
   monterOptions(router, { garde, portee: d.portee, etats: d.etats, jetonsPour: async (role, appareil) => jetonsPour(role, appareil, await d.portee(role)), now, log });
+  // « La maison en chiffres » de l'accueil (chiffres.ts) : lecture seule.
+  monterChiffres(router, { garde, portee: d.portee, etats: d.etats, pieces: d.pieces, ...(d.historiqueChiffres ? { historique: d.historiqueChiffres } : {}), now });
 
   router.get("/toile/maison", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
