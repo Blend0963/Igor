@@ -6,7 +6,7 @@
   // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
   // Le noir de la maison éteinte (toile-noir.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
   // B2 accroche ses écrans par window.IgorToileEcrans.enregistrer("travail" | "mini-lecteur", fabrique).
-  var TOILE_ECRANS_RETOUR_MS = 120000;
+  var TOILE_ECRANS_RETOUR_MS = 300000;
   var TOILE_ECRANS_FABRIQUES = {};
   window.IgorToileEcrans = window.IgorToileEcrans || {
     // "travail" : fabrique(toile) → la carte du mode Travail (ses méthodes `ouvrir` et `quitter` servent la bascule).
@@ -112,7 +112,7 @@
     // « touche » pas en plus : le clic qui suit un geste reconnu est avalé.
     var glisse = 0;
     piste.addEventListener("click", function (e) { if (Date.now() - glisse < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
-    // Tout toucher compte : 2 min sans toucher, retour à l'accueil.
+    // Tout toucher compte : 5 min sans toucher, retour à l'accueil.
     boite.addEventListener("pointerdown", function () { dernier = Date.now(); }, true);
     function lireAccueil() {
       toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (a) {

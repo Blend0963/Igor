@@ -319,7 +319,7 @@ else {
   await page.waitForTimeout(300);
   await appuyer(ou2.x, ou2.y, 900);
   const fp = await fichePoint();
-  check("appui long sur la station : la fiche du point (adresse d'igor-geo), pas celle de la station", fp && fp.n === "Rue du Banc, Villebanc" && /^45,763\d\d N, 4,845\d\d E$/.test(fp.s) && fp.b.join("|") === "Itinéraire jusqu'ici|Envoyer au téléphone", JSON.stringify(fp));
+  check("appui long sur la station : la fiche du point (adresse d'igor-geo), pas celle de la station", fp && fp.n === "Rue du Banc, Villebanc" && /^45,763\d\d N, 4,845\d\d E$/.test(fp.s) && fp.b.filter((x) => x !== "Wikipédia" && x !== "Site web").join("|") === "Itinéraire jusqu'ici|Au téléphone|Plus", JSON.stringify(fp));
   const l1 = limites();
   check("l'adresse est demandée une fois, position au dix-millième", l1.length === 1 && Math.abs(l1[0].b.latitude - 45.7631) < 2e-4 && String(l1[0].b.latitude).split(".")[1].length <= 4, JSON.stringify(l1));
   check("une épingle sur le point", await dansCarte((c) => c.shadowRoot.querySelectorAll(".igor-mur-point").length === 1));

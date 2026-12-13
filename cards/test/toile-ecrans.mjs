@@ -54,7 +54,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   check("Explorer : un raccourci liste les lieux autour de la maison", (await dansToile(page, (r) => r.querySelector(".resultats").textContent)).includes("Boulangerie du Marché"));
   await toucher(page, (r) => r.querySelector(".resultats button"));
   check("Explorer : la fiche du lieu", (await dansToile(page, (r) => r.querySelector(".feuille .tete .n").textContent)) === "Boulangerie du Marché");
-  await toucher(page, (r) => [...r.querySelectorAll(".feuille button")].find((b) => b.textContent === "Envoyer au téléphone"));
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille button")].find((b) => b.textContent === "Au téléphone"));
   await page.waitForTimeout(300);
   check("« Envoyer au téléphone » : la position et le nom partent au site", site.envois.length === 1 && site.envois[0].lat === 45.7601 && site.envois[0].nom === "Boulangerie du Marché");
   await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
@@ -143,15 +143,15 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await context.close();
 }
 
-// ----- retour seul à l'accueil après 2 min -----
+// ----- retour seul à l'accueil après 5 min -----
 {
   const { page, site, context } = await ouvrirMur(browser, { horloge: Date.now() });
   await avancer(page, 3000, 500);
   await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison"));
-  await avancer(page, 60000, 5000);
-  check("après 1 min sans toucher : toujours la Maison", (await ecran(page)) === "maison");
-  await avancer(page, 65000, 5000);
-  check("après 2 min sans toucher : l'accueil, seul", (await ecran(page)) === "accueil");
+  await avancer(page, 125000, 5000);
+  check("après 2 min sans toucher : toujours la Maison", (await ecran(page)) === "maison");
+  await avancer(page, 185000, 5000);
+  check("après 5 min sans toucher : l'accueil, seul", (await ecran(page)) === "accueil");
   check("aucune erreur dans la page (horloge)", !site.erreurs);
   await context.close();
 }

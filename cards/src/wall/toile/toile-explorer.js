@@ -28,6 +28,8 @@
     ".explorer .poignee { display: flex; gap: 12px; } .explorer .poignee button { height: 80px; border-radius: 24px; background: #22201e; border: 1px solid var(--t-line); color: var(--t-fg); font-size: 26px; }",
     ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; font-style: normal; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
     ".explorer .poignee .fermer-res { flex: none; width: 88px; font-size: 40px; line-height: 1; }",
+    ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; background: #1b1a18; border: 1px solid var(--t-line); border-radius: 26px; padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 12px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
+    ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; background: var(--t-card2); color: var(--t-fg); font-size: 24px; padding: 0 22px; } .explorer .filtre-lieux .fx { width: 64px; padding: 0; font-size: 36px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; opacity: 0.5; } .explorer .filtre-lieux .fg button.on { opacity: 1; outline: 3px solid var(--t-blue); } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
     ".explorer .bas-ex.replie .feuille, .explorer .bas-ex.replie .resultats { display: none; }",
     ".explorer .resultats { background: #1b1a18; border: 1px solid var(--t-line); border-radius: 22px; padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
     ".explorer .resultats .t { color: var(--t-dim); font-size: 21px; letter-spacing: 0.04em; text-transform: uppercase; margin: 2px 4px 8px; }",
@@ -106,6 +108,13 @@
       // Le trajet en quatre modes (une demande au site), l'avis d'Igor sur un lieu (explorer-plus.js).
       trajet: function (p) { return trajets(p); },
       avis: function (p, t) { return exAvis(toile, p, t); },
+      // Wikipédia dans une fenêtre du mur (la pièce texte : déplaçable, redimensionnable) ; un site, sur l'ordinateur du mur.
+      ouvrirTexte: function (titre, corps) { toile.ouvrirFenetre({ type: "texte", sorte: "native", titre: String(titre).slice(0, 120), corps: String(corps).slice(0, 1500) }, null, null); },
+      ouvrirSite: function (url) {
+        return toile.poster(toile.api + "/toile/pages/ouvrir", { url: String(url).slice(0, 300) }).then(function (x) { return x.ok ? x.json().catch(function () { return {}; }) : null; }).catch(function () { return null; })
+          .then(function (j) { return j && j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas."; });
+      },
+      plusFiche: function () { afficher(); },
       arret: function (p) { pousser({ t: "arret", p: p }); },
       lieu: function (p) { pousser({ t: "lieu", p: p }); },
       itineraire: function (p) { pile = pile.filter(function (n) { return n.t !== "itineraire"; }); pousser({ t: "itineraire", p: p }); },
@@ -170,6 +179,24 @@
       if (n && n.t === "resultats" && n.l && n.l.length) surCarte.numeroter(n.l, ouvrir, true);
     });
     cadre.addEventListener("igor-mur-maison", function () { var m = ctx.maison(); if (m) surCarte.aller(m, 15); });
+    // « Lieux » : quelles familles de lieux la carte montre (tout masquer / tout afficher, puis chaque famille).
+    var filtre = el("div", "filtre-lieux", pan); filtre.hidden = true;
+    function dessinerFiltre() {
+      filtre.replaceChildren();
+      var fam = surCarte.familles(), aucune = fam.every(function (x) { return !x.on; });
+      var tete = el("div", "ft", filtre); el("b", "", tete, "Lieux sur la carte");
+      var tout = el("button", "tout", tete, aucune ? "Tout afficher" : "Tout masquer"); tout.type = "button";
+      tout.addEventListener("click", function () { surCarte.regler(null, aucune); dessinerFiltre(); });
+      var x = el("button", "fx", tete, "×"); x.type = "button"; x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", function () { filtre.hidden = true; });
+      var g = el("div", "fg", filtre);
+      fam.forEach(function (f) {
+        var b = el("button", f.on ? "on" : "", g); b.type = "button"; b.setAttribute("aria-pressed", f.on ? "true" : "false");
+        var i = el("i", "", b); i.style.background = f.couleur; el("span", "", b, f.nom);
+        b.addEventListener("click", function () { surCarte.regler(f.id); dessinerFiltre(); });
+      });
+    }
+    var bLieux = el("button", "", racc, "Lieux"); bLieux.type = "button";
+    bLieux.addEventListener("click", function () { filtre.hidden = !filtre.hidden; if (!filtre.hidden) dessinerFiltre(); });
     var bGardes = el("button", "", racc, "Gardés"); bGardes.type = "button";
     bGardes.addEventListener("click", function () {
       var m = ctx.maison(), l = exLieuxGardes().map(function (p) { return Object.assign({}, p, m ? { d: exDistance(m, p) } : {}); });
@@ -208,6 +235,7 @@
       if (!fiche) { dessinerResultats(n); return; }
       feuille.scrollTop = 0;
       // Chaque fiche dans son propre cadre : une fiche remplacée le sait (isConnected) et n'écrit plus rien.
+      feuille.classList.remove("vig");
       var f = el("div", "fiche", feuille);
       try { EX_FICHES[n.t](f, n.p, ctx); } catch (e) { igorFault(null, e); pile.pop(); afficher(); }
     }
