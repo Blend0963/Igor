@@ -51,7 +51,7 @@
     ["Restaurants", ["restaurant", "fast_food"]],
     ["Parcs", ["park", "playground"]]
   ];
-  var EX_FICHES = { arret: function (f, p, ctx) { exFicheArret(f, p, ctx); }, lieu: function (f, p, ctx) { exFicheLieu(f, p, ctx); }, itineraire: function (f, p, ctx) { exItineraire(f, p, ctx); } };
+  var EX_FICHES = { arret: function (f, p, ctx) { exFicheArret(f, p, ctx); }, lieu: function (f, p, ctx) { exFicheLieu(f, p, ctx); }, itineraire: function (f, p, ctx) { exItineraire(f, p, ctx); }, point: function (f, p, ctx) { exFichePoint(f, p, ctx); } };
   // Au-delà : les feuilles laissées ouvertes sont rangées au retour (10 min), le trajet « en partant maintenant » est périmé (3 h).
   var EX_FEUILLES_MS = 600000, EX_TRAJET_MS = 3 * 3600000, EX_PILE_MAX = 8;
   function toileExplorer(pan, toile) {
@@ -139,7 +139,20 @@
     pastille.addEventListener("click", function () { if (trajet) ctx.itineraire(trajet.p); });
     // La carte ne montre rien d'elle-même (map/gps-mur.js) : un lieu ou un arrêt touché ouvre SA fiche du mur ;
     // son bouton « Maison » recentre sur la maison, sans rien fermer.
+    // Un appui long sur le fond de la carte : la fiche du point touché (explorer-point.js), à la place d'une
+    // fiche ouverte depuis la carte, comme un toucher.
+    var appui = exAppuiLong(cadre, function (x, y) {
+      var c = carte && carte.map, ll = null;
+      try { var r = c.getCanvas().getBoundingClientRect(); ll = c.unproject([x - r.left, y - r.top]); } catch (err) { ll = null; }
+      if (!ll || !isFinite(ll.lat) || !isFinite(ll.lng)) return;
+      var dessus = pile[pile.length - 1];
+      if (dessus && dessus.carte) pile.pop();
+      var p = { lat: Math.round(ll.lat * 1e5) / 1e5, lon: Math.round(((ll.lng + 540) % 360 - 180) * 1e5) / 1e5 };
+      p.name = exCoordonnees(p);
+      pousser({ t: "point", p: p, carte: true });
+    });
     cadre.addEventListener("igor-mur-toucher", function (e) {
+      if (appui.vientDAppuyer()) return;
       var l = e.detail && e.detail.lieu;
       if (!l || !l.name || !isFinite(l.lat) || !isFinite(l.lon)) return;
       // Une fiche touchée sur la carte en remplace une autre (pas d'empilement à chaque toucher).
@@ -188,6 +201,7 @@
       feuille.hidden = !fiche; resultats.hidden = !n || fiche;
       racc.hidden = fiche; cherche.hidden = fiche; passe.hidden = fiche;
       if (!n) replie = false;
+      if (!n || n.t !== "point") surCarte.epingler(null);
       majPoignee();
       majPastille();
       if (!n) return;

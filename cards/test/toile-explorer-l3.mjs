@@ -7,7 +7,9 @@
 // d'un arrêt (ligne touchée mise en avant, alerte entière au toucher, entités HTML décodées), les passages de
 // l'accueil (pastilles colorées, touchables, repli par igor-geo quand le site ne les donne pas), la bande vide du
 // bas retirée, le bandeau de rue absent du mur, les arrêts de la carte en épingles sans texte.
-// Captures 1080×1920 dans cards/test/sortie/L3-*.png.
+// L'appui long sur la carte : la fiche du point (adresse d'igor-geo, sinon les coordonnées), « Itinéraire jusqu'ici »,
+// le glisser et le toucher court sans fiche.
+// Captures 1080×1920 dans cards/test/sortie/L3-*.png et A-point.png.
 import { playwright, check, bilan, ouvrirMur, dansToile, toucher as toucherBrut, attendre, capture, MOTEUR_CARTE, ARGS_CARTE } from "./toile-banc.mjs";
 // Un vrai toucher, l'élément d'abord amené dans la vue (une fiche longue défile, comme au doigt).
 async function toucher(page, fn) {
@@ -58,7 +60,9 @@ const MODES = [
   { mode: "pied", minutes: 130, distance_m: 9800, tracé: [[4.84, 45.76], [4.8336, 45.767]] },
   { mode: "velo", minutes: 41, distance_m: 10500, tracé: [[4.84, 45.76], [4.838, 45.7635], [4.8336, 45.767]] },
 ];
+let sansAdresse = false;
 function geo(chemin, q, m, b) {
+  if (chemin === "call/car_limit" && m === "POST") return [200, sansAdresse ? { enabled: false } : { enabled: true, ok: true, limit: 50, town: "Villebanc", street: "Rue du Banc" }];
   if (chemin === "call/car_search" && m === "POST") return [200, { ok: true, results: RESULTATS }];
   if (chemin === "call/car_fuel" && m === "POST") return [200, { ok: true, stations: [
     { id: "1", lat: 45.7632, lon: 4.8451, brand: "Station du Centre", prices: { gazole: 1.889, e10: 1.769, sp98: 1.919, e85: "x", gplc: 99 }, rupture: { sp95: "temporaire" } },
@@ -296,6 +300,42 @@ else {
   const pc = await dansToile(page, (r) => ({ n: (r.querySelector(".feuille .tete .n") || {}).textContent, prix: [...r.querySelectorAll(".feuille .prix div")].map((d) => d.textContent) }));
   check("station touchée sur la carte : sa fiche du mur avec les prix déjà lus par la carte", pc.n === "Station du Banc" && pc.prix[0] === "Gazole1,879€/L" && pc.prix[1] === "SP95-E10rupture définitive" && pc.prix[3] === "SP981,999€/L" && site.geoAppels.filter((a) => a.chemin === "call/car_fuel").length === avantPrix, JSON.stringify(pc));
   await capture(page, "L3-station-carte.png");
+
+  // ----- l'appui long sur la carte : la fiche du point touché -----
+  // Sur la station même : l'appui long l'emporte, le clic qui suit n'ouvre pas sa fiche.
+  await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
+  const appuyer = async (x, y, ms, dx) => { await page.mouse.move(x, y); await page.mouse.down(); if (dx) { await page.mouse.move(x + dx / 2, y, { steps: 4 }); await page.mouse.move(x + dx, y, { steps: 4 }); } await page.waitForTimeout(ms); await page.mouse.up(); await page.waitForTimeout(600); };
+  const fichePoint = () => dansToile(page, (r) => { const f = r.querySelector(".feuille"); return f && !f.hidden ? { n: (f.querySelector(".tete .n") || {}).textContent, s: (f.querySelector(".tete .s") || {}).textContent, b: [...f.querySelectorAll(".actions button")].map((b) => b.textContent) } : null; });
+  const limites = () => site.geoAppels.filter((a) => a.chemin === "call/car_limit");
+  // Un glisser lent (le doigt bouge) : la carte bouge, aucune fiche.
+  const centreAvant = await dansCarte((c) => c.map.getCenter().lng);
+  await appuyer(ou.x, ou.y + 200, 800, 120);
+  check("un glisser n'ouvre aucune fiche (la carte a bougé)", (await fichePoint()) === null && (await dansCarte((c) => c.map.getCenter().lng)) !== centreAvant);
+  // Un toucher court sur le fond : rien non plus.
+  await appuyer(ou.x, ou.y + 200, 100);
+  check("un toucher court sur le fond n'ouvre aucune fiche", (await fichePoint()) === null);
+  check("ni glisser ni toucher court ne demandent l'adresse", limites().length === 0);
+  const ou2 = await dansCarte((c) => { c.map.jumpTo({ center: [4.8452, 45.7631], zoom: 16 }); const q = c.map.project([4.8452, 45.7631]), r = c.map.getCanvas().getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; });
+  await page.waitForTimeout(300);
+  await appuyer(ou2.x, ou2.y, 900);
+  const fp = await fichePoint();
+  check("appui long sur la station : la fiche du point (adresse d'igor-geo), pas celle de la station", fp && fp.n === "Rue du Banc, Villebanc" && /^45,763\d\d N, 4,845\d\d E$/.test(fp.s) && fp.b.join("|") === "Itinéraire jusqu'ici|Envoyer au téléphone", JSON.stringify(fp));
+  const l1 = limites();
+  check("l'adresse est demandée une fois, position au dix-millième", l1.length === 1 && Math.abs(l1[0].b.latitude - 45.7631) < 2e-4 && String(l1[0].b.latitude).split(".")[1].length <= 4, JSON.stringify(l1));
+  check("une épingle sur le point", await dansCarte((c) => c.shadowRoot.querySelectorAll(".igor-mur-point").length === 1));
+  await capture(page, "A-point.png");
+  const avantTrajets = s.trajets.length;
+  await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Itinéraire jusqu'ici"));
+  await page.waitForTimeout(800);
+  check("« Itinéraire jusqu'ici » : le trajet en quatre modes vers ce point, nommé par son adresse", s.trajets.length === avantTrajets + 1 && s.trajets[s.trajets.length - 1].nom === "Rue du Banc, Villebanc" && Math.abs(s.trajets[s.trajets.length - 1].lat - 45.7631) < 1e-3
+    && (await dansToile(page, (r) => r.querySelectorAll(".feuille .modes button").length)) >= 3, JSON.stringify(s.trajets[s.trajets.length - 1]));
+  // Sans géocodage inverse (pas de clé TomTom) : les coordonnées arrondies.
+  sansAdresse = true;
+  await toucher(page, (r) => r.querySelector(".feuille .tete .x"));
+  await page.waitForTimeout(300);
+  await appuyer(ou2.x + 150, ou2.y - 150, 900);
+  const fp2 = await fichePoint();
+  check("sans adresse d'igor-geo : « Ce point » et les coordonnées arrondies", fp2 && fp2.n === "Ce point" && /^45,7\d{4} N, 4,8\d{4} E$/.test(fp2.s), JSON.stringify(fp2));
   check("aucune erreur dans la page (avec la carte)", !site.erreurs);
   await context.close();
 }

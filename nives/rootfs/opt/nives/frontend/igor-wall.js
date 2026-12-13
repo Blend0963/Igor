@@ -27701,7 +27701,7 @@
   // à droite les boutons), pour cadrer dans ce qui reste visible. Le trajet tracé est gardé (`dernier`) : il
   // revient si le fond de carte se recharge, et ne s'efface que par `effacerTrajet`.
   function exCarte(carteDe, marges) {
-    var marques = [], SRC = "igor-mur-trajet", dernier = null;
+    var marques = [], SRC = "igor-mur-trajet", dernier = null, epingle = null;
     function marge() { var m = null; try { m = marges && marges(); } catch (e) { m = null; } return m || { top: 220, bottom: 900, left: 90, right: 160 }; }
     function carte() { var c = carteDe(); return c && c.map && typeof c.gl === "function" && c.gl() ? c : null; }
     function effacerMarques() { marques.forEach(function (m) { try { m.remove(); } catch (e) { /* déjà retirée */ } }); marques = []; }
@@ -27752,6 +27752,16 @@
         if (!sansCadrer) voir(items.map(function (p) { return [p.lon, p.lat]; }));
       },
       effacerMarques: effacerMarques,
+      // Le point d'un appui long : une épingle ambre (une seule) ; null la retire.
+      epingler: function (p) {
+        if (epingle) { try { epingle.remove(); } catch (e) { /* déjà retirée */ } epingle = null; }
+        var c = carte();
+        if (!c || !p) return;
+        var d = document.createElement("div");
+        d.className = "igor-mur-point";
+        d.style.cssText = "width:36px;height:36px;border-radius:50%;border:5px solid #ece7de;background:#e2a94a;box-shadow:0 4px 12px rgba(0,0,0,.5);pointer-events:none";
+        try { epingle = new (c.gl().Marker)({ element: d, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(c.map); } catch (e) { epingle = null; }
+      },
       effacerTrajet: function () { dernier = null; trajetEffacer(); },
       aTrajet: function () { var c = carte(); try { return !!(c && c.map.getSource(SRC)); } catch (e) { return false; } },
       aller: function (p, zoom) {
@@ -28210,6 +28220,71 @@
       });
     });
   }
+  // ----- l'Explorer du mur : un appui long n'importe où sur la carte (comme l'application) -----
+  // Le doigt reste 600 ms sans bouger sur le fond de la carte : la petite fiche du point touché (son adresse par
+  // le géocodage inverse d'igor-geo quand il en a un, `car_limit` : la rue et la ville de TomTom ; sinon les
+  // coordonnées arrondies), avec « Itinéraire jusqu'ici » (le trajet en quatre modes) et l'envoi au téléphone.
+  // Le glisser, le pincer (un second doigt) et le toucher d'un repère restent ceux de la carte : un doigt qui bouge
+  // de plus de 12 px, un second doigt ou le doigt levé avant 600 ms annulent l'appui ; un appui sur un repère, un
+  // bouton ou un panneau (tout ce qui n'est pas le fond de la carte) n'en est pas un. Le clic qui suit un appui
+  // long est avalé : il ne touche aucun repère.
+  var EX_APPUI_MS = 600, EX_APPUI_PX = 12;
+  function exAppuiLong(cadre, quand) {
+    var t = null, x0 = 0, y0 = 0, doigts = {}, avale = 0;
+    function annuler() { if (t) { clearTimeout(t); t = null; } }
+    function fond(e) { var c = e.composedPath ? e.composedPath()[0] : e.target; return !!c && c.tagName === "CANVAS"; }
+    cadre.addEventListener("pointerdown", function (e) {
+      if (e.isPrimary) doigts = {};
+      doigts[e.pointerId] = true;
+      if (Object.keys(doigts).length > 1 || e.button > 0 || !fond(e)) { annuler(); return; }
+      x0 = e.clientX; y0 = e.clientY;
+      annuler();
+      t = setTimeout(function () { t = null; avale = Date.now(); quand(x0, y0); }, EX_APPUI_MS);
+    }, true);
+    cadre.addEventListener("pointermove", function (e) { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > EX_APPUI_PX) annuler(); }, true);
+    function lever(e) { delete doigts[e.pointerId]; annuler(); }
+    cadre.addEventListener("pointerup", lever, true);
+    cadre.addEventListener("pointercancel", lever, true);
+    cadre.addEventListener("click", function (e) { if (avale && Date.now() - avale < 1500) { avale = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+    // L'appui long du doigt ouvre aussi le menu du navigateur du kiosque : jamais sur la carte.
+    cadre.addEventListener("contextmenu", function (e) { if (fond(e)) e.preventDefault(); }, true);
+    return { vientDAppuyer: function () { return !!avale && Date.now() - avale < 1500; } };
+  }
+  // « 45,76312 N, 4,84521 E » : cinq décimales (un mètre), à la française.
+  function exCoordonnees(p) {
+    function n(v, pos, neg) { return Math.abs(v).toFixed(5).replace(".", ",") + " " + (v >= 0 ? pos : neg); }
+    return n(p.lat, "N", "S") + ", " + n(p.lon, "E", "O");
+  }
+  // L'adresse du point : la rue et la ville que rend `car_limit` (TomTom, clé `traffic_key` d'igor-geo), la
+  // position arrondie au dix-millième (une dizaine de mètres, comme le cache d'igor-geo). Rien : null.
+  function exAdresse(geo, p) {
+    var r4 = function (x) { return Math.round(x * 10000) / 10000; };
+    return geo.appeler("car_limit", { latitude: r4(p.lat), longitude: r4(p.lon) }).then(function (r) {
+      if (!r || r.ok !== true) return null;
+      var a = [exTexte(r.street, 60), exTexte(r.town, 40)].filter(Boolean).join(", ");
+      return a ? a.slice(0, 60) : null;
+    }, function () { return null; });
+  }
+  function exFichePoint(f, p, ctx) {
+    var coord = exCoordonnees(p);
+    var sous = exTete(f, "lieu", p.adresse || "Ce point", p.adresse ? coord : "Recherche de l'adresse…", function () { ctx.fermer(); }, ctx);
+    var titre = f.querySelector(".tete .n");
+    var m = ctx.maison();
+    if (m) { var puces = el("div", "puces", f); el("span", "", puces, "Maison · " + exCap(m, p) + " · " + exMetres(exDistance(m, p))); }
+    var actions = el("div", "actions", f);
+    exBouton(actions, "Itinéraire jusqu'ici", "prem", function () { ctx.itineraire(p); });
+    var second = el("div", "actions second", f);
+    var etat = el("div", "etat", f);
+    exEnvoyer(second, ctx, p, null, etat);
+    ctx.carte.epingler(p);
+    if (p.adresse !== undefined) { if (!p.adresse) sous.textContent = coord; return; }
+    exAdresse(ctx.geo, p).then(function (a) {
+      p.adresse = a || "";
+      if (a) p.name = a;
+      if (!f.isConnected) return;
+      if (a) { titre.textContent = a; sous.textContent = coord; } else sous.textContent = coord;
+    });
+  }
   // ----- l'Explorer du mur (croquis 127, variante B) -----
   // La carte d'Igor (igor-gps-card, cards/src/map/) en mode « mur » (map/gps-mur.js) : sans GPS, centrée sur la
   // maison (zone.home), sans guidage ni voix, et qui n'ouvre rien d'elle-même : un toucher sur la carte arrive ici
@@ -28263,7 +28338,7 @@
     ["Restaurants", ["restaurant", "fast_food"]],
     ["Parcs", ["park", "playground"]]
   ];
-  var EX_FICHES = { arret: function (f, p, ctx) { exFicheArret(f, p, ctx); }, lieu: function (f, p, ctx) { exFicheLieu(f, p, ctx); }, itineraire: function (f, p, ctx) { exItineraire(f, p, ctx); } };
+  var EX_FICHES = { arret: function (f, p, ctx) { exFicheArret(f, p, ctx); }, lieu: function (f, p, ctx) { exFicheLieu(f, p, ctx); }, itineraire: function (f, p, ctx) { exItineraire(f, p, ctx); }, point: function (f, p, ctx) { exFichePoint(f, p, ctx); } };
   // Au-delà : les feuilles laissées ouvertes sont rangées au retour (10 min), le trajet « en partant maintenant » est périmé (3 h).
   var EX_FEUILLES_MS = 600000, EX_TRAJET_MS = 3 * 3600000, EX_PILE_MAX = 8;
   function toileExplorer(pan, toile) {
@@ -28351,7 +28426,20 @@
     pastille.addEventListener("click", function () { if (trajet) ctx.itineraire(trajet.p); });
     // La carte ne montre rien d'elle-même (map/gps-mur.js) : un lieu ou un arrêt touché ouvre SA fiche du mur ;
     // son bouton « Maison » recentre sur la maison, sans rien fermer.
+    // Un appui long sur le fond de la carte : la fiche du point touché (explorer-point.js), à la place d'une
+    // fiche ouverte depuis la carte, comme un toucher.
+    var appui = exAppuiLong(cadre, function (x, y) {
+      var c = carte && carte.map, ll = null;
+      try { var r = c.getCanvas().getBoundingClientRect(); ll = c.unproject([x - r.left, y - r.top]); } catch (err) { ll = null; }
+      if (!ll || !isFinite(ll.lat) || !isFinite(ll.lng)) return;
+      var dessus = pile[pile.length - 1];
+      if (dessus && dessus.carte) pile.pop();
+      var p = { lat: Math.round(ll.lat * 1e5) / 1e5, lon: Math.round(((ll.lng + 540) % 360 - 180) * 1e5) / 1e5 };
+      p.name = exCoordonnees(p);
+      pousser({ t: "point", p: p, carte: true });
+    });
     cadre.addEventListener("igor-mur-toucher", function (e) {
+      if (appui.vientDAppuyer()) return;
       var l = e.detail && e.detail.lieu;
       if (!l || !l.name || !isFinite(l.lat) || !isFinite(l.lon)) return;
       // Une fiche touchée sur la carte en remplace une autre (pas d'empilement à chaque toucher).
@@ -28400,6 +28488,7 @@
       feuille.hidden = !fiche; resultats.hidden = !n || fiche;
       racc.hidden = fiche; cherche.hidden = fiche; passe.hidden = fiche;
       if (!n) replie = false;
+      if (!n || n.t !== "point") surCarte.epingler(null);
       majPoignee();
       majPastille();
       if (!n) return;

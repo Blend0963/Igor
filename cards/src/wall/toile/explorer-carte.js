@@ -6,7 +6,7 @@
   // à droite les boutons), pour cadrer dans ce qui reste visible. Le trajet tracé est gardé (`dernier`) : il
   // revient si le fond de carte se recharge, et ne s'efface que par `effacerTrajet`.
   function exCarte(carteDe, marges) {
-    var marques = [], SRC = "igor-mur-trajet", dernier = null;
+    var marques = [], SRC = "igor-mur-trajet", dernier = null, epingle = null;
     function marge() { var m = null; try { m = marges && marges(); } catch (e) { m = null; } return m || { top: 220, bottom: 900, left: 90, right: 160 }; }
     function carte() { var c = carteDe(); return c && c.map && typeof c.gl === "function" && c.gl() ? c : null; }
     function effacerMarques() { marques.forEach(function (m) { try { m.remove(); } catch (e) { /* déjà retirée */ } }); marques = []; }
@@ -57,6 +57,16 @@
         if (!sansCadrer) voir(items.map(function (p) { return [p.lon, p.lat]; }));
       },
       effacerMarques: effacerMarques,
+      // Le point d'un appui long : une épingle ambre (une seule) ; null la retire.
+      epingler: function (p) {
+        if (epingle) { try { epingle.remove(); } catch (e) { /* déjà retirée */ } epingle = null; }
+        var c = carte();
+        if (!c || !p) return;
+        var d = document.createElement("div");
+        d.className = "igor-mur-point";
+        d.style.cssText = "width:36px;height:36px;border-radius:50%;border:5px solid #ece7de;background:#e2a94a;box-shadow:0 4px 12px rgba(0,0,0,.5);pointer-events:none";
+        try { epingle = new (c.gl().Marker)({ element: d, anchor: "center" }).setLngLat([p.lon, p.lat]).addTo(c.map); } catch (e) { epingle = null; }
+      },
       effacerTrajet: function () { dernier = null; trajetEffacer(); },
       aTrajet: function () { var c = carte(); try { return !!(c && c.map.getSource(SRC)); } catch (e) { return false; } },
       aller: function (p, zoom) {

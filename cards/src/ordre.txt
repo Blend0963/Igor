@@ -137,6 +137,7 @@ wall/toile/explorer-geo.js
 wall/toile/explorer-plus.js
 wall/toile/explorer-carte.js
 wall/toile/explorer-fiches.js
+wall/toile/explorer-point.js
 wall/toile/toile-explorer.js
 wall/toile/toile-ecrans.js
 wall/toile/toile-b2.js
