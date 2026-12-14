@@ -348,7 +348,9 @@
         // Tant qu'une demande faite ici n'est pas revenue (en attente, ou abandonnée par « Accueil »), le plan que
         // le site publie n'est pas montré par la sonde : c'est la réponse à la demande qui le montre, ou l'écarte.
         if (cle !== this.ecarte && cle !== this.ecarteSite && !this.attendues) {
-          if (cle !== this.cle) this.afficherPlan(etat.plan, null);
+          // Le plan du tour qu'on regarde déjà, republié sous une autre forme : rien à refaire (sinon sa phrase se double).
+          if (cle !== this.cle && this.plan && toilePlanMeme(this.plan, etat.plan)) { this.cle = cle; this.plan = etat.plan; }
+          else if (cle !== this.cle) this.afficherPlan(etat.plan, null);
           this.montrerMode("toile");
           return;
         }
@@ -399,6 +401,9 @@
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
+      // Le même tour redonné (autre forme du même plan) : il ne monte pas dans le fil à côté de lui-même.
+      if (this.plan && toilePlanMeme(this.plan, plan)) { question = question || this.question; this.plan = null; }
+      this.conversation.fini();
       this.archiver();
       this.vider(true);
       this.plan = plan;
@@ -610,6 +615,8 @@
     dessinerFil() {
       this.avant.replaceChildren();
       this.fil.forEach((x) => {
+        // Jamais le texte du tour en cours deux fois : un échange du fil qui est ce tour-ci n'est pas dessiné.
+        if (this.plan && toilePlanMeme(x.plan, this.plan)) return;
         var b = el("button", "ech", this.avant); b.type = "button";
         b.setAttribute("aria-label", "Revoir cette réponse");
         if (x.q) el("span", "moi", b, x.q);

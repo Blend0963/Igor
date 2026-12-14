@@ -61,6 +61,14 @@
     });
   }
 
+  // Le même tour ? Le site republie le plan sous une autre forme (champ « source », jetons refaits) : on le reconnaît à
+  // ses pièces (mêmes identifiants, dans le même ordre) et à sa phrase, jamais à son texte JSON.
+  function toilePlanMeme(a, b) {
+    if (!a || !b) return false;
+    var ids = function (p) { return (Array.isArray(p.pieces) ? p.pieces : []).map(function (x) { return x && x.id; }).join(","); };
+    return ids(a) === ids(b) && toileNorm(a.phrase) === toileNorm(b.phrase);
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};

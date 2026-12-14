@@ -1,5 +1,6 @@
 ## 0.90.3 — Retouches du mur
 
+- **Réponses d'Igor** : le texte de la réponse n'apparaît plus qu'une seule fois. Il se doublait (petit en haut, grand dessous) quand le site republiait le même plan sous une autre forme après la réponse ; le mur reconnaît maintenant le même tour à ses pièces et à sa phrase, pour tous les types de pièces.
 - **Maison, scènes** : toucher une tuile de scène la lance vraiment tout de suite, sans « Lancer ? Confirmer / Annuler » (la confirmation s'affichait encore parce que le mur passait par une autre porte que celle corrigée en 0.90.2). Les scènes lancées par Igor, par une pièce de réponse ou par une application demandent toujours confirmation ; les serrures et l'alarme aussi.
 ## 0.90.2 — Les onglets du propriétaire aux couleurs du mur
 
