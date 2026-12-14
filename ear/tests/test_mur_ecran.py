@@ -128,7 +128,8 @@ def test_servir_lit_la_prise_et_se_reconnecte():
     Ecran(executer=executer).servir(chemin, arret, pause=0.01)
     t.join(2)
     assert recu == ["ecouter\n", "ecouter\n"]
-    assert [a[-1] for a in ex.appels] == ["true", "false"]
+    # « on » du cœur : ScreenSaver, puis Mutter remis sous tension (le réveil automatique, 14 décembre).
+    assert [a[-1] for a in ex.appels][:2] == ["true", "false"]
 
 
 def test_lien_ouvert_dans_le_navigateur_sans_shell(monkeypatch):
@@ -244,3 +245,27 @@ def test_un_gdbus_absent_est_journalise_sans_planter():
     ex = Executeur(FileNotFoundError("gdbus"), FileNotFoundError("gdbus"))
     assert not Ecran(executer=ex, log=journal.append).appliquer("off")
     assert any("FileNotFoundError" in l for l in journal)
+
+
+def test_ordre_on_du_coeur_force_mutter_a_0_meme_eteint_par_screensaver():
+    # 14 décembre : le tactile meurt avec l'écran (plus de HDMI) ; le réveil vient du cœur et doit rallumer pour de bon.
+    h = Horloge()
+    e, ex = _ecran_veille(h)
+    h.idle = 500_000
+    e.traiter('{"kind":"ecran","value":"off"}')     # éteint par ScreenSaver (pas par le repli)
+    e.traiter('{"kind":"ecran","value":"on"}')
+    assert ex.appels[-1][-3:] == ["org.gnome.Mutter.DisplayConfig", "PowerSaveMode", "<int32 0>"]
+    assert any(a[-1] == "false" for a in ex.appels)
+
+
+def test_reveil_automatique_pendant_la_maison_eteinte_pas_de_recoupe_a_30_s():
+    h = Horloge()
+    e, ex = _ecran_veille(h)
+    h.idle = 500_000
+    e.traiter('{"kind":"ecran","value":"off"}')
+    h.idle = 501_000; e.pas()
+    e.traiter('{"kind":"ecran","value":"on"}')     # volet rouvert : personne n'a touché, l'inactivité reste haute
+    n = len(ex.appels)
+    for idle in (502_000, 530_000, 600_000):
+        h.idle = idle; e.pas()
+    assert len(ex.appels) == n                      # ni re-veille de 30 s, ni « toucher » imaginaire

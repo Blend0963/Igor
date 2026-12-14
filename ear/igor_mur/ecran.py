@@ -13,7 +13,8 @@ Trois valeurs :
 - `off` : « maison éteinte » (le cœur). Un toucher rallume l'écran, qui se rééteint après 30 s sans toucher,
   tant que le cœur n'a pas dit `on` (une lumière rallumée, la clé revenue).
 - `veille` : le bouton « Éteindre l'écran » du mur. Un toucher rallume pour de bon (sauf si la maison dort).
-- `on` : rallume, et la maison ne dort plus.
+- `on` : rallume (ScreenSaver, puis Mutter PowerSaveMode=0 dans tous les cas), et la maison ne dort plus. C'est le
+  réveil automatique du cœur : le tactile du mur meurt avec l'écran, un toucher ne peut pas le rallumer.
 Le toucher se voit au temps d'inactivité de la session (Mutter, `IdleMonitor.GetIdletime`), relevé chaque
 seconde tant que l'écran est éteint ou que la maison dort : quand il retombe, quelqu'un a touché l'écran.
 À ESSAYER SUR L'ORDINATEUR DU MUR : le relevé de Mutter n'a été essayé qu'avec de fausses réponses.
@@ -86,8 +87,11 @@ class Ecran:
             self._log(f"écran : méthode {nom} : échec (code {r.returncode}{', ' + erreur if erreur else ''})")
         return bon
 
-    def appliquer(self, valeur: str) -> bool:
-        """« off » éteint, « on » rallume. Rend vrai si une des deux méthodes a répondu."""
+    def appliquer(self, valeur: str, forcer: bool = False) -> bool:
+        """« off » éteint, « on » rallume. Rend vrai si une des deux méthodes a répondu.
+
+        `forcer` (l'ordre « on » du cœur) : l'écran est aussi remis sous tension par Mutter (PowerSaveMode=0), même
+        éteint par l'économiseur : GNOME a pu couper le signal HDMI de lui-même, et le tactile du mur meurt avec lui."""
         if valeur not in ("on", "off"):
             self._log(f"écran : valeur ignorée ({valeur!r})")
             return False
@@ -99,7 +103,7 @@ class Ecran:
                 # Session GNOME Kiosk : pas d'économiseur d'écran, on coupe par le gestionnaire d'affichage.
                 bon = self._lancer(_gdbus(*MUTTER, "<int32 3>"), "repli Mutter PowerSaveMode=3 (éteint)")
                 self._par_mutter = bon
-        elif not bon or self._par_mutter:
+        elif not bon or self._par_mutter or forcer:
             bon = self._lancer(_gdbus(*MUTTER, "<int32 0>"), "Mutter PowerSaveMode=0 (allumé)") or bon
             self._par_mutter = False
         if not bon:
@@ -113,9 +117,12 @@ class Ecran:
         self._log(f"écran : ordre « {valeur} » reçu de l'agent")
         with self._verrou:
             if valeur == "on":
+                # Le réveil automatique (une lumière, un volet, le vidéoprojecteur, la clé) : la maison ne dort plus,
+                # donc plus de re-veille de 30 s, même si personne n'a touché l'écran.
                 self._sommeil = False
                 self._eteint = False
-                self.appliquer("on")
+                self._idle_prec = None
+                self.appliquer("on", forcer=True)
                 return
             if valeur == "off":
                 self._sommeil = True

@@ -1,3 +1,9 @@
+## 0.90.3 — Le mur et la tablette se rallument seuls quand la maison se réveille
+
+- **Réveil automatique** : quand la maison sort de « maison éteinte » (une lumière se rallume, un volet se rouvre, le vidéoprojecteur s'allume ou la clé revient), Igor rallume l'écran du mur et celui de la tablette, une seule fois. Le tactile du mur s'éteint avec son écran : un toucher ne pouvait pas le rallumer. Une entité momentanément indisponible la nuit ne réveille rien.
+- **Mur** : à ce réveil, l'écran est remis sous tension pour de bon (signal HDMI compris), et il ne se rééteint pas 30 s plus tard.
+- **Tablette** : la maison réveillée par un volet puis rendormie, la tablette se voile de nouveau (l'ordre d'extinction ne partait plus la deuxième fois).
+
 ## 0.90.2 — Les onglets du propriétaire aux couleurs du mur
 
 - **Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages** : les pages gardent leur contenu, mais prennent le thème du mur. Le fond dégradé du mur passe derrière la page (plus de fond gris), les cases sont aux couleurs du mur avec leur fine bordure, et le choix en cours est cerné de clair. Une seule colonne, des boutons d'au moins 56 px, rien qui déborde.
