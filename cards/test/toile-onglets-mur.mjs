@@ -128,6 +128,14 @@ for (const id of ONGLETS) {
     check("sport : la fiche est cachée tant qu'on n'a rien touché", await f.evaluate(() => getComputedStyle(document.querySelector(".main")).display === "none"));
     const rec = await f.evaluate(() => { const s = document.querySelector(".sf").getBoundingClientRect(), d = [...document.querySelectorAll(".seance-l")].pop().getBoundingClientRect(); return s.top >= d.bottom - 1; });
     check("sport : le bloc « Records » est sous la liste", rec);
+    // Le titre défile avec la page (0.90.2).
+    const tete0 = () => page.evaluate(() => { const r = document.querySelector("igor-toile").shadowRoot.querySelector(".onglet-mur .o-tete").getBoundingClientRect(); return Math.round(r.bottom); });
+    const h0 = await tete0();
+    await f.evaluate(() => { const d = document.createElement("div"); d.id = "haut-essai"; d.style.cssText = "height:4000px"; document.body.appendChild(d); (document.scrollingElement.scrollHeight > document.scrollingElement.clientHeight ? document.scrollingElement : document.body).scrollTop = 5000; }); await page.waitForTimeout(300);
+    const h1 = await tete0();
+    check(`sport : le titre remonte avec la page (${h0} → ${h1})`, h1 <= 1 && h0 > 60);
+    await f.evaluate(() => { document.body.scrollTop = 0; document.scrollingElement.scrollTop = 0; document.getElementById("haut-essai").remove(); }); await page.waitForTimeout(300);
+    check("sport : revenu en haut, le titre est de nouveau là", (await tete0()) === h0);
     await page.waitForTimeout(300);
     await capture(page, "onglet-sport-liste.png");
     // Toucher une séance : la fiche s'ouvre en plein écran.

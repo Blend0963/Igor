@@ -52,7 +52,7 @@
     ".grille-tout .tuile:active { border-color: var(--t-fg); }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
     ".onglet-mur[hidden] { display: none; }",
-    ".onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
+    ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
     ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 28px; border-radius: 40px; background: var(--t-card2); color: var(--t-fg); font-size: 27px; }",
@@ -143,7 +143,17 @@
         setTimeout(function () { try { c.scrollIntoView({ block: "center" }); } catch (x) { /* rien */ } }, 50);
       });
     }
+    // 0.90.2 : le titre de la page défile avec elle (il remonte d'autant que la page, puis laisse la place au contenu).
+    function suivreDefilement(cadre) {
+      var w; try { w = cadre.contentWindow; w.document; } catch (e) { return; }
+      var h = tete.offsetHeight || 104;
+      w.addEventListener("scroll", function (ev) {
+        var t = ev.target, st = t && t.scrollingElement ? t.scrollingElement.scrollTop : t && typeof t.scrollTop === "number" ? t.scrollTop : (w.scrollY || 0);
+        tete.style.marginTop = -Math.min(Math.max(0, st) * ONGLETS_ZOOM, h) + "px";
+      }, { capture: true, passive: true });
+    }
     function montrerEcran(o) {
+      tete.style.marginTop = "";
       toile.fermerTout();
       fermerGrille();
       corps.replaceChildren();
@@ -163,7 +173,7 @@
         cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads");
         cadre.setAttribute("title", o[1]);
         cadre.setAttribute("referrerpolicy", "no-referrer");
-        cadre.addEventListener("load", function () { brancherClavier(cadre); });
+        cadre.addEventListener("load", function () { brancherClavier(cadre); suivreDefilement(cadre); });
         cadre.src = toile.base + "/onglets/" + o[2];
         return true;
       }
