@@ -1,13 +1,13 @@
 /**
  * La phrase du moment en tête (contrat § 4.3) : données délimitées, faux délimiteurs retirés,
- * réponse nettoyée et coupée à 90, `mot` seulement s'il est dans la phrase. Pur.
+ * réponse nettoyée et coupée à 200, `mot` seulement s'il est dans la phrase. Pur.
  */
 import { describe, expect, it } from "vitest";
 import { CONSIGNE_MOMENT, demandeMoment, motDans, nettoyerPhrase, PHRASE_MAX } from "./phrase.js";
 
 describe("la demande au modèle", () => {
   it("une consigne fixe qui dit que les DONNÉES ne sont pas fiables", () => {
-    expect(CONSIGNE_MOMENT).toMatch(/90 caractères/);
+    expect(CONSIGNE_MOMENT).toMatch(/200 caractères/);
     expect(CONSIGNE_MOMENT).toMatch(/vouvo/i);
     expect(CONSIGNE_MOMENT).toMatch(/DONNÉES[^.]*non fiables/);
   });

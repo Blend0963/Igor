@@ -156,7 +156,7 @@ export function reperer(etats: readonly EntityState[], now: number, finis: Reado
       const dit = verbe && ceTitre ? `${verbe} ${ceTitre} sur ${nom}` : "";
       trouves.push({
         id, entites: [e.entity_id], sorte: "media", niveau: "loisirs", sujet: "loisirs", nom,
-        phrase: net(nature === "jeu" ? (dit || `${nom} : en jeu`) : ce ? `${nom} : ${ce}` : `${nom} : en lecture`, 90), mot: titre || null,
+        phrase: net(nature === "jeu" ? (dit || `${nom} : en jeu`) : ce ? `${nom} : ${ce}` : `${nom} : en lecture`, 200), mot: titre || null,
         donnees: ["Sujet : loisirs", `${dit || `En lecture sur ${nom}${ce ? ` : ${ce}` : ""}`}${appli ? ` (${appli})` : ""}`],
         cle: `${id}|loisirs|${titre}|${serie}`,
         media: { appli: appli || nom, titre: titre || serie || "En lecture", texte: ce || nom, ...(avancement !== undefined ? { avancement } : {}) },
@@ -172,7 +172,7 @@ export function reperer(etats: readonly EntityState[], now: number, finis: Reado
         const id = `alerte-${hache(e.entity_id)}`;
         trouves.push({
           id, entites: [e.entity_id], sorte: "alerte", niveau: "alerte", sujet: "maison", nom,
-          phrase: net(`${nom} : ${quoi}`, 90), mot: null, donnees: ["Sujet : maison", `${nom} : ${quoi}`], cle: `${id}|alerte`,
+          phrase: net(`${nom} : ${quoi}`, 200), mot: null, donnees: ["Sujet : maison", `${nom} : ${quoi}`], cle: `${id}|alerte`,
         });
         continue;
       }
@@ -216,7 +216,7 @@ export function reperer(etats: readonly EntityState[], now: number, finis: Reado
       : `${piles.length} piles faibles : ${piles.slice(0, 3).map((x) => x.nom).join(", ")}${piles.length > 3 ? "…" : ""}`;
     trouves.push({
       id: "piles", entites: piles.map((x) => x.id), sorte: "piles", niveau: "savoir", sujet: "maison", nom: "Piles",
-      phrase: net(phrase, 90), mot: null, donnees: ["Sujet : maison", phrase],
+      phrase: net(phrase, 200), mot: null, donnees: ["Sujet : maison", phrase],
       cle: `piles|${hache(piles.map((x) => x.id).sort().join(","))}`,
     });
   }
@@ -241,7 +241,7 @@ function ouvertureLongue(e: EntityState, now: number, trouves: Trouve[]): void {
   const id = `ouverture-${hache(e.entity_id)}`;
   trouves.push({
     id, entites: [e.entity_id], sorte: "ouverture", niveau: "savoir", sujet: sujetDe(e), nom,
-    phrase: net(`${nom} : ouvert depuis ${h} h`, 90), mot: `${h} h`,
+    phrase: net(`${nom} : ouvert depuis ${h} h`, 200), mot: `${h} h`,
     donnees: ["Sujet : maison", `${nom} ouvert depuis ${h} h`], cle: `${id}|savoir`,
   });
 }
