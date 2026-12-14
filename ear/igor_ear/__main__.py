@@ -179,14 +179,40 @@ def run(settings: Settings) -> None:
         own.start()
     voice = OwnVoice(own)
 
+    # The route of the voice ([igor] route, direct.py): "direct" sends the transcribed text to Igor's core and
+    # plays its voice here; "home_assistant" (the default) goes through Assist and the satellite.
+    direct = None
+    if settings.route == "direct":
+        from .direct import Direct, site_from
+
+        try:
+            direct = Direct(site_from(settings.igor_site, settings.igor_dir), settings.igor_player or None)
+            log.info("Voice route: direct to Igor (%s); Home Assistant takes over a sentence the direct route cannot answer",
+                     settings.igor_site)
+        except (OSError, ValueError, KeyError) as err:
+            log.error("[igor] route = \"direct\" but this ear is not paired (%s); staying on Home Assistant. "
+                      "Pair it as README.md says", err)
+
+    def announce(text: str) -> None:
+        """Say a text with the voice of the chosen route."""
+        if direct is not None:
+            try:
+                direct.say(text)
+                return
+            except Exception as err:  # noqa: BLE001
+                if not (settings.ha_url and settings.satellite):
+                    raise
+                log.warning("Direct voice failed (%s); the satellite says it", err)
+        ha.announce(settings.ha_url, settings.ha_token, settings.satellite, text)
+
     def say(text: str) -> None:
         listener.said(text)
-        voice.say(lambda: ha.announce(settings.ha_url, settings.ha_token, settings.satellite, text))
+        voice.say(lambda: announce(text))
 
     def say_one(text: str) -> None:
         """One sentence of a longer answer, inside the Speaker's voice.say."""
         listener.said(text)
-        ha.announce(settings.ha_url, settings.ha_token, settings.satellite, text)
+        announce(text)
 
     def players_sounding(unknown: bool) -> bool:
         if settings.sound_from not in {"players", "both"} or not settings.media_players or watcher is None:
@@ -219,14 +245,14 @@ def run(settings: Settings) -> None:
         judge = Judge(settings.smart_url, settings.smart_model)
 
     device_id = None
-    if settings.act:
+    if settings.act and settings.ha_url:
         try:
             device_id = ha.device_of(settings.ha_url, settings.ha_token, settings.satellite)
         except Exception as err:  # noqa: BLE001
             log.warning("Satellite device not found (%s); Igor will answer in its written style", err)
         log.info("Acting for %s (device %s)", settings.satellite, device_id or "unknown")
 
-    def act(audio: np.ndarray, conversation: str | None) -> Outcome:
+    def act_ha(audio: np.ndarray, conversation: str | None) -> Outcome:
         pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes()
         started = time.monotonic()
         # The answer is said a sentence at a time as it is written: the first
@@ -268,6 +294,26 @@ def run(settings: Settings) -> None:
                 r.error = r.error or f"announce: {err}"
         return Outcome(r.heard, r.speech, r.conversation_id, r.continue_conversation, r.error)
 
+    def speak_direct(text: str) -> None:
+        """Igor's answer, said a sentence at a time (the voice is limited to 600 characters a call)."""
+        from .direct import DirectError
+
+        sentences, speaker = Sentences(), Speaker(say_one, voice)
+        for sentence in sentences.push(text):
+            speaker.add(sentence)
+        speaker.add(sentences.rest())
+        speaker.finish()
+        if speaker.errors:
+            raise DirectError(speaker.errors[0])
+
+    def act(audio: np.ndarray, conversation: str | None) -> Outcome:
+        if direct is None:
+            return act_ha(audio, conversation)
+        from .direct import act_direct
+
+        # The text Whisper hears here goes to Igor; a failure sends this sentence's audio to Home Assistant.
+        return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation))
+
     # « C'est quoi cette chanson ? » (music.py) : l'extrait est pris au micro déjà lu, par la
     # boucle plus bas (capture.feed) ; jamais le titre ni l'artiste dans le journal.
     from .music import LISTENING, NO_MUSIC, NOT_HEARD, Capture, from_players, identify, level_db, phrase, to_wav
@@ -296,7 +342,7 @@ def run(settings: Settings) -> None:
         try:
             # Pas par say() : ces mots ne sont pas gardés pour reconnaître la voix d'Igor,
             # le titre n'atteint donc jamais les notes (observations.jsonl).
-            voice.say(lambda: ha.announce(settings.ha_url, settings.ha_token, settings.satellite, said))
+            voice.say(lambda: announce(said))
         except Exception as err:  # noqa: BLE001
             return Outcome(heard="(musique)", speech="(musique)", error=f"announce: {err}")
         return Outcome(heard="(musique)", speech="(musique)")
@@ -306,6 +352,12 @@ def run(settings: Settings) -> None:
     def on_heard(waiting: bool, seconds: float | None) -> None:
         """Show on the wall tablet at once that Igor was heard. In the
         background: the words must not wait for it."""
+        if direct is not None:
+            # The listening animation of the wall, by Igor's core (the sentence itself follows).
+            direct.listening()
+        if not (settings.satellite and settings.ha_url):
+            return
+
         def call() -> None:
             try:
                 ha.heard(settings.ha_url, settings.ha_token, settings.satellite, waiting, seconds)
@@ -359,8 +411,8 @@ def run(settings: Settings) -> None:
         name_wait=settings.name_wait,
         followup_seconds=settings.followup_seconds,
         keep_rejected_text=settings.rejected_text,
-        on_heard=on_heard if settings.act and settings.satellite else None,
-        on_name_alone=on_name_alone if settings.act and settings.satellite else None,
+        on_heard=on_heard if settings.act and (settings.satellite or direct is not None) else None,
+        on_name_alone=on_name_alone if settings.act and (settings.satellite or direct is not None) else None,
         judge=judge,
         judge_allowed=lambda: not media_sounding(),
         judge_acts=settings.smart_act,

@@ -77,6 +77,19 @@ pipeline = ""                  # empty: the preferred Assist pipeline
 presence_entity = ""           # e.g. "binary_sensor.presence"; empty: always listen
 home_states = ["on", "home"]
 
+[igor]
+# La route de la voix. "home_assistant" (par défaut) : le son part au pipeline
+# d'assistant de Home Assistant, le satellite parle. "direct" : cette machine
+# envoie le TEXTE déjà transcrit (jamais le son) au cœur d'Igor par une route
+# signée d'appareil, demande sa voix et la joue ici ; le mur montre la
+# conversation. Si le direct échoue pour une phrase (réseau, 5xx), Home
+# Assistant la prend et le journal le dit. Mode d'emploi : README.md,
+# « La voix directe ».
+route = "home_assistant"
+site = ""                      # le site d'Igor, sans https://, ex. "igor.example.org" (route = "direct")
+device_dir = "~/.local/state/igor-ear/site"   # etat.json et cle.pem, écrits par l'appairage
+player = []                    # vide : ffplay lisant le MP3 sur l'entrée standard
+
 [machine]
 # This machine's AMD graphics card (load, temperature, video memory) sent to
 # Home Assistant every `interval` seconds as sensor.igor_ear_gpu_load,

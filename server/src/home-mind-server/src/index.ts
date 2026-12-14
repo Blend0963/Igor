@@ -765,6 +765,8 @@ if (siteRolesFile && siteProxies.length) {
           // turn is unbounded, like the owner's on the site; any other device's turn reaches only what the
           // device itself may (llm/device-turn.ts), and writes no memory.
           askFromDevice: askFromDevice!,
+          // L'oreille d'Igor : son tour s'affiche au mur comme une demande écrite (site/mur/ecoute.ts).
+          ...(mur ? { vocal: mur.vocal } : {}),
         }),
       }));
       console.log("Site: the applications' door is open (/site/app)");

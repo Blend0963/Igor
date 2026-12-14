@@ -103,6 +103,16 @@ export interface AppOptions {
    */
   askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition }>;
   /**
+   * L'oreille d'Igor et le mur (site/mur/ecoute.ts) : réservé au rôle `oreille`. Sans lui, `/igor/ecoute` répond 503
+   * et un tour de l'oreille n'est pas rattaché au mur.
+   */
+  vocal?: {
+    ecoute: () => void;
+    demande: (texte: string) => Promise<DemandePieces | undefined>;
+    fin: (question: string, reponse: string, composition?: Composition) => Promise<void>;
+    echec: () => void;
+  };
+  /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
    * avec son quota propre. Même droit que /igor/ask ; sans elle, /igor/phrase répond 503.
    */
@@ -500,6 +510,29 @@ export function createAppRouter(options: AppOptions): Router {
     res.status(403).json({ error: "wrong code", left: Math.max(0, DISARM_TRIES - used) });
   });
 
+  // L'oreille a entendu « Igor » : le mur passe en écoute. Rien d'autre ; 30 par minute au plus, par appareil.
+  const ecoutes = new Map<string, number[]>();
+  router.post("/igor/ecoute", (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!req.role!.oreille || !req.role!.talk || !d.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (!options.vocal) {
+      res.status(503).json({ error: "not configured" });
+      return;
+    }
+    const t = now();
+    const recentes = (ecoutes.get(d.id) ?? []).filter((at) => t - at < 60_000);
+    if (recentes.length >= 30) {
+      res.status(429).json({ error: "too many" });
+      return;
+    }
+    ecoutes.set(d.id, [...recentes, t]);
+    options.vocal.ecoute();
+    res.json({ ok: true });
+  });
+
   const asked = new Map<string, number[]>();
   router.post("/igor/ask", async (req: Signed, res: Response) => {
     const d = req.device!;
@@ -530,13 +563,23 @@ export function createAppRouter(options: AppOptions): Router {
       // « voix: true » : l'assistant vocal du téléphone ; un autoradio (rôle `vehicle`) parle toujours. La
       // réponse prend alors le style de la voix de la maison (phrases courtes, aucune mise en forme). Seul le
       // booléen vrai compte ; toute autre valeur : le style écrit d'un fil.
-      const spoken = object(req)?.voix === true || req.role!.vehicle === true;
+      const oreille = req.role!.oreille === true && !!options.vocal;
+      const spoken = object(req)?.voix === true || req.role!.vehicle === true || oreille;
       // Les pièces d'Igor (llm/pieces-outils.ts) : seulement pour un écran qui annonce ce qu'il dessine (X-Igor-Pieces),
       // que le tour soit écrit ou dit à la voix (la tablette et le téléphone montrent les pièces sous la réponse vocale).
-      const pieces = req.headers["x-igor-pieces"]
+      // L'oreille : le tour est rattaché au mur (la page d'une demande écrite, avec ses pièces au fil du tour).
+      const piecesMur = oreille ? await options.vocal!.demande(text.trim()).catch(() => undefined) : undefined;
+      const pieces = piecesMur ?? (req.headers["x-igor-pieces"]
         ? demandeDeLAppareil({ entete: req.headers["x-igor-pieces"], device: d, role: req.role!, reach: reach ?? (await reachOf(req.role!)), cartes: catalogue(await dashboards(), req.role!.dashboards) })
-        : undefined;
-      const said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces);
+        : undefined);
+      let said: Awaited<ReturnType<NonNullable<typeof options.askFromDevice>>>;
+      try {
+        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces);
+      } catch (e) {
+        if (oreille) options.vocal!.echec();
+        throw e;
+      }
+      if (oreille) void options.vocal!.fin(text.trim(), said.answer, said.composition);
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).
       log(`[app] ${d.id} (${req.role!.name}): asked Igor${said.actions?.length ? `, ${said.actions.length} action(s)` : ""}`);
       // The screen is given, among the cards of the role's own dashboards, those that answer (as on the site).

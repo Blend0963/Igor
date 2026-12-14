@@ -9,6 +9,7 @@ import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
 import type { Composition, PieceIgor } from "../pieces/schema.js";
 import { EnCoursMur } from "./mur/en-cours.js";
+import { EcouteMur } from "./mur/ecoute.js";
 import { setPiecesAcces } from "../pieces/demande.js";
 import "../pieces/resolveurs-base.js";
 import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
@@ -333,6 +334,28 @@ describe("GET /toile/etat", () => {
     roleCourant = VERROUILLE;
     const e = (await (await fetch(b.url + "/toile/etat")).json()) as Record<string, unknown>;
     expect(e).toEqual({ mode: "alarme", version: expect.any(Number) });
+  });
+
+  it("vocal : la conversation de l'oreille se lit clé présente ; le tour, publié comme celui d'un mur, n'apparaît qu'une fois (même plan)", async () => {
+    const vocal = new EcouteMur();
+    b.d.vocal = vocal;
+    const lire = async () => (await (await fetch(b.url + "/toile/etat")).json()) as { vocal?: { id: number; phase: string; demande?: string }; plan?: { phrase: string; source?: string } };
+    expect((await lire()).vocal).toBeUndefined();
+    vocal.ecouter();
+    expect((await lire()).vocal).toEqual({ id: 1, phase: "ecoute" });
+    vocal.demander("quelle heure est-il");
+    // La fin : le plan est publié (source « mur », sa phrase est montrée) PUIS l'état passe à « fin ».
+    await composerEtPublier(b.d, "quelle heure est-il", "Il est midi.", "mur", MUR);
+    vocal.finir();
+    const e = await lire();
+    expect(e.vocal).toEqual({ id: 1, phase: "fin", demande: "quelle heure est-il" });
+    expect(e.plan?.source).toBe("mur");
+    expect(e.plan?.phrase).toBe("Il est midi.");
+    // Clé retirée : plus rien de la conversation (le verrou ne dit rien).
+    b.etats.set("binary_sensor.igor_cle", "off");
+    expect((await lire()).vocal).toBeUndefined();
+    roleCourant = VERROUILLE;
+    expect(Object.keys((await lire()) as object).sort()).toEqual(["mode", "version"]);
   });
 
   it("en_cours : les pièces déjà composées, pour le mur clé présente seulement", async () => {

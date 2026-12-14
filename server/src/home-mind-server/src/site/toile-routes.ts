@@ -28,6 +28,7 @@ import type { OneShot } from "../llm/one-shot.js";
 import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
 import { etatCle, type LireEtat } from "./mur-types.js";
+import type { EcouteMur } from "./mur/ecoute.js";
 import { CENTIMES_PAR_COMPOSITION, MAX_ECRAN, MAX_PHRASE, PlafondToile, RAISON_ILLISIBLE, RAISON_NIVEAU2, RAISON_PLAFOND, TOILE_SYSTEM, parsePlan, toileQuestion } from "./toile.js";
 import type { SourceToile, TableauToile } from "./regisseur.js";
 import { depuisComposition, depuisPlat, planPassages, pourLeRole, reconnaitreToile, remplir, texteSeulToile, type PlanToile } from "./toile-pieces.js";
@@ -71,6 +72,8 @@ export interface ToileDeps {
   apresPlan?: (appareil: string, question: string, plan: PlanToile) => string | undefined | void;
   /** L'id du Récent du dernier plan de chaque mur : rendu avec le plan (`recent_id`), vidé avec `enCours` quand la clé est retirée. */
   derniersRecents?: Map<string, string>;
+  /** La conversation vocale (l'oreille, site/mur/ecoute.ts) : `GET /toile/etat` en rend l'état dans `vocal`. */
+  vocal?: EcouteMur;
   /** Le plan en cours de chaque mur (site/mur/en-cours.ts) : `GET /toile/etat` en rend les pièces déjà composées. */
   enCours?: EnCoursMur;
   /** Le réglage des passages d'un mur (site/mur/passages.ts `reglerPassagesMur`), pour la règle de niveau 1. */
@@ -421,10 +424,11 @@ export function createToileRouter(d: ToileDeps): Router {
     const enCours = suivi
       ? { demande: suivi.demande, pieces: pourLeRole({ v: 1, phrase: "", pieces: suivi.pieces, suite: [], niveau: 2, raison: "" }, d.catalogue(role)).pieces }
       : undefined;
+    const vocal = !alarme && cleOn ? d.vocal?.lire() : undefined;
     const recentId = e.plan && e.mode === "toile" && cleOn && appareil ? d.derniersRecents?.get(appareil) : undefined;
     // La source du plan (« voix » : la réponse a été dite, le mur n'en montre que les pièces ; jamais la phrase).
     const source = e.plan && e.mode === "toile" ? d.tableau.sourceDuDernier() : undefined;
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), raison: e.raison, version: e.version });
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), raison: e.raison, version: e.version });
   });
 
   router.post("/toile/touche", (req: AvecRole, res: Response) => {

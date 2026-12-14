@@ -1,3 +1,10 @@
+## 0.90.4 — La voix d'Igor sans Home Assistant (oreille directe)
+
+- **L'oreille parle directement au cœur d'Igor** (réglage `[igor] route = "direct"` dans `ear/config.toml`, voir `ear/README.md`, « La voix directe »). L'oreille envoie le texte déjà transcrit par Whisper, et non plus le son, par une route signée d'appareil ; Igor répond, l'oreille demande sa voix et la joue sur la machine du son. Home Assistant ne sert plus à la voix. Par défaut (`route = "home_assistant"`) rien ne change : vous basculez quand vous voulez, et vous revenez en arrière en remettant la ligne. Si le direct échoue pour une phrase (site injoignable, erreur du cœur), cette phrase passe par Home Assistant et le journal le dit.
+- **Un nouveau rôle d'appareil, `oreille`** : il parle à Igor et fait passer le mur en écoute, rien de plus. Il n'est ni administrateur ni mur, et sa voix ne fait jamais d'action lourde (scène, script, serrure, alarme, portail) : comme au mur, elle est refusée.
+- **Le mur montre la conversation vocale** : quand l'oreille entend « Igor », le mur passe en animation « Igor écoute… » ; puis il ouvre la page d'une demande écrite, avec la phrase entendue, « Igor regarde… », les pièces au fil de la réponse, puis la réponse. Une seule fois : la double réponse corrigée en 0.90.3 ne revient pas.
+- **Pas encore testé sur le vrai matériel** : le chemin est essayé avec un faux serveur, des essais du cœur et un banc de la page du mur ; l'appairage, la voix jouée sur la machine du son et le temps de réponse restent à vérifier chez vous.
+
 ## 0.90.3 — Retouches du mur
 
 - **Réponses d'Igor** : le texte de la réponse n'apparaît plus qu'une seule fois. Il se doublait (petit en haut, grand dessous) quand le site republiait le même plan sous une autre forme après la réponse ; le mur reconnaît maintenant le même tour à ses pièces et à sa phrase, pour tous les types de pièces.
