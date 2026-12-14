@@ -18,6 +18,9 @@
 - **Tableaux composés** : une barre proportionnelle derrière les valeurs, la plus grande en évidence, et une ligne « Total » (kWh) ou « Moyenne » (W) quand l'unité de la colonne le dit.
 - **Boutons** : un toucher réussi n'affiche plus « Fait. » ni autre texte de succès (plus de décalage de la mise en page) ; seuls les échecs parlent.
 - **Défilement** : plus aucune barre de défilement visible (toile, pièces, pages des onglets) ; les rangées de pastilles de Maison défilent d'un bord à l'autre de l'écran, sans boîte qui les coupe ; les écrans Bureau, Pages et Musique défilent d'un bloc avec leur titre. Les pages des onglets (Agenda, Notes…) gardent pour l'instant leur titre fixe.
+- **Carte dans une réponse d'Igor** : plus d'aplat hachuré ni de gros point rouge (la pièce ne montait pas de fond de carte : c'était un simple aperçu) ; une vignette aux couleurs d'Igor, « Ouvrir l'Explorer » et « Envoyer au téléphone » seulement, et quand vous demandez une carte, l'Explorer s'ouvre vraiment.
+- **Textes de succès** : aussi retirés à l'envoi au téléphone, à l'ouverture sur l'ordinateur et dans Musique (« Ajouté à la file », « C'est parti »).
+- **Le programme du mur** peut maintenant se mettre à jour seul chaque nuit depuis la version publiée, un Firefox figé est relancé seul, et l'écran s'éteint vraiment avec ⏻ une fois l'installateur relancé.
 - **Explorer** : les stations-service avec leurs prix disparaissent au même zoom que les autres lieux.
 
 ## 0.90.1 — Retouches du mur

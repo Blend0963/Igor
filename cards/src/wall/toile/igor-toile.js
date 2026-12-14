@@ -469,7 +469,7 @@
         plein: function () { self.ouvrirFenetre(piece, rang, self.recentId, { plein: true }); },
         envoyer: function (pos, etat) {
           var corps = { lat: pos.lat, lon: pos.lon }; if (pos.nom) corps.nom = pos.nom;
-          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
+          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "" : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
         },
       };
     }
@@ -514,6 +514,8 @@
       this.conversation.actions(cadre, piece, this.actionsDe(piece, i));
       var entree = { piece: piece, cadre: cadre, contenu: node, rang: i };
       this.pieces.push(entree);
+      // « Ouvre-moi une carte » (réponse vivante, pas un Récent rouvert) : l'Explorer s'ouvre vraiment, centré sur la maison.
+      if (piece && piece.type === "explorer" && !/itineraire/.test(JSON.stringify(piece)) && opts && opts.recomposee === false) setTimeout(() => this.contexte().ouvrir({ ecran: "explorer" }), 500);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
       return entree;

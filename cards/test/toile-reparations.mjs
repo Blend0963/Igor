@@ -66,7 +66,7 @@ const present = (page, sel) => dansToile(page, (r, s) => { const e = r.querySele
 // L'accueil est là et rien ne le couvre : mode veille, écran d'accueil, aucun calque, et le point du milieu est à lui.
 const aLAccueil = async (page) => (await mode(page)) === "veille" && (await ecran(page)) === "accueil" && (await dansToile(page, (r) => {
   const cache = (s) => { const e = r.querySelector(s); return !e || e.hidden || !e.offsetParent; };
-  const milieu = r.elementFromPoint(540, 700);
+  const milieu = r.elementFromPoint(540, 300);
   return !r.querySelector(".ecran-b2") && !r.querySelector(".confirmer-voile") && !r.querySelector(".p-confirmer") && r.querySelector("igor-clavier").hidden && cache(".demander") && cache(".panneau-son")
     && r.querySelector(".panneau-min").hidden && !r.querySelector(".tiroir").classList.contains("ouvert") && !!milieu && !!milieu.closest(".pan.accueil");
 }));
@@ -225,7 +225,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
     "la Musique": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir")); await attendre(page, () => window.IgorToileB2.ouvert() === "musique"); },
     "la Musique, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".accueil .bas .mini-acc .ouvrir")); await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 .saisie textarea")); await toucher(page, (r) => r.querySelector(".musique-b2 .saisie textarea")); },
     "la Maison": async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); },
-    "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]')); await page.waitForTimeout(300); await toucher(page, (r) => r.querySelector('.app[data-entite="lock.entree"] .tuile')); await page.waitForTimeout(200); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
+    "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]')); await page.waitForTimeout(900); await toucher(page, (r) => r.querySelector('.app[data-entite="lock.entree"] .tuile')); await page.waitForTimeout(200); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
     "l'Explorer, une fiche ouverte": async () => { await aller(page, "explorer"); await page.waitForTimeout(400); await toucher(page, (r) => [...r.querySelectorAll(".raccourcis button")].find((b) => b.textContent === "Boulangeries")); await page.waitForTimeout(600); await toucher(page, (r) => r.querySelector(".resultats button")); },
     "les Récents": async () => { await aller(page, "recents"); },
     "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); await toucher(page, (r) => r.querySelector(".demander .champ")); },
@@ -418,7 +418,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   await toucher(page, (r) => r.querySelectorAll(".musique-b2 .tuile-m .file")[1]);
   await page.waitForTimeout(400);
   const j2 = appel(s, "POST", "/toile/musique/jouer");
-  check("« + File » : POST /toile/musique/jouer {mode: add}", j2.length === 2 && j2[1][2].uri === "deezer://track/5" && j2[1][2].mode === "add" && /Ajouté à la file/.test(await texte(page, ".musique-b2")));
+  check("« + File » : POST /toile/musique/jouer {mode: add}", j2.length === 2 && j2[1][2].uri === "deezer://track/5" && j2[1][2].mode === "add" && !/Ajouté à la file/.test(await texte(page, ".musique-b2")));
   // Un appui long ajoute à la file, sans jouer.
   const t = await dansToile(page, (r) => { const x = r.querySelectorAll(".musique-b2 .tuile-m .jouer")[2].getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.top + x.height / 2 }; });
   await page.mouse.move(t.x, t.y); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
@@ -487,7 +487,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   await capture(page, "rep-page-vide.png");
   await toucher(page, (r) => r.querySelector(".ecran-b2 .ouvrir-ordi"));
   await page.waitForTimeout(400);
-  check("le bouton envoie la page à l'ordinateur du mur, et le dit", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/page") && /Ouvert sur l'ordinateur/.test(await texte(page, ".ecran-b2 .etat-b2")));
+  check("le bouton envoie la page à l'ordinateur du mur, sans texte de succès", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/page") && !/Ouvert sur l.ordinateur/.test(await texte(page, ".ecran-b2 .etat-b2")));
   await accueil(page); await page.waitForTimeout(450);
   // Les Pages en panne.
   s.pagesStatut = 502;

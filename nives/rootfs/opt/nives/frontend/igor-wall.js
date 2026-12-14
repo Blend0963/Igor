@@ -25470,7 +25470,7 @@
       var b = el("div", "btns", c);
       b2Bouton(b, "Jouer à la maison", () => this.poster("/jouer", d.deezer ? { uri: d.media, type: "track" } : { recherche: String(d.media).slice(0, 100), type: "track" }).then((r) => { if (r) this.dire("C'est parti."); }));
       b2Bouton(b, "Mettre dans la file", () => this.poster("/jouer", Object.assign(d.deezer ? { uri: d.media } : { recherche: String(d.media).slice(0, 100) }, { type: "track", mode: "add" })).then((r) => { if (r) this.dire("Ajouté à la file."); }));
-      b2Bouton(b, "Ajouter à mes favoris", () => this.poster("/favori", {}).then((r) => { if (r) this.dire("Ajouté aux favoris."); }));
+      b2Bouton(b, "Ajouter à mes favoris", () => this.poster("/favori", {}).then((r) => { if (r) this.dire(""); }));
     }
     // ----- agenda -----
     dessiner_agenda(c) {
@@ -25623,8 +25623,8 @@
     connectedCallback() {
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
-        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: radial-gradient(circle at 50% 50%, #2a2724 0 8%, transparent 9%), repeating-linear-gradient(35deg, #1f1d1b 0 18px, #23211f 18px 36px); display: grid; place-items: center; }",
-        ".apercu i { width: calc(22px * var(--p-z)); height: calc(22px * var(--p-z)); border-radius: 50%; background: var(--p-red, #e5534b); box-shadow: 0 0 0 calc(8px * var(--p-z)) rgba(229,83,75,0.25); }",
+        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: linear-gradient(172deg, #2a3038, #1f242a 60%, #181b1f); display: grid; place-items: center; }",
+        ".apercu svg { width: calc(34px * var(--p-z)); height: calc(34px * var(--p-z)); fill: var(--p-dim, #9a948a); opacity: .8; }",
         ".t { color: var(--p-dim); font-size: calc(14px * var(--p-z)); margin: calc(8px * var(--p-z)) 0; }",
         "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); background: var(--p-bg2); color: var(--p-fg); border: 0; }",
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; } .c { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: calc(8px * var(--p-z)); }",
@@ -25646,11 +25646,23 @@
       c.replaceChildren();
       var it = this.donnees.itineraire;
       if (it && typeof it === "object" && Array.isArray(it.etapes)) { this.dessinerItineraire(c, it, ctx); return; }
-      var a = el("div", "apercu", c); el("i", "", a);
+      // Pas de fond de carte ici : la pièce ne monte jamais Mapbox (l'Explorer du mur le fait). Une vignette aux couleurs
+      // d'Igor, un petit repère de maison, et le bouton qui ouvre vraiment l'Explorer.
+      var a = el("div", "apercu", c);
+      a.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
       el("div", "t", c, this.donnees.maison ? "Autour de la maison" : "Carte");
-      var b = el("button", "", c, "Ouvrir la carte"); b.type = "button";
+      var b = el("button", "", c, "Ouvrir l'Explorer"); b.type = "button";
       if (!ctx.ouvrir) b.disabled = true;
       b.addEventListener("click", function () { if (ctx.ouvrir) ctx.ouvrir({ ecran: "explorer" }); });
+      var ce = this.donnees.centre;
+      if (ctx.envoyerLieu && ce && typeof ce.lat === "number" && typeof ce.lon === "number") {
+        var tel = el("button", "telephone", c, "Envoyer au téléphone"); tel.type = "button";
+        var et = el("span", "etat", c);
+        tel.addEventListener("click", function () {
+          et.textContent = "";
+          ctx.envoyerLieu({ lat: ce.lat, lon: ce.lon, nom: "Maison" }).then(function (ok) { if (!ok) et.textContent = "Aucun téléphone joignable."; }, function () { et.textContent = "L'envoi n'est pas passé."; });
+        });
+      }
     }
     // L'itinéraire : la carte, la mention de repli, les étapes, les deux boutons.
     dessinerItineraire(c, it, ctx) {
@@ -25689,7 +25701,7 @@
         tel.addEventListener("click", function () {
           var corps = { lat: fin[1], lon: fin[0] }; if (it.a) corps.nom = piecesTexte(it.a, 80);
           etat.textContent = "";
-          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
+          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "" : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
         });
       }
       bt.appendChild(etat);
@@ -28803,7 +28815,7 @@
       // 0.90.1 : chaque refus du site se dit (avant, tout échec se confondait en « n'est pas passé » et rien ne se voyait).
       envoyer: function (p) {
         return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) {
-          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "Envoyé au téléphone." : "Aucun téléphone ne peut recevoir ce trajet."; });
+          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "" : "Aucun téléphone ne peut recevoir ce trajet."; });
           return x.status === 404 ? "Aucun téléphone ne peut recevoir ce trajet." : x.status === 429 ? "Trop d'envois : réessayez dans un instant." : x.status === 403 || x.status === 401 ? "L'envoi demande la clé dans son réceptacle." : "L'envoi n'est pas passé (" + x.status + ").";
         }).catch(function () { return "L'envoi n'est pas passé : le site ne répond pas."; });
       },
@@ -28814,7 +28826,7 @@
       ouvrirTexte: function (titre, corps) { toile.ouvrirFenetre({ type: "texte", sorte: "native", titre: String(titre).slice(0, 120), corps: String(corps).slice(0, 1500) }, null, null); },
       ouvrirSite: function (url) {
         return toile.poster(toile.api + "/toile/pages/ouvrir", { url: String(url).slice(0, 300) }).then(function (x) { return x.ok ? x.json().catch(function () { return {}; }) : null; }).catch(function () { return null; })
-          .then(function (j) { return j && j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas."; });
+          .then(function (j) { return j && j.envoye ? "" : "L'ordinateur du mur ne répond pas."; });
       },
       plusFiche: function () { afficher(); },
       arret: function (p) { pousser({ t: "arret", p: p }); },
@@ -29438,7 +29450,7 @@
     }
     function ouvrirSurOrdinateur(url) {
       return poster("/toile/pages/ouvrir", { url: String(url) }).then(function (j) {
-        return j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.";
+        return j.envoye ? "" : "L'ordinateur du mur ne répond pas.";
       }, function (err) { return err === "privee" ? "Cette adresse est privée : elle ne s'ouvre pas d'ici (seulement depuis les pages d'administration)." : "Impossible d'ouvrir cette page."; });
     }
     // Une saisie au clavier flottant du mur (clavier.js), avec son bouton.
@@ -29702,7 +29714,7 @@
           var la = el("div", "liste-b2", listes);
           adm.forEach(function (p) {
             var b = bouton(la, piecesTexte(p.nom, 60), function () {
-              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.", !r2.envoye); }, function () { dire("Impossible d'ouvrir cette page.", true); });
+              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); }, function () { dire("Impossible d'ouvrir cette page.", true); });
             });
             el("span", "", b, "Navigateur de l'ordinateur");
           });
@@ -29774,7 +29786,7 @@
         }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
       }));
       bouton(e.bas, "Au téléphone", function () {
-        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
+        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "" : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
       });
       bouton(e.bas, "Sur l'ordinateur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); }); });
       bouton(e.bas, "Épingler", function () {
@@ -30005,7 +30017,7 @@
         if (cible) corps.lecteur = cible;
         ditCherche("…");
         o.poster("/toile/musique/jouer", corps).then(function () {
-          ditCherche(mode === "add" ? "Ajouté à la file : " + piecesTexte(x.nom, 60) + "." : "C'est parti : " + piecesTexte(x.nom, 60) + ".");
+          ditCherche(mode === "add" ? "" : "");
           setTimeout(function () { if (ici()) lire(); }, 1500);
         }, function (err) { ditCherche(pourquoi(err), true); });
       }
@@ -31585,7 +31597,7 @@
         plein: function () { self.ouvrirFenetre(piece, rang, self.recentId, { plein: true }); },
         envoyer: function (pos, etat) {
           var corps = { lat: pos.lat, lon: pos.lon }; if (pos.nom) corps.nom = pos.nom;
-          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
+          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "" : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
         },
       };
     }
@@ -31630,6 +31642,8 @@
       this.conversation.actions(cadre, piece, this.actionsDe(piece, i));
       var entree = { piece: piece, cadre: cadre, contenu: node, rang: i };
       this.pieces.push(entree);
+      // « Ouvre-moi une carte » (réponse vivante, pas un Récent rouvert) : l'Explorer s'ouvre vraiment, centré sur la maison.
+      if (piece && piece.type === "explorer" && !/itineraire/.test(JSON.stringify(piece)) && opts && opts.recomposee === false) setTimeout(() => this.contexte().ouvrir({ ecran: "explorer" }), 500);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
       return entree;

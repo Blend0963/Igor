@@ -104,7 +104,7 @@
       // 0.90.1 : chaque refus du site se dit (avant, tout échec se confondait en « n'est pas passé » et rien ne se voyait).
       envoyer: function (p) {
         return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) {
-          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "Envoyé au téléphone." : "Aucun téléphone ne peut recevoir ce trajet."; });
+          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "" : "Aucun téléphone ne peut recevoir ce trajet."; });
           return x.status === 404 ? "Aucun téléphone ne peut recevoir ce trajet." : x.status === 429 ? "Trop d'envois : réessayez dans un instant." : x.status === 403 || x.status === 401 ? "L'envoi demande la clé dans son réceptacle." : "L'envoi n'est pas passé (" + x.status + ").";
         }).catch(function () { return "L'envoi n'est pas passé : le site ne répond pas."; });
       },
@@ -115,7 +115,7 @@
       ouvrirTexte: function (titre, corps) { toile.ouvrirFenetre({ type: "texte", sorte: "native", titre: String(titre).slice(0, 120), corps: String(corps).slice(0, 1500) }, null, null); },
       ouvrirSite: function (url) {
         return toile.poster(toile.api + "/toile/pages/ouvrir", { url: String(url).slice(0, 300) }).then(function (x) { return x.ok ? x.json().catch(function () { return {}; }) : null; }).catch(function () { return null; })
-          .then(function (j) { return j && j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas."; });
+          .then(function (j) { return j && j.envoye ? "" : "L'ordinateur du mur ne répond pas."; });
       },
       plusFiche: function () { afficher(); },
       arret: function (p) { pousser({ t: "arret", p: p }); },

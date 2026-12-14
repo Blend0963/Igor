@@ -116,7 +116,7 @@
         if (cible) corps.lecteur = cible;
         ditCherche("…");
         o.poster("/toile/musique/jouer", corps).then(function () {
-          ditCherche(mode === "add" ? "Ajouté à la file : " + piecesTexte(x.nom, 60) + "." : "C'est parti : " + piecesTexte(x.nom, 60) + ".");
+          ditCherche(mode === "add" ? "" : "");
           setTimeout(function () { if (ici()) lire(); }, 1500);
         }, function (err) { ditCherche(pourquoi(err), true); });
       }

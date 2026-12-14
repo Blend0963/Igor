@@ -235,6 +235,9 @@ export async function centre(page, fn, arg) {
   return b;
 }
 export async function toucher(page, fn, arg) {
+  // Les écrans défilent d'un bloc (0.90.2) : un bouton sous la barre du bas est d'abord amené à l'écran, comme au doigt.
+  await dansToile(page, `(r, a) => { const e = (${fn.toString()})(r, a); if (!e) return; const x = e.getBoundingClientRect(); if (x.bottom > window.innerHeight - 170) e.scrollIntoView({ block: "center" }); }`, arg);
+  await page.waitForTimeout(60);
   const b = await centre(page, fn, arg);
   if (!b) throw new Error("rien à toucher : " + fn.toString());
   await page.mouse.click(b.x, b.y);

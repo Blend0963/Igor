@@ -29,5 +29,16 @@ await page.evaluate(() => { const v = document.querySelector("igor-toile").shado
 await page.waitForTimeout(300);
 await capture(page, "reponse-tableau.png");
 check("aucune erreur de la page", !site.erreurs);
+// La pièce carte native (0.90.2) : une vignette propre (plus de hachures ni de point rouge), un seul bouton.
+{
+  const plan2 = { v: 1, phrase: "La carte est ouverte.", niveau: 2, raison: "essai", suite: [], pieces: [{ id: "pCCCCCCCCCC", type: "explorer", sorte: "native", titre: "Carte", ref: {}, donnees: { maison: true, centre: { lat: 45.76, lon: 4.84 }, zoom: 14 } }] };
+  const m = await ouvrirMur(browser, { etat: { mode: "toile", version: 1, plan: plan2 } });
+  await attendre(m.page, () => !!document.querySelector("igor-toile"));
+  await m.page.waitForTimeout(1200);
+  const info = await dansToile(m.page, (r) => { const p = r.querySelector("igor-piece-explorer"), s = p && p.shadowRoot; return { btn: s ? [...s.querySelectorAll("button")].map((b) => b.textContent) : [], plein: [...r.querySelectorAll("button")].some((b) => /Plein/.test(b.textContent)), epingler: r.querySelectorAll(".p-actions").length, rouge: s ? !s.querySelector(".apercu i") : false }; });
+  check("carte native : deux boutons (Ouvrir l'Explorer, Envoyer au téléphone), ni Plein écran ni autre rangée", info.btn.join("|") === "Ouvrir l'Explorer|Envoyer au téléphone" && !info.plein && info.epingler === 0);
+  check("carte native : plus de point rouge géant", info.rouge);
+  await capture(m.page, "carte-native.png");
+}
 await browser.close();
 process.exit(bilan() ? 1 : 0);
