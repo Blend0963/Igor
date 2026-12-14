@@ -80,6 +80,7 @@ await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.waitForTime
 await page.waitForTimeout(600);
 check("Options : la feuille descend jusqu'au bas de l'écran", await dansToile(page, (r) => { const f = r.querySelector(".opt-fond"); return !!f && Math.round(f.getBoundingClientRect().bottom) >= 1920; }));
 check("Options : « Lancer » une seule fois, sans date en sous-titre", await dansToile(page, (r) => { const f = r.querySelector(".opt-feuille"); return !!f && f.textContent.split("Lancer").length === 2 && !/\d{4}-\d\d/.test(f.textContent); }));
+check("Options : le titre est le nom de la tuile (« Cinéma »), pas celui du serveur", await dansToile(page, (r) => r.querySelector(".opt-tete h3").textContent === "Cinéma"));
 await capture(page, "maison-options.png");
 check("aucune erreur de la page", !site.erreurs);
 await browser.close();

@@ -61,7 +61,7 @@ const METEO_OK = { etat: "ok", lieu: { id: "maison", nom: "Maison" }, quand: "ma
   await toucher(page, (r) => r.querySelector(".suite .p-confirmer button.oui"));
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".suite .p-etat").textContent === "C'est ouvert.");
   check("Confirmer : le même jeton repart avec confirme: true", site.agirs.length === 3 && site.agirs[2][0].jeton === J("Portail") && site.agirs[2][0].confirme === true);
-  check("Confirmer : la réponse du site est affichée", (await dansToile(page, (r) => r.querySelector(".suite .p-etat").textContent)) === "C'est ouvert.");
+  check("Confirmer : aucun texte de succès (seuls les échecs parlent), l'action est partie", (await dansToile(page, (r) => r.querySelector(".suite .p-etat").textContent)) === "" && site.agirs.length >= 1);
   await capture(page, "pieces-toile.png");
   // ✦ demande : le texte part comme une question, avec X-Igor-Pieces.
   await toucher(page, (r) => [...r.querySelectorAll(".suite button")].find((b) => b.textContent === "Et demain ?"));

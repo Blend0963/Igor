@@ -89,7 +89,7 @@
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
     var tete = el("div", "m-tete", pan);
-    toilePicto("M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z", tete);
+    toilePicto("M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z", tete);
     el("h2", "", tete, "Maison");
     var bModif = el("button", "m-modif", tete, "Modifier"); bModif.type = "button";
     var pieces = el("div", "pieces", pan), resume = el("div", "resume", pan), onglets = el("div", "onglets", pan);
@@ -139,9 +139,9 @@
       lirePerso().then(lireVue);
     });
     var feuille = null;
-    function ouvrirOptions(entite) {
+    function ouvrirOptions(entite, nom) {
       if (feuille) feuille.fermer();
-      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); });
+      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); }, nom);
     }
     function puce(parent, texte, on, quoi) {
       var b = el("button", on ? "on" : "", parent, texte); b.type = "button";
@@ -281,11 +281,11 @@
         autres.forEach(function (k) { toileBoutonJeton(cmd, TOILE_BOUTONS_APP[k], j[k], toile); });
         if (aOptions) {
           var bo = el("button", "options", cmd, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
-          bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
+          bo.addEventListener("click", function () { ouvrirOptions(a.entite, nom); });
         }
         if (!cmd.children.length) cmd.remove();
       }
-      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
+      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite, nom); });
     }
     // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
     // demandes prêtes envoyées à Igor comme « Demander à Igor ».

@@ -11,6 +11,12 @@
 - **Maison, fenêtre d'options** (appui long) : elle descend jusqu'au bas de l'écran, la barre passe par-dessus ; plus de date brute en sous-titre ni de « Lancer » en double.
 - **Volume** : quand de la musique joue, le bouton « Volume » de la fenêtre du volume devient « Ouvrir la musique ».
 - **Réponse d'Igor avec un itinéraire** : la petite carte n'a plus que ses deux boutons, « Ouvrir l'Explorer » et « Envoyer au téléphone », sur une seule rangée (« Épingler », « Plein écran » et le second « Envoyer au téléphone » sont retirés). Le fond de carte de cette petite carte reste le plan de secours (sans jeton Mapbox ici) : noté, non modifié.
+- **Bouton ⏻ du dock** : le voile noir couvre tout l'écran, dock compris ; le toucher qui rallume ne déclenche pas le bouton dessous.
+- **Dock** : « Maison » a une ampoule, « Tout » une grille de neuf tuiles (« Accueil » ne change pas), aussi dans le titre de la page Maison.
+- **Fenêtre d'options (appui long)** : son titre est le nom de la tuile touchée, avec le nom que vous lui avez donné.
+- **Réponses d'Igor** : le texte n'est plus redit en grand quand la pièce composée le reprend ; un lien Markdown coupé s'écrit avec le nom de la source, sans adresse ; un titre n'est plus coupé au milieu d'un mot ; le contenu défile en entier au-dessus du dock (rien de fixe) ; « Plein écran » disparaît partout, « Épingler » reste ; les cartes n'ont plus de rangée de boutons en plus des leurs.
+- **Tableaux composés** : une barre proportionnelle derrière les valeurs, la plus grande en évidence, et une ligne « Total » (kWh) ou « Moyenne » (W) quand l'unité de la colonne le dit.
+- **Boutons** : un toucher réussi n'affiche plus « Fait. » ni autre texte de succès (plus de décalage de la mise en page) ; seuls les échecs parlent.
 - **Explorer** : les stations-service avec leurs prix disparaissent au même zoom que les autres lieux.
 
 ## 0.90.1 — Retouches du mur

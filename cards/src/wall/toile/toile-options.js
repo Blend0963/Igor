@@ -54,7 +54,8 @@
   }
 
   // Ouvre la feuille de `entite` dans `racine` (la racine d'ombre de la toile) ; `apres` : relire l'écran d'où elle vient.
-  function toileOptionsOuvrir(toile, racine, entite, apres) {
+  // `nom` : le nom montré sur la tuile (avec le choix de la personne), qui sert de titre.
+  function toileOptionsOuvrir(toile, racine, entite, apres, nom) {
     var ctx = toile.contexte(), api = toile.api;
     var fond = el("div", "opt-fond", racine), feuille = el("div", "opt-feuille", fond);
     feuille.setAttribute("role", "dialog"); feuille.setAttribute("aria-modal", "true");
@@ -112,7 +113,7 @@
       return { d: d, l: l };
     }
     function dessiner(o) {
-      titre.textContent = o.titre || entite;
+      titre.textContent = nom || o.titre || entite;
       etat.textContent = TOILE_OPTIONS_ETATS[o.etat] || o.etat || "";
       corps.replaceChildren();
       (o.groupes || []).forEach(function (g) {

@@ -18,7 +18,7 @@
     ".haut .statut i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
-    ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px; }",
+    ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 32px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }",
     // Le fil court : les échanges d'avant (la question à droite, la phrase d'Igor et le nom de ses pièces à gauche).
     ".avant { flex: 0 1 auto; min-height: 0; max-height: 400px; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 14px; }",
     ".avant:empty { display: none; }",
@@ -42,13 +42,14 @@
     // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
     MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
     ".avant .lui .md { display: block; max-width: 100%; }",
-    ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
+    ".pile { flex: 1 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
     ".piece { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; touch-action: none;",
     "  animation: arrive 0.45s cubic-bezier(.2,.7,.2,1) both; transition: transform 0.25s ease, opacity 0.25s ease; }",
     ".piece.tire { transition: none; }",
     ".piece.part { transform: translateY(110%) !important; opacity: 0 !important; }",
     "@keyframes arrive { from { opacity: 0; transform: translateY(24px); } }",
     ".piece[data-type=calculatrice] { flex: 1 1 auto; min-height: 560px; }",
+    ".piece[data-type=tableau] { max-height: 1000px; }",
     ".piece .tete { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 10px 6px 28px; min-height: 88px; }",
     ".piece .tete::before { content: ''; position: absolute; left: 50%; width: 64px; height: 5px; border-radius: 3px; background: var(--t-line); transform: translate(-50%, -34px); }",
     ".piece .badge { flex: none; font-size: 21px; border: 1px solid currentColor; border-radius: 20px; padding: 3px 14px; color: var(--t-green); opacity: 0.9; }",
@@ -408,7 +409,7 @@
         this.demQ.textContent = "« " + question + " »";
         this.demS.textContent = "demandé au doigt · " + (plan.niveau === 1 ? "compris par Igor, sans Mistral" : "composé par Mistral");
       }
-      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
+      mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
@@ -433,7 +434,7 @@
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
-      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
+      mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       if (this.suite) this.suite.replaceChildren();
       toileReponses(this.suite, plan.suite, this.contexte());
     }
@@ -596,7 +597,7 @@
     archiver() {
       if (!this.plan) return;
       var plan = this.plan;
-      this.fil.push({ q: this.question || "", phrase: String(plan.phrase || "").slice(0, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
+      this.fil.push({ q: this.question || "", phrase: toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
       if (this.fil.length > 6) this.fil.shift();
       this.plan = null;
       this.dessinerFil();
@@ -609,7 +610,7 @@
         if (x.q) el("span", "moi", b, x.q);
         var l = el("span", "lui", b);
         if (x.phrase) mdrRendre(el("span", "md", l), x.phrase, { max: 300 });
-        x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
+        x.titres.forEach(function (t) { el("i", "", l, toileCouper(t, 40)); });
         b.addEventListener("click", () => this.revoir(x));
       });
       this.avant.scrollTop = this.avant.scrollHeight;

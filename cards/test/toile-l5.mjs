@@ -28,7 +28,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
 
 // ========== 1. Markdown et tableaux ==========
 {
-  const plan = planTexte(TABLEAU.slice(0, 290), TABLEAU);
+  const plan = planTexte("Voici le tableau : " + TABLEAU.slice(0, 270), TABLEAU);
   const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "toile", version: 1, plan } });
   await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".phrase table"), 6000);
   check("la phrase de la conversation : un vrai <table> (plus de texte brut avec des |)", await dansToile(page, (r) => !!r.querySelector(".phrase table") && !/\|/.test(r.querySelector(".phrase").textContent)));

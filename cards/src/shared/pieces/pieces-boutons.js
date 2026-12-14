@@ -23,7 +23,8 @@
     return piecesDemander(ctx.agir, corps).then(function (r) {
       var b = r.corps || {};
       if (r.status === 200 && b.ok) {
-        etat.textContent = piecesTexte(b.message || "Fait.", 120);
+        // 0.90.2 : un toucher réussi ne produit aucun texte (seuls les échecs parlent).
+        etat.textContent = ""; etat.className = "p-etat";
         if (Array.isArray(b.etats) && ctx.etats) { try { ctx.etats(b.etats); } catch (e) { igorFault(null, e); } }
         return true;
       }

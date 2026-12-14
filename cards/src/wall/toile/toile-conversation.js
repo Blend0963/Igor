@@ -39,6 +39,26 @@
     return null;
   }
 
+  // Un texte coupé à la fin d'un mot, jamais au milieu (« … 20 »), avec « … ».
+  function toileCouper(s, n) {
+    s = String(s == null ? "" : s);
+    if (s.length <= n) return s;
+    var c = s.slice(0, n), i = c.lastIndexOf(" ");
+    if (i > n * 0.5) c = c.slice(0, i);
+    return c.replace(/[\s,;:(\[—–-]+$/, "") + "…";
+  }
+  function toileNorm(s) { return String(s == null ? "" : s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^a-z0-9à-ÿ]+/g, " ").trim(); }
+  // La phrase du plan est-elle reprise par une pièce texte du même plan ? Alors on ne l'affiche pas deux fois.
+  function toilePhraseDoublon(plan) {
+    var p = toileNorm(plan && plan.phrase).slice(0, 80);
+    if (p.length < 12) return false;
+    return (Array.isArray(plan.pieces) ? plan.pieces : []).some(function (x) {
+      if (!x || x.type !== "texte") return false;
+      var c = (x.ref && x.ref.corps) || x.corps || (x.donnees && x.donnees.corps) || "";
+      return toileNorm(c).indexOf(p) >= 0;
+    });
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
@@ -149,20 +169,13 @@
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
     actions(cadre, piece, agir) {
-      // La carte d'itinéraire (type « explorer ») a sa propre rangée : « Ouvrir l'Explorer » et « Envoyer au téléphone ».
-      // Rien de plus dessous (ni Épingler, ni Plein écran, ni un second « Envoyer »).
-      if (piece && piece.type === "explorer") return null;
+      // Les cartes (itinéraire, carte native) ont leur propre rangée (Ouvrir l'Explorer, Envoyer au téléphone) : rien dessous.
+      if (piece && (piece.type === "explorer" || piece.type === "carte")) return null;
+      // 0.90.2 : plus de « Plein écran » nulle part ; « Épingler » seul.
       var ligne = el("div", "p-actions", cadre);
       var etat = el("span", "p-etat", null);
       var epingle = el("button", "epingler", ligne, "Épingler"); epingle.type = "button";
       epingle.addEventListener("click", () => agir.epingler(epingle, etat));
-      var plein = el("button", "plein", ligne, "Plein écran"); plein.type = "button";
-      plein.addEventListener("click", () => agir.plein());
-      var pos = toilePiecePosition(piece);
-      if (pos && agir.envoyer) {
-        var tel = el("button", "telephone", ligne, "Envoyer au téléphone"); tel.type = "button";
-        tel.addEventListener("click", () => agir.envoyer(pos, etat));
-      }
       ligne.appendChild(etat);
       return ligne;
     }

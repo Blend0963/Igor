@@ -37,6 +37,7 @@
         "td { height: 64px; padding: 6px 12px; border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere; }",
         ".n { text-align: right; font-family: var(--t-num); font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }",
         "tr.touchee td { background: var(--t-card2); }",
+        "td.max { color: var(--t-fg); font-weight: 600; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
         ".vide { color: var(--t-dim); padding: 20px 12px; font-size: 26px; }"
       ].join("\n"));
       this.d = el("div", "defile", this.shadowRoot);
@@ -74,13 +75,34 @@
         h.addEventListener("click", () => this.trier(i));
       });
       this.vues = this.rangees();
+      // 0.90.2 : une colonne de nombres positifs (pas une année) : une barre proportionnelle derrière chaque valeur, la plus grande en évidence.
+      var max = [], somme = [];
+      this.colonnes.forEach((c, i) => {
+        var vs = num[i] ? this.vues.map(function (l) { return toileValeur(l[i]); }) : [];
+        var ok = vs.length > 1 && vs.every(function (x) { return x !== null && x >= 0 && !(x >= 1900 && x <= 2100 && x % 1 === 0); });
+        max[i] = ok ? Math.max.apply(null, vs) : 0;
+        somme[i] = ok ? vs.reduce(function (a, b) { return a + b; }, 0) : null;
+      });
       this.vues.forEach((l) => {
         var tr = el("tr", l === this.touchee ? "touchee" : "", this.tb);
         tr._ligne = l;
         for (var i = 0; i < Math.max(1, this.colonnes.length); i++) {
           var v = l[i];
-          el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
+          var td = el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
+          if (max[i] > 0) {
+            var x = toileValeur(v), pc = Math.max(2, Math.round(100 * x / max[i]));
+            td.style.backgroundImage = "linear-gradient(to left, rgba(120,170,230," + (x === max[i] ? "0.5" : "0.22") + ") " + pc + "%, transparent " + pc + "%)";
+            if (x === max[i]) td.classList.add("max");
+          }
         }
+      });
+      // Une ligne « Total » (kWh, Wh) ou « Moyenne » (W, kW) seulement quand l'unité de l'en-tête le dit clairement.
+      this.colonnes.forEach((c, i) => {
+        if (somme[i] === null || !this.vues.length || this.tri) return;
+        var tot = /\b(kwh|wh)\b/i.test(c), moy = /\((k?w)\)|\bk?w\b/i.test(c) && !tot;
+        if (!tot && !moy) return;
+        var tr = el("tr", "total", this.tb);
+        for (var k = 0; k < Math.max(1, this.colonnes.length); k++) el("td", num[k] ? "n" : "", tr, k === i ? toileNombre(tot ? somme[i] : somme[i] / this.vues.length) : (k === 0 ? (tot ? "Total" : "Moyenne") : ""));
       });
       if (!this.vues.length) el("div", "vide", this.d, "Aucune ligne.");
     }

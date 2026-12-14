@@ -192,6 +192,8 @@
     return t.split("|").map(function (c) { return c.trim(); }).slice(0, MDR_MAX_COLONNES);
   }
   function mdrEnLigne(parent, texte, opts) {
+    // Un lien coupé par une borne de longueur (« [Source](https://… » sans la fin) : on garde son libellé, jamais l'adresse.
+    texte = texte.replace(/\[([^\]]+)\]\([^)\s]*$/, "$1").replace(/\[([^\]]*)$/, "$1");
     var last = 0, m, re = new RegExp(MDR_INLINE.source, "g");
     while ((m = re.exec(texte)) !== null) {
       if (m.index > last) parent.appendChild(document.createTextNode(texte.slice(last, m.index)));
@@ -23732,6 +23734,7 @@
         "td { height: 64px; padding: 6px 12px; border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere; }",
         ".n { text-align: right; font-family: var(--t-num); font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }",
         "tr.touchee td { background: var(--t-card2); }",
+        "td.max { color: var(--t-fg); font-weight: 600; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
         ".vide { color: var(--t-dim); padding: 20px 12px; font-size: 26px; }"
       ].join("\n"));
       this.d = el("div", "defile", this.shadowRoot);
@@ -23769,13 +23772,34 @@
         h.addEventListener("click", () => this.trier(i));
       });
       this.vues = this.rangees();
+      // 0.90.2 : une colonne de nombres positifs (pas une année) : une barre proportionnelle derrière chaque valeur, la plus grande en évidence.
+      var max = [], somme = [];
+      this.colonnes.forEach((c, i) => {
+        var vs = num[i] ? this.vues.map(function (l) { return toileValeur(l[i]); }) : [];
+        var ok = vs.length > 1 && vs.every(function (x) { return x !== null && x >= 0 && !(x >= 1900 && x <= 2100 && x % 1 === 0); });
+        max[i] = ok ? Math.max.apply(null, vs) : 0;
+        somme[i] = ok ? vs.reduce(function (a, b) { return a + b; }, 0) : null;
+      });
       this.vues.forEach((l) => {
         var tr = el("tr", l === this.touchee ? "touchee" : "", this.tb);
         tr._ligne = l;
         for (var i = 0; i < Math.max(1, this.colonnes.length); i++) {
           var v = l[i];
-          el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
+          var td = el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
+          if (max[i] > 0) {
+            var x = toileValeur(v), pc = Math.max(2, Math.round(100 * x / max[i]));
+            td.style.backgroundImage = "linear-gradient(to left, rgba(120,170,230," + (x === max[i] ? "0.5" : "0.22") + ") " + pc + "%, transparent " + pc + "%)";
+            if (x === max[i]) td.classList.add("max");
+          }
         }
+      });
+      // Une ligne « Total » (kWh, Wh) ou « Moyenne » (W, kW) seulement quand l'unité de l'en-tête le dit clairement.
+      this.colonnes.forEach((c, i) => {
+        if (somme[i] === null || !this.vues.length || this.tri) return;
+        var tot = /\b(kwh|wh)\b/i.test(c), moy = /\((k?w)\)|\bk?w\b/i.test(c) && !tot;
+        if (!tot && !moy) return;
+        var tr = el("tr", "total", this.tb);
+        for (var k = 0; k < Math.max(1, this.colonnes.length); k++) el("td", num[k] ? "n" : "", tr, k === i ? toileNombre(tot ? somme[i] : somme[i] / this.vues.length) : (k === 0 ? (tot ? "Total" : "Moyenne") : ""));
       });
       if (!this.vues.length) el("div", "vide", this.d, "Aucune ligne.");
     }
@@ -23908,7 +23932,8 @@
     return piecesDemander(ctx.agir, corps).then(function (r) {
       var b = r.corps || {};
       if (r.status === 200 && b.ok) {
-        etat.textContent = piecesTexte(b.message || "Fait.", 120);
+        // 0.90.2 : un toucher réussi ne produit aucun texte (seuls les échecs parlent).
+        etat.textContent = ""; etat.className = "p-etat";
         if (Array.isArray(b.etats) && ctx.etats) { try { ctx.etats(b.etats); } catch (e) { igorFault(null, e); } }
         return true;
       }
@@ -25796,7 +25821,7 @@
     // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
     var mai = el("button", "maison", gauche);
     mai.type = "button";
-    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
+    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z'/></svg>";
     el("span", "", mai, "Maison");
     mai.addEventListener("click", function () { actions.maison(); });
     // « Tout » : la grille des onglets (toile-onglets.js).
@@ -26530,7 +26555,7 @@
     ".accueil .passages .ligne .h { order: 3; min-width: 0; flex: none; color: var(--t-fg); font-size: 40px; text-align: right; }",
     ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
+    ".accueil .bas { position: relative; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
     ".accueil .bas > * { flex: 1 1 150px; min-height: 120px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 120px; width: 100%; padding: 16px 8px; box-sizing: border-box; font-size: 24px; line-height: 1.15; border-radius: 24px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
@@ -26925,7 +26950,8 @@
   }
 
   // Ouvre la feuille de `entite` dans `racine` (la racine d'ombre de la toile) ; `apres` : relire l'écran d'où elle vient.
-  function toileOptionsOuvrir(toile, racine, entite, apres) {
+  // `nom` : le nom montré sur la tuile (avec le choix de la personne), qui sert de titre.
+  function toileOptionsOuvrir(toile, racine, entite, apres, nom) {
     var ctx = toile.contexte(), api = toile.api;
     var fond = el("div", "opt-fond", racine), feuille = el("div", "opt-feuille", fond);
     feuille.setAttribute("role", "dialog"); feuille.setAttribute("aria-modal", "true");
@@ -26983,7 +27009,7 @@
       return { d: d, l: l };
     }
     function dessiner(o) {
-      titre.textContent = o.titre || entite;
+      titre.textContent = nom || o.titre || entite;
       etat.textContent = TOILE_OPTIONS_ETATS[o.etat] || o.etat || "";
       corps.replaceChildren();
       (o.groupes || []).forEach(function (g) {
@@ -27127,7 +27153,7 @@
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
     var tete = el("div", "m-tete", pan);
-    toilePicto("M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z", tete);
+    toilePicto("M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z", tete);
     el("h2", "", tete, "Maison");
     var bModif = el("button", "m-modif", tete, "Modifier"); bModif.type = "button";
     var pieces = el("div", "pieces", pan), resume = el("div", "resume", pan), onglets = el("div", "onglets", pan);
@@ -27177,9 +27203,9 @@
       lirePerso().then(lireVue);
     });
     var feuille = null;
-    function ouvrirOptions(entite) {
+    function ouvrirOptions(entite, nom) {
       if (feuille) feuille.fermer();
-      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); });
+      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); }, nom);
     }
     function puce(parent, texte, on, quoi) {
       var b = el("button", on ? "on" : "", parent, texte); b.type = "button";
@@ -27319,11 +27345,11 @@
         autres.forEach(function (k) { toileBoutonJeton(cmd, TOILE_BOUTONS_APP[k], j[k], toile); });
         if (aOptions) {
           var bo = el("button", "options", cmd, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
-          bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
+          bo.addEventListener("click", function () { ouvrirOptions(a.entite, nom); });
         }
         if (!cmd.children.length) cmd.remove();
       }
-      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
+      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite, nom); });
     }
     // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
     // demandes prêtes envoyées à Igor comme « Demander à Igor ».
@@ -27530,21 +27556,29 @@
   // éteints, volets fermés, 2 min) met l'écran au noir. Un toucher rallume le mur normal ; il ne se rééteint qu'après
   // 2 min sans aucun toucher, si la maison est toujours éteinte.
   var TOILE_NOIR_MS = 120000;
-  var TOILE_NOIR_CSS = ".noir-maison { position: absolute; inset: 0; z-index: 40; background: #000; }";
+  // 0.90.2 : au-dessus de tout (le dock à 150, les pièces, les bulles d'alerte, le clavier) ; avant, 40 : le dock restait par-dessus.
+  var TOILE_NOIR_CSS = ".noir-maison { position: absolute; inset: 0; z-index: 900; background: #000; }";
   function toileNoir(parent, toile, nav) {
+    // Monté à la racine de la toile (pas dans la boîte des écrans, qui s'arrête au-dessus du dock) : il couvre tout.
     var n = el("div", "noir-maison", parent);
     n.hidden = true;
-    var eteinte = false, manuel = false, eveille = 0, minuterie = null;
-    function decider() { n.hidden = !(manuel || (eteinte && Date.now() >= eveille)); }
+    var eteinte = false, manuel = false, eveille = 0, minuterie = null, avaleJusqua = 0;
+    function decider() {
+      n.hidden = !(manuel || (eteinte && Date.now() >= eveille));
+      if (!n.hidden) { var r = toile.r || (parent.getRootNode && parent.getRootNode()); if (r && r.appendChild && n.parentNode !== r) r.appendChild(n); }
+    }
     function toucher() { eveille = Date.now() + TOILE_NOIR_MS; decider(); }
     // Tout toucher, noir ou non, repousse l'extinction ; celui qui tombe sur le noir le lève sans rien actionner dessous.
     function surToucher(e) {
       var etaitNoir = !n.hidden;
       manuel = false;
       toucher();
-      if (etaitNoir) { e.stopPropagation(); e.preventDefault(); if (nav && nav.reveil) nav.reveil(); }
+      if (etaitNoir) { avaleJusqua = Date.now() + 700; e.stopPropagation(); e.preventDefault(); if (nav && nav.reveil) nav.reveil(); }
     }
+    // Le voile se lève dès le toucher : le « click » qui suit tomberait sur le bouton dessous, on l'avale.
+    function avaler(e) { if (Date.now() < avaleJusqua) { e.stopPropagation(); e.preventDefault(); } }
     document.addEventListener("pointerdown", surToucher, true);
+    ["pointerup", "click", "mouseup", "touchend"].forEach(function (t) { document.addEventListener(t, avaler, true); });
     minuterie = setInterval(decider, 1000);
     return {
       donner: function (noir) { eteinte = noir === true; decider(); },
@@ -27552,7 +27586,7 @@
       eteindre: function () { manuel = true; decider(); },
       reveiller: function () { manuel = false; toucher(); },
       cacher: function () { manuel = false; n.hidden = true; },
-      arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); }
+      arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); ["pointerup", "click", "mouseup", "touchend"].forEach(function (t) { document.removeEventListener(t, avaler, true); }); }
     };
   }
   // ----- l'Explorer du mur : ce qu'il demande à igor-geo (croquis 127) -----
@@ -30412,6 +30446,26 @@
     return null;
   }
 
+  // Un texte coupé à la fin d'un mot, jamais au milieu (« … 20 »), avec « … ».
+  function toileCouper(s, n) {
+    s = String(s == null ? "" : s);
+    if (s.length <= n) return s;
+    var c = s.slice(0, n), i = c.lastIndexOf(" ");
+    if (i > n * 0.5) c = c.slice(0, i);
+    return c.replace(/[\s,;:(\[—–-]+$/, "") + "…";
+  }
+  function toileNorm(s) { return String(s == null ? "" : s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^a-z0-9à-ÿ]+/g, " ").trim(); }
+  // La phrase du plan est-elle reprise par une pièce texte du même plan ? Alors on ne l'affiche pas deux fois.
+  function toilePhraseDoublon(plan) {
+    var p = toileNorm(plan && plan.phrase).slice(0, 80);
+    if (p.length < 12) return false;
+    return (Array.isArray(plan.pieces) ? plan.pieces : []).some(function (x) {
+      if (!x || x.type !== "texte") return false;
+      var c = (x.ref && x.ref.corps) || x.corps || (x.donnees && x.donnees.corps) || "";
+      return toileNorm(c).indexOf(p) >= 0;
+    });
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
@@ -30522,20 +30576,13 @@
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
     actions(cadre, piece, agir) {
-      // La carte d'itinéraire (type « explorer ») a sa propre rangée : « Ouvrir l'Explorer » et « Envoyer au téléphone ».
-      // Rien de plus dessous (ni Épingler, ni Plein écran, ni un second « Envoyer »).
-      if (piece && piece.type === "explorer") return null;
+      // Les cartes (itinéraire, carte native) ont leur propre rangée (Ouvrir l'Explorer, Envoyer au téléphone) : rien dessous.
+      if (piece && (piece.type === "explorer" || piece.type === "carte")) return null;
+      // 0.90.2 : plus de « Plein écran » nulle part ; « Épingler » seul.
       var ligne = el("div", "p-actions", cadre);
       var etat = el("span", "p-etat", null);
       var epingle = el("button", "epingler", ligne, "Épingler"); epingle.type = "button";
       epingle.addEventListener("click", () => agir.epingler(epingle, etat));
-      var plein = el("button", "plein", ligne, "Plein écran"); plein.type = "button";
-      plein.addEventListener("click", () => agir.plein());
-      var pos = toilePiecePosition(piece);
-      if (pos && agir.envoyer) {
-        var tel = el("button", "telephone", ligne, "Envoyer au téléphone"); tel.type = "button";
-        tel.addEventListener("click", () => agir.envoyer(pos, etat));
-      }
       ligne.appendChild(etat);
       return ligne;
     }
@@ -30875,7 +30922,7 @@
     couts: "M12 3C7 3 4 4.5 4 6.5v3C4 11.5 7 13 12 13s8-1.5 8-3.5v-3C20 4.5 17 3 12 3zM4 12v3c0 2 3 3.5 8 3.5s8-1.5 8-3.5v-3c0 2-3 3.5-8 3.5S4 14 4 12z",
     reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
-    tout: "M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"
+    tout: "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z"
   };
   // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
   var ONGLETS_MUR = [
@@ -31083,7 +31130,7 @@
     ".haut .statut i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
-    ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px; }",
+    ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 32px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }",
     // Le fil court : les échanges d'avant (la question à droite, la phrase d'Igor et le nom de ses pièces à gauche).
     ".avant { flex: 0 1 auto; min-height: 0; max-height: 400px; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 14px; }",
     ".avant:empty { display: none; }",
@@ -31107,13 +31154,14 @@
     // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
     MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
     ".avant .lui .md { display: block; max-width: 100%; }",
-    ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
+    ".pile { flex: 1 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
     ".piece { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; touch-action: none;",
     "  animation: arrive 0.45s cubic-bezier(.2,.7,.2,1) both; transition: transform 0.25s ease, opacity 0.25s ease; }",
     ".piece.tire { transition: none; }",
     ".piece.part { transform: translateY(110%) !important; opacity: 0 !important; }",
     "@keyframes arrive { from { opacity: 0; transform: translateY(24px); } }",
     ".piece[data-type=calculatrice] { flex: 1 1 auto; min-height: 560px; }",
+    ".piece[data-type=tableau] { max-height: 1000px; }",
     ".piece .tete { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 10px 6px 28px; min-height: 88px; }",
     ".piece .tete::before { content: ''; position: absolute; left: 50%; width: 64px; height: 5px; border-radius: 3px; background: var(--t-line); transform: translate(-50%, -34px); }",
     ".piece .badge { flex: none; font-size: 21px; border: 1px solid currentColor; border-radius: 20px; padding: 3px 14px; color: var(--t-green); opacity: 0.9; }",
@@ -31473,7 +31521,7 @@
         this.demQ.textContent = "« " + question + " »";
         this.demS.textContent = "demandé au doigt · " + (plan.niveau === 1 ? "compris par Igor, sans Mistral" : "composé par Mistral");
       }
-      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
+      mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
@@ -31498,7 +31546,7 @@
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
-      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
+      mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       if (this.suite) this.suite.replaceChildren();
       toileReponses(this.suite, plan.suite, this.contexte());
     }
@@ -31661,7 +31709,7 @@
     archiver() {
       if (!this.plan) return;
       var plan = this.plan;
-      this.fil.push({ q: this.question || "", phrase: String(plan.phrase || "").slice(0, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
+      this.fil.push({ q: this.question || "", phrase: toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
       if (this.fil.length > 6) this.fil.shift();
       this.plan = null;
       this.dessinerFil();
@@ -31674,7 +31722,7 @@
         if (x.q) el("span", "moi", b, x.q);
         var l = el("span", "lui", b);
         if (x.phrase) mdrRendre(el("span", "md", l), x.phrase, { max: 300 });
-        x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
+        x.titres.forEach(function (t) { el("i", "", l, toileCouper(t, 40)); });
         b.addEventListener("click", () => this.revoir(x));
       });
       this.avant.scrollTop = this.avant.scrollHeight;
