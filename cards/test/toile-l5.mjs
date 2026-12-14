@@ -125,7 +125,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
     await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".non-lisible .mention-ordi"), 6000);
     await page.waitForTimeout(500);
     check("page " + nom + " : ouverte d'elle-même sur l'ordinateur du mur", s.ouverts.length === 1 && s.ouverts[0].url === "https://exemple.test/appli");
-    check("page " + nom + " : le grand message ET une courte mention", (await texte(page, ".non-lisible .grand")) === "Cette page ne se lit pas ici" && /Ouvert sur l'ordinateur/.test(await texte(page, ".non-lisible .mention-ordi")));
+    check("page " + nom + " : le grand message, sans texte de succès", (await texte(page, ".non-lisible .grand")) === "Cette page ne se lit pas ici" && (await texte(page, ".non-lisible .mention-ordi")).trim() === "");
     if (nom === "nature vide") await capture(page, "L5-page-ouverte-ordinateur.png");
     await toucher(page, (r) => r.querySelector(".ouvrir-ordi"));
     await page.waitForTimeout(400);

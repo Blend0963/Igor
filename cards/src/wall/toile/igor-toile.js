@@ -300,6 +300,9 @@
       if (this.mode !== "toile" && this.mode !== "veille") return;
       this.son.lire();
       if (this.cloche) this.cloche.lire();
+      // 0.90.2 : jamais deux lectures de tous les états en même temps (la réponse est lourde), ni onglet caché.
+      if (this.lectureEnCours || document.hidden) return;
+      this.lectureEnCours = true;
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -315,7 +318,7 @@
         if (this.homelab) this.homelab.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
-      }).catch(() => {});
+      }).catch(() => {}).then(() => { this.lectureEnCours = false; });
     }
     // Le compteur du jour a quitté la barre du mur (0.90.0, croquis 134) : il se lit dans Réglages › Le mur.
     lireCompteur() {}

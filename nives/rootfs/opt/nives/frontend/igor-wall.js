@@ -23074,7 +23074,7 @@
       if (!CLAVIER_TAILLES[this.reglage.taille]) this.reglage.taille = "L";
       el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
         ":host { display: block; background: #0e0d0c; border-top: 1px solid var(--t-line); padding: 10px 12px 16px; touch-action: none; box-sizing: border-box; }",
-        ":host([flottant]) { border: 1px solid var(--t-line); border-radius: 24px; box-shadow: 0 18px 60px rgba(0,0,0,0.6); }",
+        ":host([flottant]) { border: 1px solid var(--t-line); border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
         ".tete { display: flex; gap: 10px; align-items: stretch; margin-bottom: 10px; }",
         ".poignee { flex: 0 0 96px; min-height: 64px; border-radius: 12px; background: var(--t-card); display: grid; place-items: center; color: var(--t-mute); font-size: 26px; touch-action: none; }",
         ".coin { flex: 0 0 96px; min-height: 64px; border-radius: 12px; background: var(--t-card); color: var(--t-dim); font-size: 24px; font-family: var(--t-font); }",
@@ -30187,7 +30187,7 @@
   var TOILE_FENETRES_CSS = [
     ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
     ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }",
-    ".fenetre.tire { box-shadow: 0 20px 60px rgba(0,0,0,0.65); }",
+    ".fenetre.tire { box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
     ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
@@ -30475,8 +30475,8 @@
     ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 42px; line-height: 1; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
-    ".pile .silhouette { height: 520px; flex: none; border: 0; background: linear-gradient(100deg, var(--t-card) 30%, var(--t-card2) 50%, var(--t-card) 70%); background-size: 300% 100%; animation: brille 1.8s linear infinite; }",
-    "@keyframes brille { from { background-position: 100% 0; } to { background-position: 0 0; } }",
+    ".pile .silhouette { height: 520px; flex: none; border: 0; background: var(--t-card2); opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
+    "@keyframes brille { 50% { opacity: 0.9; } } @media (prefers-reduced-motion: reduce) { .pile .silhouette { animation: none; } }",
     ".piece .p-actions { flex: none; display: flex; gap: 12px; flex-wrap: wrap; padding: 0 28px 22px; }",
     ".piece .p-actions button { min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; background: var(--t-card2); color: var(--t-fg); }",
     ".piece .p-actions button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
@@ -31477,6 +31477,9 @@
       if (this.mode !== "toile" && this.mode !== "veille") return;
       this.son.lire();
       if (this.cloche) this.cloche.lire();
+      // 0.90.2 : jamais deux lectures de tous les états en même temps (la réponse est lourde), ni onglet caché.
+      if (this.lectureEnCours || document.hidden) return;
+      this.lectureEnCours = true;
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -31492,7 +31495,7 @@
         if (this.homelab) this.homelab.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
-      }).catch(() => {});
+      }).catch(() => {}).then(() => { this.lectureEnCours = false; });
     }
     // Le compteur du jour a quitté la barre du mur (0.90.0, croquis 134) : il se lit dans Réglages › Le mur.
     lireCompteur() {}
