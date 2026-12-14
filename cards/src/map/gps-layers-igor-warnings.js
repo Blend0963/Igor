@@ -1220,10 +1220,13 @@
       // only the cameras keep theirs - the limit under the radar.
       if (font) Object.assign(layout, { "text-field": ["case", ["==", ["get", "kind"], "camera"], ["get", "label"], ""], "text-font": font, "text-size": 16, "text-offset": [0, 1.7], "text-anchor": "top", "text-optional": true });
       var paint = font ? { "text-color": "#e9e4da", "text-halo-color": "#07080a", "text-halo-width": 1.5 } : {};
+      paint["icon-opacity"] = ["case", ["==", ["get", "kind"], "fuel"], ["step", ["zoom"], 0, 15, 1], 1];
       // Every place: a dot of its kind's colour, ringed in the map's black.
       map.addLayer({ id: "pois", type: "circle", source: "pois", paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3.5, 16, 7], "circle-color": ["get", "color"],
-        "circle-stroke-color": "#07080a", "circle-stroke-width": 1.5, "circle-pitch-alignment": "viewport" } });
+        "circle-stroke-color": "#07080a", "circle-stroke-width": 1.5, "circle-pitch-alignment": "viewport",
+        // Les stations disparaissent avec les autres lieux (zoom 15), pas bien plus loin.
+        "circle-opacity": ["case", ["==", ["get", "kind"], "fuel"], ["step", ["zoom"], 0, 15, 1], 1], "circle-stroke-opacity": ["case", ["==", ["get", "kind"], "fuel"], ["step", ["zoom"], 0, 15, 1], 1] } });
       map.addLayer({ id: "pois-icons", type: "symbol", source: "pois-icons", layout: layout, paint: paint });
       this.placesLayer(map, font);
       this.hikeLayers(map);
@@ -1617,7 +1620,7 @@
       // nearest station); elsewhere, on the station's own point.
       // The prices: zoom 13.5 and in, on screen, the 12 stations nearest the
       // view's centre — they come and go with their pins, never alone.
-      var taken = {}, far = !tt && map.getZoom() < 13.5;
+      var taken = {}, far = !tt && map.getZoom() < 15;
       var ctr = map.getCenter(), cc = [ctr.lng, ctr.lat], bnd = map.getBounds();
       var onScreen = (q) => bnd && q.p[0] >= bnd.getWest() && q.p[0] <= bnd.getEast() && q.p[1] >= bnd.getSouth() && q.p[1] <= bnd.getNorth();
       var fuelNow = (far ? [] : (shown || this.pois) || []).filter((q) => q.kind === "fuel" && onScreen(q))

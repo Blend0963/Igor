@@ -149,6 +149,9 @@
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
     actions(cadre, piece, agir) {
+      // La carte d'itinéraire (type « explorer ») a sa propre rangée : « Ouvrir l'Explorer » et « Envoyer au téléphone ».
+      // Rien de plus dessous (ni Épingler, ni Plein écran, ni un second « Envoyer »).
+      if (piece && piece.type === "explorer") return null;
       var ligne = el("div", "p-actions", cadre);
       var etat = el("span", "p-etat", null);
       var epingle = el("button", "epingler", ligne, "Épingler"); epingle.type = "button";

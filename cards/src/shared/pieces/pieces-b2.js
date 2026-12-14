@@ -201,14 +201,13 @@
       b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
       b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
       // 0.90.1 : plus de − / + ; « Volume » ouvre la fenêtre des barres (toile-son.js) sur le mur.
-      b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
-      if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
-      // Sur le mur : l'écran Musique complet (chercher, bibliothèque, enceintes), quand la pièce n'y est pas déjà.
+      // 0.90.2 : là où l'écran Musique s'ouvre (la fenêtre du volume), « Ouvrir la musique » prend sa place : « Volume » n'y servait à rien.
       if (this.ctx.ouvrirMusique && !this.d.dansMusique) {
-        var plus = el("div", "btns", c);
-        plus.style.justifyContent = "center";
-        b2Bouton(plus, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
+        b2Bouton(cmd, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
+      } else {
+        b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
       }
+      if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = !(x.classList.contains("ouvrir-musique") && this.ctx.ouvrirMusique); }, this);
       var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
       if (s.length) {
         var sv = el("div", "suivants", c);

@@ -103,6 +103,10 @@ export function roleDuProprietaire(mur: Role, proprietaireDIgor = false): Role {
   };
 }
 
+/** Le propriétaire de l'appareil du mur est le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui). */
+export const estProprietaireDIgor = (proprietaireDeLAppareil: string | undefined, igor: string | undefined): boolean =>
+  typeof igor === "string" && igor !== "" && !!proprietaireDeLAppareil && igor === proprietaireDeLAppareil;
+
 const ouvert = (res: Response): boolean => typeof res.locals.murDevice === "string" && res.locals.murDevice !== "" && res.locals.murVerrouille === false;
 
 const PAGE_FERMEE = '<!doctype html>\n<html lang="fr"><head><meta charset="utf-8"><title>Igor</title></head><body><p>La clé n\'est pas dans son réceptacle.</p></body></html>\n';
@@ -169,7 +173,7 @@ export function moiDuMur(o: {
       return void res.status(403).json({ error: "l'appairage de Home Assistant et le redémarrage se font hors du mur" });
     }
     const igor = o.proprietaire();
-    const proprietaireDIgor = typeof igor === "string" && igor !== "" && igor === p.owner;
+    const proprietaireDIgor = estProprietaireDIgor(p.owner, igor);
     if (!proprietaireDIgor && (CHEMINS_DU_PROPRIETAIRE.test(req.path) || CHEMINS_DU_PROPRIETAIRE.test(chemin))) {
       log(`[mur] ${appareil}: /${chemin.split("/")[1] ?? ""} refusé (le propriétaire de ce mur n'est pas celui d'Igor, ou Igor n'en a pas)`);
       return void res.status(403).json({ error: "réservé au propriétaire d'Igor" });

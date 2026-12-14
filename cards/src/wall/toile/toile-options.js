@@ -7,9 +7,9 @@
   // Adaptée au mur : cibles d'au moins 64 px, curseurs larges, rangées qui passent à la ligne, rien sous le doigt qui
   // bouge pendant un glissé. Tout texte passe par el() (textContent).
   var TOILE_OPTIONS_CSS = [
-    // Au-dessus des écrans, sous la barre du mur (qui reste touchable) et sous le cadre « Demander à Igor ».
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h, 0px); z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px 40px; }",
+    // Au-dessus des écrans, jusqu'au bas de l'écran ; la barre du mur (qui reste touchable) passe par-dessus, sous le cadre « Demander à Igor ».
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px calc(var(--barre-h, 0px) + 24px); }",
     ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
     ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
     ".opt-tete .e { color: var(--t-dim); font-size: 26px; margin-top: 6px; }",
@@ -127,6 +127,8 @@
             });
           });
           r.appendChild(e);
+          // Un seul bouton qui porte le nom de son groupe (« Lancer ») : pas d'étiquette en double.
+          if ((g.boutons || []).length === 1 && g.boutons[0].libelle === g.libelle) x.l.remove();
         } else if (g.genre === "curseur") {
           var div = g.diviseur || 1, montre = el("b", "", x.l, Math.round(g.valeur) + " " + g.unite);
           var c = el("input", "opt-curseur", x.d);

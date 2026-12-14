@@ -41,12 +41,14 @@
     ".accueil .passages .ligne .h { order: 3; min-width: 0; flex: none; color: var(--t-fg); font-size: 40px; text-align: right; }",
     ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(rgba(24, 27, 31, 0), rgba(24, 27, 31, 0.94) 30%); }",
+    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
     ".accueil .bas > * { flex: 1 1 150px; min-height: 120px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 120px; width: 100%; padding: 16px 8px; box-sizing: border-box; font-size: 24px; line-height: 1.15; border-radius: 24px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
     ".accueil .bas .eteindre { color: var(--t-amber); }",
+    // « Tout éteindre » est dans deux boîtes (span) : elles s'étirent pour que sa tuile ait la hauteur de ses voisines.
+    ".accueil .bas > span, .accueil .bas > span > span { display: flex; align-items: stretch; margin: 0; padding: 0; min-width: 0; } .accueil .bas > span > span { flex: 1; } .accueil .bas > span > span > button { flex: 1; height: 120px; margin: 0; } .accueil .bas > span .p-etat:empty { display: none; }",
     // Les pictogrammes des raccourcis (croquis 134) : au-dessus du libellé.
     ".accueil .bas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .accueil .bas button svg { width: 32px; height: 32px; fill: currentColor; flex: none; opacity: .85; }",
     // L'en-tête du croquis : l'œil et IGOR à gauche, « Vous êtes là » à droite (la page n'est ouverte que clé présente).
@@ -322,7 +324,6 @@
       eteindre.replaceChildren();
       var n = a.allumes && a.allumes.n || 0;
       var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre");
-      b.style.width = "100%"; b.style.height = "96px";
       b.prepend(toilePicto(TOILE_PICTOS_BAS.eteindre));
     }
     function lecteurB2() {

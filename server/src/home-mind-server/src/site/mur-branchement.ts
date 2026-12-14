@@ -42,6 +42,7 @@ import { contexteDuTour } from "../pieces/demande.js";
 import type { EtatHa } from "../pieces/resolveurs.js";
 import { depuisComposition, pourLeRole } from "./toile-pieces.js";
 import type { GeoRelay } from "./geo-relay.js";
+import { memoirePerso } from "./mur/maison-perso.js";
 import { createEcransMurRouter, type RendezVous } from "./mur/ecrans.js";
 import { RecentsMur, fichierRecents } from "./mur/recents.js";
 import { Transitions } from "./mur/transitions.js";
@@ -54,7 +55,7 @@ import { SourcePassages, brancherPiecePassages } from "./mur/passages.js";
 import { serviceConfirme } from "./mur/service-confirme.js";
 import type { PieceHa, RegistreHa } from "./mur/maison.js";
 import type { B2 } from "./b2-branchement.js";
-import { createOngletsMurRouter, moiDuMur } from "./mur/onglets.js";
+import { createOngletsMurRouter, estProprietaireDIgor, moiDuMur } from "./mur/onglets.js";
 import { createHomelabRouter } from "./mur/homelab.js";
 import type { HaAsk } from "./ha-ws.js";
 import type { HaGate } from "./router.js";
@@ -263,6 +264,8 @@ export function brancherMur(o: {
         transitions,
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
+        perso: memoirePerso(o.dataDir),
+        proprietaireDIgor: (appareil) => estProprietaireDIgor(o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner, o.proprietaire?.()),
         ...(ecrans.phrase ? { phraseMoment: ecrans.phrase } : {}),
         motsFr: path.join(o.publicDir, "site", "mur-mots-fr.txt"),
         ...(ecrans.ha ? { agir: (t, corps) => agirSurJeton({ ha: ecrans.ha!, log }, JETONS, t, corps) } : {}),

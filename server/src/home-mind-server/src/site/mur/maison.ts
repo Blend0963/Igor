@@ -22,6 +22,7 @@ import type { EtatHa } from "../../pieces/resolveurs.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
 import { NOM_PAR_DEFAUT, nomPropre, sansAdresse } from "./noms.js";
 import { plusQueLaRangee, saitFaire, type Sait } from "./capacites.js";
+import { estDateIso, ilYa, type PersoMaison } from "./maison-perso.js";
 
 export type Onglet = "lumieres" | "volets" | "tele" | "securite" | "autres" | "reseau";
 
@@ -54,6 +55,12 @@ export interface AppareilVu {
   joue?: string;
   /** La feuille d'options offre plus que la rangée : `source` (un lecteur qui ne fait que changer de source) ou `reglages`. */
   options?: "source" | "reglages";
+  /** Masquée (par défaut ou par la personne) : seulement rendue en mode modification, pour être remise à l'écran. */
+  masque?: boolean;
+  /** Montrer la ligne d'état sous le nom (jamais pour une scène, un script ou un bouton, sauf choix contraire). */
+  ligne?: boolean;
+  /** Depuis quand, dit en clair (« il y a 2 h »), pour un état qui est une date. */
+  depuis?: string;
 }
 
 /** Ce que le registre de Home Assistant dit (site/mur/registre.ts) ; absent : on regroupe par préfixe de nom. */
@@ -203,7 +210,23 @@ export function estReseau(id: string): boolean {
 }
 
 /** Les pièces de Home Assistant avec leurs appareils commandables et lisibles ; repli « Toute la maison ». */
-export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], lisible: (id: string) => boolean, registre?: RegistreHa): VueMaison {
+export interface OptionsVue { perso?: PersoMaison; /** Rendre aussi les tuiles masquées (mode modification). */ modifier?: boolean; maintenant?: number }
+const SANS_LIGNE = new Set(["scene", "script", "input_button"]);
+/** Les choix appliqués à une tuile : nom, masque (par défaut : ambiances et prises sans pièce), ligne d'état. */
+function personnaliser(a: AppareilVu, sansPiece: boolean, o: OptionsVue): AppareilVu {
+  const c = o.perso?.[a.entite];
+  const parDefaut = a.domaine === "script" || a.domaine === "input_button" || (a.domaine === "switch" && sansPiece);
+  const ligne = c?.ligne ?? !SANS_LIGNE.has(a.domaine);
+  const brut = a.etat;
+  const depuis = estDateIso(brut) ? ilYa(brut, o.maintenant ?? Date.now()) : undefined;
+  return {
+    ...a, nom: c?.nom ?? a.nom, ligne, masque: c?.masque ?? parDefaut,
+    // Jamais une date brute au mur : l'état d'une scène est la date de son dernier lancement.
+    ...(estDateIso(brut) ? { etat: "idle", ...(depuis ? { depuis } : {}) } : {}),
+  };
+}
+
+export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], lisible: (id: string) => boolean, registre?: RegistreHa, opt: OptionsVue = {}): VueMaison {
   const parId = new Map(etats.map((e) => [e.entity_id, e]));
   const garde = (id: string): EtatHa | undefined => {
     const e = parId.get(id);
@@ -212,6 +235,7 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
     if ((domaine(id) === "script" || domaine(id) === "input_button") && technique(e, registre)) return undefined;
     return e;
   };
+  const plafond = opt.modifier ? MAX_APPAREILS + 300 : MAX_APPAREILS;
   const vues: PieceVue[] = [];
   const vus = new Set<string>();
   let total = 0;
@@ -219,11 +243,13 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   for (const p of pieces.slice(0, MAX_PIECES)) {
     const appareils: AppareilVu[] = [];
     for (const id of p.entites) {
-      if (total >= MAX_APPAREILS || vus.has(id)) continue;
+      if (total >= plafond || vus.has(id)) continue;
       const e = garde(id);
       if (!e) continue;
+      const a = personnaliser(vu(e), false, opt);
+      if (a.masque && !opt.modifier) continue;
       vus.add(id); total++;
-      appareils.push(vu(e));
+      appareils.push(a);
     }
     if (!appareils.length) continue;
     let id = idPiece(p.nom);
@@ -234,11 +260,13 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   // Ce qui n'est rangé dans aucune pièce (ou aucune pièce connue) : « Toute la maison » / « Ailleurs ».
   const reste: AppareilVu[] = [];
   for (const e of etats) {
-    if (total >= MAX_APPAREILS) break;
+    if (total >= plafond) break;
     if (vus.has(e.entity_id) || !garde(e.entity_id)) continue;
     if (e.entity_id.startsWith("binary_sensor.igor_cle") || technique(e, registre)) continue;
+    const a = personnaliser(vu(e, undefined, registre), true, opt);
+    if (a.masque && !opt.modifier) continue;
     vus.add(e.entity_id); total++;
-    reste.push(vu(e, undefined, registre));
+    reste.push(a);
   }
   // Rangés par appareil, puis par nom : ce qui va ensemble se suit.
   reste.sort((a, b) => (a.appareil ?? a.nom).localeCompare(b.appareil ?? b.nom, "fr") || a.nom.localeCompare(b.nom, "fr"));
@@ -452,14 +480,14 @@ export function detailPiece(v: VueMaison, id: string, f: FabriqueJetons): Detail
   const p = id === "reseau" ? { id: "reseau", nom: "Réseau et home lab", appareils: v.reseau } : v.pieces.find((x) => x.id === id);
   if (!p) return undefined;
   // L'identifiant de l'appareil du registre ne quitte pas le serveur.
-  const appareils = p.appareils.map((a) => ({ ...pourLeMur(a), jetons: jetonsAppareil(a, f) }));
+  const appareils = p.appareils.map((a) => ({ ...pourLeMur(a), jetons: a.masque ? {} : jetonsAppareil(a, f) }));
   if (id === "reseau") {
     const machines = machinesReseau(p.appareils.map((a) => ({ ...a, jetons: jetonsAppareil(a, f) }))).map((m) => ({ ...m, details: m.details.map((x) => pourLeMur(x)) }));
     return { id: p.id, nom: p.nom, appareils: appareils.slice(0, 60), groupes: {}, machines, synthese: syntheseReseau(machines) };
   }
   const groupes: Commandes = {};
-  const lumieres = p.appareils.filter((a) => a.domaine === "light").map((a) => a.entite).slice(0, 20);
-  const volets = p.appareils.filter((a) => a.domaine === "cover" && a.onglet === "volets").map((a) => a.entite).slice(0, 20);
+  const lumieres = p.appareils.filter((a) => a.domaine === "light" && !a.masque).map((a) => a.entite).slice(0, 20);
+  const volets = p.appareils.filter((a) => a.domaine === "cover" && a.onglet === "volets" && !a.masque).map((a) => a.entite).slice(0, 20);
   const g = (nom: string, libelle: string, service: string, ids: string[], data?: Record<string, unknown>): void => {
     if (!ids.length) return;
     const t = f.service(libelle, service, ids, { repetable: true, ...(data ? { data } : {}) });

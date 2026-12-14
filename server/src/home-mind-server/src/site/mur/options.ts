@@ -169,5 +169,6 @@ export function optionsAppareil(e: EtatHa, f: FabriqueJetons, autres: (id: strin
     if (!v || faits.length >= 6) continue;
     faits.push({ libelle, valeur: unite ? `${v} ${unite}` : v });
   }
-  return { entite: id, titre: nom, etat: etat.slice(0, 40), faits, groupes };
+  // Jamais une date brute en sous-titre (l'état d'une scène est la date de son dernier lancement).
+  return { entite: id, titre: nom, etat: /^\d{4}-\d\d-\d\d[T ]\d\d:/.test(etat) ? "" : etat.slice(0, 40), faits, groupes };
 }

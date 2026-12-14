@@ -39,6 +39,7 @@ import { monterOptions } from "./options-route.js";
 import { monterChiffres } from "./chiffres.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
+import { memoirePerso, validerPerso, type MemoirePerso } from "./maison-perso.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { readFileSync } from "node:fs";
 import { maisonNoire, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
@@ -81,6 +82,10 @@ export interface DepsEcrans {
   registre?: () => RegistreHa | undefined;
   /** Ce que ce rôle (effectif, clé présente) lit et commande. */
   portee: (role: Role) => Promise<PorteeMur>;
+  /** Les choix de la Maison (mur_maison_perso) ; sans lui, en mémoire. */
+  perso?: MemoirePerso;
+  /** Le propriétaire de CET appareil est celui d'Igor (même condition que les pages du propriétaire, onglets.ts). */
+  proprietaireDIgor?: (appareil: string) => boolean;
   /** Le propriétaire du mur (Device.owner), pour l'agenda et « Envoyer au téléphone ». */
   proprietaire: (appareil: string) => string | undefined;
   /** L'agenda du jour de cette personne (heure de la maison). */
@@ -177,12 +182,35 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   // « La maison en chiffres » de l'accueil (chiffres.ts) : lecture seule.
   monterChiffres(router, { garde, portee: d.portee, etats: d.etats, pieces: d.pieces, ...(d.historiqueChiffres ? { historique: d.historiqueChiffres } : {}), now });
 
+  const perso = d.perso ?? memoirePerso(undefined);
+  const ecritures = new Map<string, number[]>();
+  const modifier = (req: AvecRole): boolean => req.query.modifier === "1";
+
+  router.get("/toile/maison/perso", (req: AvecRole, res: Response) => {
+    if (!garde(req, res)) return;
+    res.json({ perso: perso.lire() });
+  });
+  // Seulement le propriétaire d'Igor, clé présente ; 20 par minute et par mur.
+  router.put("/toile/maison/perso", express.json({ limit: "96kb" }), (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    if (!d.proprietaireDIgor?.(g.appareil)) { res.status(403).json({ error: "réservé au propriétaire d'Igor" }); return; }
+    const t = now(), recents = (ecritures.get(g.appareil) ?? []).filter((x) => t - x < 60_000);
+    if (recents.length >= 20) { res.status(429).json({ error: "trop de demandes" }); return; }
+    recents.push(t); ecritures.set(g.appareil, recents);
+    const v = validerPerso((req.body as { perso?: unknown } | undefined)?.perso);
+    if (!v) { res.status(400).json({ error: "bad request" }); return; }
+    try { perso.ecrire(v); } catch { res.status(500).json({ error: "écriture impossible" }); return; }
+    log(`[mur] ${g.appareil}: Maison personnalisée (${Object.keys(v).length} tuiles)`);
+    res.json({ perso: v });
+  });
+
   router.get("/toile/maison", async (req: AvecRole, res: Response) => {
     const g = garde(req, res);
     if (!g) return;
     try {
       const p = await d.portee(g.role);
-      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.(), { perso: perso.lire(), modifier: modifier(req), maintenant: now() });
       res.json({ pieces: v.pieces.map((x) => ({ ...x, appareils: x.appareils.map((a) => pourLeMur(a)) })), reseau: v.reseau.length > 0 });
     } catch {
       res.status(502).json({ error: "maison injoignable" });
@@ -199,7 +227,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     }
     try {
       const p = await d.portee(g.role);
-      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.());
+      const v = vueMaison(await d.etats(), d.pieces(), p.lisible, d.registre?.(), { perso: perso.lire(), modifier: modifier(req), maintenant: now() });
       const detail = detailPiece(v, id, jetonsPour(g.role, g.appareil, p));
       if (!detail) {
         res.status(404).json({ error: "pièce inconnue" });

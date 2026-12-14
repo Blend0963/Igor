@@ -66,6 +66,7 @@ export async function ouvrirMur(browser, opts = {}) {
     son: opts.son || null, sonGestes: [],
     // Les pièces d'Igor : en-têtes reçus par /toile/demander, touchers de /pieces/agir et leur réponse
     // (une fonction du corps reçu → [statut, corps]), la météo d'un lieu (/toile/meteo).
+    perso: {}, putsPerso: 0,
     entetes: [], agirs: [], agir: opts.agir || null, meteo: opts.meteo || null, meteos: [],
     // Écrans du mur (B1) : l'accueil, la maison, les Récents, les passages, les lieux d'igor-geo, les envois.
     accueil: opts.accueil || ACCUEIL, maison: opts.maison || MAISON, recents: opts.recents || [], passages: opts.passages || PASSAGES,
@@ -151,11 +152,20 @@ export async function ouvrirMur(browser, opts = {}) {
     // Écrans du mur (B1).
     if (p === "/site/app/mur/api/toile/accueil") return json(site.accueil);
     if (p === "/site/app/mur/api/toile/passages") return json(site.passages);
-    if (p === "/site/app/mur/api/toile/maison") return json({ pieces: site.maison.pieces.map(({ id, nom, appareils }) => ({ id, nom, appareils: appareils.map(({ jetons, ...a }) => a) })), reseau: !!site.maison.reseau });
+    if (p === "/site/app/mur/api/toile/options") return json({ options: { entite: "scene.cinema", titre: "Maison", etat: "", faits: [], groupes: [{ genre: "boutons", libelle: "Lancer", boutons: [{ libelle: "Lancer", jeton: "L".repeat(22) }] }] } });
+    // La Maison personnalisée (0.90.2) : le serveur applique les choix (site.perso) ; « masqueDefaut » / « ligneDefaut » = les défauts du serveur.
+    if (p === "/site/app/mur/api/toile/maison/perso") {
+      if (m === "PUT") { site.perso = JSON.parse(route.request().postData() || "{}").perso || {}; site.putsPerso++; return json({ perso: site.perso }); }
+      return json({ perso: site.perso });
+    }
+    const modif = new URL(route.request().url()).searchParams.get("modifier") === "1";
+    const perso = (a) => { const c = site.perso[a.entite] || {}, masque = c.masque ?? a.masqueDefaut ?? false; return { ...a, nom: c.nom ?? a.nom, masque, ligne: c.ligne ?? a.ligneDefaut ?? true }; };
+    const vue = (l) => l.map(perso).filter((a) => modif || !a.masque).map(({ masqueDefaut, ligneDefaut, ...a }) => a);
+    if (p === "/site/app/mur/api/toile/maison") return json({ pieces: site.maison.pieces.map(({ id, nom, appareils }) => ({ id, nom, appareils: vue(appareils).map(({ jetons, ...a }) => a) })).filter((x) => x.appareils.length), reseau: !!site.maison.reseau });
     if (p.startsWith("/site/app/mur/api/toile/maison/")) {
       const id = p.slice("/site/app/mur/api/toile/maison/".length);
       const d = id === "reseau" ? site.maison.reseau : site.maison.pieces.find((x) => x.id === id);
-      return d ? json({ groupes: {}, ...d }) : json({ error: "pièce inconnue" }, 404);
+      return d ? json({ groupes: {}, ...d, ...(id === "reseau" ? {} : { appareils: vue(d.appareils) }) }) : json({ error: "pièce inconnue" }, 404);
     }
     if (p === "/site/app/mur/api/toile/recents") return json({ recents: site.recents });
     if (p.startsWith("/site/app/mur/api/toile/recents/") && m === "POST") {

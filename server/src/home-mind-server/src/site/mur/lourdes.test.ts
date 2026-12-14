@@ -54,7 +54,9 @@ describe("les actions lourdes (§ 8)", () => {
   });
 
   it("scripts, scènes, automatisations, nives et opnsense sont lourds", () => {
-    expect(q("scene.turn_on", "scene.cinema")).toBeDefined();
+    // Lancer une scène : un toucher suffit ; les autres services de scène restent lourds.
+    expect(q("scene.turn_on", "scene.cinema")).toBeUndefined();
+    expect(q("scene.apply", "scene.cinema")).toBeDefined();
     expect(q("script.turn_on", "script.tout_eteindre")).toBeDefined();
     expect(q("script.tout_eteindre")).toBeDefined();
     expect(q("script.toggle", "script.x")).toBeDefined();

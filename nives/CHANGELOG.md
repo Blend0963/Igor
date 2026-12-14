@@ -4,6 +4,14 @@
 - **Rappels** : le bouton « Nouveau rappel » est rouge, pleine largeur ; les filtres passent à la ligne ; chaque rappel est une grande carte avec son menu à droite.
 - **Sport** : la liste des séances est une colonne de grandes cartes. Toucher une séance ouvre sa fiche en plein écran (chiffres, FIT, GPX, Renommer, suppression, carte sur plus de la moitié de la hauteur) ; « Retour » ramène à la liste. Le panneau ne se superpose plus à la liste, et « Records » ne chevauche plus les séances.
 - **Sport, tracé sur la carte** : le tracé reste vif sur le fond Mapbox Standard (il était presque noir, seul le satellite le montrait bien), avec un fin liseré clair dessous. Cela vaut aussi pour le site.
+- **Accueil** : « Tout éteindre » a la même hauteur que Minuteur, Rappel et les autres raccourcis, et le rectangle de teinte différente derrière la rangée a disparu (le dégradé est continu).
+- **Maison, scènes** : un seul toucher lance la scène, sans seconde confirmation (les serrures et l'alarme gardent la leur) ; plusieurs touchers de suite ne la lancent qu'une fois.
+- **Maison, ligne sous le nom** : plus de date brute ni d'« éteint » sans sens : aucune ligne pour les scènes, les ambiances et les boutons, et une date, quand on la demande, est écrite en clair (« il y a 2 h »).
+- **Maison, à votre main** : un bouton « Modifier » dans l'en-tête. Sur chaque tuile : masquer, renommer (avec le clavier du mur), afficher ou non la ligne d'état ; en bas de chaque section, « Ajouter » remet à l'écran ce qui est masqué. Les Ambiances sont vides tant que vous n'y avez rien ajouté, les prises sans pièce sont masquées au départ, les scènes sont toutes montrées. Vos choix sont gardés une fois pour toute la maison, et seul le propriétaire d'Igor (clé présente) peut les changer.
+- **Maison, fenêtre d'options** (appui long) : elle descend jusqu'au bas de l'écran, la barre passe par-dessus ; plus de date brute en sous-titre ni de « Lancer » en double.
+- **Volume** : quand de la musique joue, le bouton « Volume » de la fenêtre du volume devient « Ouvrir la musique ».
+- **Réponse d'Igor avec un itinéraire** : la petite carte n'a plus que ses deux boutons, « Ouvrir l'Explorer » et « Envoyer au téléphone », sur une seule rangée (« Épingler », « Plein écran » et le second « Envoyer au téléphone » sont retirés). Le fond de carte de cette petite carte reste le plan de secours (sans jeton Mapbox ici) : noté, non modifié.
+- **Explorer** : les stations-service avec leurs prix disparaissent au même zoom que les autres lieux.
 
 ## 0.90.1 — Retouches du mur
 
