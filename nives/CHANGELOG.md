@@ -17,6 +17,7 @@
 - **Réponses d'Igor** : le texte n'est plus redit en grand quand la pièce composée le reprend ; un lien Markdown coupé s'écrit avec le nom de la source, sans adresse ; un titre n'est plus coupé au milieu d'un mot ; le contenu défile en entier au-dessus du dock (rien de fixe) ; « Plein écran » disparaît partout, « Épingler » reste ; les cartes n'ont plus de rangée de boutons en plus des leurs.
 - **Tableaux composés** : une barre proportionnelle derrière les valeurs, la plus grande en évidence, et une ligne « Total » (kWh) ou « Moyenne » (W) quand l'unité de la colonne le dit.
 - **Boutons** : un toucher réussi n'affiche plus « Fait. » ni autre texte de succès (plus de décalage de la mise en page) ; seuls les échecs parlent.
+- **Défilement** : plus aucune barre de défilement visible (toile, pièces, pages des onglets) ; les rangées de pastilles de Maison défilent d'un bord à l'autre de l'écran, sans boîte qui les coupe ; les écrans Bureau, Pages et Musique défilent d'un bloc avec leur titre. Les pages des onglets (Agenda, Notes…) gardent pour l'instant leur titre fixe.
 - **Explorer** : les stations-service avec leurs prix disparaissent au même zoom que les autres lieux.
 
 ## 0.90.1 — Retouches du mur

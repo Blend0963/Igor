@@ -20,12 +20,14 @@
     ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 16px; font-size: 24px; border-radius: 16px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); min-width: 0; box-sizing: border-box; }",
     ".maison .ajouter { margin-top: 22px; } .maison .ajouter > .t { color: var(--t-dim); font-size: 24px; margin-bottom: 10px; } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 10px; }",
     ".maison .ajouter button { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 36px; background: var(--t-card); border: 1px dashed var(--t-dim); color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
-    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }",
+    // Les rangées défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
+    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite.
+    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; margin: 0 -40px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after, .maison .onglets::after { content: ''; flex: 0 0 1px; }",
     ".maison .piece-tuile { flex: none; position: relative; height: 76px; padding: 0 28px; border-radius: 38px; background: var(--t-card); border: 2px solid transparent; color: var(--t-fg); font-size: 27px; }",
     ".maison .piece-tuile.on { background: #34302b; border-color: var(--t-fg); font-weight: 600; }",
     ".maison .piece-tuile.actif::after { content: ''; position: absolute; top: 10px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
     ".maison .resume { color: var(--t-dim); font-size: 24px; margin: 12px 4px 10px; } .maison .resume.actif { color: var(--t-amber); }",
-    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }",
+    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -40px 6px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; }",
     ".maison .onglets button { flex: none; height: 60px; min-width: 60px; padding: 0 22px; font-size: 23px; border-radius: 30px; background: transparent; border: 1px solid var(--t-line); color: var(--t-dim); }",
     ".maison .onglets button.on { " + TOILE_CHOISI + " }",
     ".maison .onglets[hidden], .maison .pieces[hidden] { display: none; }",

@@ -11,11 +11,11 @@
   // Tout texte passe par el() (textContent) ; aucune adresse d'image venue d'ailleurs : seulement les
   // identifiants du relais du site. B1 branche son interrupteur Maison/Travail sur window.IgorToileB2.
   var TOILE_B2_CSS = [
-    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
     ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
     ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
-    ".ecran-b2 .corps { flex: 1; min-height: 0; overflow: auto; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 20px; touch-action: pan-y; }",
+    ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 20px; touch-action: pan-y; }",
     ".ecran-b2 .bloc { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; }",
     ".ecran-b2 .bloc > .t { color: var(--t-dim); font-size: 24px; letter-spacing: 0.04em; }",
     ".ecran-b2 .grand { font-size: 36px; line-height: 1.25; }",

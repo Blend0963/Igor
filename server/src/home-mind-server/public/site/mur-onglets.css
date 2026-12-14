@@ -143,3 +143,7 @@ html.mur .mh .mt { flex: 1 0 100%; }
 html.mur .mh .ma { flex: 1 0 100%; }
 html.mur .mh .retour-liste { flex: 0 0 auto; }
 html.mur .carte .sans-fond { top: auto; bottom: 12px; left: 16px; right: 16px; }
+
+/* 0.90.2 : aucune barre de défilement visible dans les pages du mur ; le défilement au doigt reste */
+html.mur, html.mur * { scrollbar-width: none; }
+html.mur *::-webkit-scrollbar, html.mur::-webkit-scrollbar { display: none; width: 0; height: 0; }
