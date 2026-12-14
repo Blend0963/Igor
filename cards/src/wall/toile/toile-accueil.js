@@ -97,6 +97,7 @@
     var alerte = el("div", "alerte", vue);
     var zoneMoments = el("div", "moments", vue); zoneMoments.hidden = true;
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
+    var reveil = toileReveilCarte(vue, pan, toile, function () { if (nav.relire) nav.relire(); });
     var chiffres = toileChiffres(vue, toile), chiffresA = 0;
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
@@ -302,6 +303,7 @@
     }
     function dessiner(a) {
       // Composé : « En ce moment » remplace l'agenda et l'épinglé de l'ancienne réponse.
+      reveil.donner(a.reveil);
       var compose = Array.isArray(a.moments);
       if (compose) toileMoments(zoneMoments, optionsMoments(a)); else { zoneMoments.replaceChildren(); zoneMoments.hidden = true; }
       agenda.replaceChildren();
@@ -376,7 +378,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
+        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }

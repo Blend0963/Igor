@@ -12,6 +12,7 @@
  *   position           cover.set_cover_position entier 0..100
  *   volume_level       media_player.volume_set  réel 0..1 (deux décimales)
  *   temperature        climate.set_temperature  réel, dans les bornes de l'entité (0..40 au plus, une décimale)
+ *   time               time.set_value           « HH:MM » (00:00..23:59), envoyé à Home Assistant en « HH:MM:00 » (le réveil)
  *
  * Le couple service-clé et les limites extérieures sont une liste fermée ici : des bornes écrites dans le jeton
  * ne peuvent jamais les élargir. Le droit (`peutAppeler`, rôle effectif selon la clé) est recalculé au toucher
@@ -26,6 +27,7 @@ export type Borne =
   | { genre: "entier"; min: number; max: number }
   | { genre: "reel"; min: number; max: number }
   | { genre: "rgb" }
+  | { genre: "heure" }
   | { genre: "choix"; choix: string[] };
 
 type Regle = { services: readonly string[]; genre: Borne["genre"]; min?: number; max?: number; decimales?: number };
@@ -40,6 +42,7 @@ export const CLES_VALEUR: Readonly<Record<string, Regle>> = {
   position: { services: ["cover.set_cover_position"], genre: "entier", min: 0, max: 100 },
   volume_level: { services: ["media_player.volume_set"], genre: "reel", min: 0, max: 1, decimales: 2 },
   temperature: { services: ["climate.set_temperature"], genre: "reel", min: 0, max: 40, decimales: 1 },
+  time: { services: ["time.set_value"], genre: "heure" },
 };
 
 export const CHOIX_MAX = 12;
@@ -59,6 +62,7 @@ function lireBorne(regle: Regle, b: unknown): Borne | undefined {
   const o = b as Record<string, unknown>;
   if (o.genre !== regle.genre) return undefined;
   if (regle.genre === "rgb") return { genre: "rgb" };
+  if (regle.genre === "heure") return { genre: "heure" };
   if (regle.genre === "choix") {
     const c = o.choix;
     if (!Array.isArray(c) || !c.length || c.length > CHOIX_MAX || !c.every((x) => typeof x === "string" && x.length >= 1 && x.length <= 60)) return undefined;
@@ -105,6 +109,8 @@ export function valeurBornee(cle: string, borne: Borne, v: unknown): unknown {
       return Array.isArray(v) && v.length === 3 && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 255) ? [...v] : undefined;
     case "choix":
       return typeof v === "string" && borne.choix.includes(v) ? v : undefined;
+    case "heure":
+      return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? `${v}:00` : undefined;
     default:
       return undefined;
   }
@@ -112,7 +118,7 @@ export function valeurBornee(cle: string, borne: Borne, v: unknown): unknown {
 
 /** Une valeur de démonstration (la borne basse) : pour vérifier le droit au moment de fabriquer le jeton. */
 export function valeurExemple(b: Borne): unknown {
-  return b.genre === "rgb" ? [255, 255, 255] : b.genre === "choix" ? b.choix[0] : b.min;
+  return b.genre === "rgb" ? [255, 255, 255] : b.genre === "heure" ? "00:00" : b.genre === "choix" ? b.choix[0] : b.min;
 }
 
 enregistrerActionPiece(OUTIL_VALEUR, {

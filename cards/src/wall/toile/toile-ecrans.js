@@ -79,10 +79,12 @@
       confirmer: function (q) { return window.IgorConfirmer(q); },
       agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); }
     });
-    var veilleSonnette = null;
+    var veilleSonnette = null, vite = false, lectureVite = null;
+    // Le réveil qui sonne passe devant tout, l'Accueil caché ou non ; sa lecture s'accélère quand il approche (3 s).
+    var sonneReveil = toileReveilSonne(parent, toile, function () { lireAccueil(); });
     function lireSonnette() {
       if (!boite.hidden) { sonnette.cacher(); return; }
-      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); sonneReveil.donner(a && a.reveil); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
     }
     var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
@@ -121,6 +123,7 @@
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
+        sonneReveil.donner(a.reveil); vite = toileReveilProche(a.reveil);
         nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {
@@ -141,6 +144,7 @@
         lireAccueil();
         clearInterval(lecture); clearInterval(retour);
         lecture = setInterval(lireAccueil, 10000);
+        clearInterval(lectureVite); lectureVite = setInterval(function () { if (vite && !boite.hidden) lireAccueil(); }, 3000);
         retour = setInterval(function () {
           if (boite.hidden) return;
           accueil.tic();
@@ -149,7 +153,7 @@
       },
       cacher: function () {
         boite.hidden = true;
-        clearInterval(lecture); clearInterval(retour);
+        clearInterval(lecture); clearInterval(retour); clearInterval(lectureVite);
         maison.cacher(); explorer.cacher(); nuit.cacher(); accueil.cacher();
       },
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
