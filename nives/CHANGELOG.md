@@ -1,3 +1,9 @@
+## 0.90.6 — Les notifications du téléphone sur le mur
+
+- **La cloche du mur montre aussi les notifications de votre téléphone** (WhatsApp, SMS…), dans une section « Téléphone » : l'application, l'expéditeur, le texte et l'heure, avec le nombre de non lus. Seulement quand la clé est posée, et seulement celles du téléphone du propriétaire du mur. Le site ne les garde qu'en mémoire (ni disque, ni journal, ni Home Assistant, ni Igor).
+- Pour l'instant, ce sont les 5 dernières que l'application envoie déjà (pour l'autoradio), et la lecture seule : « Répondre » et « Marquer lu » viendront avec la prochaine version de l'application, avec le composeur et les appels en haut-parleur.
+- **Testé** : essais du cœur (clé posée, clé retirée) et banc de la cloche. **Pas encore sur le vrai mur.**
+
 ## 0.90.5 — La barre du mur en icônes
 
 - **La barre du bas du mur est plus sobre** : Accueil, Maison et Tout deviennent des boutons ronds à icône seule, comme Son et Notifications. Seul « Demander à Igor » garde son texte (le gros bouton rouge, inchangé) ; le bouton d'extinction garde son rond rouge. Le nom de chaque bouton reste annoncé aux outils d'accessibilité et s'affiche en bulle au survol.

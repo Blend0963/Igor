@@ -131,6 +131,8 @@ export function brancherMur(o: {
   roles: readonly Role[];
   devices: DeviceRegistry;
   messages?: DeviceMessages;
+  /** Les notifications du téléphone du propriétaire, pour la cloche du mur (site/phone-bridge.ts). */
+  telephone?: { messagesDe(owner: string): { nonLus: number; liste: { app: string; de: string; texte: string; a: number }[] } | undefined };
   readState: LireEtat;
   host: string;
   trustedProxies: readonly string[];
@@ -348,7 +350,7 @@ export function brancherMur(o: {
     cartes: o.cardsFile,
     api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []),
       ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
-      /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), devices: o.devices, readState: o.readState, log })],
+      /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), ...(o.telephone ? { telephone: o.telephone } : {}), devices: o.devices, readState: o.readState, log })],
     log,
   }));
 

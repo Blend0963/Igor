@@ -710,7 +710,7 @@ if (siteRolesFile && siteProxies.length) {
       const { entitiesShown } = await import("./site/shown.js");
       const murCardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
       mur = brancherMur({
-        app, roles, devices, messages: deviceMessages, readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
+        app, roles, devices, messages: deviceMessages, ...(phoneBridge ? { telephone: phoneBridge } : {}), readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
         // « Tout ce qu'a le téléphone » (L4) : clé présente, l'API du site pour le PROPRIÉTAIRE du mur, sous

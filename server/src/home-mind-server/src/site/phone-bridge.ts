@@ -321,6 +321,23 @@ export class PhoneBridge implements PhoneAccess {
     return rest;
   }
 
+  /**
+   * Les messages du téléphone de `owner` (le plus récent état frais d'un téléphone actif `phone: "tout"`
+   * dont `owner` est le même), pour le mur de ce propriétaire (site/mur/notifications.ts). En mémoire seulement.
+   */
+  messagesDe(owner: string): { nonLus: number; liste: { app: string; de: string; texte: string; a: number }[] } | undefined {
+    if (!owner) return undefined;
+    const now = this.now();
+    let best: { data: Record<string, unknown>; receivedAt: number } | undefined;
+    for (const d of this.active()) {
+      if (d.owner !== owner || this.roleOf(d)?.phone !== "tout") continue;
+      const s = this.phoneStates.get(d.id);
+      if (!s || now - s.receivedAt >= PHONE_STATE_FRESH || !s.data.messages) continue;
+      if (!best || s.receivedAt > best.receivedAt) best = s;
+    }
+    return best?.data.messages as { nonLus: number; liste: { app: string; de: string; texte: string; a: number }[] } | undefined;
+  }
+
   /** A head unit's stream opens: the freshest state of a phone that lets itself be driven. */
   private atOpening(device: Device): Outgoing[] {
     if (this.roleOf(device)?.phone !== "telecommande") return [];

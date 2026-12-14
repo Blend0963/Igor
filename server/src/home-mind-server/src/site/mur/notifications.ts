@@ -215,6 +215,11 @@ export interface NotificationsMurDeps {
   messages?: { onEveryNotification(listener: (devices: Device[], note: NotePartie) => void): void };
   devices: { list(): Device[] };
   journal?: JournalNotifications;
+  /**
+   * Les notifications du téléphone du propriétaire du mur (le bloc `messages` de `POST /site/app/telephone`,
+   * site/phone-bridge.ts), en mémoire seulement ; données au mur clé présente (la garde de la route).
+   */
+  telephone?: { messagesDe(owner: string): { nonLus: number; liste: { app: string; de: string; texte: string; a: number }[] } | undefined };
   readState: LireEtat;
   now?: () => number;
   log?: (ligne: string) => void;
@@ -321,7 +326,10 @@ export function createNotificationsMurRouter(d: NotificationsMurDeps): Router {
       lignes.push({ jeton: jetons.pour(g.appareil, "igor", e.id), source: e.source, titre: e.titre, texte: e.texte, a: e.a, ...(e.ouvre ? { ouvre: e.ouvre } : {}) });
     }
     lignes.sort((x, y) => y.a - x.a);
-    res.json({ notifications: sansDoublons(lignes).slice(0, NOTIFICATIONS_MAX), maison });
+    // Sans l'identifiant du téléphone : seulement l'application, l'expéditeur, le texte et l'heure.
+    const m = proprietaire ? d.telephone?.messagesDe(proprietaire) : undefined;
+    const telephone = m ? { nonLus: m.nonLus, liste: m.liste.map((x) => ({ app: x.app, de: x.de, texte: x.texte, a: x.a })) } : null;
+    res.json({ notifications: sansDoublons(lignes).slice(0, NOTIFICATIONS_MAX), maison, telephone });
   });
 
   /** Efface ce que vise un jeton ; "inconnu" (expiré, d'un autre mur), "echec" (Home Assistant), sinon "ok". */

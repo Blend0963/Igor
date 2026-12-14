@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.90.5";
+  var GPS_CARD_VERSION = "0.90.6";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -26193,7 +26193,25 @@
           x.addEventListener("click", function () { effacer(n, x, l); });
         });
       });
-      if (!ns.length) el("div", "n-vide", liste, "Aucune notification.");
+      // Les notifications du téléphone du propriétaire (clé posée) : lecture seule, sans effacer.
+      var tel = etat && etat.telephone;
+      if (tel && tel.liste.length) {
+        var st = el("div", "n-sec", liste, "Téléphone");
+        st.dataset.source = "telephone";
+        el("i", "", st, tel.nonLus ? tel.nonLus + " non lu" + (tel.nonLus > 1 ? "s" : "") : "");
+        el("b", "", st, String(tel.liste.length));
+        tel.liste.forEach(function (m) {
+          var lt = el("div", "n", liste);
+          lt.dataset.source = "telephone";
+          var ct = el("button", "n-corps", lt); ct.type = "button";
+          var ht = el("div", "n-haut", ct);
+          el("span", "n-h", ht, notifsHeure(m.a));
+          el("span", "n-t", ht, String(m.app || "") + (m.de ? " · " + m.de : ""));
+          if (m.texte) el("div", "n-x", ct, String(m.texte));
+          ct.addEventListener("click", function () { lt.classList.toggle("ouverte"); });
+        });
+      }
+      if (!ns.length && !(tel && tel.liste.length)) el("div", "n-vide", liste, "Aucune notification.");
       if (etat && etat.maison === "injoignable") el("div", "n-panne", liste, "Home Assistant ne répond pas : ses notifications manquent ici.");
     }
     function recevoir(j) {
@@ -26202,7 +26220,8 @@
       // Une notification plus récente que tout ce qu'a vu cette page (pas au premier chargement) : la cloche oscille.
       if (etat && max > plusRecente && max > notifsVu()) sonner();
       plusRecente = Math.max(plusRecente, max);
-      etat = { notifications: ns, maison: j.maison };
+      var t = j.telephone && Array.isArray(j.telephone.liste) ? j.telephone : null;
+      etat = { notifications: ns, maison: j.maison, telephone: t ? { nonLus: Number(t.nonLus) || 0, liste: t.liste.filter(function (m) { return m && typeof m.a === "number"; }) } : null };
       bouton.hidden = false;
       if (ouvert) { notifsMarquerVu(max); if (!enCours) dessinerPanneau(); }
       dessinerBouton();

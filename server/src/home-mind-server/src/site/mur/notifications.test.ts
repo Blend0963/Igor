@@ -51,6 +51,7 @@ beforeEach(async () => {
       return m.map((x) => (x.type === "persistent_notification/get" ? persistantes : undefined));
     },
     messages, devices: { list: () => devices }, journal,
+    telephone: { messagesDe: (owner: string) => (owner === "proprietaire" ? { nonLus: 3, liste: [{ id: "7d0e8c1a-1b2c-4d3e-8f90-123456789abc", app: "WhatsApp", de: "Paul", texte: "On mange à 20 h ?", a: horloge - 5000, repondre: true }] } : undefined) },
     readState: (id) => (id === "binary_sensor.igor_cle" ? { state: cle } : undefined),
     now: () => horloge,
   }));
@@ -223,5 +224,20 @@ describe("le même rappel dans Igor et dans Maison", () => {
       { source: "maison", titre: "Mise à jour", texte: "Une mise à jour est prête", a: t },
     ];
     expect(sansDoublons(l).map((x) => x.source + ":" + x.texte)).toEqual(["igor:Sortir les poubelles", "maison:Sortir les poubelles", "maison:Une mise à jour est prête"]);
+  });
+});
+
+describe("les notifications du téléphone au mur", () => {
+  it("rend celles du téléphone du propriétaire du mur, clé présente", async () => {
+    const { statut, j } = await lire();
+    expect(statut).toBe(200);
+    expect(j.telephone).toEqual({ nonLus: 3, liste: [{ app: "WhatsApp", de: "Paul", texte: "On mange à 20 h ?", a: horloge - 5000 }] });
+    expect(JSON.stringify(j)).not.toContain("7d0e8c1a");
+  });
+  it("ne rend rien clé retirée", async () => {
+    cle = "off";
+    const { statut, j } = await lire();
+    expect(statut).not.toBe(200);
+    expect(JSON.stringify(j ?? {})).not.toContain("WhatsApp");
   });
 });
