@@ -141,11 +141,35 @@ def test_client_vivant_poste_signe():
 
 def test_ecran_relancer_ferme_le_navigateur_du_kiosque_sans_shell(monkeypatch):
     monkeypatch.delenv("IGOR_MUR_RELANCE", raising=False)
-    ex, journal = Executeur(0), []
-    e = Ecran(executer=ex, log=journal.append)
+    ex, journal = Executeur(0, 1), []   # pkill : fermé ; pgrep : plus rien
+    e = Ecran(executer=ex, log=journal.append, dormir=lambda s: None)
     e.traiter(json.dumps({"kind": "relancer"}))
-    assert ex.appels == [["pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser("~/.local/share/igor-mur/"))]]
+    motif = "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser("~/.local/share/igor-mur/"))
+    assert ex.appels == [["pkill", "-u", str(os.getuid()), "-f", "--", motif],
+                         ["pgrep", "-u", str(os.getuid()), "-f", "--", motif]]
     assert journal[-1] == "écran : navigateur du kiosque fermé, kiosque.sh le relance"
+
+
+def test_ecran_relancer_tue_un_navigateur_fige(monkeypatch):
+    """Un Firefox figé ignore la demande polie (SIGTERM) : au bout de 10 s, il est tué (SIGKILL)."""
+    monkeypatch.delenv("IGOR_MUR_RELANCE", raising=False)
+    pauses = []
+    ex, journal = Executeur(0, *([0] * 10), 0), []   # pkill ; pgrep : toujours là (10 relevés) ; pkill -KILL
+    e = Ecran(executer=ex, log=journal.append, dormir=pauses.append)
+    assert e.relancer() is True
+    motif = "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser("~/.local/share/igor-mur/"))
+    assert ex.appels[0] == ["pkill", "-u", str(os.getuid()), "-f", "--", motif]
+    assert ex.appels[1:-1] == [["pgrep", "-u", str(os.getuid()), "-f", "--", motif]] * 10
+    assert ex.appels[-1] == ["pkill", "-KILL", "-u", str(os.getuid()), "-f", "--", motif]
+    assert sum(pauses) == 10
+    assert "figé" in journal[-1]
+
+
+def test_ecran_relancer_sans_navigateur_ne_tue_rien(monkeypatch):
+    monkeypatch.delenv("IGOR_MUR_RELANCE", raising=False)
+    ex, journal = Executeur(1), []   # pkill : rien à fermer
+    assert Ecran(executer=ex, log=journal.append, dormir=lambda s: None).relancer() is False
+    assert len(ex.appels) == 1
 
 
 def test_ecran_relancer_commande_reglable_et_panne(monkeypatch):
