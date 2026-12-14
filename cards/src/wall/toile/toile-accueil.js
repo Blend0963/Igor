@@ -22,7 +22,7 @@
     eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
   };
   var TOILE_ACCUEIL_CSS = [
-    ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
+    ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor.longue { font-size: 31px; } .accueil .phrase-igor.tres-longue { font-size: 27px; line-height: 1.25; } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
     ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
     // L'heure et la date ne prennent que leur largeur : le vide à leur droite n'ouvre pas l'agenda.
     ".accueil .heure.ouvrable, .accueil .date.ouvrable { width: fit-content; max-width: 100%; }",
@@ -97,6 +97,7 @@
     var alerte = el("div", "alerte", vue);
     var zoneMoments = el("div", "moments", vue); zoneMoments.hidden = true;
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
+    var reveil = toileReveilCarte(vue, pan, toile, function () { if (nav.relire) nav.relire(); });
     var chiffres = toileChiffres(vue, toile), chiffresA = 0;
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
@@ -212,6 +213,8 @@
         if (!j) return;
         var t = typeof j.phrase === "string" ? j.phrase.replace(/\s+/g, " ").trim().slice(0, 300) : "";
         phraseIgor.replaceChildren();
+        // 0.90.3 : jamais de « … » : la phrase entière, un peu plus petite quand elle est longue.
+        phraseIgor.className = "phrase-igor" + (t.length > 170 ? " tres-longue" : t.length > 110 ? " longue" : "");
         if (!t) return;
         var mot = typeof j.mot === "string" && j.mot ? j.mot : "", i = mot ? t.indexOf(mot) : -1;
         if (i < 0) { phraseIgor.textContent = t; return; }
@@ -300,6 +303,7 @@
     }
     function dessiner(a) {
       // Composé : « En ce moment » remplace l'agenda et l'épinglé de l'ancienne réponse.
+      reveil.donner(a.reveil);
       var compose = Array.isArray(a.moments);
       if (compose) toileMoments(zoneMoments, optionsMoments(a)); else { zoneMoments.replaceChildren(); zoneMoments.hidden = true; }
       agenda.replaceChildren();
@@ -374,7 +378,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
+        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }

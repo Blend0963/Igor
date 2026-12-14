@@ -49,6 +49,8 @@ export interface ActionGardee {
   usage: "unique" | "repetable";
   /** Un toucher est en cours (réservé avant tout `await`) : un second toucher simultané est refusé. */
   enCours?: boolean;
+  /** Posé par le mur pour le toucher d'une tuile de scène (jetons-mur.ts) : seul ce jeton lance la scène sans question. */
+  toucher?: boolean;
   /** La question d'une action lourde posée pour ce jeton : son nonce, à rendre avec `confirme: true`. */
   nonce?: { valeur: string; expire: number };
 }
@@ -80,7 +82,7 @@ export class JetonsAction {
   }
 
   /** Fabrique un jeton ; il vit `duree` ms (2 min par défaut). */
-  creer(a: { acteur: Acteur; libelle: string; outil: string; arguments: Record<string, unknown>; usage?: "unique" | "repetable"; duree?: number }): string {
+  creer(a: { acteur: Acteur; libelle: string; outil: string; arguments: Record<string, unknown>; usage?: "unique" | "repetable"; duree?: number; toucher?: boolean }): string {
     this.balayer(cleActeur(a.acteur));
     const jeton = randomBytes(16).toString("base64url");
     this.actions.set(jeton, {
@@ -89,6 +91,7 @@ export class JetonsAction {
       arguments: JSON.parse(JSON.stringify(a.arguments ?? {})) as Record<string, unknown>,
       expire: this.now() + (a.duree ?? DUREE_JETON_MS),
       usage: a.usage ?? "unique",
+      ...(a.toucher ? { toucher: true } : {}),
     });
     return jeton;
   }

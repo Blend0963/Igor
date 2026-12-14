@@ -13,7 +13,7 @@ import { questionLourde } from "./lourdes.js";
 
 export interface FabriqueJetons {
   /** Un jeton `call_service` pour ces entités, ou undefined (refusé au rôle, mal formé). */
-  service: (libelle: string, service: string, entites: readonly string[], o?: { data?: Record<string, unknown>; repetable?: boolean }) => string | undefined;
+  service: (libelle: string, service: string, entites: readonly string[], o?: { data?: Record<string, unknown>; repetable?: boolean; toucher?: boolean }) => string | undefined;
   /**
    * Un jeton « avec valeur » (pieces/agir-valeur.ts) pour UNE entité : la page envoie la valeur au toucher, bornée par
    * `borne` et la liste fermée des clés. Répétable (un curseur), 2 minutes. Jamais pour une action lourde (portail,
@@ -29,7 +29,7 @@ export function fabriqueJetons(acteur: Acteur, droits: DroitsAction, jetons: Jet
       if (i < 1 || !entites.length) return undefined;
       const args: Record<string, unknown> = { domain: service.slice(0, i), service: service.slice(i + 1), entity_id: [...entites].slice(0, 20), ...(o?.data ? { data: o.data } : {}) };
       if (!actionPermise("call_service", args, droits)) return undefined;
-      return jetons.creer({ acteur, libelle: libelle.slice(0, 60), outil: "call_service", arguments: args, usage: o?.repetable ? "repetable" : "unique" });
+      return jetons.creer({ acteur, libelle: libelle.slice(0, 60), outil: "call_service", arguments: args, usage: o?.repetable ? "repetable" : "unique", ...(o?.toucher ? { toucher: true } : {}) });
     },
     valeur: (libelle, service, entite, cle, borne) => {
       const i = service.indexOf(".");

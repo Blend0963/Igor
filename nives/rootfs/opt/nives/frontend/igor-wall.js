@@ -4817,7 +4817,8 @@
         ".grid.over > div { pointer-events: auto; width: 270px; max-height: 60%; overflow-y: auto; background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); padding: 6px 9px; }",
         ".grid.over > div:empty { display: none; }",
         "svg.map { width: 100%; display: block; }",
-        ".land { fill: var(--track); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }",
+        // --land / --land-line : posés par le mur (toile-homelab.js) pour des terres bien visibles ; sinon les couleurs du thème.
+        ".land { fill: var(--land, var(--track)); stroke: var(--land-line, var(--line)); stroke-width: var(--land-w, 1); vector-effect: non-scaling-stroke; }",
         "svg.map { touch-action: none; cursor: grab; }",
         ".zoom { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 1; }",
         ".zoom button { background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); color: var(--fg); font: inherit; font-size: calc(11px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 2px 8px; cursor: pointer; }",
@@ -6751,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.90.2";
+  var GPS_CARD_VERSION = "0.90.3";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -26546,6 +26547,129 @@
       oublier: function () { corps.replaceChildren(); carte.hidden = true; carte.classList.remove("grand"); }
     };
   }
+  // ----- Le réveil sur le mur (0.90.3) : l'intégration « Alarm Clocks » de Home Assistant, déjà réglée -----
+  // GET /toile/accueil donne `reveil` (rien : aucune carte) : { nom, actif, heure, prochain?, sonne, etat?, jours[],
+  // jeton: { actif, heure, repeter, arreter } }. Aucune commande dans la page : des jetons ⚡ (POST /pieces/agir), dont
+  // celui de l'heure reçoit « HH:MM » en valeur. Tout texte passe par el() (textContent).
+  //   - la carte de l'Accueil : la prochaine sonnerie (ou « Éteint »), un toucher ouvre la fenêtre de réglage ;
+  //   - la fenêtre : l'heure (heures ±1, minutes ±5), les jours, l'activation ;
+  //   - la sonnerie : en grand devant tout, « Répéter » et « Arrêter », sans confirmation.
+  var TOILE_REVEIL_CSS = [
+    ".accueil .carte.reveil { display: flex; align-items: center; gap: 22px; cursor: pointer; } .accueil .carte.reveil[hidden] { display: none; }",
+    ".accueil .carte.reveil .h { font: 300 64px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
+    ".accueil .carte.reveil .d { flex: 1; font-size: 26px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 28px; }",
+    ".accueil .panneau-reveil { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 26; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 28px; display: flex; flex-direction: column; gap: 20px; } .accueil .panneau-reveil[hidden] { display: none; }",
+    ".accueil .panneau-reveil .t { font-size: 30px; } .accueil .panneau-reveil button { min-height: 84px; font-size: 28px; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
+    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 14px; } .accueil .panneau-reveil .reglage button { width: 84px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 96px var(--t-num); min-width: 150px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 80px var(--t-num); font-style: normal; }",
+    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 10px; }",
+    ".accueil .panneau-reveil .jours { display: flex; gap: 10px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    ".accueil .panneau-reveil .bas-r { display: flex; gap: 12px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    ".reveil-sonne { position: absolute; inset: 0; z-index: 2000; background: rgba(8, 8, 8, 0.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; color: var(--t-fg); } .reveil-sonne[hidden] { display: none; }",
+    ".reveil-sonne .h { font: 300 260px var(--t-num); line-height: 1; } .reveil-sonne .n { font-size: 38px; color: var(--t-amber); letter-spacing: 0.08em; }",
+    ".reveil-sonne .rangee { display: flex; gap: 24px; width: 880px; max-width: 90%; } .reveil-sonne button { flex: 1; min-height: 190px; font-size: 52px; border-radius: 40px; border: 2px solid var(--t-line); background: var(--t-card2); color: var(--t-fg); } .reveil-sonne button.arret { border-color: var(--t-amber); color: var(--t-amber); } .reveil-sonne button:disabled { opacity: 0.5; }"
+  ].join("\n");
+  var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
+  // « demain à 07:30 », « aujourd'hui à 07:30 », « lundi à 07:30 » : la prochaine sonnerie dite simplement.
+  function toileReveilProchain(iso, maintenant) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var n = new Date(maintenant || Date.now()), j0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    var j1 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), ecart = Math.round((j1 - j0) / 86400000);
+    var h = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    return (ecart === 0 ? "aujourd'hui" : ecart === 1 ? "demain" : TOILE_REVEIL_JOURS[d.getDay()]) + " à " + h;
+  }
+  // Le moment où la lecture de l'accueil s'accélère : la sonnerie en cours, ou une dans les 10 minutes.
+  function toileReveilProche(r, maintenant) {
+    if (!r) return false;
+    if (r.sonne) return true;
+    var t = r.prochain ? Date.parse(r.prochain) : NaN, n = maintenant || Date.now();
+    return !isNaN(t) && t - n < 600000 && t - n > -600000;
+  }
+  function toileReveilAgir(toile, jeton, relire) {
+    var etat = el("span", "p-etat", null);
+    return piecesAgir(toile.contexte(), jeton, el("div", "", null), etat, false).then(function (ok) { if (relire) relire(); return ok; });
+  }
+  // La carte et la fenêtre de réglage (dans l'Accueil).
+  function toileReveilCarte(vue, pan, toile, relire) {
+    var carte = el("div", "carte reveil", vue); carte.hidden = true;
+    carte.setAttribute("role", "button"); carte.tabIndex = 0;
+    var h = el("span", "h", carte), d = el("span", "d", carte);
+    var fen = el("div", "panneau-reveil", pan); fen.hidden = true;
+    var courant = null, edition = null, ouvert = false;
+    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; dessiner(); }
+    function fermer() { ouvert = false; fen.hidden = true; }
+    carte.addEventListener("click", ouvrir);
+    carte.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrir(); } });
+    function bouton(parent, cls, texte, f, label) {
+      var b = el("button", cls, parent, texte); b.type = "button";
+      if (label) b.setAttribute("aria-label", label);
+      b.addEventListener("click", f);
+      return b;
+    }
+    function dessiner() {
+      var r = courant;
+      if (!r) { carte.hidden = true; fermer(); return; }
+      carte.hidden = false;
+      carte.classList.toggle("eteint", !r.actif);
+      h.textContent = r.heure;
+      d.replaceChildren();
+      el("b", "", d, r.nom || "Réveil");
+      d.appendChild(document.createTextNode(r.etat === "repetition" ? "En répétition" : r.actif ? (r.prochain ? "Prochaine sonnerie : " + toileReveilProchain(r.prochain) : "Allumé") : "Éteint"));
+      if (!ouvert || !edition) return;
+      fen.replaceChildren();
+      el("div", "t", fen, (r.nom || "Réveil") + " : régler");
+      var reg = el("div", "reglage", fen);
+      function pad(n) { return ("0" + n).slice(-2); }
+      function col(libelle, pas, i, mod) {
+        var c = el("div", "colonne", reg);
+        bouton(c, "", "+", function () { edition[i] = (edition[i] + pas + mod) % mod; dessiner(); }, libelle + " en plus");
+        el("b", "", c, pad(edition[i]));
+        bouton(c, "", "−", function () { edition[i] = (edition[i] - pas + mod) % mod; dessiner(); }, libelle + " en moins");
+      }
+      col("Heures", 1, 0, 24); el("i", "", reg, ":"); col("Minutes", 5, 1, 60);
+      if (r.jours && r.jours.length) {
+        var js = el("div", "jours", fen);
+        r.jours.forEach(function (j) {
+          var b = bouton(js, j.on ? "on" : "", j.nom, function () { if (j.jeton) toileReveilAgir(toile, j.jeton, relire); });
+          b.disabled = !j.jeton; b.setAttribute("aria-pressed", j.on ? "true" : "false");
+        });
+      }
+      var bas = el("div", "bas-r", fen), jt = r.jeton || {};
+      var a = bouton(bas, "actif" + (r.actif ? " on" : ""), r.actif ? "Allumé" : "Éteint", function () { if (jt.actif) toileReveilAgir(toile, jt.actif, relire); });
+      a.disabled = !jt.actif;
+      var ok = bouton(bas, "", "Enregistrer l'heure", function () {
+        if (!jt.heure) return;
+        var etat = el("span", "p-etat", null);
+        ok.disabled = true;
+        piecesDemander(toile.contexte().agir, { jeton: jt.heure, valeur: pad(edition[0]) + ":" + pad(edition[1]) }).then(function (res) { ok.disabled = false; if (res.status === 200 && res.corps && res.corps.ok) { if (relire) relire(); } else { etat.textContent = piecesErreur(res); ok.textContent = etat.textContent; } });
+      });
+      ok.disabled = !jt.heure;
+      bouton(bas, "", "Fermer", fermer);
+    }
+    return { donner: function (r) { courant = r || null; dessiner(); }, oublier: function () { courant = null; dessiner(); } };
+  }
+  // La sonnerie, en grand devant tout (aussi quand l'Accueil est caché).
+  function toileReveilSonne(parent, toile, relire) {
+    var f = el("div", "reveil-sonne", parent); f.hidden = true;
+    f.setAttribute("role", "alertdialog"); f.setAttribute("aria-label", "Réveil");
+    var h = el("div", "h", f), n = el("div", "n", f), rg = el("div", "rangee", f);
+    var rep = el("button", "", rg, "Répéter"), arr = el("button", "arret", rg, "Arrêter");
+    rep.type = arr.type = "button";
+    var courant = null, tu = false;
+    function agir(cle) { var j = courant && courant.jeton && courant.jeton[cle]; if (!j) return; tu = true; f.hidden = true; toileReveilAgir(toile, j, relire); }
+    rep.addEventListener("click", function () { agir("repeter"); });
+    arr.addEventListener("click", function () { agir("arreter"); });
+    return {
+      donner: function (r) {
+        courant = r || null;
+        // Seulement pendant la sonnerie : en répétition (snoozed) l'écran se retire, la carte de l'Accueil le dit.
+        if (!r || !r.sonne || r.etat !== "sonne") { tu = false; f.hidden = true; return; }
+        h.textContent = r.heure; n.textContent = (r.nom || "Réveil") + (" : il sonne");
+        rep.disabled = !(r.jeton && r.jeton.repeter); arr.disabled = !(r.jeton && r.jeton.arreter);
+        if (!tu) f.hidden = false;
+      }
+    };
+  }
   // ----- l'accueil du mur (croquis 126, accueil B « équilibré ») -----
   // Composé (tâche 12) : l'heure, la météo, « En ce moment » (toile-moments.js : trois cartes au plus, la sonnette en tête,
   // « et N autres ») et les raccourcis. Sans `moments` dans la réponse du site, les anciennes cartes (agenda, épinglé) servent.
@@ -26570,7 +26694,7 @@
     eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
   };
   var TOILE_ACCUEIL_CSS = [
-    ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
+    ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor.longue { font-size: 31px; } .accueil .phrase-igor.tres-longue { font-size: 27px; line-height: 1.25; } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
     ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
     // L'heure et la date ne prennent que leur largeur : le vide à leur droite n'ouvre pas l'agenda.
     ".accueil .heure.ouvrable, .accueil .date.ouvrable { width: fit-content; max-width: 100%; }",
@@ -26645,6 +26769,7 @@
     var alerte = el("div", "alerte", vue);
     var zoneMoments = el("div", "moments", vue); zoneMoments.hidden = true;
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
+    var reveil = toileReveilCarte(vue, pan, toile, function () { if (nav.relire) nav.relire(); });
     var chiffres = toileChiffres(vue, toile), chiffresA = 0;
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
@@ -26760,6 +26885,8 @@
         if (!j) return;
         var t = typeof j.phrase === "string" ? j.phrase.replace(/\s+/g, " ").trim().slice(0, 300) : "";
         phraseIgor.replaceChildren();
+        // 0.90.3 : jamais de « … » : la phrase entière, un peu plus petite quand elle est longue.
+        phraseIgor.className = "phrase-igor" + (t.length > 170 ? " tres-longue" : t.length > 110 ? " longue" : "");
         if (!t) return;
         var mot = typeof j.mot === "string" && j.mot ? j.mot : "", i = mot ? t.indexOf(mot) : -1;
         if (i < 0) { phraseIgor.textContent = t; return; }
@@ -26848,6 +26975,7 @@
     }
     function dessiner(a) {
       // Composé : « En ce moment » remplace l'agenda et l'épinglé de l'ancienne réponse.
+      reveil.donner(a.reveil);
       var compose = Array.isArray(a.moments);
       if (compose) toileMoments(zoneMoments, optionsMoments(a)); else { zoneMoments.replaceChildren(); zoneMoments.hidden = true; }
       agenda.replaceChildren();
@@ -26922,7 +27050,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
+        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }
@@ -27463,7 +27591,7 @@
     bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
   };
   var TOILE_HOMELAB_CSS = [
-    ".homelab { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
+    ".homelab { --land: #4b4741; --land-line: #8e887d; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
     ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
     ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
@@ -28779,7 +28907,7 @@
     ".explorer .resultats button i { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--t-blue); color: #131211; font-style: normal; font-family: var(--t-num); font-weight: 600; font-size: 26px; }",
     ".explorer .resultats button b { font-weight: 500; display: block; } .explorer .resultats button small { display: block; color: var(--t-dim); font-size: 21px; } .explorer .resultats button span.v { color: var(--t-dim); font-size: 23px; }",
     ".explorer .resultats .vide { padding: 10px 6px; }",
-    ".explorer .raccourcis { display: flex; gap: 10px; overflow-x: auto; } .explorer .raccourcis button { flex: none; height: 72px; padding: 0 24px; font-size: 26px; border-radius: 36px; background: #22201e; border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".explorer .raccourcis { display: flex; gap: 10px; overflow-x: auto; margin: 0 -24px; padding: 0 24px; scroll-padding: 0 24px; scrollbar-width: none; } .explorer .raccourcis::after { content: ''; flex: 0 0 1px; } .explorer .raccourcis button { flex: none; height: 72px; padding: 0 24px; font-size: 26px; border-radius: 36px; background: #22201e; border: 1px solid var(--t-line); color: var(--t-fg); }",
     ".explorer .cherche { display: flex; gap: 12px; background: #1b1a18; border: 1px solid var(--t-line); border-radius: 36px; padding: 6px; }",
     ".explorer .cherche textarea { flex: 1; height: 60px; resize: none; border: 0; background: transparent; color: var(--t-fg); font: 28px var(--t-font); padding: 14px 18px; outline: none; }",
     ".explorer .cherche button { height: 72px; min-width: 140px; border-radius: 36px; background: var(--t-red); color: #fff; font-size: 26px; }",
@@ -29259,10 +29387,12 @@
       confirmer: function (q) { return window.IgorConfirmer(q); },
       agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); }
     });
-    var veilleSonnette = null;
+    var veilleSonnette = null, vite = false, lectureVite = null;
+    // Le réveil qui sonne passe devant tout, l'Accueil caché ou non ; sa lecture s'accélère quand il approche (3 s).
+    var sonneReveil = toileReveilSonne(parent, toile, function () { lireAccueil(); });
     function lireSonnette() {
       if (!boite.hidden) { sonnette.cacher(); return; }
-      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) sonnette.montrer(a && a.moments); }).catch(function () {});
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); sonneReveil.donner(a && a.reveil); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
     }
     var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
@@ -29301,6 +29431,7 @@
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
+        sonneReveil.donner(a.reveil); vite = toileReveilProche(a.reveil);
         nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {
@@ -29321,6 +29452,7 @@
         lireAccueil();
         clearInterval(lecture); clearInterval(retour);
         lecture = setInterval(lireAccueil, 10000);
+        clearInterval(lectureVite); lectureVite = setInterval(function () { if (vite && !boite.hidden) lireAccueil(); }, 3000);
         retour = setInterval(function () {
           if (boite.hidden) return;
           accueil.tic();
@@ -29329,7 +29461,7 @@
       },
       cacher: function () {
         boite.hidden = true;
-        clearInterval(lecture); clearInterval(retour);
+        clearInterval(lecture); clearInterval(retour); clearInterval(lectureVite);
         maison.cacher(); explorer.cacher(); nuit.cacher(); accueil.cacher();
       },
       // « Accueil » : l'accueil, Récents fermés, la nuit réveillée.
@@ -30521,6 +30653,14 @@
     });
   }
 
+  // Le même tour ? Le site republie le plan sous une autre forme (champ « source », jetons refaits) : on le reconnaît à
+  // ses pièces (mêmes identifiants, dans le même ordre) et à sa phrase, jamais à son texte JSON.
+  function toilePlanMeme(a, b) {
+    if (!a || !b) return false;
+    var ids = function (p) { return (Array.isArray(p.pieces) ? p.pieces : []).map(function (x) { return x && x.id; }).join(","); };
+    return ids(a) === ids(b) && toileNorm(a.phrase) === toileNorm(b.phrase);
+  }
+
   class ConversationMur {
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
@@ -31298,7 +31438,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
@@ -31525,7 +31665,9 @@
         // Tant qu'une demande faite ici n'est pas revenue (en attente, ou abandonnée par « Accueil »), le plan que
         // le site publie n'est pas montré par la sonde : c'est la réponse à la demande qui le montre, ou l'écarte.
         if (cle !== this.ecarte && cle !== this.ecarteSite && !this.attendues) {
-          if (cle !== this.cle) this.afficherPlan(etat.plan, null);
+          // Le plan du tour qu'on regarde déjà, republié sous une autre forme : rien à refaire (sinon sa phrase se double).
+          if (cle !== this.cle && this.plan && toilePlanMeme(this.plan, etat.plan)) { this.cle = cle; this.plan = etat.plan; }
+          else if (cle !== this.cle) this.afficherPlan(etat.plan, null);
           this.montrerMode("toile");
           return;
         }
@@ -31576,6 +31718,9 @@
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
+      // Le même tour redonné (autre forme du même plan) : il ne monte pas dans le fil à côté de lui-même.
+      if (this.plan && toilePlanMeme(this.plan, plan)) { question = question || this.question; this.plan = null; }
+      this.conversation.fini();
       this.archiver();
       this.vider(true);
       this.plan = plan;
@@ -31787,6 +31932,8 @@
     dessinerFil() {
       this.avant.replaceChildren();
       this.fil.forEach((x) => {
+        // Jamais le texte du tour en cours deux fois : un échange du fil qui est ce tour-ci n'est pas dessiné.
+        if (this.plan && toilePlanMeme(x.plan, this.plan)) return;
         var b = el("button", "ech", this.avant); b.type = "button";
         b.setAttribute("aria-label", "Revoir cette réponse");
         if (x.q) el("span", "moi", b, x.q);

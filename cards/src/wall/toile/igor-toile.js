@@ -121,7 +121,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
@@ -348,7 +348,9 @@
         // Tant qu'une demande faite ici n'est pas revenue (en attente, ou abandonnée par « Accueil »), le plan que
         // le site publie n'est pas montré par la sonde : c'est la réponse à la demande qui le montre, ou l'écarte.
         if (cle !== this.ecarte && cle !== this.ecarteSite && !this.attendues) {
-          if (cle !== this.cle) this.afficherPlan(etat.plan, null);
+          // Le plan du tour qu'on regarde déjà, republié sous une autre forme : rien à refaire (sinon sa phrase se double).
+          if (cle !== this.cle && this.plan && toilePlanMeme(this.plan, etat.plan)) { this.cle = cle; this.plan = etat.plan; }
+          else if (cle !== this.cle) this.afficherPlan(etat.plan, null);
           this.montrerMode("toile");
           return;
         }
@@ -399,6 +401,9 @@
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
+      // Le même tour redonné (autre forme du même plan) : il ne monte pas dans le fil à côté de lui-même.
+      if (this.plan && toilePlanMeme(this.plan, plan)) { question = question || this.question; this.plan = null; }
+      this.conversation.fini();
       this.archiver();
       this.vider(true);
       this.plan = plan;
@@ -610,6 +615,8 @@
     dessinerFil() {
       this.avant.replaceChildren();
       this.fil.forEach((x) => {
+        // Jamais le texte du tour en cours deux fois : un échange du fil qui est ce tour-ci n'est pas dessiné.
+        if (this.plan && toilePlanMeme(x.plan, this.plan)) return;
         var b = el("button", "ech", this.avant); b.type = "button";
         b.setAttribute("aria-label", "Revoir cette réponse");
         if (x.q) el("span", "moi", b, x.q);

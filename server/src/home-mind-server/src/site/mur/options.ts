@@ -63,7 +63,7 @@ export function optionsAppareil(e: EtatHa, f: FabriqueJetons, autres: (id: strin
 
   /** Un bouton : un jeton `call_service`, ou rien si le rôle ne le permet pas. */
   const bouton = (libelle: string, service: string, data?: Record<string, unknown>, choisi?: boolean, cible = id): BoutonOption | undefined => {
-    const jeton = f.service(`${libelle} ${nom}`, service, [cible], { repetable: true, ...(data ? { data } : {}) });
+    const jeton = f.service(`${libelle} ${nom}`, service, [cible], { repetable: true, ...(data ? { data } : {}), ...(service === "scene.turn_on" ? { toucher: true } : {}) });
     return jeton ? { libelle: libelle.slice(0, 60), jeton, ...(choisi ? { choisi: true } : {}) } : undefined;
   };
   const rangee = (libelle: string, bs: (BoutonOption | undefined)[]): void => {

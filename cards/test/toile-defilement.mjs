@@ -18,5 +18,20 @@ await page.waitForTimeout(300);
 await capture(page, "maison-defile.png");
 check("défilée, une pastille est coupée par le bord de l'écran, pas par une boîte", await dansToile(page, (r) => { const t = [...r.querySelectorAll(".maison .piece-tuile")].some((b) => b.getBoundingClientRect().left < 0); return t; }));
 check("aucune erreur de la page", !site.erreurs);
+// L'Explorer : la rangée des catégories au-dessus du dock, même règle que la Maison.
+{
+  const m = await ouvrirMur(browser, { maison, carte: true });
+  await attendre(m.page, () => !!document.querySelector("igor-toile"));
+  await m.page.waitForTimeout(600);
+  await m.page.evaluate(() => document.querySelector("igor-toile").veille.aller("explorer"));
+  await m.page.waitForTimeout(1500);
+  check("Explorer : la rangée des catégories est bord à bord (x = 0 à 1080), sans barre", await dansToile(m.page, (r) => { const p = r.querySelector(".explorer .raccourcis"), x = p.getBoundingClientRect(); return Math.round(x.left) === 0 && Math.round(x.right) === 1080 && getComputedStyle(p).scrollbarWidth === "none"; }));
+  check("Explorer : au repos la première catégorie est sur la marge de 24 px de la page", await dansToile(m.page, (r) => Math.round(r.querySelector(".explorer .raccourcis button").getBoundingClientRect().left) === 24));
+  await dansToile(m.page, (r) => { r.querySelector(".explorer .raccourcis").scrollLeft = 260; });
+  await m.page.waitForTimeout(300);
+  await capture(m.page, "explorer-categories.png");
+  check("Explorer : défilée, une catégorie est coupée par le bord de l'écran", await dansToile(m.page, (r) => [...r.querySelectorAll(".explorer .raccourcis button")].some((b) => b.getBoundingClientRect().left < 0)));
+}
+
 await browser.close();
 process.exit(bilan() ? 1 : 0);

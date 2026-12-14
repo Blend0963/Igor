@@ -45,7 +45,8 @@
         ".grid.over > div { pointer-events: auto; width: 270px; max-height: 60%; overflow-y: auto; background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); padding: 6px 9px; }",
         ".grid.over > div:empty { display: none; }",
         "svg.map { width: 100%; display: block; }",
-        ".land { fill: var(--track); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }",
+        // --land / --land-line : posés par le mur (toile-homelab.js) pour des terres bien visibles ; sinon les couleurs du thème.
+        ".land { fill: var(--land, var(--track)); stroke: var(--land-line, var(--line)); stroke-width: var(--land-w, 1); vector-effect: non-scaling-stroke; }",
         "svg.map { touch-action: none; cursor: grab; }",
         ".zoom { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 1; }",
         ".zoom button { background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); color: var(--fg); font: inherit; font-size: calc(11px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 2px 8px; cursor: pointer; }",

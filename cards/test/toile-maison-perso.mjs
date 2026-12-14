@@ -17,13 +17,17 @@ const maison = {
     ], groupes: {} },
     { id: "scenes", nom: "Scènes", appareils: [
       { entite: "scene.cinema", nom: "Cinéma", domaine: "scene", etat: "idle", onglet: "lumieres", ligneDefaut: false, jetons: { activer: J("s") } },
+      { entite: "scene.garde", nom: "Garde", domaine: "scene", etat: "idle", onglet: "lumieres", ligneDefaut: false, jetons: { activer: J("t") } },
     ], groupes: {} },
     { id: "ambiances", nom: "Ambiances", appareils: [
       { entite: "script.film", nom: "Soirée film", domaine: "script", etat: "off", onglet: "autres", masqueDefaut: true, ligneDefaut: false, jetons: { activer: J("t") } },
     ], groupes: {} },
   ],
 };
-const { page, site } = await ouvrirMur(browser, { maison, agir: () => [200, { ok: true, message: "Fait." }] });
+const { page, site } = await ouvrirMur(browser, { maison, agir: (b) => (b.jeton === J("t")
+  // Les réponses RÉELLES de POST /pieces/agir (vitest : pieces/agir-routes.test.ts) : une scène touchée au mur, 200 sans question ; une scène lourde, 200 avec « confirmer ».
+  ? [200, { ok: false, confirmer: "Lancer « Garde » ?", nonce: "n".repeat(22) }]
+  : [200, { ok: true, etats: [{ entite: "scene.cinema", etat: "scening" }] }]) });
 await attendre(page, () => !!document.querySelector("igor-toile"));
 await page.waitForTimeout(600);
 
@@ -46,6 +50,12 @@ site.agirs.length = 0;
 for (let i = 0; i < 3; i++) { await toucher(page, (r) => r.querySelector('.app[data-entite="scene.cinema"] .tuile')); await page.waitForTimeout(80); }
 await page.waitForTimeout(500);
 check("Scène : trois touchers, un seul lancement, aucune confirmation", site.agirs.length === 1 && (await dansToile(page, (r) => !r.querySelector(".p-confirmer"))));
+check("Scène : rien d'affiché au toucher (ni question, ni « Fait. »)", await dansToile(page, (r) => !/Lancer|Confirmer|Fait/.test(r.querySelector(".maison").innerText)));
+await capture(page, "scene-sans-confirmation.png");
+// Si la route répond « confirmer » (une scène lourde), la toile montre la question : elle n'en ajoute jamais d'elle-même.
+await toucher(page, (r) => r.querySelector('.app[data-entite="scene.garde"] .tuile'));
+await page.waitForTimeout(500);
+check("Scène lourde : la question de la route s'affiche, seulement dans ce cas", await dansToile(page, (r) => /Lancer « Garde » \?/.test(r.querySelector(".maison").innerText)));
 
 // 3. Modifier : renommer, masquer, ajouter.
 await toucher(page, (r) => r.querySelector(".maison .m-modif"));
