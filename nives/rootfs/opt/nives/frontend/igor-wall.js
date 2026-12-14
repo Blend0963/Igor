@@ -192,6 +192,8 @@
     return t.split("|").map(function (c) { return c.trim(); }).slice(0, MDR_MAX_COLONNES);
   }
   function mdrEnLigne(parent, texte, opts) {
+    // Un lien coupé par une borne de longueur (« [Source](https://… » sans la fin) : on garde son libellé, jamais l'adresse.
+    texte = texte.replace(/\[([^\]]+)\]\([^)\s]*$/, "$1").replace(/\[([^\]]*)$/, "$1");
     var last = 0, m, re = new RegExp(MDR_INLINE.source, "g");
     while ((m = re.exec(texte)) !== null) {
       if (m.index > last) parent.appendChild(document.createTextNode(texte.slice(last, m.index)));
@@ -6749,7 +6751,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.90.1";
+  var GPS_CARD_VERSION = "0.90.2";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -16076,10 +16078,13 @@
       // only the cameras keep theirs - the limit under the radar.
       if (font) Object.assign(layout, { "text-field": ["case", ["==", ["get", "kind"], "camera"], ["get", "label"], ""], "text-font": font, "text-size": 16, "text-offset": [0, 1.7], "text-anchor": "top", "text-optional": true });
       var paint = font ? { "text-color": "#e9e4da", "text-halo-color": "#07080a", "text-halo-width": 1.5 } : {};
+      paint["icon-opacity"] = ["case", ["==", ["get", "kind"], "fuel"], ["step", ["zoom"], 0, 15, 1], 1];
       // Every place: a dot of its kind's colour, ringed in the map's black.
       map.addLayer({ id: "pois", type: "circle", source: "pois", paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3.5, 16, 7], "circle-color": ["get", "color"],
-        "circle-stroke-color": "#07080a", "circle-stroke-width": 1.5, "circle-pitch-alignment": "viewport" } });
+        "circle-stroke-color": "#07080a", "circle-stroke-width": 1.5, "circle-pitch-alignment": "viewport",
+        // Les stations disparaissent avec les autres lieux (zoom 15), pas bien plus loin.
+        "circle-opacity": ["case", ["==", ["get", "kind"], "fuel"], ["step", ["zoom"], 0, 15, 1], 1], "circle-stroke-opacity": ["case", ["==", ["get", "kind"], "fuel"], ["step", ["zoom"], 0, 15, 1], 1] } });
       map.addLayer({ id: "pois-icons", type: "symbol", source: "pois-icons", layout: layout, paint: paint });
       this.placesLayer(map, font);
       this.hikeLayers(map);
@@ -16473,7 +16478,7 @@
       // nearest station); elsewhere, on the station's own point.
       // The prices: zoom 13.5 and in, on screen, the 12 stations nearest the
       // view's centre — they come and go with their pins, never alone.
-      var taken = {}, far = !tt && map.getZoom() < 13.5;
+      var taken = {}, far = !tt && map.getZoom() < 15;
       var ctr = map.getCenter(), cc = [ctr.lng, ctr.lat], bnd = map.getBounds();
       var onScreen = (q) => bnd && q.p[0] >= bnd.getWest() && q.p[0] <= bnd.getEast() && q.p[1] >= bnd.getSouth() && q.p[1] <= bnd.getNorth();
       var fuelNow = (far ? [] : (shown || this.pois) || []).filter((q) => q.kind === "fuel" && onScreen(q))
@@ -22783,7 +22788,9 @@
     "[hidden] { display: none !important; }",
     "button { font: inherit; color: inherit; border: 0; background: var(--t-card2); border-radius: 16px; min-height: 64px; min-width: 64px; cursor: pointer; touch-action: manipulation; }",
     "button:active { opacity: 0.6; }",
-    "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }"
+    "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }",
+    // 0.90.2 : aucune barre de défilement visible, le défilement au doigt reste.
+    "*, *::before, *::after { scrollbar-width: none; } *::-webkit-scrollbar { display: none; width: 0; height: 0; }"
   ].join("\n");
   // « Choisi » et « fort » (réparation du 13 décembre 2026) : un seul style partout, sans inversion en blanc.
   // Le fond des cartes, une bordure claire de 2 px, le texte clair en graisse 600 : la bascule Maison/Travail,
@@ -23067,7 +23074,7 @@
       if (!CLAVIER_TAILLES[this.reglage.taille]) this.reglage.taille = "L";
       el("style", "", this.shadowRoot, TOILE_VARS + "\n" + [
         ":host { display: block; background: #0e0d0c; border-top: 1px solid var(--t-line); padding: 10px 12px 16px; touch-action: none; box-sizing: border-box; }",
-        ":host([flottant]) { border: 1px solid var(--t-line); border-radius: 24px; box-shadow: 0 18px 60px rgba(0,0,0,0.6); }",
+        ":host([flottant]) { border: 1px solid var(--t-line); border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
         ".tete { display: flex; gap: 10px; align-items: stretch; margin-bottom: 10px; }",
         ".poignee { flex: 0 0 96px; min-height: 64px; border-radius: 12px; background: var(--t-card); display: grid; place-items: center; color: var(--t-mute); font-size: 26px; touch-action: none; }",
         ".coin { flex: 0 0 96px; min-height: 64px; border-radius: 12px; background: var(--t-card); color: var(--t-dim); font-size: 24px; font-family: var(--t-font); }",
@@ -23729,6 +23736,7 @@
         "td { height: 64px; padding: 6px 12px; border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere; }",
         ".n { text-align: right; font-family: var(--t-num); font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }",
         "tr.touchee td { background: var(--t-card2); }",
+        "td.max { color: #ff8a90; font-weight: 700; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
         ".vide { color: var(--t-dim); padding: 20px 12px; font-size: 26px; }"
       ].join("\n"));
       this.d = el("div", "defile", this.shadowRoot);
@@ -23766,13 +23774,34 @@
         h.addEventListener("click", () => this.trier(i));
       });
       this.vues = this.rangees();
+      // 0.90.2 : une colonne de nombres positifs (pas une année) : une barre proportionnelle derrière chaque valeur, la plus grande en évidence.
+      var max = [], somme = [];
+      this.colonnes.forEach((c, i) => {
+        var vs = num[i] ? this.vues.map(function (l) { return toileValeur(l[i]); }) : [];
+        var ok = vs.length > 1 && vs.every(function (x) { return x !== null && x >= 0 && !(x >= 1900 && x <= 2100 && x % 1 === 0); });
+        max[i] = ok ? Math.max.apply(null, vs) : 0;
+        somme[i] = ok ? vs.reduce(function (a, b) { return a + b; }, 0) : null;
+      });
       this.vues.forEach((l) => {
         var tr = el("tr", l === this.touchee ? "touchee" : "", this.tb);
         tr._ligne = l;
         for (var i = 0; i < Math.max(1, this.colonnes.length); i++) {
           var v = l[i];
-          el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
+          var td = el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
+          if (max[i] > 0) {
+            var x = toileValeur(v), pc = Math.max(2, Math.round(100 * x / max[i]));
+            td.style.backgroundImage = "linear-gradient(to right, " + (x === max[i] ? "rgba(232,52,62,0.55)" : "rgba(120,170,230,0.22)") + " " + pc + "%, transparent " + pc + "%)";
+            if (x === max[i]) td.classList.add("max");
+          }
         }
+      });
+      // Une ligne « Total » (kWh, Wh) ou « Moyenne » (W, kW) seulement quand l'unité de l'en-tête le dit clairement.
+      this.colonnes.forEach((c, i) => {
+        if (somme[i] === null || !this.vues.length || this.tri) return;
+        var tot = /\b(kwh|wh)\b/i.test(c), moy = /\((k?w)\)|\bk?w\b/i.test(c) && !tot;
+        if (!tot && !moy) return;
+        var tr = el("tr", "total", this.tb);
+        for (var k = 0; k < Math.max(1, this.colonnes.length); k++) el("td", num[k] ? "n" : "", tr, k === i ? toileNombre(tot ? somme[i] : somme[i] / this.vues.length) : (k === 0 ? (tot ? "Total" : "Moyenne") : ""));
       });
       if (!this.vues.length) el("div", "vide", this.d, "Aucune ligne.");
     }
@@ -23905,7 +23934,8 @@
     return piecesDemander(ctx.agir, corps).then(function (r) {
       var b = r.corps || {};
       if (r.status === 200 && b.ok) {
-        etat.textContent = piecesTexte(b.message || "Fait.", 120);
+        // 0.90.2 : un toucher réussi ne produit aucun texte (seuls les échecs parlent).
+        etat.textContent = ""; etat.className = "p-etat";
         if (Array.isArray(b.etats) && ctx.etats) { try { ctx.etats(b.etats); } catch (e) { igorFault(null, e); } }
         return true;
       }
@@ -25194,6 +25224,11 @@
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
     ".tuile .poch { width: 100%; }",
+    ".tuile { position: relative; } .tuile.charge { pointer-events: none; }",
+    ".tuile .anneau { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: calc(12px * var(--p-z)); background: rgba(19,18,17,0.55); display: grid; place-items: center; }",
+    ".tuile .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: calc(6px * var(--p-z)) solid rgba(255,255,255,0.25); border-top-color: var(--p-red); animation: tourne 0.9s linear infinite; }",
+    "@keyframes tourne { to { transform: rotate(360deg); } }",
+    "@media (prefers-reduced-motion: reduce) { .tuile .anneau::after { animation: none; border-right-color: var(--p-red); } }",
     ".tuile .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }",
     // Le suivi.
     ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
@@ -25235,6 +25270,18 @@
   }
   // Le nom d'un lecteur à l'écran : le nom technique de la machine du son devient un nom de pièce (affichage seulement).
   function piecesNomLecteur(n) { return /^vm[ _-]?son$/i.test(String(n || "").trim()) ? "Salon" : piecesTexte(n, 40); }
+  // Anneau de chargement (0.90.2) : posé sur une tuile ou un bouton tant que le site n'a pas répondu ; au-delà de 8 s, `tarde()`
+  // dit que ça prend du temps. Rend `fin()` (à appeler quand la réponse arrive, bonne ou mauvaise). Une tuile déjà en charge ne repart pas.
+  function piecesAnneau(cible, tarde) {
+    var a = el("span", "anneau", cible);
+    a.setAttribute("role", "status"); a.setAttribute("aria-label", "Chargement");
+    cible.classList.add("charge"); cible.setAttribute("aria-busy", "true");
+    var dit = false, t = setTimeout(function () { dit = true; if (tarde) tarde(true); }, 8000);
+    return function fin() {
+      clearTimeout(t); a.remove(); cible.classList.remove("charge"); cible.removeAttribute("aria-busy");
+      if (dit && tarde) tarde(false);
+    };
+  }
   // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
   function b2Pochette(parent, url) {
     var p = el("div", "poch", parent);
@@ -25348,14 +25395,13 @@
       b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
       b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
       // 0.90.1 : plus de − / + ; « Volume » ouvre la fenêtre des barres (toile-son.js) sur le mur.
-      b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
-      if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
-      // Sur le mur : l'écran Musique complet (chercher, bibliothèque, enceintes), quand la pièce n'y est pas déjà.
+      // 0.90.2 : là où l'écran Musique s'ouvre (la fenêtre du volume), « Ouvrir la musique » prend sa place : « Volume » n'y servait à rien.
       if (this.ctx.ouvrirMusique && !this.d.dansMusique) {
-        var plus = el("div", "btns", c);
-        plus.style.justifyContent = "center";
-        b2Bouton(plus, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
+        b2Bouton(cmd, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
+      } else {
+        b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
       }
+      if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = !(x.classList.contains("ouvrir-musique") && this.ctx.ouvrirMusique); }, this);
       var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
       if (s.length) {
         var sv = el("div", "suivants", c);
@@ -25399,8 +25445,11 @@
       if (!liste.length) { el("div", "vide", g, "Rien ici pour l'instant."); return; }
       liste.slice(0, 24).forEach((x) => {
         var t = b2Bouton(g, "", () => {
-          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
-          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then((r) => { if (r) this.dire("C'est parti."); });
+          if (t.classList.contains("charge")) return;
+          var fin = piecesAnneau(t, (long) => this.dire(long ? "Ça prend du temps : la musique tarde à répondre." : ""));
+          var fait = () => { fin(); };
+          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then(fait, fait);
+          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then(fait, fait);
         }, "tuile");
         b2Pochette(t, this.image(x.image));
         el("span", "n", t, piecesTexte(x.nom, 80));
@@ -25439,9 +25488,9 @@
       // Les boutons ⚡ du serveur (là où l'écran a des jetons) passent avant : sinon, la porte de la musique.
       if ((Array.isArray(this.p.boutons) && this.p.boutons.length) || !this.ctx.musique || !d.media) return;
       var b = el("div", "btns", c);
-      b2Bouton(b, "Jouer à la maison", () => this.poster("/jouer", d.deezer ? { uri: d.media, type: "track" } : { recherche: String(d.media).slice(0, 100), type: "track" }).then((r) => { if (r) this.dire("C'est parti."); }));
-      b2Bouton(b, "Mettre dans la file", () => this.poster("/jouer", Object.assign(d.deezer ? { uri: d.media } : { recherche: String(d.media).slice(0, 100) }, { type: "track", mode: "add" })).then((r) => { if (r) this.dire("Ajouté à la file."); }));
-      b2Bouton(b, "Ajouter à mes favoris", () => this.poster("/favori", {}).then((r) => { if (r) this.dire("Ajouté aux favoris."); }));
+      b2Bouton(b, "Jouer à la maison", () => this.poster("/jouer", d.deezer ? { uri: d.media, type: "track" } : { recherche: String(d.media).slice(0, 100), type: "track" }).then((r) => { if (r) this.dire(""); }));
+      b2Bouton(b, "Mettre dans la file", () => this.poster("/jouer", Object.assign(d.deezer ? { uri: d.media } : { recherche: String(d.media).slice(0, 100) }, { type: "track", mode: "add" })).then((r) => { if (r) this.dire(""); }));
+      b2Bouton(b, "Ajouter à mes favoris", () => this.poster("/favori", {}).then((r) => { if (r) this.dire(""); }));
     }
     // ----- agenda -----
     dessiner_agenda(c) {
@@ -25594,8 +25643,8 @@
     connectedCallback() {
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
-        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: radial-gradient(circle at 50% 50%, #2a2724 0 8%, transparent 9%), repeating-linear-gradient(35deg, #1f1d1b 0 18px, #23211f 18px 36px); display: grid; place-items: center; }",
-        ".apercu i { width: calc(22px * var(--p-z)); height: calc(22px * var(--p-z)); border-radius: 50%; background: var(--p-red, #e5534b); box-shadow: 0 0 0 calc(8px * var(--p-z)) rgba(229,83,75,0.25); }",
+        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: linear-gradient(172deg, #2a3038, #1f242a 60%, #181b1f); display: grid; place-items: center; }",
+        ".apercu svg { width: calc(34px * var(--p-z)); height: calc(34px * var(--p-z)); fill: var(--p-dim, #9a948a); opacity: .8; }",
         ".t { color: var(--p-dim); font-size: calc(14px * var(--p-z)); margin: calc(8px * var(--p-z)) 0; }",
         "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); background: var(--p-bg2); color: var(--p-fg); border: 0; }",
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; } .c { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: calc(8px * var(--p-z)); }",
@@ -25617,11 +25666,23 @@
       c.replaceChildren();
       var it = this.donnees.itineraire;
       if (it && typeof it === "object" && Array.isArray(it.etapes)) { this.dessinerItineraire(c, it, ctx); return; }
-      var a = el("div", "apercu", c); el("i", "", a);
+      // Pas de fond de carte ici : la pièce ne monte jamais Mapbox (l'Explorer du mur le fait). Une vignette aux couleurs
+      // d'Igor, un petit repère de maison, et le bouton qui ouvre vraiment l'Explorer.
+      var a = el("div", "apercu", c);
+      a.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
       el("div", "t", c, this.donnees.maison ? "Autour de la maison" : "Carte");
-      var b = el("button", "", c, "Ouvrir la carte"); b.type = "button";
+      var b = el("button", "", c, "Ouvrir l'Explorer"); b.type = "button";
       if (!ctx.ouvrir) b.disabled = true;
       b.addEventListener("click", function () { if (ctx.ouvrir) ctx.ouvrir({ ecran: "explorer" }); });
+      var ce = this.donnees.centre;
+      if (ctx.envoyerLieu && ce && typeof ce.lat === "number" && typeof ce.lon === "number") {
+        var tel = el("button", "telephone", c, "Envoyer au téléphone"); tel.type = "button";
+        var et = el("span", "etat", c);
+        tel.addEventListener("click", function () {
+          et.textContent = "";
+          ctx.envoyerLieu({ lat: ce.lat, lon: ce.lon, nom: "Maison" }).then(function (ok) { if (!ok) et.textContent = "Aucun téléphone joignable."; }, function () { et.textContent = "L'envoi n'est pas passé."; });
+        });
+      }
     }
     // L'itinéraire : la carte, la mention de repli, les étapes, les deux boutons.
     dessinerItineraire(c, it, ctx) {
@@ -25660,7 +25721,7 @@
         tel.addEventListener("click", function () {
           var corps = { lat: fin[1], lon: fin[0] }; if (it.a) corps.nom = piecesTexte(it.a, 80);
           etat.textContent = "";
-          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
+          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "" : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
         });
       }
       bt.appendChild(etat);
@@ -25794,7 +25855,7 @@
     // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
     var mai = el("button", "maison", gauche);
     mai.type = "button";
-    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
+    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z'/></svg>";
     el("span", "", mai, "Maison");
     mai.addEventListener("click", function () { actions.maison(); });
     // « Tout » : la grille des onglets (toile-onglets.js).
@@ -25835,13 +25896,13 @@
     ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
     ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
-    ".panneau-son .cols { display: flex; justify-content: center; gap: 28px; }",
-    ".panneau-son .col { flex: 0 1 200px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }",
+    ".panneau-son .cols { display: flex; flex-direction: column; gap: 14px; }",
+    ".panneau-son .col { min-height: 72px; display: flex; flex-direction: row; align-items: center; gap: 20px; }",
     ".panneau-son .col[hidden] { display: none; }",
-    ".panneau-son .nom { font-size: 26px; color: var(--t-fg); max-width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".panneau-son .val { font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
-    ".panneau-son .glisse { position: relative; width: 120px; height: 380px; border-radius: 36px; background: var(--t-card2); overflow: hidden; touch-action: none; }",
-    ".panneau-son .glisse .rempli { position: absolute; left: 0; right: 0; bottom: 0; background: var(--t-red); opacity: 0.9; }",
+    ".panneau-son .nom { font-size: 26px; color: var(--t-fg); flex: 0 0 190px; order: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".panneau-son .val { order: 2; flex: 0 0 96px; text-align: right; font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
+    ".panneau-son .glisse { position: relative; order: 1; flex: 1; height: 64px; border-radius: 32px; background: var(--t-card2); overflow: hidden; touch-action: none; }",
+    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; background: var(--t-red); opacity: 0.9; }",
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
     ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
     ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
@@ -25874,9 +25935,9 @@
       var nomEl = el("span", "nom", c, nom);
       g.setAttribute("role", "slider"); g.setAttribute("aria-valuemin", "0"); g.setAttribute("aria-valuemax", "100"); g.setAttribute("aria-label", "Volume " + nom);
       var x = { l: c, v: v, g: g, nom: nomEl, bouge: false, valeur: null };
-      function montrer(n) { plein.style.height = n + "%"; v.textContent = n + " %"; g.setAttribute("aria-valuenow", String(n)); }
+      function montrer(n) { plein.style.width = n + "%"; v.textContent = n + " %"; g.setAttribute("aria-valuenow", String(n)); }
       x.poser = function (n) { x.valeur = n; montrer(n); };
-      function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (r.bottom - e.clientY) / (r.height || 1)))); }
+      function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (e.clientX - r.left) / (r.width || 1)))); }
       var en = 0;
       g.addEventListener("pointerdown", function (e) { x.bouge = true; en = depuis(e); try { g.setPointerCapture(e.pointerId); } catch (_) {} montrer(en); });
       g.addEventListener("pointermove", function (e) { if (x.bouge) { en = depuis(e); montrer(en); } });
@@ -26528,12 +26589,14 @@
     ".accueil .passages .ligne .h { order: 3; min-width: 0; flex: none; color: var(--t-fg); font-size: 40px; text-align: right; }",
     ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: linear-gradient(rgba(24, 27, 31, 0), rgba(24, 27, 31, 0.94) 30%); }",
+    ".accueil .bas { position: relative; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
     ".accueil .bas > * { flex: 1 1 150px; min-height: 120px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 120px; width: 100%; padding: 16px 8px; box-sizing: border-box; font-size: 24px; line-height: 1.15; border-radius: 24px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
     // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
     ".accueil .bas .eteindre { color: var(--t-amber); }",
+    // « Tout éteindre » est dans deux boîtes (span) : elles s'étirent pour que sa tuile ait la hauteur de ses voisines.
+    ".accueil .bas > span, .accueil .bas > span > span { display: flex; align-items: stretch; margin: 0; padding: 0; min-width: 0; } .accueil .bas > span > span { flex: 1; } .accueil .bas > span > span > button { flex: 1; height: 120px; margin: 0; } .accueil .bas > span .p-etat:empty { display: none; }",
     // Les pictogrammes des raccourcis (croquis 134) : au-dessus du libellé.
     ".accueil .bas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .accueil .bas button svg { width: 32px; height: 32px; fill: currentColor; flex: none; opacity: .85; }",
     // L'en-tête du croquis : l'œil et IGOR à gauche, « Vous êtes là » à droite (la page n'est ouverte que clé présente).
@@ -26809,7 +26872,6 @@
       eteindre.replaceChildren();
       var n = a.allumes && a.allumes.n || 0;
       var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre");
-      b.style.width = "100%"; b.style.height = "96px";
       b.prepend(toilePicto(TOILE_PICTOS_BAS.eteindre));
     }
     function lecteurB2() {
@@ -26875,9 +26937,9 @@
   // Adaptée au mur : cibles d'au moins 64 px, curseurs larges, rangées qui passent à la ligne, rien sous le doigt qui
   // bouge pendant un glissé. Tout texte passe par el() (textContent).
   var TOILE_OPTIONS_CSS = [
-    // Au-dessus des écrans, sous la barre du mur (qui reste touchable) et sous le cadre « Demander à Igor ».
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h, 0px); z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px 40px; }",
+    // Au-dessus des écrans, jusqu'au bas de l'écran ; la barre du mur (qui reste touchable) passe par-dessus, sous le cadre « Demander à Igor ».
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px calc(var(--barre-h, 0px) + 24px); }",
     ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
     ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
     ".opt-tete .e { color: var(--t-dim); font-size: 26px; margin-top: 6px; }",
@@ -26922,7 +26984,8 @@
   }
 
   // Ouvre la feuille de `entite` dans `racine` (la racine d'ombre de la toile) ; `apres` : relire l'écran d'où elle vient.
-  function toileOptionsOuvrir(toile, racine, entite, apres) {
+  // `nom` : le nom montré sur la tuile (avec le choix de la personne), qui sert de titre.
+  function toileOptionsOuvrir(toile, racine, entite, apres, nom) {
     var ctx = toile.contexte(), api = toile.api;
     var fond = el("div", "opt-fond", racine), feuille = el("div", "opt-feuille", fond);
     feuille.setAttribute("role", "dialog"); feuille.setAttribute("aria-modal", "true");
@@ -26980,7 +27043,7 @@
       return { d: d, l: l };
     }
     function dessiner(o) {
-      titre.textContent = o.titre || entite;
+      titre.textContent = nom || o.titre || entite;
       etat.textContent = TOILE_OPTIONS_ETATS[o.etat] || o.etat || "";
       corps.replaceChildren();
       (o.groupes || []).forEach(function (g) {
@@ -26995,6 +27058,8 @@
             });
           });
           r.appendChild(e);
+          // Un seul bouton qui porte le nom de son groupe (« Lancer ») : pas d'étiquette en double.
+          if ((g.boutons || []).length === 1 && g.boutons[0].libelle === g.libelle) x.l.remove();
         } else if (g.genre === "curseur") {
           var div = g.diviseur || 1, montre = el("b", "", x.l, Math.round(g.valeur) + " " + g.unite);
           var c = el("input", "opt-curseur", x.d);
@@ -27046,12 +27111,21 @@
     ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 18px; }",
     ".maison .m-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".maison .m-tete h2 { flex: 1; margin: 0; font: 600 48px var(--t-num); }",
-    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }",
+    ".maison .m-modif { flex: none; height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .m-modif.on { " + TOILE_CHOISI + " }",
+    // Le mode modification : sous chaque tuile, l'œil, le nom et la ligne d'état ; en bas de chaque section, « Ajouter ».
+    ".maison .app.masquee { opacity: .45; } .maison .perso { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0 14px 14px; }",
+    ".maison .perso button { height: 64px; padding: 0 20px; font-size: 22px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .perso button.on { " + TOILE_CHOISI + " }",
+    ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 16px; font-size: 24px; border-radius: 16px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); min-width: 0; box-sizing: border-box; }",
+    ".maison .ajouter { margin-top: 22px; } .maison .ajouter > .t { color: var(--t-dim); font-size: 24px; margin-bottom: 10px; } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 10px; }",
+    ".maison .ajouter button { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 36px; background: var(--t-card); border: 1px dashed var(--t-dim); color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
+    // Les rangées défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
+    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite.
+    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; margin: 0 -40px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after, .maison .onglets::after { content: ''; flex: 0 0 1px; }",
     ".maison .piece-tuile { flex: none; position: relative; height: 76px; padding: 0 28px; border-radius: 38px; background: var(--t-card); border: 2px solid transparent; color: var(--t-fg); font-size: 27px; }",
     ".maison .piece-tuile.on { background: #34302b; border-color: var(--t-fg); font-weight: 600; }",
     ".maison .piece-tuile.actif::after { content: ''; position: absolute; top: 10px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
     ".maison .resume { color: var(--t-dim); font-size: 24px; margin: 12px 4px 10px; } .maison .resume.actif { color: var(--t-amber); }",
-    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }",
+    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -40px 6px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; }",
     ".maison .onglets button { flex: none; height: 60px; min-width: 60px; padding: 0 22px; font-size: 23px; border-radius: 30px; background: transparent; border: 1px solid var(--t-line); color: var(--t-dim); }",
     ".maison .onglets button.on { " + TOILE_CHOISI + " }",
     ".maison .onglets[hidden], .maison .pieces[hidden] { display: none; }",
@@ -27115,15 +27189,16 @@
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
     var tete = el("div", "m-tete", pan);
-    toilePicto("M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z", tete);
+    toilePicto("M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z", tete);
     el("h2", "", tete, "Maison");
+    var bModif = el("button", "m-modif", tete, "Modifier"); bModif.type = "button";
     var pieces = el("div", "pieces", pan), resume = el("div", "resume", pan), onglets = el("div", "onglets", pan);
     var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan), astuce = el("div", "astuce", pan);
-    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null, ouvert = null;
+    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null, ouvert = null, modifier = false, perso = {}, dernierToucher = 0;
     // Une panne (la maison ne répond pas) n'est pas « rien ici » : le bandeau commun, avec « Réessayer ».
     function enPanne(s) { if (s !== 401 && s !== 403 && visible) toilePanne(liste, lireVue); }
     function lireVue() {
-      return toile.demander_(toile.api + "/toile/maison").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (v) {
+      return toile.demander_(toile.api + "/toile/maison" + (modifier ? "?modifier=1" : "")).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (v) {
         if (!v || !visible) return;
         toilePanneOter(liste);
         vue = v;
@@ -27135,7 +27210,7 @@
     }
     function lirePiece() {
       if (!piece) return;
-      toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece)).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
+      toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece) + (modifier ? "?modifier=1" : "")).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
         if (!d || !visible) return;
         detail = d;
         // Le premier onglet qui a des appareils, si celui choisi n'en a pas ici.
@@ -27146,10 +27221,27 @@
         dessinerDetail();
       }).catch(enPanne);
     }
+    // Les choix de la personne (GET/PUT /toile/maison/perso) : une seule fois pour toute la maison.
+    function lirePerso() {
+      return toile.demander_(toile.api + "/toile/maison/perso").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) { if (j && j.perso) perso = j.perso; }).catch(function () {});
+    }
+    function ecrirePerso(entite, choix) {
+      var c = Object.assign({}, perso[entite] || {}, choix);
+      if (c.nom === "" || c.nom == null) delete c.nom;
+      perso[entite] = c;
+      return toile.demander_(toile.api + "/toile/maison/perso", { method: "PUT", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify({ perso: perso }) }).then(function (x) {
+        if (!x.ok) return lirePerso();
+      }).catch(function () {}).then(function () { return lireVue(); });
+    }
+    bModif.addEventListener("click", function () {
+      modifier = !modifier; ouvert = null;
+      bModif.classList.toggle("on", modifier); bModif.textContent = modifier ? "Terminé" : "Modifier";
+      lirePerso().then(lireVue);
+    });
     var feuille = null;
-    function ouvrirOptions(entite) {
+    function ouvrirOptions(entite, nom) {
       if (feuille) feuille.fermer();
-      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); });
+      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); }, nom);
     }
     function puce(parent, texte, on, quoi) {
       var b = el("button", on ? "on" : "", parent, texte); b.type = "button";
@@ -27209,10 +27301,27 @@
       });
       if (reseau) { dessinerMachines(d); return; }
       var apps = d.appareils.filter(function (a) { return reseau || a.onglet === onglet; });
-      if (!apps.length) el("div", "vide", liste, "Rien ici.");
+      var cachees = apps.filter(function (a) { return a.masque; });
+      if (!modifier) apps = apps.filter(function (a) { return !a.masque; });
+      else apps = apps.filter(function (a) { return !a.masque; });
+      if (!apps.length) el("div", "vide", liste, modifier ? "Rien d'affiché ici." : "Rien ici.");
       apps.forEach(function (a) { ligneApp(liste, a, a.nom); });
+      if (modifier && cachees.length) {
+        var aj = el("div", "ajouter", pan), lj = null;
+        el("div", "t", aj, "Ajouter");
+        lj = el("div", "liste-aj", aj);
+        cachees.forEach(function (a) {
+          var b = el("button", "", lj, a.nom); b.type = "button"; b.dataset.ajouter = a.entite;
+          b.addEventListener("click", function () { ecrirePerso(a.entite, { masque: false }); });
+        });
+        liste.appendChild(aj);
+        aj.style.gridColumn = "1 / -1";
+      }
     }
     function texteEtat(a) {
+      // Jamais une date brute : le serveur la dit en clair (« il y a 2 h »).
+      if (a.depuis) return "lancée " + a.depuis;
+      if (/^\d{4}-\d\d-\d\d/.test(a.etat)) return "";
       var etat = TOILE_ETATS[a.etat] || a.etat;
       if (typeof a.niveau === "number" && a.etat !== "off") etat += " · " + a.niveau + " %";
       // Un capteur : sa valeur écrite par le site (« 35 Mo », « 0,4 % »), sinon l'état et l'unité.
@@ -27226,11 +27335,23 @@
       var ouverte = ouvert === a.entite;
       var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (ouverte ? " ouverte" : ""), parent);
       l.dataset.entite = a.entite;
+      if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
+      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : l'icône et un fond
+      // teinté, plus ou moins soutenu selon la luminosité ; le texte reste clair (fond sombre), l'éclat est plafonné pour les couleurs claires.
+      if (a.couleur && on && /^#[0-9a-f]{6}$/i.test(a.couleur)) {
+        var cr = parseInt(a.couleur.slice(1, 3), 16), cg = parseInt(a.couleur.slice(3, 5), 16), cb = parseInt(a.couleur.slice(5, 7), 16);
+        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
+        var niv = typeof a.niveau === "number" ? a.niveau : 100;
+        var alpha = Math.min(lum > 0.6 ? 0.3 : 0.45, 0.2 + 0.25 * (niv / 100));
+        l.style.background = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(2) + ")";
+        l.style.borderColor = "rgba(" + cr + "," + cg + "," + cb + ",0.7)";
+        var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
+      }
       var tx = el("span", "tx", t);
       el("span", "nom", tx, nom);
-      el("span", "etat", tx, texteEtat(a));
+      if (a.ligne !== false) { var te = texteEtat(a); if (te) el("span", "etat", tx, te); }
       if (a.joue) el("span", "joue", tx, a.joue);
       // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
       if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", tx, a.appareil);
@@ -27240,7 +27361,11 @@
       // Une scène ou une ambiance (script, bouton) se lance d'un toucher : jeton « activer » ou « appuyer ».
       var lancer = j.basculer || ((a.domaine === "scene" || a.domaine === "script" || a.domaine === "input_button") ? (j.activer || j.appuyer) : null);
       t.addEventListener("click", function () {
+        if (modifier && parent === liste) return;
         if (lancer) {
+          // Un toucher lance UNE fois : les suivants pendant une seconde sont ignorés (anti-rebond).
+          if (Date.now() - dernierToucher < 1000 && a.domaine === "scene") return;
+          if (a.domaine === "scene") dernierToucher = Date.now();
           t.disabled = true;
           piecesAgir(toile.contexte(), lancer, l, info, false).then(function (ok) { t.disabled = false; if (ok && visible) setTimeout(lirePiece, 600); });
           return;
@@ -27249,16 +27374,29 @@
         ouvert = ouverte ? null : a.entite;
         dessinerDetail();
       });
+      if (modifier && parent === liste && a.entite) {
+        var pr = el("div", "perso", l);
+        var oeil = el("button", "", pr, "Masquer"); oeil.type = "button"; oeil.dataset.action = "masquer";
+        oeil.addEventListener("click", function () { ecrirePerso(a.entite, { masque: true }); });
+        var lg = el("button", a.ligne !== false ? "on" : "", pr, "Ligne d'état"); lg.type = "button"; lg.dataset.action = "ligne";
+        lg.addEventListener("click", function () { ecrirePerso(a.entite, { ligne: a.ligne === false }); });
+        var ch = el("input", "", pr); ch.type = "text"; ch.maxLength = 40; ch.value = nom; ch.setAttribute("inputmode", "none"); ch.setAttribute("aria-label", "Nom"); ch.dataset.nom = a.entite;
+        ch.setAttribute("data-clavier-zone", "");
+        ch.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(ch); });
+        ch.addEventListener("valider", function () { var v = ch.value.trim(); if (v !== nom) ecrirePerso(a.entite, { nom: v }); });
+        ch.addEventListener("change", function () { var v = ch.value.trim(); if (v !== nom) ecrirePerso(a.entite, { nom: v }); });
+        return;
+      }
       if (ouverte || parent !== liste) {
         var cmd = el("div", "cmd", l);
         autres.forEach(function (k) { toileBoutonJeton(cmd, TOILE_BOUTONS_APP[k], j[k], toile); });
         if (aOptions) {
           var bo = el("button", "options", cmd, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
-          bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
+          bo.addEventListener("click", function () { ouvrirOptions(a.entite, nom); });
         }
         if (!cmd.children.length) cmd.remove();
       }
-      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
+      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite, nom); });
     }
     // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
     // demandes prêtes envoyées à Igor comme « Demander à Igor ».
@@ -27465,21 +27603,29 @@
   // éteints, volets fermés, 2 min) met l'écran au noir. Un toucher rallume le mur normal ; il ne se rééteint qu'après
   // 2 min sans aucun toucher, si la maison est toujours éteinte.
   var TOILE_NOIR_MS = 120000;
-  var TOILE_NOIR_CSS = ".noir-maison { position: absolute; inset: 0; z-index: 40; background: #000; }";
+  // 0.90.2 : au-dessus de tout (le dock à 150, les pièces, les bulles d'alerte, le clavier) ; avant, 40 : le dock restait par-dessus.
+  var TOILE_NOIR_CSS = ".noir-maison { position: absolute; inset: 0; z-index: 900; background: #000; }";
   function toileNoir(parent, toile, nav) {
+    // Monté à la racine de la toile (pas dans la boîte des écrans, qui s'arrête au-dessus du dock) : il couvre tout.
     var n = el("div", "noir-maison", parent);
     n.hidden = true;
-    var eteinte = false, manuel = false, eveille = 0, minuterie = null;
-    function decider() { n.hidden = !(manuel || (eteinte && Date.now() >= eveille)); }
+    var eteinte = false, manuel = false, eveille = 0, minuterie = null, avaleJusqua = 0;
+    function decider() {
+      n.hidden = !(manuel || (eteinte && Date.now() >= eveille));
+      if (!n.hidden) { var r = toile.r || (parent.getRootNode && parent.getRootNode()); if (r && r.appendChild && n.parentNode !== r) r.appendChild(n); }
+    }
     function toucher() { eveille = Date.now() + TOILE_NOIR_MS; decider(); }
     // Tout toucher, noir ou non, repousse l'extinction ; celui qui tombe sur le noir le lève sans rien actionner dessous.
     function surToucher(e) {
       var etaitNoir = !n.hidden;
       manuel = false;
       toucher();
-      if (etaitNoir) { e.stopPropagation(); e.preventDefault(); if (nav && nav.reveil) nav.reveil(); }
+      if (etaitNoir) { avaleJusqua = Date.now() + 700; e.stopPropagation(); e.preventDefault(); if (nav && nav.reveil) nav.reveil(); }
     }
+    // Le voile se lève dès le toucher : le « click » qui suit tomberait sur le bouton dessous, on l'avale.
+    function avaler(e) { if (Date.now() < avaleJusqua) { e.stopPropagation(); e.preventDefault(); } }
     document.addEventListener("pointerdown", surToucher, true);
+    ["pointerup", "click", "mouseup", "touchend"].forEach(function (t) { document.addEventListener(t, avaler, true); });
     minuterie = setInterval(decider, 1000);
     return {
       donner: function (noir) { eteinte = noir === true; decider(); },
@@ -27487,7 +27633,7 @@
       eteindre: function () { manuel = true; decider(); },
       reveiller: function () { manuel = false; toucher(); },
       cacher: function () { manuel = false; n.hidden = true; },
-      arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); }
+      arreter: function () { clearInterval(minuterie); document.removeEventListener("pointerdown", surToucher, true); ["pointerup", "click", "mouseup", "touchend"].forEach(function (t) { document.removeEventListener(t, avaler, true); }); }
     };
   }
   // ----- l'Explorer du mur : ce qu'il demande à igor-geo (croquis 127) -----
@@ -28700,7 +28846,7 @@
       // 0.90.1 : chaque refus du site se dit (avant, tout échec se confondait en « n'est pas passé » et rien ne se voyait).
       envoyer: function (p) {
         return toile.poster(toile.api + "/toile/envoyer", p).then(function (x) {
-          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "Envoyé au téléphone." : "Aucun téléphone ne peut recevoir ce trajet."; });
+          if (x.ok) return x.json().catch(function () { return {}; }).then(function (j) { return j && j.telephones ? "" : "Aucun téléphone ne peut recevoir ce trajet."; });
           return x.status === 404 ? "Aucun téléphone ne peut recevoir ce trajet." : x.status === 429 ? "Trop d'envois : réessayez dans un instant." : x.status === 403 || x.status === 401 ? "L'envoi demande la clé dans son réceptacle." : "L'envoi n'est pas passé (" + x.status + ").";
         }).catch(function () { return "L'envoi n'est pas passé : le site ne répond pas."; });
       },
@@ -28711,7 +28857,7 @@
       ouvrirTexte: function (titre, corps) { toile.ouvrirFenetre({ type: "texte", sorte: "native", titre: String(titre).slice(0, 120), corps: String(corps).slice(0, 1500) }, null, null); },
       ouvrirSite: function (url) {
         return toile.poster(toile.api + "/toile/pages/ouvrir", { url: String(url).slice(0, 300) }).then(function (x) { return x.ok ? x.json().catch(function () { return {}; }) : null; }).catch(function () { return null; })
-          .then(function (j) { return j && j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas."; });
+          .then(function (j) { return j && j.envoye ? "" : "L'ordinateur du mur ne répond pas."; });
       },
       plusFiche: function () { afficher(); },
       arret: function (p) { pousser({ t: "arret", p: p }); },
@@ -29214,11 +29360,11 @@
   // Tout texte passe par el() (textContent) ; aucune adresse d'image venue d'ailleurs : seulement les
   // identifiants du relais du site. B1 branche son interrupteur Maison/Travail sur window.IgorToileB2.
   var TOILE_B2_CSS = [
-    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
     ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
     ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
-    ".ecran-b2 .corps { flex: 1; min-height: 0; overflow: auto; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 20px; touch-action: pan-y; }",
+    ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 20px; touch-action: pan-y; }",
     ".ecran-b2 .bloc { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; }",
     ".ecran-b2 .bloc > .t { color: var(--t-dim); font-size: 24px; letter-spacing: 0.04em; }",
     ".ecran-b2 .grand { font-size: 36px; line-height: 1.25; }",
@@ -29335,7 +29481,7 @@
     }
     function ouvrirSurOrdinateur(url) {
       return poster("/toile/pages/ouvrir", { url: String(url) }).then(function (j) {
-        return j.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.";
+        return j.envoye ? "" : "L'ordinateur du mur ne répond pas.";
       }, function (err) { return err === "privee" ? "Cette adresse est privée : elle ne s'ouvre pas d'ici (seulement depuis les pages d'administration)." : "Impossible d'ouvrir cette page."; });
     }
     // Une saisie au clavier flottant du mur (clavier.js), avec son bouton.
@@ -29599,7 +29745,7 @@
           var la = el("div", "liste-b2", listes);
           adm.forEach(function (p) {
             var b = bouton(la, piecesTexte(p.nom, 60), function () {
-              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "Ouvert sur l'ordinateur." : "L'ordinateur du mur ne répond pas.", !r2.envoye); }, function () { dire("Impossible d'ouvrir cette page.", true); });
+              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); }, function () { dire("Impossible d'ouvrir cette page.", true); });
             });
             el("span", "", b, "Navigateur de l'ordinateur");
           });
@@ -29671,7 +29817,7 @@
         }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
       }));
       bouton(e.bas, "Au téléphone", function () {
-        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "Envoyé à votre téléphone." : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
+        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "" : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
       });
       bouton(e.bas, "Sur l'ordinateur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); }); });
       bouton(e.bas, "Épingler", function () {
@@ -29821,6 +29967,11 @@
     ".musique-b2 .tuile-m .n { font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".musique-b2 .tuile-m .a { font-size: 21px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 26px; }",
     ".musique-b2 .tuile-m .file { min-height: 64px; padding: 0 8px; font-size: 22px; border-radius: 32px; color: var(--t-dim); }",
+    ".musique-b2 .tuile-m { position: relative; } .musique-b2 .tuile-m .jouer.charge { pointer-events: none; }",
+    ".musique-b2 .tuile-m .anneau { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: 16px; background: rgba(19,18,17,0.55); display: grid; place-items: center; }",
+    ".musique-b2 .tuile-m .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: 6px solid rgba(255,255,255,0.25); border-top-color: var(--t-red); animation: tourne 0.9s linear infinite; }",
+    "@keyframes tourne { to { transform: rotate(360deg); } }",
+    "@media (prefers-reduced-motion: reduce) { .musique-b2 .tuile-m .anneau::after { animation: none; border-right-color: var(--t-red); } }",
     ".panneau-son .bas .musique { margin-left: auto; }"
   ].join("\n");
   var TOILE_MUSIQUE_GENRES = [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["radios", "Radios"]];
@@ -29896,28 +30047,29 @@
       o.saisie(cherche, "Chercher un titre, un artiste, une radio", "Chercher", function (v) { chercher(v); });
       var ditCherche = o.etat(cherche);
       var resultats = el("div", "resultats", cherche);
-      function jouer(x, mode) {
+      function jouer(x, mode, tuileEl) {
         var corps = { uri: String(x.uri), mode: mode };
         if (x.type) corps.type = x.type;
         if (cible) corps.lecteur = cible;
-        ditCherche("…");
+        if (tuileEl && tuileEl.classList.contains("charge")) return;
+        var fin = tuileEl ? piecesAnneau(tuileEl, function (long) { ditCherche(long ? "Ça prend du temps : la musique tarde à répondre." : ""); }) : function () {};
         o.poster("/toile/musique/jouer", corps).then(function () {
-          ditCherche(mode === "add" ? "Ajouté à la file : " + piecesTexte(x.nom, 60) + "." : "C'est parti : " + piecesTexte(x.nom, 60) + ".");
+          fin();
           setTimeout(function () { if (ici()) lire(); }, 1500);
-        }, function (err) { ditCherche(pourquoi(err), true); });
+        }, function (err) { fin(); ditCherche(pourquoi(err), true); });
       }
       function tuile(parent, x) {
         var t = el("div", "tuile-m", parent);
         var long = null, avale = false;
-        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play"); }, "jouer");
+        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play", j); }, "jouer");
         j.setAttribute("aria-label", "Jouer " + piecesTexte(x.nom, 80));
         pochette(j, x.image ? base() + "/image/" + encodeURIComponent(x.image) : "");
         el("span", "n", j, piecesTexte(x.nom, 80));
         el("span", "a", j, piecesTexte(x.artiste || "", 60));
         // Un appui long ajoute à la file, comme le bouton.
-        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add"); }, 650); });
+        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add", j); }, 650); });
         ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { j.addEventListener(n, function () { clearTimeout(long); }); });
-        o.bouton(t, "+ File", function () { jouer(x, "add"); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
+        o.bouton(t, "+ File", function () { jouer(x, "add", j); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
       }
       function chercher(v) {
         var q = String(v || "").trim().slice(0, 100);
@@ -30035,7 +30187,7 @@
   var TOILE_FENETRES_CSS = [
     ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
     ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }",
-    ".fenetre.tire { box-shadow: 0 20px 60px rgba(0,0,0,0.65); }",
+    ".fenetre.tire { box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
     ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
@@ -30323,8 +30475,8 @@
     ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 42px; line-height: 1; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
-    ".pile .silhouette { height: 520px; flex: none; border: 0; background: linear-gradient(100deg, var(--t-card) 30%, var(--t-card2) 50%, var(--t-card) 70%); background-size: 300% 100%; animation: brille 1.8s linear infinite; }",
-    "@keyframes brille { from { background-position: 100% 0; } to { background-position: 0 0; } }",
+    ".pile .silhouette { height: 520px; flex: none; border: 0; background: var(--t-card2); opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
+    "@keyframes brille { 50% { opacity: 0.9; } } @media (prefers-reduced-motion: reduce) { .pile .silhouette { animation: none; } }",
     ".piece .p-actions { flex: none; display: flex; gap: 12px; flex-wrap: wrap; padding: 0 28px 22px; }",
     ".piece .p-actions button { min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; background: var(--t-card2); color: var(--t-fg); }",
     ".piece .p-actions button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
@@ -30345,6 +30497,28 @@
     var c2 = d.centre;
     if (c2 && ok(c2.lat, 90) && ok(c2.lon, 180)) return { lat: c2.lat, lon: c2.lon };
     return null;
+  }
+
+  // Un texte coupé à la fin d'un mot, jamais au milieu (« … 20 »), avec « … ».
+  function toileCouper(s, n) {
+    s = String(s == null ? "" : s);
+    if (s.length <= n) return s;
+    var c = s.slice(0, n), i = c.lastIndexOf(" ");
+    if (i > n * 0.5) c = c.slice(0, i);
+    var o = c.lastIndexOf("(");
+    if (o >= 0 && c.indexOf(")", o) < 0) c = c.slice(0, o);
+    return c.replace(/[\s,;:(\[—–-]+$/, "") + "…";
+  }
+  function toileNorm(s) { return String(s == null ? "" : s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^a-z0-9à-ÿ]+/g, " ").trim(); }
+  // La phrase du plan est-elle reprise par une pièce texte du même plan ? Alors on ne l'affiche pas deux fois.
+  function toilePhraseDoublon(plan) {
+    var p = toileNorm(plan && plan.phrase).slice(0, 80);
+    if (p.length < 12) return false;
+    return (Array.isArray(plan.pieces) ? plan.pieces : []).some(function (x) {
+      if (!x || x.type !== "texte") return false;
+      var c = (x.ref && x.ref.corps) || x.corps || (x.donnees && x.donnees.corps) || "";
+      return toileNorm(c).indexOf(p) >= 0;
+    });
   }
 
   class ConversationMur {
@@ -30457,17 +30631,13 @@
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
     actions(cadre, piece, agir) {
+      // Les cartes (itinéraire, carte native) ont leur propre rangée (Ouvrir l'Explorer, Envoyer au téléphone) : rien dessous.
+      if (piece && (piece.type === "explorer" || piece.type === "carte")) return null;
+      // 0.90.2 : plus de « Plein écran » nulle part ; « Épingler » seul.
       var ligne = el("div", "p-actions", cadre);
       var etat = el("span", "p-etat", null);
       var epingle = el("button", "epingler", ligne, "Épingler"); epingle.type = "button";
       epingle.addEventListener("click", () => agir.epingler(epingle, etat));
-      var plein = el("button", "plein", ligne, "Plein écran"); plein.type = "button";
-      plein.addEventListener("click", () => agir.plein());
-      var pos = toilePiecePosition(piece);
-      if (pos && agir.envoyer) {
-        var tel = el("button", "telephone", ligne, "Envoyer au téléphone"); tel.type = "button";
-        tel.addEventListener("click", () => agir.envoyer(pos, etat));
-      }
       ligne.appendChild(etat);
       return ligne;
     }
@@ -30807,7 +30977,7 @@
     couts: "M12 3C7 3 4 4.5 4 6.5v3C4 11.5 7 13 12 13s8-1.5 8-3.5v-3C20 4.5 17 3 12 3zM4 12v3c0 2 3 3.5 8 3.5s8-1.5 8-3.5v-3c0 2-3 3.5-8 3.5S4 14 4 12z",
     reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
-    tout: "M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"
+    tout: "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z"
   };
   // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
   var ONGLETS_MUR = [
@@ -30833,12 +31003,12 @@
     ".grille-tout .tuile:active { border-color: var(--t-fg); }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
     ".onglet-mur[hidden] { display: none; }",
-    ".onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
+    ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
     ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 28px; border-radius: 40px; background: var(--t-card2); color: var(--t-fg); font-size: 27px; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
-    ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: var(--t-bg); width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
+    ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: transparent; color-scheme: normal; width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
     ".piece-onglet { display: flex; align-items: center; gap: 16px; padding: 16px 20px; font-size: 26px; }",
     ".piece-onglet button { min-height: 72px; padding: 0 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-fg); font-size: 24px; }"
   ].join("\n");
@@ -30924,7 +31094,17 @@
         setTimeout(function () { try { c.scrollIntoView({ block: "center" }); } catch (x) { /* rien */ } }, 50);
       });
     }
+    // 0.90.2 : le titre de la page défile avec elle (il remonte d'autant que la page, puis laisse la place au contenu).
+    function suivreDefilement(cadre) {
+      var w; try { w = cadre.contentWindow; w.document; } catch (e) { return; }
+      var h = tete.offsetHeight || 104;
+      w.addEventListener("scroll", function (ev) {
+        var t = ev.target, st = t && t.scrollingElement ? t.scrollingElement.scrollTop : t && typeof t.scrollTop === "number" ? t.scrollTop : (w.scrollY || 0);
+        tete.style.marginTop = -Math.min(Math.max(0, st) * ONGLETS_ZOOM, h) + "px";
+      }, { capture: true, passive: true });
+    }
     function montrerEcran(o) {
+      tete.style.marginTop = "";
       toile.fermerTout();
       fermerGrille();
       corps.replaceChildren();
@@ -30944,7 +31124,7 @@
         cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads");
         cadre.setAttribute("title", o[1]);
         cadre.setAttribute("referrerpolicy", "no-referrer");
-        cadre.addEventListener("load", function () { brancherClavier(cadre); });
+        cadre.addEventListener("load", function () { brancherClavier(cadre); suivreDefilement(cadre); });
         cadre.src = toile.base + "/onglets/" + o[2];
         return true;
       }
@@ -31015,7 +31195,7 @@
     ".haut .statut i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
-    ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px; }",
+    ".vue { position: absolute; top: 104px; left: 40px; right: 40px; bottom: var(--barre-h); display: flex; flex-direction: column; gap: 22px; padding-bottom: 32px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }",
     // Le fil court : les échanges d'avant (la question à droite, la phrase d'Igor et le nom de ses pièces à gauche).
     ".avant { flex: 0 1 auto; min-height: 0; max-height: 400px; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 14px; }",
     ".avant:empty { display: none; }",
@@ -31039,13 +31219,14 @@
     // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
     MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
     ".avant .lui .md { display: block; max-width: 100%; }",
-    ".pile { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
+    ".pile { flex: 1 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 20px; }",
     ".piece { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; touch-action: none;",
     "  animation: arrive 0.45s cubic-bezier(.2,.7,.2,1) both; transition: transform 0.25s ease, opacity 0.25s ease; }",
     ".piece.tire { transition: none; }",
     ".piece.part { transform: translateY(110%) !important; opacity: 0 !important; }",
     "@keyframes arrive { from { opacity: 0; transform: translateY(24px); } }",
     ".piece[data-type=calculatrice] { flex: 1 1 auto; min-height: 560px; }",
+    ".piece[data-type=tableau] { max-height: 1000px; }",
     ".piece .tete { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 10px 6px 28px; min-height: 88px; }",
     ".piece .tete::before { content: ''; position: absolute; left: 50%; width: 64px; height: 5px; border-radius: 3px; background: var(--t-line); transform: translate(-50%, -34px); }",
     ".piece .badge { flex: none; font-size: 21px; border: 1px solid currentColor; border-radius: 20px; padding: 3px 14px; color: var(--t-green); opacity: 0.9; }",
@@ -31296,6 +31477,9 @@
       if (this.mode !== "toile" && this.mode !== "veille") return;
       this.son.lire();
       if (this.cloche) this.cloche.lire();
+      // 0.90.2 : jamais deux lectures de tous les états en même temps (la réponse est lourde), ni onglet caché.
+      if (this.lectureEnCours || document.hidden) return;
+      this.lectureEnCours = true;
       this.demander_(this.api + "/states").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
         return x.ok ? x.json() : null;
@@ -31311,7 +31495,7 @@
         if (this.homelab) this.homelab.hass(h);
         this.pieces.forEach(function (p) { if (p.contenu.localName === "igor-piece-carte") p.contenu.hass = h; });
         this.fenetres.chaque(function (n) { if (n.localName === "igor-piece-carte") n.hass = h; });
-      }).catch(() => {});
+      }).catch(() => {}).then(() => { this.lectureEnCours = false; });
     }
     // Le compteur du jour a quitté la barre du mur (0.90.0, croquis 134) : il se lit dans Réglages › Le mur.
     lireCompteur() {}
@@ -31405,7 +31589,7 @@
         this.demQ.textContent = "« " + question + " »";
         this.demS.textContent = "demandé au doigt · " + (plan.niveau === 1 ? "compris par Igor, sans Mistral" : "composé par Mistral");
       }
-      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
+      mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
       // Écrans du mur (B1) : la suite au-dessus de la barre, 2 min (toile-reponses.js).
       toileReponses(this.suite, plan.suite, this.contexte());
@@ -31430,7 +31614,7 @@
       this.cle = JSON.stringify(plan);
       this.doigt = null;
       this.composer(false);
-      mdrRendre(this.phrase, String(plan.phrase || "").slice(0, 300));
+      mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       if (this.suite) this.suite.replaceChildren();
       toileReponses(this.suite, plan.suite, this.contexte());
     }
@@ -31465,7 +31649,7 @@
         plein: function () { self.ouvrirFenetre(piece, rang, self.recentId, { plein: true }); },
         envoyer: function (pos, etat) {
           var corps = { lat: pos.lat, lon: pos.lon }; if (pos.nom) corps.nom = pos.nom;
-          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
+          self.poster(self.api + "/toile/envoyer", corps).then(function (x) { etat.textContent = x.ok ? "" : "Aucun téléphone joignable."; }).catch(function () { etat.textContent = "L'envoi n'est pas passé."; });
         },
       };
     }
@@ -31510,6 +31694,8 @@
       this.conversation.actions(cadre, piece, this.actionsDe(piece, i));
       var entree = { piece: piece, cadre: cadre, contenu: node, rang: i };
       this.pieces.push(entree);
+      // « Ouvre-moi une carte » (réponse vivante, pas un Récent rouvert) : l'Explorer s'ouvre vraiment, centré sur la maison.
+      if (piece && piece.type === "explorer" && !/itineraire/.test(JSON.stringify(piece)) && opts && opts.recomposee === false) setTimeout(() => this.contexte().ouvrir({ ecran: "explorer" }), 500);
       croix.addEventListener("click", () => this.retirer(entree));
       this.glisser(entree);
       return entree;
@@ -31593,7 +31779,7 @@
     archiver() {
       if (!this.plan) return;
       var plan = this.plan;
-      this.fil.push({ q: this.question || "", phrase: String(plan.phrase || "").slice(0, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
+      this.fil.push({ q: this.question || "", phrase: toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300), plan: plan, titres: (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).map(toileTitre).filter(Boolean) });
       if (this.fil.length > 6) this.fil.shift();
       this.plan = null;
       this.dessinerFil();
@@ -31606,7 +31792,7 @@
         if (x.q) el("span", "moi", b, x.q);
         var l = el("span", "lui", b);
         if (x.phrase) mdrRendre(el("span", "md", l), x.phrase, { max: 300 });
-        x.titres.forEach(function (t) { el("i", "", l, String(t).slice(0, 40)); });
+        x.titres.forEach(function (t) { el("i", "", l, toileCouper(t, 40)); });
         b.addEventListener("click", () => this.revoir(x));
       });
       this.avant.scrollTop = this.avant.scrollHeight;

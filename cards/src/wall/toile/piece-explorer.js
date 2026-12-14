@@ -16,8 +16,8 @@
     connectedCallback() {
       if (this.c) return;
       el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
-        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: radial-gradient(circle at 50% 50%, #2a2724 0 8%, transparent 9%), repeating-linear-gradient(35deg, #1f1d1b 0 18px, #23211f 18px 36px); display: grid; place-items: center; }",
-        ".apercu i { width: calc(22px * var(--p-z)); height: calc(22px * var(--p-z)); border-radius: 50%; background: var(--p-red, #e5534b); box-shadow: 0 0 0 calc(8px * var(--p-z)) rgba(229,83,75,0.25); }",
+        ".apercu { height: calc(150px * var(--p-z)); border-radius: calc(12px * var(--p-z)); background: linear-gradient(172deg, #2a3038, #1f242a 60%, #181b1f); display: grid; place-items: center; }",
+        ".apercu svg { width: calc(34px * var(--p-z)); height: calc(34px * var(--p-z)); fill: var(--p-dim, #9a948a); opacity: .8; }",
         ".t { color: var(--p-dim); font-size: calc(14px * var(--p-z)); margin: calc(8px * var(--p-z)) 0; }",
         "button { min-height: 64px; padding: 0 calc(16px * var(--p-z)); font-size: calc(16px * var(--p-z)); border-radius: calc(10px * var(--p-z)); background: var(--p-bg2); color: var(--p-fg); border: 0; }",
         ":host { display: flex; flex-direction: column; min-height: 0; height: 100%; } .c { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: calc(8px * var(--p-z)); }",
@@ -39,11 +39,23 @@
       c.replaceChildren();
       var it = this.donnees.itineraire;
       if (it && typeof it === "object" && Array.isArray(it.etapes)) { this.dessinerItineraire(c, it, ctx); return; }
-      var a = el("div", "apercu", c); el("i", "", a);
+      // Pas de fond de carte ici : la pièce ne monte jamais Mapbox (l'Explorer du mur le fait). Une vignette aux couleurs
+      // d'Igor, un petit repère de maison, et le bouton qui ouvre vraiment l'Explorer.
+      var a = el("div", "apercu", c);
+      a.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
       el("div", "t", c, this.donnees.maison ? "Autour de la maison" : "Carte");
-      var b = el("button", "", c, "Ouvrir la carte"); b.type = "button";
+      var b = el("button", "", c, "Ouvrir l'Explorer"); b.type = "button";
       if (!ctx.ouvrir) b.disabled = true;
       b.addEventListener("click", function () { if (ctx.ouvrir) ctx.ouvrir({ ecran: "explorer" }); });
+      var ce = this.donnees.centre;
+      if (ctx.envoyerLieu && ce && typeof ce.lat === "number" && typeof ce.lon === "number") {
+        var tel = el("button", "telephone", c, "Envoyer au téléphone"); tel.type = "button";
+        var et = el("span", "etat", c);
+        tel.addEventListener("click", function () {
+          et.textContent = "";
+          ctx.envoyerLieu({ lat: ce.lat, lon: ce.lon, nom: "Maison" }).then(function (ok) { if (!ok) et.textContent = "Aucun téléphone joignable."; }, function () { et.textContent = "L'envoi n'est pas passé."; });
+        });
+      }
     }
     // L'itinéraire : la carte, la mention de repli, les étapes, les deux boutons.
     dessinerItineraire(c, it, ctx) {
@@ -82,7 +94,7 @@
         tel.addEventListener("click", function () {
           var corps = { lat: fin[1], lon: fin[0] }; if (it.a) corps.nom = piecesTexte(it.a, 80);
           etat.textContent = "";
-          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "Envoyé à votre téléphone." : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
+          ctx.envoyerLieu(corps).then(function (ok) { etat.textContent = ok ? "" : "Aucun téléphone joignable."; }, function () { etat.textContent = "L'envoi n'est pas passé."; });
         });
       }
       bt.appendChild(etat);

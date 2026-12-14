@@ -13,7 +13,8 @@ Trois valeurs :
 - `off` : « maison éteinte » (le cœur). Un toucher rallume l'écran, qui se rééteint après 30 s sans toucher,
   tant que le cœur n'a pas dit `on` (une lumière rallumée, la clé revenue).
 - `veille` : le bouton « Éteindre l'écran » du mur. Un toucher rallume pour de bon (sauf si la maison dort).
-- `on` : rallume, et la maison ne dort plus.
+- `on` : rallume (ScreenSaver, puis Mutter PowerSaveMode=0 dans tous les cas), et la maison ne dort plus. C'est le
+  réveil automatique du cœur : le tactile du mur meurt avec l'écran, un toucher ne peut pas le rallumer.
 Le toucher se voit au temps d'inactivité de la session (Mutter, `IdleMonitor.GetIdletime`), relevé chaque
 seconde tant que l'écran est éteint ou que la maison dort : quand il retombe, quelqu'un a touché l'écran.
 À ESSAYER SUR L'ORDINATEUR DU MUR : le relevé de Mutter n'a été essayé qu'avec de fausses réponses.
@@ -26,8 +27,10 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 
 DELAI_S = 10
+FIGE_S = 10          # un navigateur qui ne se ferme pas en 10 s après la demande polie est tué (SIGKILL)
 REVEILLE_S = 30      # maison éteinte : l'écran rallumé au toucher se rééteint après 30 s sans toucher
 RELEVE_S = 1.0       # le relevé de l'inactivité, tant qu'il sert
 PROFILS = "~/.local/share/igor-mur/"   # les profils du navigateur du kiosque (kiosque.sh, dépôt de travail)
@@ -57,8 +60,9 @@ def lire_inactivite(executer=subprocess.run):
 
 
 class Ecran:
-    def __init__(self, executer=subprocess.run, log=None, inactivite=None):
+    def __init__(self, executer=subprocess.run, log=None, inactivite=None, dormir=time.sleep):
         self._executer = executer
+        self._dormir = dormir
         self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
         self._par_mutter = False  # la dernière extinction est passée par le repli : le rallumage doit l'annuler
         self._inactivite = inactivite or (lambda: lire_inactivite(self._executer))
@@ -83,8 +87,11 @@ class Ecran:
             self._log(f"écran : méthode {nom} : échec (code {r.returncode}{', ' + erreur if erreur else ''})")
         return bon
 
-    def appliquer(self, valeur: str) -> bool:
-        """« off » éteint, « on » rallume. Rend vrai si une des deux méthodes a répondu."""
+    def appliquer(self, valeur: str, forcer: bool = False) -> bool:
+        """« off » éteint, « on » rallume. Rend vrai si une des deux méthodes a répondu.
+
+        `forcer` (l'ordre « on » du cœur) : l'écran est aussi remis sous tension par Mutter (PowerSaveMode=0), même
+        éteint par l'économiseur : GNOME a pu couper le signal HDMI de lui-même, et le tactile du mur meurt avec lui."""
         if valeur not in ("on", "off"):
             self._log(f"écran : valeur ignorée ({valeur!r})")
             return False
@@ -96,7 +103,7 @@ class Ecran:
                 # Session GNOME Kiosk : pas d'économiseur d'écran, on coupe par le gestionnaire d'affichage.
                 bon = self._lancer(_gdbus(*MUTTER, "<int32 3>"), "repli Mutter PowerSaveMode=3 (éteint)")
                 self._par_mutter = bon
-        elif not bon or self._par_mutter:
+        elif not bon or self._par_mutter or forcer:
             bon = self._lancer(_gdbus(*MUTTER, "<int32 0>"), "Mutter PowerSaveMode=0 (allumé)") or bon
             self._par_mutter = False
         if not bon:
@@ -110,9 +117,12 @@ class Ecran:
         self._log(f"écran : ordre « {valeur} » reçu de l'agent")
         with self._verrou:
             if valeur == "on":
+                # Le réveil automatique (une lumière, un volet, le vidéoprojecteur, la clé) : la maison ne dort plus,
+                # donc plus de re-veille de 30 s, même si personne n'a touché l'écran.
                 self._sommeil = False
                 self._eteint = False
-                self.appliquer("on")
+                self._idle_prec = None
+                self.appliquer("on", forcer=True)
                 return
             if valeur == "off":
                 self._sommeil = True
@@ -165,18 +175,44 @@ class Ecran:
         """Le chien de garde de l'agent : ferme le navigateur du kiosque (comme Alt+F4) ; kiosque.sh le relance
         avec un lien neuf. Seulement le navigateur de cet utilisateur lancé sur un profil du kiosque (comme
         `arreter` de kiosque.sh : Firefox `--profile`, Chromium `--user-data-dir=`, sous PROFILS ; jamais la session
-        GNOME Kiosk elle-même) ; `IGOR_MUR_RELANCE` pour une autre commande ; jamais par un shell."""
-        commande = shlex.split(os.environ.get("IGOR_MUR_RELANCE") or "") or [
-            "pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser(PROFILS))]
+        GNOME Kiosk elle-même) ; `IGOR_MUR_RELANCE` pour une autre commande ; jamais par un shell.
+        Un navigateur figé ignore la demande polie (SIGTERM) : toujours là après FIGE_S secondes, il est tué (SIGKILL)."""
+        reglee = shlex.split(os.environ.get("IGOR_MUR_RELANCE") or "")
+        motif = "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser(PROFILS))
+        qui = ["-u", str(os.getuid()), "-f", "--", motif]
+        commande = reglee or ["pkill", *qui]
         try:
             r = self._executer(commande, capture_output=True, text=True, timeout=DELAI_S, check=False)
         except (OSError, subprocess.SubprocessError) as e:
             self._log(f"écran : relance du navigateur impossible ({type(e).__name__})")
             return False
         # pkill : 0 = fermé, 1 = rien à fermer (kiosque.sh relance de toute façon s'il tourne).
-        self._log("écran : navigateur du kiosque fermé, kiosque.sh le relance" if r.returncode == 0
-                  else f"écran : aucun navigateur du kiosque à fermer (code {r.returncode})")
-        return r.returncode == 0
+        if r.returncode != 0:
+            self._log(f"écran : aucun navigateur du kiosque à fermer (code {r.returncode})")
+            return False
+        if not reglee and not self._attendre_fin(qui):
+            # Un Firefox figé ignore SIGTERM : kiosque.sh attendrait sa fin pour toujours.
+            try:
+                self._executer(["pkill", "-KILL", *qui], capture_output=True, text=True, timeout=DELAI_S, check=False)
+            except (OSError, subprocess.SubprocessError) as e:
+                self._log(f"écran : navigateur figé, impossible de le tuer ({type(e).__name__})")
+                return False
+            self._log(f"écran : navigateur du kiosque figé (toujours là après {FIGE_S} s), tué ; kiosque.sh le relance")
+            return True
+        self._log("écran : navigateur du kiosque fermé, kiosque.sh le relance")
+        return True
+
+    def _attendre_fin(self, qui: list) -> bool:
+        """Vrai si le navigateur s'est fermé dans les FIGE_S secondes (pgrep : 1 = plus rien)."""
+        for _ in range(FIGE_S):
+            try:
+                r = self._executer(["pgrep", *qui], capture_output=True, text=True, timeout=DELAI_S, check=False)
+            except (OSError, subprocess.SubprocessError):
+                return True   # pas de pgrep : on ne tue rien à l'aveugle
+            if r.returncode != 0:
+                return True
+            self._dormir(1)
+        return False
 
     def traiter(self, ligne: str) -> None:
         try:

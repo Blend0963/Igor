@@ -13,12 +13,21 @@
     ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 18px; }",
     ".maison .m-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".maison .m-tete h2 { flex: 1; margin: 0; font: 600 48px var(--t-num); }",
-    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }",
+    ".maison .m-modif { flex: none; height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .m-modif.on { " + TOILE_CHOISI + " }",
+    // Le mode modification : sous chaque tuile, l'œil, le nom et la ligne d'état ; en bas de chaque section, « Ajouter ».
+    ".maison .app.masquee { opacity: .45; } .maison .perso { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0 14px 14px; }",
+    ".maison .perso button { height: 64px; padding: 0 20px; font-size: 22px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .perso button.on { " + TOILE_CHOISI + " }",
+    ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 16px; font-size: 24px; border-radius: 16px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); min-width: 0; box-sizing: border-box; }",
+    ".maison .ajouter { margin-top: 22px; } .maison .ajouter > .t { color: var(--t-dim); font-size: 24px; margin-bottom: 10px; } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 10px; }",
+    ".maison .ajouter button { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 36px; background: var(--t-card); border: 1px dashed var(--t-dim); color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
+    // Les rangées défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
+    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite.
+    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; margin: 0 -40px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after, .maison .onglets::after { content: ''; flex: 0 0 1px; }",
     ".maison .piece-tuile { flex: none; position: relative; height: 76px; padding: 0 28px; border-radius: 38px; background: var(--t-card); border: 2px solid transparent; color: var(--t-fg); font-size: 27px; }",
     ".maison .piece-tuile.on { background: #34302b; border-color: var(--t-fg); font-weight: 600; }",
     ".maison .piece-tuile.actif::after { content: ''; position: absolute; top: 10px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
     ".maison .resume { color: var(--t-dim); font-size: 24px; margin: 12px 4px 10px; } .maison .resume.actif { color: var(--t-amber); }",
-    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; }",
+    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -40px 6px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; }",
     ".maison .onglets button { flex: none; height: 60px; min-width: 60px; padding: 0 22px; font-size: 23px; border-radius: 30px; background: transparent; border: 1px solid var(--t-line); color: var(--t-dim); }",
     ".maison .onglets button.on { " + TOILE_CHOISI + " }",
     ".maison .onglets[hidden], .maison .pieces[hidden] { display: none; }",
@@ -82,15 +91,16 @@
   function toileMaison(pan, toile) {
     pan.classList.add("maison");
     var tete = el("div", "m-tete", pan);
-    toilePicto("M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z", tete);
+    toilePicto("M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z", tete);
     el("h2", "", tete, "Maison");
+    var bModif = el("button", "m-modif", tete, "Modifier"); bModif.type = "button";
     var pieces = el("div", "pieces", pan), resume = el("div", "resume", pan), onglets = el("div", "onglets", pan);
     var groupes = el("div", "groupes", pan), liste = el("div", "liste", pan), astuce = el("div", "astuce", pan);
-    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null, ouvert = null;
+    var vue = null, piece = null, onglet = "lumieres", detail = null, relecture = null, visible = false, machine = null, ouvert = null, modifier = false, perso = {}, dernierToucher = 0;
     // Une panne (la maison ne répond pas) n'est pas « rien ici » : le bandeau commun, avec « Réessayer ».
     function enPanne(s) { if (s !== 401 && s !== 403 && visible) toilePanne(liste, lireVue); }
     function lireVue() {
-      return toile.demander_(toile.api + "/toile/maison").then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (v) {
+      return toile.demander_(toile.api + "/toile/maison" + (modifier ? "?modifier=1" : "")).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (v) {
         if (!v || !visible) return;
         toilePanneOter(liste);
         vue = v;
@@ -102,7 +112,7 @@
     }
     function lirePiece() {
       if (!piece) return;
-      toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece)).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
+      toile.demander_(toile.api + "/toile/maison/" + encodeURIComponent(piece) + (modifier ? "?modifier=1" : "")).then(function (x) { return x.ok ? x.json() : Promise.reject(x.status); }).then(function (d) {
         if (!d || !visible) return;
         detail = d;
         // Le premier onglet qui a des appareils, si celui choisi n'en a pas ici.
@@ -113,10 +123,27 @@
         dessinerDetail();
       }).catch(enPanne);
     }
+    // Les choix de la personne (GET/PUT /toile/maison/perso) : une seule fois pour toute la maison.
+    function lirePerso() {
+      return toile.demander_(toile.api + "/toile/maison/perso").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) { if (j && j.perso) perso = j.perso; }).catch(function () {});
+    }
+    function ecrirePerso(entite, choix) {
+      var c = Object.assign({}, perso[entite] || {}, choix);
+      if (c.nom === "" || c.nom == null) delete c.nom;
+      perso[entite] = c;
+      return toile.demander_(toile.api + "/toile/maison/perso", { method: "PUT", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify({ perso: perso }) }).then(function (x) {
+        if (!x.ok) return lirePerso();
+      }).catch(function () {}).then(function () { return lireVue(); });
+    }
+    bModif.addEventListener("click", function () {
+      modifier = !modifier; ouvert = null;
+      bModif.classList.toggle("on", modifier); bModif.textContent = modifier ? "Terminé" : "Modifier";
+      lirePerso().then(lireVue);
+    });
     var feuille = null;
-    function ouvrirOptions(entite) {
+    function ouvrirOptions(entite, nom) {
       if (feuille) feuille.fermer();
-      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); });
+      feuille = toileOptionsOuvrir(toile, toile.r || pan.getRootNode(), entite, function () { feuille = null; if (visible) lirePiece(); }, nom);
     }
     function puce(parent, texte, on, quoi) {
       var b = el("button", on ? "on" : "", parent, texte); b.type = "button";
@@ -176,10 +203,27 @@
       });
       if (reseau) { dessinerMachines(d); return; }
       var apps = d.appareils.filter(function (a) { return reseau || a.onglet === onglet; });
-      if (!apps.length) el("div", "vide", liste, "Rien ici.");
+      var cachees = apps.filter(function (a) { return a.masque; });
+      if (!modifier) apps = apps.filter(function (a) { return !a.masque; });
+      else apps = apps.filter(function (a) { return !a.masque; });
+      if (!apps.length) el("div", "vide", liste, modifier ? "Rien d'affiché ici." : "Rien ici.");
       apps.forEach(function (a) { ligneApp(liste, a, a.nom); });
+      if (modifier && cachees.length) {
+        var aj = el("div", "ajouter", pan), lj = null;
+        el("div", "t", aj, "Ajouter");
+        lj = el("div", "liste-aj", aj);
+        cachees.forEach(function (a) {
+          var b = el("button", "", lj, a.nom); b.type = "button"; b.dataset.ajouter = a.entite;
+          b.addEventListener("click", function () { ecrirePerso(a.entite, { masque: false }); });
+        });
+        liste.appendChild(aj);
+        aj.style.gridColumn = "1 / -1";
+      }
     }
     function texteEtat(a) {
+      // Jamais une date brute : le serveur la dit en clair (« il y a 2 h »).
+      if (a.depuis) return "lancée " + a.depuis;
+      if (/^\d{4}-\d\d-\d\d/.test(a.etat)) return "";
       var etat = TOILE_ETATS[a.etat] || a.etat;
       if (typeof a.niveau === "number" && a.etat !== "off") etat += " · " + a.niveau + " %";
       // Un capteur : sa valeur écrite par le site (« 35 Mo », « 0,4 % »), sinon l'état et l'unité.
@@ -193,11 +237,23 @@
       var ouverte = ouvert === a.entite;
       var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (ouverte ? " ouverte" : ""), parent);
       l.dataset.entite = a.entite;
+      if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
+      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : l'icône et un fond
+      // teinté, plus ou moins soutenu selon la luminosité ; le texte reste clair (fond sombre), l'éclat est plafonné pour les couleurs claires.
+      if (a.couleur && on && /^#[0-9a-f]{6}$/i.test(a.couleur)) {
+        var cr = parseInt(a.couleur.slice(1, 3), 16), cg = parseInt(a.couleur.slice(3, 5), 16), cb = parseInt(a.couleur.slice(5, 7), 16);
+        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
+        var niv = typeof a.niveau === "number" ? a.niveau : 100;
+        var alpha = Math.min(lum > 0.6 ? 0.3 : 0.45, 0.2 + 0.25 * (niv / 100));
+        l.style.background = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(2) + ")";
+        l.style.borderColor = "rgba(" + cr + "," + cg + "," + cb + ",0.7)";
+        var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
+      }
       var tx = el("span", "tx", t);
       el("span", "nom", tx, nom);
-      el("span", "etat", tx, texteEtat(a));
+      if (a.ligne !== false) { var te = texteEtat(a); if (te) el("span", "etat", tx, te); }
       if (a.joue) el("span", "joue", tx, a.joue);
       // L'appareil de Home Assistant qui porte cette entité, quand son nom dit autre chose.
       if (a.appareil && a.appareil !== nom && nom.indexOf(a.appareil) < 0) el("span", "de", tx, a.appareil);
@@ -207,7 +263,11 @@
       // Une scène ou une ambiance (script, bouton) se lance d'un toucher : jeton « activer » ou « appuyer ».
       var lancer = j.basculer || ((a.domaine === "scene" || a.domaine === "script" || a.domaine === "input_button") ? (j.activer || j.appuyer) : null);
       t.addEventListener("click", function () {
+        if (modifier && parent === liste) return;
         if (lancer) {
+          // Un toucher lance UNE fois : les suivants pendant une seconde sont ignorés (anti-rebond).
+          if (Date.now() - dernierToucher < 1000 && a.domaine === "scene") return;
+          if (a.domaine === "scene") dernierToucher = Date.now();
           t.disabled = true;
           piecesAgir(toile.contexte(), lancer, l, info, false).then(function (ok) { t.disabled = false; if (ok && visible) setTimeout(lirePiece, 600); });
           return;
@@ -216,16 +276,29 @@
         ouvert = ouverte ? null : a.entite;
         dessinerDetail();
       });
+      if (modifier && parent === liste && a.entite) {
+        var pr = el("div", "perso", l);
+        var oeil = el("button", "", pr, "Masquer"); oeil.type = "button"; oeil.dataset.action = "masquer";
+        oeil.addEventListener("click", function () { ecrirePerso(a.entite, { masque: true }); });
+        var lg = el("button", a.ligne !== false ? "on" : "", pr, "Ligne d'état"); lg.type = "button"; lg.dataset.action = "ligne";
+        lg.addEventListener("click", function () { ecrirePerso(a.entite, { ligne: a.ligne === false }); });
+        var ch = el("input", "", pr); ch.type = "text"; ch.maxLength = 40; ch.value = nom; ch.setAttribute("inputmode", "none"); ch.setAttribute("aria-label", "Nom"); ch.dataset.nom = a.entite;
+        ch.setAttribute("data-clavier-zone", "");
+        ch.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(ch); });
+        ch.addEventListener("valider", function () { var v = ch.value.trim(); if (v !== nom) ecrirePerso(a.entite, { nom: v }); });
+        ch.addEventListener("change", function () { var v = ch.value.trim(); if (v !== nom) ecrirePerso(a.entite, { nom: v }); });
+        return;
+      }
       if (ouverte || parent !== liste) {
         var cmd = el("div", "cmd", l);
         autres.forEach(function (k) { toileBoutonJeton(cmd, TOILE_BOUTONS_APP[k], j[k], toile); });
         if (aOptions) {
           var bo = el("button", "options", cmd, TOILE_BOUTON_OPTIONS[a.options] + " ›"); bo.type = "button";
-          bo.addEventListener("click", function () { ouvrirOptions(a.entite); });
+          bo.addEventListener("click", function () { ouvrirOptions(a.entite, nom); });
         }
         if (!cmd.children.length) cmd.remove();
       }
-      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite); });
+      if (a.options || Object.keys(j).length) toileAppuiLong(l, function () { ouvrirOptions(a.entite, nom); });
     }
     // Réseau et home lab : une phrase, huit tuiles au plus (la tuile touchée montre son détail dessous), puis trois
     // demandes prêtes envoyées à Igor comme « Demander à Igor ».

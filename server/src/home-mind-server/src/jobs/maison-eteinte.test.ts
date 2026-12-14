@@ -80,6 +80,58 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual(on);
   });
 
+  // 14 décembre : le tactile du mur meurt avec l'écran (plus de HDMI) ; le réveil doit être automatique.
+  function endormie() {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 120_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    return { m, me, avance: (ms: number) => { t += ms; } };
+  }
+
+  it("un volet qui se rouvre après l'extinction : on, une seule fois", () => {
+    const { m, me, avance } = endormie();
+    avance(10_000);
+    m.e["cover.v"] = "opening";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+    m.e["cover.v"] = "open";
+    avance(10_000);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("le vidéoprojecteur (eteints_aussi) qui s'allume après l'extinction : on", () => {
+    const { m, me, avance } = endormie();
+    avance(10_000);
+    m.e["switch.s"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+  });
+
+  it("une entité indisponible la nuit ne réveille pas les écrans", () => {
+    const { m, me, avance } = endormie();
+    avance(10_000);
+    m.e["cover.v"] = "unavailable";
+    m.e["light.a"] = "unknown";
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    m.e["cover.v"] = "closed";
+    m.e["light.a"] = "off";
+    avance(500_000);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("réveillée par un volet puis rendormie : le second off part (plus de « off » gardé périmé)", () => {
+    const { m, me, avance } = endormie();
+    avance(10_000);
+    m.e["cover.v"] = "open";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+    avance(3_600_000);
+    m.e["cover.v"] = "closed";
+    me.tick(m.lire, "on");
+    avance(120_000);
+    expect(me.tick(m.lire, "on")).toEqual(off);
+  });
+
   it("site redémarré maison allumée : aucun « on » gratuit", () => {
     let t = 0;
     const m = maison({ "light.a": "on" });

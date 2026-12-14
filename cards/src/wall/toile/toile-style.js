@@ -17,7 +17,9 @@
     "[hidden] { display: none !important; }",
     "button { font: inherit; color: inherit; border: 0; background: var(--t-card2); border-radius: 16px; min-height: 64px; min-width: 64px; cursor: pointer; touch-action: manipulation; }",
     "button:active { opacity: 0.6; }",
-    "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }"
+    "button:focus-visible { outline: 3px solid var(--t-dim); outline-offset: 2px; }",
+    // 0.90.2 : aucune barre de défilement visible, le défilement au doigt reste.
+    "*, *::before, *::after { scrollbar-width: none; } *::-webkit-scrollbar { display: none; width: 0; height: 0; }"
   ].join("\n");
   // « Choisi » et « fort » (réparation du 13 décembre 2026) : un seul style partout, sans inversion en blanc.
   // Le fond des cartes, une bordure claire de 2 px, le texte clair en graisse 600 : la bascule Maison/Travail,

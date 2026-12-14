@@ -22,6 +22,7 @@ import type { EtatHa } from "../../pieces/resolveurs.js";
 import type { FabriqueJetons } from "./jetons-mur.js";
 import { NOM_PAR_DEFAUT, nomPropre, sansAdresse } from "./noms.js";
 import { plusQueLaRangee, saitFaire, type Sait } from "./capacites.js";
+import { estDateIso, ilYa, type PersoMaison } from "./maison-perso.js";
 
 export type Onglet = "lumieres" | "volets" | "tele" | "securite" | "autres" | "reseau";
 
@@ -54,6 +55,14 @@ export interface AppareilVu {
   joue?: string;
   /** La feuille d'options offre plus que la rangée : `source` (un lecteur qui ne fait que changer de source) ou `reglages`. */
   options?: "source" | "reglages";
+  /** Masquée (par défaut ou par la personne) : seulement rendue en mode modification, pour être remise à l'écran. */
+  masque?: boolean;
+  /** La couleur réelle d'une lampe allumée (#rrggbb) : rgb_color, sinon hs_color, sinon la teinte de son blanc réglable. */
+  couleur?: string;
+  /** Montrer la ligne d'état sous le nom (jamais pour une scène, un script ou un bouton, sauf choix contraire). */
+  ligne?: boolean;
+  /** Depuis quand, dit en clair (« il y a 2 h »), pour un état qui est une date. */
+  depuis?: string;
 }
 
 /** Ce que le registre de Home Assistant dit (site/mur/registre.ts) ; absent : on regroupe par préfixe de nom. */
@@ -105,6 +114,38 @@ const nomBrutDe = (e: EtatHa): string => {
   return (typeof n === "string" && n.trim() ? n.trim() : e.entity_id.slice(e.entity_id.indexOf(".") + 1).replace(/_/g, " ")).slice(0, 60);
 };
 
+const hex2 = (n: number): string => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+const nombres = (v: unknown, n: number): number[] | undefined => (Array.isArray(v) && v.length >= n && v.slice(0, n).every((x) => typeof x === "number" && Number.isFinite(x)) ? (v.slice(0, n) as number[]) : undefined);
+
+/** Kelvins → couleur d'un blanc (approximation courante de Tanner Helland), de 1500 à 9000 K. */
+export function kelvinVersHex(k: number): string {
+  const t = Math.max(1500, Math.min(9000, k)) / 100;
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+}
+
+/** hs_color (teinte 0-360, saturation 0-100) → #rrggbb à pleine luminosité. */
+function hsVersHex(h: number, s: number): string {
+  const c = s / 100, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = 1 - c;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return `#${hex2((r + m) * 255)}${hex2((g + m) * 255)}${hex2((b + m) * 255)}`;
+}
+
+/** La couleur d'une lampe allumée, ou undefined (la tuile garde alors son jaune). */
+export function couleurLampe(e: EtatHa): string | undefined {
+  if (domaine(e.entity_id) !== "light" || e.state !== "on") return undefined;
+  const a = e.attributes ?? {};
+  const rgb = nombres(a.rgb_color, 3);
+  if (rgb && rgb.every((x) => x >= 0 && x <= 255)) return `#${hex2(rgb[0])}${hex2(rgb[1])}${hex2(rgb[2])}`;
+  const hs = nombres(a.hs_color, 2);
+  if (hs) return hsVersHex(((hs[0] % 360) + 360) % 360, Math.max(0, Math.min(100, hs[1])));
+  const k = typeof a.color_temp_kelvin === "number" ? a.color_temp_kelvin : undefined;
+  if (k !== undefined && Number.isFinite(k) && (a.color_mode === "color_temp" || a.color_mode === undefined)) return kelvinVersHex(k);
+  return undefined;
+}
+
 function ongletDe(e: EtatHa): Onglet {
   const d = domaine(e.entity_id);
   const classe = typeof e.attributes?.device_class === "string" ? e.attributes.device_class : "";
@@ -151,7 +192,9 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
   const sait = COMMANDABLES.has(d) ? saitFaire(e) : undefined;
   const options = sait ? plusQueLaRangee(d, sait) : undefined;
   const joue = d === "media_player" ? ceQuiJoue(e) : undefined;
+  const couleur = couleurLampe(e);
   return {
+    ...(couleur ? { couleur } : {}),
     entite: e.entity_id, nom: nomDe(e), domaine: domaine(e.entity_id), etat: String(e.state).slice(0, 40), onglet: onglet ?? ongletDe(e),
     ...(n !== undefined ? { niveau: n } : {}),
     ...(unite ? { unite } : {}),
@@ -203,7 +246,23 @@ export function estReseau(id: string): boolean {
 }
 
 /** Les pièces de Home Assistant avec leurs appareils commandables et lisibles ; repli « Toute la maison ». */
-export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], lisible: (id: string) => boolean, registre?: RegistreHa): VueMaison {
+export interface OptionsVue { perso?: PersoMaison; /** Rendre aussi les tuiles masquées (mode modification). */ modifier?: boolean; maintenant?: number }
+const SANS_LIGNE = new Set(["scene", "script", "input_button"]);
+/** Les choix appliqués à une tuile : nom, masque (par défaut : ambiances et prises sans pièce), ligne d'état. */
+function personnaliser(a: AppareilVu, sansPiece: boolean, o: OptionsVue): AppareilVu {
+  const c = o.perso?.[a.entite];
+  const parDefaut = a.domaine === "script" || a.domaine === "input_button" || (a.domaine === "switch" && sansPiece);
+  const ligne = c?.ligne ?? !SANS_LIGNE.has(a.domaine);
+  const brut = a.etat;
+  const depuis = estDateIso(brut) ? ilYa(brut, o.maintenant ?? Date.now()) : undefined;
+  return {
+    ...a, nom: c?.nom ?? a.nom, ligne, masque: c?.masque ?? parDefaut,
+    // Jamais une date brute au mur : l'état d'une scène est la date de son dernier lancement.
+    ...(estDateIso(brut) ? { etat: "idle", ...(depuis ? { depuis } : {}) } : {}),
+  };
+}
+
+export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], lisible: (id: string) => boolean, registre?: RegistreHa, opt: OptionsVue = {}): VueMaison {
   const parId = new Map(etats.map((e) => [e.entity_id, e]));
   const garde = (id: string): EtatHa | undefined => {
     const e = parId.get(id);
@@ -212,6 +271,7 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
     if ((domaine(id) === "script" || domaine(id) === "input_button") && technique(e, registre)) return undefined;
     return e;
   };
+  const plafond = opt.modifier ? MAX_APPAREILS + 300 : MAX_APPAREILS;
   const vues: PieceVue[] = [];
   const vus = new Set<string>();
   let total = 0;
@@ -219,11 +279,13 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   for (const p of pieces.slice(0, MAX_PIECES)) {
     const appareils: AppareilVu[] = [];
     for (const id of p.entites) {
-      if (total >= MAX_APPAREILS || vus.has(id)) continue;
+      if (total >= plafond || vus.has(id)) continue;
       const e = garde(id);
       if (!e) continue;
+      const a = personnaliser(vu(e), false, opt);
+      if (a.masque && !opt.modifier) continue;
       vus.add(id); total++;
-      appareils.push(vu(e));
+      appareils.push(a);
     }
     if (!appareils.length) continue;
     let id = idPiece(p.nom);
@@ -234,11 +296,13 @@ export function vueMaison(etats: readonly EtatHa[], pieces: readonly PieceHa[], 
   // Ce qui n'est rangé dans aucune pièce (ou aucune pièce connue) : « Toute la maison » / « Ailleurs ».
   const reste: AppareilVu[] = [];
   for (const e of etats) {
-    if (total >= MAX_APPAREILS) break;
+    if (total >= plafond) break;
     if (vus.has(e.entity_id) || !garde(e.entity_id)) continue;
     if (e.entity_id.startsWith("binary_sensor.igor_cle") || technique(e, registre)) continue;
+    const a = personnaliser(vu(e, undefined, registre), true, opt);
+    if (a.masque && !opt.modifier) continue;
     vus.add(e.entity_id); total++;
-    reste.push(vu(e, undefined, registre));
+    reste.push(a);
   }
   // Rangés par appareil, puis par nom : ce qui va ensemble se suit.
   reste.sort((a, b) => (a.appareil ?? a.nom).localeCompare(b.appareil ?? b.nom, "fr") || a.nom.localeCompare(b.nom, "fr"));
@@ -452,14 +516,14 @@ export function detailPiece(v: VueMaison, id: string, f: FabriqueJetons): Detail
   const p = id === "reseau" ? { id: "reseau", nom: "Réseau et home lab", appareils: v.reseau } : v.pieces.find((x) => x.id === id);
   if (!p) return undefined;
   // L'identifiant de l'appareil du registre ne quitte pas le serveur.
-  const appareils = p.appareils.map((a) => ({ ...pourLeMur(a), jetons: jetonsAppareil(a, f) }));
+  const appareils = p.appareils.map((a) => ({ ...pourLeMur(a), jetons: a.masque ? {} : jetonsAppareil(a, f) }));
   if (id === "reseau") {
     const machines = machinesReseau(p.appareils.map((a) => ({ ...a, jetons: jetonsAppareil(a, f) }))).map((m) => ({ ...m, details: m.details.map((x) => pourLeMur(x)) }));
     return { id: p.id, nom: p.nom, appareils: appareils.slice(0, 60), groupes: {}, machines, synthese: syntheseReseau(machines) };
   }
   const groupes: Commandes = {};
-  const lumieres = p.appareils.filter((a) => a.domaine === "light").map((a) => a.entite).slice(0, 20);
-  const volets = p.appareils.filter((a) => a.domaine === "cover" && a.onglet === "volets").map((a) => a.entite).slice(0, 20);
+  const lumieres = p.appareils.filter((a) => a.domaine === "light" && !a.masque).map((a) => a.entite).slice(0, 20);
+  const volets = p.appareils.filter((a) => a.domaine === "cover" && a.onglet === "volets" && !a.masque).map((a) => a.entite).slice(0, 20);
   const g = (nom: string, libelle: string, service: string, ids: string[], data?: Record<string, unknown>): void => {
     if (!ids.length) return;
     const t = f.service(libelle, service, ids, { repetable: true, ...(data ? { data } : {}) });

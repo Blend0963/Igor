@@ -46,6 +46,12 @@ export interface CibleLourde {
   nom?: (id: string) => string | undefined;
   /** DEVICE_PROTECTED_ENTITIES (par défaut, la liste en vigueur) : toutes lourdes. */
   protegees?: ReadonlySet<string>;
+  /**
+   * Vrai seulement pour un toucher de la personne sur une tuile du mur (site/mur/service-confirme.ts) :
+   * lancer une scène y agit au premier toucher (décision du 13 décembre 2026). Un tour d'Igor, une pièce
+   * ou une porte signée ne le passent jamais : pour eux, une scène reste lourde.
+   */
+  toucher?: boolean;
 }
 
 function verbe(service: string): string {
@@ -85,6 +91,8 @@ export function questionLourde(c: CibleLourde): string | undefined {
   // DEVICE_PROTECTED_ENTITIES : ce que le propriétaire a désigné (l'alarme quand elle n'est pas un alarm_control_panel…).
   else if (ids.some((e) => protegees.has(e))) lourd = true;
   // Scripts, scènes, automatisations, désarmement et déverrouillage de nives : ils peuvent tout lancer.
+  // Sauf une scène lancée par le toucher de la personne sur une tuile du mur (décision du 13 décembre 2026).
+  else if (c.toucher === true && service === "scene.turn_on" && ids.length > 0 && ids.every((e) => domaineDe(e) === "scene")) lourd = false;
   else if (SERVICES_LOURDS.test(service) || ids.some((e) => domaineDe(e) === "script" || domaineDe(e) === "scene" || domaineDe(e) === "automation")) lourd = true;
   // opnsense : tout, sauf ses lectures.
   else if (domaine === "opnsense" && !LECTURE.test(nom)) lourd = true;

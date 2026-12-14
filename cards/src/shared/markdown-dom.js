@@ -19,6 +19,8 @@
     return t.split("|").map(function (c) { return c.trim(); }).slice(0, MDR_MAX_COLONNES);
   }
   function mdrEnLigne(parent, texte, opts) {
+    // Un lien coupé par une borne de longueur (« [Source](https://… » sans la fin) : on garde son libellé, jamais l'adresse.
+    texte = texte.replace(/\[([^\]]+)\]\([^)\s]*$/, "$1").replace(/\[([^\]]*)$/, "$1");
     var last = 0, m, re = new RegExp(MDR_INLINE.source, "g");
     while ((m = re.exec(texte)) !== null) {
       if (m.index > last) parent.appendChild(document.createTextNode(texte.slice(last, m.index)));

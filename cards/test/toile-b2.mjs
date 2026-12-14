@@ -132,6 +132,8 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   await page.waitForTimeout(1200);
   check("Séance 25/5 : POST seance, le compte à rebours tourne", appel(s, "POST", "/toile/bureau/seance")[0]?.[2].travail === 25 && /^2[45]:\d\d$/.test(await dansToile(page, (r) => r.querySelector(".ecran-b2 [data-chrono]").textContent)));
   await capture(page, "toile-b2-bureau.png");
+  await dansToile(page, (r) => { const b = [...r.querySelectorAll(".ecran-b2 .bas button")].find((x) => x.textContent === "Quitter Bureau"); if (b) b.scrollIntoView({ block: "end" }); });
+  await page.waitForTimeout(200);
   await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].find((b) => b.textContent === "Quitter Bureau"));
   await page.waitForTimeout(400);
   check("Quitter Bureau : POST {actif: false}, l'écran se ferme", appel(s, "POST", "/toile/bureau").some((a) => a[2].actif === false) && !(await dansToile(page, (r) => !!r.querySelector(".ecran-b2"))));

@@ -1,3 +1,36 @@
+## 0.90.2 — Les onglets du propriétaire aux couleurs du mur
+
+- **Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages** : les pages gardent leur contenu, mais prennent le thème du mur. Le fond dégradé du mur passe derrière la page (plus de fond gris), les cases sont aux couleurs du mur avec leur fine bordure, et le choix en cours est cerné de clair. Une seule colonne, des boutons d'au moins 56 px, rien qui déborde.
+- **Rappels** : le bouton « Nouveau rappel » est rouge, pleine largeur ; les filtres passent à la ligne ; chaque rappel est une grande carte avec son menu à droite.
+- **Sport** : la liste des séances est une colonne de grandes cartes. Toucher une séance ouvre sa fiche en plein écran (chiffres, FIT, GPX, Renommer, suppression, carte sur plus de la moitié de la hauteur) ; « Retour » ramène à la liste. Le panneau ne se superpose plus à la liste, et « Records » ne chevauche plus les séances.
+- **Sport, tracé sur la carte** : le tracé reste vif sur le fond Mapbox Standard (il était presque noir, seul le satellite le montrait bien), avec un fin liseré clair dessous. Cela vaut aussi pour le site.
+- **Accueil** : « Tout éteindre » a la même hauteur que Minuteur, Rappel et les autres raccourcis, et le rectangle de teinte différente derrière la rangée a disparu (le dégradé est continu).
+- **Maison, scènes** : un seul toucher lance la scène, sans seconde confirmation (les serrures et l'alarme gardent la leur) ; plusieurs touchers de suite ne la lancent qu'une fois.
+- **Maison, ligne sous le nom** : plus de date brute ni d'« éteint » sans sens : aucune ligne pour les scènes, les ambiances et les boutons, et une date, quand on la demande, est écrite en clair (« il y a 2 h »).
+- **Maison, à votre main** : un bouton « Modifier » dans l'en-tête. Sur chaque tuile : masquer, renommer (avec le clavier du mur), afficher ou non la ligne d'état ; en bas de chaque section, « Ajouter » remet à l'écran ce qui est masqué. Les Ambiances sont vides tant que vous n'y avez rien ajouté, les prises sans pièce sont masquées au départ, les scènes sont toutes montrées. Vos choix sont gardés une fois pour toute la maison, et seul le propriétaire d'Igor (clé présente) peut les changer.
+- **Maison, fenêtre d'options** (appui long) : elle descend jusqu'au bas de l'écran, la barre passe par-dessus ; plus de date brute en sous-titre ni de « Lancer » en double.
+- **Volume** : quand de la musique joue, le bouton « Volume » de la fenêtre du volume devient « Ouvrir la musique ».
+- **Réveil automatique** : les écrans du mur et de la tablette se rallument seuls dès qu'une lumière se rallume, qu'un volet se rouvre ou que le vidéoprojecteur s'allume.
+- **Musique, chargement** : une tuile ou une playlist touchée montre un anneau qui tourne jusqu'à la réponse de la musique ; au-delà de 8 secondes, un message dit que ça prend du temps. Sans animation si votre appareil demande de réduire les mouvements.
+- **Musique, pochettes** : un titre qui n'a pas d'image à lui montre celle de son album (les playlists gardaient la leur, les titres restaient sans pochette).
+- **Fluidité** : l'attente d'une réponse pulse au lieu de faire défiler un dégradé, les ombres des fenêtres déplacées et du clavier flottant sont plus légères, et le mur ne relit plus tous les états de la maison avant d'avoir fini la lecture précédente (ni quand la page est cachée).
+- **Musique** : « C'est parti. » et « Ajouté à la file. » ne s'affichent plus dans les pièces de la bibliothèque ; seuls les échecs restent écrits. Minuteur et Rappel n'affichaient déjà aucun texte de succès.
+- **Maison, lampes en couleur** : une lampe allumée prend sa couleur réelle (rose, bleu, blanc chaud…) sur sa tuile ; l'intensité de la teinte suit la luminosité. Éteinte ou sans couleur connue, elle reste comme avant.
+- **Volume** : les curseurs sont horizontaux, une ligne par source (nom à gauche, barre au milieu, pourcentage à droite), faciles à tirer au doigt.
+- **Tableaux et actualités** : la barre d'un tableau part de la gauche de la valeur et le maximum ressort en rouge ; une parenthèse laissée ouverte par la coupe d'une phrase est retirée.
+- **Réponse d'Igor avec un itinéraire** : la petite carte n'a plus que ses deux boutons, « Ouvrir l'Explorer » et « Envoyer au téléphone », sur une seule rangée (« Épingler », « Plein écran » et le second « Envoyer au téléphone » sont retirés). Le fond de carte de cette petite carte reste le plan de secours (sans jeton Mapbox ici) : noté, non modifié.
+- **Bouton ⏻ du dock** : le voile noir couvre tout l'écran, dock compris ; le toucher qui rallume ne déclenche pas le bouton dessous.
+- **Dock** : « Maison » a une ampoule, « Tout » une grille de neuf tuiles (« Accueil » ne change pas), aussi dans le titre de la page Maison.
+- **Fenêtre d'options (appui long)** : son titre est le nom de la tuile touchée, avec le nom que vous lui avez donné.
+- **Réponses d'Igor** : le texte n'est plus redit en grand quand la pièce composée le reprend ; un lien Markdown coupé s'écrit avec le nom de la source, sans adresse ; un titre n'est plus coupé au milieu d'un mot ; le contenu défile en entier au-dessus du dock (rien de fixe) ; « Plein écran » disparaît partout, « Épingler » reste ; les cartes n'ont plus de rangée de boutons en plus des leurs.
+- **Tableaux composés** : une barre proportionnelle derrière les valeurs, la plus grande en évidence, et une ligne « Total » (kWh) ou « Moyenne » (W) quand l'unité de la colonne le dit.
+- **Boutons** : un toucher réussi n'affiche plus « Fait. » ni autre texte de succès (plus de décalage de la mise en page) ; seuls les échecs parlent.
+- **Défilement** : plus aucune barre de défilement visible (toile, pièces, pages des onglets) ; les rangées de pastilles de Maison défilent d'un bord à l'autre de l'écran, sans boîte qui les coupe ; les écrans Bureau, Pages et Musique défilent d'un bloc avec leur titre. Dans les pages des onglets (Agenda, Notes…), le titre défile aussi avec la page.
+- **Carte dans une réponse d'Igor** : plus d'aplat hachuré ni de gros point rouge (la pièce ne montait pas de fond de carte : c'était un simple aperçu) ; une vignette aux couleurs d'Igor, « Ouvrir l'Explorer » et « Envoyer au téléphone » seulement, et quand vous demandez une carte, l'Explorer s'ouvre vraiment.
+- **Textes de succès** : aussi retirés à l'envoi au téléphone, à l'ouverture sur l'ordinateur et dans Musique (« Ajouté à la file », « C'est parti »).
+- **Le programme du mur** peut maintenant se mettre à jour seul chaque nuit depuis la version publiée, un Firefox figé est relancé seul, et l'écran s'éteint vraiment avec ⏻ une fois l'installateur relancé.
+- **Explorer** : les stations-service avec leurs prix disparaissent au même zoom que les autres lieux.
+
 ## 0.90.1 — Retouches du mur
 
 - **« Éteindre l'écran »** met le mur au noir tout de suite, avec le même voile que « maison éteinte » ; un toucher le rallume. L'extinction réelle est toujours demandée à l'ordinateur du mur, et s'il ne répond pas, le noir reste sans message d'erreur.

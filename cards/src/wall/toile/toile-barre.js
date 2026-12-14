@@ -34,7 +34,7 @@
     // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
     var mai = el("button", "maison", gauche);
     mai.type = "button";
-    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'/></svg>";
+    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z'/></svg>";
     el("span", "", mai, "Maison");
     mai.addEventListener("click", function () { actions.maison(); });
     // « Tout » : la grille des onglets (toile-onglets.js).

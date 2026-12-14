@@ -11,7 +11,7 @@
   var TOILE_FENETRES_CSS = [
     ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
     ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }",
-    ".fenetre.tire { box-shadow: 0 20px 60px rgba(0,0,0,0.65); }",
+    ".fenetre.tire { box-shadow: 0 8px 24px rgba(0,0,0,0.6); }",
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: var(--t-card2); }",
     ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",

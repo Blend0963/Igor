@@ -22,7 +22,7 @@ const PAGES = new Set(["fils", "memoire", "rappels", "couts", "agenda", "notes",
 const FICHIERS = new Set(["favicon.svg", "coeur.css", "coeur-icones.js", "coeur.js", "fils.js", "memoire.js", "rappels.js", "couts.js", "agenda.css", "agenda.js", "notes.css", "notes-titre.js", "notes.js", "sante.css", "sante.js", "activites.js", "activites.json", "sport.css", "sport-calculs.js", "sport-carte.js", "sport.js", "reglages-coeur.js", "reglages-mur.js", "mur-onglets.css"]);
 const adapter = (t) => t.replace(/\/site\/(api(?![A-Za-z0-9_-])|geo\/|nives_static\/igor-wall\.js|nives_static\/fonts\/|[a-z0-9-]+(?:\.(?:js|css|json|svg))?(?![A-Za-z0-9_.-]))/g, (tout, q) =>
   q === "api" ? "/site/app/mur/api/moi" : q === "geo/" ? "/site/app/mur/api/geo/" : q === "nives_static/igor-wall.js" ? "/site/app/mur/cartes.js" : q === "nives_static/fonts/" ? "/site/app/mur/fonts/" : PAGES.has(q) || FICHIERS.has(q) ? "/site/app/mur/onglets/" + q : tout);
-const pageDuMur = (h) => adapter(h).replace(/<html(\s|>)/i, '<html data-mur="1"$1').replace(/<\/head>/i, '<link rel="stylesheet" href="/site/app/mur/onglets/mur-onglets.css">\n</head>');
+const pageDuMur = (h) => adapter(h).replace(/<html(\s|>)/i, '<html class="mur" data-mur="1"$1').replace(/<\/head>/i, '<link rel="stylesheet" href="/site/app/mur/onglets/mur-onglets.css">\n</head>');
 
 const T0 = Date.UTC(2026, 11, 13, 10, 0, 0);
 const NOTES = [

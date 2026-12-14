@@ -1,17 +1,149 @@
 /*
- * Les pages du site ouvertes au mur (onglets de la barre « Tout », mur/onglets.ts) : chargée après les feuilles
- * de la page. La toile montre la page dans une fenêtre de 720 px agrandie (mise en page du téléphone, cibles
- * plus grandes) ; ici, seulement ce qui ne sert pas au mur : le retour au site, les liens entre pages (la grille
- * « Tout » les remplace) et ce qui mène hors des pages servies.
+ * Le « mode mur » des pages du site (onglets de la barre « Tout », mur/onglets.ts) : chargée après les feuilles
+ * de la page, seulement quand la page est servie au mur (<html class="mur" data-mur="1">). Elle ne touche
+ * jamais aux pages du site hors du mur. La toile montre la page dans une fenêtre de 720 px agrandie 1,5 fois
+ * (1080 px) : une seule colonne, des zones de toucher d'au moins 56 px (84 px à l'écran), et le thème du
+ * croquis 134 : le fond dégradé du mur visible à travers la page, des cartes --carte et --carte2 cernées de
+ * --trait, du texte --texte et --pale, du rouge et de l'ambre en accents, Barlow et Rubik.
  */
-html[data-mur] .sh .retour,
-html[data-mur] .ptabs,
-html[data-mur] #side .top,
-html[data-mur] #liens,
-html[data-mur] .links { display: none !important; }
-html[data-mur] body { overscroll-behavior: contain; -webkit-user-select: none; user-select: none; }
-html[data-mur] input, html[data-mur] textarea, html[data-mur] [contenteditable] { -webkit-user-select: text; user-select: text; }
-html[data-mur] button, html[data-mur] a, html[data-mur] input[type="checkbox"], html[data-mur] select { touch-action: manipulation; }
-/* Aucune rangée de boutons coupée au mur : les filtres et les sélecteurs passent à la ligne. */
-html[data-mur] .tri { flex-wrap: wrap !important; overflow: visible !important; }
-html[data-mur] .carte .seg { flex-wrap: wrap !important; overflow: visible !important; }
+html.mur {
+  --fond: #131211; --carte: #1b1a18; --carte2: #22201e; --trait: #2c2a27; --texte: #ece7de; --pale: #9a948a; --sourd: #6b665e;
+  --rouge: #e5323b; --ambre: #e2a94a; --vert: #7fc79a; --bleu: #62b6ea; --turq: #4fc8bd;
+  --bg: var(--carte); --side: transparent; --card: var(--carte); --card2: var(--carte2); --line: var(--trait);
+  --fg: var(--texte); --dim: var(--pale); --mute: var(--sourd); --red: var(--rouge); --amber: var(--ambre); --green: var(--vert);
+  /* sans « dark », le fond du cadre reste transparent : le dégradé du mur se voit à travers la page */
+  color-scheme: normal; background: transparent !important; overflow-x: hidden;
+}
+html.mur body { background: transparent; color: var(--texte); font-family: Barlow, Rubik, system-ui, sans-serif; font-size: 17px; overflow-x: hidden; overscroll-behavior: contain; -webkit-user-select: none; user-select: none; }
+html.mur input, html.mur textarea, html.mur [contenteditable] { -webkit-user-select: text; user-select: text; }
+html.mur button, html.mur a, html.mur input[type="checkbox"], html.mur select { touch-action: manipulation; }
+html.mur .num, html.mur .tuile .v, html.mur .semaine-b .vals, html.mur .seance-l .km { font-family: Rubik, Barlow, sans-serif; }
+
+/* ce qui ne sert pas au mur : le retour au site, les liens entre pages (la grille « Tout » les remplace), le titre (la fenêtre du mur l'a déjà) */
+html.mur .sh .retour, html.mur .ptabs, html.mur #side .top, html.mur #liens, html.mur .links, html.mur .sh .tt { display: none !important; }
+
+/* une seule colonne, qui défile avec la page */
+html.mur .ecran { display: block; height: auto; background: transparent; }
+html.mur .side { border: 0; background: transparent; }
+html.mur .main { min-height: 0; background: transparent; }
+html.mur .sh { padding: 16px 20px 6px; gap: 12px; }
+html.mur .tri { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; overflow: visible; padding: 6px 20px 12px; flex: none; }
+html.mur .tri .sec { flex: 0 0 100%; margin: 8px 4px 0; font-size: 14px; }
+html.mur .sf { flex-direction: row; flex-wrap: wrap; gap: 6px 18px; padding: 10px 20px 14px; font-size: 15px; border-top: 1px solid var(--trait); }
+html.mur .sf .who { display: block; width: 100%; color: var(--sourd); }
+html.mur .mh { min-height: 0; padding: 14px 20px; flex-wrap: wrap; gap: 12px; background: transparent; border-bottom: 1px solid var(--trait); }
+html.mur .mh h2 { font-size: 26px; font-weight: 500; white-space: normal; }
+html.mur .mh .cl { gap: 8px; }
+html.mur .mh .ma { flex-wrap: wrap; gap: 8px; }
+html.mur .contenu { padding: 14px 20px 40px; overflow: visible; }
+
+/* les boutons : jamais moins de 56 px, de la forme du mur */
+html.mur button, html.mur select { min-height: 56px; font-size: 18px; padding: 0 22px; border-radius: 28px; background: var(--carte2); color: var(--texte); border: 1px solid var(--trait); }
+html.mur button.ib { width: 56px; height: 56px; min-height: 56px; padding: 0; background: var(--carte2); color: var(--pale); }
+html.mur button.go, html.mur button.red { background: var(--rouge); color: #fff; border-color: var(--rouge); font-weight: 600; }
+html.mur button.no { color: var(--rouge); }
+html.mur button.lien { background: none; border: 0; min-height: 56px; color: var(--pale); }
+html.mur .sh .new { width: 100%; min-height: 64px; font-size: 20px; border-radius: 32px; }
+html.mur .sh .new svg { width: 22px; height: 22px; }
+html.mur input, html.mur textarea { min-height: 56px; font-size: 18px; border-radius: 16px; background: var(--carte2); color: var(--texte); border: 1px solid var(--trait); }
+html.mur input[type="checkbox"], html.mur input[type="radio"] { min-height: 0; }
+
+/* les pastilles et les filtres : des cartes, qui passent à la ligne ; le choisi a le style du mur (carte, bordure claire, graisse 600) */
+html.mur .filtre, html.mur .seg button, html.mur .tri .chip { width: auto; flex: 0 0 auto; min-height: 56px; padding: 0 20px; border-radius: 28px; background: var(--carte); border: 1px solid var(--trait); color: var(--texte); font-size: 18px; gap: 10px; justify-content: flex-start; }
+html.mur .filtre .n { margin-left: 4px; color: var(--pale); font-size: 16px; }
+html.mur .filtre svg { color: var(--pale); }
+html.mur .filtre.on, html.mur .seg button.on, html.mur .chip.on, html.mur .jours button.on { background: var(--carte2); color: var(--texte); border: 2px solid var(--texte); font-weight: 600; }
+html.mur .filtre.on svg, html.mur .filtre.on .n { color: var(--texte); }
+html.mur .tri, html.mur .carte .seg { overflow: visible; }
+html.mur .seg { flex-wrap: wrap; }
+html.mur .chip { font-size: 15px; padding: 5px 14px; border-radius: 16px; background: var(--carte2); border: 1px solid var(--trait); }
+html.mur .jours { flex-wrap: wrap; }
+html.mur .jours button { width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; }
+
+/* les cartes : lignes, tuiles, graphes, tableaux, dialogues */
+html.mur .ligne, html.mur .tuile, html.mur .graphe, html.mur .tableau, html.mur .phrase, html.mur .semaine-b, html.mur .profil, html.mur .detectees, html.mur .dialogue, html.mur .menu, html.mur .cartes label { background: var(--carte); border: 1px solid var(--trait); border-radius: 22px; }
+html.mur .ligne { min-height: 72px; margin: 10px 0; padding: 14px 16px; gap: 14px; flex-wrap: wrap; }
+html.mur .ligne:hover { background: var(--carte); }
+html.mur .ligne.on { background: var(--carte2); border-left: 4px solid var(--rouge); }
+html.mur .ligne .t { font-size: 20px; }
+html.mur .ligne .s { font-size: 16px; }
+html.mur .ligne .fx { opacity: 1; }
+html.mur .ligne .ico { width: 44px; height: 44px; background: var(--carte2); }
+html.mur .ligne .ou { flex: 0 0 100%; justify-content: flex-start; }
+html.mur .tuile, html.mur .graphe, html.mur .tableau, html.mur .phrase { padding: 16px 18px; }
+html.mur .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+html.mur .deux, html.mur .cartes { grid-template-columns: minmax(0, 1fr); }
+html.mur .tableau { overflow-x: auto; }
+html.mur .tableau td, html.mur .tableau th { padding: 10px 6px; font-size: 16px; }
+html.mur .tableau input { min-height: 56px; width: 110px; }
+html.mur .bandeau { font-size: 17px; border-radius: 22px; }
+html.mur .vide { padding: 40px 20px; font-size: 18px; }
+html.mur .vide h3 { font-size: 26px; }
+html.mur .note { font-size: 15px; }
+html.mur .sec { font-size: 14px; color: var(--sourd); }
+html.mur .menu { min-width: 300px; }
+html.mur .menu button { min-height: 56px; border: 0; background: none; border-radius: 14px; }
+html.mur .dialogue { padding: 24px; max-width: 100%; }
+html.mur .dialogue h3 { font-size: 26px; }
+html.mur .rangee > * { min-width: 220px; }
+html.mur .panneau { position: fixed; inset: 0; width: auto; z-index: 35; background: #181b1f; border: 0; padding: 20px; }
+html.mur .btns { flex-wrap: wrap; }
+html.mur #toast { font-size: 18px; border-radius: 28px; padding: 14px 24px; }
+
+/* Sport : la liste des séances en grandes cartes, une colonne ; la fiche s'ouvre en plein écran (« Retour »), jamais sur la liste */
+html.mur .semaine-b { margin: 6px 0 12px; padding: 16px 18px; }
+html.mur .semaine-b .vals { font-size: 30px; flex-wrap: wrap; gap: 8px 22px; }
+html.mur .semaine-b .vals small { font-size: 16px; }
+html.mur .semaine-b .lb { font-size: 16px; }
+html.mur .tri > .semaine-b, html.mur .tri > .seance-l, html.mur .tri > .detectees { flex: 0 0 100%; width: 100%; }
+html.mur .seance-l { min-height: 96px; padding: 12px 18px 12px 14px; gap: 14px; border-radius: 22px; background: var(--carte); border: 1px solid var(--trait); }
+html.mur .seance-l.on { background: var(--carte2); border-left: 4px solid var(--rouge); }
+html.mur .seance-l .mini { width: 64px; height: 64px; }
+html.mur .seance-l .t { font-size: 22px; }
+html.mur .seance-l .s { font-size: 16px; color: var(--pale); }
+html.mur .seance-l .km { font-size: 28px; }
+html.mur .seance-l .km small { font-size: 16px; }
+html.mur .detectee { font-size: 16px; padding: 8px 12px; min-height: 40px; }
+html.mur .detectee .s { font-size: 15px; }
+html.mur.fiches[data-fiche] .side { display: none; }
+html.mur.fiches:not([data-fiche]) .main { display: none; }
+html.mur .seance-g { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+html.mur .carte { height: max(56vh, 520px); min-height: 520px; border-radius: 22px; border: 1px solid var(--trait); }
+html.mur .carte .rcarte { left: 10px; right: 10px; top: 10px; justify-content: flex-start; }
+html.mur .carte .rcarte .seg, html.mur .carte .rcarte .outils { background: rgba(19, 18, 17, 0.9); border: 1px solid var(--trait); border-radius: 32px; padding: 4px; }
+html.mur .carte .rcarte button { min-height: 56px; font-size: 17px; padding: 0 16px; background: none; border: 0; }
+html.mur .carte .rcarte button.on { background: var(--carte2); color: var(--texte); border: 2px solid var(--texte); font-weight: 600; }
+html.mur .carte .rcarte select.ex { min-height: 56px; font-size: 17px; }
+html.mur .carte .seg { left: 10px; bottom: 10px; }
+html.mur .carte .echelle { top: auto; bottom: 10px; right: 10px; font-size: 14px; }
+html.mur .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+html.mur .chiffres > div { background: var(--carte); border: 1px solid var(--trait); border-radius: 20px; padding: 14px 16px; }
+html.mur .chiffres .lb { font-size: 15px; color: var(--pale); }
+html.mur .chiffres .v { font-size: 34px; font-family: Rubik, Barlow, sans-serif; font-weight: 300; }
+html.mur .chiffres .v small { font-size: 16px; color: var(--pale); }
+html.mur .profil .echelle i { width: 100px; }
+html.mur .profil .seg button { min-height: 56px; font-size: 17px; }
+html.mur button.portion { min-height: 72px; border-radius: 18px; border: 1px solid var(--trait); }
+html.mur .photos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+html.mur .photo-pin { width: 56px; height: 56px; min-height: 56px; }
+
+/* ce que les pages règlent en dur (styles en ligne) et les listes plafonnées pour le téléphone */
+html.mur .tri { max-height: none; }
+html.mur .cal { min-height: 64px; padding: 8px 12px; font-size: 18px; gap: 12px; border-radius: 18px; background: var(--carte); border: 1px solid var(--trait); flex: 0 0 100%; }
+html.mur .cal .s { font-size: 15px; }
+html.mur .cal button.ib { width: 56px !important; height: 56px !important; min-height: 56px !important; }
+html.mur .tri > button:not(.filtre) { min-height: 56px !important; margin-top: 8px; }
+html.mur .champ { min-height: 56px; border-radius: 28px; background: var(--carte2); border: 1px solid var(--trait); }
+html.mur .champ input { min-height: 56px; border: 0; background: none; }
+html.mur #recherche { min-height: 56px; font-size: 18px; border-radius: 28px; }
+html.mur .ligne .m { order: 1; }
+html.mur .ligne .ib { order: 2; margin-left: auto; }
+html.mur .ligne .ou { order: 3; }
+html.mur .mh .mt { flex: 1 0 100%; }
+html.mur .mh .ma { flex: 1 0 100%; }
+html.mur .mh .retour-liste { flex: 0 0 auto; }
+html.mur .carte .sans-fond { top: auto; bottom: 12px; left: 16px; right: 16px; }
+
+/* 0.90.2 : aucune barre de défilement visible dans les pages du mur ; le défilement au doigt reste */
+html.mur, html.mur * { scrollbar-width: none; }
+html.mur *::-webkit-scrollbar, html.mur::-webkit-scrollbar { display: none; width: 0; height: 0; }

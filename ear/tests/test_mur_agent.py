@@ -270,3 +270,54 @@ def test_ordre_ecran_perime_est_quand_meme_accuse():
     a = Agent(site, prise=prise_courte(), log=lambda m: None)
     a.traiter("ordre", {"id": "vieux", "at": T - 10 * 60_000, "kind": "ecran", "value": "veille"})
     assert site.recus == [["vieux"]]
+
+
+# --- la mise à jour demandée par le site (ordre `maj`, valeur `agent`) ------------------------------
+
+def test_ordre_maj_pose_la_demande_sans_rien_relayer(tmp_path):
+    site = FauxSite()
+    journal = []
+    a = Agent(site, prise=str(tmp_path / "agent.sock"), log=journal.append)
+    vus = []
+    a.diffuser = vus.append
+    a.traiter(*ordre(kind="maj", value="agent", at=T - 1_000))
+    demande = tmp_path / "maj-demandee"
+    assert demande.is_file() and not demande.is_symlink()
+    assert demande.read_text() == ""          # une simple demande : aucun contenu, aucun argument
+    assert stat.S_IMODE(demande.stat().st_mode) == 0o644
+    assert vus == []                          # jamais transmise au service d'écran
+    assert site.recus == [["o1"]]
+    assert any("mise à jour" in m for m in journal)
+
+
+@pytest.mark.parametrize("valeur", ["", "on", "agent; rm -rf /", 1, None, ["agent"], "AGENT"])
+def test_ordre_maj_avec_une_autre_valeur_ignore(tmp_path, valeur):
+    site = FauxSite()
+    a = Agent(site, prise=str(tmp_path / "agent.sock"), log=lambda m: None)
+    a.traiter(*ordre(kind="maj", value=valeur))
+    assert not (tmp_path / "maj-demandee").exists()
+    assert site.recus == [["o1"]]
+
+
+def test_ordre_maj_perime_ignore(tmp_path):
+    a = Agent(FauxSite(), prise=str(tmp_path / "agent.sock"), log=lambda m: None)
+    a.traiter(*ordre(kind="maj", value="agent", at=T - 121_000))
+    assert not (tmp_path / "maj-demandee").exists()
+
+
+def test_demande_maj_ne_suit_jamais_un_lien_symbolique(tmp_path):
+    cible = tmp_path / "ailleurs"
+    cible.write_text("intact")
+    (tmp_path / "maj-demandee").symlink_to(cible)
+    journal = []
+    a = Agent(FauxSite(), prise=str(tmp_path / "agent.sock"), log=journal.append)
+    assert a.demander_maj() is False
+    assert cible.read_text() == "intact"
+    assert "impossible" in journal[-1]
+
+
+def test_demande_maj_deja_posee_reste_une_seule_demande(tmp_path):
+    a = Agent(FauxSite(), prise=str(tmp_path / "agent.sock"), log=lambda m: None)
+    assert a.demander_maj() is True
+    assert a.demander_maj() is True
+    assert [p.name for p in tmp_path.iterdir()] == ["maj-demandee"]

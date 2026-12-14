@@ -35,6 +35,11 @@
     ".musique-b2 .tuile-m .n { font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".musique-b2 .tuile-m .a { font-size: 21px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 26px; }",
     ".musique-b2 .tuile-m .file { min-height: 64px; padding: 0 8px; font-size: 22px; border-radius: 32px; color: var(--t-dim); }",
+    ".musique-b2 .tuile-m { position: relative; } .musique-b2 .tuile-m .jouer.charge { pointer-events: none; }",
+    ".musique-b2 .tuile-m .anneau { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: 16px; background: rgba(19,18,17,0.55); display: grid; place-items: center; }",
+    ".musique-b2 .tuile-m .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: 6px solid rgba(255,255,255,0.25); border-top-color: var(--t-red); animation: tourne 0.9s linear infinite; }",
+    "@keyframes tourne { to { transform: rotate(360deg); } }",
+    "@media (prefers-reduced-motion: reduce) { .musique-b2 .tuile-m .anneau::after { animation: none; border-right-color: var(--t-red); } }",
     ".panneau-son .bas .musique { margin-left: auto; }"
   ].join("\n");
   var TOILE_MUSIQUE_GENRES = [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["radios", "Radios"]];
@@ -110,28 +115,29 @@
       o.saisie(cherche, "Chercher un titre, un artiste, une radio", "Chercher", function (v) { chercher(v); });
       var ditCherche = o.etat(cherche);
       var resultats = el("div", "resultats", cherche);
-      function jouer(x, mode) {
+      function jouer(x, mode, tuileEl) {
         var corps = { uri: String(x.uri), mode: mode };
         if (x.type) corps.type = x.type;
         if (cible) corps.lecteur = cible;
-        ditCherche("…");
+        if (tuileEl && tuileEl.classList.contains("charge")) return;
+        var fin = tuileEl ? piecesAnneau(tuileEl, function (long) { ditCherche(long ? "Ça prend du temps : la musique tarde à répondre." : ""); }) : function () {};
         o.poster("/toile/musique/jouer", corps).then(function () {
-          ditCherche(mode === "add" ? "Ajouté à la file : " + piecesTexte(x.nom, 60) + "." : "C'est parti : " + piecesTexte(x.nom, 60) + ".");
+          fin();
           setTimeout(function () { if (ici()) lire(); }, 1500);
-        }, function (err) { ditCherche(pourquoi(err), true); });
+        }, function (err) { fin(); ditCherche(pourquoi(err), true); });
       }
       function tuile(parent, x) {
         var t = el("div", "tuile-m", parent);
         var long = null, avale = false;
-        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play"); }, "jouer");
+        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play", j); }, "jouer");
         j.setAttribute("aria-label", "Jouer " + piecesTexte(x.nom, 80));
         pochette(j, x.image ? base() + "/image/" + encodeURIComponent(x.image) : "");
         el("span", "n", j, piecesTexte(x.nom, 80));
         el("span", "a", j, piecesTexte(x.artiste || "", 60));
         // Un appui long ajoute à la file, comme le bouton.
-        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add"); }, 650); });
+        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add", j); }, 650); });
         ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { j.addEventListener(n, function () { clearTimeout(long); }); });
-        o.bouton(t, "+ File", function () { jouer(x, "add"); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
+        o.bouton(t, "+ File", function () { jouer(x, "add", j); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
       }
       function chercher(v) {
         var q = String(v || "").trim().slice(0, 100);

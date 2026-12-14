@@ -15,8 +15,8 @@
     ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 42px; line-height: 1; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
-    ".pile .silhouette { height: 520px; flex: none; border: 0; background: linear-gradient(100deg, var(--t-card) 30%, var(--t-card2) 50%, var(--t-card) 70%); background-size: 300% 100%; animation: brille 1.8s linear infinite; }",
-    "@keyframes brille { from { background-position: 100% 0; } to { background-position: 0 0; } }",
+    ".pile .silhouette { height: 520px; flex: none; border: 0; background: var(--t-card2); opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
+    "@keyframes brille { 50% { opacity: 0.9; } } @media (prefers-reduced-motion: reduce) { .pile .silhouette { animation: none; } }",
     ".piece .p-actions { flex: none; display: flex; gap: 12px; flex-wrap: wrap; padding: 0 28px 22px; }",
     ".piece .p-actions button { min-height: 64px; padding: 0 26px; font-size: 24px; border-radius: 32px; background: var(--t-card2); color: var(--t-fg); }",
     ".piece .p-actions button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
@@ -37,6 +37,28 @@
     var c2 = d.centre;
     if (c2 && ok(c2.lat, 90) && ok(c2.lon, 180)) return { lat: c2.lat, lon: c2.lon };
     return null;
+  }
+
+  // Un texte coupé à la fin d'un mot, jamais au milieu (« … 20 »), avec « … ».
+  function toileCouper(s, n) {
+    s = String(s == null ? "" : s);
+    if (s.length <= n) return s;
+    var c = s.slice(0, n), i = c.lastIndexOf(" ");
+    if (i > n * 0.5) c = c.slice(0, i);
+    var o = c.lastIndexOf("(");
+    if (o >= 0 && c.indexOf(")", o) < 0) c = c.slice(0, o);
+    return c.replace(/[\s,;:(\[—–-]+$/, "") + "…";
+  }
+  function toileNorm(s) { return String(s == null ? "" : s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^a-z0-9à-ÿ]+/g, " ").trim(); }
+  // La phrase du plan est-elle reprise par une pièce texte du même plan ? Alors on ne l'affiche pas deux fois.
+  function toilePhraseDoublon(plan) {
+    var p = toileNorm(plan && plan.phrase).slice(0, 80);
+    if (p.length < 12) return false;
+    return (Array.isArray(plan.pieces) ? plan.pieces : []).some(function (x) {
+      if (!x || x.type !== "texte") return false;
+      var c = (x.ref && x.ref.corps) || x.corps || (x.donnees && x.donnees.corps) || "";
+      return toileNorm(c).indexOf(p) >= 0;
+    });
   }
 
   class ConversationMur {
@@ -149,17 +171,13 @@
     fini() { this.tour = null; this.regarde.hidden = true; this.silhouette(); }
     // Sous une pièce : Épingler, Plein écran, Envoyer au téléphone. `agir` : {epingler(), plein(), envoyer(pos)}.
     actions(cadre, piece, agir) {
+      // Les cartes (itinéraire, carte native) ont leur propre rangée (Ouvrir l'Explorer, Envoyer au téléphone) : rien dessous.
+      if (piece && (piece.type === "explorer" || piece.type === "carte")) return null;
+      // 0.90.2 : plus de « Plein écran » nulle part ; « Épingler » seul.
       var ligne = el("div", "p-actions", cadre);
       var etat = el("span", "p-etat", null);
       var epingle = el("button", "epingler", ligne, "Épingler"); epingle.type = "button";
       epingle.addEventListener("click", () => agir.epingler(epingle, etat));
-      var plein = el("button", "plein", ligne, "Plein écran"); plein.type = "button";
-      plein.addEventListener("click", () => agir.plein());
-      var pos = toilePiecePosition(piece);
-      if (pos && agir.envoyer) {
-        var tel = el("button", "telephone", ligne, "Envoyer au téléphone"); tel.type = "button";
-        tel.addEventListener("click", () => agir.envoyer(pos, etat));
-      }
       ligne.appendChild(etat);
       return ligne;
     }

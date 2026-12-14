@@ -87,7 +87,7 @@ export function adapterAuMur(texte: string): string {
 
 /** La page HTML adaptée : ses adresses, puis la feuille du mur en dernier (elle l'emporte sur celles de la page). */
 export function pageDuMur(html: string): string {
-  const adaptee = adapterAuMur(html).replace(/<html(\s|>)/i, '<html data-mur="1"$1');
+  const adaptee = adapterAuMur(html).replace(/<html(\s|>)/i, '<html class="mur" data-mur="1"$1');
   const feuille = `<link rel="stylesheet" href="${BASE_MUR}/onglets/${FEUILLE_MUR}">`;
   return /<\/head>/i.test(adaptee) ? adaptee.replace(/<\/head>/i, `${feuille}\n</head>`) : feuille + adaptee;
 }
@@ -102,6 +102,10 @@ export function roleDuProprietaire(mur: Role, proprietaireDIgor = false): Role {
     pages: [...new Set([...mur.pages, ...PAGES_DU_PROPRIETAIRE, ...(proprietaireDIgor ? [PAGE_REGLAGES] : [])])],
   };
 }
+
+/** Le propriétaire de l'appareil du mur est le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui). */
+export const estProprietaireDIgor = (proprietaireDeLAppareil: string | undefined, igor: string | undefined): boolean =>
+  typeof igor === "string" && igor !== "" && !!proprietaireDeLAppareil && igor === proprietaireDeLAppareil;
 
 const ouvert = (res: Response): boolean => typeof res.locals.murDevice === "string" && res.locals.murDevice !== "" && res.locals.murVerrouille === false;
 
@@ -169,7 +173,7 @@ export function moiDuMur(o: {
       return void res.status(403).json({ error: "l'appairage de Home Assistant et le redémarrage se font hors du mur" });
     }
     const igor = o.proprietaire();
-    const proprietaireDIgor = typeof igor === "string" && igor !== "" && igor === p.owner;
+    const proprietaireDIgor = estProprietaireDIgor(p.owner, igor);
     if (!proprietaireDIgor && (CHEMINS_DU_PROPRIETAIRE.test(req.path) || CHEMINS_DU_PROPRIETAIRE.test(chemin))) {
       log(`[mur] ${appareil}: /${chemin.split("/")[1] ?? ""} refusé (le propriétaire de ce mur n'est pas celui d'Igor, ou Igor n'en a pas)`);
       return void res.status(403).json({ error: "réservé au propriétaire d'Igor" });

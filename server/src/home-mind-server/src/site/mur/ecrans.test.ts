@@ -43,10 +43,12 @@ let phrasesDemandees: (string | undefined)[];
 let agirReponse: { status: number; body: Record<string, unknown> };
 const agirAttente: { p?: Promise<void> } = {};
 let appelPermis: (s: string) => boolean;
+let proprioIgor = true;
 const MUR_ID = "m".repeat(24);
 
 beforeEach(async () => {
   cle = "on";
+  proprioIgor = true;
   roleCourant = MUR;
   verrouille = false;
   envois = [];
@@ -75,6 +77,7 @@ beforeEach(async () => {
     pieces: () => [{ nom: "Salon", entites: ["light.salon"] }],
     portee: async () => ({ lisible: (id: string) => lisibleFiche(id), droits: { peutAppeler: (s) => appelPermis(s), son: false } }),
     proprietaire: (a) => (a === "m".repeat(24) ? "alice" : undefined),
+    proprietaireDIgor: () => proprioIgor,
     agenda: () => agendaCourant,
     passages: { proches: async (a?: string) => { passagesVus.push(a); return passagesCourants; } } as never,
     memoire,
@@ -705,5 +708,44 @@ describe("la phrase d'Igor de l'accueil du mur (GET /toile/phrase)", () => {
     phraseCourante = { phrase: "x".repeat(500), mot: null };
     const j = await (await get("/toile/phrase")).json() as { phrase: string };
     expect(j.phrase.length).toBeLessThanOrEqual(300);
+  });
+});
+
+const put = (p: string, corps: unknown) => fetch(url + p, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) });
+
+describe("la personnalisation de la Maison (GET et PUT /toile/maison/perso)", () => {
+  it("refuse sans clé ou pour un autre propriétaire que celui d'Igor, et sert la lecture à tout mur", async () => {
+    cle = "off";
+    expect((await put("/toile/maison/perso", { perso: {} })).status).toBe(403);
+    expect((await get("/toile/maison/perso")).status).toBe(403);
+    cle = "on";
+    proprioIgor = false;
+    expect((await put("/toile/maison/perso", { perso: { "light.salon": { masque: true } } })).status).toBe(403);
+    expect(((await (await get("/toile/maison/perso")).json()) as { perso: object }).perso).toEqual({});
+  });
+
+  it("valide strictement le corps", async () => {
+    const mauvais = [
+      { "Light.salon": { masque: true } }, { salon: { masque: true } }, { "light.salon": { masque: "oui" } },
+      { "light.salon": { nom: "x".repeat(41) } }, { "light.salon": { nom: "a\u0007b" } }, { "light.salon": { autre: true } },
+      Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`light.l${i}`, { masque: true }])),
+    ];
+    for (const m of mauvais) expect((await put("/toile/maison/perso", { perso: m })).status).toBe(400);
+    expect((await put("/toile/maison/perso", {})).status).toBe(400);
+  });
+
+  it("garde les choix et les applique à la liste servie (nom, masque, mode modification)", async () => {
+    expect((await put("/toile/maison/perso", { perso: { "light.salon": { nom: "Grande lampe" }, "light.cuisine": { masque: true } } })).status).toBe(200);
+    const v: any = await (await get("/toile/maison")).json();
+    expect(v.pieces[0].appareils[0].nom).toBe("Grande lampe");
+    const m: any = await (await get("/toile/maison?modifier=1")).json();
+    const tous = m.pieces.flatMap((p: any) => p.appareils);
+    expect(tous.find((a: any) => a.entite === "light.cuisine")?.masque).toBe(true);
+    expect(v.pieces.flatMap((p: any) => p.appareils).some((a: any) => a.entite === "light.cuisine")).toBe(false);
+  });
+
+  it("20 écritures par minute", async () => {
+    for (let i = 0; i < 20; i++) expect((await put("/toile/maison/perso", { perso: {} })).status).toBe(200);
+    expect((await put("/toile/maison/perso", { perso: {} })).status).toBe(429);
   });
 });

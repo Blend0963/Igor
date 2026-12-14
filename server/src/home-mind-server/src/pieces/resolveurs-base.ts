@@ -96,7 +96,7 @@ async function resoudreTrajet(ref: RefItineraire, ctx: ContexteResolution): Prom
   const d = r.donnees;
   const lignes = d.etapes.filter((e) => e.ligne).map((e) => `${e.mode} ${e.ligne}`);
   const resume = `trajet de ${d.de} à ${d.a} : ${d.minutes} min${lignes.length ? ` (${lignes.join(", ")})` : d.mode === "pied" ? " à pied" : d.mode === "voiture" ? " en voiture" : ""}${d.repli ? `. ${d.repli}` : ""}`;
-  return { ok: true, titre: `Trajet · ${d.a}`.slice(0, 60), donnees: { itineraire: d }, resume: resume.slice(0, 200), boutons: [{ libelle: "Plein écran", genre: "ouvrir", cible: { ecran: "explorer" } }] };
+  return { ok: true, titre: `Trajet · ${d.a}`.slice(0, 60), donnees: { itineraire: d }, resume: resume.slice(0, 200) };
 }
 
 async function resoudreExplorer(ref: Record<string, unknown>, ctx: ContexteResolution): Promise<Resolution> {
@@ -117,7 +117,7 @@ async function resoudreExplorer(ref: Record<string, unknown>, ctx: ContexteResol
     resume = "carte d'un lieu";
   }
   if (ref.calque === "transports") donnees.calque = "transports";
-  return { ok: true, titre: "Carte", donnees, resume, boutons: [{ libelle: "Plein écran", genre: "ouvrir", cible: { ecran: "explorer" } }] };
+  return { ok: true, titre: "Carte", donnees, resume };
 }
 
 /** Les domaines montrés par défaut dans une pièce `appareils`. */

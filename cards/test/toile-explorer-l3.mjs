@@ -146,7 +146,7 @@ const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, 
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Envoyer au téléphone"));
   await page.waitForTimeout(300);
   check("« Envoyer au téléphone » : l'ordre destination avec le mode choisi (vélo → bicycle)", s.envois.length === 1 && s.envois[0].mode === "bicycle" && s.envois[0].nom === "Station du Centre" && s.envois[0].lat === STATION.lat);
-  check("… et il le dit : « Envoyé au téléphone. »", (await dansToile(page, (r) => r.querySelector(".feuille .etat").textContent)) === "Envoyé au téléphone.");
+  check("… sans texte de succès", (await dansToile(page, (r) => r.querySelector(".feuille .etat").textContent)) === "");
   s.telephones = 0;
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .modes button")].find((b) => b.dataset.mode === "voiture"));
   await toucher(page, (r) => [...r.querySelectorAll(".feuille .actions button")].find((b) => b.textContent === "Envoyer au téléphone"));

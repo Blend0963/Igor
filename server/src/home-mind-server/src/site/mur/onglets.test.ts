@@ -3,6 +3,7 @@
  * (mur-branchement.ts `apiDuMur`). Clé retirée : chaque nouvelle adresse refusée ; clé présente : la personne
  * est le propriétaire du mur, avec un rôle de personne ; un autre appareil n'a rien de neuf.
  */
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import express, { Router, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
@@ -295,6 +296,18 @@ describe("les adresses réécrites pour le mur", () => {
   });
   it("la page porte la feuille du mur avant </head>", () => {
     expect(pageDuMur("<html><head><title>x</title></head><body></body></html>")).toMatch(/mur-onglets\.css">\n<\/head>/);
+  });
+  it("le mode mur : la classe « mur » sur <html> (une seule fois) et la feuille du mur, sans toucher aux pages du site", () => {
+    const h = pageDuMur('<!doctype html><html lang="fr"><head></head><body></body></html>');
+    expect(h).toContain('<html class="mur" data-mur="1" lang="fr">');
+    expect(h.match(/class="mur"/g)).toHaveLength(1);
+    expect(h).toContain('href="/site/app/mur/onglets/mur-onglets.css"');
+    // La feuille ne s'applique qu'avec la classe : rien hors de html.mur.
+    const css = readFileSync(new URL("../../../public/site/mur-onglets.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const regles = css.split("}").map((r) => r.split("{")[0]!.trim()).filter(Boolean);
+    expect(regles.every((r) => r.split(",").every((s) => s.trim().startsWith("html.mur")))).toBe(true);
+    // Les pages du site hors du mur n'ont ni la classe ni la feuille.
+    expect(readFileSync(new URL("../../../public/site/rappels.html", import.meta.url), "utf8")).not.toMatch(/class="mur"|mur-onglets/);
   });
   it("le rôle de personne : rien d'un appareil", () => {
     const r = roleDuProprietaire(ROLES.find((x) => x.name === "mur")!);

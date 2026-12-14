@@ -54,7 +54,18 @@ describe("les actions lourdes (§ 8)", () => {
   });
 
   it("scripts, scènes, automatisations, nives et opnsense sont lourds", () => {
+    // Une scène reste lourde pour un tour d'Igor, une pièce ou une porte signée (C-1).
     expect(q("scene.turn_on", "scene.cinema")).toBeDefined();
+    expect(q("scene.apply", "scene.cinema")).toBeDefined();
+    // Au toucher de la personne sur une tuile : lancer une scène agit tout de suite, rien d'autre.
+    const t = (service: string, ...entites: string[]) => questionLourde({ service, entites, toucher: true });
+    expect(t("scene.turn_on", "scene.cinema")).toBeUndefined();
+    expect(t("scene.apply", "scene.cinema")).toBeDefined();
+    expect(t("scene.create", "scene.cinema")).toBeDefined();
+    expect(t("scene.turn_on", "scene.cinema", "script.tout")).toBeDefined();
+    expect(t("scene.turn_on")).toBeDefined();
+    expect(t("script.turn_on", "script.tout_eteindre")).toBeDefined();
+    expect(questionLourde({ service: "scene.turn_on", entites: ["scene.cinema"], toucher: true, protegees: new Set(["scene.cinema"]) })).toBeDefined();
     expect(q("script.turn_on", "script.tout_eteindre")).toBeDefined();
     expect(q("script.tout_eteindre")).toBeDefined();
     expect(q("script.toggle", "script.x")).toBeDefined();

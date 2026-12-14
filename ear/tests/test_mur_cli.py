@@ -174,3 +174,13 @@ def test_essai_ecran_journalise_et_rend_le_resultat(monkeypatch):
     assert appels and appels[0][0] == "gdbus"
     assert any("SetActive(true) : ok" in l for l in sorties)
     assert any("Résultat" in l for l in sorties)
+
+
+def test_version_lisible():
+    import re as _re
+    import igor_mur
+    from igor_mur.__main__ import main
+    assert _re.fullmatch(r"\d+\.\d+\.\d+", igor_mur.__version__)
+    dit = []
+    assert main(["version"], sortie=dit.append) == 0
+    assert dit == [igor_mur.__version__]

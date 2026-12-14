@@ -200,7 +200,7 @@ const browser = await chromium.launch();
   await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son").hidden);
   check("son : le panneau montre la maison et la télé", await dansToile(page, (r) => { const v = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden).map((l) => l.querySelector(".val").textContent); return JSON.stringify(v) === JSON.stringify(["40 %", "20 %"]); }));
   await capture(page, "toile-son.png");
-  { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.bottom - 0.45 * x.height }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
+  { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + 0.45 * x.width, y: x.top + x.height / 2 }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
   await toucher(page, (r) => r.querySelector(".panneau-son .muet"));
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .muet").classList.contains("on"));
   check("son : la barre (fin du geste) et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "general", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));

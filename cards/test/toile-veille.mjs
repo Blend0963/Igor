@@ -19,6 +19,7 @@ function routes(s) {
 {
   const s = { veilles: [], statut: 200 };
   const { page, site, context } = await ouvrirMur(browser, { routes: routes(s) });
+  await attendre(page, () => { const e = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .veille"); return !!e && e.getBoundingClientRect().width > 0; }, 4000);
   const b = await dansToile(page, (r) => { const e = r.querySelector(".barre .veille"); if (!e) return null; const x = e.getBoundingClientRect(); return { label: e.getAttribute("aria-label"), w: x.width, h: x.height, svg: !!e.querySelector("svg"), texte: e.textContent.trim() }; });
   check("le bouton « Éteindre l'écran » est dans la barre", !!b);
   check("il se lit (aria-label) et porte son pictogramme, sans texte vide", b && b.label === "Éteindre l'écran" && b.svg);

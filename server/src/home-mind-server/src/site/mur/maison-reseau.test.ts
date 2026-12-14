@@ -68,7 +68,7 @@ describe("Maison › Réseau et home lab : une tuile par machine", () => {
       E("light.couloir", "off", { friendly_name: "Couloir" }),
     ];
     const registre: RegistreHa = { caches: new Set(["switch.cachee"]), appareils: new Map([["switch.prise_bureau", { id: "p", nom: "Prise connectée" }]]) };
-    const v = vueMaison(etats, [], tout, registre);
+    const v = vueMaison(etats, [], tout, registre, { modifier: true });
     expect(v.pieces.map((p) => p.nom)).toEqual(["Lumières", "Prises"]);
     expect(v.pieces[1].appareils.map((a) => a.entite)).toEqual(["switch.prise_bureau"]);
     expect(v.pieces[1].appareils[0].appareil).toBe("Prise connectée");

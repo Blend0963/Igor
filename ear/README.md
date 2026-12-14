@@ -275,6 +275,8 @@ python3 -m igor_mur appairer --site HOTE CODE   # une fois : affiche l'empreinte
 python3 -m igor_mur service                     # l'agent (compte système igor-mur-agent)
 python3 -m igor_mur lien                        # affiche le lien d'ouverture du kiosque
 python3 -m igor_mur ecran                       # allume/éteint l'écran (session de l'utilisateur mur)
+python3 -m igor_mur essai-ecran off|on          # essai à la main, dans la session de l'utilisateur mur
+python3 -m igor_mur version                     # la version du paquet (`__version__`, lue par la mise à jour du mur)
 ```
 
 - État : `/var/lib/igor-mur-agent/etat.json` et `cle.pem` (en `0600`), dossier changeable par `IGOR_MUR_ETAT`.
@@ -285,7 +287,13 @@ python3 -m igor_mur ecran                       # allume/éteint l'écran (sessi
   il envoie `{"kind":"relancer"}` au service d'écran, qui ferme le navigateur du kiosque (`pkill` sur son profil,
   `~/.local/share/igor-mur/`, ou la commande `IGOR_MUR_RELANCE`) ; `kiosque.sh` le relance avec un lien neuf. Au plus
   une relance toutes les 2 min, puis 5, puis 10 min ; chaque relance est journalisée avec sa cause. Site injoignable :
-  rien (le kiosque montre déjà sa page locale et réessaie seul).
+  rien (le kiosque montre déjà sa page locale et réessaie seul). Un navigateur figé qui ignore la demande polie
+  (SIGTERM) est tué (SIGKILL) au bout de 10 s.
+- Mise à jour sans administrateur : l'ordre `{"kind":"maj","value":"agent"}` (frais, rien d'autre) pose seulement le
+  fichier vide `/run/igor-mur/maj-demandee` ; le service root du mur `igor-mur-maj` (installé par l'installateur du
+  dépôt de travail) retélécharge `ear/igor_mur` depuis `master`, l'essaie sous le compte de l'agent, le remplace en
+  gardant l'ancien et revient en arrière si l'agent ne tient pas. Il refuse un paquet sans `__version__` lisible ou
+  plus ancien que celui en place : **augmenter `__version__` (`igor_mur/__init__.py`) à chaque changement de l'agent.**
 - Seuls les ordres `ecran` frais (120 s au plus, selon l'heure du site) sont relayés ; `luminosite` est ignorée pour l'instant.
 - L'écran passe par `gdbus` (`org.gnome.ScreenSaver`), avec repli sur `org.gnome.Mutter.DisplayConfig` (`PowerSaveMode`)
   sous GNOME Kiosk. Ce point n'est pas essayé hors de la vraie machine.
