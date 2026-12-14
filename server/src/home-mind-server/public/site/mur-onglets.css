@@ -151,3 +151,9 @@ html.mur *::-webkit-scrollbar, html.mur::-webkit-scrollbar { display: none; widt
 /* 0.90.3 : la rangée Allure, Pouls, Altitude… flotte (plus de bande grise autour des pastilles) ; si elle dépasse, elle défile. */
 html.mur .profil .seg { background: transparent; border: 0; border-radius: 0; padding: 0; gap: 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 html.mur .profil .seg::-webkit-scrollbar { display: none; }
+
+/* 0.90.3 : les groupes de la carte (fonds, relief, bornes) sont des pastilles séparées, sans boîtier ni bande autour. */
+html.mur .carte .rcarte { gap: 12px; }
+html.mur .carte .rcarte .seg, html.mur .carte .rcarte .outils { background: transparent; border: 0; border-radius: 0; padding: 0; gap: 12px; }
+html.mur .carte .rcarte button { background: rgba(19, 18, 17, 0.9); border: 1px solid var(--trait); border-radius: 28px; }
+html.mur .carte .rcarte button.on { background: var(--carte2); border: 2px solid var(--texte); }

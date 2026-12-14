@@ -173,7 +173,7 @@ for (const id of ONGLETS) {
       b.click(); b.click(); window.__barreEssai = barre;
       return { suite, appels, autres, aSelect };
     });
-    await f.evaluate(() => { const c = document.querySelector(".carte"); c.appendChild(window.__barreEssai); });
+    await f.evaluate(() => { const c = document.querySelector(".carte"); c.querySelectorAll(".rcarte").forEach((x) => { if (x !== window.__barreEssai) x.style.display = "none"; }); c.appendChild(window.__barreEssai); });
     await page.waitForTimeout(300);
     await capture(page, "sport-relief.png");
     await f.evaluate(() => window.__barreEssai.remove());
