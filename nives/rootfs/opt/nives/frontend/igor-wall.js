@@ -4817,7 +4817,8 @@
         ".grid.over > div { pointer-events: auto; width: 270px; max-height: 60%; overflow-y: auto; background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); padding: 6px 9px; }",
         ".grid.over > div:empty { display: none; }",
         "svg.map { width: 100%; display: block; }",
-        ".land { fill: var(--track); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }",
+        // --land / --land-line : posés par le mur (toile-homelab.js) pour des terres bien visibles ; sinon les couleurs du thème.
+        ".land { fill: var(--land, var(--track)); stroke: var(--land-line, var(--line)); stroke-width: var(--land-w, 1); vector-effect: non-scaling-stroke; }",
         "svg.map { touch-action: none; cursor: grab; }",
         ".zoom { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 1; }",
         ".zoom button { background: rgba(7, 8, 10, 0.86); border: 1px solid var(--line); color: var(--fg); font: inherit; font-size: calc(11px * var(--igor-zoom, 1)); border-radius: var(--igor-radius, 3px); padding: 2px 8px; cursor: pointer; }",
@@ -27465,7 +27466,7 @@
     bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
   };
   var TOILE_HOMELAB_CSS = [
-    ".homelab { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
+    ".homelab { --land: #4b4741; --land-line: #8e887d; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
     ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
     ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",

@@ -15,7 +15,7 @@
     bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
   };
   var TOILE_HOMELAB_CSS = [
-    ".homelab { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
+    ".homelab { --land: #4b4741; --land-line: #8e887d; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
     ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
     ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
