@@ -59,7 +59,15 @@ export interface ElementMusique {
 const texte = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
 const URI = /^[a-z][a-z0-9_+.-]{1,40}:\/\/[^\s]{1,300}$/i;
 
-function imageDe(o: Record<string, unknown>): string | undefined {
+function imageDe(o: Record<string, unknown>, depuisAlbum = true): string | undefined {
+  const propre = imagePropre(o);
+  if (propre) return propre;
+  // 0.90.2 : un titre n'a souvent pas d'image à lui (Music Assistant la porte par son album) : on prend celle de l'album.
+  if (depuisAlbum && o.album && typeof o.album === "object") return imageDe(o.album as Record<string, unknown>, false);
+  return undefined;
+}
+
+function imagePropre(o: Record<string, unknown>): string | undefined {
   const brut = o.image;
   if (typeof brut === "string" && brut) return brut.slice(0, 1000);
   if (brut && typeof brut === "object") {
