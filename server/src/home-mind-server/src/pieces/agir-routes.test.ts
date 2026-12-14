@@ -12,13 +12,15 @@ import { deviceReach } from "../site/app-router.js";
 import { JetonsAction, type Acteur } from "./actions.js";
 import { mountAgir } from "./agir-routes.js";
 import { setPiecesAcces } from "./demande.js";
+import { fabriqueJetons } from "../site/mur/jetons-mur.js";
+import { jetonsAppareil } from "../site/mur/maison.js";
 
 const ROLES = parseRoles({
   roles: [
     { name: "famille", groups: ["famille"], read: ["light.*"], call: [{ services: ["light.*"], entities: ["light.*"] }] },
     { name: "invite", groups: ["invites"], read: ["light.*"] },
     { name: "telephone", device: true, admin: true, phone: "tout", read: ["*"], call: [{ services: ["light.*"], entities: ["light.*"] }] },
-    { name: "mur", device: true, wall: true, key_locked: "mur-verrouille", read: ["*"], call: [{ services: ["light.*", "lock.*"], entities: ["light.*", "lock.*"] }] },
+    { name: "mur", device: true, wall: true, key_locked: "mur-verrouille", read: ["*"], call: [{ services: ["light.*", "lock.*", "scene.*"], entities: ["light.*", "lock.*", "scene.*"] }] },
     { name: "mur-verrouille", device: true },
   ],
 });
@@ -154,6 +156,52 @@ describe("POST /pieces/agir", () => {
     const r = await m.poster("/mur/pieces/agir", { jeton, confirme: true, nonce: q.body.nonce });
     expect(r.body.ok).toBe(true);
     expect(m.appels).toEqual(["lock.unlock lock.porte"]);
+  });
+
+  // Le toucher humain d'une tuile de scène sur le mur : le jeton est fabriqué par la vraie fabrique de la Maison
+  // (jetonsAppareil), le toucher passe par la vraie route du mur (POST /mur/pieces/agir) : pas de question.
+  describe("scène : le toucher d'une tuile du mur", () => {
+    const tuile = { entite: "scene.tamisee", nom: "Tamisée", domaine: "scene", etat: "scening", onglet: "scenes", jetons: {} } as never;
+    const droits = { peutAppeler: () => true, son: false };
+
+    it("la tuile de la Maison lance la scène tout de suite : 200 ok, aucune question", async () => {
+      const m = await monter();
+      const j = jetonsAppareil(tuile, fabriqueJetons(murActeur, droits, m.jetons));
+      const jeton = Object.values(j)[0] as string;
+      expect(jeton).toBeTruthy();
+      const r = await m.poster("/mur/pieces/agir", { jeton });
+      expect(r.status).toBe(200);
+      expect(r.body.confirmer).toBeUndefined();
+      expect(r.body.ok).toBe(true);
+      expect(m.appels).toEqual(["scene.turn_on scene.tamisee"]);
+    });
+
+    it("la même scène par un jeton de pièce ou de tour d'Igor (sans l'indicateur du toucher) reste lourde", async () => {
+      const m = await monter();
+      const jeton = m.jetons.creer({ acteur: murActeur, libelle: "Lancer", outil: "call_service", arguments: { domain: "scene", service: "turn_on", entity_id: ["scene.tamisee"] } });
+      const r = await m.poster("/mur/pieces/agir", { jeton });
+      expect(r.body.ok).toBe(false);
+      expect(r.body.confirmer).toMatch(/Tamisée|scene\.tamisee/);
+      expect(m.appels).toEqual([]);
+    });
+
+    it("l'indicateur du toucher ne vaut pas pour un script, ni pour une scène par un autre service", async () => {
+      const m = await monter();
+      for (const [domain, service, entity] of [["script", "turn_on", "script.minuteur"], ["scene", "apply", "scene.tamisee"]]) {
+        const jeton = m.jetons.creer({ acteur: murActeur, libelle: "x", outil: "call_service", arguments: { domain, service, entity_id: [entity] }, toucher: true });
+        const r = await m.poster("/mur/pieces/agir", { jeton });
+        expect(r.status === 403 || r.body.confirmer !== undefined).toBe(true);
+      }
+      expect(m.appels).toEqual([]);
+    });
+
+    it("l'indicateur ne vaut que sur le mur : un jeton du site ou d'une application garde la question", async () => {
+      const m = await monter();
+      const jeton = m.jetons.creer({ acteur: famille, libelle: "x", outil: "call_service", arguments: { domain: "scene", service: "turn_on", entity_id: ["scene.tamisee"] }, toucher: true });
+      const r = await m.poster("/site/pieces/agir", { jeton }, enSite);
+      expect(m.appels).toEqual([]);
+      expect(r.status === 403 || r.body.confirmer !== undefined).toBe(true);
+    });
   });
 
   it("I-5 : deux touchers simultanés d'un jeton à usage unique n'agissent qu'une fois", async () => {

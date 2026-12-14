@@ -1,3 +1,6 @@
+## 0.90.3 — Retouches du mur
+
+- **Maison, scènes** : toucher une tuile de scène la lance vraiment tout de suite, sans « Lancer ? Confirmer / Annuler » (la confirmation s'affichait encore parce que le mur passait par une autre porte que celle corrigée en 0.90.2). Les scènes lancées par Igor, par une pièce de réponse ou par une application demandent toujours confirmation ; les serrures et l'alarme aussi.
 ## 0.90.2 — Les onglets du propriétaire aux couleurs du mur
 
 - **Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages** : les pages gardent leur contenu, mais prennent le thème du mur. Le fond dégradé du mur passe derrière la page (plus de fond gris), les cases sont aux couleurs du mur avec leur fine bordure, et le choix en cours est cerné de clair. Une seule colonne, des boutons d'au moins 56 px, rien qui déborde.

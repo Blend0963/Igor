@@ -234,7 +234,10 @@ async function executer(
   const args = avecValeur ? { ...garde.arguments, valeur: corps.valeur } : garde.arguments;
   const cible = cibleDeLAction(garde.outil, args);
   const quoi = `${garde.outil}${cible ? ` ${cible.service}` : ""}`;
-  const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites }) !== undefined;
+  // Le toucher d'une tuile de scène sur le mur (jeton posé par site/mur/jetons-mur.ts) lance la scène sans question ;
+  // toute autre voie (tour d'Igor, pièce composée, porte signée) la garde lourde.
+  const toucher = garde.toucher === true && t.acteur.porte === "mur";
+  const lourde = !!cible && questionLourde({ service: cible.service, entites: cible.entites, toucher }) !== undefined;
   if (!actionPermise(garde.outil, args, t.droits) || (lourde && t.sansLourdes)) {
     deps.log(`[pieces] ${t.qui} : ${quoi} : refusé`);
     return refus(403, "not allowed");
@@ -251,7 +254,7 @@ async function executer(
         if (cible.entites.includes(e.entity_id) && typeof n === "string") noms.set(e.entity_id, n);
       }
     }
-    const question = questionLourde({ service: cible.service, entites: cible.entites, nom: (id) => noms.get(id) }) ?? "Confirmer ?";
+    const question = questionLourde({ service: cible.service, entites: cible.entites, toucher, nom: (id) => noms.get(id) }) ?? "Confirmer ?";
     const nonce = jetons.poserNonce(jeton);
     deps.log(`[pieces] ${t.qui} : ${quoi} : confirmation demandée`);
     return { status: 200, body: { ok: false, confirmer: question, ...(nonce ? { nonce } : {}) } };

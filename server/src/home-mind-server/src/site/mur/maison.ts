@@ -348,7 +348,7 @@ export function jetonsAppareil(a: AppareilVu, f: FabriqueJetons): Commandes {
   const j: Commandes = {};
   const s = a.sait ?? saitFaire({ entity_id: a.entite, state: a.etat });
   const pose = (nom: string, libelle: string, service: string, data?: Record<string, unknown>): void => {
-    const t = f.service(`${libelle} ${a.nom}`, service, [a.entite], { repetable: true, ...(data ? { data } : {}) });
+    const t = f.service(`${libelle} ${a.nom}`, service, [a.entite], { repetable: true, ...(data ? { data } : {}), ...(service === "scene.turn_on" ? { toucher: true } : {}) });
     if (t) j[nom] = t;
   };
   const eteint = a.etat === "off" || a.etat === "standby";
