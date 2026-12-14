@@ -31,6 +31,7 @@ import { CENTIMES_PAR_COMPOSITION, PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
+import { EcranNuit } from "../jobs/ecran-nuit.js";
 import { EcouteMur } from "./mur/ecoute.js";
 import { appareilDuMur, piecesVoix, reglagePassagesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
@@ -361,11 +362,19 @@ export function brancherMur(o: {
     : undefined;
   maisonEteinte = maison;
   if (!o.messages) log("Mur : pas de messages aux appareils, « maison éteinte » est désactivée");
+  // Écrans rallumés la nuit : l'oreille rallume le mur, « allume la tablette » la tablette ; 2 min plus tard, off (jobs/ecran-nuit.ts).
+  const ecranNuit = o.messages
+    ? new EcranNuit({
+        eteinte: () => maison?.ecransEteints() ?? false,
+        ordre: (role, valeur) => (o.messages!.order(role, { kind: "ecran", value: valeur }) ?? 0) > 0,
+        log,
+      })
+    : undefined;
 
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
   // L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : sa toile, ses quotas, l'ordre `ecran`, ses pièces.
-  brancherCoteMur(coteMurDuBranchement({ roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
+  brancherCoteMur(coteMurDuBranchement({ ...(ecranNuit ? { tablette: (v: "on" | "off") => ecranNuit.tablette(v) } : {}), roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
   // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
   const piecesDuMur = () => piecesVoix({
       ...(roleMur ? { roleMur: roleMur.name } : {}),
@@ -389,8 +398,9 @@ export function brancherMur(o: {
         .finally(() => { if (mur) enCours.finir(mur); });
     },
     vocal: {
-      ecoute: () => { if (roleMur && etatCle(o.readState) === "on") vocal.ecouter(); },
+      ecoute: () => { ecranNuit?.ecoute(); if (roleMur && etatCle(o.readState) === "on") vocal.ecouter(); },
       demande: async (texte) => {
+        ecranNuit?.ecoute();
         if (!roleMur || etatCle(o.readState) !== "on") return undefined;
         vocal.demander(texte);
         return piecesDuMur();

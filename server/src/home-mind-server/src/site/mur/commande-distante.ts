@@ -48,6 +48,8 @@ export const commandeSchema = z.discriminatedUnion("quoi", [
   z.object({ quoi: z.literal("vider") }).strict(),
   z.object({ quoi: z.literal("eteindre_ecran") }).strict(),
   z.object({ quoi: z.literal("rallumer_ecran") }).strict(),
+  z.object({ quoi: z.literal("allumer_tablette") }).strict(),
+  z.object({ quoi: z.literal("eteindre_tablette") }).strict(),
 ]);
 export type CommandeLue = z.infer<typeof commandeSchema>;
 
@@ -62,6 +64,8 @@ export interface CoteMur {
   vider(): boolean;
   /** L'ordre `ecran` existant (`veille` comme le bouton ⏻, `on` pour rallumer) ; faux si rien n'est parti. */
   ecran(valeur: "veille" | "on"): boolean;
+  /** L'ordre `ecran` aux tablettes ; absent si rien n'est branché. */
+  tablette?(valeur: "on" | "off"): boolean;
   /** Les quotas du mur pour une pièce : undefined si admise, sinon la phrase du refus. */
   admettre(): string | undefined;
   /** Une pièce admise qui n'a pas été publiée est rendue aux quotas. */
@@ -180,6 +184,14 @@ export async function commanderMur(brute: unknown, personne: string | undefined,
     log(`[mur] commande à distance : écran ${c.quoi === "eteindre_ecran" ? "éteint" : "rallumé"} (${fait ? "envoyé" : "aucun mur joignable"})`);
     if (!fait) return { ok: false, raison: REFUS.pasDeMur };
     return { ok: true, phrase: c.quoi === "eteindre_ecran" ? "J'éteins l'écran du mur." : "Je rallume l'écran du mur." };
+  }
+
+  if (c.quoi === "allumer_tablette" || c.quoi === "eteindre_tablette") {
+    const allume = c.quoi === "allumer_tablette";
+    const fait = mur.tablette?.(allume ? "on" : "off") ?? false;
+    log(`[mur] commande à distance : tablette ${allume ? "rallumée" : "éteinte"} (${fait ? "envoyé" : "aucune tablette joignable"})`);
+    if (!fait) return { ok: false, raison: "Aucune tablette appairée n'est joignable en ce moment." };
+    return { ok: true, phrase: allume ? "Je rallume la tablette." : "J'éteins la tablette." };
   }
 
   const piece = c.quoi === "onglet" ? { type: "onglet" as TypePiece, ref: { onglet: c.onglet } } : { type: c.type as TypePiece, ref: c.ref ?? {} };
