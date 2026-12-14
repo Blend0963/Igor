@@ -118,3 +118,17 @@ describe("la personnalisation de la Maison (maison-perso)", () => {
     expect(noms(normal)).not.toContain("switch.prise_salon");
   });
 });
+
+describe("la couleur d'une lampe (couleurLampe)", () => {
+  const l = (state: string, attributes: Record<string, unknown>) => E("light.x", state, attributes);
+  it("rgb_color d'abord, puis hs_color, puis les kelvins d'un blanc réglable, sinon rien ; éteinte : rien", async () => {
+    const { couleurLampe } = await import("./maison.js");
+    expect(couleurLampe(l("on", { rgb_color: [255, 105, 180], hs_color: [10, 10] }))).toBe("#ff69b4");
+    expect(couleurLampe(l("on", { hs_color: [0, 100] }))).toBe("#ff0000");
+    const chaud = couleurLampe(l("on", { color_mode: "color_temp", color_temp_kelvin: 2700 }))!, froid = couleurLampe(l("on", { color_mode: "color_temp", color_temp_kelvin: 6500 }))!;
+    expect(chaud).toMatch(/^#ff/); expect(chaud).not.toBe(froid);
+    expect(couleurLampe(l("on", { brightness: 200 }))).toBeUndefined();
+    expect(couleurLampe(l("off", { rgb_color: [255, 0, 0] }))).toBeUndefined();
+    expect(couleurLampe(l("on", { rgb_color: [999, 0, 0] }))).toBeUndefined();
+  });
+});

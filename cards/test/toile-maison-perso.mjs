@@ -12,6 +12,8 @@ const maison = {
     { id: "salon", nom: "Salon", appareils: [
       { entite: "light.salon", nom: "Plafonnier", domaine: "light", etat: "on", onglet: "lumieres", niveau: 60, jetons: { basculer: J("a") } },
       { entite: "light.lampe", nom: "Lampe", domaine: "light", etat: "off", onglet: "lumieres", jetons: { basculer: J("e") } },
+      { entite: "light.rose", nom: "Lampe rose", domaine: "light", etat: "on", onglet: "lumieres", niveau: 80, couleur: "#ff69b4", jetons: { basculer: J("f") } },
+      { entite: "light.chaud", nom: "Blanc chaud", domaine: "light", etat: "on", onglet: "lumieres", niveau: 60, couleur: "#ffa94d", jetons: { basculer: J("g") } },
     ], groupes: {} },
     { id: "scenes", nom: "Scènes", appareils: [
       { entite: "scene.cinema", nom: "Cinéma", domaine: "scene", etat: "idle", onglet: "lumieres", ligneDefaut: false, jetons: { activer: J("s") } },
@@ -31,6 +33,9 @@ check("Accueil : « Tout éteindre » a la hauteur et la ligne de ses voisines",
 
 const versMaison = async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(700); };
 await versMaison();
+// 1b. Couleur réelle des lampes : rose, blanc chaud, et sans couleur (le jaune d'avant).
+check("Lampes : la rose est rose, la blanche n'est pas rose, la lampe sans couleur garde le jaune", await dansToile(page, (r) => { const f = (id) => r.querySelector('.app[data-entite="' + id + '"] svg').style.fill; return f("light.rose") === "rgb(255, 105, 180)" && f("light.chaud") !== f("light.rose") && f("light.salon") === ""; }));
+await capture(page, "maison-couleurs.png");
 await toucher(page, (r) => r.querySelector('.piece-tuile[data-piece="scenes"]'));
 await page.waitForTimeout(500);
 

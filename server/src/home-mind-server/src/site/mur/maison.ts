@@ -57,6 +57,8 @@ export interface AppareilVu {
   options?: "source" | "reglages";
   /** Masquée (par défaut ou par la personne) : seulement rendue en mode modification, pour être remise à l'écran. */
   masque?: boolean;
+  /** La couleur réelle d'une lampe allumée (#rrggbb) : rgb_color, sinon hs_color, sinon la teinte de son blanc réglable. */
+  couleur?: string;
   /** Montrer la ligne d'état sous le nom (jamais pour une scène, un script ou un bouton, sauf choix contraire). */
   ligne?: boolean;
   /** Depuis quand, dit en clair (« il y a 2 h »), pour un état qui est une date. */
@@ -112,6 +114,38 @@ const nomBrutDe = (e: EtatHa): string => {
   return (typeof n === "string" && n.trim() ? n.trim() : e.entity_id.slice(e.entity_id.indexOf(".") + 1).replace(/_/g, " ")).slice(0, 60);
 };
 
+const hex2 = (n: number): string => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+const nombres = (v: unknown, n: number): number[] | undefined => (Array.isArray(v) && v.length >= n && v.slice(0, n).every((x) => typeof x === "number" && Number.isFinite(x)) ? (v.slice(0, n) as number[]) : undefined);
+
+/** Kelvins → couleur d'un blanc (approximation courante de Tanner Helland), de 1500 à 9000 K. */
+export function kelvinVersHex(k: number): string {
+  const t = Math.max(1500, Math.min(9000, k)) / 100;
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+}
+
+/** hs_color (teinte 0-360, saturation 0-100) → #rrggbb à pleine luminosité. */
+function hsVersHex(h: number, s: number): string {
+  const c = s / 100, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = 1 - c;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return `#${hex2((r + m) * 255)}${hex2((g + m) * 255)}${hex2((b + m) * 255)}`;
+}
+
+/** La couleur d'une lampe allumée, ou undefined (la tuile garde alors son jaune). */
+export function couleurLampe(e: EtatHa): string | undefined {
+  if (domaine(e.entity_id) !== "light" || e.state !== "on") return undefined;
+  const a = e.attributes ?? {};
+  const rgb = nombres(a.rgb_color, 3);
+  if (rgb && rgb.every((x) => x >= 0 && x <= 255)) return `#${hex2(rgb[0])}${hex2(rgb[1])}${hex2(rgb[2])}`;
+  const hs = nombres(a.hs_color, 2);
+  if (hs) return hsVersHex(((hs[0] % 360) + 360) % 360, Math.max(0, Math.min(100, hs[1])));
+  const k = typeof a.color_temp_kelvin === "number" ? a.color_temp_kelvin : undefined;
+  if (k !== undefined && Number.isFinite(k) && (a.color_mode === "color_temp" || a.color_mode === undefined)) return kelvinVersHex(k);
+  return undefined;
+}
+
 function ongletDe(e: EtatHa): Onglet {
   const d = domaine(e.entity_id);
   const classe = typeof e.attributes?.device_class === "string" ? e.attributes.device_class : "";
@@ -158,7 +192,9 @@ function vu(e: EtatHa, onglet?: Onglet, registre?: RegistreHa): AppareilVu {
   const sait = COMMANDABLES.has(d) ? saitFaire(e) : undefined;
   const options = sait ? plusQueLaRangee(d, sait) : undefined;
   const joue = d === "media_player" ? ceQuiJoue(e) : undefined;
+  const couleur = couleurLampe(e);
   return {
+    ...(couleur ? { couleur } : {}),
     entite: e.entity_id, nom: nomDe(e), domaine: domaine(e.entity_id), etat: String(e.state).slice(0, 40), onglet: onglet ?? ongletDe(e),
     ...(n !== undefined ? { niveau: n } : {}),
     ...(unite ? { unite } : {}),

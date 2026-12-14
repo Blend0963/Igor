@@ -27318,6 +27318,17 @@
       if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
+      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : l'icône et un fond
+      // teinté, plus ou moins soutenu selon la luminosité ; le texte reste clair (fond sombre), l'éclat est plafonné pour les couleurs claires.
+      if (a.couleur && on && /^#[0-9a-f]{6}$/i.test(a.couleur)) {
+        var cr = parseInt(a.couleur.slice(1, 3), 16), cg = parseInt(a.couleur.slice(3, 5), 16), cb = parseInt(a.couleur.slice(5, 7), 16);
+        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
+        var niv = typeof a.niveau === "number" ? a.niveau : 100;
+        var alpha = Math.min(lum > 0.6 ? 0.3 : 0.45, 0.2 + 0.25 * (niv / 100));
+        l.style.background = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(2) + ")";
+        l.style.borderColor = "rgba(" + cr + "," + cg + "," + cb + ",0.7)";
+        var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
+      }
       var tx = el("span", "tx", t);
       el("span", "nom", tx, nom);
       if (a.ligne !== false) { var te = texteEtat(a); if (te) el("span", "etat", tx, te); }
