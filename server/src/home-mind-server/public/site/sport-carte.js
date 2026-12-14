@@ -127,15 +127,24 @@
       b.setAttribute("aria-pressed", String(reglages.fond === x[0]));
       return b;
     });
+    // 0.90.3 : un seul bouton, qui fait défiler sans relief → ×1 → ×1,5 → ×2 → ×3 → sans relief (le libellé dit où l'on en est).
     var rel = el("div", "seg", barre);
-    var r = bouton("Relief 3D", reglages.relief ? "on" : "", rel, "terrain", function () {
-      reglages.relief = !reglages.relief; ecrire("igor.sport.relief", reglages.relief ? "1" : "0");
-      r.classList.toggle("on", reglages.relief); r.setAttribute("aria-pressed", String(reglages.relief)); ex.disabled = !reglages.relief; mb.relief();
+    var r = bouton("Relief 3D", "", rel, "terrain", function () {
+      var k = reglages.relief ? EXAGERATIONS.indexOf(reglages.ex) + 1 : 0;
+      k = (k + 1) % (EXAGERATIONS.length + 1);
+      reglages.relief = k > 0;
+      if (k > 0) { reglages.ex = EXAGERATIONS[k - 1]; ecrire("igor.sport.exageration", reglages.ex); }
+      ecrire("igor.sport.relief", reglages.relief ? "1" : "0");
+      dire(); mb.relief();
     });
-    r.setAttribute("aria-pressed", String(reglages.relief));
-    var ex = el("select", "ex", rel); ex.setAttribute("aria-label", "Exagération du relief"); ex.disabled = !reglages.relief;
-    EXAGERATIONS.forEach(function (x) { var o = el("option", null, ex, "×" + virgule(x)); o.value = String(x); if (x === reglages.ex) o.selected = true; });
-    ex.addEventListener("change", function () { reglages.ex = Number(ex.value); ecrire("igor.sport.exageration", reglages.ex); mb.relief(); });
+    function dire() {
+      var txt = r.querySelector(".lbl");
+      var libelle = reglages.relief ? "Relief 3D ×" + virgule(reglages.ex) : "Relief 3D";
+      if (txt) txt.textContent = libelle;
+      r.classList.toggle("on", reglages.relief); r.setAttribute("aria-pressed", String(reglages.relief));
+      r.setAttribute("aria-label", reglages.relief ? "Relief 3D, exagération ×" + virgule(reglages.ex) + " : toucher pour changer" : "Relief 3D : toucher pour l'activer");
+    }
+    dire();
   }
 
   /* ---- le tracé dessiné ici : sans Mapbox, et en attendant la carte ---- */
@@ -302,5 +311,5 @@
     };
   }
 
-  window.SportCarte = { carte: carte, jetonMapbox: jetonMapbox };
+  window.SportCarte = { carte: carte, jetonMapbox: jetonMapbox, reglagesMapbox: reglagesMapbox };
 })();

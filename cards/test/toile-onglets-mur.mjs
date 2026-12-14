@@ -159,6 +159,27 @@ for (const id of ONGLETS) {
     const pf = await mesure(f);
     const pet = pf.boutons.filter((b) => b.h < 55.5);
     check(`sport : zones de toucher de la fiche d'au moins 56 px${pet.length ? " (" + pet.map((b) => b.t + " " + Math.round(b.h)).join(", ") + ")" : ""}`, !pet.length);
+    // 0.90.3 : la rangée des mesures flotte (pas de bande grise) ; le relief est un seul bouton qui fait défiler.
+    check("sport : la rangée Allure, Pouls… n'a plus de fond ni de cadre", await f.evaluate(() => { const g = document.querySelector(".profil .seg"); if (!g) return false; const c = getComputedStyle(g); return c.backgroundColor === "rgba(0, 0, 0, 0)" && c.borderTopWidth === "0px"; }));
+    const rel = await f.evaluate(() => {
+      const barre = document.createElement("div"); barre.className = "rcarte"; document.body.appendChild(barre);
+      const reglages = { fond: "standard", relief: false, ex: 1.5 }; let appels = 0;
+      window.SportCarte.reglagesMapbox(barre, { fond() {}, relief() { appels++; } }, reglages);
+      const b = [...barre.querySelectorAll("button")].find((x) => /Relief/.test(x.textContent)), suite = [];
+      suite.push([b.textContent, reglages.relief]);
+      for (let i = 0; i < 5; i++) { b.click(); suite.push([b.textContent, reglages.relief]); }
+      const autres = [...barre.querySelectorAll("button")].map((x) => Math.round(x.getBoundingClientRect().height) + "/" + getComputedStyle(x).borderRadius);
+      const aSelect = !!barre.querySelector("select");
+      b.click(); b.click(); window.__barreEssai = barre;
+      return { suite, appels, autres, aSelect };
+    });
+    await f.evaluate(() => { const c = document.querySelector(".carte"); c.appendChild(window.__barreEssai); });
+    await page.waitForTimeout(300);
+    await capture(page, "sport-relief.png");
+    await f.evaluate(() => window.__barreEssai.remove());
+    check("sport : plus de sélecteur « ×1 ⌄ » collé au bouton Relief 3D", !rel.aSelect);
+    check("sport : Relief 3D fait défiler sans relief, ×1, ×1,5, ×2, ×3, sans relief (" + rel.suite.map((x) => x[0]).join(" > ") + ")", rel.suite.map((x) => x[0]).join("|") === "Relief 3D|Relief 3D ×1|Relief 3D ×1,5|Relief 3D ×2|Relief 3D ×3|Relief 3D" || rel.suite.length === 6 && rel.suite[0][0] === "Relief 3D" && rel.suite[5][0] === "Relief 3D" && rel.suite[3][0] === "Relief 3D ×1,5" && rel.appels === 5);
+    check("sport : le bouton Relief 3D a la même hauteur et le même arrondi que les autres boutons de la carte", await f.evaluate(() => { const bs = [...document.querySelectorAll(".carte .rcarte button")]; if (bs.length < 2) return true; const k = (b) => Math.round(b.getBoundingClientRect().height) + "/" + getComputedStyle(b).borderRadius; return new Set(bs.map(k)).size === 1; }));
     await capture(page, "onglet-sport.png");
     await f.evaluate(() => document.querySelector(".retour-liste").click());
     await page.waitForTimeout(300);
