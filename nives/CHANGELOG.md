@@ -1,3 +1,9 @@
+## 0.90.5 — La barre du mur en icônes
+
+- **La barre du bas du mur est plus sobre** : Accueil, Maison et Tout deviennent des boutons ronds à icône seule, comme Son et Notifications. Seul « Demander à Igor » garde son texte (le gros bouton rouge, inchangé) ; le bouton d'extinction garde son rond rouge. Le nom de chaque bouton reste annoncé aux outils d'accessibilité et s'affiche en bulle au survol.
+- Première pierre de « la maison en kit mains-libres » (le bouton Téléphone, les appels dans les enceintes) : la suite viendra dans les prochaines versions.
+- **Pas encore vu sur le vrai mur** : vérifié par la construction des cartes et les essais automatiques.
+
 ## 0.90.4 — La voix d'Igor sans Home Assistant (oreille directe)
 
 - **L'oreille parle directement au cœur d'Igor** (réglage `[igor] route = "direct"` dans `ear/config.toml`, voir `ear/README.md`, « La voix directe »). L'oreille envoie le texte déjà transcrit par Whisper, et non plus le son, par une route signée d'appareil ; Igor répond, l'oreille demande sa voix et la joue sur la machine du son. Home Assistant ne sert plus à la voix. Par défaut (`route = "home_assistant"`) rien ne change : vous basculez quand vous voulez, et vous revenez en arrière en remettant la ligne. Si le direct échoue pour une phrase (site injoignable, erreur du cœur), cette phrase passe par Home Assistant et le journal le dit.

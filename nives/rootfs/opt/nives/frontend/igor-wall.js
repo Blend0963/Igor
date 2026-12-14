@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.90.4";
+  var GPS_CARD_VERSION = "0.90.5";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -25835,8 +25835,9 @@
     ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 88px; min-width: 88px; padding: 0 18px; font-size: 24px; line-height: 1.1; background: var(--t-card2); border: 2px solid transparent; border-radius: 44px; color: var(--t-fg); white-space: nowrap; }",
     ".barre > .gauche > button[hidden] { display: none; }",
     ".barre > .gauche > button svg { width: 30px; height: 30px; fill: currentColor; flex: none; }",
-    ".barre > .gauche > .son, .barre > .gauche > .veille, .barre > .gauche > .cloche { width: 88px; flex: none; padding: 0; border-radius: 44px; }",
-    ".barre > .gauche > .son > span { display: none; }",
+    // 0.90.5, croquis 135 : toutes les pilules de gauche en icônes seules (le libellé reste dans le DOM, pour aria-label et les bancs).
+    ".barre > .gauche > button { width: 88px; flex: none; padding: 0; border-radius: 44px; }",
+    ".barre > .gauche > button > span { display: none; }",
     ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
     ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
     ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
@@ -25852,12 +25853,16 @@
     acc.type = "button";
     acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
     el("span", "", acc, "Accueil");
+    acc.setAttribute("aria-label", "Accueil");
+    acc.title = "Accueil";
     acc.addEventListener("click", function () { actions.accueil(); });
     // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
     var mai = el("button", "maison", gauche);
     mai.type = "button";
     mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z'/></svg>";
     el("span", "", mai, "Maison");
+    mai.setAttribute("aria-label", "Maison");
+    mai.title = "Maison";
     mai.addEventListener("click", function () { actions.maison(); });
     // « Tout » : la grille des onglets (toile-onglets.js).
     var tout = el("button", "tout", gauche);
@@ -25865,6 +25870,7 @@
     tout.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + ONGLETS_ICONES.tout + "'/></svg>";
     el("span", "", tout, "Tout");
     tout.setAttribute("aria-label", "Tous les onglets");
+    tout.title = "Tous les onglets";
     tout.addEventListener("click", function () { if (actions.tout) actions.tout(); });
     var dem = el("button", "demande", b);
     dem.type = "button";
