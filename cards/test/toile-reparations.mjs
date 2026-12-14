@@ -42,7 +42,7 @@ function routes(s) {
     }
     if (p === "/toile/musique/chercher" && m === "GET") return [200, { ok: true, ...TROUVE }];
     if (p === "/toile/musique/bibliotheque" && m === "GET") return [200, { ok: true, elements: [{ nom: "Ma liste du matin", uri: "library://playlist/1", type: "playlist" }] }];
-    if (p === "/toile/musique/jouer" && m === "POST") return [200, { ok: true }];
+    if (p === "/toile/musique/jouer" && m === "POST") return [200, { ok: true }, undefined, s.lentJouer ? 8600 : 0];
     if (p === "/toile/bureau" && m === "GET") return s.bureauStatut === 200 ? [200, s.bureau] : [s.bureauStatut, { error: "non" }];
     if (p === "/toile/bureau" && m === "POST") {
       if (s.bureauStatut !== 200) return [s.bureauStatut, { error: "non" }];
@@ -415,16 +415,29 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   await page.waitForTimeout(400);
   const j1 = appel(s, "POST", "/toile/musique/jouer");
   check("une tuile touchée joue : POST /toile/musique/jouer {uri, mode: play}", j1.length === 1 && j1[0][2].uri === "deezer://track/3" && j1[0][2].mode === "play");
+  // G3 : une réponse lente (8,6 s) : l'anneau tourne sur la tuile, le message vient après 8 s, tout s'efface à la réponse.
+  s.lentJouer = true;
+  await toucher(page, (r) => r.querySelectorAll(".musique-b2 .tuile-m .jouer")[1]);
+  await page.waitForTimeout(500);
+  check("G3 : un anneau de chargement sur la tuile touchée", await dansToile(page, (r) => !!r.querySelectorAll(".musique-b2 .tuile-m")[1].querySelector(".anneau")));
+  await capture(page, "musique-chargement.png");
+  check("G3 : pas de message avant 8 s", !/Ça prend du temps/.test(await texte(page, ".musique-b2")));
+  await page.waitForTimeout(7700);
+  check("G3 : au-delà de 8 s, le message « Ça prend du temps »", /Ça prend du temps/.test(await texte(page, ".musique-b2")));
+  await page.waitForTimeout(1200);
+  check("G3 : la réponse arrivée, l'anneau et le message disparaissent", await dansToile(page, (r) => !r.querySelector(".musique-b2 .anneau")) && !/Ça prend du temps/.test(await texte(page, ".musique-b2")));
+  s.lentJouer = false;
+  check("G3 : l'anneau est une pose CSS, sans animation sous prefers-reduced-motion", await page.evaluate(() => { const css = [...document.querySelector("igor-toile").shadowRoot.querySelectorAll("style")].map((x) => x.textContent).join(""); return /prefers-reduced-motion: reduce\) \{ \.musique-b2 \.tuile-m \.anneau::after \{ animation: none/.test(css); }));
   await toucher(page, (r) => r.querySelectorAll(".musique-b2 .tuile-m .file")[1]);
   await page.waitForTimeout(400);
   const j2 = appel(s, "POST", "/toile/musique/jouer");
-  check("« + File » : POST /toile/musique/jouer {mode: add}", j2.length === 2 && j2[1][2].uri === "deezer://track/5" && j2[1][2].mode === "add" && !/Ajouté à la file/.test(await texte(page, ".musique-b2")));
+  check("« + File » : POST /toile/musique/jouer {mode: add}", j2.length === 3 && j2[2][2].uri === "deezer://track/5" && j2[2][2].mode === "add" && !/Ajouté à la file/.test(await texte(page, ".musique-b2")));
   // Un appui long ajoute à la file, sans jouer.
   const t = await dansToile(page, (r) => { const x = r.querySelectorAll(".musique-b2 .tuile-m .jouer")[2].getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.top + x.height / 2 }; });
   await page.mouse.move(t.x, t.y); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
   await page.waitForTimeout(400);
   const j3 = appel(s, "POST", "/toile/musique/jouer");
-  check("appui long sur une tuile : ajoutée à la file, pas jouée", j3.length === 3 && j3[2][2].uri === "deezer://album/1" && j3[2][2].mode === "add");
+  check("appui long sur une tuile : ajoutée à la file, pas jouée", j3.length === 4 && j3[3][2].uri === "deezer://album/1" && j3[3][2].mode === "add");
   await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".musique-b2 .puces-b2").scrollIntoView({ block: "center" }));
   await page.waitForTimeout(300);
   await toucher(page, (r) => [...r.querySelectorAll(".musique-b2 .puces-b2 button")].find((b) => b.textContent === "Cuisine"));

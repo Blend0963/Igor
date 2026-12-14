@@ -215,6 +215,7 @@ export async function ouvrirMur(browser, opts = {}) {
     if (opts.routes && p.startsWith("/site/app/mur/api/")) {
       const corps = m === "GET" ? null : JSON.parse(route.request().postData() || "{}");
       const r = opts.routes(p.slice("/site/app/mur/api".length), m, corps, url);
+      if (r && r[3]) await new Promise((fin) => setTimeout(fin, r[3]));
       if (r) return r[2] ? route.fulfill({ status: r[0], contentType: r[2], body: r[1] }) : json(r[1], r[0]);
     }
     if (p.startsWith("/site/app/mur/api/")) return json({ error: "inconnu" }, 404);

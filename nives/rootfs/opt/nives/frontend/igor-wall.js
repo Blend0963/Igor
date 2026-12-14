@@ -25224,6 +25224,11 @@
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
     ".tuile .poch { width: 100%; }",
+    ".tuile { position: relative; } .tuile.charge { pointer-events: none; }",
+    ".tuile .anneau { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: calc(12px * var(--p-z)); background: rgba(19,18,17,0.55); display: grid; place-items: center; }",
+    ".tuile .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: calc(6px * var(--p-z)) solid rgba(255,255,255,0.25); border-top-color: var(--p-red); animation: tourne 0.9s linear infinite; }",
+    "@keyframes tourne { to { transform: rotate(360deg); } }",
+    "@media (prefers-reduced-motion: reduce) { .tuile .anneau::after { animation: none; border-right-color: var(--p-red); } }",
     ".tuile .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }",
     // Le suivi.
     ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
@@ -25265,6 +25270,18 @@
   }
   // Le nom d'un lecteur à l'écran : le nom technique de la machine du son devient un nom de pièce (affichage seulement).
   function piecesNomLecteur(n) { return /^vm[ _-]?son$/i.test(String(n || "").trim()) ? "Salon" : piecesTexte(n, 40); }
+  // Anneau de chargement (0.90.2) : posé sur une tuile ou un bouton tant que le site n'a pas répondu ; au-delà de 8 s, `tarde()`
+  // dit que ça prend du temps. Rend `fin()` (à appeler quand la réponse arrive, bonne ou mauvaise). Une tuile déjà en charge ne repart pas.
+  function piecesAnneau(cible, tarde) {
+    var a = el("span", "anneau", cible);
+    a.setAttribute("role", "status"); a.setAttribute("aria-label", "Chargement");
+    cible.classList.add("charge"); cible.setAttribute("aria-busy", "true");
+    var dit = false, t = setTimeout(function () { dit = true; if (tarde) tarde(true); }, 8000);
+    return function fin() {
+      clearTimeout(t); a.remove(); cible.classList.remove("charge"); cible.removeAttribute("aria-busy");
+      if (dit && tarde) tarde(false);
+    };
+  }
   // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
   function b2Pochette(parent, url) {
     var p = el("div", "poch", parent);
@@ -25428,8 +25445,11 @@
       if (!liste.length) { el("div", "vide", g, "Rien ici pour l'instant."); return; }
       liste.slice(0, 24).forEach((x) => {
         var t = b2Bouton(g, "", () => {
-          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
-          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then((r) => { if (r) this.dire("C'est parti."); });
+          if (t.classList.contains("charge")) return;
+          var fin = piecesAnneau(t, (long) => this.dire(long ? "Ça prend du temps : la musique tarde à répondre." : ""));
+          var fait = () => { fin(); };
+          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then(fait, fait);
+          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then(fait, fait);
         }, "tuile");
         b2Pochette(t, this.image(x.image));
         el("span", "n", t, piecesTexte(x.nom, 80));
@@ -29947,6 +29967,11 @@
     ".musique-b2 .tuile-m .n { font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".musique-b2 .tuile-m .a { font-size: 21px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 26px; }",
     ".musique-b2 .tuile-m .file { min-height: 64px; padding: 0 8px; font-size: 22px; border-radius: 32px; color: var(--t-dim); }",
+    ".musique-b2 .tuile-m { position: relative; } .musique-b2 .tuile-m .jouer.charge { pointer-events: none; }",
+    ".musique-b2 .tuile-m .anneau { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: 16px; background: rgba(19,18,17,0.55); display: grid; place-items: center; }",
+    ".musique-b2 .tuile-m .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: 6px solid rgba(255,255,255,0.25); border-top-color: var(--t-red); animation: tourne 0.9s linear infinite; }",
+    "@keyframes tourne { to { transform: rotate(360deg); } }",
+    "@media (prefers-reduced-motion: reduce) { .musique-b2 .tuile-m .anneau::after { animation: none; border-right-color: var(--t-red); } }",
     ".panneau-son .bas .musique { margin-left: auto; }"
   ].join("\n");
   var TOILE_MUSIQUE_GENRES = [["titres", "Titres"], ["albums", "Albums"], ["artistes", "Artistes"], ["playlists", "Playlists"], ["radios", "Radios"]];
@@ -30022,28 +30047,29 @@
       o.saisie(cherche, "Chercher un titre, un artiste, une radio", "Chercher", function (v) { chercher(v); });
       var ditCherche = o.etat(cherche);
       var resultats = el("div", "resultats", cherche);
-      function jouer(x, mode) {
+      function jouer(x, mode, tuileEl) {
         var corps = { uri: String(x.uri), mode: mode };
         if (x.type) corps.type = x.type;
         if (cible) corps.lecteur = cible;
-        ditCherche("…");
+        if (tuileEl && tuileEl.classList.contains("charge")) return;
+        var fin = tuileEl ? piecesAnneau(tuileEl, function (long) { ditCherche(long ? "Ça prend du temps : la musique tarde à répondre." : ""); }) : function () {};
         o.poster("/toile/musique/jouer", corps).then(function () {
-          ditCherche(mode === "add" ? "" : "");
+          fin();
           setTimeout(function () { if (ici()) lire(); }, 1500);
-        }, function (err) { ditCherche(pourquoi(err), true); });
+        }, function (err) { fin(); ditCherche(pourquoi(err), true); });
       }
       function tuile(parent, x) {
         var t = el("div", "tuile-m", parent);
         var long = null, avale = false;
-        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play"); }, "jouer");
+        var j = o.bouton(t, "", function () { if (avale) { avale = false; return; } jouer(x, "play", j); }, "jouer");
         j.setAttribute("aria-label", "Jouer " + piecesTexte(x.nom, 80));
         pochette(j, x.image ? base() + "/image/" + encodeURIComponent(x.image) : "");
         el("span", "n", j, piecesTexte(x.nom, 80));
         el("span", "a", j, piecesTexte(x.artiste || "", 60));
         // Un appui long ajoute à la file, comme le bouton.
-        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add"); }, 650); });
+        j.addEventListener("pointerdown", function () { avale = false; long = setTimeout(function () { avale = true; jouer(x, "add", j); }, 650); });
         ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { j.addEventListener(n, function () { clearTimeout(long); }); });
-        o.bouton(t, "+ File", function () { jouer(x, "add"); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
+        o.bouton(t, "+ File", function () { jouer(x, "add", j); }, "file").setAttribute("aria-label", "Ajouter à la file : " + piecesTexte(x.nom, 80));
       }
       function chercher(v) {
         var q = String(v || "").trim().slice(0, 100);

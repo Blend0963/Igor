@@ -47,6 +47,11 @@
     ".grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(110px * var(--p-z)), 1fr)); gap: calc(10px * var(--p-z)); margin-top: calc(8px * var(--p-z)); }",
     ".tuile { display: flex; flex-direction: column; gap: calc(4px * var(--p-z)); background: transparent; padding: 0; text-align: left; min-height: calc(64px * var(--p-z)); }",
     ".tuile .poch { width: 100%; }",
+    ".tuile { position: relative; } .tuile.charge { pointer-events: none; }",
+    ".tuile .anneau { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: calc(12px * var(--p-z)); background: rgba(19,18,17,0.55); display: grid; place-items: center; }",
+    ".tuile .anneau::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; border: calc(6px * var(--p-z)) solid rgba(255,255,255,0.25); border-top-color: var(--p-red); animation: tourne 0.9s linear infinite; }",
+    "@keyframes tourne { to { transform: rotate(360deg); } }",
+    "@media (prefers-reduced-motion: reduce) { .tuile .anneau::after { animation: none; border-right-color: var(--p-red); } }",
     ".tuile .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }",
     // Le suivi.
     ".suivi .v { font-family: var(--p-num); } .suivi .fait .v { color: var(--p-green); } .suivi .attention .v { color: var(--p-amber); }"
@@ -88,6 +93,18 @@
   }
   // Le nom d'un lecteur à l'écran : le nom technique de la machine du son devient un nom de pièce (affichage seulement).
   function piecesNomLecteur(n) { return /^vm[ _-]?son$/i.test(String(n || "").trim()) ? "Salon" : piecesTexte(n, 40); }
+  // Anneau de chargement (0.90.2) : posé sur une tuile ou un bouton tant que le site n'a pas répondu ; au-delà de 8 s, `tarde()`
+  // dit que ça prend du temps. Rend `fin()` (à appeler quand la réponse arrive, bonne ou mauvaise). Une tuile déjà en charge ne repart pas.
+  function piecesAnneau(cible, tarde) {
+    var a = el("span", "anneau", cible);
+    a.setAttribute("role", "status"); a.setAttribute("aria-label", "Chargement");
+    cible.classList.add("charge"); cible.setAttribute("aria-busy", "true");
+    var dit = false, t = setTimeout(function () { dit = true; if (tarde) tarde(true); }, 8000);
+    return function fin() {
+      clearTimeout(t); a.remove(); cible.classList.remove("charge"); cible.removeAttribute("aria-busy");
+      if (dit && tarde) tarde(false);
+    };
+  }
   // Une pochette : l'image servie par la porte de la musique, sinon l'œil d'Igor.
   function b2Pochette(parent, url) {
     var p = el("div", "poch", parent);
@@ -251,8 +268,11 @@
       if (!liste.length) { el("div", "vide", g, "Rien ici pour l'instant."); return; }
       liste.slice(0, 24).forEach((x) => {
         var t = b2Bouton(g, "", () => {
-          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then((r) => { if (r) this.dire("C'est parti."); });
-          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then((r) => { if (r) this.dire("C'est parti."); });
+          if (t.classList.contains("charge")) return;
+          var fin = piecesAnneau(t, (long) => this.dire(long ? "Ça prend du temps : la musique tarde à répondre." : ""));
+          var fait = () => { fin(); };
+          if (x.reconnue) this.poster("/reconnues/" + encodeURIComponent(x.reconnue) + "/jouer", {}).then(fait, fait);
+          else this.poster("/jouer", Object.assign({ uri: x.uri, type: x.type }, this.d.lecteur ? { lecteur: this.d.lecteur } : {})).then(fait, fait);
         }, "tuile");
         b2Pochette(t, this.image(x.image));
         el("span", "n", t, piecesTexte(x.nom, 80));

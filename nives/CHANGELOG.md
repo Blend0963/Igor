@@ -11,6 +11,7 @@
 - **Maison, fenêtre d'options** (appui long) : elle descend jusqu'au bas de l'écran, la barre passe par-dessus ; plus de date brute en sous-titre ni de « Lancer » en double.
 - **Volume** : quand de la musique joue, le bouton « Volume » de la fenêtre du volume devient « Ouvrir la musique ».
 - **Réveil automatique** : les écrans du mur et de la tablette se rallument seuls dès qu'une lumière se rallume, qu'un volet se rouvre ou que le vidéoprojecteur s'allume.
+- **Musique, chargement** : une tuile ou une playlist touchée montre un anneau qui tourne jusqu'à la réponse de la musique ; au-delà de 8 secondes, un message dit que ça prend du temps. Sans animation si votre appareil demande de réduire les mouvements.
 - **Maison, lampes en couleur** : une lampe allumée prend sa couleur réelle (rose, bleu, blanc chaud…) sur sa tuile ; l'intensité de la teinte suit la luminosité. Éteinte ou sans couleur connue, elle reste comme avant.
 - **Volume** : les curseurs sont horizontaux, une ligne par source (nom à gauche, barre au milieu, pourcentage à droite), faciles à tirer au doigt.
 - **Tableaux et actualités** : la barre d'un tableau part de la gauche de la valeur et le maximum ressort en rouge ; une parenthèse laissée ouverte par la coupe d'une phrase est retirée.
