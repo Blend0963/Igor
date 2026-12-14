@@ -33,7 +33,7 @@ const BOUTON_ARRET = /(restart|reboot|redemarr|shutdown|stop|halt|power_?off|arr
 /** Les entités qui mènent un portail ou un garage. */
 const PORTAIL_DOMAINES = new Set(["cover", "switch", "button", "input_boolean", "input_button", "valve"]);
 /** Les services toujours lourds, sans regarder l'entité. */
-const SERVICES_LOURDS = /^(scene\.(apply|create)|script\.[a-z0-9_]+|automation\.(trigger|turn_on|turn_off|toggle)|nives\.(disarm|unlock_screen))$/;
+const SERVICES_LOURDS = /^(scene\.(turn_on|apply|create)|script\.[a-z0-9_]+|automation\.(trigger|turn_on|turn_off|toggle)|nives\.(disarm|unlock_screen))$/;
 /** Les lectures d'opnsense (le reste de ce domaine est lourd). */
 const LECTURE = /^(get|list|read|show|query|status|fetch)(_|$)/;
 const PORTAIL = /(^|_)(portail|gate|garage|porte_de_garage|garage_door)(_|$)|portail|garage/;
@@ -46,6 +46,12 @@ export interface CibleLourde {
   nom?: (id: string) => string | undefined;
   /** DEVICE_PROTECTED_ENTITIES (par défaut, la liste en vigueur) : toutes lourdes. */
   protegees?: ReadonlySet<string>;
+  /**
+   * Vrai seulement pour un toucher de la personne sur une tuile du mur (site/mur/service-confirme.ts) :
+   * lancer une scène y agit au premier toucher (décision du 13 décembre 2026). Un tour d'Igor, une pièce
+   * ou une porte signée ne le passent jamais : pour eux, une scène reste lourde.
+   */
+  toucher?: boolean;
 }
 
 function verbe(service: string): string {
@@ -85,8 +91,9 @@ export function questionLourde(c: CibleLourde): string | undefined {
   // DEVICE_PROTECTED_ENTITIES : ce que le propriétaire a désigné (l'alarme quand elle n'est pas un alarm_control_panel…).
   else if (ids.some((e) => protegees.has(e))) lourd = true;
   // Scripts, scènes, automatisations, désarmement et déverrouillage de nives : ils peuvent tout lancer.
-  // Sauf lancer une scène (scene.turn_on) : un toucher suffit (décision du 13 décembre 2026).
-  else if (service !== "scene.turn_on" && (SERVICES_LOURDS.test(service) || ids.some((e) => domaineDe(e) === "script" || domaineDe(e) === "scene" || domaineDe(e) === "automation"))) lourd = true;
+  // Sauf une scène lancée par le toucher de la personne sur une tuile du mur (décision du 13 décembre 2026).
+  else if (c.toucher === true && service === "scene.turn_on" && ids.length > 0 && ids.every((e) => domaineDe(e) === "scene")) lourd = false;
+  else if (SERVICES_LOURDS.test(service) || ids.some((e) => domaineDe(e) === "script" || domaineDe(e) === "scene" || domaineDe(e) === "automation")) lourd = true;
   // opnsense : tout, sauf ses lectures.
   else if (domaine === "opnsense" && !LECTURE.test(nom)) lourd = true;
   // Portail et garage : toute commande d'une entité qui les mène, quel que soit le domaine du service.
