@@ -45,6 +45,8 @@
     if (s.length <= n) return s;
     var c = s.slice(0, n), i = c.lastIndexOf(" ");
     if (i > n * 0.5) c = c.slice(0, i);
+    var o = c.lastIndexOf("(");
+    if (o >= 0 && c.indexOf(")", o) < 0) c = c.slice(0, o);
     return c.replace(/[\s,;:(\[—–-]+$/, "") + "…";
   }
   function toileNorm(s) { return String(s == null ? "" : s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^a-z0-9à-ÿ]+/g, " ").trim(); }

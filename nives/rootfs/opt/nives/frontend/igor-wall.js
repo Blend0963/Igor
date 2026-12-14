@@ -23736,7 +23736,7 @@
         "td { height: 64px; padding: 6px 12px; border-bottom: 1px solid var(--t-line); overflow-wrap: anywhere; }",
         ".n { text-align: right; font-family: var(--t-num); font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }",
         "tr.touchee td { background: var(--t-card2); }",
-        "td.max { color: var(--t-fg); font-weight: 600; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
+        "td.max { color: #ff8a90; font-weight: 700; } tr.total td { border-top: 2px solid var(--t-line); color: var(--t-dim); font-weight: 600; }",
         ".vide { color: var(--t-dim); padding: 20px 12px; font-size: 26px; }"
       ].join("\n"));
       this.d = el("div", "defile", this.shadowRoot);
@@ -23790,7 +23790,7 @@
           var td = el("td", num[i] ? "n" : "", tr, typeof v === "number" ? (Math.abs(v) >= 1900 && Math.abs(v) <= 2100 && v % 1 === 0 ? String(v) : toileNombre(v)) : v == null ? "" : v);
           if (max[i] > 0) {
             var x = toileValeur(v), pc = Math.max(2, Math.round(100 * x / max[i]));
-            td.style.backgroundImage = "linear-gradient(to left, rgba(120,170,230," + (x === max[i] ? "0.5" : "0.22") + ") " + pc + "%, transparent " + pc + "%)";
+            td.style.backgroundImage = "linear-gradient(to right, " + (x === max[i] ? "rgba(232,52,62,0.55)" : "rgba(120,170,230,0.22)") + " " + pc + "%, transparent " + pc + "%)";
             if (x === max[i]) td.classList.add("max");
           }
         }
@@ -30479,6 +30479,8 @@
     if (s.length <= n) return s;
     var c = s.slice(0, n), i = c.lastIndexOf(" ");
     if (i > n * 0.5) c = c.slice(0, i);
+    var o = c.lastIndexOf("(");
+    if (o >= 0 && c.indexOf(")", o) < 0) c = c.slice(0, o);
     return c.replace(/[\s,;:(\[—–-]+$/, "") + "…";
   }
   function toileNorm(s) { return String(s == null ? "" : s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^a-z0-9à-ÿ]+/g, " ").trim(); }

@@ -11,6 +11,7 @@
 - **Maison, fenêtre d'options** (appui long) : elle descend jusqu'au bas de l'écran, la barre passe par-dessus ; plus de date brute en sous-titre ni de « Lancer » en double.
 - **Volume** : quand de la musique joue, le bouton « Volume » de la fenêtre du volume devient « Ouvrir la musique ».
 - **Maison, lampes en couleur** : une lampe allumée prend sa couleur réelle (rose, bleu, blanc chaud…) sur sa tuile ; l'intensité de la teinte suit la luminosité. Éteinte ou sans couleur connue, elle reste comme avant.
+- **Tableaux et actualités** : la barre d'un tableau part de la gauche de la valeur et le maximum ressort en rouge ; une parenthèse laissée ouverte par la coupe d'une phrase est retirée.
 - **Réponse d'Igor avec un itinéraire** : la petite carte n'a plus que ses deux boutons, « Ouvrir l'Explorer » et « Envoyer au téléphone », sur une seule rangée (« Épingler », « Plein écran » et le second « Envoyer au téléphone » sont retirés). Le fond de carte de cette petite carte reste le plan de secours (sans jeton Mapbox ici) : noté, non modifié.
 - **Bouton ⏻ du dock** : le voile noir couvre tout l'écran, dock compris ; le toucher qui rallume ne déclenche pas le bouton dessous.
 - **Dock** : « Maison » a une ampoule, « Tout » une grille de neuf tuiles (« Accueil » ne change pas), aussi dans le titre de la page Maison.
