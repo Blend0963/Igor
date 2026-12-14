@@ -32,7 +32,7 @@ export function serviceConfirme(now: () => number = Date.now): Router {
     const mur = String(res.locals?.murDevice ?? "?");
     const service = typeof body.service === "string" ? body.service : "";
     const ids = (Array.isArray(body.entity_id) ? body.entity_id : body.entity_id === undefined ? [] : [body.entity_id]).filter((e): e is string => typeof e === "string");
-    const question = service.includes(".") ? questionLourde({ service, entites: ids, toucher: true }) : undefined;
+    const question = service.includes(".") ? questionLourde({ service, entites: ids }) : undefined;
     if (question) {
       const t = now();
       for (const [k, v] of nonces) if (v.expire <= t) nonces.delete(k);
