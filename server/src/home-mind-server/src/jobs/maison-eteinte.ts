@@ -3,7 +3,10 @@
  *
  * Quand toutes les lumières sont éteintes et tous les volets fermés depuis
  * `delai_s`, l'écran des rôles est éteint ; il se rallume dès qu'une lumière
- * s'allume ou que la clé revient. Les mêmes rôles (le mur et la tablette)
+ * s'allume, qu'un volet se rouvre, que le vidéoprojecteur (`eteints_aussi`)
+ * s'allume ou que la clé revient (sur le front : une seule fois). Le tactile
+ * du mur meurt avec son écran : ce réveil automatique est le seul possible.
+ * Une entité indisponible ou inconnue ne réveille jamais rien. Les mêmes rôles (le mur et la tablette)
  * s'éteignent aussi quand la clé n'est pas « on » depuis `cle_retiree_min`.
  *
  * Les règles viennent d'un fichier JSON (par exemple `maison-eteinte.json`
@@ -69,6 +72,19 @@ export function eteinte(etats: Etats, regles: ReglesMaison): boolean {
   );
 }
 
+/** Un signe réel que la maison est réveillée : une lumière allumée, un volet ouvert, un « éteint aussi » allumé. */
+export function reveillee(etats: Etats, regles: ReglesMaison): boolean {
+  const eteintOuMuet = new Set(["off", "standby", "unavailable", "unknown"]);
+  return (
+    regles.lumieres.some((id) => lire(etats, id) === "on") ||
+    regles.volets.some((id) => ["open", "opening"].includes(lire(etats, id) ?? "")) ||
+    (regles.eteints_aussi ?? []).some((id) => {
+      const v = lire(etats, id);
+      return v !== undefined && !eteintOuMuet.has(v);
+    })
+  );
+}
+
 export class MaisonEteinte {
   private depuis: number | undefined; // début de la période « éteinte »
   private episodeEnvoye = false;
@@ -77,6 +93,7 @@ export class MaisonEteinte {
   private lumieres = new Map<string, string | undefined>();
   private dernier = new Map<string, "on" | "off">();
   private premier = true;
+  private reveilleePrec: boolean | undefined; // le relevé précédent de `reveillee` (le front)
   private demarreeEteinte = false; // la maison était éteinte (ou la clé absente) au premier passage
 
   constructor(
@@ -108,6 +125,10 @@ export class MaisonEteinte {
       if (avant === "off" && maintenant === "on") reveil = true;
       this.lumieres.set(id, maintenant);
     }
+    // Un volet rouvert, le vidéoprojecteur allumé (ou une lumière) : le front de « réveillée ».
+    const eveil = reveillee(etats, this.regles);
+    if (eveil && this.reveilleePrec === false) reveil = true;
+    this.reveilleePrec = eveil;
     if (cle === "on" && this.clePrecedente !== undefined && this.clePrecedente !== "on") reveil = true;
     this.clePrecedente = cle;
 
