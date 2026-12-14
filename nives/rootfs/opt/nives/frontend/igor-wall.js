@@ -25876,13 +25876,13 @@
     ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
     ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
-    ".panneau-son .cols { display: flex; justify-content: center; gap: 28px; }",
-    ".panneau-son .col { flex: 0 1 200px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }",
+    ".panneau-son .cols { display: flex; flex-direction: column; gap: 14px; }",
+    ".panneau-son .col { min-height: 72px; display: flex; flex-direction: row; align-items: center; gap: 20px; }",
     ".panneau-son .col[hidden] { display: none; }",
-    ".panneau-son .nom { font-size: 26px; color: var(--t-fg); max-width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".panneau-son .val { font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
-    ".panneau-son .glisse { position: relative; width: 120px; height: 380px; border-radius: 36px; background: var(--t-card2); overflow: hidden; touch-action: none; }",
-    ".panneau-son .glisse .rempli { position: absolute; left: 0; right: 0; bottom: 0; background: var(--t-red); opacity: 0.9; }",
+    ".panneau-son .nom { font-size: 26px; color: var(--t-fg); flex: 0 0 190px; order: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".panneau-son .val { order: 2; flex: 0 0 96px; text-align: right; font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
+    ".panneau-son .glisse { position: relative; order: 1; flex: 1; height: 64px; border-radius: 32px; background: var(--t-card2); overflow: hidden; touch-action: none; }",
+    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; background: var(--t-red); opacity: 0.9; }",
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
     ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
     ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
@@ -25915,9 +25915,9 @@
       var nomEl = el("span", "nom", c, nom);
       g.setAttribute("role", "slider"); g.setAttribute("aria-valuemin", "0"); g.setAttribute("aria-valuemax", "100"); g.setAttribute("aria-label", "Volume " + nom);
       var x = { l: c, v: v, g: g, nom: nomEl, bouge: false, valeur: null };
-      function montrer(n) { plein.style.height = n + "%"; v.textContent = n + " %"; g.setAttribute("aria-valuenow", String(n)); }
+      function montrer(n) { plein.style.width = n + "%"; v.textContent = n + " %"; g.setAttribute("aria-valuenow", String(n)); }
       x.poser = function (n) { x.valeur = n; montrer(n); };
-      function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (r.bottom - e.clientY) / (r.height || 1)))); }
+      function depuis(e) { var r = g.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(100 * (e.clientX - r.left) / (r.width || 1)))); }
       var en = 0;
       g.addEventListener("pointerdown", function (e) { x.bouge = true; en = depuis(e); try { g.setPointerCapture(e.pointerId); } catch (_) {} montrer(en); });
       g.addEventListener("pointermove", function (e) { if (x.bouge) { en = depuis(e); montrer(en); } });
