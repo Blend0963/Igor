@@ -1,9 +1,3 @@
-## 0.90.3 — Le mur et la tablette se rallument seuls quand la maison se réveille
-
-- **Réveil automatique** : quand la maison sort de « maison éteinte » (une lumière se rallume, un volet se rouvre, le vidéoprojecteur s'allume ou la clé revient), Igor rallume l'écran du mur et celui de la tablette, une seule fois. Le tactile du mur s'éteint avec son écran : un toucher ne pouvait pas le rallumer. Une entité momentanément indisponible la nuit ne réveille rien.
-- **Mur** : à ce réveil, l'écran est remis sous tension pour de bon (signal HDMI compris), et il ne se rééteint pas 30 s plus tard.
-- **Tablette** : la maison réveillée par un volet puis rendormie, la tablette se voile de nouveau (l'ordre d'extinction ne partait plus la deuxième fois).
-
 ## 0.90.2 — Les onglets du propriétaire aux couleurs du mur
 
 - **Agenda, Notes, Rappels, Fils, Mémoire, Santé, Sport, Coûts, Réglages** : les pages gardent leur contenu, mais prennent le thème du mur. Le fond dégradé du mur passe derrière la page (plus de fond gris), les cases sont aux couleurs du mur avec leur fine bordure, et le choix en cours est cerné de clair. Une seule colonne, des boutons d'au moins 56 px, rien qui déborde.
@@ -16,6 +10,7 @@
 - **Maison, à votre main** : un bouton « Modifier » dans l'en-tête. Sur chaque tuile : masquer, renommer (avec le clavier du mur), afficher ou non la ligne d'état ; en bas de chaque section, « Ajouter » remet à l'écran ce qui est masqué. Les Ambiances sont vides tant que vous n'y avez rien ajouté, les prises sans pièce sont masquées au départ, les scènes sont toutes montrées. Vos choix sont gardés une fois pour toute la maison, et seul le propriétaire d'Igor (clé présente) peut les changer.
 - **Maison, fenêtre d'options** (appui long) : elle descend jusqu'au bas de l'écran, la barre passe par-dessus ; plus de date brute en sous-titre ni de « Lancer » en double.
 - **Volume** : quand de la musique joue, le bouton « Volume » de la fenêtre du volume devient « Ouvrir la musique ».
+- **Réveil automatique** : les écrans du mur et de la tablette se rallument seuls dès qu'une lumière se rallume, qu'un volet se rouvre ou que le vidéoprojecteur s'allume.
 - **Maison, lampes en couleur** : une lampe allumée prend sa couleur réelle (rose, bleu, blanc chaud…) sur sa tuile ; l'intensité de la teinte suit la luminosité. Éteinte ou sans couleur connue, elle reste comme avant.
 - **Volume** : les curseurs sont horizontaux, une ligne par source (nom à gauche, barre au milieu, pourcentage à droite), faciles à tirer au doigt.
 - **Tableaux et actualités** : la barre d'un tableau part de la gauche de la valeur et le maximum ressort en rouge ; une parenthèse laissée ouverte par la coupe d'une phrase est retirée.
