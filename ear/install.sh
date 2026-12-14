@@ -33,7 +33,7 @@ done
 rm -rf "$APP/mado_ear"
 
 echo "== System packages (sudo)"
-sudo apt-get install -y python3-venv pulseaudio-utils curl
+sudo apt-get install -y python3-venv pulseaudio-utils curl ffmpeg
 
 echo "== Python environment in $APP/venv"
 mkdir -p "$APP"
@@ -94,6 +94,9 @@ fi
 echo "== Program"
 rm -rf "$APP/igor_ear"
 cp -r "$HERE/igor_ear" "$APP/"
+# The wall agent's signed client and key (the direct route of the voice, igor_ear/direct.py).
+rm -rf "$APP/igor_mur"
+cp -r "$HERE/igor_mur" "$APP/"
 install -m 755 "$HERE/run.sh" "$APP/run.sh"
 mkdir -p "$CONF"
 if [ ! -f "$CONF/config.toml" ]; then

@@ -123,7 +123,7 @@ describe("l'outil mur_afficher (commander le mur d'ailleurs, L7)", () => {
     expect(toolRefusal(MUR_AFFICHER, { unattended: true })).toBeTruthy();
     expect(isMurAfficher(MUR_AFFICHER)).toBe(true);
     const p = MUR_AFFICHER_DEF.parameters.properties as Record<string, { enum?: string[] }>;
-    expect(p.quoi.enum).toEqual(["onglet", "piece", "vider", "eteindre_ecran", "rallumer_ecran"]);
+    expect(p.quoi.enum).toEqual(["onglet", "piece", "vider", "eteindre_ecran", "rallumer_ecran", "allumer_tablette", "eteindre_tablette"]);
     expect(p.onglet.enum).toContain("meteo");
     expect(p.type.enum).toContain("calculatrice");
     expect(p.type.enum).not.toContain("question");

@@ -171,6 +171,12 @@ class Settings:
     son_api_allow: list[str] = field(default_factory=list)
     # « C'est quoi cette chanson ? » (music.py) : éteinte par défaut ; l'extrait, de 6 à 12 s,
     # est pris au micro déjà lu (« speakers », le moniteur de la sortie, n'est pas fait).
+    # [igor] : la route de la voix. "home_assistant" (défaut) : le pipeline d'assistant de Home Assistant ;
+    # "direct" : le texte va au cœur d'Igor par une route signée (direct.py), la voix est jouée ici.
+    route: str = "home_assistant"
+    igor_site: str = ""
+    igor_dir: str = ""
+    igor_player: list[str] = field(default_factory=list)
     music: bool = False
     music_seconds: float = 10.0
     music_source: str = "micro"
@@ -305,6 +311,18 @@ def load(path: Path = CONFIG) -> Settings:
         from .sound_api import parse_listen
 
         parse_listen(s.son_api_listen)
+    igor = data.get("igor", {})
+    s.route = str(igor.get("route", s.route)).strip().lower()
+    if s.route not in {"home_assistant", "direct"}:
+        raise ValueError(f'[igor] route must be "home_assistant" or "direct", not "{s.route}"')
+    s.igor_site = str(igor.get("site", "")).strip()
+    s.igor_dir = os.path.expanduser(str(igor.get("device_dir", str(STATE / "site"))).strip())
+    player = igor.get("player", [])
+    if not isinstance(player, list):
+        raise ValueError('[igor] player must be a list, such as ["ffplay", "-nodisp", "-autoexit", "-i", "-"]')
+    s.igor_player = [str(a) for a in player if str(a).strip()]
+    if s.route == "direct" and not s.igor_site:
+        raise ValueError('[igor] route = "direct" needs site = "igor.example.org"')
     mus = data.get("music", {})
     s.music = bool(mus.get("enabled", s.music))
     s.music_seconds = min(12.0, max(6.0, float(mus.get("seconds", s.music_seconds))))

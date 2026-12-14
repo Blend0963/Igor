@@ -31,6 +31,8 @@ import { CENTIMES_PAR_COMPOSITION, PlafondToile } from "./toile.js";
 import { TableauToile } from "./regisseur.js";
 import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
+import { EcranNuit } from "../jobs/ecran-nuit.js";
+import { EcouteMur } from "./mur/ecoute.js";
 import { appareilDuMur, piecesVoix, reglagePassagesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
@@ -100,6 +102,16 @@ export interface BranchementMur {
   voix: (question: string, reponse: string, composition?: Composition) => void;
   /** Les pièces d'une demande dite (api/routes.ts les pose sur le tour), ou undefined : clé retirée, pas de mur. */
   piecesVoix: () => Promise<DemandePieces | undefined>;
+  /** La conversation vocale de l'oreille (site/mur/ecoute.ts) : chaque étape est sans effet clé retirée ou sans mur. */
+  vocal: {
+    /** « Igor » entendu : le mur passe en écoute. */
+    ecoute: () => void;
+    /** La phrase entendue : le tour commence ; rend les pièces du tour (à poser sur l'appel d'Igor), ou undefined. */
+    demande: (texte: string) => Promise<DemandePieces | undefined>;
+    /** La réponse : le plan est publié comme celui d'une demande écrite (source « mur »), puis le tour finit. */
+    fin: (question: string, reponse: string, composition?: Composition) => Promise<void>;
+    echec: () => void;
+  };
   /** « les prochains arrêts de la ligne J » dit : la phrase du réglage à dire (sans modèle), ou undefined. */
   passagesVoix: (question: string) => Promise<string | undefined>;
   /** La mémoire du mur, une seule : « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) y écrit. */
@@ -184,6 +196,7 @@ export function brancherMur(o: {
 
   // Le plan en cours de chaque mur : vidé à toute publication.
   const enCours = new EnCoursMur();
+  const vocal = new EcouteMur();
   // L'id du Récent du dernier plan de chaque mur : la page le reçoit avec le plan et s'en sert pour jeter une fenêtre.
   const derniersRecents = new Map<string, string>();
   const tableau = new TableauToile();
@@ -243,6 +256,7 @@ export function brancherMur(o: {
     admission,
     tableau,
     enCours,
+    vocal,
     log,
     apresPlan: (appareil, question, plan) => recents.ajouter(appareil, question, plan)?.id,
     derniersRecents,
@@ -348,11 +362,31 @@ export function brancherMur(o: {
     : undefined;
   maisonEteinte = maison;
   if (!o.messages) log("Mur : pas de messages aux appareils, « maison éteinte » est désactivée");
+  // Écrans rallumés la nuit : l'oreille rallume le mur, « allume la tablette » la tablette ; 2 min plus tard, off (jobs/ecran-nuit.ts).
+  const ecranNuit = o.messages
+    ? new EcranNuit({
+        eteinte: () => maison?.ecransEteints() ?? false,
+        ordre: (role, valeur) => (o.messages!.order(role, { kind: "ecran", value: valeur }) ?? 0) > 0,
+        log,
+      })
+    : undefined;
 
   // Le rôle du mur : celui qui porte `wall` (le premier) ; la voix n'est publiée que clé présente.
   const roleMur = o.roles.find((r) => (r as { wall?: boolean }).wall === true && r.device);
   // L7 : commander le mur d'ailleurs (site/mur/commande-distante.ts) : sa toile, ses quotas, l'ordre `ecran`, ses pièces.
-  brancherCoteMur(coteMurDuBranchement({ roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
+  brancherCoteMur(coteMurDuBranchement({ ...(ecranNuit ? { tablette: (v: "on" | "off") => ecranNuit.tablette(v) } : {}), roleMur, devices: o.devices, messages: o.messages, readState: o.readState, reachOf: o.reachOf, deps, demandeDuMur, admission, log }));
+  // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
+  const piecesDuMur = () => piecesVoix({
+      ...(roleMur ? { roleMur: roleMur.name } : {}),
+      cle: etatCle(o.readState),
+      appareils: o.devices.list(),
+      construire: async (appareil) => {
+        const reach = await o.reachOf(roleMur!);
+        const demande = randomUUID();
+        enCours.commencer(appareil, demande);
+        return { ...demandeDuMur(roleMur!, appareil, reach, [...TYPES_PIECES], undefined, demande), fin: () => enCours.finirSi(appareil, demande) };
+      },
+    });
   return {
     voix: (question, reponse, composition) => {
       if (!roleMur || etatCle(o.readState) !== "on") return;
@@ -362,6 +396,33 @@ export function brancherMur(o: {
         .then((plan) => { if (mur) noterPlan(deps, mur, question, plan); })
         .catch(() => {})
         .finally(() => { if (mur) enCours.finir(mur); });
+    },
+    vocal: {
+      ecoute: () => { ecranNuit?.ecoute(); if (roleMur && etatCle(o.readState) === "on") vocal.ecouter(); },
+      demande: async (texte) => {
+        ecranNuit?.ecoute();
+        if (!roleMur || etatCle(o.readState) !== "on") return undefined;
+        vocal.demander(texte);
+        return piecesDuMur();
+      },
+      fin: async (question, reponse, composition) => {
+        const mur = roleMur ? appareilDuMur(o.devices.list(), roleMur.name) : undefined;
+        try {
+          if (!roleMur || !mur || etatCle(o.readState) !== "on") return;
+          const plan = await composerEtPublier(deps, question, reponse, "mur", roleMur, undefined, composition);
+          noterPlan(deps, mur, question, plan);
+          vocal.finir();
+        } catch {
+          vocal.echec();
+        } finally {
+          if (mur) enCours.finir(mur);
+        }
+      },
+      echec: () => {
+        vocal.echec();
+        const mur = roleMur ? appareilDuMur(o.devices.list(), roleMur.name) : undefined;
+        if (mur) enCours.finir(mur);
+      },
     },
     // « les prochains arrêts de la ligne J » dit : règle CE mur avant le modèle, publie l'écran, rend la phrase à dire.
     passagesVoix: async (question) => {
@@ -373,18 +434,7 @@ export function brancherMur(o: {
       if (mur) await publierPassagesDits(deps, roleMur, mur, { ...r, question }).catch(() => { log("[mur] publication des passages dits en échec"); });
       return r.phrase;
     },
-    // Les pièces d'une demande dite : celles de CE mur (rôle `wall`, premier appareil actif), clé présente seulement.
-    piecesVoix: () => piecesVoix({
-      ...(roleMur ? { roleMur: roleMur.name } : {}),
-      cle: etatCle(o.readState),
-      appareils: o.devices.list(),
-      construire: async (appareil) => {
-        const reach = await o.reachOf(roleMur!);
-        const demande = randomUUID();
-        enCours.commencer(appareil, demande);
-        return { ...demandeDuMur(roleMur!, appareil, reach, [...TYPES_PIECES], undefined, demande), fin: () => enCours.finirSi(appareil, demande) };
-      },
-    }),
+    piecesVoix: piecesDuMur,
     memoire,
     compteur: () => {
       const n = plafondToile.compte();

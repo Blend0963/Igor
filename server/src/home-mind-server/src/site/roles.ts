@@ -95,6 +95,13 @@ const roleSchema = z.object({
    */
   vehicle: z.boolean().default(false),
   /**
+   * L'oreille d'Igor (la machine du son) : un appareil de ce rôle parle à Igor avec le texte déjà transcrit
+   * (`POST /igor/ask`, `/igor/tts`) et fait passer le mur en écoute (`POST /igor/ecoute`) ; son tour s'affiche au
+   * mur comme une demande écrite. Il ne reçoit pas plus que les autres appareils : une action lourde (scène,
+   * script, serrure, alarme) n'est jamais faite par sa voix. `talk` est exigé ; ni administrateur, ni mur.
+   */
+  oreille: z.boolean().default(false),
+  /**
    * Le mur (l'ordinateur du mur) : un appareil de ce rôle peut ouvrir la session courte
    * de son navigateur (site/mur-router.ts). Jamais pour une personne.
    */
@@ -123,6 +130,7 @@ const roleSchema = z.object({
   if (role.phone === "tout" && !role.admin) ctx.addIssue({ code: "custom", message: `role "${role.name}": phone « tout » needs admin` });
   if (role.vehicle && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": vehicle is for device roles only` });
   if (role.disarm && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": disarm is for device roles only` });
+  if (role.oreille && (!role.device || !role.talk || role.admin || role.wall)) ctx.addIssue({ code: "custom", message: `role "${role.name}": oreille is for a device role that talks, neither admin nor wall` });
   if (role.wall && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": wall is for device roles only` });
   if (role.key_locked !== undefined && !role.device) ctx.addIssue({ code: "custom", message: `role "${role.name}": key_locked is for device roles only` });
   if (role.wall && role.key_locked === undefined) ctx.addIssue({ code: "custom", message: `role "${role.name}": a wall role needs key_locked (the role it becomes without the key)` });

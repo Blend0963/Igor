@@ -330,6 +330,8 @@
     // ----- l'état venu du site -----
     appliquer(etat) {
       var m = etat.mode;
+      // La conversation vocale de l'oreille (toile-vocal.js) : la page d'une demande écrite, avec la phrase entendue.
+      if (toileVocal(this, etat)) return;
       // Une réponse dite (source « voix ») : jamais sa phrase, seulement ses pièces en fenêtres (toile-dite.js).
       if (m === "toile" && etat.plan && typeof etat.plan === "object" && etat.plan.source === "voix") {
         if (this.mode === "verrou" || this.mode === "alarme" || !this.mode) this.montrerMode("veille");

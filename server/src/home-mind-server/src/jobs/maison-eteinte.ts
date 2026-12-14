@@ -106,6 +106,11 @@ export class MaisonEteinte {
     return this.depuis;
   }
 
+  /** Vrai tant que la règle a éteint les écrans et que la maison ne s'est pas réveillée depuis (lu par jobs/ecran-nuit.ts). */
+  get ecransEteints(): boolean {
+    return this.depuis !== undefined && this.regles.roles.some((r) => this.dernier.get(r) === "off");
+  }
+
   private envoyer(sorties: Ordre[], to: string, value: "on" | "off"): void {
     if (this.dernier.get(to) === value) return;
     this.dernier.set(to, value);
@@ -175,7 +180,7 @@ export function demarrerMaisonEteinte(o: {
   abonner?: (f: () => void) => () => void;
   intervalleMs?: number;
   log?: (m: string) => void;
-}): { arreter(): void; eteinteDepuis(): number | undefined } | undefined {
+}): { arreter(): void; eteinteDepuis(): number | undefined; ecransEteints(): boolean } | undefined {
   const log = o.log ?? ((m: string) => console.log(m));
   let regles: ReglesMaison | undefined;
   try {
@@ -215,6 +220,7 @@ export function demarrerMaisonEteinte(o: {
   log("[maison-eteinte] règle active");
   return {
     eteinteDepuis: () => moteur.eteinteDepuis,
+    ecransEteints: () => moteur.ecransEteints,
     arreter() {
       clearInterval(timer);
       try {

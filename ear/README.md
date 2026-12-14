@@ -245,6 +245,49 @@ Nothing is recorded before the question. The notes and the journal say `MUSIC` (
 either (the wall's « parler » button still opens it); in "name" or "strict" mode « Igor » must
 be said.
 
+## La voix directe (sans Home Assistant)
+
+Par défaut, une phrase pour Igor part en son vers Home Assistant, qui la
+retranscrit, appelle Igor, puis fait parler le satellite. La route directe
+sépare la voix de Home Assistant : l'oreille envoie à Igor le **texte** déjà
+transcrit par Whisper (jamais le son), reçoit la réponse, demande la voix du
+cœur et la joue sur cette machine. Le mur passe en animation d'écoute, puis
+ouvre la page d'une demande écrite : la phrase entendue, la réponse et ses
+pièces. Les deux scénarios restent : « Igor » seul, puis « Oui ? », puis
+l'ordre ; et « quelle heure est-il Igor » d'une traite. Aucune action lourde
+(scène, script, serrure, alarme, portail) n'est faite par cette voix : elle
+est refusée, comme pour le mur.
+
+**Passer en direct**
+
+1. Sur le site d'Igor, ajoutez le rôle de l'oreille (un appareil qui parle,
+   ni administrateur ni mur) : `name: oreille`, `device: true`, `talk: true`,
+   `oreille: true`.
+2. Sur cette machine, installez la version à jour (`./install.sh` : il ajoute
+   ffmpeg, la signature et `igor_mur`), puis appairez-la avec le code que
+   donne la page « Appareils » du site, en choisissant le rôle `oreille` :
+
+   ```
+   cd ~/.local/share/igor-ear
+   IGOR_MUR_ETAT=~/.local/state/igor-ear/site venv/bin/python -m igor_mur appairer --site igor.example.org CODE
+   ```
+
+   Vérifiez l'empreinte affichée dans « Appareils », puis confirmez
+   l'appareil. La clé reste dans `~/.local/state/igor-ear/site/cle.pem`
+   (lisible par vous seul) ; elle ne quitte jamais la machine.
+3. Dans `config.toml`, section `[igor]` : `route = "direct"` et
+   `site = "igor.example.org"`. Redémarrez : `systemctl --user restart igor-ear`.
+   Le journal dit « Voice route: direct to Igor ».
+4. Essayez : « Igor, quelle heure est-il ». Le journal donne
+   « Igor answered in … s (direct: …) ».
+
+**Revenir en arrière** : `route = "home_assistant"` (ou retirez la ligne),
+puis redémarrez. Rien d'autre à défaire ; l'appareil peut rester appairé.
+Si le direct échoue pour une phrase (site injoignable, erreur du cœur), cette
+phrase passe par Home Assistant et le journal le dit
+(« goes through Home Assistant »). Si l'oreille n'est pas appairée, elle
+reste sur Home Assistant et le dit au démarrage.
+
 ## Resources
 
 **On an AMD card, or any machine running whisper-server** (the Radeon VII

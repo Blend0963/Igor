@@ -18,6 +18,8 @@ HOTE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 DEVICE_ID = re.compile(r"^[0-9a-f]{24}$")
 PAQUET_RECU = 100
 DELAI_S = 20
+DELAI_TOUR_S = 100  # un tour d'Igor peut durer 90 s côté cœur
+DELAI_VOIX_S = 30
 
 
 class SiteErreur(Exception):
@@ -105,9 +107,9 @@ class Site:
             return Refuse(statut, contenu)
         return SiteErreur(statut, contenu)
 
-    def _appel(self, methode: str, chemin: str, corps: bytes = b"") -> dict:
+    def _appel(self, methode: str, chemin: str, corps: bytes = b"", delai: float = DELAI_S) -> dict:
         try:
-            with self._ouvrir_signe(methode, chemin, corps, DELAI_S) as r:
+            with self._ouvrir_signe(methode, chemin, corps, delai) as r:
                 return _json(r.read())
         except Silence as e:
             raise SiteErreur(0, None, "le site ne répond pas") from e
@@ -136,6 +138,32 @@ class Site:
             raise SiteErreur(200, contenu, "identifiant d'appareil invalide")
         self.cle, self.device_id = cle, identifiant
         return identifiant
+
+    # --- l'oreille d'Igor (rôle `oreille` côté cœur) : le texte déjà transcrit, jamais le son ---
+
+    def ecoute(self) -> None:
+        """« Igor » vient d'être entendu : le mur passe en écoute."""
+        self._appel("POST", "/site/app/igor/ecoute", b"{}")
+
+    def demander(self, texte: str) -> str:
+        """La phrase entendue, au cœur d'Igor (style de la voix de la maison) ; rend sa réponse."""
+        corps = json.dumps({"text": texte, "voix": True}, separators=(",", ":"), ensure_ascii=False).encode()
+        reponse = self._appel("POST", "/site/app/igor/ask", corps, DELAI_TOUR_S).get("answer")
+        if not isinstance(reponse, str):
+            raise SiteErreur(200, None, "pas de réponse dans la réponse du site")
+        return reponse
+
+    def voix(self, texte: str) -> bytes:
+        """La voix d'Igor : le texte dit par la synthèse du cœur, en MP3."""
+        corps = json.dumps({"text": texte}, separators=(",", ":"), ensure_ascii=False).encode()
+        try:
+            with self._ouvrir_signe("POST", "/site/app/igor/tts", corps, DELAI_VOIX_S) as r:
+                audio = r.read()
+        except Silence as e:
+            raise SiteErreur(0, None, "le site ne répond pas") from e
+        if not audio:
+            raise SiteErreur(200, None, "voix vide")
+        return audio
 
     def moi(self) -> dict:
         return self._appel("GET", "/site/app/me")

@@ -25,6 +25,8 @@ export function coteMurDuBranchement(o: {
   roleMur?: Role;
   devices: Pick<DeviceRegistry, "list">;
   messages?: Pick<DeviceMessages, "order">;
+  /** L'ordre `ecran` à la tablette (jobs/ecran-nuit.ts : se rééteint seule la nuit). */
+  tablette?: (valeur: "on" | "off") => boolean;
   readState: LireEtat;
   reachOf: (role: Role) => Promise<DeviceReach>;
   deps: ToileDeps;
@@ -66,6 +68,7 @@ export function coteMurDuBranchement(o: {
       if (!appareil || !o.messages) return false;
       return (o.messages.order(appareil, { kind: "ecran", value: valeur }) ?? 0) > 0;
     },
+    ...(o.tablette ? { tablette: o.tablette } : {}),
     admettre: () => {
       const refus = o.admission.prendre(roleMur);
       if (!refus) return undefined;

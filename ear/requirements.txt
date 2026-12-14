@@ -5,3 +5,5 @@ numpy>=2,<3
 websockets>=13,<17
 # The name spotter (spotter.py), CPU only.
 vosk==0.3.45
+# The signature of the direct route (igor_mur/signature.py).
+cryptography>=42
