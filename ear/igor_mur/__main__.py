@@ -1,4 +1,4 @@
-"""python3 -m igor_mur appairer --site HOTE CODE | service | lien | ecran | essai-ecran off|on"""
+"""python3 -m igor_mur appairer --site HOTE CODE | service | lien | ecran | essai-ecran off|on | version"""
 import argparse
 import json
 import os
@@ -114,7 +114,13 @@ def main(argv=None, creer_site=Site, dormir=time.sleep, sortie=print, monotone=t
     sub.add_parser("ecran", help="le service d'écran (session de l'utilisateur mur)")
     e = sub.add_parser("essai-ecran", help="essai à la main : éteint (off) ou rallume (on) l'écran, dans la session GNOME de l'utilisateur mur")
     e.add_argument("valeur", choices=("off", "on"))
+    sub.add_parser("version", help="affiche la version du paquet (lue par la mise à jour du mur)")
     args = p.parse_args(argv)
+
+    if args.commande == "version":
+        from . import __version__
+        sortie(__version__)
+        return 0
 
     if args.commande == "appairer":
         return appairer(args, creer_site, dormir, sortie, monotone)

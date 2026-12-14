@@ -26,8 +26,10 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 
 DELAI_S = 10
+FIGE_S = 10          # un navigateur qui ne se ferme pas en 10 s après la demande polie est tué (SIGKILL)
 REVEILLE_S = 30      # maison éteinte : l'écran rallumé au toucher se rééteint après 30 s sans toucher
 RELEVE_S = 1.0       # le relevé de l'inactivité, tant qu'il sert
 PROFILS = "~/.local/share/igor-mur/"   # les profils du navigateur du kiosque (kiosque.sh, dépôt de travail)
@@ -57,8 +59,9 @@ def lire_inactivite(executer=subprocess.run):
 
 
 class Ecran:
-    def __init__(self, executer=subprocess.run, log=None, inactivite=None):
+    def __init__(self, executer=subprocess.run, log=None, inactivite=None, dormir=time.sleep):
         self._executer = executer
+        self._dormir = dormir
         self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
         self._par_mutter = False  # la dernière extinction est passée par le repli : le rallumage doit l'annuler
         self._inactivite = inactivite or (lambda: lire_inactivite(self._executer))
@@ -165,18 +168,44 @@ class Ecran:
         """Le chien de garde de l'agent : ferme le navigateur du kiosque (comme Alt+F4) ; kiosque.sh le relance
         avec un lien neuf. Seulement le navigateur de cet utilisateur lancé sur un profil du kiosque (comme
         `arreter` de kiosque.sh : Firefox `--profile`, Chromium `--user-data-dir=`, sous PROFILS ; jamais la session
-        GNOME Kiosk elle-même) ; `IGOR_MUR_RELANCE` pour une autre commande ; jamais par un shell."""
-        commande = shlex.split(os.environ.get("IGOR_MUR_RELANCE") or "") or [
-            "pkill", "-u", str(os.getuid()), "-f", "--", "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser(PROFILS))]
+        GNOME Kiosk elle-même) ; `IGOR_MUR_RELANCE` pour une autre commande ; jamais par un shell.
+        Un navigateur figé ignore la demande polie (SIGTERM) : toujours là après FIGE_S secondes, il est tué (SIGKILL)."""
+        reglee = shlex.split(os.environ.get("IGOR_MUR_RELANCE") or "")
+        motif = "(--profile |--user-data-dir=)" + re.escape(os.path.expanduser(PROFILS))
+        qui = ["-u", str(os.getuid()), "-f", "--", motif]
+        commande = reglee or ["pkill", *qui]
         try:
             r = self._executer(commande, capture_output=True, text=True, timeout=DELAI_S, check=False)
         except (OSError, subprocess.SubprocessError) as e:
             self._log(f"écran : relance du navigateur impossible ({type(e).__name__})")
             return False
         # pkill : 0 = fermé, 1 = rien à fermer (kiosque.sh relance de toute façon s'il tourne).
-        self._log("écran : navigateur du kiosque fermé, kiosque.sh le relance" if r.returncode == 0
-                  else f"écran : aucun navigateur du kiosque à fermer (code {r.returncode})")
-        return r.returncode == 0
+        if r.returncode != 0:
+            self._log(f"écran : aucun navigateur du kiosque à fermer (code {r.returncode})")
+            return False
+        if not reglee and not self._attendre_fin(qui):
+            # Un Firefox figé ignore SIGTERM : kiosque.sh attendrait sa fin pour toujours.
+            try:
+                self._executer(["pkill", "-KILL", *qui], capture_output=True, text=True, timeout=DELAI_S, check=False)
+            except (OSError, subprocess.SubprocessError) as e:
+                self._log(f"écran : navigateur figé, impossible de le tuer ({type(e).__name__})")
+                return False
+            self._log(f"écran : navigateur du kiosque figé (toujours là après {FIGE_S} s), tué ; kiosque.sh le relance")
+            return True
+        self._log("écran : navigateur du kiosque fermé, kiosque.sh le relance")
+        return True
+
+    def _attendre_fin(self, qui: list) -> bool:
+        """Vrai si le navigateur s'est fermé dans les FIGE_S secondes (pgrep : 1 = plus rien)."""
+        for _ in range(FIGE_S):
+            try:
+                r = self._executer(["pgrep", *qui], capture_output=True, text=True, timeout=DELAI_S, check=False)
+            except (OSError, subprocess.SubprocessError):
+                return True   # pas de pgrep : on ne tue rien à l'aveugle
+            if r.returncode != 0:
+                return True
+            self._dormir(1)
+        return False
 
     def traiter(self, ligne: str) -> None:
         try:

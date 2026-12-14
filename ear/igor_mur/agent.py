@@ -1,7 +1,9 @@
 """Le service de l'agent du mur (compte système `igor-mur-agent`).
 
 Il tient la connexion permanente avec le site (SSE), relaye à l'écran les ordres frais, et donne au
-navigateur du kiosque un lien à usage unique. Les autres comptes lui parlent par une prise Unix en
+navigateur du kiosque un lien à usage unique. L'ordre `maj` (valeur `agent`, rien d'autre) pose seulement le fichier
+vide `maj-demandee` à côté de la prise : le service root `igor-mur-maj` (atelier, installer.sh) le voit et retélécharge
+le paquet depuis sa source fixe. L'agent ne peut donc demander QUE cette mise à jour, sans argument. Les autres comptes lui parlent par une prise Unix en
 0660 (groupe `mur`, fixé par systemd) :
 
     lien\\n     -> l'adresse complète d'ouverture de la session du kiosque
@@ -25,7 +27,8 @@ from .garde import RELEVE_S, ChienDeGarde
 FRAIS_PASSE_MS = 120_000   # un ordre plus vieux est ignoré
 FRAIS_FUTUR_MS = 300_000   # un ordre trop loin dans le futur aussi
 ATTENTES_S = (5, 10, 30, 60)
-KINDS = ("ecran", "luminosite", "lien")
+KINDS = ("ecran", "luminosite", "lien", "maj")
+DEMANDE_MAJ = "maj-demandee"   # à côté de la prise : /run/igor-mur/maj-demandee
 LIEN_MAX = 2000
 
 
@@ -69,10 +72,13 @@ class Agent:
             and (
                 valeur in ("on", "off", "veille") if kind == "ecran"
                 else lien_valide(valeur) if kind == "lien"
+                else valeur == "agent" if kind == "maj"
                 else isinstance(valeur, (str, int, float)) and not isinstance(valeur, bool)
             )
         )
-        if pret:
+        if pret and kind == "maj":
+            self.demander_maj()
+        elif pret:
             if kind == "ecran":
                 self._log(f"agent : ordre écran « {valeur} » reçu, relayé au service d'écran")
             self.diffuser({"kind": kind, "value": valeur})
@@ -88,6 +94,18 @@ class Agent:
                     self._log("agent : accusé de réception de l'ordre écran envoyé au site")
             except (SiteErreur, Silence) as e:
                 self._log(f"agent : accusé non envoyé ({e})")
+
+    def demander_maj(self) -> bool:
+        """Pose la demande de mise à jour (fichier vide, jamais un lien suivi) ; le service root fait le reste."""
+        chemin = os.path.join(os.path.dirname(self.prise) or ".", DEMANDE_MAJ)
+        try:
+            fd = os.open(chemin, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+            os.close(fd)
+        except OSError as e:
+            self._log(f"agent : demande de mise à jour impossible ({type(e).__name__})")
+            return False
+        self._log("agent : mise à jour de l'agent demandée par le site (service igor-mur-maj)")
+        return True
 
     def diffuser(self, ordre: dict) -> None:
         ligne = json.dumps(ordre, separators=(",", ":"))
