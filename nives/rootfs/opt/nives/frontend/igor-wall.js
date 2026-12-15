@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.94.0";
+  var GPS_CARD_VERSION = "0.94.1";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -28437,7 +28437,7 @@
     bavards: [{ type: "custom:igor-talkers-card", title: "les plus actifs" }]
   };
   var TOILE_HOMELAB_CSS = [
-    ".homelab { --land: #4b4741; --land-line: #8e887d; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px 16px; }",
+    ".homelab { --land: #4b4741; --land-line: #8e887d; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 32px calc(var(--barre-h) + 16px); box-sizing: border-box; }",
     ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
     ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
     ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-fg); }",
@@ -30342,7 +30342,7 @@
   // Tout texte passe par el() (textContent) ; aucune adresse d'image venue d'ailleurs : seulement les
   // identifiants du relais du site. B1 branche son interrupteur Maison/Travail sur window.IgorToileB2.
   var TOILE_B2_CSS = [
-    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
+    ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fondu 0.2s both; --igor-zoom: 2; }",
     ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
     ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
@@ -32280,9 +32280,11 @@
   ];
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
+    // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
+    // dessous ne se voit plus autour de la barre.
     // La grille « Tout » du croquis 134 : un écran au-dessus des autres (jusqu'à la barre), son titre et sa croix,
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 140; background: var(--t-fond); padding: 32px 40px 24px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
     ".grille-tout[hidden] { display: none; }",
     ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0 0 0 4px; }",
     ".grille-tout .g-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
@@ -32292,7 +32294,7 @@
     ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 28px; background: var(--t-card2); color: var(--t-dim); flex: none; }",
     ".grille-tout .tuile svg { width: 60px; height: 60px; fill: currentColor; }",
     ".grille-tout .tuile:active { border-color: var(--t-fg); }",
-    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
+    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
@@ -32575,7 +32577,9 @@
     ".demander .envoyer { background: var(--t-red); color: #fff; }",
     "igor-clavier { position: absolute; left: 0; right: 0; bottom: var(--barre-h); z-index: 145; animation: monte 0.22s ease-out both; }",
     "@keyframes monte { from { transform: translateY(40px); opacity: 0; } }",
-    ".reco { position: absolute; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; color: var(--t-dim); font-size: 40px; }",
+    // 0.94.1 : une session perdue ne masque plus l'écran : un bandeau discret en haut, l'écran reste (l'agent du mur
+    // relance le navigateur avec un lien neuf, ou la sonde retrouve la session et la page se recharge).
+    ".reco { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); z-index: 300; padding: 14px 32px; border-radius: 40px; background: rgba(11,10,10,.86); border: 1px solid var(--t-line, #2c2a27); color: var(--t-dim); font-size: 26px; pointer-events: none; }",
     "@media (prefers-reduced-motion: reduce) { .piece, .voile, .menu, igor-clavier, .attente, .haut .statut.compose i { animation: none; } .piece { transition: none; } }"
   ].join("\n");
   var TOILE_RETOUR_AUTO_MS = 300000;
@@ -32782,6 +32786,8 @@
       this.sondeEnCours = true;
       this.demander_(this.api + "/toile/etat").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
+        // La session est revenue (coupure courte, Igor redémarré) : la page repart d'elle-même, avec son cookie.
+        if (x.ok && this.reco) { window.location.reload(); return null; }
         if (x.status === 403) { this.dernierOk = Date.now(); this.appliquer({ mode: "verrou" }); return null; }
         return x.ok ? x.json() : null;
       }).then((etat) => {
@@ -32792,15 +32798,16 @@
     }
     renouveler() {
       this.demander_(this.base + "/renouveler", { method: "POST", headers: { "X-Igor-Site": "1" } }).then((x) => {
-        if (x.status === 401 || x.status === 403) this.reconnexion();
+        if (x.status === 401) this.reconnexion();
       }).catch(() => {});
     }
     reconnexion() {
+      // 0.94.1 : avant, la page partait sur « /ouvrir » sans lien, refusé à chaque fois : le mur bouclait sur
+      // « Le mur se reconnecte » jusqu'au chien de garde. Maintenant elle reste où elle est : seule la sonde continue
+      // (le site voit ainsi la session absente et l'agent relance le navigateur avec un lien neuf en 20 s au plus).
       if (this.reco) return;
-      [this.minuterie, this.renouvellement, this.lecture, this.comptage].forEach(clearInterval);
-      this.montrerMode("verrou");
+      [this.renouvellement, this.lecture, this.comptage].forEach(clearInterval);
       this.reco = el("div", "reco", this.r, "Reconnexion…");
-      setTimeout(() => { window.location.replace(this.base + "/ouvrir"); }, 1500);
     }
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;

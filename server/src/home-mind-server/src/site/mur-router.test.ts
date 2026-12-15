@@ -289,7 +289,7 @@ describe("la porte du mur (/site/app/mur)", () => {
       expect((await get("/site/app/mur/api/states", c)).status).toBe(401);
     });
 
-    it("POST /renouveler : un nouveau cookie, l'ancien est refusé", async () => {
+    it("POST /renouveler : un nouveau cookie ; l'ancien vaut encore la minute de grâce, sans se renouveler", async () => {
       const c = await session(appareil("mur"));
       const r = await post("/site/app/mur/renouveler", c);
       expect(r.status).toBe(200);
@@ -297,7 +297,7 @@ describe("la porte du mur (/site/app/mur)", () => {
       for (const attr of ["HttpOnly", "Secure", "SameSite=Strict", "Path=/site/app/mur", "Max-Age=900"]) expect(set.split("; ")).toContain(attr);
       const neuf = /igor_mur=([^;]+)/.exec(set)![1];
       expect(neuf).not.toBe(c);
-      expect((await get("/site/app/mur/api/states", c)).status).toBe(401);
+      expect((await get("/site/app/mur/api/states", c)).status).toBe(200);
       expect((await get("/site/app/mur/api/states", neuf)).status).toBe(200);
       expect((await post("/site/app/mur/renouveler", c)).status).toBe(401);
     });
