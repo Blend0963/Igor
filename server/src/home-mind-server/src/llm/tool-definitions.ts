@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { leanMode, VOICE_LEAN_DROPPED } from "./lean.js";
 import { SANDBOX_TOOLS } from "./sandbox-tools.js";
+import { SOURCES_TOOL_DEFS } from "../sources/outils.js";
 import type OpenAI from "openai";
 
 export interface ToolDefinition {
@@ -551,6 +552,8 @@ export const HOME_EXTRA_TOOLS: ToolDefinition[] = [
     description: "Cancel a reminder or scheduled task by its id (from list_scheduled_tasks).",
     parameters: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
   },
+  // Les sources d'Igor (sources/outils.ts) : actualités, bourse, lecture d'un article rendu par l'une d'elles.
+  ...SOURCES_TOOL_DEFS,
 ];
 
 export const CREATE_FILE_TOOL: ToolDefinition = {

@@ -37,6 +37,8 @@ import { FICHES, fabriqueJetons, jetonFiche, type JetonsFiche } from "./jetons-m
 import { ficheDe, voisinesDe } from "./fiche.js";
 import { monterOptions } from "./options-route.js";
 import { monterChiffres } from "./chiffres.js";
+import { monterActualites } from "./actualites-mur.js";
+import type { ResultatActualites } from "../../sources/actualites.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { memoirePerso, validerPerso, type MemoirePerso } from "./maison-perso.js";
@@ -75,6 +77,8 @@ export interface RendezVous {
 export interface DepsEcrans {
   readState: LireEtat;
   etats: () => Promise<readonly EtatHa[]>;
+  /** Les titres d'un thème pour l'encart « Actualités » (essais) ; absent : sources/actualites.ts. */
+  actualites?: (o: { theme: string; nombre: number }) => Promise<ResultatActualites>;
   /** L'historique pour « La maison en chiffres » (essais) ; absent : celui des pièces d'Igor (piecesAcces). */
   historiqueChiffres?: (id: string, de: number, a: number) => Promise<{ a: number; etat: string }[]>;
   /** Les pièces de Home Assistant (TopologyScanner) ; vide : « Toute la maison ». */
@@ -158,7 +162,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment", "/toile/phrase"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment", "/toile/phrase", "/toile/actualites"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -182,6 +186,9 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   monterOptions(router, { garde, portee: d.portee, etats: d.etats, jetonsPour: async (role, appareil) => jetonsPour(role, appareil, await d.portee(role)), now, log });
   // « La maison en chiffres » de l'accueil (chiffres.ts) : lecture seule.
   monterChiffres(router, { garde, portee: d.portee, etats: d.etats, pieces: d.pieces, ...(d.historiqueChiffres ? { historique: d.historiqueChiffres } : {}), now });
+
+  // L'encart « Actualités » de l'accueil (actualites-mur.ts) : des titres, aucun lien.
+  monterActualites(router, { garde, ...(d.actualites ? { actualites: d.actualites } : {}) });
 
   const perso = d.perso ?? memoirePerso(undefined);
   const ecritures = new Map<string, number[]>();

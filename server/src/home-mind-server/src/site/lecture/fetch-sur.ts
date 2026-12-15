@@ -173,10 +173,15 @@ const transportParDefaut: Transport = async (url, adresse, signal) => {
 
 const TYPES_IMAGE = /^image\/(jpeg|png|webp|gif|avif)$/;
 
-export async function lireSur(brut: string, o: { genre: "html" | "image"; resoudre?: Resoudre; transport?: Transport; delaiMs?: number; env?: NodeJS.ProcessEnv } ): Promise<Resultat> {
+/** Les genres lus : une page, une image, ou (sources d'Igor) un flux RSS/Atom (ou la page d'un fil) et du JSON. */
+export type Genre = "html" | "image" | "flux" | "json";
+const FLUX_TYPES = /^(text\/html|application\/xhtml\+xml|text\/xml|application\/xml|application\/(rss|atom|rdf)\+xml)$/;
+const JSON_TYPES = /^(application\/json|text\/json|application\/[a-z.+-]+\+json|text\/plain)$/;
+
+export async function lireSur(brut: string, o: { genre: Genre; resoudre?: Resoudre; transport?: Transport; delaiMs?: number; env?: NodeJS.ProcessEnv } ): Promise<Resultat> {
   const resoudre = o.resoudre ?? resoudreParDefaut;
   const transport = o.transport ?? transportParDefaut;
-  const max = o.genre === "html" ? HTML_MAX : IMAGE_MAX;
+  const max = o.genre === "image" ? IMAGE_MAX : HTML_MAX;
   const ctrl = new AbortController();
   const minuterie = setTimeout(() => ctrl.abort(), o.delaiMs ?? DELAI_MS);
   const aFermer: Array<() => void> = [];
@@ -209,7 +214,10 @@ export async function lireSur(brut: string, o: { genre: "html" | "image"; resoud
       }
       if (r.status < 200 || r.status >= 300) return { ok: false, raison: "statut" };
       const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-      const bon = o.genre === "html" ? type === "text/html" || type === "application/xhtml+xml" : TYPES_IMAGE.test(type);
+      const bon = o.genre === "html" ? type === "text/html" || type === "application/xhtml+xml"
+        : o.genre === "flux" ? FLUX_TYPES.test(type)
+        : o.genre === "json" ? JSON_TYPES.test(type)
+        : TYPES_IMAGE.test(type);
       if (!bon) return { ok: false, raison: "type" };
       const annonce = Number(r.headers.get("content-length") ?? "0");
       if (annonce > max) return { ok: false, raison: "taille" };

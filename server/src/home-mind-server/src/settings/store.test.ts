@@ -39,6 +39,22 @@ describe("le schéma des réglages du cœur (K2)", () => {
     expect(JSON.stringify(secretsPublics())).not.toMatch(/SON_API_TOKEN/);
   });
 
+  it("les sources : la recherche locale en adresse privée, les flux d'actualité en https public, 10 au plus", () => {
+    const url = REGLAGES.find((r) => r.cle === "recherche_url")!;
+    expect([url.famille, url.env, url.redemarrage, url.defaut]).toEqual(["Sources", "SEARXNG_URL", false, ""]);
+    for (const bon of ["http://10.0.0.5:8888", "http://192.168.1.30:8888/", "https://recherche.lan", ""]) expect(verifierValeur("recherche_url", bon).ok, bon).toBe(true);
+    for (const mauvais of ["http://searx.example.org", "https://searx.example.org", "http://127.0.0.1:8888", "http://10.0.0.5/?q=x", "https://u:p@recherche.lan"]) expect(verifierValeur("recherche_url", mauvais).ok, mauvais).toBe(false);
+    const flux = REGLAGES.find((r) => r.cle === "actualites_flux")!;
+    expect([flux.famille, flux.env, flux.type, flux.redemarrage]).toEqual(["Sources", "ACTUALITES_FLUX", "long", false]);
+    expect(String(flux.defaut).split("\n")).toHaveLength(3);
+    expect(verifierValeur("actualites_flux", flux.defaut).ok).toBe(true);
+    expect(verifierValeur("actualites_flux", "").ok).toBe(true);
+    expect(verifierValeur("actualites_flux", "# commentaire\nlocal|https://exemple.org/rss\n").ok).toBe(true);
+    for (const mauvais of ["sans-barre", "x|http://exemple.org/rss", "x|https://10.0.0.5/rss", "x|https://nas.lan/rss", "X|https://exemple.org/rss", Array.from({ length: 11 }, (_, i) => `t${i}|https://exemple.org/${i}`).join("\n")]) {
+      expect(verifierValeur("actualites_flux", mauvais).ok, mauvais).toBe(false);
+    }
+  });
+
   it("l'agenda : le fuseau connu, Nextcloud en https seulement, le mot de passe en secret", () => {
     expect(verifierValeur("fuseau", "Europe/Paris").ok).toBe(true);
     expect(verifierValeur("fuseau", "").ok).toBe(true);

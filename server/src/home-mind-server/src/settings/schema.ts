@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { HOTE_ACR } from "../musique/acrcloud.js";
 import { adresseSonValide, JETON_SON } from "../son/client.js";
+import { FLUX_PAR_DEFAUT, lireReglageFlux } from "../sources/actualites.js";
 
 export type TypeReglage = "texte" | "long" | "choix" | "nombre" | "interrupteur" | "heure" | "liste";
 
@@ -77,6 +78,7 @@ const AGENDA = "Agenda";
 const DEGRADE = "Mode dégradé des appareils";
 const SON = "Son de la maison";
 const MUR_B2 = "Musique et navigateur du mur";
+const SOURCES = "Sources";
 
 export const REGLAGES: readonly DefReglage[] = [
   // Igor
@@ -152,6 +154,9 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "musique_entree", famille: MUR_B2, titre: "Musique : identifiant de Music Assistant", aide: "L'identifiant de l'intégration Music Assistant dans Home Assistant (config_entry_id : Paramètres › Appareils et services › Music Assistant, dans l'adresse de la page). Vide : Igor le trouve tout seul dans Home Assistant (l'intégration Music Assistant chargée) ; à remplir seulement s'il ne le trouve pas, ou pour en choisir un autre.", type: "texte", defaut: "", redemarrage: false, env: "MUSIQUE_ENTREE", valider: ligne(64, /^([A-Za-z0-9_-]{6,64})?$/, "lettres, chiffres, _ et -") },
   { cle: "mur_presence", famille: MUR_B2, titre: "Mur : présence du propriétaire", aide: "L'entité qui dit si vous êtes à la maison (person.<nom>, device_tracker.<nom>, binary_sensor.<nom> ou input_boolean.<nom>). Igor ne commande le mur depuis le téléphone, un fil ou la voix que si vous êtes à la maison ET que la clé du mur est dans son réceptacle. Vide : seule la clé de présence de la maison, quand elle est vérifiée, dit que vous êtes là.", type: "texte", defaut: "", redemarrage: false, env: "MUR_PRESENCE", valider: ligne(100, /^((person|device_tracker|binary_sensor|input_boolean)\.[a-z0-9_]{1,80})?$/, "person.<nom>, device_tracker.<nom>, binary_sensor.<nom> ou input_boolean.<nom>") },
   { cle: "mur_pages_admin", famille: MUR_B2, titre: "Mur : pages d'administration", aide: "Une ligne par page : « Nom|https://adresse ». Ouvertes dans le vrai navigateur du mur, jamais par le mode lecture. https seulement, 12 au plus.", type: "liste", defaut: [], redemarrage: false, env: "MUR_PAGES_ADMIN", valider: liste(/^[^|,\n]{1,40}\|https:\/\/[^\s,|]{3,300}$/, "Nom|https://adresse", 12) },
+  // Sources d'Igor (sources/) : lues à chaud (process.env à chaque appel). Les flux sont publics ; SearXNG est dans la maison.
+  { cle: "actualites_flux", famille: SOURCES, titre: "Actualités : flux", aide: "Une ligne par flux : « thème|adresse ». Les thèmes d'origine sont afp (les dépêches de l'AFP, relevées sur la page de Mediapart), general (France Info) et sport (L'Équipe) ; les titres alimentent « les infos » d'Igor et l'encart Actualités du mur. https:// seulement, vers un site public ; 10 flux au plus ; # pour un commentaire. Vide : les trois flux d'origine.", type: "long", defaut: FLUX_PAR_DEFAUT, redemarrage: false, env: "ACTUALITES_FLUX", valider: z.string().max(2000).refine((v) => { const l = lireReglageFlux(v); return l.refuses.length === 0; }, "une ligne « thème|https://adresse » par flux (thème : minuscules, chiffres, - ou _ ; 10 flux au plus ; https:// vers un site public)") },
+  { cle: "recherche_url", famille: SOURCES, titre: "Recherche sur internet : adresse de SearXNG", aide: "L'adresse de SearXNG (le méta-moteur de la maison, sans compte ni clé), par exemple http://192.168.1.31:8888. http:// seulement vers une adresse privée (10.x, 172.16 à 172.31, 192.168.x) ; https:// vers une adresse privée ou un nom du réseau local, jamais un serveur public. Seuls les mots cherchés sortent, par SearXNG. Vide : Igor cherche avec Mistral si une clé est saisie.", type: "texte", defaut: "", redemarrage: false, env: "SEARXNG_URL", valider: z.string().max(300).refine((v) => v === "" || adresseSonValide(v), "http://<adresse privée>:<port> ou https://<adresse privée ou nom local>, sans identifiant ni requête") },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];
