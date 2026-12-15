@@ -17,6 +17,8 @@
     ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
     ".panneau-son .cols { display: flex; flex-direction: column; gap: 14px; }",
     ".panneau-son .col { min-height: 72px; display: flex; flex-direction: row; align-items: center; gap: 20px; }",
+    // 0.94.1 : une source sans son reste visible, grisée (on sait toujours où elle est).
+    ".panneau-son .col.eteinte { opacity: .4; pointer-events: none; }",
     ".panneau-son .col[hidden] { display: none; }",
     ".panneau-son .nom { font-size: 26px; color: var(--t-fg); flex: 0 0 190px; order: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".panneau-son .val { order: 2; flex: 0 0 96px; text-align: right; font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
@@ -64,23 +66,24 @@
       g.addEventListener("pointercancel", function () { x.bouge = false; if (x.valeur != null) montrer(x.valeur); });
       return x;
     }
-    var gen = colonne("Maison", function (n) { envoyer("volume", { cible: "general", volume: n }); });
+    // 0.94.1 : plus de barre « Maison » (le volume général se règle une fois, le maximum sur les enceintes) :
+    // une barre par source, toujours là, grisée quand elle ne joue pas : Télé, puis Musique.
     var tele = colonne("Télé", function (n) { envoyer("volume", { cible: "tele", volume: n }); });
-    // La colonne du lecteur qui joue (Musique ou autre), seulement tant qu'il joue.
     var joue = null;
-    var colJoue = colonne("", function (n) {
+    var colJoue = colonne("Musique", function (n) {
       if (!joue) return;
       o.poster(o.api() + "/toile/musique/commande", { commande: "volume", valeur: n, lecteur: joue.lecteur }).catch(function () {});
     });
-    colJoue.l.hidden = true;
+    function eteindre(c) { c.l.classList.add("eteinte"); c.v.textContent = "—"; }
+    eteindre(colJoue);
     function lireJoue() {
       if (!ouvert) return;
       o.demander(o.api() + "/toile/musique").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
         var e = j && j.etat;
-        if (!e || e.etat !== "lecture") { joue = null; colJoue.l.hidden = true; return; }
+        if (!e || e.etat !== "lecture") { joue = null; colJoue.nom.textContent = "Musique"; eteindre(colJoue); return; }
         joue = { lecteur: j.lecteur || e.lecteur };
-        colJoue.l.hidden = false;
-        colJoue.nom.textContent = piecesNomLecteur(e.nom || "Lecteur");
+        colJoue.l.classList.remove("eteinte");
+        colJoue.nom.textContent = piecesNomLecteur(e.nom || "Musique");
         if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
       }).catch(function () {});
     }
@@ -94,12 +97,9 @@
       etat = e;
       bouton.hidden = false;
       bouton.classList.toggle("muet", !!e.general.muet);
-      [[gen, e.general.volume], [tele, e.tele.volume]].forEach(function (c) {
-        var n = typeof c[1] === "number" ? c[1] : null;
-        c[0].l.hidden = c[0] === tele && n == null;
-        if (c[0].bouge || n == null) return;
-        c[0].poser(n);
-      });
+      var n = e.tele && typeof e.tele.volume === "number" ? e.tele.volume : null;
+      if (n == null) eteindre(tele);
+      else { tele.l.classList.remove("eteinte"); if (!tele.bouge) tele.poser(n); }
       muet.classList.toggle("on", !!e.general.muet);
       muet.textContent = e.general.muet ? "Remettre le son" : "Muet";
       var dit = [];

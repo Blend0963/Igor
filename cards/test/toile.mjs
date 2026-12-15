@@ -200,12 +200,12 @@ const browser = await chromium.launch();
   check("son : « Accueil » et « Demander à Igor » restent visibles", await dansToile(page, (r) => !!r.querySelector(".barre .accueil").offsetParent && !!r.querySelector(".barre .demande").offsetParent));
   await toucher(page, (r) => r.querySelector(".barre .son"));
   await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son").hidden);
-  check("son : le panneau montre la maison et la télé", await dansToile(page, (r) => { const v = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden).map((l) => l.querySelector(".val").textContent); return JSON.stringify(v) === JSON.stringify(["40 %", "20 %"]); }));
+  check("son : le panneau montre la télé, et la musique grisée tant que rien ne joue (plus de « Maison »)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden); const v = c.map((l) => l.querySelector(".nom").textContent + "=" + l.querySelector(".val").textContent + (l.classList.contains("eteinte") ? "/grisée" : "")); return JSON.stringify(v) === JSON.stringify(["Télé=20 %", "Musique=—/grisée"]); }));
   await capture(page, "toile-son.png");
   { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + 0.45 * x.width, y: x.top + x.height / 2 }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
   await toucher(page, (r) => r.querySelector(".panneau-son .muet"));
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .muet").classList.contains("on"));
-  check("son : la barre (fin du geste) et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "general", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));
+  check("son : la barre (fin du geste) et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "tele", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));
   await accueil(page);
   check("son : « Accueil » ferme le panneau", await dansToile(page, (r) => r.querySelector(".panneau-son").hidden));
   site.etat = { mode: "verrou", version: 2 };
