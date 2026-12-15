@@ -163,3 +163,17 @@ describe("mesure de la consigne de la parole", () => {
     expect(ligneLecture({ prompt_n: "beaucoup" })).toBeNull();
   });
 });
+
+describe("les questions qui se lisent dans une source d'Igor", () => {
+  it("reconnaît l'actualité, la bourse et la recherche sur internet", async () => {
+    const { sourceDemandee } = await import("./parole-locale.js");
+    for (const q of ["Quelles sont les actus du jour ?", "les infos", "Donne-moi les actualités", "Les infos du jour", "c'est quoi les gros titres", "Quoi de neuf dans le monde ?", "Les nouvelles de ce matin"]) expect(sourceDemandee(q), q).toBe("actualites");
+    for (const q of ["Comment va la Bourse ?", "Le CAC 40 aujourd'hui", "le cours de l'or", "combien vaut le bitcoin"]) expect(sourceDemandee(q), q).toBe("bourse");
+    expect(sourceDemandee("Cherche sur internet la recette du far breton")).toBe("web_search");
+  });
+
+  it("laisse le reste à la parole", async () => {
+    const { sourceDemandee } = await import("./parole-locale.js");
+    for (const q of ["Allume la lampe du salon", "donne-moi des infos sur la lampe", "j'ai un cours de piano demain", "mets les titres de Daft Punk", "des nouvelles de Paul ?", "quelle heure est-il", undefined]) expect(sourceDemandee(q), String(q)).toBeUndefined();
+  });
+});

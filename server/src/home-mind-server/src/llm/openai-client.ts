@@ -1,4 +1,4 @@
-import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
+import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -795,7 +795,20 @@ export class OpenAIChatEngine implements IChatEngine {
     let silentRecord = "";
     let result: Awaited<ReturnType<typeof call>>;
     try {
-      result = await call(false);
+      // Une question d'actualités, de bourse ou de recherche : la parole n'a d'abord que cet outil, et doit l'appeler
+      // (sinon elle répond de mémoire et invente). Repliée en ligne, le tour a retrouvé tous ses outils.
+      const source = paroleTour ? sourceDemandee(message) : undefined;
+      const outilsTour = tools;
+      const seulOutil = source ? tools.filter((t) => t.type === "function" && t.function.name === source) : [];
+      if (seulOutil.length) {
+        tools = seulOutil;
+        console.log(`[parole] lecture obligée : ${source}`);
+      }
+      try {
+        result = await call(false, seulOutil.length ? "required" : undefined);
+      } finally {
+        if (seulOutil.length && tools === seulOutil) tools = outilsTour;
+      }
       turnUsage.add(result.usage);
       if (holding) {
         holding = false;
