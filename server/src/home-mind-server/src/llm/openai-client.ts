@@ -1,4 +1,4 @@
-import { choisirParole, clientParole, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, rechaufferParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
+import { choisirParole, clientParole, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -743,6 +743,7 @@ export class OpenAIChatEngine implements IChatEngine {
         });
       try {
         const answer = await once();
+        if (paroleTour) retenirParole(conversationId || effectiveConversationId || "assist", { client: paroleTour.client, modele: paroleTour.model, messages: [...messages], tools: callTools });
         if (local) localModelMs += Date.now() - callStart;
         return answer;
       } catch (error) {
@@ -752,7 +753,11 @@ export class OpenAIChatEngine implements IChatEngine {
         if (local || (model === this.config.llmModel && !paroleTour) || signal?.aborted) throw error;
         if (paroleTour) {
           // Too slow on a long first reading: let it read the same request in the background, so the next one is fast.
-          if (delaiDepasse(error)) void rechaufferParole({ client: paroleTour.client, modele: paroleTour.model, messages: [...messages], tools: callTools });
+          if (delaiDepasse(error)) {
+            const demande = { client: paroleTour.client, modele: paroleTour.model, messages: [...messages], tools: callTools };
+            retenirParole(conversationId || effectiveConversationId || "assist", demande);
+            void rechaufferParole(demande);
+          }
           paroleTour = undefined;
           repli = true;
         }

@@ -44,7 +44,7 @@ vi.mock("./order-check.js", () => ({ askIsOrder: vi.fn().mockResolvedValue({ ord
 
 import { OpenAIChatEngine } from "./openai-client.js";
 import { handleToolCall } from "./tool-handler.js";
-import { oublierRechauffage } from "./parole-locale.js";
+import { entretenirParole, oublierRechauffage } from "./parole-locale.js";
 
 const PAROLE = "http://192.0.2.10:8182/v1";
 /** L'adresse de l'appel n (mock.contexts : le `completions` du client qui a appelé). */
@@ -86,6 +86,14 @@ describe("la parole locale dans le moteur", () => {
     expect(r).toMatchObject({ modele: "local" });
     expect(r.repli).toBeUndefined();
     expect(log.mock.calls.map((c) => String(c[0])).some((l) => /^\[temps\] voix modele=local ms=\d+$/.test(l))).toBe(true);
+  });
+
+  it("une réponse de la parole : sa demande est gardée pour l'entretien", async () => {
+    mockCreate.mockResolvedValueOnce(reply("Bonjour.")).mockResolvedValue({});
+    await engine().chat(device);
+    expect(await entretenirParole(() => {})).toBe(1);
+    expect(where(1)).toBe(PAROLE);
+    expect(mockCreate.mock.calls[1][0]).toMatchObject({ max_tokens: 1, messages: mockCreate.mock.calls[0][0].messages });
   });
 
   it("le rôle voix en ligne : comme avant", async () => {

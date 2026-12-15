@@ -1,7 +1,11 @@
+## 0.92.2 — La parole locale reste prête
+
+- **La parole reste prête** : toutes les 10 minutes, Igor lui fait relire les trois dernières demandes (téléphone, mur, autoradio…). Si elle les a encore en mémoire, cela ne prend qu'un instant et la carte graphique ne travaille presque pas ; si elle les a perdues (redémarrage de la machine IA, autre demande à leur place), elle les relit avant votre prochaine question.
+- Le journal du cœur dit `[parole] réchauffée en N s` quand une vraie lecture a été faite.
+
 ## 0.92.1 — La parole locale ne fait plus attendre
 
 - **Plus d'attente d'une minute à la première question** : la toute première fois, la parole locale doit lire toute sa consigne (environ une minute). Si elle n'a pas dit son premier mot au bout de 8 secondes, Mistral répond à sa place, comme en mode dégradé, et la parole continue de lire la consigne en arrière-plan. Les questions suivantes partent en local et répondent en quelques secondes.
-- Le journal du cœur dit `[parole] réchauffée en N s` quand cette lecture est faite.
 
 ## 0.92.0 — La voix d'Igor passe dans la maison
 

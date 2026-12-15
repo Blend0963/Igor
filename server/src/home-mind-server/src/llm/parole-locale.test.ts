@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { choisirParole, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole } from "./parole-locale.js";
+import { choisirParole, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
 
 const URL = { LOCAL_SPEECH_URL: "http://192.0.2.10:8182" };
 
@@ -65,7 +65,6 @@ describe("réchauffage de la parole", () => {
     expect(corps).toMatchObject({ model: "igor-parole", max_tokens: 1, stream: false, messages: [{ role: "system", content: "consigne" }] });
     expect(corps.tools).toHaveLength(1);
     expect(options).toEqual({ timeout: RECHAUFFAGE_DELAI_MS, maxRetries: 0 });
-    expect(lignes.join()).toMatch(/réchauffée/);
     expect(lignes.join()).not.toMatch(/consigne/);
   });
 
@@ -84,5 +83,21 @@ describe("réchauffage de la parole", () => {
   it("ne réchauffe que pour un délai dépassé", () => {
     expect(delaiDepasse(new Error("Request timed out."))).toBe(true);
     expect(delaiDepasse(new Error("400 request (20155 tokens) exceeds the available context size"))).toBe(false);
+  });
+});
+
+describe("entretien de la parole", () => {
+  beforeEach(() => oublierRechauffage());
+
+  it("garde la dernière demande par conversation, 3 au plus, et les relit une à une", async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const client = { chat: { completions: { create } } } as never;
+    for (const c of ["a", "b", "a", "c", "d"]) retenirParole(c, { client, modele: c, messages: [] });
+    expect(await entretenirParole(() => {})).toBe(3);
+    expect(create.mock.calls.map((c) => c[0].model)).toEqual(["a", "c", "d"]);
+  });
+
+  it("rien de gardé : rien à relire", async () => {
+    expect(await entretenirParole(() => {})).toBe(0);
   });
 });
