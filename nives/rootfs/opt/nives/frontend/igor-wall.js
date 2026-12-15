@@ -26561,15 +26561,19 @@
   //   - la fenêtre : l'heure (heures ±1, minutes ±5), les jours, l'activation ;
   //   - la sonnerie : en grand devant tout, « Répéter » et « Arrêter », sans confirmation.
   var TOILE_REVEIL_CSS = [
-    ".accueil .carte.reveil { display: flex; align-items: center; gap: 22px; cursor: pointer; } .accueil .carte.reveil[hidden] { display: none; }",
-    ".accueil .carte.reveil .h { font: 300 64px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
-    ".accueil .carte.reveil .d { flex: 1; font-size: 26px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 28px; }",
-    ".accueil .panneau-reveil { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 26; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 28px; display: flex; flex-direction: column; gap: 20px; } .accueil .panneau-reveil[hidden] { display: none; }",
-    ".accueil .panneau-reveil .t { font-size: 30px; } .accueil .panneau-reveil button { min-height: 84px; font-size: 28px; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
-    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 14px; } .accueil .panneau-reveil .reglage button { width: 84px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 96px var(--t-num); min-width: 150px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 80px var(--t-num); font-style: normal; }",
-    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 10px; }",
-    ".accueil .panneau-reveil .jours { display: flex; gap: 10px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".accueil .panneau-reveil .bas-r { display: flex; gap: 12px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte (plus de
+    // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
+    ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; }",
+    ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 22px; cursor: pointer; min-height: 64px; }",
+    ".accueil .carte.reveil .h { font: 300 56px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
+    ".accueil .carte.reveil .d { flex: 1; font-size: 24px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
+    ".accueil .carte.reveil .plie { font-size: 30px; color: var(--t-dim); flex: none; } .accueil .carte.reveil.ouvert .plie { transform: rotate(180deg); }",
+    ".accueil .panneau-reveil { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--t-line); display: flex; flex-direction: column; gap: 14px; } .accueil .panneau-reveil[hidden] { display: none; }",
+    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
+    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 12px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 52px var(--t-num); min-width: 90px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 48px var(--t-num); font-style: normal; }",
+    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 6px; }",
+    ".accueil .panneau-reveil .jours { display: flex; gap: 8px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    ".accueil .panneau-reveil .bas-r { display: flex; gap: 10px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
     ".reveil-sonne { position: absolute; inset: 0; z-index: 2000; background: rgba(8, 8, 8, 0.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; color: var(--t-fg); } .reveil-sonne[hidden] { display: none; }",
     ".reveil-sonne .h { font: 300 260px var(--t-num); line-height: 1; } .reveil-sonne .n { font-size: 38px; color: var(--t-amber); letter-spacing: 0.08em; }",
     ".reveil-sonne .rangee { display: flex; gap: 24px; width: 880px; max-width: 90%; } .reveil-sonne button { flex: 1; min-height: 190px; font-size: 52px; border-radius: 40px; border: 2px solid var(--t-line); background: var(--t-card2); color: var(--t-fg); } .reveil-sonne button.arret { border-color: var(--t-amber); color: var(--t-amber); } .reveil-sonne button:disabled { opacity: 0.5; }"
@@ -26598,14 +26602,16 @@
   // La carte et la fenêtre de réglage (dans l'Accueil).
   function toileReveilCarte(vue, pan, toile, relire) {
     var carte = el("div", "carte reveil", vue); carte.hidden = true;
-    carte.setAttribute("role", "button"); carte.tabIndex = 0;
-    var h = el("span", "h", carte), d = el("span", "d", carte);
-    var fen = el("div", "panneau-reveil", pan); fen.hidden = true;
+    var tete = el("div", "tete", carte);
+    tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
+    var h = el("span", "h", tete), d = el("span", "d", tete); el("span", "plie", tete, "⌄");
+    var fen = el("div", "panneau-reveil", carte); fen.hidden = true;
     var courant = null, edition = null, ouvert = false;
-    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; dessiner(); }
-    function fermer() { ouvert = false; fen.hidden = true; }
-    carte.addEventListener("click", ouvrir);
-    carte.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrir(); } });
+    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); dessiner(); }
+    function fermer() { ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
+    function basculer() { if (ouvert) fermer(); else ouvrir(); }
+    tete.addEventListener("click", basculer);
+    tete.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); basculer(); } });
     function bouton(parent, cls, texte, f, label) {
       var b = el("button", cls, parent, texte); b.type = "button";
       if (label) b.setAttribute("aria-label", label);
