@@ -53,14 +53,16 @@ const browser = await chromium.launch();
   site.muet = false;
   await avancer(page, 3000);
   check("le site répond de nouveau : la toile revient", (await mode(page)) === "toile");
-  // Renouvellement de la session toutes les 5 min, et refus : « Reconnexion… » puis /ouvrir.
+  // Renouvellement de la session toutes les 5 min, et refus : un bandeau « Reconnexion… », la page reste (0.94.1).
   const avant = site.renouvellements;
   await avancer(page, 5 * 60000, 5000);
   check("la session est renouvelée toutes les 5 min", site.renouvellements === avant + 1);
   site.renouveler = 401;
   await avancer(page, 5 * 60000, 5000);
   await avancer(page, 3000, 500);
-  check("renouvellement refusé : la page repart par /site/app/mur/ouvrir", await attendre(page, () => location.pathname === "/site/app/mur/ouvrir"));
+  // Ici le site répond encore à la sonde : la page voit la session revenue et se recharge sur elle-même.
+  await page.waitForTimeout(500);
+  check("renouvellement refusé : la page ne part jamais sur /ouvrir (lien mort), elle reste sur la page du mur", await page.evaluate(() => location.pathname.startsWith("/site/app/mur") && location.pathname !== "/site/app/mur/ouvrir"));
   await context.close();
 }
 
