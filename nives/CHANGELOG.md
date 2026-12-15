@@ -1,3 +1,7 @@
+## 0.93.1 — Mur : plus de bande vide au-dessus de la barre
+
+- **Le contenu des écrans du mur n'est plus coupé net au-dessus de la barre du bas** : l'Accueil, la Maison et la liste des récents descendent maintenant jusqu'en bas de l'écran, et ce qui défile s'efface en douceur juste au-dessus de la barre, au lieu de s'arrêter sur une bande vide. La fin de chaque page reste lisible au-dessus de la barre.
+
 ## 0.93.0 — Préparer l'entraînement de la voix locale
 
 - **Un jeu d'entraînement pour la voix locale, sans aucune donnée personnelle** : 3 000 exemples (et 300 pour l'évaluation) de demandes orales et de ce qu'Igor doit faire, avec les vrais noms des outils qu'il utilise (lumières, volets, chauffage, agenda, notes et listes, rappels, téléphone, actualités, Bourse, météo, son…). La maison, les noms et les rendez-vous sont inventés : le modèle apprend à chercher un appareil, jamais à retenir le vôtre. Chaque appel d'outil est vérifié contre les vrais outils d'Igor. Avec lui, un script d'entraînement prêt pour Google Colab, qui produit le fichier à poser sur la machine IA.
