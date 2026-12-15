@@ -26,8 +26,11 @@
     couts: "M12 3C7 3 4 4.5 4 6.5v3C4 11.5 7 13 12 13s8-1.5 8-3.5v-3C20 4.5 17 3 12 3zM4 12v3c0 2 3 3.5 8 3.5s8-1.5 8-3.5v-3c0 2-3 3.5-8 3.5S4 14 4 12z",
     reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
-    tout: "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z"
+    tout: "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z",
+    maj: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z"
   };
+  // 0.94.0 : l'écran « Mises à jour » (toile-maj.js) n'est pas une tuile de la grille : sa ligne vient en bas de « Tout ».
+  var ONGLET_MAJ = ["maj", "Mises à jour", null];
   // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
   var ONGLETS_MUR = [
     ["maison", "Maison", null], ["homelab", "Homelab", null], ["explorer", "Explorer", null],
@@ -73,7 +76,7 @@
   }
   function ongletDe(id) {
     for (var i = 0; i < ONGLETS_MUR.length; i++) if (ONGLETS_MUR[i][0] === id) return ONGLETS_MUR[i];
-    return null;
+    return id === "maj" ? ONGLET_MAJ : null;
   }
   // Les champs de texte d'une page du site : le clavier du mur (clavier-flottant.js), pas celui du système.
   var ONGLETS_CHAMPS = /^(text|search|email|url|tel|password|number|)$/;
@@ -105,6 +108,21 @@
       el("span", "", b, o[1]);
       b.addEventListener("click", function () { ouvrir(o[0]); });
     });
+    // La ligne « Mises à jour » avec son nombre, sous les tuiles : montrée seulement quand le site sert /toile/maj (clé présente).
+    var ligneMaj = el("button", "ligne-maj", grille); ligneMaj.type = "button"; ligneMaj.hidden = true;
+    ligneMaj.setAttribute("data-onglet", "maj");
+    ongletsSvg("maj", ligneMaj);
+    el("span", "", ligneMaj, "Mises à jour");
+    var nombreMaj = el("b", "", ligneMaj, "0");
+    ligneMaj.addEventListener("click", function () { ouvrir("maj"); });
+    function lireNombreMaj() {
+      toileMajNombreLire(toile, function (n) {
+        ligneMaj.hidden = n === null;
+        if (n === null) return;
+        nombreMaj.textContent = n ? String(n) : "à jour"; nombreMaj.classList.toggle("zero", !n);
+        ligneMaj.setAttribute("aria-label", n ? "Mises à jour, " + n : "Mises à jour, tout est à jour");
+      });
+    }
     var ferme = function () { return toile.mode === "verrou" || toile.mode === "alarme" || !toile.mode; };
     var bouton = function (on) { if (toile.barre && toile.barre.tout) toile.barre.tout.classList.toggle("on", on); };
     function fermerGrille() { grille.hidden = true; bouton(false); }
@@ -119,6 +137,7 @@
       if (!grille.hidden) { fermerGrille(); return; }
       toile.fermerTout();
       grille.hidden = false; bouton(true);
+      lireNombreMaj();
     }
     // Le clavier du mur pour les champs de la page (même origine) : focus → inputmode none + clavier flottant.
     function brancherClavier(cadre) {
@@ -178,6 +197,7 @@
         return true;
       }
       if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }
+      if (o[0] === "maj") { montrerEcran(o); toileMajDessiner(corps, toile); return true; }
       fermerEcran(); fermerGrille();
       if (o[0] === "maison" || o[0] === "explorer") { toile.accueil(); toile.veille.aller(o[0]); return true; }
       if (o[0] === "musique" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { toile.fermerTout(); window.IgorToileMusique.ouvrir(); return true; }

@@ -22,7 +22,8 @@
     }
     connectedCallback() {
       if (this.c) return;
-      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + [
+      el("style", "", this.shadowRoot, PIECES_VARS + "\n" + METEO_SCENE_CSS + "\n" + [
+        ".cadre { position: relative; overflow: hidden; border-radius: calc(14px * var(--p-z)); padding: calc(14px * var(--p-z)); } .cadre > .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; } .cadre > :not(.ms) { position: relative; }",
         ".haut { display: flex; align-items: baseline; gap: calc(14px * var(--p-z)); flex-wrap: wrap; }",
         ".temp { font-family: var(--p-num); font-weight: 300; font-size: calc(46px * var(--p-z)); line-height: 1; }",
         ".ciel { font-size: calc(18px * var(--p-z)); }",
@@ -66,15 +67,18 @@
         return;
       }
       var n = m.maintenant;
-      if (lieu) el("div", "lieu", c, lieu);
-      var haut = el("div", "haut", c);
+      // 0.94.0 : le ciel dessiné derrière la température, arrêté quand la page est cachée ou le mur en veille (meteo-scene.js).
+      var cadre = el("div", "cadre", c);
+      meteoSceneMonter(cadre, meteoSceneType(n.code, n.jour), true);
+      if (lieu) el("div", "lieu", cadre, lieu);
+      var haut = el("div", "haut", cadre);
       el("span", "temp", haut, piecesDeg(n.temp));
       el("span", "ciel", haut, piecesCiel(n.code));
       var det = [];
       if (typeof n.ressentie === "number") det.push("ressenti " + piecesDeg(n.ressentie));
       if (typeof n.ventKmh === "number") det.push("vent " + Math.round(n.ventKmh) + " km/h");
       if (typeof n.humidite === "number") det.push("humidité " + Math.round(n.humidite) + " %");
-      if (det.length) el("div", "details", c, det.join(" · "));
+      if (det.length) el("div", "details", cadre, det.join(" · "));
       var heures = (Array.isArray(m.heures) ? m.heures : []).slice(0, 8);
       if (heures.length) {
         var hs = el("div", "heures", c);

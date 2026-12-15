@@ -24,7 +24,11 @@
   var METEO_MUR_HA = { "sunny": "soleil", "clear-night": "lune", "partlycloudy": "peu", "cloudy": "nuage", "fog": "brouillard", "rainy": "pluie", "pouring": "forte",
     "lightning": "orage", "lightning-rainy": "orage", "snowy": "neige", "snowy-rainy": "neige", "hail": "grele", "windy": "vent", "windy-variant": "vent", "exceptional": "alerte" };
   var TOILE_METEO_CSS = [
-    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 28px 40px 48px; display: flex; flex-direction: column; gap: 26px; font-size: 24px; }",
+    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 28px 40px 80px; display: flex; flex-direction: column; gap: 26px; font-size: 24px; }",
+    // 0.94.0 : le ciel dessiné derrière la température (meteo-scene.js) ; la scène remplit le cadre, le texte passe devant.
+    ".meteo-mur .m-hero { position: relative; flex: none; min-height: 400px; display: flex; align-items: flex-end; overflow: hidden; border-radius: 28px; border: 1px solid var(--t-line); background: var(--t-card); }",
+    ".meteo-mur .m-hero > .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }",
+    ".meteo-mur .m-hero .m-tete { position: relative; z-index: 1; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 36px 30px; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45); }",
     ".meteo-mur .m-tete { display: flex; align-items: center; gap: 28px; }",
     ".meteo-mur .m-temp { font-family: var(--t-num); font-size: 132px; font-weight: 300; line-height: 1; }",
     ".meteo-mur .m-ciel { display: flex; flex-direction: column; gap: 6px; } .meteo-mur .m-ciel b { font-size: 34px; font-weight: 500; } .meteo-mur .m-ciel span { color: var(--t-dim); font-size: 24px; }",
@@ -35,7 +39,7 @@
     ".meteo-mur .m-vig.jaune { border-color: #d8b13a; } .meteo-mur .m-vig.orange { border-color: #e8833a; } .meteo-mur .m-vig.rouge { border-color: var(--t-red); }",
     ".meteo-mur .m-vig b { font-size: 28px; } .meteo-mur .m-petit { color: var(--t-dim); font-size: 21px; }",
     ".meteo-mur .m-barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; }",
-    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
+    ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; transition: height 0.6s ease-out; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
     ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
     ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
     ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg { width: 48px; height: 48px; fill: var(--t-fg); }",
@@ -143,8 +147,11 @@
     var mt = m.maintenant || {};
     var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
     // En-tête : la température, le ciel, le ressenti, max et min.
-    var tete = el("div", "m-tete", w);
-    el("div", "m-temp", tete, meteoMurDeg(mt.temp));
+    var hero = el("div", "m-hero", w);
+    meteoSceneMonter(hero, meteoSceneType(mt.code != null ? mt.code : mt.condition, mt.jour), false);
+    var tete = el("div", "m-tete", hero);
+    var temp = el("div", "m-temp", tete, meteoMurDeg(mt.temp));
+    meteoSceneCompter(temp, meteoMurNombre(mt.temp), meteoMurDeg);
     var ciel = el("div", "m-ciel", tete);
     el("b", "", ciel, meteoMurCiel(mt.code, mt.jour) || "Météo");
     var sous = [];
@@ -152,7 +159,6 @@
     if (meteoMurNombre(auj.max) != null) sous.push("max " + meteoMurDeg(auj.max) + " · min " + meteoMurDeg(auj.min));
     el("span", "", ciel, sous.join(" · "));
     if (m.lieu && m.lieu.nom) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
-    meteoMurIcone(mt.code, mt.jour, tete);
     el("p", "m-phrase", w, meteoMurPhrase(m, now));
     // Vigilance (rien si verte).
     var vig = m.vigilance;
@@ -171,9 +177,11 @@
       var barres = el("div", "m-barres", p);
       pl.forEach(function (q) {
         var mm = Math.max(0, meteoMurNombre(q.mm) || 0), b = el("i", mm >= 0.1 ? "p" : "", barres);
-        b.style.height = Math.round(Math.min(mm / 2, 1) * 100) + "%";
+        b.dataset.h = String(Math.round(Math.min(mm / 2, 1) * 100));
+        b.style.height = b.dataset.h + "%";
         b.title = toileNombre(Math.round(mm * 10) / 10) + " mm";
       });
+      meteoSceneRemplir(barres);
       var lg = el("div", "m-legende", p);
       ["maint.", "+30 min", "+1 h", "+1 h 30", "+2 h"].forEach(function (t) { el("span", "", lg, t); });
     }

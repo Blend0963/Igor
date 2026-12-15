@@ -41,6 +41,7 @@
     ".panneau-notifs .n .n-va { flex: none; font-size: 21px; color: var(--t-blue); }",
     ".panneau-notifs .n .n-x { font-size: 24px; line-height: 1.35; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }",
     ".panneau-notifs .n.ouverte .n-x { display: block; -webkit-line-clamp: none; }",
+    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; align-self: flex-start; background: var(--t-card); }",
     ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
     ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-dim); }",
     ".panneau-notifs .n .effacer.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
@@ -64,6 +65,24 @@
     if (typeof a !== "number" || !isFinite(a) || a <= 0) return "";
     var d = new Date(a);
     return d.toDateString() === new Date().toDateString() ? hhmm(d) : pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hhmm(d);
+  }
+  // Ce que la notification ouvre quand on la touche : une note, l'agenda, ou (0.94.0) l'écran des mises à jour (`ouvrir: "maj"`).
+  function notifsOuvre(n) {
+    var v = n && (n.ouvrir || n.ouvre);
+    return v === "notes" || v === "agenda" || v === "maj" ? v : "";
+  }
+  // Les images d'une notification (0.94.0) : `images: [{ id }]`, servies par le site (jamais une adresse extérieure) ;
+  // une image qui ne se charge pas disparaît.
+  function notifsImages(parent, n, api) {
+    var l = n && Array.isArray(n.images) ? n.images.slice(0, 3) : [];
+    l.forEach(function (x) {
+      if (!x || typeof x.id !== "string" || !x.id) return;
+      var i = el("img", "n-img", parent);
+      i.alt = String(n.titre || "Image de la notification").slice(0, 120);
+      i.loading = "lazy";
+      i.src = api + "/toile/notifications/image/" + encodeURIComponent(x.id);
+      i.addEventListener("error", function () { i.remove(); });
+    });
   }
   function notifsVu() { try { return Number(window.localStorage.getItem(NOTIFS_VU)) || 0; } catch (e) { return 0; } }
   function notifsMarquerVu(a) { try { if (a > notifsVu()) window.localStorage.setItem(NOTIFS_VU, String(a)); } catch (e) { /* pas de stockage */ } }
@@ -131,10 +150,12 @@
           var haut = el("div", "n-haut", corps);
           el("span", "n-h", haut, notifsHeure(n.a));
           el("span", "n-t", haut, n.titre || "");
-          if (n.ouvre === "notes" || n.ouvre === "agenda") el("span", "n-va", haut, n.ouvre === "notes" ? "Ouvrir la note ›" : "Ouvrir l'agenda ›");
+          var va = notifsOuvre(n);
+          if (va) el("span", "n-va", haut, va === "notes" ? "Ouvrir la note ›" : va === "agenda" ? "Ouvrir l'agenda ›" : "Ouvrir les mises à jour ›");
           if (n.texte) notifsTexte(el("div", "n-x", corps), n.texte);
+          notifsImages(corps, n, o.api());
           corps.addEventListener("click", function () {
-            if (n.ouvre === "notes" || n.ouvre === "agenda") { fermerPanneau(); o.ouvrirOnglet(n.ouvre); return; }
+            if (va) { fermerPanneau(); o.ouvrirOnglet(va); return; }
             l.classList.toggle("ouverte");
           });
           var x = el("button", "effacer", l, "Effacer"); x.type = "button";

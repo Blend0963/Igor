@@ -491,16 +491,10 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   await saisir("http://exemple.test/page");
   check("une adresse en http : c'est dit (plus de silence)", /https/.test(await texte(page, ".ecran-b2 .etat-b2.err")) && (await page.evaluate(() => window.IgorToileB2.ouvert())) === "pages");
   await saisir("exemple.test/page");
-  await attendre(page, () => window.IgorToileB2.ouvert() === "lecture");
-  check("un domaine sans « https:// » : ouvert en https", (await dansToile(page, (r) => r.querySelector(".ecran-b2").dataset.url)) === "https://exemple.test/page");
-  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2 .non-lisible"));
-  check("une page « vide » : « Cette page ne se lit pas ici », pas un squelette de liens", (await texte(page, ".ecran-b2 .non-lisible .grand")) === "Cette page ne se lit pas ici" && !(await dansToile(page, (r) => !!r.querySelector(".lecture-b2 .lien, .ecran-b2 .lien"))));
-  check("« Ouvrir sur l'ordinateur du mur » en avant (fort, 64 px au moins)", await dansToile(page, (r) => { const b = r.querySelector(".ecran-b2 .ouvrir-ordi"); return !!b && b.classList.contains("fort") && b.textContent === "Ouvrir sur l'ordinateur du mur" && b.getBoundingClientRect().height >= 64; }));
-  check("sans voix dans le navigateur : « Lire » est caché (plus de bouton éteint)", await dansToile(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].filter((b) => b.textContent === "Lire").every((b) => b.hidden)));
-  await capture(page, "rep-page-vide.png");
-  await toucher(page, (r) => r.querySelector(".ecran-b2 .ouvrir-ordi"));
-  await page.waitForTimeout(400);
-  check("le bouton envoie la page à l'ordinateur du mur, sans texte de succès", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/page") && !/Ouvert sur l.ordinateur/.test(await texte(page, ".ecran-b2 .etat-b2")));
+  await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2"));
+  check("un domaine sans « https:// » : ouvert en https, sur l'ordinateur du mur", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/page"));
+  check("plus de lecteur : aucun écran de lecture ni bouton « Lire »", !(await dansToile(page, (r) => !!r.querySelector(".lecture-b2, .non-lisible, .ouvrir-ordi"))));
+  await capture(page, "rep-page-ordinateur.png");
   await accueil(page); await page.waitForTimeout(450);
   // Les Pages en panne.
   s.pagesStatut = 502;

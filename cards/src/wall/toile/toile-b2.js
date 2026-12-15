@@ -1,13 +1,13 @@
-  // ----- B2 sur la toile du mur : Bureau, Pages (le mode lecture), mini-lecteur de musique -----
+  // ----- B2 sur la toile du mur : Bureau, Pages, mini-lecteur de musique -----
   // Conception du 12 décembre 2026 (croquis 130, 131, 132). Trois écrans posés par-dessus la vue (jamais
   // sur la barre du bas, qui garde « Accueil ») :
   //  - Bureau (variante A, « colonne du jour ») : prochain rendez-vous et « Ouvrir le lien sur l'ordinateur »,
   //    l'agenda du jour, la liste « Travail », la séance (25/5), la réunion (notes Action/Décision), ce qui
   //    joue, ce qui vient de l'ordinateur ; en bas : Dicter une note, Vers l'ordinateur, Séance, Quitter Bureau ;
-  //  - Pages : épinglées, favoris, récentes, pages de l'administrateur (ouvertes dans le vrai navigateur),
+  //  - Pages : épinglées, favoris, récentes, pages de l'administrateur (ouvertes sur l'ordinateur du mur),
   //    une adresse ou « cherche-moi… » (recherche sur le web, plafonnée par le site) ;
-  //  - la lecture d'une page, servie par le site (texte et images relayées), avec son bandeau en bas :
-  //    Retour, Lire, Résumer, Au téléphone, Sur l'ordinateur, Taille, Fermer.
+  //  - (0.94.0) plus de lecteur : une page demandée s'ouvre sur l'ordinateur du mur, et la pastille de la barre
+  //    (toile-page.js) la résume, l'envoie au téléphone ou la ferme.
   // Tout texte passe par el() (textContent) ; aucune adresse d'image venue d'ailleurs : seulement les
   // identifiants du relais du site. B1 branche son interrupteur Maison/Travail sur window.IgorToileB2.
   var TOILE_B2_CSS = [
@@ -23,7 +23,6 @@
     ".ecran-b2 .rangee { display: flex; flex-wrap: wrap; gap: 14px; }",
     ".ecran-b2 .rangee button, .ecran-b2 .bas button { font-size: 28px; padding: 0 30px; min-height: 88px; border-radius: 44px; }",
     ".ecran-b2 button.fort { " + TOILE_CHOISI + " }",
-    ".ecran-b2 .non-lisible { align-items: flex-start; gap: 18px; padding: 30px 28px; }",
     ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--t-line); }",
     ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; }",
     ".ecran-b2 .piece-b2 { min-height: 120px; }",
@@ -39,16 +38,6 @@
     ".ecran-b2 .etat-b2 { color: var(--t-dim); font-size: 24px; min-height: 30px; }",
     ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
     ".ecran-b2 .note-r { font-size: 26px; } .ecran-b2 .note-r b { color: var(--t-amber); font-weight: 600; }",
-    // La lecture.
-    ".lecture-b2 .corps { --taille: 32px; font-size: var(--taille); line-height: 1.5; user-select: text; -webkit-user-select: text; }",
-    ".lecture-b2 .site { color: var(--t-mute); font-size: 22px; }",
-    ".lecture-b2 h1, .lecture-b2 h2, .lecture-b2 h3 { margin: 0.4em 0 0.2em; line-height: 1.2; }",
-    ".lecture-b2 h1 { font-size: 1.5em; } .lecture-b2 h2 { font-size: 1.25em; } .lecture-b2 h3 { font-size: 1.1em; }",
-    ".lecture-b2 p { margin: 0 0 0.7em; } .lecture-b2 p.puce::before { content: '• '; color: var(--t-dim); }",
-    ".lecture-b2 p.citation { border-left: 4px solid var(--t-line); padding-left: 18px; color: var(--t-dim); }",
-    ".lecture-b2 .lien { color: var(--t-blue); text-decoration: underline; cursor: pointer; }",
-    ".lecture-b2 img { max-width: 100%; max-height: 900px; object-fit: contain; border-radius: 16px; display: block; margin: 8px 0 16px; }",
-    ".lecture-b2 .resume { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 20px; padding: 18px 24px; font-size: 0.9em; }",
     // La musique seule sur la toile prend toute la hauteur (croquis 132, A : la grande pochette).
     ".pile .piece[data-type=musique]:only-child { flex: 1 1 auto; }",
     // Le mini-lecteur, en tête du panneau du son.
@@ -70,8 +59,7 @@
       c.musique = api() + "/toile/musique";
       c.toile = api() + "/toile";
       c.lien = function (url) { return ouvrirSurOrdinateur(url); };
-      c.lirePage = function (url) { ouvrirPage(url); };
-      // L'écran Musique du mur (toile-musique.js) : la pièce musique y mène (« Ouvrir la musique »).
+            // L'écran Musique du mur (toile-musique.js) : la pièce musique y mène (« Ouvrir la musique »).
       c.ouvrirMusique = function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); };
       return c;
     };
@@ -79,7 +67,7 @@
     var afficherDeBase = toile.afficherPlan.bind(toile);
     toile.afficherPlan = function (plan, question) {
       afficherDeBase(plan, question);
-      // Une réponse d'Igor se voit toujours : le Bureau, les Pages, la lecture ou la Musique se ferment devant
+      // Une réponse d'Igor se voit toujours : le Bureau, les Pages ou la Musique se ferment devant
       // elle, sauf quand le plan vise le Bureau (« Igor, je travaille »).
       if (plan && plan.ecran === "bureau") ouvrirBureau(false);
       else if (quoi) fermer();
@@ -132,6 +120,7 @@
     }
     function ouvrirSurOrdinateur(url) {
       return poster("/toile/pages/ouvrir", { url: String(url) }).then(function (j) {
+        if (j.envoye && toile.page) toile.page.relire();
         return j.envoye ? "" : "L'ordinateur du mur ne répond pas.";
       }, function (err) { return err === "privee" ? "Cette adresse est privée : elle ne s'ouvre pas d'ici (seulement depuis les pages d'administration)." : "Impossible d'ouvrir cette page."; });
     }
@@ -300,7 +289,7 @@
             var b = bouton(l, t, function () {
               if (x.sorte === "lien" && /^https:\/\//.test(String(x.texte))) ouvrirPage(String(x.texte));
             });
-            el("span", "", b, x.sorte === "lien" ? "Lien · toucher pour le lire" : "Texte");
+            el("span", "", b, x.sorte === "lien" ? "Lien · toucher pour l'ouvrir sur l'ordinateur" : "Texte");
           });
         }, function (s) {
           // Pas permis ici : rien à montrer. En panne : le dire, au lieu de cacher le bloc.
@@ -357,10 +346,10 @@
       el("div", "t", cherche, "Une adresse, ou ce que vous cherchez");
       var resultats = el("div", "liste-b2", cherche);
       saisie(cherche, "https://… ou « recettes de crêpes »", "Aller", function (v) {
-        if (/^https:\/\/\S+$/.test(v)) { ouvrirPage(v); return; }
+        if (/^https:\/\/\S+$/.test(v)) { ouvrirPage(v, dire); return; }
         // Une adresse d'un autre protocole : le dire. Une adresse sans « https:// » devant : on l'ajoute.
         if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/\s/.test(v)) { dire(B2_PAS_HTTPS, true); return; }
-        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v)) { ouvrirPage("https://" + v); return; }
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v)) { ouvrirPage("https://" + v, dire); return; }
         dire("Je cherche…");
         poster("/toile/page/chercher", { q: v.slice(0, 200) }).then(function (j) {
           dire("");
@@ -368,11 +357,8 @@
           var l = Array.isArray(j.resultats) ? j.resultats : [];
           if (!l.length) el("div", "vide", resultats, "Rien trouvé.");
           l.forEach(function (x) {
-            var b = bouton(resultats, piecesTexte(x.titre, 140), function () {
-              if (x.video) ouvrirSurOrdinateur(x.url).then(function (t) { dire(t); });
-              else ouvrirPage(x.url);
-            });
-            el("span", "", b, piecesTexte(x.site, 60) + (x.video ? " · vidéo, s'ouvre sur l'ordinateur" : ""));
+            var b = bouton(resultats, piecesTexte(x.titre, 140), function () { ouvrirPage(x.url, dire); });
+            el("span", "", b, piecesTexte(x.site, 60) + (x.video ? " · vidéo" : ""));
           });
         }, function (err) {
           dire(err === "plafond" ? "Assez de recherches pour aujourd'hui." : err === "non_reglee" ? "La recherche sur le web n'est pas réglée." : "La recherche ne répond pas.", true);
@@ -386,7 +372,7 @@
           el("div", "t", listes, s[1]);
           var ll = el("div", "liste-b2", listes);
           l.slice(0, 12).forEach(function (p) {
-            var b = bouton(ll, piecesTexte(p.titre, 120), function () { ouvrirPage(p.url); });
+            var b = bouton(ll, piecesTexte(p.titre, 120), function () { ouvrirPage(p.url, dire); });
             el("span", "", b, piecesTexte(String(p.url).replace(/^https:\/\/(www\.)?/, "").split("/")[0], 60));
           });
         });
@@ -396,9 +382,9 @@
           var la = el("div", "liste-b2", listes);
           adm.forEach(function (p) {
             var b = bouton(la, piecesTexte(p.nom, 60), function () {
-              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); }, function () { dire("Impossible d'ouvrir cette page.", true); });
+              poster("/toile/pages/ouvrir", { id: String(p.id) }).then(function (r2) { dire(r2.envoye ? "" : "L'ordinateur du mur ne répond pas.", !r2.envoye); if (r2.envoye && toile.page) toile.page.relire(); }, function () { dire("Impossible d'ouvrir cette page.", true); });
             });
-            el("span", "", b, "Navigateur de l'ordinateur");
+            el("span", "", b, "S'ouvre sur l'ordinateur");
           });
         }
         if (!listes.children.length) el("div", "moyen", listes, "Aucune page gardée pour l'instant.");
@@ -409,108 +395,17 @@
       bouton(e.bas, "Fermer", fermer, "fort");
     }
 
-    // ===== la lecture d'une page =====
-    var historique = [], autoOuvertes = {};
-    function ouvrirPage(url, retour) {
+    // ===== l'ouverture d'une page =====
+    // 0.94.0 (croquis 136) : plus de lecteur dans le mur. Toute page demandée part à l'ordinateur du mur
+    // (POST /toile/pages/ouvrir) ; tant qu'elle est ouverte, la pastille de la barre (toile-page.js) propose
+    // Résumer, au téléphone et fermer. Un refus se dit sur la barre ; sur l'écran des Pages, à l'endroit habituel.
+    function ouvrirPage(url, dire) {
       // Une adresse qui n'est pas en https ne s'ouvre pas : le dire (sur l'écran Pages), au lieu de ne rien faire.
       if (!/^https:\/\/\S+$/.test(String(url))) { ouvrirPages(B2_PAS_HTTPS); return; }
-      if (!retour && quoi === "lecture" && ecran && ecran.dataset.url) historique.push(ecran.dataset.url);
-      if (quoi !== "lecture") historique = [];
-      var e = nouvelEcran("lecture", "Lecture…", "lecture-b2");
-      ecran.dataset.url = url;
-      var dire = etat(e.corps);
-      var taille = Number(window.localStorage && localStorage.getItem("igor.mur.taille")) || 32;
-      e.corps.style.setProperty("--taille", taille + "px");
-      var page = null;
-      bouton(e.bas, "Retour", function () {
-        var p = historique.pop();
-        if (p) ouvrirPage(p, true); else ouvrirPages();
-      });
-      var lire = bouton(e.bas, "Lire", function () {
-        if (!page || !window.speechSynthesis) return;
-        var s = window.speechSynthesis;
-        if (s.speaking) { s.cancel(); lire.textContent = "Lire"; return; }
-        var u = new SpeechSynthesisUtterance(String(page.texte || "").slice(0, 20000));
-        u.lang = page.langue || "fr-FR";
-        u.onend = function () { lire.textContent = "Lire"; };
-        s.speak(u); lire.textContent = "Arrêter";
-      });
-      // Sans voix dans ce navigateur, pas de bouton (plutôt qu'un bouton éteint sans explication).
-      lire.hidden = !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function";
-      var deLecture = [lire];
-      // Une page qui ne se lit pas (une application, un moteur de recherche, une adresse refusée) : le dire en
-      // grand, avec « Ouvrir sur l'ordinateur du mur » en avant, plutôt qu'un squelette de liens.
-      var pasLisible = function (pourquoi) {
-        deLecture.forEach(function (b) { b.hidden = true; });
-        var b = el("div", "bloc non-lisible", e.corps);
-        el("div", "grand", b, "Cette page ne se lit pas ici");
-        el("div", "moyen", b, pourquoi);
-        // 0.90.0 : plutôt que d'attendre un toucher, la page s'ouvre d'elle-même sur l'ordinateur du mur (une seule
-        // fois par adresse en 2 min : « Retour » ne la rouvre pas). Une courte mention dit ce qui s'est passé ;
-        // le bouton reste, pour réessayer.
-        var mention = el("div", "moyen mention-ordi", b);
-        var t0 = autoOuvertes[url];
-        if (t0 && Date.now() - t0 < 120000) mention.hidden = true;
-        else {
-          autoOuvertes[url] = Date.now();
-          mention.textContent = "Ouverture sur l'ordinateur du mur…";
-          ouvrirSurOrdinateur(url).then(function (t) { mention.textContent = t; });
-        }
-        var rg = el("div", "rangee", b);
-        bouton(rg, "Ouvrir sur l'ordinateur du mur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); e.corps.scrollTop = 0; }); }, "fort ouvrir-ordi");
-      };
-      deLecture.push(bouton(e.bas, "Résumer", function () {
-        dire("Igor résume…");
-        poster("/toile/page/resumer", { url: url }).then(function (j) {
-          dire("");
-          var b = el("div", "resume", null, piecesTexte(j.resume, 1500));
-          e.corps.insertBefore(b, e.corps.children[2] || null);
-        }, function (err) { dire(err === "plafond" ? "Assez de résumés pour aujourd'hui." : err === "non_reglee" ? "Le résumé n'est pas réglé." : "Le résumé n'a pas pu se faire.", true); });
-      }));
-      bouton(e.bas, "Au téléphone", function () {
-        poster("/toile/page/telephone", { url: url }).then(function (j) { dire(j.envoye ? "" : "Aucun téléphone joignable.", !j.envoye); }, function (err) { dire(err === "privee" ? "Cette adresse est privée : elle ne part pas au téléphone." : "L'envoi n'est pas passé.", true); });
-      });
-      bouton(e.bas, "Sur l'ordinateur", function () { ouvrirSurOrdinateur(url).then(function (t) { dire(t); }); });
-      bouton(e.bas, "Épingler", function () {
-        poster("/toile/pages", { ou: "epinglees", url: url, titre: page ? String(page.titre).slice(0, 200) : url.slice(0, 200), garder: true }).then(function () { dire("Épinglée."); }, function (err) { dire(err === "trop" ? "Trop de pages épinglées." : "L'épingle n'a pas tenu.", true); });
-      });
-      deLecture.push(bouton(e.bas, "Taille", function () {
-        taille = taille >= 44 ? 26 : taille + 6;
-        e.corps.style.setProperty("--taille", taille + "px");
-        try { localStorage.setItem("igor.mur.taille", String(taille)); } catch (x) { /* rien */ }
-      }));
-      bouton(e.bas, "Fermer", fermer, "fort");
-      demander("/toile/page?url=" + encodeURIComponent(url)).then(function (j) {
-        if (quoi !== "lecture" || !ecran || ecran.dataset.url !== url) return;
-        page = j.page;
-        e.nom.textContent = piecesTexte(page.titre, 120);
-        el("div", "site", e.corps, piecesTexte(page.site, 80));
-        if (page.nature === "video") el("div", "moyen", e.corps, "C'est une vidéo : « Sur l'ordinateur » l'ouvre dans le vrai navigateur.");
-        if (page.nature === "compte") el("div", "moyen", e.corps, "Cette page demande un compte : « Sur l'ordinateur » l'ouvre dans le vrai navigateur.");
-        if (page.nature === "vide") { pasLisible("C'est une page à utiliser (une recherche, un formulaire, une application), pas un texte à lire."); return; }
-        (Array.isArray(page.blocs) ? page.blocs : []).slice(0, 600).forEach(function (b) {
-          if (b.g === "titre") { el("h" + Math.min(3, Math.max(1, Number(b.n) || 2)), "", e.corps, piecesTexte(b.t, 300)); return; }
-          if (b.g === "image") {
-            var i = el("img", "", e.corps); i.alt = piecesTexte(b.alt || "", 200); i.loading = "lazy";
-            i.src = api() + "/toile/page/image/" + encodeURIComponent(b.src);
-            i.addEventListener("error", function () { i.remove(); });
-            return;
-          }
-          if (b.g !== "para") return;
-          var p = el("p", (b.puce ? "puce" : "") + (b.citation ? " citation" : ""), e.corps);
-          (Array.isArray(b.s) ? b.s : []).forEach(function (s) {
-            if (s.lien && /^https:\/\//.test(String(s.lien))) {
-              var a = el("span", "lien", p, piecesTexte(s.t, 2000));
-              a.addEventListener("click", function () { ouvrirPage(String(s.lien)); });
-            } else p.appendChild(document.createTextNode(piecesTexte(s.t, 4000)));
-          });
-        });
-      }, function (s) {
-        if (quoi !== "lecture" || !ecran || ecran.dataset.url !== url) return;
-        e.nom.textContent = "Page";
-        if (s === 422) pasLisible("Le mode lecture ne peut pas la servir.");
-        else if (s === 403) dire("La lecture n'est pas permise sur ce mur.", true);
-        else toilePanne(e.corps, function () { ouvrirPage(url, true); }, "La page ne répond pas");
+      ouvrirSurOrdinateur(String(url)).then(function (t) {
+        if (t) { if (dire) dire(t, true); else if (toile.page) toile.page.dire(t, true); return; }
+        if (dire) dire("");
+        if (quoi === "pages") fermer();
       });
     }
 

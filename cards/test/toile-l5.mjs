@@ -108,31 +108,23 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   await context.close();
 }
 
-// ========== 4. Une page qui ne se lit pas ==========
+// ========== 4. Une page demandée part à l'ordinateur (0.94.0 : plus de lecteur dans le mur) ==========
 {
-  const s = { ouverts: [], statutPage: 200 };
+  const s = { ouverts: [] };
   const routes = (p, m, corps) => {
     if (p === "/toile/pages" && m === "GET") return [200, { epinglees: [], recentes: [], admin: [] }];
     if (p === "/toile/pages/ouvrir" && m === "POST") { s.ouverts.push(corps); return [200, { envoye: true }]; }
-    if (p === "/toile/page") return s.statutPage === 200 ? [200, { page: { titre: "Une appli", site: "exemple.test", langue: "fr", nature: "vide", blocs: [], texte: "" } }] : [s.statutPage, { error: "non" }];
+    if (p === "/toile/pages/etat") return [200, { ouverte: s.ouverts.length > 0, url: (s.ouverts[0] || {}).url, site: "exemple.test" }];
     return undefined;
   };
-  for (const [nom, statut] of [["nature vide", 200], ["422", 422]]) {
-    s.statutPage = statut; s.ouverts = [];
-    const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, routes });
-    await attendre(page, () => !!window.IgorToileB2, 6000);
-    await page.evaluate((u) => window.IgorToileB2.ouvrirPage(u), "https://exemple.test/appli");
-    await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".non-lisible .mention-ordi"), 6000);
-    await page.waitForTimeout(500);
-    check("page " + nom + " : ouverte d'elle-même sur l'ordinateur du mur", s.ouverts.length === 1 && s.ouverts[0].url === "https://exemple.test/appli");
-    check("page " + nom + " : le grand message, sans texte de succès", (await texte(page, ".non-lisible .grand")) === "Cette page ne se lit pas ici" && (await texte(page, ".non-lisible .mention-ordi")).trim() === "");
-    if (nom === "nature vide") await capture(page, "L5-page-ouverte-ordinateur.png");
-    await toucher(page, (r) => r.querySelector(".ouvrir-ordi"));
-    await page.waitForTimeout(400);
-    check("page " + nom + " : le bouton reste, pour la rouvrir à la main", s.ouverts.length === 2);
-    check("page " + nom + " : aucune erreur de la page", !site.erreurs);
-    await context.close();
-  }
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, routes });
+  await attendre(page, () => !!window.IgorToileB2, 6000);
+  await page.evaluate((u) => window.IgorToileB2.ouvrirPage(u), "https://exemple.test/appli");
+  await page.waitForTimeout(700);
+  check("une page demandée : une seule ouverture sur l'ordinateur du mur, sans lecteur", s.ouverts.length === 1 && s.ouverts[0].url === "https://exemple.test/appli" && !(await dansToile(page, (r) => !!r.querySelector(".lecture-b2, .non-lisible"))));
+  check("la pastille de la page apparaît dans la barre", await dansToile(page, (r) => { const p = r.querySelector(".barre .page-pastille"); return !!p && !p.hidden; }));
+  check("aucune erreur de la page", !site.erreurs);
+  await context.close();
 }
 
 // ========== 4 bis. Les cartes « En ce moment » sont des boutons ==========

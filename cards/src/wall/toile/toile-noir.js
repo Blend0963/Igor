@@ -12,6 +12,7 @@
     var eteinte = false, manuel = false, eveille = 0, minuterie = null, avaleJusqua = 0;
     function decider() {
       n.hidden = !(manuel || (eteinte && Date.now() >= eveille));
+      meteoSceneRaison("veille", !n.hidden); // le ciel dessiné de la météo s'arrête quand le mur est au noir
       if (!n.hidden) { var r = toile.r || (parent.getRootNode && parent.getRootNode()); if (r && r.appendChild && n.parentNode !== r) r.appendChild(n); }
     }
     function toucher() { eveille = Date.now() + TOILE_NOIR_MS; decider(); }

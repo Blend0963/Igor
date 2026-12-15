@@ -103,6 +103,7 @@ wall/toile/toile-minuteurs.js
 wall/toile/piece-tableau.js
 wall/toile/piece-texte.js
 shared/pieces/pieces-style.js
+shared/pieces/meteo-scene.js
 shared/pieces/pieces-boutons.js
 shared/pieces/piece-meteo.js
 shared/pieces/piece-question.js
@@ -122,6 +123,7 @@ shared/pieces/igor-composition.js
 wall/toile/piece-explorer.js
 wall/toile/toile-verrou.js
 wall/toile/toile-barre.js
+wall/toile/toile-page.js
 wall/toile/toile-son.js
 wall/toile/toile-veille.js
 wall/toile/toile-notifications.js
@@ -152,6 +154,7 @@ wall/toile/toile-conversation.js
 wall/toile/toile-dite.js
 wall/toile/toile-vocal.js
 wall/toile/toile-meteo.js
+wall/toile/toile-maj.js
 wall/toile/toile-onglets.js
 wall/toile/igor-toile.js
 shared/register.js
