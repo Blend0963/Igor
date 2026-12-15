@@ -67,6 +67,7 @@ class Site:
         self._now = now
         self.cle = cle
         self.device_id = device_id
+        self.session = True   # dernière réponse de `vivant` : la session de la page est-elle connue du site ?
         self.decalage_ms = 0  # heure du site moins heure d'ici
 
     def maintenant_ms(self) -> int:
@@ -176,10 +177,18 @@ class Site:
 
     def vivant(self):
         """Depuis combien de ms la page du kiosque n'a rien demandé au site (None : jamais vue depuis son démarrage)."""
-        v = self._appel("POST", "/site/app/mur/api/vivant", b"{}").get("muette_ms")
+        reponse = self._appel("POST", "/site/app/mur/api/vivant", b"{}")
+        # `session` : le site reconnaît-il la session de la page ? Absent (site plus ancien) : on suppose que oui.
+        self.session = reponse.get("session") is not False
+        v = reponse.get("muette_ms")
         if v is None or (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
             return v
         raise SiteErreur(200, None, "réponse illisible")
+
+    def page(self, ouverte: bool) -> None:
+        """La fenêtre web du mur s'est ouverte ou fermée (geste, croix, plantage) : le site l'oublie."""
+        corps = json.dumps({"ouverte": bool(ouverte)}, separators=(",", ":")).encode()
+        self._appel("POST", "/site/app/mur/api/page", corps)
 
     def recu(self, ids: list) -> None:
         for i in range(0, len(ids), PAQUET_RECU):
