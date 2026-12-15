@@ -142,3 +142,24 @@ describe("l'aiguillage vers le modèle en ligne", () => {
     expect(choisirParole({ modeleDemande: "igor-local", dit: false, images: false, message: "crée une automatisation", env: URL })).toBeUndefined();
   });
 });
+
+describe("mesure de la consigne de la parole", () => {
+  it("dit la taille de chaque partie, la personnalité, la maison et les lumières ôtées des consignes", async () => {
+    const { ligneConsigne } = await import("./parole-locale.js");
+    const l = ligneConsigne({ stable: "x".repeat(3500), personnalite: "p".repeat(350), maison: "m".repeat(700), outils: [{ a: 1 }], historique: ["bonjour", "salut"], contexte: "c".repeat(35) });
+    expect(l).toContain("consignes 700,");
+    expect(l).toContain("personnalité 100,");
+    expect(l).toContain("maison 200,");
+    expect(l).toContain("lumières 0,");
+    expect(l).toContain("(1)");
+    expect(l).toContain("(2 messages)");
+    expect(l).toContain("contexte 10");
+  });
+
+  it("lit les temps de llama.cpp, et rien quand ils manquent", async () => {
+    const { ligneLecture } = await import("./parole-locale.js");
+    expect(ligneLecture({ prompt_n: 1200, prompt_ms: 5400, cache_n: 19000, predicted_n: 40, predicted_ms: 1050 })).toBe("[parole] lu 1200 jetons en 5.4 s (19000 en cache), écrit 40 en 1.1 s");
+    expect(ligneLecture(undefined)).toBeNull();
+    expect(ligneLecture({ prompt_n: "beaucoup" })).toBeNull();
+  });
+});

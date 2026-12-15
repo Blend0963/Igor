@@ -1,3 +1,7 @@
+## 0.92.6 — Mesurer la consigne de la voix locale
+
+- **Le journal dit maintenant ce que lit la voix locale** : à chaque question, une ligne `[parole] consigne ≈ … jetons` donne la taille de chaque partie (consignes d'Igor, personnalité, maison, lumières, outils, historique, contexte), et une ligne `[parole] lu … jetons en … s` dit ce que le modèle a vraiment relu et écrit, et en combien de temps. Rien ne change dans les réponses : c'est pour décider quoi raccourcir afin qu'Igor réponde plus vite.
+
 ## 0.92.5 — Le local d'abord, Mistral seulement quand il le faut
 
 - **La transcription passe par votre Whisper** : nouveau réglage dans Réglages d'Igor › Modèles › « La transcription : adresse » (par exemple `http://<machine IA>:8178`). Une fois réglé, tout ce que vous dites (téléphone, autoradio, mur, Home Assistant) est transcrit par le Whisper de la maison. Mistral ne sert plus qu'en secours si Whisper ne répond pas (le journal le dit) ; la dictée en direct chez Mistral est laissée de côté, le téléphone envoie l'enregistrement entier.

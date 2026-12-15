@@ -132,6 +132,39 @@ export function ligneTemps(modele: "local" | "en_ligne", ms: number, repli = fal
   return `[temps] voix modele=${modele} ms=${Math.max(0, Math.round(ms))}${repli ? " repli=en_ligne" : ""}`;
 }
 
+/** Jetons estimés d'un texte (≈ 3,5 caractères par jeton en français). */
+function jetons(t: string | undefined): number {
+  return Math.round((t?.length ?? 0) / 3.5);
+}
+
+/**
+ * La taille de la consigne de la parole, partie par partie (jetons estimés) : pour savoir quoi raccourcir.
+ * `consignes` est le reste de la partie stable (instructions d'Igor), sans la personnalité, la maison ni les lumières.
+ */
+export function ligneConsigne(p: { stable: string; personnalite?: string; maison?: string; lumieres?: string; outils: unknown[]; historique: string[]; contexte?: string }): string {
+  const stable = jetons(p.stable);
+  const personnalite = jetons(p.personnalite);
+  const maison = jetons(p.maison);
+  const lumieres = jetons(p.lumieres);
+  const outils = jetons(JSON.stringify(p.outils));
+  const historique = jetons(p.historique.join("\n"));
+  const contexte = jetons(p.contexte);
+  const consignes = Math.max(0, stable - personnalite - maison - lumieres);
+  const total = stable + outils + historique + contexte;
+  return `[parole] consigne ≈ ${total} jetons : consignes ${consignes}, personnalité ${personnalite}, maison ${maison}, lumières ${lumieres}, outils ${outils} (${p.outils.length}), historique ${historique} (${p.historique.length} messages), contexte ${contexte}`;
+}
+
+/** Ce que llama.cpp dit avoir lu et écrit pour un appel (`timings` du dernier morceau du flux), ou null. */
+export function ligneLecture(timings: unknown): string | null {
+  if (!timings || typeof timings !== "object") return null;
+  const t = timings as Record<string, unknown>;
+  const n = (k: string) => (typeof t[k] === "number" && Number.isFinite(t[k]) ? (t[k] as number) : undefined);
+  const lus = n("prompt_n"), lusMs = n("prompt_ms"), ecrits = n("predicted_n"), ecritsMs = n("predicted_ms"), cache = n("cache_n");
+  if (lus === undefined || lusMs === undefined) return null;
+  const s = (ms: number | undefined) => ((ms ?? 0) / 1000).toFixed(1);
+  return `[parole] lu ${lus} jetons en ${s(lusMs)} s (${cache ?? 0} en cache), écrit ${ecrits ?? 0} en ${s(ecritsMs)} s`;
+}
+
 /** Le délai d'un réchauffage : le temps de lire une longue consigne une première fois (≈ 70 s pour 20 000 jetons). */
 export const RECHAUFFAGE_DELAI_MS = 180_000;
 
