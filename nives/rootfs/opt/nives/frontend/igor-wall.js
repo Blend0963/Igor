@@ -25841,6 +25841,10 @@
     ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
     ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
     ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
+    // 0.93.2 : « Éteindre » passe tout à droite des pilules, juste à gauche de « Demander à Igor » (les autres modules
+    // ajoutent leurs boutons après lui : `order` le garde en dernier, la marge automatique le pousse contre « Demander »).
+    ".barre > .gauche { flex: 1 1 auto; }",
+    ".barre > .gauche > .veille { order: 99; margin-left: auto; }",
     ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 22px 0 18px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 24px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; }",
     ".barre > .demande .insec { white-space: nowrap; }",
     ".barre > .demande .oeil { width: 32px; height: 32px; border-color: #fff; flex: none; } .barre > .demande .oeil i { background: #fff; }"

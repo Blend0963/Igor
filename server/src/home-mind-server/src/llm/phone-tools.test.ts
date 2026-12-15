@@ -175,6 +175,22 @@ describe("running a phone tool", () => {
     expect(second.chips).toEqual([{ kind: "set", label: "Téléphone · appel lancé" }]);
   });
 
+  it("puts the call on speaker when it is asked from another device than the phone", async () => {
+    const { phone, asked } = fakePhone({ capacites: ["appels"] });
+    await runPhoneTool("phone_appeler", { numero: "0612345678" }, { phone, userId: OWNER, deviceId: "tablette-1", conversationId: conv, turnId: "t1" });
+    await runPhoneTool("phone_appeler", { numero: "0612345678" }, { phone, userId: OWNER, deviceId: "tablette-1", conversationId: conv, turnId: "t2", userMessage: "oui" });
+    expect(asked).toEqual([{ deviceId: "tel-1", nom: "appeler", args: { numero: "0612345678", hautParleur: true } }]);
+    // Answering a ringing call from the tablet: on speaker too.
+    await runPhoneTool("phone_appel", { action: "repondre" }, { phone, userId: OWNER, deviceId: "tablette-1", conversationId: conv, turnId: "t3" });
+    expect(asked[1]).toMatchObject({ nom: "appel_repondre", args: { hautParleur: true } });
+  });
+
+  it("leaves the call on the earpiece when it is asked from the phone itself", async () => {
+    const { phone, asked } = fakePhone({ capacites: ["appels"] });
+    await runPhoneTool("phone_appel", { action: "repondre" }, { phone, userId: OWNER, deviceId: "tel-1", conversationId: conv, turnId: "t1" });
+    expect(asked).toEqual([{ deviceId: "tel-1", nom: "appel_repondre", args: {} }]);
+  });
+
   it("does not send an SMS whose text changed since the preview", async () => {
     const { phone, asked } = fakePhone({ capacites: ["sms"] });
     const preview = await runPhoneTool("phone_sms", { action: "envoyer", numero: "0612345678", nom: "Paul", texte: "J'arrive" }, { phone, userId: OWNER, conversationId: conv, turnId: "t1" });

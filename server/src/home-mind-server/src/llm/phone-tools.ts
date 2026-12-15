@@ -546,7 +546,10 @@ export async function runPhoneTool(name: string, input: Args, turn: PhoneTurn): 
     }
   }
 
-  const answer = await phone.ask(target.id, p.nom, p.args).catch((): PhoneAnswer => ({ ok: false, erreur: "echec" }));
+  // Asked from another device (the tablet, the wall): the person is not holding the phone, so the call goes on speaker.
+  const ailleurs = turn.deviceId !== undefined && turn.deviceId !== target.id;
+  const args = ailleurs && (p.nom === "appeler" || p.nom === "appel_repondre") ? { ...p.args, hautParleur: true } : p.args;
+  const answer = await phone.ask(target.id, p.nom, args).catch((): PhoneAnswer => ({ ok: false, erreur: "echec" }));
   if (!answer.ok) {
     const detail = typeof answer.message === "string" && answer.message.trim() ? ` (${answer.message.trim().slice(0, 160)})` : "";
     return { result: { error: (ERRORS[answer.erreur] ?? ERRORS.echec) + detail + NOTHING_DONE }, log: `${name} ${p.action} : échec (${answer.erreur})`, chips: [] };

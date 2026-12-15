@@ -1,3 +1,8 @@
+## 0.93.2 — Appel en haut-parleur depuis la tablette ; bouton Éteindre du mur à droite
+
+- **Quand vous demandez à Igor d'appeler quelqu'un (ou de décrocher) depuis la tablette ou un autre appareil que le téléphone, l'appel passe maintenant en haut-parleur** sur le téléphone, comme depuis le mur. Demandé depuis le téléphone lui-même, l'appel reste en mode combiné.
+- **Mur : le bouton rouge qui éteint l'écran est maintenant tout à droite des boutons de la barre**, juste à gauche de « Demander à Igor », à l'écart des autres.
+
 ## 0.93.1 — Mur : plus de bande vide au-dessus de la barre
 
 - **Le contenu des écrans du mur n'est plus coupé net au-dessus de la barre du bas** : l'Accueil, la Maison et la liste des récents descendent maintenant jusqu'en bas de l'écran, et ce qui défile s'efface en douceur juste au-dessus de la barre, au lieu de s'arrêter sur une bande vide. La fin de chaque page reste lisible au-dessus de la barre.
