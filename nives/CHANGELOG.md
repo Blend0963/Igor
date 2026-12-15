@@ -1,9 +1,9 @@
-## 0.90.6 — Les notifications du téléphone sur le mur
+## 0.90.6 — Le téléphone sur le mur
 
 - **La cloche du mur montre aussi les notifications de votre téléphone** (WhatsApp, SMS…), dans une section « Téléphone » : l'application, l'expéditeur, le texte et l'heure, avec le nombre de non lus. Seulement quand la clé est posée, et seulement celles du téléphone du propriétaire du mur. Le site ne les garde qu'en mémoire (ni disque, ni journal, ni Home Assistant, ni Igor).
 - **Téléphone au mur** : icône « Téléphone » dans la barre, avec Composer (clavier), Contacts (recherche) et Récents ; l'appel part du téléphone, en haut-parleur. Bandeau d'appel en haut du mur : qui appelle, Décrocher / Refuser ; pendant l'appel, la durée et Raccrocher. Dans la cloche, « Répondre » et « Marquer lu » sur les messages du téléphone (30 au plus).
 - **Appel entrant, clé posée** : Igor baisse ce qui joue et dit dans les enceintes « Appel de … Je décroche ? ». Répondez « oui », « non » ou « laisse sonner » (compris sans l'IA). Pendant l'appel, Igor se tait et n'agit pas sur ce qu'il entend ; à la fin, le son revient. Il faut la nouvelle version de l'application du téléphone (haut-parleur, état d'appel envoyé à la maison).
-- **Testé** : essais du cœur (clé posée, clé retirée) et banc de la cloche. **Pas encore sur le vrai mur.**
+- **Testé** : essais du cœur (4151 passent) et bancs du mur ; un point du banc échoue encore (« Réponse envoyée » ne s'affiche pas après l'envoi). **Rien n'est essayé sur le vrai mur ni le vrai téléphone.**
 
 ## 0.90.5 — La barre du mur en icônes
 
