@@ -4,7 +4,7 @@
  * - Entrée par la main (l'écran Bureau) et par la voix (« Igor, je travaille », « j'ai fini » : niveau 1, sans
  *   modèle) ; jamais seul.
  * - Ne pas déranger : pendant le Bureau, les annonces non urgentes de la maison (la voix des rappels) sont
- *   retenues et dites à la pause (ou à la fin du Bureau) ; l'alarme, la fumée, les fuites d'eau et la sonnette
+ *   retenues et dites à la pause (ou à la fin du Bureau) ; l'alarme, la fumée, les fuites d'eau, la sonnette et un appel
  *   passent toujours (`URGENTES`).
  * - Concentration : séances 25/5 réglables (5 à 90 / 1 à 30 min) ; la fin d'une séance est muette (B) : l'écran
  *   le montre, rien ne sonne.
@@ -29,7 +29,8 @@ import type { NotesStore } from "../notes/store.js";
 import { cases } from "../notes/markdown.js";
 import { resoudreAgenda, trouverListe } from "../pieces/resolveurs-vie.js";
 
-export const URGENTES = new Set(["alarme", "fumee", "fumée", "fuite", "eau", "sonnette", "securite", "alerte"]);
+export { URGENTES } from "./annonces-maison.js";
+import { URGENTES } from "./annonces-maison.js";
 export const RETENUES_MAX = 20;
 
 export interface Seance { debut: number; travail: number; pause: number }

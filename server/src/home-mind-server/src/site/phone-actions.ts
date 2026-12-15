@@ -67,8 +67,9 @@ const ACTIONS_ = {
     arguments: z.object({ requete: said(60) }).strict(),
     resultat: z.object({ contacts: z.array(z.object({ nom: text(100), numeros: z.array(z.object({ numero: numeroLu, type: text(30) })).max(10) })).max(10) }),
   },
-  appeler: { capacite: "appels", arguments: z.object({ numero }).strict(), resultat: nothing },
-  appel_repondre: { capacite: "appels", arguments: empty, resultat: nothing },
+  // `hautParleur` (faux par défaut) : le téléphone met le haut-parleur une fois l'appel lancé ou pris (le mur, l'appel entrant).
+  appeler: { capacite: "appels", arguments: z.object({ numero, hautParleur: z.boolean().optional() }).strict(), resultat: nothing },
+  appel_repondre: { capacite: "appels", arguments: z.object({ hautParleur: z.boolean().optional() }).strict(), resultat: nothing },
   appel_raccrocher: { capacite: "appels", arguments: empty, resultat: nothing },
   appel_en_cours: {
     capacite: "appels",

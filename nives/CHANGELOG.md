@@ -1,3 +1,11 @@
+## 0.90.6 — Le téléphone sur le mur
+
+- **La cloche du mur montre aussi les notifications de votre téléphone** (WhatsApp, SMS…), dans une section « Téléphone » : l'application, l'expéditeur, le texte et l'heure, avec le nombre de non lus. Seulement quand la clé est posée, et seulement celles du téléphone du propriétaire du mur. Le site ne les garde qu'en mémoire (ni disque, ni journal, ni Home Assistant, ni Igor).
+- **Téléphone au mur** : icône « Téléphone » dans la barre, avec Composer (clavier), Contacts (recherche) et Récents ; l'appel part du téléphone, en haut-parleur. Bandeau d'appel en haut du mur : qui appelle, Décrocher / Refuser ; pendant l'appel, la durée et Raccrocher. Dans la cloche, « Répondre » et « Marquer lu » sur les messages du téléphone (30 au plus).
+- **Appel entrant, clé posée** : Igor baisse ce qui joue et dit dans les enceintes « Appel de … Je décroche ? ». Répondez « oui », « non » ou « laisse sonner » (compris sans l'IA). Pendant l'appel, Igor se tait et n'agit pas sur ce qu'il entend ; à la fin, le son revient. Il faut la nouvelle version de l'application du téléphone (haut-parleur, état d'appel envoyé à la maison).
+- **Corrigé à la relecture** : « Réponse envoyée » ne disparaît plus quand le panneau se redessine, et le clavier du mur ne cache plus « Envoyer » ni « Marquer lu » (le panneau monte au-dessus de lui). Pendant un appel, l'alarme, la fumée et les fuites d'eau sont toujours annoncées dans les enceintes (seules les annonces ordinaires sont retenues).
+- **Testé** : essais du cœur (4152 passent) et bancs du mur, tout au vert. **Rien n'est essayé sur le vrai mur ni le vrai téléphone.**
+
 ## 0.90.5 — La barre du mur en icônes
 
 - **La barre du bas du mur est plus sobre** : Accueil, Maison et Tout deviennent des boutons ronds à icône seule, comme Son et Notifications. Seul « Demander à Igor » garde son texte (le gros bouton rouge, inchangé) ; le bouton d'extinction garde son rond rouge. Le nom de chaque bouton reste annoncé aux outils d'accessibilité et s'affiche en bulle au survol.
