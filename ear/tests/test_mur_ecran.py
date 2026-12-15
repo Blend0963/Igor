@@ -136,7 +136,7 @@ def test_lien_ouvert_dans_le_navigateur_sans_shell(monkeypatch):
     from igor_mur.ecran import Ecran
     appels = []
     monkeypatch.setenv("IGOR_MUR_NAVIGATEUR", "firefox --new-window")
-    e = Ecran(executer=lambda args, **k: appels.append(args), log=lambda m: None)
+    e = Ecran(executer=lambda args, **k: appels.append(args), log=lambda m: None, chercher=lambda n: None)
     e.traiter('{"kind":"lien","value":"https://exemple.fr/a"}')
     e.traiter('{"kind":"lien","value":"http://exemple.fr/a"}')
     e.traiter('{"kind":"lien","value":"https://exemple.fr/a; rm -rf ~"}')
@@ -269,3 +269,169 @@ def test_reveil_automatique_pendant_la_maison_eteinte_pas_de_recoupe_a_30_s():
     for idle in (502_000, 530_000, 600_000):
         h.idle = idle; e.pas()
     assert len(ex.appels) == n                      # ni re-veille de 30 s, ni « toucher » imaginaire
+
+
+# --- la fenêtre web : Chromium en mode application (croquis 136) --------------------------------------
+
+import os  # noqa: E402
+
+
+class FauxProcessus:
+    def __init__(self, args):
+        self.args = args
+        self.fin = threading.Event()
+        self.signaux = []
+        self.sourd = False   # ignore la demande polie
+
+    def wait(self, timeout=None):
+        if not self.fin.wait(timeout):
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return 0
+
+    def poll(self):
+        return 0 if self.fin.is_set() else None
+
+    def terminate(self):
+        self.signaux.append("term")
+        if not self.sourd:
+            self.fin.set()
+
+    def kill(self):
+        self.signaux.append("kill")
+        self.fin.set()
+
+
+class Lanceur:
+    def __init__(self):
+        self.processus = []
+        self.kw = []
+
+    def __call__(self, args, **kw):
+        p = FauxProcessus(args)
+        self.processus.append(p)
+        self.kw.append(kw)
+        return p
+
+
+def _fenetre(monkeypatch, rapports=None, installe="/usr/bin/chromium"):
+    monkeypatch.delenv("IGOR_MUR_PAGE_NAVIGATEUR", raising=False)
+    monkeypatch.delenv("IGOR_MUR_NAVIGATEUR", raising=False)
+    monkeypatch.delenv("IGOR_MUR_ECRAN_TAILLE", raising=False)
+    lanceur = Lanceur()
+    rapports = [] if rapports is None else rapports
+    e = Ecran(executer=Executeur(), log=lambda m: None, popen=lanceur, chercher=lambda n: installe if n == "chromium" else None,
+              rapporter=lambda: rapports.append("ferme"))
+    return e, lanceur, rapports
+
+
+def _arg(args, prefixe):
+    return next(a[len(prefixe):] for a in args if a.startswith(prefixe))
+
+
+def test_page_ouverte_dans_chromium_en_mode_application(monkeypatch):
+    e, l, _ = _fenetre(monkeypatch)
+    assert e.ouvrir("https://exemple.fr/a?b=1")
+    args = l.processus[0].args
+    assert args[0] == "/usr/bin/chromium"
+    assert "--app=https://exemple.fr/a?b=1" in args
+    assert "--class=igor-page" in args
+    assert "--no-first-run" in args and "--no-default-browser-check" in args and "--force-dark-mode" in args
+    assert "--disable-features=Translate" in args
+    assert not any("no-sandbox" in a for a in args)
+    assert _arg(args, "--window-size=") == "720,1280"
+    assert _arg(args, "--window-position=") == "180,320"
+    profil = _arg(args, "--user-data-dir=")
+    assert os.path.isdir(profil)
+    assert l.kw[0].get("shell") in (None, False)
+    e.fermer_page()
+    assert not os.path.exists(profil)
+
+
+def test_taille_de_l_ecran_reglable(monkeypatch):
+    e, l, _ = _fenetre(monkeypatch)
+    monkeypatch.setenv("IGOR_MUR_ECRAN_TAILLE", "1200x900")
+    e.ouvrir("https://exemple.fr/")
+    assert _arg(l.processus[0].args, "--window-size=") == "800,600"
+    assert _arg(l.processus[0].args, "--window-position=") == "200,150"
+    e.fermer_page()
+
+
+def test_navigateur_de_page_force(monkeypatch):
+    e, l, _ = _fenetre(monkeypatch)
+    monkeypatch.setenv("IGOR_MUR_PAGE_NAVIGATEUR", "/opt/c/chrome")
+    e.ouvrir("https://exemple.fr/")
+    assert l.processus[0].args[0] == "/opt/c/chrome"
+    e.fermer_page()
+
+
+def test_une_seule_fenetre_la_nouvelle_ferme_l_ancienne(monkeypatch):
+    e, l, rapports = _fenetre(monkeypatch)
+    e.ouvrir("https://exemple.fr/1")
+    premier = l.processus[0]
+    profil1 = _arg(premier.args, "--user-data-dir=")
+    e.ouvrir("https://exemple.fr/2")
+    assert premier.signaux == ["term"] and premier.fin.is_set()
+    assert not os.path.exists(profil1)
+    assert _arg(l.processus[1].args, "--user-data-dir=") != profil1
+    assert rapports == []   # remplacée, pas fermée : le site ne doit pas croire la page fermée
+    e.fermer_page()
+
+
+def test_fermeture_par_l_utilisateur_efface_le_profil_et_le_dit_au_site(monkeypatch):
+    e, l, rapports = _fenetre(monkeypatch)
+    e.ouvrir("https://exemple.fr/")
+    p = l.processus[0]
+    profil = _arg(p.args, "--user-data-dir=")
+    p.fin.set()   # le geste, la croix ou un plantage
+    e._fil.join(3)
+    assert not os.path.exists(profil)
+    assert rapports == ["ferme"]
+
+
+def test_ordre_fermer_page(monkeypatch):
+    e, l, rapports = _fenetre(monkeypatch)
+    e.traiter('{"kind":"lien","value":"https://exemple.fr/"}')
+    p = l.processus[0]
+    profil = _arg(p.args, "--user-data-dir=")
+    e.traiter('{"kind":"fermer_page"}')
+    assert p.signaux == ["term"]
+    assert not os.path.exists(profil)
+    e.traiter('{"kind":"fermer_page"}')   # rien d'ouvert : sans effet
+    assert len(l.processus) == 1
+
+
+def test_fenetre_figee_tuee_apres_la_demande_polie(monkeypatch):
+    import igor_mur.ecran as m
+    monkeypatch.setattr(m, "FERME_S", 0.05)
+    e, l, _ = _fenetre(monkeypatch)
+    e.ouvrir("https://exemple.fr/")
+    l.processus[0].sourd = True
+    e.fermer_page()
+    assert l.processus[0].signaux == ["term", "kill"]
+
+
+def test_chromium_absent_repli_sur_le_navigateur_regle(monkeypatch):
+    appels = []
+    monkeypatch.delenv("IGOR_MUR_PAGE_NAVIGATEUR", raising=False)
+    monkeypatch.setenv("IGOR_MUR_NAVIGATEUR", "firefox --new-window")
+    lanceur = Lanceur()
+    e = Ecran(executer=lambda a, **k: appels.append(a), log=lambda m: None, popen=lanceur, chercher=lambda n: None)
+    assert e.ouvrir("https://exemple.fr/a")
+    assert appels == [["firefox", "--new-window", "https://exemple.fr/a"]]
+    assert lanceur.processus == []
+
+
+def test_lien_refuse_ne_lance_rien(monkeypatch):
+    e, l, _ = _fenetre(monkeypatch)
+    for v in ("http://exemple.fr/", "file:///etc/passwd", "https://a b", None):
+        assert e.ouvrir(v) is False
+    assert l.processus == []
+
+
+def test_lancement_impossible(monkeypatch):
+    monkeypatch.delenv("IGOR_MUR_PAGE_NAVIGATEUR", raising=False)
+    def casse(args, **kw):
+        raise OSError("non")
+    e = Ecran(executer=Executeur(), log=lambda m: None, popen=casse, chercher=lambda n: "/usr/bin/chromium")
+    assert e.ouvrir("https://exemple.fr/") is False
+    assert e._page is None

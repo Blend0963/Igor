@@ -7,6 +7,7 @@ le paquet depuis sa source fixe. L'agent ne peut donc demander QUE cette mise à
 0660 (groupe `mur`, fixé par systemd) :
 
     lien\\n     -> l'adresse complète d'ouverture de la session du kiosque
+    page-fermee\\n -> (service d'écran) la fenêtre web s'est fermée : l'agent le dit au site, signé
     ecouter\\n  -> un flux de lignes JSON, une par ordre d'écran frais (et `{"kind":"relancer"}` du chien de garde)
 
 Le chien de garde (garde.py) relève toutes les 15 s si la page du kiosque parle encore au site ; muette plus de
@@ -27,7 +28,8 @@ from .garde import RELEVE_S, ChienDeGarde
 FRAIS_PASSE_MS = 120_000   # un ordre plus vieux est ignoré
 FRAIS_FUTUR_MS = 300_000   # un ordre trop loin dans le futur aussi
 ATTENTES_S = (5, 10, 30, 60)
-KINDS = ("ecran", "luminosite", "lien", "maj")
+KINDS = ("ecran", "luminosite", "lien", "maj", "fermer_page")
+RELANCE_SESSION_S = 20   # session du kiosque absente côté site : une relance immédiate au plus toutes les 20 s
 DEMANDE_MAJ = "maj-demandee"   # à côté de la prise : /run/igor-mur/maj-demandee
 LIEN_MAX = 2000
 
@@ -44,7 +46,7 @@ PRISE = "/run/igor-mur/agent.sock"
 
 
 class Agent:
-    def __init__(self, site, prise: str = PRISE, log=None):
+    def __init__(self, site, prise: str = PRISE, log=None, horloge=time.monotonic):
         self.site = site
         self.prise = prise
         self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
@@ -52,6 +54,8 @@ class Agent:
         self._verrou = threading.Condition()
         self._serveur = None
         self._ferme = False
+        self._horloge = horloge
+        self._derniere_session = None   # l'heure de la dernière relance faite pour une session absente
 
     # --- ordres -------------------------------------------------------------
 
@@ -73,6 +77,7 @@ class Agent:
                 valeur in ("on", "off", "veille") if kind == "ecran"
                 else lien_valide(valeur) if kind == "lien"
                 else valeur == "agent" if kind == "maj"
+                else True if kind == "fermer_page"
                 else isinstance(valeur, (str, int, float)) and not isinstance(valeur, bool)
             )
         )
@@ -81,7 +86,7 @@ class Agent:
         elif pret:
             if kind == "ecran":
                 self._log(f"agent : ordre écran « {valeur} » reçu, relayé au service d'écran")
-            self.diffuser({"kind": kind, "value": valeur})
+            self.diffuser({"kind": "fermer_page"} if kind == "fermer_page" else {"kind": kind, "value": valeur})
         else:
             self._log(f"agent : ordre ignoré ({str(kind)[:20]})")
         # Accusé de tout ordre reçu, frais ou non : le site n'a pas à le rendre une seconde fois. Pour l'ordre d'écran
@@ -149,7 +154,16 @@ class Agent:
             muette = self.site.vivant()
         except (SiteErreur, Silence):
             return False  # site injoignable ou refus : kiosque.sh s'en occupe déjà (page locale, nouvel essai)
-        cause = garde.observer(muette)
+        cause = None
+        if getattr(self.site, "session", True) is False:
+            # Le site ne reconnaît plus la session de la page (cookie inconnu ou expiré) : « Reconnexion… » ne se
+            # réparera pas seul. Relance immédiate, sans attendre les 60 s de silence, au plus toutes les 20 s.
+            maintenant = self._horloge()
+            if self._derniere_session is None or maintenant - self._derniere_session >= RELANCE_SESSION_S:
+                self._derniere_session = maintenant
+                cause = "le site ne reconnaît plus la session de la page"
+        if not cause:
+            cause = garde.observer(muette)
         if not cause:
             return False
         with self._verrou:
@@ -207,6 +221,8 @@ class Agent:
                 c.sendall(self._repondre_lien())
             elif commande == "ecouter":
                 self._ecouter(c)
+            elif commande == "page-fermee":
+                c.sendall(self._dire_page_fermee())
             else:
                 c.sendall(b"erreur\n")
         except OSError:
@@ -224,6 +240,15 @@ class Agent:
             self._log("agent : le site a rendu un lien qui n'est pas de lui")
             return b"erreur\n"
         return f"https://{self.site.hote}{url}\n".encode()
+
+    def _dire_page_fermee(self) -> bytes:
+        """Le service d'écran dit que la fenêtre web s'est fermée : le site doit l'oublier (client signé)."""
+        try:
+            self.site.page(False)
+        except (SiteErreur, Silence) as e:
+            self._log(f"agent : fermeture de la page non dite au site ({e})")
+            return b"erreur\n"
+        return b"ok\n"
 
     def _ecouter(self, c: socket.socket) -> None:
         q: queue.Queue = queue.Queue()

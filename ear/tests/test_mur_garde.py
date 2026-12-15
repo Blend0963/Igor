@@ -178,3 +178,77 @@ def test_ecran_relancer_commande_reglable_et_panne(monkeypatch):
     assert Ecran(executer=ex, log=journal.append).relancer() is False
     assert ex.appels == [["/usr/local/libexec/igor-mur/relance.sh"]]
     assert "impossible" in journal[-1]
+
+
+# --- reconnexion : `session: false` relance le navigateur tout de suite (croquis 136) -----------------------
+
+class FauxSiteSession:
+    hote = "igor.exemple.fr"
+
+    def __init__(self, reponses):
+        self.reponses = list(reponses)   # (muette_ms, session)
+        self.session = True
+
+    def vivant(self):
+        muette, self.session = self.reponses.pop(0)
+        return muette
+
+
+def _agent_session(reponses):
+    journal, h = [], Horloge()
+    agent = Agent(FauxSiteSession(reponses), prise="/inexistant", log=journal.append, horloge=h)
+    diffuses = []
+    agent.diffuser = diffuses.append
+    agent._ecouteurs.append(object())
+    return agent, diffuses, journal, h
+
+
+def test_session_fausse_relance_tout_de_suite_au_plus_une_fois_toutes_les_20_s():
+    agent, diffuses, journal, h = _agent_session([(1_000, False), (1_000, False), (1_000, False), (1_000, True)])
+    g = ChienDeGarde(horloge=h)
+    assert agent.garder_une_fois(g) is True
+    assert diffuses == [{"kind": "relancer"}]
+    assert "session" in journal[-1]
+    h.t += 15
+    assert agent.garder_une_fois(g) is False   # moins de 20 s
+    h.t += 6
+    assert agent.garder_une_fois(g) is True    # 21 s depuis la première
+    assert len(diffuses) == 2
+    h.t += 15
+    assert agent.garder_une_fois(g) is False   # session revenue, page vivante : rien
+    assert len(diffuses) == 2
+
+
+def test_session_absente_de_la_reponse_garde_le_comportement_actuel():
+    agent, diffuses, _, h = _agent_session([(1_000, True)])
+    assert agent.garder_une_fois(ChienDeGarde(horloge=h)) is False
+    assert diffuses == []
+
+
+def test_session_fausse_sans_service_d_ecran_le_dit():
+    agent, diffuses, journal, h = _agent_session([(1_000, False)])
+    agent._ecouteurs.clear()
+    assert agent.garder_une_fois(ChienDeGarde(horloge=h)) is False
+    assert "aucun service d'écran" in journal[-1]
+
+
+def test_client_vivant_retient_session():
+    cle = Cle.creer()
+    o = FauxOuvrir(Reponse(200, {"muette_ms": 5, "session": False}), Reponse(200, {"muette_ms": 5}))
+    s = Site("igor.exemple.fr", ouvrir=o, now=lambda: 1_700_000_000)
+    s.cle, s.device_id = cle, ID
+    s.vivant()
+    assert s.session is False
+    s.vivant()
+    assert s.session is True
+
+
+def test_client_page_fermee_poste_signe():
+    cle = Cle.creer()
+    o = FauxOuvrir(Reponse(200, {}))
+    s = Site("igor.exemple.fr", ouvrir=o, now=lambda: 1_700_000_000)
+    s.cle, s.device_id = cle, ID
+    s.page(False)
+    verifie(cle, o.demandes[0], chemin="/site/app/mur/api/page")
+    assert o.demandes[0]["methode"] == "POST"
+    assert json.loads(o.demandes[0]["corps"]) == {"ouverte": False}

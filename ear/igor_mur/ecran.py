@@ -2,7 +2,11 @@
 
 Il ferme aussi le navigateur du kiosque quand le chien de garde de l'agent le demande (`relancer` : la page
 est restée muette plus de 60 s ; kiosque.sh le relance). Il ouvre aussi les pages que le site demande (ordre `lien`, https seulement : le navigateur du mur, B2) dans
-une fenêtre à part du vrai navigateur (`IGOR_MUR_NAVIGATEUR`, par défaut `xdg-open`), jamais par un shell.
+une seule fenêtre Chromium en mode application (`--app`, classe `igor-page`, profil jetable effacé à la fermeture),
+jamais par un shell. L'ordre `fermer_page` la ferme ; quand elle se ferme d'elle-même (geste, croix, plantage), le
+service le dit à l'agent (commande `page-fermee` de sa prise), qui le dit au site. Sans Chromium : le navigateur
+`IGOR_MUR_NAVIGATEUR` (par défaut `xdg-open`). Les coins arrondis et les gestes viennent de l'extension GNOME
+`gnome/igor-fenetres@igor`.
 À ESSAYER SUR L'ORDINATEUR DU MUR : la fenêtre à part au-dessus du kiosque n'a été essayée qu'avec un faux lanceur.
 
 Le service se branche sur la prise de l'agent (commande `ecouter`) et reçoit des lignes JSON
@@ -23,15 +27,20 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 DELAI_S = 10
 FIGE_S = 10          # un navigateur qui ne se ferme pas en 10 s après la demande polie est tué (SIGKILL)
 REVEILLE_S = 30      # maison éteinte : l'écran rallumé au toucher se rééteint après 30 s sans toucher
+FERME_S = 5          # la fenêtre web ne se ferme pas 5 s après la demande polie : tuée
+ECRAN_DEFAUT = (1080, 1920)   # la taille du mur ; `IGOR_MUR_ECRAN_TAILLE=LARGEURxHAUTEUR` pour une autre
+CLASSE_PAGE = "igor-page"     # la classe de fenêtre que l'extension GNOME reconnaît
 RELEVE_S = 1.0       # le relevé de l'inactivité, tant qu'il sert
 PROFILS = "~/.local/share/igor-mur/"   # les profils du navigateur du kiosque (kiosque.sh, dépôt de travail)
 
@@ -60,7 +69,8 @@ def lire_inactivite(executer=subprocess.run):
 
 
 class Ecran:
-    def __init__(self, executer=subprocess.run, log=None, inactivite=None, dormir=time.sleep):
+    def __init__(self, executer=subprocess.run, log=None, inactivite=None, dormir=time.sleep,
+                 popen=subprocess.Popen, chercher=shutil.which, rapporter=None):
         self._executer = executer
         self._dormir = dormir
         self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
@@ -70,6 +80,13 @@ class Ecran:
         self._sommeil = False     # « maison éteinte » : le cœur a dit off, pas encore on
         self._idle_prec = None    # le relevé précédent, tant que l'écran est éteint
         self._verrou = threading.Lock()
+        self._popen = popen
+        self._chercher = chercher
+        self._rapporter = rapporter or self._rapporter_a_l_agent
+        self._prise = None        # la prise de l'agent (posée par `servir`), pour dire la fermeture de la page
+        self._page = None         # (processus, profil) de la fenêtre web ouverte, ou None
+        self._fil = None          # le fil qui surveille la fin du processus
+        self._verrou_page = threading.Lock()
 
     def _lancer(self, args: list, methode: str = "") -> bool:
         """Lance la commande ; journalise la méthode essayée et son résultat (jamais de secret : seulement gdbus)."""
@@ -155,12 +172,52 @@ class Ecran:
             except Exception as e:  # noqa: BLE001 - la surveillance ne doit jamais tomber
                 self._log(f"écran : relevé impossible ({type(e).__name__})")
 
+    def _taille_ecran(self) -> tuple:
+        m = re.fullmatch(r"(\d{3,5})x(\d{3,5})", os.environ.get("IGOR_MUR_ECRAN_TAILLE", ""))
+        return (int(m.group(1)), int(m.group(2))) if m else ECRAN_DEFAUT
+
+    def _chromium(self):
+        forcee = os.environ.get("IGOR_MUR_PAGE_NAVIGATEUR")
+        if forcee:
+            return forcee
+        for nom in ("chromium-browser", "chromium"):
+            trouve = self._chercher(nom)
+            if trouve:
+                return trouve
+        return None
+
     def ouvrir(self, url) -> bool:
-        """Ouvre une page https dans le vrai navigateur (une fenêtre à part)."""
+        """Ouvre une page https : une seule fenêtre Chromium en mode application (la précédente est fermée)."""
         from .agent import lien_valide
         if not lien_valide(url):
             self._log("écran : lien refusé")
             return False
+        chromium = self._chromium()
+        if not chromium:
+            return self._ouvrir_repli(url)
+        l, h = self._taille_ecran()
+        largeur, hauteur = l * 2 // 3, h * 2 // 3
+        with self._verrou_page:
+            self._fermer_page_verrouille()
+            profil = tempfile.mkdtemp(prefix="igor-page-")
+            args = [chromium, f"--app={url}", f"--class={CLASSE_PAGE}", f"--user-data-dir={profil}",
+                    "--no-first-run", "--no-default-browser-check", "--force-dark-mode",
+                    f"--window-size={largeur},{hauteur}", f"--window-position={(l - largeur) // 2},{(h - hauteur) // 2}",
+                    "--disable-features=Translate"]
+            try:
+                processus = self._popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, shell=False)
+            except (OSError, subprocess.SubprocessError) as e:
+                self._log(f"écran : Chromium impossible à lancer ({type(e).__name__})")
+                shutil.rmtree(profil, ignore_errors=True)
+                return False
+            self._page = (processus, profil)
+            self._fil = threading.Thread(target=self._surveiller_page, args=(processus, profil), daemon=True)
+            self._fil.start()
+        self._log("écran : page ouverte dans la fenêtre web")
+        return True
+
+    def _ouvrir_repli(self, url) -> bool:
         commande = shlex.split(os.environ.get("IGOR_MUR_NAVIGATEUR") or "xdg-open")
         if not commande:
             return False
@@ -170,6 +227,58 @@ class Ecran:
             self._log(f"écran : navigateur indisponible ({e})")
             return False
         return True
+
+    def _surveiller_page(self, processus, profil) -> None:
+        """Attend la fin de la fenêtre ; efface le profil ; dit la fermeture si c'est encore la page courante."""
+        processus.wait()
+        with self._verrou_page:
+            courante = self._page is not None and self._page[0] is processus
+            if courante:
+                self._page = None
+        shutil.rmtree(profil, ignore_errors=True)
+        if courante:
+            self._log("écran : la fenêtre web s'est fermée")
+            self._rapporter()
+
+    def _fermer_page_verrouille(self) -> bool:
+        """Ferme la fenêtre (demande polie, puis kill après FERME_S) et efface son profil ; verrou de page tenu."""
+        if self._page is None:
+            return False
+        processus, profil = self._page
+        self._page = None   # le fil de surveillance ne dira rien : fermée sur ordre ou remplacée
+        try:
+            processus.terminate()
+            try:
+                processus.wait(FERME_S)
+            except subprocess.TimeoutExpired:
+                self._log(f"écran : la fenêtre web ne se ferme pas ({FERME_S} s), tuée")
+                processus.kill()
+                processus.wait(FERME_S)
+        except (OSError, subprocess.SubprocessError) as e:
+            self._log(f"écran : fermeture de la fenêtre web impossible ({type(e).__name__})")
+        shutil.rmtree(profil, ignore_errors=True)
+        return True
+
+    def fermer_page(self) -> bool:
+        """L'ordre `fermer_page` du site (pastille ×, téléphone, clé retirée) : ferme la fenêtre web, efface son profil."""
+        with self._verrou_page:
+            fait = self._fermer_page_verrouille()
+        if fait:
+            self._log("écran : fenêtre web fermée sur ordre")
+        return fait
+
+    def _rapporter_a_l_agent(self) -> None:
+        """Dit à l'agent (qui seul tient la clé du mur) que la fenêtre est fermée : il le dit au site, signé."""
+        if not self._prise:
+            return
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(15)
+                s.connect(self._prise)
+                s.sendall(b"page-fermee\n")
+                s.makefile(encoding="utf-8").readline()
+        except OSError as e:
+            self._log(f"écran : fermeture de la page non dite à l'agent ({e})")
 
     def relancer(self) -> bool:
         """Le chien de garde de l'agent : ferme le navigateur du kiosque (comme Alt+F4) ; kiosque.sh le relance
@@ -225,6 +334,8 @@ class Ecran:
             self.ordre_ecran(ordre["value"])
         elif ordre["kind"] == "lien":
             self.ouvrir(ordre.get("value"))
+        elif ordre["kind"] == "fermer_page":
+            self.fermer_page()
         elif ordre["kind"] == "relancer":
             self.relancer()
         elif ordre["kind"] == "luminosite":
@@ -232,6 +343,7 @@ class Ecran:
 
     def servir(self, prise: str, arret, pause: float = 5.0, surveiller: bool = False) -> None:
         """S'abonne à l'agent ; se reconnecte tant que `arret` n'est pas levé."""
+        self._prise = prise
         if surveiller:
             threading.Thread(target=self.surveiller, args=(arret,), daemon=True).start()
         while not arret.is_set():
