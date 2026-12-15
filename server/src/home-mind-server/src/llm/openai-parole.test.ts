@@ -45,6 +45,7 @@ vi.mock("./order-check.js", () => ({ askIsOrder: vi.fn().mockResolvedValue({ ord
 import { OpenAIChatEngine } from "./openai-client.js";
 import { handleToolCall } from "./tool-handler.js";
 import { entretenirParole, oublierRechauffage } from "./parole-locale.js";
+import { CONSIGNE_PAROLE_ENTRAINEE } from "./parole-entrainee.js";
 
 const PAROLE = "http://192.0.2.10:8182/v1";
 /** L'adresse de l'appel n (mock.contexts : le `completions` du client qui a appelé). */
@@ -245,6 +246,30 @@ describe("la parole locale dans le moteur", () => {
     expect((second.tools as Array<{ function: { name: string } }>).length).toBeGreaterThan(1);
     expect(second.tool_choice).toBeUndefined();
     expect(r).toMatchObject({ response: "Le titre du jour : un titre.", modele: "local" });
+  });
+
+  it("la voix entraînée : consigne courte, contexte du moment, outils raccourcis ; repliée en ligne, tout revient", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    mockCreate.mockResolvedValueOnce(reply("Bonjour."));
+    await engine().chat(device);
+    const msgs = (n: number) => mockCreate.mock.calls[n][0].messages as Array<{ role: string; content: string }>;
+    const tools = (n: number) => mockCreate.mock.calls[n][0].tools as Array<{ function: { name: string; description?: string; parameters?: { properties?: Record<string, { description?: string }> } } }>;
+    // La parole : exactement la forme du jeu d'entraînement.
+    expect(msgs(0)[0].content).toBe(CONSIGNE_PAROLE_ENTRAINEE);
+    expect(msgs(0).at(-2)).toMatchObject({ role: "system" });
+    expect(msgs(0).at(-2)!.content).toMatch(/^## Maintenant\n/);
+    expect(msgs(0).at(-1)).toMatchObject({ role: "user" });
+    const call = tools(0).find((t) => t.function.name === "call_service")!;
+    expect(call.function.description!.length).toBeLessThanOrEqual(160);
+    expect(Object.values(call.function.parameters?.properties ?? {}).every((p) => p.description === undefined)).toBe(true);
+    // Le repli en ligne : la consigne complète et toutes les descriptions.
+    mockCreate.mockRejectedValueOnce(new Error("Request timed out.")).mockResolvedValueOnce(reply("Bonjour.")).mockResolvedValue({});
+    await engine().chat(device);
+    expect(where(1)).toBe(PAROLE);
+    expect(where(2)).not.toBe(PAROLE);
+    expect(msgs(2)[0].content).not.toBe(CONSIGNE_PAROLE_ENTRAINEE);
+    expect(msgs(2).some((m) => m.content.startsWith("## Maintenant"))).toBe(false);
+    expect(tools(2).find((t) => t.function.name === "call_service")!.function.description!.length).toBeGreaterThan(160);
   });
 
   it("une question ordinaire : aucune obligation", async () => {

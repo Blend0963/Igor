@@ -1,3 +1,4 @@
+import { CONSIGNE_PAROLE_ENTRAINEE, contexteParole, outilsCourts, paroleEntrainee } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
@@ -502,7 +503,8 @@ export class OpenAIChatEngine implements IChatEngine {
       // and an unstamped reply right after a stamped user turn is dated
       // already.
       const stamp = msg.role === "user" ? historyTimestamp(msg.createdAt) : "";
-      const prefix = stamp ? `[${stamp}] ` : "";
+      // La voix entraînée a appris des historiques sans heure (train/parole-dataset.ts).
+      const prefix = stamp && !(paroleTour && paroleEntrainee()) ? `[${stamp}] ` : "";
       const content = old ? shortenAttachedFiles(msg.content) : msg.content;
       messages.push({ role: msg.role, content: `${prefix}${content}` });
     });
@@ -552,6 +554,17 @@ export class OpenAIChatEngine implements IChatEngine {
     if (volatileSystemPrompt) {
       messages.push({ role: "system", content: volatileSystemPrompt });
     }
+    // La voix entraînée (llm/parole-entrainee.ts) reçoit exactement ce qu'elle a vu à l'entraînement : la consigne
+    // courte, le contexte du moment (date et souvenirs) et, plus bas, les outils raccourcis. Repliée en ligne, le tour
+    // retrouve la consigne complète (`consigneComplete`).
+    const entrainee = Boolean(paroleTour) && paroleEntrainee();
+    const consigneComplete = entrainee ? { stable: stableSystemPrompt, volatile: volatileSystemPrompt } : undefined;
+    if (entrainee) {
+      messages[0] = { role: "system", content: CONSIGNE_PAROLE_ENTRAINEE };
+      const contexte = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents });
+      if (volatileSystemPrompt) messages[messages.length - 1] = { role: "system", content: contexte };
+      else messages.push({ role: "system", content: contexte });
+    }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
     const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true };
@@ -566,9 +579,9 @@ export class OpenAIChatEngine implements IChatEngine {
     // The local model also hands the online one the memories a reply needs.
     const allowed = new Set(allTools.map((t) => (t.type === "function" ? t.function.name : "")));
     // La parole locale reçoit une consigne légère (llm/parole-locale.ts) ; repliée en ligne, le tour retrouve tout.
-    let tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : paroleTour ? outilsParole(allTools) : allTools;
+    let tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : paroleTour ? (entrainee ? outilsCourts(outilsParole(allTools)) : outilsParole(allTools)) : allTools;
     if (paroleTour && !request.prewarm) {
-      console.log(ligneConsigne({ stable: stableSystemPrompt, personnalite: customPrompt, maison: homeLayout, lumieres: deviceCheatSheet, outils: tools, historique: historyForModel.map((m) => m.content), contexte: volatileSystemPrompt }));
+      console.log(ligneConsigne({ stable: entrainee ? CONSIGNE_PAROLE_ENTRAINEE : stableSystemPrompt, personnalite: entrainee ? undefined : customPrompt, maison: entrainee ? undefined : homeLayout, lumieres: entrainee ? undefined : deviceCheatSheet, outils: tools, historique: historyForModel.map((m) => m.content), contexte: entrainee ? String(messages[messages.length - 1].content) : volatileSystemPrompt }));
     }
     // A turn that may read the watch's health log (offered, called, or `santePour` set) is kept out of the
     // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
@@ -772,6 +785,14 @@ export class OpenAIChatEngine implements IChatEngine {
           paroleTour = undefined;
           tools = allTools;
           repli = true;
+          if (consigneComplete) {
+            messages[0] = { role: "system", content: consigneComplete.stable };
+            const i = messages.findIndex((m, k) => k > 0 && m.role === "system");
+            if (i > 0) {
+              if (consigneComplete.volatile) messages[i] = { role: "system", content: consigneComplete.volatile };
+              else messages.splice(i, 1);
+            }
+          }
         }
         console.warn(`[route] ${model} failed (${error instanceof Error ? error.message : error}); using ${this.config.llmModel}`);
         model = this.config.llmModel;

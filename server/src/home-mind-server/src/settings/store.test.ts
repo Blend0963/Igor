@@ -13,7 +13,7 @@ describe("le schéma des réglages du cœur (K2)", () => {
     expect(new Set(cles).size).toBe(cles.length);
     for (const c of [
       "proprietaire", "ha_personnes", "prompt_voix", "prompt_fil", "prompt_code", "prompt", "memoire_apprentissage", "memoire_fil", "modele_extraction", "filtre_extraction",
-      "fournisseur", "modele", "modele_rapide", "modele_voix", "effort", "effort_fil", "jetons_max", "assist", "sobre", "local_url", "local_reponse", "local_entraine", "local_journal",
+      "fournisseur", "modele", "modele_rapide", "modele_voix", "effort", "effort_fil", "jetons_max", "assist", "sobre", "local_url", "local_reponse", "local_entraine", "local_journal", "parole_entrainee",
       "stt", "tts", "voix",
       "veille", "veille_calme", "veille_max", "veille_vivante", "veille_entites", "veille_exclues", "modifs_config", "notifier", "contacts", "outils_exposes", "plan_expose", "plan_domaines", "maison_voix",
       "resume_heure", "resume_consigne", "couts_alerte", "tarifs", "prix_ocr",
