@@ -11,7 +11,7 @@ import { deviceAskRequest } from "./device-ask.js";
 import { ErreurSon, type EtatSon } from "../son/client.js";
 
 const REGLE = { SON_URL: "http://10.0.0.5:8790", SON_API_TOKEN: "t".repeat(40) };
-const etat = (general = 40, muet = false, tele: number | null = 25): EtatSon => ({ v: 1, general: { volume: general, muet, sortie: "enceintes" }, tele: { volume: tele }, bluetooth: { actif: false, appareil: null } });
+const etat = (general = 40, muet = false, tele: number | null = 25, igor: number | null = 70): EtatSon => ({ v: 1, general: { volume: general, muet, sortie: "enceintes" }, tele: { volume: tele }, igor: { volume: igor }, bluetooth: { actif: false, appareil: null } });
 
 function faux(depart = etat(), panne = false) {
   let e = depart;
@@ -26,7 +26,7 @@ function faux(depart = etat(), panne = false) {
     appels,
     client: {
       etat: () => rendre("etat", () => e),
-      volume: (c: "general" | "tele", v: number) => rendre(`volume ${c} ${v}`, () => (c === "general" ? { ...e, general: { ...e.general, volume: v } } : { ...e, tele: { volume: v } })),
+      volume: (c: "general" | "tele" | "igor", v: number) => rendre(`volume ${c} ${v}`, () => (c === "general" ? { ...e, general: { ...e.general, volume: v } } : c === "igor" ? { ...e, igor: { volume: v } } : { ...e, tele: { volume: v } })),
       muet: (m: boolean) => rendre(`muet ${m}`, () => ({ ...e, general: { ...e.general, muet: m } })),
       bluetooth: (_a: string) => rendre("bluetooth", () => e),
     },
@@ -64,30 +64,32 @@ describe("regler_son : ce qu'il fait", () => {
     const f = faux();
     const r = await executerReglerSon({}, f.client);
     expect(f.appels).toEqual(["etat"]);
-    expect(r).toEqual({ success: true, message: "Son de la maison à 40 %. Télé à 25 %." });
+    expect(r).toEqual({ success: true, message: "Télé à 25 %. Ma voix à 70 %." });
   });
 
-  it("un volume, une cible ; un écart borné de 0 à 100 ; le muet", async () => {
+  it("trois volumes indépendants : la télé par défaut, la voix d'Igor ; jamais le général ; un écart borné ; le muet", async () => {
     let f = faux();
-    expect(await executerReglerSon({ volume: 60 }, f.client)).toMatchObject({ success: true, message: "Son de la maison : de 40 % à 60 %." });
-    expect(f.appels).toEqual(["etat", "volume general 60"]);
-    f = faux(etat(90));
+    expect(await executerReglerSon({ volume: 60 }, f.client)).toMatchObject({ success: true, message: "Télé : de 25 % à 60 %." });
+    expect(f.appels).toEqual(["etat", "volume tele 60"]);
+    f = faux(etat(40, false, 90));
     await executerReglerSon({ ecart: 20 }, f.client);
-    expect(f.appels).toEqual(["etat", "volume general 100"]);
+    expect(f.appels).toEqual(["etat", "volume tele 100"]);
     f = faux();
     expect(await executerReglerSon({ cible: "tele", ecart: -30 }, f.client)).toMatchObject({ message: "Télé : de 25 % à 0 %." });
     expect(f.appels).toEqual(["etat", "volume tele 0"]);
     f = faux();
-    expect(await executerReglerSon({ cible: "tele", ecart: 10 }, f.client)).toMatchObject({ message: "Télé : de 25 % à 35 %." });
+    expect(await executerReglerSon({ cible: "igor", ecart: -20 }, f.client)).toMatchObject({ message: "Ma voix : de 70 % à 50 %." });
+    expect(f.appels).toEqual(["etat", "volume igor 50"]);
     f = faux();
-    expect(await executerReglerSon({ muet: true }, f.client)).toMatchObject({ message: "Son de la maison coupé (40 %). Télé à 25 %." });
+    expect(await executerReglerSon({ muet: true }, f.client)).toMatchObject({ message: "Son coupé. Télé à 25 %. Ma voix à 70 %." });
+    expect(f.appels).toEqual(["muet true"]);
     f = faux();
     await executerReglerSon({ volume: 30, muet: false }, f.client);
-    expect(f.appels).toEqual(["etat", "volume general 30", "muet false"]);
+    expect(f.appels).toEqual(["etat", "volume tele 30", "muet false"]);
   });
 
   it("refuse les arguments faux sans rien toucher", async () => {
-    for (const faux_ of [{ volume: 101 }, { volume: -1 }, { ecart: 51 }, { volume: 10, ecart: 5 }, { cible: "salon" }, { muet: "oui" }, { volume: "fort" }, { cible: "tele", muet: true }, { autre: 1 }]) {
+    for (const faux_ of [{ volume: 101 }, { volume: -1 }, { ecart: 51 }, { volume: 10, ecart: 5 }, { cible: "salon" }, { cible: "general" }, { muet: "oui" }, { volume: "fort" }, { autre: 1 }]) {
       const f = faux();
       const r = await executerReglerSon(faux_ as Record<string, unknown>, f.client);
       expect("error" in r, JSON.stringify(faux_)).toBe(true);
@@ -102,8 +104,16 @@ describe("regler_son : ce qu'il fait", () => {
     expect(await executerReglerSon({ volume: 10 }, faux(etat(), true).client)).toMatchObject({ error: expect.stringMatching(/unreachable/) });
   });
 
-  it("la phrase : casque, télé absente", () => {
-    expect(phraseSon({ ...etat(35, false, null), general: { volume: 35, muet: false, sortie: "casque" } })).toBe("Son de la maison à 35 % (casque).");
+  it("la voix d'Igor indisponible (machine du son pas à jour) : une erreur claire", async () => {
+    const f = faux({ ...etat(), igor: undefined });
+    expect(await executerReglerSon({ cible: "igor", volume: 50 }, f.client)).toMatchObject({ error: expect.stringMatching(/update/) });
+    expect(f.appels).toEqual(["etat"]);
+  });
+
+  it("la phrase : casque, télé absente, rien à dire", () => {
+    expect(phraseSon({ ...etat(35, false, null, null), general: { volume: 35, muet: false, sortie: "casque" } })).toBe("Son sur le casque.");
+    expect(phraseSon({ ...etat(35, true, 20, null), general: { volume: 35, muet: true, sortie: "casque" } })).toBe("Son coupé (casque). Télé à 20 %.");
+    expect(phraseSon({ ...etat(35, false, null, null) })).toBe("Le son est réglé.");
   });
 });
 
