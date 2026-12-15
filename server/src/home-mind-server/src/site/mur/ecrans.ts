@@ -38,6 +38,8 @@ import { ficheDe, voisinesDe } from "./fiche.js";
 import { monterOptions } from "./options-route.js";
 import { monterChiffres } from "./chiffres.js";
 import { monterActualites } from "./actualites-mur.js";
+import { monterBourse } from "./bourse-mur.js";
+import type { SerieBourse } from "../../sources/bourse-serie.js";
 import type { ResultatActualites } from "../../sources/actualites.js";
 import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
@@ -77,6 +79,8 @@ export interface RendezVous {
 export interface DepsEcrans {
   readState: LireEtat;
   etats: () => Promise<readonly EtatHa[]>;
+  /** La série d'une valeur pour l'onglet Bourse (essais) ; absent : sources/bourse-serie.ts. */
+  serieBourse?: (nom: string, periode: string) => Promise<SerieBourse | { erreur: string }>;
   /** Les titres d'un thème pour l'encart « Actualités » (essais) ; absent : sources/actualites.ts. */
   actualites?: (o: { theme: string; nombre: number }) => Promise<ResultatActualites>;
   /** L'historique pour « La maison en chiffres » (essais) ; absent : celui des pièces d'Igor (piecesAcces). */
@@ -162,7 +166,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   const log = d.log ?? (() => {});
   const corps = express.json({ limit: "2kb" });
 
-  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment", "/toile/phrase", "/toile/actualites"], (_req, res, next) => {
+  router.use(["/toile/accueil", "/toile/maison", "/toile/passages", "/toile/passages/annuler", "/toile/recents", "/toile/envoyer", "/toile/ecran", "/toile/fiche", "/toile/moment", "/toile/phrase", "/toile/actualites", "/toile/bourse"], (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
@@ -189,6 +193,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
 
   // L'encart « Actualités » de l'accueil (actualites-mur.ts) : des titres, aucun lien.
   monterActualites(router, { garde, ...(d.actualites ? { actualites: d.actualites } : {}) });
+  // L'onglet « Bourse » (bourse-mur.ts, croquis 137) : des cours indicatifs, aucun lien.
+  monterBourse(router, { garde, now, ...(d.serieBourse ? { serie: d.serieBourse } : {}) });
 
   const perso = d.perso ?? memoirePerso(undefined);
   const ecritures = new Map<string, number[]>();

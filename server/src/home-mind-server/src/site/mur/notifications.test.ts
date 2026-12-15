@@ -27,9 +27,12 @@ let persistantes: any[] | "panne";
 let appels: { domain: string; service: string; data: unknown }[];
 let messages: DeviceMessages;
 let journal: JournalNotifications;
+let cheminsDemandes: string[];
+let imageRendue: { type: string; corps: Buffer } | undefined;
 
 beforeEach(async () => {
-  cle = "on"; roleCourant = MUR; verrouille = false; horloge = 2_000_000_000_000; appels = [];
+  cle = "on"; roleCourant = MUR; verrouille = false; horloge = 2_000_000_000_000; appels = []; cheminsDemandes = [];
+  imageRendue = { type: "image/jpeg", corps: Buffer.from([0xff, 0xd8, 1, 2]) };
   persistantes = [
     { notification_id: "config_entry_discovery", title: "Nouveaux appareils détectés", message: "Voir [les intégrations](/config/integrations/dashboard).", created_at: new Date(horloge - 3_600_000).toISOString() },
     { notification_id: "http-login", title: "Connexion refusée", message: "Tentative depuis 192.168.1.23 (http://homeassistant.local:8123/profile).", created_at: new Date(horloge - 60_000).toISOString() },
@@ -51,6 +54,7 @@ beforeEach(async () => {
       return m.map((x) => (x.type === "persistent_notification/get" ? persistantes : undefined));
     },
     messages, devices: { list: () => devices }, journal,
+    imageHa: async (chemin) => { cheminsDemandes.push(chemin); return imageRendue; },
     telephone: { messagesDe: (owner: string) => (owner === "proprietaire" ? { nonLus: 3, liste: [{ id: "7d0e8c1a-1b2c-4d3e-8f90-123456789abc", app: "WhatsApp", de: "Paul", texte: "On mange à 20 h ?", a: horloge - 5000, repondre: true }] } : undefined) },
     readState: (id) => (id === "binary_sensor.igor_cle" ? { state: cle } : undefined),
     now: () => horloge,
@@ -113,6 +117,66 @@ describe("les notifications du mur : clé présente", () => {
     expect(statut).toBe(200);
     expect(j.maison).toBe("injoignable");
     expect((j.notifications as any[]).map((x) => x.source)).toEqual(["igor"]);
+  });
+});
+
+describe("les images des notifications (croquis 136)", () => {
+  const avecImage = (message: string) => { persistantes = [{ notification_id: "porte", title: "Porte", message, created_at: new Date(horloge).toISOString() }]; };
+
+  it("l'image d'une notification de Home Assistant : un identifiant opaque, le texte sans chaîne illisible, jamais le chemin", async () => {
+    avecImage("Mouvement à l'entrée ![caméra](/api/camera_proxy/camera.entree?token=zz) <img src=\"https://exemple.org/x.png\">");
+    const { j } = await lire();
+    const n = j.notifications.find((x: any) => x.titre === "Porte");
+    expect(n.texte).toBe("Mouvement à l'entrée");
+    expect(n.images).toHaveLength(1);
+    expect(n.images[0].id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(JSON.stringify(j)).not.toMatch(/camera_proxy|token|exemple\.org/);
+    expect((await lire()).j.notifications.find((x: any) => x.titre === "Porte").images[0].id).toBe(n.images[0].id);
+  });
+
+  it("GET /toile/notifications/image/:id : l'image prise dans Home Assistant, en image/* seulement, sans rien révéler", async () => {
+    avecImage("![](/local/photo.jpg)");
+    const id = (await lire()).j.notifications.find((x: any) => x.titre === "Porte").images[0].id;
+    const r = await fetch(`${url}/toile/notifications/image/${id}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/jpeg");
+    expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(r.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect([...Buffer.from(await r.arrayBuffer())]).toEqual([0xff, 0xd8, 1, 2]);
+    expect(cheminsDemandes).toEqual(["/local/photo.jpg"]);
+  });
+
+  it("identifiant inconnu, mal formé, expiré ou image refusée par Home Assistant : 404 ; clé retirée ou verrouillé : 403", async () => {
+    avecImage("![](/local/photo.jpg)");
+    const id = (await lire()).j.notifications.find((x: any) => x.titre === "Porte").images[0].id;
+    expect((await fetch(`${url}/toile/notifications/image/${"A".repeat(22)}`)).status).toBe(404);
+    expect((await fetch(`${url}/toile/notifications/image/..%2f..%2fapi`)).status).toBe(404);
+    imageRendue = undefined;
+    expect((await fetch(`${url}/toile/notifications/image/${id}`)).status).toBe(404);
+    imageRendue = { type: "image/png", corps: Buffer.from([1]) };
+    horloge += 3_600_001;
+    expect((await fetch(`${url}/toile/notifications/image/${id}`)).status).toBe(404);
+    cle = "off";
+    expect((await fetch(`${url}/toile/notifications/image/${id}`)).status).toBe(403);
+    cle = "on"; verrouille = true;
+    expect((await fetch(`${url}/toile/notifications/image/${id}`)).status).toBe(403);
+  });
+
+  it("une notification d'Igor porte aussi ses images ; sans lecteur d'images, aucune n'est annoncée", async () => {
+    messages.notifyRoles("Caméra", "Un colis ![](/media/local/colis.png)");
+    const l = (await lire()).j.notifications.find((x: any) => x.titre === "Caméra");
+    expect(l.texte).toBe("Un colis");
+    expect(l.images).toHaveLength(1);
+  });
+
+  it("la notification « N mises à jour » : ouvre et ouvrir valent « maj », et elle est remplacée, jamais répétée", async () => {
+    const ajout = () => journal.ajouter({ titre: "Mises à jour", texte: "3 mises à jour", ouvre: "maj", source: "igor", proprietaires: ["proprietaire"], appareils: [MUR_ID] });
+    ajout();
+    journal.oterOuvre("maj");
+    ajout();
+    const l = (await lire()).j.notifications.filter((x: any) => x.titre === "Mises à jour");
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ ouvre: "maj", ouvrir: "maj", texte: "3 mises à jour" });
   });
 });
 
@@ -205,7 +269,8 @@ describe("le journal et le nettoyage", () => {
 
   it("nettoyerNotification : contrôles, images, adresses internes, longues suites de caractères, longueur bornée", () => {
     expect(nettoyerNotification("a\u0000b", 50)).toBe("ab");
-    expect(nettoyerNotification("![x](data:image/png;base64,AAAA)", 50)).toBe("(image)");
+    expect(nettoyerNotification("![x](data:image/png;base64,AAAA)", 50)).toBe("");
+    expect(nettoyerNotification("Porte ouverte ![x](/api/image_proxy/a.b) <img src=\"/local/c.jpg\"> /media/local/d.png fin", 100)).toBe("Porte ouverte fin");
     expect(nettoyerNotification("voir http://10.0.0.5:8080/x et https://exemple.org/a", 200)).toBe("voir (adresse interne) et https://exemple.org/a");
     expect(nettoyerNotification("[Ouvrir](/config/x)", 50)).toBe("Ouvrir");
     expect(nettoyerNotification("jeton abcdefghijklmnopqrstuvwxyz0123456789ABCD", 100)).toBe("jeton (masqué)");

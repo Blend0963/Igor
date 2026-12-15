@@ -1,3 +1,15 @@
+## 0.94.0 — Le mur en Chromium, les mises à jour depuis le mur, la Bourse
+
+- **La fenêtre internet du mur est une vraie fenêtre arrondie** : une page ouverte depuis le mur s'ouvre dans Chromium, au-dessus de la toile, avec une petite pastille pour la fermer. Le « lire ici » disparaît. Quand la clé quitte son réceptacle, les pages ouvertes se ferment seules.
+- **La météo du mur s'anime** (nuages, pluie, soleil) et s'arrête quand l'écran est caché ou quand le système demande moins de mouvements. Les écrans du mur apparaissent en fondu.
+- **Les mises à jour depuis le mur** : « Tout » a une ligne « Mises à jour » avec leur nombre. On y voit et installe celles de Home Assistant et de ses modules, d'Igor et des conteneurs (par Portainer, si vous l'avez réglé dans les Réglages d'Igor). Une notification vous prévient d'une nouvelle mise à jour et ouvre cet écran.
+- **La page « Reconnexion » du mur est sombre**, comme le reste, au lieu d'un écran blanc.
+- **Le mur dit quel moteur a répondu** (le modèle local ou Mistral), et les notifications avec une photo la montrent.
+- **L'oreille ne réagit plus à son nom dit seul** : il faut qu'il soit dans une phrase. Cela évite les faux départs quand un bruit ressemble à « Igor ». (Réglage `name_alone`, éteint par défaut.)
+- **L'oreille ne prend plus le milieu de sa propre phrase pour votre réponse** : quand Igor pose une question et que le micro se rouvre alors qu'il parle encore, un morceau de ce qu'il vient de dire (4 mots ou plus) est reconnu comme sa voix et ignoré. Une réponse courte reprise de sa question (« le salon ») reste bien une réponse.
+- **Le volume plus intelligent** : Igor lit d'abord où en est le son, puis dit d'où il part et où il arrive (« Télé : de 30 % à 40 %. »). Sans quantité (« monte le son de la télé »), il demande de combien, en disant le niveau actuel ; « oui » veut dire 10 %. Le jeu d'entraînement de la voix locale l'apprend aussi.
+- **La Bourse sur le mur** (nouvel onglet « Bourse », croquis 137) : vos valeurs suivies avec leur petite courbe du jour, et la valeur choisie en grand, en courbe ou en bougies, sur un jour, une semaine, un mois ou un an. On peut le demander à la voix : « montre-moi la bourse », « montre le CAC 40 sur un mois en bougies ». Réglages d'Igor › Sources : « Bourse : valeurs suivies » (8 au plus) et « Bourse : graphique par défaut ». Des cours indicatifs de Yahoo Finance, parfois différés, jamais un conseil. Le widget du téléphone viendra avec l'application.
+
 ## 0.93.2 — Appel en haut-parleur depuis la tablette ; bouton Éteindre du mur à droite
 
 - **Quand vous demandez à Igor d'appeler quelqu'un (ou de décrocher) depuis la tablette ou un autre appareil que le téléphone, l'appel passe maintenant en haut-parleur** sur le téléphone, comme depuis le mur. Demandé depuis le téléphone lui-même, l'appel reste en mode combiné.

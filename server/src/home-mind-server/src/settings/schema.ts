@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { HOTE_ACR } from "../musique/acrcloud.js";
 import { adresseSonValide, JETON_SON } from "../son/client.js";
+import { adressePortainerValide, CLE_PORTAINER } from "../site/maj-conteneurs.js";
 import { FLUX_PAR_DEFAUT, lireReglageFlux } from "../sources/actualites.js";
 
 export type TypeReglage = "texte" | "long" | "choix" | "nombre" | "interrupteur" | "heure" | "liste";
@@ -77,6 +78,7 @@ const MUSIQUE = "Reconnaissance musicale";
 const AGENDA = "Agenda";
 const DEGRADE = "Mode dégradé des appareils";
 const SON = "Son de la maison";
+const PORTAINER = "Mises à jour des conteneurs";
 const MUR_B2 = "Musique et navigateur du mur";
 const SOURCES = "Sources";
 
@@ -159,6 +161,8 @@ export const REGLAGES: readonly DefReglage[] = [
   { cle: "appareils_cle_site", famille: DEGRADE, titre: "Donner aussi la clé Mistral du site aux appareils", aide: "Quand la « Clé Mistral des appareils (mode dégradé) » est vide, le téléphone et l'autoradio reçoivent la clé Mistral principale du site pour parler à Igor quand le site est injoignable. En cas de vol d'un appareil, il faudra révoquer la clé principale du site. Une clé dédiée aux appareils évite cela.", type: "interrupteur", defaut: false, redemarrage: false, valider: z.boolean() },
   // Son de la maison (son/client.ts) : l'API de la machine du son, lue à chaud (process.env à chaque appel) ; le jeton est un secret (plus bas).
   { cle: "son_url", famille: SON, titre: "Son de la maison : adresse", aide: "L'adresse de l'API du son (la machine du son), par exemple http://192.168.1.30:8790. http:// seulement vers une adresse privée (10.x, 172.16 à 172.31, 192.168.x) ; https:// vers une adresse privée ou un nom du réseau local (sans point, ou finissant par .lan, .local, .internal, .home.arpa), jamais un serveur public. Le jeton se saisit plus bas. Vide : pas de réglage du son depuis Igor.", type: "texte", defaut: "", redemarrage: false, env: "SON_URL", valider: z.string().max(300).refine((v) => v === "" || adresseSonValide(v), "http://<adresse privée>:<port> ou https://<adresse privée ou nom local>, sans identifiant ni requête") },
+  // Mises à jour des conteneurs par Portainer (site/maj-conteneurs.ts, écran « Mises à jour » du mur) : lus à chaud ; la clé est un secret (plus bas).
+  { cle: "portainer_url", famille: PORTAINER, titre: "Portainer : adresse", aide: "L'adresse de Portainer, par exemple http://192.168.1.40:9000. Même règle que le son : http:// seulement vers une adresse privée ; https:// vers une adresse privée ou un nom du réseau local, jamais un serveur public (la clé ne sort pas de la maison). La clé d'API se saisit plus bas. Vide : pas de mise à jour des conteneurs depuis le mur. Igor, igor-geo et Portainer ne sont jamais touchés.", type: "texte", defaut: "", redemarrage: false, env: "PORTAINER_URL", valider: z.string().max(300).refine((v) => v === "" || adressePortainerValide(v), "http://<adresse privée>:<port> ou https://<adresse privée ou nom local>, sans identifiant ni requête") },
   // Musique (musique/ma.ts) et navigateur du mur (site/lecture/pages.ts) : lus à chaud (process.env à chaque appel).
   { cle: "musique_lecteur", famille: MUR_B2, titre: "Musique : lecteur par défaut", aide: "Le lecteur de Music Assistant où Igor joue la musique, par exemple media_player.salon. Vide : le premier lecteur de Music Assistant.", type: "texte", defaut: "", redemarrage: false, env: "MUSIQUE_LECTEUR", valider: ligne(100, /^(media_player\.[a-z0-9_]{1,80})?$/, "media_player.<nom>") },
   { cle: "musique_entree", famille: MUR_B2, titre: "Musique : identifiant de Music Assistant", aide: "L'identifiant de l'intégration Music Assistant dans Home Assistant (config_entry_id : Paramètres › Appareils et services › Music Assistant, dans l'adresse de la page). Vide : Igor le trouve tout seul dans Home Assistant (l'intégration Music Assistant chargée) ; à remplir seulement s'il ne le trouve pas, ou pour en choisir un autre.", type: "texte", defaut: "", redemarrage: false, env: "MUSIQUE_ENTREE", valider: ligne(64, /^([A-Za-z0-9_-]{6,64})?$/, "lettres, chiffres, _ et -") },
@@ -167,6 +171,8 @@ export const REGLAGES: readonly DefReglage[] = [
   // Sources d'Igor (sources/) : lues à chaud (process.env à chaque appel). Les flux sont publics ; SearXNG est dans la maison.
   { cle: "actualites_flux", famille: SOURCES, titre: "Actualités : flux", aide: "Une ligne par flux : « thème|adresse ». Les thèmes d'origine sont afp (les dépêches de l'AFP, relevées sur la page de Mediapart), general (France Info) et sport (L'Équipe) ; les titres alimentent « les infos » d'Igor et l'encart Actualités du mur. https:// seulement, vers un site public ; 10 flux au plus ; # pour un commentaire. Vide : les trois flux d'origine.", type: "long", defaut: FLUX_PAR_DEFAUT, redemarrage: false, env: "ACTUALITES_FLUX", valider: z.string().max(2000).refine((v) => { const l = lireReglageFlux(v); return l.refuses.length === 0; }, "une ligne « thème|https://adresse » par flux (thème : minuscules, chiffres, - ou _ ; 10 flux au plus ; https:// vers un site public)") },
   { cle: "recherche_url", famille: SOURCES, titre: "Recherche sur internet : adresse de SearXNG", aide: "L'adresse de SearXNG (le méta-moteur de la maison, sans compte ni clé), par exemple http://192.168.1.31:8888. http:// seulement vers une adresse privée (10.x, 172.16 à 172.31, 192.168.x) ; https:// vers une adresse privée ou un nom du réseau local, jamais un serveur public. Seuls les mots cherchés sortent, par SearXNG. Vide : Igor cherche avec Mistral si une clé est saisie.", type: "texte", defaut: "", redemarrage: false, env: "SEARXNG_URL", valider: z.string().max(300).refine((v) => v === "" || adresseSonValide(v), "http://<adresse privée>:<port> ou https://<adresse privée ou nom local>, sans identifiant ni requête") },
+  { cle: "bourse_valeurs", famille: SOURCES, titre: "Bourse : valeurs suivies", aide: "Les valeurs montrées par l'onglet Bourse du mur, une par ligne : un nom (« CAC 40 », « pétrole Brent », « Air Liquide ») ou un symbole de Yahoo Finance (« AI.PA », « ^GSPC »). 8 au plus. Des cours indicatifs, parfois différés, jamais un conseil.", type: "liste", defaut: ["CAC 40", "S&P 500", "bitcoin"], redemarrage: false, env: "BOURSE_VALEURS", valider: liste(/^[^,|\n]{1,40}$/, "un nom ou un symbole, 40 caractères au plus", 8) },
+  { cle: "bourse_graphique", famille: SOURCES, titre: "Bourse : graphique par défaut", aide: "« courbe » ou « bougies » (ouverture, plus haut, plus bas, clôture de chaque période). On change sur le mur d'un geste ; ce réglage dit lequel s'ouvre.", type: "choix", choix: ["courbe", "bougies"], defaut: "courbe", redemarrage: false, env: "BOURSE_GRAPHIQUE", valider: choix(["courbe", "bougies"]) },
   // Journal
   { cle: "journal", famille: JOURNAL, titre: "Niveau du journal", aide: "", type: "choix", choix: ["debug", "info", "warn", "error"], defaut: "info", redemarrage: true, env: "LOG_LEVEL", valider: choix(["debug", "info", "warn", "error"]) },
 ];
@@ -184,6 +190,7 @@ export const SECRETS: readonly DefSecret[] = [
     aide: "Clé Mistral des appareils : le site la donne à votre téléphone et à votre autoradio (jamais à la tablette ni au mur), qui la gardent chiffrée et s'en servent seulement quand le site est injoignable. Vide : rien n'est donné (sauf si « Donner aussi la clé Mistral du site aux appareils » est activé). Conseillé : une clé à part, avec un plafond de dépense, que vous pouvez révoquer sans toucher à celle du site. Prend effet tout de suite, sans redémarrage.",
     motif: { re: /^[\x21-\x7e]{16,128}$/, aide: "de 16 à 128 caractères imprimables, sans espace" },
   },
+  { cle: "portainer_cle", titre: "Portainer : clé d'API", aide: "Une clé d'accès créée dans Portainer (Mon compte › Clés d'accès), pour lire les conteneurs et les recréer. Elle reste sur le serveur, prend effet tout de suite et n'est jamais renvoyée.", env: "PORTAINER_API_KEY", motif: { re: CLE_PORTAINER, aide: "de 16 à 256 caractères imprimables, sans espace" } },
   { cle: "son_jeton", titre: "Son de la maison : jeton", aide: "Le jeton de l'API du son (la machine du son), posé par le déploiement. Il reste sur le serveur.", env: "SON_API_TOKEN", motif: { re: JETON_SON, aide: "de 32 à 128 caractères imprimables, sans espace" } },
 ];
 

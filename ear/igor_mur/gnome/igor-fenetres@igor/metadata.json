@@ -1,0 +1,7 @@
+{
+  "uuid": "igor-fenetres@igor",
+  "name": "Fenêtres d'Igor",
+  "description": "Coins arrondis, plein mur et jet vers un coin pour la fenêtre web du mur (classe igor-page). Ne touche à aucune autre fenêtre.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "version": 1
+}

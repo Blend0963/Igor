@@ -217,7 +217,9 @@ export function enregistrerResolveursDeBase(): void {
   // Un onglet du mur (L7) : la page l'ouvre elle-même ; rien de la maison n'est lu ici.
   enregistrerResolveur("onglet", async (ref) => {
     const o = ref.onglet as OngletMur;
-    return { ok: true, donnees: { onglet: o }, resume: `onglet ${NOMS_ONGLETS[o] ?? o} ouvert sur le mur` };
+    const plus = Object.fromEntries((["valeur", "periode", "graphique"] as const).filter((k) => typeof ref[k] === "string").map((k) => [k, ref[k] as string]));
+    const sur = typeof plus.valeur === "string" ? ` sur ${plus.valeur}` : "";
+    return { ok: true, donnees: { onglet: o, ...plus }, resume: `onglet ${NOMS_ONGLETS[o] ?? o} ouvert sur le mur${sur}` };
   });
   sansDonnees("recette", (r) => `recette en ${(r.etapes as unknown[]).length} étape(s)`);
 }

@@ -107,6 +107,11 @@
   }
   var TOILE_MICRO = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'/></svg>";
 
+  // Le moteur qui a répondu, dit par le cœur : « · parole locale », « · Mistral (la parole locale n'a pas su) »… ; rien sans lui.
+  function toileMoteurLibelle(m) {
+    var t = m && typeof m === "object" && typeof m.libelle === "string" ? m.libelle.trim() : "";
+    return t ? " · " + t.slice(0, 100) : "";
+  }
   class IgorToile extends HTMLElement {
     constructor() {
       super();
@@ -119,11 +124,11 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
@@ -163,6 +168,8 @@
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
+      // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
+      this.page = toilePage(this, this.barre);
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
       this.son = toileSonMaison(r, this.barre.gauche, {
         api: () => this.api,
@@ -410,6 +417,8 @@
       this.vue.hidden = m !== "toile";
       this.barre.el.hidden = ferme;
       if (m === "veille") this.veille.montrer(); else this.veille.cacher();
+      if (ferme) { if (this.page) this.page.oublier(); }
+      else if (this.page) this.page.reveiller();
       if (!ferme && (avant === "verrou" || avant === "alarme" || !avant)) { this.lireMaison(); this.lireCompteur(); }
     }
     // ----- le plan d'Igor -----
@@ -428,7 +437,8 @@
       this.dem.hidden = !question;
       if (question) {
         this.demQ.textContent = "« " + question + " »";
-        this.demS.textContent = "demandé au doigt · " + (plan.niveau === 1 ? "compris par Igor, sans Mistral" : "composé par Mistral");
+        // 0.94.0 : le libellé du moteur qui a vraiment répondu vient du cœur (`moteur.libelle`) ; sans lui, rien après « demandé au doigt ».
+        this.demS.textContent = "demandé au doigt" + toileMoteurLibelle(this.moteurDe);
       }
       mdrRendre(this.phrase, toilePhraseDoublon(plan) ? "" : toileCouper(plan.phrase, 300));
       (Array.isArray(plan.pieces) ? plan.pieces : []).slice(0, 3).forEach((p, i) => this.poser(p, i, plan));
@@ -780,8 +790,10 @@
         this.dernierSite = JSON.stringify(plan);
         if (typeof r.j.recent_id === "string" && r.j.recent_id) this.recentId = r.j.recent_id;
         // Les pièces déjà arrivées pendant le tour restent (rien n'est doublé) ; sinon la toile montre le plan.
+        this.moteurDe = r.j.moteur;
         if (!this.conversation.publier(plan, q)) this.afficherPlan(plan, q);
-        else this.conversation.ouvrir();
+        else { this.demS.textContent = "demandé au doigt" + toileMoteurLibelle(r.j.moteur); this.conversation.ouvrir(); }
+        this.moteurDe = null;
         this.resterIci();
         this.lireCompteur();
       });

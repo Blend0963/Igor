@@ -321,3 +321,28 @@ def test_demande_maj_deja_posee_reste_une_seule_demande(tmp_path):
     assert a.demander_maj() is True
     assert a.demander_maj() is True
     assert [p.name for p in tmp_path.iterdir()] == ["maj-demandee"]
+
+
+def test_commande_page_fermee_est_dite_au_site(agent):
+    agent.site.pages = []
+    agent.site.page = agent.site.pages.append
+    assert parler(agent.prise, "page-fermee\n") == ["ok\n"]
+    assert agent.site.pages == [False]
+
+
+def test_page_fermee_site_en_panne_ne_plante_pas(agent):
+    def casse(ouverte):
+        raise SiteErreur(0, None, "injoignable")
+    agent.site.page = casse
+    assert parler(agent.prise, "page-fermee\n") == ["erreur\n"]
+
+
+def test_ordre_fermer_page_relaye_sans_valeur():
+    a = Agent(FauxSite(), prise="/inexistant")
+    vus = []
+    a.diffuser = vus.append
+    a.traiter("ordre", {"id": "o9", "at": T, "kind": "fermer_page"})
+    assert vus == [{"kind": "fermer_page"}]
+    vus.clear()
+    a.traiter("ordre", {"id": "o9", "at": T - 200_000, "kind": "fermer_page"})   # périmé
+    assert vus == []

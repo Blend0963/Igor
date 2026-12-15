@@ -1,5 +1,5 @@
 // Essai de « Tout » (lot L4, 13 décembre 2026) sur la vraie page du mur (1080 × 1920) : la barre tient sur la
-// largeur (Son et Éteindre compris), le bouton « Tout » ouvre la grille des 15 onglets (cibles ≥ 56 px), une page
+// largeur (Son et Éteindre compris), le bouton « Tout » ouvre la grille des 16 onglets (cibles ≥ 56 px), une page
 // du site s'ouvre en grande fenêtre au-dessus de la barre (servie comme le ferait le site : mêmes adresses
 // réécrites, la feuille du mur), la météo détaillée se dessine, window.igorMur.ouvrirOnglet et l'événement
 // « igor-mur-onglet » marchent, un onglet inconnu ne fait rien, le verrou ferme tout, et la pièce `onglet`
@@ -43,6 +43,8 @@ const METEO = {
 
 function routes(s) {
   return (p, m) => {
+    if (p === "/toile/bourse") return [200, { valeurs: BOURSE.map(([nom, cours, v]) => ({ nom, symbole: nom, cours, devise: "EUR", variation_pct: v, ouvert: true, mini: Array.from({ length: 40 }, (_, i) => cours * (1 + Math.sin(i / 5) / 100 + (v * i) / 4000)) })), introuvables: [], graphique: "courbe", note: "Cours indicatifs de Yahoo Finance, parfois différés. Pas un conseil." }];
+    if (p.startsWith("/toile/bourse/serie")) { s.bourse.push(p); return [200, { nom: "CAC 40", symbole: "^FCHI", devise: "EUR", cours: 7512.4, variation_pct: 1.2, ouvert: true, periode: "mois", points: Array.from({ length: 22 }, (_, i) => { const c = 7300 + i * 10 + Math.sin(i) * 60; return { t: i * 86400000, o: c - 20, h: c + 40, l: c - 50, c }; }) }]; }
     if (!p.startsWith("/moi/")) return undefined;
     s.moi.push(m + " " + p);
     if (s.verrouille) return [403, { error: "verrouille" }];
@@ -53,8 +55,10 @@ function routes(s) {
   };
 }
 
+const BOURSE = [["CAC 40", 7512.4, 1.2], ["S&P 500", 6120.5, -0.4], ["Air Liquide", 178.32, 0.8], ["bitcoin", 81234, -2.1]];
+
 async function ouvrir(opts = {}) {
-  const s = { moi: [], onglets: [], verrouille: false };
+  const s = { moi: [], onglets: [], verrouille: false, bourse: [] };
   const r = await ouvrirMur(browser, { routes: routes(s), son: { general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: null }, bluetooth: null }, horloge: T0, ...opts });
   // Les pages du site, comme les sert mur/onglets.ts (le banc ne connaît pas encore /onglets).
   await r.page.route(ORIGINE + "/site/app/mur/onglets/**", (route) => {
@@ -96,7 +100,7 @@ async function ouvrir(opts = {}) {
     return { ids: [...g.querySelectorAll(".tuile")].map((t) => t.dataset.onglet), tailles: [...g.querySelectorAll(".tuile")].map((t) => { const q = t.getBoundingClientRect(); return [q.width, q.height]; }), svg: [...g.querySelectorAll(".tuile")].every((t) => t.querySelector("svg path").getAttribute("d").length > 10), bas: g.getBoundingClientRect().bottom, haut: barre.top, droite: g.getBoundingClientRect().right };
   });
   check("« Tout » ouvre la grille", !!grille);
-  check("la grille a les 15 onglets du contrat, dans l'ordre", grille && grille.ids.join(",") === "maison,homelab,explorer,musique,meteo,agenda,notes,rappels,fils,memoire,sante,sport,couts,reglages,pages");
+  check("la grille a les 16 onglets du contrat, dans l'ordre", grille && grille.ids.join(",") === "maison,homelab,explorer,musique,meteo,agenda,notes,rappels,fils,memoire,sante,sport,couts,reglages,pages,bourse");
   check("chaque tuile a son pictogramme et fait au moins 56 px", grille && grille.svg && grille.tailles.every(([w, h]) => w >= 56 && h >= 56));
   check("la grille est au-dessus de la barre, dans l'écran", grille && grille.bas <= grille.haut && grille.droite <= 1080);
   await page.waitForTimeout(500);
@@ -146,6 +150,15 @@ async function ouvrir(opts = {}) {
   check("l'événement « igor-mur-onglet » ouvre l'onglet (Rappels)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; const f = r.querySelector(".onglet-mur iframe"); return !!f && f.getAttribute("src").endsWith("/onglets/rappels"); }));
   const inconnu = await page.evaluate(() => [window.igorMur.ouvrirOnglet("nimporte"), window.igorMur.ouvrirOnglet("../devices"), window.igorMur.ouvrirOnglet(null)]);
   check("un onglet inconnu ne fait rien (la page ouverte reste)", inconnu.every((x) => x === false) && await dansToile(page, (r) => r.querySelector(".onglet-mur iframe").getAttribute("src").endsWith("/rappels")));
+  // L'onglet Bourse (croquis 137), ouvert comme le ferait la voix : CAC 40, un mois, en bougies.
+  await page.evaluate(() => window.igorMur.ouvrirOnglet("bourse", { valeur: "CAC 40", periode: "mois", graphique: "bougies" }));
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".bourse-mur"); return !!b && b.querySelectorAll(".b-grand rect").length > 0; });
+  const bourse = await page.evaluate(() => {
+    const r = document.querySelector("igor-toile").shadowRoot, b = r.querySelector(".bourse-mur");
+    return b && { lignes: b.querySelectorAll(".b-ligne").length, bougies: b.querySelectorAll(".b-grand rect").length, choisi: (b.querySelector(".b-puces .choisi") || {}).textContent, note: !!b.querySelector(".b-note") };
+  });
+  check("l'onglet Bourse : 4 valeurs, CAC 40 en bougies sur un mois, la note de Yahoo", !!bourse && bourse.lignes === 4 && bourse.bougies === 22 && bourse.choisi === "Mois" && bourse.note && s.bourse.length > 0);
+  await capture(page, "bourse.png"); copier("bourse.png");
   await page.evaluate(() => window.igorMur.ouvrirOnglet("maison"));
   check("Maison ouvre l'écran natif de la Maison (la page de l'onglet se ferme)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return r.querySelector(".onglet-mur").hidden && !!r.querySelector(".ecrans .maison:not([hidden]), .ecrans [data-ecran=maison]:not([hidden])") || r.querySelector(".onglet-mur").hidden; }));
   let homelab = 0;

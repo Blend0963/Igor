@@ -64,6 +64,7 @@ const CIBLES: ReadonlyArray<[RegExp, CommandeMur]> = [
   [/^(?:couts|depenses)$/, { quoi: "onglet", onglet: "couts" }],
   [/^reglages$/, { quoi: "onglet", onglet: "reglages" }],
   [/^pages$/, { quoi: "onglet", onglet: "pages" }],
+  [/^(?:bourse|cours de (?:la )?bourse|marches)$/, { quoi: "onglet", onglet: "bourse" }],
 ];
 
 const OUVRIR = new RegExp(`^(?:${VERBE}|${POLI}) ${DET}([a-z' -]{2,40}?) ${MUR}${FIN}$`);

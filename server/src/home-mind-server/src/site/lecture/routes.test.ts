@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mountLecture } from "./routes.js";
 import { PagesMur } from "./pages.js";
+import { PageOuverte } from "./page-ouverte.js";
 import { RelaisImages } from "./images.js";
 import type { Transport } from "./fetch-sur.js";
 
@@ -95,5 +96,63 @@ describe("ouvrir une page dans le vrai navigateur du mur (I-2)", () => {
     expect(admin.length).toBe(1);
     expect((await poster(base, "/toile/pages/ouvrir", { id: admin[0].id })).status).toBe(200);
     expect(envoyes).toEqual([["mur", "https://192.168.1.1/"]]);
+  });
+});
+
+describe("la page ouverte et sa fermeture (croquis 136)", () => {
+  let server: Server | undefined;
+  afterEach(() => server?.close());
+
+  async function monter(envoye = 1) {
+    const r = Router();
+    const ordres: string[] = [];
+    const ouvertes = new PageOuverte();
+    const resoudre = async () => ["203.0.113.10"];
+    mountLecture(r, "/toile", {
+      pages: new PagesMur(), images: new RelaisImages({ resoudre, transport }), resoudre, transport, prendre: () => true,
+      envoyer: () => envoye, ouvertes, fermer: () => { ordres.push("fermer_page"); return 1; },
+      env: { MUR_PAGES_ADMIN: "Routeur|https://192.168.1.1/" } as NodeJS.ProcessEnv,
+    }, () => "mur");
+    const app = express().use(r);
+    await new Promise<void>((ok) => { server = app.listen(0, "127.0.0.1", () => ok()); });
+    return { base: `http://127.0.0.1:${(server!.address() as AddressInfo).port}`, ordres, ouvertes };
+  }
+  const poster = (base: string, chemin: string, corps: unknown = {}) => fetch(`${base}${chemin}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  const etat = async (base: string) => (await (await fetch(`${base}/toile/pages/etat`)).json()) as Record<string, unknown>;
+
+  it("ouvrir retient la page ; état la rend ; fermer envoie l'ordre et l'oublie", async () => {
+    const { base, ordres } = await monter();
+    expect(await etat(base)).toEqual({ ouverte: false });
+    expect((await poster(base, "/toile/pages/ouvrir", { url: "https://www.exemple.fr/a" })).status).toBe(200);
+    expect(await etat(base)).toEqual({ ouverte: true, url: "https://www.exemple.fr/a", site: "exemple.fr" });
+    const f = await poster(base, "/toile/pages/fermer");
+    expect(await f.json()).toEqual({ ok: true, envoye: 1 });
+    expect(ordres).toEqual(["fermer_page"]);
+    expect(await etat(base)).toEqual({ ouverte: false });
+  });
+
+  it("un ordre qui n'est pas parti (aucun appareil) ne retient rien", async () => {
+    const { base } = await monter(0);
+    await poster(base, "/toile/pages/ouvrir", { url: "https://exemple.fr/a" });
+    expect(await etat(base)).toEqual({ ouverte: false });
+  });
+
+  it("une page d'administration : son nom seulement dans l'état", async () => {
+    const { base } = await monter();
+    const admin = ((await (await fetch(`${base}/toile/pages`)).json()) as { admin: Array<{ id: string }> }).admin;
+    await poster(base, "/toile/pages/ouvrir", { id: admin[0].id });
+    const e = await etat(base);
+    expect(e).toEqual({ ouverte: true, site: "Routeur" });
+    expect(JSON.stringify(e)).not.toContain("192.168");
+  });
+
+  it("refus de la garde : 403 sur état et fermer", async () => {
+    const r = Router();
+    mountLecture(r, "/toile", { pages: new PagesMur(), images: new RelaisImages({ transport }), prendre: () => true, envoyer: () => 1, ouvertes: new PageOuverte() }, (_q, res) => (res.status(403).json({}), undefined));
+    server = express().use(r).listen(0, "127.0.0.1");
+    await new Promise((ok) => server!.once("listening", ok));
+    const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+    expect((await fetch(`${base}/toile/pages/etat`)).status).toBe(403);
+    expect((await poster(base, "/toile/pages/fermer")).status).toBe(403);
   });
 });

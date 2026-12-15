@@ -6,10 +6,13 @@
  *
  *   POST /jeton        SIGNÉ (le même middleware que la porte des applications, app-signature.ts),
  *                      appareil d'un rôle `wall` → { url: "/site/app/mur/ouvrir?j=<jeton>" }
- *   POST /api/vivant   SIGNÉ, appareil `wall` → { muette_ms: ms depuis la dernière demande de la page | null }
- *                      (le chien de garde de l'agent : une page bloquée sur « Reconnexion… » se tait)
+ *   POST /api/vivant   SIGNÉ, appareil `wall` → { muette_ms: ms depuis la dernière demande de la page | null,
+ *                      session: l'appareil a-t-il un cookie encore valable }
+ *                      (le chien de garde de l'agent : une page bloquée sur « Reconnexion… » se tait ; sans session,
+ *                      l'agent relance le navigateur tout de suite)
+ *   POST /api/page     SIGNÉ, appareil `wall`, {ouverte:false} → { ok } : la fenêtre web du mur s'est fermée
  *   GET  /ouvrir?j=    pose le cookie `igor_mur` puis 302 vers /site/app/mur/ ; sinon 403 et une
- *                      page « Reconnexion… » (texte seul) qui ne dit rien de plus
+ *                      page « Le mur se reconnecte » (site/mur/reconnexion.ts) qui ne dit rien de plus ; le journal dit la raison (inconnu ou expiré)
  *   Avec le cookie seulement (Path=/site/app/mur : jamais envoyé ailleurs, jamais lu ailleurs) :
  *   POST /renouveler   un nouveau cookie, l'ancien tombe
  *   GET  /             la page de la toile
@@ -31,6 +34,7 @@ import { SESSION_MS, type SessionsMur } from "./mur-session.js";
 import { etatCle, roleEffectif, type LireEtat } from "./key-gate.js";
 import { clientBehindProxy, signedHeadersPresent, verifySigned, type Signed } from "./app-signature.js";
 import { SITE_PAGE_CSP } from "./page.js";
+import { RECONNEXION, RECONNEXION_CSP } from "./mur/reconnexion.js";
 
 export const COOKIE_MUR = "igor_mur";
 export const CHEMIN_MUR = "/site/app/mur";
@@ -53,6 +57,8 @@ export interface MurOptions {
   api?: Router[];
   /** Les pages du site adaptées au mur (mur/onglets.ts), sous /onglets : elles revérifient la clé elles-mêmes. */
   onglets?: Router;
+  /** L'agent dit que la fenêtre web du mur s'est fermée (POST /api/page {ouverte:false}, signé) : le site oublie la page de cet appareil. */
+  pageFermee?: (deviceId: string) => void;
   /** Les adresses du mandataire : quand elles sont données, personne d'autre n'a de réponse. */
   trustedProxies?: readonly string[];
   log?: (line: string) => void;
@@ -60,10 +66,8 @@ export interface MurOptions {
 
 type Mur = Signed & { who?: Identity };
 
-const RECONNEXION = '<!doctype html>\n<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Igor</title></head><body><p>Reconnexion…</p></body></html>\n';
 /** La toile : la politique des pages du site, plus ses fenêtres d'onglets (les pages du site, même origine, L4). */
 export const TOILE_CSP = `${SITE_PAGE_CSP}; frame-src 'self'`;
-const RECONNEXION_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const MAX_AGE = Math.round(SESSION_MS / 1000);
 
 /** La valeur du cookie `igor_mur`, ou "" (le premier, s'il y en a plusieurs). */
@@ -147,7 +151,37 @@ export function createMurRouter(opts: MurOptions): Router {
         res.status(403).json({ error: "not allowed" });
         return;
       }
-      res.json({ muette_ms: opts.sessions.muetteDepuis(d.id) });
+      // `session` : l'appareil a-t-il un cookie encore valable ? Faux, l'agent relance le navigateur tout de suite.
+      res.json({ muette_ms: opts.sessions.muetteDepuis(d.id), session: opts.sessions.aUneSession(d.id) });
+    },
+  );
+
+  // La fenêtre web du mur s'est fermée (geste, ×, plantage) : l'agent le dit (signé, comme /api/vivant). Seul
+  // `{ouverte:false}` est compris ; le site oublie la page retenue pour cet appareil. Rien d'autre n'est lu.
+  router.post(
+    "/api/page",
+    signedHeadersPresent(opts.registry),
+    raw({ type: () => true, limit: 1024 }),
+    verifySigned({ devices: opts.registry, roles: opts.roles, host: opts.host, readState: opts.readState, log }),
+    (req: Mur, res: Response) => {
+      const d = req.device!;
+      if (!roleMur(d.id)) {
+        res.status(403).json({ error: "not allowed" });
+        return;
+      }
+      let corps: unknown;
+      try {
+        corps = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "");
+      } catch {
+        corps = undefined;
+      }
+      const c = corps as { ouverte?: unknown } | null | undefined;
+      if (!c || typeof c !== "object" || Object.keys(c).length !== 1 || c.ouverte !== false) {
+        res.status(400).json({ error: "bad request" });
+        return;
+      }
+      opts.pageFermee?.(d.id);
+      res.json({ ok: true });
     },
   );
 
@@ -156,8 +190,9 @@ export function createMurRouter(opts: MurOptions): Router {
     const ouvert = j ? opts.sessions.ouvrir(j) : undefined;
     if (!ouvert || !roleMur(ouvert.deviceId)) {
       if (ouvert) opts.sessions.oublier(ouvert.deviceId);
-      // Ni le jeton ni la raison : la même page pour tout refus.
-      log(`[mur] ${req.ip_ ?? "?"}: a link refused`);
+      // Ni le jeton ni la raison pour le navigateur : la même page pour tout refus. Le journal, lui, dit pourquoi
+      // (sans jeton) : un lien inconnu (faux, déjà servi) ou expiré (plus de 60 s) ; sinon l'appareil n'est plus un mur.
+      log(`[mur] ${req.ip_ ?? "?"}: a link refused (${ouvert ? "appareil retiré" : opts.sessions.raisonLien(j)})`);
       reconnexion(res);
       return;
     }
@@ -173,6 +208,8 @@ export function createMurRouter(opts: MurOptions): Router {
     const mur = deviceId ? roleMur(deviceId) : undefined;
     if (!deviceId || !mur) {
       if (deviceId) opts.sessions.oublier(deviceId);
+      // Un cookie présenté et refusé : pourquoi, sans le cookie. Sans cookie du tout, rien à dire (la page se charge).
+      if (cookie) log(`[mur] ${req.ip_ ?? "?"}: cookie refused (${deviceId ? "appareil retiré" : opts.sessions.raisonCookie(cookie)})`);
       if (req.method === "GET" && !req.path.startsWith("/api/") && req.path !== "/api") reconnexion(res);
       else res.status(401).json({ error: "refused" });
       return;

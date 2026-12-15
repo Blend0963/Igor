@@ -70,6 +70,21 @@
     ".oeil i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-red); }",
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
   ].join("\n");
+  // Le fondu au-dessus de la barre (0.93.1 pour les écrans de l'accueil, 0.94.0 pour tous les autres) : un écran qui défile
+  // s'arrête juste au-dessus de la barre ; sa dernière hauteur s'efface vers `--t-bg` (la teinte du bas du fond) au lieu
+  // d'être coupée net. Le voile ne reçoit aucun toucher. Les conteneurs qui défilent eux-mêmes (écrans de B2, réponse
+  // d'Igor, Homelab) le portent par un ::after collant, au bas de leur défilement, et gardent assez de marge basse pour que
+  // la fin du contenu reste nette ; la grande fenêtre d'un onglet (Réglages, Agenda… dans un cadre, Météo, Mises à jour)
+  // le porte sur son corps. Les fenêtres flottantes, aux coins arrondis, n'atteignent pas le bord : elles n'en ont pas.
+  var TOILE_FONDU_CSS = [
+    ".ecran-b2 > .bas { padding-bottom: 58px; }",
+    ".ecran-b2::after { content: ''; position: sticky; bottom: 0; flex: none; height: 44px; margin-top: -44px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
+    ".vue { padding-bottom: 56px; }",
+    ".vue::after { content: ''; position: sticky; bottom: 0; flex: none; height: 48px; margin-top: -70px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
+    ".homelab .hl-corps { padding-bottom: 48px; }",
+    ".homelab .hl-corps::after { content: ''; position: sticky; bottom: 0; flex: none; height: 48px; margin-top: -68px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
+    ".onglet-mur .o-corps::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 3; }"
+  ].join("\n");
   // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
   function toilePicto(d, parent, cls) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");

@@ -4,13 +4,16 @@
  * effectif (`wall`, donc la clé en place), l'appareil et la clé (`binary_sensor.igor_cle` à "on"), sinon 403.
  * Clé retirée : rien, pas même un compte.
  *
- *   GET  /notifications               → { notifications: [{ jeton, source, titre, texte, a, ouvre? }], maison, telephone }
+ *   GET  /notifications               → { notifications: [{ jeton, source, titre, texte, a, ouvre?, ouvrir?, images? }], maison, telephone }
  *        telephone : { nonLus, liste: [{ id, app, de, texte, a, repondre }] } (le téléphone du propriétaire du mur) ou null.
  *        source : "maison" (les notifications persistantes de Home Assistant, lues par son WebSocket,
  *        `persistent_notification/get`), "igor" (ce qu'Igor a envoyé aux appareils du propriétaire du mur :
  *        rappels, alertes de l'agenda, veille de la maison, mises à jour…), "autres" (ce que l'extérieur a fait
  *        envoyer par l'API `POST /api/devices/notify` : automatisations, scripts). Les plus récentes d'abord,
- *        NOTIFICATIONS_MAX au plus. `ouvre` : "notes" | "agenda" (l'onglet du mur que toucher ouvre), rien d'autre.
+ *        NOTIFICATIONS_MAX au plus. `ouvre` : "notes" | "agenda" | "maj" (l'écran du mur que toucher ouvre ; « maj » : « N mises à jour », qui porte aussi
+ *        `ouvrir: "maj"`), rien d'autre. `images` : [{ id }], des identifiants opaques (1 h, liés à ce mur), jamais un chemin.
+ *   GET  /toile/notifications/image/:id → l'image, prise dans Home Assistant par le site avec son jeton (notif-images.ts) :
+ *        `image/*` seulement, 5 Mo au plus, jamais une adresse extérieure ; 404 sinon.
  *        `maison` : "ok" | "injoignable" | "absente" (pas de WebSocket de Home Assistant).
  *   POST /notifications/effacer       { jeton } → { ok: true } : Home Assistant `persistent_notification.dismiss`
  *        (jamais `dismiss_all`) ; une notification d'Igor quitte le journal du mur (le téléphone garde la sienne).
@@ -33,6 +36,7 @@ import { cleanText } from "../device-messages.js";
 import { etatCle, type LireEtat } from "../mur-types.js";
 import type { HaGate } from "../router.js";
 import type { HaAsk } from "../ha-ws.js";
+import { extraireImages, ImagesNotifications, type LecteurImage } from "./notif-images.js";
 
 export const NOTIFICATIONS_MAX = 50;
 export const JOURNAL_DUREE_MS = 24 * 3_600_000;
@@ -60,10 +64,21 @@ function hoteInterne(hote: string): boolean {
 
 /** Un texte de notification prêt pour le mur : sûr, sans adresse interne, `max` caractères au plus (lignes gardées). */
 export function nettoyerNotification(texte: unknown, max: number): string {
-  // Coupé AVANT les expressions régulières : leur coût suit la longueur de l'entrée (le texte final est borné à `max`).
-  let s = typeof texte === "string" ? texte.slice(0, Math.max(max * 4, 400)) : "";
-  // Les images (souvent des données en base64 sur plusieurs lignes) : seulement leur mention.
-  s = s.replace(/!\[[^\]]{0,200}\]\([^)]{0,2000}\)/g, "(image)");
+  return nettoyerAvecImages(texte, max).texte;
+}
+
+/**
+ * Comme `nettoyerNotification`, et les images en plus : leurs chemins de Home Assistant (notif-images.ts), seuls
+ * gardés ; le texte n'a plus ni balise, ni donnée en base64, ni chemin d'image. Le mur ne les voit que par un
+ * identifiant opaque (`GET /toile/notifications/image/:id`).
+ */
+export function nettoyerAvecImages(texte: unknown, max: number): { texte: string; images: string[] } {
+  // Coupé AVANT les expressions régulières : leur coût suit la longueur de l'entrée. Plus large pour les images (leurs
+  // données en base64 s'étendent sur des milliers de caractères) ; le texte final reste borné à `max`.
+  const brut = typeof texte === "string" ? texte.slice(0, Math.max(max * 4, 400) + 60_000) : "";
+  const { texte: sansImages, chemins } = extraireImages(brut);
+  // Les images retirées laissent des blancs : un seul espace, rien en bout de ligne.
+  let s = sansImages.slice(0, Math.max(max * 4, 400)).replace(/[ \t]{2,}/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n");
   // Les liens Markdown : leur libellé seul (les liens relatifs de Home Assistant ne mènent nulle part ici).
   s = s.replace(/\[([^\]]{0,200})\]\(([^)\s]{0,2000})\)/g, (_t, libelle: string) => libelle);
   // Les adresses web : gardées vers un hôte public, retirées vers la maison.
@@ -81,11 +96,14 @@ export function nettoyerNotification(texte: unknown, max: number): string {
   s = s.replace(/\b[a-z0-9](?:[a-z0-9-]{0,62})(?:\.[a-z0-9-]{1,63}){0,8}\.(?:local|lan|internal|home\.arpa|localdomain)\b(:\d{1,5})?/gi, INTERNE);
   // Une longue suite de lettres et chiffres (un jeton, une clé, un identifiant de webhook) : masquée.
   s = s.replace(/[A-Za-z0-9_-]{32,}/g, "(masqué)");
-  return cleanText(s, max, true);
+  return { texte: cleanText(s, max, true), images: chemins };
 }
 
-function ouvreDuMur(ouvre: string | undefined): "notes" | "agenda" | undefined {
+export type OuvreDuMur = "notes" | "agenda" | "maj";
+
+function ouvreDuMur(ouvre: string | undefined): OuvreDuMur | undefined {
   if (!ouvre) return undefined;
+  if (ouvre === "maj") return "maj";
   if (ouvre.startsWith("note/")) return "notes";
   if (ouvre.startsWith("agenda/")) return "agenda";
   return undefined;
@@ -97,7 +115,8 @@ interface EntreeJournal {
   a: number;
   titre: string;
   texte: string;
-  ouvre?: "notes" | "agenda";
+  ouvre?: OuvreDuMur;
+  images: readonly string[];
   source: "igor" | "autres";
   proprietaires: readonly string[];
   appareils: readonly string[];
@@ -111,10 +130,12 @@ export class JournalNotifications {
 
   ajouter(e: { titre: string; texte: string; ouvre?: string; source: "igor" | "autres"; proprietaires: readonly string[]; appareils: readonly string[] }): void {
     const ouvre = ouvreDuMur(e.ouvre);
+    const net = nettoyerAvecImages(e.texte, TEXTE_MAX);
     this.entrees.push({
       id: randomUUID(), a: this.now(),
       titre: nettoyerNotification(e.titre, TITRE_MAX) || "Igor",
-      texte: nettoyerNotification(e.texte, TEXTE_MAX),
+      texte: net.texte,
+      images: net.images,
       ...(ouvre ? { ouvre } : {}),
       source: e.source,
       proprietaires: [...new Set(e.proprietaires)].slice(0, 20),
@@ -130,6 +151,11 @@ export class JournalNotifications {
     return this.entrees
       .filter((e) => (proprietaire !== undefined && e.proprietaires.includes(proprietaire)) || e.appareils.includes(appareil))
       .reverse();
+  }
+
+  /** Retire celles qui ouvrent cet écran (la notification « N mises à jour » est remplacée, jamais répétée). */
+  oterOuvre(ouvre: OuvreDuMur): void {
+    this.entrees = this.entrees.filter((e) => e.ouvre !== ouvre);
   }
 
   oter(id: string): boolean {
@@ -216,6 +242,8 @@ export interface NotificationsMurDeps {
   messages?: { onEveryNotification(listener: (devices: Device[], note: NotePartie) => void): void };
   devices: { list(): Device[] };
   journal?: JournalNotifications;
+  /** Va chercher une image dans Home Assistant (notif-images.ts `lecteurImageHa`) ; sans lui, les images ne sont pas montrées. */
+  imageHa?: LecteurImage;
   /**
    * Les notifications du téléphone du propriétaire du mur (le bloc `messages` de `POST /site/app/telephone`,
    * site/phone-bridge.ts), en mémoire seulement ; données au mur clé présente (la garde de la route).
@@ -226,7 +254,7 @@ export interface NotificationsMurDeps {
   log?: (ligne: string) => void;
 }
 
-interface Persistante { id: string; titre: string; texte: string; a: number }
+interface Persistante { id: string; titre: string; texte: string; a: number; images: string[] }
 
 type AvecRole = Request & { role?: Role };
 const estMur = (role: Role | undefined): role is Role => !!role && (role as { wall?: boolean }).wall === true;
@@ -240,6 +268,7 @@ export function createNotificationsMurRouter(d: NotificationsMurDeps): Router {
   const log = d.log ?? (() => {});
   const journal = d.journal ?? new JournalNotifications(now);
   const jetons = new JetonsNotifications(now);
+  const images = new ImagesNotifications(now);
 
   d.messages?.onEveryNotification((devices, note) => {
     journal.ajouter({
@@ -288,10 +317,12 @@ export function createNotificationsMurRouter(d: NotificationsMurDeps): Router {
       for (const n of liste.slice(0, NOTIFICATIONS_MAX * 2)) {
         if (!objet(n) || typeof n.notification_id !== "string" || !n.notification_id || n.notification_id.length > 255) continue;
         const a = typeof n.created_at === "string" ? Date.parse(n.created_at) : NaN;
+        const net = nettoyerAvecImages(n.message, TEXTE_MAX);
         out.push({
           id: n.notification_id,
           titre: nettoyerNotification(n.title, TITRE_MAX) || "Home Assistant",
-          texte: nettoyerNotification(n.message, TEXTE_MAX),
+          texte: net.texte,
+          images: net.images,
           a: Number.isFinite(a) ? a : 0,
         });
       }
@@ -313,18 +344,20 @@ export function createNotificationsMurRouter(d: NotificationsMurDeps): Router {
     if (trop(g.appareil, res)) return;
     const proprietaire = d.devices.list().find((x) => x.id === g.appareil && x.state === "active")?.owner;
     let maison: "ok" | "injoignable" | "absente" = "absente";
-    const lignes: { jeton: string; source: SourceNotification; titre: string; texte: string; a: number; ouvre?: string }[] = [];
+    const lignes: { jeton: string; source: SourceNotification; titre: string; texte: string; a: number; ouvre?: string; ouvrir?: string; images?: { id: string }[] }[] = [];
+    // Les images : un identifiant opaque par chemin, valable 1 h, pour CE mur ; jamais le chemin ni l'adresse de Home Assistant.
+    const idsImages = (chemins: readonly string[]): { images?: { id: string }[] } => (d.imageHa && chemins.length ? { images: chemins.map((c) => ({ id: images.pour(g.appareil, c) })) } : {});
     const p = persistantes();
     if (p) {
       try {
-        for (const n of await p) lignes.push({ jeton: jetons.pour(g.appareil, "maison", n.id), source: "maison", titre: n.titre, texte: n.texte, a: n.a });
+        for (const n of await p) lignes.push({ jeton: jetons.pour(g.appareil, "maison", n.id), source: "maison", titre: n.titre, texte: n.texte, a: n.a, ...idsImages(n.images) });
         maison = "ok";
       } catch {
         maison = "injoignable";
       }
     }
     for (const e of journal.lister(proprietaire, g.appareil)) {
-      lignes.push({ jeton: jetons.pour(g.appareil, "igor", e.id), source: e.source, titre: e.titre, texte: e.texte, a: e.a, ...(e.ouvre ? { ouvre: e.ouvre } : {}) });
+      lignes.push({ jeton: jetons.pour(g.appareil, "igor", e.id), source: e.source, titre: e.titre, texte: e.texte, a: e.a, ...(e.ouvre ? { ouvre: e.ouvre, ...(e.ouvre === "maj" ? { ouvrir: "maj" } : {}) } : {}), ...idsImages(e.images) });
     }
     lignes.sort((x, y) => y.a - x.a);
     // L'id (l'uuid propre au téléphone, jamais la clé d'Android) sert à y répondre ou à le marquer lu
@@ -332,6 +365,23 @@ export function createNotificationsMurRouter(d: NotificationsMurDeps): Router {
     const m = proprietaire ? d.telephone?.messagesDe(proprietaire) : undefined;
     const telephone = m ? { nonLus: m.nonLus, liste: m.liste.map((x) => ({ id: x.id, app: x.app, de: x.de, texte: x.texte, a: x.a, repondre: x.repondre === true })) } : null;
     res.json({ notifications: sansDoublons(lignes).slice(0, NOTIFICATIONS_MAX), maison, telephone });
+  });
+
+  // L'image d'une notification : prise dans Home Assistant par le site, avec son jeton. Seul `image/*`, 5 Mo au plus.
+  router.get("/toile/notifications/image/:id", async (req: AvecRole, res: Response) => {
+    const g = garde(req, res);
+    if (!g) return;
+    if (!d.imageHa) { res.status(404).json({ error: "not found" }); return; }
+    if (trop(g.appareil, res)) return;
+    const chemin = images.lire(String(req.params.id ?? ""), g.appareil);
+    if (!chemin) { res.status(404).json({ error: "not found" }); return; }
+    const img = await d.imageHa(chemin);
+    if (!img) { res.status(404).json({ error: "not found" }); return; }
+    res.setHeader("Content-Type", img.type);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=600");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.end(img.corps);
   });
 
   /** Efface ce que vise un jeton ; "inconnu" (expiré, d'un autre mur), "echec" (Home Assistant), sinon "ok". */

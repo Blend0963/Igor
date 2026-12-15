@@ -24,8 +24,11 @@ export const REGLER_SON_DEF: ToolDefinition = {
   description:
     "Le son de la maison : the house's overall volume (the speakers, or a Bluetooth headset), the TV's volume, and mute. " +
     "Use it when the person asks to turn the sound up or down, set it, mute or unmute it, or asks how loud it is. " +
-    "Give `volume` (0-100) to set a level, or `ecart` (-50..50) to change it relatively (\"un peu plus fort\" ≈ +10); never both. " +
-    "`cible`: \"general\" (default) or \"tele\". `muet` applies to the general sound only. No argument: just reads the state. " +
+    "Give `volume` (0-100) to set a level, or `ecart` (-50..50) to change it relatively; never both. " +
+    "`cible`: \"general\" (default) or \"tele\" (whenever the person says télé). `muet` applies to the general sound only. No argument: just reads the state. " +
+    "Turning up or down WITHOUT an amount (\"monte le son de la télé\", \"un peu moins fort\"): first call with only `cible` to read the level, " +
+    "then ask how much while saying where it is, e.g. « La télé est à 40 %. Je monte de combien ? 10 % ? »; " +
+    "a short yes then means 10 (ecart +10 or -10, the direction asked). With an amount or a level, act at once. " +
     "Reply with the short sentence it returns.",
   parameters: {
     type: "object",
@@ -74,19 +77,20 @@ export async function executerReglerSon(input: Record<string, unknown>, client: 
   if (!client) return { error: "The house's sound is not set up in Igor's settings (son_url and its token). Say so plainly." };
   try {
     let e: EtatSon | undefined;
+    let changement = "";
     if (a.volume !== undefined || a.ecart !== undefined) {
-      let cibleVolume = a.volume;
-      if (a.ecart !== undefined) {
-        e = await client.etat();
-        const actuel = cible === "general" ? e.general.volume : e.tele.volume;
-        if (actuel === null) return { error: "The TV's volume is not available right now (the TV loop is off). Nothing was changed." };
-        cibleVolume = actuel + a.ecart;
-      }
-      e = await client.volume(cible, Math.round(Math.min(100, Math.max(0, cibleVolume!))));
+      // Toujours lire d'abord : la réponse dit d'où l'on part et où l'on arrive (« Télé : de 40 % à 50 %. »).
+      e = await client.etat();
+      const actuel = cible === "general" ? e.general.volume : e.tele.volume;
+      if (actuel === null) return { error: "The TV's volume is not available right now (the TV loop is off). Nothing was changed." };
+      const voulu = Math.round(Math.min(100, Math.max(0, a.volume ?? actuel + a.ecart!)));
+      e = await client.volume(cible, voulu);
+      const apres = cible === "general" ? e.general.volume : e.tele.volume;
+      changement = `${cible === "tele" ? "Télé" : "Son de la maison"} : de ${pourcent(actuel)} à ${pourcent(apres ?? voulu)}.`;
     }
     if (a.muet !== undefined) e = await client.muet(a.muet);
     if (!e) e = await client.etat();
-    return { success: true, message: phraseSon(e) };
+    return { success: true, message: changement && a.muet === undefined ? changement : phraseSon(e) };
   } catch {
     return { error: "The house's sound machine is unreachable right now. Nothing may have changed; say so plainly." };
   }

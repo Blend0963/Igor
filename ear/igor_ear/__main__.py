@@ -409,6 +409,7 @@ def run(settings: Settings) -> None:
         busy=busy,
         followup=settings.followup,
         name_wait=settings.name_wait,
+        name_alone=settings.name_alone != "off",
         followup_seconds=settings.followup_seconds,
         keep_rejected_text=settings.rejected_text,
         on_heard=on_heard if settings.act and (settings.satellite or direct is not None) else None,

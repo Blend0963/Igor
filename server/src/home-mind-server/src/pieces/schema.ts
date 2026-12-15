@@ -26,13 +26,22 @@ export const TYPES_PIECES = [
 export type TypePiece = (typeof TYPES_PIECES)[number];
 
 /** Les onglets du mur (contrat L4 ↔ L7) : identifiants fixes, la page ouvre la grande fenêtre de celui-là. */
-export const ONGLETS_MUR = ["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages"] as const;
+export const ONGLETS_MUR = ["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages", "bourse"] as const;
 export type OngletMur = (typeof ONGLETS_MUR)[number];
 /** Le nom dit d'un onglet (le résumé rendu au modèle, la phrase du niveau 1). */
 export const NOMS_ONGLETS: Record<OngletMur, string> = {
   maison: "Maison", homelab: "Homelab", explorer: "Explorer", musique: "Musique", meteo: "Météo", agenda: "Agenda", notes: "Notes",
-  rappels: "Rappels", fils: "Fils", memoire: "Mémoire", sante: "Santé", sport: "Sport", couts: "Coûts", reglages: "Réglages", pages: "Pages",
+  rappels: "Rappels", fils: "Fils", memoire: "Mémoire", sante: "Santé", sport: "Sport", couts: "Coûts", reglages: "Réglages", pages: "Pages", bourse: "Bourse",
 };
+/** L'onglet Bourse (croquis 137) peut s'ouvrir sur une valeur, une période et un graphique. */
+export const PERIODES_ONGLET_BOURSE = ["jour", "semaine", "mois", "an"] as const;
+export const GRAPHIQUES_BOURSE = ["courbe", "bougies"] as const;
+export const ongletRefSchema = z.object({
+  onglet: z.enum(ONGLETS_MUR),
+  valeur: z.string().regex(/^[^<>\u0000-\u001f,|]{1,40}$/).optional(),
+  periode: z.enum(PERIODES_ONGLET_BOURSE).optional(),
+  graphique: z.enum(GRAPHIQUES_BOURSE).optional(),
+}).strict().refine((r) => r.onglet === "bourse" || (r.valeur === undefined && r.periode === undefined && r.graphique === undefined), "valeur, periode et graphique : onglet bourse seulement");
 
 export const SORTES = ["native", "composee", "question"] as const;
 export type Sorte = (typeof SORTES)[number];
@@ -194,7 +203,7 @@ export const REFS = {
   }).strict().refine((r) => r.source !== "entite" || !!r.entite, "entite exigée pour la source « entite »"),
   // Pas offerte au modèle : le serveur seul la pose (jeton opaque, lié au mur, 10 min).
   fiche: z.object({ jeton: z.string().regex(JETON) }).strict(),
-  onglet: z.object({ onglet: z.enum(ONGLETS_MUR) }).strict(),
+  onglet: ongletRefSchema,
 } satisfies Record<TypePiece, z.ZodType>;
 
 /** Le `ref` d'un type, relu ; undefined s'il est faux. `homelab` rend `{type: "mosaique", ref}`. Une pièce texte ou tableau faite de dessin est refusée. */
@@ -241,7 +250,7 @@ export const DONNEES = {
     lignes: z.preprocess(coupe(BORNES.lignesFiche), z.array(z.object({ libelle: texteRempli(40), valeur: texte(80) }).strict())),
     boutons: z.preprocess(coupe(BORNES.boutonsFiche), z.array(z.object({ libelle: texteRempli(BORNES.libelle), jeton: z.string().regex(JETON), lourd: z.boolean().optional() }).strict())),
   }).strict(),
-  onglet: z.object({ onglet: z.enum(ONGLETS_MUR) }).strict(),
+  onglet: ongletRefSchema,
 } as const;
 const AVEC_DONNEES = ["schema", "mosaique", "chronologie", "fiche", "onglet"] as const;
 
