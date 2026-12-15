@@ -125,6 +125,8 @@ def _installer() -> None:
             return v
 
         def __getattr__(self, nom):
+            if nom.startswith("__"):
+                raise AttributeError(nom)
             return nom
 
     for nom in ("EntitySelector", "EntitySelectorConfig", "TextSelector", "TextSelectorConfig",
