@@ -99,6 +99,8 @@
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
     var reveil = toileReveilCarte(vue, pan, toile, function () { if (nav.relire) nav.relire(); });
     var chiffres = toileChiffres(vue, toile), chiffresA = 0;
+    // 0.91.0 : les actualités (AFP, France Info, sport), sous la maison en chiffres, relues toutes les 10 min.
+    var actus = toileActualites(vue, toile), actusA = 0;
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
     var cEp = el("div", "carte epingles", vue); el("div", "t", cEp, "Épinglé"); var epingles = el("div", "", cEp);
@@ -357,6 +359,7 @@
         if (Date.now() - phraseA > 60000) lirePhrase();
         if (Date.now() - meteoA > 600000) lireMeteo();
         if (Date.now() - chiffresA > 300000) { chiffresA = Date.now(); chiffres.lire(); }
+        if (Date.now() - actusA > TOILE_ACTUALITES_MS) { actusA = Date.now(); actus.lire(); }
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
@@ -365,6 +368,7 @@
         if (Date.now() - phraseA > TOILE_PHRASE_MS) lirePhrase();
         if (Date.now() - meteoA > 600000) lireMeteo();
         if (Date.now() - chiffresA > 300000) { chiffresA = Date.now(); chiffres.lire(); }
+        if (Date.now() - actusA > TOILE_ACTUALITES_MS) { actusA = Date.now(); actus.lire(); }
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
@@ -378,7 +382,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
+        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = actusA = 0; chiffres.oublier(); actus.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }

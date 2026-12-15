@@ -45,6 +45,61 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([]);
   });
 
+  it("maison toujours éteinte : l'ordre off est renouvelé toutes les 10 min (une tablette dont le flux était fermé le reçoit enfin)", () => {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 120_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    t = 120_000 + 599_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 120_000 + 600_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    t += 300_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t += 300_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    // la maison se réveille : on, puis plus aucune relance
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+    t += 3_600_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("relance_min : réglable, et sans objet quand la maison n'est pas éteinte", () => {
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], delai_s: 10, relance_min: 1 });
+    expect(r.relance_min).toBe(1);
+    expect(regles.relance_min).toBe(10);
+  });
+
+  it("une lumière allumée rallume le mur même éteint à la main (bouton ⏻), pas la tablette", () => {
+    let t = 0;
+    const m = maison({ "light.a": "on" }); // la maison est éveillée : la règle n'a rien éteint
+    const me = new MaisonEteinte(regles, () => t);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    m.e["light.a"] = "off";
+    t = 10_000;
+    me.tick(m.lire, "on");
+    m.e["light.a"] = "on";
+    t = 20_000;
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }]);
+    // à nouveau éteinte à la main, puis rallumée : le mur est de nouveau réveillé
+    m.e["light.a"] = "off";
+    me.tick(m.lire, "on");
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }]);
+  });
+
+  it("rôle du mur absent de la règle : le « on » part quand même au mur", () => {
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], roles: ["tablette"], role_mur: "ecran-mur" });
+    const m = maison({ "light.a": "off" });
+    const me = new MaisonEteinte(r, () => 0);
+    me.tick(m.lire, "on");
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toContainEqual({ to: "ecran-mur", kind: "ecran", value: "on" });
+  });
+
   it("unknown ou volet opening : aucun ordre", () => {
     let t = 0;
     const m = maison({ "light.a": "unknown" });
@@ -132,7 +187,7 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual(off);
   });
 
-  it("site redémarré maison allumée : aucun « on » gratuit", () => {
+  it("site redémarré maison allumée : pas de « on » à la tablette, seulement le mur à la lumière allumée", () => {
     let t = 0;
     const m = maison({ "light.a": "on" });
     const me = new MaisonEteinte(regles, () => t);
@@ -142,10 +197,11 @@ describe("MaisonEteinte", () => {
     me.tick(m.lire, "on");
     m.e["light.a"] = "on";
     t = 6_000;
-    expect(me.tick(m.lire, "on")).toEqual([]);
+    // seul le mur est réveillé (15 déc. 2026) : la tablette, que la règle n'avait pas éteinte, ne reçoit rien
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }]);
   });
 
-  it("une lumière éteinte 10 s puis rallumée : aucun ordre", () => {
+  it("une lumière éteinte 10 s puis rallumée : seul le mur reçoit « on »", () => {
     let t = 0;
     const m = maison({ "light.a": "on" });
     const me = new MaisonEteinte(regles, () => t);
@@ -155,7 +211,7 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([]);
     t = 110_000;
     m.e["light.a"] = "on";
-    expect(me.tick(m.lire, "on")).toEqual([]);
+    expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }]); // le mur seul, éteint peut-être à la main
     t = 400_000;
     expect(me.tick(m.lire, "on")).toEqual([]);
   });

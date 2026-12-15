@@ -2,7 +2,8 @@
  * Commander le mur (L7) : la règle de niveau 1 (sans modèle, pure) des phrases simples « … sur le mur ».
  *
  *   « ouvre la calculatrice sur le mur », « affiche la météo sur le mur », « montre l'agenda au mur »
- *   « éteins l'écran du mur », « rallume le mur », « mets le mur en veille », « vide le mur »
+ *   « éteins l'écran du mur », « rallume le mur », « rallume l'écran », « mets le mur en veille », « vide le mur »
+ *   « allume la tablette », « éteins l'écran de la tablette »
  *
  * Elle sert la voix de la maison avant le modèle (site/mur/pieces-voix.ts `extrasVoix`) : avec un modèle local
  * réglé, la voix n'a ni pièces ni outils, et c'est le seul chemin. Elle ne rend que la commande ; l'exécution et
@@ -21,7 +22,9 @@ export type CommandeMur =
   | { quoi: "piece"; type: string; ref?: Record<string, unknown> }
   | { quoi: "vider" }
   | { quoi: "eteindre_ecran" }
-  | { quoi: "rallumer_ecran" };
+  | { quoi: "rallumer_ecran" }
+  | { quoi: "allumer_tablette" }
+  | { quoi: "eteindre_tablette" };
 
 /** Minuscules sans accents, apostrophes droites, espaces simples. */
 function plier(s: string): string {
@@ -64,8 +67,19 @@ const CIBLES: ReadonlyArray<[RegExp, CommandeMur]> = [
 ];
 
 const OUVRIR = new RegExp(`^(?:${VERBE}|${POLI}) ${DET}([a-z' -]{2,40}?) ${MUR}${FIN}$`);
-const ETEINDRE = new RegExp(`^(?:(?:eteins|eteignez|coupe|coupez) (?:l'ecran du mur|le mur)|(?:mets|mettez) (?:le mur|l'ecran du mur) en veille)${FIN}$`);
-const RALLUMER = new RegExp(`^(?:rallume|rallumez|allume|allumez|reveille|reveillez) (?:l'ecran du mur|le mur)${FIN}$`);
+// Éteindre / rallumer l'écran du mur ou la tablette (15 déc. 2026 : « rallume l'écran du mur » n'était pas compris à
+// toutes les tournures). La cible : le mur, « l'écran du mur », ou la tablette ; « l'écran » seul, au rallumage, vise le mur.
+const CIBLE_MUR = "(?:l'ecran du mur|l'ecran mural|ecran du mur|le mur|l'ecran)";
+const CIBLE_TABLETTE = "(?:l'ecran de la tablette|la tablette|l'ecran de ma tablette|ma tablette)";
+const POLI_ECRAN = (v: string) => `(?:(?:peux|pouvez)-(?:tu|vous)|tu peux|vous pouvez) (?:me |nous )?(?:${v})`;
+const V_ETEINDRE = "eteins|eteignez|coupe|coupez";
+const V_ETEINDRE_INF = "eteindre|couper";
+const V_RALLUMER = "rallume|rallumez|allume|allumez|reveille|reveillez";
+const V_RALLUMER_INF = "rallumer|allumer|reveiller";
+const ETEINDRE = new RegExp(`^(?:(?:${V_ETEINDRE}) (?:l'ecran du mur|l'ecran mural|ecran du mur|le mur)|(?:mets|mettez) (?:le mur|l'ecran du mur) en veille|${POLI_ECRAN(V_ETEINDRE_INF)} (?:l'ecran du mur|le mur))${FIN}$`);
+const RALLUMER = new RegExp(`^(?:(?:${V_RALLUMER}) ${CIBLE_MUR}|${POLI_ECRAN(V_RALLUMER_INF)} ${CIBLE_MUR})${FIN}$`);
+const ETEINDRE_TABLETTE = new RegExp(`^(?:(?:${V_ETEINDRE}) ${CIBLE_TABLETTE}|(?:mets|mettez) ${CIBLE_TABLETTE} en veille|${POLI_ECRAN(V_ETEINDRE_INF)} ${CIBLE_TABLETTE})${FIN}$`);
+const RALLUMER_TABLETTE = new RegExp(`^(?:(?:${V_RALLUMER}) ${CIBLE_TABLETTE}|${POLI_ECRAN(V_RALLUMER_INF)} ${CIBLE_TABLETTE})${FIN}$`);
 const VIDER = new RegExp(`^(?:(?:vide|videz|nettoie|nettoyez) (?:le mur|l'ecran du mur)|(?:ferme|fermez) tout ${MUR})${FIN}$`);
 
 export function reconnaitreCommandeMur(question: string): CommandeMur | undefined {
@@ -79,6 +93,8 @@ export function reconnaitreCommandeMur(question: string): CommandeMur | undefine
   if (REFUS.test(p)) return undefined;
   if (ETEINDRE.test(p)) return { quoi: "eteindre_ecran" };
   if (RALLUMER.test(p)) return { quoi: "rallumer_ecran" };
+  if (ETEINDRE_TABLETTE.test(p)) return { quoi: "eteindre_tablette" };
+  if (RALLUMER_TABLETTE.test(p)) return { quoi: "allumer_tablette" };
   if (VIDER.test(p)) return { quoi: "vider" };
   const m = OUVRIR.exec(p);
   if (!m) return undefined;

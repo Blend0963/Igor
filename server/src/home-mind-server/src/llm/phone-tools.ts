@@ -671,7 +671,7 @@ export function phoneArgsForLog(name: string, input: Args): Args {
  * else, and must not leave the house nor act on it. Sending to the phone, the
  * web and outside services, lasting tasks, locks and the alarm.
  */
-const AFTER_PHONE_READ = new Set(["phone_envoyer", "web_search", "use_connector", "run_on_sandbox", "run_code", "code_interpreter", "schedule_task", "notify_when", "send_notification"]);
+const AFTER_PHONE_READ = new Set(["phone_envoyer", "web_search", "bourse", "use_connector", "run_on_sandbox", "run_code", "code_interpreter", "schedule_task", "notify_when", "send_notification"]);
 const AFTER_PHONE_READ_SERVICES = /^(lock\.|alarm_control_panel\.|nives\.disarm$|notify\.|persistent_notification\.|tts\.)/;
 
 /** The service a call_service names, « domain.service », lowercase. */

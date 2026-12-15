@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.90.6";
+  var GPS_CARD_VERSION = "0.91.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -26995,6 +26995,74 @@
       oublier: function () { corps.replaceChildren(); carte.hidden = true; carte.classList.remove("grand"); }
     };
   }
+  // ----- l'encart « Actualités » de l'accueil du mur (chantier « IA locale », lot 1, 0.91.0) -----
+  // GET /toile/actualites (clé présente) : un onglet par thème des flux réglés dans « Réglages d'Igor › Sources »
+  // (par défaut : les dépêches de l'AFP, France Info, le sport), six titres au plus chacun, du plus récent au plus
+  // ancien, avec l'heure. Relu toutes les 10 minutes (la boucle de lecture de l'accueil). Le mur ne reçoit aucun
+  // lien et n'en ouvre aucun : ce sont des titres. Tout texte passe par el() (textContent), jamais par innerHTML.
+  // Rien à montrer, clé retirée ou route absente : la carte reste cachée ; le site en panne : le bandeau commun « Réessayer ».
+  var TOILE_ACTUALITES_MS = 600000;
+  var TOILE_ACTUALITES_CSS = [
+    ".accueil .actualites .onglets { display: flex; gap: 10px; margin: 0 0 8px; }",
+    ".accueil .actualites .onglets button { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 0 12px; border-radius: 32px; font-size: 25px; background: var(--t-card2); color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".accueil .actualites .onglets button.choisi { " + TOILE_CHOISI + " }",
+    ".accueil .actualites .actu { display: flex; align-items: baseline; gap: 18px; padding: 12px 0; }",
+    ".accueil .actualites .actu + .actu { border-top: 1px solid var(--t-line); }",
+    ".accueil .actualites .actu .h { flex: none; min-width: 84px; font-family: var(--t-num); font-size: 24px; color: var(--t-amber); }",
+    ".accueil .actualites .actu .tt { flex: 1; min-width: 0; font-size: 28px; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
+    ".accueil .actualites .pied { color: var(--t-mute); font-size: 20px; margin-top: 8px; }"
+  ].join("\n");
+  function toileActualites(parent, toile) {
+    var carte = el("div", "carte actualites", parent);
+    carte.hidden = true;
+    el("div", "t", carte, "Actualités");
+    var corps = el("div", "", carte);
+    var themes = [], choisi = 0;
+    function relire() {
+      toile.demander_(toile.api + "/toile/actualites").then(function (x) {
+        // Clé retirée (403) ou cœur plus ancien sans cette route (404) : rien à montrer, pas une panne.
+        if (x.status === 403 || x.status === 404) return null;
+        if (!x.ok) throw new Error(String(x.status));
+        return x.json();
+      }).then(function (j) {
+        var ts = j && Array.isArray(j.themes) ? j.themes.filter(function (t) { return t && typeof t.nom === "string" && Array.isArray(t.titres) && t.titres.length; }) : [];
+        var id = themes[choisi] && themes[choisi].id;
+        themes = ts;
+        // L'onglet ouvert reste celui qu'on lisait quand le thème existe encore.
+        choisi = Math.max(0, themes.map(function (t) { return t.id; }).indexOf(id));
+        carte.hidden = !themes.length;
+        dessiner();
+      }).catch(function () {
+        corps.replaceChildren();
+        carte.hidden = false;
+        toilePanne(corps, relire, "Les actualités ne répondent pas");
+      });
+    }
+    function dessiner() {
+      corps.replaceChildren();
+      if (!themes.length) return;
+      var onglets = el("div", "onglets", corps);
+      themes.forEach(function (t, i) {
+        var b = el("button", i === choisi ? "choisi" : "", onglets, String(t.nom).slice(0, 30)); b.type = "button";
+        b.setAttribute("aria-pressed", i === choisi ? "true" : "false");
+        b.addEventListener("click", function () { choisi = i; dessiner(); });
+      });
+      var t = themes[choisi] || themes[0];
+      t.titres.slice(0, 6).forEach(function (a) {
+        var l = el("div", "actu", corps);
+        var d = a.quand ? new Date(a.quand) : null;
+        el("span", "h", l, d && isFinite(d.getTime()) ? hhmm(d) : "");
+        el("span", "tt", l, String(a.titre || "").slice(0, 300));
+      });
+      var sources = [];
+      t.titres.forEach(function (a) { if (a.source && sources.indexOf(a.source) < 0) sources.push(String(a.source).slice(0, 60)); });
+      if (sources.length) el("div", "pied", corps, sources.join(" · "));
+    }
+    return {
+      lire: relire,
+      oublier: function () { corps.replaceChildren(); carte.hidden = true; themes = []; choisi = 0; }
+    };
+  }
   // ----- Le réveil sur le mur (0.90.3) : l'intégration « Alarm Clocks » de Home Assistant, déjà réglée -----
   // GET /toile/accueil donne `reveil` (rien : aucune carte) : { nom, actif, heure, prochain?, sonne, etat?, jours[],
   // jeton: { actif, heure, repeter, arreter } }. Aucune commande dans la page : des jetons ⚡ (POST /pieces/agir), dont
@@ -27003,15 +27071,19 @@
   //   - la fenêtre : l'heure (heures ±1, minutes ±5), les jours, l'activation ;
   //   - la sonnerie : en grand devant tout, « Répéter » et « Arrêter », sans confirmation.
   var TOILE_REVEIL_CSS = [
-    ".accueil .carte.reveil { display: flex; align-items: center; gap: 22px; cursor: pointer; } .accueil .carte.reveil[hidden] { display: none; }",
-    ".accueil .carte.reveil .h { font: 300 64px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
-    ".accueil .carte.reveil .d { flex: 1; font-size: 26px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 28px; }",
-    ".accueil .panneau-reveil { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 26; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 28px; display: flex; flex-direction: column; gap: 20px; } .accueil .panneau-reveil[hidden] { display: none; }",
-    ".accueil .panneau-reveil .t { font-size: 30px; } .accueil .panneau-reveil button { min-height: 84px; font-size: 28px; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
-    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 14px; } .accueil .panneau-reveil .reglage button { width: 84px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 96px var(--t-num); min-width: 150px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 80px var(--t-num); font-style: normal; }",
-    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 10px; }",
-    ".accueil .panneau-reveil .jours { display: flex; gap: 10px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".accueil .panneau-reveil .bas-r { display: flex; gap: 12px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte (plus de
+    // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
+    ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; }",
+    ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 22px; cursor: pointer; min-height: 64px; }",
+    ".accueil .carte.reveil .h { font: 300 56px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
+    ".accueil .carte.reveil .d { flex: 1; font-size: 24px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
+    ".accueil .carte.reveil .plie { font-size: 30px; color: var(--t-dim); flex: none; } .accueil .carte.reveil.ouvert .plie { transform: rotate(180deg); }",
+    ".accueil .panneau-reveil { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--t-line); display: flex; flex-direction: column; gap: 14px; } .accueil .panneau-reveil[hidden] { display: none; }",
+    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
+    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 12px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 52px var(--t-num); min-width: 90px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 48px var(--t-num); font-style: normal; }",
+    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 6px; }",
+    ".accueil .panneau-reveil .jours { display: flex; gap: 8px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
+    ".accueil .panneau-reveil .bas-r { display: flex; gap: 10px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
     ".reveil-sonne { position: absolute; inset: 0; z-index: 2000; background: rgba(8, 8, 8, 0.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; color: var(--t-fg); } .reveil-sonne[hidden] { display: none; }",
     ".reveil-sonne .h { font: 300 260px var(--t-num); line-height: 1; } .reveil-sonne .n { font-size: 38px; color: var(--t-amber); letter-spacing: 0.08em; }",
     ".reveil-sonne .rangee { display: flex; gap: 24px; width: 880px; max-width: 90%; } .reveil-sonne button { flex: 1; min-height: 190px; font-size: 52px; border-radius: 40px; border: 2px solid var(--t-line); background: var(--t-card2); color: var(--t-fg); } .reveil-sonne button.arret { border-color: var(--t-amber); color: var(--t-amber); } .reveil-sonne button:disabled { opacity: 0.5; }"
@@ -27040,14 +27112,16 @@
   // La carte et la fenêtre de réglage (dans l'Accueil).
   function toileReveilCarte(vue, pan, toile, relire) {
     var carte = el("div", "carte reveil", vue); carte.hidden = true;
-    carte.setAttribute("role", "button"); carte.tabIndex = 0;
-    var h = el("span", "h", carte), d = el("span", "d", carte);
-    var fen = el("div", "panneau-reveil", pan); fen.hidden = true;
+    var tete = el("div", "tete", carte);
+    tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
+    var h = el("span", "h", tete), d = el("span", "d", tete); el("span", "plie", tete, "⌄");
+    var fen = el("div", "panneau-reveil", carte); fen.hidden = true;
     var courant = null, edition = null, ouvert = false;
-    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; dessiner(); }
-    function fermer() { ouvert = false; fen.hidden = true; }
-    carte.addEventListener("click", ouvrir);
-    carte.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrir(); } });
+    function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); dessiner(); }
+    function fermer() { ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
+    function basculer() { if (ouvert) fermer(); else ouvrir(); }
+    tete.addEventListener("click", basculer);
+    tete.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); basculer(); } });
     function bouton(parent, cls, texte, f, label) {
       var b = el("button", cls, parent, texte); b.type = "button";
       if (label) b.setAttribute("aria-label", label);
@@ -27219,6 +27293,8 @@
     var cMeteo = el("div", "carte meteo", vue); el("div", "t", cMeteo, "Météo à la maison"); var meteo = el("div", "", cMeteo);
     var reveil = toileReveilCarte(vue, pan, toile, function () { if (nav.relire) nav.relire(); });
     var chiffres = toileChiffres(vue, toile), chiffresA = 0;
+    // 0.91.0 : les actualités (AFP, France Info, sport), sous la maison en chiffres, relues toutes les 10 min.
+    var actus = toileActualites(vue, toile), actusA = 0;
     var cPass = el("div", "carte passages", vue); var tPass = el("div", "t", cPass, "Prochains passages"); var pass = el("div", "", cPass);
     var cAg = el("div", "carte agenda", vue); el("div", "t", cAg, "Aujourd'hui"); var agenda = el("div", "", cAg);
     var cEp = el("div", "carte epingles", vue); el("div", "t", cEp, "Épinglé"); var epingles = el("div", "", cEp);
@@ -27477,6 +27553,7 @@
         if (Date.now() - phraseA > 60000) lirePhrase();
         if (Date.now() - meteoA > 600000) lireMeteo();
         if (Date.now() - chiffresA > 300000) { chiffresA = Date.now(); chiffres.lire(); }
+        if (Date.now() - actusA > TOILE_ACTUALITES_MS) { actusA = Date.now(); actus.lire(); }
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
@@ -27485,6 +27562,7 @@
         if (Date.now() - phraseA > TOILE_PHRASE_MS) lirePhrase();
         if (Date.now() - meteoA > 600000) lireMeteo();
         if (Date.now() - chiffresA > 300000) { chiffresA = Date.now(); chiffres.lire(); }
+        if (Date.now() - actusA > TOILE_ACTUALITES_MS) { actusA = Date.now(); actus.lire(); }
         epingleChange();
         if (Date.now() - passagesA > 60000) chargerPassages();
       },
@@ -27498,7 +27576,7 @@
         window.IgorMotsMaison = noms;
       },
       oublier: function () {
-        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = 0; chiffres.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
+        dernier = null; reveil.oublier(); zoneMoments.replaceChildren(); zoneMoments.hidden = true; meteo.replaceChildren(); pass.replaceChildren(); agenda.replaceChildren(); epingles.replaceChildren(); eteindre.replaceChildren(); meteoA = passagesA = phraseA = chiffresA = actusA = 0; chiffres.oublier(); actus.oublier(); phraseIgor.replaceChildren(); window.IgorMotsMaison = [];
         [cMeteo, cPass, cAg, cEp].forEach(function (c) { c.hidden = true; });
         toilePanneOter(alerte);
       }
@@ -31961,7 +32039,7 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).

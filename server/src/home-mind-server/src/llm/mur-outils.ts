@@ -52,7 +52,7 @@ export const MUR_AFFICHER_DEF: ToolDefinition = {
   description:
     "Control the house's wall screen (the big touch screen at home) from wherever the person talks to you: this phone, a thread or the house's voice. " +
     "Use it whenever they ask for something « sur le mur » / « au mur »: « ouvre une calculatrice sur le mur » → {quoi: \"piece\", type: \"calculatrice\"}; " +
-    "« affiche la météo sur le mur » → {quoi: \"onglet\", onglet: \"meteo\"}; « vide le mur » → {quoi: \"vider\"}; « éteins l'écran du mur » → {quoi: \"eteindre_ecran\"}; « allume la tablette » / « éteins la tablette » → {quoi: \"allumer_tablette\"} / {quoi: \"eteindre_tablette\"}. " +
+    "« affiche la météo sur le mur » → {quoi: \"onglet\", onglet: \"meteo\"}; « vide le mur » → {quoi: \"vider\"}; « éteins l'écran du mur » → {quoi: \"eteindre_ecran\"}; « rallume l'écran du mur » / « allume le mur » / « réveille le mur » → {quoi: \"rallumer_ecran\"} (it really switches the wall's screen back on); « allume la tablette » / « éteins la tablette » → {quoi: \"allumer_tablette\"} / {quoi: \"eteindre_tablette\"}. " +
     "A piece takes the same `ref` as the piece tool (page {url}, calculatrice {expression?}, minuteur {secondes, nom?}, explorer {itineraire…}, passages {arret: \"habituel\"}, " +
     "schema/mosaique {source}, tableau {titre, colonnes, lignes}, texte {titre?, corps}). Only for Igor's owner, only while they are at home and the wall's key is in its holder: " +
     "the server checks and otherwise returns why, which you say plainly (never claim the wall has no such thing). Reply with the short sentence it returns.",

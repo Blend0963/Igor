@@ -32,7 +32,7 @@ check("Accueil : la carte du réveil est là, avec l'heure et « demain à 06:30
 await capture(page, "reveil-accueil.png");
 
 // 2. La fenêtre de réglage : l'heure (+1 h, +5 min), un jour, l'activation.
-await toucher(page, (r) => r.querySelector(".accueil .carte.reveil"));
+await toucher(page, (r) => r.querySelector(".accueil .carte.reveil .tete"));
 check("Fenêtre : ouverte, l'heure réglée y est", await attendre(page, () => { const f = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .panneau-reveil"); return !!f && !f.hidden && /06/.test(f.textContent) && /30/.test(f.textContent); }));
 await toucher(page, (r) => r.querySelector(".panneau-reveil [aria-label='Heures en plus']"));
 await toucher(page, (r) => r.querySelector(".panneau-reveil [aria-label='Minutes en plus']"));
@@ -45,7 +45,9 @@ check("Jour : « sam » allumé par son jeton", await attendre(page, () => [...d
 await toucher(page, (r) => r.querySelector(".panneau-reveil button.actif"));
 check("Activation : éteint par le jeton de l'activation, la carte dit « Éteint »", await attendre(page, () => /Éteint/.test(document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil").textContent), 8000) && R.actif === false);
 check("Aucune confirmation posée pour ces réglages", await dansToile(page, (r) => !r.querySelector(".p-confirmer")));
+check("Encart : le réglage est dans la carte, pas en panneau flottant", await dansToile(page, (r) => { const f = r.querySelector(".accueil .carte.reveil .panneau-reveil"); return !!f && getComputedStyle(f).position !== "absolute" && f.getBoundingClientRect().height < 600; }));
 await toucher(page, (r) => [...r.querySelectorAll(".panneau-reveil button")].find((b) => b.textContent === "Fermer"));
+check("Fermer : le réglage se replie, la carte reste", await dansToile(page, (r) => r.querySelector(".accueil .carte.reveil .panneau-reveil").hidden && !r.querySelector(".accueil .carte.reveil").hidden));
 
 // 3. La sonnerie : en grand, Répéter puis Arrêter, sans confirmation.
 R = { ...R, actif: true, sonne: true, etat: "sonne" };
