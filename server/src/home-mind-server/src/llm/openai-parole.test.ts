@@ -223,12 +223,34 @@ describe("la parole locale dans le moteur", () => {
     mockCreate
       .mockResolvedValueOnce(makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "actualites", arguments: "{}" } }] }, finish_reason: "tool_calls" }] }]))
       .mockResolvedValueOnce(reply("Le titre du jour : un titre."));
-    const r = await engine().chat({ ...device, message: "les infos du jour", fromDevice: { mayRead: () => true, mayAct: () => false } as never });
+    const r = await engine().chat({ ...device, message: "raconte-moi quelque chose", fromDevice: { mayRead: () => true, mayAct: () => false } as never });
     const names = (mockCreate.mock.calls[0][0].tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
     expect(names).toEqual(expect.arrayContaining(["actualites", "bourse", "lire_article", "web_search"]));
     expect(vi.mocked(handleToolCall).mock.calls[0][1]).toBe("actualites");
     expect(where(1)).toBe(PAROLE);
     expect(r).toMatchObject({ response: "Le titre du jour : un titre.", modele: "local" });
+  });
+
+  it("une question d'actualités : la parole n'a d'abord que l'outil des actualités, et doit l'appeler", async () => {
+    vi.mocked(handleToolCall).mockResolvedValueOnce({ titres: ["Un titre"] });
+    mockCreate
+      .mockResolvedValueOnce(makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "actualites", arguments: "{}" } }] }, finish_reason: "tool_calls" }] }]))
+      .mockResolvedValueOnce(reply("Le titre du jour : un titre."));
+    const r = await engine().chat({ ...device, message: "quelles sont les actus du jour ?", fromDevice: { mayRead: () => true, mayAct: () => false } as never });
+    const premier = mockCreate.mock.calls[0][0];
+    expect((premier.tools as Array<{ function: { name: string } }>).map((t) => t.function.name)).toEqual(["actualites"]);
+    expect(premier.tool_choice).toBe("required");
+    // Une fois lue, la suite retrouve les outils de la parole, sans obligation.
+    const second = mockCreate.mock.calls[1][0];
+    expect((second.tools as Array<{ function: { name: string } }>).length).toBeGreaterThan(1);
+    expect(second.tool_choice).toBeUndefined();
+    expect(r).toMatchObject({ response: "Le titre du jour : un titre.", modele: "local" });
+  });
+
+  it("une question ordinaire : aucune obligation", async () => {
+    mockCreate.mockResolvedValueOnce(reply("Il est midi."));
+    await engine().chat({ ...device, message: "quelle heure est-il ?" });
+    expect(mockCreate.mock.calls[0][0].tool_choice).toBeUndefined();
   });
 
   it("un fil écrit reste en ligne ; réglé sur « Igor local », il va à la parole", async () => {

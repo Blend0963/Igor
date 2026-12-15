@@ -1,3 +1,7 @@
+## 0.92.7 — La voix locale lit les actualités au lieu de les inventer
+
+- **Plus d'actualités inventées** : quand vous demandez les actus, les infos du jour, les gros titres, la Bourse (CAC 40, Nasdaq, bitcoin…) ou de chercher sur internet, la voix locale est obligée de lire la source d'Igor avant de répondre ; elle ne peut plus répondre de mémoire. Si la source ne rend rien, elle dit qu'elle n'a pas pu lire. Le journal le note (`[parole] lecture obligée : actualites`).
+
 ## 0.92.6 — Mesurer la consigne de la voix locale
 
 - **Le journal dit maintenant ce que lit la voix locale** : à chaque question, une ligne `[parole] consigne ≈ … jetons` donne la taille de chaque partie (consignes d'Igor, personnalité, maison, lumières, outils, historique, contexte), et une ligne `[parole] lu … jetons en … s` dit ce que le modèle a vraiment relu et écrit, et en combien de temps. Rien ne change dans les réponses : c'est pour décider quoi raccourcir afin qu'Igor réponde plus vite.

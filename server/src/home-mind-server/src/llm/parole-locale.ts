@@ -60,6 +60,24 @@ export function demandeEnLigne(message: string | undefined): boolean {
 }
 
 /** Les messages d'historique donnés à la parole (20 ailleurs). */
+/**
+ * Les questions dont la réponse se lit dans une source d'Igor : la parole (un petit modèle) répondrait sinon de
+ * mémoire, et inventerait. Son premier appel n'a alors que cet outil, et doit l'appeler.
+ * Même normalisation que `demandeEnLigne` (minuscules, sans accents, apostrophes droites).
+ */
+const SOURCES_DEMANDEES: ReadonlyArray<readonly [string, RegExp]> = [
+  ["web_search", /\b(cherche|recherche|regarde|trouve)[a-z]* (sur|dans) (internet|le web|google|le net)\b|\bsur internet\b/],
+  ["bourse", /\bbourse\b|\bcac ?40\b|\bnasdaq\b|\bdow jones\b|\bdax\b|\bbitcoin\b|\bcours (de l'or|du petrole|de l'action|du bitcoin)\b/],
+  ["actualites", /\bactu(alite|alites|s)?\b|\b(les )?(infos|informations|nouvelles|titres) (du jour|de ce (matin|midi|soir)|d'aujourd'hui|de la journee)\b|^(et )?(les )?infos\b|\bflash info\b|\ba la une\b|\bgros titres\b|\bquoi de neuf dans le monde\b|\bce qui se passe (dans le monde|en france)\b|\bdepeches?\b/],
+];
+
+/** L'outil d'une source d'Igor que la question demande (`actualites`, `bourse`, `web_search`), ou undefined. */
+export function sourceDemandee(message: string | undefined): string | undefined {
+  if (!message) return undefined;
+  const t = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'");
+  return SOURCES_DEMANDEES.find(([, re]) => re.test(t))?.[0];
+}
+
 export const PAROLE_HISTORIQUE = 6;
 
 /** Les outils d'un tour, sans ceux que la parole ne reçoit pas. */
@@ -90,6 +108,7 @@ export function consigneParole(dit: boolean): string {
       ? "Ta réponse est dite à voix haute : des phrases courtes, faciles à dire, en texte brut, sans liste, sans titre, sans emoji ni mise en forme ; pas d'introduction ni de proposition d'aide à la fin."
       : "Tes réponses sont claires et directes, sans introduction ni proposition d'aide à la fin.",
     "Si tu ne sais pas, dis-le en une phrase ; n'invente rien.",
+    "L'actualité, la bourse et ce qui se passe dans le monde ne se disent jamais de mémoire : lis-les avec l'outil ; s'il ne rend rien, dis que tu n'as pas pu les lire.",
     "Les automatisations, le guidage de la voiture, l'historique des capteurs et l'oubli d'un souvenir ne se font pas d'ici : dis-le en une phrase et propose de le demander dans un fil écrit.",
     VOUVOIEMENT,
   ].join("\n");
