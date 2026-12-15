@@ -362,6 +362,12 @@ export function createRouter(
     delaiPassagesMs?: number;
     /** B2 : la musique baisse pendant qu'on parle à Igor par la voix de la maison (musique/baisse.ts). */
     voix?: (etape: "debut" | "fin", reponse?: string) => void;
+    /**
+     * L'appel entrant dans la maison (site/appel/) : une phrase de la voix de la maison (porte ha, hors fil) pendant
+     * la sonnerie (liste fermée) ou pendant l'appel (réponse vide) reçoit la réponse d'Igor, sans modèle ni mémoire ;
+     * undefined : le tour habituel.
+     */
+    appelVoix?: (question: string) => string | undefined;
   } = {}
 ): Router {
   const router = Router();
@@ -398,6 +404,12 @@ export function createRouter(
     } catch {
       return {};
     }
+  }
+
+  /** La réponse de l'appel en cours à une phrase dite (porte ha, hors fil), ou undefined. Ne lève jamais. */
+  function appelDit(res: Response, isVoice: boolean, conversationId: string | undefined, question: unknown): string | undefined {
+    if (!extras.appelVoix || res.locals.porte !== "ha" || !isVoice || isThreadId(conversationId) || typeof question !== "string") return undefined;
+    try { return extras.appelVoix(question); } catch { return undefined; }
   }
 
   /** La phrase des passages réglés à la voix (niveau 1, sans modèle), ou undefined : le tour du modèle suit. Ne lève jamais. */
@@ -482,6 +494,9 @@ export function createRouter(
         parsed.data.customPrompt ? defaultCustomPrompt : style.customPrompt
       );
       // A thread starts with an empty memory on purpose.
+      // L'appel entrant : la réponse à la sonnerie, ou le silence pendant l'appel ; rien n'est gardé.
+      const pendantAppel = appelDit(res, parsed.data.isVoice === true, parsed.data.conversationId, parsed.data.message);
+      if (pendantAppel !== undefined) return res.json({ response: pendantAppel, toolsUsed: [], factsLearned: 0, actions: [] });
       if (!isThreadId(parsed.data.conversationId)) void checkEmptyBucket?.(parsed.data.userId);
       voixMaison(res, parsed.data.isVoice === true, parsed.data.conversationId, "debut");
       // A code-mode request marks the thread itself as a code thread, server-side,
@@ -568,6 +583,16 @@ export function createRouter(
         parsed.data.customPrompt ? defaultCustomPrompt : style.customPrompt
       );
       // A thread starts with an empty memory on purpose.
+      // L'appel entrant : la réponse à la sonnerie, ou le silence pendant l'appel ; rien n'est gardé.
+      const pendantAppel = appelDit(res, parsed.data.isVoice === true, parsed.data.conversationId, parsed.data.message);
+      if (pendantAppel !== undefined) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        if (pendantAppel) res.write(`event: chunk\ndata: ${JSON.stringify({ text: pendantAppel })}\n\n`);
+        res.write(`event: done\ndata: ${JSON.stringify({ response: pendantAppel, toolsUsed: [], factsLearned: 0, actions: [] })}\n\n`);
+        res.end();
+        return;
+      }
       if (!isThreadId(parsed.data.conversationId)) void checkEmptyBucket?.(parsed.data.userId);
       voixMaison(res, parsed.data.isVoice === true, parsed.data.conversationId, "debut");
       // A code-mode request marks the thread itself as a code thread, server-side,

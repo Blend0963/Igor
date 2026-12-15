@@ -44,6 +44,14 @@
     ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
     ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-dim); }",
     ".panneau-notifs .n .effacer.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
+    ".panneau-notifs .n.n-tel .n-bloc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }",
+    ".panneau-notifs .n.n-tel.lu { opacity: 0.6; }",
+    ".panneau-notifs .n-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }",
+    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-fg); }",
+    ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-dim); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
+    ".panneau-notifs .n-rep { display: flex; gap: 10px; align-items: stretch; }",
+    ".panneau-notifs .n-rep textarea { flex: 1; min-height: 72px; resize: none; font: inherit; font-size: 24px; padding: 12px 16px; border-radius: 16px; background: var(--t-card); color: var(--t-fg); border: 1px solid var(--t-line); box-sizing: border-box; }",
+    ".panneau-notifs .n-rep .envoyer { background: var(--t-red); color: #fff; }",
     ".panneau-notifs .n-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 28px; }",
     ".panneau-notifs .n-panne { margin: 10px 0 0; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
     "@media (prefers-reduced-motion: reduce) { .barre > .gauche > button.cloche.sonne svg, .panneau-notifs { animation: none; } }"
@@ -80,7 +88,7 @@
     var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var liste = el("div", "n-liste", p);
-    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0;
+    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false;
 
     function nonLues() {
       var vu = notifsVu();
@@ -134,7 +142,8 @@
           x.addEventListener("click", function () { effacer(n, x, l); });
         });
       });
-      // Les notifications du téléphone du propriétaire (clé posée) : lecture seule, sans effacer.
+      // Les notifications du téléphone du propriétaire (clé posée) : « Répondre » (quand l'application le permet) et
+      // « Marquer lu », par le téléphone (mur/telephone-routes.ts) ; jamais effacées d'ici.
       var tel = etat && etat.telephone;
       if (tel && tel.liste.length) {
         var st = el("div", "n-sec", liste, "Téléphone");
@@ -142,18 +151,69 @@
         el("i", "", st, tel.nonLus ? tel.nonLus + " non lu" + (tel.nonLus > 1 ? "s" : "") : "");
         el("b", "", st, String(tel.liste.length));
         tel.liste.forEach(function (m) {
-          var lt = el("div", "n", liste);
+          var lt = el("div", "n n-tel" + (m.lu ? " lu" : ""), liste);
           lt.dataset.source = "telephone";
-          var ct = el("button", "n-corps", lt); ct.type = "button";
+          var bloc = el("div", "n-bloc", lt);
+          var ct = el("button", "n-corps", bloc); ct.type = "button";
           var ht = el("div", "n-haut", ct);
           el("span", "n-h", ht, notifsHeure(m.a));
           el("span", "n-t", ht, String(m.app || "") + (m.de ? " · " + m.de : ""));
           if (m.texte) el("div", "n-x", ct, String(m.texte));
           ct.addEventListener("click", function () { lt.classList.toggle("ouverte"); });
+          if (typeof m.id !== "string") return;
+          var gestes = el("div", "n-gestes", bloc);
+          var dit = el("span", "n-dit", gestes, "");
+          if (m.repondre === true) {
+            var rep = el("button", "repondre", gestes, "Répondre"); rep.type = "button";
+            rep.addEventListener("click", function () { ouvrirReponse(m, bloc, dit); });
+          }
+          if (!m.lu) {
+            var lu = el("button", "marquer-lu", gestes, "Marquer lu"); lu.type = "button";
+            lu.addEventListener("click", function () {
+              lu.disabled = true;
+              gesteTel("/telephone/message/lu", { id: m.id }, dit, function () { m.lu = true; lt.classList.add("lu"); lu.remove(); dit.textContent = "Lu"; }, function () { lu.disabled = false; });
+            });
+          }
         });
       }
       if (!ns.length && !(tel && tel.liste.length)) el("div", "n-vide", liste, "Aucune notification.");
       if (etat && etat.maison === "injoignable") el("div", "n-panne", liste, "Home Assistant ne répond pas : ses notifications manquent ici.");
+    }
+    /** Un geste vers le téléphone du propriétaire ; `dit` reçoit le message d'échec. */
+    function gesteTel(chemin, corps, dit, fait, rate) {
+      o.poster(o.api() + chemin, corps).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (r.ok && j && j.ok) { fait(); return; }
+          dit.textContent = typeof telMessage === "function" ? telMessage(r.status, j) : "Pas passé.";
+          dit.classList.add("rate");
+          if (rate) rate();
+        });
+      }).catch(function () { dit.textContent = "Le mur ne joint plus la maison."; dit.classList.add("rate"); if (rate) rate(); });
+    }
+    /** « Répondre » : un champ au clavier du mur et « Envoyer » ; le panneau ne se redessine pas pendant la saisie. */
+    function ouvrirReponse(m, bloc, dit) {
+      if (bloc.querySelector(".n-rep")) return;
+      redaction = true;
+      var z = el("div", "n-rep", bloc);
+      z.setAttribute("data-clavier-zone", "");
+      var champ = el("textarea", "", z);
+      champ.setAttribute("inputmode", "none"); champ.setAttribute("rows", "2"); champ.setAttribute("maxlength", "500");
+      champ.setAttribute("aria-label", "Votre réponse");
+      champ.placeholder = "Votre réponse";
+      champ.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(champ); });
+      var envoyer = el("button", "envoyer", z, "Envoyer"); envoyer.type = "button";
+      var annuler = el("button", "", z, "Annuler"); annuler.type = "button";
+      function fin() { z.remove(); redaction = false; }
+      function go() {
+        var t = String(champ.value || "").trim();
+        if (!t) return;
+        envoyer.disabled = true;
+        gesteTel("/telephone/message/repondre", { id: m.id, texte: t }, dit, function () { fin(); dit.classList.remove("rate"); dit.textContent = "Réponse envoyée"; }, function () { envoyer.disabled = false; });
+      }
+      champ.addEventListener("valider", go);
+      envoyer.addEventListener("click", go);
+      annuler.addEventListener("click", fin);
+      if (typeof ouvrirClavier === "function") ouvrirClavier(champ);
     }
     function recevoir(j) {
       var ns = Array.isArray(j.notifications) ? j.notifications.filter(function (n) { return n && typeof n.jeton === "string" && typeof n.a === "number"; }) : [];
@@ -162,9 +222,12 @@
       if (etat && max > plusRecente && max > notifsVu()) sonner();
       plusRecente = Math.max(plusRecente, max);
       var t = j.telephone && Array.isArray(j.telephone.liste) ? j.telephone : null;
-      etat = { notifications: ns, maison: j.maison, telephone: t ? { nonLus: Number(t.nonLus) || 0, liste: t.liste.filter(function (m) { return m && typeof m.a === "number"; }) } : null };
+      // « Marquer lu » d'ici : gardé tant que le téléphone redonne le même message.
+      var lus = {};
+      if (etat && etat.telephone) etat.telephone.liste.forEach(function (m) { if (m.lu && m.id) lus[m.id] = true; });
+      etat = { notifications: ns, maison: j.maison, telephone: t ? { nonLus: Number(t.nonLus) || 0, liste: t.liste.filter(function (m) { return m && typeof m.a === "number"; }).map(function (m) { return lus[m.id] ? Object.assign({}, m, { lu: true }) : m; }) } : null };
       bouton.hidden = false;
-      if (ouvert) { notifsMarquerVu(max); if (!enCours) dessinerPanneau(); }
+      if (ouvert) { notifsMarquerVu(max); if (!enCours && !redaction) dessinerPanneau(); }
       dessinerBouton();
     }
     function lire(force) {
@@ -217,7 +280,7 @@
     }
     function fermerPanneau() {
       if (!ouvert) return;
-      ouvert = false; p.hidden = true;
+      ouvert = false; p.hidden = true; redaction = false;
       remettreConfirmer();
       dessinerBouton();
     }

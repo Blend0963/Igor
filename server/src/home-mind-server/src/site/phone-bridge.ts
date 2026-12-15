@@ -31,7 +31,7 @@ import { z } from "zod";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import { cleanText, parseOrder, type DeviceMessages, type Outgoing, type Position, type Posted } from "./device-messages.js";
-import { messagesSchema } from "./phone-messages.js";
+import { MESSAGES_AUTORADIO_MAX, messagesSchema } from "./phone-messages.js";
 import { ACTIONS, DECLENCHEURS, ERREURS, isAction, type ActionName, type Capacite, type Declencheur, type PhoneError } from "./phone-actions.js";
 
 export const ANSWER_WAIT = 15_000;
@@ -51,6 +51,14 @@ export const ANSWER_MAX_BYTES = 64 * 1024;
 const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * L'appel du téléphone tel que le site le suit (bloc `appel` de `POST /site/app/telephone`) : `depuis`, l'heure du
+ * site où cet état a commencé. Sans nouvelles, une sonnerie vaut « aucun » après 2 min, un appel en cours après 4 h.
+ */
+export interface AppelTelephone { etat: "aucun" | "sonne" | "en_cours"; numero?: string; nom?: string; depuis: number }
+export const SONNE_SANS_NOUVELLES_MS = 2 * 60_000;
+export const EN_COURS_SANS_NOUVELLES_MS = 4 * 3_600_000;
 
 export type PhoneAnswer = { ok: true; resultat: Record<string, unknown> } | { ok: false; erreur: PhoneError; message?: string };
 
@@ -112,6 +120,17 @@ export class PhoneBridge implements PhoneAccess {
   /** When each phone last posted a trigger (the site's clock). */
   private triggerNews = new Map<string, number>();
   private phoneStates = new Map<string, { data: Record<string, unknown>; receivedAt: number }>();
+  /**
+   * Quand chaque téléphone a donné un état qui le dit dans la voiture (des messages, ou une musique) : un état
+   * d'appel seul (hors de la voiture, l'application n'envoie que lui, avec une musique vide) n'est pas une nouvelle
+   * de la voiture et ne rafraîchit jamais le déclencheur `voiture`.
+   */
+  private carNews = new Map<string, number>();
+  /** L'appel de chaque téléphone (en mémoire ; jamais journalisé) et qui l'écoute (site/appel/). */
+  private appels = new Map<string, AppelTelephone & { recuA: number }>();
+  private ecouteursAppel: ((device: Device, appel: AppelTelephone) => void)[] = [];
+  /** Les téléphones dont un flux est ouvert : ceux qui peuvent recevoir une action tout de suite. */
+  private ouverts = new Set<string>();
   private readonly now: () => number;
   private readonly log: (line: string) => void;
 
@@ -121,6 +140,7 @@ export class PhoneBridge implements PhoneAccess {
     options.messages.onOpening((device) => this.atOpening(device));
     // A revoked device: what was kept of it goes with its messages.
     options.messages.onForget?.((deviceId) => this.forget(deviceId));
+    options.messages.onStreams?.((deviceId, open) => { if (open) this.ouverts.add(deviceId); else this.ouverts.delete(deviceId); });
   }
 
   /** Drops what is kept of a device (its triggers, their news, its last state). */
@@ -128,6 +148,8 @@ export class PhoneBridge implements PhoneAccess {
     this.triggerStates.delete(deviceId);
     this.triggerNews.delete(deviceId);
     this.phoneStates.delete(deviceId);
+    this.carNews.delete(deviceId);
+    this.appels.delete(deviceId);
     for (const key of [...this.triggerTimes.keys()]) if (key.startsWith(`${deviceId}:`)) this.triggerTimes.delete(key);
   }
 
@@ -278,7 +300,7 @@ export class PhoneBridge implements PhoneAccess {
   /** The last news of a phone (site's clock): a trigger, its state, its position, its call or media state. */
   private lastNews(deviceId: string): number {
     const reported = this.options.messages.reported(deviceId);
-    return Math.max(this.triggerNews.get(deviceId) ?? -Infinity, this.phoneStates.get(deviceId)?.receivedAt ?? -Infinity, reported.stateAt ?? -Infinity, reported.positionAt ?? -Infinity);
+    return Math.max(this.triggerNews.get(deviceId) ?? -Infinity, this.carNews.get(deviceId) ?? -Infinity, reported.stateAt ?? -Infinity, reported.positionAt ?? -Infinity);
   }
 
   /** The last state of each trigger of a phone; `voiture` reads as off after 10 minutes without news of it. */
@@ -302,6 +324,12 @@ export class PhoneBridge implements PhoneAccess {
     if (last && now - last.receivedAt < PHONE_STATE_EVERY && now >= last.receivedAt) return "too soon";
     const data = parsed.data as Record<string, unknown>;
     this.phoneStates.set(deviceId, { data, receivedAt: now });
+    const m = parsed.data.media;
+    if (parsed.data.messages || (m && (m.lecture || m.application || m.titre || m.artiste))) this.carNews.set(deviceId, now);
+    if (parsed.data.appel) this.suivreAppel(deviceId, parsed.data.appel, now);
+    // `{}` : l'application dit qu'elle n'a plus rien à montrer (sortie de la voiture, ou la fin d'un appel hors de
+    // la voiture déjà dite) ; un appel encore suivi finit.
+    else if (!parsed.data.media && !parsed.data.messages && this.appelDe(deviceId)?.etat !== undefined && this.appelDe(deviceId)?.etat !== "aucun") this.suivreAppel(deviceId, { etat: "aucun" }, now);
     if (this.capacites(deviceId).includes("telecommande")) {
       for (const d of this.active()) if (d.id !== deviceId && this.roleOf(d)?.phone === "telecommande") this.options.messages.push(d.id, { event: "telephone", data: this.stateFor(deviceId, data, d) });
     }
@@ -316,7 +344,11 @@ export class PhoneBridge implements PhoneAccess {
     if (!("messages" in data)) return data;
     const phone = this.active().find((x) => x.id === phoneId);
     const sameOwner = !!phone?.owner && !!car.owner && phone.owner === car.owner;
-    if (sameOwner && this.triggers(phoneId).voiture?.actif === true) return data;
+    if (sameOwner && this.triggers(phoneId).voiture?.actif === true) {
+      // Le téléphone peut en envoyer 30 (pour le mur) : l'autoradio n'en reçoit que les premiers.
+      const m = data.messages as { nonLus: number; liste: unknown[] };
+      return m.liste.length > MESSAGES_AUTORADIO_MAX ? { ...data, messages: { ...m, liste: m.liste.slice(0, MESSAGES_AUTORADIO_MAX) } } : data;
+    }
     const { messages: _retires, ...rest } = data;
     return rest;
   }
@@ -325,7 +357,7 @@ export class PhoneBridge implements PhoneAccess {
    * Les messages du téléphone de `owner` (le plus récent état frais d'un téléphone actif `phone: "tout"`
    * dont `owner` est le même), pour le mur de ce propriétaire (site/mur/notifications.ts). En mémoire seulement.
    */
-  messagesDe(owner: string): { nonLus: number; liste: { app: string; de: string; texte: string; a: number }[] } | undefined {
+  messagesDe(owner: string): { nonLus: number; liste: { id: string; app: string; de: string; texte: string; a: number; repondre: boolean }[] } | undefined {
     if (!owner) return undefined;
     const now = this.now();
     let best: { data: Record<string, unknown>; receivedAt: number } | undefined;
@@ -335,7 +367,44 @@ export class PhoneBridge implements PhoneAccess {
       if (!s || now - s.receivedAt >= PHONE_STATE_FRESH || !s.data.messages) continue;
       if (!best || s.receivedAt > best.receivedAt) best = s;
     }
-    return best?.data.messages as { nonLus: number; liste: { app: string; de: string; texte: string; a: number }[] } | undefined;
+    return best?.data.messages as { nonLus: number; liste: { id: string; app: string; de: string; texte: string; a: number; repondre: boolean }[] } | undefined;
+  }
+
+  /** L'état d'appel reçu : gardé, puis dit à qui l'écoute (sans attendre, sans lever). */
+  private suivreAppel(deviceId: string, appel: { etat: AppelTelephone["etat"]; numero?: string | undefined; nom?: string | undefined }, now: number): void {
+    const avant = this.appelDe(deviceId);
+    const nom = appel.nom ? cleanText(appel.nom, 100, false) : "";
+    const numero = appel.numero ? cleanText(appel.numero, 40, false) : "";
+    const a: AppelTelephone = {
+      etat: appel.etat, ...(numero ? { numero } : {}), ...(nom ? { nom } : {}),
+      depuis: avant && avant.etat === appel.etat ? avant.depuis : now,
+    };
+    this.appels.set(deviceId, { ...a, recuA: now });
+    const device = this.active().find((x) => x.id === deviceId);
+    if (!device) return;
+    for (const f of this.ecouteursAppel) {
+      try { f(device, a); } catch { /* un écouteur ne gêne jamais le téléphone */ }
+    }
+  }
+
+  /** Écoute chaque état d'appel reçu d'un téléphone d'Igor (site/appel/). */
+  surAppel(f: (device: Device, appel: AppelTelephone) => void): void {
+    this.ecouteursAppel.push(f);
+  }
+
+  /** L'appel de ce téléphone ; « aucun » sans nouvelles depuis trop longtemps (2 min en sonnerie, 4 h en cours). */
+  appelDe(deviceId: string): AppelTelephone | undefined {
+    const a = this.appels.get(deviceId);
+    if (!a) return undefined;
+    const age = this.now() - a.recuA;
+    const { recuA, ...appel } = a;
+    if ((a.etat === "sonne" && age >= SONNE_SANS_NOUVELLES_MS) || (a.etat === "en_cours" && age >= EN_COURS_SANS_NOUVELLES_MS)) return { etat: "aucun", depuis: recuA };
+    return appel;
+  }
+
+  /** Vrai quand un flux de ce téléphone est ouvert : une action lui parvient tout de suite. */
+  joignable(deviceId: string): boolean {
+    return this.ouverts.has(deviceId) && !!this.deviceWith(deviceId, "tout");
   }
 
   /** A head unit's stream opens: the freshest state of a phone that lets itself be driven. */

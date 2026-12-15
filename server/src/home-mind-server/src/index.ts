@@ -343,6 +343,8 @@ let b2: import("./site/b2-branchement.js").B2 | undefined;
 let b2LireEtat: import("./site/mur-types.js").LireEtat | undefined;
 // Igor and the phone (site/phone-bridge.ts), set below with the devices' messages: the AI's phone tools use it.
 export let phoneBridge: import("./site/phone-bridge.js").PhoneBridge | undefined;
+/** L'appel entrant dans la maison (site/appel/), branché avec le mur ; la voix de la maison le consulte. */
+let appelMaison: import("./site/appel/appel.js").AppelMaison | undefined;
 const toDevices = (title: string, message: string): void => {
   try {
     deviceMessages?.notifyRoles(title, message);
@@ -512,6 +514,7 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   // Les pièces et les passages de la voix (site/mur/pieces-voix.ts) : un modèle local réglé garde la voix sur son chemin d'avant.
   ...extrasVoix(config, () => mur),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
+  appelVoix: (question: string) => appelMaison?.entendre(question),
   running,
   attachments,
 }));
@@ -701,6 +704,16 @@ if (siteRolesFile && siteProxies.length) {
       const { creerLecteurEtats } = await import("./site/etats-lecteur.js");
       const etats = creerLecteurEtats({ states: () => siteHa.states(), events: siteEvents });
       b2LireEtat = etats.lire;
+      // L'appel entrant (site/appel/) : pause de ce qui joue, annonce, réponse à la voix, Igor muet pendant l'appel.
+      if (phoneBridge) {
+        const { clientDepuisEnv } = await import("./son/client.js");
+        appelMaison = (await import("./site/appel/branchement.js")).brancherAppel({
+          pont: phoneBridge, proprietaire: () => coeur.proprietaire(), readState: etats.lire, ha: siteHa,
+          lecteur: () => { const v = coeur.getSetting("maison_voix"); return typeof v === "string" && v ? v : undefined; },
+          tts: () => (process.env.IGOR_TTS_ENTITY ?? "").trim() || undefined,
+          musique: () => b2?.musique, son: () => clientDepuisEnv(), log: (line) => console.log(line),
+        });
+      }
       const { brancherMur } = await import("./site/mur-branchement.js");
       // Le registre de Home Assistant pour l'écran Maison du mur (entités cachées, appareils) : lu en arrière-plan.
       const { RegistreMur } = await import("./site/mur/registre.js");
@@ -710,7 +723,8 @@ if (siteRolesFile && siteProxies.length) {
       const { entitiesShown } = await import("./site/shown.js");
       const murCardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
       mur = brancherMur({
-        app, roles, devices, messages: deviceMessages, ...(phoneBridge ? { telephone: phoneBridge } : {}), readState: etats.lire, host: sitePublicHost, trustedProxies: siteProxies,
+        app, roles, devices, messages: deviceMessages, ...(phoneBridge ? { telephone: phoneBridge } : {}), readState: etats.lire,
+        appel: { pourMur: (id: string) => appelMaison?.pourMur(id) ?? { attend: false, muet: false } }, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.
         siteApi: siteApiRoutes({ roles, trustedProxies: siteProxies, ha: siteHa, dashboards, icon: mdiIcon, themeCss: siteTheme, ask: siteAsk, devices }, "/site/app/mur/api"),
         // « Tout ce qu'a le téléphone » (L4) : clé présente, l'API du site pour le PROPRIÉTAIRE du mur, sous
@@ -768,6 +782,7 @@ if (siteRolesFile && siteProxies.length) {
           // L'oreille d'Igor : son tour s'affiche au mur comme une demande écrite (site/mur/ecoute.ts).
           ...(mur ? { vocal: mur.vocal } : {}),
         }),
+        appel: { entendre: (texte: string) => appelMaison?.entendre(texte), muet: () => appelMaison?.muet() ?? false },
       }));
       console.log("Site: the applications' door is open (/site/app)");
     }

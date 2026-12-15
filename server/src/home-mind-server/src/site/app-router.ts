@@ -106,6 +106,11 @@ export interface AppOptions {
    * L'oreille d'Igor et le mur (site/mur/ecoute.ts) : réservé au rôle `oreille`. Sans lui, `/igor/ecoute` répond 503
    * et un tour de l'oreille n'est pas rattaché au mur.
    */
+  /**
+   * L'appel entrant dans la maison (site/appel/) : une phrase de l'oreille pendant la sonnerie (liste fermée) ou
+   * pendant l'appel (réponse vide) reçoit la réponse d'Igor sans modèle ; `undefined` : le tour habituel.
+   */
+  appel?: { entendre: (texte: string) => string | undefined; muet: () => boolean };
   vocal?: {
     ecoute: () => void;
     demande: (texte: string) => Promise<DemandePieces | undefined>;
@@ -282,6 +287,8 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/stt", raw({ type: () => true, limit: VOICE_LIMIT }));
   router.use("/geo", raw({ type: () => true, limit: GEO_MAX_BODY }));
   router.use("/reponse", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
+  // L'état du téléphone porte jusqu'à 30 messages (site/phone-messages.ts) : la même limite qu'une réponse.
+  router.use("/telephone", raw({ type: () => true, limit: ANSWER_MAX_BYTES }));
   router.use("/igor/phrase", raw({ type: () => true, limit: PHRASE_BODY_LIMIT }));
   router.use("/igor/tts", raw({ type: () => true, limit: TTS_BODY_LIMIT }));
   // Le cœur : ses corps, avant la limite de /reglages (les clés) et la limite commune.
@@ -529,7 +536,8 @@ export function createAppRouter(options: AppOptions): Router {
       return;
     }
     ecoutes.set(d.id, [...recentes, t]);
-    options.vocal.ecoute();
+    // Pendant un appel en cours, Igor n'écoute pas : le mur ne passe pas en écoute.
+    if (!options.appel?.muet()) options.vocal.ecoute();
     res.json({ ok: true });
   });
 
@@ -543,6 +551,13 @@ export function createAppRouter(options: AppOptions): Router {
     const text = object(req)?.text;
     if (typeof text !== "string" || !text.trim() || text.length > 2000) {
       res.status(400).json({ error: "bad request" });
+      return;
+    }
+    // L'appel entrant (site/appel/) : la réponse à la sonnerie, ou le silence pendant l'appel, sans modèle.
+    const dansAppel = req.role!.oreille === true ? options.appel?.entendre(text) : undefined;
+    if (dansAppel !== undefined) {
+      log(`[app] ${d.id} (${req.role!.name}): answered by the call in progress`);
+      res.json({ answer: dansAppel, actions: [], scene: [] });
       return;
     }
     // Des images jointes (K3) : 4 au plus, 8 Mo en tout, jpeg, png ou webp (site/app-ask-image.ts).

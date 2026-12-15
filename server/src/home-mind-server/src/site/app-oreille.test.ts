@@ -79,3 +79,23 @@ describe("l'oreille d'Igor : /igor/ecoute et /igor/ask rattachés au mur", () =>
     expect(() => parseRoles({ roles: [{ name: "o", device: true, oreille: true }] })).toThrow(/oreille/);
   });
 });
+
+describe("l'oreille pendant un appel (site/appel/)", () => {
+  it("la réponse de l'appel, sans tour d'Igor ni mur ; pendant l'appel, le mur ne passe pas en écoute", async () => {
+    const m = monter();
+    const vus: string[] = [];
+    const appel = { entendre: (t: string) => { vus.push(t); return t === "oui" ? "" : undefined; }, muet: () => true };
+    ouvert = await bench(ROLES, { ...(m.options as object), appel } as never);
+    const o = await ouvert.device("oreille");
+    expect((await o("POST", "/igor/ecoute", {})).status).toBe(200);
+    const r = await o("POST", "/igor/ask", { text: "oui" });
+    expect(((await r.json()) as { answer: string }).answer).toBe("");
+    expect(m.trace).toEqual([]);
+    // Une autre phrase : le tour habituel.
+    await o("POST", "/igor/ask", { text: "quelle heure est-il" });
+    expect(m.trace).toContain("ask:spoken=true");
+    // Le téléphone n'est pas l'oreille : l'appel n'est pas consulté.
+    await (await ouvert.device("telephone"))("POST", "/igor/ask", { text: "oui" });
+    expect(vus).toEqual(["oui", "quelle heure est-il"]);
+  });
+});

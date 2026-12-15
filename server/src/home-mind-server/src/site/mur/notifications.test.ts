@@ -231,8 +231,8 @@ describe("les notifications du téléphone au mur", () => {
   it("rend celles du téléphone du propriétaire du mur, clé présente", async () => {
     const { statut, j } = await lire();
     expect(statut).toBe(200);
-    expect(j.telephone).toEqual({ nonLus: 3, liste: [{ app: "WhatsApp", de: "Paul", texte: "On mange à 20 h ?", a: horloge - 5000 }] });
-    expect(JSON.stringify(j)).not.toContain("7d0e8c1a");
+    // L'id du téléphone (pour y répondre ou le marquer lu au mur) et « répondre » ; rien d'autre.
+    expect(j.telephone).toEqual({ nonLus: 3, liste: [{ id: "7d0e8c1a-1b2c-4d3e-8f90-123456789abc", app: "WhatsApp", de: "Paul", texte: "On mange à 20 h ?", a: horloge - 5000, repondre: true }] });
   });
   it("ne rend rien clé retirée", async () => {
     cle = "off";

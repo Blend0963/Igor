@@ -26103,6 +26103,14 @@
     ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
     ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-dim); }",
     ".panneau-notifs .n .effacer.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
+    ".panneau-notifs .n.n-tel .n-bloc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }",
+    ".panneau-notifs .n.n-tel.lu { opacity: 0.6; }",
+    ".panneau-notifs .n-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }",
+    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-fg); }",
+    ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-dim); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
+    ".panneau-notifs .n-rep { display: flex; gap: 10px; align-items: stretch; }",
+    ".panneau-notifs .n-rep textarea { flex: 1; min-height: 72px; resize: none; font: inherit; font-size: 24px; padding: 12px 16px; border-radius: 16px; background: var(--t-card); color: var(--t-fg); border: 1px solid var(--t-line); box-sizing: border-box; }",
+    ".panneau-notifs .n-rep .envoyer { background: var(--t-red); color: #fff; }",
     ".panneau-notifs .n-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 28px; }",
     ".panneau-notifs .n-panne { margin: 10px 0 0; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
     "@media (prefers-reduced-motion: reduce) { .barre > .gauche > button.cloche.sonne svg, .panneau-notifs { animation: none; } }"
@@ -26139,7 +26147,7 @@
     var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var liste = el("div", "n-liste", p);
-    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0;
+    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false;
 
     function nonLues() {
       var vu = notifsVu();
@@ -26193,7 +26201,8 @@
           x.addEventListener("click", function () { effacer(n, x, l); });
         });
       });
-      // Les notifications du téléphone du propriétaire (clé posée) : lecture seule, sans effacer.
+      // Les notifications du téléphone du propriétaire (clé posée) : « Répondre » (quand l'application le permet) et
+      // « Marquer lu », par le téléphone (mur/telephone-routes.ts) ; jamais effacées d'ici.
       var tel = etat && etat.telephone;
       if (tel && tel.liste.length) {
         var st = el("div", "n-sec", liste, "Téléphone");
@@ -26201,18 +26210,69 @@
         el("i", "", st, tel.nonLus ? tel.nonLus + " non lu" + (tel.nonLus > 1 ? "s" : "") : "");
         el("b", "", st, String(tel.liste.length));
         tel.liste.forEach(function (m) {
-          var lt = el("div", "n", liste);
+          var lt = el("div", "n n-tel" + (m.lu ? " lu" : ""), liste);
           lt.dataset.source = "telephone";
-          var ct = el("button", "n-corps", lt); ct.type = "button";
+          var bloc = el("div", "n-bloc", lt);
+          var ct = el("button", "n-corps", bloc); ct.type = "button";
           var ht = el("div", "n-haut", ct);
           el("span", "n-h", ht, notifsHeure(m.a));
           el("span", "n-t", ht, String(m.app || "") + (m.de ? " · " + m.de : ""));
           if (m.texte) el("div", "n-x", ct, String(m.texte));
           ct.addEventListener("click", function () { lt.classList.toggle("ouverte"); });
+          if (typeof m.id !== "string") return;
+          var gestes = el("div", "n-gestes", bloc);
+          var dit = el("span", "n-dit", gestes, "");
+          if (m.repondre === true) {
+            var rep = el("button", "repondre", gestes, "Répondre"); rep.type = "button";
+            rep.addEventListener("click", function () { ouvrirReponse(m, bloc, dit); });
+          }
+          if (!m.lu) {
+            var lu = el("button", "marquer-lu", gestes, "Marquer lu"); lu.type = "button";
+            lu.addEventListener("click", function () {
+              lu.disabled = true;
+              gesteTel("/telephone/message/lu", { id: m.id }, dit, function () { m.lu = true; lt.classList.add("lu"); lu.remove(); dit.textContent = "Lu"; }, function () { lu.disabled = false; });
+            });
+          }
         });
       }
       if (!ns.length && !(tel && tel.liste.length)) el("div", "n-vide", liste, "Aucune notification.");
       if (etat && etat.maison === "injoignable") el("div", "n-panne", liste, "Home Assistant ne répond pas : ses notifications manquent ici.");
+    }
+    /** Un geste vers le téléphone du propriétaire ; `dit` reçoit le message d'échec. */
+    function gesteTel(chemin, corps, dit, fait, rate) {
+      o.poster(o.api() + chemin, corps).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (r.ok && j && j.ok) { fait(); return; }
+          dit.textContent = typeof telMessage === "function" ? telMessage(r.status, j) : "Pas passé.";
+          dit.classList.add("rate");
+          if (rate) rate();
+        });
+      }).catch(function () { dit.textContent = "Le mur ne joint plus la maison."; dit.classList.add("rate"); if (rate) rate(); });
+    }
+    /** « Répondre » : un champ au clavier du mur et « Envoyer » ; le panneau ne se redessine pas pendant la saisie. */
+    function ouvrirReponse(m, bloc, dit) {
+      if (bloc.querySelector(".n-rep")) return;
+      redaction = true;
+      var z = el("div", "n-rep", bloc);
+      z.setAttribute("data-clavier-zone", "");
+      var champ = el("textarea", "", z);
+      champ.setAttribute("inputmode", "none"); champ.setAttribute("rows", "2"); champ.setAttribute("maxlength", "500");
+      champ.setAttribute("aria-label", "Votre réponse");
+      champ.placeholder = "Votre réponse";
+      champ.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(champ); });
+      var envoyer = el("button", "envoyer", z, "Envoyer"); envoyer.type = "button";
+      var annuler = el("button", "", z, "Annuler"); annuler.type = "button";
+      function fin() { z.remove(); redaction = false; }
+      function go() {
+        var t = String(champ.value || "").trim();
+        if (!t) return;
+        envoyer.disabled = true;
+        gesteTel("/telephone/message/repondre", { id: m.id, texte: t }, dit, function () { fin(); dit.classList.remove("rate"); dit.textContent = "Réponse envoyée"; }, function () { envoyer.disabled = false; });
+      }
+      champ.addEventListener("valider", go);
+      envoyer.addEventListener("click", go);
+      annuler.addEventListener("click", fin);
+      if (typeof ouvrirClavier === "function") ouvrirClavier(champ);
     }
     function recevoir(j) {
       var ns = Array.isArray(j.notifications) ? j.notifications.filter(function (n) { return n && typeof n.jeton === "string" && typeof n.a === "number"; }) : [];
@@ -26221,9 +26281,12 @@
       if (etat && max > plusRecente && max > notifsVu()) sonner();
       plusRecente = Math.max(plusRecente, max);
       var t = j.telephone && Array.isArray(j.telephone.liste) ? j.telephone : null;
-      etat = { notifications: ns, maison: j.maison, telephone: t ? { nonLus: Number(t.nonLus) || 0, liste: t.liste.filter(function (m) { return m && typeof m.a === "number"; }) } : null };
+      // « Marquer lu » d'ici : gardé tant que le téléphone redonne le même message.
+      var lus = {};
+      if (etat && etat.telephone) etat.telephone.liste.forEach(function (m) { if (m.lu && m.id) lus[m.id] = true; });
+      etat = { notifications: ns, maison: j.maison, telephone: t ? { nonLus: Number(t.nonLus) || 0, liste: t.liste.filter(function (m) { return m && typeof m.a === "number"; }).map(function (m) { return lus[m.id] ? Object.assign({}, m, { lu: true }) : m; }) } : null };
       bouton.hidden = false;
-      if (ouvert) { notifsMarquerVu(max); if (!enCours) dessinerPanneau(); }
+      if (ouvert) { notifsMarquerVu(max); if (!enCours && !redaction) dessinerPanneau(); }
       dessinerBouton();
     }
     function lire(force) {
@@ -26276,7 +26339,7 @@
     }
     function fermerPanneau() {
       if (!ouvert) return;
-      ouvert = false; p.hidden = true;
+      ouvert = false; p.hidden = true; redaction = false;
       remettreConfirmer();
       dessinerBouton();
     }
@@ -26295,6 +26358,351 @@
       fermer: fermerPanneau,
       // Verrou ou alarme : rien des notifications ne reste à l'écran.
       oublier: oublier
+    };
+  }
+  // ----- le téléphone du propriétaire sur la toile (0.90.6, la maison en kit mains-libres) -----
+  // Un bouton « Téléphone » dans la barre (icône seule, comme les autres), montré seulement quand le site sert
+  // /telephone à ce mur et que le propriétaire du mur a un téléphone qui appelle (clé posée : clé retirée, le site
+  // répond 403 et tout disparaît). Sa page : trois onglets, Composer (clavier 0-9 * # +, effacer, Appeler), Contacts
+  // (recherche au clavier du mur ; un toucher sur un numéro appelle) et Récents (le journal des appels ; un toucher
+  // rappelle). Un appel lancé d'ici part en haut-parleur sur le téléphone : le son reste sur le téléphone.
+  // Le bandeau d'appel, en haut de la toile : quand le téléphone sonne (qui appelle, Décrocher, Refuser) ou pendant
+  // l'appel (qui, la durée, Raccrocher). L'état est relu toutes les 2 s tant que la toile est visible.
+  // Tout ce qui vient du site reste du texte (nœuds texte, jamais d'innerHTML).
+  var TEL_LIRE_MS = 2000;
+  var TEL_ICONE = "M6.62,10.79C8.06,13.62 10.38,15.94 13.21,17.38L15.41,15.18C15.69,14.9 16.08,14.82 16.43,14.93C17.55,15.3 18.75,15.5 20,15.5A1,1 0 0,1 21,16.5V20A1,1 0 0,1 20,21A17,17 0 0,1 3,4A1,1 0 0,1 4,3H7.5A1,1 0 0,1 8.5,4C8.5,5.25 8.7,6.45 9.07,7.57C9.18,7.92 9.1,8.31 8.82,8.59L6.62,10.79Z";
+  var TEL_TOUCHES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+  var TEL_TYPES = { entrant: "Entrant", sortant: "Sortant", manque: "Manqué", refuse: "Refusé" };
+  var TEL_ERREURS = {
+    hors_ligne: "Le téléphone ne répond pas : il est hors ligne.",
+    delai: "Le téléphone n'a pas répondu à temps.",
+    refuse: "Le téléphone a refusé : l'autorisation est peut-être coupée dans l'application.",
+    introuvable: "Introuvable sur le téléphone.",
+    invalide: "Ce numéro ne peut pas être appelé d'ici.",
+    limite: "Trop de demandes à la suite : réessayez dans une minute.",
+    pas_de_reponse: "Cette application ne permet pas de répondre d'ici.",
+    "pas de téléphone": "Aucun téléphone n'est relié à ce mur."
+  };
+  var TOILE_TEL_CSS = [
+    ".barre > .gauche > button.telephone.ouverte { " + TOILE_CHOISI + " }",
+    ".barre > .gauche > button.telephone.sonne { background: var(--t-green); color: #131211; }",
+    // Le bandeau d'appel : en haut de la toile, au-dessus des écrans et des panneaux, jamais sur la barre.
+    ".bandeau-appel { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 175; display: flex; align-items: center; gap: 18px; padding: 18px 20px 18px 28px;",
+    "  background: var(--t-card); border: 2px solid var(--t-green); border-radius: 28px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); animation: fondu 0.2s both; }",
+    ".bandeau-appel[hidden] { display: none; }",
+    ".bandeau-appel.en-cours { border-color: var(--t-line); }",
+    ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; fill: var(--t-green); }",
+    ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
+    "@keyframes tel-sonne { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } }",
+    ".bandeau-appel .b-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
+    ".bandeau-appel .b-qui { font-size: 34px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".bandeau-appel .b-sous { font-size: 22px; color: var(--t-dim); }",
+    ".bandeau-appel .b-duree { font-family: var(--t-num); font-size: 30px; color: var(--t-green); }",
+    ".bandeau-appel button { flex: none; height: 88px; min-width: 88px; padding: 0 30px; border-radius: 44px; font-size: 26px; font-weight: 600; }",
+    ".bandeau-appel .decrocher { background: var(--t-green); color: #131211; }",
+    ".bandeau-appel .refuser, .bandeau-appel .raccrocher { background: var(--t-red); color: #fff; }",
+    // La page du téléphone : au-dessus de la barre, comme le panneau des notifications.
+    ".panneau-tel { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); height: calc(100% - var(--barre-h) - 160px); max-height: 1500px; z-index: 140; display: flex; flex-direction: column;",
+    "  background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; overflow: hidden; animation: fondu 0.2s both; }",
+    ".panneau-tel .t-tete { flex: none; display: flex; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
+    ".panneau-tel .t-titre { flex: 1; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
+    ".panneau-tel .t-titre svg { width: 40px; height: 40px; fill: currentColor; }",
+    ".panneau-tel .t-joint { font-size: 22px; color: var(--t-dim); }",
+    ".panneau-tel .t-joint.non { color: var(--t-amber); }",
+    ".panneau-tel .t-tete button { height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; }",
+    ".panneau-tel .t-onglets { flex: none; display: flex; gap: 10px; padding: 14px 20px 0; }",
+    ".panneau-tel .t-onglets button { flex: 1; height: 80px; border-radius: 40px; font-size: 27px; background: var(--t-card2); border: 2px solid transparent; }",
+    ".panneau-tel .t-onglets button.on { " + TOILE_CHOISI + " }",
+    ".panneau-tel .t-corps { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 18px 24px 24px; display: flex; flex-direction: column; gap: 16px; }",
+    ".panneau-tel .t-msg { flex: none; min-height: 34px; padding: 0 30px 14px; font-size: 23px; color: var(--t-dim); }",
+    ".panneau-tel .t-msg.err { color: var(--t-amber); }",
+    ".panneau-tel .t-num { min-height: 96px; display: flex; align-items: center; justify-content: center; font-family: var(--t-num); font-size: 58px; letter-spacing: 0.04em; border-radius: 20px; background: var(--t-card2); overflow-wrap: anywhere; text-align: center; padding: 0 20px; }",
+    ".panneau-tel .t-num.vide { color: var(--t-mute); font-family: var(--t-font); font-size: 28px; letter-spacing: 0; }",
+    ".panneau-tel .t-clavier { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
+    ".panneau-tel .t-clavier button { height: 112px; border-radius: 24px; font-family: var(--t-num); font-size: 48px; background: var(--t-card2); }",
+    ".panneau-tel .t-clavier button.mot { font-family: var(--t-font); font-size: 27px; }",
+    ".panneau-tel .t-clavier button.appeler { background: var(--t-green); color: #131211; font-family: var(--t-font); font-size: 30px; font-weight: 600; }",
+    ".panneau-tel .t-clavier button:disabled { opacity: 0.4; }",
+    ".panneau-tel .t-cherche { display: flex; gap: 12px; align-items: stretch; }",
+    ".panneau-tel .t-cherche textarea { flex: 1; min-height: 80px; resize: none; font: inherit; font-size: 28px; padding: 18px 22px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); box-sizing: border-box; }",
+    ".panneau-tel .t-cherche button { flex: none; min-height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; }",
+    ".panneau-tel .t-ligne { display: flex; align-items: center; gap: 16px; padding: 14px 16px 14px 22px; border-radius: 20px; background: var(--t-card2); }",
+    ".panneau-tel .t-ligne .t-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 28px; font-weight: 500; overflow-wrap: anywhere; }",
+    ".panneau-tel .t-ligne .t-nom small { font-size: 21px; font-weight: 400; color: var(--t-dim); }",
+    ".panneau-tel .t-ligne .t-nums { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }",
+    ".panneau-tel .t-ligne button { min-height: 72px; min-width: 72px; padding: 0 22px; border-radius: 36px; font-size: 23px; background: var(--t-card); font-family: var(--t-num); }",
+    ".panneau-tel .t-ligne.manque .t-nom small { color: var(--t-red); }",
+    ".panneau-tel .t-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 27px; }",
+    "@media (prefers-reduced-motion: reduce) { .bandeau-appel, .bandeau-appel.sonne > svg, .panneau-tel { animation: none; } }"
+  ].join("\n");
+
+  function telSvg() { return "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + TEL_ICONE + "'/></svg>"; }
+  /** La durée d'un appel : « 4:07 », « 1:02:09 ». */
+  function telDuree(ms) {
+    var s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return (h ? h + ":" + pad(m) : String(m)) + ":" + pad(r);
+  }
+  function telQui(a) { return (a && (a.nom || a.numero)) || "Numéro inconnu"; }
+  function telMessage(status, j) {
+    var e = j && (j.erreur || j.error);
+    if (e && TEL_ERREURS[e]) return TEL_ERREURS[e];
+    if (status === 403) return "La clé n'est pas posée : le téléphone n'est pas joignable d'ici.";
+    if (status === 429) return TEL_ERREURS.limite;
+    return "Le téléphone n'a pas pu le faire.";
+  }
+
+  // o : { api(), demander(chemin, init), poster(chemin, corps), avantOuvrir(), actif() }.
+  function toileTelephone(parent, gauche, o) {
+    var bouton = el("button", "telephone", gauche);
+    bouton.type = "button";
+    bouton.innerHTML = telSvg();
+    el("span", "", bouton, "Téléphone");
+    bouton.setAttribute("aria-label", "Téléphone");
+    bouton.title = "Téléphone";
+    bouton.hidden = true;
+
+    // Le bandeau d'appel.
+    var bandeau = el("div", "bandeau-appel", parent);
+    bandeau.hidden = true;
+    bandeau.setAttribute("role", "status");
+    bandeau.innerHTML = telSvg();
+    var bTxt = el("div", "b-txt", bandeau);
+    var bQui = el("div", "b-qui", bTxt);
+    var bSous = el("div", "b-sous", bTxt);
+    var bDuree = el("div", "b-duree", bandeau);
+    var bDecrocher = el("button", "decrocher", bandeau, "Décrocher"); bDecrocher.type = "button";
+    var bRefuser = el("button", "refuser", bandeau, "Refuser"); bRefuser.type = "button";
+    var bRaccrocher = el("button", "raccrocher", bandeau, "Raccrocher"); bRaccrocher.type = "button";
+
+    // La page.
+    var p = el("div", "panneau-tel", parent);
+    p.hidden = true;
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", "Téléphone");
+    var tete = el("div", "t-tete", p);
+    var titre = el("div", "t-titre", tete);
+    titre.innerHTML = telSvg();
+    el("span", "", titre, "Téléphone");
+    var joint = el("span", "t-joint", tete, "");
+    var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
+    var ongl = el("div", "t-onglets", p);
+    var corps = el("div", "t-corps", p);
+    var msg = el("div", "t-msg", p, "");
+    var onglets = {};
+    [["composer", "Composer"], ["contacts", "Contacts"], ["recents", "Récents"]].forEach(function (x) {
+      var b = el("button", "", ongl, x[1]); b.type = "button"; b.dataset.onglet = x[0];
+      b.addEventListener("click", function () { montrer(x[0]); });
+      onglets[x[0]] = b;
+    });
+
+    var etat = null, ouvert = false, courant = "composer", numero = "", lectureEnCours = false, horloge = null, minuterie = null;
+
+    function dire(t, err) { msg.textContent = t || ""; msg.className = "t-msg" + (err ? " err" : ""); }
+    function api(chemin) { return o.api() + "/telephone" + chemin; }
+    /** Un geste : la réponse du site lue ; `fait(j)` si c'est passé, sinon le message d'erreur. */
+    function geste(chemin, corpsGeste, fait) {
+      return o.poster(api(chemin), corpsGeste || {}).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (r.ok && j && j.ok) { if (fait) fait(j); return true; }
+          dire(telMessage(r.status, j), true);
+          return false;
+        });
+      }).catch(function () { dire("Le mur ne joint plus la maison.", true); return false; });
+    }
+    function appeler(n) {
+      n = String(n || "").trim();
+      if (!n) return;
+      dire("Appel de " + n + " sur le téléphone, en haut-parleur…");
+      geste("/appeler", { numero: n }, function () { dire("Appel lancé sur le téléphone, en haut-parleur."); lire(true); });
+    }
+
+    // ----- Composer -----
+    function composer() {
+      var aff = el("div", "t-num", corps);
+      aff.setAttribute("aria-live", "polite");
+      var grille = el("div", "t-clavier", corps);
+      var appel = null;
+      function maj() {
+        aff.textContent = numero || "Composez un numéro";
+        aff.classList.toggle("vide", !numero);
+        if (appel) appel.disabled = !numero;
+      }
+      function touche(t, classe, action) {
+        var b = el("button", classe || "", grille, t); b.type = "button";
+        b.addEventListener("click", action);
+        return b;
+      }
+      TEL_TOUCHES.forEach(function (t) { touche(t, "", function () { if (numero.length < 30) { numero += t; maj(); } }).setAttribute("aria-label", t); });
+      touche("+", "", function () { if (numero.length < 30) { numero += "+"; maj(); } }).setAttribute("aria-label", "plus");
+      touche("Effacer", "mot effacer", function () { numero = numero.slice(0, -1); maj(); });
+      appel = touche("Appeler", "appeler", function () { appeler(numero); });
+      maj();
+    }
+
+    // ----- Contacts -----
+    var contactsQ = "", contactsListe = null;
+    function contacts() {
+      var s = el("div", "t-cherche", corps);
+      s.setAttribute("data-clavier-zone", "");
+      var champ = el("textarea", "", s);
+      champ.setAttribute("inputmode", "none"); champ.setAttribute("rows", "1"); champ.setAttribute("maxlength", "60");
+      champ.setAttribute("aria-label", "Chercher un contact");
+      champ.placeholder = "Chercher un contact";
+      champ.value = contactsQ;
+      champ.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(champ); });
+      var liste = el("div", "", corps);
+      liste.style.display = "flex"; liste.style.flexDirection = "column"; liste.style.gap = "12px";
+      function dessiner() {
+        liste.replaceChildren();
+        if (contactsListe == null) { el("div", "t-vide", liste, "Tapez un nom, puis « Chercher »."); return; }
+        if (!contactsListe.length) { el("div", "t-vide", liste, "Aucun contact trouvé."); return; }
+        contactsListe.forEach(function (c) {
+          var l = el("div", "t-ligne", liste);
+          el("div", "t-nom", l, String(c.nom || ""));
+          var nums = el("div", "t-nums", l);
+          (Array.isArray(c.numeros) ? c.numeros : []).forEach(function (n) {
+            var b = el("button", "", nums, String(n.numero || "") + (n.type ? " · " + n.type : "")); b.type = "button";
+            b.setAttribute("aria-label", "Appeler " + (c.nom || "") + (n.type ? ", " + n.type : ""));
+            b.addEventListener("click", function () { appeler(n.numero); });
+          });
+        });
+      }
+      function chercher() {
+        var q = String(champ.value || "").trim().slice(0, 60);
+        if (!q) return;
+        contactsQ = q;
+        dire("Recherche sur le téléphone…");
+        o.demander(api("/contacts?q=" + encodeURIComponent(q))).then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (j) {
+            if (r.ok && j && Array.isArray(j.contacts)) { contactsListe = j.contacts; dire(""); dessiner(); return; }
+            dire(telMessage(r.status, j), true);
+          });
+        }).catch(function () { dire("Le mur ne joint plus la maison.", true); });
+      }
+      champ.addEventListener("valider", chercher);
+      var go = el("button", "", s, "Chercher"); go.type = "button";
+      go.addEventListener("click", chercher);
+      dessiner();
+    }
+
+    // ----- Récents -----
+    function recents() {
+      var liste = el("div", "", corps);
+      liste.style.display = "flex"; liste.style.flexDirection = "column"; liste.style.gap = "12px";
+      el("div", "t-vide", liste, "Lecture du journal du téléphone…");
+      o.demander(api("/journal")).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (courant !== "recents" || !liste.isConnected) return;
+          liste.replaceChildren();
+          if (!(r.ok && j && Array.isArray(j.appels))) { el("div", "t-vide", liste, telMessage(r.status, j)); return; }
+          if (!j.appels.length) { el("div", "t-vide", liste, "Aucun appel récent."); return; }
+          j.appels.forEach(function (a) {
+            var l = el("div", "t-ligne " + (TEL_TYPES[a.type] ? a.type : ""), liste);
+            var nom = el("div", "t-nom", l, String(a.nom || a.numero || "Numéro inconnu"));
+            el("small", "", nom, [TEL_TYPES[a.type] || "", notifsHeure(a.at), a.duree_s ? telDuree(a.duree_s * 1000) : ""].filter(Boolean).join(" · "));
+            if (a.numero && /\d/.test(a.numero)) {
+              var b = el("button", "", el("div", "t-nums", l), "Rappeler"); b.type = "button";
+              b.addEventListener("click", function () { appeler(a.numero); });
+            }
+          });
+        });
+      }).catch(function () { liste.replaceChildren(); el("div", "t-vide", liste, "Le mur ne joint plus la maison."); });
+    }
+
+    function montrer(quoi) {
+      courant = quoi;
+      Object.keys(onglets).forEach(function (k) { onglets[k].classList.toggle("on", k === quoi); });
+      corps.replaceChildren();
+      dire("");
+      if (quoi === "contacts") contacts(); else if (quoi === "recents") recents(); else composer();
+    }
+
+    // ----- le bandeau -----
+    function dessinerBandeau() {
+      var t = etat;
+      var a = t && t.appel;
+      var en = a && (a.etat === "sonne" || a.etat === "en_cours");
+      bouton.classList.toggle("sonne", !!(a && a.etat === "sonne"));
+      if (!en) {
+        bandeau.hidden = true;
+        if (horloge) { clearInterval(horloge); horloge = null; }
+        return;
+      }
+      bandeau.hidden = false;
+      var sonne = a.etat === "sonne";
+      bandeau.classList.toggle("sonne", sonne);
+      bandeau.classList.toggle("en-cours", !sonne);
+      bQui.textContent = sonne ? "Appel de " + telQui(a) : telQui(a);
+      var ig = t.igor || {};
+      bSous.textContent = sonne ? (ig.attend ? "Répondez « oui », « non » ou « laisse sonner »" : "Le téléphone sonne") : (ig.muet ? "En haut-parleur sur le téléphone · Igor se tait" : "En haut-parleur sur le téléphone");
+      bDecrocher.hidden = !sonne; bRefuser.hidden = !sonne; bRaccrocher.hidden = sonne;
+      bDuree.hidden = sonne;
+      var tic = function () { bDuree.textContent = typeof a.depuis === "number" ? telDuree(Date.now() - a.depuis) : ""; };
+      tic();
+      if (!sonne && !horloge) horloge = setInterval(function () { if (etat && etat.appel && etat.appel.etat === "en_cours") { a = etat.appel; tic(); } }, 1000);
+      if (sonne && horloge) { clearInterval(horloge); horloge = null; }
+    }
+    function gesteBandeau(b, chemin) {
+      b.disabled = true;
+      geste(chemin, {}, function () { lire(true); }).then(function () { b.disabled = false; });
+    }
+    bDecrocher.addEventListener("click", function () { gesteBandeau(bDecrocher, "/repondre"); });
+    bRefuser.addEventListener("click", function () { gesteBandeau(bRefuser, "/raccrocher"); });
+    bRaccrocher.addEventListener("click", function () { gesteBandeau(bRaccrocher, "/raccrocher"); });
+
+    // ----- la lecture -----
+    function recevoir(j) {
+      var t = j && j.telephone;
+      if (!t || typeof t !== "object") { oublier(); return; }
+      var c = t.capacites || {};
+      etat = { joignable: !!t.joignable, capacites: c, appel: t.appel && typeof t.appel === "object" ? t.appel : { etat: "aucun" }, igor: t.igor || {} };
+      bouton.hidden = !(c.appels || c.contacts || c.journal);
+      joint.textContent = etat.joignable ? "joignable" : "hors ligne";
+      joint.classList.toggle("non", !etat.joignable);
+      dessinerBandeau();
+    }
+    function lire(force) {
+      if (lectureEnCours || (!force && (!o.actif() || document.hidden))) return;
+      lectureEnCours = true;
+      o.demander(api("")).then(function (r) {
+        if (r.ok) return r.json();
+        // Clé retirée, ancien site, mur sans droit : rien du téléphone.
+        if (r.status === 403 || r.status === 404) oublier();
+        return null;
+      }).then(function (j) { if (j && typeof j === "object") recevoir(j); }).catch(function () {}).finally(function () { lectureEnCours = false; });
+    }
+    function ouvrir() {
+      o.avantOuvrir();
+      ouvert = true; p.hidden = false;
+      bouton.classList.add("ouverte");
+      montrer(courant);
+      lire(true);
+    }
+    function fermerPanneau() {
+      if (!ouvert) return;
+      ouvert = false; p.hidden = true;
+      bouton.classList.remove("ouverte");
+    }
+    function oublier() {
+      fermerPanneau();
+      bouton.hidden = true; bandeau.hidden = true;
+      if (horloge) { clearInterval(horloge); horloge = null; }
+      etat = null; numero = ""; contactsQ = ""; contactsListe = null;
+      corps.replaceChildren();
+    }
+    bouton.addEventListener("click", function () { if (ouvert) fermerPanneau(); else ouvrir(); });
+    fermer.addEventListener("click", fermerPanneau);
+    minuterie = setInterval(function () { lire(false); }, TEL_LIRE_MS);
+    return {
+      bouton: bouton,
+      bandeau: bandeau,
+      panneau: p,
+      lire: function (force) { lire(!!force); },
+      fermer: fermerPanneau,
+      // Verrou ou alarme : rien du téléphone ne reste à l'écran.
+      oublier: oublier,
+      arreter: function () { clearInterval(minuterie); oublier(); }
     };
   }
   // ----- les boutons de réponse de la toile (croquis 128 B) -----
@@ -31542,7 +31950,9 @@
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
-        TOILE_NOTIFS_CSS].join("\n"));
+        TOILE_NOTIFS_CSS,
+        // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
+        TOILE_TEL_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -31594,6 +32004,14 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
         ouvrirOnglet: (id) => { if (window.igorMur && window.igorMur.ouvrirOnglet) window.igorMur.ouvrirOnglet(id); },
+      });
+      // Le téléphone du propriétaire (toile-telephone.js) : son bouton, sa page, le bandeau d'appel (relu toutes les 2 s).
+      this.telephone = toileTelephone(r, this.barre.gauche, {
+        api: () => this.api,
+        demander: (chemin, init) => this.demander_(chemin, init),
+        poster: (chemin, corps) => this.poster(chemin, corps),
+        avantOuvrir: () => this.fermerTout(),
+        actif: () => this.demarre && (this.mode === "toile" || this.mode === "veille"),
       });
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
@@ -31807,6 +32225,7 @@
         if (this.homelab) this.homelab.oublier();
         this.son.oublier();
         if (this.cloche) this.cloche.oublier();
+        if (this.telephone) this.telephone.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
       // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
@@ -32083,7 +32502,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.telephone) this.telephone.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });
