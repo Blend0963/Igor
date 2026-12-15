@@ -27,6 +27,8 @@ export const reglesSchema = z.object({
   roles: z.array(z.string().min(1)).default(["mur", "tablette"]),
   cle_retiree_min: z.number().positive().default(5),
   /** Tant que la maison reste éteinte, l'ordre « off » est renouvelé à cette cadence (une tablette hors ligne le rate). */
+  /** Le rôle du mur : une lumière qui s'allume le rallume toujours, même éteint à la main (bouton ⏻, « éteins le mur »). */
+  role_mur: z.string().min(1).default("mur"),
   relance_min: z.number().positive().default(10),
   /** Entités d'alarme, lues par le régisseur de la toile. */
   alarmes: z.array(z.string().min(1)).optional(),
@@ -127,10 +129,11 @@ export class MaisonEteinte {
 
     // Allumage : une lumière passe de off à on, ou la clé revient.
     let reveil = false;
+    let lumiereAllumee = false;
     for (const id of this.regles.lumieres) {
       const avant = this.lumieres.get(id);
       const maintenant = lire(etats, id);
-      if (avant === "off" && maintenant === "on") reveil = true;
+      if (avant === "off" && maintenant === "on") { reveil = true; lumiereAllumee = true; }
       this.lumieres.set(id, maintenant);
     }
     // Un volet rouvert, le vidéoprojecteur allumé (ou une lumière) : le front de « réveillée ».
@@ -157,6 +160,13 @@ export class MaisonEteinte {
     } else this.depuis ??= t;
 
     if (reveil) {
+      // Allumer une lumière = la maison est éveillée : le mur se rallume aussi quand il a été éteint à la main
+      // (15 déc. 2026). Pas de règle d'horloge : « la nuit » veut dire ici maison éteinte, et une lumière allumée y met fin.
+      if (lumiereAllumee) {
+        const mur = this.regles.role_mur;
+        if (roles.includes(mur)) this.dernier.set(mur, "off"); // la boucle ci-dessous envoie le « on »
+        else { this.dernier.set(mur, "on"); sorties.push({ to: mur, kind: "ecran", value: "on" }); }
+      }
       // On ne rallume que ce que nous avons éteint (pas de « on » à chaque redémarrage). Si le site a
       // démarré maison éteinte, les écrans ont pu être éteints avant lui : un rôle jamais commandé compte aussi.
       for (const r of roles) {
