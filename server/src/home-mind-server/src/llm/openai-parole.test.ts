@@ -141,6 +141,25 @@ describe("la parole locale dans le moteur", () => {
     }
   });
 
+  it("un fil « Igor local » dont la parole se tait 8 s : le modèle en ligne répond", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const silencieux = (_b: unknown, o?: { signal?: AbortSignal }) => ({
+        [Symbol.asyncIterator]() {
+          return { next: () => new Promise((_r, rej) => o?.signal?.addEventListener("abort", () => rej(new Error("Request was aborted.")))) };
+        },
+      });
+      mockCreate.mockImplementationOnce(silencieux).mockResolvedValueOnce(reply("Écrit.")).mockResolvedValue({});
+      const p = engine().chat({ userId: "u", conversationId: "mado-thread:abc", message: "bonjour", model: "igor-local", signal: new AbortController().signal });
+      await vi.advanceTimersByTimeAsync(8_100);
+      const r = await p;
+      expect(where(1)).not.toBe(PAROLE);
+      expect(r).toMatchObject({ response: "Écrit.", repli: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("une erreur de taille : repli, sans réchauffage", async () => {
     mockCreate.mockRejectedValueOnce(new Error("400 request exceeds the available context size")).mockResolvedValueOnce(reply("Bonjour."));
     await engine().chat(device);
