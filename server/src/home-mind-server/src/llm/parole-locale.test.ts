@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { choisirParole, clientParole, consigneParole, ligneTemps, modeleEnLigne, PAROLE_DELAI_MS, paroleUrl } from "./parole-locale.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { choisirParole, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole } from "./parole-locale.js";
 
 const URL = { LOCAL_SPEECH_URL: "http://192.0.2.10:8182" };
 
@@ -47,5 +47,42 @@ describe("la parole locale", () => {
   it("la ligne du journal des temps", () => {
     expect(ligneTemps("local", 812.4)).toBe("[temps] voix modele=local ms=812");
     expect(ligneTemps("en_ligne", 2000, true)).toBe("[temps] voix modele=en_ligne ms=2000 repli=en_ligne");
+  });
+});
+
+describe("réchauffage de la parole", () => {
+  beforeEach(() => oublierRechauffage());
+
+  it("relit la même demande avec un long délai et un seul jeton", async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const lignes: string[] = [];
+    const ok = await rechaufferParole(
+      { client: { chat: { completions: { create } } } as never, modele: "igor-parole", messages: [{ role: "system", content: "consigne" }], tools: [{ type: "function", function: { name: "x", parameters: {} } }] },
+      (l) => lignes.push(l)
+    );
+    expect(ok).toBe(true);
+    const [corps, options] = create.mock.calls[0];
+    expect(corps).toMatchObject({ model: "igor-parole", max_tokens: 1, stream: false, messages: [{ role: "system", content: "consigne" }] });
+    expect(corps.tools).toHaveLength(1);
+    expect(options).toEqual({ timeout: RECHAUFFAGE_DELAI_MS, maxRetries: 0 });
+    expect(lignes.join()).toMatch(/réchauffée/);
+    expect(lignes.join()).not.toMatch(/consigne/);
+  });
+
+  it("un seul à la fois, et ne jette jamais", async () => {
+    let finir!: () => void;
+    const create = vi.fn().mockReturnValueOnce(new Promise<void>((r) => (finir = r))).mockRejectedValue(new Error("boom"));
+    const client = { chat: { completions: { create } } } as never;
+    const premier = rechaufferParole({ client, modele: "m", messages: [] }, () => {});
+    expect(await rechaufferParole({ client, modele: "m", messages: [] }, () => {})).toBe(false);
+    finir();
+    expect(await premier).toBe(true);
+    expect(await rechaufferParole({ client, modele: "m", messages: [] }, () => {})).toBe(false);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("ne réchauffe que pour un délai dépassé", () => {
+    expect(delaiDepasse(new Error("Request timed out."))).toBe(true);
+    expect(delaiDepasse(new Error("400 request (20155 tokens) exceeds the available context size"))).toBe(false);
   });
 });

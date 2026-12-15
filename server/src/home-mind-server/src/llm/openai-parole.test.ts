@@ -44,6 +44,7 @@ vi.mock("./order-check.js", () => ({ askIsOrder: vi.fn().mockResolvedValue({ ord
 
 import { OpenAIChatEngine } from "./openai-client.js";
 import { handleToolCall } from "./tool-handler.js";
+import { oublierRechauffage } from "./parole-locale.js";
 
 const PAROLE = "http://192.0.2.10:8182/v1";
 /** L'adresse de l'appel n (mock.contexts : le `completions` du client qui a appelé). */
@@ -58,6 +59,7 @@ describe("la parole locale dans le moteur", () => {
 
   beforeEach(() => {
     mockCreate.mockReset();
+    oublierRechauffage();
     vi.stubEnv("LOCAL_SPEECH_URL", "http://192.0.2.10:8182");
     config = { llmProvider: "openai", llmModel: "mistral-large-latest", openaiApiKey: "k", memoryTokenLimit: 1500 } as Config;
     deps = [
@@ -102,6 +104,40 @@ describe("la parole locale dans le moteur", () => {
     expect(where(1)).not.toBe(PAROLE);
     expect(mockCreate.mock.calls[1][0].model).toBe("mistral-large-latest");
     expect(r).toMatchObject({ response: "Bonjour.", modele: "en_ligne", repli: true });
+    // Puis la parole relit la même demande en arrière-plan, pour la question suivante.
+    await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(3));
+    expect(where(2)).toBe(PAROLE);
+    expect(mockCreate.mock.calls[2][0]).toMatchObject({ max_tokens: 1, stream: false });
+    expect(mockCreate.mock.calls[2][0].messages).toEqual(mockCreate.mock.calls[0][0].messages);
+    expect(mockCreate.mock.calls[2][1]).toMatchObject({ timeout: 180_000 });
+  });
+
+  it("la parole qui lit sans dire un mot en 8 s : abandonnée, le modèle en ligne répond", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const silencieux = (_b: unknown, o?: { signal?: AbortSignal }) => ({
+        [Symbol.asyncIterator]() {
+          return { next: () => new Promise((_r, rej) => o?.signal?.addEventListener("abort", () => rej(new Error("Request was aborted.")))) };
+        },
+      });
+      mockCreate.mockImplementationOnce(silencieux).mockResolvedValueOnce(reply("Bonjour.")).mockResolvedValue({});
+      const p = engine().chat(device);
+      await vi.advanceTimersByTimeAsync(8_100);
+      const r = await p;
+      expect(where(1)).not.toBe(PAROLE);
+      expect(r).toMatchObject({ response: "Bonjour.", modele: "en_ligne", repli: true });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(mockCreate.mock.calls[2]?.[0]).toMatchObject({ max_tokens: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("une erreur de taille : repli, sans réchauffage", async () => {
+    mockCreate.mockRejectedValueOnce(new Error("400 request exceeds the available context size")).mockResolvedValueOnce(reply("Bonjour."));
+    await engine().chat(device);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockCreate).toHaveBeenCalledTimes(2);
   });
 
   it("les outils permis à l'appareil restent offerts à la parole (sources d'Igor comprises)", async () => {

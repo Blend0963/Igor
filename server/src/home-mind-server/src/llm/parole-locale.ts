@@ -93,3 +93,50 @@ export function clientParole(url: string, cle: string | undefined): OpenAI {
 export function ligneTemps(modele: "local" | "en_ligne", ms: number, repli = false): string {
   return `[temps] voix modele=${modele} ms=${Math.max(0, Math.round(ms))}${repli ? " repli=en_ligne" : ""}`;
 }
+
+/** Le délai d'un réchauffage : le temps de lire une longue consigne une première fois (≈ 70 s pour 20 000 jetons). */
+export const RECHAUFFAGE_DELAI_MS = 180_000;
+
+let rechauffageEnCours = false;
+
+/** Vrai pour une parole qui n'a pas répondu à temps (et seulement cela : une erreur de taille ne se réchauffe pas). */
+export function delaiDepasse(e: unknown): boolean {
+  return e instanceof Error && (e.name === "APIConnectionTimeoutError" || /timed? ?out/i.test(e.message));
+}
+
+/**
+ * Après un repli pour délai dépassé : fait lire la même demande à la parole, sans attendre, avec un long délai et
+ * un seul jeton de réponse. Le serveur (llama.cpp) garde ce qu'il a lu : la consigne et les outils, qui ne changent
+ * pas d'une question à l'autre, ne sont plus relus, et la question suivante répond en local, vite.
+ * Un seul à la fois ; ne jette jamais ; rien du contenu n'est gardé ni journalisé.
+ */
+export function rechaufferParole(
+  a: { client: Pick<OpenAI, "chat">; modele: string; messages: OpenAI.ChatCompletionMessageParam[]; tools?: OpenAI.ChatCompletionTool[] },
+  log: (ligne: string) => void = (l) => console.log(l)
+): Promise<boolean> {
+  if (rechauffageEnCours) return Promise.resolve(false);
+  rechauffageEnCours = true;
+  const debut = Date.now();
+  // Started after the fallback's own call (a timer, not a microtask): the online answer never waits for it.
+  return new Promise<void>((r) => setTimeout(r, 0))
+    .then(() => a.client.chat.completions.create(
+      { model: a.modele, messages: a.messages, ...(a.tools?.length ? { tools: a.tools } : {}), max_tokens: 1, stream: false },
+      { timeout: RECHAUFFAGE_DELAI_MS, maxRetries: 0 }
+    ))
+    .then(() => {
+      log(`[parole] réchauffée en ${Math.round((Date.now() - debut) / 1000)} s`);
+      return true;
+    })
+    .catch((e: unknown) => {
+      log(`[parole] réchauffage échoué (${e instanceof Error ? e.name : "erreur"})`);
+      return false;
+    })
+    .finally(() => {
+      rechauffageEnCours = false;
+    });
+}
+
+/** Pour les essais. */
+export function oublierRechauffage(): void {
+  rechauffageEnCours = false;
+}

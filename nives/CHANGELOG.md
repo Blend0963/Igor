@@ -1,3 +1,8 @@
+## 0.92.1 — La parole locale ne fait plus attendre
+
+- **Plus d'attente d'une minute à la première question** : la toute première fois, la parole locale doit lire toute sa consigne (environ une minute). Si elle n'a pas dit son premier mot au bout de 8 secondes, Mistral répond à sa place, comme en mode dégradé, et la parole continue de lire la consigne en arrière-plan. Les questions suivantes partent en local et répondent en quelques secondes.
+- Le journal du cœur dit `[parole] réchauffée en N s` quand cette lecture est faite.
+
 ## 0.92.0 — La voix d'Igor passe dans la maison
 
 - **Ce qui est dit à voix haute peut être répondu par la parole locale** (igor-parole, sur votre machine IA) : réglez son adresse dans Réglages d'Igor › Modèles › « La parole : adresse » (par exemple `http://<machine IA>:8182`, même clé que le modèle local). Tant que l'adresse est vide, rien ne change.
