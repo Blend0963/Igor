@@ -16,9 +16,11 @@ import { createHash, randomBytes } from "node:crypto";
 
 export const JETON_MS = 60_000;
 export const SESSION_MS = 15 * 60_000;
+/** Après un renouvellement, l'ancien cookie vaut encore une minute (les demandes déjà parties). */
+export const GRACE_MS = 60_000;
 /** Par appareil : au-delà, les plus anciens tombent. */
 const JETONS_PAR_APPAREIL = 3;
-const SESSIONS_PAR_APPAREIL = 3;
+const SESSIONS_PAR_APPAREIL = 4;
 /** Les empreintes expirées gardées pour le journal, par espace. */
 const PERIMES_MAX = 200;
 /** 32 octets en base64url sans « = ». */
@@ -27,6 +29,8 @@ const FORME = /^[A-Za-z0-9_-]{43}$/;
 interface Entree {
   deviceId: string;
   expire: number;
+  /** Déjà renouvelé : vaut encore pendant la grâce, mais ne se renouvelle plus. */
+  remplace?: boolean;
 }
 
 const empreinte = (secret: string) => createHash("sha256").update(secret, "utf8").digest("hex");
@@ -94,10 +98,16 @@ export class SessionsMur {
     return false;
   }
 
-  /** Un nouveau cookie de 15 min ; l'ancien ne vaut plus rien. */
+  /** Un nouveau cookie de 15 min ; l'ancien vaut encore `GRACE_MS` (0.94.1 : avant, il tombait tout de suite, et une
+   *  demande de la page partie avec lui juste avant le renouvellement était refusée : le mur se croyait déconnecté). */
   renouveler(cookie: string): string | undefined {
-    const e = this.prendre(this.cookies, cookie);
-    return e ? this.session(e.deviceId) : undefined;
+    if (typeof cookie !== "string" || !FORME.test(cookie)) return undefined;
+    this.balayer();
+    const e = this.cookies.get(empreinte(cookie));
+    if (!e || e.remplace) return undefined;
+    e.remplace = true;
+    e.expire = Math.min(e.expire, this.now() + GRACE_MS);
+    return this.session(e.deviceId);
   }
 
   /** Tout ce qui est ouvert pour cet appareil tombe (il est retiré). */

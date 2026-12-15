@@ -86,7 +86,9 @@
     ".demander .envoyer { background: var(--t-red); color: #fff; }",
     "igor-clavier { position: absolute; left: 0; right: 0; bottom: var(--barre-h); z-index: 145; animation: monte 0.22s ease-out both; }",
     "@keyframes monte { from { transform: translateY(40px); opacity: 0; } }",
-    ".reco { position: absolute; inset: 0; z-index: 300; background: #000; display: grid; place-items: center; color: var(--t-dim); font-size: 40px; }",
+    // 0.94.1 : une session perdue ne masque plus l'écran : un bandeau discret en haut, l'écran reste (l'agent du mur
+    // relance le navigateur avec un lien neuf, ou la sonde retrouve la session et la page se recharge).
+    ".reco { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); z-index: 300; padding: 14px 32px; border-radius: 40px; background: rgba(11,10,10,.86); border: 1px solid var(--t-line, #2c2a27); color: var(--t-dim); font-size: 26px; pointer-events: none; }",
     "@media (prefers-reduced-motion: reduce) { .piece, .voile, .menu, igor-clavier, .attente, .haut .statut.compose i { animation: none; } .piece { transition: none; } }"
   ].join("\n");
   var TOILE_RETOUR_AUTO_MS = 300000;
@@ -293,6 +295,8 @@
       this.sondeEnCours = true;
       this.demander_(this.api + "/toile/etat").then((x) => {
         if (x.status === 401) { this.reconnexion(); return null; }
+        // La session est revenue (coupure courte, Igor redémarré) : la page repart d'elle-même, avec son cookie.
+        if (x.ok && this.reco) { window.location.reload(); return null; }
         if (x.status === 403) { this.dernierOk = Date.now(); this.appliquer({ mode: "verrou" }); return null; }
         return x.ok ? x.json() : null;
       }).then((etat) => {
@@ -303,15 +307,16 @@
     }
     renouveler() {
       this.demander_(this.base + "/renouveler", { method: "POST", headers: { "X-Igor-Site": "1" } }).then((x) => {
-        if (x.status === 401 || x.status === 403) this.reconnexion();
+        if (x.status === 401) this.reconnexion();
       }).catch(() => {});
     }
     reconnexion() {
+      // 0.94.1 : avant, la page partait sur « /ouvrir » sans lien, refusé à chaque fois : le mur bouclait sur
+      // « Le mur se reconnecte » jusqu'au chien de garde. Maintenant elle reste où elle est : seule la sonde continue
+      // (le site voit ainsi la session absente et l'agent relance le navigateur avec un lien neuf en 20 s au plus).
       if (this.reco) return;
-      [this.minuterie, this.renouvellement, this.lecture, this.comptage].forEach(clearInterval);
-      this.montrerMode("verrou");
+      [this.renouvellement, this.lecture, this.comptage].forEach(clearInterval);
       this.reco = el("div", "reco", this.r, "Reconnexion…");
-      setTimeout(() => { window.location.replace(this.base + "/ouvrir"); }, 1500);
     }
     lireMaison() {
       if (this.mode !== "toile" && this.mode !== "veille") return;

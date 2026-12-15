@@ -13,7 +13,7 @@ Chaque demande : adresse source dans `autorise` (sinon 403), puis jeton
 qui échoue : 502 « son indisponible ». Le jeton n'est jamais journalisé.
 
   GET  /son
-  POST /son/volume     {"cible": "general"|"tele", "volume": 0..100}
+  POST /son/volume     {"cible": "general"|"tele"|"igor", "volume": 0..100}
   POST /son/muet       {"muet": bool}                  (le général)
   POST /son/bluetooth  {"action": "allumer"|"eteindre"|"appairer"|"deconnecter"}
 """
@@ -28,6 +28,8 @@ import os
 import re
 import stat
 import threading
+
+from .voix_volume import ecrire_volume_igor, lire_volume_igor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -118,6 +120,7 @@ def state(so) -> dict:
     return {"v": 1,
             "general": {"volume": volume, "muet": muet, "sortie": get_output(so)},
             "tele": {"volume": tele},
+            "igor": {"volume": lire_volume_igor()},
             "bluetooth": {"actif": bool(powered), "appareil": name or None}}
 
 
@@ -143,6 +146,12 @@ def act(so, route: str, body: dict) -> None:
                     raise SonIndisponible("volume télé")
                 so.publish_volume()  # sinon la synchronisation réappliquerait l'ancienne valeur
             log.info("Son API: volume télé à %d %%", volume)
+        elif body["cible"] == "igor":
+            try:
+                ecrire_volume_igor(volume)
+            except OSError as e:
+                raise SonIndisponible("volume Igor") from e
+            log.info("Son API: voix d'Igor à %d %%", volume)
         else:
             raise BadRequest("cible")
     elif route == "/son/muet":

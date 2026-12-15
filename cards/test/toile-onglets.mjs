@@ -97,12 +97,12 @@ async function ouvrir(opts = {}) {
     const g = r.querySelector(".grille-tout");
     if (!g || g.hidden) return null;
     const barre = r.querySelector(".barre").getBoundingClientRect();
-    return { ids: [...g.querySelectorAll(".tuile")].map((t) => t.dataset.onglet), tailles: [...g.querySelectorAll(".tuile")].map((t) => { const q = t.getBoundingClientRect(); return [q.width, q.height]; }), svg: [...g.querySelectorAll(".tuile")].every((t) => t.querySelector("svg path").getAttribute("d").length > 10), bas: g.getBoundingClientRect().bottom, haut: barre.top, droite: g.getBoundingClientRect().right };
+    return { ids: [...g.querySelectorAll(".tuile")].map((t) => t.dataset.onglet), tailles: [...g.querySelectorAll(".tuile")].map((t) => { const q = t.getBoundingClientRect(); return [q.width, q.height]; }), svg: [...g.querySelectorAll(".tuile")].every((t) => t.querySelector("svg path").getAttribute("d").length > 10), bas: Math.max(...[...g.querySelectorAll(".tuile")].map((t) => t.getBoundingClientRect().bottom)), haut: barre.top, droite: g.getBoundingClientRect().right };
   });
   check("« Tout » ouvre la grille", !!grille);
   check("la grille a les 16 onglets du contrat, dans l'ordre", grille && grille.ids.join(",") === "maison,homelab,explorer,musique,meteo,agenda,notes,rappels,fils,memoire,sante,sport,couts,reglages,pages,bourse");
   check("chaque tuile a son pictogramme et fait au moins 56 px", grille && grille.svg && grille.tailles.every(([w, h]) => w >= 56 && h >= 56));
-  check("la grille est au-dessus de la barre, dans l'écran", grille && grille.bas <= grille.haut && grille.droite <= 1080);
+  check("les tuiles de la grille sont au-dessus de la barre, dans l'écran", grille && grille.bas <= grille.haut && grille.droite <= 1080);
   await page.waitForTimeout(500);
   await capture(page, "tout.png"); copier("tout.png");
   await toucher(page, (r) => r.querySelector(".barre .tout"));
@@ -111,9 +111,9 @@ async function ouvrir(opts = {}) {
   // Une page du site : Notes.
   await toucher(page, (r) => r.querySelector(".barre .tout"));
   await toucher(page, (r) => r.querySelector('.grille-tout [data-onglet="notes"]'));
-  const cadre = await dansToile(page, (r) => { const e = r.querySelector(".onglet-mur"); const f = e && r.querySelector(".onglet-mur iframe"); return e && !e.hidden && f ? { src: f.getAttribute("src"), sandbox: f.getAttribute("sandbox"), titre: r.querySelector(".o-titre").textContent, bas: e.getBoundingClientRect().bottom, barre: r.querySelector(".barre").getBoundingClientRect().top, grille: r.querySelector(".grille-tout").hidden } : null; });
+  const cadre = await dansToile(page, (r) => { const e = r.querySelector(".onglet-mur"); const f = e && r.querySelector(".onglet-mur iframe"); return e && !e.hidden && f ? { src: f.getAttribute("src"), sandbox: f.getAttribute("sandbox"), titre: r.querySelector(".o-titre").textContent, bas: f.getBoundingClientRect().bottom, fond: e.getBoundingClientRect().bottom, barre: r.querySelector(".barre").getBoundingClientRect().top, grille: r.querySelector(".grille-tout").hidden } : null; });
   check("Notes s'ouvre en grande fenêtre, par la porte du mur", cadre && cadre.src === "/site/app/mur/onglets/notes" && cadre.titre === "Notes");
-  check("la fenêtre s'arrête au-dessus de la barre, la grille est fermée", cadre && cadre.bas <= cadre.barre + 1 && cadre.grille);
+  check("la page s'arrête au-dessus de la barre, son fond descend jusqu'en bas, la grille est fermée", cadre && cadre.bas <= cadre.barre + 1 && cadre.fond >= 1919 && cadre.grille);
   check("le cadre est sous sandbox (pas de navigation du haut, pas de fenêtres)", cadre && !/allow-top-navigation|allow-popups/.test(cadre.sandbox));
   const frame = await (async () => { for (let i = 0; i < 40; i++) { const x = page.frames().find((fr) => fr.url().endsWith("/onglets/notes")); if (x) return x; await page.waitForTimeout(100); } return null; })();
   check("la page Notes se charge", !!frame);

@@ -43,9 +43,11 @@
   ];
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
+    // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
+    // dessous ne se voit plus autour de la barre.
     // La grille « Tout » du croquis 134 : un écran au-dessus des autres (jusqu'à la barre), son titre et sa croix,
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 140; background: var(--t-fond); padding: 32px 40px 24px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
     ".grille-tout[hidden] { display: none; }",
     ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0 0 0 4px; }",
     ".grille-tout .g-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
@@ -55,7 +57,7 @@
     ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 28px; background: var(--t-card2); color: var(--t-dim); flex: none; }",
     ".grille-tout .tuile svg { width: 60px; height: 60px; fill: currentColor; }",
     ".grille-tout .tuile:active { border-color: var(--t-fg); }",
-    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
+    ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
     ".onglet-mur[hidden] { display: none; }",
     ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",

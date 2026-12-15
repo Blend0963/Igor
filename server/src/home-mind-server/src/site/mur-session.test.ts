@@ -42,7 +42,7 @@ describe("SessionsMur", () => {
     expect(s.qui(cookie)).toBeUndefined();
   });
 
-  it("renouveler donne un nouveau cookie de 15 min et invalide l'ancien", () => {
+  it("renouveler donne un nouveau cookie de 15 min ; l'ancien vaut encore une minute, sans se renouveler", () => {
     const h = horloge();
     const s = new SessionsMur({ now: h.now });
     const { cookie } = s.ouvrir(s.lien(A))!;
@@ -50,9 +50,11 @@ describe("SessionsMur", () => {
     const neuf = s.renouveler(cookie)!;
     expect(neuf).toMatch(BASE64URL_32);
     expect(neuf).not.toBe(cookie);
-    expect(s.qui(cookie)).toBeUndefined();
+    expect(s.qui(cookie)).toBe(A);
     expect(s.renouveler(cookie)).toBeUndefined();
-    h.avance(14 * 60_000);
+    h.avance(60_001);
+    expect(s.qui(cookie)).toBeUndefined();
+    h.avance(13 * 60_000);
     expect(s.qui(neuf)).toBe(A);
   });
 

@@ -3,7 +3,7 @@
  * dans l'atelier) : l'API de `igor-sound` sur la machine du son.
  *
  *   GET  /son                                         → Etat
- *   POST /son/volume    {cible: general|tele, volume}  → Etat
+ *   POST /son/volume    {cible: general|tele|igor, volume}  → Etat
  *   POST /son/muet      {muet}                         → Etat (le général)
  *   POST /son/bluetooth {action}                       → Etat
  *
@@ -25,15 +25,17 @@ const REPONSE_MAX = 8 * 1024;
 /** Le jeton : 32 à 128 caractères imprimables, sans espace (le fichier de la machine du son en a autant). */
 export const JETON_SON = /^[\x21-\x7e]{32,128}$/;
 
-export type Cible = "general" | "tele";
+export type Cible = "general" | "tele" | "igor";
 export type ActionBluetooth = "allumer" | "eteindre" | "appairer" | "deconnecter";
-export const CIBLES: readonly Cible[] = ["general", "tele"];
+export const CIBLES: readonly Cible[] = ["general", "tele", "igor"];
 export const ACTIONS_BLUETOOTH: readonly ActionBluetooth[] = ["allumer", "eteindre", "appairer", "deconnecter"];
 
 export interface EtatSon {
   v: 1;
   general: { volume: number; muet: boolean; sortie: "enceintes" | "casque" };
   tele: { volume: number | null };
+  /** 0.94.1 : la voix d'Igor seule ; absent avec un igor-sound d'avant. */
+  igor?: { volume: number | null };
   bluetooth: { actif: boolean; appareil: string | null };
 }
 
@@ -90,6 +92,7 @@ const etatSchema = z.object({
   v: z.literal(1),
   general: z.object({ volume, muet: z.boolean(), sortie: z.enum(["enceintes", "casque"]) }),
   tele: z.object({ volume: volume.nullable() }),
+  igor: z.object({ volume: volume.nullable() }).optional(),
   bluetooth: z.object({ actif: z.boolean(), appareil: z.string().max(60).nullable() }),
 });
 
@@ -103,6 +106,7 @@ export function lireEtat(brut: unknown): EtatSon | undefined {
     v: 1,
     general: { volume: e.general.volume, muet: e.general.muet, sortie: e.general.sortie },
     tele: { volume: e.tele.volume },
+    ...(e.igor ? { igor: { volume: e.igor.volume } } : {}),
     bluetooth: { actif: e.bluetooth.actif, appareil },
   };
 }

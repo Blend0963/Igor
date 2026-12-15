@@ -53,14 +53,16 @@ const browser = await chromium.launch();
   site.muet = false;
   await avancer(page, 3000);
   check("le site répond de nouveau : la toile revient", (await mode(page)) === "toile");
-  // Renouvellement de la session toutes les 5 min, et refus : « Reconnexion… » puis /ouvrir.
+  // Renouvellement de la session toutes les 5 min, et refus : un bandeau « Reconnexion… », la page reste (0.94.1).
   const avant = site.renouvellements;
   await avancer(page, 5 * 60000, 5000);
   check("la session est renouvelée toutes les 5 min", site.renouvellements === avant + 1);
   site.renouveler = 401;
   await avancer(page, 5 * 60000, 5000);
   await avancer(page, 3000, 500);
-  check("renouvellement refusé : la page repart par /site/app/mur/ouvrir", await attendre(page, () => location.pathname === "/site/app/mur/ouvrir"));
+  // Ici le site répond encore à la sonde : la page voit la session revenue et se recharge sur elle-même.
+  await page.waitForTimeout(500);
+  check("renouvellement refusé : la page ne part jamais sur /ouvrir (lien mort), elle reste sur la page du mur", await page.evaluate(() => location.pathname.startsWith("/site/app/mur") && location.pathname !== "/site/app/mur/ouvrir"));
   await context.close();
 }
 
@@ -190,7 +192,7 @@ const browser = await chromium.launch();
 
 // ---------- le son de la maison ----------
 {
-  const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, bluetooth: { actif: false, appareil: null } };
+  const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, igor: { volume: 70 }, bluetooth: { actif: false, appareil: null } };
   const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, son });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
@@ -198,12 +200,12 @@ const browser = await chromium.launch();
   check("son : « Accueil » et « Demander à Igor » restent visibles", await dansToile(page, (r) => !!r.querySelector(".barre .accueil").offsetParent && !!r.querySelector(".barre .demande").offsetParent));
   await toucher(page, (r) => r.querySelector(".barre .son"));
   await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son").hidden);
-  check("son : le panneau montre la maison et la télé", await dansToile(page, (r) => { const v = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden).map((l) => l.querySelector(".val").textContent); return JSON.stringify(v) === JSON.stringify(["40 %", "20 %"]); }));
+  check("son : le panneau montre la télé, la musique grisée tant que rien ne joue, et Igor (plus de « Maison »)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden); const v = c.map((l) => l.querySelector(".nom").textContent + "=" + l.querySelector(".val").textContent + (l.classList.contains("eteinte") ? "/grisée" : "")); return JSON.stringify(v) === JSON.stringify(["Télé=20 %", "Musique=—/grisée", "Igor=70 %"]); }));
   await capture(page, "toile-son.png");
   { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + 0.45 * x.width, y: x.top + x.height / 2 }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
   await toucher(page, (r) => r.querySelector(".panneau-son .muet"));
   await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .muet").classList.contains("on"));
-  check("son : la barre (fin du geste) et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "general", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));
+  check("son : la barre (fin du geste) et Muet passent par /son avec X-Igor-Site", JSON.stringify(site.sonGestes) === JSON.stringify([["volume", { cible: "tele", volume: 45 }, "1"], ["muet", { muet: true }, "1"]]));
   await accueil(page);
   check("son : « Accueil » ferme le panneau", await dansToile(page, (r) => r.querySelector(".panneau-son").hidden));
   site.etat = { mode: "verrou", version: 2 };

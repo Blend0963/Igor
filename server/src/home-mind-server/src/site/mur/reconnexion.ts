@@ -1,7 +1,7 @@
 /**
  * La page « Le mur se reconnecte » (croquis 136, planche 5) : la réponse du site quand le kiosque n'a pas (ou plus) de
  * session valable. Une page noire d'Igor : l'œil qui respire, le texte, et un réessai tout seul (5 s, puis 15 s, puis
- * 30 s). Passé 2 minutes sans réponse, elle dit que la clé est peut-être débranchée et offre « Réessayer maintenant ».
+ * 30 s) vers la page du mur, jamais le même lien d'ouverture (à usage unique : le recharger bouclait, 0.94.1). Passé 2 minutes sans réponse, elle dit que la clé est peut-être débranchée et offre « Réessayer maintenant ».
  *
  * Aucune ressource extérieure, aucun jeton, rien de ce que sait le site : un seul fichier HTML. Sa politique de
  * contenu reste stricte : tout est interdit (`default-src 'none'`) sauf CE style et CE script, désignés par leur
@@ -27,7 +27,7 @@ button{font:inherit;font-size:28px;color:#ece7de;background:#22201e;border:1px s
 const SCRIPT = `
 (function(){
   var delais=[5,15,30],essai=0,debut=Date.now(),reste=document.getElementById("reste"),longue=document.getElementById("longue");
-  function relance(){location.reload();}
+  function relance(){location.replace("/site/app/mur/");}
   function suite(){
     var d=delais[Math.min(essai,delais.length-1)];essai++;
     var fin=Date.now()+d*1000;
