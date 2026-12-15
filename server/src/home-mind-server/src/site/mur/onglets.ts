@@ -43,7 +43,7 @@ export const FICHIERS_ONGLETS = [
   "fils.js", "memoire.js", "rappels.js", "couts.js",
   "agenda.css", "agenda.js", "notes.css", "notes-titre.js", "notes.js",
   "sante.css", "sante.js", "activites.js", "activites.json", "sport.css", "sport-calculs.js", "sport-carte.js", "sport.js",
-  "reglages-coeur.js", "reglages-mur.js", FEUILLE_MUR,
+  "reglages-coeur.js", "reglages-modeles.js", "reglages-mur.js", FEUILLE_MUR,
 ] as const;
 /** Les pages qui dessinent une carte (Mapbox) : la politique de la carte, comme sur le site (index.ts). */
 const PAGES_CARTE = new Set(["sport"]);
@@ -53,13 +53,13 @@ const PAGES_CARTE = new Set(["sport"]);
  * les pages ci-dessus. Tout le reste (Igor, la phrase, le lieu, l'éditeur, les appareils, la boîte, la musique,
  * les états, les services…) répond 404 : la toile a déjà sa propre API, inchangée.
  */
-export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|notes|agenda|meteo|montre|reglages)(\/|$)|^\/(igor\/(stt|tts)|pieces\/agir)\/?$/i;
+export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|notes|agenda|meteo|montre|reglages|modeles-ia)(\/|$)|^\/(igor\/(stt|tts)|pieces\/agir)\/?$/i;
 /** Les pages que le rôle de personne du mur ouvre (« appareils » : le droit des Réglages d'Igor, comme sur le site). */
 const PAGES_DU_PROPRIETAIRE = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport"];
 /** « appareils » (le droit des Réglages d'Igor) : seulement si l'appareil du mur est celui du propriétaire d'Igor. */
 const PAGE_REGLAGES = "appareils";
-/** Ce que seul le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui) ouvre au mur : Réglages, Mémoire, Coûts, Fils (avec leur dictée, leur voix et leurs boutons ⚡). */
-export const CHEMINS_DU_PROPRIETAIRE = /^\/((reglages|memoire|couts|fils)(\/|$)|igor\/(stt|tts)\/?$|pieces\/agir\/?$)/i;
+/** Ce que seul le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui) ouvre au mur : Réglages (avec les Modèles d'IA), Mémoire, Coûts, Fils (avec leur dictée, leur voix et leurs boutons ⚡). */
+export const CHEMINS_DU_PROPRIETAIRE = /^\/((reglages|modeles-ia|memoire|couts|fils)(\/|$)|igor\/(stt|tts)\/?$|pieces\/agir\/?$)/i;
 /** Jamais au mur, même pour le propriétaire : l'appairage de Home Assistant et l'arrêt du cœur. */
 export const CHEMINS_JAMAIS_AU_MUR = /^\/reglages\/(ha|coeur\/redemarrer)(\/|$)/i;
 
