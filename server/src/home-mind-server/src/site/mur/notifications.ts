@@ -4,7 +4,8 @@
  * effectif (`wall`, donc la clé en place), l'appareil et la clé (`binary_sensor.igor_cle` à "on"), sinon 403.
  * Clé retirée : rien, pas même un compte.
  *
- *   GET  /notifications               → { notifications: [{ jeton, source, titre, texte, a, ouvre? }], maison }
+ *   GET  /notifications               → { notifications: [{ jeton, source, titre, texte, a, ouvre? }], maison, telephone }
+ *        telephone : { nonLus, liste: [{ id, app, de, texte, a, repondre }] } (le téléphone du propriétaire du mur) ou null.
  *        source : "maison" (les notifications persistantes de Home Assistant, lues par son WebSocket,
  *        `persistent_notification/get`), "igor" (ce qu'Igor a envoyé aux appareils du propriétaire du mur :
  *        rappels, alertes de l'agenda, veille de la maison, mises à jour…), "autres" (ce que l'extérieur a fait
@@ -215,6 +216,11 @@ export interface NotificationsMurDeps {
   messages?: { onEveryNotification(listener: (devices: Device[], note: NotePartie) => void): void };
   devices: { list(): Device[] };
   journal?: JournalNotifications;
+  /**
+   * Les notifications du téléphone du propriétaire du mur (le bloc `messages` de `POST /site/app/telephone`,
+   * site/phone-bridge.ts), en mémoire seulement ; données au mur clé présente (la garde de la route).
+   */
+  telephone?: { messagesDe(owner: string): { nonLus: number; liste: { id: string; app: string; de: string; texte: string; a: number; repondre: boolean }[] } | undefined };
   readState: LireEtat;
   now?: () => number;
   log?: (ligne: string) => void;
@@ -321,7 +327,11 @@ export function createNotificationsMurRouter(d: NotificationsMurDeps): Router {
       lignes.push({ jeton: jetons.pour(g.appareil, "igor", e.id), source: e.source, titre: e.titre, texte: e.texte, a: e.a, ...(e.ouvre ? { ouvre: e.ouvre } : {}) });
     }
     lignes.sort((x, y) => y.a - x.a);
-    res.json({ notifications: sansDoublons(lignes).slice(0, NOTIFICATIONS_MAX), maison });
+    // L'id (l'uuid propre au téléphone, jamais la clé d'Android) sert à y répondre ou à le marquer lu
+    // (mur/telephone-routes.ts) ; rien d'autre que l'application, l'expéditeur, le texte, l'heure et « répondre ».
+    const m = proprietaire ? d.telephone?.messagesDe(proprietaire) : undefined;
+    const telephone = m ? { nonLus: m.nonLus, liste: m.liste.map((x) => ({ id: x.id, app: x.app, de: x.de, texte: x.texte, a: x.a, repondre: x.repondre === true })) } : null;
+    res.json({ notifications: sansDoublons(lignes).slice(0, NOTIFICATIONS_MAX), maison, telephone });
   });
 
   /** Efface ce que vise un jeton ; "inconnu" (expiré, d'un autre mur), "echec" (Home Assistant), sinon "ok". */

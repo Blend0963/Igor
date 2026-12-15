@@ -11,6 +11,13 @@
   - Allumer une lumière rallume l'écran du mur, même si vous l'aviez éteint à la main.
 - **Testé** : les essais automatiques du cœur (analyse RSS et Atom, dépêches de l'AFP sur un extrait de page fabriqué, cours avec des réponses Yahoo fabriquées, recherche avec un faux SearXNG, repli sur Mistral, refus de lire une adresse non rendue, validation des réglages, route du mur et sa clé) et un banc de la page du mur (1080 × 1920 : onglets, relecture au bout de 10 minutes, panne puis « Réessayer », titre balisé gardé en texte).
 - **Pas testé** : les vrais flux (France Info, L'Équipe), la vraie page de Mediapart (qui peut changer de forme ou refuser une lecture automatique), le vrai Yahoo Finance (cours parfois différés, accès non garanti) et un vrai SearXNG (son format JSON doit être activé dans ses réglages) ; l'encart sur le vrai écran du mur. Le modèle local n'atteint pas encore ces outils par lui-même : seule la route « `>web` » (modèle en ligne) en profite, par la recherche.
+## 0.90.6 — Le téléphone sur le mur
+
+- **La cloche du mur montre aussi les notifications de votre téléphone** (WhatsApp, SMS…), dans une section « Téléphone » : l'application, l'expéditeur, le texte et l'heure, avec le nombre de non lus. Seulement quand la clé est posée, et seulement celles du téléphone du propriétaire du mur. Le site ne les garde qu'en mémoire (ni disque, ni journal, ni Home Assistant, ni Igor).
+- **Téléphone au mur** : icône « Téléphone » dans la barre, avec Composer (clavier), Contacts (recherche) et Récents ; l'appel part du téléphone, en haut-parleur. Bandeau d'appel en haut du mur : qui appelle, Décrocher / Refuser ; pendant l'appel, la durée et Raccrocher. Dans la cloche, « Répondre » et « Marquer lu » sur les messages du téléphone (30 au plus).
+- **Appel entrant, clé posée** : Igor baisse ce qui joue et dit dans les enceintes « Appel de … Je décroche ? ». Répondez « oui », « non » ou « laisse sonner » (compris sans l'IA). Pendant l'appel, Igor se tait et n'agit pas sur ce qu'il entend ; à la fin, le son revient. Il faut la nouvelle version de l'application du téléphone (haut-parleur, état d'appel envoyé à la maison).
+- **Corrigé à la relecture** : « Réponse envoyée » ne disparaît plus quand le panneau se redessine, et le clavier du mur ne cache plus « Envoyer » ni « Marquer lu » (le panneau monte au-dessus de lui). Pendant un appel, l'alarme, la fumée et les fuites d'eau sont toujours annoncées dans les enceintes (seules les annonces ordinaires sont retenues).
+- **Testé** : essais du cœur (4152 passent) et bancs du mur, tout au vert. **Rien n'est essayé sur le vrai mur ni le vrai téléphone.**
 
 ## 0.90.5 — La barre du mur en icônes
 

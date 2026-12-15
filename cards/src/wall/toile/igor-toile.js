@@ -125,7 +125,9 @@
         // « Tout » : les onglets du mur et la météo détaillée (L4).
         TOILE_ONGLETS_CSS, TOILE_METEO_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
-        TOILE_NOTIFS_CSS].join("\n"));
+        TOILE_NOTIFS_CSS,
+        // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
+        TOILE_TEL_CSS].join("\n"));
       // Le haut : l'œil, IGOR, et ce que fait l'IA.
       this.haut = el("div", "haut", r);
       toileOeil(this.haut, false);
@@ -177,6 +179,14 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
         ouvrirOnglet: (id) => { if (window.igorMur && window.igorMur.ouvrirOnglet) window.igorMur.ouvrirOnglet(id); },
+      });
+      // Le téléphone du propriétaire (toile-telephone.js) : son bouton, sa page, le bandeau d'appel (relu toutes les 2 s).
+      this.telephone = toileTelephone(r, this.barre.gauche, {
+        api: () => this.api,
+        demander: (chemin, init) => this.demander_(chemin, init),
+        poster: (chemin, corps) => this.poster(chemin, corps),
+        avantOuvrir: () => this.fermerTout(),
+        actif: () => this.demarre && (this.mode === "toile" || this.mode === "veille"),
       });
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
@@ -390,6 +400,7 @@
         if (this.homelab) this.homelab.oublier();
         this.son.oublier();
         if (this.cloche) this.cloche.oublier();
+        if (this.telephone) this.telephone.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
       // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
@@ -666,7 +677,7 @@
       this.veille.accueil();
     }
     // Les panneaux légers (menu d'appui long, champ et clavier, panneau du son). B2 et les confirmations : « Accueil ».
-    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
+    fermerTout() { this.fermerMenu(); this.fermerDemande(); if (this.son) this.son.fermer(); if (this.cloche) this.cloche.fermer(); if (this.telephone) this.telephone.fermer(); if (this.onglets) this.onglets.fermerGrille(); }
     // ----- l'appui long : « Demander à Igor sur cette ligne » -----
     appuiLong(e) {
       var i = this.pieces.findIndex(function (p) { return p.contenu === e.target; });

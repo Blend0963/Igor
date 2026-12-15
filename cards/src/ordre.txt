@@ -125,6 +125,7 @@ wall/toile/toile-barre.js
 wall/toile/toile-son.js
 wall/toile/toile-veille.js
 wall/toile/toile-notifications.js
+wall/toile/toile-telephone.js
 wall/toile/toile-reponses.js
 wall/toile/toile-moments.js
 wall/toile/toile-chiffres.js

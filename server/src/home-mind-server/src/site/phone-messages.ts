@@ -2,7 +2,7 @@
  * Les messages du téléphone (WhatsApp, SMS…), pour que l'autoradio les lise à voix haute : le bloc
  * facultatif `messages` de `POST /site/app/telephone`.
  *
- *   { nonLus: 0..99, liste: [≤ 5 plus récents { id: uuid propre au téléphone (jamais la clé d'Android),
+ *   { nonLus: 0..99, liste: [≤ 30 plus récents { id: uuid propre au téléphone (jamais la clé d'Android),
  *     app: ≤ 40, de: ≤ 60, texte: ≤ 500, a: ms, repondre: booléen }] }
  *
  * Schéma strict (clé inconnue et null refusés) ; les textes sont nettoyés comme ceux du guidage
@@ -11,14 +11,17 @@
  *
  * Vie privée : ce texte ne vit qu'en mémoire (le dernier état du téléphone, dans `PhoneBridge`), n'est
  * jamais écrit, jamais journalisé, jamais donné à un tour d'Igor, au navigateur ni à Home Assistant ;
- * il ne va qu'à l'autoradio du même propriétaire, téléphone dans la voiture (site/phone-bridge.ts).
+ * il ne va qu'à l'autoradio du même propriétaire, téléphone dans la voiture (site/phone-bridge.ts), et au mur de ce
+ * propriétaire, clé posée (site/mur/notifications.ts).
  */
 
 import { z } from "zod";
 import { cleanText } from "./device-messages.js";
 
-/** Les plus récents, au plus. */
-export const MESSAGES_LISTE_MAX = 5;
+/** Les plus récents, au plus (le mur les montre tous, clé posée). */
+export const MESSAGES_LISTE_MAX = 30;
+/** Ce que l'autoradio en reçoit : les 5 premiers (site/phone-bridge.ts, `stateFor`). */
+export const MESSAGES_AUTORADIO_MAX = 5;
 export const MESSAGES_NON_LUS_MAX = 99;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

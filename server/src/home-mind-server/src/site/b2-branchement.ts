@@ -52,6 +52,8 @@ export interface B2 {
   monterSite: (router: Router) => void;
   /** La voix de la maison (api/routes.ts) : la musique baisse puis revient. */
   voix: (etape: "debut" | "fin", reponse?: string) => void;
+  /** L'appel entrant (site/appel/maison.ts) : met en pause les lecteurs qui jouent, puis les relance. */
+  musique: { pauser: () => Promise<string[]>; reprendre: (lecteurs: string[]) => Promise<void> };
   arreter: () => void;
 }
 
@@ -187,6 +189,14 @@ export function brancherB2(o: {
     voix: (etape, reponse) => {
       if (etape === "debut") void baisse.debut();
       else baisse.fin(reponse ?? "");
+    },
+    musique: {
+      pauser: async () => {
+        const ids = (await lecteur.quiJoue()).map((e) => e.lecteur);
+        if (ids.length) await ma.service("media_player", "media_pause", ids);
+        return ids;
+      },
+      reprendre: (ids) => (ids.length ? ma.service("media_player", "media_play", ids) : Promise.resolve()),
     },
     arreter: () => {
       clearInterval(tic);
