@@ -88,7 +88,7 @@
     var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var liste = el("div", "n-liste", p);
-    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false;
+    var etat = null, vuA = 0, ouvert = false, plusRecente = 0, confirmer = null, enCours = false, vuOuverture = 0, redaction = false, repondus = {};
 
     function nonLues() {
       var vu = notifsVu();
@@ -162,7 +162,7 @@
           ct.addEventListener("click", function () { lt.classList.toggle("ouverte"); });
           if (typeof m.id !== "string") return;
           var gestes = el("div", "n-gestes", bloc);
-          var dit = el("span", "n-dit", gestes, "");
+          var dit = el("span", "n-dit", gestes, repondus[m.id] ? "Réponse envoyée" : "");
           if (m.repondre === true) {
             var rep = el("button", "repondre", gestes, "Répondre"); rep.type = "button";
             rep.addEventListener("click", function () { ouvrirReponse(m, bloc, dit); });
@@ -203,12 +203,17 @@
       champ.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(champ); });
       var envoyer = el("button", "envoyer", z, "Envoyer"); envoyer.type = "button";
       var annuler = el("button", "", z, "Annuler"); annuler.type = "button";
-      function fin() { z.remove(); redaction = false; }
+      function fin() {
+        z.remove(); redaction = false;
+        var k = bloc.getRootNode && bloc.getRootNode().querySelector ? bloc.getRootNode().querySelector("igor-clavier") : null;
+        if (k && !k.hidden && k.champ === champ && typeof k.fermer === "function") k.fermer();
+        placerPanneau();
+      }
       function go() {
         var t = String(champ.value || "").trim();
         if (!t) return;
         envoyer.disabled = true;
-        gesteTel("/telephone/message/repondre", { id: m.id, texte: t }, dit, function () { fin(); dit.classList.remove("rate"); dit.textContent = "Réponse envoyée"; }, function () { envoyer.disabled = false; });
+        gesteTel("/telephone/message/repondre", { id: m.id, texte: t }, dit, function () { fin(); repondus[m.id] = true; dit.classList.remove("rate"); dit.textContent = "Réponse envoyée"; }, function () { envoyer.disabled = false; });
       }
       champ.addEventListener("valider", go);
       envoyer.addEventListener("click", go);
@@ -278,9 +283,19 @@
       dessinerPanneau(); dessinerBouton();
       lire(true);
     }
+    /** Le clavier du mur (collé en bas) se pose sur la barre : le panneau monte au-dessus de lui, ses boutons restent à portée. */
+    function placerPanneau() {
+      var k = parent.querySelector ? parent.querySelector("igor-clavier") : null;
+      var h = redaction && k && !k.hidden && !k.flottant ? Math.round(k.getBoundingClientRect().height) : 0;
+      p.style.bottom = h ? "calc(var(--barre-h) + " + (h + 12) + "px)" : "";
+      p.style.maxHeight = h ? "calc(100% - var(--barre-h) - " + (h + 140) + "px)" : "";
+      var z = h ? p.querySelector(".n-rep") : null;
+      if (z && z.scrollIntoView) z.scrollIntoView({ block: "nearest" });
+    }
+    parent.addEventListener("clavier-change", function () { if (ouvert) { placerPanneau(); setTimeout(placerPanneau, 280); } });
     function fermerPanneau() {
       if (!ouvert) return;
-      ouvert = false; p.hidden = true; redaction = false;
+      ouvert = false; p.hidden = true; redaction = false; placerPanneau();
       remettreConfirmer();
       dessinerBouton();
     }

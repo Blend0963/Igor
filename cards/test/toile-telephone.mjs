@@ -132,6 +132,15 @@ check("la section Téléphone : « Répondre » seulement quand c'est permis, «
 await toucher(page, (r) => r.querySelector(".panneau-notifs .n-tel .repondre"));
 await dansToile(page, (r) => { const c = r.querySelector(".panneau-notifs .n-rep textarea"); c.value = "Oui, à 20 h"; return true; });
 await capture(page, "telephone-cloche-repondre.png");
+const geo = await dansToile(page, (r) => {
+  const k = r.querySelector("igor-clavier"); const kr = k && !k.hidden ? k.getBoundingClientRect() : null;
+  const rect = (e) => { const q = e.getBoundingClientRect(); return { h: q.top, b: q.bottom, g: q.left, d: q.right }; };
+  const rec = (a, b) => !(a.b <= b.h || b.b <= a.h || a.d <= b.g || b.d <= a.g);
+  const cibles = [".n-rep .envoyer", ".n-tel .marquer-lu", ".n-rep textarea"].map((c) => r.querySelector(".panneau-notifs " + c)).filter(Boolean).map(rect);
+  return { clavier: !!kr, masque: kr ? cibles.map((c) => rec(c, rect(k))) : [] };
+});
+console.log("GEO", JSON.stringify(geo));
+check("le clavier du mur est ouvert et ne masque ni « Envoyer » ni « Marquer lu » ni le champ", geo.clavier && geo.masque.length === 3 && geo.masque.every((x) => !x));
 await avancer(page, 6000);
 check("le panneau ne se redessine pas pendant la saisie", await dansToile(page, (r) => !!r.querySelector(".panneau-notifs .n-rep textarea") && r.querySelector(".panneau-notifs .n-rep textarea").value === "Oui, à 20 h"));
 await dansToile(page, (r) => { r.querySelector(".panneau-notifs .n-rep .envoyer").click(); return true; });
