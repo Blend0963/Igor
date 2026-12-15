@@ -22,7 +22,7 @@
 import { z } from "zod";
 import type { EtatCle, LireEtat } from "../mur-types.js";
 import type { KeyPresence } from "../../jobs/presence.js";
-import { NOMS_ONGLETS, ONGLETS_MUR, type TypePiece } from "../../pieces/schema.js";
+import { GRAPHIQUES_BOURSE, NOMS_ONGLETS, ONGLETS_MUR, PERIODES_ONGLET_BOURSE, type TypePiece } from "../../pieces/schema.js";
 
 /** Les commandes par minute, toutes sortes confondues (les ordres d'écran compris). */
 export const LIMITE_PAR_MINUTE = 10;
@@ -43,7 +43,13 @@ const NOMS_PIECES: Record<(typeof TYPES_DISTANTS)[number], string> = {
 };
 
 export const commandeSchema = z.discriminatedUnion("quoi", [
-  z.object({ quoi: z.literal("onglet"), onglet: z.enum(ONGLETS_MUR) }).strict(),
+  z.object({
+    quoi: z.literal("onglet"), onglet: z.enum(ONGLETS_MUR),
+    // L'onglet Bourse seulement (croquis 137) : la valeur, la période et le graphique où il s'ouvre.
+    valeur: z.string().regex(/^[^<>\u0000-\u001f,|]{1,40}$/).optional(),
+    periode: z.enum(PERIODES_ONGLET_BOURSE).optional(),
+    graphique: z.enum(GRAPHIQUES_BOURSE).optional(),
+  }).strict(),
   z.object({ quoi: z.literal("piece"), type: z.enum(TYPES_DISTANTS), ref: z.record(z.string(), z.unknown()).optional() }).strict(),
   z.object({ quoi: z.literal("vider") }).strict(),
   z.object({ quoi: z.literal("eteindre_ecran") }).strict(),
@@ -194,7 +200,7 @@ export async function commanderMur(brute: unknown, personne: string | undefined,
     return { ok: true, phrase: allume ? "Je rallume la tablette." : "J'éteins la tablette." };
   }
 
-  const piece = c.quoi === "onglet" ? { type: "onglet" as TypePiece, ref: { onglet: c.onglet } } : { type: c.type as TypePiece, ref: c.ref ?? {} };
+  const piece = c.quoi === "onglet" ? { type: "onglet" as TypePiece, ref: refOnglet(c) } : { type: c.type as TypePiece, ref: c.ref ?? {} };
   const phrase = c.quoi === "onglet" ? `J'ouvre ${NOMS_ONGLETS[c.onglet]} sur le mur.` : `Voici ${NOMS_PIECES[c.type]} sur le mur.`;
   const question = c.quoi === "onglet" ? `onglet ${NOMS_ONGLETS[c.onglet]}` : NOMS_PIECES[c.type];
   if (o.compositeurMur) {
@@ -214,4 +220,10 @@ export async function commanderMur(brute: unknown, personne: string | undefined,
     return { ok: false, raison: r.erreur === REFUS.pasDeMur ? REFUS.pasDeMur : REFUS.echec };
   }
   return { ok: true, phrase };
+}
+
+/** Le `ref` d'un onglet : la valeur, la période et le graphique seulement pour la Bourse. */
+function refOnglet(c: { onglet: (typeof ONGLETS_MUR)[number]; valeur?: string; periode?: string; graphique?: string }): Record<string, string> {
+  if (c.onglet !== "bourse") return { onglet: c.onglet };
+  return { onglet: c.onglet, ...(c.valeur ? { valeur: c.valeur } : {}), ...(c.periode ? { periode: c.periode } : {}), ...(c.graphique ? { graphique: c.graphique } : {}) };
 }

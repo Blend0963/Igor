@@ -9,7 +9,7 @@ describe("la pièce onglet (contrat L4 ↔ L7)", () => {
   it("est un type de la v1, native, avec la liste fixe des onglets du mur", () => {
     expect(TYPES_PIECES).toContain("onglet");
     expect(sorteDe("onglet")).toBe("native");
-    expect([...ONGLETS_MUR]).toEqual(["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages"]);
+    expect([...ONGLETS_MUR]).toEqual(["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages", "bourse"]);
   });
 
   it("ref : un identifiant de la liste, rien d'autre", () => {
@@ -31,5 +31,17 @@ describe("la pièce onglet (contrat L4 ↔ L7)", () => {
     const r = await resoudre("onglet", { onglet: "sante" }, ctx as never);
     expect(r).toMatchObject({ ok: true, donnees: { onglet: "sante" } });
     expect((r as { resume: string }).resume).toContain("Santé");
+  });
+});
+
+describe("l'onglet Bourse (croquis 137)", () => {
+  it("s'ouvre sur une valeur, une période et un graphique ; ces champs sont réservés à la Bourse", async () => {
+    const { reconnaitreCommandeMur } = await import("./mur-commande-ligne.js");
+    expect(reconnaitreCommandeMur("ouvre la bourse sur le mur")).toEqual({ quoi: "onglet", onglet: "bourse" });
+    expect(lireRef("onglet", { onglet: "bourse", valeur: "CAC 40", periode: "mois", graphique: "bougies" })).toBeDefined();
+    expect(lireRef("onglet", { onglet: "bourse", periode: "siecle" })).toBeUndefined();
+    expect(lireRef("onglet", { onglet: "meteo", valeur: "CAC 40" })).toBeUndefined();
+    const r = await resoudre("onglet", { onglet: "bourse", valeur: "CAC 40", periode: "mois" }, {} as never);
+    expect(r).toMatchObject({ ok: true, donnees: { onglet: "bourse", valeur: "CAC 40", periode: "mois" } });
   });
 });

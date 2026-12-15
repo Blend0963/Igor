@@ -52,7 +52,7 @@ export const MUR_AFFICHER_DEF: ToolDefinition = {
   description:
     "Control the house's wall screen (the big touch screen at home) from wherever the person talks to you: this phone, a thread or the house's voice. " +
     "Use it whenever they ask for something « sur le mur » / « au mur »: « ouvre une calculatrice sur le mur » → {quoi: \"piece\", type: \"calculatrice\"}; " +
-    "« affiche la météo sur le mur » → {quoi: \"onglet\", onglet: \"meteo\"}; « vide le mur » → {quoi: \"vider\"}; « éteins l'écran du mur » → {quoi: \"eteindre_ecran\"}; « rallume l'écran du mur » / « allume le mur » / « réveille le mur » → {quoi: \"rallumer_ecran\"} (it really switches the wall's screen back on); « allume la tablette » / « éteins la tablette » → {quoi: \"allumer_tablette\"} / {quoi: \"eteindre_tablette\"}. " +
+    "« affiche la météo sur le mur » → {quoi: \"onglet\", onglet: \"meteo\"}; « montre-moi la bourse » → {quoi: \"onglet\", onglet: \"bourse\"}; « montre le CAC 40 sur un mois en bougies » → {quoi: \"onglet\", onglet: \"bourse\", valeur: \"CAC 40\", periode: \"mois\", graphique: \"bougies\"} (valeur: a name or a Yahoo symbol; periode jour|semaine|mois|an; graphique courbe|bougies; only for the bourse tab); « vide le mur » → {quoi: \"vider\"}; « éteins l'écran du mur » → {quoi: \"eteindre_ecran\"}; « rallume l'écran du mur » / « allume le mur » / « réveille le mur » → {quoi: \"rallumer_ecran\"} (it really switches the wall's screen back on); « allume la tablette » / « éteins la tablette » → {quoi: \"allumer_tablette\"} / {quoi: \"eteindre_tablette\"}. " +
     "A piece takes the same `ref` as the piece tool (page {url}, calculatrice {expression?}, minuteur {secondes, nom?}, explorer {itineraire…}, passages {arret: \"habituel\"}, " +
     "schema/mosaique {source}, tableau {titre, colonnes, lignes}, texte {titre?, corps}). Only for Igor's owner, only while they are at home and the wall's key is in its holder: " +
     "the server checks and otherwise returns why, which you say plainly (never claim the wall has no such thing). Reply with the short sentence it returns.",
@@ -61,6 +61,9 @@ export const MUR_AFFICHER_DEF: ToolDefinition = {
     properties: {
       quoi: { type: "string", enum: ["onglet", "piece", "vider", "eteindre_ecran", "rallumer_ecran", "allumer_tablette", "eteindre_tablette"], description: "What to do on the wall." },
       onglet: { type: "string", enum: [...ONGLETS_MUR], description: "For quoi=onglet: the wall's tab to open." },
+      valeur: { type: "string", description: "For onglet=bourse only: the stock, index or commodity to show (e.g. « CAC 40 », « Air Liquide »)." },
+      periode: { type: "string", enum: ["jour", "semaine", "mois", "an"], description: "For onglet=bourse only: the chart's period." },
+      graphique: { type: "string", enum: ["courbe", "bougies"], description: "For onglet=bourse only: a line or candlesticks." },
       type: { type: "string", enum: [...TYPES_DISTANTS], description: "For quoi=piece: the piece to show." },
       ref: { type: "object", description: "For quoi=piece: the piece's ref, as for the piece tool (often {})." },
     },

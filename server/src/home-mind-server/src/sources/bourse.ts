@@ -15,8 +15,8 @@ import { DELAI_LECTURE_MS, type Lire } from "./lecture.js";
 
 export const CACHE_COURS_MS = 60_000;
 export const NOMS_MAX = 10;
-const SYMBOLE = /^[A-Z0-9^.=-]{1,15}$/;
-const HOTE = "https://query1.finance.yahoo.com";
+export const SYMBOLE = /^[A-Z0-9^.=-]{1,15}$/;
+export const HOTE = "https://query1.finance.yahoo.com";
 
 /** Le nom français, le symbole Yahoo. */
 export const TABLE_SYMBOLES: Readonly<Record<string, string>> = {
@@ -75,7 +75,7 @@ export type LigneBourse = Cote | { nom: string; erreur: string };
 
 export interface DepsBourse { lire?: Lire; maintenant?: () => number }
 
-const lireParDefaut: Lire = (url) => lireSur(url, { genre: "json", delaiMs: DELAI_LECTURE_MS });
+export const lireParDefaut: Lire = (url) => lireSur(url, { genre: "json", delaiMs: DELAI_LECTURE_MS });
 const cache = new Map<string, { t: number; cote: Omit<Cote, "nom"> & { nomYahoo: string } }>();
 export function viderCacheBourse(): void {
   cache.clear();
@@ -85,7 +85,7 @@ const nombre = (v: unknown): number | undefined => (typeof v === "number" && Num
 const arrondi = (n: number, d: number): number => Math.round(n * 10 ** d) / 10 ** d;
 const propre = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-async function json(lire: Lire, url: string): Promise<unknown> {
+export async function json(lire: Lire, url: string): Promise<unknown> {
   const r: Resultat = await lire(url);
   if (!r.ok) throw new Error(r.raison);
   return JSON.parse(r.corps.toString("utf8"));
@@ -124,7 +124,7 @@ async function coteDe(symbole: string, d: DepsBourse, now: number): Promise<(Omi
 }
 
 /** Le symbole d'un nom de société, par la recherche de Yahoo ; undefined si rien de sûr. */
-async function chercherSymbole(nom: string, d: DepsBourse): Promise<string | undefined> {
+export async function chercherSymbole(nom: string, d: DepsBourse): Promise<string | undefined> {
   const brut = await json(d.lire ?? lireParDefaut, `${HOTE}/v1/finance/search?q=${encodeURIComponent(nom).replace(/'/g, "%27")}&quotesCount=6&newsCount=0`) as { quotes?: Array<{ symbol?: unknown }> };
   for (const q of Array.isArray(brut?.quotes) ? brut.quotes : []) {
     if (typeof q?.symbol === "string" && SYMBOLE.test(q.symbol)) return q.symbol;
