@@ -23,7 +23,7 @@ describe("le schéma des réglages du cœur (K2)", () => {
     ]) expect(cles).toContain(c);
     expect(REGLAGES.find((r) => r.cle === "voix")!.env).toBe("TTS_VOICE");
     expect(REGLAGES.find((r) => r.cle === "memoire_apprentissage")!.defaut).toBe("explicit");
-    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"], ["mistral_appareils", undefined], ["son_jeton", "SON_API_TOKEN"]]);
+    expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"], ["mistral_appareils", undefined], ["portainer_cle", "PORTAINER_API_KEY"], ["son_jeton", "SON_API_TOKEN"]]);
   });
 
   it("le son de la maison : l'adresse en http seulement vers une adresse privée, le jeton en secret à motif", () => {
@@ -37,6 +37,19 @@ describe("le schéma des réglages du cœur (K2)", () => {
     expect(jeton.motif!.re.test("x".repeat(32))).toBe(true);
     expect(verifierValeur("son_jeton", "x".repeat(40)).ok).toBe(false);
     expect(JSON.stringify(secretsPublics())).not.toMatch(/SON_API_TOKEN/);
+  });
+
+  it("Portainer : l'adresse en réseau privé seulement, la clé d'API en secret à motif, lus à chaud", () => {
+    const url = REGLAGES.find((r) => r.cle === "portainer_url")!;
+    expect([url.famille, url.env, url.redemarrage, url.defaut]).toEqual(["Mises à jour des conteneurs", "PORTAINER_URL", false, ""]);
+    for (const bon of ["http://192.168.1.40:9000", "https://portainer.lan:9443", "http://10.0.0.5:9000/", ""]) expect(verifierValeur("portainer_url", bon).ok, bon).toBe(true);
+    for (const mauvais of ["http://portainer.example.org", "https://203.0.113.5:9443", "http://127.0.0.1:9000", "http://192.168.1.40:9000/?x", "https://u:p@portainer.lan"]) expect(verifierValeur("portainer_url", mauvais).ok, mauvais).toBe(false);
+    const cle = SECRETS.find((s) => s.cle === "portainer_cle")!;
+    expect(cle.env).toBe("PORTAINER_API_KEY");
+    expect(cle.motif!.re.test("x".repeat(15))).toBe(false);
+    expect(cle.motif!.re.test("ptr_" + "x".repeat(20))).toBe(true);
+    expect(verifierValeur("portainer_cle", "x".repeat(40)).ok).toBe(false);
+    expect(JSON.stringify(secretsPublics())).not.toMatch(/PORTAINER_API_KEY/);
   });
 
   it("les sources : la recherche locale en adresse privée, les flux d'actualité en https public, 10 au plus", () => {
@@ -169,7 +182,7 @@ describe("le magasin des réglages du cœur", () => {
 
   it("les secrets : un fichier 600 par clé, « reglee » ou « vide », jamais dans reglages.json ni l'historique ni le journal", () => {
     const s = open();
-    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide", mistral_appareils: "vide", son_jeton: "vide" });
+    expect(s.secrets()).toEqual({ mistral: "vide", cle_modele: "vide", local_cle: "vide", acrcloud_cle: "vide", acrcloud_secret: "vide", agenda_nextcloud_mdp: "vide", mistral_appareils: "vide", portainer_cle: "vide", son_jeton: "vide" });
     expect(s.ecrireSecret("mistral", SECRET, "camille")).toEqual({ ok: true });
     expect(s.secrets().mistral).toBe("reglee");
     const f = path.join(dir, "secrets", "mistral");

@@ -33,6 +33,7 @@ import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
 import { EcranNuit } from "../jobs/ecran-nuit.js";
 import { EcouteMur } from "./mur/ecoute.js";
+import { moteurDuTour, type MoteurDuTour } from "./mur/moteur.js";
 import { appareilDuMur, piecesVoix, reglagePassagesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
 import type { DemandePieces } from "../pieces/demande.js";
@@ -161,7 +162,7 @@ export function brancherMur(o: {
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; composition?: Composition }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; composition?: Composition } & MoteurDuTour>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
   b2?: Pick<B2, "routeurMur" | "niveau1">;
@@ -254,7 +255,8 @@ export function brancherMur(o: {
       if (pieces) enCours.commencer(d.id, demande);
       // Le plan en cours est fini par la toile (toile-routes.ts) : après la publication, ou l'échec du tour.
       const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
-      return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}) };
+      // Ce que le tour a vraiment utilisé (parole locale, Mistral, repli et sa raison), pour le libellé du mur.
+      return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}), moteur: moteurDuTour(r) };
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
     lisible: (role, id) => canRead(role, id),

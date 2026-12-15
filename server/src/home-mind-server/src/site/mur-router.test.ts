@@ -39,6 +39,7 @@ describe("la porte du mur (/site/app/mur)", () => {
   let server: Server, origin = "";
   let t = 2_000_000_000_000;
   let cle: string | undefined = "on";
+  let pageFermee: ((id: string) => void) | undefined;
   const lines: string[] = [];
   const registry = new DeviceRegistry({ now: () => t, startedAt: t - 3_600_000, isDeviceRole: (r) => ROLES.some((x) => x.name === r && x.device) });
   const sessions = new SessionsMur({ now: () => t });
@@ -82,7 +83,7 @@ describe("la porte du mur (/site/app/mur)", () => {
     const mur = createMurRouter({
       registry, sessions, roles: ROLES, host: HOST, trustedProxies: ["127.0.0.1"], log: (l) => lines.push(l),
       readState: (id) => (id === "binary_sensor.igor_cle" && cle !== undefined ? { state: cle } : undefined),
-      siteApi: fausseApi(), api: [toile()],
+      siteApi: fausseApi(), api: [toile()], pageFermee: (id) => pageFermee?.(id),
       page: path.join(dir, "mur-toile.html"), cartes: path.join(dir, "igor-wall.js"),
     });
     app.use("/site/app/mur", mur);
@@ -129,17 +130,64 @@ describe("la porte du mur (/site/app/mur)", () => {
     it("null avant toute page ; puis le temps depuis la dernière demande de la page, rien d'autre", async () => {
       const m = appareil("mur");
       const lire = async () => (await (await m.signe("POST", "/site/app/mur/api/vivant")).json()) as Record<string, unknown>;
-      expect(await lire()).toEqual({ muette_ms: null });
+      expect(await lire()).toEqual({ muette_ms: null, session: false });
       const c = await session(m);
       expect((await get("/site/app/mur/api/toile/etat", c)).status).toBe(200);
       t += 70_000;
-      expect(await lire()).toEqual({ muette_ms: 70_000 });
+      expect(await lire()).toEqual({ muette_ms: 70_000, session: true });
       expect((await get("/site/app/mur/api/toile/etat", c)).status).toBe(200);
-      expect(await lire()).toEqual({ muette_ms: 0 });
-      // Une demande sans cookie valable (la page « Reconnexion… ») ne compte pas.
+      expect(await lire()).toEqual({ muette_ms: 0, session: true });
+      // Une demande sans cookie valable (la page « Le mur se reconnecte ») ne compte pas.
       t += 5_000;
       await get("/site/app/mur/", "x".repeat(43));
-      expect(await lire()).toEqual({ muette_ms: 5_000 });
+      expect(await lire()).toEqual({ muette_ms: 5_000, session: true });
+    });
+  });
+
+  describe("les refus sont journalisés avec leur raison, sans jeton", () => {
+    it("lien : inconnu (faux, déjà servi) ou expiré", async () => {
+      lines.length = 0;
+      const m = appareil("mur");
+      const { url } = (await (await m.signe("POST", "/site/app/mur/jeton")).json()) as { url: string };
+      const j = url.split("j=")[1];
+      expect((await get(url)).status).toBe(302);
+      await get(url);
+      await get("/site/app/mur/ouvrir?j=" + "A".repeat(43));
+      const autre = (await (await m.signe("POST", "/site/app/mur/jeton")).json()) as { url: string };
+      t += 61_000;
+      await get(autre.url);
+      const refus = lines.filter((l) => l.includes("a link refused"));
+      expect(refus.map((l) => /\((.+)\)$/.exec(l)![1])).toEqual(["inconnu", "inconnu", "expiré"]);
+      expect(lines.join("\n")).not.toContain(j);
+    });
+    it("cookie : inconnu ou expiré ; sans cookie, rien", async () => {
+      lines.length = 0;
+      const c = await session(appareil("mur"));
+      await get("/site/app/mur/api/states", "x".repeat(43));
+      t += 15 * 60_000;
+      await get("/site/app/mur/api/states", c);
+      await get("/site/app/mur/api/states");
+      const refus = lines.filter((l) => l.includes("cookie refused"));
+      expect(refus.map((l) => /\((.+)\)$/.exec(l)![1])).toEqual(["inconnu", "expiré"]);
+      expect(lines.join("\n")).not.toContain(c);
+    });
+  });
+
+  describe("POST /api/page (la fenêtre web s'est fermée)", () => {
+    it("signé, {ouverte:false} : le site oublie la page ; autre chose : 400 ; non signé : 401 ; sans wall : 403", async () => {
+      const m = appareil("mur");
+      const vus: string[] = [];
+      pageFermee = (id) => vus.push(id);
+      expect((await post("/site/app/mur/api/page", undefined, { ouverte: false })).status).toBe(401);
+      expect((await appareil("tablette").signe("POST", "/site/app/mur/api/page", '{"ouverte":false}')).status).toBe(403);
+      expect((await m.signe("POST", "/site/app/mur/api/page", '{"ouverte":true}')).status).toBe(400);
+      expect((await m.signe("POST", "/site/app/mur/api/page", '{"ouverte":false,"x":1}')).status).toBe(400);
+      expect((await m.signe("POST", "/site/app/mur/api/page", "pas du json")).status).toBe(400);
+      expect(vus).toEqual([]);
+      const r = await m.signe("POST", "/site/app/mur/api/page", '{"ouverte":false}');
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ ok: true });
+      expect(vus).toEqual([m.id]);
     });
   });
 
@@ -164,8 +212,17 @@ describe("la porte du mur (/site/app/mur)", () => {
       expect(r.headers.get("set-cookie")).toBeNull();
       expect(r.headers.get("content-security-policy")).toContain("default-src 'none'");
       const html = await r.text();
-      expect(html).toContain("Reconnexion…");
-      expect(html).not.toMatch(/<script|\son[a-z]+=/i);
+      expect(html).toContain("Le mur se reconnecte");
+      // Pas de gestionnaire en ligne ; le style et le script ne passent que par leur empreinte.
+      expect(html).not.toMatch(/\son[a-z]+=/i);
+      const csp = r.headers.get("content-security-policy")!;
+      expect(csp).not.toContain("unsafe-inline");
+      for (const [balise, directive] of [["style", "style-src"], ["script", "script-src"]] as const) {
+        const corps = new RegExp(`<${balise}>([\\s\\S]*?)</${balise}>`).exec(html)![1];
+        const sha = createHash("sha256").update(corps, "utf8").digest("base64");
+        expect(csp).toContain(`${directive} 'sha256-${sha}'`);
+      }
+      expect(html).not.toMatch(/https?:\/\//);
     });
 
     it("le jeton expire à 60 s ; un jeton faux ou absent : la même page", async () => {
@@ -215,12 +272,12 @@ describe("la porte du mur (/site/app/mur)", () => {
       expect((await get("/site/app/mur/api/states", undefined, { "remote-user": "proprietaire", "remote-groups": "admins" })).status).toBe(401);
     });
 
-    it("sans cookie, ou avec un cookie faux : 401 sur /api, « Reconnexion… » sur la page", async () => {
+    it("sans cookie, ou avec un cookie faux : 401 sur /api, la page de reconnexion sur la page", async () => {
       expect((await get("/site/app/mur/api/states")).status).toBe(401);
       expect((await get("/site/app/mur/api/states", "x".repeat(43))).status).toBe(401);
       const page = await get("/site/app/mur/");
       expect(page.status).toBe(403);
-      expect(await page.text()).toContain("Reconnexion…");
+      expect(await page.text()).toContain("Le mur se reconnecte");
       expect((await get("/site/app/mur/cartes.js")).status).toBe(403);
     });
 

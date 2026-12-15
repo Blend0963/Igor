@@ -113,6 +113,21 @@ describe("POST /toile/demander", () => {
     expect(b.d.plafond.compte()).toBe(1);
   });
 
+  it("la réponse dit le moteur qui a vraiment répondu : le tour, sinon règle écrite, sinon neutre", async () => {
+    // Le niveau 1 : aucune modèle.
+    const n1 = (await (await post("/toile/demander", { question: "Quelle est la météo ?" })).json()) as { moteur: unknown };
+    expect(n1.moteur).toEqual({ qui: "autre", libelle: "règle écrite d'Igor (sans modèle)" });
+    // Un tour qui ne dit rien de son moteur : neutre, rien d'inventé.
+    const inconnu = (await (await post("/toile/demander", { question: "compare ma conso" })).json()) as { moteur: unknown };
+    expect(inconnu.moteur).toEqual({ qui: "autre", libelle: "Igor" });
+    // Un tour qui le dit.
+    const repondre = b.d.repondre;
+    b.d.repondre = async (...a) => ({ ...(await repondre(...a) as { texte: string }), moteur: { qui: "mistral", libelle: "Mistral (la parole locale n'a pas su)" } });
+    const mistral = (await (await post("/toile/demander", { question: "compare encore ma conso" })).json()) as { moteur: unknown; plan: unknown };
+    expect(mistral.moteur).toEqual({ qui: "mistral", libelle: "Mistral (la parole locale n'a pas su)" });
+    expect(mistral.plan).toBeDefined();
+  });
+
   it("une publication de niveau 1 pendant un tour en cours ne vide pas son plan", async () => {
     const enCours = new EnCoursMur();
     b.d.enCours = enCours;

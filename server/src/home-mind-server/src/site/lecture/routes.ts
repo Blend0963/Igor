@@ -16,7 +16,11 @@
  *   POST /toile/pages/ouvrir {id | url} → {ok, envoye} : l'ordre `lien` au mur lui-même (le vrai navigateur,
  *                                     fenêtre à part sur l'ordinateur du mur : À ESSAYER SUR L'ORDINATEUR DU MUR) ; une adresse
  *                                     donnée (`url`) doit être publique (fetch-sur.ts verifierPublique), une
- *                                     page d'administration privée ne s'ouvre que par son `id`
+ *                                     page d'administration privée ne s'ouvre que par son `id` ; la page est retenue
+ *                                     pour l'appareil (page-ouverte.ts)
+ *   GET  /toile/pages/etat          → {ouverte, url?, site?} : la page ouverte sur CE mur (jamais l'adresse d'une page
+ *                                     d'administration : son nom seulement)
+ *   POST /toile/pages/fermer        → {ok, envoye} : l'ordre `fermer_page` au mur ; la page est oubliée
  * Le journal ne dit jamais une adresse, une recherche ni un texte de page.
  */
 import { json, Router, type Request, type Response } from "express";
@@ -26,6 +30,7 @@ import { extraire, type Bloc, type PageLue } from "./extraire.js";
 import { RelaisImages } from "./images.js";
 import { chercherSurLeWeb, type Recherche } from "./recherche.js";
 import { pagesAdmin, PagesMur } from "./pages.js";
+import { PageOuverte } from "./page-ouverte.js";
 import type { OneShot } from "../../llm/one-shot.js";
 
 export const LECTURE_PAR_MINUTE = 30;
@@ -41,6 +46,10 @@ export interface LectureDeps {
   prendre: () => boolean;
   /** L'ordre `lien` : au mur (`"mur"`) ou aux téléphones de son propriétaire (`"telephone"`). Rend le nombre d'appareils. */
   envoyer: (req: Request, res: Response, vers: "mur" | "telephone", url: string) => number;
+  /** La page ouverte sur le mur, par appareil (page-ouverte.ts) ; sans elle, `/pages/etat` dit « fermée » et `/pages/fermer` n'oublie rien. */
+  ouvertes?: PageOuverte;
+  /** L'ordre `fermer_page` au mur lui-même (par le canal de l'ordre `lien`). Rend le nombre d'appareils. */
+  fermer?: (req: Request, res: Response) => number;
   chercher?: (q: string) => Promise<Recherche>;
   resoudre?: Resoudre;
   transport?: Transport;
@@ -75,9 +84,12 @@ export function mountLecture(router: Router, prefixe: string, d: LectureDeps, ga
   const fenetres = new Map<string, number[]>();
   const corps = json({ limit: "8kb" });
 
+  // Sans appareil connu (les essais), la clé rendue par la garde tient lieu d'appareil.
+  const cleDe = (_req: Request, res: Response): string => String(res.locals.cleLecture ?? "mur");
   const passer = (req: Request, res: Response): string | undefined => {
     const cle = garde(req, res);
     if (!cle) return undefined;
+    res.locals.cleLecture = cle;
     const t = now();
     const f = (fenetres.get(cle) ?? []).filter((x) => t - x < 60_000);
     if (f.length >= LECTURE_PAR_MINUTE) { erreur(res, 429, "limite"); return undefined; }
@@ -182,9 +194,25 @@ export function mountLecture(router: Router, prefixe: string, d: LectureDeps, ga
       url = v.url.toString();
     }
     const envoye = d.envoyer(req, res, "mur", url);
+    // La page est retenue pour CE mur seulement si l'ordre est parti : sinon la barre montrerait une page qui n'existe pas.
+    if (envoye > 0) d.ouvertes?.retenir(String(res.locals.murDevice ?? cleDe(req, res)), url, admin ? pagesAdmin(d.env).find((p) => p.url === admin)?.nom : undefined);
     log(`[lecture] page ouverte dans le navigateur du mur (${envoye})`);
+    res.json({ ok: true, envoye });
+  });
+
+  router.get(`${prefixe}/pages/etat`, (req, res) => {
+    if (!passer(req, res)) return;
+    res.json(d.ouvertes?.lire(String(res.locals.murDevice ?? cleDe(req, res))) ?? { ouverte: false });
+  });
+
+  router.post(`${prefixe}/pages/fermer`, corps, (req, res) => {
+    if (!passer(req, res)) return;
+    // L'ordre part même si le site ne retient rien (un redémarrage du site a pu l'oublier) ; la page est oubliée dans tous les cas.
+    const envoye = d.fermer?.(req, res) ?? 0;
+    d.ouvertes?.oublier(String(res.locals.murDevice ?? cleDe(req, res)));
+    log(`[lecture] fermeture de la page du mur demandée (${envoye})`);
     res.json({ ok: true, envoye });
   });
 }
 
-export { PagesMur, RelaisImages };
+export { PagesMur, RelaisImages, PageOuverte };

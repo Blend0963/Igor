@@ -19,6 +19,8 @@ export const SESSION_MS = 15 * 60_000;
 /** Par appareil : au-delà, les plus anciens tombent. */
 const JETONS_PAR_APPAREIL = 3;
 const SESSIONS_PAR_APPAREIL = 3;
+/** Les empreintes expirées gardées pour le journal, par espace. */
+const PERIMES_MAX = 200;
 /** 32 octets en base64url sans « = ». */
 const FORME = /^[A-Za-z0-9_-]{43}$/;
 
@@ -36,6 +38,8 @@ export class SessionsMur {
   private readonly cookies = new Map<string, Entree>();
   /** Par appareil : l'heure de la dernière demande de la page avec un cookie valable (le chien de garde de l'agent). */
   private readonly vues = new Map<string, number>();
+  /** Les empreintes qui viennent d'expirer (bornées) : pour dire « expiré » plutôt que « inconnu » dans le journal. */
+  private readonly perimes = { jetons: new Set<string>(), cookies: new Set<string>() };
 
   constructor(o: { now?: () => number } = {}) {
     this.now = o.now ?? (() => Date.now());
@@ -69,6 +73,25 @@ export class SessionsMur {
   muetteDepuis(deviceId: string): number | null {
     const t = this.vues.get(deviceId);
     return t === undefined ? null : Math.max(0, this.now() - t);
+  }
+
+  /** Pourquoi ce lien est refusé, pour le journal seulement : « expiré » s'il a vécu puis expiré, sinon « inconnu » (faux, déjà servi). */
+  raisonLien(jeton: string): "inconnu" | "expiré" {
+    this.balayer();
+    return typeof jeton === "string" && FORME.test(jeton) && this.perimes.jetons.has(empreinte(jeton)) ? "expiré" : "inconnu";
+  }
+
+  /** Pourquoi ce cookie est refusé, pour le journal seulement (voir `raisonLien`). */
+  raisonCookie(cookie: string): "inconnu" | "expiré" {
+    this.balayer();
+    return typeof cookie === "string" && FORME.test(cookie) && this.perimes.cookies.has(empreinte(cookie)) ? "expiré" : "inconnu";
+  }
+
+  /** Cet appareil a-t-il un cookie encore valable ? (dit par /api/vivant : sans session, l'agent relance le navigateur) */
+  aUneSession(deviceId: string): boolean {
+    this.balayer();
+    for (const e of this.cookies.values()) if (e.deviceId === deviceId) return true;
+    return false;
   }
 
   /** Un nouveau cookie de 15 min ; l'ancien ne vaut plus rien. */
@@ -110,6 +133,13 @@ export class SessionsMur {
 
   private balayer(): void {
     const t = this.now();
-    for (const m of [this.jetons, this.cookies]) for (const [k, e] of m) if (e.expire <= t) m.delete(k);
+    for (const [m, p] of [[this.jetons, this.perimes.jetons], [this.cookies, this.perimes.cookies]] as const) {
+      for (const [k, e] of m) {
+        if (e.expire > t) continue;
+        m.delete(k);
+        p.add(k);
+        if (p.size > PERIMES_MAX) p.delete(p.values().next().value as string);
+      }
+    }
   }
 }
