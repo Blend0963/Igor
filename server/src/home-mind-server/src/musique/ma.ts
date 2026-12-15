@@ -205,10 +205,13 @@ export class MusicAssistant {
     return reglageMusique(this.env);
   }
 
-  /** Les lecteurs de Music Assistant de la maison (le réglé d'abord). */
+  /**
+   * Les lecteurs de Music Assistant de la maison (le réglé d'abord). Une enceinte « unavailable » est laissée de
+   * côté : c'est souvent un lecteur disparu que Home Assistant garde (fournisseur retiré, Snapcast → Squeezelite).
+   */
   async lecteurs(): Promise<EtatHa[]> {
     const r = this.reglage;
-    const tous = (await this.ha.states()).filter((e) => estLecteurMusique(e, r));
+    const tous = (await this.ha.states()).filter((e) => estLecteurMusique(e, r) && e.state !== "unavailable");
     return tous.sort((a, b) => (a.entity_id === r.lecteur ? -1 : b.entity_id === r.lecteur ? 1 : a.entity_id.localeCompare(b.entity_id)));
   }
 
