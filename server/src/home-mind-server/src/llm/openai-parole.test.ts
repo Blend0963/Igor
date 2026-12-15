@@ -113,6 +113,15 @@ describe("la parole locale dans le moteur", () => {
     expect(history.mock.calls[1][1]).toBeGreaterThan(6);
   });
 
+  it("une demande qui a besoin d'un outil retiré : directement en ligne, avec tous les outils, et la réponse le dit", async () => {
+    mockCreate.mockResolvedValueOnce(reply("C'est parti pour le bureau."));
+    const r = await engine().chat({ ...device, message: "emmène-moi au bureau" });
+    expect(where(0)).not.toBe(PAROLE);
+    expect(mockCreate.mock.calls[0][0].model).toBe("mistral-large-latest");
+    expect(r).toMatchObject({ modele: "en_ligne", aiguille: true });
+    expect(r.repli).toBeUndefined();
+  });
+
   it("le rôle voix en ligne : comme avant", async () => {
     vi.stubEnv("IA_ROLE_VOIX", "en_ligne");
     mockCreate.mockResolvedValueOnce(reply("Bonjour."));

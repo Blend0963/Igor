@@ -1,3 +1,8 @@
+## 0.92.5 — Le local d'abord, Mistral seulement quand il le faut
+
+- **La transcription passe par votre Whisper** : nouveau réglage dans Réglages d'Igor › Modèles › « La transcription : adresse » (par exemple `http://<machine IA>:8178`). Une fois réglé, tout ce que vous dites (téléphone, autoradio, mur, Home Assistant) est transcrit par le Whisper de la maison. Mistral ne sert plus qu'en secours si Whisper ne répond pas (le journal le dit) ; la dictée en direct chez Mistral est laissée de côté, le téléphone envoie l'enregistrement entier.
+- **Les demandes que la parole locale ne sait pas faire vont directement à Mistral** : automatisations, trajets et guidage de la voiture (« emmène-moi… », une station-service, un parking…), historique et consommation (« cette nuit », « cette semaine »…), oubli d'un souvenir, « préviens-moi quand… ». Tout le reste reste en local. La réponse dit qu'elle vient d'en ligne, et pourquoi.
+
 ## 0.92.4 — La voix locale plus rapide
 
 - **Des réponses plus rapides en voix locale** : la parole locale reçoit une consigne bien plus courte. Elle garde les outils du quotidien (lire et commander les appareils, la recherche, les actualités, la bourse, les rappels, le téléphone) et seulement les 6 derniers messages de la conversation. Chaque question lui demande donc moins de lecture.

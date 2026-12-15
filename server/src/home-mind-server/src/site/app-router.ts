@@ -101,7 +101,7 @@ export interface AppOptions {
    * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
    * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean; aiguille?: boolean }>;
   /**
    * L'oreille d'Igor et le mur (site/mur/ecoute.ts) : réservé au rôle `oreille`. Sans lui, `/igor/ecoute` répond 503
    * et un tour de l'oreille n'est pas rattaché au mur.
@@ -608,7 +608,7 @@ export function createAppRouter(options: AppOptions): Router {
       // Un tour dit à la voix avec une composition : la voix ne lit que sa phrase (sans mise en forme, 300 caractères
       // au plus) ; les pièces montrent le reste.
       const answer = spoken && said.composition?.phrase ? said.composition.phrase : said.answer;
-      res.json({ answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}), modele: said.modele ?? "en_ligne", ms: Math.max(0, now() - debut), ...(said.repli ? { repli: true } : {}) });
+      res.json({ answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}), modele: said.modele ?? "en_ligne", ms: Math.max(0, now() - debut), ...(said.repli ? { repli: true } : {}), ...(said.aiguille ? { aiguille: true } : {}) });
     } catch {
       res.status(502).json({ error: "igor unavailable" });
     }

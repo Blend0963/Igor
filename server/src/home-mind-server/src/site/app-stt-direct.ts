@@ -12,6 +12,7 @@
  */
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
+import { whisperAdresse } from "../stt/whisper-locale.js";
 import { DicteesDirectes, ErreurDirecte, MORCEAU_MAX, type CodeDirect } from "../stt/direct.js";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
@@ -38,7 +39,8 @@ export function appSttDirectRoutes(router: Router, o: OptionsSttDirect): void {
       res.status(403).json({ error: "not allowed" });
       return false;
     }
-    if (!o.direct) {
+    // Le Whisper de la maison réglé : pas de dictée en direct chez Mistral, l'application envoie l'enregistrement entier.
+    if (!o.direct || whisperAdresse()) {
       res.status(503).json({ error: "non_reglee" });
       return false;
     }

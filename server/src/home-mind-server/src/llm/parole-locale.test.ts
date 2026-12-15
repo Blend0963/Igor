@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { choisirParole, outilsParole, PAROLE_HISTORIQUE, PAROLE_OUTILS_RETIRES, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
+import { choisirParole, demandeEnLigne, outilsParole, PAROLE_HISTORIQUE, PAROLE_OUTILS_RETIRES, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
 
 const URL = { LOCAL_SPEECH_URL: "http://192.0.2.10:8182" };
 
@@ -114,5 +114,31 @@ describe("la parole légère", () => {
   });
   it("6 messages d'historique", () => {
     expect(PAROLE_HISTORIQUE).toBe(6);
+  });
+});
+
+describe("l'aiguillage vers le modèle en ligne", () => {
+  const enLigne = [
+    "Crée une automatisation qui allume le couloir à 19 h",
+    "modifie la routine du matin",
+    "Emmène-moi au bureau",
+    "guide moi jusqu'à la gare",
+    "ajoute une étape à la boulangerie",
+    "trouve une station-service sur la route",
+    "un parking près d'ici",
+    "quelle était la température du salon cette nuit ?",
+    "combien d'électricité cette semaine",
+    "montre-moi l'historique de la porte",
+    "oublie que j'aime le café",
+    "préviens-moi quand la machine à laver est finie",
+    "dis-moi quand la porte s'ouvre",
+  ];
+  const enLocal = ["allume la lumière du salon", "quelle température dans la chambre ?", "quelles sont les infos ?", "rappelle-moi d'appeler le garage demain à 10 h", "où en est le CAC 40", "appelle maman"];
+  it.each(enLigne)("en ligne : %s", (m) => expect(demandeEnLigne(m)).toBe(true));
+  it.each(enLocal)("en local : %s", (m) => expect(demandeEnLigne(m)).toBe(false));
+  it("choisirParole : une demande lourde ne va pas à la parole", () => {
+    expect(choisirParole({ dit: true, images: false, message: "emmène-moi au bureau", env: URL })).toBeUndefined();
+    expect(choisirParole({ dit: true, images: false, message: "allume le salon", env: URL })).toBe("voix");
+    expect(choisirParole({ modeleDemande: "igor-local", dit: false, images: false, message: "crée une automatisation", env: URL })).toBeUndefined();
   });
 });
