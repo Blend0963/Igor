@@ -1,4 +1,4 @@
-import { choisirParole, clientParole, consigneParole, ligneTemps, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
+import { choisirParole, clientParole, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, rechaufferParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -722,10 +722,11 @@ export class OpenAIChatEngine implements IChatEngine {
     const call = async (forceAnswer: boolean, toolChoice?: "required") => {
       turnText = "";
       const callStart = Date.now();
+      // Once the phone was read: no sending, no web, no lasting task for the rest of the turn (llm/phone-tools.ts).
+      const callTools = lecturePrivee || toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools;
       const once = () =>
         this.streamCompletion(messages, isVoice, sink, forceAnswer, conversationId || effectiveConversationId, cacheKey, {
-          // Once the phone was read: no sending, no web, no lasting task for the rest of the turn (llm/phone-tools.ts).
-          tools: lecturePrivee || toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools,
+          tools: callTools,
           effort,
           model,
           client: local?.client ?? paroleTour?.client,
@@ -750,6 +751,8 @@ export class OpenAIChatEngine implements IChatEngine {
         // user an answer: fall back to the main model for the rest of the turn.
         if (local || (model === this.config.llmModel && !paroleTour) || signal?.aborted) throw error;
         if (paroleTour) {
+          // Too slow on a long first reading: let it read the same request in the background, so the next one is fast.
+          if (delaiDepasse(error)) void rechaufferParole({ client: paroleTour.client, modele: paroleTour.model, messages: [...messages], tools: callTools });
           paroleTour = undefined;
           repli = true;
         }
@@ -1391,6 +1394,17 @@ export class OpenAIChatEngine implements IChatEngine {
     const startedAt = Date.now();
     const client = opts.client ?? this.client;
     const mistral = /api\.mistral\.ai/i.test(client.baseURL);
+    // The local speech model must say its first word in time: llama.cpp answers the headers at once, then reads the
+    // whole prompt (about a minute the first time), so the client's own delay never fires. Silent too long: abandon,
+    // the caller falls back online and lets it finish reading in the background (llm/parole-locale.ts).
+    const premierMot = opts.parole ? new AbortController() : undefined;
+    let minuterie = premierMot ? setTimeout(() => premierMot.abort(), PAROLE_DELAI_MS) : undefined;
+    const arreter = () => {
+      if (minuterie) clearTimeout(minuterie);
+      minuterie = undefined;
+    };
+    const muette = (e: unknown) => (premierMot?.signal.aborted && !opts.signal?.aborted ? new Error("parole: timed out before the first word") : e);
+    const callSignal = premierMot ? (opts.signal ? AbortSignal.any([opts.signal, premierMot.signal]) : premierMot.signal) : opts.signal;
     const stream = await withTokenCap(model, cap, (capParam) =>
       withReasoningEffort(
         model,
@@ -1421,10 +1435,13 @@ export class OpenAIChatEngine implements IChatEngine {
             // prompt cache, instead of re-balancing every turn. Other endpoints
             // reject unknown fields, so it is not sent to them.
             ...(!opts.client && this.isOpenRouter() && sessionId ? { session_id: sessionId } : {}),
-          } as OpenAI.ChatCompletionCreateParamsStreaming, opts.signal ? { signal: opts.signal } : undefined), client.baseURL),
+          } as OpenAI.ChatCompletionCreateParamsStreaming, callSignal ? { signal: callSignal } : undefined), client.baseURL),
         client.baseURL
       )
-    );
+    ).catch((e: unknown) => {
+      arreter();
+      throw muette(e);
+    });
 
     let text = "";
     let finishReason: string | null = null;
@@ -1449,6 +1466,7 @@ export class OpenAIChatEngine implements IChatEngine {
       // The usage chunk arrives last and carries no choices, so read it before
       // the guard below skips it.
       if (chunk.usage) usage = readUsage(chunk.usage);
+      if (minuterie && chunk.choices[0]?.delta && Object.keys(chunk.choices[0].delta).some((k) => k !== "role")) arreter();
       const served = (chunk as { provider?: unknown }).provider;
       if (typeof served === "string" && served) provider = served;
 
@@ -1514,8 +1532,10 @@ export class OpenAIChatEngine implements IChatEngine {
           onChunk?.(partial);
         }
       }
-      throw error;
+      arreter();
+      throw muette(error);
     }
+    arreter();
 
     const rest = spoken.flush();
     if (rest) {
