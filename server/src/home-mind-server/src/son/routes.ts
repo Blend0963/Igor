@@ -3,7 +3,7 @@
  * (`coeur.monter`) et sur la porte du mur (`/site/app/mur/api/son…`, site/mur-branchement.ts) :
  *
  *   GET  /son                                          → Etat (son/client.ts)
- *   POST /son/volume    {cible: general|tele, volume: 0..100}  → Etat
+ *   POST /son/volume    {cible: general|tele|igor, volume: 0..100}  → Etat
  *   POST /son/muet      {muet: bool}                    → Etat
  *   POST /son/bluetooth {action: allumer|eteindre|appairer|deconnecter} → Etat
  *
@@ -20,7 +20,7 @@ import { corpsDe, type PorteCoeur } from "../site/coeur-acces.js";
 import type { Device } from "../site/devices.js";
 import type { Identity, Role } from "../site/roles.js";
 import { PhraseQuota } from "../llm/phrase.js";
-import { ACTIONS_BLUETOOTH, CIBLES, clientDepuisEnv, type ClientSon, type EtatSon } from "./client.js";
+import { ACTIONS_BLUETOOTH, CIBLES, clientDepuisEnv, type Cible, type ClientSon, type EtatSon } from "./client.js";
 
 export const SON_PAR_MINUTE = 60;
 const SON_PAR_JOUR = 20_000;
@@ -140,7 +140,7 @@ export function mountSon(router: Router, deps: SonRoutesDeps, porte: PorteCoeur)
     const b = corps(req, res, volumeSchema);
     if (!b) return;
     const v = Math.round(b.volume);
-    await faire(res, q.qui, `volume ${b.cible} ${v}`, (c) => c.volume(b.cible as "general" | "tele", v));
+    await faire(res, q.qui, `volume ${b.cible} ${v}`, (c) => c.volume(b.cible as Cible, v));
   });
 
   router.post("/son/muet", async (req, res) => {

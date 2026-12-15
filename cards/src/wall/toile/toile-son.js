@@ -76,6 +76,9 @@
     });
     function eteindre(c) { c.l.classList.add("eteinte"); c.v.textContent = "—"; }
     eteindre(colJoue);
+    // La voix d'Igor seule (le volume de chacune de ses phrases sur la machine du son) ; cachée avec un igor-sound d'avant.
+    var colIgor = colonne("Igor", function (n) { envoyer("volume", { cible: "igor", volume: n }); });
+    colIgor.l.hidden = true;
     function lireJoue() {
       if (!ouvert) return;
       o.demander(o.api() + "/toile/musique").then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
@@ -100,6 +103,9 @@
       var n = e.tele && typeof e.tele.volume === "number" ? e.tele.volume : null;
       if (n == null) eteindre(tele);
       else { tele.l.classList.remove("eteinte"); if (!tele.bouge) tele.poser(n); }
+      var ni = e.igor && typeof e.igor.volume === "number" ? e.igor.volume : null;
+      colIgor.l.hidden = ni == null;
+      if (ni != null && !colIgor.bouge) colIgor.poser(ni);
       muet.classList.toggle("on", !!e.general.muet);
       muet.textContent = e.general.muet ? "Remettre le son" : "Muet";
       var dit = [];

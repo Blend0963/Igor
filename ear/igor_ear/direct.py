@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import threading
 import time
 from pathlib import Path
 from typing import Callable
 
+from .voix_volume import avec_volume, lire_volume_igor
 from igor_mur.client import Site, SiteErreur, hote_valide
 from igor_mur.signature import Cle
 
@@ -39,8 +41,10 @@ def site_from(url: str, state_dir: str, make_site=Site) -> Site:
     return site
 
 
-def play_mp3(command: list[str], audio: bytes, run=subprocess.run, timeout: float = 120) -> None:
+def play_mp3(command: list[str], audio: bytes, run=subprocess.run, timeout: float = 120,
+             volume: Callable[[], int] = lire_volume_igor) -> None:
     """Joue le son et attend la fin : la machine n'écoute pas pendant que sa propre voix sort."""
+    command = avec_volume(command, volume())
     done = run(command, input=audio, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=timeout)
     if done.returncode != 0:
         raise DirectError(f"le lecteur a échoué ({done.returncode}) : {(done.stderr or b'').decode(errors='replace')[:200]}")

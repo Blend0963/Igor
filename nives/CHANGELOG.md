@@ -2,7 +2,7 @@
 
 - **Fini la boucle « Le mur se reconnecte »** : quand le mur perdait sa session, la page repartait sur un lien d'ouverture déjà servi, refusé à chaque essai, et seul Alt+F4 le débloquait. Maintenant l'écran reste affiché avec un petit bandeau « Reconnexion… » en haut ; l'agent du mur relance le navigateur avec un lien neuf, ou la page repart seule quand la session revient.
 - **Le mur ne se croit plus déconnecté pour rien** : au renouvellement de sa session (toutes les 5 minutes), l'ancienne valait zéro tout de suite, et une demande partie juste avant était refusée. L'ancienne vaut maintenant encore une minute.
-- **Le panneau Volume du mur est plus simple** : plus de barre « Maison » (le volume général se règle une fois, le maximum sur vos enceintes). Restent une barre « Télé » et une barre « Musique », toujours visibles, grisées quand leur source ne joue pas.
+- **Le panneau Volume du mur est plus simple** : plus de barre « Maison » (le volume général se règle une fois, le maximum sur vos enceintes). Restent une barre « Télé » et une barre « Musique », toujours visibles, grisées quand leur source ne joue pas, et une barre « Igor » pour la voix d'Igor seule (après la mise à jour de l'oreille sur la machine du son).
 - **Les écrans du mur descendent jusqu'en bas** : « Tout », les onglets, le travail et le homelab ne laissent plus voir le bas fondu de l'accueil autour de la barre.
 
 ## 0.94.0 — Le mur en Chromium, les mises à jour depuis le mur, la Bourse

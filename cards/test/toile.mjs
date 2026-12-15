@@ -192,7 +192,7 @@ const browser = await chromium.launch();
 
 // ---------- le son de la maison ----------
 {
-  const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, bluetooth: { actif: false, appareil: null } };
+  const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, igor: { volume: 70 }, bluetooth: { actif: false, appareil: null } };
   const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, son });
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
   await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
@@ -200,7 +200,7 @@ const browser = await chromium.launch();
   check("son : « Accueil » et « Demander à Igor » restent visibles", await dansToile(page, (r) => !!r.querySelector(".barre .accueil").offsetParent && !!r.querySelector(".barre .demande").offsetParent));
   await toucher(page, (r) => r.querySelector(".barre .son"));
   await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son").hidden);
-  check("son : le panneau montre la télé, et la musique grisée tant que rien ne joue (plus de « Maison »)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden); const v = c.map((l) => l.querySelector(".nom").textContent + "=" + l.querySelector(".val").textContent + (l.classList.contains("eteinte") ? "/grisée" : "")); return JSON.stringify(v) === JSON.stringify(["Télé=20 %", "Musique=—/grisée"]); }));
+  check("son : le panneau montre la télé, la musique grisée tant que rien ne joue, et Igor (plus de « Maison »)", await dansToile(page, (r) => { const c = [...r.querySelectorAll(".panneau-son .col")].filter((l) => !l.hidden); const v = c.map((l) => l.querySelector(".nom").textContent + "=" + l.querySelector(".val").textContent + (l.classList.contains("eteinte") ? "/grisée" : "")); return JSON.stringify(v) === JSON.stringify(["Télé=20 %", "Musique=—/grisée", "Igor=70 %"]); }));
   await capture(page, "toile-son.png");
   { const g = await dansToile(page, (r) => { const x = r.querySelector(".panneau-son .glisse").getBoundingClientRect(); return { x: x.left + 0.45 * x.width, y: x.top + x.height / 2 }; }); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.up(); }
   await toucher(page, (r) => r.querySelector(".panneau-son .muet"));
