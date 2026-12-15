@@ -1,4 +1,4 @@
-import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
+import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -567,6 +567,9 @@ export class OpenAIChatEngine implements IChatEngine {
     const allowed = new Set(allTools.map((t) => (t.type === "function" ? t.function.name : "")));
     // La parole locale reçoit une consigne légère (llm/parole-locale.ts) ; repliée en ligne, le tour retrouve tout.
     let tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : paroleTour ? outilsParole(allTools) : allTools;
+    if (paroleTour && !request.prewarm) {
+      console.log(ligneConsigne({ stable: stableSystemPrompt, personnalite: customPrompt, maison: homeLayout, lumieres: deviceCheatSheet, outils: tools, historique: historyForModel.map((m) => m.content), contexte: volatileSystemPrompt }));
+    }
     // A turn that may read the watch's health log (offered, called, or `santePour` set) is kept out of the
     // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
     const santeEnJeu = (): boolean =>
@@ -1481,6 +1484,11 @@ export class OpenAIChatEngine implements IChatEngine {
       // The usage chunk arrives last and carries no choices, so read it before
       // the guard below skips it.
       if (chunk.usage) usage = readUsage(chunk.usage);
+      // llama.cpp joint au dernier morceau ce qu'il a lu et écrit : la parole le dit au journal.
+      if (opts.parole) {
+        const lecture = ligneLecture((chunk as { timings?: unknown }).timings);
+        if (lecture) console.log(lecture);
+      }
       if (minuterie && chunk.choices[0]?.delta && Object.keys(chunk.choices[0].delta).some((k) => k !== "role")) arreter();
       const served = (chunk as { provider?: unknown }).provider;
       if (typeof served === "string" && served) provider = served;
