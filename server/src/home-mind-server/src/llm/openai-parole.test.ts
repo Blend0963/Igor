@@ -1,0 +1,165 @@
+/**
+ * La parole locale dans le moteur (lot 2, llm/parole-locale.ts) : qui répond à un tour dit, le repli sur le modèle
+ * en ligne, le fil « Igor local », et ce que la réponse dit de qui a répondu (modele, repli).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { Config } from "../config.js";
+import type { IMemoryStore } from "../memory/interface.js";
+import type { IConversationStore } from "../memory/types.js";
+import type { IFactExtractor } from "./interface.js";
+import type { HomeAssistantClient } from "../ha/client.js";
+import type { DeviceScanner } from "../ha/device-scanner.js";
+import type { TopologyScanner } from "../ha/topology-scanner.js";
+
+function makeStream(chunks: object[]) {
+  return {
+    [Symbol.asyncIterator]() {
+      let i = 0;
+      return { async next() { return i < chunks.length ? { value: chunks[i++], done: false as const } : { value: undefined, done: true as const }; } };
+    },
+  };
+}
+const reply = (text: string) => makeStream([{ choices: [{ delta: { content: text }, finish_reason: "stop" }] }]);
+
+const mockCreate = vi.fn();
+vi.mock("openai", () => ({
+  default: class MockOpenAI {
+    baseURL: string;
+    timeout?: number;
+    maxRetries?: number;
+    chat: { completions: { create: typeof mockCreate; baseURL: string } };
+    constructor(opts?: { baseURL?: string; timeout?: number; maxRetries?: number }) {
+      this.baseURL = opts?.baseURL ?? "https://api.openai.com/v1";
+      this.timeout = opts?.timeout;
+      this.maxRetries = opts?.maxRetries;
+      this.chat = { completions: { create: mockCreate, baseURL: this.baseURL } };
+    }
+  },
+}));
+vi.mock("./tool-handler.js", () => ({
+  handleToolCall: vi.fn().mockResolvedValue({ state: "on" }),
+  extractAndStoreFacts: vi.fn().mockResolvedValue(1),
+}));
+vi.mock("./order-check.js", () => ({ askIsOrder: vi.fn().mockResolvedValue({ order: false }) }));
+
+import { OpenAIChatEngine } from "./openai-client.js";
+import { handleToolCall } from "./tool-handler.js";
+
+const PAROLE = "http://192.0.2.10:8182/v1";
+/** L'adresse de l'appel n (mock.contexts : le `completions` du client qui a appelé). */
+const where = (n: number) => (mockCreate.mock.contexts[n] as { baseURL: string }).baseURL;
+const systemOf = (n: number) => (mockCreate.mock.calls[n][0].messages as Array<{ role: string; content: string }>).filter((m) => m.role === "system").map((m) => m.content).join("\n");
+
+describe("la parole locale dans le moteur", () => {
+  let config: Config;
+  let deps: [IMemoryStore, IConversationStore, IFactExtractor, HomeAssistantClient, DeviceScanner, TopologyScanner];
+  const engine = (extra: Partial<Config> = {}) => new OpenAIChatEngine({ ...config, ...extra } as Config, ...deps);
+  const device = { userId: "u", conversationId: "mado-thread:app-tel1", isVoice: true, spoken: true as const, message: "raconte-moi une blague" };
+
+  beforeEach(() => {
+    mockCreate.mockReset();
+    vi.stubEnv("LOCAL_SPEECH_URL", "http://192.0.2.10:8182");
+    config = { llmProvider: "openai", llmModel: "mistral-large-latest", openaiApiKey: "k", memoryTokenLimit: 1500 } as Config;
+    deps = [
+      { getFactsWithinTokenLimit: vi.fn().mockResolvedValue([]) } as unknown as IMemoryStore,
+      { getConversationHistory: vi.fn().mockReturnValue([]), storeMessage: vi.fn() } as unknown as IConversationStore,
+      {} as IFactExtractor,
+      { getEntities: vi.fn().mockResolvedValue([]), listScripts: vi.fn().mockResolvedValue([]) } as unknown as HomeAssistantClient,
+      { refreshIfStale: vi.fn(), hasProfiles: () => false } as unknown as DeviceScanner,
+      { refreshIfStale: vi.fn(), hasLayout: () => false } as unknown as TopologyScanner,
+    ];
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
+
+  it("le tour dit d'un appareil va à la parole, avec la consigne sobre ; la réponse dit « local »", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    mockCreate.mockResolvedValueOnce(reply("Pourquoi les plongeurs plongent-ils en arrière ?"));
+    const r = await engine().chat(device);
+    expect(where(0)).toBe(PAROLE);
+    expect(mockCreate.mock.calls[0][0].model).toBe("igor-parole");
+    expect(systemOf(0)).toMatch(/jamais la personne « Monsieur », « Madame »/);
+    expect(r).toMatchObject({ modele: "local" });
+    expect(r.repli).toBeUndefined();
+    expect(log.mock.calls.map((c) => String(c[0])).some((l) => /^\[temps\] voix modele=local ms=\d+$/.test(l))).toBe(true);
+  });
+
+  it("le rôle voix en ligne : comme avant", async () => {
+    vi.stubEnv("IA_ROLE_VOIX", "en_ligne");
+    mockCreate.mockResolvedValueOnce(reply("Bonjour."));
+    const r = await engine().chat(device);
+    expect(where(0)).not.toBe(PAROLE);
+    expect(mockCreate.mock.calls[0][0].model).toBe("mistral-large-latest");
+    expect(r.modele).toBe("en_ligne");
+  });
+
+  it("la parole muette : le modèle en ligne répond, et la réponse le dit (repli)", async () => {
+    mockCreate.mockRejectedValueOnce(new Error("Request timed out.")).mockResolvedValueOnce(reply("Bonjour."));
+    const r = await engine().chat(device);
+    expect(where(0)).toBe(PAROLE);
+    expect(where(1)).not.toBe(PAROLE);
+    expect(mockCreate.mock.calls[1][0].model).toBe("mistral-large-latest");
+    expect(r).toMatchObject({ response: "Bonjour.", modele: "en_ligne", repli: true });
+  });
+
+  it("les outils permis à l'appareil restent offerts à la parole (sources d'Igor comprises)", async () => {
+    vi.mocked(handleToolCall).mockResolvedValueOnce({ titres: ["Un titre"] });
+    mockCreate
+      .mockResolvedValueOnce(makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "actualites", arguments: "{}" } }] }, finish_reason: "tool_calls" }] }]))
+      .mockResolvedValueOnce(reply("Le titre du jour : un titre."));
+    const r = await engine().chat({ ...device, message: "les infos du jour", fromDevice: { mayRead: () => true, mayAct: () => false } as never });
+    const names = (mockCreate.mock.calls[0][0].tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+    expect(names).toEqual(expect.arrayContaining(["actualites", "bourse", "lire_article", "web_search"]));
+    expect(vi.mocked(handleToolCall).mock.calls[0][1]).toBe("actualites");
+    expect(where(1)).toBe(PAROLE);
+    expect(r).toMatchObject({ response: "Le titre du jour : un titre.", modele: "local" });
+  });
+
+  it("un fil écrit reste en ligne ; réglé sur « Igor local », il va à la parole", async () => {
+    mockCreate.mockResolvedValueOnce(reply("Écrit.")).mockResolvedValueOnce(reply("Écrit en local."));
+    await engine().chat({ userId: "u", conversationId: "mado-thread:abc", message: "bonjour" });
+    expect(where(0)).not.toBe(PAROLE);
+    const r = await engine().chat({ userId: "u", conversationId: "mado-thread:abc", message: "bonjour", model: "igor-local" });
+    expect(where(1)).toBe(PAROLE);
+    expect(r.modele).toBe("local");
+  });
+
+  it("« igor-local » sans adresse réglée : le modèle principal, jamais ce nom envoyé en ligne", async () => {
+    vi.stubEnv("LOCAL_SPEECH_URL", "");
+    mockCreate.mockResolvedValueOnce(reply("Écrit."));
+    await engine().chat({ userId: "u", conversationId: "mado-thread:abc", message: "bonjour", model: "igor-local" });
+    expect(mockCreate.mock.calls[0][0].model).toBe("mistral-large-latest");
+  });
+
+  describe("avec le modèle local (les mains)", () => {
+    const local = { localLlmUrl: "http://192.0.2.20:8180", localLlmKey: "k", localLlmModel: "igor-tuned" };
+
+    it(">libre : la parole répond pour les mains, au lieu du modèle en ligne", async () => {
+      mockCreate.mockResolvedValueOnce(reply(">libre")).mockResolvedValueOnce(reply("Il est midi."));
+      const r = await engine(local).chat({ userId: "u", message: "quelle heure est-il", isVoice: true });
+      expect(where(0)).toBe("http://192.0.2.20:8180/v1");
+      expect(where(1)).toBe(PAROLE);
+      expect(systemOf(1)).toMatch(/majordome/);
+      expect(r).toMatchObject({ response: "Il est midi.", modele: "local" });
+      expect(r.trace?.at(-1)).toMatchObject({ step: "parole", where: "local" });
+    });
+
+    it("la parole muette : le modèle en ligne répond pour les mains (repli)", async () => {
+      mockCreate.mockResolvedValueOnce(reply(">libre")).mockRejectedValueOnce(new Error("Request timed out.")).mockResolvedValueOnce(reply("Il est midi."));
+      const r = await engine(local).chat({ userId: "u", message: "quelle heure est-il", isVoice: true });
+      expect(where(1)).toBe(PAROLE);
+      expect(where(2)).toBe("https://api.openai.com/v1");
+      expect(r).toMatchObject({ response: "Il est midi.", modele: "en_ligne", repli: true });
+    });
+
+    it("rôle voix en ligne : le modèle en ligne, comme avant", async () => {
+      vi.stubEnv("IA_MODE", "en_ligne");
+      mockCreate.mockResolvedValueOnce(reply(">libre")).mockResolvedValueOnce(reply("Il est midi."));
+      const r = await engine(local).chat({ userId: "u", message: "quelle heure est-il", isVoice: true });
+      expect(where(1)).toBe("https://api.openai.com/v1");
+      expect(r.modele).toBe("en_ligne");
+    });
+  });
+});

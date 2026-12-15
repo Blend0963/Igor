@@ -2,7 +2,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { createModelLister } from "./model-list.js";
 import type { Config } from "../config.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("createModelLister", () => {
   it("lists Mistral chat models with tools, latest aliases first, configured ones marked", async () => {
@@ -25,5 +28,13 @@ describe("createModelLister", () => {
   it("falls back to the configured models elsewhere", async () => {
     const out = await createModelLister({ llmModel: "gpt-4o-mini" } as Config)();
     expect(out.models).toEqual([{ id: "gpt-4o-mini", role: "main" }]);
+  });
+
+  it("propose « Igor local » quand l'adresse de la parole est réglée, et seulement alors", async () => {
+    vi.stubEnv("LOCAL_SPEECH_URL", "http://192.0.2.10:8182");
+    const out = await createModelLister({ llmModel: "gpt-4o-mini" } as Config)();
+    expect(out.models).toEqual([{ id: "gpt-4o-mini", role: "main" }, { id: "igor-local", nom: "Igor local" }]);
+    vi.stubEnv("LOCAL_SPEECH_URL", "");
+    expect((await createModelLister({ llmModel: "gpt-4o-mini" } as Config)()).models.map((m) => m.id)).toEqual(["gpt-4o-mini"]);
   });
 });

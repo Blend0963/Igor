@@ -587,10 +587,11 @@ export class Fils {
   }
 
   /** GET /fils/modeles : le propriétaire seulement. */
-  async modeles(p: Personne): Promise<{ modeles: string[]; principal?: string }> {
+  async modeles(p: Personne): Promise<{ modeles: string[]; choix: Array<{ id: string; nom: string }>; principal?: string }> {
     if (!this.estProprietaire(p)) throw new FilsErreur(403, "réservé au propriétaire");
     const m = await this.deps.models?.().catch(() => undefined);
-    return { modeles: m?.models.map((x) => x.id) ?? [], ...(m?.main ? { principal: m.main } : {}) };
+    // `choix` : les mêmes, avec leur nom à montrer (« Igor local » pour la parole locale, lot 2).
+    return { modeles: m?.models.map((x) => x.id) ?? [], choix: m?.models.map((x) => ({ id: x.id, nom: x.nom ?? x.id })) ?? [], ...(m?.main ? { principal: m.main } : {}) };
   }
 
   // ----- projets (les mêmes que ceux du panneau) -----

@@ -1,0 +1,95 @@
+/**
+ * La parole locale (lot 2) : igor-parole sur la machine IA (Qwen3, serveur compatible OpenAI, outils natifs),
+ * réglage `parole_url` (LOCAL_SPEECH_URL), même clé que le modèle local (LOCAL_LLM_KEY).
+ *
+ * Elle répond à ce qui est dit à voix haute quand le rôle « voix » est local (llm/ia-roles.ts) :
+ * - la phrase du modèle local après un ordre et ses lignes >dire, >rep, >libre, >web, >demande (askOnline) ;
+ * - le fil d'un appareil dit à la voix (llm/device-ask.ts : téléphone, raccourci Android, mur, autoradio) ;
+ * - un fil écrit réglé sur le modèle « Igor local » (/fils/modeles).
+ * Si elle ne répond pas dans PAROLE_DELAI_MS, le tour passe au modèle en ligne et la réponse le dit
+ * (champ `repli`, jamais une phrase de plus).
+ *
+ * Aucune adresse en dur : l'adresse de la machine IA n'existe que dans les réglages de l'utilisateur.
+ */
+
+import OpenAI from "openai";
+import { reglagesIaDepuisEnv, roleEffectif } from "./ia-roles.js";
+import { localBaseUrl } from "./local-llm.js";
+import { VOUVOIEMENT } from "./vouvoiement.js";
+
+/** L'identifiant proposé dans le choix du modèle d'un fil, et son nom. */
+export const PAROLE_ID = "igor-local";
+export const PAROLE_NOM = "Igor local";
+
+/** Le délai avant le premier octet de la parole : au-delà, le modèle en ligne répond (repli). */
+export const PAROLE_DELAI_MS = 8_000;
+
+/** Qwen3 Instruct : les réglages conseillés pour parler (pas ceux, presque gloutons, des mains). */
+export const PAROLE_SAMPLING = { temperature: 0.7, top_p: 0.8, top_k: 20 };
+
+/** Les outils d'information que la parole peut appeler quand elle répond pour le modèle local (sans rien toucher dans la maison). */
+export const PAROLE_OUTILS_BREF: ReadonlySet<string> = new Set(["web_search", "actualites", "bourse", "lire_article"]);
+
+/** Le nom de modèle envoyé : llama-server l'ignore ; réglable par LOCAL_SPEECH_MODEL pour un autre serveur. */
+export function paroleModele(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.LOCAL_SPEECH_MODEL ?? "").trim() || "igor-parole";
+}
+
+/** L'adresse réglée, ou undefined. */
+export function paroleUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const url = (env.LOCAL_SPEECH_URL ?? "").trim();
+  return /^https?:\/\//i.test(url) ? url : undefined;
+}
+
+/**
+ * La consigne de la parole, ajoutée à celle d'Igor : sobre, vouvoiement, et jamais de rôle de majordome
+ * (en essai, le petit modèle s'est mis à dire « Monsieur », « Madame »).
+ */
+export function consigneParole(dit: boolean): string {
+  return [
+    "Tu es Igor, l'assistant de la maison. Tu parles simplement, comme une personne de confiance, d'égal à égal.",
+    "Tu n'es ni un majordome ni un domestique : n'appelle jamais la personne « Monsieur », « Madame », « Mademoiselle », « Maître » ni d'aucun autre titre, et ne prends jamais un ton de serviteur ou de cérémonie.",
+    dit
+      ? "Ta réponse est dite à voix haute : des phrases courtes, faciles à dire, en texte brut, sans liste, sans titre, sans emoji ni mise en forme ; pas d'introduction ni de proposition d'aide à la fin."
+      : "Tes réponses sont claires et directes, sans introduction ni proposition d'aide à la fin.",
+    "Si tu ne sais pas, dis-le en une phrase ; n'invente rien.",
+    VOUVOIEMENT,
+  ].join("\n");
+}
+
+export type UsageParole = "voix" | "fil";
+
+/**
+ * Quand la parole sert un tour, d'après la demande et les réglages ; undefined : comme avant.
+ * - « fil » : un fil réglé sur « Igor local » (et une adresse réglée) ;
+ * - « voix » : un tour dit à voix haute (pas un fil écrit), sans image (la parole ne voit pas), rôle voix local.
+ */
+export function choisirParole(a: { modeleDemande?: string; dit: boolean; images: boolean; prewarm?: boolean; env?: NodeJS.ProcessEnv }): UsageParole | undefined {
+  const env = a.env ?? process.env;
+  if (a.prewarm || a.images || !paroleUrl(env)) return undefined;
+  if (a.modeleDemande === PAROLE_ID) return "fil";
+  if (a.modeleDemande) return undefined;
+  if (a.dit && roleEffectif(reglagesIaDepuisEnv(env), "voix") === "local") return "voix";
+  return undefined;
+}
+
+/** Le modèle demandé, pour le modèle en ligne : « igor-local » n'en est pas un. */
+export function modeleEnLigne(modeleDemande: string | undefined): string | undefined {
+  return modeleDemande === PAROLE_ID ? undefined : modeleDemande;
+}
+
+let cache: { cle: string; client: OpenAI } | undefined;
+
+/** Le client de la parole (un par adresse et clé) : aucun nouvel essai, un délai court avant le premier octet. */
+export function clientParole(url: string, cle: string | undefined): OpenAI {
+  const k = `${url}\n${cle ?? ""}`;
+  if (cache?.cle === k) return cache.client;
+  const client = new OpenAI({ apiKey: cle || "none", baseURL: localBaseUrl(url), timeout: PAROLE_DELAI_MS, maxRetries: 0 });
+  cache = { cle: k, client };
+  return client;
+}
+
+/** La ligne du journal qui compare les temps avant et après le passage en local. */
+export function ligneTemps(modele: "local" | "en_ligne", ms: number, repli = false): string {
+  return `[temps] voix modele=${modele} ms=${Math.max(0, Math.round(ms))}${repli ? " repli=en_ligne" : ""}`;
+}

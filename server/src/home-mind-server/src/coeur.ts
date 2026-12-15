@@ -22,6 +22,8 @@ import type { HaLink } from "./api/ha-link.js";
 import { mountHaLinkSiteRoutes } from "./site/ha-link-routes.js";
 import { Compteur, prevenirProprietaire, type ReglagesCouts } from "./site/couts.js";
 import { mountCouts, type CoutsDeps } from "./site/couts-routes.js";
+import { mountModelesIa } from "./site/modeles-ia-routes.js";
+import { clientPiloteDepuisEnv } from "./ia/pilote.js";
 import { jetonsDeTour, noterDepense, setPuitsDepenses, type PorteCouts } from "./llm/depenses.js";
 import { OrigineFaits, setOrigineFaits } from "./memory/origine.js";
 import { Fils, FilsRegistre } from "./site/fils.js";
@@ -418,6 +420,19 @@ export class Coeur {
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
+    // La page « Modèles d'IA » (site/modeles-ia-routes.ts) : le mode, les rôles, les briques d'igor-pilote.
+    mountModelesIa(router, {
+      lire: (cle) => store?.valeur(cle),
+      ecrire: async (changes, par) => {
+        if (!store) throw new Error("réglages indisponibles");
+        const r = store.modifier(changes, par);
+        if (!r.ok) throw new Error(Object.values(r.erreurs)[0] ?? "valeur refusée");
+        applySettingsToEnv(store);
+      },
+      pilote: () => clientPiloteDepuisEnv(),
+      proprietaire: () => this.proprietaire(),
+      log: this.log,
+    }, porte);
     mountNotes(router, { store: () => this.notes, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     // Jouer une musique reconnue sur un lecteur de la maison : porte des applications seulement.
     const jouer = porte === "app" && opts.ha && opts.lecteurs ? { ha: opts.ha, lecteurs: opts.lecteurs } : undefined;

@@ -389,6 +389,11 @@ type IgorConfigEntry = ConfigEntry[IgorData]
 
 async def async_setup_entry(hass: HomeAssistant, entry: IgorConfigEntry) -> bool:
     """Set up Igor from a config entry."""
+    # The options nothing reads any more (options_triees.py): their saved values, keys included, are erased once.
+    from .options_triees import OPTIONS_RETIREES, effacer_options_retirees
+
+    if effacer_options_retirees(hass, entry):
+        _LOGGER.info("Igor: retired options erased from the entry (%s)", ", ".join(OPTIONS_RETIREES))
     api_url = entry.data.get(CONF_API_URL, "").rstrip("/")
     # A plain http:// core: said once per start in the log (not refused, see link.py).
     from .link import warn_if_plain_http

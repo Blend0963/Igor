@@ -6,12 +6,15 @@
  */
 
 import type { Config } from "../config.js";
+import { PAROLE_ID, PAROLE_NOM, paroleUrl } from "./parole-locale.js";
 
 export interface ModelChoice {
   id: string;
   /** What it is configured as in the add-on, when it is. */
   role?: "main" | "fast" | "memory";
   vision?: boolean;
+  /** Le nom à montrer, quand ce n'est pas l'identifiant (« Igor local »). */
+  nom?: string;
 }
 
 export interface ModelChoices {
@@ -73,6 +76,8 @@ export function createModelLister(config: Config, apiKey?: string): () => Promis
     const byId = new Map<string, ModelChoice>(listed.map((m) => [m.id, m]));
     for (const c of configured) byId.set(c.id, { ...byId.get(c.id), ...c });
     const models = [...byId.values()].sort((a, b) => (a.role ? 0 : 1) - (b.role ? 0 : 1) || a.id.localeCompare(b.id));
+    // La parole locale (llm/parole-locale.ts), quand son adresse est réglée (lu à chaud).
+    if (paroleUrl()) models.push({ id: PAROLE_ID, nom: PAROLE_NOM });
     return { main: config.llmModel, ...(config.fastModel ? { fast: config.fastModel } : {}), models };
   };
 }

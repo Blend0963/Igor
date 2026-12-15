@@ -89,7 +89,7 @@ async function bench(): Promise<Bench> {
     generateTitle: (m) => titreur(m),
     persona: (mode) => (mode === "code" ? "PERSONA CODE" : "PERSONA FIL"),
     proprietaire: () => proprietaire,
-    models: async () => ({ main: "m", models: [{ id: "m" }, { id: "grand" }] }),
+    models: async () => ({ main: "m", models: [{ id: "m" }, { id: "grand" }, { id: "igor-local", nom: "Igor local" }] }),
     media: (mid) => (mid === MEDIA ? { data: Buffer.from("png"), mime: "image/png", inline: true } : undefined),
     log: () => {},
   };
@@ -223,7 +223,10 @@ describe("K3 : la liste et la création", () => {
     expect(patched.status).toBe(200);
     const fil = (await (await as("alex", "GET", `/fils/${id}`)).json()) as Record<string, unknown>;
     expect(fil).toMatchObject({ mode: "code", memoire: "partagee", modele: "grand", effort: "high" });
-    expect(((await (await as("alex", "GET", "/fils/modeles")).json()) as { modeles: string[] }).modeles).toEqual(["m", "grand"]);
+    const modeles = (await (await as("alex", "GET", "/fils/modeles")).json()) as { modeles: string[]; choix: Array<{ id: string; nom: string }> };
+    expect(modeles.modeles).toEqual(["m", "grand", "igor-local"]);
+    expect(modeles.choix).toContainEqual({ id: "igor-local", nom: "Igor local" });
+    expect(modeles.choix).toContainEqual({ id: "grand", nom: "grand" });
   });
 
   it("sans propriétaire réglé, personne n'a les droits du propriétaire", async () => {

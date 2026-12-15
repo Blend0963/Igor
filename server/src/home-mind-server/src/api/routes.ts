@@ -1,3 +1,4 @@
+import { DecoupePhrases } from "../llm/phrases-flux.js";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import multer from "multer";
@@ -639,6 +640,7 @@ export function createRouter(
       if (dite) {
         voixMaison(res, parsed.data.isVoice === true, request.conversationId, "fin", dite);
         send("chunk", { text: dite });
+        if (style.isVoice) send("phrase", { text: dite });
         res.write(`event: done\ndata: ${JSON.stringify({ response: dite, toolsUsed: [], factsLearned: 0, actions: [] })}\n\n`);
         res.end();
         return;
@@ -651,6 +653,8 @@ export function createRouter(
         .catch((err) => console.warn("[title] not saved:", err instanceof Error ? err.message : err));
       const live = track(request);
       const voix = await piecesDeLaVoix(res, parsed.data.isVoice === true, request.conversationId);
+      // Dit à voix haute : chaque phrase complète part aussi seule (`phrase`), pour que la synthèse commence tôt.
+      const phrases = style.isVoice ? new DecoupePhrases((text) => send("phrase", { text })) : undefined;
       let response;
       try {
         response = await llm.chat(
@@ -667,8 +671,8 @@ export function createRouter(
             ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
           {
-            onTurn: () => { live?.newTurn(); send("turn", {}); },
-            onChunk: (chunk: string) => { live?.chunk(chunk); send("chunk", { text: chunk }); },
+            onTurn: () => { phrases?.finir(); live?.newTurn(); send("turn", {}); },
+            onChunk: (chunk: string) => { live?.chunk(chunk); send("chunk", { text: chunk }); phrases?.pousser(chunk); },
             onStatus: (text: string) => { live?.status(text); send("status", { text }); },
             onTool: (t) => { send("tool", t); },
           }
@@ -679,6 +683,7 @@ export function createRouter(
       } finally {
         live?.finish();
       }
+      phrases?.finir();
       recordUsage(request.userId, request.conversationId, response.usage);
       if (!versMur(res, parsed.data.isVoice === true, request.conversationId, request.message, response.response, response.composition)) voix.pieces?.fin?.();
       await titled;

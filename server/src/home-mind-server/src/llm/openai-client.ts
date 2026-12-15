@@ -1,3 +1,4 @@
+import { choisirParole, clientParole, consigneParole, ligneTemps, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -356,6 +357,15 @@ export class OpenAIChatEngine implements IChatEngine {
     // Images need a model that sees; none of the local ones does yet.
     // In the car (request.situation), the online model: it reads any wording of a destination.
     const local = this.local && !scope.isThread && !request.images?.length && !request.situation && !request.pieces ? this.local : undefined;
+    // La parole locale (llm/parole-locale.ts) : ce qui est dit à voix haute quand le rôle « voix » est local, ou un fil
+    // « Igor local ». Avec le modèle local (les mains), elle répond pour lui (askOnline) ; sinon elle mène le tour.
+    const usageParole = choisirParole({ modeleDemande: request.model, dit: !written && (isVoice || request.spoken === true), images: Boolean(request.images?.length), prewarm: request.prewarm });
+    const parole = usageParole ? { client: clientParole(paroleUrl()!, this.config.localLlmKey), model: paroleModele() } : undefined;
+    let paroleTour = local ? undefined : parole;
+    // La parole n'a pas répondu à temps : le modèle en ligne a pris le tour (la réponse le dit, champ `repli`).
+    let repli = false;
+    // Qui a dit la réponse : la maison (les mains seules, la parole) ou le modèle en ligne.
+    let reponduLocal = false;
 
     // 0. A spoken sentence that names Igor after its opening may only talk
     // about it ("c'est Igor qui a éteint"): a small call decides, alongside
@@ -439,7 +449,7 @@ export class OpenAIChatEngine implements IChatEngine {
       : undefined;
     const systemPrompt = localPrompt
       ? ""
-      : buildSystemPromptText(factContents, written ? "thread" : isVoice, customPrompt, deviceCheatSheet, homeLayout, language, this.config.ttsVoiceGender, scope.facts) +
+      : buildSystemPromptText(factContents, written ? "thread" : isVoice, paroleTour ? [customPrompt?.trim(), consigneParole(!written)].filter(Boolean).join("\n\n") : customPrompt, deviceCheatSheet, homeLayout, language, this.config.ttsVoiceGender, scope.facts) +
         (request.situation ? `\n\n## Right now\n${request.situation}` : "") +
         (compositeur && situationEcran(request) ? `\n\n## The screen\n${situationEcran(request)}` : "");
 
@@ -628,12 +638,12 @@ export class OpenAIChatEngine implements IChatEngine {
     // on the main model.
     // A model or thinking level picked in the panel wins over both.
     const fastModel =
-      !local && !lean && !request.model && this.config.fastModel && isSimpleRequest({ message, hasImages: Boolean(request.images?.length) })
+      !local && !paroleTour && !lean && !request.model && this.config.fastModel && isSimpleRequest({ message, hasImages: Boolean(request.images?.length) })
         ? this.config.fastModel
         : undefined;
     // The model a failed call falls back to: none for the local one.
     const mainModel = local?.model ?? this.config.llmModel;
-    let model = local ? local.model : request.model ?? fastModel ?? this.config.llmModel;
+    let model = local ? local.model : paroleTour ? paroleTour.model : modeleEnLigne(request.model) ?? fastModel ?? this.config.llmModel;
     // An explicit reasoning level chosen in the panel wins. Otherwise,
     // threadReasoning is the ceiling and ordinary chat adapts down to avoid
     // paying for deep reasoning on greetings and straightforward questions.
@@ -641,7 +651,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ? selectThreadReasoning(message, this.config.threadReasoning)
       : undefined;
     // The local server runs with thinking off (ear/tools/llm/install.sh).
-    let effort = local ? undefined : request.reasoning
+    let effort = local || paroleTour ? undefined : request.reasoning
       ?? (fastModel
         ? "none"
         : written
@@ -718,7 +728,8 @@ export class OpenAIChatEngine implements IChatEngine {
           tools: lecturePrivee || toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools,
           effort,
           model,
-          client: local?.client,
+          client: local?.client ?? paroleTour?.client,
+          parole: Boolean(paroleTour),
           signal,
           toolChoice,
           isThread: written,
@@ -737,7 +748,11 @@ export class OpenAIChatEngine implements IChatEngine {
         if (local) localModelMs += Date.now() - callStart;
         // A fast model that is misspelled or unavailable must not cost the
         // user an answer: fall back to the main model for the rest of the turn.
-        if (local || model === this.config.llmModel || signal?.aborted) throw error;
+        if (local || (model === this.config.llmModel && !paroleTour) || signal?.aborted) throw error;
+        if (paroleTour) {
+          paroleTour = undefined;
+          repli = true;
+        }
         console.warn(`[route] ${model} failed (${error instanceof Error ? error.message : error}); using ${this.config.llmModel}`);
         model = this.config.llmModel;
         effort = written ? threadEffort : this.config.reasoningEffort ?? (isVoice ? "none" : undefined);
@@ -941,6 +956,7 @@ export class OpenAIChatEngine implements IChatEngine {
           const said = orderReply === "sentence" && plainSentence ? plainSentence : "";
           console.log(`[route] done locally, nothing for ${this.config.llmModel}${said ? `; said: ${said}` : ""}`);
           if (said) speak(said);
+          reponduLocal = true;
           localSilent = !said;
           if (localSilent) silentRecord = plainSentence ?? "C'est fait.";
           trace.push({ step: "en ligne", detail: said ? "rien envoyé · phrase dite sur place" : "rien envoyé · ligne « - »", where: "none" });
@@ -963,9 +979,14 @@ export class OpenAIChatEngine implements IChatEngine {
             fallback: plainSentence ?? GENERAL_UNAVAILABLE,
             timeoutMs: tag === "dire" && plainSentence ? DONE_TIMEOUT_MS : undefined,
             toolCtx,
+            ...(parole ? { parole } : {}),
           });
           turnUsage.add(reply.usage);
-          trace.push({ step: "mistral", detail: `${this.answerModel(isVoice)} · ligne « >${tag} »`, ms: Date.now() - onlineStart, where: "online" });
+          if (reply.repli) repli = true;
+          if (reply.parole) reponduLocal = true;
+          trace.push(reply.parole
+            ? { step: "parole", detail: `${parole!.model} · ligne « >${tag} »`, ms: Date.now() - onlineStart, where: "local" }
+            : { step: "mistral", detail: `${this.answerModel(isVoice)} · ligne « >${tag} »${reply.repli ? " · repli" : ""}`, ms: Date.now() - onlineStart, where: "online" });
           result = { text: reply.text, finishReason: "stop", toolCalls: [], usage: undefined };
         }
       }
@@ -987,6 +1008,7 @@ export class OpenAIChatEngine implements IChatEngine {
         // is the point of having one.
         console.warn(`[llm] local model ${local!.model} did not answer (${error instanceof Error ? error.message : error})`);
         localDown = true;
+        reponduLocal = true;
         result = { text: LOCAL_UNAVAILABLE, finishReason: "stop", toolCalls: [], usage: undefined };
         onChunk?.(LOCAL_UNAVAILABLE);
       } else {
@@ -1026,6 +1048,10 @@ export class OpenAIChatEngine implements IChatEngine {
         `model_start=${modelStartedAt - startedAt}ms first_text=${firstTextAt ? `${firstTextAt - startedAt}ms` : "none"} ` +
         `total=${Date.now() - startedAt}ms${lean ? " lean" : ""}`
     );
+    if (!local && paroleTour) reponduLocal = true;
+    const modeleTour: "local" | "en_ligne" = reponduLocal ? "local" : "en_ligne";
+    // La mesure du temps (lot 2) : chaque tour dit, pour comparer avant et après le passage en local.
+    if (!written && (isVoice || request.spoken === true)) console.log(ligneTemps(modeleTour, Date.now() - startedAt, repli));
 
     // 6. Store assistant response
     if (effectiveConversationId && (responseText || silentRecord)) {
@@ -1095,6 +1121,8 @@ export class OpenAIChatEngine implements IChatEngine {
       ...(localSilent && response === "" ? { silent: true } : {}),
       ...(local && trace.length ? { trace: this.fullTrace(trace, local.model, localModelMs, addresseeMs) } : {}),
       ...(composition ? { composition } : {}),
+      modele: modeleTour,
+      ...(repli ? { repli: true } : {}),
     };
   }
 
@@ -1211,17 +1239,20 @@ export class OpenAIChatEngine implements IChatEngine {
     timeoutMs?: number;
     /** For the web search the online model may run. */
     toolCtx?: ToolContext;
-  }): Promise<{ text: string; usage?: TokenUsage }> {
-    const { isVoice, signal, fallback } = opts;
-    const model = this.answerModel(isVoice);
+    /** La parole locale (llm/parole-locale.ts) : elle répond d'abord ; muette à temps, le modèle en ligne (repli). */
+    parole?: { client: OpenAI; model: string };
+  }): Promise<{ text: string; usage?: TokenUsage; parole?: true; repli?: true }> {
+    const { isVoice, signal, fallback, parole } = opts;
+    const model = parole ? parole.model : this.answerModel(isVoice);
     // Without today's date it took "cette année" for the year it was trained
     // in, and searched the web for the wrong one.
     const now = `Date et heure actuelles : ${formatDateTimeWithOffset().display}.`;
-    const system = [opts.persona?.trim(), opts.instructions, now].filter(Boolean).join("\n\n");
+    const system = [opts.persona?.trim(), parole ? consigneParole(true) : "", opts.instructions, now].filter(Boolean).join("\n\n");
     const controller = new AbortController();
+    let expired = false;
     const stop = () => controller.abort();
     signal?.addEventListener("abort", stop, { once: true });
-    let timer = opts.timeoutMs ? setTimeout(stop, opts.timeoutMs) : undefined;
+    let timer = opts.timeoutMs ? setTimeout(() => { expired = true; stop(); }, opts.timeoutMs) : undefined;
     let text = "";
     const say = (chunk: string) => {
       text += chunk;
@@ -1231,8 +1262,10 @@ export class OpenAIChatEngine implements IChatEngine {
     // It searches the web itself when its own knowledge is not enough (news,
     // anything recent): only the query leaves, as with any web search.
     // Never once the turn read the phone: the brief carries what was read.
-    const webTools = process.env.MISTRAL_API_KEY && !opts.toolCtx?.lecturePrivee
-      ? openAIToolsFor("voice").filter((t) => t.type === "function" && t.function.name === "web_search")
+    // La parole a aussi les sources d'Igor (actualités, bourse, lecture d'un article), comme un tour d'appareil.
+    const allowed: ReadonlySet<string> = parole ? PAROLE_OUTILS_BREF : new Set(["web_search"]);
+    const webTools = (parole || process.env.MISTRAL_API_KEY) && !opts.toolCtx?.lecturePrivee
+      ? openAIToolsFor("voice").filter((t) => t.type === "function" && allowed.has(t.function.name))
       : [];
     const messages: OpenAI.ChatCompletionMessageParam[] = [
       { role: "system", content: system },
@@ -1243,8 +1276,9 @@ export class OpenAIChatEngine implements IChatEngine {
         // Kept on the follow-up call too (the history holds the search call);
         // noTools forbids a second search.
         tools: webTools,
-        effort: "none",
+        effort: parole ? undefined : "none",
         model,
+        ...(parole ? { client: parole.client, parole: true } : {}),
         signal: controller.signal,
         maxSentences: opts.maxSentences,
       });
@@ -1257,21 +1291,28 @@ export class OpenAIChatEngine implements IChatEngine {
         timer = undefined;
         messages.push({ role: "assistant", content: result.text || null, tool_calls: result.toolCalls });
         for (const tc of result.toolCalls) {
-          const found = tc.function.name === "web_search" && opts.toolCtx
-            ? await handleToolCall(this.ha, "web_search", parseArgs(tc), opts.toolCtx)
-            : { error: "Only web_search is available here." };
-          console.log(`[route] ${model} searched the web: ${String(parseArgs(tc).query ?? "").slice(0, 80)}`);
+          const found = allowed.has(tc.function.name) && opts.toolCtx
+            ? await handleToolCall(this.ha, tc.function.name, parseArgs(tc), opts.toolCtx)
+            : { error: `Only ${[...allowed].join(", ")} available here.` };
+          console.log(`[route] ${model} called ${tc.function.name}: ${String(parseArgs(tc).query ?? "").slice(0, 80)}`);
           messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(found) });
         }
         result = await ask(true);
         usage.add(result.usage);
       }
-      if (text.trim()) return { text, usage: usage.totals() };
+      if (text.trim()) return { text, usage: usage.totals(), ...(parole ? { parole: true as const } : {}) };
       throw new Error("empty reply");
     } catch (error) {
       if (signal?.aborted) throw error;
       console.warn(`[route] ${model} did not answer for the local model (${error instanceof Error ? error.message : error})`);
-      if (text) return { text };
+      if (text) return { text, ...(parole ? { parole: true as const } : {}) };
+      if (parole && !expired) {
+        // La parole est muette : le modèle en ligne répond, et la réponse le dit (champ, pas une phrase).
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        const online = await this.askOnline({ ...opts, parole: undefined });
+        return { ...online, repli: true };
+      }
       opts.onChunk?.(fallback);
       return { text: fallback };
     } finally {
@@ -1323,6 +1364,8 @@ export class OpenAIChatEngine implements IChatEngine {
       model?: string;
       /** Another endpoint than the configured one (the local model). */
       client?: OpenAI;
+      /** That endpoint is the local speech model (llm/parole-locale.ts): it answers, so no tool-call cap. */
+      parole?: boolean;
       signal?: AbortSignal;
       isThread?: boolean;
       /** Spoken replies: the most whole sentences read out (llm/lean.ts). */
@@ -1343,7 +1386,7 @@ export class OpenAIChatEngine implements IChatEngine {
     const model = opts.model ?? this.config.llmModel;
     // The local model writes tool calls, not answers: a small cap keeps a
     // model that starts talking from costing seconds.
-    const cap = opts.client ? LOCAL_OUTPUT_CAP : this.maxOutputTokens(isVoice, Boolean(opts.isThread));
+    const cap = opts.client && !opts.parole ? LOCAL_OUTPUT_CAP : this.maxOutputTokens(isVoice, Boolean(opts.isThread));
     const tools = opts.tools ?? openAIToolsFor(isVoice ? "voice" : "text");
     const startedAt = Date.now();
     const client = opts.client ?? this.client;
@@ -1359,7 +1402,7 @@ export class OpenAIChatEngine implements IChatEngine {
           withPromptCacheKey(model, cacheKey, (cache) =>
           client.chat.completions.create({
             model: model,
-            ...(opts.client ? LOCAL_SAMPLING : {}),
+            ...(opts.client ? (opts.parole ? PAROLE_SAMPLING : LOCAL_SAMPLING) : {}),
             ...capParam,
             ...reasoning,
             ...cache,
