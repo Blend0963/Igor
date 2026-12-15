@@ -32,6 +32,7 @@ import { PhrasesMusique } from "../musique/phrases.js";
 import { BaisseMusique } from "../musique/baisse.js";
 import { RelaisImages } from "./lecture/images.js";
 import { PagesMur } from "./lecture/pages.js";
+import { PageOuverte } from "./lecture/page-ouverte.js";
 import { mountLecture } from "./lecture/routes.js";
 import { Bureau, mountBureau, phraseBureau } from "./bureau.js";
 import { mountPontMur, mountPontSite, Pont } from "./pont.js";
@@ -48,6 +49,10 @@ export interface B2 {
   /** Les routes du mur (sous `/site/app/mur/api`), avec le plafond du jour de la toile. */
   routeurMur: (plafond: { prendre: () => boolean }) => Router;
   niveau1: Niveau1[];
+  /** La page web ouverte sur chaque mur (croquis 136) : l'agent la dit fermée, la clé retirée la ferme. */
+  pagesOuvertes: PageOuverte;
+  /** L'ordre `fermer_page` à un mur (rend le nombre d'appareils atteints). */
+  fermerPage: (appareil: string) => number;
   /** Les routes de la porte « site » (`/site/api`). */
   monterSite: (router: Router) => void;
   /** La voix de la maison (api/routes.ts) : la musique baisse puis revient. */
@@ -83,6 +88,8 @@ export function brancherB2(o: {
   const ma = new MusicAssistant(o.ha, process.env, detecteur ? () => detecteur.entree() : undefined);
   const lecteur = new Lecteur(ma);
   const images = new RelaisImages({ ...(o.ha.picture ? { picture: (p: string) => o.ha.picture!(p) } : {}) });
+  const pagesOuvertes = new PageOuverte();
+  const fermerPage = (appareil: string): number => o.messages?.order(appareil, { kind: "fermer_page", value: null }) ?? 0;
   const pages = new PagesMur(o.dataDir ? path.join(o.dataDir, "mur-pages.json") : undefined);
   const bureau = new Bureau();
   const pont = new Pont();
@@ -176,12 +183,14 @@ export function brancherB2(o: {
         if (geste && !role.son) { res.status(403).json({ ok: false, error: "refuse" }); return undefined; }
         return `mur:${String(res.locals.murDevice ?? "?")}`;
       });
-      mountLecture(r, "/toile", { pages, images, ...(o.resoudre ? { resoudre: o.resoudre } : {}), ...(o.oneShot ? { oneShot: o.oneShot } : {}), prendre: () => plafond.prendre(), envoyer, log }, (req, res) => (mur(req, res) ? `mur:${String(res.locals.murDevice ?? "?")}` : undefined));
+      mountLecture(r, "/toile", { pages, images, ...(o.resoudre ? { resoudre: o.resoudre } : {}), ...(o.oneShot ? { oneShot: o.oneShot } : {}), prendre: () => plafond.prendre(), envoyer, ouvertes: pagesOuvertes, fermer: (_req, res) => (typeof res.locals.murDevice === "string" ? fermerPage(res.locals.murDevice) : 0), log }, (req, res) => (mur(req, res) ? `mur:${String(res.locals.murDevice ?? "?")}` : undefined));
       mountBureau(r, { bureau, ...(o.notes ? { notes: o.notes } : {}), personne: personneDuMur, fuseau: o.fuseau, log }, (req, res) => !!mur(req, res));
       mountPontMur(r, pont, personneDuMur, log);
       return r;
     },
     niveau1,
+    pagesOuvertes,
+    fermerPage,
     monterSite: (router) => {
       mountMusique(router, "/musique/lecteur", { ma, lecteur, images, ha: o.ha, log }, (req, res) => droitSon(req, res, "site", o.proprietaire(), log)?.cle);
       mountPontSite(router, pont, log);

@@ -3,7 +3,9 @@
  * mur sous `/site/app/mur/api`, après son identité, qui pose `req.role` (le rôle effectif,
  * recalculé à chaque demande selon la clé).
  *
- *   POST /toile/demander {question: 1..500, ecran?: ≤ 1 200 gardés} → { plan }
+ *   POST /toile/demander {question: 1..500, ecran?: ≤ 1 200 gardés} → { plan, moteur: {qui, libelle}, recent_id? }
+ *     `moteur` : ce qui a VRAIMENT répondu (site/mur/moteur.ts) : « parole » (la parole locale), « mistral », ou « autre »
+ *     (règle écrite sans modèle, autre fournisseur, ou rien de dit) ; `libelle` est le texte que le mur affiche tel quel.
  *     Le plan est au format des pièces d'Igor (site/toile-pieces.ts PlanToile, docs/pieces-igor.md).
  *     D'abord la question en attente (« la troisième », « oui », un choix nommé : 1 min, par mur,
  *     pieces/question-attente.ts) ; puis le niveau 1 (règles écrites, gratuit : minuteur, calcul,
@@ -39,6 +41,7 @@ import type { ContexteResolution, EtatHa } from "../pieces/resolveurs.js";
 import { lieuxMeteo, meteoDuLieu } from "../pieces/resolveurs-base.js";
 import type { EnCoursMur } from "./mur/en-cours.js";
 import { QuestionsEnAttente } from "../pieces/question-attente.js";
+import { MOTEUR_INCONNU, MOTEUR_REGLES, type Moteur } from "./mur/moteur.js";
 
 export interface ToileDeps {
   oneShot: OneShot;
@@ -47,7 +50,7 @@ export interface ToileDeps {
    * `o.ecran` le résumé de ce que montre la toile, `o.types` les types de pièces que la page dessine. Rend le
    * texte, ou le texte et la composition du tour.
    */
-  repondre: (question: string, role: Role, appareil?: string, o?: { ecran?: string; types?: TypePiece[] }) => Promise<string | { texte: string; composition?: Composition }>;
+  repondre: (question: string, role: Role, appareil?: string, o?: { ecran?: string; types?: TypePiece[] }) => Promise<string | { texte: string; composition?: Composition; moteur?: Moteur }>;
   catalogue: (role: Role) => SceneCard[];
   lisible: (role: Role, entityId: string) => boolean;
   readState: LireEtat;
@@ -298,7 +301,7 @@ export function createToileRouter(d: ToileDeps): Router {
       const plein = await remplir(p, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
       const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
-      res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
+      res.json({ plan: pourLeRole(plein, cartes), moteur: MOTEUR_REGLES, ...(recent_id ? { recent_id } : {}) });
       return;
     }
     // Le niveau 1 qui sort de la maison (le réglage des passages, un trajet) appelle igor-geo : il passe sous les mêmes
@@ -321,7 +324,7 @@ export function createToileRouter(d: ToileDeps): Router {
         const plein = await remplir(reglage, contexteMur(d, role, cartes, appareil));
         d.tableau.publier(plein, "mur");
         const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
-        res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
+        res.json({ plan: pourLeRole(plein, cartes), moteur: MOTEUR_REGLES, ...(recent_id ? { recent_id } : {}) });
         return;
       }
     }
@@ -331,7 +334,7 @@ export function createToileRouter(d: ToileDeps): Router {
       const plein = await remplir(simple, contexteMur(d, role, cartes));
       d.tableau.publier(plein, "mur");
       const recent_id = appareil ? noterPlan(d, appareil, question, plein) : undefined;
-      res.json({ plan: pourLeRole(plein, cartes), ...(recent_id ? { recent_id } : {}) });
+      res.json({ plan: pourLeRole(plein, cartes), moteur: MOTEUR_REGLES, ...(recent_id ? { recent_id } : {}) });
       return;
     }
     if (!admettre()) return;
@@ -341,10 +344,12 @@ export function createToileRouter(d: ToileDeps): Router {
     if (reponseAttendue && appareil) questions.oublier(appareil);
     let reponse: string;
     let composition: Composition | undefined;
+    let moteur: Moteur = MOTEUR_INCONNU;
     try {
       const r = await d.repondre(reponseAttendue ?? question, role, appareil, { ...(ecran ? { ecran } : {}), types });
       reponse = typeof r === "string" ? r : r.texte;
       composition = typeof r === "string" ? undefined : r.composition;
+      if (typeof r !== "string" && r.moteur) moteur = r.moteur;
     } catch (e) {
       // Un tour refusé avant le modèle ne compte pas : il est rendu aux deux plafonds. Un tour qui a échoué
       // après des appels au modèle (délai, boucle d'outils) a déjà coûté : il reste compté.
@@ -376,7 +381,7 @@ export function createToileRouter(d: ToileDeps): Router {
       const choix = Array.isArray(q.ref.choix) ? (q.ref.choix as Array<{ texte?: unknown }>).map((c) => String(c.texte ?? "")).filter(Boolean) : [];
       questions.poser(appareil, { question: String(q.ref.question ?? ""), choix });
     }
-    res.json({ plan: pourLeRole(plan, d.catalogue(role)), ...(recent_id ? { recent_id } : {}) });
+    res.json({ plan: pourLeRole(plan, d.catalogue(role)), moteur, ...(recent_id ? { recent_id } : {}) });
   });
 
   router.get("/toile/meteo", async (req: AvecRole, res: Response) => {

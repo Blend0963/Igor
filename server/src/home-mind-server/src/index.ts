@@ -561,7 +561,7 @@ if (siteRolesFile && siteProxies.length) {
         const son = droits?.son === true || user === coeur.proprietaire();
         const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}), ...(droits?.pieces ? { pieces: droits.pieces } : {}) });
         coeur.compterTour("site", user, r.usage);
-        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}), ...(r.aiguille ? { aiguille: true } : {}) };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}), ...(r.aiguille ? { aiguille: true } : {}), ...(r.usage?.model ? { nomModele: r.usage.model } : {}) };
       },
       ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
       ...(stt ? { transcribe: (audio: Buffer, mime: string) => stt.transcribe(audio, mime, mime.includes("wav") ? "audio.wav" : mime.includes("mp4") ? "audio.mp4" : "audio.webm", "fr") } : {}),

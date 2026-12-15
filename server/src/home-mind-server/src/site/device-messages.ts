@@ -105,6 +105,9 @@ const orderSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ouvrir"), value: z.string().regex(PAGE) }).strict(),
   // Shown by the phone in a notification, with « Ouvrir » or « Copier ».
   z.object({ kind: z.literal("lien"), value: z.string().max(2000).refine(isHttpsLink) }).strict(),
+  // Le mur : ferme la fenêtre web ouverte par « lien » (croquis 136). Ne part que par le site (la toile du mur,
+  // la clé retirée) ; pas dans ORDER_KINDS, donc jamais par l'API externe.
+  z.object({ kind: z.literal("fermer_page"), value: none }).strict(),
   // La voiture (l'autoradio) : effacer ou relire les défauts. Ne part qu'aux rôles `vehicle`.
   z.object({ kind: z.literal("obd"), value: z.enum(["effacer", "relire"]) }).strict(),
   z.object({ kind: z.literal("texte"), value: z.string().refine((v) => Array.from(v).length <= TEXT_MAX).transform((v) => cleanText(v, TEXT_MAX, true)).refine((v) => v.length > 0) }).strict(),
