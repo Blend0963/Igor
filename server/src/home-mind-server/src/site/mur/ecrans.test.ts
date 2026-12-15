@@ -91,7 +91,7 @@ beforeEach(async () => {
     recentId: () => recentCourant,
     rouvrir: async (_r, _a, rec) => (rouvertes.push(rec), { v: 1, phrase: rec.phrase, pieces: [], suite: [], niveau: 2, raison: "récent" }),
     envoyerDestination: (personne, d) => { envois.push({ personne, d }); return 1; },
-    regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5 }),
+    regles: () => ({ lumieres: ["light.salon"], volets: [], delai_s: 120, roles: ["mur"], cle_retiree_min: 5, role_mur: "mur", relance_min: 10 }),
     eteindreEcran: async (a) => { if (!accuseEcran) { veilles.push(a); return "accuse"; } return accuseEcran; },
     fiches,
     now: () => horloge,
