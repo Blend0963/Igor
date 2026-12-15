@@ -124,7 +124,9 @@ export function rechaufferParole(
       { timeout: RECHAUFFAGE_DELAI_MS, maxRetries: 0 }
     ))
     .then(() => {
-      log(`[parole] réchauffée en ${Math.round((Date.now() - debut) / 1000)} s`);
+      // Déjà en mémoire, c'est l'affaire d'un instant : rien à dire.
+      const s = Math.round((Date.now() - debut) / 1000);
+      if (s >= 2) log(`[parole] réchauffée en ${s} s`);
       return true;
     })
     .catch((e: unknown) => {
@@ -136,7 +138,41 @@ export function rechaufferParole(
     });
 }
 
+type DemandeParole = Parameters<typeof rechaufferParole>[0];
+
+/** L'entretien : toutes les 10 min, relire les dernières demandes (une par conversation, 3 au plus). */
+export const ENTRETIEN_MS = 10 * 60_000;
+const PAROLES_GARDEES = 3;
+const dernieres = new Map<string, DemandeParole>();
+let entretien: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Garde la dernière demande faite à la parole pour une conversation (en mémoire seulement). Toutes les 10 min,
+ * elles sont relues une à une : si la consigne est encore en mémoire chez llama.cpp, c'est l'affaire d'un instant
+ * et la carte graphique ne travaille pas ; si elle a été perdue (redémarrage, une autre consigne à sa place), elle
+ * est relue avant que la personne ne pose sa question.
+ */
+export function retenirParole(cle: string, demande: DemandeParole): void {
+  dernieres.delete(cle);
+  dernieres.set(cle, demande);
+  while (dernieres.size > PAROLES_GARDEES) dernieres.delete(dernieres.keys().next().value as string);
+  if (!entretien) {
+    entretien = setInterval(() => void entretenirParole(), ENTRETIEN_MS);
+    entretien.unref?.();
+  }
+}
+
+/** Relit les demandes gardées, l'une après l'autre. */
+export async function entretenirParole(log?: (ligne: string) => void): Promise<number> {
+  let faites = 0;
+  for (const d of [...dernieres.values()]) if (await rechaufferParole(d, log)) faites++;
+  return faites;
+}
+
 /** Pour les essais. */
 export function oublierRechauffage(): void {
   rechauffageEnCours = false;
+  dernieres.clear();
+  if (entretien) clearInterval(entretien);
+  entretien = undefined;
 }
