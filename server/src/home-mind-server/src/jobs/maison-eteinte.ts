@@ -26,6 +26,8 @@ export const reglesSchema = z.object({
   delai_s: z.number().positive().default(120),
   roles: z.array(z.string().min(1)).default(["mur", "tablette"]),
   cle_retiree_min: z.number().positive().default(5),
+  /** Tant que la maison reste éteinte, l'ordre « off » est renouvelé à cette cadence (une tablette hors ligne le rate). */
+  relance_min: z.number().positive().default(10),
   /** Entités d'alarme, lues par le régisseur de la toile. */
   alarmes: z.array(z.string().min(1)).optional(),
 });
@@ -88,6 +90,7 @@ export function reveillee(etats: Etats, regles: ReglesMaison): boolean {
 export class MaisonEteinte {
   private depuis: number | undefined; // début de la période « éteinte »
   private episodeEnvoye = false;
+  private derniereExtinction: number | undefined; // l'heure du dernier « off » de la règle (relancé tant que la maison dort)
   private cleDepuis: number | undefined; // début de la période « clé non on »
   private clePrecedente: EtatCle | undefined;
   private lumieres = new Map<string, string | undefined>();
@@ -150,6 +153,7 @@ export class MaisonEteinte {
     if (!vide) {
       this.depuis = undefined;
       this.episodeEnvoye = false;
+      this.derniereExtinction = undefined;
     } else this.depuis ??= t;
 
     if (reveil) {
@@ -164,7 +168,16 @@ export class MaisonEteinte {
 
     if (vide && !this.episodeEnvoye && this.depuis !== undefined && t - this.depuis >= this.regles.delai_s * 1000) {
       this.episodeEnvoye = true;
+      this.derniereExtinction = t;
       for (const r of roles) this.envoyer(sorties, r, "off");
+    } else if (vide && this.episodeEnvoye && this.derniereExtinction !== undefined && t - this.derniereExtinction >= this.regles.relance_min * 60_000) {
+      // Un ordre ne vit que 2 minutes dans la file d'un appareil : une tablette dont le flux était fermé (veille
+      // d'Android) ne l'a jamais reçu. Tant que la maison dort, on le redit, sans rien rallumer.
+      this.derniereExtinction = t;
+      for (const r of roles) {
+        this.dernier.delete(r);
+        this.envoyer(sorties, r, "off");
+      }
     }
     if (this.cleDepuis !== undefined && t - this.cleDepuis >= this.regles.cle_retiree_min * 60_000) {
       for (const r of roles) this.envoyer(sorties, r, "off");

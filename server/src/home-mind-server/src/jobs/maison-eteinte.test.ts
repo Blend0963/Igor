@@ -45,6 +45,34 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([]);
   });
 
+  it("maison toujours éteinte : l'ordre off est renouvelé toutes les 10 min (une tablette dont le flux était fermé le reçoit enfin)", () => {
+    let t = 0;
+    const m = maison();
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    t = 120_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    t = 120_000 + 599_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t = 120_000 + 600_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    t += 300_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    t += 300_000;
+    expect(me.tick(m.lire, "on")).toEqual(off);
+    // la maison se réveille : on, puis plus aucune relance
+    m.e["light.a"] = "on";
+    expect(me.tick(m.lire, "on")).toEqual(on);
+    t += 3_600_000;
+    expect(me.tick(m.lire, "on")).toEqual([]);
+  });
+
+  it("relance_min : réglable, et sans objet quand la maison n'est pas éteinte", () => {
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], delai_s: 10, relance_min: 1 });
+    expect(r.relance_min).toBe(1);
+    expect(regles.relance_min).toBe(10);
+  });
+
   it("unknown ou volet opening : aucun ordre", () => {
     let t = 0;
     const m = maison({ "light.a": "unknown" });
