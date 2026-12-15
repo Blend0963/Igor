@@ -194,4 +194,13 @@ describe("dans la maison", () => {
     await attendre();
     expect(dites).toEqual(["appel", "rappel"]);
   });
+
+  it("pendant l'appel, l'alarme, la fumée et les fuites passent quand même", async () => {
+    const dites: string[] = [];
+    verrouAnnonces(true);
+    for (const sorte of ["alarme", "fumee", "fuite"]) expect(await direAnnonce(sorte, "Urgent", async () => { dites.push(sorte); })).toBe("dite");
+    expect(dites).toEqual(["alarme", "fumee", "fuite"]);
+    verrouAnnonces(false);
+    await attendre();
+  });
 });

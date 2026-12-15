@@ -29,7 +29,8 @@ import type { NotesStore } from "../notes/store.js";
 import { cases } from "../notes/markdown.js";
 import { resoudreAgenda, trouverListe } from "../pieces/resolveurs-vie.js";
 
-export const URGENTES = new Set(["appel", "alarme", "fumee", "fumée", "fuite", "eau", "sonnette", "securite", "alerte"]);
+export { URGENTES } from "./annonces-maison.js";
+import { URGENTES } from "./annonces-maison.js";
 export const RETENUES_MAX = 20;
 
 export interface Seance { debut: number; travail: number; pause: number }
