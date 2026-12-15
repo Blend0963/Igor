@@ -1,4 +1,4 @@
-import { choisirParole, clientParole, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
+import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -394,6 +394,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // it by meaning, and the morning briefing only its last messages.
     const historyWindow = local
       ? LOCAL_HISTORY
+      : paroleTour
+      ? Math.min(PAROLE_HISTORIQUE, scope.historyWindow)
       : !lean
       ? scope.historyWindow
       : effectiveConversationId === BRIEFING_THREAD_ID
@@ -560,7 +562,8 @@ export class OpenAIChatEngine implements IChatEngine {
     );
     // The local model also hands the online one the memories a reply needs.
     const allowed = new Set(allTools.map((t) => (t.type === "function" ? t.function.name : "")));
-    const tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : allTools;
+    // La parole locale reçoit une consigne légère (llm/parole-locale.ts) ; repliée en ligne, le tour retrouve tout.
+    let tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : paroleTour ? outilsParole(allTools) : allTools;
     // A turn that may read the watch's health log (offered, called, or `santePour` set) is kept out of the
     // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
     const santeEnJeu = (): boolean =>
@@ -723,10 +726,12 @@ export class OpenAIChatEngine implements IChatEngine {
       turnText = "";
       const callStart = Date.now();
       // Once the phone was read: no sending, no web, no lasting task for the rest of the turn (llm/phone-tools.ts).
-      const callTools = lecturePrivee || toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools;
+      const outilsDe = () => (lecturePrivee || toolCtx.lecturePrivee ? toolsAfterPhoneRead(tools, (t) => (t.type === "function" ? t.function.name : "")) : tools);
+      const callTools = outilsDe();
       const once = () =>
         this.streamCompletion(messages, isVoice, sink, forceAnswer, conversationId || effectiveConversationId, cacheKey, {
-          tools: callTools,
+          // Read at each call: a fallback online gets the whole tool list back.
+          tools: outilsDe(),
           effort,
           model,
           client: local?.client ?? paroleTour?.client,
@@ -759,6 +764,7 @@ export class OpenAIChatEngine implements IChatEngine {
             void rechaufferParole(demande);
           }
           paroleTour = undefined;
+          tools = allTools;
           repli = true;
         }
         console.warn(`[route] ${model} failed (${error instanceof Error ? error.message : error}); using ${this.config.llmModel}`);

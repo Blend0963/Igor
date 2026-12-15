@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { choisirParole, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
+import { choisirParole, outilsParole, PAROLE_HISTORIQUE, PAROLE_OUTILS_RETIRES, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
 
 const URL = { LOCAL_SPEECH_URL: "http://192.0.2.10:8182" };
 
@@ -99,5 +99,20 @@ describe("entretien de la parole", () => {
 
   it("rien de gardé : rien à relire", async () => {
     expect(await entretenirParole(() => {})).toBe(0);
+  });
+});
+
+describe("la parole légère", () => {
+  const outil = (name: string) => ({ type: "function" as const, function: { name, parameters: {} } });
+  it("retire les outils rares et lourds, garde ceux du quotidien", () => {
+    const noms = outilsParole(["call_service", "get_state", "search_entities", "web_search", "actualites", "schedule_task", "create_automation", "car_navigate", "get_history", "get_statistics", "forget_memory", "notify_when"].map(outil)).map((t) => t.function.name);
+    expect(noms).toEqual(["call_service", "get_state", "search_entities", "web_search", "actualites", "schedule_task"]);
+    for (const n of ["update_automation", "delete_automation", "list_automations", "car_add_stop", "car_find_nearby", "car_trip_status"]) expect(PAROLE_OUTILS_RETIRES.has(n)).toBe(true);
+  });
+  it("la consigne dit ce qui se fait dans un fil écrit", () => {
+    expect(consigneParole(true)).toMatch(/fil écrit/);
+  });
+  it("6 messages d'historique", () => {
+    expect(PAROLE_HISTORIQUE).toBe(6);
   });
 });
