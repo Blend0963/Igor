@@ -197,7 +197,7 @@ describe("POST /voiture/mesures", () => {
     const tout = [...textes, ...x.lines, ...lines].join("\n");
     expect(tout).not.toContain(ID_WEBHOOK);
     expect(tout).not.toContain("ha.example");
-    expect(x.lines.join("\n")).not.toMatch(/850|14\.1|P1351|Voiture d'essai|12\.3/);
+    expect(x.lines.join("\n").split(car.id).join("<id>")).not.toMatch(/850|14\.1|P1351|Voiture d'essai|12\.3/);
     // Un identifiant mal formé n'est ni utilisé ni cité.
     const mauvais: string[] = [];
     expect(voitureDeps({ env: { VOITURE_WEBHOOK_ID: "mal formé / secret" }, haUrl: "http://ha.example", log: (l: string) => mauvais.push(l) } as never).webhook).toBeUndefined();
