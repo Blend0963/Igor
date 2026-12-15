@@ -558,7 +558,7 @@ if (siteRolesFile && siteProxies.length) {
         const son = droits?.son === true || user === coeur.proprietaire();
         const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}), ...(droits?.pieces ? { pieces: droits.pieces } : {}) });
         coeur.compterTour("site", user, r.usage);
-        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}) };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}) };
       },
       ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
       ...(stt ? { transcribe: (audio: Buffer, mime: string) => stt.transcribe(audio, mime, mime.includes("wav") ? "audio.wav" : mime.includes("mp4") ? "audio.mp4" : "audio.webm", "fr") } : {}),
@@ -698,7 +698,7 @@ if (siteRolesFile && siteProxies.length) {
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
         coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
-        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}) };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}) };
       };
       // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.
       const { creerLecteurEtats } = await import("./site/etats-lecteur.js");

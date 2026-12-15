@@ -157,6 +157,10 @@ export interface ChatResponse {
   silent?: boolean;
   /** Les pièces composées pendant le tour (pieces/schema.ts), pour un tour avec écran seulement. */
   composition?: Composition;
+  /** Qui a dit la réponse (lot 2, mesure du temps) : la maison (modèle local, parole locale) ou le modèle en ligne. */
+  modele?: "local" | "en_ligne";
+  /** La parole locale n'a pas répondu à temps : le modèle en ligne l'a fait. */
+  repli?: boolean;
 }
 
 export type StreamCallback = (chunk: string) => void;

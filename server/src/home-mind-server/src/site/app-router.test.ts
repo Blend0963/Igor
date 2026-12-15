@@ -88,7 +88,7 @@ describe("the applications' own door (/site/app)", () => {
 
   beforeAll(async () => {
     const app = express();
-    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text, _images, spoken, _sante, _son, pieces) => { asks.push({ owner, deviceId, bounded: !!reach, text, ...(spoken ? { spoken } : {}), ...(pieces ? { pieces: { ecran: pieces.ecran, types: [...pieces.types] } } : {}) }); if (text === "panne") throw new Error("x"); if (pieces && text === "la météo") return { answer: "**Il fait** beau.\n\n| a | b |\n|---|---|", composition: { v: 1, phrase: "Il fait beau.", pieces: [], suite: [] } }; return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
+    app.use("/site/app", createAppRouter({ roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: ha as never, host: HOST, now: () => now, log: (l) => lines.push(l), askFromDevice: async (owner, deviceId, reach, text, _images, spoken, _sante, _son, pieces) => { asks.push({ owner, deviceId, bounded: !!reach, text, ...(spoken ? { spoken } : {}), ...(pieces ? { pieces: { ecran: pieces.ecran, types: [...pieces.types] } } : {}) }); if (text === "panne") throw new Error("x"); if (text === "parole") return { answer: "Bonjour.", modele: "local" as const }; if (text === "repli") return { answer: "Bonjour.", modele: "en_ligne" as const, repli: true }; if (pieces && text === "la météo") return { answer: "**Il fait** beau.\n\n| a | b |\n|---|---|", composition: { v: 1, phrase: "Il fait beau.", pieces: [], suite: [] } }; return { answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }] }; },
       speak: async (text) => { spoken.push(text); if (text === "panne") throw new Error("x"); return Buffer.from("ID3-" + text.length); },
       phrase: { say: async (r) => { phrases.push(r); return r.contexte === "panne" ? { ok: false, error: "igor unavailable" } : { ok: true, text: r.format === "json" ? '{"dire":"Oui"}' : "Un bon café." }; }, quota: new PhraseQuota(() => now) } }));
     server = app.listen(0, "127.0.0.1");
@@ -482,9 +482,16 @@ describe("the applications' own door (/site/app)", () => {
       const d = await active("telephone", "Parle");
       const res = await ask(d, "  allume le salon ");
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }], scene: [] });
+      expect(await res.json()).toEqual({ answer: "Voilà.", actions: [{ kind: "light", label: "Salon allumé" }], scene: [], modele: "en_ligne", ms: 0 });
       expect(asks.at(-1)).toEqual({ owner: "camille", deviceId: d.id, bounded: true, text: "allume le salon" });
       expect(((await (await signed(d, "GET", "/me")).json()) as { talk: boolean }).talk).toBe(true);
+    });
+    it("la mesure du temps : qui a répondu (local ou en ligne), la durée côté serveur, et le repli", async () => {
+      const d = await active("telephone", "Chrono");
+      expect(await (await signed(d, "POST", "/igor/ask", { text: "parole", voix: true })).json()).toMatchObject({ answer: "Bonjour.", modele: "local", ms: 0 });
+      const r = (await (await signed(d, "POST", "/igor/ask", { text: "repli", voix: true })).json()) as Record<string, unknown>;
+      expect(r).toMatchObject({ modele: "en_ligne", repli: true });
+      expect(typeof r.ms).toBe("number");
     });
     it("a question said aloud is marked spoken; only the boolean true counts", async () => {
       const d = await active("telephone", "Voix");
