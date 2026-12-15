@@ -1,3 +1,8 @@
+## 0.92.4 — La voix locale plus rapide
+
+- **Des réponses plus rapides en voix locale** : la parole locale reçoit une consigne bien plus courte. Elle garde les outils du quotidien (lire et commander les appareils, la recherche, les actualités, la bourse, les rappels, le téléphone) et seulement les 6 derniers messages de la conversation. Chaque question lui demande donc moins de lecture.
+- **Ce qui ne se fait plus à la voix locale** : les automatisations, le guidage de la voiture (aller quelque part, ajouter une étape, chercher autour), l'historique et les statistiques des capteurs, l'oubli d'un souvenir et les alertes « préviens-moi quand ». Igor vous le dit en une phrase : demandez-le dans un fil écrit. Si la parole locale ne répond pas et que Mistral prend le relais, il a de nouveau tout.
+
 ## 0.92.3 — L'assistant vocal répond toujours
 
 - **Correction** : quand la parole locale mettait plus de 8 secondes à commencer, l'assistant vocal du téléphone s'arrêtait sans rien dire (avec « Igor local » affiché). Désormais, Mistral répond à sa place dans ce cas, comme prévu, et la parole se prépare en arrière-plan pour la question suivante.

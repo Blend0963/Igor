@@ -30,6 +30,24 @@ export const PAROLE_SAMPLING = { temperature: 0.7, top_p: 0.8, top_k: 20 };
 /** Les outils d'information que la parole peut appeler quand elle répond pour le modèle local (sans rien toucher dans la maison). */
 export const PAROLE_OUTILS_BREF: ReadonlySet<string> = new Set(["web_search", "actualites", "bourse", "lire_article"]);
 
+/**
+ * La parole légère : chaque jeton de la consigne se paie à chaque question (≈ 6 s pour relire 1 000 jetons derrière
+ * 20 000), alors la parole ne reçoit pas les outils rares et lourds. Ces demandes se font dans un fil écrit (Mistral).
+ */
+export const PAROLE_OUTILS_RETIRES: ReadonlySet<string> = new Set([
+  "create_automation", "update_automation", "delete_automation", "list_automations", "get_automation_traces",
+  "car_navigate", "car_add_stop", "car_find_nearby", "car_trip_status",
+  "get_history", "get_statistics", "forget_memory", "notify_when", "list_services",
+]);
+
+/** Les messages d'historique donnés à la parole (20 ailleurs). */
+export const PAROLE_HISTORIQUE = 6;
+
+/** Les outils d'un tour, sans ceux que la parole ne reçoit pas. */
+export function outilsParole<T extends { type: string; function?: { name: string } }>(outils: T[]): T[] {
+  return outils.filter((t) => !(t.type === "function" && t.function && PAROLE_OUTILS_RETIRES.has(t.function.name)));
+}
+
 /** Le nom de modèle envoyé : llama-server l'ignore ; réglable par LOCAL_SPEECH_MODEL pour un autre serveur. */
 export function paroleModele(env: NodeJS.ProcessEnv = process.env): string {
   return (env.LOCAL_SPEECH_MODEL ?? "").trim() || "igor-parole";
@@ -53,6 +71,7 @@ export function consigneParole(dit: boolean): string {
       ? "Ta réponse est dite à voix haute : des phrases courtes, faciles à dire, en texte brut, sans liste, sans titre, sans emoji ni mise en forme ; pas d'introduction ni de proposition d'aide à la fin."
       : "Tes réponses sont claires et directes, sans introduction ni proposition d'aide à la fin.",
     "Si tu ne sais pas, dis-le en une phrase ; n'invente rien.",
+    "Les automatisations, le guidage de la voiture, l'historique des capteurs et l'oubli d'un souvenir ne se font pas d'ici : dis-le en une phrase et propose de le demander dans un fil écrit.",
     VOUVOIEMENT,
   ].join("\n");
 }

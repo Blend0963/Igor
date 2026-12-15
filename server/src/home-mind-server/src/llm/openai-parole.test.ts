@@ -96,6 +96,23 @@ describe("la parole locale dans le moteur", () => {
     expect(mockCreate.mock.calls[1][0]).toMatchObject({ max_tokens: 1, messages: mockCreate.mock.calls[0][0].messages });
   });
 
+  it("la voix en local : outils légers et 6 messages d'historique ; en ligne, tout comme avant", async () => {
+    const history = vi.mocked(deps[1].getConversationHistory);
+    mockCreate.mockResolvedValueOnce(reply("Bonjour."));
+    await engine().chat(device);
+    const noms = (mockCreate.mock.calls[0][0].tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+    expect(noms).toContain("call_service");
+    expect(noms).not.toContain("create_automation");
+    expect(noms).not.toContain("car_navigate");
+    expect(history.mock.calls[0][1]).toBe(6);
+    vi.stubEnv("IA_ROLE_VOIX", "en_ligne");
+    mockCreate.mockResolvedValueOnce(reply("Bonjour."));
+    await engine().chat(device);
+    const enLigne = (mockCreate.mock.calls[1][0].tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+    expect(enLigne).toContain("create_automation");
+    expect(history.mock.calls[1][1]).toBeGreaterThan(6);
+  });
+
   it("le rôle voix en ligne : comme avant", async () => {
     vi.stubEnv("IA_ROLE_VOIX", "en_ligne");
     mockCreate.mockResolvedValueOnce(reply("Bonjour."));
@@ -112,11 +129,16 @@ describe("la parole locale dans le moteur", () => {
     expect(where(1)).not.toBe(PAROLE);
     expect(mockCreate.mock.calls[1][0].model).toBe("mistral-large-latest");
     expect(r).toMatchObject({ response: "Bonjour.", modele: "en_ligne", repli: true });
+    // Replié en ligne, le tour retrouve tous ses outils ; la parole avait la liste légère.
+    const noms = (n: number) => (mockCreate.mock.calls[n][0].tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+    expect(noms(0)).not.toContain("create_automation");
+    expect(noms(1)).toContain("create_automation");
     // Puis la parole relit la même demande en arrière-plan, pour la question suivante.
     await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(3));
     expect(where(2)).toBe(PAROLE);
     expect(mockCreate.mock.calls[2][0]).toMatchObject({ max_tokens: 1, stream: false });
     expect(mockCreate.mock.calls[2][0].messages).toEqual(mockCreate.mock.calls[0][0].messages);
+    expect(mockCreate.mock.calls[2][0].tools).toEqual(mockCreate.mock.calls[0][0].tools);
     expect(mockCreate.mock.calls[2][1]).toMatchObject({ timeout: 180_000 });
   });
 
