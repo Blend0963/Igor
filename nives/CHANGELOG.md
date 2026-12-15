@@ -1,3 +1,7 @@
+## 0.92.3 — L'assistant vocal répond toujours
+
+- **Correction** : quand la parole locale mettait plus de 8 secondes à commencer, l'assistant vocal du téléphone s'arrêtait sans rien dire (avec « Igor local » affiché). Désormais, Mistral répond à sa place dans ce cas, comme prévu, et la parole se prépare en arrière-plan pour la question suivante.
+
 ## 0.92.2 — La parole locale reste prête
 
 - **La parole reste prête** : toutes les 10 minutes, Igor lui fait relire les trois dernières demandes (téléphone, mur, autoradio…). Si elle les a encore en mémoire, cela ne prend qu'un instant et la carte graphique ne travaille presque pas ; si elle les a perdues (redémarrage de la machine IA, autre demande à leur place), elle les relit avant votre prochaine question.

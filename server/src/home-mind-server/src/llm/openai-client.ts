@@ -1541,6 +1541,8 @@ export class OpenAIChatEngine implements IChatEngine {
       throw muette(error);
     }
     arreter();
+    // The SDK's stream ends quietly when its signal aborts, without an error: a silent speech model must still fail.
+    if (premierMot?.signal.aborted && !opts.signal?.aborted) throw muette(new Error("aborted"));
 
     const rest = spoken.flush();
     if (rest) {
