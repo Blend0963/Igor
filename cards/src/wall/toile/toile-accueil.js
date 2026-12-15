@@ -26,6 +26,9 @@
     ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
     // L'heure et la date ne prennent que leur largeur : le vide à leur droite n'ouvre pas l'agenda.
     ".accueil .heure.ouvrable, .accueil .date.ouvrable { width: fit-content; max-width: 100%; }",
+    // 0.94.0 : le même ciel dessiné qu'à l'écran Météo, en petit, derrière la température (meteo-scene.js).
+    ".accueil .ciel.avec-scene { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 28px; min-height: 120px; align-items: center; } .accueil .ciel.avec-scene > :not(.ms) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45); }",
+    ".accueil .ciel .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; } .accueil .ciel .ms > svg { position: absolute; width: 100%; height: 100%; fill: none; align-self: auto; }",
     ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
@@ -185,7 +188,8 @@
         // La météo répond qu'elle n'a rien (indisponible) : une panne, pas une carte vide.
         if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
         cMeteo.hidden = false;
-        var c = el("div", "ciel", meteo);
+        var c = el("div", "ciel avec-scene", meteo);
+        meteoSceneMonter(c, meteoSceneType(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour), true);
         // Le pictogramme du ciel (toile-meteo.js : codes WMO et conditions de Home Assistant), le soir en lune.
         meteoMurIcone(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour, c);
         el("b", "", c, piecesDeg(mt.maintenant.temp));

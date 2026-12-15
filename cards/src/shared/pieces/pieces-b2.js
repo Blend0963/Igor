@@ -360,7 +360,8 @@
       el("div", "sous", c, piecesTexte(this.d.url || (this.ref && this.ref.url) || "", 300));
       var url = String(this.d.url || (this.ref && this.ref.url) || "");
       var b = el("div", "btns", c);
-      b2Bouton(b, "Lire ici", () => this.ctx.lirePage(url)).disabled = !this.ctx.lirePage || !/^https:\/\//.test(url);
+      // 0.94.0 : le mur n'a plus de lecteur (la page part à l'ordinateur) ; « Lire ici » ne se montre que là où il existe.
+      if (this.ctx.lirePage) b2Bouton(b, "Lire ici", () => this.ctx.lirePage(url)).disabled = !/^https:\/\//.test(url);
       b2Lien(b, "Ouvrir sur l'ordinateur", (u) => this.ctx.lien(u), url).disabled = !this.ctx.lien || !/^https:\/\//.test(url);
     }
     // ----- suivi (épinglé : une ligne qui se déplie) -----

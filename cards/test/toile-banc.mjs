@@ -75,7 +75,7 @@ export async function ouvrirMur(browser, opts = {}) {
     // Ce que le Nginx du mur aurait refusé (chemin ou paramètres), les pictogrammes demandés, les fenêtres ouvertes.
     refusNginx: [], icones: [], fenetres: 0, dehors: [],
   };
-  const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: opts.echelle || 1, hasTouch: false });
+  const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: opts.echelle || 1, hasTouch: !!opts.tactile });
   const page = await context.newPage();
   page.on("pageerror", (e) => { console.log("ERREUR DE LA PAGE : " + e.message); site.erreurs = (site.erreurs || 0) + 1; });
   page.on("dialog", (d) => { site.dialogues = (site.dialogues || 0) + 1; d.dismiss(); });

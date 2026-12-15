@@ -146,21 +146,12 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   check("page de la maison : POST /toile/pages/ouvrir {id}, jamais son adresse", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].id === "x1" && !a[2].url));
   await page.waitForTimeout(400);
   await capture(page, "toile-b2-pages.png");
+  // 0.94.0 : plus de lecteur dans le mur. Une page touchée part à l'ordinateur ; le lecteur et ses boutons n'existent plus.
   await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .liste-b2 button")].find((b) => b.textContent.startsWith("Un article")));
-  await attendre(page, () => /pains d'hiver/.test(document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2 .entete").textContent));
-  check("lecture : titre, texte, image relayée", /Le pain de seigle/.test(await ecr()) && (await dansToile(page, (r) => r.querySelector(".lecture-b2 img").getAttribute("src"))) === "/site/app/mur/api/toile/page/image/img1");
-  check("lecture : le bandeau en bas", (await dansToile(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].map((b) => b.textContent).join("|"))) === "Retour|Lire|Résumer|Au téléphone|Sur l'ordinateur|Épingler|Taille|Fermer");
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].find((b) => b.textContent === "Résumer"));
-  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".lecture-b2 .resume"));
-  check("Résumer : le résumé d'Igor s'affiche", /levain/.test(await dansToile(page, (r) => r.querySelector(".lecture-b2 .resume").textContent)));
-  await page.waitForTimeout(400);
-  await capture(page, "toile-b2-lecture.png");
-  await toucher(page, (r) => r.querySelector(".lecture-b2 .lien"));
-  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2")?.dataset.url === "https://exemple.test/seigle");
-  check("un lien de la page s'ouvre dans la lecture", (await dansToile(page, (r) => r.querySelector(".ecran-b2").dataset.url)) === "https://exemple.test/seigle");
-  await toucher(page, (r) => [...r.querySelectorAll(".ecran-b2 .bas button")].find((b) => b.textContent === "Retour"));
-  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2")?.dataset.url === "https://exemple.test/article");
-  check("Retour : la page d'avant", (await dansToile(page, (r) => r.querySelector(".ecran-b2").dataset.url)) === "https://exemple.test/article");
+  await page.waitForTimeout(500);
+  check("une page touchée : POST /toile/pages/ouvrir {url}, elle part à l'ordinateur", appel(s, "POST", "/toile/pages/ouvrir").some((a) => a[2].url === "https://exemple.test/article"));
+  check("plus de lecteur : ni écran de lecture, ni Lire, ni Résumer dans le mur", !(await dansToile(page, (r) => !!r.querySelector(".lecture-b2")))
+    && appel(s, "GET", "/toile/page").length === 0 && !(await dansToile(page, (r) => [...r.querySelectorAll("button")].some((b) => /^(Lire|Résumer)$/.test(b.textContent) && b.offsetParent && !b.closest(".page-pastille")))));
   site.etat = { mode: "verrou", version: 2 };
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "verrou", 5000);
   check("verrou : rien de B2 ne reste à l'écran", !(await dansToile(page, (r) => !!r.querySelector(".ecran-b2"))));
