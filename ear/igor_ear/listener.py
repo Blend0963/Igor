@@ -104,6 +104,7 @@ class Listener:
         clock: Callable[[], float] = time.monotonic,
         on_heard: Callable[[bool, float | None], None] | None = None,
         on_name_alone: Callable[[Callable[[], None]], None] | None = None,
+        name_alone: bool = True,
         judge: Callable[[list[tuple[float, str]], str], bool | None] | None = None,
         judge_allowed: Callable[[], bool] = lambda: True,
         judge_acts: bool = False,
@@ -123,6 +124,8 @@ class Listener:
         # "Igor" said alone: Igor answers aloud ("Oui ?"), then calls the
         # function it is given, once silent: the wait for the order starts.
         self.on_name_alone = on_name_alone
+        # False : « Igor » seul n'arme rien ; seul le nom dans une phrase compte.
+        self.name_alone = name_alone
         # Smart mode: the judge, whether it may judge now (no television
         # sounding), and whether its "yes" acts or is only noted.
         self.judge, self.judge_allowed, self.judge_acts = judge, judge_allowed, judge_acts
@@ -372,6 +375,12 @@ class Listener:
                 # Igor": the order, or its start, was the sentence just before.
                 send = np.concatenate([before[0], GAP, audio])
                 entry["previous"] = before[1]
+            elif accepted and reason == "name" and alone and not self.name_alone:
+                # Le nom seul ne compte plus (15 décembre) : trop souvent un bruit de fond pris pour « Igor ».
+                self._armed = None
+                entry.update(accepted=False, reason="name_alone_ignored", text=text)
+                self._remember(now, text)
+                return entry
             elif accepted and reason == "name" and alone:
                 self._armed, self._armed_until = audio, now + self.name_wait
                 entry.update(accepted=False, reason="name_alone_waiting", text=text)

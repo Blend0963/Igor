@@ -378,7 +378,24 @@ def test_settings_name_alone(tmp_path):
     f.write_text('[mode]\nname_alone = "satellite"\n')
     assert load(f).name_alone == "satellite"
     f.write_text("")
+    assert load(f).name_alone == "off"
+    f.write_text('[mode]\nname_alone = "ear"\n')
     assert load(f).name_alone == "ear"
+
+
+def test_name_alone_off_ignores_the_lone_name_and_arms_nothing():
+    listener, clock, sent = make(["Igor ?", "éteins la cuisine", "Igor, éteins la cuisine"])
+    listener.name_alone = False
+    e = listener.handle(audio(0.5))
+    assert e["reason"] == "name_alone_ignored" and not e["accepted"]
+    clock.t = 3
+    # Rien n'est armé : la phrase suivante sans le nom n'est pas pour Igor.
+    assert not listener.handle(audio(1.5))["accepted"]
+    assert sent == []
+    clock.t = 30
+    # Le nom dans une phrase compte toujours.
+    assert listener.handle(audio(1.5))["accepted"]
+    assert len(sent) == 1
 
 
 def test_a_long_order_begun_in_time_is_taken():

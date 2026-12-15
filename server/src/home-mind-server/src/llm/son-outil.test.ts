@@ -69,19 +69,21 @@ describe("regler_son : ce qu'il fait", () => {
 
   it("un volume, une cible ; un écart borné de 0 à 100 ; le muet", async () => {
     let f = faux();
-    expect(await executerReglerSon({ volume: 60 }, f.client)).toMatchObject({ success: true, message: "Son de la maison à 60 %. Télé à 25 %." });
-    expect(f.appels).toEqual(["volume general 60"]);
+    expect(await executerReglerSon({ volume: 60 }, f.client)).toMatchObject({ success: true, message: "Son de la maison : de 40 % à 60 %." });
+    expect(f.appels).toEqual(["etat", "volume general 60"]);
     f = faux(etat(90));
     await executerReglerSon({ ecart: 20 }, f.client);
     expect(f.appels).toEqual(["etat", "volume general 100"]);
     f = faux();
-    await executerReglerSon({ cible: "tele", ecart: -30 }, f.client);
+    expect(await executerReglerSon({ cible: "tele", ecart: -30 }, f.client)).toMatchObject({ message: "Télé : de 25 % à 0 %." });
     expect(f.appels).toEqual(["etat", "volume tele 0"]);
+    f = faux();
+    expect(await executerReglerSon({ cible: "tele", ecart: 10 }, f.client)).toMatchObject({ message: "Télé : de 25 % à 35 %." });
     f = faux();
     expect(await executerReglerSon({ muet: true }, f.client)).toMatchObject({ message: "Son de la maison coupé (40 %). Télé à 25 %." });
     f = faux();
     await executerReglerSon({ volume: 30, muet: false }, f.client);
-    expect(f.appels).toEqual(["volume general 30", "muet false"]);
+    expect(f.appels).toEqual(["etat", "volume general 30", "muet false"]);
   });
 
   it("refuse les arguments faux sans rien toucher", async () => {

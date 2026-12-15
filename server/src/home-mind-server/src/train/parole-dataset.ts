@@ -576,11 +576,48 @@ const quelleChanson: Famille = (h, f, m) =>
     { appels: [{ nom: "ecouter_musique", args: {}, resultat: { ok: true, consigne: "Réponds seulement « J'écoute. »" } }] },
   ], "J'écoute.");
 const son: Famille = (h, f, m) => {
-  const x = un(h, [
-    ["Monte le son", { ecart: 10 }, "C'est monté."], ["Baisse le son", { ecart: -10 }, "C'est baissé."], ["Mets le volume à 30", { volume: 30 }, "Volume à 30."],
-    ["Coupe le son de la télé", { cible: "tele", muet: true }, "Le son de la télé est coupé."], ["Remets le son", { muet: false }, "Le son est remis."],
-  ] as const);
-  return f.tour("son", m, x[0], [{ appels: [{ nom: "regler_son", args: { ...x[1] }, resultat: { ok: true, volume: "volume" in x[1] ? x[1].volume : entre(h, 20, 60), muet: "muet" in x[1] ? x[1].muet : false } }] }], x[2]);
+  // Comme le vrai outil (llm/son-outil.ts) : sans quantité, Igor lit le niveau, le dit et demande de combien (10 % proposé) ;
+  // avec une quantité ou un niveau, il agit et dit d'où il part et où il arrive.
+  const tele = parfois(h, 0.5);
+  const cible = tele ? { cible: "tele" } : {};
+  const nom = tele ? "Télé" : "Son de la maison";
+  const sujet = tele ? "La télé" : "Le son";
+  const avant = entre(h, 2, 8) * 10;
+  const monte = parfois(h, 0.5);
+  const lu = { success: true, message: tele ? `Son de la maison à ${entre(h, 2, 6) * 10} %. Télé à ${avant} %.` : `Son de la maison à ${avant} %.` };
+  const fait = (de: number, a: number) => ({ success: true, message: `${nom} : de ${de} % à ${a} %.` });
+  const borne = (v: number) => Math.min(100, Math.max(0, v));
+  const genre = un(h, ["vague", "suite", "ecart", "niveau", "muet"] as const);
+  if (genre === "vague") {
+    const demande = tele ? un(h, monte ? ["Monte le son de la télé", "Augmente le son de la télé", "La télé plus fort"] : ["Baisse le son de la télé", "Moins fort la télé", "Baisse la télé"])
+      : un(h, monte ? ["Monte le son", "Plus fort", "Augmente le volume"] : ["Baisse le son", "Moins fort", "Baisse le volume"]);
+    return f.tour("son", m, demande, [{ appels: [{ nom: "regler_son", args: { ...cible }, resultat: lu }] }],
+      `${sujet} est à ${avant} %. Je ${monte ? "monte" : "baisse"} de combien ? 10 % ?`);
+  }
+  if (genre === "suite") {
+    const pas = un(h, [10, 10, 20, 5] as const);
+    const reponse = pas === 10 ? un(h, ["Oui", "Oui, 10", "Vas-y"]) : `De ${pas}`;
+    const apres = borne(monte ? avant + pas : avant - pas);
+    return f.tour("son", m, reponse, [{ appels: [{ nom: "regler_son", args: { ...cible, ecart: monte ? pas : -pas }, resultat: fait(avant, apres) }] }],
+      `${sujet} passe de ${avant} à ${apres} %.`,
+      [[tele ? (monte ? "Monte le son de la télé" : "Baisse le son de la télé") : (monte ? "Monte le son" : "Baisse le son"),
+        `${sujet} est à ${avant} %. Je ${monte ? "monte" : "baisse"} de combien ? 10 % ?`]]);
+  }
+  if (genre === "ecart") {
+    const pas = un(h, [10, 20, 30] as const);
+    const apres = borne(monte ? avant + pas : avant - pas);
+    return f.tour("son", m, `${monte ? "Monte" : "Baisse"} ${tele ? "le son de la télé" : "le son"} de ${pas} %`,
+      [{ appels: [{ nom: "regler_son", args: { ...cible, ecart: monte ? pas : -pas }, resultat: fait(avant, apres) }] }],
+      `${sujet} passe de ${avant} à ${apres} %.`);
+  }
+  if (genre === "niveau") {
+    const v = entre(h, 1, 9) * 10;
+    return f.tour("son", m, tele ? `Mets la télé à ${v}` : `Mets le volume à ${v}`,
+      [{ appels: [{ nom: "regler_son", args: { ...cible, volume: v }, resultat: fait(avant, v) }] }], `${sujet} passe de ${avant} à ${v} %.`);
+  }
+  const coupe = parfois(h, 0.5);
+  return f.tour("son", m, coupe ? "Coupe le son" : "Remets le son", [{ appels: [{ nom: "regler_son", args: { muet: coupe }, resultat: { success: true, message: coupe ? `Son de la maison coupé (${avant} %).` : `Son de la maison à ${avant} %.` } }] }],
+    coupe ? "Le son est coupé." : "Le son est remis.");
 };
 const sommeil: Famille = (h, f, m) => {
   const min = entre(h, 300, 540);
