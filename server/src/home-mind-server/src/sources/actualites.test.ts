@@ -142,8 +142,8 @@ describe("actualites()", () => {
     expect([...themes].sort()).toEqual(["afp", "general", "sport"]);
     const dates = r.titres.map((t) => (t.quand ? Date.parse(t.quand) : 0));
     expect(dates).toEqual([...dates].sort((a, b) => b - a));
-    expect(estAutorisee("https://exemple.test/a1")).toBe(true);
-    expect(estAutorisee("https://exemple.test/jamais-rendu")).toBe(false);
+    expect(estAutorisee("https://exemple.test/a1", maintenant())).toBe(true);
+    expect(estAutorisee("https://exemple.test/jamais-rendu", maintenant())).toBe(false);
   });
 
   it("un thème ne lit que ses flux ; nombre borné de 1 à 15 (5 par défaut)", async () => {
