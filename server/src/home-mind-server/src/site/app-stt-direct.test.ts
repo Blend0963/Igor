@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, HOST, type Bench } from "./app-test-kit.js";
 import { DicteesDirectes, type RappelsPrise } from "../stt/direct.js";
@@ -24,6 +24,18 @@ describe("la dictée en direct, par la porte des applications", () => {
     b = await bench(ROLES, { sttDirect: direct, transcribe: async () => "" });
   });
   afterAll(() => b.close());
+
+  it("le Whisper de la maison réglé : pas de dictée chez Mistral (503 non_reglee, l'enregistrement entier)", async () => {
+    vi.stubEnv("LOCAL_STT_URL", "http://192.0.2.2:8178");
+    try {
+      const tel = await b.device("telephone");
+      const r = await tel("POST", "/igor/stt/direct", { v: 1, format: "pcm_s16le", hz: 16000 });
+      expect(r.status).toBe(503);
+      expect(await r.json()).toEqual({ error: "non_reglee" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("ouvre, reçoit les morceaux et rend le texte, puis la fin", async () => {
     const tel = await b.device("telephone");

@@ -161,6 +161,8 @@ export interface ChatResponse {
   modele?: "local" | "en_ligne";
   /** La parole locale n'a pas répondu à temps : le modèle en ligne l'a fait. */
   repli?: boolean;
+  /** La demande avait besoin d'un outil que la parole locale n'a pas : envoyée directement au modèle en ligne. */
+  aiguille?: boolean;
 }
 
 export type StreamCallback = (chunk: string) => void;

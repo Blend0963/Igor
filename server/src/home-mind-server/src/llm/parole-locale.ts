@@ -40,6 +40,25 @@ export const PAROLE_OUTILS_RETIRES: ReadonlySet<string> = new Set([
   "get_history", "get_statistics", "forget_memory", "notify_when", "list_services",
 ]);
 
+/**
+ * Les demandes qui ont besoin d'un outil retiré à la parole : elles vont directement au modèle en ligne, qui a tout.
+ * Reconnues à leurs mots (sans casse ni accents) ; une fausse alerte coûte seulement un passage en ligne.
+ */
+const DEMANDES_EN_LIGNE: RegExp[] = [
+  /\bautomati(sation|ser|que)s?\b|\bautomations?\b|\broutines?\b/,
+  /\b(emmene|amene|guide|conduis)[- ]?moi\b|\bitineraire|\bnavigation\b|\bnavigue|\bpour aller\b|\bcomment aller\b|\by aller\b|\btrajet\b|\betape\b/,
+  /\bstation[- ]service|\bcarburant\b|\bessence\b|\bgazole\b|\bborne de recharge|\bparking\b|\bsur la route\b|\bpres d'ici\b|\bautour de moi\b|\ba proximite\b/,
+  /\bhistorique\b|\bstatistiques?\b|\bcette nuit\b|\bcette semaine\b|\bce mois\b|\bla semaine (derniere|passee)\b|\bhier\b|\bconsommation\b|\bconsomme\b|\bkwh\b|\bcombien d'(electricite|energie)\b/,
+  /\boublie\b|\boublier\b/,
+  /\b(previens|dis|alerte|avertis)[- ]moi (quand|des que|si)\b/,
+];
+
+/** Vrai si la demande a besoin du modèle en ligne (un outil que la parole n'a pas). */
+export function demandeEnLigne(message: string | undefined): boolean {
+  const m = (message ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'");
+  return DEMANDES_EN_LIGNE.some((r) => r.test(m));
+}
+
 /** Les messages d'historique donnés à la parole (20 ailleurs). */
 export const PAROLE_HISTORIQUE = 6;
 
@@ -83,9 +102,9 @@ export type UsageParole = "voix" | "fil";
  * - « fil » : un fil réglé sur « Igor local » (et une adresse réglée) ;
  * - « voix » : un tour dit à voix haute (pas un fil écrit), sans image (la parole ne voit pas), rôle voix local.
  */
-export function choisirParole(a: { modeleDemande?: string; dit: boolean; images: boolean; prewarm?: boolean; env?: NodeJS.ProcessEnv }): UsageParole | undefined {
+export function choisirParole(a: { modeleDemande?: string; dit: boolean; images: boolean; prewarm?: boolean; message?: string; env?: NodeJS.ProcessEnv }): UsageParole | undefined {
   const env = a.env ?? process.env;
-  if (a.prewarm || a.images || !paroleUrl(env)) return undefined;
+  if (a.prewarm || a.images || !paroleUrl(env) || demandeEnLigne(a.message)) return undefined;
   if (a.modeleDemande === PAROLE_ID) return "fil";
   if (a.modeleDemande) return undefined;
   if (a.dit && roleEffectif(reglagesIaDepuisEnv(env), "voix") === "local") return "voix";

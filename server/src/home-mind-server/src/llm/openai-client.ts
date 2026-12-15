@@ -359,7 +359,10 @@ export class OpenAIChatEngine implements IChatEngine {
     const local = this.local && !scope.isThread && !request.images?.length && !request.situation && !request.pieces ? this.local : undefined;
     // La parole locale (llm/parole-locale.ts) : ce qui est dit à voix haute quand le rôle « voix » est local, ou un fil
     // « Igor local ». Avec le modèle local (les mains), elle répond pour lui (askOnline) ; sinon elle mène le tour.
-    const usageParole = choisirParole({ modeleDemande: request.model, dit: !written && (isVoice || request.spoken === true), images: Boolean(request.images?.length), prewarm: request.prewarm });
+    const choixParole = { modeleDemande: request.model, dit: !written && (isVoice || request.spoken === true), images: Boolean(request.images?.length), prewarm: request.prewarm };
+    const usageParole = choisirParole({ ...choixParole, message });
+    // Elle aurait répondu, mais la demande a besoin d'un outil qu'elle n'a pas : en ligne, et la réponse le dit.
+    const aiguille = !usageParole && !local && Boolean(choisirParole(choixParole));
     const parole = usageParole ? { client: clientParole(paroleUrl()!, this.config.localLlmKey), model: paroleModele() } : undefined;
     let paroleTour = local ? undefined : parole;
     // La parole n'a pas répondu à temps : le modèle en ligne a pris le tour (la réponse le dit, champ `repli`).
@@ -1137,6 +1140,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ...(composition ? { composition } : {}),
       modele: modeleTour,
       ...(repli ? { repli: true } : {}),
+      ...(aiguille ? { aiguille: true } : {}),
     };
   }
 

@@ -34,6 +34,7 @@ import { buildDatasetZip } from "./train/export.js";
 import { TurnLog } from "./train/turn-log.js";
 import { VoiceJournal } from "./memory/voice-journal.js";
 import { createSttDirect, createSttService, sttModelFor } from "./stt/stt-service.js";
+import { SttLocale, whisperAdresse } from "./stt/whisper-locale.js";
 import { createTtsService } from "./tts/tts-service.js";
 import { configureMediaStore } from "./llm/media-store.js";
 import { creerTitreNoteEnLigne, creerTitreNoteLocal } from "./notes/titre-ia.js";
@@ -140,7 +141,9 @@ if (config.localLlmUrl) {
 }
 
 // Initialize STT (optional — only when STT_PROVIDER is set)
-const stt = createSttService(config);
+// Le Whisper de la maison d'abord (réglage `whisper_url`, relu à chaud), le fournisseur réglé en secours (stt/whisper-locale.ts).
+const sttSecours = createSttService(config);
+const stt = sttSecours || whisperAdresse() ? new SttLocale(sttSecours) : null;
 // La dictée en direct des applications (demande 13) : Mistral seulement ; sinon l'enregistrement entier.
 const sttDirect = createSttDirect(config);
 if (stt) {
@@ -558,7 +561,7 @@ if (siteRolesFile && siteProxies.length) {
         const son = droits?.son === true || user === coeur.proprietaire();
         const r = await llm.chat({ message: text, userId: user, conversationId: `site-${user}`, isVoice: true, language: "fr", ...(son ? { son: true } : {}), ...(droits?.pieces ? { pieces: droits.pieces } : {}) });
         coeur.compterTour("site", user, r.usage);
-        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}) };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}), ...(r.aiguille ? { aiguille: true } : {}) };
       },
       ...(sceneJudge ? { judge: (system: string, question: string) => sceneJudge(system, question, 120) } : {}),
       ...(stt ? { transcribe: (audio: Buffer, mime: string) => stt.transcribe(audio, mime, mime.includes("wav") ? "audio.wav" : mime.includes("mp4") ? "audio.mp4" : "audio.webm", "fr") } : {}),
@@ -698,7 +701,7 @@ if (siteRolesFile && siteProxies.length) {
         }));
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
         coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
-        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}) };
+        return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}), ...(r.aiguille ? { aiguille: true } : {}) };
       };
       // Le mur (plan du 12 décembre 2026, site/mur-branchement.ts) : sa porte avant celle des applications.
       const { creerLecteurEtats } = await import("./site/etats-lecteur.js");
