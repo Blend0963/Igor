@@ -725,7 +725,23 @@ if (siteRolesFile && siteProxies.length) {
       const { deviceReach } = await import("./site/app-router.js");
       const { entitiesShown } = await import("./site/shown.js");
       const murCardsDir = (process.env.SITE_CARDS_DIR ?? "").trim() || "/opt/nives/frontend";
+      // Les mises à jour au mur (croquis 136, site/mur/maj-mur.ts) et la fenêtre web fermée à la clé retirée (site/mur/page-cle.ts).
+      const { JournalNotifications } = await import("./site/mur/notifications.js");
+      const journalMur = new JournalNotifications();
+      const { createMajMur, ANNONCE_TOUTES_LES_MS } = await import("./site/mur/maj-mur.js");
+      const majMur = createMajMur({
+        ...(maj ? { maison: maj.maison, ...(maj.igor ? { igor: maj.igor } : {}) } : {}),
+        conteneurs: (await import("./site/maj-conteneurs.js")).createMajConteneurs({ log: (line) => console.log(line) }),
+        devices, roles, readState: etats.lire, journal: journalMur, log: (line) => console.log(line),
+      });
+      setInterval(() => { void majMur.annoncer().catch(() => undefined); }, ANNONCE_TOUTES_LES_MS).unref();
+      if (b2) {
+        const murs = () => devices.list().filter((d) => d.state === "active" && roles.some((r) => r.name === d.role && (r as { wall?: boolean }).wall === true)).map((d) => d.id);
+        const b2Fixe = b2;
+        (await import("./site/mur/page-cle.js")).surveillerCle({ readState: etats.lire, murs, fermer: (id) => b2Fixe.fermerPage(id), oublier: (id) => { b2Fixe.pagesOuvertes.oublier(id); }, log: (line) => console.log(line) });
+      }
       mur = brancherMur({
+        journalNotifications: journalMur, routeursMur: [majMur.router],
         app, roles, devices, messages: deviceMessages, ...(phoneBridge ? { telephone: phoneBridge } : {}), readState: etats.lire,
         appel: { pourMur: (id: string) => appelMaison?.pourMur(id) ?? { attend: false, muet: false } }, host: sitePublicHost, trustedProxies: siteProxies,
         // Sans Igor, phrase, lieu, montre, éditeur ni cœur : le mur ne parle à Igor que par sa toile.

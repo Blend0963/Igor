@@ -64,7 +64,7 @@ import type { HaAsk } from "./ha-ws.js";
 import type { HaGate } from "./router.js";
 import { brancherCoteMur } from "./mur/commande-distante.js";
 import { coteMurDuBranchement } from "./mur/commande-distante-mur.js";
-import { createNotificationsMurRouter } from "./mur/notifications.js";
+import { createNotificationsMurRouter, type JournalNotifications } from "./mur/notifications.js";
 import { createTelephoneMurRouter, type TelephoneMurDeps } from "./mur/telephone-routes.js";
 
 /**
@@ -168,6 +168,10 @@ export function brancherMur(o: {
   b2?: Pick<B2, "routeurMur" | "niveau1">;
   /** L'écran Homelab (site/mur/homelab.ts) : les lectures du réseau et les registres de Home Assistant, clé présente seulement. */
   homelab?: { ha: Pick<HaGate, "call">; ask?: HaAsk };
+  /** Le journal des notifications du mur, partagé avec les mises à jour (croquis 136) ; sinon le sien. */
+  journalNotifications?: JournalNotifications;
+  /** D'autres routes du mur (sous `/site/app/mur/api`) : les mises à jour (site/mur/maj-mur.ts). */
+  routeursMur?: Router[];
   log?: (line: string) => void;
   /** Écrans du mur (B1, site/mur/ecrans.ts) : les sources de l'accueil, de Maison, de Nuit et de l'Explorer. */
   ecrans?: {
@@ -358,7 +362,8 @@ export function brancherMur(o: {
     cartes: o.cardsFile,
     api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []),
       ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
-      /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), ...(o.telephone ? { telephone: o.telephone } : {}), devices: o.devices, readState: o.readState, log }),
+      /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), ...(o.telephone ? { telephone: o.telephone } : {}), devices: o.devices, readState: o.readState, ...(o.journalNotifications ? { journal: o.journalNotifications } : {}), log }),
+      ...(o.routeursMur ?? []),
       /* Le téléphone du propriétaire au mur (mur/telephone-routes.ts), clé présente seulement. */
       ...(o.telephone ? [createTelephoneMurRouter({ telephone: o.telephone, ...(o.appel ? { appel: o.appel } : {}), devices: o.devices, readState: o.readState, log })] : [])],
     log,
