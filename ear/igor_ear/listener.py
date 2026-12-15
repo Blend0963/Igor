@@ -69,6 +69,8 @@ OWN_VOICE_LIKENESS = 0.7
 # of its voice ("Oui, | que voulez-vous savoir ?" heard as "Vous savez ?").
 # Stricter than the start: an answer may echo the end of a question.
 OWN_VOICE_TAIL_LIKENESS = 0.75
+# A stretch from the middle of what Igor said counts from this many words.
+OWN_VOICE_MIDDLE_WORDS = 4
 
 # Below these, Whisper is guessing words into noise.
 MAX_NO_SPEECH = 0.6
@@ -230,10 +232,18 @@ class Listener:
                 return said, " ".join(heard[len(words):])
             # Word by word, "voulez-vous" as two words, as Whisper may hear it.
             heard_words, said_words = " ".join(heard).replace("-", " ").split(), said.replace("-", " ").split()
+            # Any stretch of it, not only its end (15 déc. 2026) : the ear may open again while Igor is
+            # still speaking (its question then a second sentence, a television making the speakers'
+            # watch unsure) and hear the middle of its own answer as the person's answer.
             if 2 <= len(heard_words) < len(said_words):
-                tail = " ".join(said_words[-len(heard_words):])
-                if difflib.SequenceMatcher(None, " ".join(heard_words), tail).ratio() >= OWN_VOICE_TAIL_LIKENESS:
-                    return said, ""
+                joined, n = " ".join(heard_words), len(heard_words)
+                # Its end from 2 words; elsewhere from 4 only, so that a short answer taken from its question
+                # (« le salon », to « Lequel, le salon ou la cuisine ? ») stays an answer.
+                starts = range(len(said_words) - n, -1, -1) if n >= OWN_VOICE_MIDDLE_WORDS else [len(said_words) - n]
+                for start in starts:
+                    window = " ".join(said_words[start:start + n])
+                    if difflib.SequenceMatcher(None, joined, window).ratio() >= OWN_VOICE_TAIL_LIKENESS:
+                        return said, ""
         return None
 
     def _spot(self, audio: np.ndarray):

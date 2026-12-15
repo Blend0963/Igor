@@ -1,6 +1,6 @@
   // ----- « Tout » : les onglets du mur (conception « le mur complet », lot L4) -----
   // Un bouton « Tout » de la barre ouvre la grille des onglets (contrat-onglets : maison, homelab, explorer,
-  // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages). Chaque onglet
+  // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages, bourse). Chaque onglet
   // s'ouvre en grande fenêtre au-dessus de la barre : les pages du propriétaire sont celles du site, servies par
   // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
   // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
@@ -27,7 +27,8 @@
     reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
     tout: "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z",
-    maj: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z"
+    maj: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z",
+    bourse: "M3 3h2v16h16v2H3zm4 12 4-5 3 3 5-7 1.6 1.2-6.4 9-3-3-2.6 3.3z"
   };
   // 0.94.0 : l'écran « Mises à jour » (toile-maj.js) n'est pas une tuile de la grille : sa ligne vient en bas de « Tout ».
   var ONGLET_MAJ = ["maj", "Mises à jour", null];
@@ -37,7 +38,8 @@
     ["musique", "Musique", null], ["meteo", "Météo", null], ["agenda", "Agenda", "agenda"],
     ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Fils", "fils"],
     ["memoire", "Mémoire", "memoire"], ["sante", "Santé", "sante"], ["sport", "Sport", "sport"],
-    ["couts", "Coûts", "couts"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null]
+    ["couts", "Coûts", "couts"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
+    ["bourse", "Bourse", null]
   ];
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
@@ -181,7 +183,7 @@
       courant = o[0];
       ecran.hidden = false;
     }
-    function ouvrir(id) {
+    function ouvrir(id, choix) {
       var o = ongletDe(String(id || ""));
       if (!o || ferme()) return false;
       // Un autre onglet passe devant l'écran Homelab (L2) : on le ferme plutôt que de le laisser dessous.
@@ -198,6 +200,7 @@
       }
       if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }
       if (o[0] === "maj") { montrerEcran(o); toileMajDessiner(corps, toile); return true; }
+      if (o[0] === "bourse") { montrerEcran(o); toileBourseDessiner(corps, toile, choix); return true; }
       fermerEcran(); fermerGrille();
       if (o[0] === "maison" || o[0] === "explorer") { toile.accueil(); toile.veille.aller(o[0]); return true; }
       if (o[0] === "musique" && window.IgorToileMusique && window.IgorToileMusique.ouvrir) { toile.fermerTout(); window.IgorToileMusique.ouvrir(); return true; }
@@ -221,7 +224,7 @@
       courant: function () { return courant; }
     };
     window.igorMur = Object.assign(window.igorMur || {}, {
-      ouvrirOnglet: function (id) { return ouvrir(id); },
+      ouvrirOnglet: function (id, choix) { return ouvrir(id, choix); },
       enregistrerOnglet: function (id, fn) { if (ongletDe(String(id)) && typeof fn === "function") { enregistres[id] = fn; return true; } return false; },
       onglets: function () { return ONGLETS_MUR.map(function (o) { return o[0]; }); }
     });
@@ -235,10 +238,13 @@
         if (!o) { el("span", "", n, "Cet onglet n'existe pas ici"); return n; }
         ongletsSvg(o[0], n).style.cssText = "width:40px;height:40px;fill:currentColor";
         el("span", "", n, o[1]);
+        // La Bourse s'ouvre sur la valeur, la période et le graphique demandés (croquis 137).
+        var choix = o[0] === "bourse" ? { valeur: d.valeur, periode: d.periode, graphique: d.graphique } : null;
+        if (choix && typeof d.valeur === "string" && d.valeur) el("span", "", n, "· " + d.valeur);
         var b = el("button", "", n, "Ouvrir"); b.type = "button";
-        b.addEventListener("click", function () { ouvrir(o[0]); });
+        b.addEventListener("click", function () { ouvrir(o[0], choix); });
         var cle = String((p && p.id) || "") + ":" + o[0];
-        if (!dejaOuvertes[cle]) { dejaOuvertes[cle] = true; setTimeout(function () { ouvrir(o[0]); }, 0); }
+        if (!dejaOuvertes[cle]) { dejaOuvertes[cle] = true; setTimeout(function () { ouvrir(o[0], choix); }, 0); }
         return n;
       });
     }

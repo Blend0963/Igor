@@ -350,6 +350,18 @@ def test_an_answer_repeating_its_words_is_not_its_voice():
     assert listener.handle(audio())["reason"] == "own_voice"
 
 
+def test_the_middle_of_its_own_answer_is_its_voice():
+    # 15 déc. 2026 : l'oreille rouverte pendant qu'Igor parle encore entendait le milieu de sa réponse
+    # et le prenait pour celle de la personne.
+    clock = Clock()
+    heard = iter(["je monte de combien", "oui monte de vingt"])
+    listener = Listener(lambda a: Transcript(next(heard), 0.3, 0.1, -0.2), Addressing(),
+                        lambda a, c: Outcome(speech="Fait."), clock=clock)
+    listener.said("La télé est à 40 %. Je monte de combien ? 10 % ?")
+    assert listener.handle(audio())["reason"] == "own_voice"
+    assert listener.handle(audio())["reason"] != "own_voice"
+
+
 def test_its_voice_is_forgotten_after_a_while():
     clock = Clock()
     listener = Listener(lambda a: Transcript("Tous les volets ?", 0.3, 0.1, -0.2), Addressing(),
