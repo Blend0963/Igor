@@ -1,3 +1,17 @@
+## 0.93.2 — Appel en haut-parleur depuis la tablette ; bouton Éteindre du mur à droite
+
+- **Quand vous demandez à Igor d'appeler quelqu'un (ou de décrocher) depuis la tablette ou un autre appareil que le téléphone, l'appel passe maintenant en haut-parleur** sur le téléphone, comme depuis le mur. Demandé depuis le téléphone lui-même, l'appel reste en mode combiné.
+- **Mur : le bouton rouge qui éteint l'écran est maintenant tout à droite des boutons de la barre**, juste à gauche de « Demander à Igor », à l'écart des autres.
+
+## 0.93.1 — Mur : plus de bande vide au-dessus de la barre
+
+- **Le contenu des écrans du mur n'est plus coupé net au-dessus de la barre du bas** : l'Accueil, la Maison et la liste des récents descendent maintenant jusqu'en bas de l'écran, et ce qui défile s'efface en douceur juste au-dessus de la barre, au lieu de s'arrêter sur une bande vide. La fin de chaque page reste lisible au-dessus de la barre.
+
+## 0.93.0 — Préparer l'entraînement de la voix locale
+
+- **Un jeu d'entraînement pour la voix locale, sans aucune donnée personnelle** : 3 000 exemples (et 300 pour l'évaluation) de demandes orales et de ce qu'Igor doit faire, avec les vrais noms des outils qu'il utilise (lumières, volets, chauffage, agenda, notes et listes, rappels, téléphone, actualités, Bourse, météo, son…). La maison, les noms et les rendez-vous sont inventés : le modèle apprend à chercher un appareil, jamais à retenir le vôtre. Chaque appel d'outil est vérifié contre les vrais outils d'Igor. Avec lui, un script d'entraînement prêt pour Google Colab, qui produit le fichier à poser sur la machine IA.
+- **Nouveau réglage « La parole : modèle entraîné »** (Réglages d'Igor › Modèles, éteint par défaut) : à allumer seulement une fois le modèle entraîné installé. La voix locale reçoit alors une consigne beaucoup plus courte et des outils raccourcis (environ deux fois moins à lire), exactement comme à l'entraînement, ce qui devrait aussi la rendre plus rapide. Si elle passe la main à Mistral, celui-ci retrouve tout. Éteint, rien ne change.
+
 ## 0.92.7 — La voix locale lit les actualités au lieu de les inventer
 
 - **Plus d'actualités inventées** : quand vous demandez les actus, les infos du jour, les gros titres, la Bourse (CAC 40, Nasdaq, bitcoin…) ou de chercher sur internet, la voix locale est obligée de lire la source d'Igor avant de répondre ; elle ne peut plus répondre de mémoire. Si la source ne rend rien, elle dit qu'elle n'a pas pu lire. Le journal le note (`[parole] lecture obligée : actualites`).

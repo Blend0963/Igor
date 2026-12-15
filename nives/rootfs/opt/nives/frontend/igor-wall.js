@@ -25841,6 +25841,10 @@
     ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
     ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
     ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
+    // 0.93.2 : « Éteindre » passe tout à droite des pilules, juste à gauche de « Demander à Igor » (les autres modules
+    // ajoutent leurs boutons après lui : `order` le garde en dernier, la marge automatique le pousse contre « Demander »).
+    ".barre > .gauche { flex: 1 1 auto; }",
+    ".barre > .gauche > .veille { order: 99; margin-left: auto; }",
     ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 22px 0 18px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 24px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; }",
     ".barre > .demande .insec { white-space: nowrap; }",
     ".barre > .demande .oeil { width: 32px; height: 32px; border-color: #fff; flex: none; } .barre > .demande .oeil i { background: #fff; }"
@@ -27250,7 +27254,7 @@
     ".accueil .entete .oeil { width: 34px; height: 34px; border-color: var(--t-red); } .accueil .entete .oeil i { background: var(--t-red); }",
     ".accueil .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; flex: 1; }",
     ".accueil .entete .la { color: var(--t-dim); font-size: 25px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
-    ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: 140px; z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
+    ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 140px); z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
     ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
     ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-family: var(--t-num); font-size: 40px; font-weight: 400; } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
     ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .accueil .minuteurs-cours span { background: var(--t-card2); border-radius: 18px; padding: 8px 16px; font-size: 26px; font-family: var(--t-num); color: var(--t-amber); }"
@@ -29853,9 +29857,12 @@
     fabrique: function (nom) { return TOILE_ECRANS_FABRIQUES[nom] || null; }
   };
   var TOILE_ECRANS_CSS = [
-    ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); overflow: hidden; }",
+    // 0.93.1 : les écrans descendent jusqu'au bas, sous la barre qui flotte ; le contenu s'efface en fondu juste
+    // au-dessus d'elle au lieu d'être coupé net par une bande vide (le bas de page garde la hauteur de la barre).
+    ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }",
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
-    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px 16px; overflow-y: auto; position: relative; }",
+    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; }",
+    ".ecrans .pan:not(.explorer) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     // 0.90.1 : sur Explorer, la carte descend jusqu'au bas de l'écran ; la barre flotte par-dessus (plus de bande grise).
     ".ecrans[data-ecran=explorer] { bottom: 0; } .ecrans[data-ecran=explorer] .pan.explorer .bas-ex { bottom: calc(var(--barre-h) + 12px); } .ecrans[data-ecran=explorer] .pan.explorer .filtre-lieux { bottom: calc(var(--barre-h) + 360px); }",
@@ -29868,7 +29875,7 @@
     ".ecrans button.g.rouge { background: var(--t-red); color: #fff; } .ecrans button.g.on { " + TOILE_CHOISI + " }",
     ".ecrans .p-etat { color: var(--t-dim); font-size: 22px; margin-left: 10px; } .ecrans .p-etat.err { color: var(--t-red); }",
     ".ecrans .p-confirmer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ecrans .p-confirmer button { height: 72px; min-width: 120px; font-size: 24px; border-radius: 18px; background: var(--t-card2); } .ecrans .p-confirmer button.oui { background: var(--t-red); color: #fff; }",
-    ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px; overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
+    ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px calc(var(--barre-h) + 28px); overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
     ".ecrans .tiroir.ouvert { transform: none; }",
     ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
     ".confirmer { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 32px; width: 760px; display: flex; flex-direction: column; gap: 26px; font-size: 32px; }",
