@@ -66,6 +66,23 @@ describe("vueReveil", () => {
     sonnerie = "ringing"; expect(vueReveil(r, etats(), f)).toMatchObject({ sonne: true, etat: "sonne" });
     sonnerie = "snoozed"; expect(vueReveil(r, etats(), f)).toMatchObject({ sonne: true, etat: "repetition" });
   });
+  it("pendant la sonnerie, « pause » met en pause les lecteurs qui jouent et que le mur lit (aucun sinon)", () => {
+    const jetons = new JetonsAction();
+    const f = fabriqueJetons(acteur, tout, jetons);
+    const r = trouverReveil(registre(), () => true)!;
+    const avecMusique = () => [...etats(), E("media_player.salon", "playing"), E("media_player.chambre", "playing"), E("media_player.cuisine", "paused"), E("media_player.cache", "playing")];
+    const lisible = (i: string) => i !== "media_player.cache";
+    sonnerie = "idle";
+    expect(vueReveil(r, avecMusique(), f, lisible).jeton).not.toHaveProperty("pause");
+    sonnerie = "ringing";
+    const v = vueReveil(r, avecMusique(), f, lisible);
+    expect(v.jeton?.pause).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const lu = jetons.lire(v.jeton!.pause!) as { arguments: Record<string, unknown> } | undefined;
+    expect(lu?.arguments).toMatchObject({ domain: "media_player", service: "media_pause", entity_id: ["media_player.salon", "media_player.chambre"] });
+    expect(vueReveil(r, etats(), f, lisible).jeton).not.toHaveProperty("pause");
+    sonnerie = "snoozed";
+    expect(vueReveil(r, avecMusique(), f, lisible).jeton?.pause).toBeTruthy();
+  });
   it("éteint : pas de prochaine sonnerie ; un rôle sans droit n'a aucun jeton", () => {
     sonnerie = "idle";
     const r = trouverReveil(registre(), () => true)!;

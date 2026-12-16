@@ -379,7 +379,7 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     const plafond = req.query.tous === "1" ? MOMENTS_TOUS_MAX : MOMENTS_MAX;
     // Le réveil (Alarm Clocks) : seulement s'il y en a un au registre, lisible par ce mur.
     const rev = trouverReveil(d.registre?.(), p.lisible);
-    const reveil = rev ? vueReveil(rev, etats, f) : undefined;
+    const reveil = rev ? vueReveil(rev, etats, f, p.lisible) : undefined;
     const noir = maisonNoire({ eteinteDepuis: d.eteinteDepuis?.(), delaiS: d.regles?.()?.delai_s, now: t });
     res.json({
       a: t,

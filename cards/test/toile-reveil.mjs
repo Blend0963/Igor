@@ -1,5 +1,6 @@
 // Le réveil sur le mur (0.90.3) : la prochaine sonnerie sur l'Accueil, la fenêtre de réglage (heure, jours,
-// activation), la sonnerie en grand avec Répéter / Arrêter sans confirmation, et rien sans réveil.
+// activation), la sonnerie DANS la carte (« Réveil en cours », Répéter / Arrêter sans confirmation, jamais d'écran
+// en grand ; « Arrêter » met aussi la musique en pause), et rien sans réveil.
 //   node cards/test/toile-reveil.mjs     (captures reveil-*.png dans cards/test/sortie/)
 import { playwright, check, bilan, ouvrirMur, dansToile, toucher, attendre, capture } from "./toile-banc.mjs";
 
@@ -19,6 +20,7 @@ const agir = (b) => {
   if (j === "A".repeat(22)) { R = { ...R, actif: !R.actif }; return [200, { ok: true }]; }
   if (j === "R".repeat(22)) { R = { ...R, sonne: true, etat: "repetition" }; return [200, { ok: true }]; }
   if (j === "S".repeat(22)) { R = { ...R, sonne: false, etat: undefined }; return [200, { ok: true }]; }
+  if (j === "P".repeat(22)) return [200, { ok: true }];
   const jour = R.jours.find((x) => x.jeton === j);
   if (jour) { jour.on = !jour.on; return [200, { ok: true }]; }
   return [404, { ok: false }];
@@ -49,18 +51,22 @@ check("Encart : le réglage est dans la carte, pas en panneau flottant", await d
 await toucher(page, (r) => [...r.querySelectorAll(".panneau-reveil button")].find((b) => b.textContent === "Fermer"));
 check("Fermer : le réglage se replie, la carte reste", await dansToile(page, (r) => r.querySelector(".accueil .carte.reveil .panneau-reveil").hidden && !r.querySelector(".accueil .carte.reveil").hidden));
 
-// 3. La sonnerie : en grand, Répéter puis Arrêter, sans confirmation.
-R = { ...R, actif: true, sonne: true, etat: "sonne" };
-check("Sonnerie : l'écran géant apparaît avec « Répéter » et « Arrêter »", await attendre(page, () => { const f = document.querySelector("igor-toile").shadowRoot.querySelector(".reveil-sonne"); return !!f && !f.hidden && /Répéter/.test(f.textContent) && /Arrêter/.test(f.textContent); }, 15000));
+// 3. La sonnerie : dans la carte de l'Accueil, jamais en grand ; Répéter puis Arrêter (+ pause), sans confirmation.
+R = { ...R, actif: true, sonne: true, etat: "sonne", jeton: { ...jetons(), pause: "P".repeat(22) } };
+check("Sonnerie : la carte dit « Réveil en cours » avec « Répéter » et « Arrêter »", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); const r = c && c.querySelector(".sonne-r"); return !!r && !r.hidden && /Réveil en cours/.test(c.textContent) && /Répéter/.test(r.textContent) && /Arrêter/.test(r.textContent); }, 15000));
+check("Sonnerie : aucun écran en grand, la carte reste un encart (moins de 400 px de haut)", await dansToile(page, (r) => !r.querySelector(".reveil-sonne") && r.querySelector(".accueil .carte.reveil").getBoundingClientRect().height < 400));
 await capture(page, "reveil-sonnerie.png");
 const avant = site.agirs.length;
-await toucher(page, (r) => [...r.querySelectorAll(".reveil-sonne button")].find((b) => b.textContent === "Répéter"));
-check("Répéter : le jeton « répéter » part, sans confirmation, l'écran se retire", await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".reveil-sonne").hidden) && site.agirs.slice(avant).some(([b]) => b.jeton === "R".repeat(22)) && (await dansToile(page, (r) => !r.querySelector(".p-confirmer"))));
-check("Répétition : la carte de l'Accueil dit « En répétition »", await attendre(page, () => /En répétition/.test(document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil").textContent), 15000));
+await toucher(page, (r) => [...r.querySelectorAll(".accueil .carte.reveil .sonne-r button")].find((b) => b.textContent === "Répéter"));
+check("Répéter : le jeton « répéter » part, sans confirmation, sans pause de la musique", await attendre(page, () => true) && site.agirs.slice(avant).some(([b]) => b.jeton === "R".repeat(22)) && !site.agirs.slice(avant).some(([b]) => b.jeton === "P".repeat(22)) && (await dansToile(page, (r) => !r.querySelector(".p-confirmer"))));
+check("Répétition : la carte dit « En répétition », les boutons de sonnerie se retirent", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return /En répétition/.test(c.textContent) && c.querySelector(".sonne-r").hidden; }, 15000));
 R = { ...R, sonne: true, etat: "sonne" };
-await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".reveil-sonne").hidden, 15000);
-await toucher(page, (r) => [...r.querySelectorAll(".reveil-sonne button")].find((b) => b.textContent === "Arrêter"));
-check("Arrêter : le jeton « arrêter » part, la sonnerie est finie", await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".reveil-sonne").hidden) && R.sonne === false && site.agirs.some(([b]) => b.jeton === "S".repeat(22)));
+await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil .sonne-r").hidden, 15000);
+const avant2 = site.agirs.length;
+await toucher(page, (r) => [...r.querySelectorAll(".accueil .carte.reveil .sonne-r button")].find((b) => b.textContent === "Arrêter"));
+for (let k = 0; k < 40 && site.agirs.length < avant2 + 2; k++) await page.waitForTimeout(100);
+check("Arrêter : le jeton « arrêter » part, puis celui de la pause de la musique", R.sonne === false && site.agirs.slice(avant2).map(([b]) => b.jeton).join(",") === ["S".repeat(22), "P".repeat(22)].join(","));
+check("Après l'arrêt : la carte reprend son état ordinaire", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return c.querySelector(".sonne-r").hidden && !/Réveil en cours/.test(c.textContent); }, 15000));
 check("Aucune erreur de la page", !site.erreurs);
 await page.close();
 
@@ -69,7 +75,7 @@ R = null;
 const sans = await ouvrirMur(browser, { accueil, agir });
 await attendre(sans.page, () => !!document.querySelector("igor-toile"));
 await sans.page.waitForTimeout(1800);
-check("Sans réveil : aucune carte, aucun écran de sonnerie", await dansToile(sans.page, (r) => { const c = r.querySelector(".accueil .carte.reveil"); const f = r.querySelector(".reveil-sonne"); return (!c || c.hidden) && (!f || f.hidden); }));
+check("Sans réveil : aucune carte", await dansToile(sans.page, (r) => { const c = r.querySelector(".accueil .carte.reveil"); return !c || c.hidden; }));
 await sans.page.close();
 await browser.close();
 process.exit(bilan() ? 1 : 0);

@@ -83,11 +83,11 @@
       agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); }
     });
     var veilleSonnette = null, vite = false, lectureVite = null;
-    // Le réveil qui sonne passe devant tout, l'Accueil caché ou non ; sa lecture s'accélère quand il approche (3 s).
-    var sonneReveil = toileReveilSonne(parent, toile, function () { lireAccueil(); });
+    // Le réveil (16 déc. 2026) : plus d'écran en grand, la carte de l'Accueil dit la sonnerie ; la lecture s'accélère
+    // quand il approche (3 s).
     function lireSonnette() {
       if (!boite.hidden) { sonnette.cacher(); return; }
-      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); sonneReveil.donner(a && a.reveil); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
     }
     var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
@@ -136,7 +136,7 @@
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
-        sonneReveil.donner(a.reveil); vite = toileReveilProche(a.reveil);
+        vite = toileReveilProche(a.reveil);
         nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {

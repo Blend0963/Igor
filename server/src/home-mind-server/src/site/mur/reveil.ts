@@ -71,15 +71,17 @@ export interface VueReveil {
   /** « sonne » ou « en répétition ». */
   etat?: "sonne" | "repetition";
   jours: { j: string; nom: string; on: boolean; jeton?: string }[];
-  jeton?: { actif?: string; heure?: string; repeter?: string; arreter?: string };
+  /** `pause` (pendant la sonnerie) : met en pause les lecteurs qui jouent ; le mur l'envoie juste après « Arrêter ». */
+  jeton?: { actif?: string; heure?: string; repeter?: string; arreter?: string; pause?: string };
 }
 
-export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: FabriqueJetons): VueReveil {
+export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: FabriqueJetons, lisible: (id: string) => boolean = () => true): VueReveil {
   const par = new Map(etats.map((e) => [e.entity_id, String(e.state)]));
   const lu = (id?: string) => (id ? par.get(id) : undefined);
   const actif = lu(r.actif) === "on";
   const etat = lu(r.etat);
   const sonne = etat === "ringing" || etat === "snoozed";
+  const lecteurs = sonne ? etats.filter((e) => e.entity_id.startsWith("media_player.") && String(e.state) === "playing" && lisible(e.entity_id)).map((e) => e.entity_id) : [];
   const prochain = lu(r.prochain);
   const iso = prochain && !Number.isNaN(Date.parse(prochain)) ? new Date(prochain).toISOString() : undefined;
   const jours = JOURS.map(([j, nom]) => {
@@ -93,6 +95,8 @@ export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: Fabriqu
     heure: f.valeur(`${r.nom} : heure`, "time.set_value", r.heure, "time", { genre: "heure" }),
     ...(r.repeter ? { repeter: f.service(`${r.nom} : répéter`, "button.press", [r.repeter], { repetable: true }) } : {}),
     ...(r.arreter ? { arreter: f.service(`${r.nom} : arrêter`, "button.press", [r.arreter], { repetable: true }) } : {}),
+    // 16 déc. 2026 : « Arrêter » coupe aussi la musique ; seulement les lecteurs qui jouent et que le mur lit.
+    ...(sonne && lecteurs.length ? { pause: f.service(`${r.nom} : musique en pause`, "media_player.media_pause", lecteurs, { repetable: true }) } : {}),
   };
   const sans = Object.fromEntries(Object.entries(jeton).filter(([, v]) => v !== undefined)) as VueReveil["jeton"];
   return {
