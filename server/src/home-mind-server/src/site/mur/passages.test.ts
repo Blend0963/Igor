@@ -399,3 +399,26 @@ describe("les passages : la cause d'une panne, la taille des réponses, les coul
     ]);
   });
 });
+
+describe("les horaires pour l'outil `horaires` (0.96.1)", () => {
+  const places = [{ name: "Gare", lat: 45.501, lon: 4.8, subclass: "station" }];
+  const departs = [
+    { mode: "train", line: "J", direction: "Paris Saint-Lazare", min: 6 },
+    { mode: "train", line: "J", direction: "Mantes", min: 9 },
+    { mode: "bus", line: "4", direction: "Centre", min: 3 },
+  ];
+  it("une ligne, dans les deux sens, sans rien régler", async () => {
+    const h = await new SourcePassages({ geo: faux({ places, departs }).geo, etats: async () => [ZONE] }).horaires({ ligne: "ligne J" });
+    expect(h).toMatchObject({ etat: "ok", arret: "Gare" });
+    expect(h.etat === "ok" && h.departs.map((d) => d.direction)).toEqual(["Paris Saint-Lazare", "Mantes"]);
+  });
+  it("un sens dit, et une ligne qui ne passe pas", async () => {
+    const s = new SourcePassages({ geo: faux({ places, departs }).geo, etats: async () => [ZONE] });
+    const h = await s.horaires({ ligne: "J", sens: "saint-lazare" });
+    expect(h.etat === "ok" && h.departs.map((d) => d.direction)).toEqual(["Paris Saint-Lazare"]);
+    expect((await s.horaires({ ligne: "Z" })).etat).toBe("introuvable");
+  });
+  it("une panne : indisponible, jamais d'exception", async () => {
+    expect((await new SourcePassages({ geo: faux({ panne: true }).geo, etats: async () => [ZONE] }).horaires({ ligne: "J" })).etat).toBe("indisponible");
+  });
+});

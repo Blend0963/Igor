@@ -182,7 +182,7 @@ async function appeler(geo: GeoItineraire, method: "GET" | "POST", path: `/geo/$
 }
 
 /** Un lieu par sa recherche (le premier résultat) ou par son identifiant ; « plusieurs lieux » si deux sont proches et de noms différents. */
-async function chercher(geo: GeoItineraire, qui: { recherche: string } | { lieu: string }, maison: { lat: number; lon: number } | undefined): Promise<{ lieu: Lieu } | { erreur: string }> {
+export async function chercher(geo: GeoItineraire, qui: { recherche: string } | { lieu: string }, maison: { lat: number; lon: number } | undefined): Promise<{ lieu: Lieu } | { erreur: string }> {
   if ("lieu" in qui) {
     const b = await appeler(geo, "GET", `/geo/places/info?id=${encodeURIComponent(qui.lieu)}`);
     const p = objet(b) && objet(b.place) ? b.place : undefined;

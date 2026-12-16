@@ -51,6 +51,8 @@ const DEMANDES_EN_LIGNE: RegExp[] = [
   /\bhistorique\b|\bstatistiques?\b|\bcette nuit\b|\bcette semaine\b|\bce mois\b|\bla semaine (derniere|passee)\b|\bhier\b|\bconsommation\b|\bconsomme\b|\bkwh\b|\bcombien d'(electricite|energie)\b/,
   /\boublie\b|\boublier\b/,
   /\b(previens|dis|alerte|avertis)[- ]moi (quand|des que|si)\b/,
+  // 0.96.1 : trajets, distances et horaires (outils `trajet` et `horaires`), tant que la parole n'y est pas entraînée.
+  /\bdistance\b|\bkilometres?\b|\bcombien de temps (pour|jusqu|d'ici|en (voiture|train|transports?|metro|velo)|a pied)|\bligne ([a-z]|[a-z]?\d{1,3}[a-z]?)\b|\brer [a-e]\b|\bhoraires?\b|\bprochains? (train|bus|rer|metro|tram|passages?|departs?)\b|\bquand passe\b/,
 ];
 
 /** Vrai si la demande a besoin du modèle en ligne (un outil que la parole n'a pas). */

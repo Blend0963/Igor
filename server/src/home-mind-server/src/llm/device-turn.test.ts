@@ -93,7 +93,7 @@ describe("a turn of Igor asked by a paired device", () => {
   });
   it("has a short list of tools: every other tool that exists is refused, today's and tomorrow's", () => {
     const every = [...TOOL_DEFINITIONS, ...HOME_EXTRA_TOOLS, ...CONFIG_TOOLS].map((t) => t.name);
-    expect(every.filter(isDeviceTool).sort()).toEqual(["actualites", "bourse", "call_service", "get_entities", "get_history", "get_state", "get_statistics", "lire_article", "search_entities", "web_search"]);
+    expect(every.filter(isDeviceTool).sort()).toEqual(["actualites", "bourse", "call_service", "get_entities", "get_history", "get_state", "get_statistics", "horaires", "lire_article", "search_entities", "trajet", "web_search"]);
     for (const t of every.filter((name) => !isDeviceTool(name))) expect([t, typeof deviceToolRefusal(t, {}, REACH, PROTECTED)]).toEqual([t, "string"]);
     for (const t of ["create_automation", "update_automation", "delete_automation", "write_config_file", "run_on_sandbox", "run_code", "use_connector", "notify_when", "forget_memory",
       "cancel_scheduled_task", "list_scheduled_tasks", "send_notification", "read_config_file", "get_config_item", "get_automation_traces", "look_at_camera", "search_documents", "find_contact",

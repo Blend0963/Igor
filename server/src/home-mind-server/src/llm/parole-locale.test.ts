@@ -132,8 +132,18 @@ describe("l'aiguillage vers le modèle en ligne", () => {
     "oublie que j'aime le café",
     "préviens-moi quand la machine à laver est finie",
     "dis-moi quand la porte s'ouvre",
+    // 0.96.1 : trajets, distances et horaires, en ligne tant que la parole n'est pas entraînée sur `trajet` et `horaires`.
+    "quelle est la distance jusqu'à Orléans ?",
+    "c'est à combien de kilomètres, Orléans ?",
+    "combien de temps pour aller à Orléans",
+    "il faut combien de temps jusqu'à Tours en voiture",
+    "Orléans, c'est à quelle distance ?",
+    "la ligne J, c'est dans combien de temps ?",
+    "le prochain train pour Saint-Lazare",
+    "les horaires du RER A",
+    "quand passe le prochain bus ?",
   ];
-  const enLocal = ["allume la lumière du salon", "quelle température dans la chambre ?", "quelles sont les infos ?", "rappelle-moi d'appeler le garage demain à 10 h", "où en est le CAC 40", "appelle maman"];
+  const enLocal = ["allume la lumière du salon", "combien de temps reste-t-il sur le minuteur ?", "mets la ligne de lumière en bleu", "le prochain épisode", "quelle température dans la chambre ?", "quelles sont les infos ?", "rappelle-moi d'appeler le garage demain à 10 h", "où en est le CAC 40", "appelle maman"];
   it.each(enLigne)("en ligne : %s", (m) => expect(demandeEnLigne(m)).toBe(true));
   it.each(enLocal)("en local : %s", (m) => expect(demandeEnLigne(m)).toBe(false));
   it("choisirParole : une demande lourde ne va pas à la parole", () => {

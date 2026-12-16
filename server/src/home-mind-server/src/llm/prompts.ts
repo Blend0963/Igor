@@ -1,3 +1,4 @@
+import { sectionMaison } from "./maison-adresse.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { VOUVOIEMENT } from "./vouvoiement.js";
 
@@ -577,7 +578,10 @@ export function buildSystemPrompt(
   // per-request parts — timestamps and retrieved facts (#66). The home
   // description gets its own cache breakpoint: a rescan invalidates it
   // without touching the instruction block's cache entry.
+  // L'adresse de la maison (llm/maison-adresse.ts) : petite, elle change rarement ; ici pour ne pas créer de bloc vide.
   const volatileContent = `
+${sectionMaison()}
+
 ## Current Context:
 - Date/Time: ${dateTimeStr}
 - ISO Timestamp (now, UTC): ${isoTimestamp}
@@ -649,6 +653,8 @@ export function buildSystemPromptText(
   // automatic prefix caching can then reuse everything up to the home
   // description, instead of missing from the first timestamp onward.
   return `${identity}${instructions}${layoutSection}${deviceSection}
+
+${sectionMaison()}
 
 ## Current Context:
 - Date/Time: ${dateTimeStr}

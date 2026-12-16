@@ -1,3 +1,4 @@
+import { sectionMaison, sectionMaisonParole } from "./maison-adresse.js";
 import { demandeDeSilence } from "./silence.js";
 import { appelRepete, CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte, finMuette, historiqueAlterne, outilsCourts, paroleEntrainee, raisonDeBascule, sansBalises } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
@@ -574,7 +575,7 @@ export class OpenAIChatEngine implements IChatEngine {
       const echanges = messages.slice(1).filter((m): m is { role: "user" | "assistant"; content: string } => (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
       messages.length = 0;
       messages.push({ role: "system", content: CONSIGNE_PAROLE_ENTRAINEE }, ...historiqueAlterne(echanges));
-      contexteEntraine = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents });
+      contexteEntraine = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents, maison: sectionMaisonParole() });
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
@@ -1351,7 +1352,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // Without today's date it took "cette année" for the year it was trained
     // in, and searched the web for the wrong one.
     const now = `Date et heure actuelles : ${formatDateTimeWithOffset().display}.`;
-    const system = [opts.persona?.trim(), parole ? consigneParole(true) : "", opts.instructions, now].filter(Boolean).join("\n\n");
+    const system = [opts.persona?.trim(), parole ? consigneParole(true) : "", opts.instructions, sectionMaison(), now].filter(Boolean).join("\n\n");
     const controller = new AbortController();
     let expired = false;
     const stop = () => controller.abort();

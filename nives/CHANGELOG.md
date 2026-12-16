@@ -1,7 +1,12 @@
-## 0.96.1 — « Tais-toi » coupe Igor du premier coup
+## 0.96.1 — « Tais-toi » du premier coup, Igor connaît la maison, trajets et horaires lus
 
 - **Couper la parole à Igor marche du premier coup** : pendant qu'Igor parle, « arrête » tout seul le fait taire aussi, et un « tais-toi » mal compris par la transcription (« t'es toi », « tait toi », « chute ») est reconnu. Avant, Igor prenait ces phrases pour une conversation qui ne lui était pas adressée et reprenait là où il en était. En dehors de ses réponses, rien ne change : « arrête la musique » ou « stop le volet » restent des ordres.
 - **Le journal de l'oreille écrit la phrase entendue** à chaque coupure (« heard … »), pour comprendre une coupure ratée. À installer sur la machine du son (mise à jour de l'oreille).
+- **Igor connaît l'adresse de la maison** : un trajet, une distance ou des horaires partent maintenant de chez vous, sauf si vous nommez un autre départ. Avant, « combien de temps jusqu'à Orléans ? » partait de Paris. L'adresse vient du nouveau réglage « Adresse de la maison » (Réglages d'Igor, rubrique Maison) ; vide, Igor prend la rue et la ville de l'épingle de la maison, trouvées une fois par jour par la carte. **Elle est donnée aux deux modèles, donc aussi à Mistral en ligne.**
+- **« Combien de temps pour aller à… », « c'est à quelle distance ? »** : Igor calcule le vrai trajet (en voiture avec le trafic et la distance, en transports, à pied, à vélo) au lieu de deviner. Nouvel outil `trajet`, permis aussi au téléphone, à l'autoradio et à l'oreille.
+- **« La ligne J, c'est dans combien de temps ? »** : Igor lit les prochains départs à l'arrêt le plus proche de la maison qui dessert la ligne, dans le sens que vous dites, sinon dans les deux (« ligne J vers Paris Saint-Lazare : dans 6 et 21 min »). Nouvel outil `horaires` ; il utilise la même source que les passages du mur, il faut donc que le mur soit installé.
+- **Ces questions passent par Mistral en ligne** tant que le modèle local n'est pas entraîné sur `trajet` et `horaires` (prochain entraînement de Ministral).
+- **Les scènes marchent depuis le téléphone, l'autoradio et l'oreille** : une scène est lancée si l'appareil pourrait régler lui-même chacune des choses qu'elle règle (mêmes droits que son rôle). Une scène qui touche une serrure, l'alarme, un script ou un appareil hors de son rôle reste refusée, comme avant.
 
 ## 0.96.0 — Un seul modèle pour la voix, prêt pour Ministral
 

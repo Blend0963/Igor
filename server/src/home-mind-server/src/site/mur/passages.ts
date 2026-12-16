@@ -260,6 +260,45 @@ export class SourcePassages {
   }
 
   /**
+   * Les prochains départs d'une ligne près de la maison, pour l'outil `horaires` (sources/deplacements.ts) : le
+   * premier arrêt proche qui la dessert (sens compris s'il est dit) ; sans ligne, l'arrêt le plus proche. Ne garde
+   * aucun réglage, ne lève jamais.
+   */
+  async horaires(d: { ligne?: string; sens?: string }): Promise<Horaires> {
+    try {
+      const c = await this.charger();
+      if (c.etat !== "ok") return { etat: c.etat };
+      const ligne = texte(d.ligne, LIGNE_MAX), sens = texte(d.sens, SENS_MAX);
+      const voulue = normaliserLigne(ligne);
+      const dansLeSens = (x: Depart): boolean => !sens || plier(x.direction).includes(plier(sens));
+      if (!voulue) {
+        const r = await this.departs(c.arrets[0]);
+        if (!r) return { etat: "indisponible" };
+        return { etat: "ok", arret: c.arrets[0].nom, departs: r.d.filter(dansLeSens).slice(0, HORAIRES_MAX) };
+      }
+      let panne = false, citee: { arret: string; ligne: string } | undefined;
+      for (const x of c.arrets.slice(0, ARRETS_INTERROGES)) {
+        const r = await this.departs(x).catch(() => undefined);
+        if (!r) { panne = true; continue; }
+        const servis = r.d.filter((y) => normaliserLigne(y.ligne) === voulue);
+        if (!servis.length) {
+          const l = r.lignes.find((y) => normaliserLigne(y) === voulue);
+          if (l && !citee) citee = { arret: x.nom, ligne: l };
+          continue;
+        }
+        const garde = servis.filter(dansLeSens);
+        if (sens && !garde.length) continue;
+        return { etat: "ok", arret: x.nom, departs: garde.slice(0, HORAIRES_MAX) };
+      }
+      if (citee) return { etat: "sans_depart", arret: citee.arret, ligne: citee.ligne };
+      return { etat: panne ? "indisponible" : "introuvable" };
+    } catch (e) {
+      this.panne("horaires", e instanceof Error ? e.message : "erreur");
+      return { etat: "indisponible" };
+    }
+  }
+
+  /**
    * Règle ce que ce mur montre (l'outil `regler_passages_mur` et la règle de niveau 1 passent par ici). Cherche,
    * parmi les arrêts proches déjà lus, celui qui dessert la ligne ; sinon ne garde rien.
    */
@@ -335,6 +374,13 @@ export class SourcePassages {
   }
 }
 
+/** Au plus tant de départs rendus par `horaires`. */
+export const HORAIRES_MAX = 8;
+export type Horaires =
+  | { etat: "ok"; arret: string; departs: Depart[] }
+  | { etat: "sans_depart"; arret: string; ligne: string }
+  | { etat: "indisponible" | "aucun" | "introuvable" };
+
 /** Les départs d'un arrêt réglé : la ligne et le sens, s'ils sont dits. */
 function filtrer(d: Depart[], reg: ReglagePassages | undefined): Depart[] {
   if (!reg) return d;
@@ -382,6 +428,11 @@ export function brancherPiecePassages(s: SourcePassages): void {
 export async function reglerPassagesMur(appareil: string, a: DemandeReglage): Promise<ResultatReglage> {
   if (!source) return { phrase: "Les passages ne sont pas disponibles.", regle: false };
   return source.regler(appareil, a);
+}
+
+/** Les prochains départs pour l'outil `horaires` ; « indisponible » quand le mur n'a pas branché la source. */
+export async function horairesPresDeLaMaison(d: { ligne?: string; sens?: string }): Promise<Horaires> {
+  return source ? source.horaires(d) : { etat: "indisponible" };
 }
 
 enregistrerResolveur("passages", async (ref, ctx) => {

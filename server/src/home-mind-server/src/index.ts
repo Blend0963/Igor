@@ -642,6 +642,10 @@ if (siteRolesFile && siteProxies.length) {
     const { GeoRelay, createGeoSiteRouter, geoConfigFromEnv } = await import("./site/geo-relay.js");
     const geoSetup = geoConfigFromEnv(process.env);
     const geoRelay = new GeoRelay(geoSetup.config, { publicHost: (process.env.SITE_PUBLIC_HOST ?? "").trim().toLowerCase() || undefined });
+    // L'adresse de la maison pour les deux modèles : le réglage, sinon la rue et la ville de l'épingle (llm/maison-adresse.ts).
+    // Les outils `trajet` et `horaires` (sources/deplacements.ts) : depuis la maison, par igor-geo.
+    (await import("./sources/deplacements.js")).brancherDeplacements({ geo: geoRelay, etats: () => siteHa.states() as never });
+    (await import("./llm/maison-adresse.js")).brancherAdresseMaison({ geo: geoRelay, etats: () => siteHa.states() as never, log: (l) => console.log(l) });
     // Le morceau 7 (voiture, mises à jour, lieu touché) : chaque lot prépare ses dépendances lui-même,
     // dans son propre fichier, à partir de ce que le site a déjà (site/contexte.ts).
     const siteEvents = (await import("./site/ha-events.js")).createHaEvents(config.haUrl, siteToken);
