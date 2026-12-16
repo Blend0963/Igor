@@ -66,6 +66,7 @@ import type { OneShot } from "./llm/one-shot.js";
 import { LieuxMeteo } from "./site/meteo/lieux.js";
 import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
+import { mountBourse, ecrireFavorisBourse } from "./site/bourse-routes.js";
 import { Moments } from "./site/moments/moteur.js";
 import { mountMoment } from "./site/moments/route.js";
 import { AnnonceCleDegradee, mountCleDegradee, type CleDegradeeDeps } from "./site/cle-degradee.js";
@@ -438,6 +439,11 @@ export class Coeur {
     const jouer = porte === "app" && opts.ha && opts.lecteurs ? { ha: opts.ha, lecteurs: opts.lecteurs } : undefined;
     mountReconnues(router, { store: () => this.reconnues, proprietaire: () => this.proprietaire(), log: this.log, ...(jouer ? { jouer } : {}) }, porte);
     mountMeteo(router, { service: () => this.meteo, lieux: this.lieuxMeteo, proprietaire: () => this.proprietaire(), log: this.log }, porte);
+    // La bourse de l'application et du widget (croquis 138) : les mêmes favoris que le mur.
+    mountBourse(router, {
+      proprietaire: () => this.proprietaire(), log: this.log,
+      ...(store ? { ecrireFavoris: (valeurs: string[], par: string) => ecrireFavorisBourse(store, valeurs, par) } : {}),
+    }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountSon(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
     // Les boutons ⚡ des pièces d'Igor (pieces/agir-routes.ts).

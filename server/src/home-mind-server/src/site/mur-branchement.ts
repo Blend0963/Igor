@@ -72,7 +72,7 @@ import { createTelephoneMurRouter, type TelephoneMurDeps } from "./mur/telephone
  * passent par un seul autre chemin, /moi (mur/onglets.ts, sa liste fermée), qui revérifie la clé ; clé retirée,
  * le verrou de la porte refuse tout avant d'arriver ici.
  */
-export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|musique|inbox)(\/|$)/i;
+export const FERMEES_AU_MUR = /^\/(igor|phrase|lieu|montre|editor|reglages|fils|memoire|rappels|couts|devices|notes|agenda|meteo|bourse|musique|inbox)(\/|$)/i;
 
 /**
  * L'API du site servie au mur, derrière le verrou de sa porte (mur-router.ts) : le filtre ci-dessus, puis le
@@ -188,6 +188,8 @@ export function brancherMur(o: {
     ha?: AgirDeps["ha"];
     /** « L'avis d'Igor » sur un lieu touché dans l'Explorer du mur (llm/phrase-lieu.ts, lot L3). */
     lieu?: import("../llm/phrase-lieu.js").PhraseLieu;
+    /** Écrit les favoris de la bourse (réglage `bourse_valeurs`, croquis 138). */
+    ecrireFavoris?: (valeurs: string[], par: string) => Promise<void>;
   };
 }): BranchementMur {
   const log = o.log ?? (() => {});
@@ -293,6 +295,7 @@ export function brancherMur(o: {
         memoire,
         reglagesMoments: lecteurReglagesMoments(o.dataDir),
         perso: memoirePerso(o.dataDir),
+        ...(ecrans.ecrireFavoris ? { ecrireFavoris: ecrans.ecrireFavoris } : {}),
         proprietaireDIgor: (appareil) => estProprietaireDIgor(o.devices.list().find((x) => x.id === appareil && x.state === "active")?.owner, o.proprietaire?.()),
         ...(ecrans.phrase ? { phraseMoment: ecrans.phrase } : {}),
         motsFr: path.join(o.publicDir, "site", "mur-mots-fr.txt"),

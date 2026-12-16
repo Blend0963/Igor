@@ -95,6 +95,8 @@ export interface DepsEcrans {
   perso?: MemoirePerso;
   /** Le propriétaire de CET appareil est celui d'Igor (même condition que les pages du propriétaire, onglets.ts). */
   proprietaireDIgor?: (appareil: string) => boolean;
+  /** Écrit les favoris de la bourse (réglage `bourse_valeurs`). */
+  ecrireFavoris?: (valeurs: string[], par: string) => Promise<void>;
   /** Le propriétaire du mur (Device.owner), pour l'agenda et « Envoyer au téléphone ». */
   proprietaire: (appareil: string) => string | undefined;
   /** L'agenda du jour de cette personne (heure de la maison). */
@@ -194,7 +196,10 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
   // L'encart « Actualités » de l'accueil (actualites-mur.ts) : des titres, aucun lien.
   monterActualites(router, { garde, ...(d.actualites ? { actualites: d.actualites } : {}) });
   // L'onglet « Bourse » (bourse-mur.ts, croquis 137) : des cours indicatifs, aucun lien.
-  monterBourse(router, { garde, now, ...(d.serieBourse ? { serie: d.serieBourse } : {}) });
+  monterBourse(router, {
+    garde, now, ...(d.serieBourse ? { serie: d.serieBourse } : {}),
+    ...(d.ecrireFavoris ? { ecrireFavoris: d.ecrireFavoris } : {}), ...(d.proprietaireDIgor ? { proprietaireDIgor: d.proprietaireDIgor } : {}),
+  });
 
   const perso = d.perso ?? memoirePerso(undefined);
   const ecritures = new Map<string, number[]>();

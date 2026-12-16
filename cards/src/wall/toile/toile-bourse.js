@@ -5,7 +5,12 @@
   // (courbe ou bougies, Jour · Semaine · Mois · An) ; dessous, la liste avec sa petite courbe du jour. La voix peut
   // l'ouvrir sur une valeur, une période et un graphique (la pièce `onglet` : donnees.valeur, periode, graphique).
   // Sans la clé, le site répond 403. Des cours indicatifs : la note de Yahoo reste en bas. Tout texte par textContent.
-  var TOILE_BOURSE_PERIODES = [["jour", "Jour"], ["semaine", "Semaine"], ["mois", "Mois"], ["an", "An"]];
+  // Les sept périodes (croquis 138) ; le cœur les redonne dans `periodes`, ceci sert en attendant sa réponse.
+  var TOILE_BOURSE_PERIODES = [["jour", "24 h"], ["3jours", "3 jours"], ["semaine", "1 semaine"], ["mois", "1 mois"], ["6mois", "6 mois"], ["an", "1 an"], ["5ans", "5 ans"]];
+  var TOILE_BOURSE_FAVORIS_MAX = 8;
+  // Ce que vaut une bougie : l'intervalle des cours lus chez Yahoo (ouverture, plus haut, plus bas, clôture réels),
+  // le même que PERIODES_BOURSE du cœur (sources/bourse-serie.ts).
+  var TOILE_BOURSE_UNITE = { jour: "5 min", "3jours": "15 min", semaine: "30 min", mois: "1 jour", "6mois": "1 jour", an: "1 semaine", "5ans": "1 semaine" };
   var TOILE_BOURSE_GRAPHIQUES = [["courbe", "Courbe"], ["bougies", "Bougies"]];
   var TOILE_BOURSE_MS = 60000;
   var TOILE_BOURSE_CSS = [
@@ -31,7 +36,23 @@
     ".bourse-mur .b-ligne .val { flex: none; min-width: 210px; text-align: right; display: flex; flex-direction: column; font: 500 28px var(--t-num); }",
     ".bourse-mur .b-ligne .val span { font-size: 22px; }",
     ".bourse-mur .b-note, .bourse-mur .b-vide { color: var(--t-dim); font-size: 22px; line-height: 1.35; }",
-    ".bourse-mur .b-vide { font-size: 30px; padding: 40px 6px; }"
+    ".bourse-mur .b-vide { font-size: 30px; padding: 40px 6px; }",
+    // « Mes valeurs » (croquis 138) : les favoris, à glisser par ≡ ou retirer par ✕ ; la recherche ; les plus suivis.
+    ".bourse-mur .b-mes { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; }",
+    ".bourse-mur .b-mes h3 { margin: 0; font: 500 32px var(--t-font, inherit); display: flex; justify-content: space-between; }",
+    ".bourse-mur .b-mes h3 span { color: var(--t-dim); font-size: 26px; }",
+    ".bourse-mur .b-fav { display: flex; align-items: center; gap: 18px; min-height: 88px; padding: 0 12px; border-radius: 20px; background: var(--t-card2); font-size: 30px; touch-action: none; }",
+    ".bourse-mur .b-fav.tenu { outline: 2px solid var(--t-fg); }",
+    ".bourse-mur .b-fav .poignee { width: 64px; height: 76px; display: grid; place-items: center; color: var(--t-dim); font-size: 34px; cursor: grab; }",
+    ".bourse-mur .b-fav .nom, .bourse-mur .b-res .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".bourse-mur .b-fav button, .bourse-mur .b-res button { width: 76px; height: 76px; border-radius: 38px; font-size: 32px; background: var(--t-card); color: var(--t-fg); border: 1px solid var(--t-line); }",
+    ".bourse-mur .b-cherche { font-family: inherit; height: 84px; border-radius: 22px; border: 1px solid var(--t-line); background: var(--t-card2); color: var(--t-fg); font-size: 28px; padding: 0 24px; resize: none; line-height: 84px; }",
+    ".bourse-mur .b-res { display: flex; align-items: center; gap: 18px; min-height: 84px; font-size: 28px; }",
+    ".bourse-mur .b-res .det { color: var(--t-dim); font-size: 22px; }",
+    ".bourse-mur .b-suivis { display: flex; flex-wrap: wrap; gap: 10px; }",
+    ".bourse-mur .b-suivis button { height: 64px; padding: 0 22px; border-radius: 32px; font-size: 24px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
+    ".bourse-mur .b-suivis button:disabled, .bourse-mur .b-res button:disabled { opacity: .35; }",
+    ".bourse-mur .b-msg { color: var(--t-dim); font-size: 24px; }"
   ].join("\n");
   var TOILE_BOURSE_SVG = "http://www.w3.org/2000/svg";
   function toileBourseSvg(tag, attrs, parent) {
@@ -95,8 +116,10 @@
   function toileBourseDessiner(corps, toile, choix) {
     choix = choix || {};
     var racine = el("div", "bourse-mur", corps);
-    var etat = { valeurs: [], note: "", periode: "jour", graphique: "courbe", choisie: null, serie: null, lue: 0 };
+    var etat = { valeurs: [], note: "", periode: "jour", graphique: "courbe", choisie: null, serie: null, lue: 0,
+      periodes: TOILE_BOURSE_PERIODES, favoris: [], plusSuivis: [], edition: false, resultats: [], recherche: "", msg: "" };
     if (TOILE_BOURSE_PERIODES.some(function (x) { return x[0] === choix.periode; })) etat.periode = choix.periode;
+    var minuterieRecherche = null, champ = null, zoneRes = null;
     var graphiqueVoulu = TOILE_BOURSE_GRAPHIQUES.some(function (x) { return x[0] === choix.graphique; }) ? choix.graphique : null;
     if (typeof choix.valeur === "string" && choix.valeur) etat.choisie = choix.valeur;
     var minuterie = null;
@@ -120,9 +143,14 @@
     function dessiner() {
       racine.replaceChildren();
       var haut = el("div", "b-puces", racine);
-      puces(haut, TOILE_BOURSE_PERIODES, etat.periode, function (p) { etat.periode = p; etat.serie = null; dessiner(); lireSerie(); });
+      puces(haut, etat.periodes, etat.periode, function (p) { etat.periode = p; etat.serie = null; dessiner(); lireSerie(); });
       el("span", "sep", haut);
       puces(haut, TOILE_BOURSE_GRAPHIQUES, etat.graphique, function (g) { etat.graphique = g; dessiner(); });
+      el("span", "sep", haut);
+      var mes = el("button", etat.edition ? "choisi" : "", haut, "Mes valeurs"); mes.type = "button";
+      mes.addEventListener("click", function () { etat.edition = !etat.edition; etat.msg = ""; dessiner(); });
+      if (etat.edition) dessinerMes();
+      if (!etat.choisie) return;
       var grand = el("div", "b-grand", racine);
       var ligne = null;
       for (var i = 0; i < etat.valeurs.length; i++) if (etat.valeurs[i].nom === etat.choisie) ligne = etat.valeurs[i];
@@ -133,7 +161,8 @@
       el("span", "cours", titre, toileBourseNombre(s ? s.cours : ligne && ligne.cours, s ? s.devise : ligne && ligne.devise));
       el("span", vari.classe, titre, vari.texte);
       var ouvert = s ? s.ouvert : ligne && ligne.ouvert;
-      el("div", "b-etat", grand, (ouvert ? "Marché ouvert" : "Marché fermé") + (etat.periode === "jour" ? " · depuis la clôture d'hier" : " · sur la période"));
+      el("div", "b-etat", grand, (ouvert ? "Marché ouvert" : "Marché fermé") + (etat.periode === "jour" ? " · depuis la clôture d'hier" : " · sur la période")
+        + (etat.graphique === "bougies" && TOILE_BOURSE_UNITE[etat.periode] ? " · une bougie = " + TOILE_BOURSE_UNITE[etat.periode] : ""));
       if (etat.serie && etat.serie.erreur) el("div", "b-vide", grand, "Les cours de cette valeur ne sont pas disponibles.");
       else if (!s) el("div", "b-vide", grand, "Lecture des cours…");
       else {
@@ -154,6 +183,118 @@
       });
       if (etat.note) el("div", "b-note", racine, etat.note);
     }
+    // ----- « Mes valeurs » : chaque changement s'écrit tout de suite (PUT /toile/bourse/valeurs) -----
+    function enregistrer(liste) {
+      var avant = etat.favoris.slice();
+      etat.favoris = liste; etat.msg = ""; dessiner();
+      toile.demander_(toile.api + "/toile/bourse/valeurs", { method: "PUT", headers: { "Content-Type": "application/json", "X-Igor-Site": "1" }, body: JSON.stringify({ valeurs: liste }) }).then(function (x) {
+        if (x.ok) { relire(); return; }
+        etat.favoris = avant;
+        etat.msg = x.status === 403 ? "Seul le mur du propriétaire d'Igor change les valeurs suivies." : "Les valeurs n'ont pas pu être enregistrées.";
+        if (racine.isConnected) dessiner();
+      }, function () { etat.favoris = avant; etat.msg = "Les valeurs n'ont pas pu être enregistrées."; if (racine.isConnected) dessiner(); });
+    }
+    function ajouter(v) {
+      if (etat.favoris.length >= TOILE_BOURSE_FAVORIS_MAX || etat.favoris.indexOf(v) >= 0) return;
+      enregistrer(etat.favoris.concat([v]));
+    }
+    function chercher(q) {
+      etat.recherche = q;
+      if (!q) { etat.resultats = []; etat.msg = ""; dessinerResultats(); return; }
+      toile.demander_(toile.api + "/toile/bourse/chercher?q=" + encodeURIComponent(q.slice(0, 40))).then(function (x) {
+        return x.ok ? x.json() : { resultats: [], panne: true };
+      }).then(function (j) {
+        if (!racine.isConnected || q !== etat.recherche) return;
+        etat.resultats = Array.isArray(j.resultats) ? j.resultats.filter(function (r) { return r && typeof r.valeur === "string"; }).slice(0, 6) : [];
+        etat.msg = j.panne ? "La recherche ne répond pas pour l'instant." : (etat.resultats.length ? "" : "Rien trouvé pour « " + q + " ».");
+        dessinerResultats();
+      }, function () { etat.msg = "La recherche ne répond pas pour l'instant."; if (racine.isConnected) dessinerResultats(); });
+    }
+    function nomDe(v) {
+      for (var i = 0; i < etat.valeurs.length; i++) if (etat.valeurs[i].symbole === v || etat.valeurs[i].nom === v) return etat.valeurs[i].nom;
+      return v;
+    }
+    function dessinerMes() {
+      var b = el("div", "b-mes", racine);
+      var h = el("h3", "", b, "Mes valeurs");
+      el("span", "", h, etat.favoris.length + " / " + TOILE_BOURSE_FAVORIS_MAX);
+      var liste = el("div", "", b);
+      liste.style.cssText = "display:flex;flex-direction:column;gap:10px";
+      etat.favoris.forEach(function (v, i) {
+        var l = el("div", "b-fav", liste);
+        var p = el("span", "poignee", l, "≡");
+        el("span", "nom", l, nomDe(v));
+        var x = el("button", "", l, "✕"); x.type = "button"; x.setAttribute("aria-label", "Retirer " + nomDe(v));
+        x.addEventListener("click", function () { enregistrer(etat.favoris.filter(function (_, k) { return k !== i; })); });
+        // Glisser par la poignée : la ligne prend la place de celle qu'elle survole ; au lâcher, l'ordre s'écrit.
+        p.addEventListener("pointerdown", function (ev) {
+          ev.preventDefault();
+          var lignes = Array.prototype.slice.call(liste.children), depart = i, cible = i;
+          l.classList.add("tenu");
+          try { p.setPointerCapture(ev.pointerId); } catch (e) { /* rien */ }
+          function bouge(e) {
+            for (var k = 0; k < lignes.length; k++) {
+              var r = lignes[k].getBoundingClientRect();
+              if (e.clientY >= r.top && e.clientY <= r.bottom) { cible = k; break; }
+            }
+            lignes.forEach(function (n, k) { n.style.transform = k === depart ? "translateY(" + ((cible - depart) * (l.offsetHeight + 10)) + "px)" : ""; });
+          }
+          function lache() {
+            p.removeEventListener("pointermove", bouge); p.removeEventListener("pointerup", lache); p.removeEventListener("pointercancel", lache);
+            l.classList.remove("tenu");
+            if (cible === depart) { lignes.forEach(function (n) { n.style.transform = ""; }); return; }
+            var n = etat.favoris.slice(), m = n.splice(depart, 1)[0];
+            n.splice(cible, 0, m);
+            enregistrer(n);
+          }
+          p.addEventListener("pointermove", bouge); p.addEventListener("pointerup", lache); p.addEventListener("pointercancel", lache);
+        });
+      });
+      if (!etat.favoris.length) el("div", "b-msg", liste, "Aucune valeur suivie : cherchez-en une, ou touchez une des plus suivies.");
+      champ = el("textarea", "b-cherche", b);
+      champ.setAttribute("inputmode", "none"); champ.setAttribute("rows", "1"); champ.setAttribute("maxlength", "40");
+      champ.setAttribute("aria-label", "Chercher une valeur");
+      champ.placeholder = "Chercher : un nom (« air liquide », « apple », « or »)";
+      champ.value = etat.recherche;
+      champ.addEventListener("pointerdown", function () { if (typeof ouvrirClavier === "function") ouvrirClavier(champ); });
+      var lancer = function () {
+        if (minuterieRecherche) clearTimeout(minuterieRecherche);
+        var q = String(champ.value || "").trim();
+        minuterieRecherche = setTimeout(function () { chercher(q); }, 450);
+      };
+      champ.addEventListener("clavier-change", lancer);
+      champ.addEventListener("input", lancer);
+      champ.addEventListener("valider", function () { chercher(String(champ.value || "").trim()); });
+      zoneRes = el("div", "", b);
+      zoneRes.style.cssText = "display:flex;flex-direction:column;gap:14px";
+      dessinerResultats();
+    }
+    // Seulement la zone sous le champ : le champ (et le clavier qui lui est attaché) reste en place pendant la saisie.
+    function dessinerResultats() {
+      if (!zoneRes || !zoneRes.isConnected) return;
+      zoneRes.replaceChildren();
+      var b = zoneRes, plein = etat.favoris.length >= TOILE_BOURSE_FAVORIS_MAX;
+      etat.resultats.forEach(function (r) {
+        var l = el("div", "b-res", b);
+        var n = el("span", "nom", l, r.nom || r.valeur);
+        var det = [r.place, r.type].filter(function (x) { return x; }).join(" · ");
+        if (det) { el("br", "", n); el("span", "det", n, det); }
+        var dedans = etat.favoris.indexOf(r.valeur) >= 0;
+        var plus = el("button", "", l, dedans ? "✓" : "+"); plus.type = "button";
+        plus.disabled = dedans || plein;
+        plus.addEventListener("click", function () { ajouter(r.valeur); });
+      });
+      if (etat.plusSuivis.length) {
+        el("div", "b-msg", b, "Les plus suivies");
+        var s = el("div", "b-suivis", b);
+        etat.plusSuivis.forEach(function (v) {
+          var bt = el("button", "", s, v); bt.type = "button";
+          bt.disabled = plein || etat.favoris.indexOf(v) >= 0;
+          bt.addEventListener("click", function () { ajouter(v); });
+        });
+      }
+      if (etat.msg) el("div", "b-msg", b, etat.msg);
+    }
     function relire() {
       if (!racine.isConnected) { if (minuterie) clearInterval(minuterie); return; }
       toile.demander_(toile.api + "/toile/bourse").then(function (x) {
@@ -163,12 +304,17 @@
         if (!j || !racine.isConnected) return;
         etat.valeurs = Array.isArray(j.valeurs) ? j.valeurs.filter(function (v) { return v && typeof v.nom === "string"; }).slice(0, 8) : [];
         etat.note = typeof j.note === "string" ? j.note : "";
+        if (Array.isArray(j.favoris)) etat.favoris = j.favoris.filter(function (v) { return typeof v === "string"; }).slice(0, TOILE_BOURSE_FAVORIS_MAX);
+        if (Array.isArray(j.plus_suivis)) etat.plusSuivis = j.plus_suivis.filter(function (v) { return typeof v === "string"; }).slice(0, 20);
+        if (Array.isArray(j.periodes) && j.periodes.length) etat.periodes = j.periodes.filter(function (p) { return Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string"; });
         if (!etat.lue) {
           etat.graphique = graphiqueVoulu || (j.graphique === "bougies" ? "bougies" : "courbe");
           if (!etat.choisie && etat.valeurs.length) etat.choisie = etat.valeurs[0].nom;
         }
-        if (!etat.valeurs.length && !etat.choisie) { racine.replaceChildren(); el("div", "b-vide", racine, j.panne ? "La bourse ne répond pas pour l'instant." : "Aucune valeur suivie : ajoutez-en dans les Réglages d'Igor (Bourse)."); return; }
+        if (!etat.valeurs.length && !etat.choisie && j.panne) { racine.replaceChildren(); el("div", "b-vide", racine, "La bourse ne répond pas pour l'instant."); return; }
+        if (!etat.valeurs.length && !etat.choisie) { etat.edition = true; etat.lue += 1; dessiner(); return; }
         etat.lue += 1;
+        if (etat.edition && champ && champ.isConnected && String(champ.value || "").trim()) return;
         dessiner();
         lireSerie();
       }, function () { if (racine.isConnected) { racine.replaceChildren(); el("div", "b-vide", racine, "La bourse ne répond pas pour l'instant."); } });

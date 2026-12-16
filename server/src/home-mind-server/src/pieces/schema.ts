@@ -34,7 +34,7 @@ export const NOMS_ONGLETS: Record<OngletMur, string> = {
   rappels: "Rappels", fils: "Fils", memoire: "Mémoire", sante: "Santé", sport: "Sport", couts: "Coûts", reglages: "Réglages", pages: "Pages", bourse: "Bourse",
 };
 /** L'onglet Bourse (croquis 137) peut s'ouvrir sur une valeur, une période et un graphique. */
-export const PERIODES_ONGLET_BOURSE = ["jour", "semaine", "mois", "an"] as const;
+export const PERIODES_ONGLET_BOURSE = ["jour", "3jours", "semaine", "mois", "6mois", "an", "5ans"] as const;
 export const GRAPHIQUES_BOURSE = ["courbe", "bougies"] as const;
 export const ongletRefSchema = z.object({
   onglet: z.enum(ONGLETS_MUR),
