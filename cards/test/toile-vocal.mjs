@@ -47,6 +47,11 @@ check("la fin : une seule pièce", (await dansToile(page, (r) => r.querySelector
 check("la fin : « Igor regarde… » est parti", await dansToile(page, (r) => { const e = r.querySelector(".regarde"); return !e || e.hidden; }));
 await capture(page, "vocal.png");
 
+// 3 bis. « Tais-toi » (0.96.0) : la réponse affichée se ferme, retour à l'accueil, aucune page ouverte.
+site.etat = { mode: "toile", version: 9, vocal: { id: 5, phase: "silence" } };
+await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille", 6000);
+check("« tais-toi » : la réponse d'Igor est fermée, le mur revient à l'accueil", (await dansToile(page, (r) => r.ownerDocument.querySelector("igor-toile").dataset.mode)) === "veille");
+
 // 4. Un échec : l'erreur d'une demande écrite, avec « Réessayer ».
 site.etat = { mode: "toile", version: 10, vocal: { id: 2, phase: "echec", demande: "allume le salon" } };
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".erreur"), 6000);

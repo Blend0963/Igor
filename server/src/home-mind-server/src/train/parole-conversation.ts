@@ -77,8 +77,6 @@ const BAVARDAGE: ReadonlyArray<readonly [string, string]> = [
   ["J'ai réussi mon examen", "Félicitations, c'est une très belle nouvelle !"],
   ["Je suis malade", "Reposez-vous bien et buvez beaucoup. Je peux vous mettre un rappel pour vos médicaments."],
   ["Tu es nul", "Je suis désolé. Dites-moi ce qui n'a pas marché, je ferai mieux."],
-  ["Tais-toi", "Bien sûr."],
-  ["Laisse tomber", "D'accord."],
   ["Rien, c'est bon", "Très bien."],
   ["Non rien", "Entendu."],
   ["Attends", "Je vous écoute."],

@@ -51,7 +51,7 @@ describe("le cœur sur la porte des applications", () => {
     const app = express();
     app.use("/site/app", createAppRouter({
       roles: ROLES, trustedProxies: ["127.0.0.1"], devices: registry, ha: { states: async () => [], call: async () => undefined }, host: HOST, now: () => now, log: () => undefined,
-      askFromDevice: async (_o, _d, _r, text, images) => { asks.push({ text, ...(images ? { images } : {}) }); return { answer: "Voilà." }; },
+      askFromDevice: async (_o, _d, _r, text, images, _dit, _sante, _son, _pieces, auFil) => { asks.push({ text, ...(images ? { images } : {}) }); auFil?.("Voi"); auFil?.("là."); return { answer: "Voilà." }; },
       coeur: (router, bodyOf) => {
         router.patch("/fils/:id", (req, res) => { vus.push({ methode: "PATCH", id: String(req.params.id), corps: bodyOf(req) }); res.json({ ok: true }); });
         router.delete("/rappels/:id", (req, res) => { vus.push({ methode: "DELETE", id: String(req.params.id), corps: undefined }); res.status(204).end(); });
@@ -109,6 +109,22 @@ describe("le cœur sur la porte des applications", () => {
     const sans = await requete("POST", "POST", "/igor/ask", { text: "Sans image" });
     expect(sans.status).toBe(200);
     expect(asks.at(-1)).toEqual({ text: "Sans image" });
+  });
+
+  it("/igor/ask avec flux: true rend le texte au fil de l'écriture, puis la réponse entière (0.96.0)", async () => {
+    const r = await requete("POST", "POST", "/igor/ask", { text: "Bonjour", voix: true, flux: true });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toMatch(/^application\/x-ndjson/);
+    const lignes = (await r.text()).trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(lignes.slice(0, 2)).toEqual([{ texte: "Voi" }, { texte: "là." }]);
+    expect((lignes[2]?.fin as { answer?: string })?.answer).toBe("Voilà.");
+    expect(lignes).toHaveLength(3);
+  });
+
+  it("/igor/ask sans flux ne change pas : une seule réponse JSON", async () => {
+    const r = await requete("POST", "POST", "/igor/ask", { text: "Bonjour" });
+    expect(r.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(((await r.json()) as { answer: string }).answer).toBe("Voilà.");
   });
 });
 

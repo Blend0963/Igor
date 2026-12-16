@@ -52,4 +52,18 @@ describe("EcouteMur : la conversation vocale vue du mur", () => {
     e.demander("x".repeat(900));
     expect(e.lire()?.demande).toHaveLength(500);
   });
+
+  it("« tais-toi » : une phase « silence » au numéro neuf, lue 30 s, qui remplace l'écoute (0.96.0)", () => {
+    let t = 0;
+    const e = new EcouteMur(() => t);
+    e.ecouter();
+    const avant = e.lire()!.id;
+    e.taire();
+    const l = e.lire()!;
+    expect(l.phase).toBe("silence");
+    expect(l.id).toBeGreaterThan(avant);
+    expect(l.demande).toBeUndefined();
+    t = FIN_MS + 1;
+    expect(e.lire()).toBeUndefined();
+  });
 });

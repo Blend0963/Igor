@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.95.0";
+  var GPS_CARD_VERSION = "0.96.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -31578,7 +31578,8 @@
   // d'une demande écrite. « ecoute » : une pastille « Igor écoute… » ; « demande » : la page s'ouvre avec la phrase entendue
   // (comme après un envoi au clavier) et les pièces arrivent au fil du tour (`en_cours`) ; « fin » : le plan publié fait foi
   // (les pièces déjà posées restent, rien ne se double) ; « echec » : l'erreur d'une demande écrite, avec « Réessayer ».
-  // Chaque tour (son `id`) n'est traité qu'une fois, quel que soit le nombre de relectures.
+  // « silence » (« tais-toi ») : la réponse affichée se ferme. Chaque tour (son `id`) n'est traité qu'une fois, quel que
+  // soit le nombre de relectures.
   var TOILE_VOCAL_ERREUR = "Igor n'a pas pu répondre. Réessayez dans un instant.";
   function toileEcoute(t) {
     var parent = t.fenetres && t.fenetres.racine && t.fenetres.racine.parentNode;
@@ -31623,6 +31624,16 @@
     var v = etat.vocal;
     if (!v || typeof v !== "object" || typeof v.id !== "number" || (etat.mode !== "toile" && etat.mode !== "veille")) return false;
     var q = typeof v.demande === "string" ? v.demande : "";
+    // « Tais-toi » (0.96.0) : la réponse d'Igor affichée ici se ferme, et l'on revient à l'accueil ; aucune page n'est
+    // ouverte. Un écran que la personne regarde d'elle-même (rien demandé à Igor ici) ne bouge pas.
+    if (v.phase === "silence") {
+      if (t.vocalTaire !== v.id) {
+        t.vocalTaire = v.id;
+        if (t.vocalPastille) { t.vocalPastille.remove(); t.vocalPastille = null; }
+        if (t.mode === "toile" && t.ici) t.accueil();
+      }
+      return true;
+    }
     if (v.phase === "ecoute") {
       if (t.vocalEcoute !== v.id) { t.vocalEcoute = v.id; toileEcoute(t); }
       return false;

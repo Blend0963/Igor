@@ -20,7 +20,11 @@ describe("le jeu d'entraînement de la voix", () => {
       const m = ex.messages;
       expect(m[0]).toEqual({ role: "system", content: CONSIGNE_PAROLE_ENTRAINEE });
       const demande = m.map((x) => x.role).lastIndexOf("user");
-      expect(m[demande - 1].content).toMatch(/^## Maintenant\n/);
+      expect(m[demande].content).toMatch(/^## Maintenant\n[\s\S]*\n\n## Demande\n./);
+      // Un seul message système, en premier ; personne et Igor en alternance (gabarit de Ministral).
+      expect(m.slice(1).some((x) => x.role === "system")).toBe(false);
+      const tours = m.slice(1).filter((x) => x.role === "user" || (x.role === "assistant" && !x.tool_calls));
+      tours.forEach((x, i) => expect(x.role, ex.famille).toBe(i % 2 === 0 ? "user" : "assistant"));
       const fin = m[m.length - 1];
       expect(fin.role).toBe("assistant");
       expect(fin.tool_calls).toBeUndefined();

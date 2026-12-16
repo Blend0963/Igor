@@ -288,6 +288,18 @@ phrase passe par Home Assistant et le journal le dit
 (« goes through Home Assistant »). Si l'oreille n'est pas appairée, elle
 reste sur Home Assistant et le dit au démarrage.
 
+**Couper la parole à Igor** (0.96.0, route directe seulement) : à allumer
+dans « Réglages d'Igor », rubrique Voix, « Couper la parole à Igor » (éteint
+par défaut). Pendant qu'Igor répond, le micro reste ouvert : dès qu'une voix
+dure environ 0,3 s, Igor se met en pause et la phrase est prise jusqu'au
+silence. « Tais-toi », « stop », « chut » le font taire (le mur ferme sa
+réponse) ; une demande pour lui remplace sa réponse ; rien d'entendu, sa
+propre voix ou une phrase pour quelqu'un d'autre le laissent reprendre. Il
+faut un micro dont l'annulation d'écho retire la voix d'Igor : si l'oreille
+s'entend deux fois dans une même réponse, elle ne coupe plus jusqu'à la
+suivante et le journal le dit (« Igor heard itself … is the echo
+cancelled? »). Le journal dit chaque coupure (« Interrupted (…) »).
+
 ## Resources
 
 **On an AMD card, or any machine running whisper-server** (the Radeon VII

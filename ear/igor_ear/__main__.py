@@ -94,7 +94,7 @@ def run(settings: Settings) -> None:
     from collections import deque
 
     from .segmenter import Segmenter, Utterance
-    from .speech import Sentences, Speaker
+    from .speech import Diction, Sentences, Speaker
     from .stt import Transcriber
     from .vad import Vad
 
@@ -294,11 +294,15 @@ def run(settings: Settings) -> None:
                 r.error = r.error or f"announce: {err}"
         return Outcome(r.heard, r.speech, r.conversation_id, r.continue_conversation, r.error)
 
+    # 0.96.0 : couper la parole à Igor (coupure.py) ; créée plus bas, une fois l'écoute prête.
+    coupure = None
+    en_reponse = [False]
+
     def speak_direct(text: str) -> None:
         """Igor's answer, said a sentence at a time (the voice is limited to 600 characters a call)."""
         from .direct import DirectError
 
-        sentences, speaker = Sentences(), Speaker(say_one, voice)
+        sentences, speaker = Sentences(), Speaker(say_one, voice, prepare=direct.prepare if direct is not None else None)
         for sentence in sentences.push(text):
             speaker.add(sentence)
         speaker.add(sentences.rest())
@@ -312,7 +316,33 @@ def run(settings: Settings) -> None:
         from .direct import act_direct
 
         # The text Whisper hears here goes to Igor; a failure sends this sentence's audio to Home Assistant.
-        return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation))
+        # 0.96.0: the answer comes as it is written and each sentence is said as soon as it is whole; the voice
+        # of the next one is asked for while the current one is said.
+        started = time.monotonic()
+
+        def diction() -> Diction:
+            speaker = Speaker(say_one, voice, prepare=direct.prepare)
+            vive = Diction(speaker, speak_direct, limite=lambda: direct.site.phrase_max)
+            push = vive.push
+
+            def push_logged(text: str) -> None:
+                was = speaker.started
+                push(text)
+                if not was and speaker.started:
+                    log.info("First sentence said after %.1f s (direct)", time.monotonic() - started)
+            vive.push = push_logged
+            return vive
+
+        # 0.96.0 : pendant cette réponse, on peut couper la parole à Igor (coupure.py), si le cœur le permet.
+        direct.nouvelle_reponse()
+        if coupure is not None:
+            coupure.nouvelle_reponse()
+        en_reponse[0] = True
+        try:
+            return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation), diction=diction)
+        finally:
+            en_reponse[0] = False
+            direct.nouvelle_reponse()
 
     # « C'est quoi cette chanson ? » (music.py) : l'extrait est pris au micro déjà lu, par la
     # boucle plus bas (capture.feed) ; jamais le titre ni l'artiste dans le journal.
@@ -425,6 +455,36 @@ def run(settings: Settings) -> None:
     utterances: queue.Queue[Utterance] = queue.Queue(maxsize=8)
     pending: deque[Utterance] = deque()
 
+    if direct is not None and settings.act:
+        from .addressing import normalize
+        from .coupure import Coupure, trancher
+
+        def decider(texte: str) -> tuple[str, str]:
+            return trancher(texte, sa_voix=listener.own_voice,
+                            nomme=lambda t: bool(listener.rules.name.search(normalize(t))),
+                            juge=(lambda t: judge([], t)) if judge is not None else None,
+                            ressemble=listener.rules.looks_like_request)
+
+        def taire_mur() -> None:
+            # Le cœur reconnaît « Tais-toi » sans modèle : le mur ferme la réponse qu'il montrait.
+            def call() -> None:
+                try:
+                    direct.site.demander("Tais-toi")
+                except Exception as err:  # noqa: BLE001 - un affichage seulement
+                    log.info("The wall was not told Igor stopped (%s)", err)
+            threading.Thread(target=call, daemon=True).start()
+
+        def redemander(audio: np.ndarray) -> None:
+            # La phrase qui a coupé Igor part comme une phrase pour lui, sans le nom, par le circuit habituel.
+            listener.take_next()
+            fin = segmenter.now
+            try:
+                utterances.put_nowait(Utterance(audio, fin - len(audio) / 16000, fin))
+            except queue.Full:
+                log.warning("Transcription behind; the interrupting sentence is lost")
+
+        coupure = Coupure(direct, lambda a: getattr(stt(a), "text", ""), decider, taire_mur, redemander)
+
     if settings.act and settings.satellite and settings.ha_url and settings.ha_token:
         threading.Thread(target=wall_button, args=(settings, say, listener), daemon=True).start()
 
@@ -515,7 +575,14 @@ def run(settings: Settings) -> None:
                 vad.reset()
                 log.info("Ear closed: Igor speaks")
             deaf = True
+            # 0.96.0 : sauf pour lui couper la parole (route directe, réglage du cœur, écho annulé).
+            if coupure is not None and en_reponse[0] and direct.site.couper_parole and coupure.active:
+                coupure.guet.feed(frame, vad(frame))
             continue
+        if deaf:
+            vad.reset()
+            if coupure is not None:
+                coupure.guet.reset()
         deaf = False
         # « C'est quoi cette chanson ? » : l'extrait n'est pas une phrase ; Whisper et le
         # détecteur de voix ne le voient pas, puis repartent de zéro.

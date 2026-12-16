@@ -692,14 +692,14 @@ if (siteRolesFile && siteProxies.length) {
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
-      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => {
+      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, auFil?: (texte: string) => void) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         // L7 : la voix du téléphone personnel connaît ce qui vient d'être dit à la maison (llm/contexte-oral.ts).
         const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
           owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
-        }));
+        }), auFil ? { onChunk: auFil } : undefined);
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
         coeur.compterTour(role?.vehicle ? "autoradio" : "telephone", owner, r.usage);
         return { answer: r.response, actions: r.actions, ...(r.composition ? { composition: r.composition } : {}), ...(r.modele ? { modele: r.modele } : {}), ...(r.repli ? { repli: true } : {}), ...(r.aiguille ? { aiguille: true } : {}) };

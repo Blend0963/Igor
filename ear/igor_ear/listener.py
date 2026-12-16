@@ -152,6 +152,8 @@ class Listener:
         self._armed: np.ndarray | None = None
         self._armed_until = float("-inf")
         self._followup_until = float("-inf")
+        # 0.96.0 (coupure.py) : la phrase qui a coupé la parole à Igor est pour lui.
+        self._take_until = float("-inf")
         self._conversation: str | None = None
 
     def _hear(self, audio: np.ndarray):
@@ -185,6 +187,11 @@ class Listener:
         if self.on_heard is not None:
             self.on_heard(True, seconds)
 
+    def take_next(self, seconds: float = 30.0) -> None:
+        """0.96.0 (coupure.py) : la prochaine phrase a coupé la parole à Igor ; elle est pour lui, sans le nom,
+        même si la réponse coupée finit entre-temps (et ferme sa fenêtre)."""
+        self._take_until = self.clock() + seconds
+
     def disarm(self) -> None:
         """The order will not be taken here (the satellite listens for it)."""
         self._armed, self._armed_until = None, float("-inf")
@@ -215,6 +222,11 @@ class Listener:
         """Igor is about to say this aloud."""
         if normalize(text):
             self._said.append((self.clock(), normalize(text)))
+
+    def own_voice(self, text: str) -> bool:
+        """0.96.0 (coupure.py) : cette phrase n'est que la voix d'Igor revenue (rien n'est dit après elle)."""
+        echo = self._own_voice(text)
+        return echo is not None and len(echo[1].split()) <= 1
 
     def _own_voice(self, text: str) -> tuple[str, str] | None:
         """(what Igor said, what was heard after it), when this sentence
@@ -260,7 +272,8 @@ class Listener:
         `at`: when a sentence began; one begun in time is taken, however
         long it lasts."""
         now = self.clock() if at is None else at
-        return (self._armed is not None and now <= self._armed_until) or (self.followup and now <= self._followup_until)
+        return ((self._armed is not None and now <= self._armed_until) or (self.followup and now <= self._followup_until)
+                or now <= self._take_until)
 
     def _remember(self, now: float, text: str) -> None:
         self._recent.append((now, text))
@@ -347,7 +360,8 @@ class Listener:
         entry.update(no_speech=round(heard.no_speech, 2), logprob=round(heard.logprob, 2))
 
         armed = self._armed is not None and began <= self._armed_until
-        followup_open = self.followup and began <= self._followup_until
+        followup_open = (self.followup and began <= self._followup_until) or began <= self._take_until
+        self._take_until = float("-inf")
         send = audio
         echo = None if noise else self._own_voice(text)
         if echo is not None:

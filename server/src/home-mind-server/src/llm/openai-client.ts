@@ -1,4 +1,5 @@
-import { CONSIGNE_PAROLE_ENTRAINEE, contexteParole, finMuette, outilsCourts, paroleEntrainee, raisonDeBascule } from "./parole-entrainee.js";
+import { demandeDeSilence } from "./silence.js";
+import { appelRepete, CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte, finMuette, historiqueAlterne, outilsCourts, paroleEntrainee, raisonDeBascule, sansBalises } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
@@ -263,6 +264,12 @@ export class OpenAIChatEngine implements IChatEngine {
     request: ChatRequest,
     streamArg?: StreamCallback | ChatStreamEvents
   ): Promise<ChatResponse> {
+    // « Tais-toi », « chut », « stop » dit à voix haute (0.96.0, llm/silence.ts) : Igor se tait, sans modèle ni réponse.
+    const dit = request.isVoice === true && (!isThreadId(request.conversationId) || request.spoken === true);
+    if (dit && !request.prewarm && demandeDeSilence(request.message)) {
+      console.log("[voix] demande de silence : rien n'est répondu");
+      return { response: "", toolsUsed: [], factsLearned: 0 };
+    }
     const local = this.local && !request.prewarm && !isThreadId(request.conversationId) && !request.images?.length && !request.situation && !request.pieces;
     if (!local) return this.runChat(request, streamArg);
     this.localInFlight++;
@@ -560,11 +567,14 @@ export class OpenAIChatEngine implements IChatEngine {
     // retrouve la consigne complète (`consigneComplete`).
     const entrainee = Boolean(paroleTour) && paroleEntrainee();
     const consigneComplete = entrainee ? { stable: stableSystemPrompt, volatile: volatileSystemPrompt } : undefined;
+    // Depuis 0.96.0, une forme que tous les gabarits acceptent (Ministral : un seul message système, en premier, puis
+    // personne et Igor en alternance) : l'historique alterné, et le contexte en tête de la demande (demandeAvecContexte).
+    let contexteEntraine: string | undefined;
     if (entrainee) {
-      messages[0] = { role: "system", content: CONSIGNE_PAROLE_ENTRAINEE };
-      const contexte = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents });
-      if (volatileSystemPrompt) messages[messages.length - 1] = { role: "system", content: contexte };
-      else messages.push({ role: "system", content: contexte });
+      const echanges = messages.slice(1).filter((m): m is { role: "user" | "assistant"; content: string } => (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
+      messages.length = 0;
+      messages.push({ role: "system", content: CONSIGNE_PAROLE_ENTRAINEE }, ...historiqueAlterne(echanges));
+      contexteEntraine = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents });
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
@@ -582,7 +592,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // La parole locale reçoit une consigne légère (llm/parole-locale.ts) ; repliée en ligne, le tour retrouve tout.
     let tools = local ? localToolList(scope.facts).filter((t) => t.type !== "function" || allowed.has(t.function.name) || t.function.name === SHARE_MEMORY) : paroleTour ? (entrainee ? outilsCourts(outilsParole(allTools)) : outilsParole(allTools)) : allTools;
     if (paroleTour && !request.prewarm) {
-      console.log(ligneConsigne({ stable: entrainee ? CONSIGNE_PAROLE_ENTRAINEE : stableSystemPrompt, personnalite: entrainee ? undefined : customPrompt, maison: entrainee ? undefined : homeLayout, lumieres: entrainee ? undefined : deviceCheatSheet, outils: tools, historique: historyForModel.map((m) => m.content), contexte: entrainee ? String(messages[messages.length - 1].content) : volatileSystemPrompt }));
+      console.log(ligneConsigne({ stable: entrainee ? CONSIGNE_PAROLE_ENTRAINEE : stableSystemPrompt, personnalite: entrainee ? undefined : customPrompt, maison: entrainee ? undefined : homeLayout, lumieres: entrainee ? undefined : deviceCheatSheet, outils: tools, historique: historyForModel.map((m) => m.content), contexte: entrainee ? contexteEntraine : volatileSystemPrompt }));
     }
     // A turn that may read the watch's health log (offered, called, or `santePour` set) is kept out of the
     // training data and the tablet's journal, like one that read the phone (llm/sante-outils.ts).
@@ -620,8 +630,9 @@ export class OpenAIChatEngine implements IChatEngine {
         ],
       });
     } else {
-      messages.push({ role: "user", content: message });
+      messages.push({ role: "user", content: contexteEntraine ? demandeAvecContexte(contexteEntraine, message) : message });
     }
+    const iDemande = messages.length - 1;
 
     if (addressee) {
       const verdict = await addressee;
@@ -728,6 +739,8 @@ export class OpenAIChatEngine implements IChatEngine {
       }
     });
     const sink = (chunk: string) => {
+      // La voix entraînée ne dit jamais une balise d'outil écrite en clair (sansBalises).
+      if (paroleTour && contexteEntraine !== undefined) chunk = sansBalises(chunk);
       turnText += chunk;
       if (local) return;
       if (!firstTextAt && chunk.trim()) firstTextAt = Date.now();
@@ -744,17 +757,20 @@ export class OpenAIChatEngine implements IChatEngine {
     let localModelMs = 0;
     // La parole rend le tour au modèle en ligne (son délai dépassé, ou la bascule de la voix entraînée) : toute la
     // consigne et tous les outils reviennent ; ce qu'elle a déjà fait reste dans les messages.
+    // Les appels déjà faits dans ce tour : le même une deuxième fois, la voix entraînée passe la main (appelRepete).
+    const appelsVus = new Set<string>();
     const versEnLigne = (): void => {
       paroleTour = undefined;
       tools = allTools;
       repli = true;
       if (consigneComplete) {
+        // La demande retrouve ses mots seuls, et le contexte complet revient juste avant elle, comme pour tout tour en ligne.
         messages[0] = { role: "system", content: consigneComplete.stable };
-        const i = messages.findIndex((m, k) => k > 0 && m.role === "system");
-        if (i > 0) {
-          if (consigneComplete.volatile) messages[i] = { role: "system", content: consigneComplete.volatile };
-          else messages.splice(i, 1);
+        if (contexteEntraine && messages[iDemande]?.role === "user") {
+          messages[iDemande] = { role: "user", content: message };
+          if (consigneComplete.volatile) messages.splice(iDemande, 0, { role: "system", content: consigneComplete.volatile });
         }
+        contexteEntraine = undefined;
       }
       model = this.config.llmModel;
       effort = written ? threadEffort : this.config.reasoningEffort ?? (isVoice ? "none" : undefined);
@@ -964,7 +980,7 @@ export class OpenAIChatEngine implements IChatEngine {
         // La voix entraînée bute (un appareil introuvable, un outil en échec) : le modèle en ligne reprend le tour
         // tout de suite, avec ce qui est déjà fait, avant qu'elle n'ait rien dit (décision du 16 décembre 2026).
         if (!local && paroleTour && entrainee && this.config.llmModel) {
-          const raison = raisonDeBascule(done);
+          const raison = raisonDeBascule(done) ?? appelRepete(done, appelsVus);
           if (raison) {
             console.log(`[parole] bascule en ligne : ${raison}`);
             versEnLigne();
@@ -1108,7 +1124,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // show yet go after it, streamed like the rest, and stored with it.
     // La voix entraînée qui n'a rien dit (0.94.2) : un ordre bien fait se tait, la puce suffit ; un échec, une
     // confirmation ou un silence sans rien fait se disent toujours.
-    if (!local && paroleTour && entrainee && !interrupted && result.text.trim() === "") {
+    if (!local && paroleTour && entrainee && !interrupted && sansBalises(result.text).trim() === "") {
       const fin = finMuette(paroleFaits, actionSentence(paroleFaits), Boolean(toolCtx.actions?.length));
       if (fin.silence) {
         localSilent = true;

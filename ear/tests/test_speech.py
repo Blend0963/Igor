@@ -63,3 +63,44 @@ def test_a_failed_sentence_is_noted_and_the_next_still_said():
 
 def test_finish_without_sentences_does_nothing():
     Speaker(lambda s: None, Voice()).finish()
+
+
+# --- 0.96.0 : la diction d'une réponse qui arrive en flux ---
+from igor_ear.speech import Diction
+
+
+def test_diction_dit_les_phrases_pendant_l_ecriture_puis_la_fin():
+    voice, said, whole = Voice(), [], []
+    d = Diction(Speaker(said.append, voice), whole.append)
+    d.push("Il fait vingt-et-un degrés au salon. ")
+    d.push("Et il pleuvra ce soir")
+    assert d.started
+    assert d.finish("Il fait vingt-et-un degrés au salon. Et il pleuvra ce soir vers 20 h.") == []
+    assert said == ["Il fait vingt-et-un degrés au salon.", "Et il pleuvra ce soir vers 20 h."] and whole == []
+
+
+def test_diction_une_reponse_courte_est_dite_d_un_bloc_a_la_fin():
+    voice, said, whole = Voice(), [], []
+    d = Diction(Speaker(said.append, voice), whole.append)
+    d.push("Fait.")
+    assert not d.started
+    d.finish("Fait.")
+    assert said == [] and whole == ["Fait."]
+
+
+def test_diction_s_arrete_a_la_borne_de_la_phrase():
+    voice, said = Voice(), []
+    d = Diction(Speaker(said.append, voice), lambda t: None, limite=60)
+    d.push("Voici la première phrase assez longue du tour. ")
+    d.push("Voici la deuxième phrase, qui dépasserait la borne. ")
+    d.finish("x")
+    assert said == ["Voici la première phrase assez longue du tour."]
+
+
+def test_le_speaker_prepare_chaque_phrase_des_qu_elle_arrive():
+    voice, said, prets = Voice(), [], []
+    speaker = Speaker(said.append, voice, prepare=prets.append)
+    speaker.add("Une.")
+    speaker.add("Deux.")
+    speaker.finish()
+    assert prets == ["Une.", "Deux."] and said == ["Une.", "Deux."]

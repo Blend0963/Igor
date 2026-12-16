@@ -619,3 +619,28 @@ def test_music_in_the_followup_window_without_the_name_is_not_listened():
     clock.t = 3
     e = listener.handle(audio())
     assert e["reason"] == "followup" and "music" not in e and asked == []
+
+
+def test_own_voice_public_for_the_interruption():
+    """0.96.0 (coupure.py) : la phrase entendue pendant qu'Igor parle est-elle sa propre voix ?"""
+    listener = Listener(lambda a: None, Addressing(), None)
+    listener.said("Il fait douze degrés et le ciel est couvert.")
+    assert listener.own_voice("il fait douze degrés et le ciel est couvert")
+    assert listener.own_voice("le ciel est couvert")
+    assert not listener.own_voice("tais-toi")
+    assert not listener.own_voice("il fait douze degrés et le ciel est couvert allume la cuisine")
+
+
+def test_take_next_the_interrupting_sentence_is_for_igor_even_after_an_answer_ends():
+    """0.96.0 (coupure.py) : la phrase qui a coupé Igor est prise sans le nom, même si la réponse coupée finit
+    entre-temps (elle ferme la fenêtre de suite), puis la règle redevient la même."""
+    listener, clock, sent = make(["quelle heure est-il Igor", "allume la cuisine", "et le salon"])
+    listener.handle(audio())          # une réponse qui se termine par une question
+    listener._followup_until = float("-inf")   # la réponse coupée finit : plus de fenêtre
+    listener.take_next()
+    clock.t = 5
+    e = listener.handle(audio())
+    assert e["accepted"] and e["reason"] == "followup" and len(sent) == 2
+    listener._followup_until = float("-inf")
+    clock.t = 6
+    assert not listener.handle(audio())["accepted"]

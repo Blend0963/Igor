@@ -113,6 +113,8 @@ export interface BranchementMur {
     /** La réponse : le plan est publié comme celui d'une demande écrite (source « mur »), puis le tour finit. */
     fin: (question: string, reponse: string, composition?: Composition) => Promise<void>;
     echec: () => void;
+    /** « Tais-toi » entendu (0.96.0) : le mur ferme la réponse affichée. */
+    taire: () => void;
   };
   /** « les prochains arrêts de la ligne J » dit : la phrase du réglage à dire (sans modèle), ou undefined. */
   passagesVoix: (question: string) => Promise<string | undefined>;
@@ -419,6 +421,7 @@ export function brancherMur(o: {
     },
     vocal: {
       ecoute: () => { ecranNuit?.ecoute(); if (roleMur && etatCle(o.readState) === "on") vocal.ecouter(); },
+      taire: () => { if (roleMur && etatCle(o.readState) === "on") vocal.taire(); },
       demande: async (texte) => {
         ecranNuit?.ecoute();
         if (!roleMur || etatCle(o.readState) !== "on") return undefined;
