@@ -49,7 +49,7 @@ import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { questionLourde } from "../site/mur/lourdes.js";
-import { deviceToolRefusal, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
+import { appelsDeScene, deviceToolRefusal, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
@@ -59,6 +59,7 @@ import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.j
 import { executerAutoradioDeezer, isAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
 import { executerSource, isSourcesOutil } from "../sources/outils.js";
+import { executerDeplacement, isDeplacementsOutil } from "../sources/deplacements.js";
 import { rechercher, urlRecherche } from "../sources/recherche.js";
 import { executerOutilPieces, isOutilPieces } from "./pieces-outils.js";
 import { executerMurAfficher, executerReglerPassagesMur, isMurAfficher, isReglerPassagesMur } from "./mur-outils.js";
@@ -309,12 +310,34 @@ async function runToolCall(
       // (« switch.Off » est jugé et exécuté comme switch.turn_off).
       const bas = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v);
       const asked = toolName === "call_service" ? { ...input, domain: bas(input.domain), service: canonicalService(bas(input.domain), bas(input.service)) } : input;
-      const notHere = deviceToolRefusal(toolName, asked, ctx.fromDevice, protectedEntities);
+      // Une scène : permise seulement si l'appareil pourrait régler lui-même chacune de ses choses (device-turn.ts
+      // sceneRefusal), lues chez Home Assistant. Sinon, le chemin ordinaire (refus, ou bouton ⚡ au mur).
+      const scenes = toolName === "call_service" ? scenesDemandees(asked) : undefined;
+      let scenePermise = false;
+      if (scenes) {
+        const membres = await Promise.all(scenes.map(async (s) => {
+          try {
+            const e = (await ha.getState(s))?.attributes?.entity_id;
+            return Array.isArray(e) ? (e as unknown[]) : undefined;
+          } catch {
+            return undefined;
+          }
+        }));
+        // Une action lourde parmi ce que la scène peut faire (portail, garage, machine…) : le chemin ordinaire.
+        const lourde = () => appelsDeScene(membres).some((a) => questionLourde({ service: a.service, entites: [a.entite], protegees: protectedEntities }));
+        if (!sceneRefusal(scenes, membres, ctx.fromDevice, protectedEntities) && !lourde()) {
+          const data = asked.data && typeof asked.data === "object" ? (asked.data as Record<string, unknown>) : {};
+          input = { domain: "scene", service: "turn_on", entity_id: scenes, ...(Object.keys(data).length ? { data } : {}) };
+          console.log(`[tool] call_service scene.turn_on: scène permise à l'appareil (chaque chose vérifiée)`);
+          scenePermise = true;
+        }
+      }
+      const notHere = scenePermise ? undefined : deviceToolRefusal(toolName, asked, ctx.fromDevice, protectedEntities);
       if (notHere) {
         console.log(`[tool] ${toolName} REFUSED to a device turn`);
         return { error: notHere };
       }
-      if (toolName === "call_service") {
+      if (toolName === "call_service" && !scenePermise) {
         input = normalizedCall(asked);
         // Une action lourde (site/mur/lourdes.ts) n'est jamais faite par le modèle d'un tour d'appareil, même au mur
         // clé présente : un bouton ⚡ de confirmation est posé à sa place, que la personne touche (la clé et le droit
@@ -413,6 +436,13 @@ async function runToolCall(
     // Les sources publiques d'Igor (sources/outils.ts) : actualités, bourse, lecture d'un article déjà rendu par une source.
     if (isSourcesOutil(toolName)) {
       const out = await executerSource(toolName, input);
+      console.log(`[tool] ${toolName}: ${(out as { error?: string })?.error ? "sans résultat" : "fait"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Les déplacements lus (sources/deplacements.ts) : trajet depuis la maison, horaires d'une ligne ; lecture seule.
+    if (isDeplacementsOutil(toolName)) {
+      const out = await executerDeplacement(toolName, input);
       console.log(`[tool] ${toolName}: ${(out as { error?: string })?.error ? "sans résultat" : "fait"} (${Date.now() - start}ms)`);
       return out;
     }

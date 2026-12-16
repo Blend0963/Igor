@@ -1,7 +1,8 @@
   // ----- les écrans du mur (croquis 126, équipe B1) -----
   // Hors d'une réponse d'Igor, le mur montre trois écrans côte à côte : Maison (à gauche), l'accueil (au milieu),
   // l'Explorer (à droite), et les Récents qui montent par-dessous. « Le doigt pousse » : glisser vers la gauche
-  // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
+  // amène l'Explorer, vers la droite la Maison (0.96.1 : plus de glisser vers le haut, qui ouvrait les Récents en faisant défiler
+  // l'accueil ; ils s'ouvrent par leur raccourci) ; sur l'Explorer, seulement depuis le bord
   // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
   // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
   // Le noir de la maison éteinte (toile-noir.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
@@ -111,7 +112,6 @@
       var dx = x - depart.x, dy = y - depart.y;
       depart = null;
       if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
-      else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) { glisse = Date.now(); ouvrirRecents(); }
     }
     piste.addEventListener("pointerdown", function (e) { if (e.pointerType !== "touch") commencer(e.clientX, e.clientY); });
     piste.addEventListener("pointerup", function (e) { if (e.pointerType !== "touch") finir(e.clientX, e.clientY); });

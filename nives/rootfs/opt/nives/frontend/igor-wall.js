@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.96.0";
+  var GPS_CARD_VERSION = "0.96.1";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -27533,6 +27533,7 @@
     rappel: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
     explorer: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.5 5.5-2.6 6.4-6.4 2.6 2.6-6.4z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
+    recents: "M13 3a9 9 0 0 0-9 9H1l3.9 3.9L8.8 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8z",
     musique: "M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z",
     eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
   };
@@ -27662,10 +27663,13 @@
     // « Pages » (le navigateur du mur, toile-b2.js) et « Musique » (toile-musique.js, quand rien ne joue).
     var bExp = el("button", "explorer", bas, "Explorer"); bExp.type = "button";
     bExp.addEventListener("click", function () { nav.aller("explorer"); });
+    // 0.96.1 : « Récents » s'ouvre ici ; le glisser vers le haut l'ouvrait en voulant faire défiler l'accueil.
+    var bRec = el("button", "recents", bas, "Récents"); bRec.type = "button";
+    bRec.addEventListener("click", function () { nav.recents(); });
     var bPages = el("button", "pages", bas, "Pages"); bPages.type = "button";
     bPages.addEventListener("click", function () { if (window.IgorToileB2) window.IgorToileB2.ouvrirPages(); });
     var bMus = el("button", "musique", bas, "Musique"); bMus.type = "button";
-    [[bMin, TOILE_PICTOS_BAS.minuteur], [bRap, TOILE_PICTOS_BAS.rappel], [bExp, TOILE_PICTOS_BAS.explorer], [bPages, TOILE_PICTOS_BAS.pages], [bMus, TOILE_PICTOS_BAS.musique]].forEach(function (x) { x[0].prepend(toilePicto(x[1])); });
+    [[bMin, TOILE_PICTOS_BAS.minuteur], [bRap, TOILE_PICTOS_BAS.rappel], [bExp, TOILE_PICTOS_BAS.explorer], [bRec, TOILE_PICTOS_BAS.recents], [bPages, TOILE_PICTOS_BAS.pages], [bMus, TOILE_PICTOS_BAS.musique]].forEach(function (x) { x[0].prepend(toilePicto(x[1])); });
     bMus.hidden = true;
     bMus.addEventListener("click", function () { if (window.IgorToileMusique) window.IgorToileMusique.ouvrir(); });
     var panneau = toileMinuteursPanneau(pan, function () { panneau.el.hidden = true; });
@@ -30161,7 +30165,8 @@
   // ----- les écrans du mur (croquis 126, équipe B1) -----
   // Hors d'une réponse d'Igor, le mur montre trois écrans côte à côte : Maison (à gauche), l'accueil (au milieu),
   // l'Explorer (à droite), et les Récents qui montent par-dessous. « Le doigt pousse » : glisser vers la gauche
-  // amène l'Explorer, vers la droite la Maison, vers le haut les Récents ; sur l'Explorer, seulement depuis le bord
+  // amène l'Explorer, vers la droite la Maison (0.96.1 : plus de glisser vers le haut, qui ouvrait les Récents en faisant défiler
+  // l'accueil ; ils s'ouvrent par leur raccourci) ; sur l'Explorer, seulement depuis le bord
   // gauche (la carte garde ses gestes). La rangée « ‹ Maison · Récents · Explorer › » a disparu (tâche 12) : « Maison » est dans la barre
   // du bas, l'Explorer est un raccourci de l'accueil. « Accueil » (la barre du bas) ramène toujours l'accueil ; sans toucher pendant 2 min, il revient seul.
   // Le noir de la maison éteinte (toile-noir.js) se pose par-dessus. Remplace la veille (toile-veille.js) : même façon de s'en servir.
@@ -30271,7 +30276,6 @@
       var dx = x - depart.x, dy = y - depart.y;
       depart = null;
       if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
-      else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) { glisse = Date.now(); ouvrirRecents(); }
     }
     piste.addEventListener("pointerdown", function (e) { if (e.pointerType !== "touch") commencer(e.clientX, e.clientY); });
     piste.addEventListener("pointerup", function (e) { if (e.pointerType !== "touch") finir(e.clientX, e.clientY); });

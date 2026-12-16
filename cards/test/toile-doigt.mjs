@@ -28,6 +28,6 @@ check("doigt vers la droite : la Maison", (await ecran(page)) === "maison");
 await doigt(page, 850, 900, 300, 900);
 check("doigt vers la gauche depuis la Maison : l'accueil", (await ecran(page)) === "accueil");
 await doigt(page, 540, 1200, 560, 600);
-check("doigt vers le haut : les Récents", (await ecran(page)) === "recents");
+check("doigt vers le haut : l'accueil reste (0.96.1 : il défile, les Récents ne s'ouvrent plus)", (await ecran(page)) === "accueil");
 await browser.close();
 bilan();

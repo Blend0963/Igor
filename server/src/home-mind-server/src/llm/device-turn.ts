@@ -10,7 +10,8 @@
  * - a short list of tools; everything else is withheld and refused;
  * - call_service only as the device's own role could call it by its own door
  *   (site/devices.ts deviceMayCall): Igor never does more for a device than
- *   the device may do itself. No script, no scene, no automation;
+ *   the device may do itself. No script, no automation; a scene only when
+ *   the device could set each of its members itself (sceneRefusal);
  * - reading only what the role reads;
  * - nothing kept for later: no task, no reminder (its words would be read
  *   again by a later run that has no device mark), no memory written (the
@@ -40,6 +41,8 @@ const DEVICE_TOOLS = new Set([
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
   // Les sources publiques d'Igor (sources/outils.ts) : titres, cours, texte d'un article rendu par l'une d'elles ; rien dans la maison.
   "actualites", "bourse", "lire_article",
+  // Les déplacements lus (sources/deplacements.ts) : durées et horaires depuis la maison, lecture seule.
+  "trajet", "horaires",
   // Asks the device itself to listen; nothing in the house is read or changed (llm/musique-outil.ts).
   "ecouter_musique",
   // Le son de la maison (llm/son-outil.ts) : l'API de la machine du son, rien d'autre dans la maison.
@@ -108,6 +111,72 @@ export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceR
   if (named.some((e) => e.startsWith("update."))) return NOT_HERE;
   if (named.length === 0 || named.some((e) => !ID.test(e) || (!reach.sansProtegees && protectedEntities.has(e)))) return NOT_HERE;
   return reach.mayCall(`${domain}.${service}`, named) ? undefined : NOT_HERE;
+}
+
+/**
+ * Une scène depuis un appareil (0.96.1, décision de l'utilisateur du 16 décembre 2026) : `scene.turn_on` seulement,
+ * et seulement quand l'appareil pourrait régler LUI-MÊME chaque chose que la scène règle (lue chez Home Assistant,
+ * `attributes.entity_id`) : un genre que la porte des applications permet (SERVICES_SCENE, jamais un script, une
+ * autre scène, un lecteur, une serrure ou l'alarme), dans son rôle, hors de la liste protégée, et pour CHAQUE service
+ * qui produit un état que la scène peut remettre (allumer ET éteindre, ouvrir ET fermer, mode du chauffage…). Igor ne
+ * fait donc jamais plus par une scène que l'appareil ne pourrait faire chose par chose ; une action lourde
+ * (site/mur/lourdes.ts : portail, garage, machine…) parmi elles renvoie au chemin ordinaire (bouton ⚡ ou refus). `scene.apply`, `scene.create`, les scripts et les
+ * automatisations restent refusés. Une scène illisible, vide ou trop grande : refusée.
+ */
+// Un lecteur n'y est pas : remettre son état peut relancer une lecture (`play_media`, exclu des appareils).
+const ON_OFF = ["turn_on", "turn_off"];
+export const SERVICES_SCENE: Readonly<Record<string, readonly string[]>> = {
+  light: ON_OFF, switch: ON_OFF, input_boolean: ON_OFF, fan: [...ON_OFF, "set_percentage", "set_preset_mode"], humidifier: [...ON_OFF, "set_humidity", "set_mode"],
+  cover: ["open_cover", "close_cover", "set_cover_position", "set_cover_tilt_position"],
+  climate: [...ON_OFF, "set_temperature", "set_hvac_mode", "set_preset_mode", "set_fan_mode"],
+  input_select: ["select_option"], select: ["select_option"], input_number: ["set_value"], vacuum: ["start", "stop", "pause", "return_to_base"],
+};
+
+/** Chaque (service, entité) qu'une scène peut produire, pour le contrôle des actions lourdes ; membres déjà acceptés par sceneRefusal. */
+export function appelsDeScene(membres: ReadonlyArray<readonly unknown[] | undefined>): { service: string; entite: string }[] {
+  const out: { service: string; entite: string }[] = [];
+  for (const m of membres) for (const brut of m ?? []) {
+    if (typeof brut !== "string") continue;
+    const e = brut.trim().toLowerCase(), d = e.slice(0, e.indexOf("."));
+    for (const s of SERVICES_SCENE[d] ?? []) out.push({ service: `${d}.${s}`, entite: e });
+  }
+  return out;
+}
+export const SCENES_MAX = 5;
+export const MEMBRES_MAX = 60;
+
+/** Les scènes d'un `scene.turn_on` d'appareil bien formé, ou undefined (ce n'en est pas un). */
+export function scenesDemandees(input: Record<string, unknown>): string[] | undefined {
+  const domain = String(input.domain ?? "").trim().toLowerCase();
+  const service = String(input.service ?? "").trim().toLowerCase();
+  if (domain !== "scene" || service !== "turn_on") return undefined;
+  if (input.data !== undefined && input.data !== null) {
+    if (typeof input.data !== "object" || Array.isArray(input.data)) return undefined;
+    const cles = Object.keys(input.data);
+    const t = (input.data as Record<string, unknown>).transition;
+    if (cles.some((k) => k !== "transition") || (t !== undefined && (typeof t !== "number" || !(t >= 0 && t <= 300)))) return undefined;
+  }
+  const named = ids(input.entity_id).map((e) => e.trim().toLowerCase());
+  if (named.length === 0 || named.length > SCENES_MAX || named.some((e) => !ID.test(e) || !e.startsWith("scene."))) return undefined;
+  return [...new Set(named)];
+}
+
+/** Pourquoi ces scènes sont refusées à l'appareil, ou undefined. `membres[i]` : ce que règle `scenes[i]` (undefined : illisible). */
+export function sceneRefusal(scenes: readonly string[], membres: ReadonlyArray<readonly unknown[] | undefined>, reach: DeviceReach, protectedEntities: ReadonlySet<string>): string | undefined {
+  if (scenes.length === 0 || scenes.length !== membres.length) return NOT_HERE;
+  for (let i = 0; i < scenes.length; i++) {
+    if (!reach.sansProtegees && protectedEntities.has(scenes[i])) return NOT_HERE;
+    const m = membres[i];
+    if (!m || m.length === 0 || m.length > MEMBRES_MAX) return NOT_HERE;
+    for (const brut of m) {
+      if (typeof brut !== "string") return NOT_HERE;
+      const e = brut.trim().toLowerCase();
+      if (!ID.test(e) || (!reach.sansProtegees && protectedEntities.has(e))) return NOT_HERE;
+      const d = e.slice(0, e.indexOf("."));
+      if (!Object.hasOwn(SERVICES_SCENE, d) || SERVICES_SCENE[d].some((s) => !reach.mayCall(`${d}.${s}`, [e]))) return NOT_HERE;
+    }
+  }
+  return undefined;
 }
 
 const UPDATE_REFUSAL = "NOTHING was done. Home Assistant updates (update.*) are never installed, skipped or automated by Igor, whatever is answered next. Say so plainly: updates are done on the screen « Mises à jour », with a confirmation. Do not try another way.";

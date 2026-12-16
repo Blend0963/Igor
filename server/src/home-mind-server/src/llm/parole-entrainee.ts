@@ -31,10 +31,10 @@ export function dateParole(maintenant: Date, fuseau?: string): string {
   return new Intl.DateTimeFormat("fr-FR", o).format(maintenant).replace(" à ", ", ");
 }
 
-/** Le contexte du moment, placé juste avant la demande : la date, puis les souvenirs utiles (8 au plus). */
-export function contexteParole(a: { maintenant: Date; fuseau?: string; souvenirs?: readonly string[] }): string {
+/** Le contexte du moment, placé juste avant la demande : la date, la maison (son adresse, depuis 0.96.1), puis les souvenirs utiles (8 au plus). */
+export function contexteParole(a: { maintenant: Date; fuseau?: string; souvenirs?: readonly string[]; maison?: string }): string {
   const souvenirs = (a.souvenirs ?? []).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
-  return [`## Maintenant\n${dateParole(a.maintenant, a.fuseau)}`, souvenirs.length ? `## Souvenirs\n${souvenirs.map((s) => `- ${s}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
+  return [`## Maintenant\n${dateParole(a.maintenant, a.fuseau)}`, a.maison ?? "", souvenirs.length ? `## Souvenirs\n${souvenirs.map((s) => `- ${s}`).join("\n")}` : ""].filter(Boolean).join("\n\n");
 }
 
 /** La première phrase d'une description, 160 caractères au plus. */

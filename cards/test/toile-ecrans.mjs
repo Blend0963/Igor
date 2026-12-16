@@ -105,7 +105,10 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
 
   // ----- les Récents -----
   await glisser(page, 540, 1200, 560, 600);
-  check("glisser vers le haut : les Récents", (await ecran(page)) === "recents");
+  check("glisser vers le haut : l'accueil reste (0.96.1)", (await ecran(page)) === "accueil");
+  await toucher(page, (r) => r.querySelector(".accueil button.recents"));
+  await page.waitForTimeout(400);
+  check("raccourci « Récents » : les Récents", (await ecran(page)) === "recents");
   check("Récents : les compositions de la semaine", (await dansToile(page, (r) => r.querySelectorAll(".tiroir .rec").length)) === 2);
   await capture(page, "ecrans-recents.png");
   await toucher(page, (r) => r.querySelectorAll(".tiroir .rec")[1].querySelector("button"));

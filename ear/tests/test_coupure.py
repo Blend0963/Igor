@@ -27,6 +27,26 @@ def test_pas_une_demande_de_silence(t):
     assert not c.demande_de_silence(t)
 
 
+# --- 0.96.1 : pendant qu'Igor parle, plus tolérant (« arrête » seul, « tais-toi » mal transcrit) ---
+
+@pytest.mark.parametrize("t", ["Arrête", "Arrête !", "Igor, arrête", "Arrêtez", "Arrête ça", "T'es toi", "Tait toi.",
+                               "Taie-toi", "Tes toi", "Chute", "Stoppe", "Tais-toi", "Écoute, stop", "Arrête de parler"])
+def test_silence_pendant_qu_il_parle(t):
+    assert c.silence_en_parole(t)
+
+
+@pytest.mark.parametrize("t", ["Stop le volet du salon", "Arrête la musique", "Allume la cuisine", "Merci", "Oui", "",
+                               "Et toi", "Bonne nuit", "Laisse-moi", "Tant pis", "Ferme le volet", "Quelle heure est-il",
+                               "Tais-toi et allume la cuisine"])
+def test_pas_un_silence_pendant_qu_il_parle(t):
+    assert not c.silence_en_parole(t)
+
+
+def test_arrete_fait_taire_igor_quand_il_parle():
+    assert trancher("Arrête", juge=lambda t: False) == (c.TAIRE, "silence")
+    assert trancher("T'es toi") == (c.TAIRE, "silence")
+
+
 # --- trancher : ce que l'on fait de la phrase entendue pendant qu'Igor parle ---
 
 def trancher(texte, sa_voix=False, nomme=False, juge=None, ressemble=False):
@@ -267,3 +287,9 @@ def test_d_un_bout_a_l_autre(entendu, attendu):
     assert not t.is_alive()
     assert joues == attendu
     assert mur == (["taire"] if attendu == ["Un."] else [])
+
+
+def test_arrete_dans_sa_propre_voix_ne_le_fait_pas_taire():
+    # Relecture 0.96.1 : la forme tolérante passe après l'écho de sa voix.
+    assert trancher("arrête", sa_voix=True) == (c.REPRENDRE, "sa_voix")
+    assert trancher("t'es toi", sa_voix=True) == (c.REPRENDRE, "sa_voix")
