@@ -14,7 +14,7 @@ function faux(type: string) {
   };
   return { vus, transport };
 }
-const resoudre = async () => ["93.184.216.34"];
+const resoudre = async () => ["203.0.113.10"];
 
 describe("lecture sûre : l'en-tête Accept suit le genre", () => {
   it("JSON : annonce du JSON, jamais seulement des pages web", async () => {
