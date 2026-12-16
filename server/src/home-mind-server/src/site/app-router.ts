@@ -37,7 +37,7 @@
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
-import type { Composition } from "../pieces/schema.js";
+import { BORNES, type Composition } from "../pieces/schema.js";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
@@ -101,7 +101,7 @@ export interface AppOptions {
    * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
    * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean; aiguille?: boolean }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces, auFil?: (texte: string) => void) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean; aiguille?: boolean }>;
   /**
    * L'oreille d'Igor et le mur (site/mur/ecoute.ts) : réservé au rôle `oreille`. Sans lui, `/igor/ecoute` répond 503
    * et un tour de l'oreille n'est pas rattaché au mur.
@@ -589,9 +589,21 @@ export function createAppRouter(options: AppOptions): Router {
       const pieces = piecesMur ?? (req.headers["x-igor-pieces"]
         ? demandeDeLAppareil({ entete: req.headers["x-igor-pieces"], device: d, role: req.role!, reach: reach ?? (await reachOf(req.role!)), cartes: catalogue(await dashboards(), req.role!.dashboards) })
         : undefined);
+      // « flux: true » (0.96.0, l'oreille) : le texte part au fil de l'écriture, une ligne JSON par morceau
+      // ({"texte"}), puis {"fin": <la réponse habituelle>}. La voix dit la première phrase sans attendre la suite.
+      // Avec des pièces, la voix ne dit que la phrase de la composition : le début du même texte, 300 caractères au
+      // plus (pieces/blocs.ts, phraseDuTexte) ; l'oreille s'arrête d'elle-même à cette borne.
+      const flux = object(req)?.flux === true;
+      const auFil = flux
+        ? (texte: string) => {
+            if (!texte) return;
+            if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined);
+            res.write(JSON.stringify({ texte }) + "\n");
+          }
+        : undefined;
       let said: Awaited<ReturnType<NonNullable<typeof options.askFromDevice>>>;
       try {
-        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces);
+        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces, auFil);
       } catch (e) {
         if (oreille) options.vocal!.echec();
         throw e;
@@ -608,9 +620,15 @@ export function createAppRouter(options: AppOptions): Router {
       // Un tour dit à la voix avec une composition : la voix ne lit que sa phrase (sans mise en forme, 300 caractères
       // au plus) ; les pièces montrent le reste.
       const answer = spoken && said.composition?.phrase ? said.composition.phrase : said.answer;
-      res.json({ answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}), modele: said.modele ?? "en_ligne", ms: Math.max(0, now() - debut), ...(said.repli ? { repli: true } : {}), ...(said.aiguille ? { aiguille: true } : {}) });
+      const corps = { answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}), modele: said.modele ?? "en_ligne", ms: Math.max(0, now() - debut), ...(said.repli ? { repli: true } : {}), ...(said.aiguille ? { aiguille: true } : {}) };
+      if (flux) {
+        if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined);
+        res.end(JSON.stringify({ fin: corps }) + "\n");
+      } else res.json(corps);
     } catch {
-      res.status(502).json({ error: "igor unavailable" });
+      // Déjà en flux : le statut est parti, l'erreur est la dernière ligne.
+      if (res.headersSent) res.end(JSON.stringify({ erreur: "igor unavailable" }) + "\n");
+      else res.status(502).json({ error: "igor unavailable" });
     }
   });
 
@@ -842,4 +860,15 @@ export function createAppRouter(options: AppOptions): Router {
     res.status(status).json({ error: status === 413 ? mot413 : "bad request" });
   });
   return router;
+}
+
+/** La réponse de /igor/ask en flux : des lignes JSON, sans tampon intermédiaire (0.96.0). */
+function ouvrirFlux(res: Response, phraseMax?: number): void {
+  res.status(200);
+  // Un tour avec des pièces : la voix n'en dit que les premiers caractères (la phrase de la composition).
+  if (phraseMax) res.setHeader("X-Igor-Phrase-Max", String(phraseMax));
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
 }

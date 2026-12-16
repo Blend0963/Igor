@@ -182,3 +182,70 @@ def test_act_direct_une_voix_en_panne_ne_redemande_pas_a_igor():
     faux = DirectFaux("Fait.")
     sortie = d.act_direct(faux, np.zeros(1), lambda a: Ecoute("allume"), muet, lambda a: repli.append(a))
     assert faux.demandes == ["allume"] and repli == [] and sortie.error.startswith("voice:") and sortie.speech == "Fait."
+
+
+# --- 0.96.0 : la voix préparée d'avance, la réponse en flux ---
+
+def test_la_voix_d_une_phrase_est_preparee_pendant_que_la_precedente_se_dit():
+    demandes, joues = [], []
+
+    class S:
+        def voix(self, texte):
+            demandes.append(texte)
+            return texte.encode()
+    direct = d.Direct(S(), play=joues.append)
+    direct.prepare("Une.")
+    direct.prepare("Deux.")
+    direct.say("Une.")
+    direct.say("Deux.")
+    direct.say("Trois.")
+    assert demandes == ["Une.", "Deux.", "Trois."] and joues == [b"Une.", b"Deux.", b"Trois."]
+
+
+class Vive:
+    """Une diction factice : ce qui arrive en flux, puis la fin."""
+
+    def __init__(self):
+        self.morceaux, self.fin, self.started = [], None, False
+
+    def push(self, texte):
+        self.morceaux.append(texte)
+        self.started = True
+
+    def finish(self, reponse):
+        self.fin = reponse
+        return []
+
+
+class DirectFlux:
+    def __init__(self, morceaux=(), reponse="", panne_apres=False):
+        self.morceaux, self.reponse, self.panne_apres = morceaux, reponse, panne_apres
+
+    def ask_flux(self, texte, au_fil):
+        for m in self.morceaux:
+            au_fil(m)
+        if self.panne_apres:
+            raise d.DirectError("coupé")
+        return self.reponse
+
+
+def test_act_direct_en_flux_dit_au_fil_et_finit_avec_la_reponse():
+    vive, repli = Vive(), []
+    sortie = d.act_direct(DirectFlux(["Il est ", "midi."], "Il est midi."), np.zeros(1), lambda a: Ecoute("l'heure"),
+                          lambda t: None, lambda a: repli.append(a), diction=lambda: vive)
+    assert vive.morceaux == ["Il est ", "midi."] and vive.fin == "Il est midi." and repli == []
+    assert sortie.speech == "Il est midi." and sortie.error == ""
+
+
+def test_act_direct_en_flux_coupe_apres_le_debut_ne_repasse_pas_par_home_assistant():
+    vive, repli = Vive(), []
+    sortie = d.act_direct(DirectFlux(["Allumé"], panne_apres=True), np.zeros(1), lambda a: Ecoute("allume"),
+                          lambda t: None, lambda a: repli.append(a), diction=lambda: vive)
+    assert repli == [] and sortie.error.startswith("direct:")
+
+
+def test_act_direct_en_flux_coupe_avant_tout_texte_repasse_par_home_assistant():
+    vive, repli = Vive(), []
+    sortie = d.act_direct(DirectFlux(panne_apres=True), np.zeros(1), lambda a: Ecoute("allume"),
+                          lambda t: None, lambda a: repli.append(a) or "ha", diction=lambda: vive)
+    assert sortie == "ha" and len(repli) == 1

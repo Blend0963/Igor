@@ -195,3 +195,26 @@ def test_maintenant_ms_suit_le_decalage():
     assert s.maintenant_ms() == int(T0 * 1000)
     s.moi()
     assert s.maintenant_ms() == serveur
+
+
+# --- 0.96.0 : la réponse d'Igor en flux (lignes JSON) ---
+
+def test_demander_flux_rend_les_morceaux_puis_la_reponse():
+    morceaux = []
+    s, o = site(Reponse(200, lignes=['{"texte":"Bon"}\n', '{"texte":"jour."}\n', '{"fin":{"answer":"Bonjour."}}\n']))
+    assert s.demander_flux("salut", morceaux.append) == "Bonjour."
+    assert morceaux == ["Bon", "jour."]
+    corps = json.loads(o.demandes[0]["corps"])
+    assert corps == {"text": "salut", "voix": True, "flux": True}
+
+
+def test_demander_flux_lit_un_ancien_site_qui_repond_d_un_bloc():
+    s, _ = site(Reponse(200, lignes=['{"answer":"Fait.","actions":[]}']))
+    assert s.demander_flux("allume", lambda t: None) == "Fait."
+
+
+@pytest.mark.parametrize("lignes", [['{"texte":"a"}\n', '{"erreur":"igor unavailable"}\n'], ['{"texte":"a"}\n'], ["pas du json\n"]])
+def test_demander_flux_sans_fin_est_une_erreur(lignes):
+    s, _ = site(Reponse(200, lignes=lignes))
+    with pytest.raises(SiteErreur):
+        s.demander_flux("x", lambda t: None)

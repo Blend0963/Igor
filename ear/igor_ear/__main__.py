@@ -94,7 +94,7 @@ def run(settings: Settings) -> None:
     from collections import deque
 
     from .segmenter import Segmenter, Utterance
-    from .speech import Sentences, Speaker
+    from .speech import Diction, Sentences, Speaker
     from .stt import Transcriber
     from .vad import Vad
 
@@ -298,7 +298,7 @@ def run(settings: Settings) -> None:
         """Igor's answer, said a sentence at a time (the voice is limited to 600 characters a call)."""
         from .direct import DirectError
 
-        sentences, speaker = Sentences(), Speaker(say_one, voice)
+        sentences, speaker = Sentences(), Speaker(say_one, voice, prepare=direct.prepare if direct is not None else None)
         for sentence in sentences.push(text):
             speaker.add(sentence)
         speaker.add(sentences.rest())
@@ -312,7 +312,24 @@ def run(settings: Settings) -> None:
         from .direct import act_direct
 
         # The text Whisper hears here goes to Igor; a failure sends this sentence's audio to Home Assistant.
-        return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation))
+        # 0.96.0: the answer comes as it is written and each sentence is said as soon as it is whole; the voice
+        # of the next one is asked for while the current one is said.
+        started = time.monotonic()
+
+        def diction() -> Diction:
+            speaker = Speaker(say_one, voice, prepare=direct.prepare)
+            vive = Diction(speaker, speak_direct, limite=lambda: direct.site.phrase_max)
+            push = vive.push
+
+            def push_logged(text: str) -> None:
+                was = speaker.started
+                push(text)
+                if not was and speaker.started:
+                    log.info("First sentence said after %.1f s (direct)", time.monotonic() - started)
+            vive.push = push_logged
+            return vive
+
+        return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation), diction=diction)
 
     # « C'est quoi cette chanson ? » (music.py) : l'extrait est pris au micro déjà lu, par la
     # boucle plus bas (capture.feed) ; jamais le titre ni l'artiste dans le journal.

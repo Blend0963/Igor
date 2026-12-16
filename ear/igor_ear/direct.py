@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
@@ -55,6 +56,11 @@ class Direct:
         self.site = site
         self._play = play or (lambda audio: play_mp3(player or DEFAULT_PLAYER, audio))
         self._warned = False
+        # 0.96.0 : la voix de chaque phrase est demandée dès qu'elle arrive, une à la fois et dans l'ordre (la
+        # synthèse de la maison tourne sur peu de cœurs), pendant que la précédente se dit.
+        self._voix = ThreadPoolExecutor(max_workers=1, thread_name_prefix="igor-voix")
+        self._prets: dict[str, Future] = {}
+        self._verrou = threading.Lock()
 
     def listening(self) -> None:
         """Le mur passe en écoute (en arrière-plan : les mots n'attendent pas)."""
@@ -74,23 +80,43 @@ class Direct:
         except SiteErreur as err:
             raise DirectError(f"{err} (statut {err.statut})") from err
 
+    def ask_flux(self, text: str, au_fil: Callable[[str], None]) -> str:
+        """0.96.0 : la réponse au fil de l'écriture (`au_fil` pour chaque morceau) ; DirectError si le cœur ne répond pas."""
+        try:
+            return self.site.demander_flux(text, au_fil)
+        except SiteErreur as err:
+            raise DirectError(f"{err} (statut {err.statut})") from err
+
+    def prepare(self, text: str) -> None:
+        """Demande déjà la voix de cette phrase (elle sera dite après celles d'avant)."""
+        with self._verrou:
+            if text in self._prets:
+                return
+            if len(self._prets) >= 20:  # des phrases jamais dites (une voix en panne) : on oublie les plus vieilles
+                self._prets.pop(next(iter(self._prets)))
+            self._prets[text] = self._voix.submit(self.site.voix, text)
+
     def say(self, text: str) -> None:
         """Dit le texte avec la voix du cœur, ici."""
+        with self._verrou:
+            pret = self._prets.pop(text, None)
         try:
-            audio = self.site.voix(text)
+            audio = pret.result() if pret is not None else self.site.voix(text)
         except SiteErreur as err:
             raise DirectError(f"voix : {err} (statut {err.statut})") from err
         self._play(audio)
 
 
 def act_direct(direct: Direct, audio, transcribe: Callable, speak: Callable[[str], None], fallback: Callable,
-               clock: Callable[[], float] = time.monotonic):
+               clock: Callable[[], float] = time.monotonic, diction: Callable[[], object] | None = None):
     """Une phrase pour Igor par le chemin direct. `transcribe(audio)` : le texte (Whisper, ici) ; `speak(texte)` : la dit ;
     `fallback(audio)` : le chemin de Home Assistant, pris pour CETTE phrase si le direct échoue avant la réponse
     (réseau, 5xx, refus, rien entendu). Une fois la réponse reçue, on ne redemande rien (une action ne se fait pas deux fois)."""
     from .listener import Outcome
 
     started = clock()
+    if diction is not None:
+        return _act_direct_flux(direct, audio, transcribe, fallback, clock, diction(), started)
     try:
         text = str(getattr(transcribe(audio), "text", "") or "").strip()
         if not text:
@@ -108,3 +134,27 @@ def act_direct(direct: Direct, audio, transcribe: Callable, speak: Callable[[str
             error = f"voice: {err}"
     # Une question d'Igor se termine par « ? » : la réponse suivante se prend sans le nom.
     return Outcome(text, answer, None, answer.rstrip().endswith("?"), error)
+
+
+def _act_direct_flux(direct: Direct, audio, transcribe: Callable, fallback: Callable, clock: Callable[[], float],
+                     vive, started: float):
+    """0.96.0 : la réponse est dite pendant qu'elle s'écrit (`vive` : speech.Diction). Une coupure AVANT le moindre
+    texte repasse par Home Assistant ; après, jamais (l'ordre est peut-être déjà fait : on ne le redemande pas)."""
+    from .listener import Outcome
+
+    text = ""
+    try:
+        text = str(getattr(transcribe(audio), "text", "") or "").strip()
+        if not text:
+            raise DirectError("rien transcrit")
+        answer = direct.ask_flux(text, vive.push)
+    except Exception as err:  # noqa: BLE001
+        if not vive.started:
+            log.warning("Direct route failed (%s); this sentence goes through Home Assistant", err)
+            return fallback(audio)
+        log.warning("Direct route cut after Igor began to speak (%s)", err)
+        vive.finish("")
+        return Outcome(text, getattr(vive, "written", ""), None, False, f"direct: {err}")
+    log.info("Igor finished in %.1f s (direct, said while written)", clock() - started)
+    errors = vive.finish(answer)
+    return Outcome(text, answer, None, answer.rstrip().endswith("?"), f"voice: {errors[0]}" if errors else "")

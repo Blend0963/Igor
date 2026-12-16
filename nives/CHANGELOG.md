@@ -5,6 +5,7 @@
 - **Le jeu d'entraînement et le script RunPod pour Ministral** : le script vérifie, avant de dépenser des heures de carte graphique, que seul le tour d'Igor est appris (jamais une balise), fait passer un examen au modèle brut puis au modèle entraîné, et ne fabrique aucun fichier si l'examen final est raté (bon outil et vraie phrase dans 90 % des cas au moins). L'ancien script pour Qwen est retiré.
 - **Plus de boucle sur un même outil** : si la voix entraînée appelle deux fois exactement le même outil (la météo cinq fois pour « qui es-tu »), Mistral en ligne reprend la demande tout de suite.
 - **Igor ne prononce plus jamais une balise** (« </tool_call> », « [TOOL_CALLS] ») : une réponse qui n'est faite que de balises compte comme vide.
+- **Igor parle plus tôt par la route directe de l'oreille** : la réponse arrive pendant qu'elle s'écrit, et la première phrase est dite dès qu'elle est complète, sans attendre la suite. La voix de la phrase suivante est déjà préparée pendant que la précédente se dit, ce qui supprime le blanc entre les phrases. Si la liaison se coupe avant le premier mot, Home Assistant reprend la demande ; après, rien n'est redemandé (un ordre n'est jamais fait deux fois). À installer aussi sur la machine du son (mise à jour de l'oreille).
 - Le modèle Qwen entraîné actuellement en place reçoit cette nouvelle forme ; il était déjà défaillant pour les réponses sans outil. Le remplacer par le Ministral entraîné.
 
 ## 0.95.0 — Vos valeurs de bourse, au mur et sur le téléphone
