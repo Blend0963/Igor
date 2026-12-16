@@ -15,6 +15,7 @@ réponse suivante. Réglage : « Couper la parole à Igor » dans les réglages 
 """
 from __future__ import annotations
 
+import difflib
 import logging
 import re
 import threading
@@ -49,11 +50,33 @@ def _plier(texte: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _coeur(texte: str) -> str:
+    """La phrase pliée, sans les politesses (« Igor », « écoute », « s'il te plaît »…)."""
+    return re.sub(r"\s+", " ", _POLITESSES.sub(" ", _plier(texte or ""))).strip()
+
+
 def demande_de_silence(texte: str) -> bool:
-    plie = _plier(texte or "")
-    if not plie:
+    return bool(_plier(texte or "")) and _coeur(texte) in _SILENCES
+
+
+# 0.96.1 : pendant qu'Igor parle, « arrête » seul le fait taire aussi, et Whisper écrit souvent « tais-toi » de
+# travers (« t'es toi », « tait toi ») : une phrase de deux mots au plus qui ressemble à 80 % à l'une d'elles suffit.
+_SILENCES_EN_PAROLE = _SILENCES | {"arrete", "arretez", "arrete toi", "arretez vous", "arrete ca", "arretez ca",
+                                   "t es toi", "tes toi", "tait toi", "taie toi", "tu es toi"}
+RESSEMBLANCE = 0.8
+
+
+def silence_en_parole(texte: str) -> bool:
+    """Vrai pour une demande de silence dite pendant qu'Igor parle (plus tolérant que `demande_de_silence`)."""
+    if demande_de_silence(texte):
+        return True
+    reste = _coeur(texte)
+    if not reste:
         return False
-    return re.sub(r"\s+", " ", _POLITESSES.sub(" ", plie)).strip() in _SILENCES
+    if reste in _SILENCES_EN_PAROLE:
+        return True
+    return len(reste.split()) <= 2 and any(difflib.SequenceMatcher(None, reste, s).ratio() >= RESSEMBLANCE
+                                           for s in _SILENCES_EN_PAROLE)
 
 
 def trancher(texte: str, sa_voix: Callable[[str], bool], nomme: Callable[[str], bool],
@@ -61,7 +84,7 @@ def trancher(texte: str, sa_voix: Callable[[str], bool], nomme: Callable[[str], 
     """(ce qu'on fait, pourquoi) de la phrase entendue pendant qu'Igor parle."""
     if not _plier(texte or ""):
         return REPRENDRE, "vide"
-    if demande_de_silence(texte):
+    if silence_en_parole(texte):
         return TAIRE, "silence"
     if sa_voix(texte):
         return REPRENDRE, "sa_voix"
@@ -161,24 +184,24 @@ class Coupure:
             verdict, raison = self.decider(texte)
         except Exception as err:  # noqa: BLE001 - dans le doute, Igor reprend
             log.warning("Interruption not understood (%s): Igor goes on", err)
-            verdict, raison = REPRENDRE, "erreur"
+            verdict, raison, texte = REPRENDRE, "erreur", ""
         if verdict == REPRENDRE:
             if raison in FAUSSES:
                 self._fausses += 1
                 if not self.active:
                     log.warning("Igor heard itself %d times: no more pauses for this answer (is the echo cancelled?)",
                                 self._fausses)
-            log.info("Interrupted (%s): Igor goes on", raison)
+            log.info("Interrupted (%s): Igor goes on; heard %r", raison, texte)
             self.lecteur.reprendre()
             return verdict
         self.lecteur.couper()
         if verdict == TAIRE:
-            log.info("Interrupted: « tais-toi », Igor stops")
+            log.info("Interrupted: « tais-toi », Igor stops; heard %r", texte)
             try:
                 self.taire()
             except Exception as err:  # noqa: BLE001 - le mur seulement
                 log.info("The wall was not told (%s)", err)
         else:
-            log.info("Interrupted (%s): a new request replaces the answer", raison)
+            log.info("Interrupted (%s): a new request replaces the answer; heard %r", raison, texte)
             self.redemander(audio)
         return verdict

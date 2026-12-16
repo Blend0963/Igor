@@ -1,3 +1,8 @@
+## 0.96.1 — « Tais-toi » coupe Igor du premier coup
+
+- **Couper la parole à Igor marche du premier coup** : pendant qu'Igor parle, « arrête » tout seul le fait taire aussi, et un « tais-toi » mal compris par la transcription (« t'es toi », « tait toi », « chute ») est reconnu. Avant, Igor prenait ces phrases pour une conversation qui ne lui était pas adressée et reprenait là où il en était. En dehors de ses réponses, rien ne change : « arrête la musique » ou « stop le volet » restent des ordres.
+- **Le journal de l'oreille écrit la phrase entendue** à chaque coupure (« heard … »), pour comprendre une coupure ratée. À installer sur la machine du son (mise à jour de l'oreille).
+
 ## 0.96.0 — Un seul modèle pour la voix, prêt pour Ministral
 
 - **Un seul modèle local suffit** : avec « La parole : modèle entraîné » allumé et « Modèle local : adresse » vide, c'est le modèle de la parole qui mène tout le tour parlé, outils compris. Le second modèle (« les mains ») peut être arrêté sur la machine de l'IA, ce qui libère sa mémoire graphique pour un modèle plus gros.
