@@ -3,7 +3,7 @@
  * inventée, dates, et la fabrique d'un exemple à la forme exacte du moteur.
  */
 import type OpenAI from "openai";
-import { CONSIGNE_PAROLE_ENTRAINEE, contexteParole } from "../llm/parole-entrainee.js";
+import { CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte } from "../llm/parole-entrainee.js";
 
 export interface MessageEntrainement {
   role: "system" | "user" | "assistant" | "tool";
@@ -139,8 +139,8 @@ export class Fabrique {
     const souvenirs = parfois(h, 0.35) ? plusieurs(h, SOUVENIRS, entre(h, 1, 3)) : [];
     const messages: MessageEntrainement[] = [{ role: "system", content: CONSIGNE_PAROLE_ENTRAINEE }];
     for (const [q, r] of historique) messages.push({ role: "user", content: q }, { role: "assistant", content: r });
-    messages.push({ role: "system", content: contexteParole({ maintenant: m.d, fuseau: "UTC", souvenirs }) });
-    messages.push({ role: "user", content: tournure(h, demande) });
+    // Le contexte du moment ouvre la demande (0.96.0, demandeAvecContexte) : un seul message système, en premier.
+    messages.push({ role: "user", content: demandeAvecContexte(contexteParole({ maintenant: m.d, fuseau: "UTC", souvenirs }), tournure(h, demande)) });
     for (const e of etapes) {
       const appels = e.appels.map((a) => ({ ...a, id: this.id() }));
       messages.push({ role: "assistant", content: "", tool_calls: appels.map((a) => ({ id: a.id, type: "function" as const, function: { name: a.nom, arguments: json(a.args) } })) });

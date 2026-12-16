@@ -104,3 +104,52 @@ export function raisonDeBascule(lot: ReadonlyArray<{ name: string; result: unkno
   }
   return undefined;
 }
+
+/**
+ * La demande telle que la voix entraînée la lit (0.96.0) : le contexte du moment en tête du message de la personne,
+ * jamais un second message système, que le gabarit de Ministral refuse (un seul système, en premier).
+ */
+export function demandeAvecContexte(contexte: string, demande: string): string {
+  return `${contexte}\n\n## Demande\n${demande}`;
+}
+
+type Echange = { role: "user" | "assistant"; content: string };
+/**
+ * L'historique que la voix entraînée relit, en alternance stricte personne / Igor (gabarit de Ministral) : il commence
+ * par la personne et finit par Igor ; deux demandes de suite sont réunies, deux réponses de suite gardent la dernière,
+ * une demande restée sans réponse à la fin est retirée (la nouvelle la suit).
+ */
+export function historiqueAlterne(messages: readonly Echange[]): Echange[] {
+  const sortie: Echange[] = [];
+  for (const m of messages) {
+    const dernier = sortie[sortie.length - 1];
+    if (!dernier) {
+      if (m.role === "user") sortie.push({ ...m });
+    } else if (dernier.role === m.role) {
+      sortie[sortie.length - 1] = m.role === "user" ? { role: "user", content: `${dernier.content}\n${m.content}` } : { ...m };
+    } else sortie.push({ ...m });
+  }
+  if (sortie.length && sortie[sortie.length - 1].role === "user") sortie.pop();
+  return sortie;
+}
+
+/** Le texte dit sans les balises d'appel d'outil qu'un modèle aurait écrites en clair (Qwen, Mistral). */
+export function sansBalises(texte: string): string {
+  return texte.replace(/<\/?tool_call>|\[\/?TOOL_CALLS\]|\[ARGS\]|\[\/?TOOL_RESULTS\]/g, "");
+}
+
+const trie = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(trie) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, trie(x)])) : v;
+/**
+ * Le même appel (même outil, mêmes arguments, dans n'importe quel ordre) une deuxième fois dans un tour : la voix
+ * tourne en rond, le modèle en ligne reprend. `vus` garde les appels du tour.
+ */
+export function appelRepete(lot: ReadonlyArray<{ name: string; input: unknown }>, vus: Set<string>): string | undefined {
+  let raison: string | undefined;
+  for (const f of lot) {
+    const cle = `${f.name} ${JSON.stringify(trie(f.input))}`;
+    if (vus.has(cle)) raison ??= `${f.name} appelé deux fois à l'identique`;
+    vus.add(cle);
+  }
+  return raison;
+}

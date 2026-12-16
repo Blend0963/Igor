@@ -256,9 +256,10 @@ describe("la parole locale dans le moteur", () => {
     const tools = (n: number) => mockCreate.mock.calls[n][0].tools as Array<{ function: { name: string; description?: string; parameters?: { properties?: Record<string, { description?: string }> } } }>;
     // La parole : exactement la forme du jeu d'entraînement.
     expect(msgs(0)[0].content).toBe(CONSIGNE_PAROLE_ENTRAINEE);
-    expect(msgs(0).at(-2)).toMatchObject({ role: "system" });
-    expect(msgs(0).at(-2)!.content).toMatch(/^## Maintenant\n/);
+    // Un seul message système, en premier (gabarit de Ministral) ; le contexte ouvre la demande.
+    expect(msgs(0).slice(1).some((m) => m.role === "system")).toBe(false);
     expect(msgs(0).at(-1)).toMatchObject({ role: "user" });
+    expect(msgs(0).at(-1)!.content).toMatch(/^## Maintenant\n[\s\S]*\n\n## Demande\n/);
     const call = tools(0).find((t) => t.function.name === "call_service")!;
     expect(call.function.description!.length).toBeLessThanOrEqual(160);
     expect(Object.values(call.function.parameters?.properties ?? {}).every((p) => p.description === undefined)).toBe(true);
@@ -308,6 +309,30 @@ describe("la parole locale dans le moteur", () => {
     expect(where(1)).not.toBe(PAROLE);
     expect(r.response).toBe("Je n'ai pas de scène tamisée.");
     expect(r.repli).toBe(true);
+  });
+
+  it("la voix entraînée appelle deux fois le même outil : le modèle en ligne reprend (0.96.0)", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const meteo = () => makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "montrer", arguments: "{\"type\":\"meteo\",\"ref\":{\"lieu\":\"maison\",\"quand\":\"demain\"}}" } }] }, finish_reason: "tool_calls" }] }]);
+    vi.mocked(handleToolCall).mockResolvedValue({ ok: true });
+    mockCreate.mockResolvedValueOnce(meteo()).mockResolvedValueOnce(meteo()).mockResolvedValueOnce(reply("Je suis Igor, le majordome de la maison.")).mockResolvedValue({});
+    const r = await engine().chat({ ...device, message: "qui es-tu ?" });
+    expect(where(0)).toBe(PAROLE);
+    expect(where(1)).toBe(PAROLE);
+    expect(where(2)).not.toBe(PAROLE);
+    expect(r.response).toBe("Je suis Igor, le majordome de la maison.");
+    expect(r.repli).toBe(true);
+  });
+
+  it("la voix entraînée n'écrit que des balises : rien n'en est dit", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    mockCreate.mockResolvedValueOnce(reply("</tool_call>\n\n</tool_call>")).mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "qui es-tu ?" }, (c) => dits.push(c));
+    expect(dits.join("")).not.toMatch(/tool_call/);
+    expect(r.response).not.toMatch(/tool_call/);
   });
 
   it("une question ordinaire : aucune obligation", async () => {

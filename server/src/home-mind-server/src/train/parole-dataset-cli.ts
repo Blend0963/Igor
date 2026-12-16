@@ -1,7 +1,7 @@
 /**
  * Écrit le jeu d'entraînement de la parole dans un dossier :
  *   npx tsx src/train/parole-dataset-cli.ts <dossier> [nombre=3000] [--maison maison.json]
- * → train.jsonl, test.jsonl (un dixième, autre graine), outils.json, entrainer-parole.py, LISEZMOI.md, repartition.txt.
+ * → train.jsonl, test.jsonl (un dixième, autre graine), outils.json, entrainer-parole-ministral.py, LISEZMOI.md, repartition.txt.
  * `--maison` : les vrais appareils (fichier du dépôt privé de travail, forme `Maison` de train/parole-maison.ts) ;
  * sans lui, une maison inventée.
  */
@@ -30,7 +30,7 @@ writeFileSync(join(dossier, "train.jsonl"), lignes(jeu));
 writeFileSync(join(dossier, "repartition.txt"), repartition(jeu));
 writeFileSync(join(dossier, "test.jsonl"), lignes(construireJeuParole(Math.max(10, Math.round(n / 10)), 7, maison)));
 writeFileSync(join(dossier, "outils.json"), JSON.stringify(outilsVoixEntrainee(), null, 1));
-copyFileSync(join(dirname(fileURLToPath(import.meta.url)), "entrainer-parole.py"), join(dossier, "entrainer-parole.py"));
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), "entrainer-parole-ministral.py"), join(dossier, "entrainer-parole-ministral.py"));
 writeFileSync(join(dossier, "LISEZMOI.md"), `# Jeu d'entraînement de la parole d'Igor
 
 ${iMaison >= 0 ? "Les appareils de la maison sont les VRAIS (fichier --maison) : ce jeu reste dans le dépôt privé." : "Aucune donnée personnelle : maison, noms, rendez-vous et messages sont inventés."} Les noms d'outils et
@@ -42,10 +42,22 @@ La répartition exacte (outils, silences, sans outil) est dans \`repartition.txt
 - \`test.jsonl\` : ${Math.max(10, Math.round(n / 10))} exemples tirés autrement, pour l'évaluation.
 - \`outils.json\` : la liste des outils, la même pour tous les exemples (à passer au modèle de conversation,
   \`apply_chat_template(messages, tools=...)\`).
-- \`entrainer-parole.py\` : l'entraînement LoRA de Qwen3-4B-Instruct-2507 avec Unsloth (RunPod ou Colab) et l'export GGUF Q4_K_M.
+- \`entrainer-parole-ministral.py\` : l'entraînement LoRA de Ministral 3 14B Instruct avec Unsloth (RunPod), avec ses
+  vérifications avant de dépenser, un examen final (bon outil, vraie phrase) et l'export GGUF Q4_K_M. Mode d'emploi en tête du fichier.
 
-Si le site demande un autre format (par exemple les outils dans chaque ligne), le dire à Igor : le jeu se refait
-en une commande. Après l'entraînement, poser le GGUF à côté de l'ancien modèle sur vm-ia et allumer
-« Parole entraînée » dans les réglages ; l'éteindre revient à l'ancien comportement.
+## Sur RunPod
+
+- Carte : une **H100 80 Go** (la plus rapide, environ 1 h 30) ou une **A100 80 Go** (environ 2 h 30) ; une L40S
+  ou une RTX A6000 48 Go suffit mais va plus lentement (environ 3 h 30). Ce sont des estimations.
+- Disque du pod (« Container » + « Volume ») : **150 Go** au moins (modèle fusionné, GGUF f16 puis Q4_K_M).
+- Modèle de pod : une image PyTorch récente (CUDA 12). Dans un terminal :
+  \`pip install -U unsloth unsloth_zoo "transformers>=5"\` puis \`python entrainer-parole-ministral.py\`.
+- À la fin : \`igor-ministral/\` contient le GGUF Q4_K_M (environ 9 Go) à rapporter sur vm-ia. Si l'export
+  GGUF a échoué, le modèle fusionné est dans \`fusionne/\` : le convertir avec llama.cpp
+  (\`convert_hf_to_gguf.py fusionne --outtype f16\` puis \`llama-quantize … Q4_K_M\`).
+- Si l'examen final est sous les seuils, aucun GGUF n'est fabriqué : rapporter seulement ce qui est affiché.
+
+Après l'entraînement, poser le GGUF sur vm-ia à la place du modèle de la parole et laisser
+« La parole : modèle entraîné » allumé. Un seul modèle suffit alors : vider « Modèle local : adresse ».
 `);
 console.log(`écrit dans ${dossier}`);
