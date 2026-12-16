@@ -1,4 +1,4 @@
-import { CONSIGNE_PAROLE_ENTRAINEE, contexteParole, outilsCourts, paroleEntrainee } from "./parole-entrainee.js";
+import { CONSIGNE_PAROLE_ENTRAINEE, contexteParole, finMuette, outilsCourts, paroleEntrainee, raisonDeBascule } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
@@ -742,6 +742,23 @@ export class OpenAIChatEngine implements IChatEngine {
     // The wall tablet's journal of a local turn: each step, on what, how long, where.
     const trace: TraceStep[] = [];
     let localModelMs = 0;
+    // La parole rend le tour au modèle en ligne (son délai dépassé, ou la bascule de la voix entraînée) : toute la
+    // consigne et tous les outils reviennent ; ce qu'elle a déjà fait reste dans les messages.
+    const versEnLigne = (): void => {
+      paroleTour = undefined;
+      tools = allTools;
+      repli = true;
+      if (consigneComplete) {
+        messages[0] = { role: "system", content: consigneComplete.stable };
+        const i = messages.findIndex((m, k) => k > 0 && m.role === "system");
+        if (i > 0) {
+          if (consigneComplete.volatile) messages[i] = { role: "system", content: consigneComplete.volatile };
+          else messages.splice(i, 1);
+        }
+      }
+      model = this.config.llmModel;
+      effort = written ? threadEffort : this.config.reasoningEffort ?? (isVoice ? "none" : undefined);
+    };
     const call = async (forceAnswer: boolean, toolChoice?: "required") => {
       turnText = "";
       const callStart = Date.now();
@@ -783,17 +800,7 @@ export class OpenAIChatEngine implements IChatEngine {
             retenirParole(conversationId || effectiveConversationId || "assist", demande);
             void rechaufferParole(demande);
           }
-          paroleTour = undefined;
-          tools = allTools;
-          repli = true;
-          if (consigneComplete) {
-            messages[0] = { role: "system", content: consigneComplete.stable };
-            const i = messages.findIndex((m, k) => k > 0 && m.role === "system");
-            if (i > 0) {
-              if (consigneComplete.volatile) messages[i] = { role: "system", content: consigneComplete.volatile };
-              else messages.splice(i, 1);
-            }
-          }
+          versEnLigne();
         }
         console.warn(`[route] ${model} failed (${error instanceof Error ? error.message : error}); using ${this.config.llmModel}`);
         model = this.config.llmModel;
@@ -806,6 +813,8 @@ export class OpenAIChatEngine implements IChatEngine {
     let localDown = false;
     // What the local model did this turn, and the plain sentence for it when known.
     const localDone: DoneCall[] = [];
+    // Ce que la voix entraînée a fait dans ce tour (sa fin muette : llm/parole-entrainee.ts, finMuette).
+    const paroleFaits: DoneCall[] = [];
     let plainSentence: string | undefined;
     // The local model's line for the voice (llm/local-protocol.ts), from its last pass.
     let localTag: ReturnType<typeof readLocalTag>;
@@ -951,6 +960,16 @@ export class OpenAIChatEngine implements IChatEngine {
         const toolResults = await Promise.all(toolPromises);
         messages.push(...toolResults);
 
+        if (!local) paroleFaits.push(...done);
+        // La voix entraînée bute (un appareil introuvable, un outil en échec) : le modèle en ligne reprend le tour
+        // tout de suite, avec ce qui est déjà fait, avant qu'elle n'ait rien dit (décision du 16 décembre 2026).
+        if (!local && paroleTour && entrainee && this.config.llmModel) {
+          const raison = raisonDeBascule(done);
+          if (raison) {
+            console.log(`[parole] bascule en ligne : ${raison}`);
+            versEnLigne();
+          }
+        }
         // A plain order on the local model: Home Assistant said what changed.
         // The online model words it as Igor from that alone ("Lumière salon
         // allumée."), with no second pass on the local one; the plain
@@ -1087,6 +1106,19 @@ export class OpenAIChatEngine implements IChatEngine {
 
     // Files the tools produced (charts, images) that the answer does not
     // show yet go after it, streamed like the rest, and stored with it.
+    // La voix entraînée qui n'a rien dit (0.94.2) : un ordre bien fait se tait, la puce suffit ; un échec, une
+    // confirmation ou un silence sans rien fait se disent toujours.
+    if (!local && paroleTour && entrainee && !interrupted && result.text.trim() === "") {
+      const fin = finMuette(paroleFaits, actionSentence(paroleFaits), Boolean(toolCtx.actions?.length));
+      if (fin.silence) {
+        localSilent = true;
+        silentRecord = fin.trace;
+        console.log(`[parole] ordre fait, rien à dire`);
+      } else {
+        speak(fin.phrase);
+        result = { ...result, text: fin.phrase };
+      }
+    }
     // Only in a thread: a spoken answer would read the link out loud.
     const extraMedia = scope.isThread && !interrupted ? missingAttachments(result.text, toolCtx.attachments) : "";
     if (extraMedia) onChunk?.(extraMedia);

@@ -162,7 +162,7 @@ export function brancherMur(o: {
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; composition?: Composition } & MoteurDuTour>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: ReadonlyArray<{ kind: string; label: string }>; composition?: Composition } & MoteurDuTour>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
   b2?: Pick<B2, "routeurMur" | "niveau1">;
@@ -260,7 +260,7 @@ export function brancherMur(o: {
       // Le plan en cours est fini par la toile (toile-routes.ts) : après la publication, ou l'échec du tour.
       const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
       // Ce que le tour a vraiment utilisé (parole locale, Mistral, repli et sa raison), pour le libellé du mur.
-      return { texte: r.answer ?? "", ...(r.composition ? { composition: r.composition } : {}), moteur: moteurDuTour(r) };
+      return { texte: texteDuTour(r.answer, r.actions), ...(r.composition ? { composition: r.composition } : {}), moteur: moteurDuTour(r) };
     },
     catalogue: (role): SceneCard[] => catalogue(tableaux, role.dashboards),
     lisible: (role, id) => canRead(role, id),
@@ -463,4 +463,16 @@ export function brancherMur(o: {
       maison?.arreter();
     },
   };
+}
+
+/**
+ * Le texte d'un tour pour le mur. Un ordre bien fait se tait (la voix entraînée, le modèle local) : sans texte,
+ * le mur montre l'encart des actions faites (« Lumière du salon · allumée »), pas une erreur. Ni texte ni action :
+ * vide (la toile dit alors qu'Igor n'a rien répondu).
+ */
+export function texteDuTour(answer: string | undefined, actions?: ReadonlyArray<{ kind: string; label: string }>): string {
+  const texte = (answer ?? "").trim();
+  if (texte) return answer ?? "";
+  const puces = (actions ?? []).filter((a) => a.kind !== "musique" && a.label.trim()).map((a) => a.label.trim());
+  return puces.join(" · ");
 }

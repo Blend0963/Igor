@@ -24,7 +24,14 @@ describe("le jeu d'entraînement de la voix", () => {
       const fin = m[m.length - 1];
       expect(fin.role).toBe("assistant");
       expect(fin.tool_calls).toBeUndefined();
-      expect(fin.content.trim().length).toBeGreaterThan(0);
+      // Une fin muette seulement après un ordre réussi (l'encart suffit) : jamais sans outil, jamais après un échec.
+      if (fin.content === "") {
+        expect(m.some((x) => x.tool_calls), ex.famille).toBe(true);
+        const derniers = m.slice(m.map((x) => x.role).lastIndexOf("assistant", m.length - 2) + 1).filter((x) => x.role === "tool");
+        for (const t of derniers) expect(t.content, ex.famille).not.toMatch(/"error"|^\[\]$/);
+      }
+      // Jamais de code ni de balise dans ce qui est dit.
+      expect(fin.content, ex.famille).not.toMatch(/<\/?tool_call>|<think>|\{"|entity_id|_[a-z]+\./);
       // Chaque résultat d'outil répond à un appel du message précédent.
       m.forEach((x, i) => { if (x.role === "tool") expect(m.slice(0, i).some((y) => y.tool_calls?.some((t) => t.id === x.tool_call_id))).toBe(true); });
     }
@@ -41,8 +48,14 @@ describe("le jeu d'entraînement de la voix", () => {
     const appeles = new Set(jeu.flatMap((e) => e.messages.flatMap((m) => m.tool_calls?.map((t) => t.function.name) ?? [])));
     for (const n of ["search_entities", "call_service", "get_entities", "actualites", "bourse", "agenda_lire", "agenda_ajouter", "liste_ajouter", "schedule_task", "phone_minuteur", "montrer"]) expect(appeles, n).toContain(n);
     expect(appeles.size).toBeGreaterThanOrEqual(30);
-    const avecOutil = jeu.filter((e) => e.messages.some((m) => m.tool_calls)).length;
-    expect(avecOutil / jeu.length).toBeGreaterThan(0.75);
+    // Un gros tiers sans outil (le majordome qui salue, remercie, se présente, sait), le reste avec.
+    const sansOutil = jeu.filter((e) => !e.messages.some((m) => m.tool_calls)).length / jeu.length;
+    expect(sansOutil).toBeGreaterThan(0.28);
+    expect(sansOutil).toBeLessThan(0.42);
+    // Se présenter, remercier, bavarder : jamais un outil.
+    for (const e of jeu.filter((x) => x.famille.startsWith("sans_outil"))) expect(e.messages.some((m) => m.tool_calls), e.famille).toBe(false);
+    // `montrer` seulement quand on demande à voir, ou pour la météo (son seul outil).
+    for (const e of jeu) if (e.messages.some((m) => m.tool_calls?.some((t) => t.function.name === "montrer"))) expect(e.famille).toMatch(/^(agenda_montrer|meteo|suite)$/);
   });
 
   it("ne contient aucune donnée de la maison réelle", () => {
@@ -58,5 +71,24 @@ describe("le jeu d'entraînement de la voix", () => {
       expect(c.type === "function" && (c.function.parameters as { required?: string[] })?.required).toEqual((t.function.parameters as { required?: string[] })?.required);
     }
     expect(JSON.stringify(outils).length).toBeLessThan(JSON.stringify(ref).length * 0.6);
+  });
+});
+
+describe("la maison réelle du jeu", () => {
+  it("lit un fichier de maison, refuse un identifiant mal formé", async () => {
+    const { lireMaison, MAISON_EXEMPLE } = await import("./parole-maison.js");
+    expect(lireMaison(JSON.stringify(MAISON_EXEMPLE)).lumieres.length).toBe(3);
+    expect(() => lireMaison(JSON.stringify({ ...MAISON_EXEMPLE, lumieres: [{ id: "switch.x", nom: "X", dit: "x" }] }))).toThrow(/lumieres\[0\]\.id/);
+  });
+  it("ses appareils sont appelés directement, par leur vrai identifiant, sans recherche", async () => {
+    const { MAISON_EXEMPLE } = await import("./parole-maison.js");
+    const ids = new Set(Object.values(MAISON_EXEMPLE).flat().map((a) => a.id));
+    const maison = jeu.filter((e) => e.famille.startsWith("maison_"));
+    expect(maison.length).toBeGreaterThan(500);
+    for (const e of maison) {
+      const appels = e.messages.flatMap((m) => m.tool_calls ?? []);
+      expect(appels.some((t) => t.function.name === "search_entities"), e.famille).toBe(false);
+      for (const t of appels) for (const id of String(JSON.parse(t.function.arguments).entity_id ?? "").split(",").filter(Boolean)) expect(ids.has(id), id).toBe(true);
+    }
   });
 });

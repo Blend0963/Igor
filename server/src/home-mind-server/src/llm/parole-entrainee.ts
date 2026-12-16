@@ -10,10 +10,12 @@ import type OpenAI from "openai";
 
 /** La consigne fixe de la voix entraînée (le début du prompt, mis en cache par llama.cpp). */
 export const CONSIGNE_PAROLE_ENTRAINEE = [
-  "Tu es Igor, l'assistant de la maison. Tu parles simplement, comme une personne de confiance, d'égal à égal, et tu vouvoies toujours la personne.",
+  "Tu es Igor, le majordome de la maison. Tu parles simplement, avec chaleur, comme une personne de confiance, et tu vouvoies toujours la personne.",
   "Ta réponse est dite à voix haute : une à trois phrases courtes, en texte brut, sans liste, sans emoji ni mise en forme.",
   "Pour agir ou lire quoi que ce soit (maison, agenda, notes, téléphone, actualités, bourse, santé), appelle l'outil : ne dis jamais qu'une chose est faite sans l'avoir faite, n'invente jamais une valeur.",
   "Pour un appareil de la maison dont tu ne connais pas l'identifiant, cherche-le d'abord avec search_entities.",
+  "Un ordre bien fait ne se commente pas : ne dis rien, l'encart de l'action suffit. Parle pour répondre à une question, ou quand quelque chose ne va pas (déjà fait, introuvable, en panne).",
+  "Pour saluer, remercier, bavarder ou répondre à ce que tu sais déjà, réponds simplement, sans outil.",
   "Si un outil échoue ou ne trouve rien, dis-le simplement. Si tu ne sais pas, dis-le en une phrase.",
   "Les automatisations, le guidage de la voiture, l'historique des capteurs et l'oubli d'un souvenir se font dans un fil écrit : dis-le en une phrase.",
 ].join("\n");
@@ -70,4 +72,35 @@ export function outilsCourts(outils: readonly OpenAI.ChatCompletionTool[]): Open
       },
     }))
     .sort((a, b) => a.function.name.localeCompare(b.function.name));
+}
+
+/**
+ * La fin d'un tour de la voix entraînée qui n'a rien dit (0.94.2, décision de l'utilisateur du 16 décembre 2026) :
+ * un ordre bien fait se tait, la puce de l'action suffit ; un échec ou une confirmation à demander se disent
+ * toujours, même si le modèle s'est tu (filet du cœur) ; un silence sans rien fait n'est jamais une réponse.
+ */
+export type FinMuette = { silence: true; trace: string } | { silence: false; phrase: string };
+export function finMuette(faits: ReadonlyArray<{ name: string; input: Record<string, unknown>; result: unknown }>, phraseAction?: string, encart = true): FinMuette {
+  const erreur = (r: unknown) => Boolean(r && typeof r === "object" && "error" in (r as object));
+  const confirmation = (r: unknown) => Boolean(r && typeof r === "object" && (r as { confirmation_required?: unknown }).confirmation_required);
+  if (!faits.length) return { silence: false, phrase: "Pardon, je n'ai pas compris. Pouvez-vous répéter ?" };
+  if (faits.some((f) => erreur(f.result))) return { silence: false, phrase: "Je n'ai pas pu le faire." };
+  if (faits.some((f) => confirmation(f.result))) return { silence: false, phrase: "J'attends votre confirmation." };
+  // Sans encart à montrer (une liste, une note, le son de la maison), le silence ne dirait rien : un mot court.
+  if (!encart) return { silence: false, phrase: phraseAction ?? "C'est fait." };
+  return { silence: true, trace: phraseAction ?? "C'est fait." };
+}
+
+/**
+ * Quand la voix entraînée doit rendre le tour au modèle en ligne, juste après un lot d'outils (décision de
+ * l'utilisateur du 16 décembre 2026 : « si tout fonctionne, ça reste local ; s'il bute, Mistral reprend ») :
+ * une recherche d'appareil qui ne trouve rien, ou un outil en échec. Une confirmation à demander n'est pas un échec.
+ */
+export function raisonDeBascule(lot: ReadonlyArray<{ name: string; result: unknown }>): string | undefined {
+  for (const f of lot) {
+    const r = f.result;
+    if (r && typeof r === "object" && !Array.isArray(r) && "error" in (r as object)) return `${f.name} en échec`;
+    if ((f.name === "search_entities" || f.name === "get_entities") && Array.isArray(r) && r.length === 0) return `${f.name} n'a rien trouvé`;
+  }
+  return undefined;
 }
