@@ -89,6 +89,19 @@ describe("la parole locale dans le moteur", () => {
     expect(log.mock.calls.map((c) => String(c[0])).some((l) => /^\[temps\] voix modele=local ms=\d+$/.test(l))).toBe(true);
   });
 
+  it("« Igor, tais-toi » dit à voix haute : aucune réponse, aucun modèle appelé (0.96.0)", async () => {
+    const r = await engine().chat({ ...device, message: "Igor, tais-toi !" });
+    expect(r.response).toBe("");
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("« tais-toi » écrit dans un fil : le modèle répond comme avant", async () => {
+    mockCreate.mockResolvedValueOnce(reply("Bien."));
+    const r = await engine().chat({ userId: "u", conversationId: "mado-thread:x", message: "tais-toi" });
+    expect(mockCreate).toHaveBeenCalled();
+    expect(r.response).toBe("Bien.");
+  });
+
   it("une réponse de la parole : sa demande est gardée pour l'entretien", async () => {
     mockCreate.mockResolvedValueOnce(reply("Bonjour.")).mockResolvedValue({});
     await engine().chat(device);

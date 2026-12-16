@@ -1,3 +1,4 @@
+import { demandeDeSilence } from "./silence.js";
 import { appelRepete, CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte, finMuette, historiqueAlterne, outilsCourts, paroleEntrainee, raisonDeBascule, sansBalises } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
@@ -263,6 +264,12 @@ export class OpenAIChatEngine implements IChatEngine {
     request: ChatRequest,
     streamArg?: StreamCallback | ChatStreamEvents
   ): Promise<ChatResponse> {
+    // « Tais-toi », « chut », « stop » dit à voix haute (0.96.0, llm/silence.ts) : Igor se tait, sans modèle ni réponse.
+    const dit = request.isVoice === true && (!isThreadId(request.conversationId) || request.spoken === true);
+    if (dit && !request.prewarm && demandeDeSilence(request.message)) {
+      console.log("[voix] demande de silence : rien n'est répondu");
+      return { response: "", toolsUsed: [], factsLearned: 0 };
+    }
     const local = this.local && !request.prewarm && !isThreadId(request.conversationId) && !request.images?.length && !request.situation && !request.pieces;
     if (!local) return this.runChat(request, streamArg);
     this.localInFlight++;

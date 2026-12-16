@@ -7,7 +7,7 @@
  * demande écrite, avec la phrase entendue (aucun écran de plus). Chaque tour porte un `id` croissant :
  * la page ne le traite qu'une fois. L'écoute expire seule au bout de 20 s, un tour au bout de 3 min.
  */
-export type PhaseVocale = "ecoute" | "demande" | "fin" | "echec";
+export type PhaseVocale = "ecoute" | "demande" | "fin" | "echec" | "silence";
 
 export interface EtatVocal {
   id: number;
@@ -45,6 +45,11 @@ export class EcouteMur {
 
   echec(): void {
     if (this.etat?.phase === "demande") this.etat = { ...this.etat, phase: "echec", a: this.now() };
+  }
+
+  /** « Tais-toi » (0.96.0, llm/silence.ts) : le mur ferme la réponse d'Igor qu'il montre, sans ouvrir de page. */
+  taire(): void {
+    this.etat = { id: ++this.n, phase: "silence", a: this.now() };
   }
 
   /** Une écoute qui n'est suivie de rien (faux départ) s'arrête. */

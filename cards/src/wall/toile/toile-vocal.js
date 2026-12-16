@@ -3,7 +3,8 @@
   // d'une demande écrite. « ecoute » : une pastille « Igor écoute… » ; « demande » : la page s'ouvre avec la phrase entendue
   // (comme après un envoi au clavier) et les pièces arrivent au fil du tour (`en_cours`) ; « fin » : le plan publié fait foi
   // (les pièces déjà posées restent, rien ne se double) ; « echec » : l'erreur d'une demande écrite, avec « Réessayer ».
-  // Chaque tour (son `id`) n'est traité qu'une fois, quel que soit le nombre de relectures.
+  // « silence » (« tais-toi ») : la réponse affichée se ferme. Chaque tour (son `id`) n'est traité qu'une fois, quel que
+  // soit le nombre de relectures.
   var TOILE_VOCAL_ERREUR = "Igor n'a pas pu répondre. Réessayez dans un instant.";
   function toileEcoute(t) {
     var parent = t.fenetres && t.fenetres.racine && t.fenetres.racine.parentNode;
@@ -48,6 +49,16 @@
     var v = etat.vocal;
     if (!v || typeof v !== "object" || typeof v.id !== "number" || (etat.mode !== "toile" && etat.mode !== "veille")) return false;
     var q = typeof v.demande === "string" ? v.demande : "";
+    // « Tais-toi » (0.96.0) : la réponse d'Igor affichée ici se ferme, et l'on revient à l'accueil ; aucune page n'est
+    // ouverte. Un écran que la personne regarde d'elle-même (rien demandé à Igor ici) ne bouge pas.
+    if (v.phase === "silence") {
+      if (t.vocalTaire !== v.id) {
+        t.vocalTaire = v.id;
+        if (t.vocalPastille) { t.vocalPastille.remove(); t.vocalPastille = null; }
+        if (t.mode === "toile" && t.ici) t.accueil();
+      }
+      return true;
+    }
     if (v.phase === "ecoute") {
       if (t.vocalEcoute !== v.id) { t.vocalEcoute = v.id; toileEcoute(t); }
       return false;

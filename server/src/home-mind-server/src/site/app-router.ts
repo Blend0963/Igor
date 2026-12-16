@@ -38,6 +38,7 @@ import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
 import { BORNES, type Composition } from "../pieces/schema.js";
+import { demandeDeSilence } from "../llm/silence.js";
 import { raw, Router, type NextFunction, type Request, type Response } from "express";
 import { deviceMayCall, isDeviceService, isDeviceTarget, type Device, type DeviceRegistry } from "./devices.js";
 import { canCall, canRead, type Role } from "./roles.js";
@@ -116,6 +117,8 @@ export interface AppOptions {
     demande: (texte: string) => Promise<DemandePieces | undefined>;
     fin: (question: string, reponse: string, composition?: Composition) => Promise<void>;
     echec: () => void;
+    /** « Tais-toi » entendu par l'oreille (0.96.0) : le mur ferme la réponse affichée. */
+    taire?: () => void;
   };
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
@@ -560,6 +563,18 @@ export function createAppRouter(options: AppOptions): Router {
     if (dansAppel !== undefined) {
       log(`[app] ${d.id} (${req.role!.name}): answered by the call in progress`);
       res.json({ answer: dansAppel, actions: [], scene: [] });
+      return;
+    }
+    // « Tais-toi », « chut », « stop » entendu par l'oreille (0.96.0, llm/silence.ts) : aucun modèle, aucune page ouverte
+    // au mur ; la réponse qu'il montrait se ferme. Rien n'est dit.
+    if (req.role!.oreille === true && options.vocal && demandeDeSilence(text)) {
+      options.vocal.taire?.();
+      log(`[app] ${d.id} (${req.role!.name}): asked Igor to be quiet`);
+      const corps = { answer: "", actions: [], scene: [], modele: "local" as const, ms: Math.max(0, now() - debut) };
+      if (object(req)?.flux === true) {
+        ouvrirFlux(res);
+        res.end(JSON.stringify({ fin: corps }) + "\n");
+      } else res.json(corps);
       return;
     }
     // Des images jointes (K3) : 4 au plus, 8 Mo en tout, jpeg, png ou webp (site/app-ask-image.ts).
