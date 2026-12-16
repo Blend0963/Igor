@@ -572,7 +572,7 @@ export function createAppRouter(options: AppOptions): Router {
       log(`[app] ${d.id} (${req.role!.name}): asked Igor to be quiet`);
       const corps = { answer: "", actions: [], scene: [], modele: "local" as const, ms: Math.max(0, now() - debut) };
       if (object(req)?.flux === true) {
-        ouvrirFlux(res);
+        ouvrirFlux(res, undefined, true);
         res.end(JSON.stringify({ fin: corps }) + "\n");
       } else res.json(corps);
       return;
@@ -612,7 +612,7 @@ export function createAppRouter(options: AppOptions): Router {
       const auFil = flux
         ? (texte: string) => {
             if (!texte) return;
-            if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined);
+            if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined, oreille);
             res.write(JSON.stringify({ texte }) + "\n");
           }
         : undefined;
@@ -637,7 +637,7 @@ export function createAppRouter(options: AppOptions): Router {
       const answer = spoken && said.composition?.phrase ? said.composition.phrase : said.answer;
       const corps = { answer, actions: said.actions ?? [], scene, ...(said.composition ? { composition: said.composition } : {}), modele: said.modele ?? "en_ligne", ms: Math.max(0, now() - debut), ...(said.repli ? { repli: true } : {}), ...(said.aiguille ? { aiguille: true } : {}) };
       if (flux) {
-        if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined);
+        if (!res.headersSent) ouvrirFlux(res, pieces ? BORNES.phrase : undefined, oreille);
         res.end(JSON.stringify({ fin: corps }) + "\n");
       } else res.json(corps);
     } catch {
@@ -878,8 +878,11 @@ export function createAppRouter(options: AppOptions): Router {
 }
 
 /** La réponse de /igor/ask en flux : des lignes JSON, sans tampon intermédiaire (0.96.0). */
-function ouvrirFlux(res: Response, phraseMax?: number): void {
+function ouvrirFlux(res: Response, phraseMax?: number, oreille = false): void {
   res.status(200);
+  // L'oreille de la maison : peut-on couper la parole à Igor (réglage couper_parole, lu à chaud) ? Elle s'y tient
+  // pour la réponse qui suit.
+  if (oreille) res.setHeader("X-Igor-Couper-Parole", process.env.IGOR_COUPER_PAROLE === "true" ? "1" : "0");
   // Un tour avec des pièces : la voix n'en dit que les premiers caractères (la phrase de la composition).
   if (phraseMax) res.setHeader("X-Igor-Phrase-Max", String(phraseMax));
   res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");

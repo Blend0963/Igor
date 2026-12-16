@@ -78,6 +78,7 @@ class Site:
         self.session = True   # dernière réponse de `vivant` : la session de la page est-elle connue du site ?
         self.decalage_ms = 0  # heure du site moins heure d'ici
         self.phrase_max = None  # 0.96.0 : la borne de la voix donnée par le dernier tour en flux (X-Igor-Phrase-Max)
+        self.couper_parole = False  # 0.96.0 : peut-on couper la parole à Igor (X-Igor-Couper-Parole, réglage du cœur)
 
     def maintenant_ms(self) -> int:
         """L'heure du site, en millisecondes."""
@@ -169,7 +170,12 @@ class Site:
         corps = json.dumps({"text": texte, "voix": True, "flux": True}, separators=(",", ":"), ensure_ascii=False).encode()
         try:
             with self._ouvrir_signe("POST", "/site/app/igor/ask", corps, DELAI_TOUR_S) as r:
-                self.phrase_max = _entier(getattr(r, "headers", None), "X-Igor-Phrase-Max")
+                entetes = getattr(r, "headers", None)
+                self.phrase_max = _entier(entetes, "X-Igor-Phrase-Max")
+                try:
+                    self.couper_parole = (entetes.get("X-Igor-Couper-Parole") if entetes is not None else None) == "1"
+                except AttributeError:
+                    self.couper_parole = False
                 for brute in r:
                     ligne = _json(brute.strip()) if brute.strip() else {}
                     if isinstance(ligne.get("texte"), str):

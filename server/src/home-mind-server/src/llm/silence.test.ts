@@ -5,7 +5,7 @@ describe("demandeDeSilence (0.96.0 : « tais-toi », et Igor ne répond rien)", 
   it.each([
     "Tais-toi", "tais toi", "Igor, tais-toi !", "Dis Igor, tais-toi s'il te plaît", "Chut", "chut Igor", "Stop", "Igor stop.",
     "Silence", "Ça suffit", "ça suffit Igor", "Tu peux te taire", "Taisez-vous", "Arrête de parler", "C'est bon, tais-toi", "Ferme-la",
-    "OK stop", "Laisse tomber",
+    "OK stop", "Laisse tomber", "Écoute, tais-toi", "Écoutez, stop",
   ])("« %s » : silence", (t) => expect(demandeDeSilence(t)).toBe(true));
 
   it.each([

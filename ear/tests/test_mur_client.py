@@ -218,3 +218,16 @@ def test_demander_flux_sans_fin_est_une_erreur(lignes):
     s, _ = site(Reponse(200, lignes=lignes))
     with pytest.raises(SiteErreur):
         s.demander_flux("x", lambda t: None)
+
+
+def test_demander_flux_lit_si_l_on_peut_couper_la_parole():
+    s, _ = site(Reponse(200, lignes=['{"fin":{"answer":"A."}}\n'], entetes={"X-Igor-Couper-Parole": "1"}),
+                Reponse(200, lignes=['{"fin":{"answer":"B."}}\n'], entetes={"X-Igor-Couper-Parole": "0"}),
+                Reponse(200, lignes=['{"fin":{"answer":"C."}}\n']))
+    assert s.couper_parole is False
+    s.demander_flux("a", lambda t: None)
+    assert s.couper_parole is True
+    s.demander_flux("b", lambda t: None)
+    assert s.couper_parole is False
+    s.demander_flux("c", lambda t: None)  # un site d'avant : jamais coupé
+    assert s.couper_parole is False

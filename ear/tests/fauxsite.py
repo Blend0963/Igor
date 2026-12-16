@@ -5,8 +5,9 @@ import urllib.error
 
 
 class Reponse:
-    def __init__(self, statut=200, corps=None, lignes=None, erreur_apres=None):
+    def __init__(self, statut=200, corps=None, lignes=None, erreur_apres=None, entetes=None):
         self.status = statut
+        self.headers = dict(entetes or {})
         self._corps = json.dumps(corps).encode() if corps is not None else b""
         self._lignes = lignes
         self._erreur_apres = erreur_apres

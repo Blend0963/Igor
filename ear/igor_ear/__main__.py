@@ -294,6 +294,10 @@ def run(settings: Settings) -> None:
                 r.error = r.error or f"announce: {err}"
         return Outcome(r.heard, r.speech, r.conversation_id, r.continue_conversation, r.error)
 
+    # 0.96.0 : couper la parole à Igor (coupure.py) ; créée plus bas, une fois l'écoute prête.
+    coupure = None
+    en_reponse = [False]
+
     def speak_direct(text: str) -> None:
         """Igor's answer, said a sentence at a time (the voice is limited to 600 characters a call)."""
         from .direct import DirectError
@@ -329,7 +333,16 @@ def run(settings: Settings) -> None:
             vive.push = push_logged
             return vive
 
-        return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation), diction=diction)
+        # 0.96.0 : pendant cette réponse, on peut couper la parole à Igor (coupure.py), si le cœur le permet.
+        direct.nouvelle_reponse()
+        if coupure is not None:
+            coupure.nouvelle_reponse()
+        en_reponse[0] = True
+        try:
+            return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation), diction=diction)
+        finally:
+            en_reponse[0] = False
+            direct.nouvelle_reponse()
 
     # « C'est quoi cette chanson ? » (music.py) : l'extrait est pris au micro déjà lu, par la
     # boucle plus bas (capture.feed) ; jamais le titre ni l'artiste dans le journal.
@@ -442,6 +455,36 @@ def run(settings: Settings) -> None:
     utterances: queue.Queue[Utterance] = queue.Queue(maxsize=8)
     pending: deque[Utterance] = deque()
 
+    if direct is not None and settings.act:
+        from .addressing import normalize
+        from .coupure import Coupure, trancher
+
+        def decider(texte: str) -> tuple[str, str]:
+            return trancher(texte, sa_voix=listener.own_voice,
+                            nomme=lambda t: bool(listener.rules.name.search(normalize(t))),
+                            juge=(lambda t: judge([], t)) if judge is not None else None,
+                            ressemble=listener.rules.looks_like_request)
+
+        def taire_mur() -> None:
+            # Le cœur reconnaît « Tais-toi » sans modèle : le mur ferme la réponse qu'il montrait.
+            def call() -> None:
+                try:
+                    direct.site.demander("Tais-toi")
+                except Exception as err:  # noqa: BLE001 - un affichage seulement
+                    log.info("The wall was not told Igor stopped (%s)", err)
+            threading.Thread(target=call, daemon=True).start()
+
+        def redemander(audio: np.ndarray) -> None:
+            # La phrase qui a coupé Igor part comme une phrase pour lui, sans le nom, par le circuit habituel.
+            listener.take_next()
+            fin = segmenter.now
+            try:
+                utterances.put_nowait(Utterance(audio, fin - len(audio) / 16000, fin))
+            except queue.Full:
+                log.warning("Transcription behind; the interrupting sentence is lost")
+
+        coupure = Coupure(direct, lambda a: getattr(stt(a), "text", ""), decider, taire_mur, redemander)
+
     if settings.act and settings.satellite and settings.ha_url and settings.ha_token:
         threading.Thread(target=wall_button, args=(settings, say, listener), daemon=True).start()
 
@@ -532,7 +575,14 @@ def run(settings: Settings) -> None:
                 vad.reset()
                 log.info("Ear closed: Igor speaks")
             deaf = True
+            # 0.96.0 : sauf pour lui couper la parole (route directe, réglage du cœur, écho annulé).
+            if coupure is not None and en_reponse[0] and direct.site.couper_parole and coupure.active:
+                coupure.guet.feed(frame, vad(frame))
             continue
+        if deaf:
+            vad.reset()
+            if coupure is not None:
+                coupure.guet.reset()
         deaf = False
         # « C'est quoi cette chanson ? » : l'extrait n'est pas une phrase ; Whisper et le
         # détecteur de voix ne le voient pas, puis repartent de zéro.

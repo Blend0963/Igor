@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench } from "./app-test-kit.js";
 
@@ -10,7 +10,7 @@ const ROLES = parseRoles({ roles: [
 ] });
 
 let ouvert: Bench | undefined;
-afterEach(() => ouvert?.close());
+afterEach(() => { ouvert?.close(); vi.unstubAllEnvs(); });
 
 function monter(opts: { echec?: boolean; sans?: boolean } = {}) {
   const trace: string[] = [];
@@ -60,6 +60,19 @@ describe("l'oreille d'Igor : /igor/ecoute et /igor/ask rattachés au mur", () =>
     expect(m.trace).toEqual(["taire"]);
     const f = await o("POST", "/igor/ask", { text: "chut", flux: true });
     expect(JSON.parse((await f.text()).trim())).toMatchObject({ fin: { answer: "" } });
+  });
+
+  it("la réponse en flux dit à l'oreille si l'on peut couper la parole à Igor (réglage couper_parole, lu à chaud)", async () => {
+    const m = monter();
+    ouvert = await bench(ROLES, m.options);
+    const o = await ouvert.device("oreille");
+    vi.stubEnv("IGOR_COUPER_PAROLE", "false");
+    expect((await o("POST", "/igor/ask", { text: "quelle heure", flux: true })).headers.get("x-igor-couper-parole")).toBe("0");
+    vi.stubEnv("IGOR_COUPER_PAROLE", "true");
+    const r = await o("POST", "/igor/ask", { text: "quelle heure", flux: true });
+    expect(r.headers.get("x-igor-couper-parole")).toBe("1");
+    await r.text();
+    expect((await o("POST", "/igor/ask", { text: "chut", flux: true })).headers.get("x-igor-couper-parole")).toBe("1");
   });
 
   it("un autre rôle (téléphone, ou rôle sans le drapeau) ne fait pas passer le mur en écoute ; son tour n'est pas rattaché", async () => {

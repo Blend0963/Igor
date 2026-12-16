@@ -14,7 +14,7 @@ describe("le schéma des réglages du cœur (K2)", () => {
     for (const c of [
       "proprietaire", "ha_personnes", "prompt_voix", "prompt_fil", "prompt_code", "prompt", "memoire_apprentissage", "memoire_fil", "modele_extraction", "filtre_extraction",
       "fournisseur", "modele", "modele_rapide", "modele_voix", "effort", "effort_fil", "jetons_max", "assist", "sobre", "local_url", "local_reponse", "local_entraine", "local_journal", "parole_entrainee",
-      "stt", "tts", "voix",
+      "stt", "tts", "voix", "couper_parole",
       "veille", "veille_calme", "veille_max", "veille_vivante", "veille_entites", "veille_exclues", "modifs_config", "notifier", "contacts", "outils_exposes", "plan_expose", "plan_domaines", "maison_voix",
       "resume_heure", "resume_consigne", "couts_alerte", "tarifs", "prix_ocr",
       "sandbox_hote", "sandbox_port", "sandbox_utilisateur", "sandbox_delai", "journal",
@@ -22,6 +22,8 @@ describe("le schéma des réglages du cœur (K2)", () => {
       "fuseau", "agenda_nextcloud_url", "agenda_nextcloud_utilisateur", "agenda_personne", "agenda_sync_minutes",
     ]) expect(cles).toContain(c);
     expect(REGLAGES.find((r) => r.cle === "voix")!.env).toBe("TTS_VOICE");
+    // 0.96.0 : couper la parole à Igor, lu à chaud par la route de l'oreille, éteint par défaut.
+    expect(REGLAGES.find((r) => r.cle === "couper_parole")).toMatchObject({ env: "IGOR_COUPER_PAROLE", type: "interrupteur", defaut: false, redemarrage: false });
     expect(REGLAGES.find((r) => r.cle === "memoire_apprentissage")!.defaut).toBe("explicit");
     expect(SECRETS.map((s) => [s.cle, s.env])).toEqual([["mistral", "MISTRAL_API_KEY"], ["cle_modele", "OPENAI_API_KEY"], ["local_cle", "LOCAL_LLM_KEY"], ["acrcloud_cle", "ACRCLOUD_ACCESS_KEY"], ["acrcloud_secret", "ACRCLOUD_ACCESS_SECRET"], ["agenda_nextcloud_mdp", "AGENDA_NEXTCLOUD_PASSWORD"], ["mistral_appareils", undefined], ["portainer_cle", "PORTAINER_API_KEY"], ["son_jeton", "SON_API_TOKEN"]]);
   });
