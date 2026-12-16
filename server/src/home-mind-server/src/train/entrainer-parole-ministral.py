@@ -172,7 +172,8 @@ EXAMEN = random.sample(TEST, min(EXAMEN_N, len(TEST)))
 EXAMEN += [m for m in TEST if attendu(m) is None and m not in EXAMEN][:20]
 
 print("\n== 2. Examen du modèle brut (avant entraînement)")
-examen(EXAMEN[:24], "Avant")
+if os.environ.get("SANS_EXAMEN_BRUT") != "1":  # déjà passé lors d'un premier essai : SANS_EXAMEN_BRUT=1
+    examen(EXAMEN[:24], "Avant")
 
 # ------------------------------------------------------------------ 3. entraînement
 print("\n== 3. Entraînement")
@@ -184,12 +185,21 @@ model = FastLanguageModel.get_peft_model(
 from datasets import Dataset
 from transformers import Trainer, TrainingArguments, DataCollatorForSeq2Seq
 jeu = Dataset.from_list(DONNEES)
-args = TrainingArguments(
+# Les noms des réglages changent d'une version de transformers à l'autre (la 5 a retiré warmup_ratio) : la mise en
+# route est donnée en pas, et un réglage inconnu de la version installée est laissé de côté (et dit), sans arrêter.
+import inspect
+pas = max(1, -(-len(DONNEES) // 8))
+voulus = dict(
     output_dir="sortie", per_device_train_batch_size=1, gradient_accumulation_steps=8,
-    num_train_epochs=1, learning_rate=1e-4, lr_scheduler_type="cosine", warmup_ratio=0.03,
+    num_train_epochs=1, learning_rate=1e-4, lr_scheduler_type="cosine", warmup_steps=max(1, round(pas * 0.03)),
     optim="adamw_8bit", weight_decay=0.01, bf16=True, logging_steps=10, save_strategy="no",
     report_to="none", seed=3407, group_by_length=True, remove_unused_columns=False,
 )
+connus = set(inspect.signature(TrainingArguments.__init__).parameters)
+ignores = sorted(k for k in voulus if k not in connus)
+if ignores:
+    print("Réglages inconnus de cette version de transformers, laissés de côté :", ", ".join(ignores))
+args = TrainingArguments(**{k: v for k, v in voulus.items() if k in connus})
 trainer = Trainer(model=model, args=args, train_dataset=jeu,
                   data_collator=DataCollatorForSeq2Seq(tok, padding=True, label_pad_token_id=-100))
 t0 = time.time()
