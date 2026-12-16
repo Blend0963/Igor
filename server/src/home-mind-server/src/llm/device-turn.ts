@@ -116,15 +116,32 @@ export function deviceCallRefusal(input: Record<string, unknown>, reach: DeviceR
 /**
  * Une scène depuis un appareil (0.96.1, décision de l'utilisateur du 16 décembre 2026) : `scene.turn_on` seulement,
  * et seulement quand l'appareil pourrait régler LUI-MÊME chaque chose que la scène règle (lue chez Home Assistant,
- * `attributes.entity_id`) : un genre que la porte des applications permet (SERVICE_TEMOIN, jamais un script, une
- * autre scène, une serrure ou l'alarme), dans son rôle, hors de la liste protégée. Igor ne fait donc jamais plus
- * par une scène que l'appareil ne pourrait faire chose par chose. `scene.apply`, `scene.create`, les scripts et les
+ * `attributes.entity_id`) : un genre que la porte des applications permet (SERVICES_SCENE, jamais un script, une
+ * autre scène, un lecteur, une serrure ou l'alarme), dans son rôle, hors de la liste protégée, et pour CHAQUE service
+ * qui produit un état que la scène peut remettre (allumer ET éteindre, ouvrir ET fermer, mode du chauffage…). Igor ne
+ * fait donc jamais plus par une scène que l'appareil ne pourrait faire chose par chose ; une action lourde
+ * (site/mur/lourdes.ts : portail, garage, machine…) parmi elles renvoie au chemin ordinaire (bouton ⚡ ou refus). `scene.apply`, `scene.create`, les scripts et les
  * automatisations restent refusés. Une scène illisible, vide ou trop grande : refusée.
  */
-const SERVICE_TEMOIN: Record<string, string> = {
-  light: "turn_on", switch: "turn_on", input_boolean: "turn_on", fan: "turn_on", humidifier: "turn_on", media_player: "turn_on",
-  cover: "set_cover_position", climate: "set_temperature", input_select: "select_option", select: "select_option", input_number: "set_value", vacuum: "start",
+// Un lecteur n'y est pas : remettre son état peut relancer une lecture (`play_media`, exclu des appareils).
+const ON_OFF = ["turn_on", "turn_off"];
+export const SERVICES_SCENE: Readonly<Record<string, readonly string[]>> = {
+  light: ON_OFF, switch: ON_OFF, input_boolean: ON_OFF, fan: [...ON_OFF, "set_percentage", "set_preset_mode"], humidifier: [...ON_OFF, "set_humidity", "set_mode"],
+  cover: ["open_cover", "close_cover", "set_cover_position", "set_cover_tilt_position"],
+  climate: [...ON_OFF, "set_temperature", "set_hvac_mode", "set_preset_mode", "set_fan_mode"],
+  input_select: ["select_option"], select: ["select_option"], input_number: ["set_value"], vacuum: ["start", "stop", "pause", "return_to_base"],
 };
+
+/** Chaque (service, entité) qu'une scène peut produire, pour le contrôle des actions lourdes ; membres déjà acceptés par sceneRefusal. */
+export function appelsDeScene(membres: ReadonlyArray<readonly unknown[] | undefined>): { service: string; entite: string }[] {
+  const out: { service: string; entite: string }[] = [];
+  for (const m of membres) for (const brut of m ?? []) {
+    if (typeof brut !== "string") continue;
+    const e = brut.trim().toLowerCase(), d = e.slice(0, e.indexOf("."));
+    for (const s of SERVICES_SCENE[d] ?? []) out.push({ service: `${d}.${s}`, entite: e });
+  }
+  return out;
+}
 export const SCENES_MAX = 5;
 export const MEMBRES_MAX = 60;
 
@@ -156,7 +173,7 @@ export function sceneRefusal(scenes: readonly string[], membres: ReadonlyArray<r
       const e = brut.trim().toLowerCase();
       if (!ID.test(e) || (!reach.sansProtegees && protectedEntities.has(e))) return NOT_HERE;
       const d = e.slice(0, e.indexOf("."));
-      if (!Object.hasOwn(SERVICE_TEMOIN, d) || !reach.mayCall(`${d}.${SERVICE_TEMOIN[d]}`, [e])) return NOT_HERE;
+      if (!Object.hasOwn(SERVICES_SCENE, d) || SERVICES_SCENE[d].some((s) => !reach.mayCall(`${d}.${s}`, [e]))) return NOT_HERE;
     }
   }
   return undefined;

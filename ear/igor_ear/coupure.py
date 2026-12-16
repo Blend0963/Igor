@@ -84,10 +84,14 @@ def trancher(texte: str, sa_voix: Callable[[str], bool], nomme: Callable[[str], 
     """(ce qu'on fait, pourquoi) de la phrase entendue pendant qu'Igor parle."""
     if not _plier(texte or ""):
         return REPRENDRE, "vide"
-    if silence_en_parole(texte):
+    # Un « tais-toi » net gagne toujours ; la forme tolérante (« arrête », « t'es toi ») seulement si ce n'est pas
+    # l'écho de sa propre voix : Igor qui dit « arrête » ne se fait jamais taire lui-même (relecture 0.96.1).
+    if demande_de_silence(texte):
         return TAIRE, "silence"
     if sa_voix(texte):
         return REPRENDRE, "sa_voix"
+    if silence_en_parole(texte):
+        return TAIRE, "silence"
     if nomme(texte):
         return DEMANDE, "nom"
     if juge is not None:
@@ -191,7 +195,8 @@ class Coupure:
                 if not self.active:
                     log.warning("Igor heard itself %d times: no more pauses for this answer (is the echo cancelled?)",
                                 self._fausses)
-            log.info("Interrupted (%s): Igor goes on; heard %r", raison, texte)
+            # Une phrase qui ne lui est pas adressée (la conversation de la pièce) n'est jamais écrite : sa longueur seulement.
+            log.info("Interrupted (%s): Igor goes on; heard %d characters", raison, len(texte or ""))
             self.lecteur.reprendre()
             return verdict
         self.lecteur.couper()

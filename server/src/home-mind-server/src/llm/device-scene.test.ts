@@ -66,3 +66,31 @@ describe("une scène depuis un appareil (0.96.1)", () => {
     expect(fait).toEqual([]);
   });
 });
+
+describe("une scène depuis un appareil : relecture de sécurité 0.96.1", () => {
+  it("chaque état que la scène peut remettre doit être permis (allumer ET éteindre)", () => {
+    const [SEUL_ON] = parseRoles({ roles: [{ name: "t", device: true, read: ["*"], call: [{ services: ["light.turn_on"], entities: ["light.salon"] }] }] });
+    const reach: DeviceReach = { mayCall: (s, e) => deviceMayCall(SEUL_ON, s, e), mayRead: () => true };
+    expect(typeof sceneRefusal(["scene.cinema"], [["light.salon"]], reach, PROTEGEES)).toBe("string");
+  });
+
+  it("un lecteur dans la scène : refusée (son état peut relancer une lecture)", () => {
+    const [LARGE] = parseRoles({ roles: [{ name: "t", device: true, read: ["*"], call: [{ services: ["*"], entities: ["*"] }] }] });
+    const reach: DeviceReach = { mayCall: (s, e) => deviceMayCall(LARGE, s, e), mayRead: () => true };
+    expect(typeof sceneRefusal(["scene.cinema"], [["light.salon", "media_player.salon"]], reach, PROTEGEES)).toBe("string");
+  });
+
+  it("une action lourde dans la scène (le garage) : jamais faite directement", async () => {
+    const [GARAGE] = parseRoles({ roles: [{ name: "t", device: true, read: ["*"], call: [{ services: ["light.*", "cover.*"], entities: ["light.salon", "cover.porte_garage"] }] }] });
+    const reach: DeviceReach = { mayCall: (s, e) => deviceMayCall(GARAGE, s, e), mayRead: () => true };
+    const fait: string[] = [];
+    const ha = {
+      callService: async (d: string, s: string) => { fait.push(`${d}.${s}`); return []; },
+      getEntities: async () => [],
+      getState: async (id: string) => ({ entity_id: id, state: "x", attributes: { entity_id: ["light.salon", "cover.porte_garage"] } }),
+    } as never;
+    const r = (await handleToolCall(ha, "call_service", { domain: "scene", service: "turn_on", entity_id: "scene.depart" }, { conversationId: "c", turnId: "t", userId: "u", fromDevice: reach })) as { error?: string };
+    expect(typeof r.error).toBe("string");
+    expect(fait).toEqual([]);
+  });
+});

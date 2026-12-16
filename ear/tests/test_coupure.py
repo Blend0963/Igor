@@ -287,3 +287,9 @@ def test_d_un_bout_a_l_autre(entendu, attendu):
     assert not t.is_alive()
     assert joues == attendu
     assert mur == (["taire"] if attendu == ["Un."] else [])
+
+
+def test_arrete_dans_sa_propre_voix_ne_le_fait_pas_taire():
+    # Relecture 0.96.1 : la forme tolérante passe après l'écho de sa voix.
+    assert trancher("arrête", sa_voix=True) == (c.REPRENDRE, "sa_voix")
+    assert trancher("t'es toi", sa_voix=True) == (c.REPRENDRE, "sa_voix")

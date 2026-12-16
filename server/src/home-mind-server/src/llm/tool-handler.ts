@@ -49,7 +49,7 @@ import { createFile, type FileSpec } from "../files/create.js";
 import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { questionLourde } from "../site/mur/lourdes.js";
-import { deviceToolRefusal, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
+import { appelsDeScene, deviceToolRefusal, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
@@ -323,7 +323,9 @@ async function runToolCall(
             return undefined;
           }
         }));
-        if (!sceneRefusal(scenes, membres, ctx.fromDevice, protectedEntities)) {
+        // Une action lourde parmi ce que la scène peut faire (portail, garage, machine…) : le chemin ordinaire.
+        const lourde = () => appelsDeScene(membres).some((a) => questionLourde({ service: a.service, entites: [a.entite], protegees: protectedEntities }));
+        if (!sceneRefusal(scenes, membres, ctx.fromDevice, protectedEntities) && !lourde()) {
           const data = asked.data && typeof asked.data === "object" ? (asked.data as Record<string, unknown>) : {};
           input = { domain: "scene", service: "turn_on", entity_id: scenes, ...(Object.keys(data).length ? { data } : {}) };
           console.log(`[tool] call_service scene.turn_on: scène permise à l'appareil (chaque chose vérifiée)`);
