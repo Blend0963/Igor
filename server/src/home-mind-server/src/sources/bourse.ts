@@ -23,6 +23,8 @@ export const TABLE_SYMBOLES: Readonly<Record<string, string>> = {
   "CAC 40": "^FCHI", "SBF 120": "^SBF120", "Euro Stoxx 50": "^STOXX50E", "DAX": "^GDAXI", "FTSE 100": "^FTSE", "S&P 500": "^GSPC",
   "Nasdaq": "^IXIC", "Dow Jones": "^DJI", "Nikkei": "^N225", "pétrole Brent": "BZ=F", "pétrole WTI": "CL=F", "or": "GC=F",
   "argent": "SI=F", "gaz naturel": "NG=F", "cuivre": "HG=F", "euro-dollar": "EURUSD=X", "bitcoin": "BTC-EUR",
+  // L'indice MSCI World n'a pas de symbole court chez Yahoo : le fonds indiciel d'iShares qui le suit (en dollars).
+  "MSCI World": "URTH",
 };
 
 /** Des façons courantes de les dire, avant normalisation. */
@@ -35,11 +37,11 @@ const VARIANTES: Readonly<Record<string, string>> = {
   "brent": "pétrole Brent", "petrole": "pétrole Brent", "petrole brut": "pétrole Brent", "baril": "pétrole Brent", "wti": "pétrole WTI",
   "petrole texas": "pétrole WTI", "once d or": "or", "gold": "or", "cours de l or": "or", "silver": "argent", "gaz": "gaz naturel",
   "copper": "cuivre", "eur usd": "euro-dollar", "eurusd": "euro-dollar", "euro dollar": "euro-dollar", "euro contre dollar": "euro-dollar",
-  "btc": "bitcoin", "btc eur": "bitcoin",
+  "btc": "bitcoin", "btc eur": "bitcoin", "world": "MSCI World", "msci": "MSCI World", "msci monde": "MSCI World",
 };
 
 /** Minuscules, sans accents ni ponctuation (le « & » devient « et » écarté), articles retirés. */
-function normaliser(s: string): string {
+export function normaliser(s: string): string {
   let n = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/&/g, " ").replace(/['’`]/g, " ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2")
     .replace(/[^a-z0-9]+/g, " ").trim();

@@ -48,9 +48,11 @@ const DAY = 86_400_000;
 const DEVICE_ID = /^[0-9a-f]{24}$/;
 /**
  * Où mène une notification touchée (contrat figé avec l'application, server/CLAUDE.md) : `note/<uuid>`,
- * `agenda/<uuid>` ou `agenda/<uuid>_<début en ms>` (une occurrence de série). Rien d'autre ne part.
+ * `agenda/<uuid>` ou `agenda/<uuid>_<début en ms>` (une occurrence de série), ou un panneau de l'application
+ * (0.95.0) : `panneau/maj|appareils|meteo|reveil|bourse`. Rien d'autre ne part.
  */
-export const OUVRE = /^(?:note\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|agenda\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:_[0-9]{1,15})?)$/;
+export const PANNEAUX = ["maj", "appareils", "meteo", "reveil", "bourse"] as const;
+export const OUVRE = /^(?:panneau\/(?:maj|appareils|meteo|reveil|bourse)|note\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|agenda\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:_[0-9]{1,15})?)$/;
 
 /** La destination si elle est de la forme exacte (jamais de suffixe pour une note), sinon undefined. */
 export function ouvreValide(value: unknown): string | undefined {

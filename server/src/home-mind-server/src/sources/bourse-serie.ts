@@ -5,7 +5,8 @@
  *   serieBourse("CAC 40", "mois") → { nom, symbole, devise, cours, variation_pct, ouvert, periode,
  *     points: [{ t (ms), o, h, l, c }] }  (ouverture, plus haut, plus bas, clôture de chaque intervalle)
  *
- * Périodes : jour (1 j, 5 min), semaine (5 j, 30 min), mois (1 mois, 1 j), an (1 an, 1 semaine). Un intervalle
+ * Périodes : jour (24 h, 5 min), 3jours (3 dernières séances, 15 min), semaine (5 j, 30 min), mois (1 mois, 1 j),
+ * 6mois (6 mois, 1 j), an (1 an, 1 semaine), 5ans (5 ans, 1 semaine). Un intervalle
  * dont un des quatre nombres manque est oublié. 400 points au plus. Gardée 60 s (jour) ou 10 min (les autres).
  * Variation : contre la clôture de la veille pour « jour », contre la première clôture de la période sinon.
  * Rien d'autre qu'un nom borné et des nombres ne sort. Des cours indicatifs, jamais un conseil.
@@ -14,10 +15,17 @@ import { chercherSymbole, HOTE, json, lireParDefaut, symboleDe, type DepsBourse 
 
 export const PERIODES_BOURSE = {
   jour: { range: "1d", interval: "5m" },
+  "3jours": { range: "5d", interval: "15m" },
   semaine: { range: "5d", interval: "30m" },
   mois: { range: "1mo", interval: "1d" },
+  "6mois": { range: "6mo", interval: "1d" },
   an: { range: "1y", interval: "1wk" },
+  "5ans": { range: "5y", interval: "1wk" },
 } as const;
+/** Les périodes dans l'ordre des puces, avec leur libellé (mur et application). */
+export const LIBELLES_PERIODES: ReadonlyArray<[PeriodeBourse, string]> = [
+  ["jour", "24 h"], ["3jours", "3 jours"], ["semaine", "1 semaine"], ["mois", "1 mois"], ["6mois", "6 mois"], ["an", "1 an"], ["5ans", "5 ans"],
+];
 export type PeriodeBourse = keyof typeof PERIODES_BOURSE;
 export const estPeriodeBourse = (v: unknown): v is PeriodeBourse => typeof v === "string" && Object.prototype.hasOwnProperty.call(PERIODES_BOURSE, v);
 
@@ -66,7 +74,7 @@ async function serieDe(symbole: string, periode: PeriodeBourse, d: DepsBourse, n
     if (t === undefined || po === undefined || ph === undefined || pl === undefined || pc === undefined) continue;
     points.push({ t: t * 1000, o: arrondi(po, 4), h: arrondi(Math.max(ph, po, pc), 4), l: arrondi(Math.min(pl, po, pc), 4), c: arrondi(pc, 4) });
   }
-  const gardes = points.slice(-POINTS_MAX);
+  const gardes = (periode === "3jours" ? troisDernieresSeances(points) : points).slice(-POINTS_MAX);
   const cours = nombre(meta.regularMarketPrice) ?? gardes[gardes.length - 1]?.c;
   if (cours === undefined) return undefined;
   const base = periode === "jour" ? (nombre(meta.previousClose) ?? nombre(meta.chartPreviousClose)) : gardes[0]?.c;
@@ -83,6 +91,13 @@ async function serieDe(symbole: string, periode: PeriodeBourse, d: DepsBourse, n
   if (cache.size > 200) cache.clear();
   cache.set(cle, { t: now, serie });
   return serie;
+}
+
+/** « 3 jours » : les points des trois dernières séances (jours UTC distincts) d'une lecture sur 5 jours. */
+export function troisDernieresSeances(points: PointBourse[]): PointBourse[] {
+  const jours = [...new Set(points.map((p) => Math.floor(p.t / 86_400_000)))];
+  const depuis = jours.length > 3 ? jours[jours.length - 3] : -Infinity;
+  return points.filter((p) => Math.floor(p.t / 86_400_000) >= depuis);
 }
 
 /** La série d'un nom (table, symbole direct, sinon recherche), ou une erreur en français. Ne lève jamais. */

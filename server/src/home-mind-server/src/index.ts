@@ -12,6 +12,7 @@ import { appTokenHandler, createAuthMiddleware, isIngressRequest } from "./api/a
 import { HaLink, mountHaLink, mountHaPair } from "./api/ha-link.js";
 import { igorVersion } from "./api/igor-version.js";
 import { openAndApplySettings } from "./settings/apply.js";
+import { ecrireFavorisBourse } from "./site/bourse-routes.js";
 import { Coeur } from "./coeur.js";
 import { RunningTurns } from "./api/running-turns.js";
 import { HouseLock } from "./api/house-lock.js";
@@ -778,6 +779,8 @@ if (siteRolesFile && siteProxies.length) {
           phrase: (personne) => coeur.moments?.phraseMur(personne) ?? Promise.resolve(undefined),
           ha: siteHa,
           ...(lieu ? { lieu } : {}),
+          // Les favoris de la bourse, choisis sur le mur (croquis 138) : le réglage `bourse_valeurs`.
+          ...(reglages ? { ecrireFavoris: async (valeurs: string[], par: string) => ecrireFavorisBourse(reglages, valeurs, par) } : {}),
         },
       });
       app.use("/site/app", createAppRouter({

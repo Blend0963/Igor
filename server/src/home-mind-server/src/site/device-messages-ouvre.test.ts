@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
 import type { Device } from "./devices.js";
-import { DeviceMessages, OUVRE, ouvreValide } from "./device-messages.js";
+import { DeviceMessages, OUVRE, ouvreValide, PANNEAUX } from "./device-messages.js";
+import { annonceAdmins } from "./maj-veille.js";
 
 const ROLES = parseRoles({ roles: [{ name: "telephone", device: true, admin: true, notify: true }] });
 const PHONE = "a".repeat(24);
@@ -32,5 +33,16 @@ describe("La destination d'une notification (`ouvre`) : un contrat figé", () =>
     expect(datas[0]).toMatchObject({ kind: "notification", title: "⏰ Rappel", text: "Courses", ouvre: `note/${U}` });
     expect(datas[1]).not.toHaveProperty("ouvre");
     expect(datas[2]).not.toHaveProperty("ouvre");
+  });
+
+  it("0.95.0 : un panneau de la liste fermée, et rien d'autre (« panneau/reglages », majuscules, suffixe)", () => {
+    for (const p of PANNEAUX) expect(ouvreValide(`panneau/${p}`)).toBe(`panneau/${p}`);
+    for (const bad of ["panneau/reglages", "panneau/MAJ", "panneau/maj/x", "panneau/", "panneau/maj "]) expect(ouvreValide(bad)).toBeUndefined();
+  });
+
+  it("l'annonce des mises à jour ouvre le panneau des mises à jour", () => {
+    const m = new DeviceMessages({ roles: ROLES, devices: { list: () => [{ ...dev(PHONE), owner: "camille" }] }, log: () => {} });
+    expect(annonceAdmins(m, ROLES, "Igor 0.95.0 est disponible.")).toBe(1);
+    expect(m.pending(PHONE).find((o) => o.event === "message")?.data).toMatchObject({ title: "Mises à jour", ouvre: "panneau/maj" });
   });
 });

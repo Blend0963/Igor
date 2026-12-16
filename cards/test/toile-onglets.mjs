@@ -43,7 +43,9 @@ const METEO = {
 
 function routes(s) {
   return (p, m) => {
-    if (p === "/toile/bourse") return [200, { valeurs: BOURSE.map(([nom, cours, v]) => ({ nom, symbole: nom, cours, devise: "EUR", variation_pct: v, ouvert: true, mini: Array.from({ length: 40 }, (_, i) => cours * (1 + Math.sin(i / 5) / 100 + (v * i) / 4000)) })), introuvables: [], graphique: "courbe", note: "Cours indicatifs de Yahoo Finance, parfois différés. Pas un conseil." }];
+    if (p === "/toile/bourse") return [200, { valeurs: BOURSE.map(([nom, cours, v]) => ({ nom, symbole: nom, cours, devise: "EUR", variation_pct: v, ouvert: true, mini: Array.from({ length: 40 }, (_, i) => cours * (1 + Math.sin(i / 5) / 100 + (v * i) / 4000)) })), introuvables: [], favoris: BOURSE.map(([nom]) => nom), plus_suivis: ["CAC 40", "Nasdaq", "MSCI World"], graphique: "courbe", note: "Cours indicatifs de Yahoo Finance, parfois différés. Pas un conseil." }];
+    if (p.startsWith("/toile/bourse/chercher")) { s.bourse.push(m + " " + p); return [200, { resultats: [{ valeur: "AI.PA", nom: "Air Liquide", place: "Paris", type: "action" }, { valeur: "AIR.PA", nom: "Airbus", place: "Paris", type: "action" }] }]; }
+    if (p === "/toile/bourse/valeurs") { s.bourse.push(m + " " + p); return [200, { favoris: [] }]; }
     if (p.startsWith("/toile/bourse/serie")) { s.bourse.push(p); return [200, { nom: "CAC 40", symbole: "^FCHI", devise: "EUR", cours: 7512.4, variation_pct: 1.2, ouvert: true, periode: "mois", points: Array.from({ length: 22 }, (_, i) => { const c = 7300 + i * 10 + Math.sin(i) * 60; return { t: i * 86400000, o: c - 20, h: c + 40, l: c - 50, c }; }) }]; }
     if (!p.startsWith("/moi/")) return undefined;
     s.moi.push(m + " " + p);
@@ -155,10 +157,23 @@ async function ouvrir(opts = {}) {
   await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".bourse-mur"); return !!b && b.querySelectorAll(".b-grand rect").length > 0; });
   const bourse = await page.evaluate(() => {
     const r = document.querySelector("igor-toile").shadowRoot, b = r.querySelector(".bourse-mur");
-    return b && { lignes: b.querySelectorAll(".b-ligne").length, bougies: b.querySelectorAll(".b-grand rect").length, choisi: (b.querySelector(".b-puces .choisi") || {}).textContent, note: !!b.querySelector(".b-note") };
+    return b && { unite: (b.querySelector(".b-etat") || {}).textContent || "", lignes: b.querySelectorAll(".b-ligne").length, bougies: b.querySelectorAll(".b-grand rect").length, choisi: (b.querySelector(".b-puces .choisi") || {}).textContent, note: !!b.querySelector(".b-note") };
   });
-  check("l'onglet Bourse : 4 valeurs, CAC 40 en bougies sur un mois, la note de Yahoo", !!bourse && bourse.lignes === 4 && bourse.bougies === 22 && bourse.choisi === "Mois" && bourse.note && s.bourse.length > 0);
+  check("l'onglet Bourse : 4 valeurs, CAC 40 en bougies sur un mois, la note de Yahoo", !!bourse && bourse.lignes === 4 && bourse.bougies === 22 && bourse.choisi === "1 mois" && bourse.note && s.bourse.length > 0);
+  check("en bougies, le mur dit ce que vaut une bougie (1 jour sur un mois)", !!bourse && bourse.unite.includes("une bougie = 1 jour"));
   await capture(page, "bourse.png"); copier("bourse.png");
+  // « Mes valeurs » (croquis 138) : les favoris, la recherche sans symbole, les plus suivies ; chaque geste s'écrit.
+  const periodes = await dansToile(page, (r) => [...r.querySelectorAll(".bourse-mur .b-puces button")].map((b) => b.textContent).join(","));
+  check("les sept périodes, de 24 h à 5 ans", periodes.startsWith("24 h,3 jours,1 semaine,1 mois,6 mois,1 an,5 ans"));
+  await page.evaluate(() => [...document.querySelector("igor-toile").shadowRoot.querySelectorAll(".bourse-mur .b-puces button")].find((b) => b.textContent === "Mes valeurs").click());
+  const mes = await dansToile(page, (r) => ({ favs: r.querySelectorAll(".b-mes .b-fav").length, suivis: [...r.querySelectorAll(".b-mes .b-suivis button")].map((b) => b.textContent + (b.disabled ? "!" : "")).join(",") }));
+  check("Mes valeurs : 4 favoris, les plus suivies (celles déjà suivies grisées)", mes.favs === 4 && mes.suivis === "CAC 40!,Nasdaq,MSCI World");
+  await page.evaluate(() => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".b-mes .b-cherche"); c.value = "air"; c.dispatchEvent(new Event("valider")); });
+  check("la recherche par nom donne les résultats avec place et type", await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".b-mes .b-res").length === 2));
+  await capture(page, "bourse-mes-valeurs.png"); copier("bourse-mes-valeurs.png");
+  await page.evaluate(() => document.querySelector("igor-toile").shadowRoot.querySelector(".b-mes .b-res button").click());
+  for (let i = 0; i < 30 && !s.bourse.includes("PUT /toile/bourse/valeurs"); i++) await new Promise((ok) => setTimeout(ok, 100));
+  check("« + » écrit la liste (PUT /toile/bourse/valeurs)", s.bourse.includes("PUT /toile/bourse/valeurs"));
   await page.evaluate(() => window.igorMur.ouvrirOnglet("maison"));
   check("Maison ouvre l'écran natif de la Maison (la page de l'onglet se ferme)", await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return r.querySelector(".onglet-mur").hidden && !!r.querySelector(".ecrans .maison:not([hidden]), .ecrans [data-ecran=maison]:not([hidden])") || r.querySelector(".onglet-mur").hidden; }));
   let homelab = 0;

@@ -1,16 +1,22 @@
 /**
- * L'onglet « Bourse » du mur (croquis 137) : mur clé présente seulement (la garde de ecrans.ts).
+ * L'onglet « Bourse » du mur (croquis 137, puis 138) : mur clé présente seulement (la garde de ecrans.ts).
  *
  *   GET /toile/bourse → { valeurs: [{ nom, symbole, cours, devise, variation_pct, ouvert, mini: number[] ≤ 48 }],
- *                         introuvables: [nom], graphique: "courbe" | "bougies", note }
- *   GET /toile/bourse/serie?nom=&periode=jour|semaine|mois|an → la série (sources/bourse-serie.ts)
+ *                         introuvables: [nom], favoris: [valeur gardée], graphique: "courbe" | "bougies",
+ *                         periodes: [[clé, libellé]], plus_suivis: [nom], note }
+ *   GET /toile/bourse/serie?nom=&periode=jour|3jours|semaine|mois|6mois|an|5ans → la série (sources/bourse-serie.ts)
+ *   GET /toile/bourse/chercher?q= → { resultats: [{ valeur, nom, place, type }] } (sources/bourse-recherche.ts)
+ *   PUT /toile/bourse/valeurs { valeurs: [≤ 8] } → { favoris } : mur du propriétaire d'Igor seulement (403 sinon),
+ *       écrit le réglage `bourse_valeurs` (le même pour le mur, l'application et le widget).
  *
  * Les valeurs suivies viennent du réglage `bourse_valeurs` (8 au plus), le graphique de `bourse_graphique`.
  * 30 lectures par minute par appareil (429). Tout en panne : 502. Des cours indicatifs, jamais un conseil.
  */
 import type { Request, Response, Router } from "express";
 import type { Role } from "../roles.js";
-import { serieBourse, estPeriodeBourse, type SerieBourse } from "../../sources/bourse-serie.js";
+import express from "express";
+import { serieBourse, estPeriodeBourse, LIBELLES_PERIODES, type SerieBourse } from "../../sources/bourse-serie.js";
+import { chercherValeurs, favorisValides, PLUS_SUIVIS, type ResultatValeur } from "../../sources/bourse-recherche.js";
 
 export const VALEURS_MAX = 8;
 export const MINI_MAX = 48;
@@ -22,8 +28,34 @@ export interface DepsBourseMur {
   garde: (req: Request, res: Response) => { role: Role; appareil: string } | undefined;
   /** La série d'un nom (essais) ; absent : sources/bourse-serie.ts. */
   serie?: (nom: string, periode: string) => Promise<SerieBourse | { erreur: string }>;
+  /** La recherche (essais) ; absent : sources/bourse-recherche.ts. */
+  chercher?: (q: string) => Promise<ResultatValeur[] | { erreur: string }>;
+  /** Écrit les favoris dans le réglage `bourse_valeurs` ; absent : 503. */
+  ecrireFavoris?: (valeurs: string[], par: string) => Promise<void>;
+  /** Le mur du propriétaire d'Igor (seul à changer les favoris). */
+  proprietaireDIgor?: (appareil: string) => boolean;
   now?: () => number;
 }
+
+type Lecteur = (nom: string, periode: string) => Promise<SerieBourse | { erreur: string }>;
+export type LigneListe = { nom: string; symbole: string; cours: number; devise: string; variation_pct: number | null; ouvert: boolean; mini: number[] };
+
+/** La liste des favoris avec leur cours du jour et leur petite courbe (mur et application). */
+export async function lireListeBourse(lire: Lecteur): Promise<{ favoris: string[]; valeurs: LigneListe[]; introuvables: string[] }> {
+  const favoris = valeursSuivies(process.env.BOURSE_VALEURS);
+  const lus = await Promise.all(favoris.map(async (nom) => ({ nom, r: await lire(nom, "jour").catch(() => ({ erreur: "x" })) })));
+  const valeurs = lus.flatMap(({ r }) => ("erreur" in r ? [] : [{
+    nom: r.nom, symbole: r.symbole, cours: r.cours, devise: r.devise, variation_pct: r.variation_pct, ouvert: r.ouvert,
+    mini: echantillon(r.points.map((p) => p.c)),
+  }]));
+  return { favoris, valeurs, introuvables: lus.filter(({ r }) => "erreur" in r).map(({ nom }) => nom) };
+}
+
+/** Ce que l'écran Bourse affiche en plus de la liste (mur et application). */
+export const extraBourse = () => ({
+  graphique: process.env.BOURSE_GRAPHIQUE === "bougies" ? "bougies" : "courbe",
+  periodes: LIBELLES_PERIODES, plus_suivis: PLUS_SUIVIS, note: NOTE_BOURSE,
+});
 
 /** Les valeurs suivies, lues dans l'environnement (réglage `bourse_valeurs`, une liste séparée par des virgules). */
 export function valeursSuivies(brut: string | undefined): string[] {
@@ -60,18 +92,12 @@ export function monterBourse(router: Router, d: DepsBourseMur): void {
     const g = d.garde(req, res);
     if (!g || !quota(g.appareil, res)) return;
     res.setHeader("Cache-Control", "no-store");
-    const noms = valeursSuivies(process.env.BOURSE_VALEURS);
-    const lus = await Promise.all(noms.map(async (nom) => ({ nom, r: await lire(nom, "jour").catch(() => ({ erreur: "x" })) })));
-    const valeurs = lus.flatMap(({ r }) => ("erreur" in r ? [] : [{
-      nom: r.nom, symbole: r.symbole, cours: r.cours, devise: r.devise, variation_pct: r.variation_pct, ouvert: r.ouvert,
-      mini: echantillon(r.points.map((p) => p.c)),
-    }]));
-    const introuvables = lus.filter(({ r }) => "erreur" in r).map(({ nom }) => nom);
-    if (!valeurs.length && noms.length) {
+    const { favoris, valeurs, introuvables } = await lireListeBourse(lire);
+    if (!valeurs.length && favoris.length) {
       res.status(502).json({ error: "cours indisponibles" });
       return;
     }
-    res.json({ valeurs, introuvables, graphique: process.env.BOURSE_GRAPHIQUE === "bougies" ? "bougies" : "courbe", note: NOTE_BOURSE });
+    res.json({ valeurs, introuvables, favoris, ...extraBourse() });
   });
 
   router.get("/toile/bourse/serie", async (req: Request, res: Response) => {
@@ -91,5 +117,49 @@ export function monterBourse(router: Router, d: DepsBourseMur): void {
       return;
     }
     res.json({ ...r, note: NOTE_BOURSE });
+  });
+
+  router.get("/toile/bourse/chercher", async (req: Request, res: Response) => {
+    const g = d.garde(req, res);
+    if (!g) return;
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (!q || q.length > 40) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (!quota(g.appareil, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    const r = await (d.chercher ?? ((x) => chercherValeurs(x)))(q).catch(() => ({ erreur: "recherche indisponible" }));
+    if ("erreur" in r) {
+      res.status(502).json({ error: r.erreur });
+      return;
+    }
+    res.json({ resultats: r });
+  });
+
+  router.put("/toile/bourse/valeurs", express.json({ limit: "2kb" }), async (req: Request, res: Response) => {
+    const g = d.garde(req, res);
+    if (!g) return;
+    if (!d.proprietaireDIgor?.(g.appareil)) {
+      res.status(403).json({ error: "réservé au propriétaire d'Igor" });
+      return;
+    }
+    const favoris = favorisValides((req.body as { valeurs?: unknown } | undefined)?.valeurs);
+    if (!favoris) {
+      res.status(400).json({ error: "liste refusée" });
+      return;
+    }
+    if (!d.ecrireFavoris) {
+      res.status(503).json({ error: "réglages indisponibles" });
+      return;
+    }
+    if (!quota(g.appareil, res)) return;
+    try {
+      await d.ecrireFavoris(favoris, `mur ${g.appareil.slice(0, 8)}`);
+    } catch {
+      res.status(500).json({ error: "favoris non enregistrés" });
+      return;
+    }
+    res.json({ favoris });
   });
 }

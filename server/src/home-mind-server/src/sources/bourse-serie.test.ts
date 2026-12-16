@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { serieBourse, viderCacheSerie, POINTS_MAX } from "./bourse-serie.js";
+import { serieBourse, viderCacheSerie, POINTS_MAX, troisDernieresSeances, LIBELLES_PERIODES, PERIODES_BOURSE } from "./bourse-serie.js";
 import type { Resultat } from "../site/lecture/fetch-sur.js";
 
 const MAINTENANT = Date.parse("2026-12-15T11:00:00Z");
@@ -65,5 +65,18 @@ describe("serieBourse", () => {
     const r = await serieBourse("Air Liquide", "semaine", deps(f.lire));
     expect("erreur" in r ? r.erreur : r.symbole).toBe("AI.PA");
     expect("erreur" in r ? "" : r.nom).toBe("Air Liquide");
+  });
+  it("3 jours : lecture sur 5 jours, seules les trois dernières séances restent ; 6 mois et 5 ans lus à leur pas", async () => {
+    const f = faux({ "range=5d&interval=15m": reponse(5), "range=6mo&interval=1d": reponse(3), "range=5y&interval=1wk": reponse(3) });
+    const r = await serieBourse("CAC 40", "3jours", deps(f.lire));
+    expect("erreur" in r ? 0 : r.points.length).toBe(3);
+    expect("erreur" in await serieBourse("CAC 40", "6mois", deps(f.lire))).toBe(false);
+    expect("erreur" in await serieBourse("CAC 40", "5ans", deps(f.lire))).toBe(false);
+  });
+  it("troisDernieresSeances garde tout quand il y a trois jours ou moins ; chaque période a son libellé", () => {
+    const p = (j: number) => ({ t: j * 86_400_000 + 3_600_000, o: 1, h: 1, l: 1, c: 1 });
+    expect(troisDernieresSeances([p(1), p(1), p(2)])).toHaveLength(3);
+    expect(troisDernieresSeances([p(1), p(2), p(3), p(4), p(4)]).map((x) => x.t)).toEqual([p(2).t, p(3).t, p(4).t, p(4).t]);
+    expect(LIBELLES_PERIODES.map(([k]) => k).sort()).toEqual(Object.keys(PERIODES_BOURSE).sort());
   });
 });

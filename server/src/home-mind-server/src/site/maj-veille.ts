@@ -108,7 +108,7 @@ export function annonceAdmins(messages: DeviceMessages | undefined, roles: reado
   for (const role of roles.filter((r) => r.device && r.admin && r.notify)) {
     for (const d of messages.recipients(role.name) ?? []) {
       if (d.id === sauf || !d.owner) continue;
-      if (messages.notify(d.id, "Mises à jour", texte)) n++;
+      if (messages.notify(d.id, "Mises à jour", texte, undefined, "panneau/maj")) n++;
     }
   }
   return n;

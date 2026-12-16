@@ -5,11 +5,11 @@ import type { AddressInfo } from "node:net";
 /** Une petite requête GET sur l'application (sans supertest). */
 function request(a: express.Express) {
   return {
-    async get(chemin: string): Promise<{ status: number; body: any }> {
+    async get(chemin: string, init?: RequestInit): Promise<{ status: number; body: any }> {
       const srv = a.listen(0);
       await new Promise((ok) => srv.once("listening", ok));
       try {
-        const r = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}${chemin}`);
+        const r = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}${chemin}`, init);
         return { status: r.status, body: await r.json() };
       } finally {
         srv.close();
@@ -73,5 +73,35 @@ describe("onglet Bourse du mur", () => {
   it("tout en panne : 502", async () => {
     process.env.BOURSE_VALEURS = "A";
     expect((await request(app(true, async () => ({ erreur: "cours indisponibles" }))).get("/toile/bourse")).status).toBe(502);
+  });
+  it("la liste rend aussi les favoris, les sept périodes et les plus suivis", async () => {
+    process.env.BOURSE_VALEURS = "CAC 40,Inconnu";
+    const r = await request(app()).get("/toile/bourse");
+    expect(r.body.favoris).toEqual(["CAC 40", "Inconnu"]);
+    expect(r.body.periodes.map((p: [string, string]) => p[1])).toEqual(["24 h", "3 jours", "1 semaine", "1 mois", "6 mois", "1 an", "5 ans"]);
+    expect(r.body.plus_suivis).toContain("MSCI World");
+  });
+  it("recherche et favoris : seul le mur du propriétaire écrit, liste vérifiée", async () => {
+    const ecrits: string[][] = [];
+    const fabrique = (proprio: boolean) => {
+      const a = express();
+      const r = express.Router();
+      monterBourse(r, {
+        garde: () => ({ role: { name: "mur" } as never, appareil: "m1" }),
+        chercher: async (q) => [{ valeur: "AI.PA", nom: q, place: "Paris", type: "action" }],
+        ecrireFavoris: async (v) => { ecrits.push(v); },
+        proprietaireDIgor: () => proprio,
+      });
+      a.use(r);
+      return a;
+    };
+    expect((await request(fabrique(true)).get("/toile/bourse/chercher?q=air")).body.resultats[0].valeur).toBe("AI.PA");
+    expect((await request(fabrique(true)).get("/toile/bourse/chercher?q=")).status).toBe(400);
+    const put = (v: unknown) => ({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valeurs: v }) });
+    expect((await request(fabrique(false)).get("/toile/bourse/valeurs", put(["CAC 40"]))).status).toBe(403);
+    expect((await request(fabrique(true)).get("/toile/bourse/valeurs", put(Array(9).fill("x")))).status).toBe(400);
+    const ok = await request(fabrique(true)).get("/toile/bourse/valeurs", put(["CAC 40", "AI.PA"]));
+    expect(ok.body).toEqual({ favoris: ["CAC 40", "AI.PA"] });
+    expect(ecrits).toEqual([["CAC 40", "AI.PA"]]);
   });
 });
