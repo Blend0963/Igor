@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.94.1";
+  var GPS_CARD_VERSION = "0.94.2";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -30184,7 +30184,7 @@
     // au-dessus d'elle au lieu d'être coupé net par une bande vide (le bas de page garde la hauteur de la barre).
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }",
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
-    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; }",
+    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; touch-action: pan-y; }",
     ".ecrans .pan:not(.explorer) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     // 0.90.1 : sur Explorer, la carte descend jusqu'au bas de l'écran ; la barre flotte par-dessus (plus de bande grise).
@@ -30262,20 +30262,30 @@
     }
     function ouvrirRecents() { tiroir.classList.add("ouvert"); boite.dataset.tiroir = "recents"; recents.lire(); }
     function fermerRecents() { tiroir.classList.remove("ouvert"); delete boite.dataset.tiroir; }
-    // Les gestes : « le doigt pousse ».
+    // Les gestes : « le doigt pousse ». 0.94.2 : au doigt, Chromium annule le pointeur (pointercancel) dès qu'il
+    // décide de défiler, et le glisser se perdait ; le doigt passe donc par les événements tactiles, qui vont
+    // jusqu'au bout même pendant un défilement, et le pointeur ne sert plus qu'à la souris.
     var depart = null;
-    piste.addEventListener("pointerdown", function (e) {
-      var bord = ici === 2 && e.clientX > 80;
-      depart = bord ? null : { x: e.clientX, y: e.clientY };
-    });
-    piste.addEventListener("pointerup", function (e) {
+    function commencer(x, y) { depart = ici === 2 && x > 80 ? null : { x: x, y: y }; }
+    function finir(x, y) {
       if (!depart) return;
-      var dx = e.clientX - depart.x, dy = e.clientY - depart.y;
+      var dx = x - depart.x, dy = y - depart.y;
       depart = null;
       if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
       else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) { glisse = Date.now(); ouvrirRecents(); }
-    });
-    piste.addEventListener("pointercancel", function () { depart = null; });
+    }
+    piste.addEventListener("pointerdown", function (e) { if (e.pointerType !== "touch") commencer(e.clientX, e.clientY); });
+    piste.addEventListener("pointerup", function (e) { if (e.pointerType !== "touch") finir(e.clientX, e.clientY); });
+    piste.addEventListener("pointercancel", function (e) { if (e.pointerType !== "touch") depart = null; });
+    piste.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) { depart = null; return; }
+      commencer(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    piste.addEventListener("touchend", function (e) {
+      if (e.touches.length || !e.changedTouches.length) { depart = null; return; }
+      finir(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    }, { passive: true });
+    piste.addEventListener("touchcancel", function () { depart = null; }, { passive: true });
     // Un glisser commencé et fini sur la même ligne touchable (une ligne de passage prend toute la largeur) ne la
     // « touche » pas en plus : le clic qui suit un geste reconnu est avalé.
     var glisse = 0;

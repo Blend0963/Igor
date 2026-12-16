@@ -85,9 +85,21 @@ const nombre = (v: unknown): number | undefined => (typeof v === "number" && Num
 const arrondi = (n: number, d: number): number => Math.round(n * 10 ** d) / 10 ** d;
 const propre = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
 
+/** Une panne de Yahoo se dit au journal (0.94.2 : avant, rien), au plus une ligne par minute, la raison seule. */
+let derniereLigne = 0;
+export function noterPanneBourse(raison: string, now = Date.now(), ecrire: (l: string) => void = (l) => console.warn(l)): boolean {
+  if (now - derniereLigne < 60_000) return false;
+  derniereLigne = now;
+  ecrire(`[bourse] Yahoo Finance ne répond pas : ${raison}`);
+  return true;
+}
+
 export async function json(lire: Lire, url: string): Promise<unknown> {
   const r: Resultat = await lire(url);
-  if (!r.ok) throw new Error(r.raison);
+  if (!r.ok) {
+    noterPanneBourse(r.raison);
+    throw new Error(r.raison);
+  }
   return JSON.parse(r.corps.toString("utf8"));
 }
 

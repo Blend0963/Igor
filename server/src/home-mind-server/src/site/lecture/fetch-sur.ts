@@ -137,7 +137,7 @@ export function adresseAcceptable(brut: string): URL | undefined {
 }
 
 export type Resoudre = (hote: string) => Promise<string[]>;
-export type Transport = (url: URL, adresse: string, signal: AbortSignal) => Promise<{ status: number; headers: { get(n: string): string | null }; body: AsyncIterable<Uint8Array> | null; fermer?: () => void }>;
+export type Transport = (url: URL, adresse: string, signal: AbortSignal, accept?: string) => Promise<{ status: number; headers: { get(n: string): string | null }; body: AsyncIterable<Uint8Array> | null; fermer?: () => void }>;
 
 const resoudreParDefaut: Resoudre = async (hote) => (await lookup(hote, { all: true, verbatim: true })).map((a) => a.address);
 
@@ -157,12 +157,12 @@ export function agentVers(adresse: string): Agent {
 }
 
 /** La connexion par undici, vers l'adresse déjà vérifiée ; l'agent de la requête est fermé par `fermer`. */
-const transportParDefaut: Transport = async (url, adresse, signal) => {
+const transportParDefaut: Transport = async (url, adresse, signal, accept = ACCEPT_PAR_GENRE.html) => {
   const agent = agentVers(adresse);
   try {
     const r = await undiciFetch(url, {
       redirect: "manual", signal, dispatcher: agent,
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; lecture)", Accept: "text/html,application/xhtml+xml,image/*;q=0.8", "Accept-Language": "fr,en;q=0.5" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; lecture)", Accept: accept, "Accept-Language": "fr,en;q=0.5" },
     });
     return { status: r.status, headers: r.headers, body: r.body as AsyncIterable<Uint8Array> | null, fermer: () => void agent.destroy().catch(() => {}) };
   } catch (e) {
@@ -175,6 +175,16 @@ const TYPES_IMAGE = /^image\/(jpeg|png|webp|gif|avif)$/;
 
 /** Les genres lus : une page, une image, ou (sources d'Igor) un flux RSS/Atom (ou la page d'un fil) et du JSON. */
 export type Genre = "html" | "image" | "flux" | "json";
+/**
+ * Ce qu'on annonce accepter, selon le genre (0.94.2) : Yahoo Finance refuse une demande de JSON qui annonce
+ * n'accepter que des pages web (la Bourse « ne répond pas »).
+ */
+export const ACCEPT_PAR_GENRE: Readonly<Record<Genre, string>> = {
+  html: "text/html,application/xhtml+xml,image/*;q=0.8",
+  image: "image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.9",
+  flux: "application/rss+xml,application/atom+xml,application/xml;q=0.9,text/xml;q=0.9,text/html;q=0.8",
+  json: "application/json,text/json;q=0.9,text/plain;q=0.5",
+};
 const FLUX_TYPES = /^(text\/html|application\/xhtml\+xml|text\/xml|application\/xml|application\/(rss|atom|rdf)\+xml)$/;
 const JSON_TYPES = /^(application\/json|text\/json|application\/[a-z.+-]+\+json|text\/plain)$/;
 
@@ -202,7 +212,7 @@ export async function lireSur(brut: string, o: { genre: Genre; resoudre?: Resoud
         if (adresses.some((a) => siennes.has(a.toLowerCase()))) return { ok: false, raison: "privee" };
       }
       let r;
-      try { r = await transport(url, adresses[0], ctrl.signal); } catch { return { ok: false, raison: ctrl.signal.aborted ? "delai" : "injoignable" }; }
+      try { r = await transport(url, adresses[0], ctrl.signal, ACCEPT_PAR_GENRE[o.genre]); } catch { return { ok: false, raison: ctrl.signal.aborted ? "delai" : "injoignable" }; }
       if (r.fermer) aFermer.push(r.fermer);
       if ([301, 302, 303, 307, 308].includes(r.status)) {
         const vers = r.headers.get("location");

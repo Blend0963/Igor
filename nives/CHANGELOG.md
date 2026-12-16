@@ -1,3 +1,9 @@
+## 0.94.2 — La Bourse répond, le mur glisse au doigt
+
+- **La Bourse répond de nouveau** : Igor demandait les cours à Yahoo Finance en annonçant n'accepter que des pages web, et Yahoo refusait. L'onglet « Bourse » du mur et les questions à Igor sur la bourse marchent de nouveau. Si Yahoo tombe en panne, Igor le note maintenant dans son journal, avec la raison (au plus une ligne par minute).
+- **Le mur glisse au doigt** : glisser à gauche, à droite ou vers le haut changeait d'écran à la souris mais pas au doigt, parce que le navigateur abandonnait le geste dès qu'il croyait à un défilement. Le glisser à un doigt amène maintenant l'Explorer, la Maison et les Récents, même un peu de travers.
+- **Igor ne lit plus jamais de code technique** : quand un modèle local écrit ses commandes ou sa réflexion en texte (« <tool_call> … », « <think> … ») au lieu de les faire, ce texte n'est plus ni dit ni affiché.
+
 ## 0.94.1 — Le mur ne boucle plus sur « Le mur se reconnecte »
 
 - **Fini la boucle « Le mur se reconnecte »** : quand le mur perdait sa session, la page repartait sur un lien d'ouverture déjà servi, refusé à chaque essai, et seul Alt+F4 le débloquait. Maintenant l'écran reste affiché avec un petit bandeau « Reconnexion… » en haut ; l'agent du mur relance le navigateur avec un lien neuf, ou la page repart seule quand la session revient.

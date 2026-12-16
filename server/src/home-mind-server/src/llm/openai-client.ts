@@ -81,6 +81,7 @@ import {
   UsageTally,
 } from "./usage.js";
 import { toStreamEvents } from "./interface.js";
+import { FiltreBalises } from "./balises-techniques.js";
 import type {
   ChatRequest,
   ChatResponse,
@@ -1500,6 +1501,8 @@ export class OpenAIChatEngine implements IChatEngine {
     // Guard every reply. Spoken mode additionally strips emoji and separators;
     // written mode preserves both while still stopping repeated sentences.
     const spoken = new SpokenGuard(isVoice, !leanMode(), opts.maxSentences);
+    // 0.94.2 : un appel d'outil ou une réflexion écrits en texte par un modèle local ne sont jamais dits ni affichés.
+    const balises = new FiltreBalises();
     let usage: TokenUsage | undefined;
     // OpenRouter names the provider that served the request on every chunk.
     // Which one it was is the difference between a 1 s and a 3 s first token.
@@ -1533,7 +1536,7 @@ export class OpenAIChatEngine implements IChatEngine {
       // Provider APIs may return text as content blocks rather than a string.
       // Normalize each delta before storing or forwarding it to Home Assistant/TTS.
       if (opts.onThinking && isThinkingPart(choice.delta?.content)) opts.onThinking();
-      const raw = contentToText(choice.delta?.content);
+      const raw = balises.push(contentToText(choice.delta?.content));
       const chunkText = spoken.push(raw);
       if (chunkText) {
         text += chunkText;
@@ -1596,6 +1599,12 @@ export class OpenAIChatEngine implements IChatEngine {
     // The SDK's stream ends quietly when its signal aborts, without an error: a silent speech model must still fail.
     if (premierMot?.signal.aborted && !opts.signal?.aborted) throw muette(new Error("aborted"));
 
+    const finBalises = balises.fin();
+    const avantFin = finBalises ? spoken.push(finBalises) : "";
+    if (avantFin) {
+      text += avantFin;
+      onChunk?.(avantFin);
+    }
     const rest = spoken.flush();
     if (rest) {
       text += rest;
