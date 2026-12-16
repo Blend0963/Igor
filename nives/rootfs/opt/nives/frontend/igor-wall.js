@@ -6752,7 +6752,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.94.1";
+  var GPS_CARD_VERSION = "0.94.2";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -27391,7 +27391,8 @@
   // celui de l'heure reçoit « HH:MM » en valeur. Tout texte passe par el() (textContent).
   //   - la carte de l'Accueil : la prochaine sonnerie (ou « Éteint »), un toucher ouvre la fenêtre de réglage ;
   //   - la fenêtre : l'heure (heures ±1, minutes ±5), les jours, l'activation ;
-  //   - la sonnerie : en grand devant tout, « Répéter » et « Arrêter », sans confirmation.
+  //   - la sonnerie (16 déc. 2026) : jamais d'écran en grand ; la carte de l'Accueil dit « Réveil en cours » et porte
+//     « Répéter » et « Arrêter », sans confirmation ; « Arrêter » met aussi en pause les lecteurs qui jouent (jeton `pause`).
   var TOILE_REVEIL_CSS = [
     // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte (plus de
     // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
@@ -27406,9 +27407,9 @@
     ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 6px; }",
     ".accueil .panneau-reveil .jours { display: flex; gap: 8px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
     ".accueil .panneau-reveil .bas-r { display: flex; gap: 10px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".reveil-sonne { position: absolute; inset: 0; z-index: 2000; background: rgba(8, 8, 8, 0.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; color: var(--t-fg); } .reveil-sonne[hidden] { display: none; }",
-    ".reveil-sonne .h { font: 300 260px var(--t-num); line-height: 1; } .reveil-sonne .n { font-size: 38px; color: var(--t-amber); letter-spacing: 0.08em; }",
-    ".reveil-sonne .rangee { display: flex; gap: 24px; width: 880px; max-width: 90%; } .reveil-sonne button { flex: 1; min-height: 190px; font-size: 52px; border-radius: 40px; border: 2px solid var(--t-line); background: var(--t-card2); color: var(--t-fg); } .reveil-sonne button.arret { border-color: var(--t-amber); color: var(--t-amber); } .reveil-sonne button:disabled { opacity: 0.5; }"
+    ".accueil .carte.reveil.sonne { border: 2px solid var(--t-amber); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
+    ".accueil .carte.reveil .sonne-r { display: flex; gap: 10px; margin-top: 14px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
+    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); } .accueil .carte.reveil .sonne-r button.arret { border: 2px solid var(--t-amber); color: var(--t-amber); } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
   ].join("\n");
   var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
   // « demain à 07:30 », « aujourd'hui à 07:30 », « lundi à 07:30 » : la prochaine sonnerie dite simplement.
@@ -27437,8 +27438,9 @@
     var tete = el("div", "tete", carte);
     tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
     var h = el("span", "h", tete), d = el("span", "d", tete); el("span", "plie", tete, "⌄");
+    var sr = el("div", "sonne-r", carte); sr.hidden = true;
     var fen = el("div", "panneau-reveil", carte); fen.hidden = true;
-    var courant = null, edition = null, ouvert = false;
+    var courant = null, edition = null, ouvert = false, tu = false;
     function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); dessiner(); }
     function fermer() { ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
     function basculer() { if (ouvert) fermer(); else ouvrir(); }
@@ -27450,15 +27452,34 @@
       b.addEventListener("click", f);
       return b;
     }
+    // La sonnerie : « Arrêter » envoie le jeton « arrêter », puis celui de la pause des lecteurs s'il y en a un.
+    function sonnerie(cle) {
+      var jt = courant && courant.jeton, j = jt && jt[cle];
+      if (!j) return;
+      tu = true; dessiner();
+      var pause = cle === "arreter" && jt.pause ? jt.pause : null;
+      toileReveilAgir(toile, j, pause ? null : relire).then(function () { if (pause) toileReveilAgir(toile, pause, relire); });
+    }
     function dessiner() {
       var r = courant;
-      if (!r) { carte.hidden = true; fermer(); return; }
+      if (!r) { carte.hidden = true; sr.hidden = true; fermer(); return; }
       carte.hidden = false;
+      var sonne = r.sonne === true && r.etat === "sonne";
+      if (!sonne) tu = false;
+      carte.classList.toggle("sonne", sonne);
       carte.classList.toggle("eteint", !r.actif);
       h.textContent = r.heure;
       d.replaceChildren();
-      el("b", "", d, r.nom || "Réveil");
-      d.appendChild(document.createTextNode(r.etat === "repetition" ? "En répétition" : r.actif ? (r.prochain ? "Prochaine sonnerie : " + toileReveilProchain(r.prochain) : "Allumé") : "Éteint"));
+      el("b", "", d, sonne ? "Réveil en cours" : (r.nom || "Réveil"));
+      d.appendChild(document.createTextNode(sonne ? (r.nom || "Réveil") : r.etat === "repetition" ? "En répétition" : r.actif ? (r.prochain ? "Prochaine sonnerie : " + toileReveilProchain(r.prochain) : "Allumé") : "Éteint"));
+      sr.hidden = !sonne;
+      if (sonne) {
+        sr.replaceChildren();
+        var jt0 = r.jeton || {};
+        var rep = bouton(sr, "", "Répéter", function () { sonnerie("repeter"); });
+        var arr = bouton(sr, "arret", "Arrêter", function () { sonnerie("arreter"); });
+        rep.disabled = tu || !jt0.repeter; arr.disabled = tu || !jt0.arreter;
+      }
       if (!ouvert || !edition) return;
       fen.replaceChildren();
       el("div", "t", fen, (r.nom || "Réveil") + " : régler");
@@ -27491,28 +27512,6 @@
       bouton(bas, "", "Fermer", fermer);
     }
     return { donner: function (r) { courant = r || null; dessiner(); }, oublier: function () { courant = null; dessiner(); } };
-  }
-  // La sonnerie, en grand devant tout (aussi quand l'Accueil est caché).
-  function toileReveilSonne(parent, toile, relire) {
-    var f = el("div", "reveil-sonne", parent); f.hidden = true;
-    f.setAttribute("role", "alertdialog"); f.setAttribute("aria-label", "Réveil");
-    var h = el("div", "h", f), n = el("div", "n", f), rg = el("div", "rangee", f);
-    var rep = el("button", "", rg, "Répéter"), arr = el("button", "arret", rg, "Arrêter");
-    rep.type = arr.type = "button";
-    var courant = null, tu = false;
-    function agir(cle) { var j = courant && courant.jeton && courant.jeton[cle]; if (!j) return; tu = true; f.hidden = true; toileReveilAgir(toile, j, relire); }
-    rep.addEventListener("click", function () { agir("repeter"); });
-    arr.addEventListener("click", function () { agir("arreter"); });
-    return {
-      donner: function (r) {
-        courant = r || null;
-        // Seulement pendant la sonnerie : en répétition (snoozed) l'écran se retire, la carte de l'Accueil le dit.
-        if (!r || !r.sonne || r.etat !== "sonne") { tu = false; f.hidden = true; return; }
-        h.textContent = r.heure; n.textContent = (r.nom || "Réveil") + (" : il sonne");
-        rep.disabled = !(r.jeton && r.jeton.repeter); arr.disabled = !(r.jeton && r.jeton.arreter);
-        if (!tu) f.hidden = false;
-      }
-    };
   }
   // ----- l'accueil du mur (croquis 126, accueil B « équilibré ») -----
   // Composé (tâche 12) : l'heure, la météo, « En ce moment » (toile-moments.js : trois cartes au plus, la sonnette en tête,
@@ -30184,7 +30183,7 @@
     // au-dessus d'elle au lieu d'être coupé net par une bande vide (le bas de page garde la hauteur de la barre).
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }",
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
-    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; }",
+    ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; touch-action: pan-y; }",
     ".ecrans .pan:not(.explorer) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     // 0.90.1 : sur Explorer, la carte descend jusqu'au bas de l'écran ; la barre flotte par-dessus (plus de bande grise).
@@ -30244,11 +30243,11 @@
       agir: function (jeton, ligne, etat, confirme) { return piecesAgir(toile.contexte(), jeton, ligne, etat, confirme); }
     });
     var veilleSonnette = null, vite = false, lectureVite = null;
-    // Le réveil qui sonne passe devant tout, l'Accueil caché ou non ; sa lecture s'accélère quand il approche (3 s).
-    var sonneReveil = toileReveilSonne(parent, toile, function () { lireAccueil(); });
+    // Le réveil (16 déc. 2026) : plus d'écran en grand, la carte de l'Accueil dit la sonnerie ; la lecture s'accélère
+    // quand il approche (3 s).
     function lireSonnette() {
       if (!boite.hidden) { sonnette.cacher(); return; }
-      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); sonneReveil.donner(a && a.reveil); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
+      toile.demander_(toile.api + "/toile/accueil").then(function (x) { return x.ok ? x.json() : null; }).then(function (a) { if (boite.hidden) { sonnette.montrer(a && a.moments); vite = toileReveilProche(a && a.reveil); } }).catch(function () {});
     }
     var nuit = toileNoir(boite, toile, { reveil: function () { dernier = Date.now(); } });
     function aller(i) {
@@ -30262,20 +30261,30 @@
     }
     function ouvrirRecents() { tiroir.classList.add("ouvert"); boite.dataset.tiroir = "recents"; recents.lire(); }
     function fermerRecents() { tiroir.classList.remove("ouvert"); delete boite.dataset.tiroir; }
-    // Les gestes : « le doigt pousse ».
+    // Les gestes : « le doigt pousse ». 0.94.2 : au doigt, Chromium annule le pointeur (pointercancel) dès qu'il
+    // décide de défiler, et le glisser se perdait ; le doigt passe donc par les événements tactiles, qui vont
+    // jusqu'au bout même pendant un défilement, et le pointeur ne sert plus qu'à la souris.
     var depart = null;
-    piste.addEventListener("pointerdown", function (e) {
-      var bord = ici === 2 && e.clientX > 80;
-      depart = bord ? null : { x: e.clientX, y: e.clientY };
-    });
-    piste.addEventListener("pointerup", function (e) {
+    function commencer(x, y) { depart = ici === 2 && x > 80 ? null : { x: x, y: y }; }
+    function finir(x, y) {
       if (!depart) return;
-      var dx = e.clientX - depart.x, dy = e.clientY - depart.y;
+      var dx = x - depart.x, dy = y - depart.y;
       depart = null;
       if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.5) { glisse = Date.now(); aller(ici + (dx < 0 ? 1 : -1)); }
       else if (ici === 1 && dy < -150 && Math.abs(dy) > Math.abs(dx) * 1.5) { glisse = Date.now(); ouvrirRecents(); }
-    });
-    piste.addEventListener("pointercancel", function () { depart = null; });
+    }
+    piste.addEventListener("pointerdown", function (e) { if (e.pointerType !== "touch") commencer(e.clientX, e.clientY); });
+    piste.addEventListener("pointerup", function (e) { if (e.pointerType !== "touch") finir(e.clientX, e.clientY); });
+    piste.addEventListener("pointercancel", function (e) { if (e.pointerType !== "touch") depart = null; });
+    piste.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) { depart = null; return; }
+      commencer(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    piste.addEventListener("touchend", function (e) {
+      if (e.touches.length || !e.changedTouches.length) { depart = null; return; }
+      finir(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+    }, { passive: true });
+    piste.addEventListener("touchcancel", function () { depart = null; }, { passive: true });
     // Un glisser commencé et fini sur la même ligne touchable (une ligne de passage prend toute la largeur) ne la
     // « touche » pas en plus : le clic qui suit un geste reconnu est avalé.
     var glisse = 0;
@@ -30287,7 +30296,7 @@
         if (!a || boite.hidden) return;
         accueil.panne(false);
         accueil.donnees(a);
-        sonneReveil.donner(a.reveil); vite = toileReveilProche(a.reveil);
+        vite = toileReveilProche(a.reveil);
         nuit.donner(a.noir === true);
         explorer.envoyerPermis(!!a.envoyer);
       }).catch(function (s) {

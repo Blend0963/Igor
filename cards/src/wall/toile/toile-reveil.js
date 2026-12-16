@@ -4,7 +4,8 @@
   // celui de l'heure reçoit « HH:MM » en valeur. Tout texte passe par el() (textContent).
   //   - la carte de l'Accueil : la prochaine sonnerie (ou « Éteint »), un toucher ouvre la fenêtre de réglage ;
   //   - la fenêtre : l'heure (heures ±1, minutes ±5), les jours, l'activation ;
-  //   - la sonnerie : en grand devant tout, « Répéter » et « Arrêter », sans confirmation.
+  //   - la sonnerie (16 déc. 2026) : jamais d'écran en grand ; la carte de l'Accueil dit « Réveil en cours » et porte
+//     « Répéter » et « Arrêter », sans confirmation ; « Arrêter » met aussi en pause les lecteurs qui jouent (jeton `pause`).
   var TOILE_REVEIL_CSS = [
     // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte (plus de
     // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
@@ -19,9 +20,9 @@
     ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 6px; }",
     ".accueil .panneau-reveil .jours { display: flex; gap: 8px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
     ".accueil .panneau-reveil .bas-r { display: flex; gap: 10px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".reveil-sonne { position: absolute; inset: 0; z-index: 2000; background: rgba(8, 8, 8, 0.97); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; color: var(--t-fg); } .reveil-sonne[hidden] { display: none; }",
-    ".reveil-sonne .h { font: 300 260px var(--t-num); line-height: 1; } .reveil-sonne .n { font-size: 38px; color: var(--t-amber); letter-spacing: 0.08em; }",
-    ".reveil-sonne .rangee { display: flex; gap: 24px; width: 880px; max-width: 90%; } .reveil-sonne button { flex: 1; min-height: 190px; font-size: 52px; border-radius: 40px; border: 2px solid var(--t-line); background: var(--t-card2); color: var(--t-fg); } .reveil-sonne button.arret { border-color: var(--t-amber); color: var(--t-amber); } .reveil-sonne button:disabled { opacity: 0.5; }"
+    ".accueil .carte.reveil.sonne { border: 2px solid var(--t-amber); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
+    ".accueil .carte.reveil .sonne-r { display: flex; gap: 10px; margin-top: 14px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
+    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); } .accueil .carte.reveil .sonne-r button.arret { border: 2px solid var(--t-amber); color: var(--t-amber); } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
   ].join("\n");
   var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
   // « demain à 07:30 », « aujourd'hui à 07:30 », « lundi à 07:30 » : la prochaine sonnerie dite simplement.
@@ -50,8 +51,9 @@
     var tete = el("div", "tete", carte);
     tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
     var h = el("span", "h", tete), d = el("span", "d", tete); el("span", "plie", tete, "⌄");
+    var sr = el("div", "sonne-r", carte); sr.hidden = true;
     var fen = el("div", "panneau-reveil", carte); fen.hidden = true;
-    var courant = null, edition = null, ouvert = false;
+    var courant = null, edition = null, ouvert = false, tu = false;
     function ouvrir() { if (!courant) return; edition = courant.heure.split(":").map(Number); ouvert = true; fen.hidden = false; carte.classList.add("ouvert"); dessiner(); }
     function fermer() { ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
     function basculer() { if (ouvert) fermer(); else ouvrir(); }
@@ -63,15 +65,34 @@
       b.addEventListener("click", f);
       return b;
     }
+    // La sonnerie : « Arrêter » envoie le jeton « arrêter », puis celui de la pause des lecteurs s'il y en a un.
+    function sonnerie(cle) {
+      var jt = courant && courant.jeton, j = jt && jt[cle];
+      if (!j) return;
+      tu = true; dessiner();
+      var pause = cle === "arreter" && jt.pause ? jt.pause : null;
+      toileReveilAgir(toile, j, pause ? null : relire).then(function () { if (pause) toileReveilAgir(toile, pause, relire); });
+    }
     function dessiner() {
       var r = courant;
-      if (!r) { carte.hidden = true; fermer(); return; }
+      if (!r) { carte.hidden = true; sr.hidden = true; fermer(); return; }
       carte.hidden = false;
+      var sonne = r.sonne === true && r.etat === "sonne";
+      if (!sonne) tu = false;
+      carte.classList.toggle("sonne", sonne);
       carte.classList.toggle("eteint", !r.actif);
       h.textContent = r.heure;
       d.replaceChildren();
-      el("b", "", d, r.nom || "Réveil");
-      d.appendChild(document.createTextNode(r.etat === "repetition" ? "En répétition" : r.actif ? (r.prochain ? "Prochaine sonnerie : " + toileReveilProchain(r.prochain) : "Allumé") : "Éteint"));
+      el("b", "", d, sonne ? "Réveil en cours" : (r.nom || "Réveil"));
+      d.appendChild(document.createTextNode(sonne ? (r.nom || "Réveil") : r.etat === "repetition" ? "En répétition" : r.actif ? (r.prochain ? "Prochaine sonnerie : " + toileReveilProchain(r.prochain) : "Allumé") : "Éteint"));
+      sr.hidden = !sonne;
+      if (sonne) {
+        sr.replaceChildren();
+        var jt0 = r.jeton || {};
+        var rep = bouton(sr, "", "Répéter", function () { sonnerie("repeter"); });
+        var arr = bouton(sr, "arret", "Arrêter", function () { sonnerie("arreter"); });
+        rep.disabled = tu || !jt0.repeter; arr.disabled = tu || !jt0.arreter;
+      }
       if (!ouvert || !edition) return;
       fen.replaceChildren();
       el("div", "t", fen, (r.nom || "Réveil") + " : régler");
@@ -104,26 +125,4 @@
       bouton(bas, "", "Fermer", fermer);
     }
     return { donner: function (r) { courant = r || null; dessiner(); }, oublier: function () { courant = null; dessiner(); } };
-  }
-  // La sonnerie, en grand devant tout (aussi quand l'Accueil est caché).
-  function toileReveilSonne(parent, toile, relire) {
-    var f = el("div", "reveil-sonne", parent); f.hidden = true;
-    f.setAttribute("role", "alertdialog"); f.setAttribute("aria-label", "Réveil");
-    var h = el("div", "h", f), n = el("div", "n", f), rg = el("div", "rangee", f);
-    var rep = el("button", "", rg, "Répéter"), arr = el("button", "arret", rg, "Arrêter");
-    rep.type = arr.type = "button";
-    var courant = null, tu = false;
-    function agir(cle) { var j = courant && courant.jeton && courant.jeton[cle]; if (!j) return; tu = true; f.hidden = true; toileReveilAgir(toile, j, relire); }
-    rep.addEventListener("click", function () { agir("repeter"); });
-    arr.addEventListener("click", function () { agir("arreter"); });
-    return {
-      donner: function (r) {
-        courant = r || null;
-        // Seulement pendant la sonnerie : en répétition (snoozed) l'écran se retire, la carte de l'Accueil le dit.
-        if (!r || !r.sonne || r.etat !== "sonne") { tu = false; f.hidden = true; return; }
-        h.textContent = r.heure; n.textContent = (r.nom || "Réveil") + (" : il sonne");
-        rep.disabled = !(r.jeton && r.jeton.repeter); arr.disabled = !(r.jeton && r.jeton.arreter);
-        if (!tu) f.hidden = false;
-      }
-    };
   }

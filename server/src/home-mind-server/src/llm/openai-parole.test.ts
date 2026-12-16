@@ -272,6 +272,44 @@ describe("la parole locale dans le moteur", () => {
     expect(tools(2).find((t) => t.function.name === "call_service")!.function.description!.length).toBeGreaterThan(160);
   });
 
+  it("la voix entraînée : un ordre bien fait se tait (pas d'erreur), un échec se dit toujours", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const appel = () => makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "call_service", arguments: "{\"domain\":\"light\",\"service\":\"turn_on\",\"entity_id\":\"light.salon\"}" } }] }, finish_reason: "tool_calls" }] }]);
+    // Le vrai gestionnaire pose l'encart de l'action réussie (llm/action-chips.ts).
+    vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _n, _i, ctx) => { ctx?.actions?.push({ kind: "on", label: "Salon · allumée" }); return [{ entity_id: "light.salon", state: "on" }]; });
+    mockCreate.mockResolvedValueOnce(appel()).mockResolvedValueOnce(reply("")).mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "allume le salon" }, (c) => dits.push(c));
+    expect(r.response).toBe("");
+    expect(r.error).toBeUndefined();
+    expect(dits.join("")).toBe("");
+    // Un échec : le modèle en ligne reprend le tour et le dit.
+    vi.mocked(handleToolCall).mockResolvedValueOnce({ error: "Entity is unavailable." });
+    mockCreate.mockResolvedValueOnce(appel()).mockResolvedValueOnce(reply("La lumière du salon ne répond pas.")).mockResolvedValue({});
+    const r2 = await engine().chat({ ...device, message: "allume le salon" });
+    expect(r2.response).toBe("La lumière du salon ne répond pas.");
+    expect(r2.repli).toBe(true);
+    // Réussi mais sans encart à montrer : un mot court plutôt qu'un silence qui ne dirait rien.
+    mockCreate.mockResolvedValueOnce(appel()).mockResolvedValueOnce(reply("")).mockResolvedValue({});
+    const r3 = await engine().chat({ ...device, message: "allume le salon" });
+    expect(r3.response).toBe("C'est fait.");
+  });
+
+  it("la voix entraînée bute (appareil introuvable) : le modèle en ligne reprend aussitôt le tour", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const cherche = makeStream([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "search_entities", arguments: "{\"query\":\"scène tamisée\"}" } }] }, finish_reason: "tool_calls" }] }]);
+    vi.mocked(handleToolCall).mockResolvedValueOnce([]);
+    mockCreate.mockResolvedValueOnce(cherche).mockResolvedValueOnce(reply("Je n'ai pas de scène tamisée.")).mockResolvedValue({});
+    const r = await engine().chat({ ...device, message: "mets la scène tamisée" });
+    expect(where(0)).toBe(PAROLE);
+    expect(where(1)).not.toBe(PAROLE);
+    expect(r.response).toBe("Je n'ai pas de scène tamisée.");
+    expect(r.repli).toBe(true);
+  });
+
   it("une question ordinaire : aucune obligation", async () => {
     mockCreate.mockResolvedValueOnce(reply("Il est midi."));
     await engine().chat({ ...device, message: "quelle heure est-il ?" });
