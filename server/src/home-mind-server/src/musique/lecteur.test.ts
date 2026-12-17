@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MusicAssistant, lireRecherche, lireFile, reglageMusique, estLecteurMusique, ErreurMusique } from "./ma.js";
-import { Lecteur, etatDuLecteur, deezerDe, serviceDeCommande, FONDU_PAS } from "./lecteur.js";
+import { Lecteur, etatDuLecteur, deezerDe, serviceDeCommande, FONDU_PAS, adressePochette, versionPochette, sansDoublons, nomAffiche } from "./lecteur.js";
 import { EcoutesStore, SuiviEcoutes } from "./ecoutes.js";
 import { haSimule, salon } from "./ma-test-kit.js";
 
@@ -133,5 +133,33 @@ describe("les écoutes", () => {
     store.ranger({ titre: "A", artiste: null, album: null, deezer: null, lecteur: "media_player.salon" });
     t = 3 * 365 * 86_400_000;
     expect(store.purger()).toBe(1);
+  });
+});
+
+describe("0.97.0 : pochette par Home Assistant, lecteurs sans doublon", () => {
+  it("une pochette en http (Music Assistant sur le réseau de la maison) passe par le relais de Home Assistant", () => {
+    expect(adressePochette("media_player.salon", "http://192.0.2.5:8095/imageproxy?path=x")).toBe(`/api/media_player_proxy/media_player.salon?cache=${versionPochette("http://192.0.2.5:8095/imageproxy?path=x")}`);
+    expect(adressePochette("media_player.salon", "/api/media_player_proxy/media_player.salon?token=t")).toBe("/api/media_player_proxy/media_player.salon?token=t");
+    expect(adressePochette("media_player.salon", "https://cdn.exemple.test/a.jpg")).toBe("https://cdn.exemple.test/a.jpg");
+    expect(adressePochette("media_player.salon", "")).toBeUndefined();
+  });
+
+  it("deux lecteurs du même nom affiché : on garde « VM son » (le vrai lecteur du salon)", () => {
+    const l = [
+      { lecteur: "media_player.salon", nom: "Salon", etat: "arret" as const },
+      { lecteur: "media_player.vm_son", nom: "VM son", etat: "arret" as const },
+      { lecteur: "media_player.cuisine", nom: "Cuisine", etat: "arret" as const },
+    ];
+    expect(sansDoublons(l).map((x) => x.lecteur)).toEqual(["media_player.vm_son", "media_player.cuisine"]);
+    expect(nomAffiche("vm-son")).toBe("Salon");
+    expect(nomAffiche("Cuisine")).toBe("Cuisine");
+  });
+
+  it("à nom égal sans « VM son », celui qui joue reste, sinon le premier", () => {
+    const l = [
+      { lecteur: "media_player.a", nom: "Salon", etat: "arret" as const },
+      { lecteur: "media_player.b", nom: "salon", etat: "lecture" as const },
+    ];
+    expect(sansDoublons(l).map((x) => x.lecteur)).toEqual(["media_player.b"]);
   });
 });

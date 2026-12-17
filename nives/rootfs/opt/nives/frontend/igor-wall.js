@@ -25396,6 +25396,9 @@
     ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); display: inline-grid; place-items: center; }",
     ".cmd svg { width: calc(20px * var(--p-z)); height: calc(20px * var(--p-z)); fill: currentColor; display: block; }",
     // « Choisi » et « fort » : le style commun du mur (toile-style.js TOILE_CHOISI), sans inversion en blanc.
+    ".cmd button.on { color: var(--p-ac, #f0b44c); border-color: currentColor; }",
+    ".vol-m { display: flex; align-items: center; gap: calc(10px * var(--p-z)); margin-top: calc(10px * var(--p-z)); font-size: calc(14px * var(--p-z)); }",
+    ".vol-m input { flex: 1; accent-color: var(--p-fg); height: calc(28px * var(--p-z)); }",
     ".cmd .lecture, .onglets button.on, button.fort { background: var(--p-bg2); color: var(--p-fg); border: 2px solid var(--p-fg); font-weight: 600; }",
     ".suivants { margin-top: calc(10px * var(--p-z)); }",
     ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
@@ -25420,7 +25423,10 @@
     precedent: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 5h2.4v14H6zM20 5v14L9.6 12z'/></svg>",
     suivant: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M15.6 5H18v14h-2.4zM4 5l10.4 7L4 19z'/></svg>",
     lecture: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 4.5v15l12.5-7.5z'/></svg>",
-    pause: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6.5 5h4v14h-4zM13.5 5h4v14h-4z'/></svg>"
+    pause: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6.5 5h4v14h-4zM13.5 5h4v14h-4z'/></svg>",
+    aleatoire: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M16 4h4v4h-2V7.4l-3.3 3.3-1.4-1.4L16.6 6H16zM4 6.6 5.4 5.2 18.6 18.4V17h2v4h-4v-2h1.2zM4 17.4l4.3-4.3 1.4 1.4L5.4 18.8z'/></svg>",
+    repetition: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z'/></svg>",
+    repetitionUn: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2zM11 9.5h1.6V15H11v-3.6l-1 .4v-1.3z'/></svg>"
   };
   function b2Icone(parent, nom, libelle, action, cls) {
     var b = b2Bouton(parent, "", action, cls);
@@ -25575,12 +25581,29 @@
       b2Icone(cmd, "precedent", "Précédent", () => this.commande("precedent"));
       b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
       b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
+      // 0.97.0 : aléatoire et boucle (Music Assistant : shuffle_set, repeat_set off → all → one).
+      var al = b2Icone(cmd, "aleatoire", e.aleatoire ? "Aléatoire : allumé" : "Aléatoire : éteint", () => this.commande("aleatoire"), e.aleatoire ? "on" : "");
+      al.setAttribute("aria-pressed", e.aleatoire ? "true" : "false");
+      var rep = e.repetition === "one" ? "repetitionUn" : "repetition";
+      var bo = b2Icone(cmd, rep, e.repetition === "one" ? "Boucle : ce titre" : e.repetition === "all" ? "Boucle : toute la file" : "Boucle : éteinte", () => this.commande("repetition"), e.repetition === "one" || e.repetition === "all" ? "on" : "");
+      bo.setAttribute("aria-pressed", e.repetition === "one" || e.repetition === "all" ? "true" : "false");
       // 0.90.1 : plus de − / + ; « Volume » ouvre la fenêtre des barres (toile-son.js) sur le mur.
       // 0.90.2 : là où l'écran Musique s'ouvre (la fenêtre du volume), « Ouvrir la musique » prend sa place : « Volume » n'y servait à rien.
       if (this.ctx.ouvrirMusique && !this.d.dansMusique) {
         b2Bouton(cmd, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
       } else {
         b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
+      }
+      // 0.97.0 : le volume de la musique elle-même (le lecteur), pas la fenêtre des barres du mur.
+      if (typeof e.volume === "number" && this.ctx.musique) {
+        var vl = el("label", "vol-m", c);
+        el("span", "", vl, "Volume");
+        var cur = el("input", "", vl);
+        cur.type = "range"; cur.min = "0"; cur.max = "100"; cur.step = "1"; cur.value = String(e.volume);
+        cur.setAttribute("aria-label", "Volume de la musique");
+        var vtx = el("span", "", vl, e.volume + " %");
+        cur.addEventListener("input", function () { vtx.textContent = cur.value + " %"; });
+        cur.addEventListener("change", () => this.commande("volume", Number(cur.value)));
       }
       if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = !(x.classList.contains("ouvrir-musique") && this.ctx.ouvrirMusique); }, this);
       var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
