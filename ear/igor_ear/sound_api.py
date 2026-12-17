@@ -15,7 +15,11 @@ qui échoue : 502 « son indisponible ». Le jeton n'est jamais journalisé.
   GET  /son
   POST /son/volume     {"cible": "general"|"tele"|"igor", "volume": 0..100}
   POST /son/muet       {"muet": bool}                  (le général)
-  POST /son/bluetooth  {"action": "allumer"|"eteindre"|"appairer"|"deconnecter"}
+  POST /son/bluetooth  {"action": "allumer"|"eteindre"|"appairer"|"deconnecter"
+                        |"casque"|"enceintes"}
+                       {"action": "connecter", "appareil": "AA:BB:CC:DD:EE:FF"}
+  (connecter : un casque déjà appairé, puis tout le son y part ; « casque » et
+  « enceintes » forcent la sortie ; voir casque.py)
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ import re
 import stat
 import threading
 
+from . import casque
 from .voix_volume import ecrire_volume_igor, lire_volume_igor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -41,7 +46,7 @@ READ_TIMEOUT = 5      # secondes, pour chaque lecture sur la socket
 NAME_MAX = 60
 TOKEN_MIN, TOKEN_MAX = 32, 128
 SINK = "@DEFAULT_AUDIO_SINK@"
-ACTIONS = {"allumer", "eteindre", "appairer", "deconnecter"}
+ACTIONS = {"allumer", "eteindre", "appairer", "deconnecter", "casque", "enceintes"}
 
 
 class SonIndisponible(Exception):
@@ -91,6 +96,12 @@ def get_general(so) -> tuple[int, bool]:
 
 
 def get_output(so) -> str:
+    try:
+        vers = casque.sortie(so)  # où va l'égaliseur, s'il existe
+    except Exception:  # noqa: BLE001 - la lecture de l'état ne doit pas échouer pour ça
+        vers = None
+    if vers:
+        return vers
     ok, out = so.run(["wpctl", "inspect", SINK])
     if ok and (re.search(r'device\.api\s*=\s*"bluez5"', out) or re.search(r'node\.name\s*=\s*"bluez_output', out)):
         return "casque"
@@ -121,7 +132,8 @@ def state(so) -> dict:
             "general": {"volume": volume, "muet": muet, "sortie": get_output(so)},
             "tele": {"volume": tele},
             "igor": {"volume": lire_volume_igor()},
-            "bluetooth": {"actif": bool(powered), "appareil": name or None}}
+            "bluetooth": {"actif": bool(powered), "appareil": name or None,
+                          "appareils": casque.appaires(so) if powered else []}}
 
 
 # ----- les actions (sous le verrou du contrôleur) -----
@@ -160,10 +172,28 @@ def act(so, route: str, body: dict) -> None:
         set_mute(so, body["muet"])  # idem : sans verrou, pour ne pas attendre la synchronisation
         log.info("Son API: général %s", "muet" if body["muet"] else "non muet")
     elif route == "/son/bluetooth":
+        if body.get("action") == "connecter":
+            if set(body) != {"action", "appareil"} or not isinstance(body["appareil"], str):
+                raise BadRequest("appareil")
+            with so.lock:
+                try:
+                    ok = casque.connecter(so, body["appareil"])
+                except ValueError:
+                    raise BadRequest("appareil") from None
+            if not ok:
+                raise SonIndisponible("connexion du casque")
+            log.info("Son API: casque connecté")
+            return
         if set(body) != {"action"} or not isinstance(body["action"], str) \
                 or body["action"] not in ACTIONS:
             raise BadRequest("action")
         action = body["action"]
+        if action in ("casque", "enceintes"):
+            with so.lock:
+                if not casque.basculer(so, action):
+                    raise SonIndisponible("sortie " + action)
+            log.info("Son API: sortie vers %s", action)
+            return
         with so.lock:
             if action in ("allumer", "eteindre"):
                 if not so.set_powered(action == "allumer"):
@@ -172,7 +202,7 @@ def act(so, route: str, body: dict) -> None:
             elif action == "appairer":
                 so.start_pairing()
             else:
-                so.disconnect()  # publie l'appareil dans Home Assistant
+                casque.deconnecter(so)  # le son revient aux enceintes ; publie l'appareil
         log.info("Son API: Bluetooth %s", action)
 
 

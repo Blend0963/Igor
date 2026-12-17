@@ -8,7 +8,9 @@
  *   POST /son/bluetooth {action}                       → Etat
  *
  *   Etat = {v: 1, general: {volume 0..100, muet, sortie: enceintes|casque}, tele: {volume 0..100 | null},
- *           bluetooth: {actif, appareil ≤ 60 | null}}
+ *           bluetooth: {actif, appareil ≤ 60 | null, appareils?: [{mac, nom ≤ 60, connecte}] ≤ 8}}
+ *   POST /son/bluetooth {action: "connecter", appareil: "AA:BB:CC:DD:EE:FF"} (un casque déjà appairé ;
+ *   tout le son y part) ; « casque » / « enceintes » forcent la sortie (chantier Bluetooth du mur, 17 déc. 2026)
  *
  * Réglages relus à CHAQUE appel (`clientDepuisEnv`) : `SON_URL` (réglage `son_url`, ou igor.env) et le secret
  * `SON_API_TOKEN` (`son_jeton`). `http://` seulement vers une adresse privée (10/8, 172.16/12, 192.168/16),
@@ -26,9 +28,12 @@ const REPONSE_MAX = 8 * 1024;
 export const JETON_SON = /^[\x21-\x7e]{32,128}$/;
 
 export type Cible = "general" | "tele" | "igor";
-export type ActionBluetooth = "allumer" | "eteindre" | "appairer" | "deconnecter";
+export type ActionBluetooth = "allumer" | "eteindre" | "appairer" | "deconnecter" | "casque" | "enceintes" | "connecter";
 export const CIBLES: readonly Cible[] = ["general", "tele", "igor"];
-export const ACTIONS_BLUETOOTH: readonly ActionBluetooth[] = ["allumer", "eteindre", "appairer", "deconnecter"];
+/** Les actions sans argument ; « connecter » prend une adresse (`MAC_BLUETOOTH`). */
+export const ACTIONS_BLUETOOTH: readonly ActionBluetooth[] = ["allumer", "eteindre", "appairer", "deconnecter", "casque", "enceintes"];
+export const MAC_BLUETOOTH = /^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$/;
+export interface AppareilBluetooth { mac: string; nom: string; connecte: boolean }
 
 export interface EtatSon {
   v: 1;
@@ -36,7 +41,8 @@ export interface EtatSon {
   tele: { volume: number | null };
   /** 0.94.1 : la voix d'Igor seule ; absent avec un igor-sound d'avant. */
   igor?: { volume: number | null };
-  bluetooth: { actif: boolean; appareil: string | null };
+  /** `appareils` : les casques appairés (absent avec un igor-sound d'avant). */
+  bluetooth: { actif: boolean; appareil: string | null; appareils?: AppareilBluetooth[] };
 }
 
 export class ErreurSon extends Error {
@@ -93,8 +99,20 @@ const etatSchema = z.object({
   general: z.object({ volume, muet: z.boolean(), sortie: z.enum(["enceintes", "casque"]) }),
   tele: z.object({ volume: volume.nullable() }),
   igor: z.object({ volume: volume.nullable() }).optional(),
-  bluetooth: z.object({ actif: z.boolean(), appareil: z.string().max(60).nullable() }),
+  bluetooth: z.object({ actif: z.boolean(), appareil: z.string().max(60).nullable(), appareils: z.array(z.unknown()).max(64).optional() }),
 });
+const appareilSchema = z.object({ mac: z.string().regex(MAC_BLUETOOTH), nom: z.string().max(60), connecte: z.boolean() });
+
+function lireAppareils(brut: unknown[]): AppareilBluetooth[] {
+  const out: AppareilBluetooth[] = [];
+  for (const x of brut) {
+    const a = appareilSchema.safeParse(x);
+    if (!a.success) continue;
+    out.push({ mac: a.data.mac.toUpperCase(), nom: texteNet(a.data.nom).slice(0, 60) || a.data.mac.toUpperCase(), connecte: a.data.connecte });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
 
 /** L'état du contrat, reconstruit champ par champ, ou undefined. */
 export function lireEtat(brut: unknown): EtatSon | undefined {
@@ -107,7 +125,7 @@ export function lireEtat(brut: unknown): EtatSon | undefined {
     general: { volume: e.general.volume, muet: e.general.muet, sortie: e.general.sortie },
     tele: { volume: e.tele.volume },
     ...(e.igor ? { igor: { volume: e.igor.volume } } : {}),
-    bluetooth: { actif: e.bluetooth.actif, appareil },
+    bluetooth: { actif: e.bluetooth.actif, appareil, ...(e.bluetooth.appareils ? { appareils: lireAppareils(e.bluetooth.appareils) } : {}) },
   };
 }
 
@@ -133,8 +151,8 @@ export class ClientSon {
   muet(muet: boolean): Promise<EtatSon> {
     return this.demander("POST", "/son/muet", { muet });
   }
-  bluetooth(action: ActionBluetooth): Promise<EtatSon> {
-    return this.demander("POST", "/son/bluetooth", { action });
+  bluetooth(action: ActionBluetooth, appareil?: string): Promise<EtatSon> {
+    return this.demander("POST", "/son/bluetooth", action === "connecter" ? { action, appareil } : { action });
   }
 
   private async demander(methode: "GET" | "POST", chemin: string, corps?: Record<string, unknown>): Promise<EtatSon> {

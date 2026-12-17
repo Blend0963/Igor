@@ -135,3 +135,27 @@ describe("le client", () => {
     s.closeAllConnections?.();
   });
 });
+
+describe("le casque (chantier Bluetooth du mur)", () => {
+  it("la liste des casques est relue champ par champ, 8 au plus, adresses bien formées seulement", () => {
+    const appareils = [
+      { mac: "00:11:22:33:44:55", nom: "Cas\u202eque", connecte: true, autre: 1 },
+      { mac: "pas une adresse", nom: "X", connecte: false },
+    ];
+    const e = lireEtat({ ...ETAT, bluetooth: { actif: true, appareil: "Casque", appareils } });
+    expect(e?.bluetooth.appareils).toEqual([{ mac: "00:11:22:33:44:55", nom: "Casque", connecte: true }]);
+    const neuf = Array.from({ length: 12 }, (_, i) => ({ mac: `00:11:22:33:44:${String(i).padStart(2, "0")}`, nom: "C", connecte: false }));
+    expect(lireEtat({ ...ETAT, bluetooth: { actif: true, appareil: null, appareils: neuf } })?.bluetooth.appareils).toHaveLength(8);
+    expect(lireEtat(ETAT)?.bluetooth.appareils).toBeUndefined();
+  });
+
+  it("connecter envoie l'adresse ; casque et enceintes sont des actions", async () => {
+    const f = await faux((_r, res) => json(res, 200, ETAT));
+    const c = new ClientSon({ base: f.base, jeton: JETON });
+    await c.bluetooth("connecter", "00:11:22:33:44:55");
+    await c.bluetooth("casque");
+    f.server.close();
+    expect(f.recus.map((r) => r.corps)).toEqual(['{"action":"connecter","appareil":"00:11:22:33:44:55"}', '{"action":"casque"}']);
+  });
+});
+

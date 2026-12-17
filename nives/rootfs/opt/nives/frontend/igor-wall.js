@@ -26233,7 +26233,14 @@
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
     ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
     ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
-    ".panneau-son .ligne.off { opacity: 0.4; }"
+    ".panneau-son .ligne.off { opacity: 0.4; }",
+    // Le casque (17 déc. 2026) : les casques appairés, « Connecter », puis Casque / Enceintes et Déconnecter.
+    ".panneau-son .casques { display: flex; flex-direction: column; gap: 12px; }",
+    ".panneau-son .casques[hidden] { display: none; }",
+    ".panneau-son .casques .ligne-c { display: flex; align-items: center; gap: 14px; min-height: 72px; }",
+    ".panneau-son .casques .nom-c { flex: 1; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".panneau-son .casques .nom-c.on { color: var(--t-amber); }",
+    ".panneau-son .casques button { font-size: 24px; padding: 0 26px; height: 64px; border-radius: 32px; }"
   ].join("\n");
   var TOILE_HP = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
 
@@ -26296,6 +26303,34 @@
         if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
       }).catch(function () {});
     }
+    // Les casques Bluetooth : montrés seulement par un igor-sound qui les liste.
+    var casques = el("div", "casques", p);
+    casques.hidden = true;
+    function bt(action, appareil) {
+      etatTx.textContent = action === "connecter" ? "Connexion du casque…" : "";
+      envoyer("bluetooth", appareil ? { action: action, appareil: appareil } : { action: action });
+    }
+    function dessinerCasques(e) {
+      var liste = e.bluetooth && e.bluetooth.appareils;
+      casques.hidden = !Array.isArray(liste) || !liste.length;
+      while (casques.firstChild) casques.removeChild(casques.firstChild);
+      if (casques.hidden) return;
+      var branche = liste.some(function (a) { return a.connecte; });
+      liste.forEach(function (a) {
+        var l = el("div", "ligne-c", casques);
+        el("span", "nom-c" + (a.connecte ? " on" : ""), l, a.nom);
+        if (a.connecte) {
+          var vers = e.general.sortie === "casque" ? "enceintes" : "casque";
+          var b1 = el("button", "vers-" + vers, l, vers === "casque" ? "Son dans le casque" : "Son sur les enceintes"); b1.type = "button";
+          b1.addEventListener("click", function () { bt(vers); });
+          var b2 = el("button", "deconnecter", l, "Déconnecter"); b2.type = "button";
+          b2.addEventListener("click", function () { bt("deconnecter"); });
+        } else if (!branche) {
+          var b3 = el("button", "connecter", l, "Connecter"); b3.type = "button";
+          b3.addEventListener("click", function () { bt("connecter", a.mac); });
+        }
+      });
+    }
     var bas = el("div", "bas", p);
     var muet = el("button", "muet", bas, "Muet"); muet.type = "button";
     var fermer = el("button", "", bas, "Fermer"); fermer.type = "button";
@@ -26318,6 +26353,7 @@
       if (e.general.sortie === "casque") dit.push("casque");
       if (e.bluetooth && e.bluetooth.appareil) dit.push(e.bluetooth.appareil);
       etatTx.textContent = dit.join(" · ");
+      dessinerCasques(e);
     }
     function lire(force) {
       if (!force && !ouvert && Date.now() - vuA < 60000) return;

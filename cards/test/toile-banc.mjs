@@ -209,6 +209,12 @@ export async function ouvrirMur(browser, opts = {}) {
       if (quoi === "volume" && b.cible === "general") site.son = { ...site.son, general: { ...site.son.general, volume: b.volume } };
       if (quoi === "volume" && b.cible === "tele") site.son = { ...site.son, tele: { volume: b.volume } };
       if (quoi === "muet") site.son = { ...site.son, general: { ...site.son.general, muet: b.muet } };
+      if (quoi === "bluetooth" && site.son.bluetooth.appareils) {
+        const bt = site.son.bluetooth;
+        if (b.action === "connecter") site.son = { ...site.son, general: { ...site.son.general, sortie: "casque" }, bluetooth: { ...bt, appareil: bt.appareils.find((a) => a.mac === b.appareil)?.nom ?? null, appareils: bt.appareils.map((a) => ({ ...a, connecte: a.mac === b.appareil })) } };
+        if (b.action === "enceintes" || b.action === "casque") site.son = { ...site.son, general: { ...site.son.general, sortie: b.action } };
+        if (b.action === "deconnecter") site.son = { ...site.son, general: { ...site.son.general, sortie: "enceintes" }, bluetooth: { ...bt, appareil: null, appareils: bt.appareils.map((a) => ({ ...a, connecte: false })) } };
+      }
       return json(site.son);
     }
     // Des routes de plus, propres à un essai (B2 : musique, bureau, pages…) : (chemin, méthode, corps, url) → [statut, corps] | undefined.

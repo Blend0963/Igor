@@ -190,6 +190,26 @@ const browser = await chromium.launch();
   await context.close();
 }
 
+// ---------- le casque Bluetooth (chantier du 17 décembre) ----------
+{
+  const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, igor: { volume: 70 },
+    bluetooth: { actif: true, appareil: null, appareils: [{ mac: "00:11:22:33:44:55", nom: "Casque d'essai", connecte: false }] } };
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, son });
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
+  await toucher(page, (r) => r.querySelector(".barre .son"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .connecter"));
+  check("casque : la liste montre le casque appairé avec « Connecter »", await dansToile(page, (r) => r.querySelector(".panneau-son .casques .nom-c").textContent === "Casque d'essai"));
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .connecter"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .vers-enceintes"));
+  await capture(page, "toile-casque.png");
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .vers-enceintes"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .vers-casque"));
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .deconnecter"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .connecter"));
+  check("casque : connecter, enceintes, déconnecter passent par /son/bluetooth", JSON.stringify(site.sonGestes.map((g) => g[1])) === JSON.stringify([{ action: "connecter", appareil: "00:11:22:33:44:55" }, { action: "enceintes" }, { action: "deconnecter" }]));
+  await context.close();
+}
+
 // ---------- le son de la maison ----------
 {
   const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, igor: { volume: 70 }, bluetooth: { actif: false, appareil: null } };
