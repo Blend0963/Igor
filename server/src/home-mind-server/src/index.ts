@@ -37,6 +37,7 @@ import { VoiceJournal } from "./memory/voice-journal.js";
 import { createSttDirect, createSttService, sttModelFor } from "./stt/stt-service.js";
 import { SttLocale, whisperAdresse } from "./stt/whisper-locale.js";
 import { createTtsService } from "./tts/tts-service.js";
+import { TtsLocale, piperAdresse } from "./tts/piper-locale.js";
 import { configureMediaStore } from "./llm/media-store.js";
 import { creerTitreNoteEnLigne, creerTitreNoteLocal } from "./notes/titre-ia.js";
 import { createTitleGenerator } from "./llm/thread-title.js";
@@ -154,13 +155,16 @@ if (stt) {
 }
 
 // Initialize TTS (optional — only when TTS_PROVIDER is set)
-const tts = createTtsService(config);
-if (tts) {
+// Le Piper de la maison d'abord (réglage `piper_url`), le fournisseur réglé en secours (tts/piper-locale.ts).
+const ttsSecours = createTtsService(config);
+const tts = ttsSecours || piperAdresse() ? new TtsLocale(ttsSecours) : null;
+if (piperAdresse()) console.log(`  TTS: Piper de la maison d'abord (${piperAdresse()}), ${ttsSecours ? `${config.ttsProvider} en secours` : "sans secours"}`);
+if (ttsSecours) {
   console.log(
     `  TTS: ${config.ttsProvider} / ${config.ttsProvider === "mistral" && config.ttsModel === "tts-1" ? "voxtral" : config.ttsModel} (voice: ${config.ttsVoice}` +
       `${config.ttsLanguage ? `, language: ${config.ttsLanguage}` : ""})`
   );
-} else {
+} else if (!piperAdresse()) {
   console.log("  TTS: disabled");
 }
 

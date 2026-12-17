@@ -13,7 +13,7 @@ describe("le schéma des réglages du cœur (K2)", () => {
     expect(new Set(cles).size).toBe(cles.length);
     for (const c of [
       "proprietaire", "ha_personnes", "prompt_voix", "prompt_fil", "prompt_code", "prompt", "memoire_apprentissage", "memoire_fil", "modele_extraction", "filtre_extraction",
-      "fournisseur", "modele", "modele_rapide", "modele_voix", "effort", "effort_fil", "jetons_max", "assist", "sobre", "local_url", "local_reponse", "local_entraine", "local_journal", "parole_entrainee",
+      "fournisseur", "modele", "modele_rapide", "effort", "effort_fil", "jetons_max", "assist", "sobre", "local_url", "parole_entrainee", "whisper_url", "piper_url", "piper_voix",
       "stt", "tts", "voix", "couper_parole",
       "veille", "veille_calme", "veille_max", "veille_vivante", "veille_entites", "veille_exclues", "modifs_config", "notifier", "contacts", "outils_exposes", "plan_expose", "plan_domaines", "maison_voix",
       "resume_heure", "resume_consigne", "couts_alerte", "tarifs", "prix_ocr",
@@ -226,6 +226,18 @@ describe("le magasin des réglages du cœur", () => {
     expect(lines.join("\n")).not.toMatch(/widget_sources/);
     expect(REGLAGES.some((r) => r.cle === "widget_sources" || r.famille === "Widget d'Igor")).toBe(false);
     expect(verifierValeur("widget_sources", "x").ok).toBe(false);
+  });
+
+  it("0.97.0 : les réglages des « mains » (modèle local des ordres) sont oubliés sans erreur ; la voix de Piper est réglable", () => {
+    writeFileSync(path.join(dir, "reglages.json"), JSON.stringify({ version: 1, valeurs: { voix: "Paul", modele_voix: "x", local_reponse: "online", local_entraine: true, local_journal: false }, historique: [] }));
+    const s = open();
+    expect(s.valeurs()).toEqual({ voix: "Paul" });
+    for (const c of ["modele_voix", "local_reponse", "local_entraine", "local_journal"]) expect(REGLAGES.some((r) => r.cle === c)).toBe(false);
+    expect(verifierValeur("piper_url", "http://192.0.2.2:8185").ok).toBe(true);
+    expect(verifierValeur("piper_url", "").ok).toBe(true);
+    expect(verifierValeur("piper_voix", "fr_FR-igor-medium").ok).toBe(true);
+    expect(verifierValeur("piper_voix", "").ok).toBe(true);
+    expect(verifierValeur("piper_voix", "a b;c").ok).toBe(false);
   });
 
   it("garde les 10 derniers états, sans valeur ni secret dans ce qu'il montre", () => {
