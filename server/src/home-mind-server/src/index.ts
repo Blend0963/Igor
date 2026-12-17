@@ -3,6 +3,7 @@ import type { Composition } from "./pieces/schema.js";
 import { extrasVoix } from "./site/mur/pieces-voix.js";
 import express from "express";
 import { journalDuCoeur } from "./journal/tampon.js";
+import { etatCle } from "./site/mur-types.js";
 import cors from "cors";
 import { createRequire } from "module";
 import path from "node:path";
@@ -526,6 +527,9 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   ...extrasVoix(config, () => mur),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   appelVoix: (question: string) => appelMaison?.entendre(question),
+  // La clé de la maison retirée de son socle : Assist et l'oreille ne répondent plus (site/key-gate.ts).
+  // Sans site (pas de lecteur d'états), il n'y a pas de clé : rien n'est verrouillé.
+  cleRetiree: () => b2LireEtat !== undefined && etatCle(b2LireEtat) !== "on",
   running,
   attachments,
 }));
