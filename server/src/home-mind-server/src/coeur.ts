@@ -22,6 +22,8 @@ import type { HaLink } from "./api/ha-link.js";
 import { mountHaLinkSiteRoutes } from "./site/ha-link-routes.js";
 import { Compteur, prevenirProprietaire, type ReglagesCouts } from "./site/couts.js";
 import { mountCouts, type CoutsDeps } from "./site/couts-routes.js";
+import { mountJournaux } from "./journal/routes.js";
+import { journalDuCoeur } from "./journal/tampon.js";
 import { mountModelesIa } from "./site/modeles-ia-routes.js";
 import { clientPiloteDepuisEnv } from "./ia/pilote.js";
 import { jetonsDeTour, noterDepense, setPuitsDepenses, type PorteCouts } from "./llm/depenses.js";
@@ -421,6 +423,8 @@ export class Coeur {
     if (this.memoireDeps) mountMemoire(router, this.memoireDeps, porte);
     if (this.rappelsDeps) mountRappels(router, this.rappelsDeps, porte);
     if (this.coutsDeps) mountCouts(router, this.coutsDeps, porte);
+    // La page « Journaux » : les 100 dernières lignes de chaque catégorie, propriétaire seulement.
+    mountJournaux(router, { tampon: journalDuCoeur, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     // La page « Modèles d'IA » (site/modeles-ia-routes.ts) : le mode, les rôles, les briques d'igor-pilote.
     mountModelesIa(router, {
       lire: (cle) => store?.valeur(cle),

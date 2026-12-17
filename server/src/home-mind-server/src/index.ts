@@ -2,6 +2,7 @@ import "dotenv/config";
 import type { Composition } from "./pieces/schema.js";
 import { extrasVoix } from "./site/mur/pieces-voix.js";
 import express from "express";
+import { journalDuCoeur } from "./journal/tampon.js";
 import cors from "cors";
 import { createRequire } from "module";
 import path from "node:path";
@@ -62,6 +63,8 @@ import { BalanceWatchJob } from "./jobs/balance-watch.js";
 const reglages = openAndApplySettings();
 
 // Load configuration
+// Les journaux du cœur, gardés aussi en mémoire pour la page « Journaux » (journal/tampon.ts).
+journalDuCoeur.capturer();
 const config = loadConfig();
 
 // Initialize components
@@ -819,7 +822,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont", "journaux"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));

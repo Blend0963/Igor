@@ -9,7 +9,7 @@ describe("la pièce onglet (contrat L4 ↔ L7)", () => {
   it("est un type de la v1, native, avec la liste fixe des onglets du mur", () => {
     expect(TYPES_PIECES).toContain("onglet");
     expect(sorteDe("onglet")).toBe("native");
-    expect([...ONGLETS_MUR]).toEqual(["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages", "bourse"]);
+    expect([...ONGLETS_MUR]).toEqual(["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "journaux", "reglages", "pages", "bourse"]);
   });
 
   it("ref : un identifiant de la liste, rien d'autre", () => {

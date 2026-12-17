@@ -23,6 +23,7 @@
     memoire: "M12 2 2 7l10 5 10-5zM3.5 11 2 12l10 5 10-5-1.5-1L12 15zm0 5L2 17l10 5 10-5-1.5-1L12 20z",
     sante: "M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z",
     sport: "M9 2h6v2H9zM12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 3h2v5h-2z",
+    journaux: "M5 4h14v2H5zm0 4h14v2H5zm0 4h10v2H5zm0 4h14v2H5z",
     couts: "M12 3C7 3 4 4.5 4 6.5v3C4 11.5 7 13 12 13s8-1.5 8-3.5v-3C20 4.5 17 3 12 3zM4 12v3c0 2 3 3.5 8 3.5s8-1.5 8-3.5v-3c0 2-3 3.5-8 3.5S4 14 4 12z",
     reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
@@ -38,7 +39,7 @@
     ["musique", "Musique", null], ["meteo", "Météo", null], ["agenda", "Agenda", "agenda"],
     ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Fils", "fils"],
     ["memoire", "Mémoire", "memoire"], ["sante", "Santé", "sante"], ["sport", "Sport", "sport"],
-    ["couts", "Coûts", "couts"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
+    ["couts", "Coûts", "couts"], ["journaux", "Journaux", "journaux"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
     ["bourse", "Bourse", null]
   ];
   var ONGLETS_ZOOM = 1.5;
