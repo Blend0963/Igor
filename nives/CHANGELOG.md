@@ -1,3 +1,7 @@
+## 0.97.2 — L'écran déporté en « Igor noir », choisi sur l'autoradio
+
+- **La carte de l'écran déporté peut redevenir tout noire** : dans les réglages de l'autoradio (Cet écran → Le guidage), « Carte de l'écran déporté » propose « Selon l'heure » (comme aujourd'hui) ou « Igor noir », le thème d'origine d'Igor, de jour comme de nuit. Cela ne touche que le téléphone posé sur son socle quand l'autoradio l'écoute ; Explorer garde ses couleurs. Igor relaie ce choix de l'autoradio au téléphone du même propriétaire, comme les autres gestes du trajet. Il faut l'application Igor à jour, sur l'autoradio et sur le téléphone.
+
 ## 0.97.1 — Les arrêts d'Explorer : toutes les lignes, le bon côté de la route ; l'œil d'Igor quand vous lui parlez ; le ciel heure par heure et les actualités pour le téléphone
 
 - **Un arrêt de bus ou de tram montre les passages de son côté de la route** : Igor lit le poteau touché, et non plus tout l'arrêt (les deux sens mélangés).
