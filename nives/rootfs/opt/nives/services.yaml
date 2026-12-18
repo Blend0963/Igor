@@ -73,6 +73,9 @@ listen:
       example: Je vous écoute
       selector:
         text:
+    discussion:
+      selector:
+        boolean:
 screen:
   fields:
     action:

@@ -24,6 +24,7 @@ A long sentence is not transcribed in full just to find the name: its first
 from __future__ import annotations
 
 import difflib
+import re
 import logging
 import time
 from collections import deque
@@ -80,8 +81,25 @@ MIN_LOGPROB = -1.0
 # name, only near certainty of no speech drops it.
 MAX_NO_SPEECH_NAME = 0.9
 
+# ----- le mode discussion (17 décembre 2026) -----
+# Ouvert à la voix (« Igor, on discute ? ») ou par le bouton du mur : chaque phrase est pour Igor, sans
+# le nom, dans la même conversation ; « merci » (ou « c'est tout »…) le termine, deux minutes de silence aussi.
+DISCUSSION_SECONDES = 120.0
+_DEBUT = re.compile(r"\b(mode discussion|on discute|discutons|on bavarde|parlons un peu|on parle un peu)\b")
+_FIN = re.compile(r"^(merci( beaucoup| bien)?|c ?est tout|c ?est bon|fin de (la )?discussion|au revoir|a plus tard|bonne nuit)$")
+
+
+def debut_discussion(text: str) -> bool:
+    return bool(_DEBUT.search(normalize(text)))
+
+
+def fin_discussion(text: str, names: tuple[str, ...] = ("igor",)) -> bool:
+    words = [w for w in normalize(text).replace(",", " ").replace("'", " ").split() if w not in names]
+    return len(words) <= 4 and bool(_FIN.match(" ".join(words)))
+
 
 @dataclass
+
 class Outcome:
     """What Igor did with a sentence sent to it."""
 
@@ -155,6 +173,7 @@ class Listener:
         # 0.96.0 (coupure.py) : la phrase qui a coupé la parole à Igor est pour lui.
         self._take_until = float("-inf")
         self._conversation: str | None = None
+        self._discussion_until = float("-inf")
 
     def _hear(self, audio: np.ndarray):
         if len(audio) <= LONG_S * RATE:
@@ -186,6 +205,22 @@ class Listener:
         log.info("Asked to listen: the next sentence, for %.0f s, is for Igor", seconds)
         if self.on_heard is not None:
             self.on_heard(True, seconds)
+
+    def start_discussion(self) -> None:
+        """Le mode discussion : chaque phrase est pour Igor, sans le nom, jusqu'à « merci » ou 2 min de silence."""
+        self._discussion_until = self.clock() + DISCUSSION_SECONDES
+        self._armed, self._armed_until = None, float("-inf")
+        log.info("Discussion mode: every sentence is for Igor for %.0f s", DISCUSSION_SECONDES)
+        if self.on_heard is not None:
+            self.on_heard(True, DISCUSSION_SECONDES)
+
+    def stop_discussion(self) -> None:
+        self._discussion_until = float("-inf")
+        self._followup_until = float("-inf")
+        self._conversation = None
+        log.info("Discussion mode: ended")
+        if self.on_heard is not None:
+            self.on_heard(False, None)
 
     def take_next(self, seconds: float = 30.0) -> None:
         """0.96.0 (coupure.py) : la prochaine phrase a coupé la parole à Igor ; elle est pour lui, sans le nom,
@@ -360,7 +395,8 @@ class Listener:
         entry.update(no_speech=round(heard.no_speech, 2), logprob=round(heard.logprob, 2))
 
         armed = self._armed is not None and began <= self._armed_until
-        followup_open = (self.followup and began <= self._followup_until) or began <= self._take_until
+        discussion = began <= self._discussion_until
+        followup_open = (self.followup and began <= self._followup_until) or began <= self._take_until or discussion
         self._take_until = float("-inf")
         send = audio
         echo = None if noise else self._own_voice(text)
@@ -374,6 +410,12 @@ class Listener:
             text = echo[1]
         if noise:
             accepted, reason = False, "noise"
+        elif discussion and fin_discussion(text, self.rules._plain_names):
+            # « Merci » : la discussion se termine, rien n'est envoyé.
+            self.stop_discussion()
+            entry.update(accepted=False, reason="discussion_end", text=text)
+            self._remember(now, text)
+            return entry
         elif (strict and (armed or (followup_open and not self.rules.name.search(normalize(text))))
               and not self._answer_like(text)):
             # Said without the name while a television sounds, in Igor's
@@ -385,6 +427,11 @@ class Listener:
         else:
             decision = self.rules.decide(text, since_igor_spoke=0.0 if followup_open else None)
             accepted, reason = decision.accepted, decision.reason
+            if discussion and reason == "followup":
+                reason = "discussion"
+            if accepted and reason == "name" and not discussion and debut_discussion(text):
+                self.start_discussion()
+                discussion = True
             if reason == "near_name" and strict:
                 accepted, reason = False, "near_name_media"
             elif reason == "near_name":
@@ -461,7 +508,7 @@ class Listener:
         entry["sent_s"] = round(len(send) / RATE, 2)
 
         # Act: the audio itself goes to Igor through the Assist pipeline.
-        conversation = self._conversation if reason == "followup" else None
+        conversation = self._conversation if reason in ("followup", "discussion") or (discussion and self._conversation) else None
         outcome = self.act(send, conversation)
         entry.update(sent=True, voxtral=outcome.heard, answer=outcome.speech)
         if outcome.error:
@@ -471,7 +518,13 @@ class Listener:
         called = reason == "name" and not strict and self.rules.short_call(text)
         if called:
             entry["short_call"] = True
-        if self.followup and (outcome.continue_conversation or called):
+        if discussion and self._discussion_until > float("-inf"):
+            # La discussion continue : la conversation est gardée, les deux minutes repartent après la réponse.
+            self._discussion_until = self.clock() + DISCUSSION_SECONDES
+            self._conversation = outcome.conversation_id or self._conversation
+            if self.on_heard is not None:
+                self.on_heard(True, DISCUSSION_SECONDES)
+        elif self.followup and (outcome.continue_conversation or called):
             # Igor asked a question (and has finished saying it): the answer
             # is taken without the name, and the tablet shows it listens.
             if called and not outcome.continue_conversation:

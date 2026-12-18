@@ -2214,12 +2214,16 @@
   // takes the next sentence with its own microphone, the one that hears the
   // room; without it (no igor-ear seen this last 3 minutes, an older Igor),
   // the satellite listens itself.
-  function talkToIgor(hass, satellite, message) {
+  // A long press on the tablet's microphone opens the discussion mode: the ear
+  // takes every sentence, without Igor's name, until « merci ».
+  function talkToIgor(hass, satellite, message, discussion) {
     var ear = hass.states["sensor.igor_ear"];
     var fresh = ear && ear.state === "on" && Date.now() - Date.parse(ear.last_updated) < 180000 &&
       (!ear.attributes.satellite || !satellite || ear.attributes.satellite === satellite);
     if (fresh && hass.services && hass.services.nives && hass.services.nives.listen) {
-      return hass.callService("nives", "listen", Object.assign({ message: message || "Je vous écoute" }, satellite ? { satellite: satellite } : {}));
+      var data = Object.assign({ message: message || (discussion ? "Je vous écoute, on discute" : "Je vous écoute") }, satellite ? { satellite: satellite } : {});
+      if (discussion) data.discussion = true;
+      return hass.callService("nives", "listen", data);
     }
     return hass.callService("assist_satellite", "start_conversation", { preannounce: false, start_message: message || "Je vous écoute..." }, { entity_id: satellite });
   }
@@ -2246,18 +2250,21 @@
         var mic = el("button", "mic", t);
         mic.type = "button";
         icon(mic, "mdi:microphone");
-        mic.addEventListener("click", (ev) => { ev.stopPropagation(); this.talk(); });
+        mic.title = "Appui long : mode discussion";
+        mic.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        mic.addEventListener("click", (ev) => ev.stopPropagation());
+        longPress(mic, () => this.talk(), () => this.talk(true));
       }
     }
-    talk() {
+    talk(discussion) {
       var c = this.config;
       if (!c.satellite || !this._hass) return;
       // A second press while Igor listens, thinks or answers cancels it.
       var sat = this._hass.states[c.satellite], igor = igorSensor(this._hass);
       var busy = (sat && ["listening", "processing", "responding"].indexOf(sat.state) >= 0) ||
         (igor && ["heard", "thinking", "answering"].indexOf(igor.state) >= 0);
-      if (busy) { cancelSatellite(this._hass, c.satellite, c.cancel_switch); return; }
-      talkToIgor(this._hass, c.satellite, c.start_message);
+      if (busy && !discussion) { cancelSatellite(this._hass, c.satellite, c.cancel_switch); return; }
+      talkToIgor(this._hass, c.satellite, discussion ? null : c.start_message, discussion === true);
     }
     toggle() { if (this.config.assist && this._hass) this._hass.callService("homeassistant", "toggle", {}, { entity_id: this.config.assist }); }
     update(hass) {
