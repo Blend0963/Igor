@@ -209,19 +209,24 @@ class _Upstream(Exception):
 
 @REGISTRY.route("GET", "/geo/transit", level="carte")
 async def transit(geo, request):
+    """Les passages d'un arrêt. [mode] : le mode de l'arrêt touché (bus, tram, subway, rer, train…). Un arrêt de bus
+    ou de tram se lit à son poteau (le côté de la route touché), une gare ou une station à sa zone d'arrêt ; les
+    passages des autres modes (le métro voisin) sont écartés, et toutes les lignes de l'arrêt sont données (`lines`)."""
     q = request.query
     lat, lon, name = num(q, "lat"), num(q, "lon"), str(q.get("name") or "").strip()[:80]
+    mode = str(q.get("mode") or "").strip().lower()[:20]
     if lat is None or lon is None:
         return _ok({"ok": False, "error": "lat, lon"}, 400)
     src = X.navitia_source(lon, lat, geo.opt("prim_key") or None, geo.opt("sncf_key") or None)
     if not src:
         return _ok({"ok": True, "enabled": False})
-    ck = f"t{lat:.4f},{lon:.4f},{X.norm(name)}"
+    ck = f"t{lat:.4f},{lon:.4f},{X.norm(name)},{mode}"
     hit = cached(geo, ck, 30)
     if hit is not None:
         return _ok(hit)
     base, headers = src
     which = "prim" if base == X.PRIM_BASE else "sncf"
+    poteau = X.FAMILLE_DE.get(mode) in ("bus", "tram")
 
     async def ask(path: str, params: dict[str, str]) -> Any:
         status, body, raw = await _get_json(geo, "GET", base + path, 8, params=params, headers=headers)
@@ -231,24 +236,40 @@ async def transit(geo, request):
         return body
 
     try:
-        sk = f"s{lat:.4f},{lon:.4f},{X.norm(name)}"
+        sk = f"s{lat:.4f},{lon:.4f},{X.norm(name)},{'p' if poteau else 'z'}"
         stop = cached(geo, sk, 86400)
         if stop is None:
-            stop = X.pick_stop_area(await ask(*X.nearby_path(lon, lat)), name) or {}
-            if not STOP_ID.match(str(stop.get("id") or "")):
-                stop = {}  # un identifiant étrange ne va jamais dans une adresse
-            keep(geo, sk, stop)
+            stop = {}
+            if poteau:
+                # Le poteau du côté touché, tout près (80 m) ; sinon la zone d'arrêt, comme avant.
+                p = X.pick_stop_point(await ask(*X.nearby_path(lon, lat, 80, "stop_point")), name) or {}
+                if STOP_ID.match(str(p.get("id") or "")):
+                    stop = {**p, "kind": "stop_points"}
+            if not stop:
+                a = X.pick_stop_area(await ask(*X.nearby_path(lon, lat)), name) or {}
+                if STOP_ID.match(str(a.get("id") or "")):
+                    stop = {**a, "kind": "stop_areas"}
+            keep(geo, sk, stop)  # un identifiant étrange ne va jamais dans une adresse
         if not stop.get("id"):
             geo.diag(which, True, f"aucun arrêt à 300 m de {lat:.5f},{lon:.5f}" + (f" (« {name} »)" if name else ""))
             return _ok(keep(geo, ck, {"ok": True, "enabled": True, "stop": None, "departures": []}))
-        deps = X.parse_departures(await ask(*X.departures_path(stop["id"])))
-        geo.diag(which, True, f"« {stop.get('name')} » : {len(deps['departures'])} départ(s)")
+        kind = stop.get("kind") or "stop_areas"
+        deps = X.parse_departures(await ask(*X.departures_path(stop["id"], kind)), mode=mode)
+        lk = f"l{stop['id']},{mode}"
+        lines = cached(geo, lk, 86400)
+        if lines is None:
+            try:
+                lines = keep(geo, lk, X.parse_lines(await ask(*X.lines_path(stop["id"], kind)), mode=mode))
+            except (_Upstream, *NET_ERRORS):
+                lines = []  # sans la liste des lignes, les passages suffisent
+        geo.diag(which, True, f"« {stop.get('name')} » : {len(deps['departures'])} départ(s), {len(lines)} ligne(s)")
     except _Upstream as err:
         return _ok({"ok": False, "enabled": True, "error": str(err)[:120]})
     except NET_ERRORS as err:
         geo.diag(which, False, f"injoignable : {type(err).__name__} {err}")
         return _ok({"ok": False, "enabled": True, "error": str(err)[:120]})
-    return _ok(keep(geo, ck, {"ok": True, "enabled": True, "stop": stop, "source": which, **deps}))
+    arret = {"id": stop["id"], "name": stop.get("name", "")}
+    return _ok(keep(geo, ck, {"ok": True, "enabled": True, "stop": arret, "source": which, "lines": lines, **deps}))
 
 
 @REGISTRY.route("POST", "/geo/elevation", level="carte")

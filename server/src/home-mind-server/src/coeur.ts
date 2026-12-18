@@ -69,6 +69,7 @@ import { LieuxMeteo } from "./site/meteo/lieux.js";
 import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
 import { mountBourse, ecrireFavorisBourse } from "./site/bourse-routes.js";
+import { mountActualites } from "./site/actualites-routes.js";
 import { Moments } from "./site/moments/moteur.js";
 import { mountMoment } from "./site/moments/route.js";
 import { AnnonceCleDegradee, mountCleDegradee, type CleDegradeeDeps } from "./site/cle-degradee.js";
@@ -448,6 +449,8 @@ export class Coeur {
       proprietaire: () => this.proprietaire(), log: this.log,
       ...(store ? { ecrireFavoris: (valeurs: string[], par: string) => ecrireFavorisBourse(store, valeurs, par) } : {}),
     }, porte);
+    // L'onglet « Actualités » de l'application (16 décembre) : les flux du mur, avec leurs liens.
+    mountActualites(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountSon(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
     // Les boutons ⚡ des pièces d'Igor (pieces/agir-routes.ts).

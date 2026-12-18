@@ -111,7 +111,7 @@ describe("le paquet v2 : le contrat exact", () => {
     expect(j.actions).toEqual([{ label: "Météo", ouvre: "meteo" }, { label: "Agenda", ouvre: "agenda" }]);
   });
 
-  it("Meteo2 : t, condition ≤ 30, lieu, heures ≤ 12 (h 0..23, t, pluie ≥ 0), vent, vigilance ; sans météo : null", async () => {
+  it("Meteo2 : t, condition ≤ 30, lieu, heures ≤ 12 (h 0..23, t, pluie ≥ 0, code, jour), vent, vigilance ; sans météo : null", async () => {
     m.meteo = { ...m.meteo!, vigilance: { couleur: "orange", risques: [{ nom: "Vent violent", couleur: "orange" }, { nom: "Pluie", couleur: "verte" }], fin: null, source: "ha" } };
     await moteur(m, { oneShot: false }).tourner();
     const me = paquetDe(m, TEL.id)!.meteo!;
@@ -120,7 +120,10 @@ describe("le paquet v2 : le contrat exact", () => {
     expect(me.vigilance).toEqual({ couleur: "orange", texte: "Vent violent" });
     expect(me.heures.length).toBe(12);
     for (const h of me.heures) {
-      expect(Object.keys(h).sort()).toEqual(["h", "pluie", "t"]);
+      expect(Object.keys(h).sort()).toEqual(["code", "h", "jour", "pluie", "t"]);
+      // Le ciel de l'heure (code WMO ou null, jour ou nuit) : la frise du widget dessine son icône.
+      expect(h.code === null || (Number.isInteger(h.code) && h.code >= 0 && h.code <= 99)).toBe(true);
+      expect(typeof h.jour).toBe("boolean");
       expect(Number.isInteger(h.h) && h.h >= 0 && h.h <= 23).toBe(true);
       expect(h.pluie).toBeGreaterThanOrEqual(0);
     }

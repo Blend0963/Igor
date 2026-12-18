@@ -1,25 +1,17 @@
   // ===== la conversation vocale (l'oreille d'Igor parle au cœur sans Home Assistant) =====
   // `/toile/etat` rend `vocal: {id, phase, demande}` (site/mur/ecoute.ts). Aucun écran de plus : le tour dit passe par LA page
-  // d'une demande écrite. « ecoute » : une pastille « Igor écoute… » ; « demande » : la page s'ouvre avec la phrase entendue
+  // d'une demande écrite. « ecoute » : le grand œil « Igor écoute » (toile-voix.js) ; « demande » : la page s'ouvre avec la phrase entendue
   // (comme après un envoi au clavier) et les pièces arrivent au fil du tour (`en_cours`) ; « fin » : le plan publié fait foi
   // (les pièces déjà posées restent, rien ne se double) ; « echec » : l'erreur d'une demande écrite, avec « Réessayer ».
   // « silence » (« tais-toi ») : la réponse affichée se ferme. Chaque tour (son `id`) n'est traité qu'une fois, quel que
   // soit le nombre de relectures.
   var TOILE_VOCAL_ERREUR = "Igor n'a pas pu répondre. Réessayez dans un instant.";
+  // « Igor » entendu : le grand œil (toile-voix.js) au lieu de la pastille d'avant.
   function toileEcoute(t) {
-    var parent = t.fenetres && t.fenetres.racine && t.fenetres.racine.parentNode;
-    if (!parent) return;
-    var vieille = parent.querySelector(".pastille-dite");
-    if (vieille) vieille.remove();
-    var p = el("div", "pastille-dite", parent);
-    p.setAttribute("role", "status");
-    toileOeil(p, false);
-    el("span", "", p, "Igor écoute…");
-    t.vocalPastille = p;
-    setTimeout(function () { p.remove(); }, 20000);
+    toileVoixEcoute(t);
   }
   function toileVocalDebut(t, id, q) {
-    if (t.vocalPastille) { t.vocalPastille.remove(); t.vocalPastille = null; }
+    toileVoixReflechit(t, q);
     t.fermerDemande();
     if (t.b2 && t.b2.ouvert()) t.b2.fermer();
     toileConfirmerAnnuler();
@@ -54,7 +46,7 @@
     if (v.phase === "silence") {
       if (t.vocalTaire !== v.id) {
         t.vocalTaire = v.id;
-        if (t.vocalPastille) { t.vocalPastille.remove(); t.vocalPastille = null; }
+        toileVoixArret(t);
         if (t.mode === "toile" && t.ici) t.accueil();
       }
       return true;
@@ -71,6 +63,7 @@
     toileVocalFin(t);
     var plan = v.phase === "fin" && etat.plan && typeof etat.plan === "object" ? etat.plan : null;
     if (!plan) {
+      toileVoixArret(t);
       t.composer(false);
       t.conversation.fini();
       t.montrerErreur(TOILE_VOCAL_ERREUR, q);
@@ -82,5 +75,6 @@
     if (!t.conversation.publier(plan, q)) t.afficherPlan(plan, q);
     else t.conversation.ouvrir();
     t.resterIci();
+    toileVoixParle(t, plan.phrase);
     return true;
   }

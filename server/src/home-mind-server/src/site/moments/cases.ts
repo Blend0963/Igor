@@ -4,7 +4,7 @@
  *
  *   {v: 2, a: ms, liste: [Moment v1] ≤ 5, meteo: Meteo2 | null, cases: Case[] ≤ 4}
  *   Meteo2 = {t: °C|null, condition: ≤ 30|null, lieu: "ici"|"maison",
- *             heures: [{h: 0..23, t: °C, pluie: mm ≥ 0}] ≤ 12, vent: km/h|null,
+ *             heures: [{h: 0..23, t: °C, pluie: mm ≥ 0, code: WMO|null, jour: bool}] ≤ 12, vent: km/h|null,
  *             vigilance: {couleur: "jaune"|"orange"|"rouge", texte ≤ 60}|null}
  *   Case = {id ≤ 40, type, ton, titre ≤ 24, texte ≤ 40, large: bool, apparu: ms, ouvre: texte|null,
  *           jauge?: {valeur, normal, unite ≤ 6, min, max, courbe ≤ 12}, avancement?: 0..1}
@@ -32,7 +32,7 @@ export interface Meteo2 {
   t: number | null;
   condition: string | null;
   lieu: "ici" | "maison";
-  heures: Array<{ h: number; t: number; pluie: number }>;
+  heures: Array<{ h: number; t: number; pluie: number; code: number | null; jour: boolean }>;
   vent: number | null;
   vigilance: { couleur: "jaune" | "orange" | "rouge"; texte: string } | null;
 }
@@ -60,7 +60,8 @@ export function meteo2(m: Meteo | null, lieu: "ici" | "maison", now: number, tz:
   const heures = m.heures
     .filter((x) => x.t >= now - 3_600_000 && typeof x.temp === "number")
     .slice(0, HEURES_MAX)
-    .map((x) => ({ h: heureLocale(x.t, tz), t: r1(x.temp as number), pluie: Math.max(0, r1(x.pluieMm ?? 0)) }));
+    // Le ciel de l'heure (code WMO, jour ou nuit) : la frise du widget en dessine l'icône (16 décembre).
+    .map((x) => ({ h: heureLocale(x.t, tz), t: r1(x.temp as number), pluie: Math.max(0, r1(x.pluieMm ?? 0)), code: x.code ?? null, jour: x.jour !== false }));
   const v = m.vigilance;
   let vigilance: Meteo2["vigilance"] = null;
   if (v && v.couleur !== "verte") {

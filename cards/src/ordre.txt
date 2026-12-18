@@ -152,6 +152,7 @@ wall/toile/toile-musique.js
 wall/toile/toile-fenetres.js
 wall/toile/toile-conversation.js
 wall/toile/toile-dite.js
+wall/toile/toile-voix.js
 wall/toile/toile-vocal.js
 wall/toile/toile-meteo.js
 wall/toile/toile-maj.js
