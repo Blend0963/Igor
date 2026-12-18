@@ -1,7 +1,7 @@
 import { sectionMaison, sectionMaisonParole } from "./maison-adresse.js";
 import { demandeDeSilence } from "./silence.js";
 import { appelRepete, CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte, finMuette, historiqueAlterne, outilsCourts, paroleEntrainee, raisonDeBascule, sansBalises } from "./parole-entrainee.js";
-import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
+import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, raisonDeRepli, type RaisonEnLigne, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -377,6 +377,8 @@ export class OpenAIChatEngine implements IChatEngine {
     let paroleTour = local ? undefined : parole;
     // La parole n'a pas répondu à temps : le modèle en ligne a pris le tour (la réponse le dit, champ `repli`).
     let repli = false;
+    // Pourquoi le tour est passé en ligne (ligne `[temps]`, raison=) : la demande, ou la panne de la parole.
+    let raisonEnLigne: RaisonEnLigne | undefined = aiguille ? "demande_lourde" : undefined;
     // Qui a dit la réponse : la maison (les mains seules, la parole) ou le modèle en ligne.
     let reponduLocal = false;
 
@@ -817,6 +819,7 @@ export class OpenAIChatEngine implements IChatEngine {
             retenirParole(conversationId || effectiveConversationId || "assist", demande);
             void rechaufferParole(demande);
           }
+          raisonEnLigne = raisonDeRepli(error);
           versEnLigne();
         }
         console.warn(`[route] ${model} failed (${error instanceof Error ? error.message : error}); using ${this.config.llmModel}`);
@@ -984,6 +987,7 @@ export class OpenAIChatEngine implements IChatEngine {
           const raison = raisonDeBascule(done) ?? appelRepete(done, appelsVus);
           if (raison) {
             console.log(`[parole] bascule en ligne : ${raison}`);
+            raisonEnLigne = "bascule";
             versEnLigne();
           }
         }
@@ -1073,7 +1077,10 @@ export class OpenAIChatEngine implements IChatEngine {
             ...(parole ? { parole } : {}),
           });
           turnUsage.add(reply.usage);
-          if (reply.repli) repli = true;
+          if (reply.repli) {
+            repli = true;
+            raisonEnLigne ??= "delai";
+          }
           if (reply.parole) reponduLocal = true;
           trace.push(reply.parole
             ? { step: "parole", detail: `${parole!.model} · ligne « >${tag} »`, ms: Date.now() - onlineStart, where: "local" }
@@ -1155,7 +1162,7 @@ export class OpenAIChatEngine implements IChatEngine {
     if (!local && paroleTour) reponduLocal = true;
     const modeleTour: "local" | "en_ligne" = reponduLocal ? "local" : "en_ligne";
     // La mesure du temps (lot 2) : chaque tour dit, pour comparer avant et après le passage en local.
-    if (!written && (isVoice || request.spoken === true)) console.log(ligneTemps(modeleTour, Date.now() - startedAt, repli));
+    if (!written && (isVoice || request.spoken === true)) console.log(ligneTemps(modeleTour, Date.now() - startedAt, repli, raisonEnLigne));
 
     // 6. Store assistant response
     if (effectiveConversationId && (responseText || silentRecord)) {

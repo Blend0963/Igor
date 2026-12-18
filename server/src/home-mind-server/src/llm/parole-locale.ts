@@ -149,8 +149,8 @@ export function clientParole(url: string, cle: string | undefined): OpenAI {
 }
 
 /** La ligne du journal qui compare les temps avant et après le passage en local. */
-export function ligneTemps(modele: "local" | "en_ligne", ms: number, repli = false): string {
-  return `[temps] voix modele=${modele} ms=${Math.max(0, Math.round(ms))}${repli ? " repli=en_ligne" : ""}`;
+export function ligneTemps(modele: "local" | "en_ligne", ms: number, repli = false, raison?: RaisonEnLigne): string {
+  return `[temps] voix modele=${modele} ms=${Math.max(0, Math.round(ms))}${repli ? " repli=en_ligne" : ""}${raison && modele === "en_ligne" ? ` raison=${raison}` : ""}`;
 }
 
 /** Jetons estimés d'un texte (≈ 3,5 caractères par jeton en français). */
@@ -190,6 +190,21 @@ export function ligneLecture(timings: unknown): string | null {
 export const RECHAUFFAGE_DELAI_MS = 180_000;
 
 let rechauffageEnCours = false;
+
+/**
+ * Pourquoi un tour dit à voix haute est passé au modèle en ligne (ligne `[temps]`, `raison=`) :
+ * `delai` (pas un mot en 8 s), `injoignable` (serveur de la parole éteint ou hors réseau), `erreur` (autre panne),
+ * `demande_lourde` (un outil retiré à la parole : automatisations, voiture, historique…), `bascule` (la voix
+ * entraînée a rendu la main : balises, appel répété).
+ */
+export type RaisonEnLigne = "delai" | "injoignable" | "erreur" | "demande_lourde" | "bascule";
+
+/** La raison d'une panne de la parole. */
+export function raisonDeRepli(e: unknown): RaisonEnLigne {
+  if (delaiDepasse(e)) return "delai";
+  if (e instanceof Error && (e.name === "APIConnectionError" || /ECONNREFUSED|EHOSTUNREACH|ENOTFOUND|connection/i.test(e.message))) return "injoignable";
+  return "erreur";
+}
 
 /** Vrai pour une parole qui n'a pas répondu à temps (et seulement cela : une erreur de taille ne se réchauffe pas). */
 export function delaiDepasse(e: unknown): boolean {

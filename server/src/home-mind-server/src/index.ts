@@ -2,6 +2,8 @@ import "dotenv/config";
 import type { Composition } from "./pieces/schema.js";
 import { extrasVoix } from "./site/mur/pieces-voix.js";
 import express from "express";
+import { journalDuCoeur } from "./journal/tampon.js";
+import { etatCle } from "./site/mur-types.js";
 import cors from "cors";
 import { createRequire } from "module";
 import path from "node:path";
@@ -37,6 +39,7 @@ import { VoiceJournal } from "./memory/voice-journal.js";
 import { createSttDirect, createSttService, sttModelFor } from "./stt/stt-service.js";
 import { SttLocale, whisperAdresse } from "./stt/whisper-locale.js";
 import { createTtsService } from "./tts/tts-service.js";
+import { TtsLocale, piperAdresse } from "./tts/piper-locale.js";
 import { configureMediaStore } from "./llm/media-store.js";
 import { creerTitreNoteEnLigne, creerTitreNoteLocal } from "./notes/titre-ia.js";
 import { createTitleGenerator } from "./llm/thread-title.js";
@@ -61,6 +64,8 @@ import { BalanceWatchJob } from "./jobs/balance-watch.js";
 const reglages = openAndApplySettings();
 
 // Load configuration
+// Les journaux du cœur, gardés aussi en mémoire pour la page « Journaux » (journal/tampon.ts).
+journalDuCoeur.capturer();
 const config = loadConfig();
 
 // Initialize components
@@ -154,13 +159,16 @@ if (stt) {
 }
 
 // Initialize TTS (optional — only when TTS_PROVIDER is set)
-const tts = createTtsService(config);
-if (tts) {
+// Le Piper de la maison d'abord (réglage `piper_url`), le fournisseur réglé en secours (tts/piper-locale.ts).
+const ttsSecours = createTtsService(config);
+const tts = ttsSecours || piperAdresse() ? new TtsLocale(ttsSecours) : null;
+if (piperAdresse()) console.log(`  TTS: Piper de la maison d'abord (${piperAdresse()}), ${ttsSecours ? `${config.ttsProvider} en secours` : "sans secours"}`);
+if (ttsSecours) {
   console.log(
     `  TTS: ${config.ttsProvider} / ${config.ttsProvider === "mistral" && config.ttsModel === "tts-1" ? "voxtral" : config.ttsModel} (voice: ${config.ttsVoice}` +
       `${config.ttsLanguage ? `, language: ${config.ttsLanguage}` : ""})`
   );
-} else {
+} else if (!piperAdresse()) {
   console.log("  TTS: disabled");
 }
 
@@ -519,6 +527,9 @@ app.use("/api", createRouter(llm, memory, "shodh", version, config.customPrompt,
   ...extrasVoix(config, () => mur),
   voix: (etape: "debut" | "fin", reponse?: string) => b2?.voix(etape, reponse),
   appelVoix: (question: string) => appelMaison?.entendre(question),
+  // La clé de la maison retirée de son socle : Assist et l'oreille ne répondent plus (site/key-gate.ts).
+  // Sans site (pas de lecteur d'états), il n'y a pas de clé : rien n'est verrouillé.
+  cleRetiree: () => b2LireEtat !== undefined && etatCle(b2LireEtat) !== "on",
   running,
   attachments,
 }));
@@ -815,7 +826,7 @@ if (siteRolesFile && siteProxies.length) {
     // « Réglages d'Igor » : une page du site comme « Appareils » (public/site/reglages.html) ; ses données
     // passent par /site/api/reglages/*, qui vérifie le droit (site/settings-keys.ts).
     // Les pages du cœur (fils, mémoire, rappels, coûts) : même façon ; leurs données passent par /site/api/*.
-    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont"]) {
+    for (const page of ["reglages", "fils", "memoire", "rappels", "couts", "sante", "agenda", "notes", "pont", "journaux"]) {
       app.get(`/site/${page}`, (_req, res) => {
         res.setHeader("Cache-Control", "no-store");
         res.sendFile(path.join(publicDir, "site", `${page}.html`));

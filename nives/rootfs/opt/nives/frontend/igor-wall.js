@@ -2214,12 +2214,16 @@
   // takes the next sentence with its own microphone, the one that hears the
   // room; without it (no igor-ear seen this last 3 minutes, an older Igor),
   // the satellite listens itself.
-  function talkToIgor(hass, satellite, message) {
+  // A long press on the tablet's microphone opens the discussion mode: the ear
+  // takes every sentence, without Igor's name, until « merci ».
+  function talkToIgor(hass, satellite, message, discussion) {
     var ear = hass.states["sensor.igor_ear"];
     var fresh = ear && ear.state === "on" && Date.now() - Date.parse(ear.last_updated) < 180000 &&
       (!ear.attributes.satellite || !satellite || ear.attributes.satellite === satellite);
     if (fresh && hass.services && hass.services.nives && hass.services.nives.listen) {
-      return hass.callService("nives", "listen", Object.assign({ message: message || "Je vous écoute" }, satellite ? { satellite: satellite } : {}));
+      var data = Object.assign({ message: message || (discussion ? "Je vous écoute, on discute" : "Je vous écoute") }, satellite ? { satellite: satellite } : {});
+      if (discussion) data.discussion = true;
+      return hass.callService("nives", "listen", data);
     }
     return hass.callService("assist_satellite", "start_conversation", { preannounce: false, start_message: message || "Je vous écoute..." }, { entity_id: satellite });
   }
@@ -2246,18 +2250,21 @@
         var mic = el("button", "mic", t);
         mic.type = "button";
         icon(mic, "mdi:microphone");
-        mic.addEventListener("click", (ev) => { ev.stopPropagation(); this.talk(); });
+        mic.title = "Appui long : mode discussion";
+        mic.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+        mic.addEventListener("click", (ev) => ev.stopPropagation());
+        longPress(mic, () => this.talk(), () => this.talk(true));
       }
     }
-    talk() {
+    talk(discussion) {
       var c = this.config;
       if (!c.satellite || !this._hass) return;
       // A second press while Igor listens, thinks or answers cancels it.
       var sat = this._hass.states[c.satellite], igor = igorSensor(this._hass);
       var busy = (sat && ["listening", "processing", "responding"].indexOf(sat.state) >= 0) ||
         (igor && ["heard", "thinking", "answering"].indexOf(igor.state) >= 0);
-      if (busy) { cancelSatellite(this._hass, c.satellite, c.cancel_switch); return; }
-      talkToIgor(this._hass, c.satellite, c.start_message);
+      if (busy && !discussion) { cancelSatellite(this._hass, c.satellite, c.cancel_switch); return; }
+      talkToIgor(this._hass, c.satellite, discussion ? null : c.start_message, discussion === true);
     }
     toggle() { if (this.config.assist && this._hass) this._hass.callService("homeassistant", "toggle", {}, { entity_id: this.config.assist }); }
     update(hass) {
@@ -6752,7 +6759,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.96.1";
+  var GPS_CARD_VERSION = "0.97.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -25396,6 +25403,9 @@
     ".cmd button { min-width: calc(52px * var(--p-z)); font-size: calc(18px * var(--p-z)); display: inline-grid; place-items: center; }",
     ".cmd svg { width: calc(20px * var(--p-z)); height: calc(20px * var(--p-z)); fill: currentColor; display: block; }",
     // « Choisi » et « fort » : le style commun du mur (toile-style.js TOILE_CHOISI), sans inversion en blanc.
+    ".cmd button.on { color: var(--p-ac, #f0b44c); border-color: currentColor; }",
+    ".vol-m { display: flex; align-items: center; gap: calc(10px * var(--p-z)); margin-top: calc(10px * var(--p-z)); font-size: calc(14px * var(--p-z)); }",
+    ".vol-m input { flex: 1; accent-color: var(--p-fg); height: calc(28px * var(--p-z)); }",
     ".cmd .lecture, .onglets button.on, button.fort { background: var(--p-bg2); color: var(--p-fg); border: 2px solid var(--p-fg); font-weight: 600; }",
     ".suivants { margin-top: calc(10px * var(--p-z)); }",
     ".suivants .t { color: var(--p-dim); font-size: calc(13px * var(--p-z)); margin-bottom: calc(4px * var(--p-z)); }",
@@ -25420,7 +25430,10 @@
     precedent: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 5h2.4v14H6zM20 5v14L9.6 12z'/></svg>",
     suivant: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M15.6 5H18v14h-2.4zM4 5l10.4 7L4 19z'/></svg>",
     lecture: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 4.5v15l12.5-7.5z'/></svg>",
-    pause: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6.5 5h4v14h-4zM13.5 5h4v14h-4z'/></svg>"
+    pause: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6.5 5h4v14h-4zM13.5 5h4v14h-4z'/></svg>",
+    aleatoire: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M16 4h4v4h-2V7.4l-3.3 3.3-1.4-1.4L16.6 6H16zM4 6.6 5.4 5.2 18.6 18.4V17h2v4h-4v-2h1.2zM4 17.4l4.3-4.3 1.4 1.4L5.4 18.8z'/></svg>",
+    repetition: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z'/></svg>",
+    repetitionUn: "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2zM11 9.5h1.6V15H11v-3.6l-1 .4v-1.3z'/></svg>"
   };
   function b2Icone(parent, nom, libelle, action, cls) {
     var b = b2Bouton(parent, "", action, cls);
@@ -25575,12 +25588,29 @@
       b2Icone(cmd, "precedent", "Précédent", () => this.commande("precedent"));
       b2Icone(cmd, e.etat === "lecture" ? "pause" : "lecture", e.etat === "lecture" ? "Pause" : "Lecture", () => this.commande("basculer"), "lecture");
       b2Icone(cmd, "suivant", "Suivant", () => this.commande("suivant"));
+      // 0.97.0 : aléatoire et boucle (Music Assistant : shuffle_set, repeat_set off → all → one).
+      var al = b2Icone(cmd, "aleatoire", e.aleatoire ? "Aléatoire : allumé" : "Aléatoire : éteint", () => this.commande("aleatoire"), e.aleatoire ? "on" : "");
+      al.setAttribute("aria-pressed", e.aleatoire ? "true" : "false");
+      var rep = e.repetition === "one" ? "repetitionUn" : "repetition";
+      var bo = b2Icone(cmd, rep, e.repetition === "one" ? "Boucle : ce titre" : e.repetition === "all" ? "Boucle : toute la file" : "Boucle : éteinte", () => this.commande("repetition"), e.repetition === "one" || e.repetition === "all" ? "on" : "");
+      bo.setAttribute("aria-pressed", e.repetition === "one" || e.repetition === "all" ? "true" : "false");
       // 0.90.1 : plus de − / + ; « Volume » ouvre la fenêtre des barres (toile-son.js) sur le mur.
       // 0.90.2 : là où l'écran Musique s'ouvre (la fenêtre du volume), « Ouvrir la musique » prend sa place : « Volume » n'y servait à rien.
       if (this.ctx.ouvrirMusique && !this.d.dansMusique) {
         b2Bouton(cmd, "Ouvrir la musique", () => this.ctx.ouvrirMusique()).className = "ouvrir-musique";
       } else {
         b2Bouton(cmd, "Volume", () => { try { window.dispatchEvent(new CustomEvent("igor-mur-volume")); } catch (e) { /* pas de fenêtre ici */ } }).setAttribute("aria-label", "Volume");
+      }
+      // 0.97.0 : le volume de la musique elle-même (le lecteur), pas la fenêtre des barres du mur.
+      if (typeof e.volume === "number" && this.ctx.musique) {
+        var vl = el("label", "vol-m", c);
+        el("span", "", vl, "Volume");
+        var cur = el("input", "", vl);
+        cur.type = "range"; cur.min = "0"; cur.max = "100"; cur.step = "1"; cur.value = String(e.volume);
+        cur.setAttribute("aria-label", "Volume de la musique");
+        var vtx = el("span", "", vl, e.volume + " %");
+        cur.addEventListener("input", function () { vtx.textContent = cur.value + " %"; });
+        cur.addEventListener("change", () => this.commande("volume", Number(cur.value)));
       }
       if (!this.ctx.musique) cmd.querySelectorAll("button").forEach(function (x) { x.disabled = !(x.classList.contains("ouvrir-musique") && this.ctx.ouvrirMusique); }, this);
       var s = (Array.isArray(this.d.suivants) ? this.d.suivants : []).slice(0, this.hasAttribute("grand") ? 6 : 3);
@@ -26210,7 +26240,22 @@
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
     ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
     ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
-    ".panneau-son .ligne.off { opacity: 0.4; }"
+    ".panneau-son .ligne.off { opacity: 0.4; }",
+    // Le casque (17 déc. 2026) : les casques appairés, « Connecter », puis Casque / Enceintes et Déconnecter.
+    ".panneau-son .casques { display: flex; flex-direction: column; gap: 12px; }",
+    ".panneau-son .casques[hidden] { display: none; }",
+    ".panneau-son .casques .ligne-c { display: flex; align-items: center; gap: 14px; min-height: 72px; }",
+    ".panneau-son .casques .nom-c { flex: 1; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".panneau-son .casques .nom-c.on { color: var(--t-amber); }",
+    ".panneau-son .casques button { font-size: 24px; padding: 0 26px; height: 64px; border-radius: 32px; }",
+    // L'appli Bluetooth (18 déc. 2026) : rechercher, appairer, oublier, qualité musique.
+    ".panneau-son .casques .tete-c { display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques .tete-c .titre-c { flex: 1; }",
+    ".panneau-son .casques .qualite { font-size: 22px; padding: 6px 16px; border-radius: 20px; border: 1px solid currentColor; }",
+    ".panneau-son .casques .qualite.tel { color: var(--t-amber); }",
+    ".panneau-son .casques .sous-c { font-size: 22px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques .bat { font-size: 22px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques button.oublier.confirmer { color: var(--t-amber); border-color: var(--t-amber); }"
   ].join("\n");
   var TOILE_HP = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
 
@@ -26273,6 +26318,76 @@
         if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
       }).catch(function () {});
     }
+    // Les casques Bluetooth : montrés seulement par un igor-sound qui les liste.
+    var casques = el("div", "casques", p);
+    casques.hidden = true;
+    var ATTENTE = { connecter: "Connexion…", appairer: "Appairage… (jusqu'à 40 s)", oublier: "Oubli…", rechercher: "Recherche…", musique: "Qualité musique…" };
+    function bt(action, appareil) {
+      etatTx.textContent = ATTENTE[action] || "";
+      envoyer("bluetooth", appareil ? { action: action, appareil: appareil } : { action: action });
+    }
+    function btn(l, cls, texte, f) { var b = el("button", cls, l, texte); b.type = "button"; b.addEventListener("click", f); return b; }
+    function barres(signal) { return signal >= -60 ? "▮▮▮" : signal >= -75 ? "▮▮▯" : "▮▯▯"; }
+    var suivi = null;
+    function dessinerCasques(e) {
+      var b = e.bluetooth || {};
+      var liste = Array.isArray(b.appareils) ? b.appareils : [];
+      var appli = typeof b.adaptateur === "boolean";   // un igor-sound qui a l'appli Bluetooth
+      casques.hidden = appli ? false : !liste.length;
+      while (casques.firstChild) casques.removeChild(casques.firstChild);
+      if (suivi) { clearTimeout(suivi); suivi = null; }
+      if (casques.hidden) return;
+      if (appli) {
+        var tete = el("div", "tete-c", casques);
+        el("span", "titre-c", tete, "Bluetooth");
+        if (b.adaptateur === false) {
+          el("div", "sous-c", casques, "Adaptateur des casques à régler sur la machine du son");
+          return;
+        }
+        if (b.qualite && b.qualite.profil === "telephone") {
+          el("span", "qualite tel", tete, "Qualité téléphone");
+          btn(tete, "musique", "Repasser en qualité musique", function () { bt("musique"); });
+        } else if (b.qualite && b.qualite.profil === "musique") {
+          el("span", "qualite", tete, "Musique" + (b.qualite.codec ? " · " + b.qualite.codec : ""));
+        }
+        var r = btn(tete, "rechercher", b.recherche ? "Recherche…" : "Rechercher", function () { bt("rechercher"); });
+        r.disabled = !!b.recherche;
+        // Pendant la recherche, la liste se relit toutes les 3 s.
+        if (b.recherche && ouvert) suivi = setTimeout(function () { suivi = null; lire(true); }, 3000);
+      }
+      var branche = liste.some(function (a) { return a.connecte; });
+      liste.forEach(function (a) {
+        var l = el("div", "ligne-c", casques);
+        el("span", "nom-c" + (a.connecte ? " on" : ""), l, a.nom);
+        if (typeof a.batterie === "number") el("span", "bat", l, a.batterie + " %");
+        if (a.connecte) {
+          var vers = e.general.sortie === "casque" ? "enceintes" : "casque";
+          btn(l, "vers-" + vers, vers === "casque" ? "Son dans le casque" : "Son sur les enceintes", function () { bt(vers); });
+          btn(l, "deconnecter", "Déconnecter", function () { bt("deconnecter", appli ? a.mac : null); });
+        } else {
+          if (!branche) btn(l, "connecter", "Connecter", function () { bt("connecter", a.mac); });
+          if (appli) {
+            // Oublier : un second appui confirme (3 s).
+            var o2 = btn(l, "oublier", "Oublier", function () {
+              if (o2.classList.contains("confirmer")) { bt("oublier", a.mac); return; }
+              o2.classList.add("confirmer"); o2.textContent = "Oublier ?";
+              setTimeout(function () { o2.classList.remove("confirmer"); o2.textContent = "Oublier"; }, 3000);
+            });
+          }
+        }
+      });
+      if (!appli) return;
+      if (!liste.length) el("div", "sous-c", casques, "Aucun casque appairé : touchez « Rechercher », et mettez le casque en mode appairage.");
+      var trouves = Array.isArray(b.trouves) ? b.trouves : [];
+      if (trouves.length) el("div", "sous-c", casques, "À proximité");
+      trouves.forEach(function (t) {
+        var l = el("div", "ligne-c trouve", casques);
+        el("span", "nom-c", l, t.nom);
+        el("span", "bat", l, barres(t.signal));
+        btn(l, "appairer", "Appairer", function () { bt("appairer", t.mac); });
+      });
+      if (b.recherche && !trouves.length) el("div", "sous-c", casques, "Mettez le casque en mode appairage…");
+    }
     var bas = el("div", "bas", p);
     var muet = el("button", "muet", bas, "Muet"); muet.type = "button";
     var fermer = el("button", "", bas, "Fermer"); fermer.type = "button";
@@ -26295,6 +26410,7 @@
       if (e.general.sortie === "casque") dit.push("casque");
       if (e.bluetooth && e.bluetooth.appareil) dit.push(e.bluetooth.appareil);
       etatTx.textContent = dit.join(" · ");
+      dessinerCasques(e);
     }
     function lire(force) {
       if (!force && !ouvert && Date.now() - vuA < 60000) return;
@@ -26312,7 +26428,7 @@
         if (e && e.general && e.tele) dessiner(e); else { etatTx.textContent = "Le réglage n'est pas passé"; lire(true); }
       }).catch(function () { etatTx.textContent = "Le réglage n'est pas passé"; });
     }
-    function fermerPanneau() { ouvert = false; p.hidden = true; }
+    function fermerPanneau() { ouvert = false; p.hidden = true; if (suivi) { clearTimeout(suivi); suivi = null; } }
     bouton.addEventListener("click", function () {
       if (ouvert) { fermerPanneau(); return; }
       o.avantOuvrir();
@@ -32436,6 +32552,7 @@
     memoire: "M12 2 2 7l10 5 10-5zM3.5 11 2 12l10 5 10-5-1.5-1L12 15zm0 5L2 17l10 5 10-5-1.5-1L12 20z",
     sante: "M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z",
     sport: "M9 2h6v2H9zM12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 3h2v5h-2z",
+    journaux: "M5 4h14v2H5zm0 4h14v2H5zm0 4h10v2H5zm0 4h14v2H5z",
     couts: "M12 3C7 3 4 4.5 4 6.5v3C4 11.5 7 13 12 13s8-1.5 8-3.5v-3C20 4.5 17 3 12 3zM4 12v3c0 2 3 3.5 8 3.5s8-1.5 8-3.5v-3c0 2-3 3.5-8 3.5S4 14 4 12z",
     reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
     pages: "M3 4h18v16H3zm2 4v10h14V8z",
@@ -32451,7 +32568,7 @@
     ["musique", "Musique", null], ["meteo", "Météo", null], ["agenda", "Agenda", "agenda"],
     ["notes", "Notes", "notes"], ["rappels", "Rappels", "rappels"], ["fils", "Fils", "fils"],
     ["memoire", "Mémoire", "memoire"], ["sante", "Santé", "sante"], ["sport", "Sport", "sport"],
-    ["couts", "Coûts", "couts"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
+    ["couts", "Coûts", "couts"], ["journaux", "Journaux", "journaux"], ["reglages", "Réglages", "reglages"], ["pages", "Pages", null],
     ["bourse", "Bourse", null]
   ];
   var ONGLETS_ZOOM = 1.5;

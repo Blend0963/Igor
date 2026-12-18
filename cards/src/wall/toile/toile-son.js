@@ -27,7 +27,22 @@
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
     ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
     ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
-    ".panneau-son .ligne.off { opacity: 0.4; }"
+    ".panneau-son .ligne.off { opacity: 0.4; }",
+    // Le casque (17 déc. 2026) : les casques appairés, « Connecter », puis Casque / Enceintes et Déconnecter.
+    ".panneau-son .casques { display: flex; flex-direction: column; gap: 12px; }",
+    ".panneau-son .casques[hidden] { display: none; }",
+    ".panneau-son .casques .ligne-c { display: flex; align-items: center; gap: 14px; min-height: 72px; }",
+    ".panneau-son .casques .nom-c { flex: 1; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".panneau-son .casques .nom-c.on { color: var(--t-amber); }",
+    ".panneau-son .casques button { font-size: 24px; padding: 0 26px; height: 64px; border-radius: 32px; }",
+    // L'appli Bluetooth (18 déc. 2026) : rechercher, appairer, oublier, qualité musique.
+    ".panneau-son .casques .tete-c { display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques .tete-c .titre-c { flex: 1; }",
+    ".panneau-son .casques .qualite { font-size: 22px; padding: 6px 16px; border-radius: 20px; border: 1px solid currentColor; }",
+    ".panneau-son .casques .qualite.tel { color: var(--t-amber); }",
+    ".panneau-son .casques .sous-c { font-size: 22px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques .bat { font-size: 22px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques button.oublier.confirmer { color: var(--t-amber); border-color: var(--t-amber); }"
   ].join("\n");
   var TOILE_HP = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
 
@@ -90,6 +105,76 @@
         if (!colJoue.bouge && typeof e.volume === "number") colJoue.poser(Math.round(e.volume));
       }).catch(function () {});
     }
+    // Les casques Bluetooth : montrés seulement par un igor-sound qui les liste.
+    var casques = el("div", "casques", p);
+    casques.hidden = true;
+    var ATTENTE = { connecter: "Connexion…", appairer: "Appairage… (jusqu'à 40 s)", oublier: "Oubli…", rechercher: "Recherche…", musique: "Qualité musique…" };
+    function bt(action, appareil) {
+      etatTx.textContent = ATTENTE[action] || "";
+      envoyer("bluetooth", appareil ? { action: action, appareil: appareil } : { action: action });
+    }
+    function btn(l, cls, texte, f) { var b = el("button", cls, l, texte); b.type = "button"; b.addEventListener("click", f); return b; }
+    function barres(signal) { return signal >= -60 ? "▮▮▮" : signal >= -75 ? "▮▮▯" : "▮▯▯"; }
+    var suivi = null;
+    function dessinerCasques(e) {
+      var b = e.bluetooth || {};
+      var liste = Array.isArray(b.appareils) ? b.appareils : [];
+      var appli = typeof b.adaptateur === "boolean";   // un igor-sound qui a l'appli Bluetooth
+      casques.hidden = appli ? false : !liste.length;
+      while (casques.firstChild) casques.removeChild(casques.firstChild);
+      if (suivi) { clearTimeout(suivi); suivi = null; }
+      if (casques.hidden) return;
+      if (appli) {
+        var tete = el("div", "tete-c", casques);
+        el("span", "titre-c", tete, "Bluetooth");
+        if (b.adaptateur === false) {
+          el("div", "sous-c", casques, "Adaptateur des casques à régler sur la machine du son");
+          return;
+        }
+        if (b.qualite && b.qualite.profil === "telephone") {
+          el("span", "qualite tel", tete, "Qualité téléphone");
+          btn(tete, "musique", "Repasser en qualité musique", function () { bt("musique"); });
+        } else if (b.qualite && b.qualite.profil === "musique") {
+          el("span", "qualite", tete, "Musique" + (b.qualite.codec ? " · " + b.qualite.codec : ""));
+        }
+        var r = btn(tete, "rechercher", b.recherche ? "Recherche…" : "Rechercher", function () { bt("rechercher"); });
+        r.disabled = !!b.recherche;
+        // Pendant la recherche, la liste se relit toutes les 3 s.
+        if (b.recherche && ouvert) suivi = setTimeout(function () { suivi = null; lire(true); }, 3000);
+      }
+      var branche = liste.some(function (a) { return a.connecte; });
+      liste.forEach(function (a) {
+        var l = el("div", "ligne-c", casques);
+        el("span", "nom-c" + (a.connecte ? " on" : ""), l, a.nom);
+        if (typeof a.batterie === "number") el("span", "bat", l, a.batterie + " %");
+        if (a.connecte) {
+          var vers = e.general.sortie === "casque" ? "enceintes" : "casque";
+          btn(l, "vers-" + vers, vers === "casque" ? "Son dans le casque" : "Son sur les enceintes", function () { bt(vers); });
+          btn(l, "deconnecter", "Déconnecter", function () { bt("deconnecter", appli ? a.mac : null); });
+        } else {
+          if (!branche) btn(l, "connecter", "Connecter", function () { bt("connecter", a.mac); });
+          if (appli) {
+            // Oublier : un second appui confirme (3 s).
+            var o2 = btn(l, "oublier", "Oublier", function () {
+              if (o2.classList.contains("confirmer")) { bt("oublier", a.mac); return; }
+              o2.classList.add("confirmer"); o2.textContent = "Oublier ?";
+              setTimeout(function () { o2.classList.remove("confirmer"); o2.textContent = "Oublier"; }, 3000);
+            });
+          }
+        }
+      });
+      if (!appli) return;
+      if (!liste.length) el("div", "sous-c", casques, "Aucun casque appairé : touchez « Rechercher », et mettez le casque en mode appairage.");
+      var trouves = Array.isArray(b.trouves) ? b.trouves : [];
+      if (trouves.length) el("div", "sous-c", casques, "À proximité");
+      trouves.forEach(function (t) {
+        var l = el("div", "ligne-c trouve", casques);
+        el("span", "nom-c", l, t.nom);
+        el("span", "bat", l, barres(t.signal));
+        btn(l, "appairer", "Appairer", function () { bt("appairer", t.mac); });
+      });
+      if (b.recherche && !trouves.length) el("div", "sous-c", casques, "Mettez le casque en mode appairage…");
+    }
     var bas = el("div", "bas", p);
     var muet = el("button", "muet", bas, "Muet"); muet.type = "button";
     var fermer = el("button", "", bas, "Fermer"); fermer.type = "button";
@@ -112,6 +197,7 @@
       if (e.general.sortie === "casque") dit.push("casque");
       if (e.bluetooth && e.bluetooth.appareil) dit.push(e.bluetooth.appareil);
       etatTx.textContent = dit.join(" · ");
+      dessinerCasques(e);
     }
     function lire(force) {
       if (!force && !ouvert && Date.now() - vuA < 60000) return;
@@ -129,7 +215,7 @@
         if (e && e.general && e.tele) dessiner(e); else { etatTx.textContent = "Le réglage n'est pas passé"; lire(true); }
       }).catch(function () { etatTx.textContent = "Le réglage n'est pas passé"; });
     }
-    function fermerPanneau() { ouvert = false; p.hidden = true; }
+    function fermerPanneau() { ouvert = false; p.hidden = true; if (suivi) { clearTimeout(suivi); suivi = null; } }
     bouton.addEventListener("click", function () {
       if (ouvert) { fermerPanneau(); return; }
       o.avantOuvrir();

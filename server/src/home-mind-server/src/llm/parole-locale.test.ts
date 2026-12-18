@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { choisirParole, demandeEnLigne, outilsParole, PAROLE_HISTORIQUE, PAROLE_OUTILS_RETIRES, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
+import { choisirParole, demandeEnLigne, raisonDeRepli, outilsParole, PAROLE_HISTORIQUE, PAROLE_OUTILS_RETIRES, clientParole, consigneParole, delaiDepasse, ligneTemps, modeleEnLigne, oublierRechauffage, PAROLE_DELAI_MS, paroleUrl, RECHAUFFAGE_DELAI_MS, rechaufferParole, retenirParole, entretenirParole } from "./parole-locale.js";
 
 const URL = { LOCAL_SPEECH_URL: "http://192.0.2.10:8182" };
 
@@ -47,6 +47,9 @@ describe("la parole locale", () => {
   it("la ligne du journal des temps", () => {
     expect(ligneTemps("local", 812.4)).toBe("[temps] voix modele=local ms=812");
     expect(ligneTemps("en_ligne", 2000, true)).toBe("[temps] voix modele=en_ligne ms=2000 repli=en_ligne");
+    expect(ligneTemps("en_ligne", 2000, true, "delai")).toBe("[temps] voix modele=en_ligne ms=2000 repli=en_ligne raison=delai");
+    expect(ligneTemps("en_ligne", 900, false, "demande_lourde")).toBe("[temps] voix modele=en_ligne ms=900 raison=demande_lourde");
+    expect(ligneTemps("local", 900, false, undefined)).toBe("[temps] voix modele=local ms=900");
   });
 });
 
@@ -185,5 +188,15 @@ describe("les questions qui se lisent dans une source d'Igor", () => {
   it("laisse le reste à la parole", async () => {
     const { sourceDemandee } = await import("./parole-locale.js");
     for (const q of ["Allume la lampe du salon", "donne-moi des infos sur la lampe", "j'ai un cours de piano demain", "mets les titres de Daft Punk", "des nouvelles de Paul ?", "quelle heure est-il", undefined]) expect(sourceDemandee(q), String(q)).toBeUndefined();
+  });
+});
+
+describe("la raison d'un passage en ligne", () => {
+  it("délai dépassé, serveur injoignable, autre panne", () => {
+    const t = new Error("Request timed out."); t.name = "APIConnectionTimeoutError";
+    expect(raisonDeRepli(t)).toBe("delai");
+    const c = new Error("Connection error."); c.name = "APIConnectionError";
+    expect(raisonDeRepli(c)).toBe("injoignable");
+    expect(raisonDeRepli(new Error("400 bad request"))).toBe("erreur");
   });
 });

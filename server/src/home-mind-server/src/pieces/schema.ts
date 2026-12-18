@@ -26,12 +26,12 @@ export const TYPES_PIECES = [
 export type TypePiece = (typeof TYPES_PIECES)[number];
 
 /** Les onglets du mur (contrat L4 ↔ L7) : identifiants fixes, la page ouvre la grande fenêtre de celui-là. */
-export const ONGLETS_MUR = ["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "reglages", "pages", "bourse"] as const;
+export const ONGLETS_MUR = ["maison", "homelab", "explorer", "musique", "meteo", "agenda", "notes", "rappels", "fils", "memoire", "sante", "sport", "couts", "journaux", "reglages", "pages", "bourse"] as const;
 export type OngletMur = (typeof ONGLETS_MUR)[number];
 /** Le nom dit d'un onglet (le résumé rendu au modèle, la phrase du niveau 1). */
 export const NOMS_ONGLETS: Record<OngletMur, string> = {
   maison: "Maison", homelab: "Homelab", explorer: "Explorer", musique: "Musique", meteo: "Météo", agenda: "Agenda", notes: "Notes",
-  rappels: "Rappels", fils: "Fils", memoire: "Mémoire", sante: "Santé", sport: "Sport", couts: "Coûts", reglages: "Réglages", pages: "Pages", bourse: "Bourse",
+  rappels: "Rappels", fils: "Fils", memoire: "Mémoire", sante: "Santé", sport: "Sport", couts: "Coûts", journaux: "Journaux", reglages: "Réglages", pages: "Pages", bourse: "Bourse",
 };
 /** L'onglet Bourse (croquis 137) peut s'ouvrir sur une valeur, une période et un graphique. */
 export const PERIODES_ONGLET_BOURSE = ["jour", "3jours", "semaine", "mois", "6mois", "an", "5ans"] as const;

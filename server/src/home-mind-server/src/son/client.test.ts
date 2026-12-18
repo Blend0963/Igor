@@ -135,3 +135,62 @@ describe("le client", () => {
     s.closeAllConnections?.();
   });
 });
+
+describe("le casque (chantier Bluetooth du mur)", () => {
+  it("la liste des casques est relue champ par champ, 8 au plus, adresses bien formées seulement", () => {
+    const appareils = [
+      { mac: "00:11:22:33:44:55", nom: "Cas\u202eque", connecte: true, autre: 1 },
+      { mac: "pas une adresse", nom: "X", connecte: false },
+    ];
+    const e = lireEtat({ ...ETAT, bluetooth: { actif: true, appareil: "Casque", appareils } });
+    expect(e?.bluetooth.appareils).toEqual([{ mac: "00:11:22:33:44:55", nom: "Casque", connecte: true }]);
+    const neuf = Array.from({ length: 12 }, (_, i) => ({ mac: `00:11:22:33:44:${String(i).padStart(2, "0")}`, nom: "C", connecte: false }));
+    expect(lireEtat({ ...ETAT, bluetooth: { actif: true, appareil: null, appareils: neuf } })?.bluetooth.appareils).toHaveLength(8);
+    expect(lireEtat(ETAT)?.bluetooth.appareils).toBeUndefined();
+  });
+
+  it("connecter envoie l'adresse ; casque et enceintes sont des actions", async () => {
+    const f = await faux((_r, res) => json(res, 200, ETAT));
+    const c = new ClientSon({ base: f.base, jeton: JETON });
+    await c.bluetooth("connecter", "00:11:22:33:44:55");
+    await c.bluetooth("casque");
+    f.server.close();
+    expect(f.recus.map((r) => r.corps)).toEqual(['{"action":"connecter","appareil":"00:11:22:33:44:55"}', '{"action":"casque"}']);
+  });
+});
+
+describe("l'appli Bluetooth (18 déc. 2026)", () => {
+  it("trouvés, recherche, adaptateur, qualité et batterie sont relus champ par champ", () => {
+    const e = lireEtat({
+      ...ETAT,
+      bluetooth: {
+        actif: true, appareil: null, adaptateur: true, recherche: true,
+        appareils: [{ mac: "00:11:22:33:44:55", nom: "Casque", connecte: true, batterie: 80 }, { mac: "00:11:22:33:44:56", nom: "B", connecte: false, batterie: 300 }],
+        trouves: [{ mac: "aa:bb:cc:dd:ee:ff", nom: "Ence\u202einte", signal: -60, x: 1 }, { mac: "x", nom: "y", signal: 0 }],
+        qualite: { profil: "telephone", codec: "mSBC" },
+      },
+    });
+    expect(e?.bluetooth).toEqual({
+      actif: true, appareil: null, adaptateur: true, recherche: true,
+      appareils: [{ mac: "00:11:22:33:44:55", nom: "Casque", connecte: true, batterie: 80 }],
+      trouves: [{ mac: "AA:BB:CC:DD:EE:FF", nom: "Enceinte", signal: -60 }],
+      qualite: { profil: "telephone", codec: "mSBC" },
+    });
+    expect(lireEtat({ ...ETAT, bluetooth: { actif: true, appareil: null, qualite: { profil: "x", codec: "<b>" } } })?.bluetooth.qualite).toBeNull();
+    expect(lireEtat({ ...ETAT, bluetooth: { actif: true, appareil: null, qualite: null } })?.bluetooth.qualite).toBeNull();
+  });
+
+  it("les gestes sur un appareil envoient l'adresse ; rechercher et musique n'en ont pas", async () => {
+    const f = await faux((_r, res) => json(res, 200, ETAT));
+    const c = new ClientSon({ base: f.base, jeton: JETON });
+    await c.bluetooth("appairer", "00:11:22:33:44:55");
+    await c.bluetooth("oublier", "00:11:22:33:44:55");
+    await c.bluetooth("rechercher");
+    await c.bluetooth("musique", "00:11:22:33:44:55");
+    f.server.close();
+    expect(f.recus.map((r) => r.corps)).toEqual([
+      '{"action":"appairer","appareil":"00:11:22:33:44:55"}', '{"action":"oublier","appareil":"00:11:22:33:44:55"}',
+      '{"action":"rechercher"}', '{"action":"musique"}',
+    ]);
+  });
+});

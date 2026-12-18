@@ -34,13 +34,13 @@ import type { Identity, Role } from "../roles.js";
 import { SITE_PAGE_CSP } from "../page.js";
 
 /** Les pages du site servies au mur, par onglet : le nom de la page est celui de son fichier HTML. */
-export const PAGES_ONGLETS = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport", "reglages"] as const;
+export const PAGES_ONGLETS = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport", "reglages", "journaux"] as const;
 /** La feuille du mur, qui adapte les pages au portrait (servie avec elles). */
 export const FEUILLE_MUR = "mur-onglets.css";
 /** Les fichiers de ces pages, et rien d'autre (aucun chemin, aucune autre extension). */
 export const FICHIERS_ONGLETS = [
   "favicon.svg", "coeur.css", "coeur-icones.js", "coeur.js",
-  "fils.js", "memoire.js", "rappels.js", "couts.js",
+  "fils.js", "memoire.js", "rappels.js", "couts.js", "journaux.js",
   "agenda.css", "agenda.js", "notes.css", "notes-titre.js", "notes.js",
   "sante.css", "sante.js", "activites.js", "activites.json", "sport.css", "sport-calculs.js", "sport-carte.js", "sport.js",
   "reglages-coeur.js", "reglages-modeles.js", "reglages-mur.js", FEUILLE_MUR,
@@ -53,13 +53,13 @@ const PAGES_CARTE = new Set(["sport"]);
  * les pages ci-dessus. Tout le reste (Igor, la phrase, le lieu, l'éditeur, les appareils, la boîte, la musique,
  * les états, les services…) répond 404 : la toile a déjà sa propre API, inchangée.
  */
-export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|notes|agenda|meteo|montre|reglages|modeles-ia)(\/|$)|^\/(igor\/(stt|tts)|pieces\/agir)\/?$/i;
+export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|journaux|notes|agenda|meteo|montre|reglages|modeles-ia)(\/|$)|^\/(igor\/(stt|tts)|pieces\/agir)\/?$/i;
 /** Les pages que le rôle de personne du mur ouvre (« appareils » : le droit des Réglages d'Igor, comme sur le site). */
-const PAGES_DU_PROPRIETAIRE = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport"];
+const PAGES_DU_PROPRIETAIRE = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport", "journaux"];
 /** « appareils » (le droit des Réglages d'Igor) : seulement si l'appareil du mur est celui du propriétaire d'Igor. */
 const PAGE_REGLAGES = "appareils";
 /** Ce que seul le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui) ouvre au mur : Réglages (avec les Modèles d'IA), Mémoire, Coûts, Fils (avec leur dictée, leur voix et leurs boutons ⚡). */
-export const CHEMINS_DU_PROPRIETAIRE = /^\/((reglages|modeles-ia|memoire|couts|fils)(\/|$)|igor\/(stt|tts)\/?$|pieces\/agir\/?$)/i;
+export const CHEMINS_DU_PROPRIETAIRE = /^\/((reglages|modeles-ia|memoire|couts|journaux|fils)(\/|$)|igor\/(stt|tts)\/?$|pieces\/agir\/?$)/i;
 /** Jamais au mur, même pour le propriétaire : l'appairage de Home Assistant et l'arrêt du cœur. */
 export const CHEMINS_JAMAIS_AU_MUR = /^\/reglages\/(ha|coeur\/redemarrer)(\/|$)/i;
 

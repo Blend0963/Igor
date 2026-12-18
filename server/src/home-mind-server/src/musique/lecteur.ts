@@ -50,6 +50,40 @@ export function deezerDe(v: unknown): string | undefined {
 
 export const versionPochette = (adresse: string): string => createHash("sha256").update(adresse).digest("base64url").slice(0, 16);
 
+/**
+ * L'adresse à lire pour la pochette d'un lecteur (0.97.0). Music Assistant donne souvent une adresse en http sur
+ * le réseau de la maison (son « imageproxy »), que le relais des images refuse (https public seulement) : elle passe
+ * alors par le relais des pochettes de Home Assistant (`/api/media_player_proxy/<lecteur>`, lu avec le jeton du site).
+ */
+export function adressePochette(lecteur: string, image: string | undefined): string | undefined {
+  if (!image) return undefined;
+  if ((image.startsWith("/api/") && !image.includes("..")) || image.startsWith("https://")) return image;
+  return `/api/media_player_proxy/${lecteur}?cache=${versionPochette(image)}`;
+}
+
+/** Le nom montré d'un lecteur : « VM son » (le lecteur de la machine du son) s'appelle « Salon » (comme le mur). */
+export function nomAffiche(nom: string | undefined): string {
+  const n = String(nom ?? "").trim();
+  return /^vm[ _-]?(son|salon)$/i.test(n) ? "Salon" : n;
+}
+
+/**
+ * Un seul lecteur par nom montré (0.97.0 : « Salon » paraissait deux fois, le vrai lecteur « VM son » et un autre
+ * de Music Assistant). Le lecteur « VM son » l'emporte ; sinon celui qui joue ; sinon le premier.
+ */
+export function sansDoublons<T extends { lecteur: string; nom?: string; etat?: string }>(lecteurs: readonly T[]): T[] {
+  const cle = (x: T) => nomAffiche(x.nom).toLowerCase();
+  const rang = (x: T) => (/^vm[ _-]?(son|salon)$/i.test(String(x.nom ?? "").trim()) ? 2 : x.etat === "lecture" ? 1 : 0);
+  const garde = new Map<string, T>();
+  for (const x of lecteurs) {
+    const k = cle(x);
+    const deja = garde.get(k);
+    if (!deja || rang(x) > rang(deja)) garde.set(k, x);
+  }
+  const gardes = new Set(garde.values());
+  return lecteurs.filter((x) => gardes.has(x));
+}
+
 /** L'état d'un lecteur, lu dans son entité (la position extrapolée à `now`). */
 export function etatDuLecteur(e: EtatHa | undefined, lecteur: string, now = Date.now()): EtatLecteur {
   const a = e?.attributes ?? {};

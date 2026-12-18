@@ -64,6 +64,7 @@ import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
 import { VoitureMarche } from "./voiture-marche.js";
+import { ResumeTrajet } from "./trajet-resume.js";
 import { AutoradioEnLigne } from "./autoradio-en-ligne.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
 import { appLieuRoutes, LIEU_BODY_LIMIT } from "./app-lieu.js";
@@ -830,7 +831,18 @@ export function createAppRouter(options: AppOptions): Router {
     const igor = options.autoradio ?? new IgorAutoradio({ roles: options.roles, devices: options.devices, messages: options.messages, now, log });
     options.messages.onNotification((devices, note) => { igor.depuisNotification(devices, note); });
   }
-  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, now, log, bodyOf: (req) => object(req) });
+  // Le résumé d'un trajet fini, aux téléphones d'Igor du propriétaire, quand la voiture reste arrêtée 5 min.
+  const messagesTrajet = options.messages;
+  const resume = messagesTrajet ? new ResumeTrajet({
+    telephones: (owner) => options.devices.list()
+      .filter((x) => x.state === "active" && x.owner === owner && options.roles.find((r) => r.device && r.name === x.role)?.phone === "tout")
+      .map((x) => x.id),
+    notify: (to, title, text) => messagesTrajet.notify(to, title, text),
+    enMarche: (owner) => marche?.etat(owner)?.marche === true,
+    log,
+    now,
+  }) : undefined;
+  appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, resume, now, log, bodyOf: (req) => object(req) });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
   appMusiqueRoutes(router, { musique: options.musique, log, bodyOf: (req) => object(req) });

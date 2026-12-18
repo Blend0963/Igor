@@ -32,6 +32,7 @@
  * quand le recalage n'est pas réglé : refus durable, pour ne pas bloquer la file), 429 « too soon »,
  * 502 « maison injoignable », 503 « non réglé ».
  */
+import type { ResumeTrajet, Trajet } from "./trajet-resume.js";
 import { join } from "node:path";
 import type { Request, Response, Router } from "express";
 import { z } from "zod";
@@ -91,6 +92,8 @@ export interface VoitureDeps {
   dossier?: string;
   /** « La voiture est en marche » pour le téléphone du même propriétaire (site/voiture-marche.ts). */
   marche?: Pick<VoitureMarche, "mesure">;
+  /** Le résumé du trajet au téléphone, quand la voiture reste arrêtée (site/trajet-resume.ts). */
+  resume?: Pick<ResumeTrajet, "trajet">;
   /** La météo là où est la voiture (igor-geo) ; null si elle manque. Ne doit pas faire attendre. */
   meteo?: () => Promise<MeteoVoiture | null>;
   now?: () => number;
@@ -385,6 +388,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
         return;
       }
       vue.note(id);
+      if (kind === "trajet") deps.resume?.trajet(d.owner, f.trip as Trajet);
       if (kind === "effacement") log(`[voiture] défauts effacés depuis l'autoradio (${d.id}) : ${f.diag?.last_clear?.success ? "réussi" : "échoué"}`);
       else log(`[voiture] ${d.id} : ${kind === "trajet" ? "trajet" : "défauts"} relayé`);
       res.json({ ok: true, deja: false });

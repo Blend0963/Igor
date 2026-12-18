@@ -5,7 +5,9 @@
  *   GET  /son                                          → Etat (son/client.ts)
  *   POST /son/volume    {cible: general|tele|igor, volume: 0..100}  → Etat
  *   POST /son/muet      {muet: bool}                    → Etat
- *   POST /son/bluetooth {action: allumer|eteindre|appairer|deconnecter} → Etat
+ *   POST /son/bluetooth {action: allumer|eteindre|appairer|deconnecter|casque|enceintes|rechercher|musique}
+ *                       {action: connecter|appairer|deconnecter|oublier, appareil: adresse Bluetooth}
+ *                       | {action: "connecter", appareil: "AA:BB:CC:DD:EE:FF"} → Etat
  *
  * Corps zod stricts (400), 1 Ko au plus (413). Droit : un rôle qui a `son` (le rôle EFFECTIF : une tablette
  * dont la clé est retirée a son rôle verrouillé, donc rien), ou, au navigateur, le propriétaire d'Igor ; un
@@ -20,7 +22,7 @@ import { corpsDe, type PorteCoeur } from "../site/coeur-acces.js";
 import type { Device } from "../site/devices.js";
 import type { Identity, Role } from "../site/roles.js";
 import { PhraseQuota } from "../llm/phrase.js";
-import { ACTIONS_BLUETOOTH, CIBLES, clientDepuisEnv, type Cible, type ClientSon, type EtatSon } from "./client.js";
+import { ACTIONS_APPAREIL, ACTIONS_BLUETOOTH, CIBLES, MAC_BLUETOOTH, clientDepuisEnv, type Cible, type ClientSon, type EtatSon } from "./client.js";
 
 export const SON_PAR_MINUTE = 60;
 const SON_PAR_JOUR = 20_000;
@@ -79,7 +81,10 @@ export function droitSon(req: Request, res: Response, porte: PorteCoeur, proprie
 
 const volumeSchema = z.object({ cible: z.enum(CIBLES as [string, ...string[]]), volume: z.number().finite().min(0).max(100) }).strict();
 const muetSchema = z.object({ muet: z.boolean() }).strict();
-const bluetoothSchema = z.object({ action: z.enum(ACTIONS_BLUETOOTH as [string, ...string[]]) }).strict();
+const bluetoothSchema = z.union([
+  z.object({ action: z.enum(ACTIONS_BLUETOOTH as [string, ...string[]]) }).strict(),
+  z.object({ action: z.enum(ACTIONS_APPAREIL as [string, ...string[]]), appareil: z.string().regex(MAC_BLUETOOTH) }).strict(),
+]);
 
 export function mountSon(router: Router, deps: SonRoutesDeps, porte: PorteCoeur): void {
   const log = deps.log;
@@ -154,6 +159,8 @@ export function mountSon(router: Router, deps: SonRoutesDeps, porte: PorteCoeur)
     const q = prendre(req, res);
     if (!q) return;
     const b = corps(req, res, bluetoothSchema);
-    if (b) await faire(res, q.qui, `bluetooth ${b.action}`, (c) => c.bluetooth(b.action as "allumer"));
+    if (!b) return;
+    const appareil = "appareil" in b ? b.appareil : undefined;
+    await faire(res, q.qui, `bluetooth ${b.action}`, (c) => c.bluetooth(b.action as "allumer", appareil));
   });
 }

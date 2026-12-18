@@ -26,7 +26,7 @@
 import { json, Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { ErreurMusique, LECTEUR, TYPES_MEDIA, type ElementMusique, type MusicAssistant, type PorteHaMusique, type ResultatsRecherche } from "./ma.js";
-import { COMMANDES, etatDuLecteur, versionPochette, type Lecteur } from "./lecteur.js";
+import { COMMANDES, adressePochette, etatDuLecteur, sansDoublons, versionPochette, type Lecteur } from "./lecteur.js";
 import type { RelaisImages } from "../site/lecture/images.js";
 import type { ReconnuesStore } from "./reconnues.js";
 
@@ -129,7 +129,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
         : undefined;
       res.json({
         lecteur, etat: lecture.etat, ...(file ? { file } : {}),
-        lecteurs: tous.map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; }),
+        lecteurs: sansDoublons(tous.map((e) => { const s = etatDuLecteur(e, e.entity_id, now()); return { lecteur: s.lecteur, nom: s.nom, etat: s.etat, ...(s.groupe ? { groupe: s.groupe } : {}) }; })),
       });
     } catch (e) { echec(res, e); }
   });
@@ -142,7 +142,7 @@ export function mountMusique(router: Router, prefixe: string, deps: MusiqueDeps,
       const e = await deps.ma.etat(lecteur);
       const adresse = typeof e?.attributes?.entity_picture === "string" ? e.attributes.entity_picture : "";
       if (!adresse || (req.query.v !== undefined && req.query.v !== versionPochette(adresse))) return erreur(res, 404, "introuvable");
-      const id = deps.images.garder(adresse);
+      const id = deps.images.garder(adressePochette(lecteur, adresse));
       const image = id ? await deps.images.servir(id) : undefined;
       if (!image) return erreur(res, 404, "introuvable");
       res.setHeader("Content-Type", image.type);

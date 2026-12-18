@@ -565,6 +565,7 @@ LISTEN_SCHEMA = vol.Schema(
     {
         vol.Optional("satellite"): vol.All(str, vol.Length(max=255)),
         vol.Optional("message"): vol.All(str, vol.Length(max=200)),
+        vol.Optional("discussion"): bool,
     }
 )
 

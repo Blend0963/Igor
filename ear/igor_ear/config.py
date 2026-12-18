@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -166,6 +167,7 @@ class Settings:
     sound_loopback_source: str = ""
     sound_pair_seconds: float = 120.0
     sound_poll: float = 3.0
+    sound_adaptateur_casques: str = ""   # [sound] adaptateur_casques : l'adaptateur Bluetooth des casques
     # The sound API (sound_api.py), inside igor-sound: empty listen = no API.
     son_api_listen: str = ""
     son_api_token_file: str = ""
@@ -301,6 +303,10 @@ def load(path: Path = CONFIG) -> Settings:
     s.sound_loopback_source = str(snd.get("loopback_source", "")).strip()
     s.sound_pair_seconds = min(600.0, max(30.0, float(snd.get("pair_seconds", s.sound_pair_seconds))))
     s.sound_poll = min(60.0, max(1.0, float(snd.get("poll", s.sound_poll))))
+    ad = str(snd.get("adaptateur_casques", "")).strip().upper()
+    if ad and not re.fullmatch(r"[0-9A-F]{2}(?::[0-9A-F]{2}){5}", ad):
+        raise ValueError('[sound] adaptateur_casques must be a Bluetooth address, such as "00:1A:7D:DA:71:13"')
+    s.sound_adaptateur_casques = ad
     api = data.get("son_api", {})
     s.son_api_listen = str(api.get("ecoute", "")).strip()
     s.son_api_token_file = str(api.get("jeton_fichier", "")).strip()

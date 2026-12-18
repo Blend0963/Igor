@@ -132,6 +132,10 @@ device_entity = "input_text.bluetooth_appareil"         # the audio device conne
 loopback_source = ""           # the source the television's loopback reads; empty: the loopback loaded
 pair_seconds = 120
 poll = 3                       # seconds between two readings of the real state
+# The wall's Bluetooth app (appli_bt.py) only uses the headsets' adapter. Empty:
+# the one adapter that is neither ~/.config/igor-son/adaptateur-telephone nor one
+# with a phone paired. With two adapters and no phone yet, set it: `bluetoothctl list`.
+adaptateur_casques = ""
 
 [son_api]
 # The sound API, inside igor-sound (sound_api.py): Igor sets the general

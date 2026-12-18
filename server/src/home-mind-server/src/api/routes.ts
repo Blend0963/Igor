@@ -369,6 +369,12 @@ export function createRouter(
      * undefined : le tour habituel.
      */
     appelVoix?: (question: string) => string | undefined;
+    /**
+     * La clé de la maison (binary_sensor.igor_cle) : vrai quand elle n'est PAS sur son socle (ou son état est inconnu).
+     * Alors la porte de Home Assistant (Assist, l'oreille) ne répond plus : silence à la voix, une phrase courte
+     * à l'écrit, aucune transcription. Une tâche sans conversation (AI Task) n'est pas touchée.
+     */
+    cleRetiree?: () => boolean;
   } = {}
 ): Router {
   const router = Router();
@@ -405,6 +411,16 @@ export function createRouter(
     } catch {
       return {};
     }
+  }
+
+  /** La réponse quand la maison est verrouillée (clé retirée, porte ha, une conversation), ou undefined. */
+  function verrouCle(res: Response, isVoice: boolean, conversationId: string | undefined): string | undefined {
+    if (!extras.cleRetiree || res.locals.porte !== "ha" || !conversationId) return undefined;
+    let retiree = true;
+    try { retiree = extras.cleRetiree(); } catch { /* une panne n'ouvre jamais */ }
+    if (!retiree) return undefined;
+    console.log(`[cle] ${isVoice ? "voix" : "Assist"} refusé : la clé n'est pas sur son socle`);
+    return isVoice ? "" : "La maison est verrouillée.";
   }
 
   /** La réponse de l'appel en cours à une phrase dite (porte ha, hors fil), ou undefined. Ne lève jamais. */
@@ -496,6 +512,8 @@ export function createRouter(
       );
       // A thread starts with an empty memory on purpose.
       // L'appel entrant : la réponse à la sonnerie, ou le silence pendant l'appel ; rien n'est gardé.
+      const verrou = verrouCle(res, parsed.data.isVoice === true, parsed.data.conversationId);
+      if (verrou !== undefined) return res.json({ response: verrou, toolsUsed: [], factsLearned: 0, actions: [] });
       const pendantAppel = appelDit(res, parsed.data.isVoice === true, parsed.data.conversationId, parsed.data.message);
       if (pendantAppel !== undefined) return res.json({ response: pendantAppel, toolsUsed: [], factsLearned: 0, actions: [] });
       if (!isThreadId(parsed.data.conversationId)) void checkEmptyBucket?.(parsed.data.userId);
@@ -585,7 +603,8 @@ export function createRouter(
       );
       // A thread starts with an empty memory on purpose.
       // L'appel entrant : la réponse à la sonnerie, ou le silence pendant l'appel ; rien n'est gardé.
-      const pendantAppel = appelDit(res, parsed.data.isVoice === true, parsed.data.conversationId, parsed.data.message);
+      const pendantAppel = verrouCle(res, parsed.data.isVoice === true, parsed.data.conversationId)
+        ?? appelDit(res, parsed.data.isVoice === true, parsed.data.conversationId, parsed.data.message);
       if (pendantAppel !== undefined) {
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
@@ -975,6 +994,14 @@ export function createRouter(
    * Returns 501 when STT_PROVIDER is not configured.
    */
   router.post("/stt", upload.single("audio"), async (req: Request, res: Response) => {
+    if (res.locals.porte === "ha" && extras.cleRetiree) {
+      let retiree = true;
+      try { retiree = extras.cleRetiree(); } catch { /* une panne n'ouvre jamais */ }
+      if (retiree) {
+        console.log("[cle] transcription refusée : la clé n'est pas sur son socle");
+        return res.status(423).json({ error: "maison verrouillée" });
+      }
+    }
     if (!stt) {
       return res.status(501).json({ error: "STT is not enabled on this server" });
     }

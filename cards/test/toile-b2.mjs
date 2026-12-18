@@ -9,7 +9,7 @@ mkdirSync(SORTIE, { recursive: true });
 const { chromium } = playwright();
 const browser = await chromium.launch();
 
-const ETAT_MUSIQUE = { lecteur: "media_player.salon", nom: "Salon", etat: "lecture", titre: "So What", artiste: "Miles Davis", album: "Kind of Blue", duree: 545, position: 120, volume: 40, pochette: "v1", source: "Deezer" };
+const ETAT_MUSIQUE = { aleatoire: false, repetition: "off", lecteur: "media_player.salon", nom: "Salon", etat: "lecture", titre: "So What", artiste: "Miles Davis", album: "Kind of Blue", duree: 545, position: 120, volume: 40, pochette: "v1", source: "Deezer" };
 const SUIVANTS = [{ nom: "Freddie Freeloader", artiste: "Miles Davis", uri: "deezer://track/2", type: "track" }, { nom: "Blue in Green", artiste: "Miles Davis", uri: "deezer://track/3", type: "track" }];
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5f1b2a30000000049454e44ae426082", "hex");
 const AGENDA = { date: "2026-12-13", evenements: [
@@ -78,6 +78,18 @@ const appel = (site, m, p) => site.appels.filter((a) => a[0] === m && a[1] === p
   const c = appel(s, "POST", "/toile/musique/commande");
   check("⏸ : POST /toile/musique/commande {commande: basculer, lecteur}", c.length === 1 && c[0][2].commande === "basculer" && c[0][2].lecteur === "media_player.salon");
   check("pause : la pièce passe en pause (le bouton montre « lecture »)", (await dans("(c, s) => s.querySelector('.cmd .lecture').dataset.icone")) === "lecture");
+  // 0.97.0 : aléatoire, boucle et volume de la musique elle-même.
+  await toucher(page, (r) => r.querySelector(".piece[data-type=musique] .contenu > *").shadowRoot.querySelector(".cmd [data-icone=aleatoire]"));
+  await page.waitForTimeout(300);
+  await toucher(page, (r) => r.querySelector(".piece[data-type=musique] .contenu > *").shadowRoot.querySelector(".cmd [data-icone=repetition]"));
+  await page.waitForTimeout(300);
+  const cs = appel(s, "POST", "/toile/musique/commande").map((x) => x[2].commande);
+  check("aléatoire et boucle : POST commande aleatoire puis repetition", cs.includes("aleatoire") && cs.includes("repetition"));
+  check("volume : un curseur à 40 %", (await dans("(c, s) => s.querySelector('.vol-m input').value")) === "40");
+  await dans("(c, s) => { const i = s.querySelector('.vol-m input'); i.value = '70'; i.dispatchEvent(new Event('change')); return 1; }");
+  await page.waitForTimeout(300);
+  const vols = appel(s, "POST", "/toile/musique/commande").filter((x) => x[2].commande === "volume");
+  check("volume : POST commande volume, valeur 70", vols.length === 1 && vols[0][2].valeur === 70);
   check("aucune erreur de la page", !site.erreurs);
   await context.close();
 }

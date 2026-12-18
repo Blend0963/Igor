@@ -726,12 +726,18 @@ def wall_button(settings: Settings, say, listener) -> None:
     threading.Thread(target=beat, daemon=True).start()
 
     def answer(data: dict) -> None:
-        message = str(data.get("message") or "Je vous écoute").strip()
+        discussion = data.get("discussion") is True
+        defaut = "Je vous écoute, on discute" if discussion else "Je vous écoute"
+        message = str(data.get("message") or defaut).strip()
         try:
             say(message)
         except Exception as err:  # noqa: BLE001 - it listens all the same
             log.info("Could not say %r: %s", message, err)
-        listener.listen_now(max(settings.followup_seconds, 8.0) + 2.0)
+        if discussion:
+            # Le mode discussion : plus de nom à dire, jusqu'à « merci » ou 2 min de silence.
+            listener.start_discussion()
+        else:
+            listener.listen_now(max(settings.followup_seconds, 8.0) + 2.0)
 
     delay = 5
     while True:
@@ -788,7 +794,8 @@ def sound_controls(settings: Settings, check: bool = False) -> int:
     s = SoundSettings(volume_entity=settings.sound_volume_entity, bluetooth_entity=settings.sound_bluetooth_entity,
                       pair_entity=settings.sound_pair_entity, disconnect_entity=settings.sound_disconnect_entity,
                       device_entity=settings.sound_device_entity, loopback_source=settings.sound_loopback_source,
-                      pair_seconds=settings.sound_pair_seconds, poll=settings.sound_poll)
+                      pair_seconds=settings.sound_pair_seconds, poll=settings.sound_poll,
+                      adaptateur_casques=settings.sound_adaptateur_casques)
     so = Sound(s, settings.ha_url, settings.ha_token)
     if check:
         stream = so.stream()

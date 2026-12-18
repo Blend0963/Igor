@@ -191,6 +191,10 @@
         "message": {
           "name": "Message",
           "description": "What is said before listening."
+        },
+        "discussion": {
+          "name": "Discussion",
+          "description": "Discussion mode: every sentence is for Igor, without his name, until « merci » or 2 minutes of silence."
         }
       }
     },
