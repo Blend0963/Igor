@@ -6,6 +6,7 @@ without network."""
 
 from __future__ import annotations
 
+import math
 from typing import Any
 from urllib.parse import quote
 
@@ -55,6 +56,15 @@ def _maneuver(m: dict) -> str:
     return "TURN_" + side
 
 
+def _leg(distance: Any, duration: Any) -> dict | None:
+    """Un tronçon (d'une étape à la suivante) : sa longueur et sa durée, ou None s'il est illisible (comme traffic._leg)."""
+    try:
+        d, t = float(distance), float(duration)
+    except (TypeError, ValueError):
+        return None
+    return {"distance": d, "duration": t} if d >= 0 and t >= 0 and math.isfinite(d) and math.isfinite(t) else None
+
+
 def parse_route(body: Any) -> dict | None:
     """Mapbox's first route → the card's route."""
     routes = body.get("routes") if isinstance(body, dict) else None
@@ -77,4 +87,5 @@ def parse_route(body: Any) -> dict | None:
     typical = float(r.get("duration_typical") or duration)
     return {"coords": coords, "jams": [], "limits": [], "lanes": [], "tolls": [], "tunnels": [], "ferries": [], "motorways": [], "lez": [],
             "distance": float(r.get("distance") or 0), "duration": duration, "delay": max(0.0, duration - typical), "steps": steps,
+            "legs": [x for x in (_leg(g.get("distance"), g.get("duration")) for g in (r.get("legs") or []) if isinstance(g, dict)) if x],
             "toll_eur": None, "source": "mapbox"}

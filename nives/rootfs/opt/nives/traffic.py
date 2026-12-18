@@ -214,6 +214,16 @@ def parse_routes(body: Any) -> list[dict[str, Any]]:
     return out
 
 
+
+def _leg(distance: Any, duration: Any) -> dict | None:
+    """Un tronçon (d'une étape à la suivante) : sa longueur et sa durée, ou None s'il est illisible."""
+    try:
+        d, t = float(distance), float(duration)
+    except (TypeError, ValueError):
+        return None
+    return {"distance": d, "duration": t} if d >= 0 and t >= 0 and math.isfinite(d) and math.isfinite(t) else None
+
+
 def _parse_one(r: dict) -> dict[str, Any] | None:
     """A TomTom route → the card's: points [lon, lat], length, time, the
     instructions (where along the route, the French sentence, the kind of
@@ -315,6 +325,9 @@ def _parse_one(r: dict) -> dict[str, Any] | None:
         "duration": float(summary.get("travelTimeInSeconds") or 0),
         "delay": float(summary.get("trafficDelayInSeconds") or 0),
         "steps": steps,
+        # Un tronçon par étape (retour du 18 déc. 2026) : l'heure d'arrivée à l'étape vient du calculateur.
+        "legs": [x for x in (_leg((g.get("summary") or {}).get("lengthInMeters"), (g.get("summary") or {}).get("travelTimeInSeconds"))
+                             for g in (r.get("legs") or []) if isinstance(g, dict)) if x],
     }
 
 
