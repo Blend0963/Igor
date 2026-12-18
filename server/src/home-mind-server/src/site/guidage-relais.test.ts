@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoles } from "./roles.js";
 import { bench, type Bench, type Send } from "./app-test-kit.js";
 import { GUIDAGE_FRAIS, GUIDAGE_MAX_OCTETS, lireTrame, PICTOS } from "./guidage-relais.js";
-import { ACTIONS, REMOTE_ACTIONS, texteNet } from "./phone-actions.js";
+import { ACTIONS, REMOTE_ACTIONS, TRAJET_ACTIONS, texteNet } from "./phone-actions.js";
 
 const ROLES = parseRoles({ roles: [
   { name: "telephone", device: true, admin: true, read: ["*"], phone: "tout", sendPosition: true },
@@ -491,7 +491,8 @@ describe("où est la voiture : la position du téléphone, redite à la carte so
 
 describe("les gestes du trajet, par la télécommande", () => {
   it("sont dans la liste de l'autoradio, demandent la capacité « telecommande », et vérifient leurs arguments strictement", () => {
-    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter"] as const) {
+    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte"] as const) {
+      expect(TRAJET_ACTIONS).toContain(nom);
       expect(REMOTE_ACTIONS).toContain(nom);
       expect(ACTIONS[nom].capacite).toBe("telecommande");
     }
@@ -522,6 +523,13 @@ describe("les gestes du trajet, par la télécommande", () => {
     expect(c.safeParse({ n: 0 }).success).toBe(false);
     expect(ACTIONS.trajet_arreter.arguments.safeParse({}).success).toBe(true);
     expect(ACTIONS.trajet_arreter.arguments.safeParse({ tout: true }).success).toBe(false);
+    // La couleur de la carte de l'écran déporté, choisie dans les réglages de l'autoradio.
+    const t = ACTIONS.trajet_carte.arguments;
+    expect(t.safeParse({ theme: "heure" }).success).toBe(true);
+    expect(t.safeParse({ theme: "noir" }).success).toBe(true);
+    expect(t.safeParse({ theme: "rose" }).success).toBe(false);
+    expect(t.safeParse({}).success).toBe(false);
+    expect(t.safeParse({ theme: "noir", en_plus: 1 }).success).toBe(false);
   });
 
   it("vont au téléphone du MÊME propriétaire, celui qui est dans la voiture ; jamais à celui d'un autre", async () => {
