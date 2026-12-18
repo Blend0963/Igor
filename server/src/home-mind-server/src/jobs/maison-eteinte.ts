@@ -6,8 +6,12 @@
  * s'allume, qu'un volet se rouvre, que le vidéoprojecteur (`eteints_aussi`)
  * s'allume ou que la clé revient (sur le front : une seule fois). Le tactile
  * du mur meurt avec son écran : ce réveil automatique est le seul possible.
- * Une entité indisponible ou inconnue ne réveille jamais rien. Les mêmes rôles (le mur et la tablette)
- * s'éteignent aussi quand la clé n'est pas « on » depuis `cle_retiree_min`.
+ * Une entité indisponible ou inconnue ne réveille jamais rien.
+ *
+ * Deux cas seulement éteignent l'écran (décision du 18 décembre 2026) : volets fermés, lumières et
+ * vidéoprojecteur éteints (les trois listes doivent être déclarées) ; ou la clé retirée (lue « off ») depuis
+ * `cle_retiree_min`, pour l'économie d'énergie. Une clé illisible (« inconnu », Home Assistant injoignable)
+ * n'éteint rien et arrête le compte à rebours. Un volet ouvert veut dire que quelqu'un est là.
  *
  * Les règles viennent d'un fichier JSON (par exemple `maison-eteinte.json`
  * dans le dossier de données) : absent ou invalide, la règle est désactivée,
@@ -25,6 +29,7 @@ export const reglesSchema = z.object({
   eteints_aussi: z.array(z.string().min(1)).optional(),
   delai_s: z.number().positive().default(120),
   roles: z.array(z.string().min(1)).default(["mur", "tablette"]),
+  /** Clé retirée (lue « off ») depuis tant de minutes : écrans éteints. Une clé illisible ne compte pas. */
   cle_retiree_min: z.number().positive().default(5),
   /** Tant que la maison reste éteinte, l'ordre « off » est renouvelé à cette cadence (une tablette hors ligne le rate). */
   /** Le rôle du mur : une lumière qui s'allume le rallume toujours, même éteint à la main (bouton ⏻, « éteins le mur »). */
@@ -68,7 +73,9 @@ export function lireRegles(fichier: string, log: (m: string) => void = () => {})
 /** Vrai seulement si tout est exactement éteint / fermé ; le reste (unknown, absent…) donne faux. */
 export function eteinte(etats: Etats, regles: ReglesMaison): boolean {
   const eteints = regles.eteints_aussi ?? [];
-  if (regles.lumieres.length + regles.volets.length + eteints.length === 0) return false;
+  // Le seul scénario (18 décembre 2026) : volets fermés, lumières et vidéoprojecteur éteints. Il faut donc les trois
+  // listes : sans l'une d'elles, la règle ne peut pas le vérifier et n'éteint jamais rien.
+  if (regles.lumieres.length === 0 || regles.volets.length === 0 || eteints.length === 0) return false;
   return (
     regles.lumieres.every((id) => lire(etats, id) === "off") &&
     regles.volets.every((id) => lire(etats, id) === "closed") &&
@@ -93,7 +100,7 @@ export class MaisonEteinte {
   private depuis: number | undefined; // début de la période « éteinte »
   private episodeEnvoye = false;
   private derniereExtinction: number | undefined; // l'heure du dernier « off » de la règle (relancé tant que la maison dort)
-  private cleDepuis: number | undefined; // début de la période « clé non on »
+  private cleDepuis: number | undefined; // début de la période « clé retirée » (off, lue comme telle)
   private clePrecedente: EtatCle | undefined;
   private lumieres = new Map<string, string | undefined>();
   private dernier = new Map<string, "on" | "off">();
@@ -143,9 +150,9 @@ export class MaisonEteinte {
     if (cle === "on" && this.clePrecedente !== undefined && this.clePrecedente !== "on") reveil = true;
     this.clePrecedente = cle;
 
-    // Clé retirée.
-    if (cle === "on") this.cleDepuis = undefined;
-    else this.cleDepuis ??= t;
+    // Clé retirée : seulement un « off » lu (pas « inconnu »).
+    if (cle === "off") this.cleDepuis ??= t;
+    else this.cleDepuis = undefined;
 
     // Maison éteinte.
     const vide = eteinte(etats, this.regles);
