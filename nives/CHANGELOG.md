@@ -1,4 +1,4 @@
-## 0.97.1 — Les arrêts d'Explorer : toutes les lignes, le bon côté de la route ; l'œil d'Igor quand vous lui parlez
+## 0.97.1 — Les arrêts d'Explorer : toutes les lignes, le bon côté de la route ; l'œil d'Igor quand vous lui parlez ; le ciel heure par heure et les actualités pour le téléphone
 
 - **Un arrêt de bus ou de tram montre les passages de son côté de la route** : Igor lit le poteau touché, et non plus tout l'arrêt (les deux sens mélangés).
 - **Plus de métro voisin sur un arrêt de bus** : seuls les passages du mode de l'arrêt touché sont gardés, et ce tri se fait avant de compter les passages (avant, le métro voisin pouvait prendre toutes les places).
@@ -9,6 +9,8 @@
   - la page de réponse se découvre, l'œil se pose au-dessus de la réponse d'Igor et bat au rythme de sa voix pendant qu'il parle, avec les pièces qui arrivent dessous ;
   - « c'est fait » : il passe au vert, puis reprend sa place en haut à gauche. « Tais-toi » ou un échec le renvoient aussitôt à sa place.
   - Le mur ne sait pas encore quand la voix d'Igor s'arrête : la durée est estimée d'après la longueur de sa phrase, et le battement imite une voix.
+- **Le widget du téléphone montre le ciel de chaque heure** (soleil, nuages, pluie, orage, lune la nuit) dans sa frise météo : Igor envoie maintenant le ciel et le jour ou la nuit de chaque heure. Il faut l'application Igor à jour.
+- **Un onglet « Actualités » dans l'application** : Igor lui donne les titres des sources réglées dans « Actualités » (par défaut l'AFP, France Info et L'Équipe), avec leur lien, que le téléphone ouvre dans le navigateur. Mêmes droits que la météo et la bourse. Il faut l'application Igor à jour.
 
 ## 0.97.0 — La voix d'Igor dans la maison, Mistral seulement en secours ; réglages rangés
 
