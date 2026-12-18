@@ -11,7 +11,7 @@
  *                      phone with a short list → { ok, resultat | erreur }, only while the phone says it is
  *                      in the car (trigger « voiture » on): never to listen to a room by a call.
  *                      Les gestes du trajet (`trajet_aller`, `trajet_etape`, `trajet_choisir`,
- *                      `trajet_arreter`, `trajet_carte`) et des messages (`message_repondre`, `message_lu`) ne vont qu'au
+ *                      `trajet_arreter`, `trajet_carte`, `trajet_ouvrir`) et des messages (`message_repondre`, `message_lu`) ne vont qu'au
  *                      téléphone du MÊME propriétaire que l'autoradio
  */
 

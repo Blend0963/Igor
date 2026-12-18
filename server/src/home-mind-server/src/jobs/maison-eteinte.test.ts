@@ -26,6 +26,12 @@ describe("eteinte", () => {
   it("sans aucune entité, jamais éteinte", () => {
     expect(eteinte(() => undefined, reglesSchema.parse({ lumieres: [], volets: [] }))).toBe(false);
   });
+  it("sans volets, sans lumières ou sans vidéoprojecteur déclarés : jamais éteinte (les trois sont vérifiés)", () => {
+    const m = maison();
+    expect(eteinte(m.lire, reglesSchema.parse({ lumieres: ["light.a"], volets: [], eteints_aussi: ["switch.s"] }))).toBe(false);
+    expect(eteinte(m.lire, reglesSchema.parse({ lumieres: [], volets: ["cover.v"], eteints_aussi: ["switch.s"] }))).toBe(false);
+    expect(eteinte(m.lire, reglesSchema.parse({ lumieres: ["light.a"], volets: ["cover.v"] }))).toBe(false);
+  });
 });
 
 describe("MaisonEteinte", () => {
@@ -68,7 +74,7 @@ describe("MaisonEteinte", () => {
   });
 
   it("relance_min : réglable, et sans objet quand la maison n'est pas éteinte", () => {
-    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], delai_s: 10, relance_min: 1 });
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: ["cover.v"], eteints_aussi: ["switch.s"], delai_s: 10, relance_min: 1 });
     expect(r.relance_min).toBe(1);
     expect(regles.relance_min).toBe(10);
   });
@@ -92,7 +98,7 @@ describe("MaisonEteinte", () => {
   });
 
   it("rôle du mur absent de la règle : le « on » part quand même au mur", () => {
-    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], roles: ["tablette"], role_mur: "ecran-mur" });
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: ["cover.v"], eteints_aussi: ["switch.s"], roles: ["tablette"], role_mur: "ecran-mur" });
     const m = maison({ "light.a": "off" });
     const me = new MaisonEteinte(r, () => 0);
     me.tick(m.lire, "on");
@@ -216,7 +222,15 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([]);
   });
 
-  it("clé non on depuis 5 min : off au mur et à la tablette ; la clé revient : on", () => {
+  it("maison habitée (volet ouvert) : jamais d'extinction, même la clé illisible une heure", () => {
+    let t = 0;
+    const m = maison({ "cover.v": "open" });
+    const me = new MaisonEteinte(regles, () => t);
+    expect(me.tick(m.lire, "on")).toEqual([]);
+    for (t = 1000; t <= 3_600_000; t += 60_000) expect(me.tick(m.lire, "inconnu")).toEqual([]);
+  });
+
+  it("clé retirée (off) depuis 5 min : off au mur et à la tablette, pour l'énergie ; la clé revient : on", () => {
     let t = 0;
     const m = maison({ "light.a": "on" });
     const me = new MaisonEteinte(regles, () => t);
@@ -224,7 +238,7 @@ describe("MaisonEteinte", () => {
     t = 10_000;
     expect(me.tick(m.lire, "off")).toEqual([]);
     t = 10_000 + 299_000;
-    expect(me.tick(m.lire, "inconnu")).toEqual([]);
+    expect(me.tick(m.lire, "off")).toEqual([]);
     t = 10_000 + 300_000;
     expect(me.tick(m.lire, "off")).toEqual([{ to: "mur", kind: "ecran", value: "off" }, { to: "tablette", kind: "ecran", value: "off" }]);
     t += 1000;
@@ -233,9 +247,23 @@ describe("MaisonEteinte", () => {
     expect(me.tick(m.lire, "on")).toEqual([{ to: "mur", kind: "ecran", value: "on" }, { to: "tablette", kind: "ecran", value: "on" }]);
   });
 
+  it("clé illisible (Home Assistant injoignable) : le compte à rebours ne part pas et s'arrête", () => {
+    let t = 0;
+    const m = maison({ "light.a": "on" });
+    const me = new MaisonEteinte(regles, () => t);
+    me.tick(m.lire, "on");
+    for (t = 1000; t <= 1_000_000; t += 60_000) expect(me.tick(m.lire, "inconnu")).toEqual([]);
+    // Retirée 4 min, puis illisible : le compte repart de zéro à la prochaine absence vue.
+    t = 2_000_000; me.tick(m.lire, "off");
+    t = 2_240_000; me.tick(m.lire, "inconnu");
+    t = 2_250_000; expect(me.tick(m.lire, "off")).toEqual([]);
+    t = 2_250_000 + 299_000; expect(me.tick(m.lire, "off")).toEqual([]);
+    t = 2_250_000 + 300_000; expect(me.tick(m.lire, "off")).toHaveLength(2);
+  });
+
   it("clé retirée : seulement les rôles de la règle (une règle sans tablette ne l'éteint pas)", () => {
     let t = 0;
-    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], roles: ["mur"] });
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: ["cover.v"], eteints_aussi: ["switch.s"], roles: ["mur"] });
     const m = maison({ "light.a": "on" });
     const me = new MaisonEteinte(r, () => t);
     me.tick(m.lire, "on");
@@ -243,19 +271,6 @@ describe("MaisonEteinte", () => {
     me.tick(m.lire, "off");
     t = 1000 + 300_000;
     expect(me.tick(m.lire, "off")).toEqual([{ to: "mur", kind: "ecran", value: "off" }]);
-  });
-
-  it("clé absente de 4 min puis revenue : rien", () => {
-    let t = 0;
-    const m = maison({ "light.a": "on" });
-    const me = new MaisonEteinte(regles, () => t);
-    me.tick(m.lire, "on");
-    t = 1000;
-    me.tick(m.lire, "off");
-    t = 240_000;
-    me.tick(m.lire, "off");
-    t = 241_000;
-    expect(me.tick(m.lire, "on")).toEqual([]);
   });
 
   it("clé qui revient alors que la maison est éteinte : on, sans nouvel off", () => {
@@ -281,7 +296,7 @@ describe("MaisonEteinte", () => {
 
   it("rôles personnalisés et délai", () => {
     let t = 0;
-    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: [], delai_s: 10, roles: ["tablette"] });
+    const r = reglesSchema.parse({ lumieres: ["light.a"], volets: ["cover.v"], eteints_aussi: ["switch.s"], delai_s: 10, roles: ["tablette"] });
     const me = new MaisonEteinte(r, () => t);
     const m = maison();
     me.tick(m.lire, "on");
@@ -313,7 +328,7 @@ describe("demarrerMaisonEteinte", () => {
   afterEach(() => vi.useRealTimers());
   const dir = mkdtempSync(join(tmpdir(), "maison2-"));
   const f = join(dir, "r.json");
-  writeFileSync(f, JSON.stringify({ lumieres: ["light.a"], volets: [], delai_s: 30 }));
+  writeFileSync(f, JSON.stringify({ lumieres: ["light.a"], volets: ["cover.v"], eteints_aussi: ["switch.s"], delai_s: 30 }));
 
   it("fichier absent : undefined et une ligne de journal", () => {
     const log = vi.fn();
@@ -327,7 +342,8 @@ describe("demarrerMaisonEteinte", () => {
     const order = vi.fn();
     let notifier = () => {};
     const desabo = vi.fn();
-    const lire = (id: string) => (id === "light.a" ? { state: "off" } : id === "binary_sensor.igor_cle" ? { state: "on" } : undefined);
+    const etats: Record<string, string> = { "light.a": "off", "cover.v": "closed", "switch.s": "off", "binary_sensor.igor_cle": "on" };
+    const lire = (id: string) => (id in etats ? { state: etats[id] } : undefined);
     const h = demarrerMaisonEteinte({
       fichier: f, readState: lire, order, log: () => {}, intervalleMs: 15_000,
       abonner: (fn) => { notifier = fn; return desabo; },

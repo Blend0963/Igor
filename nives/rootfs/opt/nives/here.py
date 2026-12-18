@@ -220,6 +220,15 @@ def _maneuver(a: dict) -> str:
     return "STRAIGHT"
 
 
+def _leg(distance: Any, duration: Any) -> dict | None:
+    """Un tronçon (d'une étape à la suivante) : sa longueur et sa durée, ou None s'il est illisible (comme traffic._leg)."""
+    try:
+        d, t = float(distance), float(duration)
+    except (TypeError, ValueError):
+        return None
+    return {"distance": d, "duration": t} if d >= 0 and t >= 0 and math.isfinite(d) and math.isfinite(t) else None
+
+
 def parse_route(body: Any) -> dict | None:
     """HERE's first route → the card's route (the same shape as TomTom's:
     points [lon, lat], length, time, delay, the instructions placed by their
@@ -231,6 +240,7 @@ def parse_route(body: Any) -> dict | None:
     coords: list[list[float]] = []
     steps: list[dict] = []
     length = duration = base = 0.0
+    legs: list[dict] = []
     for sec in routes[0].get("sections") or []:
         try:
             line = decode_polyline((sec or {}).get("polyline") or "")
@@ -243,6 +253,9 @@ def parse_route(body: Any) -> dict | None:
         length += float(summ.get("length") or 0)
         duration += float(summ.get("duration") or 0)
         base += float(summ.get("baseDuration") or summ.get("duration") or 0)
+        x = _leg(summ.get("length"), summ.get("duration"))
+        if x:
+            legs.append(x)
         for a in (sec or {}).get("actions") or []:
             if not isinstance(a, dict):
                 continue
@@ -265,7 +278,7 @@ def parse_route(body: Any) -> dict | None:
     return {
         "coords": coords, "jams": [], "limits": [], "lanes": [], "tolls": [], "tunnels": [], "ferries": [],
         "motorways": [], "lez": [], "distance": length, "duration": duration,
-        "delay": max(0.0, duration - base), "steps": steps, "toll_eur": toll["eur"] if toll else None,
+        "delay": max(0.0, duration - base), "steps": steps, "legs": legs, "toll_eur": toll["eur"] if toll else None,
         "source": "here",
     }
 

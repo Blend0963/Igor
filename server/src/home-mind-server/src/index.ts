@@ -169,7 +169,7 @@ if (ttsSecours) {
       `${config.ttsLanguage ? `, language: ${config.ttsLanguage}` : ""})`
   );
 } else if (!piperAdresse()) {
-  console.log("  TTS: disabled");
+  console.log("  TTS: disabled — aucune voix : ni « La synthèse vocale : adresse » (Piper) ni « Synthèse vocale en secours » ne sont réglées (Réglages d'Igor)");
 }
 
 // Create Express app

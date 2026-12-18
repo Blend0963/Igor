@@ -1,3 +1,13 @@
+## 0.97.3 — L'écran du mur ne s'éteint plus quand vous êtes là
+
+- **Deux cas seulement éteignent l'écran du mur et de la tablette** : volets fermés, lumières éteintes et vidéoprojecteur éteint depuis 2 minutes ; ou la clé retirée depuis 5 minutes (économie d'énergie). Volets ouverts avec la clé en place, l'écran reste allumé.
+- **Une clé illisible n'éteint plus l'écran** : avant, si Igor ne pouvait pas lire la clé (Home Assistant injoignable un instant), il la croyait retirée et éteignait l'écran au bout de 5 minutes, même volets ouverts. Seule une clé vraiment retirée compte maintenant.
+- Si le fichier de la règle ne déclare pas les volets, les lumières ou le vidéoprojecteur, la règle « maison éteinte » n'éteint plus rien plutôt que de deviner.
+- **L'heure d'arrivée à l'étape est juste** : le service d'itinéraire donne maintenant la durée de chaque tronçon (d'une étape à la suivante). L'application Igor s'en sert pour l'heure affichée à côté de l'étape, au lieu d'une estimation sur tout le trajet. Il faut la nouvelle version de l'application.
+- **L'autoradio distingue « sur le socle » de « relié en Bluetooth seulement »** : le téléphone dit à Igor s'il charge sur le socle ; l'autoradio affiche « hors du socle » quand vous l'avez pris en main, même encore relié. Il faut l'application Igor à jour.
+- **« Rouvrir la carte du téléphone » depuis l'autoradio** : si la carte d'Explorer a été fermée pendant un guidage, un bouton de l'autoradio la rouvre sur le téléphone, du même propriétaire seulement, comme les autres gestes du trajet. Il faut l'application Igor à jour (et l'autorisation « afficher par-dessus les autres applications » sur le téléphone).
+- **Le journal dit clairement quand Igor n'a aucune voix** : au démarrage, « TTS: disabled » rappelle de régler « La synthèse vocale : adresse » (Piper de la maison) ou la synthèse vocale en secours.
+
 ## 0.97.2 — L'écran déporté en « Igor noir », choisi sur l'autoradio
 
 - **La carte de l'écran déporté peut redevenir tout noire** : dans les réglages de l'autoradio (Cet écran → Le guidage), « Carte de l'écran déporté » propose « Selon l'heure » (comme aujourd'hui) ou « Igor noir », le thème d'origine d'Igor, de jour comme de nuit. Cela ne touche que le téléphone posé sur son socle quand l'autoradio l'écoute ; Explorer garde ses couleurs. Igor relaie ce choix de l'autoradio au téléphone du même propriétaire, comme les autres gestes du trajet. Il faut l'application Igor à jour, sur l'autoradio et sur le téléphone.
