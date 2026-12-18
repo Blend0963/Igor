@@ -1,8 +1,14 @@
-## 0.97.1 — Les arrêts d'Explorer : toutes les lignes, le bon côté de la route
+## 0.97.1 — Les arrêts d'Explorer : toutes les lignes, le bon côté de la route ; l'œil d'Igor quand vous lui parlez
 
 - **Un arrêt de bus ou de tram montre les passages de son côté de la route** : Igor lit le poteau touché, et non plus tout l'arrêt (les deux sens mélangés).
 - **Plus de métro voisin sur un arrêt de bus** : seuls les passages du mode de l'arrêt touché sont gardés, et ce tri se fait avant de compter les passages (avant, le métro voisin pouvait prendre toutes les places).
 - **Toutes les lignes de l'arrêt** : les deux prochains passages de chaque ligne et direction, et les lignes qui ne passent pas dans les deux heures sont listées à part (« Sans passage dans les deux heures »). Il faut l'application Igor à jour.
+- **Quand vous parlez à Igor, son œil prend l'écran du mur** (au lieu de la petite pastille « Igor écoute… ») : l'œil du haut à gauche quitte sa place et grandit au milieu, l'écran se floute derrière lui.
+  - « Igor écoute » : il vous regarde et cligne ;
+  - « Igor réfléchit » : il passe à l'ambre, lève les yeux, et votre phrase s'écrit en grand ;
+  - la page de réponse se découvre, l'œil se pose au-dessus de la réponse d'Igor et bat au rythme de sa voix pendant qu'il parle, avec les pièces qui arrivent dessous ;
+  - « c'est fait » : il passe au vert, puis reprend sa place en haut à gauche. « Tais-toi » ou un échec le renvoient aussitôt à sa place.
+  - Le mur ne sait pas encore quand la voix d'Igor s'arrête : la durée est estimée d'après la longueur de sa phrase, et le battement imite une voix.
 
 ## 0.97.0 — La voix d'Igor dans la maison, Mistral seulement en secours ; réglages rangés
 
