@@ -794,7 +794,8 @@ def sound_controls(settings: Settings, check: bool = False) -> int:
     s = SoundSettings(volume_entity=settings.sound_volume_entity, bluetooth_entity=settings.sound_bluetooth_entity,
                       pair_entity=settings.sound_pair_entity, disconnect_entity=settings.sound_disconnect_entity,
                       device_entity=settings.sound_device_entity, loopback_source=settings.sound_loopback_source,
-                      pair_seconds=settings.sound_pair_seconds, poll=settings.sound_poll)
+                      pair_seconds=settings.sound_pair_seconds, poll=settings.sound_poll,
+                      adaptateur_casques=settings.sound_adaptateur_casques)
     so = Sound(s, settings.ha_url, settings.ha_token)
     if check:
         stream = so.stream()

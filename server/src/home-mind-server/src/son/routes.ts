@@ -5,7 +5,8 @@
  *   GET  /son                                          → Etat (son/client.ts)
  *   POST /son/volume    {cible: general|tele|igor, volume: 0..100}  → Etat
  *   POST /son/muet      {muet: bool}                    → Etat
- *   POST /son/bluetooth {action: allumer|eteindre|appairer|deconnecter|casque|enceintes}
+ *   POST /son/bluetooth {action: allumer|eteindre|appairer|deconnecter|casque|enceintes|rechercher|musique}
+ *                       {action: connecter|appairer|deconnecter|oublier, appareil: adresse Bluetooth}
  *                       | {action: "connecter", appareil: "AA:BB:CC:DD:EE:FF"} → Etat
  *
  * Corps zod stricts (400), 1 Ko au plus (413). Droit : un rôle qui a `son` (le rôle EFFECTIF : une tablette
@@ -21,7 +22,7 @@ import { corpsDe, type PorteCoeur } from "../site/coeur-acces.js";
 import type { Device } from "../site/devices.js";
 import type { Identity, Role } from "../site/roles.js";
 import { PhraseQuota } from "../llm/phrase.js";
-import { ACTIONS_BLUETOOTH, CIBLES, MAC_BLUETOOTH, clientDepuisEnv, type Cible, type ClientSon, type EtatSon } from "./client.js";
+import { ACTIONS_APPAREIL, ACTIONS_BLUETOOTH, CIBLES, MAC_BLUETOOTH, clientDepuisEnv, type Cible, type ClientSon, type EtatSon } from "./client.js";
 
 export const SON_PAR_MINUTE = 60;
 const SON_PAR_JOUR = 20_000;
@@ -82,7 +83,7 @@ const volumeSchema = z.object({ cible: z.enum(CIBLES as [string, ...string[]]), 
 const muetSchema = z.object({ muet: z.boolean() }).strict();
 const bluetoothSchema = z.union([
   z.object({ action: z.enum(ACTIONS_BLUETOOTH as [string, ...string[]]) }).strict(),
-  z.object({ action: z.literal("connecter"), appareil: z.string().regex(MAC_BLUETOOTH) }).strict(),
+  z.object({ action: z.enum(ACTIONS_APPAREIL as [string, ...string[]]), appareil: z.string().regex(MAC_BLUETOOTH) }).strict(),
 ]);
 
 export function mountSon(router: Router, deps: SonRoutesDeps, porte: PorteCoeur): void {

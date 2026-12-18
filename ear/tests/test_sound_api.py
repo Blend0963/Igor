@@ -64,7 +64,7 @@ def test_get_state(env):
     code, out = call(api, "GET", "/son")
     assert code == 200
     assert out == {"v": 1, "general": {"volume": 45, "muet": False, "sortie": "enceintes"},
-                   "tele": {"volume": 50}, "igor": {"volume": 100}, "bluetooth": {"actif": True, "appareil": None, "appareils": []}}
+                   "tele": {"volume": 50}, "igor": {"volume": 100}, "bluetooth": {"actif": True, "appareil": None, "appareils": [], "adaptateur": False}}
 
 
 def test_wrong_address_is_403_before_the_token(env):

@@ -210,6 +210,42 @@ const browser = await chromium.launch();
   await context.close();
 }
 
+// ---------- l'appli Bluetooth (18 décembre) ----------
+{
+  const son = { v: 1, general: { volume: 40, muet: false, sortie: "casque" }, tele: { volume: 20 }, igor: { volume: 70 },
+    bluetooth: { actif: true, appareil: "Casque d'essai", adaptateur: true, recherche: false, trouves: [], qualite: { profil: "telephone", codec: "mSBC" },
+      appareils: [{ mac: "00:11:22:33:44:55", nom: "Casque d'essai", connecte: true, batterie: 80 }, { mac: "00:11:22:33:44:77", nom: "Vieux casque", connecte: false }] } };
+  const { page, site, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, son });
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
+  await toucher(page, (r) => r.querySelector(".barre .son"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .musique"));
+  check("bluetooth : la qualité téléphone se voit, avec la batterie", await dansToile(page, (r) => /téléphone/.test(r.querySelector(".panneau-son .casques .qualite.tel").textContent) && r.querySelector(".panneau-son .casques .bat").textContent === "80 %"));
+  await capture(page, "toile-bluetooth-telephone.png");
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .musique"));
+  await attendre(page, () => { const q = document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .qualite"); return !!q && /AAC/.test(q.textContent); });
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .rechercher"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .appairer"));
+  check("bluetooth : la recherche montre l'enceinte trouvée, bouton désactivé", await dansToile(page, (r) => r.querySelector(".panneau-son .casques .rechercher").disabled && /Enceinte/.test(r.querySelector(".panneau-son .casques .trouve").textContent)));
+  await capture(page, "toile-bluetooth-recherche.png");
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .appairer"));
+  await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .appairer"));
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .oublier"));
+  await toucher(page, (r) => r.querySelector(".panneau-son .casques .oublier"));
+  await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".panneau-son .casques .oublier").length === 1);
+  check("bluetooth : musique, rechercher, appairer, oublier (deux appuis) passent par /son/bluetooth",
+    JSON.stringify(site.sonGestes.map((g) => g[1])) === JSON.stringify([{ action: "musique" }, { action: "rechercher" }, { action: "appairer", appareil: "00:11:22:33:44:66" }, { action: "oublier", appareil: "00:11:22:33:44:55" }]));
+  await context.close();
+}
+{
+  const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, bluetooth: { actif: false, appareil: null, adaptateur: false } };
+  const { page, context } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, son });
+  await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
+  await toucher(page, (r) => r.querySelector(".barre .son"));
+  await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".panneau-son .casques .sous-c"));
+  check("bluetooth : sans adaptateur des casques, l'écran le dit", await dansToile(page, (r) => /Adaptateur des casques/.test(r.querySelector(".panneau-son .casques .sous-c").textContent)));
+  await context.close();
+}
+
 // ---------- le son de la maison ----------
 {
   const son = { v: 1, general: { volume: 40, muet: false, sortie: "enceintes" }, tele: { volume: 20 }, igor: { volume: 70 }, bluetooth: { actif: false, appareil: null } };

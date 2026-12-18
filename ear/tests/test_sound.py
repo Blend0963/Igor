@@ -81,6 +81,8 @@ class FakeSystem:
             if cmd[1] == "set-sink-input-volume":
                 self.percent = cmd[3]
                 return True, ""
+        if cmd[0] == "busctl":
+            return False, ""   # pas de BlueZ par D-Bus ici : l'ancien chemin (bluetoothctl)
         if cmd[0] == "bluetoothctl":
             args = [c for c in cmd[1:] if c not in ("--agent", "NoInputNoOutput")]
             if args[0] in self.fail:

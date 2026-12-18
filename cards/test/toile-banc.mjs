@@ -214,6 +214,12 @@ export async function ouvrirMur(browser, opts = {}) {
         if (b.action === "connecter") site.son = { ...site.son, general: { ...site.son.general, sortie: "casque" }, bluetooth: { ...bt, appareil: bt.appareils.find((a) => a.mac === b.appareil)?.nom ?? null, appareils: bt.appareils.map((a) => ({ ...a, connecte: a.mac === b.appareil })) } };
         if (b.action === "enceintes" || b.action === "casque") site.son = { ...site.son, general: { ...site.son.general, sortie: b.action } };
         if (b.action === "deconnecter") site.son = { ...site.son, general: { ...site.son.general, sortie: "enceintes" }, bluetooth: { ...bt, appareil: null, appareils: bt.appareils.map((a) => ({ ...a, connecte: false })) } };
+        // L'appli Bluetooth (18 déc.) : rechercher, appairer, oublier, qualité musique.
+        if (b.action === "rechercher") site.son = { ...site.son, bluetooth: { ...bt, recherche: true, trouves: [{ mac: "00:11:22:33:44:66", nom: "Enceinte d'essai", signal: -58 }] } };
+        if (b.action === "appairer") site.son = { ...site.son, general: { ...site.son.general, sortie: "casque" }, bluetooth: { ...bt, recherche: false, trouves: [], qualite: { profil: "musique", codec: "AAC" },
+          appareils: [...bt.appareils.map((a) => ({ ...a, connecte: false })), { mac: b.appareil, nom: "Enceinte d'essai", connecte: true }] } };
+        if (b.action === "musique") site.son = { ...site.son, bluetooth: { ...bt, qualite: { profil: "musique", codec: "AAC" } } };
+        if (b.action === "oublier") site.son = { ...site.son, bluetooth: { ...bt, appareils: bt.appareils.filter((a) => a.mac !== b.appareil) } };
       }
       return json(site.son);
     }

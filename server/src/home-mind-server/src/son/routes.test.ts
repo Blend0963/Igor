@@ -108,7 +108,10 @@ describe("le son sur les deux portes", () => {
     expect((await b.app("POST", "/son/bluetooth", TEL, { action: "appairer" })).status).toBe(200);
     expect((await b.app("POST", "/son/bluetooth", TEL, { action: "connecter", appareil: "00:11:22:33:44:55" })).status).toBe(200);
     expect((await b.app("POST", "/son/bluetooth", TEL, { action: "enceintes" })).status).toBe(200);
-    expect(b.f.appels).toEqual(["etat", "volume tele 30", "muet true", "bluetooth appairer", "bluetooth connecter 00:11:22:33:44:55", "bluetooth enceintes"]);
+    expect((await b.app("POST", "/son/bluetooth", TEL, { action: "oublier", appareil: "00:11:22:33:44:55" })).status).toBe(200);
+    expect((await b.app("POST", "/son/bluetooth", TEL, { action: "rechercher" })).status).toBe(200);
+    expect(b.f.appels).toEqual(["etat", "volume tele 30", "muet true", "bluetooth appairer", "bluetooth connecter 00:11:22:33:44:55", "bluetooth enceintes",
+      "bluetooth oublier 00:11:22:33:44:55", "bluetooth rechercher"]);
     expect(lignes.some((l) => /\[son\].*volume tele 30 : ok/.test(l))).toBe(true);
   });
 
@@ -116,7 +119,7 @@ describe("le son sur les deux portes", () => {
     const b = await monter();
     for (const [chemin, corps] of [
       ["/son/volume", { cible: "tele", volume: 101 }], ["/son/volume", { cible: "salon", volume: 10 }], ["/son/volume", { cible: "general", volume: 10, x: 1 }],
-      ["/son/volume", { volume: 10 }], ["/son/muet", { muet: "oui" }], ["/son/muet", {}], ["/son/bluetooth", { action: "oublier" }], ["/son/bluetooth", { action: "connecter" }], ["/son/bluetooth", { action: "connecter", appareil: "00:11:22:33:44" }], ["/son/bluetooth", { action: "casque", appareil: "00:11:22:33:44:55" }], ["/son/bluetooth", { action: "connecter", appareil: "00:11:22:33:44:55; x" }], ["/son/volume", "pas du json"],
+      ["/son/volume", { volume: 10 }], ["/son/muet", { muet: "oui" }], ["/son/muet", {}], ["/son/bluetooth", { action: "oublier" }], ["/son/bluetooth", { action: "rechercher", appareil: "00:11:22:33:44:55" }], ["/son/bluetooth", { action: "connecter" }], ["/son/bluetooth", { action: "connecter", appareil: "00:11:22:33:44" }], ["/son/bluetooth", { action: "casque", appareil: "00:11:22:33:44:55" }], ["/son/bluetooth", { action: "connecter", appareil: "00:11:22:33:44:55; x" }], ["/son/volume", "pas du json"],
       ["/son/volume", { cible: "general", volume: 10, bourrage: "x".repeat(2000) }],
     ] as const) {
       const r = await b.app("POST", chemin, TEL, corps);

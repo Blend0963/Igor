@@ -232,6 +232,7 @@ class SoundSettings:
     loopback_source: str = ""      # the source the television's loopback reads; empty: any loopback
     pair_seconds: float = 120.0
     poll: float = 3.0              # seconds between two readings of the real state
+    adaptateur_casques: str = ""   # l'adaptateur Bluetooth des casques (appli_bt.py) ; vide : deviné
 
 
 class Sound:

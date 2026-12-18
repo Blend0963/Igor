@@ -16,10 +16,11 @@ qui échoue : 502 « son indisponible ». Le jeton n'est jamais journalisé.
   POST /son/volume     {"cible": "general"|"tele"|"igor", "volume": 0..100}
   POST /son/muet       {"muet": bool}                  (le général)
   POST /son/bluetooth  {"action": "allumer"|"eteindre"|"appairer"|"deconnecter"
-                        |"casque"|"enceintes"}
-                       {"action": "connecter", "appareil": "AA:BB:CC:DD:EE:FF"}
-  (connecter : un casque déjà appairé, puis tout le son y part ; « casque » et
-  « enceintes » forcent la sortie ; voir casque.py)
+                        |"casque"|"enceintes"|"rechercher"|"musique"}
+                       {"action": "connecter"|"appairer"|"deconnecter"|"oublier",
+                        "appareil": "AA:BB:CC:DD:EE:FF"}
+  (l'appli Bluetooth du mur, sur l'adaptateur des casques seulement : voir
+  appli_bt.py ; « casque » et « enceintes » forcent la sortie : casque.py)
 """
 
 from __future__ import annotations
@@ -32,8 +33,9 @@ import os
 import re
 import stat
 import threading
+import time
 
-from . import casque
+from . import appli_bt, casque
 from .voix_volume import ecrire_volume_igor, lire_volume_igor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -46,7 +48,9 @@ READ_TIMEOUT = 5      # secondes, pour chaque lecture sur la socket
 NAME_MAX = 60
 TOKEN_MIN, TOKEN_MAX = 32, 128
 SINK = "@DEFAULT_AUDIO_SINK@"
-ACTIONS = {"allumer", "eteindre", "appairer", "deconnecter", "casque", "enceintes"}
+ACTIONS = {"allumer", "eteindre", "appairer", "deconnecter", "casque", "enceintes", "rechercher", "musique"}
+ACTIONS_APPAREIL = {"connecter", "appairer", "deconnecter", "oublier"}
+GARDE_SECONDES = 5.0
 
 
 class SonIndisponible(Exception):
@@ -125,15 +129,26 @@ def set_mute(so, muet: bool) -> None:
 def state(so) -> dict:
     volume, muet = get_general(so)
     tele = so.read_volume()
-    devices = so.connected_audio()
-    powered = so.read_powered()
-    name = ", ".join(n for _, n in devices)[:NAME_MAX].strip() if devices else ""
+    try:
+        bt = appli_bt.etat(so)
+    except Exception:  # noqa: BLE001 - l'état du son ne doit pas échouer pour le Bluetooth
+        bt = {"adaptateur": False}
+    if bt.get("adaptateur"):
+        branches = [a["nom"] for a in bt["connus"] if a["connecte"]]
+        name = ", ".join(branches)[:NAME_MAX].strip()
+        blue = {"actif": bt["actif"], "appareil": name or None, "appareils": bt["connus"] if bt["actif"] else [],
+                "adaptateur": True, "recherche": bt["recherche"], "trouves": bt["trouves"], "qualite": bt["qualite"]}
+    else:
+        devices = so.connected_audio()
+        powered = so.read_powered()
+        name = ", ".join(n for _, n in devices)[:NAME_MAX].strip() if devices else ""
+        blue = {"actif": bool(powered), "appareil": name or None,
+                "appareils": casque.appaires(so) if powered else [], "adaptateur": False}
     return {"v": 1,
             "general": {"volume": volume, "muet": muet, "sortie": get_output(so)},
             "tele": {"volume": tele},
             "igor": {"volume": lire_volume_igor()},
-            "bluetooth": {"actif": bool(powered), "appareil": name or None,
-                          "appareils": casque.appaires(so) if powered else []}}
+            "bluetooth": blue}
 
 
 # ----- les actions (sous le verrou du contrôleur) -----
@@ -172,17 +187,28 @@ def act(so, route: str, body: dict) -> None:
         set_mute(so, body["muet"])  # idem : sans verrou, pour ne pas attendre la synchronisation
         log.info("Son API: général %s", "muet" if body["muet"] else "non muet")
     elif route == "/son/bluetooth":
-        if body.get("action") == "connecter":
-            if set(body) != {"action", "appareil"} or not isinstance(body["appareil"], str):
+        if "appareil" in body or body.get("action") in ("connecter", "oublier"):
+            action = body.get("action")
+            if set(body) != {"action", "appareil"} or action not in ACTIONS_APPAREIL \
+                    or not isinstance(body["appareil"], str):
                 raise BadRequest("appareil")
             with so.lock:
                 try:
-                    ok = casque.connecter(so, body["appareil"])
-                except ValueError:
-                    raise BadRequest("appareil") from None
+                    ok = {"connecter": appli_bt.connecter, "appairer": appli_bt.appairer,
+                          "deconnecter": appli_bt.deconnecter, "oublier": appli_bt.oublier}[action](so, body["appareil"])
+                except ValueError as err:
+                    # Sans adaptateur des casques par D-Bus (busctl absent, un adaptateur ambigu) :
+                    # « connecter » garde l'ancien chemin, par l'adaptateur par défaut.
+                    if str(err) != "adaptateur" or action != "connecter":
+                        raise BadRequest("appareil") from None
+                    try:
+                        ok = casque.connecter(so, body["appareil"])
+                    except ValueError:
+                        raise BadRequest("appareil") from None
+                so.publish_device(force=True)
             if not ok:
-                raise SonIndisponible("connexion du casque")
-            log.info("Son API: casque connecté")
+                raise SonIndisponible("bluetooth " + action)
+            log.info("Son API: Bluetooth %s", action)
             return
         if set(body) != {"action"} or not isinstance(body["action"], str) \
                 or body["action"] not in ACTIONS:
@@ -196,9 +222,14 @@ def act(so, route: str, body: dict) -> None:
             return
         with so.lock:
             if action in ("allumer", "eteindre"):
-                if not so.set_powered(action == "allumer"):
+                if not (appli_bt.allumer(so, action == "allumer") or so.set_powered(action == "allumer")):
                     raise SonIndisponible("bluetooth")
                 so.publish_powered()
+            elif action == "rechercher":
+                if not appli_bt.rechercher(so):
+                    raise SonIndisponible("recherche bluetooth")
+            elif action == "musique":
+                appli_bt.garder_musique(so)
             elif action == "appairer":
                 so.start_pairing()
             else:
@@ -307,6 +338,20 @@ def make_server(api: Api, host: str, port: int) -> ThreadingHTTPServer:
     return Server((host, port), Handler)
 
 
+def garder(so) -> None:
+    """Toutes les 5 s : un casque de l'adaptateur des casques tombé en mains-libres est remis en musique."""
+    while True:
+        time.sleep(GARDE_SECONDES)
+        if not so.lock.acquire(blocking=False):
+            continue
+        try:
+            appli_bt.garder_musique(so)
+        except Exception as err:  # noqa: BLE001 - la garde doit continuer
+            log.warning("Bluetooth: garde de la musique (%s)", err.__class__.__name__)
+        finally:
+            so.lock.release()
+
+
 def start(so, listen: str, token_file: str, allowed: list[str]) -> ThreadingHTTPServer | None:
     """Lance l'API dans un fil si elle est configurée et que le jeton est bon ; sinon None."""
     if not listen or not token_file:
@@ -321,5 +366,6 @@ def start(so, listen: str, token_file: str, allowed: list[str]) -> ThreadingHTTP
         log.warning("Son API: %s:%d impossible à ouvrir (%s); pas d'API", host, port, err.strerror or err)
         return None
     threading.Thread(target=server.serve_forever, daemon=True, name="son-api").start()
+    threading.Thread(target=garder, args=(so,), daemon=True, name="bt-musique").start()
     log.info("Son API: à l'écoute sur %s:%d, %d adresse(s) autorisée(s)", host, port, len(allowed))
     return server
