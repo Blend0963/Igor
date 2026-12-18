@@ -491,7 +491,7 @@ describe("où est la voiture : la position du téléphone, redite à la carte so
 
 describe("les gestes du trajet, par la télécommande", () => {
   it("sont dans la liste de l'autoradio, demandent la capacité « telecommande », et vérifient leurs arguments strictement", () => {
-    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte"] as const) {
+    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir"] as const) {
       expect(TRAJET_ACTIONS).toContain(nom);
       expect(REMOTE_ACTIONS).toContain(nom);
       expect(ACTIONS[nom].capacite).toBe("telecommande");
@@ -530,6 +530,9 @@ describe("les gestes du trajet, par la télécommande", () => {
     expect(t.safeParse({ theme: "rose" }).success).toBe(false);
     expect(t.safeParse({}).success).toBe(false);
     expect(t.safeParse({ theme: "noir", en_plus: 1 }).success).toBe(false);
+    // Croquis 144 : rouvrir la carte du téléphone (Explorer fermé pendant un guidage), sans argument.
+    expect(ACTIONS.trajet_ouvrir.arguments.safeParse({}).success).toBe(true);
+    expect(ACTIONS.trajet_ouvrir.arguments.safeParse({ ecran: "plein" }).success).toBe(false);
   });
 
   it("vont au téléphone du MÊME propriétaire, celui qui est dans la voiture ; jamais à celui d'un autre", async () => {

@@ -102,6 +102,8 @@ const phoneStateSchema = z.object({
   appel: z.object({ etat: z.enum(["aucun", "sonne", "en_cours"]), numero: short(40), nom: short(100) }).strict().optional(),
   media: z.object({ application: short(100), titre: short(200), artiste: short(200), lecture: z.boolean() }).strict().optional(),
   messages: messagesSchema.optional(),
+  /** Croquis 144 : posé sur le socle (charge sans fil) ; faux : relié en Bluetooth seulement. */
+  socle: z.boolean().optional(),
 }).strict();
 
 /** The phone writes null for what it does not know: dropped, so that « absent » has one form. */

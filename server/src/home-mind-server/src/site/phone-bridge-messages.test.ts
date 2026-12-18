@@ -173,6 +173,15 @@ describe("le relais des messages à l'autoradio", () => {
     expect(telephones(got)).toEqual([MEDIA]);
   });
 
+  it("croquis 144 : « sur le socle » passe tel quel ; il n'est qu'un booléen", () => {
+    const k = make();
+    const tel = k.phone();
+    const got = k.open(k.pair("autoradio"));
+    expect(k.bridge.postPhoneState(tel, { ...MEDIA, socle: false })).toBe("ok");
+    expect(telephones(got)).toEqual([{ ...MEDIA, socle: false }]);
+    expect(k.bridge.postPhoneState(tel, { ...MEDIA, socle: "oui" })).toBe("bad request");
+  });
+
   it("rien des messages n'est journalisé", () => {
     const k = make();
     const tel = k.phone();
