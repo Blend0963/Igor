@@ -1,3 +1,9 @@
+## 0.97.1 — Les arrêts d'Explorer : toutes les lignes, le bon côté de la route
+
+- **Un arrêt de bus ou de tram montre les passages de son côté de la route** : Igor lit le poteau touché, et non plus tout l'arrêt (les deux sens mélangés).
+- **Plus de métro voisin sur un arrêt de bus** : seuls les passages du mode de l'arrêt touché sont gardés, et ce tri se fait avant de compter les passages (avant, le métro voisin pouvait prendre toutes les places).
+- **Toutes les lignes de l'arrêt** : les deux prochains passages de chaque ligne et direction, et les lignes qui ne passent pas dans les deux heures sont listées à part (« Sans passage dans les deux heures »). Il faut l'application Igor à jour.
+
 ## 0.97.0 — La voix d'Igor dans la maison, Mistral seulement en secours ; réglages rangés
 
 - **La voix d'Igor vient du Piper de la maison** (la voix entraînée « fr_FR-igor-medium » sur la machine IA) : nouveau réglage « La synthèse vocale : adresse » (Réglages d'Igor, rubrique Modèles), par exemple `http://<machine IA>:8185`. Réglée, toute la voix (oreille, mur, téléphone, autoradio) passe par elle. La voix se choisit à « La synthèse vocale : voix de Piper » (vide : la voix d'Igor).

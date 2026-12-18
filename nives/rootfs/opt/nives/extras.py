@@ -132,8 +132,9 @@ def navitia_source(lon: float, lat: float, prim_key: str | None, sncf_key: str |
     return None
 
 
-def nearby_path(lon: float, lat: float, distance: int = 300) -> tuple[str, dict[str, str]]:
-    return f"/coords/{lon:.6f};{lat:.6f}/places_nearby", {"type[]": "stop_area", "distance": str(distance), "count": "5"}
+def nearby_path(lon: float, lat: float, distance: int = 300, kind: str = "stop_area") -> tuple[str, dict[str, str]]:
+    """Les arrêts autour : zones d'arrêt (« stop_area », les deux côtés de la route ensemble) ou poteaux (« stop_point »)."""
+    return f"/coords/{lon:.6f};{lat:.6f}/places_nearby", {"type[]": kind, "distance": str(distance), "count": "5"}
 
 
 def pick_stop_area(body: Any, name: str = "") -> dict[str, Any] | None:
@@ -147,8 +148,44 @@ def pick_stop_area(body: Any, name: str = "") -> dict[str, Any] | None:
     return {"id": p.get("id") or sa.get("id"), "name": sa.get("name") or p.get("name") or ""}
 
 
-def departures_path(stop_area_id: str) -> tuple[str, dict[str, str]]:
-    return f"/stop_areas/{stop_area_id}/departures", {"count": "16", "data_freshness": "realtime", "duration": "7200", "depth": "1"}
+def pick_stop_point(body: Any, name: str = "") -> dict[str, Any] | None:
+    """Le poteau de ce nom le plus proche (sinon le plus proche) : Navitia rend les plus proches d'abord, donc le côté
+    de la route touché, et non celui d'en face (même nom, autre sens)."""
+    places = [p for p in (body.get("places_nearby") if isinstance(body, dict) else None) or [] if isinstance(p, dict) and p.get("embedded_type") == "stop_point"]
+    if not places:
+        return None
+    named = [p for p in places if name and same_name((p.get("stop_point") or {}).get("name") or p.get("name"), name)]
+    p = (named or places)[0]
+    sp = p.get("stop_point") or {}
+    return {"id": p.get("id") or sp.get("id"), "name": sp.get("name") or p.get("name") or ""}
+
+
+def departures_path(stop_id: str, kind: str = "stop_areas") -> tuple[str, dict[str, str]]:
+    """Les départs des deux prochaines heures : 100 au plus, pour que toutes les lignes y soient (pas seulement les
+    plus fréquentes) ; [parse_departures] n'en garde que deux par ligne et direction."""
+    return f"/{kind}/{stop_id}/departures", {"count": "100", "data_freshness": "realtime", "duration": "7200", "depth": "1"}
+
+
+def lines_path(stop_id: str, kind: str = "stop_areas") -> tuple[str, dict[str, str]]:
+    """Toutes les lignes qui desservent l'arrêt, même sans passage dans les deux heures."""
+    return f"/{kind}/{stop_id}/lines", {"count": "60", "depth": "0"}
+
+
+# Le mode de l'arrêt touché (celui du calque des lignes d'Explorer) → les modes de Navitia qu'il garde.
+FAMILLES = {
+    "bus": {"Bus", "Car"},
+    "tram": {"Tram"},
+    "subway": {"Métro"},
+    "rail": {"RER", "Transilien", "Train", "TER", "Grandes lignes"},
+}
+FAMILLE_DE = {"bus": "bus", "coach": "bus", "tram": "tram", "subway": "subway", "metro": "subway",
+              "rer": "rail", "train": "rail", "transilien": "rail", "rail": "rail", "light_rail": "rail"}
+
+
+def famille(mode: str | None) -> set[str] | None:
+    """Les modes gardés pour un arrêt de ce mode ; None : mode inconnu ou absent, rien n'est filtré."""
+    f = FAMILLE_DE.get(norm(mode).replace(" ", "_")) if mode else None
+    return FAMILLES.get(f) if f else None
 
 
 def _when(s: Any) -> datetime | None:
@@ -186,9 +223,11 @@ def mode_of(info: dict[str, Any]) -> str:
     return str(info.get("commercial_mode") or "Transport")
 
 
-def parse_departures(body: Any, limit: int = 12) -> dict[str, Any]:
+def parse_departures(body: Any, limit: int = 60, mode: str | None = None, par_ligne: int = 2) -> dict[str, Any]:
     """The next departures: line, its colours, direction, time, minutes
-    from now, real time or timetable, and the delay when both are known."""
+    from now, real time or timetable, and the delay when both are known.
+    [mode] : le mode de l'arrêt touché ; les autres modes (le métro voisin d'un arrêt de bus) sont écartés AVANT
+    la limite. Puis [par_ligne] passages au plus par ligne et direction, pour que toutes les lignes tiennent."""
     if not isinstance(body, dict):
         return {"departures": []}
     now = _when((body.get("context") or {}).get("current_datetime")) or datetime.now()
@@ -217,9 +256,39 @@ def parse_departures(body: Any, limit: int = 12) -> dict[str, Any]:
             "headsign": str(info.get("headsign") or "")[:20],
         })
     out.sort(key=lambda x: x["min"])
+    garde = famille(mode)
+    if garde:
+        out = [d for d in out if d["mode"] in garde]
+    vus: dict[tuple[str, str], int] = {}
+    tenus = []
+    for d in out:
+        k = (d["line"], d["direction"])
+        vus[k] = vus.get(k, 0) + 1
+        if vus[k] <= par_ligne:
+            tenus.append(d)
+    out = tenus
     disruptions = [str((m.get("messages") or [{}])[0].get("text") or "")[:20000] for m in body.get("disruptions") or []
                    if isinstance(m, dict) and (m.get("messages") or [{}])[0].get("text")]
     return {"departures": out[:limit], "disruptions": [clean_alert(x) for x in disruptions[:3]]}
+
+
+def parse_lines(body: Any, mode: str | None = None) -> list[dict[str, Any]]:
+    """Les lignes de l'arrêt (mode, numéro, couleurs), du mode de l'arrêt si on le connaît ; chaque ligne une fois."""
+    out, vus = [], set()
+    garde = famille(mode)
+    for l in (body.get("lines") if isinstance(body, dict) else None) or []:
+        if not isinstance(l, dict):
+            continue
+        cm = l.get("commercial_mode") if isinstance(l.get("commercial_mode"), dict) else {}
+        pm = (l.get("physical_modes") or [{}])[0] if isinstance(l.get("physical_modes"), list) and l.get("physical_modes") else {}
+        m = mode_of({"commercial_mode": cm.get("name"), "network": (l.get("network") or {}).get("name") if isinstance(l.get("network"), dict) else "",
+                     "physical_mode": pm.get("name") if isinstance(pm, dict) else ""})
+        code = str(l.get("code") or l.get("name") or "")[:12]
+        if not code or (garde and m not in garde) or (m, code) in vus:
+            continue
+        vus.add((m, code))
+        out.append({"mode": m, "line": code, "color": "#" + str(l.get("color") or "6e8494")[:6], "text_color": "#" + str(l.get("text_color") or "ffffff")[:6]})
+    return out
 
 
 ALERT_MAX = 2000

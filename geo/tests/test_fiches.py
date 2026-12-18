@@ -121,7 +121,60 @@ def test_transit_departures_from_the_sncf(data_dir):
         finally:
             await c.close()
     run(go())
-    assert len(net.calls) == 2  # arrêt puis départs ; la deuxième fois, gardé 30 s
+    assert len(net.calls) == 3  # arrêt, départs, lignes ; la deuxième fois, gardé 30 s
+
+
+def test_transit_bus_stop_reads_the_touched_side_and_only_buses(data_dir):
+    """Un arrêt de bus touché : le poteau de ce côté de la route (stop_point), ses bus seulement, et toutes ses lignes."""
+    g = _geo(data_dir, sncf_key="SNCFKEY")
+    poteaux = {"places_nearby": [
+        {"embedded_type": "stop_point", "id": "stop_point:X:nord", "stop_point": {"name": "Mairie"}},
+        {"embedded_type": "stop_point", "id": "stop_point:X:sud", "stop_point": {"name": "Mairie"}}]}
+    deps = {"context": {"current_datetime": "20261203T100000"}, "departures": [
+        {"display_informations": {"code": "4", "direction": "Bagneux", "commercial_mode": "Métro"},
+         "stop_date_time": {"departure_date_time": "20261203T100100"}},
+        {"display_informations": {"code": "38", "direction": "Gare du Nord", "commercial_mode": "Bus"},
+         "stop_date_time": {"departure_date_time": "20261203T101200"}}]}
+    lignes = {"lines": [{"code": "38", "commercial_mode": {"name": "Bus"}}, {"code": "91", "commercial_mode": {"name": "Bus"}},
+                        {"code": "4", "commercial_mode": {"name": "Métro"}}]}
+    vus = []
+
+    def answer(m, u, kw):
+        vus.append((u.split("/coverage")[-1] if "/coverage" in u else u, dict(kw.get("params") or {})))
+        if u.endswith("/places_nearby"):
+            return FakeResponse(200, poteaux)
+        if u.endswith("/lines"):
+            return FakeResponse(200, lignes)
+        return FakeResponse(200, deps)
+    install(g, answer)
+
+    async def go():
+        c = await client_for(g)
+        try:
+            b = await (await c.get("/geo/transit?lat=44.8&lon=-0.57&name=Mairie&mode=bus", headers=H("carte"))).json()
+            assert b["stop"] == {"id": "stop_point:X:nord", "name": "Mairie"}
+            assert [d["line"] for d in b["departures"]] == ["38"]
+            assert [l["line"] for l in b["lines"]] == ["38", "91"]
+        finally:
+            await c.close()
+    run(go())
+    assert vus[0][1]["type[]"] == "stop_point"
+    assert any(u.endswith("/stop_points/stop_point:X:nord/departures") for u, _ in vus)
+    assert any(u.endswith("/stop_points/stop_point:X:nord/lines") for u, _ in vus)
+
+
+def test_transit_lines_failure_keeps_the_departures(data_dir):
+    g = _geo(data_dir, sncf_key="SNCFKEY")
+    install(g, lambda m, u, kw: FakeResponse(500, "panne") if u.endswith("/lines") else FakeResponse(200, NEARBY if u.endswith("/places_nearby") else DEPS))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            b = await (await c.get("/geo/transit?lat=44.8&lon=-0.57&name=Gare&mode=rer", headers=H("carte"))).json()
+            assert b["ok"] is True and b["departures"][0]["line"] == "J" and b["lines"] == []
+        finally:
+            await c.close()
+    run(go())
 
 
 def test_transit_stop_id_cannot_steer_the_request(data_dir):
