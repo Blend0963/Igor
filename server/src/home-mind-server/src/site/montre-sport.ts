@@ -12,9 +12,11 @@
  *                                60 m (SOMMET_RAYON_M) ; la séance la plus ancienne garde la médaille. Quelques séances
  *                                (COLLECTION_PAR_DEMANDE) sont lues à chaque demande, les plus anciennes d'abord, et
  *                                gardées comme lues ; une case d'igor-geo encore inconnue arrête le tour (`enCours`).
- *   GET  /montre/territoire   → {rayonKm, celluleM, pas: [dLat, dLon], sentiers, parcourues, pct, cellules: [[i, j]],
+ *   GET  /montre/territoire[?seance=id] → {rayonKm, celluleM, pas: [dLat, dLon], sentiers, parcourues, pct, cellules: [[i, j]],
  *                                enCours} : la part des cellules de ~150 m traversées par un sentier balisé à moins de
- *                                20 km de la maison que vos traces ont parcourues (404 « position inconnue » sans maison).
+ *                                20 km de la maison que vos traces ont parcourues (404 « position inconnue » sans maison) ;
+ *                                avec `seance`, en plus `seance: {id, nouvelles, gagnePct}`, les cellules qu'elle a
+ *                                parcourues la première (400 id mal formé, 404 séance inconnue).
  *   POST /montre/fantome {points: [[lat, lon]] 2..2000}
  *                             → {fantome: null | {seance, debut, dureeS, points: [[lat, lon, s]] ≤ 300}} : votre meilleur
  *                                temps passé sur ce tracé (une séance dont la trace passe à moins de 50 m d'au moins 90 %
@@ -29,6 +31,7 @@ import { z } from "zod";
 import type { CarnetMontre, SeanceLue } from "./montre-carnet.js";
 import { materielDe, type Materiel } from "./montre-bilan.js";
 import { dateLocale } from "./montre-calculs.js";
+import { ID_SEANCE } from "./montre-contrat.js";
 
 export const SOMMET_RAYON_M = 60;
 export const COLLECTION_PAR_DEMANDE = 4;
@@ -264,7 +267,7 @@ export function collection(c: CarnetMontre, annee: string, tz: string) {
 }
 
 /** Le territoire autour de la maison ; `enCours` quand igor-geo n'a pas encore tous les sentiers. */
-export async function territoire(c: CarnetMontre, maison: { lat: number; lon: number }, geo: SportGeo | undefined) {
+export async function territoire(c: CarnetMontre, maison: { lat: number; lon: number }, geo: SportGeo | undefined, seance?: string) {
   const pas = pasCellule(maison.lat);
   const rayon = TERRITOIRE_RAYON_KM * 1000;
   const ci = maison.lat / pas[0], cj = maison.lon / pas[1];
@@ -277,14 +280,24 @@ export async function territoire(c: CarnetMontre, maison: { lat: number; lon: nu
     for (const l of r?.lignes ?? []) cellulesLigne(l, pas, dans, sentiers);
   }
   const d = (rayon / M_PAR_DEGRE) * 1.5, dl = d / Math.cos((maison.lat * Math.PI) / 180);
-  const ids = c.base.prepare("SELECT id FROM seances WHERE lat_min IS NOT NULL AND lat_min <= ? AND lat_max >= ? AND lon_min <= ? AND lon_max >= ? ORDER BY debut DESC LIMIT 2000")
-    .all(maison.lat + d, maison.lat - d, maison.lon + dl, maison.lon - dl) as Array<{ id: string }>;
+  const ids = c.base.prepare("SELECT id, debut FROM seances WHERE lat_min IS NOT NULL AND lat_min <= ? AND lat_max >= ? AND lon_min <= ? AND lon_max >= ? ORDER BY debut DESC LIMIT 2000")
+    .all(maison.lat + d, maison.lat - d, maison.lon + dl, maison.lon - dl) as Array<{ id: string; debut: number }>;
+  // De la plus ancienne à la plus récente : une cellule revient à la première séance qui l'a parcourue.
+  ids.sort((a, b) => a.debut - b.debut || (a.id < b.id ? -1 : 1));
   const parcourues = new Set<string>();
-  for (const { id } of ids) cellulesLigne(traceDe(flux(c, id), 5_000).map((p) => [p[0], p[1]] as Pt), pas, (i, j) => sentiers.has(`${i}/${j}`), parcourues);
+  let nouvelles: number | null = null;
+  for (const { id } of ids) {
+    const avant = parcourues.size;
+    cellulesLigne(traceDe(flux(c, id), 5_000).map((p) => [p[0], p[1]] as Pt), pas, (i, j) => sentiers.has(`${i}/${j}`), parcourues);
+    if (id === seance) nouvelles = parcourues.size - avant;
+  }
   const cellules = [...parcourues].slice(0, 20_000).map((k) => k.split("/").map(Number) as [number, number]);
+  const part = (n: number) => sentiers.size ? Math.round((n / sentiers.size) * 1000) / 10 : 0;
   return {
     rayonKm: TERRITOIRE_RAYON_KM, celluleM: CELLULE_M, pas, sentiers: sentiers.size, parcourues: parcourues.size,
-    pct: sentiers.size ? Math.round((parcourues.size / sentiers.size) * 1000) / 10 : 0, cellules, enCours,
+    pct: part(parcourues.size), cellules, enCours,
+    // La séance demandée : hors des 20 km (ou sans tracé), elle n'a rien gagné.
+    ...(seance ? { seance: { id: seance, nouvelles: nouvelles ?? 0, gagnePct: part(nouvelles ?? 0) } } : {}),
   };
 }
 
@@ -349,8 +362,11 @@ export function sportRoutes(router: Router, p: SportPorte): void {
     let maison: { lat: number; lon: number } | undefined;
     try { maison = await p.maison?.(); } catch { maison = undefined; }
     if (!maison) return erreur(res, 404, "position inconnue");
+    const seance = typeof req.query.seance === "string" ? req.query.seance : undefined;
+    if (seance !== undefined && !ID_SEANCE.test(seance)) return erreur(res, 400, "requête refusée");
+    if (seance !== undefined && !c.lireSeance(seance)) return erreur(res, 404, "introuvable");
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(await territoire(c, maison, p.geo));
+    res.json(await territoire(c, maison, p.geo, seance));
   });
 
   router.post("/montre/fantome", (req, res) => {

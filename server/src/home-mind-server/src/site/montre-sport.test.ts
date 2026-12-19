@@ -137,6 +137,22 @@ describe("routes d'Igor Sport (porte des applications)", () => {
     expect(r.enCours).toBe(false);
   });
 
+  it("territoire d'une séance : les cellules qu'elle a parcourues la première", async () => {
+    const x = await banc(faux().geo);
+    const tel = await x.b.device("telephone", "Tél", "camille");
+    await tel("POST", "/montre/seance", seance({ id: "s-1" }));
+    await tel("POST", "/montre/seance", seance({ id: "s-2", debut: 1_796_100_000_000 }));
+    const r1 = await (await tel("GET", "/montre/territoire?seance=s-1")).json() as Lu;
+    expect(r1.seance.id).toBe("s-1");
+    expect(r1.seance.nouvelles).toBe(r1.parcourues);
+    expect(r1.seance.gagnePct).toBe(r1.pct);
+    const r2 = await (await tel("GET", "/montre/territoire?seance=s-2")).json() as Lu;
+    expect(r2.seance).toEqual({ id: "s-2", nouvelles: 0, gagnePct: 0 });
+    // inconnue : 404 ; mal formée : 400
+    expect((await tel("GET", "/montre/territoire?seance=zz")).status).toBe(404);
+    expect((await tel("GET", "/montre/territoire?seance=A%2F")).status).toBe(400);
+  });
+
   it("fantôme : forme stricte, réponse, quota", async () => {
     const x = await banc();
     const tel = await x.b.device("telephone", "Tél", "camille");

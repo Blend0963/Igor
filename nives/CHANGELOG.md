@@ -2,6 +2,7 @@
 
 - **Igor Sport** : vous pouvez vous fixer un nombre de sommets à atteindre dans l'année. La carte Sport de l'application l'affiche (« 23 / 50 sommets ») avec une barre de progression. Il se règle dans l'application, page Sommets.
 - **Le casier reconnaît votre matériel** : en tapant une marque, l'application propose les marques connues de Wikidata, avec leur logo. En lisant le code-barres d'un produit, elle cherche son nom et sa marque chez Open Products Facts, puis UPCitemdb (gratuit, sans clé, 100 recherches par jour). Rien n'est enregistré sans votre accord, et vous pouvez toujours corriger ou tout saisir à la main. Il faut la nouvelle version de l'application.
+- **Le territoire gagné par une séance** : la fiche d'une séance dit combien de nouveaux bouts de sentier elle vous a fait découvrir autour de la maison (ceux que vous parcouriez pour la première fois).
 
 ## 0.98.0 — Igor Sport, les Sorties, le portefeuille de la Bourse, le carnet de la voiture
 
