@@ -1,3 +1,13 @@
+## 0.98.0 — Igor Sport, les Sorties, le portefeuille de la Bourse, le carnet de la voiture
+
+- **Igor Sport** : vos séances de la montre deviennent un jeu. Le **casier** range votre matériel par place (tête, pieds, vélo, skis…), avec sa marque (le logo vient de Wikidata), son usure et un palier (rare à 100 km ou 100 h, épique à 500, légendaire à 1 000). La **collection des sommets** compte ceux que vous avez atteints (à moins de 60 m), la **carte du territoire** montre les sentiers parcourus autour de la maison (20 km), et le **fantôme** vous fait courir contre votre meilleur passage sur un tracé. Il faut l'application Igor à jour.
+- **Les pistes de ski** s'affichent dans la couleur de leur difficulté, avec les remontées ; **les sommets, cols et refuges** portent leur nom et leur altitude.
+- **Sorties** : par lieu et par sport (randonnée, vélo, ski de randonnée, de fond, alpin, bivouac…), d'après OpenStreetMap, l'IGN, refuges.info et Geotrek ; le prix et les règles du bivouac sont cherchés sur le web quand ils manquent.
+- **Le mot d'Igor sur la montre** : le matin, après une séance et chaque semaine, à partir des seules mesures que la montre a vraiment prises. Le **bilan de l'année** et des **défis** s'ajoutent à la partie Sport.
+- **Règle de la santé** : rien de tout cela ne part vers Home Assistant, le mur ni la mémoire à long terme d'Igor.
+- **Bourse** : le portefeuille se compte en parts × prix unitaire ; il n'est visible que par son propriétaire.
+- **Voiture** : le carnet des trajets réunit ceux du téléphone et de l'autoradio ; le plein se saisit au téléphone ; le prix de chaque gare de péage s'affiche pendant le trajet ; Igor ne fait plus de second résumé quand le téléphone a déjà dit le trajet.
+
 ## 0.97.3 — L'écran du mur ne s'éteint plus quand vous êtes là
 
 - **Deux cas seulement éteignent l'écran du mur et de la tablette** : volets fermés, lumières éteintes et vidéoprojecteur éteint depuis 2 minutes ; ou la clé retirée depuis 5 minutes (économie d'énergie). Volets ouverts avec la clé en place, l'écran reste allumé.
