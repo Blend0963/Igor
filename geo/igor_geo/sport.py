@@ -32,6 +32,8 @@ CASE = 0.25  # degrés : une case de sommets
 BOITE_MAX = 0.5
 NOM_MARQUE = re.compile(r"^[0-9a-zà-öø-ÿœ' .&+-]{2,60}$")
 UPLOAD_HOST = "upload.wikimedia.org"
+MARQUES_MAX = 8
+QID = re.compile(r"^Q[0-9]{1,12}$")
 
 
 def niveau(difficulte: Any) -> str:
@@ -208,3 +210,60 @@ def vignette(reponse: Any) -> str | None:
         return None
     u = urlsplit(str(url))
     return str(url) if u.scheme == "https" and u.hostname == UPLOAD_HOST and not u.username and not u.port else None
+
+
+# ----- Croquis 149 E : la marque cherchée (Wikidata), le produit d'un code-barres -----
+
+def marques(reponse: Any) -> list[dict]:
+    """Les marques d'une recherche wbsearchentities : {nom, qid, description}, sans doublon de nom, 8 au plus."""
+    try:
+        res = reponse["search"]
+    except (TypeError, KeyError):
+        return []
+    if not isinstance(res, list):
+        return []
+    vus: set[str] = set()
+    out: list[dict] = []
+    for x in res:
+        if not isinstance(x, dict) or not QID.match(str(x.get("id", ""))):
+            continue
+        nom = texte(x.get("label"), 40)
+        if len(nom) < 2 or nom.lower() in vus:
+            continue
+        vus.add(nom.lower())
+        out.append({"nom": nom, "qid": str(x["id"]), "description": texte(x.get("description"), 80)})
+        if len(out) >= MARQUES_MAX:
+            break
+    return out
+
+
+def code_barre(v: Any) -> str | None:
+    """Un code EAN-8, UPC-A, EAN-13 ou GTIN-14 dont la clé est juste ; None sinon."""
+    s = str(v or "").strip()
+    if not s.isascii() or not s.isdigit() or len(s) not in (8, 12, 13, 14):
+        return None
+    corps, cle = s[:-1], int(s[-1])
+    total = sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate(reversed(corps)))
+    return s if (10 - total % 10) % 10 == cle else None
+
+
+def _produit(nom: Any, marque: Any) -> dict | None:
+    n = texte(nom, 80)
+    m = texte(str(marque or "").split(",")[0], 40)
+    return {"nom": n, "marque": m or None} if len(n) >= 2 else None
+
+
+def produit_opf(r: Any) -> dict | None:
+    """Le produit d'Open Products Facts ({status: 1, product: {product_name, brands}})."""
+    if not isinstance(r, dict) or r.get("status") != 1 or not isinstance(r.get("product"), dict):
+        return None
+    p = r["product"]
+    return _produit(p.get("product_name"), p.get("brands"))
+
+
+def produit_upc(r: Any) -> dict | None:
+    """Le premier produit d'UPCitemdb ({code: OK, items: [{title, brand}]})."""
+    if not isinstance(r, dict) or r.get("code") != "OK" or not isinstance(r.get("items"), list) or not r["items"]:
+        return None
+    i = r["items"][0]
+    return _produit(i.get("title"), i.get("brand")) if isinstance(i, dict) else None

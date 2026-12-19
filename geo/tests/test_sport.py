@@ -261,3 +261,92 @@ def test_logo_nom_refuse(data_dir):
     install(g, lambda m, u, kw: FakeResponse(200, {}))
     assert _get(g, "/geo/marque/logo", {"nom": "<x>"})[0] == 400
     assert _get(g, "/geo/marque/logo", {})[0] == 400
+
+
+# ----- croquis 149 E : la marque cherchée, le code-barres lu -----
+
+def test_marques_d_une_recherche_wikidata():
+    r = {"search": [
+        {"id": "Q1", "label": "Salomon", "description": "fabricant d'articles de sport"},
+        {"id": "Q2", "label": "salomon", "description": "doublon"},
+        {"id": "Q3", "label": "Salomon\u202e Brothers", "description": "x" * 200},
+        {"id": "P9", "label": "Pas un élément"},
+        {"id": "Q4"},
+    ]}
+    m = SP.marques(r)
+    assert [x["qid"] for x in m] == ["Q1", "Q3"]
+    assert m[0] == {"nom": "Salomon", "qid": "Q1", "description": "fabricant d'articles de sport"}
+    assert "\u202e" not in m[1]["nom"] and len(m[1]["description"]) <= 80
+    assert SP.marques(None) == [] and SP.marques({"search": "x"}) == []
+    assert len(SP.marques({"search": [{"id": f"Q{i}", "label": f"M{i}"} for i in range(30)]})) == SP.MARQUES_MAX
+
+
+def test_code_barre_verifie():
+    assert SP.code_barre("3017620422003") == "3017620422003"   # EAN-13 juste
+    assert SP.code_barre(" 3017620422003 ") == "3017620422003"
+    assert SP.code_barre("3017620422004") is None              # clé fausse
+    assert SP.code_barre("96385074") == "96385074"             # EAN-8
+    assert SP.code_barre("036000291452") == "036000291452"     # UPC-A
+    assert SP.code_barre("12345") is None and SP.code_barre("abc") is None and SP.code_barre(None) is None
+    assert SP.code_barre("3017620422003" * 3) is None
+
+
+def test_produit_lu_des_deux_sources():
+    opf = {"status": 1, "product": {"product_name": "Speedcross 6", "brands": "Salomon,Amer Sports"}}
+    assert SP.produit_opf(opf) == {"nom": "Speedcross 6", "marque": "Salomon"}
+    assert SP.produit_opf({"status": 0}) is None and SP.produit_opf({"status": 1, "product": {}}) is None
+    upc = {"code": "OK", "items": [{"title": "Salomon Speedcross 6 Trail Running Shoes", "brand": "Salomon"}]}
+    assert SP.produit_upc(upc) == {"nom": "Salomon Speedcross 6 Trail Running Shoes", "marque": "Salomon"}
+    assert SP.produit_upc({"code": "OK", "items": []}) is None and SP.produit_upc("x") is None
+
+
+def test_marque_cherche_et_gardee(data_dir):
+    g = _geo(data_dir)
+
+    def answer(m, u, kw):
+        p = kw.get("params") or {}
+        assert "wikidata.org" in u and p.get("action") == "wbsearchentities" and p.get("search") == "salo"
+        return FakeResponse(200, {"search": [{"id": "Q1", "label": "Salomon", "description": "fabricant"}]})
+    net = install(g, answer)
+    st, b = _get(g, "/geo/marque/cherche", {"q": "Salo"})
+    assert st == 200 and b["ok"] and b["marques"][0]["nom"] == "Salomon"
+    n = len(net.calls)
+    assert _get(g, "/geo/marque/cherche", {"q": "salo"})[1]["marques"][0]["qid"] == "Q1" and len(net.calls) == n
+    assert _get(g, "/geo/marque/cherche", {"q": "<"})[0] == 400
+
+
+def test_produit_open_products_facts_puis_upcitemdb(data_dir):
+    g = _geo(data_dir)
+    vus = []
+
+    def answer(m, u, kw):
+        vus.append(u)
+        if "openproductsfacts.org" in u:
+            assert u.endswith("/3017620422003.json")
+            return FakeResponse(200, {"status": 0})
+        if "upcitemdb.com" in u:
+            assert (kw.get("params") or {}).get("upc") == "3017620422003"
+            return FakeResponse(200, {"code": "OK", "items": [{"title": "Bâtons Trail", "brand": "Black Diamond"}]})
+        raise AssertionError(u)
+    net = install(g, answer)
+    st, b = _get(g, "/geo/produit", {"code": "3017620422003"})
+    assert st == 200 and b == {"ok": True, "produit": {"nom": "Bâtons Trail", "marque": "Black Diamond"}, "source": "upcitemdb"}
+    n = len(net.calls)
+    assert _get(g, "/geo/produit", {"code": "3017620422003"})[1]["produit"]["marque"] == "Black Diamond" and len(net.calls) == n
+    assert _get(g, "/geo/produit", {"code": "3017620422004"})[0] == 400
+
+
+def test_produit_inconnu_dit_null(data_dir):
+    g = _geo(data_dir)
+    install(g, lambda m, u, kw: FakeResponse(200, {"status": 0}) if "openproducts" in u else FakeResponse(200, {"code": "OK", "items": []}))
+    st, b = _get(g, "/geo/produit", {"code": "96385074"})
+    assert st == 200 and b["ok"] and b["produit"] is None
+
+
+def test_produit_quota_upcitemdb_pas_garde(data_dir):
+    g = _geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"status": 0}) if "openproducts" in u else FakeResponse(429, {"code": "TOO_FAST"}))
+    assert _get(g, "/geo/produit", {"code": "96385074"})[1]["produit"] is None
+    n = len(net.calls)
+    _get(g, "/geo/produit", {"code": "96385074"})
+    assert len(net.calls) > n  # redemandé : le refus n'est pas retenu

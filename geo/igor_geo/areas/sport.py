@@ -10,6 +10,11 @@ Niveau « carte » (comptées dans le budget horaire d'un invité, `app.py`) :
                                     (boîte de 0,5° au plus ; cases de 0,25° gardées 60 jours ; même attente en fond)
   GET /geo/marque/logo?nom=       → image/png (256 px), sinon 404 `inconnu` : Wikidata (recherche du nom, propriété
                                     P154) puis la vignette de Wikimedia Commons ; gardé 90 jours, un nom sans logo 7.
+  GET /geo/marque/cherche?q=      → {ok, marques: [{nom, qid, description}] ≤ 8} : la recherche de Wikidata (casier,
+                                    croquis 149 E), gardée 60 jours.
+  GET /geo/produit?code=          → {ok, produit: {nom, marque} | null, source?} : le code-barres (clé vérifiée) chez
+                                    Open Products Facts, puis UPCitemdb (essai sans clé, 100 par jour) ; gardé 60 jours,
+                                    un code inconnu 30.
 
 Rien n'est journalisé d'une position ni d'un nom de marque.
 """
@@ -218,3 +223,55 @@ async def marque_logo(geo, request):
     if not png:
         return _ok({"ok": False, "error": "inconnu"}, 404)
     return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@REGISTRY.route("GET", "/geo/marque/cherche", level="carte")
+async def marque_cherche(geo, request):
+    q = SP.nom_marque(request.query.get("q", ""))
+    if q is None:
+        return _ok({"ok": False, "error": "q"}, 400)
+    db = await asyncio.to_thread(_db, geo)
+    l = await asyncio.to_thread(db.lire, "marques", q, P.now())
+    if l is None:
+        try:
+            r = await _json(geo, f"https://{relais.WIKIDATA_HOST}/w/api.php", {
+                "action": "wbsearchentities", "search": q, "language": "fr", "uselang": "fr", "type": "item",
+                "limit": "12", "format": "json"})
+        except NET:
+            geo.diag("marques", False, "Wikidata injoignable")
+            return _ok({"ok": False, "error": "indisponible"}, 503)
+        l = SP.marques(r)
+        await asyncio.to_thread(db.garder, "marques", q, len(l), l, P.now())
+    return _ok({"ok": True, "marques": l})
+
+
+@REGISTRY.route("GET", "/geo/produit", level="carte")
+async def produit(geo, request):
+    code = SP.code_barre(request.query.get("code", ""))
+    if code is None:
+        return _ok({"ok": False, "error": "code"}, 400)
+    db = await asyncio.to_thread(_db, geo)
+    lu = await asyncio.to_thread(db.lire, "produit", code, P.now())
+    if lu is None:
+        p, source = None, None
+        try:
+            p = SP.produit_opf(await _json(geo, relais.OPEN_PRODUCTS_URL + code + ".json", {}))
+            source = "openproductsfacts" if p else None
+            repondu = True
+            if p is None:
+                # L'essai d'UPCitemdb compte 100 demandes par jour : un refus (429) n'est pas « inconnu », rien n'est gardé.
+                status, _h, body = await relais.fetch(geo, "GET", relais.UPCITEMDB_URL, params={"upc": code}, cap=relais.SMALL,
+                                                      timeout=8, headers={"User-Agent": "igor-geo (carte personnelle)"})
+                repondu = status in (200, 404)
+                p = SP.produit_upc(json.loads(body)) if status == 200 else None
+                source = "upcitemdb" if p else None
+        except NET:
+            geo.diag("produits", False, "Open Products Facts ou UPCitemdb injoignable")
+            return _ok({"ok": False, "error": "indisponible"}, 503)
+        lu = {"produit": p, "source": source}
+        if repondu:
+            await asyncio.to_thread(db.garder, "produit", code, 1 if p else 0, lu, P.now())
+    out = {"ok": True, "produit": lu.get("produit")}
+    if lu.get("source"):
+        out["source"] = lu["source"]
+    return _ok(out)

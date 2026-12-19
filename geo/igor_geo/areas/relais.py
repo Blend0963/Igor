@@ -59,9 +59,15 @@ REFUGES_URL = "https://www.refuges.info/api/bbox"
 # (upload.wikimedia.org) n'est jointe que par areas/sport.py, en extra_host, après la vérification de `sport.vignette`.
 COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
 
+# Le produit d'un code-barres (casier d'Igor Sport, croquis 149 E), sans clé : Open Products Facts, puis l'essai
+# gratuit d'UPCitemdb (100 demandes par jour).
+OPEN_PRODUCTS_URL = "https://world.openproductsfacts.org/api/v2/product/"
+UPCITEMDB_URL = "https://api.upcitemdb.com/prod/trial/lookup"
+
 FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (
     *P.OVERPASS, X.FSQ_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL, OPEN_METEO_ARCHIVE_URL,
-    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL, REFUGES_URL, COMMONS_API_URL)) if h)
+    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL, REFUGES_URL, COMMONS_API_URL,
+    OPEN_PRODUCTS_URL, UPCITEMDB_URL)) if h)
 
 
 # Wikipédia : un hôte par langue (« fr », « zh-min-nan »), rien d'autre de Wikimedia ; Wikidata : son seul site.
