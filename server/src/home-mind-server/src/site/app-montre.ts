@@ -115,6 +115,8 @@
  * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet),
  * 507 « carnet plein ».
  */
+import { bilanAnnee, ChoixMateriel, ID_MATERIEL } from "./montre-bilan.js";
+import { MotsIgor, SUJETS_MOT, type SujetMot } from "./montre-mots.js";
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
@@ -127,6 +129,7 @@ import { messageRetour, retourMaison } from "./montre-retour.js";
 import { lireEtiquette } from "./montre-etiquettes.js";
 import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
 import { passagesRoute } from "./montre-passages.js";
+import { lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
 import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -157,6 +160,10 @@ export interface MontreOptions {
   maison?: () => Promise<{ lat: number; lon: number } | undefined>;
   /** Le tracé du retour à la maison aux tablettes (DeviceMessages.retour) ; rend leur nombre. */
   retour?: (points: Array<[number, number]>) => number;
+  /** Le mot d'Igor (site/montre-mots.ts, croquis 145) ; absent : `texte: null`. */
+  mots?: MotsIgor;
+  /** Igor Sport (croquis 148, site/montre-sport.ts) : sommets et sentiers d'igor-geo ; absent : la collection attend. */
+  sport?: SportGeo;
 }
 
 interface Porte {
@@ -309,6 +316,43 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     res.json(c.ecrireReglages(r.data));
   });
 
+  router.get("/montre/mot", async (req, res) => {
+    const sujet = texte(req.query.sujet);
+    const id = texte(req.query.id);
+    if (!sujet || !(SUJETS_MOT as readonly string[]).includes(sujet) || (id !== undefined && !ID_SEANCE.test(id))) return void erreur(res, 400, "requête refusée");
+    const c = carnet(req, res);
+    if (!c) return;
+    const r = p.montre?.mots ? await p.montre.mots.mot(c, sujet as SujetMot, id) : { texte: null, sources: [], date: null };
+    if (!r) return void erreur(res, 404, "introuvable");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(r);
+  });
+
+  router.get("/montre/bilan", (req, res) => {
+    const annee = Number(texte(req.query.annee));
+    if (!Number.isInteger(annee) || annee < 2000 || annee > 2100) return void erreur(res, 400, "requête refusée");
+    const c = carnet(req, res);
+    if (!c) return;
+    const r = c.lireReglages();
+    const seances = c.lireSeances(Date.UTC(annee + 1, 0, 2), 20_000);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(bilanAnnee(seances, annee, fuseau(), { materiel: r.materiel ?? [], defis: r.defis ?? [] }, new ChoixMateriel(c.base).tous()));
+  });
+
+  router.post("/montre/seance/:id/materiel", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const m = (corps(req) as { materiel?: unknown } | undefined)?.materiel;
+    if (!ID_SEANCE.test(id) || !(m === null || (typeof m === "string" && ID_MATERIEL.test(m)))) return void erreur(res, 400, "requête refusée");
+    if (!c.lireSeance(id)) return void erreur(res, 404, "introuvable");
+    if (m !== null && !(c.lireReglages().materiel ?? []).some((x) => x.id === m)) return void erreur(res, 400, "matériel inconnu");
+    if (c.plein()) return void erreur(res, 507, CARNET_PLEIN);
+    new ChoixMateriel(c.base).poser(id, m);
+    p.log(`[montre] ${cleQuota(req)} : matériel d'une séance choisi`);
+    res.json({ ok: true, materiel: m });
+  });
+
   router.post("/montre/seance/:id/nom", (req, res) => {
     const c = carnet(req, res);
     if (!c) return;
@@ -334,6 +378,11 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
   // La carte Sport (croquis 95) : les photos d'une sortie et « Tous mes passages » (montre-photos.ts, montre-passages.ts).
   photosLectures(router, { carnet, qui: cleQuota, log: p.log });
   passagesRoute(router, { carnet, now, cle: cleQuota });
+  // Igor Sport (croquis 148) : casier, collection des sommets, territoire, fantôme (montre-sport.ts).
+  sportRoutes(router, {
+    carnet, now, cle: cleQuota, corps, fuseau, choix: (c) => new ChoixMateriel(c.base).tous(),
+    ...(p.montre?.sport ? { geo: p.montre.sport } : {}), ...(p.montre?.maison ? { maison: p.montre.maison } : {}),
+  });
 
   router.post("/montre/effacer-tout", (req, res) => {
     const c = carnet(req, res);
@@ -537,7 +586,21 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
   };
   const messages = site.messages;
   const retour = messages ? (points: Array<[number, number]>) => messages.retour(points) : undefined;
-  return { carnets, fuseau, maison, ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
+  const sport: SportGeo | undefined = geo?.enabled
+    ? {
+        sommets: async (b) => {
+          const r = await geo.internal("GET", `/geo/sommets?bbox=${b.map((x) => x.toFixed(5)).join(",")}`, "site:montre", undefined, { maxAnswer: 1024 * 1024 });
+          return lireSommetsGeo(r.status, r.body);
+        },
+        sentiers: async (x, y) => {
+          const r = await geo.internal("GET", `/geo/trails?t=10/${x}/${y}`, "site:montre", undefined, { maxAnswer: 4 * 1024 * 1024 });
+          return lireSentiersGeo(r.status, r.body);
+        },
+      }
+    : undefined;
+  const oneShot = site.oneShot("montre-mot");
+  const mots = new MotsIgor({ ...(oneShot ? { oneShot } : {}), fuseau, log: site.log });
+  return { carnets, fuseau, maison, mots, ...(sport ? { sport } : {}), ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
 }
 
 const CONDITION = /^[a-z][a-z-]{0,29}$/;

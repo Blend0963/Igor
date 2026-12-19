@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","generator":"exemple fabriqué pour les essais (forme de l'API de refuges.info, à confirmer au premier appel réel)","features":[
+ {"type":"Feature","id":101,"properties":{"id":101,"nom":"Cabane du Pré Inventé","type":{"id":7,"valeur":"cabane non gardée"},"lien":"https://www.refuges.info/point/101/","coord":{"alt":1820}},"geometry":{"type":"Point","coordinates":[5.7010,45.1005]}},
+ {"type":"Feature","id":102,"properties":{"id":102,"nom":"Source des Essais","type":{"id":23,"valeur":"point d'eau"},"lien":"https://www.refuges.info/point/102/"},"geometry":{"type":"Point","coordinates":[5.7200,45.1200]}},
+ {"type":"Feature","id":103,"properties":{"id":103,"nom":"Refuge Très Loin","type":{"id":10,"valeur":"refuge gardé"},"lien":"https://www.refuges.info/point/103/"},"geometry":{"type":"Point","coordinates":[6.5,45.9]}},
+ {"type":"Feature","id":104,"properties":{"id":104,"nom":"Bivouac du Lac\u202e","type":{"id":4,"valeur":"emplacement de bivouac"},"lien":"javascript:alert(1)"},"geometry":{"type":"Point","coordinates":[5.7100,45.1100]}}
+]}

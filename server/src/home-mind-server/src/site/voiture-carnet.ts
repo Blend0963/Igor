@@ -40,6 +40,8 @@ export interface Carnet {
   vehicule: VoitureVehicule | null;
   /** L'autoradio peut-il recaler le kilométrage (`recaler_km` réglé) ; jamais le nom de l'entité. */
   recalage: boolean;
+  /** Le plein se saisit (voiture.json a « plein_script ») : la tuile « Plein fait » ouvre le pavé (croquis 147). */
+  plein: boolean;
 }
 
 const LIMITE = 1e9;
@@ -132,5 +134,6 @@ export function lireCarnet(states: SiteState[], r: VoitureReglages): Carnet {
     gestes: VOITURE_GESTES.filter((g) => g !== "reprendre" && !!r.gestes[g]),
     vehicule: r.vehicule && Object.keys(r.vehicule).length ? r.vehicule : null,
     recalage: !!r.recaler_km,
+    plein: !!r.plein_script,
   };
 }

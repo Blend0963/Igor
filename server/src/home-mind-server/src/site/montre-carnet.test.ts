@@ -116,16 +116,16 @@ describe("le carnet de la montre, par personne", () => {
     c.effacerTout();
     expect(c.lireSeances(Number.MAX_SAFE_INTEGER, 50)).toEqual([]);
     expect(c.lireResume("2020-01-01", "2030-01-01").jours).toEqual([]);
-    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false });
+    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, motMatinVoix: false });
   });
 
   it("les réglages : les défauts du plan, puis ce qui est écrit", () => {
     const c = new CarnetMontre(":memory:", { now: () => T });
-    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false });
+    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, motMatinVoix: false });
     c.ecrireReglages({ zonesMax: 188, objectifPas: 10000 });
-    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, zonesMax: 188, objectifPas: 10000 });
+    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, motMatinVoix: false, zonesMax: 188, objectifPas: 10000 });
     c.ecrireReglages({ zonesMax: null });
-    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, objectifPas: 10000 });
+    expect(c.lireReglages()).toEqual({ seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, motMatinVoix: false, objectifPas: 10000 });
   });
 
   it("un jour : au plus 288 créneaux de 5 min ; au-delà, seuls ceux de la journée restent", () => {

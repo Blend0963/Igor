@@ -64,6 +64,8 @@ import type { HaAsk } from "./ha-ws.js";
 import { answerPhrase, PhraseQuota, type Phrase } from "../llm/phrase.js";
 import { appVoitureRoutes, type VoitureOptions } from "./app-voiture.js";
 import { VoitureMarche } from "./voiture-marche.js";
+import { appVoitureTrajetsRoutes } from "./app-voiture-trajets.js";
+import { TRAJETS_CORPS_MAX } from "./voiture-trajets.js";
 import { ResumeTrajet } from "./trajet-resume.js";
 import { AutoradioEnLigne } from "./autoradio-en-ligne.js";
 import { appMajRoutes, type MajOptions } from "./app-maj.js";
@@ -310,6 +312,8 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/reglages", raw({ type: () => true, limit: KEYS_MAX_BODY }));
   router.use("/igor/lieu", raw({ type: () => true, limit: LIEU_BODY_LIMIT }));
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
+  // Le carnet des trajets : un tracé de 2 000 points, au-dessus de la limite commune.
+  router.use("/voiture/trajets", raw({ type: () => true, limit: TRAJETS_CORPS_MAX }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
   // Une photo de sortie (3 Mo) avant la limite de la montre (4 Mo).
   router.use(CHEMIN_PHOTO, raw({ type: () => true, limit: PHOTO_MAX_OCTETS }));
@@ -839,10 +843,12 @@ export function createAppRouter(options: AppOptions): Router {
       .map((x) => x.id),
     notify: (to, title, text) => messagesTrajet.notify(to, title, text),
     enMarche: (owner) => marche?.etat(owner)?.marche === true,
+    dejaDit: (owner, debut, fin) => options.voiture?.trajets?.recouvreTelephone(owner, debut, fin) ?? false,
     log,
     now,
   }) : undefined;
   appVoitureRoutes(router, { ...options.voiture, ha: options.ha, events: options.events, messages: options.messages, marche, resume, now, log, bodyOf: (req) => object(req) });
+  appVoitureTrajetsRoutes(router, { trajets: options.voiture?.trajets, ha: options.ha, reglages: options.voiture?.reglages, dossier: options.voiture?.dossier, now, log, bodyOf: (req) => object(req) });
   appMajRoutes(router, { ...options.maj, messages: options.messages, tell, now, log, bodyOf: (req) => object(req) });
   appLieuRoutes(router, { lieu: options.lieu, log, bodyOf: (req) => object(req) });
   appMusiqueRoutes(router, { musique: options.musique, log, bodyOf: (req) => object(req) });

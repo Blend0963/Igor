@@ -9,6 +9,10 @@
  *   GET /bourse/actus?nom=       → { actus: [{ titre, source, quand, lien }] ≤ 6 } (liens https seulement)
  *   PUT /bourse/valeurs { valeurs: [≤ 8] } → { favoris } : le propriétaire d'Igor ou un rôle administrateur ;
  *                                  écrit le réglage `bourse_valeurs` (le mur, l'application et le widget le lisent).
+ *   GET /bourse/portefeuille     → { portefeuille } (site/bourse-portefeuille.ts, croquis 145 E) : parts × prix unitaire
+ *   PUT /bourse/portefeuille { lignes: [{ valeur, parts, prixUnitaire }] ≤ 8 } → { portefeuille }
+ *                                  Les deux : propriétaire d'Igor ou rôle administrateur (403 sinon, journalisé sans
+ *                                  valeur) ; seulement des valeurs suivies ; jamais rendu par `GET /bourse`.
  *
  * Droit de lecture : celui de la météo (`droitMeteo` : un appareil avec propriétaire qui parle à Igor, ou une
  * personne au navigateur). 60 demandes par minute et 5 000 par jour par appareil ou personne (429 `too soon`).
@@ -21,7 +25,8 @@ import { PhraseQuota } from "../llm/phrase.js";
 import { droitMeteo } from "./meteo/routes.js";
 import { serieBourse, estPeriodeBourse, type SerieBourse } from "../sources/bourse-serie.js";
 import { actusValeur, chercherValeurs, favorisValides, type ActuValeur, type ResultatValeur } from "../sources/bourse-recherche.js";
-import { extraBourse, lireListeBourse, NOTE_BOURSE } from "./mur/bourse-mur.js";
+import { extraBourse, lireListeBourse, NOTE_BOURSE, valeursSuivies } from "./mur/bourse-mur.js";
+import { calculerPortefeuille, portefeuilleValide, type CoursValeur, type LignePortefeuille } from "./bourse-portefeuille.js";
 import { applySettingsToEnv } from "../settings/apply.js";
 import type { ReglagesStore } from "../settings/store.js";
 
@@ -41,6 +46,8 @@ export interface BourseRoutesDeps {
   /** Écrit les favoris ; absent : 503. */
   ecrireFavoris?: (valeurs: string[], par: string) => Promise<void> | void;
   now?: () => number;
+  /** Le portefeuille du propriétaire (fichier) ; absent : 503. */
+  portefeuille?: { lire: () => LignePortefeuille[]; ecrire: (l: LignePortefeuille[]) => void };
   /** Essais : les lectures. */
   serie?: (nom: string, periode: string) => Promise<SerieBourse | { erreur: string }>;
   chercher?: (q: string) => Promise<ResultatValeur[] | { erreur: string }>;
@@ -100,14 +107,54 @@ export function mountBourse(router: Router, deps: BourseRoutesDeps, porte: Porte
     res.json({ ok: true, actus: r });
   });
 
-  router.put("/bourse/valeurs", async (req, res) => {
+  /** Le propriétaire d'Igor ou un administrateur ; sinon 403, journalisé sans valeur. */
+  const reserve = (req: Request, res: Response, quoi: string) => {
     const q = prendre(req, res);
-    if (!q) return;
+    if (!q) return undefined;
     const role = (req as Request & { role?: Role }).role;
     if (!(role?.admin || q.personne === deps.proprietaire())) {
-      deps.log(`[bourse] ${q.qui} : favoris REFUSÉS (ni propriétaire ni administrateur)`);
-      return erreur(res, 403, "réservé au propriétaire d'Igor");
+      deps.log(`[bourse] ${q.qui} : ${quoi} REFUSÉ(S) (ni propriétaire ni administrateur)`);
+      erreur(res, 403, "réservé au propriétaire d'Igor");
+      return undefined;
     }
+    return q;
+  };
+
+  const calculer = async (lignes: LignePortefeuille[]) => {
+    const cours = new Map<string, CoursValeur>();
+    await Promise.all(lignes.map(async (l) => {
+      const r = await lire(l.valeur, "jour").catch(() => ({ erreur: "x" }));
+      if (!("erreur" in r)) cours.set(l.valeur, { cours: r.cours, devise: r.devise, variation: r.variation_pct ?? null });
+    }));
+    return calculerPortefeuille(lignes, cours);
+  };
+
+  router.get("/bourse/portefeuille", async (req, res) => {
+    if (!reserve(req, res, "portefeuille")) return;
+    if (!deps.portefeuille) return erreur(res, 503, "portefeuille indisponible");
+    const suivies = valeursSuivies(process.env.BOURSE_VALEURS);
+    const lignes = deps.portefeuille.lire().filter((l) => suivies.includes(l.valeur));
+    res.json({ ok: true, portefeuille: await calculer(lignes) });
+  });
+
+  router.put("/bourse/portefeuille", async (req, res) => {
+    const q = reserve(req, res, "portefeuille");
+    if (!q) return;
+    if (!deps.portefeuille) return erreur(res, 503, "portefeuille indisponible");
+    const lignes = portefeuilleValide(corpsDe(req)?.lignes, valeursSuivies(process.env.BOURSE_VALEURS));
+    if (!lignes) return erreur(res, 400, "portefeuille refusé");
+    try {
+      deps.portefeuille.ecrire(lignes);
+    } catch {
+      return erreur(res, 500, "portefeuille non enregistré");
+    }
+    deps.log(`[bourse] ${q.qui} : portefeuille enregistré`);
+    res.json({ ok: true, portefeuille: await calculer(lignes) });
+  });
+
+  router.put("/bourse/valeurs", async (req, res) => {
+    const q = reserve(req, res, "favoris");
+    if (!q) return;
     const favoris = favorisValides(corpsDe(req)?.valeurs);
     if (!favoris) return erreur(res, 400, "liste refusée");
     if (!deps.ecrireFavoris) return erreur(res, 503, "réglages indisponibles");

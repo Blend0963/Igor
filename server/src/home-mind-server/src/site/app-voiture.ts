@@ -41,9 +41,11 @@ import type { HaEvents } from "./ha-events.js";
 import type { DeviceMessages } from "./device-messages.js";
 import type { SiteContexte } from "./contexte.js";
 import type { Device } from "./devices.js";
+import { TrajetsVoiture } from "./voiture-trajets.js";
 import type { Role } from "./roles.js";
 import { EVENEMENT_VOITURE, FileVue, lecteurReglages, relaisEvenement, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
+import { PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, faitPlein, pleinSchema, type Plein } from "./voiture-plein.js";
 import { KILOMETRAGE_PAR_JOUR, KILOMETRAGE_PAR_MINUTE, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
 import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
 import type { VoitureMarche } from "./voiture-marche.js";
@@ -66,6 +68,8 @@ export interface VoitureReglages {
   effacer_bouton?: string;
   /** L'entité du kilométrage que l'autoradio peut recaler (input_number.* seulement, site/voiture-kilometrage.ts). */
   recaler_km?: string;
+  /** Le script du plein (script.* seulement, site/voiture-plein.ts). */
+  plein_script?: string;
   /** Geste → bouton de Home Assistant (input_button.* seulement). */
   gestes: Partial<Record<VoitureGeste, string>>;
   carnet?: {
@@ -94,6 +98,8 @@ export interface VoitureDeps {
   marche?: Pick<VoitureMarche, "mesure">;
   /** Le résumé du trajet au téléphone, quand la voiture reste arrêtée (site/trajet-resume.ts). */
   resume?: Pick<ResumeTrajet, "trajet">;
+  /** Le carnet des trajets (site/voiture-trajets.ts) : la part de l'autoradio y est rangée. */
+  trajets?: Pick<TrajetsVoiture, "ajouterVoiture">;
   /** La météo là où est la voiture (igor-geo) ; null si elle manque. Ne doit pas faire attendre. */
   meteo?: () => Promise<MeteoVoiture | null>;
   now?: () => number;
@@ -102,7 +108,7 @@ export interface VoitureDeps {
 }
 
 /** Ce que `voitureDeps` prépare ; le reste (ha, events, messages, now, log, bodyOf) vient de la porte. */
-export type VoitureOptions = Pick<VoitureDeps, "webhook" | "webhookPanne" | "reglages" | "dossier" | "meteo">;
+export type VoitureOptions = Pick<VoitureDeps, "webhook" | "webhookPanne" | "reglages" | "dossier" | "meteo"> & { trajets?: TrajetsVoiture };
 
 /**
  * Les dépendances de la voiture, tirées du site tel qu'il s'assemble (index.ts) : le relais si
@@ -129,6 +135,14 @@ export function voitureDeps(site: SiteContexte): VoitureOptions {
   if (site.dataDir) {
     out.reglages = lecteurReglages(join(site.dataDir, "voiture.json"), site.log);
     out.dossier = site.dataDir;
+    try {
+      const trajets = new TrajetsVoiture({ chemin: join(site.dataDir, "trajets.db") });
+      trajets.purger();
+      setInterval(() => { try { trajets.purger(); } catch { /* le prochain tour */ } }, 86_400_000).unref?.();
+      out.trajets = trajets;
+    } catch {
+      site.log("[voiture] trajets.db illisible : le carnet des trajets est éteint");
+    }
   }
   if (site.geo?.enabled) out.meteo = meteoVoiture(site.geo);
   return out;
@@ -182,7 +196,7 @@ const mesuresSchema = z.object({
 
 const ID_FILE = z.string().regex(/^[0-9a-f]{32}$/);
 const fileSchema = z.object({
-  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste", "kilometrage"]), at: heureMs,
+  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste", "kilometrage", "plein"]), at: heureMs,
   heure_douteuse: z.boolean().optional(), data: z.record(z.string(), z.unknown()),
 }).strict();
 const trajetSchema = z.object({ device, trip: trip.refine((t) => t.active === false) }).strict();
@@ -320,7 +334,7 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     const { id, kind, at, data } = parsed.data;
     const douteuse = parsed.data.heure_douteuse === true;
     const forme = kind === "trajet" ? trajetSchema.safeParse(data) : kind === "defauts" ? defautsSchema.safeParse(data) : kind === "effacement" ? effacementSchema.safeParse(data)
-      : kind === "kilometrage" ? kilometrageSchema.safeParse(data) : gesteSchema.safeParse(data);
+      : kind === "kilometrage" ? kilometrageSchema.safeParse(data) : kind === "plein" ? pleinSchema.safeParse(data) : gesteSchema.safeParse(data);
     if (!forme.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`file:${d.id}`, [[FILE_PAR_MINUTE, 60_000], [FILE_PAR_JOUR, JOUR]])) { refus(res, 429, "too soon"); return; }
     // Le recalage : trois essais par minute comptés ici ; le jour n'est décompté qu'après un succès.
@@ -328,7 +342,15 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
       refus(res, 429, "too soon");
       return;
     }
+    if (kind === "plein" && !vue.vu(id) && !(compte(`plein-jour:${d.id}`, PLEIN_PAR_JOUR, false) && compte(`plein:${d.id}`, PLEIN_PAR_MINUTE))) {
+      refus(res, 429, "too soon");
+      return;
+    }
     if (vue.vu(id)) { res.json({ ok: true, deja: true }); return; }
+    // Le trajet de l'autoradio va au carnet des trajets, que la maison réponde ou non (rangé une fois).
+    if (kind === "trajet") {
+      if (d.owner) try { deps.trajets?.ajouterVoiture(d.owner, (forme.data as { trip: Record<string, unknown> }).trip); } catch { log(`[voiture] ${d.id} : trajet non rangé dans le carnet`); }
+    }
     // Le même élément envoyé deux fois en même temps : le second attend son tour chez l'application.
     if (enCours.has(id)) { refus(res, 429, "too soon"); return; }
     enCours.add(id);
@@ -344,6 +366,19 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
         vue.note(id);
         note(`km-jour:${d.id}`);
         log(`[voiture] ${d.id} : kilométrage recalé`);
+        res.json({ ok: true, deja: false });
+        return;
+      }
+      if (kind === "plein") {
+        const r = await faitPlein(deps.ha, deps.reglages?.(), forme.data as Plein);
+        if (!r.ok) {
+          panne(`plein:${r.status}:${r.cause}`, d, `file (plein) ${r.status} « ${r.error} » : ${r.cause}`);
+          refus(res, r.status, r.error);
+          return;
+        }
+        vue.note(id);
+        note(`plein-jour:${d.id}`);
+        log(`[voiture] ${d.id} : plein enregistré`);
         res.json({ ok: true, deja: false });
         return;
       }

@@ -75,4 +75,21 @@ describe("l'envoi après le délai", () => {
     vi.advanceTimersByTime(RESUME_DELAI_MS * 2);
     expect(envois).toEqual([]);
   });
+
+  it("le téléphone a déjà dit ce trajet (croquis 147) : rien n'est envoyé ; sinon le résumé part", () => {
+    const vus: Array<[number, number]> = [];
+    const envois: string[] = [];
+    const r = new ResumeTrajet({
+      telephones: () => ["tel-1"], notify: (to) => { envois.push(to); return 1; }, enMarche: () => false,
+      dejaDit: (_o, debut, fin) => { vus.push([debut, fin]); return debut === 1000; },
+    });
+    r.trajet("camille", trajet({ id: 1, start: 1000, end: 9000 }));
+    r.trajet("camille", trajet({ id: 2, start: 9500, end: 12000 }));
+    vi.advanceTimersByTime(RESUME_DELAI_MS);
+    expect(vus).toEqual([[1000, 12000]]);
+    expect(envois).toEqual([]);
+    r.trajet("bob", trajet({ id: 3, start: 50_000, end: 90_000 }));
+    vi.advanceTimersByTime(RESUME_DELAI_MS);
+    expect(envois).toEqual(["tel-1"]);
+  });
 });

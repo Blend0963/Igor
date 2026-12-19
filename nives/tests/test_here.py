@@ -100,3 +100,20 @@ def test_at_time_picks_nearest_hour():
     w = {"now": {"temp": 1}, "hours": [{"time": iso(1), "temp": 2}, {"time": iso(2), "temp": 3}, {"time": iso(3), "temp": 4}]}
     assert here.at_time(w, now.timestamp() + 600)["temp"] == 1
     assert here.at_time(w, now.timestamp() + 2.1 * 3600)["temp"] == 3
+
+
+def test_toll_gares_one_per_toll_at_its_last_location():
+    body = {"routes": [{"sections": [
+        {"tolls": [{"tollSystem": "APRR", "fares": [{"price": {"type": "value", "value": 12.4}}, {"price": {"type": "value", "value": 11.9}}],
+                    "tollCollectionLocations": [{"name": "Villefranche", "location": {"lat": 45.98, "lng": 4.72}},
+                                                {"name": "Mâcon Sud", "location": {"lat": 46.27, "lng": 4.81}}]}]},
+        {"tolls": [{"fares": [{"price": {"type": "range", "minValue": 3.1}}], "tollCollectionLocations": [{"location": {"lat": 47.0, "lng": 5.0}}]},
+                   {"fares": [{"price": {"type": "value", "value": 2}}]},  # sans position : pas de gare
+                   {"fares": [], "tollCollectionLocations": [{"location": {"lat": 47.1, "lng": 5.1}}]},  # sans prix
+                   {"fares": [{"price": {"value": 1}}], "tollCollectionLocations": [{"name": "x" * 99, "location": {"lat": 99, "lng": 5}}]}]},
+    ]}]}
+    g = here.toll_gares(body)
+    assert g == [{"eur": 11.9, "lat": 46.27, "lon": 4.81, "nom": "Mâcon Sud"}, {"eur": 3.1, "lat": 47.0, "lon": 5.0, "nom": ""}]
+    assert here.toll_gares({}) == [] and here.toll_gares({"routes": ["x"]}) == []
+    many = {"routes": [{"sections": [{"tolls": [{"fares": [{"price": {"value": 1}}], "tollCollectionLocations": [{"location": {"lat": 45, "lng": 4 + i / 100}}]} for i in range(40)]}]}]}
+    assert len(here.toll_gares(many)) == 20

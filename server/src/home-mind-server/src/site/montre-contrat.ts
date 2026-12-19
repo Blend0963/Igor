@@ -30,6 +30,7 @@
  * Rien ici n'écrit ni ne journalise : une lecture rend l'objet, ou undefined.
  */
 import { z } from "zod";
+import { defisListeSchema, materielListeSchema, type Defi, type Materiel } from "./montre-bilan.js";
 
 export const SPORTS = ["course", "trail", "marche", "randonnee", "velo", "vtt", "natation", "salle", "autre"] as const;
 export type Sport = (typeof SPORTS)[number];
@@ -262,8 +263,13 @@ export interface ReglagesMontre {
   objectifKmSemaine?: number;
   /** Montrer le tracé d'une sortie sur la tablette du mur en rentrant (site/montre-retour.ts) ; faux par défaut. */
   murRetour: boolean;
+  /** Lire le mot du matin à voix haute sur le téléphone (croquis 145) ; éteint par défaut. */
+  motMatinVoix: boolean;
+  /** Le matériel et les défis (site/montre-bilan.ts, croquis 145) ; absents : aucun. */
+  materiel?: Materiel[];
+  defis?: Defi[];
 }
-export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false };
+export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, motMatinVoix: false };
 
 /** Un changement de réglages : chaque champ facultatif ; `null` retire un réglage facultatif. */
 export const reglagesSchema = z.object({
@@ -274,5 +280,8 @@ export const reglagesSchema = z.object({
   objectifPas: z.number().int().min(500).max(100_000).nullable().optional(),
   objectifKmSemaine: z.number().min(1).max(1_000).nullable().optional(),
   murRetour: z.boolean().optional(),
+  motMatinVoix: z.boolean().optional(),
+  materiel: z.lazy(() => materielListeSchema).nullable().optional(),
+  defis: z.lazy(() => defisListeSchema).nullable().optional(),
 }).strict();
 export type ChangementReglages = z.output<typeof reglagesSchema>;

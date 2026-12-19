@@ -18,6 +18,11 @@ class FakeResp:
             return _json.loads(self.body)
         return self.body
 
+    async def read(self):
+        if isinstance(self.body, bytes):
+            return self.body
+        return (self.body if isinstance(self.body, str) else _json.dumps(self.body)).encode()
+
     async def text(self):
         return self.body if isinstance(self.body, str) else _json.dumps(self.body)
 

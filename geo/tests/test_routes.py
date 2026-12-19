@@ -119,7 +119,8 @@ def test_route_tomtom_shape_for_the_card(data_dir):
 
 def test_route_tolls_priced_by_here_and_cached(data_dir):
     secs = [{"sectionType": "TOLL_ROAD", "startPointIndex": 0, "endPointIndex": 2}]
-    toll = {"routes": [{"sections": [{"tolls": [{"tollSystem": "APRR", "fares": [{"price": {"type": "value", "currency": "EUR", "value": 7.3}}]}]}]}]}
+    toll = {"routes": [{"sections": [{"tolls": [{"tollSystem": "APRR", "fares": [{"price": {"type": "value", "currency": "EUR", "value": 7.3}}],
+                                                 "tollCollectionLocations": [{"name": "Gare", "location": {"lat": 48.995, "lng": 2.27}}]}]}]}]}
     http = FakeHttp([("api.tomtom.com/routing", (200, tomtom_route(PTS, sections=secs))), ("router.hereapi.com", (200, toll))])
     g = geo_with(data_dir, http, here_key="HK")
 
@@ -129,6 +130,7 @@ def test_route_tolls_priced_by_here_and_cached(data_dir):
             for _ in range(2):
                 st, b = await call(c, "route", {"from": [48.99, 2.26], "to": [49.0, 2.28], "orbis": False})
                 assert b["route"]["toll_eur"] == 7.3
+                assert b["route"]["toll_gares"] == [{"eur": 7.3, "lat": 48.995, "lon": 2.27, "nom": "Gare"}]
             assert len(http.asked("router.hereapi.com")) == 1  # 30 minutes en cache
         finally:
             await c.close()

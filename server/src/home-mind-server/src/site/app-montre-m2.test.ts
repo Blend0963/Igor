@@ -149,7 +149,7 @@ describe("le réglage murRetour", () => {
   it("faux par défaut, lu et écrit par les routes de réglages, refusé s'il n'est pas un booléen", async () => {
     const x = await banc();
     const tel = await x.b.device("telephone");
-    expect(await (await tel("GET", "/montre/reglages")).json() as Lu).toMatchObject({ murRetour: false });
+    expect(await (await tel("GET", "/montre/reglages")).json() as Lu).toMatchObject({ murRetour: false, motMatinVoix: false });
     expect(await (await tel("POST", "/montre/reglages", { murRetour: true })).json() as Lu).toMatchObject({ murRetour: true });
     expect(await (await tel("GET", "/montre/reglages")).json() as Lu).toMatchObject({ murRetour: true });
     for (const v of ["oui", 1, null]) expect((await tel("POST", "/montre/reglages", { murRetour: v })).status).toBe(400);
