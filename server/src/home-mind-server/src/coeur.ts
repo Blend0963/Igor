@@ -69,6 +69,7 @@ import { LieuxMeteo } from "./site/meteo/lieux.js";
 import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
 import { PortefeuilleFichier } from "./site/bourse-portefeuille.js";
+import { mountSortiesInfos } from "./site/sorties-infos.js";
 import { mountBourse, ecrireFavorisBourse } from "./site/bourse-routes.js";
 import { mountActualites } from "./site/actualites-routes.js";
 import { Moments } from "./site/moments/moteur.js";
@@ -155,6 +156,8 @@ export class Coeur {
   readonly lieuxMeteo: LieuxMeteo;
   /** Le portefeuille de la Bourse du propriétaire (croquis 145 E) ; sans dossier de données, absent. */
   readonly portefeuille: PortefeuilleFichier | undefined;
+  /** Le modèle rapide sans outil (donné par le site) : les infos des sorties. */
+  private oneShotSite: OneShot | undefined;
   private meteo?: ServiceMeteo;
   /** Le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`. */
   moments?: Moments;
@@ -326,6 +329,7 @@ export class Coeur {
 
   /** Branche ce qui a besoin des appareils du site (rappels, alerte des coûts). */
   brancherSite(s: CoeurSite): void {
+    this.oneShotSite = s.oneShot;
     this.site = s;
     const appareils = { list: () => s.devices?.list() ?? [] };
     // « Rentrer » (llm/montre-rentrer-outil.ts) : l'ordre aux téléphones `phone: "tout"` de la personne du tour.
@@ -455,6 +459,8 @@ export class Coeur {
       ...(store ? { ecrireFavoris: (valeurs: string[], par: string) => ecrireFavorisBourse(store, valeurs, par) } : {}),
       ...(this.portefeuille ? { portefeuille: this.portefeuille } : {}),
     }, porte);
+    // Les infos d'une sortie (croquis 145 D) : bivouac et prix lus dans la recherche web, par un appel sans outil.
+    mountSortiesInfos(router, { proprietaire: () => this.proprietaire(), log: this.log, oneShot: () => this.oneShotSite }, porte);
     // L'onglet « Actualités » de l'application (16 décembre) : les flux du mur, avec leurs liens.
     mountActualites(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
     mountMoment(router, { moments: () => this.moments, proprietaire: () => this.proprietaire(), log: this.log }, porte);
