@@ -66,3 +66,25 @@ describe("GET /site/app/montre/mot", () => {
     expect((await (await tel("GET", "/montre/reglages")).json() as Lu).motMatinVoix).toBe(true);
   });
 });
+
+describe("GET /site/app/montre/bilan et le matériel", () => {
+  it("matériel réglé, choisi pour une séance, compté dans le bilan ; effacé avec la séance", async () => {
+    const x = await banc();
+    const tel = await x.b.device("telephone", "Tél", "camille");
+    await tel("POST", "/montre/seance", seance({ id: "s-1" }));
+    const m = { id: "m1", nom: "Chaussures\u202e A", sport: "course", depuis: 0, kmMax: 800, retire: false };
+    const r = await tel("POST", "/montre/reglages", { materiel: [m], defis: [{ sport: "tout", kmAn: 1000 }] });
+    expect(r.status).toBe(200);
+    expect((await r.json() as Lu).materiel[0].nom).toBe("Chaussures A");
+    expect((await tel("POST", "/montre/seance/s-1/materiel", { materiel: "zz" })).status).toBe(400);
+    expect((await tel("POST", "/montre/seance/s-9/materiel", { materiel: "m1" })).status).toBe(404);
+    expect((await tel("POST", "/montre/seance/s-1/materiel", { materiel: "m1" })).status).toBe(200);
+    const annee = new Date(2_000_000_000_000).getUTCFullYear();
+    const b = await (await tel("GET", `/montre/bilan?annee=${annee}`)).json() as Lu;
+    expect(b.materiel[0].id).toBe("m1");
+    expect(b.defis[0].sport).toBe("tout");
+    expect((await tel("GET", "/montre/bilan?annee=deux")).status).toBe(400);
+    expect((await tel("POST", "/montre/reglages", { materiel: [m, m] })).status).toBe(400);
+    expect(x.lignes.join("\n")).not.toContain("Chaussures");
+  });
+});

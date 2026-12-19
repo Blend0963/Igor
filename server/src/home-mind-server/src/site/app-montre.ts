@@ -115,6 +115,7 @@
  * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet),
  * 507 « carnet plein ».
  */
+import { bilanAnnee, ChoixMateriel, ID_MATERIEL } from "./montre-bilan.js";
 import { MotsIgor, SUJETS_MOT, type SujetMot } from "./montre-mots.js";
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Device } from "./devices.js";
@@ -322,6 +323,31 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     if (!r) return void erreur(res, 404, "introuvable");
     res.setHeader("Cache-Control", "private, no-store");
     res.json(r);
+  });
+
+  router.get("/montre/bilan", (req, res) => {
+    const annee = Number(texte(req.query.annee));
+    if (!Number.isInteger(annee) || annee < 2000 || annee > 2100) return void erreur(res, 400, "requête refusée");
+    const c = carnet(req, res);
+    if (!c) return;
+    const r = c.lireReglages();
+    const seances = c.lireSeances(Date.UTC(annee + 1, 0, 2), 20_000);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(bilanAnnee(seances, annee, fuseau(), { materiel: r.materiel ?? [], defis: r.defis ?? [] }, new ChoixMateriel(c.base).tous()));
+  });
+
+  router.post("/montre/seance/:id/materiel", (req, res) => {
+    const c = carnet(req, res);
+    if (!c) return;
+    const id = String(req.params.id);
+    const m = (corps(req) as { materiel?: unknown } | undefined)?.materiel;
+    if (!ID_SEANCE.test(id) || !(m === null || (typeof m === "string" && ID_MATERIEL.test(m)))) return void erreur(res, 400, "requête refusée");
+    if (!c.lireSeance(id)) return void erreur(res, 404, "introuvable");
+    if (m !== null && !(c.lireReglages().materiel ?? []).some((x) => x.id === m)) return void erreur(res, 400, "matériel inconnu");
+    if (c.plein()) return void erreur(res, 507, CARNET_PLEIN);
+    new ChoixMateriel(c.base).poser(id, m);
+    p.log(`[montre] ${cleQuota(req)} : matériel d'une séance choisi`);
+    res.json({ ok: true, materiel: m });
   });
 
   router.post("/montre/seance/:id/nom", (req, res) => {

@@ -208,6 +208,8 @@ export class CarnetMontre {
       CREATE INDEX IF NOT EXISTS bruts_recu ON bruts(recu);
       CREATE TABLE IF NOT EXISTS etat (cle TEXT PRIMARY KEY, json TEXT NOT NULL, recu INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS photos (seance TEXT NOT NULL, id TEXT NOT NULL, t INTEGER, lat REAL, lon REAL, octets BLOB NOT NULL, PRIMARY KEY (seance, id));
+      CREATE TABLE IF NOT EXISTS mots (cle TEXT PRIMARY KEY, texte TEXT NOT NULL, cree INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS materiel_seance (id TEXT PRIMARY KEY, materiel TEXT NOT NULL);
     `);
     this.migrerBoites();
   }
@@ -434,6 +436,8 @@ export class CarnetMontre {
       this.db.prepare("DELETE FROM seances WHERE id = ?").run(id);
       this.db.prepare("DELETE FROM etiquettes WHERE id = ?").run(id);
       this.db.prepare("DELETE FROM photos WHERE seance = ?").run(id);
+      this.db.prepare("DELETE FROM materiel_seance WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM mots WHERE cle = ?").run(`seance:${id}`);
       if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
     })();
     return true;
@@ -516,7 +520,7 @@ export class CarnetMontre {
 
   /** « Tout effacer » : le carnet entier de cette personne. */
   effacerTout(): void {
-    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos;");
+    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos; DELETE FROM mots; DELETE FROM materiel_seance;");
     this.db.exec("VACUUM");
   }
 
