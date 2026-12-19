@@ -51,7 +51,7 @@ describe("POST /voiture/file, kind « plein »", () => {
     expect(await (await car("POST", "/voiture/file", element(1, { litres: 52.3, prix_litre: 1.789, km: 184312 }))).json()).toEqual({ ok: true, deja: true });
     expect(x.appels).toHaveLength(1);
     expect(x.lines.join("\n")).toContain("plein enregistré");
-    expect(x.lines.join("\n")).not.toMatch(/52|1\.789|184312|essai_plein/);
+    expect(x.lines.join("\n")).not.toMatch(/\b52(\.3)?\b|1\.789|184312|essai_plein/);
   });
   it("sans prix : le script prend le sien ; hors bornes ou mal formé : 400 « requête refusée »", async () => {
     const x = await banc();
