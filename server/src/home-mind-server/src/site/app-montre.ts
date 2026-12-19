@@ -129,6 +129,7 @@ import { messageRetour, retourMaison } from "./montre-retour.js";
 import { lireEtiquette } from "./montre-etiquettes.js";
 import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
 import { passagesRoute } from "./montre-passages.js";
+import { lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
 import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -161,6 +162,8 @@ export interface MontreOptions {
   retour?: (points: Array<[number, number]>) => number;
   /** Le mot d'Igor (site/montre-mots.ts, croquis 145) ; absent : `texte: null`. */
   mots?: MotsIgor;
+  /** Igor Sport (croquis 148, site/montre-sport.ts) : sommets et sentiers d'igor-geo ; absent : la collection attend. */
+  sport?: SportGeo;
 }
 
 interface Porte {
@@ -375,6 +378,11 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
   // La carte Sport (croquis 95) : les photos d'une sortie et « Tous mes passages » (montre-photos.ts, montre-passages.ts).
   photosLectures(router, { carnet, qui: cleQuota, log: p.log });
   passagesRoute(router, { carnet, now, cle: cleQuota });
+  // Igor Sport (croquis 148) : casier, collection des sommets, territoire, fantôme (montre-sport.ts).
+  sportRoutes(router, {
+    carnet, now, cle: cleQuota, corps, fuseau, choix: (c) => new ChoixMateriel(c.base).tous(),
+    ...(p.montre?.sport ? { geo: p.montre.sport } : {}), ...(p.montre?.maison ? { maison: p.montre.maison } : {}),
+  });
 
   router.post("/montre/effacer-tout", (req, res) => {
     const c = carnet(req, res);
@@ -578,9 +586,21 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
   };
   const messages = site.messages;
   const retour = messages ? (points: Array<[number, number]>) => messages.retour(points) : undefined;
+  const sport: SportGeo | undefined = geo?.enabled
+    ? {
+        sommets: async (b) => {
+          const r = await geo.internal("GET", `/geo/sommets?bbox=${b.map((x) => x.toFixed(5)).join(",")}`, "site:montre", undefined, { maxAnswer: 1024 * 1024 });
+          return lireSommetsGeo(r.status, r.body);
+        },
+        sentiers: async (x, y) => {
+          const r = await geo.internal("GET", `/geo/trails?t=10/${x}/${y}`, "site:montre", undefined, { maxAnswer: 4 * 1024 * 1024 });
+          return lireSentiersGeo(r.status, r.body);
+        },
+      }
+    : undefined;
   const oneShot = site.oneShot("montre-mot");
   const mots = new MotsIgor({ ...(oneShot ? { oneShot } : {}), fuseau, log: site.log });
-  return { carnets, fuseau, maison, mots, ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
+  return { carnets, fuseau, maison, mots, ...(sport ? { sport } : {}), ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
 }
 
 const CONDITION = /^[a-z][a-z-]{0,29}$/;

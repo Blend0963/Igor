@@ -17,6 +17,9 @@ import { dateLocale } from "./montre-calculs.js";
 export const MATERIEL_MAX = 20;
 export const DEFIS_MAX = 6;
 export const ID_MATERIEL = /^[a-z0-9_-]{1,40}$/;
+/** Où l'objet se porte dans le casier d'Igor Sport (croquis 148). */
+export const PLACES = ["tete", "haut", "bas", "pieds", "mains", "sac", "montre", "batons", "velo", "ski", "bateau", "autre"] as const;
+export type Place = (typeof PLACES)[number];
 
 // Schémas paresseux : montre-contrat.ts les reprend, et montre-etiquettes.ts (CATEGORIES) est dans un cycle
 // d'imports avec lui ; rien n'est lu avant la première validation.
@@ -27,13 +30,16 @@ export const materielListeSchema = z.lazy(() => z.array(z.object({
   depuis: z.number().int().min(0).max(8_640_000_000_000),
   kmMax: z.number().min(1).max(1_000_000).nullable(),
   retire: z.boolean(),
+  // Igor Sport (croquis 148), facultatifs : un matériel d'avant reste valable.
+  marque: z.string().max(200).transform((v) => (nettoyerNom(v) ?? "").slice(0, 40) || null).nullable().optional(),
+  place: z.enum(PLACES).optional(),
 }).strict()).max(MATERIEL_MAX).refine((l) => new Set(l.map((m) => m.id)).size === l.length));
 export const defisListeSchema = z.lazy(() => z.array(z.object({
   sport: z.union([z.enum(CATEGORIES), z.literal("tout")]),
   kmAn: z.number().min(1).max(100_000),
 }).strict()).max(DEFIS_MAX));
 
-export interface Materiel { id: string; nom: string; sport: Categorie; depuis: number; kmMax: number | null; retire: boolean }
+export interface Materiel { id: string; nom: string; sport: Categorie; depuis: number; kmMax: number | null; retire: boolean; marque?: string | null; place?: Place }
 export interface Defi { sport: Categorie | "tout"; kmAn: number }
 
 const arrondi = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;

@@ -521,6 +521,7 @@ export class CarnetMontre {
   /** « Tout effacer » : le carnet entier de cette personne. */
   effacerTout(): void {
     this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos; DELETE FROM mots; DELETE FROM materiel_seance;");
+    this.db.exec("DROP TABLE IF EXISTS sport_sommets; DROP TABLE IF EXISTS sport_lues;");
     this.db.exec("VACUUM");
   }
 
