@@ -102,6 +102,13 @@ describe("routes d'Igor Sport (porte des applications)", () => {
     expect(r.sommets).toEqual([{ id: "n1", nom: "Pic d'Essai", alt: 1200, lat: 45.12, lon: 5.7003, seance: "s-1", debut: 1_796_000_000_000 }]);
     expect(r.total).toBe(1);
     expect(r.aTraiter).toBe(0);
+    expect(r.objectif).toBeNull();
+    // L'objectif de la saison (« 23 / 50 sommets ») : un réglage, rendu avec la collection ; null le retire.
+    expect((await tel("POST", "/montre/reglages", { objectifSommets: 50 })).status).toBe(200);
+    expect(((await (await tel("GET", "/montre/collection")).json()) as Lu).objectif).toBe(50);
+    expect((await tel("POST", "/montre/reglages", { objectifSommets: 0 })).status).toBe(400);
+    await tel("POST", "/montre/reglages", { objectifSommets: null });
+    expect(((await (await tel("GET", "/montre/collection")).json()) as Lu).objectif).toBeNull();
     // la séance de la médaille effacée : la médaille passe à l'autre
     await tel("DELETE", "/montre/seance/s-1");
     const r2 = await (await tel("GET", "/montre/collection")).json() as Lu;

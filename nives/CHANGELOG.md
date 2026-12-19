@@ -1,3 +1,7 @@
+## 0.98.1 — Un objectif de sommets pour la saison
+
+- **Igor Sport** : vous pouvez vous fixer un nombre de sommets à atteindre dans l'année. La carte Sport de l'application l'affiche (« 23 / 50 sommets ») avec une barre de progression. Il se règle dans l'application, page Sommets.
+
 ## 0.98.0 — Igor Sport, les Sorties, le portefeuille de la Bourse, le carnet de la voiture
 
 - **Igor Sport** : vos séances de la montre deviennent un jeu. Le **casier** range votre matériel par place (tête, pieds, vélo, skis…), avec sa marque (le logo vient de Wikidata), son usure et un palier (rare à 100 km ou 100 h, épique à 500, légendaire à 1 000). La **collection des sommets** compte ceux que vous avez atteints (à moins de 60 m), la **carte du territoire** montre les sentiers parcourus autour de la maison (20 km), et le **fantôme** vous fait courir contre votre meilleur passage sur un tracé. Il faut l'application Igor à jour.

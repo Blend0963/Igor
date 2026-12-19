@@ -82,7 +82,7 @@
  *   GET /montre/fit/:id                 application/octet-stream, en pièce jointe (404 « introuvable »)
  *   GET /montre/etat                    { etat: { batterie, enCharge, derniereSynchro, micrologiciel, nom, recu } | null,
  *                                         bruts: <nombre de fichiers bruts gardés> }   (0.79.0)
- *   GET /montre/reglages                { seuilHaut, seuilBas, minutes, murRetour, zonesMax?, objectifPas?, objectifKmSemaine? }
+ *   GET /montre/reglages                { seuilHaut, seuilBas, minutes, murRetour, zonesMax?, objectifPas?, objectifKmSemaine?, objectifSommets? }
  *                                       (murRetour : booléen, faux par défaut ; voir « Retour à la maison » plus bas)
  *   GET /montre/meteo?lat=&lon=         (téléphone seulement) la prévision, forme du contrat `Meteo` sans v ni type :
  *                                       { lieu, t, maintenant, heures ≤ 24, jours ≤ 7 } (site/montre-meteo.ts) ;

@@ -6,7 +6,8 @@
  *   GET  /montre/casier       → {objets: [{id, nom, marque, place, sport, depuis, retire, km, heures, seances,
  *                                usurePct, palier: commun|rare|epique|legendaire}]}
  *                                (le palier se compte en km, en heures pour une montre : < 100, ≥ 100, ≥ 500, ≥ 1 000)
- *   GET  /montre/collection   → {sommets: [{id, nom, alt, lat, lon, seance, debut}], total, saison, aTraiter, enCours}
+ *   GET  /montre/collection   → {sommets: [{id, nom, alt, lat, lon, seance, debut}], total, saison, objectif, aTraiter, enCours}
+ *                                (objectif : le réglage objectifSommets, null sans lui)
  *                                Un sommet d'OSM d'altitude connue est « atteint » quand une trace passe à moins de
  *                                60 m (SOMMET_RAYON_M) ; la séance la plus ancienne garde la médaille. Quelques séances
  *                                (COLLECTION_PAR_DEMANDE) sont lues à chaque demande, les plus anciennes d'abord, et
@@ -256,7 +257,10 @@ export function collection(c: CarnetMontre, annee: string, tz: string) {
   tables(c);
   const sommets = c.base.prepare("SELECT id, nom, alt, lat, lon, seance, debut FROM sport_sommets ORDER BY alt DESC").all() as Array<{ id: string; nom: string; alt: number; lat: number; lon: number; seance: string; debut: number }>;
   const reste = c.base.prepare("SELECT COUNT(*) AS n FROM seances WHERE lat_min IS NOT NULL AND id NOT IN (SELECT seance FROM sport_lues)").get() as { n: number };
-  return { sommets, total: sommets.length, saison: sommets.filter((x) => dateLocale(x.debut, tz).startsWith(`${annee}-`)).length, aTraiter: reste.n };
+  return {
+    sommets, total: sommets.length, saison: sommets.filter((x) => dateLocale(x.debut, tz).startsWith(`${annee}-`)).length, aTraiter: reste.n,
+    objectif: c.lireReglages().objectifSommets ?? null,
+  };
 }
 
 /** Le territoire autour de la maison ; `enCours` quand igor-geo n'a pas encore tous les sentiers. */
