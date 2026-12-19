@@ -169,6 +169,7 @@ async def _tolls(geo, routes: list[dict], a, b, avoid_types) -> None:
         hit = c.get(sig)
         if hit and time.monotonic() - hit[0] < 1800:
             r["toll_eur"] = hit[1]
+            r["toll_gares"] = hit[2]
             return
         if not r.get("tolls"):
             r["toll_eur"] = 0.0
@@ -177,8 +178,10 @@ async def _tolls(geo, routes: list[dict], a, b, avoid_types) -> None:
         status, body = await geo.here_get("tolls", HE.ROUTES_URL, params)
         t = HE.toll_cost(body) if status == 200 else None
         if t is not None:
+            gares = HE.toll_gares(body)
             r["toll_eur"] = t["eur"]
-            c[sig] = (time.monotonic(), t["eur"])
+            r["toll_gares"] = gares
+            c[sig] = (time.monotonic(), t["eur"], gares)
             if len(c) > 100:
                 c.clear()
 

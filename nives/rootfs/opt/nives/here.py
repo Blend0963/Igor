@@ -192,6 +192,41 @@ def toll_cost(body: Any) -> dict | None:
     return {"eur": round(total, 2), "count": count, "systems": systems[:4], "currency": currency}
 
 
+TOLL_GARES_MAX = 20
+
+
+def toll_gares(body: Any) -> list[dict]:
+    """HERE's first route → the toll stations where one pays, in route order:
+    [{"eur", "lat", "lon", "nom"}] (cheapest fare; the toll's LAST collection
+    location: the exit of a closed system). A toll without a price or a
+    readable location is left out; at most TOLL_GARES_MAX."""
+    routes = body.get("routes") if isinstance(body, dict) else None
+    if not routes or not isinstance(routes[0], dict):
+        return []
+    out: list[dict] = []
+    for sec in routes[0].get("sections") or []:
+        for toll in (sec or {}).get("tolls") or [] if isinstance(sec, dict) else []:
+            if not isinstance(toll, dict):
+                continue
+            prices = [x for x in (_price(f) for f in toll.get("fares") or []) if x is not None and 0 <= x <= 1000]
+            locs = [x for x in toll.get("tollCollectionLocations") or [] if isinstance(x, dict)]
+            if not prices or not locs:
+                continue
+            last = locs[-1]
+            loc = last.get("location") or {}
+            try:
+                lat, lon = float(loc.get("lat")), float(loc.get("lng"))
+            except (TypeError, ValueError):
+                continue
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                continue
+            name = str(last.get("name") or "").strip()
+            out.append({"eur": round(min(prices), 2), "lat": round(lat, 5), "lon": round(lon, 5), "nom": name[:40] if len(name) <= 40 else ""})
+            if len(out) >= TOLL_GARES_MAX:
+                return out
+    return out
+
+
 # HERE's action → TomTom's word for it (the card draws its icon from it).
 def _maneuver(a: dict) -> str:
     act, d = str(a.get("action") or ""), str(a.get("direction") or "")
