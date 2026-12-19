@@ -90,7 +90,8 @@ const pointSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("c"), ...point }).strict(),
   z.object({ t: z.literal("f"), ...point, prix: nombre(0, 10).optional(), lat: lat.optional(), lon: lon.optional() }).strict(),
   z.object({ t: z.literal("j"), ...point, long: metres.optional(), niveau: entier(1, 2).optional() }).strict(),
-  z.object({ t: z.literal("p"), ...point }).strict(),
+  // Croquis 147 : le prix de la gare (HERE), ou l'estimation du téléphone (estime).
+  z.object({ t: z.literal("p"), ...point, prix: nombre(0, 1000).optional(), estime: z.boolean().optional() }).strict(),
   z.object({ t: z.literal("w"), ...point, long: metres.optional(), sorte: z.enum(["rain", "snow", "ice", "fog", "storm", "wind"]).optional(), conseil: texte(60).optional() }).strict(),
   z.object({ t: z.literal("e"), ...point }).strict(),
 // La position d'une station : les deux coordonnées, ou aucune.

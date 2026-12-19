@@ -44,6 +44,7 @@ import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import { EVENEMENT_VOITURE, FileVue, lecteurReglages, relaisEvenement, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
+import { PLEIN_PAR_JOUR, PLEIN_PAR_MINUTE, faitPlein, pleinSchema, type Plein } from "./voiture-plein.js";
 import { KILOMETRAGE_PAR_JOUR, KILOMETRAGE_PAR_MINUTE, kilometrageSchema, recaleKilometrage } from "./voiture-kilometrage.js";
 import { meteoVoiture, type MeteoVoiture } from "./voiture-meteo.js";
 import type { VoitureMarche } from "./voiture-marche.js";
@@ -66,6 +67,8 @@ export interface VoitureReglages {
   effacer_bouton?: string;
   /** L'entité du kilométrage que l'autoradio peut recaler (input_number.* seulement, site/voiture-kilometrage.ts). */
   recaler_km?: string;
+  /** Le script du plein (script.* seulement, site/voiture-plein.ts). */
+  plein_script?: string;
   /** Geste → bouton de Home Assistant (input_button.* seulement). */
   gestes: Partial<Record<VoitureGeste, string>>;
   carnet?: {
@@ -182,7 +185,7 @@ const mesuresSchema = z.object({
 
 const ID_FILE = z.string().regex(/^[0-9a-f]{32}$/);
 const fileSchema = z.object({
-  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste", "kilometrage"]), at: heureMs,
+  v: z.literal(1), id: ID_FILE, kind: z.enum(["trajet", "defauts", "effacement", "geste", "kilometrage", "plein"]), at: heureMs,
   heure_douteuse: z.boolean().optional(), data: z.record(z.string(), z.unknown()),
 }).strict();
 const trajetSchema = z.object({ device, trip: trip.refine((t) => t.active === false) }).strict();
@@ -320,11 +323,15 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
     const { id, kind, at, data } = parsed.data;
     const douteuse = parsed.data.heure_douteuse === true;
     const forme = kind === "trajet" ? trajetSchema.safeParse(data) : kind === "defauts" ? defautsSchema.safeParse(data) : kind === "effacement" ? effacementSchema.safeParse(data)
-      : kind === "kilometrage" ? kilometrageSchema.safeParse(data) : gesteSchema.safeParse(data);
+      : kind === "kilometrage" ? kilometrageSchema.safeParse(data) : kind === "plein" ? pleinSchema.safeParse(data) : gesteSchema.safeParse(data);
     if (!forme.success) { refus(res, 400, "requête refusée"); return; }
     if (!compte(`file:${d.id}`, [[FILE_PAR_MINUTE, 60_000], [FILE_PAR_JOUR, JOUR]])) { refus(res, 429, "too soon"); return; }
     // Le recalage : trois essais par minute comptés ici ; le jour n'est décompté qu'après un succès.
     if (kind === "kilometrage" && !vue.vu(id) && !(compte(`km-jour:${d.id}`, KILOMETRAGE_PAR_JOUR, false) && compte(`km:${d.id}`, KILOMETRAGE_PAR_MINUTE))) {
+      refus(res, 429, "too soon");
+      return;
+    }
+    if (kind === "plein" && !vue.vu(id) && !(compte(`plein-jour:${d.id}`, PLEIN_PAR_JOUR, false) && compte(`plein:${d.id}`, PLEIN_PAR_MINUTE))) {
       refus(res, 429, "too soon");
       return;
     }
@@ -344,6 +351,19 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
         vue.note(id);
         note(`km-jour:${d.id}`);
         log(`[voiture] ${d.id} : kilométrage recalé`);
+        res.json({ ok: true, deja: false });
+        return;
+      }
+      if (kind === "plein") {
+        const r = await faitPlein(deps.ha, deps.reglages?.(), forme.data as Plein);
+        if (!r.ok) {
+          panne(`plein:${r.status}:${r.cause}`, d, `file (plein) ${r.status} « ${r.error} » : ${r.cause}`);
+          refus(res, r.status, r.error);
+          return;
+        }
+        vue.note(id);
+        note(`plein-jour:${d.id}`);
+        log(`[voiture] ${d.id} : plein enregistré`);
         res.json({ ok: true, deja: false });
         return;
       }

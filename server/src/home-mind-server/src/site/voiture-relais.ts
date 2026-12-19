@@ -12,6 +12,7 @@
  *  - `FileVue` : les identifiants de la file déjà traités (2 000 au plus, 30 jours), pour ne
  *    jamais relayer deux fois. Rien d'autre n'est gardé : ni mesure, ni trajet, ni position.
  */
+import { SCRIPT_PLEIN } from "./voiture-plein.js";
 import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import type { VoitureReglages } from "./app-voiture.js";
@@ -38,6 +39,7 @@ const reglagesSchema = z.object({
   v: z.literal(1),
   effacer_bouton: bouton.optional(),
   recaler_km: z.string().regex(KILOMETRAGE).optional(),
+  plein_script: z.string().regex(SCRIPT_PLEIN).optional(),
   gestes: z.object({
     plein: bouton.optional(), vidange: bouton.optional(), "filtre-gasoil": bouton.optional(), "filtre-air": bouton.optional(),
     distribution: bouton.optional(), controle: bouton.optional(), reprendre: bouton.optional(),

@@ -252,6 +252,11 @@ describe("le schéma de la trame", () => {
     expect(d({ t: "j", m: 1, nom: "x", sorte: "rain" })).toBeUndefined();
     expect(d({ t: "w", m: 1, nom: "x", niveau: 1 })).toBeUndefined();
     expect(d({ t: "f", m: 1, nom: "x", conseil: "x" })).toBeUndefined();
+    // Croquis 147 : le péage porte son prix (0 à 1000) et s'il est estimé, rien d'autre.
+    expect(d({ t: "p", m: 1, nom: "x", prix: 8.4, estime: true })).toBeDefined();
+    expect(d({ t: "p", m: 1, nom: "x", prix: 1000.01 })).toBeUndefined();
+    expect(d({ t: "p", m: 1, nom: "x", estime: "oui" })).toBeUndefined();
+    expect(d({ t: "p", m: 1, nom: "x", lat: 1, lon: 1 })).toBeUndefined();
     // La station : un prix de 0 à 10, la position entière ou pas du tout.
     expect(d({ t: "f", m: 1, nom: "x", prix: 10 })).toBeDefined();
     expect(d({ t: "f", m: 1, nom: "x", prix: 10.01 })).toBeUndefined();
