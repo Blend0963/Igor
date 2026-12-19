@@ -115,6 +115,7 @@
  * 404 « introuvable », 413 (la porte), 429 « too soon », 503 « non réglé » (pas de carnet),
  * 507 « carnet plein ».
  */
+import { MotsIgor, SUJETS_MOT, type SujetMot } from "./montre-mots.js";
 import { json, type NextFunction, type Request, type Response, type Router } from "express";
 import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
@@ -157,6 +158,8 @@ export interface MontreOptions {
   maison?: () => Promise<{ lat: number; lon: number } | undefined>;
   /** Le tracé du retour à la maison aux tablettes (DeviceMessages.retour) ; rend leur nombre. */
   retour?: (points: Array<[number, number]>) => number;
+  /** Le mot d'Igor (site/montre-mots.ts, croquis 145) ; absent : `texte: null`. */
+  mots?: MotsIgor;
 }
 
 interface Porte {
@@ -307,6 +310,18 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     if (!r.success) return void erreur(res, 400, "requête refusée");
     if (c.plein()) return void erreur(res, 507, CARNET_PLEIN);
     res.json(c.ecrireReglages(r.data));
+  });
+
+  router.get("/montre/mot", async (req, res) => {
+    const sujet = texte(req.query.sujet);
+    const id = texte(req.query.id);
+    if (!sujet || !(SUJETS_MOT as readonly string[]).includes(sujet) || (id !== undefined && !ID_SEANCE.test(id))) return void erreur(res, 400, "requête refusée");
+    const c = carnet(req, res);
+    if (!c) return;
+    const r = p.montre?.mots ? await p.montre.mots.mot(c, sujet as SujetMot, id) : { texte: null, sources: [], date: null };
+    if (!r) return void erreur(res, 404, "introuvable");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(r);
   });
 
   router.post("/montre/seance/:id/nom", (req, res) => {
@@ -537,7 +552,9 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
   };
   const messages = site.messages;
   const retour = messages ? (points: Array<[number, number]>) => messages.retour(points) : undefined;
-  return { carnets, fuseau, maison, ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
+  const oneShot = site.oneShot("montre-mot");
+  const mots = new MotsIgor({ ...(oneShot ? { oneShot } : {}), fuseau, log: site.log });
+  return { carnets, fuseau, maison, mots, ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
 }
 
 const CONDITION = /^[a-z][a-z-]{0,29}$/;
