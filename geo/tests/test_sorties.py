@@ -177,3 +177,17 @@ def test_fiche_incomplete_sans_gpx_et_refuges_en_panne(data_dir):
     assert status == 200 and f["complet"] is False and f["gpx"] is False and f["abris"] == []
     assert f["etat"] == "tracé incomplet"
     assert _get(g, "/geo/sortie/osm-r42.gpx")[0] == 404
+
+
+def test_ski_trois_sortes_par_piste_type():
+    bbox = (45.0, 5.6, 45.2, 5.8)
+    assert '["route"~"^(ski|piste)$"]["piste:type"="skitour"]' in S.requete("ski_rando", bbox)
+    assert '["route"~"^(ski|piste)$"]["piste:type"="nordic"]' in S.requete("ski_fond", bbox)
+    assert '["route"~"^(piste)$"]["piste:type"="downhill"]' in S.requete("ski", bbox)
+    assert "piste:type" not in S.requete("randonnee", bbox)
+
+
+def test_ski_de_randonnee_compte_la_montee():
+    plat = S.temps_estime(10, 0, None, "ski_rando")
+    assert S.temps_estime(10, 1000, None, "ski_rando") > plat
+    assert S.temps_estime(10, 0, None, "ski_fond") < plat

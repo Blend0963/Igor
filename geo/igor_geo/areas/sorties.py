@@ -1,4 +1,4 @@
-"""Les Sorties (croquis 145 D, 19 décembre 2026) : chercher une randonnée, un trail, un tour à vélo ou en kayak
+"""Les Sorties (croquis 145 D, 19 décembre 2026) : chercher une randonnée, un trail, un tour à vélo, en kayak ou à ski
 autour d'un lieu, comme le fait une application de sentiers, mais avec des sources sans clé.
 
 Niveau « carte » (comptées dans le budget horaire d'un invité, `app.py`) :

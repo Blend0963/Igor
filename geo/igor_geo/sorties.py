@@ -22,11 +22,17 @@ SPORTS: dict[str, list[str]] = {
     "vtt": ["mtb"],
     "velo": ["bicycle"],
     "kayak": ["canoe"],
+    # Le ski : relations `route=ski` ou `route=piste`, triées par `piste:type` (PISTE_TYPE).
+    "ski_rando": ["ski", "piste"],
+    "ski_fond": ["ski", "piste"],
+    "ski": ["piste"],
 }
+PISTE_TYPE = {"ski_rando": "skitour", "ski_fond": "nordic", "ski": "downhill"}
 # Les allures par défaut (min/km), sans l'allure de la personne.
-ALLURES = {"randonnee": 15.0, "trekking": 15.0, "trail": 8.0, "course": 6.0, "vtt": 4.0, "velo": 2.5, "kayak": 10.0}
+ALLURES = {"randonnee": 15.0, "trekking": 15.0, "trail": 8.0, "course": 6.0, "vtt": 4.0, "velo": 2.5, "kayak": 10.0,
+           "ski_rando": 12.0, "ski_fond": 6.0, "ski": 3.0}
 # La montée comptée à part (10 min par 100 m) pour la marche.
-AVEC_MONTEE = {"randonnee", "trekking"}
+AVEC_MONTEE = {"randonnee", "trekking", "ski_rando"}
 
 POINTS_MAX = 2000
 NOM_MAX = 80
@@ -53,7 +59,8 @@ def dist_m(a, b) -> float:
 def requete(sport: str, bbox: tuple[float, float, float, float]) -> str:
     s, w, n, e = bbox
     valeurs = "|".join(SPORTS[sport])
-    return (f'[out:json][timeout:60];relation["type"="route"]["route"~"^({valeurs})$"]'
+    piste = f'["piste:type"="{PISTE_TYPE[sport]}"]' if sport in PISTE_TYPE else ""
+    return (f'[out:json][timeout:60];relation["type"="route"]["route"~"^({valeurs})$"]{piste}'
             f"({s:.4f},{w:.4f},{n:.4f},{e:.4f});out tags geom;")
 
 
