@@ -41,6 +41,7 @@ import type { HaEvents } from "./ha-events.js";
 import type { DeviceMessages } from "./device-messages.js";
 import type { SiteContexte } from "./contexte.js";
 import type { Device } from "./devices.js";
+import { TrajetsVoiture } from "./voiture-trajets.js";
 import type { Role } from "./roles.js";
 import { EVENEMENT_VOITURE, FileVue, lecteurReglages, relaisEvenement, relaisWebhook, WEBHOOK_ID } from "./voiture-relais.js";
 import { lireCarnet } from "./voiture-carnet.js";
@@ -97,6 +98,8 @@ export interface VoitureDeps {
   marche?: Pick<VoitureMarche, "mesure">;
   /** Le résumé du trajet au téléphone, quand la voiture reste arrêtée (site/trajet-resume.ts). */
   resume?: Pick<ResumeTrajet, "trajet">;
+  /** Le carnet des trajets (site/voiture-trajets.ts) : la part de l'autoradio y est rangée. */
+  trajets?: Pick<TrajetsVoiture, "ajouterVoiture">;
   /** La météo là où est la voiture (igor-geo) ; null si elle manque. Ne doit pas faire attendre. */
   meteo?: () => Promise<MeteoVoiture | null>;
   now?: () => number;
@@ -105,7 +108,7 @@ export interface VoitureDeps {
 }
 
 /** Ce que `voitureDeps` prépare ; le reste (ha, events, messages, now, log, bodyOf) vient de la porte. */
-export type VoitureOptions = Pick<VoitureDeps, "webhook" | "webhookPanne" | "reglages" | "dossier" | "meteo">;
+export type VoitureOptions = Pick<VoitureDeps, "webhook" | "webhookPanne" | "reglages" | "dossier" | "meteo"> & { trajets?: TrajetsVoiture };
 
 /**
  * Les dépendances de la voiture, tirées du site tel qu'il s'assemble (index.ts) : le relais si
@@ -132,6 +135,14 @@ export function voitureDeps(site: SiteContexte): VoitureOptions {
   if (site.dataDir) {
     out.reglages = lecteurReglages(join(site.dataDir, "voiture.json"), site.log);
     out.dossier = site.dataDir;
+    try {
+      const trajets = new TrajetsVoiture({ chemin: join(site.dataDir, "trajets.db") });
+      trajets.purger();
+      setInterval(() => { try { trajets.purger(); } catch { /* le prochain tour */ } }, 86_400_000).unref?.();
+      out.trajets = trajets;
+    } catch {
+      site.log("[voiture] trajets.db illisible : le carnet des trajets est éteint");
+    }
   }
   if (site.geo?.enabled) out.meteo = meteoVoiture(site.geo);
   return out;
@@ -336,6 +347,10 @@ export function appVoitureRoutes(router: Router, deps: VoitureDeps): void {
       return;
     }
     if (vue.vu(id)) { res.json({ ok: true, deja: true }); return; }
+    // Le trajet de l'autoradio va au carnet des trajets, que la maison réponde ou non (rangé une fois).
+    if (kind === "trajet") {
+      if (d.owner) try { deps.trajets?.ajouterVoiture(d.owner, (forme.data as { trip: Record<string, unknown> }).trip); } catch { log(`[voiture] ${d.id} : trajet non rangé dans le carnet`); }
+    }
     // Le même élément envoyé deux fois en même temps : le second attend son tour chez l'application.
     if (enCours.has(id)) { refus(res, 429, "too soon"); return; }
     enCours.add(id);

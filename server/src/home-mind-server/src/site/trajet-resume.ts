@@ -26,6 +26,8 @@ export interface ResumeTrajetOptions {
   notify(to: string, title: string, text: string): number | undefined;
   /** La voiture de ce propriétaire tourne-t-elle (site/voiture-marche.ts) ? */
   enMarche(owner: string): boolean;
+  /** Le téléphone a-t-il déjà dit ce trajet (sa propre fin de trajet, croquis 147) ? Alors rien n'est envoyé. */
+  dejaDit?: (owner: string, debut: number, fin: number) => boolean;
   log?: (ligne: string) => void;
   now?: () => number;
 }
@@ -89,7 +91,14 @@ export class ResumeTrajet {
     if (!a) return;
     if (this.o.enMarche(owner) && this.now() - a.depuis < ATTENTE_MAX_MS) { this.armer(owner, a); return; }
     this.attentes.delete(owner);
-    const texte = texteResume([...a.morceaux.values()]);
+    const morceaux = [...a.morceaux.values()];
+    const debuts = morceaux.map((t) => nombre(t, "start")).filter((x): x is number => x !== null);
+    const fins = morceaux.map((t) => nombre(t, "end")).filter((x): x is number => x !== null);
+    if (this.o.dejaDit && debuts.length && fins.length && this.o.dejaDit(owner, Math.min(...debuts), Math.max(...fins))) {
+      this.o.log?.("[voiture] résumé de trajet non envoyé : le téléphone l'a déjà dit");
+      return;
+    }
+    const texte = texteResume(morceaux);
     if (!texte) return;
     let n = 0;
     for (const id of this.o.telephones(owner)) n += this.o.notify(id, "Trajet terminé", texte) ?? 0;
