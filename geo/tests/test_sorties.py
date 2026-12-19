@@ -1,0 +1,179 @@
+"""Les Sorties (croquis 145 D) : recherche par lieu et par sport, fiche, GPX, étapes. Sans réseau ;
+lieux, sentiers et refuges inventés."""
+from __future__ import annotations
+
+import json
+import pathlib
+import xml.etree.ElementTree as ET
+
+from conftest import H, client_for, run
+from fake_net import FakeResponse, install
+from igor_geo import sorties as S
+
+DONNEES = pathlib.Path(__file__).parent / "donnees"
+
+
+def way(points):
+    return {"type": "way", "ref": 1, "role": "", "geometry": [{"lat": a, "lon": b} for a, b in points]}
+
+
+def relation(rid=42, ways=None, nom="Tour du Mont <Essai> & co", route="hiking"):
+    ways = ways or [
+        way([(45.10, 5.70), (45.11, 5.70), (45.11, 5.71)]),
+        way([(45.10, 5.71), (45.11, 5.71)]),  # à l'envers : il faut le retourner
+        way([(45.10, 5.71), (45.10, 5.70)]),
+    ]
+    return {"type": "relation", "id": rid, "tags": {"type": "route", "route": route, "name": nom, "network": "lwn"}, "members": ways}
+
+
+def test_une_boucle_fermee_est_boucle():
+    s = S.analyser(relation())
+    assert s["id"] == "osm-r42" and s["complet"] and s["boucle"]
+    assert 3.7 < s["distance_km"] < 3.9  # 2 × (1,11 + 0,79) km
+    assert s["points"][0] == s["points"][-1]
+
+
+def test_une_relation_a_membres_disjoints_n_est_pas_complete_et_n_a_pas_de_gpx():
+    s = S.analyser(relation(ways=[way([(45.10, 5.70), (45.11, 5.70)]), way([(45.20, 5.90), (45.21, 5.90)])]))
+    assert s["complet"] is False and s["boucle"] is False
+    assert s["points"] == []
+    assert S.gpx(s) is None
+
+
+def test_relation_sans_geometrie_ignoree():
+    assert S.analyser({"type": "relation", "id": 1, "tags": {"name": "x"}, "members": []}) is None
+    assert S.analyser({"type": "node", "id": 1}) is None
+
+
+def test_temps_estime():
+    assert S.temps_estime(14.2, 650, 15, "randonnee") == 278
+    assert S.temps_estime(10, 500, None, "course") == 60
+    assert S.temps_estime(10, 500, None, "trekking") == 200
+
+
+def test_decoupe_52_km_en_3_jours():
+    pts = [(45.0 + i * 0.0045, 5.7) for i in range(0, 104)]  # ~0,5 km entre deux points : ~51,5 km
+    s = S.analyser(relation(ways=[way(pts)]))
+    e = S.etapes(s, jours=3)
+    assert len(e) == 3
+    assert abs(e[0]["km"] - e[1]["km"]) < 1.5 and abs(e[1]["km"] - e[2]["km"]) < 1.5
+    assert abs(sum(x["km"] for x in e) - s["distance_km"]) < 0.2
+    assert [x["jour"] for x in e] == [1, 2, 3]
+    assert len(S.etapes(s, minutes_jour=330)) >= 2
+
+
+def test_gpx_contient_un_trkpt_par_point_et_echappe_le_nom():
+    s = S.analyser(relation())
+    g = S.gpx(s)
+    root = ET.fromstring(g)
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    assert len(root.findall(".//g:trkpt", ns)) == len(s["points"])
+    assert root.find(".//g:name", ns).text == "Tour du Mont <Essai> & co"
+    assert "<Essai>" not in g
+
+
+def test_kayak_demande_route_canoe():
+    q = S.requete("kayak", (45.0, 5.6, 45.2, 5.8))
+    assert 'route"~"^(canoe)$"' in q and "out tags geom" in q
+    assert 'route"~"^(hiking|foot)$"' in S.requete("randonnee", (45.0, 5.6, 45.2, 5.8))
+
+
+def test_refuges_pres_du_trace_et_nettoyes():
+    s = S.analyser(relation())
+    abris = S.refuges(json.loads((DONNEES / "refuges.json").read_text()), s["points"])
+    noms = [a["nom"] for a in abris]
+    assert "Cabane du Pré Inventé" in noms and "Refuge Très Loin" not in noms
+    assert all("\u202e" not in n for n in noms)
+    assert all(a["lien"] is None or a["lien"].startswith("https://www.refuges.info/") for a in abris)
+    assert {a["sorte"] for a in abris} <= {"abri", "eau", "bivouac", "refuge"}
+
+
+def test_refuges_illisible_sans_erreur():
+    assert S.refuges("pas du json", [[45.1, 5.7]]) == []
+    assert S.refuges({"features": [{"geometry": None}]}, [[45.1, 5.7]]) == []
+
+
+# ----- les adresses -----
+
+def _geo(data_dir):
+    from igor_geo.core import Geo
+    return Geo(data_dir)
+
+
+def _get(g, path, query=None, level="carte"):
+    async def go():
+        c = await client_for(g)
+        try:
+            r = await c.get(path, params=query or {}, headers=H(level, who="device:t|telephone"))
+            ct = r.content_type
+            return r.status, (await r.json() if ct == "application/json" else await r.text())
+        finally:
+            await c.close()
+    return run(go())
+
+
+def test_lieux_ambigus_5_au_plus_avec_region_et_pays(data_dir):
+    g = _geo(data_dir)
+    rows = [{"name": "Saint-Martin", "latitude": 45 + k / 10, "longitude": 5 + k / 10, "admin1": f"Région {k}", "country": "France"} for k in range(9)]
+    install(g, lambda m, u, kw: FakeResponse(200, {"results": rows}))
+    status, b = _get(g, "/geo/sorties/lieux", {"q": "Saint-Martin"})
+    assert status == 200 and len(b["lieux"]) == 5
+    assert all(x["detail"].endswith("France") and x["detail"].startswith("Région") for x in b["lieux"])
+
+
+def test_liste_triee_avec_temps_et_cache(data_dir):
+    g = _geo(data_dir)
+    proche = relation(rid=1, nom="Proche")
+    loin = relation(rid=2, nom="Loin", ways=[way([(45.3, 5.9), (45.31, 5.9)])])
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": [loin, proche]}))
+    status, b = _get(g, "/geo/sorties", {"lat": "45.105", "lon": "5.705", "rayon_km": "30", "sport": "randonnee", "allure": "12"})
+    assert status == 200
+    assert [x["nom"] for x in b["sorties"]] == ["Proche", "Loin"]
+    assert b["sorties"][0]["temps_min"] > 0 and "points" not in b["sorties"][0]
+    assert b["credits"] == ["© OpenStreetMap (ODbL)"]
+    _get(g, "/geo/sorties", {"lat": "45.105", "lon": "5.705", "rayon_km": "30", "sport": "randonnee"})
+    assert len(net.calls) == 1
+
+
+def test_liste_refuse_les_mauvaises_questions(data_dir):
+    g = _geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": []}))
+    for q in [{"lat": "91", "lon": "5", "sport": "randonnee"}, {"lat": "45", "lon": "5", "sport": "parapente"}, {"lat": "45", "lon": "5", "sport": "vtt", "rayon_km": "80"}]:
+        assert _get(g, "/geo/sorties", q)[0] == 400
+    assert net.calls == []
+
+
+def test_fiche_gpx_et_etapes(data_dir):
+    g = _geo(data_dir)
+
+    def answer(m, u, kw):
+        if "overpass" in u:
+            return FakeResponse(200, {"elements": [relation()]})
+        if "refuges.info" in u:
+            return FakeResponse(200, (DONNEES / "refuges.json").read_text())
+        return FakeResponse(200, {"elevations": [{"z": 1500 + i} for i in range(150)]})
+    install(g, answer)
+    status, f = _get(g, "/geo/sortie/osm-r42")
+    assert status == 200 and f["complet"] and f["gpx"] is True
+    assert "© OpenStreetMap (ODbL)" in f["credits"] and "refuges.info (CC BY-SA)" in f["credits"]
+    assert any(a["nom"] == "Cabane du Pré Inventé" for a in f["abris"])
+    status, g_txt = _get(g, "/geo/sortie/osm-r42.gpx")
+    assert status == 200 and g_txt.startswith("<?xml")
+    status, e = _get(g, "/geo/sortie/osm-r42/etapes", {"jours": "2"})
+    assert status == 200 and len(e["etapes"]) == 2
+    assert _get(g, "/geo/sortie/osm-rx")[0] == 400
+
+
+def test_fiche_incomplete_sans_gpx_et_refuges_en_panne(data_dir):
+    g = _geo(data_dir)
+    coupee = relation(ways=[way([(45.10, 5.70), (45.11, 5.70)]), way([(45.20, 5.90), (45.21, 5.90)])])
+
+    def answer(m, u, kw):
+        if "overpass" in u:
+            return FakeResponse(200, {"elements": [coupee]})
+        return FakeResponse(500, "panne")
+    install(g, answer)
+    status, f = _get(g, "/geo/sortie/osm-r42")
+    assert status == 200 and f["complet"] is False and f["gpx"] is False and f["abris"] == []
+    assert f["etat"] == "tracé incomplet"
+    assert _get(g, "/geo/sortie/osm-r42.gpx")[0] == 404

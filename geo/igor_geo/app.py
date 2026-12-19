@@ -42,7 +42,7 @@ GUEST_BUDGET = 300  # par heure
 
 
 def _over_budget(geo: Geo, request: web.Request, level: str) -> bool:
-    if level != "carte" or not (request.path.startswith("/geo/call/") or request.path in PAID_ROUTES):
+    if level != "carte" or not (request.path.startswith(("/geo/call/", "/geo/sortie")) or request.path in PAID_ROUTES):
         return False
     who = request.headers.get("X-Igor-Geo-Who", "")[:200] or "?"
     now = time.monotonic()

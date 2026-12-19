@@ -52,9 +52,12 @@ OPEN_METEO_AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 OPEN_METEO_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 METEOFRANCE_VIGILANCE_URL = "https://public-api.meteofrance.fr/public/DPVigilance/v1/cartevigilance/encours"
 
+# Les abris et points d'eau près d'une sortie (areas/sorties.py, croquis 145 D), sans clé.
+REFUGES_URL = "https://www.refuges.info/api/bbox"
+
 FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (
     *P.OVERPASS, X.FSQ_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL, OPEN_METEO_ARCHIVE_URL,
-    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL)) if h)
+    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL, REFUGES_URL)) if h)
 
 
 # Wikipédia : un hôte par langue (« fr », « zh-min-nan »), rien d'autre de Wikimedia ; Wikidata : son seul site.
