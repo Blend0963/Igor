@@ -68,6 +68,7 @@ import type { OneShot } from "./llm/one-shot.js";
 import { LieuxMeteo } from "./site/meteo/lieux.js";
 import { ServiceMeteo } from "./site/meteo/service.js";
 import { mountMeteo } from "./site/meteo/routes.js";
+import { PortefeuilleFichier } from "./site/bourse-portefeuille.js";
 import { mountBourse, ecrireFavorisBourse } from "./site/bourse-routes.js";
 import { mountActualites } from "./site/actualites-routes.js";
 import { Moments } from "./site/moments/moteur.js";
@@ -152,6 +153,8 @@ export class Coeur {
   private coutsDeps?: CoutsDeps;
   /** Les lieux enregistrés de la météo, par personne (site/meteo/lieux.ts). */
   readonly lieuxMeteo: LieuxMeteo;
+  /** Le portefeuille de la Bourse du propriétaire (croquis 145 E) ; sans dossier de données, absent. */
+  readonly portefeuille: PortefeuilleFichier | undefined;
   private meteo?: ServiceMeteo;
   /** Le moteur des moments du widget vivant (site/moments/), lancé par `brancherSite`. */
   moments?: Moments;
@@ -223,6 +226,8 @@ export class Coeur {
       log: this.log,
     });
     this.lieuxMeteo = new LieuxMeteo({ fichier: dans("meteo-lieux.json"), log: this.log });
+    const fichierPf = dans("bourse-portefeuille.json");
+    this.portefeuille = fichierPf ? new PortefeuilleFichier(fichierPf) : undefined;
     this.agenda = new Agenda({ chemin: dans("agenda.db") ?? ":memory:", fuseau: () => this.fuseau() });
     setAgendaAccess({ agenda: this.agenda, fuseau: () => this.fuseau() });
     this.synchro = new Synchro({ agenda: this.agenda, reglage: () => this.reglageNextcloud(), log: this.log });
@@ -448,6 +453,7 @@ export class Coeur {
     mountBourse(router, {
       proprietaire: () => this.proprietaire(), log: this.log,
       ...(store ? { ecrireFavoris: (valeurs: string[], par: string) => ecrireFavorisBourse(store, valeurs, par) } : {}),
+      ...(this.portefeuille ? { portefeuille: this.portefeuille } : {}),
     }, porte);
     // L'onglet « Actualités » de l'application (16 décembre) : les flux du mur, avec leurs liens.
     mountActualites(router, { proprietaire: () => this.proprietaire(), log: this.log }, porte);
