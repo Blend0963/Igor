@@ -1,5 +1,5 @@
 """Les demandes d'igor-geo aux services extérieurs (Overpass, Foursquare,
-PRIM, SNCF, IGN, Open-Meteo, Météo-France, Wikipédia, Wikidata, Nextcloud) : jamais un relais ouvert.
+PRIM, SNCF, IGN, Open-Meteo, Météo-France, Wikipédia, Wikidata, Wikimedia Commons, Nextcloud) : jamais un relais ouvert.
 
 - Seules les adresses prévues sont jointes (https, hôte de la liste ; Nextcloud :
   l'hôte de l'option `nextcloud_url`), sans suivre de redirection (une clé ou le
@@ -55,9 +55,13 @@ METEOFRANCE_VIGILANCE_URL = "https://public-api.meteofrance.fr/public/DPVigilanc
 # Les abris et points d'eau près d'une sortie (areas/sorties.py, croquis 145 D), sans clé.
 REFUGES_URL = "https://www.refuges.info/api/bbox"
 
+# Les logos des marques (Igor Sport, croquis 148) : l'API de Wikimedia Commons, sans clé ; la vignette elle-même
+# (upload.wikimedia.org) n'est jointe que par areas/sport.py, en extra_host, après la vérification de `sport.vignette`.
+COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
+
 FIXED_HOSTS = frozenset(h[1] for h in (_host(u) for u in (
     *P.OVERPASS, X.FSQ_URL, X.PRIM_BASE, X.SNCF_BASE, X.IGN_ALTI_URL, OPEN_METEO_URL, OPEN_METEO_ARCHIVE_URL,
-    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL, REFUGES_URL)) if h)
+    OPEN_METEO_AIR_URL, OPEN_METEO_GEOCODING_URL, METEOFRANCE_VIGILANCE_URL, REFUGES_URL, COMMONS_API_URL)) if h)
 
 
 # Wikipédia : un hôte par langue (« fr », « zh-min-nan »), rien d'autre de Wikimedia ; Wikidata : son seul site.
