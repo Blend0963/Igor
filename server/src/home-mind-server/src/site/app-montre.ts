@@ -104,6 +104,11 @@
  *   GET    /montre/seance/:id/photos, GET|DELETE /montre/seance/:id/photo/:pid   (deux portes)
  *   GET    /montre/passages?sport=&jours=  (deux portes)                          site/montre-passages.ts
  *
+ * ── La carte Igor Sport « façon jeu » (croquis 156, conception du 20 décembre 2026) ─────────────
+ *
+ *   GET    /montre/seances-carte   (deux portes) mes séances avec positions, une des cinq familles   site/montre-carte-sport.ts
+ *   GET    /montre/courses-faites  (deux portes) les courses des tuiles déjà faites, {faites, enCours}
+ *
  * ── Retour à la maison sur le mur (Igor Connect M2, éteint par défaut) ──────────────────────────
  *
  *   Une séance NOUVELLE, réglage `murRetour` allumé, et `retourMaison` vraie (site/montre-retour.ts : des
@@ -130,6 +135,7 @@ import { lireEtiquette } from "./montre-etiquettes.js";
 import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
 import { passagesRoute } from "./montre-passages.js";
 import { lirePistesGeo, lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
+import { carteSportRoutes, lireProchesGeo, type CarteSportGeo } from "./montre-carte-sport.js";
 import { equipementRoutes } from "./montre-equipement.js";
 import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
@@ -165,6 +171,8 @@ export interface MontreOptions {
   mots?: MotsIgor;
   /** Igor Sport (croquis 148, site/montre-sport.ts) : sommets et sentiers d'igor-geo ; absent : la collection attend. */
   sport?: SportGeo;
+  /** La carte Igor Sport (croquis 156, site/montre-carte-sport.ts) : les courses proches d'igor-geo ; absent : « en cours ». */
+  carteSport?: CarteSportGeo;
 }
 
 interface Porte {
@@ -384,6 +392,8 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     carnet, now, cle: cleQuota, corps, fuseau, choix: (c) => new ChoixMateriel(c.base).tous(),
     ...(p.montre?.sport ? { geo: p.montre.sport } : {}), ...(p.montre?.maison ? { maison: p.montre.maison } : {}),
   });
+  // La carte Igor Sport « façon jeu » (croquis 156) : mes séances sur la carte, courses faites (montre-carte-sport.ts).
+  carteSportRoutes(router, { carnet, now, cle: cleQuota, ...(p.montre?.carteSport ? { geo: p.montre.carteSport } : {}) });
   // Le casier, partie 2 : l'équipement d'une séance et le set prévu (montre-equipement.ts).
   equipementRoutes(router, { carnet, now, cle: cleQuota, corps, fuseau, log: p.log });
 
@@ -605,9 +615,17 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
         },
       }
     : undefined;
+  const carteSport: CarteSportGeo | undefined = geo?.enabled
+    ? {
+        proches: async (lat, lon) => {
+          const r = await geo.internal("GET", `/geo/sport/proches?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&rayon_km=2`, "site:montre", undefined, { maxAnswer: 2 * 1024 * 1024 });
+          return lireProchesGeo(r.status, r.body);
+        },
+      }
+    : undefined;
   const oneShot = site.oneShot("montre-mot");
   const mots = new MotsIgor({ ...(oneShot ? { oneShot } : {}), fuseau, log: site.log });
-  return { carnets, fuseau, maison, mots, ...(sport ? { sport } : {}), ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
+  return { carnets, fuseau, maison, mots, ...(sport ? { sport } : {}), ...(carteSport ? { carteSport } : {}), ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
 }
 
 const CONDITION = /^[a-z][a-z-]{0,29}$/;
