@@ -227,6 +227,37 @@ def toll_gares(body: Any) -> list[dict]:
     return out
 
 
+def toll_entrees(body: Any) -> list[dict]:
+    """HERE's first route → the entries of closed toll systems (where one takes the
+    ticket), in route order: [{"lat", "lon", "nom"}] — the FIRST collection location
+    of a toll that has more than one (its last one, where one pays, is in
+    toll_gares). A location that cannot be read is left out; at most TOLL_GARES_MAX."""
+    routes = body.get("routes") if isinstance(body, dict) else None
+    if not routes or not isinstance(routes[0], dict):
+        return []
+    out: list[dict] = []
+    for sec in routes[0].get("sections") or []:
+        for toll in (sec or {}).get("tolls") or [] if isinstance(sec, dict) else []:
+            if not isinstance(toll, dict):
+                continue
+            locs = [x for x in toll.get("tollCollectionLocations") or [] if isinstance(x, dict)]
+            if len(locs) < 2:
+                continue
+            first = locs[0]
+            loc = first.get("location") or {}
+            try:
+                lat, lon = float(loc.get("lat")), float(loc.get("lng"))
+            except (TypeError, ValueError):
+                continue
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                continue
+            name = str(first.get("name") or "").strip()
+            out.append({"lat": round(lat, 5), "lon": round(lon, 5), "nom": name[:40] if len(name) <= 40 else ""})
+            if len(out) >= TOLL_GARES_MAX:
+                return out
+    return out
+
+
 # HERE's action → TomTom's word for it (the card draws its icon from it).
 def _maneuver(a: dict) -> str:
     act, d = str(a.get("action") or ""), str(a.get("direction") or "")

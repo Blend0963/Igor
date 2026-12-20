@@ -1,3 +1,10 @@
+## 0.98.5 — Les entrées de péage fermé, la fin du trajet sur le téléphone
+
+- **Les entrées de péage fermé sur la barre du trajet** : sur une autoroute à ticket, l'entrée où vous prenez le ticket apparaît maintenant sur la barre de l'autoradio (sans prix : il est payé à la sortie), en plus des gares où l'on paie. Il faut la nouvelle version de l'application.
+- **« Fin de trajet » sur le téléphone** : une fois le moteur coupé (le Bluetooth de la voiture perdu), la notification « Trajet en cours » propose « Fin de trajet » : le trajet est fermé tout de suite, le guidage s'arrête et l'application ouvre la fiche du trajet (distance, durée, péages, tracé). « Plein fait » n'est plus dans les notifications : il se fait depuis l'autoradio. Il faut la nouvelle version de l'application.
+- **L'itinéraire revient si le trajet n'est pas fini** : un guidage en voiture (avec ses étapes) est gardé sur le téléphone jusqu'à la fin du trajet. En remontant dans la voiture sans guidage (application fermée par Android, nuit d'étape…), il revient tout seul, recalculé d'où vous êtes, avec le compte à rebours habituel. Il est oublié à l'arrivée, si vous arrêtez le guidage, avec « Fin de trajet » ou « Terminer », ou après 12 heures. Il faut la nouvelle version de l'application.
+- **Le widget « Igor vivant » ne tombe plus en erreur** : avec beaucoup de valeurs dans le portefeuille, la bande de la Bourse dessinait une image par valeur et dépassait la mémoire permise aux widgets (« Igor ne peut pas s'afficher »). Elle n'en prépare plus que 5 à la fois, qui défilent comme avant. Il faut la nouvelle version de l'application.
+
 ## 0.98.4 — Les étapes du trajet dans le bon ordre, la météo de la voiture à jour
 
 - **Plusieurs étapes, la plus proche d'abord** : quand vous ajoutez des étapes à un trajet, Igor les range lui-même pour faire le moins de chemin depuis votre position jusqu'à la destination, même si la plus proche a été ajoutée en dernier.
