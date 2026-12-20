@@ -496,7 +496,7 @@ describe("où est la voiture : la position du téléphone, redite à la carte so
 
 describe("les gestes du trajet, par la télécommande", () => {
   it("sont dans la liste de l'autoradio, demandent la capacité « telecommande », et vérifient leurs arguments strictement", () => {
-    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir"] as const) {
+    for (const nom of ["trajet_aller", "trajet_etape", "trajet_choisir", "trajet_arreter", "trajet_carte", "trajet_ouvrir", "trajet_etapes"] as const) {
       expect(TRAJET_ACTIONS).toContain(nom);
       expect(REMOTE_ACTIONS).toContain(nom);
       expect(ACTIONS[nom].capacite).toBe("telecommande");
@@ -538,6 +538,17 @@ describe("les gestes du trajet, par la télécommande", () => {
     // Croquis 144 : rouvrir la carte du téléphone (Explorer fermé pendant un guidage), sans argument.
     expect(ACTIONS.trajet_ouvrir.arguments.safeParse({}).success).toBe(true);
     expect(ACTIONS.trajet_ouvrir.arguments.safeParse({ ecran: "plein" }).success).toBe(false);
+    // Croquis 152 : l'ordre des étapes, ou l'ordre automatique.
+    const e = ACTIONS.trajet_etapes.arguments;
+    expect(e.safeParse({ n: 3, ordre: [2, 0, 1] }).success).toBe(true);
+    expect(e.safeParse({ n: 2, auto: true }).success).toBe(true);
+    expect(e.safeParse({ n: 2, ordre: [1, 1] }).success).toBe(false);
+    expect(e.safeParse({ n: 2, ordre: [2, 0] }).success).toBe(false);
+    expect(e.safeParse({ n: 4, ordre: [0] }).success).toBe(false);
+    expect(e.safeParse({ n: 2, ordre: ["1", 0] }).success).toBe(false);
+    expect(e.safeParse({ n: 2, auto: false }).success).toBe(false);
+    expect(e.safeParse({ n: 2, auto: true, ordre: [0, 1] }).success).toBe(false);
+    expect(e.safeParse({ n: 2, ordre: [0, 1], via: 1 }).success).toBe(false);
   });
 
   it("vont au téléphone du MÊME propriétaire, celui qui est dans la voiture ; jamais à celui d'un autre", async () => {

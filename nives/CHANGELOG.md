@@ -1,3 +1,8 @@
+## 0.98.4 — Les étapes du trajet, dans le bon ordre
+
+- **Plusieurs étapes, la plus proche d'abord** : quand vous ajoutez des étapes à un trajet, Igor les range lui-même pour faire le moins de chemin depuis votre position jusqu'à la destination, même si la plus proche a été ajoutée en dernier.
+- **Les replacer depuis l'autoradio** : le bouton des étapes ouvre la liste ; ▲ et ▼ changent l'ordre, ✕ retire une étape, « Remettre l'ordre automatique » rend la main à Igor. Un ordre choisi à la main est gardé (une nouvelle étape va alors à la fin). Il faut la nouvelle version de l'application.
+
 ## 0.98.3 — Le casier compte tout votre matériel, et les sets
 
 - **Le casier d'Igor Sport compte tout ce que vous portez** : une sortie compte maintenant pour les chaussures **et** le sac, les bâtons, la montre… (un objet par place, le plus récent de ce sport), au lieu d'un seul objet. Vous pouvez faire des **sets** (« Trail long » : chaussures, sac 12 L, bâtons ; « Bivouac » : tente, matelas, duvet, réchaud), 10 au plus, dont un par défaut pour un sport ; dans la fiche d'une séance, changer de set ou cocher les objets un par un ; dans Sorties, « Je prends ce set » pour la sortie du jour. Un objet **déjà utilisé** peut partir de ses km, séances et heures d'avant Igor, et un objet **retiré** reste dans l'historique. Il faut la nouvelle version de l'application.
