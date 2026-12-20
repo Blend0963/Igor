@@ -285,9 +285,9 @@ def test_overpass_local_en_panne_passe_aux_miroirs(data_dir, monkeypatch):
 
 
 @pytest.mark.parametrize("v", ["http://exemple.fr/api/interpreter", "http://localhost/api/interpreter",
-                               "http://8.8.8.8/api/interpreter", "http://u:p@10.0.0.5/api/interpreter",
+                               "http://203.0.113.9/api/interpreter", "http://u:p@10.0.0.5/api/interpreter",
                                "http://10.0.0.5/autre", "ftp://10.0.0.5/api/interpreter", "https://osm.exemple.fr/api/interpreter",
-                               "http://172.32.0.1/api/interpreter", "http://osm/api/interpreter"])
+                               "https://198.51.100.4/api/interpreter", "http://osm/api/interpreter"])
 def test_overpass_local_refuse(monkeypatch, v):
     from igor_geo.areas import relais
     monkeypatch.setenv("OVERPASS_LOCAL", v)
@@ -295,8 +295,8 @@ def test_overpass_local_refuse(monkeypatch, v):
     assert relais.allowed(v) is False
 
 
-@pytest.mark.parametrize("v", ["http://10.45.1.2:12345/api/interpreter", "https://osm.lan/api/interpreter",
-                               "https://osm/api/interpreter", "https://172.16.0.4/api/interpreter"])
+@pytest.mark.parametrize("v", ["http://10.0.1.2:12345/api/interpreter", "https://osm.lan/api/interpreter",
+                               "https://osm/api/interpreter", "https://172.16.0.4/api/interpreter", "http://172.31.255.1/api/interpreter"])
 def test_overpass_local_admis(monkeypatch, v):
     from igor_geo.areas import relais
     monkeypatch.setenv("OVERPASS_LOCAL", v)

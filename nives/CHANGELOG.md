@@ -1,3 +1,9 @@
+## 0.99.0 — La carte Igor Sport façon jeu : tous les départs de France
+
+- **Tous les départs de course, de randonnée, de vélo, de ski et de kayak de France** sur la carte Igor Sport : une pastille colorée par discipline à chaque départ, regroupées de loin en bulles qui disent combien il y en a de chaque couleur, et le tracé qui apparaît en zoomant. Vos propres séances y sont aussi, et les courses que vous avez déjà faites passent en or. Il faut la nouvelle version de l'application.
+- **Les départs viennent de l'Overpass de la maison** (réglage `OVERPASS_LOCAL` dans la configuration de la carte) : la carte est fabriquée chaque nuit à la maison et ne dépend plus d'un serveur public. Tant qu'elle n'a pas été fabriquée, la carte le dit (« Les départs arrivent cette nuit ») au lieu d'une erreur.
+- **Fin de l'erreur « La carte a répondu 500 »** dans Sorties et Igor Sport : quand un serveur Overpass répond une page d'erreur au lieu de données, Igor passe au suivant au lieu de tomber en erreur.
+
 ## 0.98.5 — Les entrées de péage fermé, la fin du trajet sur le téléphone
 
 - **Les entrées de péage fermé sur la barre du trajet** : sur une autoroute à ticket, l'entrée où vous prenez le ticket apparaît maintenant sur la barre de l'autoradio (sans prix : il est payé à la sortie), en plus des gares où l'on paie. Il faut la nouvelle version de l'application.

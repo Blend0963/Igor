@@ -81,13 +81,10 @@ async def _overpass(geo, url: str, requete: str, *, cap: int, timeout: float) ->
     return data
 
 
-def _ecrit_sorties(d: Path, vus: dict[str, dict]) -> None:
-    """departs.geojsonl, traces.geojsonl et index.db.neuf."""
-    with open(d / "departs.geojsonl", "w", encoding="utf-8") as fd, open(d / "traces.geojsonl", "w", encoding="utf-8") as ft:
-        for v in vus.values():
-            fd.write(json.dumps(v["depart"], ensure_ascii=False) + "\n")
-            if v["trace"]:
-                ft.write(json.dumps(v["trace"], ensure_ascii=False) + "\n")
+def _ouvre_sorties(d: Path) -> None:
+    """Remet à zéro les fichiers d'entrée de tippecanoe et index.db.neuf."""
+    for nom in ("departs.geojsonl", "traces.geojsonl"):
+        (d / nom).write_text("", encoding="utf-8")
     neuf = d / "index.db.neuf"
     if neuf.exists():
         neuf.unlink()
@@ -96,16 +93,36 @@ def _ecrit_sorties(d: Path, vus: dict[str, dict]) -> None:
         db.execute("CREATE TABLE parcours (id TEXT PRIMARY KEY, d TEXT, nom TEXT, km REAL, dp INTEGER, boucle INTEGER,"
                    " lat REAL, lon REAL, points TEXT)")
         db.execute("CREATE INDEX parcours_pos ON parcours (lat, lon)")
+        db.commit()
+    finally:
+        db.close()
+
+
+def _ecrit_sorties(d: Path, vus: dict[str, dict | None]) -> None:
+    """Ajoute aux fichiers les parcours nouveaux de `vus`, puis n'en garde que l'identifiant (None) : la France entière
+    ne tient jamais en mémoire, seulement les identifiants pour le dédoublonnage."""
+    nouveaux = [(k, v) for k, v in vus.items() if v is not None]
+    if not nouveaux:
+        return
+    with open(d / "departs.geojsonl", "a", encoding="utf-8") as fd, open(d / "traces.geojsonl", "a", encoding="utf-8") as ft:
+        for _k, v in nouveaux:
+            fd.write(json.dumps(v["depart"], ensure_ascii=False) + "\n")
+            if v["trace"]:
+                ft.write(json.dumps(v["trace"], ensure_ascii=False) + "\n")
+    db = sqlite3.connect(d / "index.db.neuf")
+    try:
         rows = []
-        for v in vus.values():
+        for _k, v in nouveaux:
             p = v["depart"]["properties"]
             lon, lat = v["depart"]["geometry"]["coordinates"]
             rows.append((p["id"], p["d"], p["nom"], p["km"], p.get("dp"), p["boucle"], lat, lon,
                          json.dumps([[round(a, 5), round(b, 5)] for a, b in v["points"]])))
-        db.executemany("INSERT INTO parcours VALUES (?,?,?,?,?,?,?,?,?)", rows)
+        db.executemany("INSERT OR IGNORE INTO parcours VALUES (?,?,?,?,?,?,?,?,?)", rows)
         db.commit()
     finally:
         db.close()
+    for k, _v in nouveaux:
+        vus[k] = None
 
 
 async def _lance(lancer, cmd: list[str]) -> None:
@@ -151,8 +168,13 @@ async def _fabriquer(geo, lancer) -> dict:
         return _ecrit_etat(geo, {**etat, "erreur": "base d'OpenStreetMap illisible"})
     if base == etat["base_osm"] and (d / "sport.mbtiles").exists():
         return etat
-    vus: dict[str, dict] = {}
+    vus: dict[str, dict | None] = {}
     cases = ST.cases(BOITE)
+    try:
+        await asyncio.to_thread(_ouvre_sorties, d)
+    except (OSError, sqlite3.Error) as e:
+        geo.diag("sport_tuiles", False, str(e)[:160])
+        return _ecrit_etat(geo, {**etat, "erreur": "fabrication en échec : l'ancienne est gardée"})
     for i, b in enumerate(cases):
         if i and PAUSE_S:
             await asyncio.sleep(PAUSE_S)
@@ -163,8 +185,13 @@ async def _fabriquer(geo, lancer) -> dict:
             return _ecrit_etat(geo, {**etat, "erreur": f"case {i + 1} sur {len(cases)} en échec : l'ancienne fabrication est gardée"})
         for el in data.get("elements") or []:
             ST.ajoute(vus, el)
+        del data
+        try:
+            await asyncio.to_thread(_ecrit_sorties, d, vus)
+        except (OSError, sqlite3.Error) as e:
+            geo.diag("sport_tuiles", False, str(e)[:160])
+            return _ecrit_etat(geo, {**etat, "erreur": "fabrication en échec : l'ancienne est gardée"})
     try:
-        await asyncio.to_thread(_ecrit_sorties, d, vus)
         for cmd in ST.commandes(d):
             await _lance(lancer, cmd)
         os.replace(d / "sport.mbtiles.neuf", d / "sport.mbtiles")
