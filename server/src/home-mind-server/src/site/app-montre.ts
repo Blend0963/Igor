@@ -129,7 +129,7 @@ import { messageRetour, retourMaison } from "./montre-retour.js";
 import { lireEtiquette } from "./montre-etiquettes.js";
 import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
 import { passagesRoute } from "./montre-passages.js";
-import { lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
+import { lirePistesGeo, lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
 import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -595,6 +595,10 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
         sentiers: async (x, y) => {
           const r = await geo.internal("GET", `/geo/trails?t=10/${x}/${y}`, "site:montre", undefined, { maxAnswer: 4 * 1024 * 1024 });
           return lireSentiersGeo(r.status, r.body);
+        },
+        pistes: async (x, y) => {
+          const r = await geo.internal("GET", `/geo/pistes?t=10/${x}/${y}`, "site:montre", undefined, { maxAnswer: 4 * 1024 * 1024 });
+          return lirePistesGeo(r.status, r.body);
         },
       }
     : undefined;

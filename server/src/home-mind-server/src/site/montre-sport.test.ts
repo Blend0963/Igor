@@ -3,7 +3,7 @@ import { parseRoles } from "./roles.js";
 import { bench, type Bench } from "./app-test-kit.js";
 import { Carnets } from "./montre-carnet.js";
 import { seance, trace } from "./montre-test-kit.js";
-import { carresAutour, casier, fantome, palier, sommetsAtteints, traceDe, type SportGeo } from "./montre-sport.js";
+import { carresAutour, casier, fantome, palier, lirePistesGeo, pistesDescendues, sommetsAtteints, traceDe, type PisteGeo, type SportGeo } from "./montre-sport.js";
 import type { Materiel } from "./montre-bilan.js";
 import type { SeanceLue } from "./montre-carnet.js";
 
@@ -21,6 +21,11 @@ const SOMMET = { id: "n1", sorte: "sommet", nom: "Pic d'Essai", alt: 1200, lat: 
 const LOIN = { id: "n2", sorte: "sommet", nom: "Trop loin", alt: 1500, lat: 45.12, lon: 5.702 };
 const COL = { id: "n3", sorte: "col", nom: "Col", alt: 900, lat: 45.13, lon: 5.7 };
 
+const ligneNord = (lon: number, de: number, a: number) => Array.from({ length: 11 }, (_, i) => [de + ((a - de) * i) / 10, lon] as [number, number]);
+const PISTE = { id: "w1", nom: "La Verte d'essai", sorte: "alpin", niveau: "novice", couleur: "#2FBF5B", lignes: [ligneNord(5.7, 45.11, 45.13)] };
+const REMONTEE = { id: "w2", nom: "Télésiège", sorte: "remontee", niveau: "", couleur: "#000", lignes: [ligneNord(5.7, 45.11, 45.13)] };
+const PISTE_LOIN = { id: "w3", nom: "La Rouge d'à côté", sorte: "alpin", niveau: "intermediate", couleur: "#F0353C", lignes: [ligneNord(5.702, 45.11, 45.13)] };
+
 function faux(o: { attente?: boolean } = {}) {
   const appels: string[] = [];
   const geo: SportGeo = {
@@ -31,6 +36,7 @@ function faux(o: { attente?: boolean } = {}) {
       const lignes = x === hx && y === hy ? [Array.from({ length: 8 }, (_, i) => [45.09 + i * 0.01, 5.7] as [number, number])] : [];
       return { lignes, pending: false };
     },
+    pistes: async (x, y) => { appels.push(`p:${x}/${y}`); return { pistes: o.attente ? [] : [PISTE, REMONTEE, PISTE_LOIN], pending: !!o.attente }; },
   };
   return { geo, appels };
 }
@@ -62,6 +68,25 @@ describe("calculs d'Igor Sport", () => {
     const rares = [t[0], t[t.length - 1]]; // un seul segment : la distance au segment, pas aux points
     expect(sommetsAtteints(rares, [SOMMET, LOIN, COL]).map((x) => x.id)).toEqual(["n1"]);
   });
+  it("une piste est descendue quand la trace en suit la plus grande part ; jamais une remontée", () => {
+    const t = ligneNord(5.7, 45.1, 45.15);
+    expect(pistesDescendues(t, [PISTE, REMONTEE, PISTE_LOIN] as PisteGeo[]).map((p) => p.id)).toEqual(["w1"]);
+    // la trace ne fait qu'en croiser le bas : pas descendue
+    expect(pistesDescendues(ligneNord(5.7, 45.1, 45.112), [PISTE] as PisteGeo[])).toEqual([]);
+  });
+
+  it("la réponse d'igor-geo pour les pistes est relue champ par champ", () => {
+    const f = (props: Record<string, unknown>, coords: unknown = [[[5.7, 45.1], [5.7, 45.2]]]) => ({ type: "Feature", geometry: { type: "MultiLineString", coordinates: coords }, properties: props });
+    const r = lirePistesGeo(200, { geojson: { features: [
+      f({ id: "w1", sorte: "alpin", niveau: "easy", couleur: "#2F7BFF", nom: "Bleue" }),
+      f({ id: "../x", sorte: "alpin" }), f({ id: "w2", sorte: "<b>" }), f({ id: "w3", sorte: "alpin", couleur: "url(x)" }), f({ id: "w4", sorte: "alpin" }, [[[5.7, 45.1]]]),
+    ] }, pending: true });
+    expect(r?.pending).toBe(true);
+    expect(r?.pistes.map((p) => [p.id, p.couleur])).toEqual([["w1", "#2F7BFF"], ["w3", "#888888"]]);
+    expect(r?.pistes[0].lignes[0][0]).toEqual([45.1, 5.7]);
+    expect(lirePistesGeo(500, {})).toBeNull();
+  });
+
   it("le fantôme : la plus rapide de deux sorties sur le même tracé, et rien dans l'autre sens", () => {
     const lent = traceDe(trace({ secondes: 1800, vitesse: 3 }));
     const vite = traceDe(trace({ secondes: 1800, vitesse: 4 }));
@@ -114,6 +139,24 @@ describe("routes d'Igor Sport (porte des applications)", () => {
     const r2 = await (await tel("GET", "/montre/collection")).json() as Lu;
     expect(r2.sommets[0].seance).toBe("s-2");
     expect(x.lignes.join("\n")).not.toContain("Pic d'Essai");
+  });
+
+  it("collection : les pistes descendues par les séances de ski, et seulement elles", async () => {
+    const g = faux();
+    const x = await banc(g.geo);
+    const tel = await x.b.device("telephone", "Tél", "camille");
+    await tel("POST", "/montre/seance", seance({ id: "s-1", sport: "autre", activite: "ski", debut: 1_796_000_000_000 }));
+    await tel("POST", "/montre/seance", seance({ id: "s-2", sport: "autre", activite: "ski", debut: 1_796_100_000_000 }));
+    await tel("POST", "/montre/seance", seance({ id: "s-3", debut: 1_796_200_000_000 }));
+    const r = await (await tel("GET", "/montre/collection")).json() as Lu;
+    expect(r.enCours).toBe(false);
+    expect(r.pistes).toEqual([{ id: "w1", nom: "La Verte d'essai", sorte: "alpin", niveau: "novice", couleur: "#2FBF5B", seance: "s-1", debut: 1_796_000_000_000, fois: 2 }]);
+    // la course à pied du même endroit n'a rien demandé pour les pistes
+    expect(g.appels.filter((a) => a.startsWith("p:")).length).toBe(2 * new Set(g.appels.filter((a) => a.startsWith("p:"))).size);
+    await tel("DELETE", "/montre/seance/s-1");
+    const r2 = await (await tel("GET", "/montre/collection")).json() as Lu;
+    expect(r2.pistes[0]).toMatchObject({ seance: "s-2", fois: 1 });
+    expect(x.lignes.join("\n")).not.toContain("Verte");
   });
 
   it("collection sans igor-geo ou en attente : rien de perdu, enCours", async () => {
