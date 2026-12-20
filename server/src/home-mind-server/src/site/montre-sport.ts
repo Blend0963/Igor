@@ -6,14 +6,20 @@
  *   GET  /montre/casier       → {objets: [{id, nom, marque, place, sport, depuis, retire, km, heures, seances,
  *                                usurePct, palier: commun|rare|epique|legendaire}]}
  *                                (le palier se compte en km, en heures pour une montre : < 100, ≥ 100, ≥ 500, ≥ 1 000)
- *   GET  /montre/collection   → {sommets: [{id, nom, alt, lat, lon, seance, debut}], total, saison, aTraiter, enCours}
+ *   GET  /montre/collection   → {pistes: [{id, nom, sorte, niveau, couleur, seance, debut, fois}], sommets: [{id, nom, alt, lat, lon, seance, debut}],
+ *                                total, saison, objectif, aTraiter, enCours}
+ *     (une piste : descendue par une séance de ski ou de snowboard, la trace à moins de 40 m de 60 % de ses points ;
+ *      la première descente et le nombre de séances ; jamais une remontée)
+ *                                (objectif : le réglage objectifSommets, null sans lui)
  *                                Un sommet d'OSM d'altitude connue est « atteint » quand une trace passe à moins de
  *                                60 m (SOMMET_RAYON_M) ; la séance la plus ancienne garde la médaille. Quelques séances
  *                                (COLLECTION_PAR_DEMANDE) sont lues à chaque demande, les plus anciennes d'abord, et
  *                                gardées comme lues ; une case d'igor-geo encore inconnue arrête le tour (`enCours`).
- *   GET  /montre/territoire   → {rayonKm, celluleM, pas: [dLat, dLon], sentiers, parcourues, pct, cellules: [[i, j]],
+ *   GET  /montre/territoire[?seance=id] → {rayonKm, celluleM, pas: [dLat, dLon], sentiers, parcourues, pct, cellules: [[i, j]],
  *                                enCours} : la part des cellules de ~150 m traversées par un sentier balisé à moins de
- *                                20 km de la maison que vos traces ont parcourues (404 « position inconnue » sans maison).
+ *                                20 km de la maison que vos traces ont parcourues (404 « position inconnue » sans maison) ;
+ *                                avec `seance`, en plus `seance: {id, nouvelles, gagnePct}`, les cellules qu'elle a
+ *                                parcourues la première (400 id mal formé, 404 séance inconnue).
  *   POST /montre/fantome {points: [[lat, lon]] 2..2000}
  *                             → {fantome: null | {seance, debut, dureeS, points: [[lat, lon, s]] ≤ 300}} : votre meilleur
  *                                temps passé sur ce tracé (une séance dont la trace passe à moins de 50 m d'au moins 90 %
@@ -28,6 +34,7 @@ import { z } from "zod";
 import type { CarnetMontre, SeanceLue } from "./montre-carnet.js";
 import { materielDe, type Materiel } from "./montre-bilan.js";
 import { dateLocale } from "./montre-calculs.js";
+import { ID_SEANCE } from "./montre-contrat.js";
 
 export const SOMMET_RAYON_M = 60;
 export const COLLECTION_PAR_DEMANDE = 4;
@@ -44,10 +51,13 @@ export type Palier = "commun" | "rare" | "epique" | "legendaire";
 type Pt = [number, number];
 
 export interface SommetGeo { id: string; sorte: string; nom: string; alt: number | null; lat: number; lon: number }
+/** Une piste de ski d'OSM (igor-geo `/geo/pistes`) : ses lignes en [lat, lon]. */
+export interface PisteGeo { id: string; nom: string; sorte: string; niveau: string; couleur: string; lignes: Pt[][] }
 /** Ce qu'igor-geo rend ; null : igor-geo absent ou en panne. */
 export interface SportGeo {
   sommets(bbox: [number, number, number, number]): Promise<{ lieux: SommetGeo[]; pending: boolean } | null>;
   sentiers(x: number, y: number): Promise<{ lignes: Pt[][]; pending: boolean } | null>;
+  pistes?(x: number, y: number): Promise<{ pistes: PisteGeo[]; pending: boolean } | null>;
 }
 
 export function palier(valeur: number): Palier {
@@ -105,6 +115,47 @@ export function sommetsAtteints(trace: readonly Pt[], sommets: readonly SommetGe
     }
     return false;
   });
+}
+
+/** Une piste est descendue quand la trace passe à moins de PISTE_RAYON_M d'au moins PISTE_PART de ses points. */
+export const PISTE_RAYON_M = 40;
+export const PISTE_PART = 0.6;
+
+function pres(p: Pt, trace: readonly Pt[], rayon: number): boolean {
+  const marge = (rayon / M_PAR_DEGRE) * 2;
+  for (let i = 0; i < trace.length; i++) {
+    const a = trace[i], b = trace[Math.min(i + 1, trace.length - 1)];
+    if (Math.min(a[0], b[0]) - marge > p[0] || Math.max(a[0], b[0]) + marge < p[0]) continue;
+    if (auSegment(p, a, b) <= rayon) return true;
+  }
+  return false;
+}
+
+/** Les pistes (jamais une remontée) que la trace a suivies sur la plus grande part de leur longueur. */
+export function pistesDescendues(trace: readonly Pt[], pistes: readonly PisteGeo[], rayon = PISTE_RAYON_M): PisteGeo[] {
+  if (trace.length < 2) return [];
+  const la = trace.map((p) => p[0]), lo = trace.map((p) => p[1]);
+  const m = (rayon / M_PAR_DEGRE) * 3;
+  const [s, n, w, e] = [Math.min(...la) - m, Math.max(...la) + m, Math.min(...lo) - m * 2, Math.max(...lo) + m * 2];
+  return pistes.filter((pi) => {
+    if (pi.sorte === "remontee") return false;
+    const pts = pi.lignes.flat();
+    if (pts.length < 2 || !pts.some((p) => p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e)) return false;
+    // 60 points au plus, régulièrement, pour garder le calcul court sur une longue piste.
+    const ech = pts.length <= 60 ? pts : Array.from({ length: 60 }, (_, i) => pts[Math.round((i * (pts.length - 1)) / 59)]);
+    return ech.filter((p) => pres(p, trace, rayon)).length >= ech.length * PISTE_PART;
+  });
+}
+
+/** Les carrés de zoom 10 (x, y) que touche une trace. */
+export function carresTrace(trace: readonly Pt[]): Array<[number, number]> {
+  const n = 1024;
+  const vus = new Set<string>();
+  for (const [lat, lon] of trace) {
+    const r = (lat * Math.PI) / 180;
+    vus.add(`${Math.floor(((lon + 180) / 360) * n)}/${Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)}`);
+  }
+  return [...vus].map((k) => k.split("/").map(Number) as [number, number]);
 }
 
 /** Les boîtes de 0,5° au plus (alignées sur 0,5°) qui couvrent une trace. */
@@ -213,7 +264,9 @@ export function fantome(points: readonly Pt[], traces: ReadonlyArray<{ id: strin
 
 function tables(c: CarnetMontre): void {
   c.base.exec(`CREATE TABLE IF NOT EXISTS sport_sommets (id TEXT PRIMARY KEY, nom TEXT, alt INTEGER, lat REAL, lon REAL, seance TEXT, debut INTEGER);
-    CREATE TABLE IF NOT EXISTS sport_lues (seance TEXT PRIMARY KEY);`);
+    CREATE TABLE IF NOT EXISTS sport_lues (seance TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS sport_pistes (piste TEXT NOT NULL, seance TEXT NOT NULL, debut INTEGER, nom TEXT, sorte TEXT, niveau TEXT, couleur TEXT, PRIMARY KEY (piste, seance));
+    CREATE TABLE IF NOT EXISTS sport_pistes_lues (seance TEXT PRIMARY KEY);`);
 }
 
 function flux(c: CarnetMontre, id: string): { t?: number[]; lat?: Array<number | null>; lon?: Array<number | null> } {
@@ -252,15 +305,50 @@ export async function avancerCollection(c: CarnetMontre, geo: SportGeo | undefin
   return true;
 }
 
+/** Les séances de ski et de snowboard (type d'activité du catalogue). */
+const SKI = "(COALESCE(json_extract(resume_json, '$.activite'), '') LIKE 'ski%' OR COALESCE(json_extract(resume_json, '$.activite'), '') LIKE 'snowboard%')";
+
+/** Rapproche quelques séances de ski de plus des pistes d'OSM ; false si igor-geo n'a pas tout. */
+export async function avancerPistes(c: CarnetMontre, geo: SportGeo | undefined, n = COLLECTION_PAR_DEMANDE): Promise<boolean> {
+  tables(c);
+  c.base.exec("DELETE FROM sport_pistes WHERE seance NOT IN (SELECT id FROM seances); DELETE FROM sport_pistes_lues WHERE seance NOT IN (SELECT id FROM seances);");
+  const a = c.base.prepare(`SELECT id, debut FROM seances WHERE lat_min IS NOT NULL AND ${SKI} AND id NOT IN (SELECT seance FROM sport_pistes_lues) ORDER BY debut ASC LIMIT ?`).all(n) as Array<{ id: string; debut: number }>;
+  if (!a.length) return true;
+  if (!geo?.pistes) return false;
+  const garder = c.base.prepare("INSERT OR REPLACE INTO sport_pistes (piste, seance, debut, nom, sorte, niveau, couleur) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const lue = c.base.prepare("INSERT OR IGNORE INTO sport_pistes_lues (seance) VALUES (?)");
+  for (const s of a) {
+    const trace = traceDe(flux(c, s.id), TRACE_MAX).map((p) => [p[0], p[1]] as Pt);
+    const pistes = new Map<string, PisteGeo>();
+    for (const [x, y] of carresTrace(trace)) {
+      const r = await geo.pistes(x, y);
+      if (!r || r.pending) return false;
+      for (const pi of r.pistes) pistes.set(pi.id, pi);
+    }
+    for (const pi of pistesDescendues(trace, [...pistes.values()])) garder.run(pi.id, s.id, s.debut, pi.nom, pi.sorte, pi.niveau, pi.couleur);
+    lue.run(s.id);
+  }
+  return true;
+}
+
 export function collection(c: CarnetMontre, annee: string, tz: string) {
   tables(c);
   const sommets = c.base.prepare("SELECT id, nom, alt, lat, lon, seance, debut FROM sport_sommets ORDER BY alt DESC").all() as Array<{ id: string; nom: string; alt: number; lat: number; lon: number; seance: string; debut: number }>;
   const reste = c.base.prepare("SELECT COUNT(*) AS n FROM seances WHERE lat_min IS NOT NULL AND id NOT IN (SELECT seance FROM sport_lues)").get() as { n: number };
-  return { sommets, total: sommets.length, saison: sommets.filter((x) => dateLocale(x.debut, tz).startsWith(`${annee}-`)).length, aTraiter: reste.n };
+  // Une piste par ligne : sa première descente (la plus ancienne séance) et le nombre de séances qui l'ont descendue.
+  const pistes = (c.base.prepare(`SELECT piste AS id, nom, sorte, niveau, couleur, seance, debut, fois FROM (
+      SELECT p.*, COUNT(*) OVER (PARTITION BY piste) AS fois, ROW_NUMBER() OVER (PARTITION BY piste ORDER BY debut ASC, seance ASC) AS rang FROM sport_pistes p
+    ) WHERE rang = 1 ORDER BY debut DESC LIMIT 500`).all() as Array<Record<string, unknown>>)
+    .map((x) => ({ id: x.id, nom: x.nom ?? "", sorte: x.sorte, niveau: x.niveau ?? "", couleur: x.couleur, seance: x.seance, debut: x.debut, fois: x.fois }));
+  return {
+    pistes,
+    sommets, total: sommets.length, saison: sommets.filter((x) => dateLocale(x.debut, tz).startsWith(`${annee}-`)).length, aTraiter: reste.n,
+    objectif: c.lireReglages().objectifSommets ?? null,
+  };
 }
 
 /** Le territoire autour de la maison ; `enCours` quand igor-geo n'a pas encore tous les sentiers. */
-export async function territoire(c: CarnetMontre, maison: { lat: number; lon: number }, geo: SportGeo | undefined) {
+export async function territoire(c: CarnetMontre, maison: { lat: number; lon: number }, geo: SportGeo | undefined, seance?: string) {
   const pas = pasCellule(maison.lat);
   const rayon = TERRITOIRE_RAYON_KM * 1000;
   const ci = maison.lat / pas[0], cj = maison.lon / pas[1];
@@ -273,14 +361,24 @@ export async function territoire(c: CarnetMontre, maison: { lat: number; lon: nu
     for (const l of r?.lignes ?? []) cellulesLigne(l, pas, dans, sentiers);
   }
   const d = (rayon / M_PAR_DEGRE) * 1.5, dl = d / Math.cos((maison.lat * Math.PI) / 180);
-  const ids = c.base.prepare("SELECT id FROM seances WHERE lat_min IS NOT NULL AND lat_min <= ? AND lat_max >= ? AND lon_min <= ? AND lon_max >= ? ORDER BY debut DESC LIMIT 2000")
-    .all(maison.lat + d, maison.lat - d, maison.lon + dl, maison.lon - dl) as Array<{ id: string }>;
+  const ids = c.base.prepare("SELECT id, debut FROM seances WHERE lat_min IS NOT NULL AND lat_min <= ? AND lat_max >= ? AND lon_min <= ? AND lon_max >= ? ORDER BY debut DESC LIMIT 2000")
+    .all(maison.lat + d, maison.lat - d, maison.lon + dl, maison.lon - dl) as Array<{ id: string; debut: number }>;
+  // De la plus ancienne à la plus récente : une cellule revient à la première séance qui l'a parcourue.
+  ids.sort((a, b) => a.debut - b.debut || (a.id < b.id ? -1 : 1));
   const parcourues = new Set<string>();
-  for (const { id } of ids) cellulesLigne(traceDe(flux(c, id), 5_000).map((p) => [p[0], p[1]] as Pt), pas, (i, j) => sentiers.has(`${i}/${j}`), parcourues);
+  let nouvelles: number | null = null;
+  for (const { id } of ids) {
+    const avant = parcourues.size;
+    cellulesLigne(traceDe(flux(c, id), 5_000).map((p) => [p[0], p[1]] as Pt), pas, (i, j) => sentiers.has(`${i}/${j}`), parcourues);
+    if (id === seance) nouvelles = parcourues.size - avant;
+  }
   const cellules = [...parcourues].slice(0, 20_000).map((k) => k.split("/").map(Number) as [number, number]);
+  const part = (n: number) => sentiers.size ? Math.round((n / sentiers.size) * 1000) / 10 : 0;
   return {
     rayonKm: TERRITOIRE_RAYON_KM, celluleM: CELLULE_M, pas, sentiers: sentiers.size, parcourues: parcourues.size,
-    pct: sentiers.size ? Math.round((parcourues.size / sentiers.size) * 1000) / 10 : 0, cellules, enCours,
+    pct: part(parcourues.size), cellules, enCours,
+    // La séance demandée : hors des 20 km (ou sans tracé), elle n'a rien gagné.
+    ...(seance ? { seance: { id: seance, nouvelles: nouvelles ?? 0, gagnePct: part(nouvelles ?? 0) } } : {}),
   };
 }
 
@@ -333,6 +431,7 @@ export function sportRoutes(router: Router, p: SportPorte): void {
     if (!permis(p.cle(req))) return erreur(res, 429, "too soon");
     let fini = false;
     try { fini = await avancerCollection(c, p.geo); } catch { fini = false; }
+    try { fini = (await avancerPistes(c, p.geo)) && fini; } catch { fini = false; }
     const tz = p.fuseau();
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ ...collection(c, dateLocale(p.now(), tz).slice(0, 4), tz), enCours: !fini });
@@ -345,8 +444,11 @@ export function sportRoutes(router: Router, p: SportPorte): void {
     let maison: { lat: number; lon: number } | undefined;
     try { maison = await p.maison?.(); } catch { maison = undefined; }
     if (!maison) return erreur(res, 404, "position inconnue");
+    const seance = typeof req.query.seance === "string" ? req.query.seance : undefined;
+    if (seance !== undefined && !ID_SEANCE.test(seance)) return erreur(res, 400, "requête refusée");
+    if (seance !== undefined && !c.lireSeance(seance)) return erreur(res, 404, "introuvable");
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(await territoire(c, maison, p.geo));
+    res.json(await territoire(c, maison, p.geo, seance));
   });
 
   router.post("/montre/fantome", (req, res) => {
@@ -385,4 +487,32 @@ export function lireSentiersGeo(status: number, body: unknown): { lignes: Pt[][]
     }
   }
   return { lignes, pending: b.pending === true };
+}
+
+const COULEUR = /^#[0-9A-Fa-f]{3,8}$/;
+const MOT = /^[a-z_]{0,20}$/;
+
+/** `/geo/pistes?t=10/x/y` (GeoJSON en [lon, lat]) relu champ par champ ; les lignes passent en [lat, lon]. */
+export function lirePistesGeo(status: number, body: unknown): { pistes: PisteGeo[]; pending: boolean } | null {
+  if (status !== 200 || !body || typeof body !== "object") return null;
+  const b = body as { geojson?: { features?: unknown }; pending?: unknown };
+  const pistes: PisteGeo[] = [];
+  for (const f of Array.isArray(b.geojson?.features) ? (b.geojson!.features as unknown[]).slice(0, 5_000) : []) {
+    const pr = (f as { properties?: Record<string, unknown> })?.properties ?? {};
+    const coords = (f as { geometry?: { coordinates?: unknown } })?.geometry?.coordinates;
+    if (typeof pr.id !== "string" || !/^[wr]\d{1,15}$/.test(pr.id) || typeof pr.sorte !== "string" || !MOT.test(pr.sorte)) continue;
+    const lignes: Pt[][] = [];
+    for (const l of Array.isArray(coords) ? coords.slice(0, 200) : []) {
+      if (!Array.isArray(l)) continue;
+      const pts = l.slice(0, 2_000).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q) => [q[1], q[0]] as Pt);
+      if (pts.length > 1) lignes.push(pts);
+    }
+    if (!lignes.length) continue;
+    pistes.push({
+      id: pr.id, sorte: pr.sorte, nom: typeof pr.nom === "string" ? pr.nom.slice(0, 60) : "",
+      niveau: typeof pr.niveau === "string" && MOT.test(pr.niveau) ? pr.niveau : "",
+      couleur: typeof pr.couleur === "string" && COULEUR.test(pr.couleur) ? pr.couleur : "#888888", lignes,
+    });
+  }
+  return { pistes, pending: b.pending === true };
 }

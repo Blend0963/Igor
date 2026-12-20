@@ -1,3 +1,10 @@
+## 0.98.1 — Un objectif de sommets pour la saison, le casier qui reconnaît votre matériel
+
+- **Igor Sport** : vous pouvez vous fixer un nombre de sommets à atteindre dans l'année. La carte Sport de l'application l'affiche (« 23 / 50 sommets ») avec une barre de progression. Il se règle dans l'application, page Sommets.
+- **Le casier reconnaît votre matériel** : en tapant une marque, l'application propose les marques connues de Wikidata, avec leur logo. En lisant le code-barres d'un produit, elle cherche son nom et sa marque chez Open Products Facts, puis UPCitemdb (gratuit, sans clé, 100 recherches par jour). Rien n'est enregistré sans votre accord, et vous pouvez toujours corriger ou tout saisir à la main. Il faut la nouvelle version de l'application.
+- **Le territoire gagné par une séance** : la fiche d'une séance dit combien de nouveaux bouts de sentier elle vous a fait découvrir autour de la maison (ceux que vous parcouriez pour la première fois).
+- **Les pistes de ski descendues** : vos séances de ski et de snowboard sont rapprochées des pistes d'OpenStreetMap. La collection d'Igor Sport les liste dans leur couleur, avec la date de la première descente et le nombre de fois. Les remontées ne comptent pas.
+
 ## 0.98.0 — Igor Sport, les Sorties, le portefeuille de la Bourse, le carnet de la voiture
 
 - **Igor Sport** : vos séances de la montre deviennent un jeu. Le **casier** range votre matériel par place (tête, pieds, vélo, skis…), avec sa marque (le logo vient de Wikidata), son usure et un palier (rare à 100 km ou 100 h, épique à 500, légendaire à 1 000). La **collection des sommets** compte ceux que vous avez atteints (à moins de 60 m), la **carte du territoire** montre les sentiers parcourus autour de la maison (20 km), et le **fantôme** vous fait courir contre votre meilleur passage sur un tracé. Il faut l'application Igor à jour.

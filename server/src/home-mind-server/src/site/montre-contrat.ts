@@ -261,6 +261,8 @@ export interface ReglagesMontre {
   minutes: number;
   objectifPas?: number;
   objectifKmSemaine?: number;
+  /** Igor Sport : le nombre de sommets visés dans l'année (« 23 / 50 »). */
+  objectifSommets?: number;
   /** Montrer le tracé d'une sortie sur la tablette du mur en rentrant (site/montre-retour.ts) ; faux par défaut. */
   murRetour: boolean;
   /** Lire le mot du matin à voix haute sur le téléphone (croquis 145) ; éteint par défaut. */
@@ -279,6 +281,7 @@ export const reglagesSchema = z.object({
   minutes: z.number().int().min(1).max(120).optional(),
   objectifPas: z.number().int().min(500).max(100_000).nullable().optional(),
   objectifKmSemaine: z.number().min(1).max(1_000).nullable().optional(),
+  objectifSommets: z.number().int().min(1).max(1_000).nullable().optional(),
   murRetour: z.boolean().optional(),
   motMatinVoix: z.boolean().optional(),
   materiel: z.lazy(() => materielListeSchema).nullable().optional(),
