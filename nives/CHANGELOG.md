@@ -1,3 +1,7 @@
+## 0.98.2 — Les API d'Igor, d'un coup d'œil
+
+- **« Les API d'Igor »** : depuis l'application (Réglages, téléphone du propriétaire), une page montre chaque service dont Igor se sert (Mistral, Mapbox, TomTom, HERE, Home Assistant…), s'il est réglé, ce qu'il allume (« Prix de chaque péage », « Trafic »…) et, sur demande, le résultat d'un essai gratuit : « OK », « clé refusée (401) », « injoignable »… Une clé qui ne marche plus éteint ses fonctions sur la page. Aucune clé n'est jamais montrée. Il faut la nouvelle version de l'application.
+
 ## 0.98.1 — Un objectif de sommets pour la saison, le casier qui reconnaît votre matériel
 
 - **Igor Sport** : vous pouvez vous fixer un nombre de sommets à atteindre dans l'année. La carte Sport de l'application l'affiche (« 23 / 50 sommets ») avec une barre de progression. Il se règle dans l'application, page Sommets.
