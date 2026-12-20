@@ -117,3 +117,6 @@ def test_toll_gares_one_per_toll_at_its_last_location():
     assert here.toll_gares({}) == [] and here.toll_gares({"routes": ["x"]}) == []
     many = {"routes": [{"sections": [{"tolls": [{"fares": [{"price": {"value": 1}}], "tollCollectionLocations": [{"location": {"lat": 45, "lng": 4 + i / 100}}]} for i in range(40)]}]}]}
     assert len(here.toll_gares(many)) == 20
+    # L'entrée d'un péage fermé (le ticket) : son premier point de perception, seulement s'il en a plusieurs.
+    assert here.toll_entrees(body) == [{"lat": 45.98, "lon": 4.72, "nom": "Villefranche"}]
+    assert here.toll_entrees({}) == [] and here.toll_entrees(many) == []

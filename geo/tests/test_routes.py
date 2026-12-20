@@ -131,6 +131,7 @@ def test_route_tolls_priced_by_here_and_cached(data_dir):
                 st, b = await call(c, "route", {"from": [48.99, 2.26], "to": [49.0, 2.28], "orbis": False})
                 assert b["route"]["toll_eur"] == 7.3
                 assert b["route"]["toll_gares"] == [{"eur": 7.3, "lat": 48.995, "lon": 2.27, "nom": "Gare"}]
+                assert b["route"]["toll_entrees"] == []
             assert len(http.asked("router.hereapi.com")) == 1  # 30 minutes en cache
         finally:
             await c.close()
