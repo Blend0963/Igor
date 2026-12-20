@@ -13,7 +13,7 @@ Niveau « carte » (comptées dans le budget horaire d'un invité, `app.py`) :
                                     pour la vérification par libellé) puis la vignette de Wikimedia Commons ; gardé
                                     90 jours, une marque sans logo 7. Un nom hors de la base : 404 sans réseau.
   GET /geo/marque/cherche?q=[&sorte=&sport=] → {ok, marques: [{nom, qid | null, description}] ≤ 8} : dans la base
-                                    d'Igor (plus la recherche libre de Wikidata), sans réseau ; description = les
+                                    d'Igor (au lieu de la recherche libre de Wikidata), sans réseau ; description = les
                                     sortes de matériel.
   GET /geo/marques[?sorte=&sport=&q=] → {ok, sortes: [{id, nom}], marques: [{nom, sortes, sports}] ≤ 40} : la base
                                     d'Igor par sorte de matériel et par sport (400 `filtre` pour une valeur inconnue).
@@ -246,7 +246,7 @@ async def marque_logo(geo, request):
 
 @REGISTRY.route("GET", "/geo/marque/cherche", level="carte")
 async def marque_cherche(geo, request):
-    """La base de marques d'Igor (plus la recherche libre de Wikidata) : même forme qu'avant, sans réseau."""
+    """La base de marques d'Igor (au lieu de la recherche libre de Wikidata) : même forme qu'avant, sans réseau."""
     q = SP.nom_marque(request.query.get("q", ""))
     if q is None:
         return _ok({"ok": False, "error": "q"}, 400)
