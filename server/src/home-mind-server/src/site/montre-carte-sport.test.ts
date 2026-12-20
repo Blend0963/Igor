@@ -73,7 +73,7 @@ describe("routes de la carte Igor Sport (porte des applications)", () => {
     await tel("POST", "/montre/seance", seance({ id: "s-1", activite: "course", debut: 1_796_000_000_000 }));
     await tel("POST", "/montre/seance", seance({ id: "s-3", sport: "velo", activite: "velo", debut: 1_796_200_000_000 }));
     const r = await (await tel("GET", "/montre/courses-faites")).json() as Lu;
-    expect(r).toEqual({ faites: [{ id: "osm-r1", fois: 2, premiere: 1_796_000_000_000 }], enCours: false });
+    expect(r).toEqual({ faites: [{ id: "osm-r1", fois: 2, premiere: 1_796_000_000_000, seances: ["s-1", "s-2"] }], enCours: false });
     const n = g.appels.length;
     expect(n).toBeGreaterThanOrEqual(3);
     // relue : plus aucun appel à igor-geo
@@ -82,7 +82,7 @@ describe("routes de la carte Igor Sport (porte des applications)", () => {
     // une séance effacée ne compte plus
     expect((await tel("DELETE", "/montre/seance/s-1")).status).toBe(200);
     const r2 = await (await tel("GET", "/montre/courses-faites")).json() as Lu;
-    expect(r2.faites).toEqual([{ id: "osm-r1", fois: 1, premiere: 1_796_100_000_000 }]);
+    expect(r2.faites).toEqual([{ id: "osm-r1", fois: 1, premiere: 1_796_100_000_000, seances: ["s-2"] }]);
   });
 
   it("igor-geo en panne : enCours vrai, rien de marqué lu", async () => {

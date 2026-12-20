@@ -5,7 +5,7 @@
  *   GET /montre/seances-carte  → {seances: [{id, famille, debut, depart: [lat, lon], trace: [[lat, lon]] ≤ 300}] ≤ 500}
  *                                 les plus récentes d'abord ; seulement les séances avec positions et d'une des cinq
  *                                 familles (une natation, une séance en salle : absentes) ; 5 décimales.
- *   GET /montre/courses-faites → {faites: [{id, fois, premiere: ms}], enCours}
+ *   GET /montre/courses-faites → {faites: [{id, fois, premiere: ms, seances: [id] ≤ 50}], enCours}
  *                                 une course des tuiles (OSM, igor-geo `/geo/sport/proches`, niveau « site ») est
  *                                 « faite » par une séance de la même famille dont la trace passe à moins de 40 m de
  *                                 60 % de ses points (la règle des pistes). COURSES_PAR_DEMANDE séances non lues par
@@ -132,9 +132,14 @@ export async function avancerCourses(c: CarnetMontre, geo: CarteSportGeo | undef
   return true;
 }
 
-export function lireCoursesFaites(c: CarnetMontre): Array<{ id: string; fois: number; premiere: number }> {
+/** Séances nommées par course faite (l'application ne pose pas leur départ : l'anneau or de la course le dit). */
+export const SEANCES_PAR_COURSE = 50;
+
+export function lireCoursesFaites(c: CarnetMontre): Array<{ id: string; fois: number; premiere: number; seances: string[] }> {
   tables(c);
-  return c.base.prepare("SELECT course AS id, COUNT(*) AS fois, MIN(debut) AS premiere FROM courses_faites GROUP BY course ORDER BY premiere ASC").all() as Array<{ id: string; fois: number; premiere: number }>;
+  const l = c.base.prepare("SELECT course AS id, COUNT(*) AS fois, MIN(debut) AS premiere FROM courses_faites GROUP BY course ORDER BY premiere ASC").all() as Array<{ id: string; fois: number; premiere: number }>;
+  const s = c.base.prepare("SELECT seance FROM courses_faites WHERE course = ? ORDER BY debut ASC, seance ASC LIMIT ?");
+  return l.map((f) => ({ ...f, seances: (s.all(f.id, SEANCES_PAR_COURSE) as Array<{ seance: string }>).map((x) => x.seance) }));
 }
 
 export function seancesCarte(c: CarnetMontre): Array<{ id: string; famille: Famille; debut: number; depart: Pt; trace: Pt[] }> {
