@@ -231,9 +231,25 @@ async def sport_tuiles_loop(geo) -> None:
             geo.diag("sport_tuiles", False, type(err).__name__)
 
 
+async def _en_fond(geo) -> None:
+    try:
+        await fabriquer(geo)
+    except asyncio.CancelledError:
+        raise
+    except Exception as err:  # noqa: BLE001 — l'état garde la dernière fabrication
+        _LOGGER.warning("Tuiles d'Igor Sport : %s", err)
+        geo.diag("sport_tuiles", False, type(err).__name__)
+
+
 @REGISTRY.call("sport_tuiles_fabriquer", vol.Schema({}), level="tout")
 async def sport_tuiles_fabriquer(geo, data):
-    return {"ok": True, **(await fabriquer(geo))}
+    """Lance une fabrication en fond (elle peut durer des heures) et rend l'état tout de suite ; `enCours` si une
+    fabrication tourne déjà (aucune deuxième n'est lancée)."""
+    t = geo.store.get("sport_tuiles_tache")
+    if t is not None and not t.done():
+        return {"ok": True, "lancee": False, "enCours": True, **lire_etat(geo)}
+    geo.store["sport_tuiles_tache"] = asyncio.create_task(_en_fond(geo))
+    return {"ok": True, "lancee": True, "enCours": True, **lire_etat(geo)}
 
 
 def _lecture(chemin: Path) -> sqlite3.Connection:

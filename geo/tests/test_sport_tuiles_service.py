@@ -2,6 +2,7 @@
 faux Overpass de la maison et un faux tippecanoe, tuiles servies, état, parcours proches. Sans réseau."""
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
 import os
@@ -211,3 +212,27 @@ def test_fabriquer_par_l_appel_niveau_tout(geo, monkeypatch):
             await c.close()
     assert run(go("carte")) == 403
     assert run(go("tout")) == 200
+
+
+def test_l_appel_lance_en_fond_et_repond_tout_de_suite(geo, monkeypatch):
+    monkeypatch.setenv("OVERPASS_LOCAL", LOCAL)
+    install(geo, Overpass())
+
+    async def go():
+        lent = asyncio.Event()
+
+        async def fab(g, **kw):
+            await lent.wait()
+            return T.lire_etat(g)
+        monkeypatch.setattr(T, "fabriquer", fab)
+        c = await client_for(geo)
+        try:
+            r1 = await (await c.post("/geo/call/sport_tuiles_fabriquer", json={}, headers=H("tout"))).json()
+            r2 = await (await c.post("/geo/call/sport_tuiles_fabriquer", json={}, headers=H("tout"))).json()
+            lent.set()
+            await asyncio.sleep(0)
+            return r1, r2
+        finally:
+            await c.close()
+    r1, r2 = run(go())
+    assert r1["lancee"] is True and r2["lancee"] is False and r2["enCours"] is True
