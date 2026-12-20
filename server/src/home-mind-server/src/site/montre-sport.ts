@@ -4,8 +4,10 @@
  * sentiers viennent d'igor-geo (OSM). Deux portes (montre-sport est monté par `lectures` d'app-montre.ts).
  *
  *   GET  /montre/casier       → {objets: [{id, nom, marque, place, sport, depuis, retire, km, heures, seances,
- *                                usurePct, palier: commun|rare|epique|legendaire}]}
- *                                (le palier se compte en km, en heures pour une montre : < 100, ≥ 100, ≥ 500, ≥ 1 000)
+ *                                departKm, departSeances, departHeures, usurePct, palier}], sets: [{id, nom, sport, objets, parDefaut}]}
+ *                                (le palier se compte en km, en heures pour une montre : < 100, ≥ 100, ≥ 500, ≥ 1 000 ;
+ *                                km, heures et séances comptent le départ d'un objet déjà utilisé ; une séance compte
+ *                                pour chaque objet porté : voir `equipementDe` de montre-bilan.ts)
  *   GET  /montre/collection   → {pistes: [{id, nom, sorte, niveau, couleur, seance, debut, fois}], sommets: [{id, nom, alt, lat, lon, seance, debut}],
  *                                total, saison, objectif, aTraiter, enCours}
  *     (une piste : descendue par une séance de ski ou de snowboard, la trace à moins de 40 m de 60 % de ses points ;
@@ -32,7 +34,7 @@ import type { Request, Response, Router } from "express";
 import { gunzipSync } from "node:zlib";
 import { z } from "zod";
 import type { CarnetMontre, SeanceLue } from "./montre-carnet.js";
-import { materielDe, type Materiel } from "./montre-bilan.js";
+import { totauxMateriel, type Casier, type ChoixSeances } from "./montre-bilan.js";
 import { dateLocale } from "./montre-calculs.js";
 import { ID_SEANCE } from "./montre-contrat.js";
 
@@ -66,20 +68,16 @@ export function palier(valeur: number): Palier {
 
 const un = (n: number) => Math.round(n * 10) / 10;
 
-/** Le casier : chaque objet avec ses km (ses heures pour une montre), son usure et son palier. */
-export function casier(materiel: readonly Materiel[], seances: readonly SeanceLue[], choix: ReadonlyMap<string, string>) {
-  const tot = new Map<string, { km: number; s: number; n: number }>(materiel.map((m) => [m.id, { km: 0, s: 0, n: 0 }]));
-  for (const s of seances) {
-    const m = materielDe(s, materiel, choix);
-    const t = m ? tot.get(m) : undefined;
-    if (t) { t.km += (s.distanceM ?? 0) / 1000; t.s += s.dureeS; t.n++; }
-  }
-  return materiel.map((m) => {
+/** Le casier : chaque objet avec ses km (ses heures pour une montre), départ compris, son usure et son palier. */
+export function casier(r: Casier, seances: readonly SeanceLue[], choix: ChoixSeances | ReadonlyMap<string, string>, tz: string) {
+  const tot = totauxMateriel(r, seances, choix, tz);
+  return r.materiel.map((m) => {
     const t = tot.get(m.id)!;
     const heures = un(t.s / 3600);
     return {
       id: m.id, nom: m.nom, marque: m.marque ?? null, place: m.place ?? "autre", sport: m.sport, depuis: m.depuis, retire: m.retire,
       km: un(t.km), heures, seances: t.n,
+      departKm: m.departKm ?? null, departSeances: m.departSeances ?? null, departHeures: m.departHeures ?? null,
       usurePct: m.kmMax ? un((t.km / m.kmMax) * 100) : null,
       palier: palier(m.place === "montre" ? heures : t.km),
     };
@@ -400,7 +398,7 @@ export interface SportPorte {
   cle: (req: Request) => string;
   corps: (req: Request) => unknown;
   fuseau: () => string;
-  choix: (c: CarnetMontre) => ReadonlyMap<string, string>;
+  choix: (c: CarnetMontre) => ChoixSeances;
   geo?: SportGeo;
   maison?: () => Promise<{ lat: number; lon: number } | undefined>;
 }
@@ -422,7 +420,8 @@ export function sportRoutes(router: Router, p: SportPorte): void {
     const c = p.carnet(req, res);
     if (!c) return;
     res.setHeader("Cache-Control", "private, no-store");
-    res.json({ objets: casier(c.lireReglages().materiel ?? [], c.lireSeances(p.now() + 86_400_000, 20_000), p.choix(c)) });
+    const r = c.lireReglages();
+    res.json({ objets: casier({ materiel: r.materiel ?? [], sets: r.sets ?? [] }, c.lireSeances(p.now() + 86_400_000, 20_000), p.choix(c), p.fuseau()), sets: r.sets ?? [] });
   });
 
   router.get("/montre/collection", async (req, res) => {

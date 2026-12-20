@@ -4,7 +4,7 @@
  * lui-même (niveau « site », au-dessus de « tout » : igor-geo y connaît la voiture).
  *
  * Jamais bloquante : igor-geo absent, sans météo (ni HERE ni Open-Meteo), en panne ou plus lent que 2 s donne `null`,
- * et le carnet répond quand même. Une réponse est gardée 5 minutes, un échec 1 minute (pour ne
+ * et le carnet répond quand même. Une réponse est gardée 2 minutes (la voiture roule), un échec 1 minute (pour ne
  * pas faire attendre 2 s chaque lecture du carnet tant qu'igor-geo ne répond pas). Seuls la
  * température, la condition et « bientôt » sortent d'ici : ni le lieu, ni la position.
  */
@@ -20,7 +20,7 @@ export interface MeteoVoiture {
 }
 
 export const METEO_DELAI_MS = 2000;
-export const METEO_GARDE_MS = 5 * 60_000;
+export const METEO_GARDE_MS = 2 * 60_000;
 export const METEO_ECHEC_MS = 60_000;
 const CONDITION = /^[a-z][a-z-]{0,29}$/;
 const CONTROLE = /[\u0000-\u001F\u007F-\u009F]/;

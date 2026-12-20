@@ -1,3 +1,14 @@
+## 0.98.4 — Les étapes du trajet dans le bon ordre, la météo de la voiture à jour
+
+- **Plusieurs étapes, la plus proche d'abord** : quand vous ajoutez des étapes à un trajet, Igor les range lui-même pour faire le moins de chemin depuis votre position jusqu'à la destination, même si la plus proche a été ajoutée en dernier.
+- **Les replacer depuis l'autoradio** : le bouton des étapes ouvre la liste ; ▲ et ▼ changent l'ordre, ✕ retire une étape, « Remettre l'ordre automatique » rend la main à Igor. Un ordre choisi à la main est gardé (une nouvelle étape va alors à la fin). Il faut la nouvelle version de l'application.
+- **La météo en haut de l'autoradio suit la voiture** : elle est redemandée toutes les 10 minutes en roulant, ou dès 2 km parcourus (avant : toutes les 30 minutes, ou après 3 km et 10 minutes), et le site la garde 2 minutes au lieu de 5.
+
+## 0.98.3 — Le casier compte tout votre matériel, et les sets
+
+- **Le casier d'Igor Sport compte tout ce que vous portez** : une sortie compte maintenant pour les chaussures **et** le sac, les bâtons, la montre… (un objet par place, le plus récent de ce sport), au lieu d'un seul objet. Vous pouvez faire des **sets** (« Trail long » : chaussures, sac 12 L, bâtons ; « Bivouac » : tente, matelas, duvet, réchaud), 10 au plus, dont un par défaut pour un sport ; dans la fiche d'une séance, changer de set ou cocher les objets un par un ; dans Sorties, « Je prends ce set » pour la sortie du jour. Un objet **déjà utilisé** peut partir de ses km, séances et heures d'avant Igor, et un objet **retiré** reste dans l'historique. Il faut la nouvelle version de l'application.
+- **La base de marques d'Igor** : les marques proposées dans le casier viennent d'une liste tenue par Igor (chaussures, sac, tente, matelas, réchaud, frontale, filtre, bâtons, vélo, ski, kayak…), au lieu d'une recherche libre dans Wikidata. Le logo ne vient que de cette liste et n'est pris que si son nom correspond ; sinon le nom est écrit dans le style d'Igor.
+
 ## 0.98.2 — Les API d'Igor, d'un coup d'œil
 
 - **« Les API d'Igor »** : depuis l'application (Réglages, téléphone du propriétaire), une page montre chaque service dont Igor se sert (Mistral, Mapbox, TomTom, HERE, Home Assistant…), s'il est réglé, ce qu'il allume (« Prix de chaque péage », « Trafic »…) et, sur demande, le résultat d'un essai gratuit : « OK », « clé refusée (401) », « injoignable »… Une clé qui ne marche plus éteint ses fonctions sur la page. Aucune clé n'est jamais montrée. Il faut la nouvelle version de l'application.

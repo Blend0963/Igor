@@ -30,7 +30,7 @@
  * Rien ici n'écrit ni ne journalise : une lecture rend l'objet, ou undefined.
  */
 import { z } from "zod";
-import { defisListeSchema, materielListeSchema, type Defi, type Materiel } from "./montre-bilan.js";
+import { defisListeSchema, materielListeSchema, setsListeSchema, type Defi, type Materiel, type SetMateriel } from "./montre-bilan.js";
 
 export const SPORTS = ["course", "trail", "marche", "randonnee", "velo", "vtt", "natation", "salle", "autre"] as const;
 export type Sport = (typeof SPORTS)[number];
@@ -270,6 +270,8 @@ export interface ReglagesMontre {
   /** Le matériel et les défis (site/montre-bilan.ts, croquis 145) ; absents : aucun. */
   materiel?: Materiel[];
   defis?: Defi[];
+  /** Les sets du casier (demande du 20 décembre) ; absents : aucun. */
+  sets?: SetMateriel[];
 }
 export const REGLAGES_DEFAUT: ReglagesMontre = { seuilHaut: 110, seuilBas: 40, minutes: 10, murRetour: false, motMatinVoix: false };
 
@@ -286,5 +288,6 @@ export const reglagesSchema = z.object({
   motMatinVoix: z.boolean().optional(),
   materiel: z.lazy(() => materielListeSchema).nullable().optional(),
   defis: z.lazy(() => defisListeSchema).nullable().optional(),
+  sets: z.lazy(() => setsListeSchema).nullable().optional(),
 }).strict();
 export type ChangementReglages = z.output<typeof reglagesSchema>;
