@@ -302,3 +302,18 @@ def test_overpass_local_admis(monkeypatch, v):
     monkeypatch.setenv("OVERPASS_LOCAL", v)
     assert relais.overpass_local() == v and relais.allowed(v)
     assert relais.overpass_urls()[0] == v
+
+
+def test_overpass_local_lu_dans_geo_env(data_dir, monkeypatch):
+    """Le réglage vit dans geo.env (comme les clés) : igor-geo le lit au démarrage et à chaque relecture."""
+    monkeypatch.setenv("OVERPASS_LOCAL", "")  # rendu tel quel après l'essai
+    from igor_geo.areas import relais
+    from igor_geo.core import Geo
+    with open(data_dir / "geo.env", "a", encoding="utf-8") as f:
+        f.write("OVERPASS_LOCAL=http://10.0.0.7/api/interpreter\n")
+    Geo(data_dir)
+    assert relais.overpass_local() == "http://10.0.0.7/api/interpreter"
+    (data_dir / "geo.env").write_text((data_dir / "geo.env").read_text(encoding="utf-8").replace("10.0.0.7", "10.0.0.8"), encoding="utf-8")
+    g = Geo(data_dir)
+    g.reload_env()
+    assert relais.overpass_local() == "http://10.0.0.8/api/interpreter"

@@ -114,6 +114,7 @@ class Geo:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._env_given = dict(env or {})  # ce que le lanceur impose (essais) : passe devant le fichier
         self._env = {**read_env(self.data_dir / "geo.env"), **self._env_given}
+        self._exporte_reglages()
         try:
             self.options: dict[str, Any] = json.loads((self.data_dir / "options.json").read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -157,10 +158,18 @@ class Geo:
         """La liste fermée des clés, réglée ou non : jamais une valeur, ni un morceau, ni sa longueur."""
         return [{"name": n, "label": label, "group": group, "set": bool(self._env.get(n))} for n, label, group in KEY_INFO]
 
+    def _exporte_reglages(self) -> None:
+        """Les réglages lus hors de Geo (relais.overpass_local, sans `geo` sous la main) passent par l'environnement
+        du processus : `OVERPASS_LOCAL` de geo.env (carte Igor Sport, 20 décembre 2026). Absent : rien ne change."""
+        v = self._env.get("OVERPASS_LOCAL")
+        if v is not None:
+            os.environ["OVERPASS_LOCAL"] = v
+
     def reload_env(self) -> None:
         """Relit geo.env à chaud (les adresses lisent les clés par opt() à chaque demande).
         Le secret partagé reste celui du démarrage."""
         self._env = {**read_env(self.data_dir / "geo.env"), **self._env_given}
+        self._exporte_reglages()
 
     def write_key(self, name: str, value: str | None) -> bool:
         """Remplace (ou efface, valeur vide ou None) une clé de la liste fermée dans geo.env,
