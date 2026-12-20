@@ -106,15 +106,23 @@ def instances() -> list[tuple[str, str]]:
 
 async def _overpass(geo, requete: str) -> Any:
     err: Exception | None = None
-    for url in P.OVERPASS:
+    for url in relais.overpass_urls():
         try:
             status, _h, body = await relais.fetch(geo, "POST", url, data={"data": requete}, cap=relais.OVERPASS_CAP, timeout=90)
         except NET as e:
             err = e
             continue
-        if status == 200:
-            return await asyncio.to_thread(json.loads, body)
-        err = ValueError(f"Overpass {status}")
+        if status != 200:
+            err = ValueError(f"Overpass {status}")
+            continue
+        try:  # une page d'erreur HTML ou un JSON coupé : la réponse suivante (jamais un 500, retour du 20 décembre)
+            data = await asyncio.to_thread(json.loads, body)
+        except ValueError:
+            err = ValueError("réponse illisible")
+            continue
+        if isinstance(data, dict):
+            return data
+        err = ValueError("réponse illisible")
     geo.diag("sorties", False, f"Overpass : {type(err).__name__ if err else '?'}")
     return None
 

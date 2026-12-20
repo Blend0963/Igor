@@ -3,6 +3,8 @@ lieux, sentiers et refuges inventés."""
 from __future__ import annotations
 
 import json
+
+import pytest
 import pathlib
 import xml.etree.ElementTree as ET
 
@@ -242,3 +244,61 @@ def test_la_lecture_finit_et_se_garde_si_le_demandeur_part(data_dir):
     r = run(go())
     assert len(appels) == 1 and r[0]["nom"] == "Proche"
     assert g.store["sorties_encours"] == {}
+
+
+# --- Carte Igor Sport (plan du 20 décembre 2026, tâche 1) : la fin du 500, l'Overpass de la maison en premier ---
+
+def test_overpass_html_donne_ok_false(data_dir):
+    g = _geo(data_dir)
+    install(g, lambda m, u, kw: FakeResponse(200, "<html><body>runtime error</body></html>"))
+    status, b = _get(g, "/geo/sorties", {"lat": "45.2", "lon": "5.7", "sport": "trail"})
+    assert status == 502 and b == {"ok": False, "error": "sentiers indisponibles"}
+
+
+def test_overpass_json_sans_elements_donne_liste_vide(data_dir):
+    g = _geo(data_dir)
+    install(g, lambda m, u, kw: FakeResponse(200, {"version": 0.6}))
+    status, b = _get(g, "/geo/sorties", {"lat": "45.2", "lon": "5.7", "sport": "trail"})
+    assert status == 200 and b["sorties"] == []
+
+
+def test_fiche_overpass_illisible_donne_404(data_dir):
+    g = _geo(data_dir)
+    install(g, lambda m, u, kw: FakeResponse(200, "pas du json"))
+    assert _get(g, "/geo/sortie/osm-r42")[0] == 404
+
+
+def test_overpass_local_essaye_en_premier(data_dir, monkeypatch):
+    monkeypatch.setenv("OVERPASS_LOCAL", "http://10.0.0.5:12345/api/interpreter")
+    g = _geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": []}))
+    assert _get(g, "/geo/sorties", {"lat": "45.2", "lon": "5.7", "sport": "trail"})[0] == 200
+    assert net.calls[0][1] == "http://10.0.0.5:12345/api/interpreter" and len(net.calls) == 1
+
+
+def test_overpass_local_en_panne_passe_aux_miroirs(data_dir, monkeypatch):
+    monkeypatch.setenv("OVERPASS_LOCAL", "http://192.168.1.9/api/interpreter")
+    g = _geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(504, "x") if "192.168" in u else FakeResponse(200, {"elements": []}))
+    assert _get(g, "/geo/sorties", {"lat": "45.2", "lon": "5.7", "sport": "trail"})[0] == 200
+    assert "192.168" in net.calls[0][1] and "overpass" in net.calls[1][1]
+
+
+@pytest.mark.parametrize("v", ["http://exemple.fr/api/interpreter", "http://localhost/api/interpreter",
+                               "http://8.8.8.8/api/interpreter", "http://u:p@10.0.0.5/api/interpreter",
+                               "http://10.0.0.5/autre", "ftp://10.0.0.5/api/interpreter", "https://osm.exemple.fr/api/interpreter",
+                               "http://172.32.0.1/api/interpreter", "http://osm/api/interpreter"])
+def test_overpass_local_refuse(monkeypatch, v):
+    from igor_geo.areas import relais
+    monkeypatch.setenv("OVERPASS_LOCAL", v)
+    assert relais.overpass_local() is None
+    assert relais.allowed(v) is False
+
+
+@pytest.mark.parametrize("v", ["http://10.45.1.2:12345/api/interpreter", "https://osm.lan/api/interpreter",
+                               "https://osm/api/interpreter", "https://172.16.0.4/api/interpreter"])
+def test_overpass_local_admis(monkeypatch, v):
+    from igor_geo.areas import relais
+    monkeypatch.setenv("OVERPASS_LOCAL", v)
+    assert relais.overpass_local() == v and relais.allowed(v)
+    assert relais.overpass_urls()[0] == v
