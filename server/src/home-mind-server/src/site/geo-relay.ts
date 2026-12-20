@@ -30,6 +30,8 @@ export const GEO_MIN_SECRET = 32;
 export const GEO_MAX_BODY = 2 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const CALL_TIMEOUT_MS = 60_000;
+/** What may take longer than 20 s: the services, and the Sorties (Overpass reads routes with their geometry). */
+const LONG_PATHS = ["/geo/call/", "/geo/sorties", "/geo/sortie/"];
 /** The most a question of the site's own (internal) may answer. */
 export const INTERNAL_MAX_ANSWER = 64 * 1024;
 /** What of the asker's request igor-geo is given. */
@@ -167,7 +169,7 @@ export class GeoRelay {
     headers["x-igor-geo-base"] = clean(base);
     const body = ask.method === "GET" || ask.method === "HEAD" ? undefined : (ask.body ?? Buffer.alloc(0));
     if (body) headers["content-length"] = String(body.length);
-    const delay = ask.path.startsWith("/geo/call/") ? (this.options.callTimeoutMs ?? CALL_TIMEOUT_MS) : (this.options.timeoutMs ?? TIMEOUT_MS);
+    const delay = LONG_PATHS.some((p) => ask.path.startsWith(p)) ? (this.options.callTimeoutMs ?? CALL_TIMEOUT_MS) : (this.options.timeoutMs ?? TIMEOUT_MS);
     return new Promise((resolve, reject) => {
       const request = (target.protocol === "https:" ? https : http).request({
         protocol: target.protocol, hostname: target.hostname, port: target.port || undefined,

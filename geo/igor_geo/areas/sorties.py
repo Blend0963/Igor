@@ -159,29 +159,50 @@ async def sorties_liste(geo, request):
     sport = q.get("sport", "")
     if sport not in S.SPORTS:
         raise GeoError("requête refusée")
-    cle = f"liste:{sport}:{round(lat, 1)}:{round(lon, 1)}:{int(rayon)}"
-    toutes = _lu(geo, cle, CACHE_LISTE_S)
+    toutes = await _toutes(geo, sport, lat, lon, rayon)
     if toutes is None:
-        dlat = rayon / 111.0
-        dlon = rayon / (111.0 * max(0.1, math.cos(math.radians(lat))))
-        cl, cn = round(lat, 1), round(lon, 1)
-        bbox = (cl - dlat, cn - dlon, cl + dlat, cn + dlon)
-        data = await _overpass(geo, S.requete(sport, bbox))
-        if data is None:
-            return _ok({"ok": False, "error": "sentiers indisponibles"}, 502)
-        toutes = [x for x in (S.analyser(e) for e in (data.get("elements") or [])[:400] if isinstance(data, dict)) if x]
-        for i, (nom, base) in enumerate(instances()):
-            if sport not in ("randonnee", "trekking", "trail", "vtt", "velo"):
-                break
-            g = await _geotrek(geo, i, nom, base, "/api/v2/trek/", {"in_bbox": f"{bbox[1]:.4f},{bbox[0]:.4f},{bbox[3]:.4f},{bbox[2]:.4f}", "language": "fr", "page_size": 50})
-            toutes += S.geotrek(g, i, nom)
-        for s in toutes:  # la fiche n'a pas à redemander ce qui vient d'être lu
-            _garde(geo, f"sortie:{s['id']}", s)
-        _garde(geo, cle, toutes)
-        geo.diag("sorties", True, f"{len(toutes)} sortie(s)")
+        return _ok({"ok": False, "error": "sentiers indisponibles"}, 502)
     rangees = sorted(toutes, key=lambda s: S.dist_m([lat, lon], s["depart"]))[:SORTIES_MAX]
     credits = [CREDIT_OSM] + sorted({s["source"] for s in rangees if s["source"] != "osm"})
     return _ok({"ok": True, "sorties": [_publique(s, lat, lon, allure, sport) for s in rangees], "credits": credits})
+
+
+async def _toutes(geo, sport: str, lat: float, lon: float, rayon: float) -> list[dict] | None:
+    """Les sorties d'une case, lues une fois. Overpass peut mettre plus que le délai du site (20 s) : la lecture est
+    une tâche à part, protégée (shield), qui finit et se garde même si celui qui l'attendait est parti ; la question
+    suivante la rejoint ou la trouve gardée, au lieu de tout relancer et d'échouer encore (retour du 20 décembre)."""
+    cle = f"liste:{sport}:{round(lat, 1)}:{round(lon, 1)}:{int(rayon)}"
+    deja = _lu(geo, cle, CACHE_LISTE_S)
+    if deja is not None:
+        return deja
+    encours: dict[str, asyncio.Task] = geo.store.setdefault("sorties_encours", {})
+    tache = encours.get(cle)
+    if tache is None:
+        tache = asyncio.ensure_future(_lire(geo, cle, sport, lat, lon, rayon))
+        encours[cle] = tache
+        tache.add_done_callback(lambda _t: encours.pop(cle, None))
+    return await asyncio.shield(tache)
+
+
+async def _lire(geo, cle: str, sport: str, lat: float, lon: float, rayon: float) -> list[dict] | None:
+    dlat = rayon / 111.0
+    dlon = rayon / (111.0 * max(0.1, math.cos(math.radians(lat))))
+    cl, cn = round(lat, 1), round(lon, 1)
+    bbox = (cl - dlat, cn - dlon, cl + dlat, cn + dlon)
+    data = await _overpass(geo, S.requete(sport, bbox))
+    if data is None:
+        return None
+    toutes = [x for x in (S.analyser(e) for e in (data.get("elements") or [])[:400] if isinstance(data, dict)) if x]
+    for i, (nom, base) in enumerate(instances()):
+        if sport not in ("randonnee", "trekking", "trail", "vtt", "velo"):
+            break
+        g = await _geotrek(geo, i, nom, base, "/api/v2/trek/", {"in_bbox": f"{bbox[1]:.4f},{bbox[0]:.4f},{bbox[3]:.4f},{bbox[2]:.4f}", "language": "fr", "page_size": 50})
+        toutes += S.geotrek(g, i, nom)
+    for s in toutes:  # la fiche n'a pas à redemander ce qui vient d'être lu
+        _garde(geo, f"sortie:{s['id']}", s)
+    _garde(geo, cle, toutes)
+    geo.diag("sorties", True, f"{len(toutes)} sortie(s)")
+    return toutes
 
 
 async def _sortie(geo, sid: str) -> dict | None:

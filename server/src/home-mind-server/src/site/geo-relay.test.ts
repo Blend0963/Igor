@@ -227,6 +227,9 @@ describe("the browser's door to igor-geo (/site/geo)", () => {
     expect(r.status).toBe(502);
     expect(JSON.parse(r.body).error).toMatch(/carte/);
     expect((await raw(origin, "POST", "/site/geo/call/slow", { ...who("carte"), "x-igor-site": "1" }, "{}")).status).toBe(200);
+    // Les Sorties lisent Overpass (relations avec leur géométrie) : plus de 20 s n'est pas rare (retour du 20 décembre).
+    expect((await raw(origin, "GET", "/site/geo/sorties/slow", who("carte"))).status).toBe(200);
+    expect((await raw(origin, "GET", "/site/geo/sortie/osm-r1/slow", who("carte"))).status).toBe(200);
   });
 
   it("answers 503 « carte indisponible » without its secret", async () => {

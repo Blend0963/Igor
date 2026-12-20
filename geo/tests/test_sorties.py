@@ -191,3 +191,54 @@ def test_ski_de_randonnee_compte_la_montee():
     plat = S.temps_estime(10, 0, None, "ski_rando")
     assert S.temps_estime(10, 1000, None, "ski_rando") > plat
     assert S.temps_estime(10, 0, None, "ski_fond") < plat
+
+
+def test_deux_questions_en_meme_temps_une_seule_lecture(data_dir):
+    """Overpass est lent : la deuxième question rejoint la lecture en cours au lieu d'en relancer une."""
+    import asyncio
+    from igor_geo.areas import sorties as A
+    g = _geo(data_dir)
+    appels = []
+
+    async def lent(geo, requete):
+        appels.append(requete)
+        await asyncio.sleep(0.05)
+        return {"elements": [relation(rid=1, nom="Proche")]}
+
+    async def go():
+        vieux = A._overpass
+        A._overpass = lent
+        try:
+            return await asyncio.gather(A._toutes(g, "course", 45.105, 5.705, 15.0), A._toutes(g, "course", 45.105, 5.705, 15.0))
+        finally:
+            A._overpass = vieux
+    a, b = run(go())
+    assert len(appels) == 1 and a == b and a[0]["nom"] == "Proche"
+
+
+def test_la_lecture_finit_et_se_garde_si_le_demandeur_part(data_dir):
+    """Le site coupe à 20 s : la lecture continue quand même et la question suivante trouve la réponse gardée."""
+    import asyncio
+    from igor_geo.areas import sorties as A
+    g = _geo(data_dir)
+    appels = []
+
+    async def lent(geo, requete):
+        appels.append(requete)
+        await asyncio.sleep(0.05)
+        return {"elements": [relation(rid=1, nom="Proche")]}
+
+    async def go():
+        vieux = A._overpass
+        A._overpass = lent
+        try:
+            attente = asyncio.ensure_future(A._toutes(g, "course", 45.105, 5.705, 15.0))
+            await asyncio.sleep(0.01)
+            attente.cancel()  # le site a coupé
+            await asyncio.sleep(0.1)
+            return await A._toutes(g, "course", 45.105, 5.705, 15.0)
+        finally:
+            A._overpass = vieux
+    r = run(go())
+    assert len(appels) == 1 and r[0]["nom"] == "Proche"
+    assert g.store["sorties_encours"] == {}
