@@ -214,29 +214,6 @@ def vignette(reponse: Any) -> str | None:
 
 # ----- Croquis 149 E : la marque cherchée (Wikidata), le produit d'un code-barres -----
 
-def marques(reponse: Any) -> list[dict]:
-    """Les marques d'une recherche wbsearchentities : {nom, qid, description}, sans doublon de nom, 8 au plus."""
-    try:
-        res = reponse["search"]
-    except (TypeError, KeyError):
-        return []
-    if not isinstance(res, list):
-        return []
-    vus: set[str] = set()
-    out: list[dict] = []
-    for x in res:
-        if not isinstance(x, dict) or not QID.match(str(x.get("id", ""))):
-            continue
-        nom = texte(x.get("label"), 40)
-        if len(nom) < 2 or nom.lower() in vus:
-            continue
-        vus.add(nom.lower())
-        out.append({"nom": nom, "qid": str(x["id"]), "description": texte(x.get("description"), 80)})
-        if len(out) >= MARQUES_MAX:
-            break
-    return out
-
-
 def code_barre(v: Any) -> str | None:
     """Un code EAN-8, UPC-A, EAN-13 ou GTIN-14 dont la clé est juste ; None sinon."""
     s = str(v or "").strip()

@@ -8,10 +8,15 @@ Niveau « carte » (comptées dans le budget horaire d'un invité, `app.py`) :
                                     en fond (2 à la fois), la réponse dit `pending` avec la vieille copie s'il y en a.
   GET /geo/sommets?bbox=w,s,e,n   → {ok, lieux: [{id, sorte: sommet|col|refuge, nom, alt, lat, lon}] ≤ 200, pending?}
                                     (boîte de 0,5° au plus ; cases de 0,25° gardées 60 jours ; même attente en fond)
-  GET /geo/marque/logo?nom=       → image/png (256 px), sinon 404 `inconnu` : Wikidata (recherche du nom, propriété
-                                    P154) puis la vignette de Wikimedia Commons ; gardé 90 jours, un nom sans logo 7.
-  GET /geo/marque/cherche?q=      → {ok, marques: [{nom, qid, description}] ≤ 8} : la recherche de Wikidata (casier,
-                                    croquis 149 E), gardée 60 jours.
+  GET /geo/marque/logo?nom=       → image/png (256 px), sinon 404 `inconnu` : seulement une marque de la base d'Igor
+                                    (`marques_base.py`, 20 décembre 2026) ; son logo P154 de Wikidata (voir la base
+                                    pour la vérification par libellé) puis la vignette de Wikimedia Commons ; gardé
+                                    90 jours, une marque sans logo 7. Un nom hors de la base : 404 sans réseau.
+  GET /geo/marque/cherche?q=[&sorte=&sport=] → {ok, marques: [{nom, qid | null, description}] ≤ 8} : dans la base
+                                    d'Igor (plus la recherche libre de Wikidata), sans réseau ; description = les
+                                    sortes de matériel.
+  GET /geo/marques[?sorte=&sport=&q=] → {ok, sortes: [{id, nom}], marques: [{nom, sortes, sports}] ≤ 40} : la base
+                                    d'Igor par sorte de matériel et par sport (400 `filtre` pour une valeur inconnue).
   GET /geo/produit?code=          → {ok, produit: {nom, marque} | null, source?} : le code-barres (clé vérifiée) chez
                                     Open Products Facts, puis UPCitemdb (essai sans clé, 100 par jour) ; gardé 60 jours,
                                     un code inconnu 30.
@@ -36,6 +41,7 @@ import trails as T
 
 from ..registry import REGISTRY
 from .. import sport as SP
+from .. import marques_base as MB
 from . import relais
 from .lieux import _tile
 
@@ -187,14 +193,24 @@ async def _json(geo, url: str, params: dict) -> Any:
 
 
 async def _chercher_logo(geo, nom: str) -> bytes:
-    wd = f"https://{relais.WIKIDATA_HOST}/w/api.php"
-    r = await _json(geo, wd, {"action": "wbsearchentities", "search": nom, "language": "fr", "uselang": "fr",
-                              "type": "item", "limit": "5", "format": "json"})
-    ids = [str(x.get("id")) for x in (r or {}).get("search", []) if isinstance(x, dict) and str(x.get("id", "")).startswith("Q")][:5]
-    if not ids:
+    """Le logo d'une marque de la base d'Igor seulement (marques_base.py) ; b"" sans logo."""
+    f = MB.fiche(nom)
+    if not f:
         return b""
-    ents = await _json(geo, wd, {"action": "wbgetentities", "ids": "|".join(ids), "props": "claims", "format": "json"})
-    choix = SP.fichier_logo(ents, ids)
+    wd = f"https://{relais.WIKIDATA_HOST}/w/api.php"
+    choix = None
+    if f["qid"]:
+        ents = await _json(geo, wd, {"action": "wbgetentities", "ids": f["qid"], "props": "claims|labels", "languages": "fr|en", "format": "json"})
+        if MB.libelle_correspond(ents, f["qid"], f["nom"]):
+            choix = SP.fichier_logo(ents, [f["qid"]])
+    if not choix:
+        r = await _json(geo, wd, {"action": "wbsearchentities", "search": f["nom"], "language": "fr", "uselang": "fr",
+                                  "type": "item", "limit": "5", "format": "json"})
+        ids = MB.exacts(r, f["nom"])
+        if not ids:
+            return b""
+        ents = await _json(geo, wd, {"action": "wbgetentities", "ids": "|".join(ids), "props": "claims", "format": "json"})
+        choix = SP.fichier_logo(ents, ids)
     if not choix:
         return b""
     info = await _json(geo, relais.COMMONS_API_URL, {"action": "query", "titles": f"File:{choix[1]}", "prop": "imageinfo",
@@ -211,6 +227,9 @@ async def marque_logo(geo, request):
     nom = SP.nom_marque(request.query.get("nom", ""))
     if nom is None:
         return _ok({"ok": False, "error": "nom"}, 400)
+    if MB.fiche(nom) is None:
+        # Hors de la base d'Igor : jamais de recherche libre, l'application écrit le nom.
+        return _ok({"ok": False, "error": "inconnu"}, 404)
     db = await asyncio.to_thread(_db, geo)
     png = await asyncio.to_thread(db.logo, nom, P.now())
     if png is None:
@@ -227,22 +246,28 @@ async def marque_logo(geo, request):
 
 @REGISTRY.route("GET", "/geo/marque/cherche", level="carte")
 async def marque_cherche(geo, request):
+    """La base de marques d'Igor (plus la recherche libre de Wikidata) : même forme qu'avant, sans réseau."""
     q = SP.nom_marque(request.query.get("q", ""))
     if q is None:
         return _ok({"ok": False, "error": "q"}, 400)
-    db = await asyncio.to_thread(_db, geo)
-    l = await asyncio.to_thread(db.lire, "marques", q, P.now())
-    if l is None:
-        try:
-            r = await _json(geo, f"https://{relais.WIKIDATA_HOST}/w/api.php", {
-                "action": "wbsearchentities", "search": q, "language": "fr", "uselang": "fr", "type": "item",
-                "limit": "12", "format": "json"})
-        except NET:
-            geo.diag("marques", False, "Wikidata injoignable")
-            return _ok({"ok": False, "error": "indisponible"}, 503)
-        l = SP.marques(r)
-        await asyncio.to_thread(db.garder, "marques", q, len(l), l, P.now())
-    return _ok({"ok": True, "marques": l})
+    sorte = request.query.get("sorte") or None
+    sport = request.query.get("sport") or None
+    if (sorte and sorte not in MB.SORTES) or (sport and sport not in MB.SPORTS):
+        return _ok({"ok": False, "error": "filtre"}, 400)
+    l = MB.liste(sorte, sport, q)[:SP.MARQUES_MAX]
+    return _ok({"ok": True, "marques": [{"nom": m["nom"], "qid": m["qid"], "description": ", ".join(MB.SORTES[x] for x in m["sortes"])} for m in l]})
+
+
+@REGISTRY.route("GET", "/geo/marques", level="carte")
+async def marques_base(geo, request):
+    """La base de marques d'Igor, par sorte de matériel et par sport (facultatifs)."""
+    sorte = request.query.get("sorte") or None
+    sport = request.query.get("sport") or None
+    q = request.query.get("q") or None
+    if (sorte and sorte not in MB.SORTES) or (sport and sport not in MB.SPORTS) or (q is not None and SP.nom_marque(q) is None):
+        return _ok({"ok": False, "error": "filtre"}, 400)
+    return _ok({"ok": True, "sortes": [{"id": k, "nom": v} for k, v in MB.SORTES.items()],
+                "marques": [{"nom": m["nom"], "sortes": m["sortes"], "sports": m["sports"]} for m in MB.liste(sorte, sport, q)]})
 
 
 @REGISTRY.route("GET", "/geo/produit", level="carte")

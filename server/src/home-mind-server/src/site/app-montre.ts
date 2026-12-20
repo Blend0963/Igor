@@ -130,6 +130,7 @@ import { lireEtiquette } from "./montre-etiquettes.js";
 import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.js";
 import { passagesRoute } from "./montre-passages.js";
 import { lirePistesGeo, lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
+import { equipementRoutes } from "./montre-equipement.js";
 import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
 /** Le plus gros corps d'un envoi de la montre (une séance de 5 000 points tient en ~400 Ko). */
@@ -336,7 +337,7 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     const r = c.lireReglages();
     const seances = c.lireSeances(Date.UTC(annee + 1, 0, 2), 20_000);
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(bilanAnnee(seances, annee, fuseau(), { materiel: r.materiel ?? [], defis: r.defis ?? [] }, new ChoixMateriel(c.base).tous()));
+    res.json(bilanAnnee(seances, annee, fuseau(), { materiel: r.materiel ?? [], sets: r.sets ?? [], defis: r.defis ?? [] }, new ChoixMateriel(c.base).tous()));
   });
 
   router.post("/montre/seance/:id/materiel", (req, res) => {
@@ -383,6 +384,8 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
     carnet, now, cle: cleQuota, corps, fuseau, choix: (c) => new ChoixMateriel(c.base).tous(),
     ...(p.montre?.sport ? { geo: p.montre.sport } : {}), ...(p.montre?.maison ? { maison: p.montre.maison } : {}),
   });
+  // Le casier, partie 2 : l'équipement d'une séance et le set prévu (montre-equipement.ts).
+  equipementRoutes(router, { carnet, now, cle: cleQuota, corps, fuseau, log: p.log });
 
   router.post("/montre/effacer-tout", (req, res) => {
     const c = carnet(req, res);

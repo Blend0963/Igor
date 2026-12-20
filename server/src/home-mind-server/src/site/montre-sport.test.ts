@@ -59,9 +59,10 @@ describe("calculs d'Igor Sport", () => {
       { id: "w", nom: "Montre", sport: "course", depuis: 0, kmMax: null, retire: false, place: "montre" },
     ];
     const s = (id: string, km: number) => ({ id, debut: 1000, dureeS: 360_000, distanceM: km * 1000, categorie: "course" } as unknown as SeanceLue);
-    const r = casier(mat, [s("a", 120), s("b", 30)], new Map([["b", "w"]]));
+    // « a » : un objet par place (chaussures et montre) ; « b » : la montre seule, choisie (ancien choix d'un objet).
+    const r = casier({ materiel: mat }, [s("a", 120), s("b", 30)], new Map([["b", "w"]]), "Europe/Paris");
     expect(r[0]).toMatchObject({ km: 120, palier: "rare", usurePct: 15, marque: "Marque", place: "pieds", seances: 1 });
-    expect(r[1]).toMatchObject({ km: 30, heures: 100, palier: "rare", marque: null });
+    expect(r[1]).toMatchObject({ km: 150, heures: 200, seances: 2, palier: "rare", marque: null, departKm: null });
   });
   it("un sommet à moins de 60 m d'un segment est atteint, pas un col ni un sommet loin", () => {
     const t = traceDe(trace({ secondes: 1800 })).map((p) => [p[0], p[1]] as [number, number]);

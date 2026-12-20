@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bilanAnnee, kmMateriel, materielDe, type Materiel } from "./montre-bilan.js";
+import { bilanAnnee, equipementDe, kmMateriel, type Materiel } from "./montre-bilan.js";
 import type { SeanceLue } from "./montre-carnet.js";
 
 const J = 86_400_000;
@@ -12,18 +12,18 @@ const chaussures: Materiel = { id: "m1", nom: "Chaussures A", sport: "course", d
 describe("matériel, défis, bilan", () => {
   it("les km du matériel comptent ses séances depuis sa date", () => {
     const seances = [s("a", T0, 10), s("b", T0 + 6 * J, 12), s("c", T0 + 7 * J, 8, "velo")];
-    expect(kmMateriel([chaussures], seances, new Map())).toEqual([{ id: "m1", km: 12, usurePct: 1.5 }]);
+    expect(kmMateriel({ materiel: [chaussures] }, seances, new Map(), "Europe/Paris")).toEqual([{ id: "m1", km: 12, usurePct: 1.5 }]);
   });
   it("un choix explicite passe avant le matériel par défaut ; un matériel retiré n'est plus pris par défaut", () => {
     const autre: Materiel = { ...chaussures, id: "m2", depuis: T0 + 20 * J };
     const seances = [s("b", T0 + 25 * J, 12), s("d", T0 + 26 * J, 5)];
-    expect(materielDe(seances[0], [chaussures, autre], new Map())).toBe("m2");
-    expect(materielDe(seances[0], [chaussures, autre], new Map([["b", "m1"]]))).toBe("m1");
-    expect(materielDe(seances[1], [chaussures, { ...autre, retire: true }], new Map())).toBe("m1");
+    expect(equipementDe(seances[0], { materiel: [chaussures, autre] }, new Map()).objets).toEqual(["m2"]);
+    expect(equipementDe(seances[0], { materiel: [chaussures, autre] }, new Map([["b", "m1"]])).objets).toEqual(["m1"]);
+    expect(equipementDe(seances[1], { materiel: [chaussures, { ...autre, retire: true }] }, new Map()).objets).toEqual(["m1"]);
   });
   it("usure 100 % à kmMax", () => {
     const seances = [s("a", T0 + 6 * J, 800)];
-    expect(kmMateriel([chaussures], seances, new Map())[0].usurePct).toBe(100);
+    expect(kmMateriel({ materiel: [chaussures] }, seances, new Map(), "Europe/Paris")[0].usurePct).toBe(100);
   });
   it("défi « tout » additionne tous les sports", () => {
     const seances = [s("a", T0, 10), s("b", T0 + J, 30, "velo")];

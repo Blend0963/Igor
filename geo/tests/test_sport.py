@@ -9,6 +9,7 @@ import zlib
 from conftest import H, client_for, run
 from fake_net import FakeResponse, install
 from igor_geo import sport as SP
+from igor_geo import marques_base as MB
 
 
 def way(wid, points, **tags):
@@ -213,8 +214,8 @@ def test_logo_trouve_garde_et_servi_en_png(data_dir):
     def answer(m, u, kw):
         p = kw.get("params") or {}
         if "wikidata.org" in u and p.get("action") == "wbsearchentities":
-            assert p.get("search") == "salomon"
-            return FakeResponse(200, {"search": [{"id": "Q1"}, {"id": "Q2"}]})
+            assert p.get("search") == "Salomon"
+            return FakeResponse(200, {"search": [{"id": "Q1", "label": "Salomon"}, {"id": "Q2", "label": "Salomon"}, {"id": "Q3", "label": "Salomon Brothers"}]})
         if "wikidata.org" in u and p.get("action") == "wbgetentities":
             return FakeResponse(200, {"entities": {"Q1": {"claims": {}}, "Q2": {"claims": {"P154": [{"mainsnak": {"datavalue": {"value": "Logo.svg"}}}]}}}})
         if "commons.wikimedia.org" in u:
@@ -231,13 +232,57 @@ def test_logo_trouve_garde_et_servi_en_png(data_dir):
     assert st == 200 and body == image and len(net.calls) == n  # gardé
 
 
-def test_logo_inconnu_404_et_retenu(data_dir):
+def test_logo_hors_de_la_base_404_sans_reseau(data_dir):
     g = _geo(data_dir)
     net = install(g, lambda m, u, kw: FakeResponse(200, {"search": []}))
     assert _get(g, "/geo/marque/logo", {"nom": "Marque Inventée"})[0] == 404
+    assert len(net.calls) == 0
+
+
+def test_logo_sans_libelle_exact_404_et_retenu(data_dir):
+    g = _geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"search": [{"id": "Q9", "label": "Hoka One One Inc. (homonyme)"}]}))
+    assert _get(g, "/geo/marque/logo", {"nom": "Hoka"})[0] == 404
     n = len(net.calls)
-    assert _get(g, "/geo/marque/logo", {"nom": "Marque Inventée"})[0] == 404
+    assert _get(g, "/geo/marque/logo", {"nom": "hoka"})[0] == 404
     assert len(net.calls) == n
+
+
+def test_logo_qid_connu_verifie_par_son_libelle(data_dir):
+    g = _geo(data_dir)
+    image = png()
+    vus = []
+
+    def answer(m, u, kw):
+        p = kw.get("params") or {}
+        vus.append(p.get("action") or u)
+        if p.get("action") == "wbgetentities" and p.get("ids") == "Q483915":
+            return FakeResponse(200, {"entities": {"Q483915": {"labels": {"en": {"value": "Nike"}},
+                                      "claims": {"P154": [{"mainsnak": {"datavalue": {"value": "Logo Nike.svg"}}}]}}}})
+        if "commons" in u:
+            assert p.get("titles") == "File:Logo Nike.svg"
+            return FakeResponse(200, {"query": {"pages": {"1": {"imageinfo": [{"thumburl": "https://upload.wikimedia.org/n.png"}]}}}})
+        if u.startswith("https://upload.wikimedia.org/"):
+            return FakeResponse(200, image)
+        raise AssertionError(u)
+    install(g, answer)
+    st, ct, body = _get(g, "/geo/marque/logo", {"nom": "Nike"}, raw=True)
+    assert st == 200 and body == image and "wbsearchentities" not in vus
+
+
+def test_logo_qid_dont_le_libelle_ne_correspond_pas_n_est_pas_pris(data_dir):
+    g = _geo(data_dir)
+
+    def answer(m, u, kw):
+        p = kw.get("params") or {}
+        if p.get("action") == "wbgetentities" and p.get("ids") == "Q483915":
+            return FakeResponse(200, {"entities": {"Q483915": {"labels": {"fr": {"value": "Autre chose"}},
+                                      "claims": {"P154": [{"mainsnak": {"datavalue": {"value": "Faux.svg"}}}]}}}})
+        if p.get("action") == "wbsearchentities":
+            return FakeResponse(200, {"search": []})
+        raise AssertionError(u)
+    install(g, answer)
+    assert _get(g, "/geo/marque/logo", {"nom": "Nike"})[0] == 404
 
 
 def test_logo_pas_png_refuse(data_dir):
@@ -246,14 +291,14 @@ def test_logo_pas_png_refuse(data_dir):
     def answer(m, u, kw):
         p = kw.get("params") or {}
         if p.get("action") == "wbsearchentities":
-            return FakeResponse(200, {"search": [{"id": "Q2"}]})
+            return FakeResponse(200, {"search": [{"id": "Q2", "label": "Hoka"}]})
         if p.get("action") == "wbgetentities":
             return FakeResponse(200, {"entities": {"Q2": {"claims": {"P154": [{"mainsnak": {"datavalue": {"value": "L.svg"}}}]}}}})
         if "commons" in u:
             return FakeResponse(200, {"query": {"pages": {"1": {"imageinfo": [{"thumburl": "https://upload.wikimedia.org/l.png"}]}}}})
         return FakeResponse(200, b"<html>pas une image</html>")
     install(g, answer)
-    assert _get(g, "/geo/marque/logo", {"nom": "Essai"})[0] == 404
+    assert _get(g, "/geo/marque/logo", {"nom": "Hoka"})[0] == 404
 
 
 def test_logo_nom_refuse(data_dir):
@@ -265,20 +310,20 @@ def test_logo_nom_refuse(data_dir):
 
 # ----- croquis 149 E : la marque cherchée, le code-barres lu -----
 
-def test_marques_d_une_recherche_wikidata():
-    r = {"search": [
-        {"id": "Q1", "label": "Salomon", "description": "fabricant d'articles de sport"},
-        {"id": "Q2", "label": "salomon", "description": "doublon"},
-        {"id": "Q3", "label": "Salomon\u202e Brothers", "description": "x" * 200},
-        {"id": "P9", "label": "Pas un élément"},
-        {"id": "Q4"},
-    ]}
-    m = SP.marques(r)
-    assert [x["qid"] for x in m] == ["Q1", "Q3"]
-    assert m[0] == {"nom": "Salomon", "qid": "Q1", "description": "fabricant d'articles de sport"}
-    assert "\u202e" not in m[1]["nom"] and len(m[1]["description"]) <= 80
-    assert SP.marques(None) == [] and SP.marques({"search": "x"}) == []
-    assert len(SP.marques({"search": [{"id": f"Q{i}", "label": f"M{i}"} for i in range(30)]})) == SP.MARQUES_MAX
+def test_base_de_marques_d_igor():
+    for n, q, so, sp in MB.MARQUES:
+        assert SP.nom_marque(n) is not None, n
+        assert q is None or MB.QID.match(q), n
+        assert so and all(x in MB.SORTES for x in so), n
+        assert sp and all(x in MB.SPORTS for x in sp), n
+    assert len({MB.plier(n) for n, *_ in MB.MARQUES}) == len(MB.MARQUES)  # aucun doublon
+    assert MB.fiche("volkl")["nom"] == "Völkl" and MB.fiche("Inventée") is None
+    tentes = [m["nom"] for m in MB.liste(sorte="tente")]
+    assert "MSR" in tentes and "Hoka" not in tentes
+    assert [m["nom"] for m in MB.liste(q="sal")][0] == "Salomon"
+    assert MB.liste(sorte="kayak", sport="velo") == []
+    assert MB.exacts({"search": [{"id": "Q1", "label": "Petzl"}, {"id": "Q2", "label": "Petzl SA"}, {"id": "P3", "label": "Petzl"}]}, "petzl") == ["Q1"]
+    assert MB.exacts("illisible", "x") == [] and MB.libelle_correspond({}, "Q1", "x") is False
 
 
 def test_code_barre_verifie():
@@ -300,19 +345,19 @@ def test_produit_lu_des_deux_sources():
     assert SP.produit_upc({"code": "OK", "items": []}) is None and SP.produit_upc("x") is None
 
 
-def test_marque_cherche_et_gardee(data_dir):
+def test_marque_cherchee_dans_la_base_sans_reseau(data_dir):
     g = _geo(data_dir)
-
-    def answer(m, u, kw):
-        p = kw.get("params") or {}
-        assert "wikidata.org" in u and p.get("action") == "wbsearchentities" and p.get("search") == "salo"
-        return FakeResponse(200, {"search": [{"id": "Q1", "label": "Salomon", "description": "fabricant"}]})
-    net = install(g, answer)
+    net = install(g, lambda m, u, kw: FakeResponse(500, {}))
     st, b = _get(g, "/geo/marque/cherche", {"q": "Salo"})
-    assert st == 200 and b["ok"] and b["marques"][0]["nom"] == "Salomon"
-    n = len(net.calls)
-    assert _get(g, "/geo/marque/cherche", {"q": "salo"})[1]["marques"][0]["qid"] == "Q1" and len(net.calls) == n
+    assert st == 200 and b["ok"] and b["marques"][0] == {"nom": "Salomon", "qid": None, "description": "Chaussures, Vêtements, Sac, Bâtons, Ski"}
+    assert _get(g, "/geo/marque/cherche", {"q": "ni", "sport": "course"})[1]["marques"][0]["qid"] == "Q483915"
     assert _get(g, "/geo/marque/cherche", {"q": "<"})[0] == 400
+    assert _get(g, "/geo/marque/cherche", {"q": "sa", "sorte": "fusee"})[0] == 400
+    st, b = _get(g, "/geo/marques", {"sorte": "rechaud"})
+    assert st == 200 and {m["nom"] for m in b["marques"]} == {"MSR", "Jetboil", "Primus", "Optimus"}
+    assert {"id": "couchage", "nom": "Sac de couchage"} in b["sortes"]
+    assert _get(g, "/geo/marques", {"sport": "golf"})[0] == 400
+    assert len(net.calls) == 0
 
 
 def test_produit_open_products_facts_puis_upcitemdb(data_dir):
