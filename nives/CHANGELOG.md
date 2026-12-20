@@ -1,7 +1,8 @@
-## 0.98.4 — Les étapes du trajet, dans le bon ordre
+## 0.98.4 — Les étapes du trajet dans le bon ordre, la météo de la voiture à jour
 
 - **Plusieurs étapes, la plus proche d'abord** : quand vous ajoutez des étapes à un trajet, Igor les range lui-même pour faire le moins de chemin depuis votre position jusqu'à la destination, même si la plus proche a été ajoutée en dernier.
 - **Les replacer depuis l'autoradio** : le bouton des étapes ouvre la liste ; ▲ et ▼ changent l'ordre, ✕ retire une étape, « Remettre l'ordre automatique » rend la main à Igor. Un ordre choisi à la main est gardé (une nouvelle étape va alors à la fin). Il faut la nouvelle version de l'application.
+- **La météo en haut de l'autoradio suit la voiture** : elle est redemandée toutes les 10 minutes en roulant, ou dès 2 km parcourus (avant : toutes les 30 minutes, ou après 3 km et 10 minutes), et le site la garde 2 minutes au lieu de 5.
 
 ## 0.98.3 — Le casier compte tout votre matériel, et les sets
 

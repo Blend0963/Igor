@@ -654,7 +654,9 @@ async def parked(geo, request):
 
 
 # ----- la météo de la voiture (avant : weather.igor_voiture) -----
-MOVING_S, PARKED_S, MOVED_M = 1800, 3600, 3000
+# En roulant : redemandée toutes les 10 min, ou dès 2 km parcourus (2 min au moins entre deux) : la météo du haut
+# de l'autoradio suit la voiture (20 décembre 2026 ; avant : 30 min, ou 3 km et 10 min).
+MOVING_S, PARKED_S, MOVED_M, MOVED_MIN_S = 600, 3600, 2000, 120
 SOON_WORDS = {"rainy": "pluie", "pouring": "forte pluie", "snowy": "neige", "snowy-rainy": "pluie et neige", "lightning-rainy": "orage", "hail": "grêle"}
 
 
@@ -688,7 +690,7 @@ WEATHER_FAIL_S = 60
 @REGISTRY.route("GET", "/geo/weather/car", level="tout")
 async def car_weather(geo, request):
     """La météo où est la voiture : sa position, sinon la dernière connue, sinon la maison.
-    Redemandée toutes les 30 minutes quand elle roule, toutes les heures à l'arrêt (à la demande de la carte).
+    Redemandée toutes les 10 minutes quand elle roule (ou dès 2 km parcourus), toutes les heures à l'arrêt (à la demande de la carte).
     HERE avec sa clé ; sans clé, ou si HERE ne répond pas, Open-Meteo (gratuit, sans clé,
     areas/open_meteo.py). Même forme de réponse ; `source` dit laquelle a répondu."""
     hk = key(geo, "here_key")
@@ -714,7 +716,7 @@ async def car_weather(geo, request):
         # Une clé HERE ajoutée depuis (ou HERE revenu) : la prévision d'Open-Meteo gardée cède la
         # place, mais HERE n'est retenté qu'une fois par HERE_RETRY_S (son quota est commun).
         switched = bool(hk and s.get("from") == "open-meteo" and now - s.get("here_try", -HERE_RETRY_S) >= HERE_RETRY_S)
-        due = switched or not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > 600)
+        due = switched or not s["data"] or now - s["at"] > (MOVING_S if moving else PARKED_S) or (s["where"] and _dist(s["where"], pos) > MOVED_M and now - s["at"] > MOVED_MIN_S)
         # Après un double échec (HERE et Open-Meteo), rien avant WEATHER_FAIL_S.
         if due and now - s.get("fail_at", -WEATHER_FAIL_S) < WEATHER_FAIL_S:
             due = False
