@@ -62,6 +62,7 @@ import type { DeviceMessages } from "./site/device-messages.js";
 import type { HaGate } from "./site/router.js";
 import type { IgorAutoradio } from "./site/igor-autoradio.js";
 import type { GeoRelay } from "./site/geo-relay.js";
+import { ApisIgor, mountApisIgor } from "./site/api-catalogue.js";
 import type { HaEvents } from "./site/ha-events.js";
 import type { EntityState } from "./ha/client.js";
 import type { OneShot } from "./llm/one-shot.js";
@@ -427,6 +428,17 @@ export class Coeur {
       mountCleDegradee(router, { ...this.cleDegradee, reglages, annonce: this.annonceCleDegradee, bodyOf: opts.bodyOf ?? (() => undefined) });
       // Les échanges du mode dégradé, versés au retour du site dans le fil de l'appareil.
       mountEchangesDegrades(router, { conversations: this.o.conversations, ids: this.idsDegrades, bodyOf: opts.bodyOf ?? (() => undefined), log: this.log });
+      // « Les API d'Igor » (croquis 146) : igor-geo et Home Assistant lus au moment de la demande (le site est branché après).
+      const site = () => this.site;
+      const apis = new ApisIgor({
+        geo: {
+          get enabled() { return site()?.geo?.enabled === true; },
+          internal: (...a: Parameters<GeoRelay["internal"]>) => site()!.geo!.internal(...a),
+        },
+        ha: { states: async () => (await (opts.ha?.states ? opts.ha.states() : site()?.ha.states())) ?? [] },
+        log: this.log,
+      });
+      mountApisIgor(router, apis, { proprietaire: () => this.proprietaire(), log: this.log });
     }
     mountHaLinkSiteRoutes(router, { link: this.haLink, getSetting: this.getSetting, porte, log: this.log });
     mountFils(router, this.fils, porte, this.log, () => this.proprietaire());

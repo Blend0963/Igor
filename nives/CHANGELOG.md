@@ -1,3 +1,9 @@
+## 0.98.2 — Les API d'Igor, d'un coup d'œil
+
+- **« Les API d'Igor »** : depuis l'application (Réglages, téléphone du propriétaire), une page montre chaque service dont Igor se sert (Mistral, Mapbox, TomTom, HERE, Home Assistant…), s'il est réglé, ce qu'il allume (« Prix de chaque péage », « Trafic »…) et, sur demande, le résultat d'un essai gratuit : « OK », « clé refusée (401) », « injoignable »… Une clé qui ne marche plus éteint ses fonctions sur la page. Aucune clé n'est jamais montrée. Il faut la nouvelle version de l'application.
+- **La carte du trajet dans la notification du téléphone** : à la fin d'un trajet en voiture, la notification « Trajet terminé ? » ou « Trajet enregistré » montre le tracé sur une carte sombre, dessinée par igor-geo avec Mapbox (votre clé Mapbox reste sur le serveur). Sans clé Mapbox, le téléphone dessine le tracé seul, sur fond uni. Il faut la nouvelle version de l'application.
+- **Igor Sport : « Igor n'a pas pu chercher les départs » réparé** : la recherche des départs autour de vous lit les sentiers d'OpenStreetMap, ce qui prend parfois plus de 20 secondes ; le site abandonnait avant et rien n'était gardé, donc chaque essai échouait pareil. Le site attend maintenant jusqu'à 60 secondes, la recherche finit et se garde même si l'attente est coupée, et l'application redemande seule (« Igor cherche encore les départs… »), puis dit la vraie raison si cela ne marche toujours pas.
+
 ## 0.98.1 — Un objectif de sommets pour la saison, le casier qui reconnaît votre matériel
 
 - **Igor Sport** : vous pouvez vous fixer un nombre de sommets à atteindre dans l'année. La carte Sport de l'application l'affiche (« 23 / 50 sommets ») avec une barre de progression. Il se règle dans l'application, page Sommets.
