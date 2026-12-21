@@ -20,16 +20,21 @@ export const TOUR_VOCAL_MS = 180_000;
 /** Une fin ou un échec se lit encore 30 s : le temps que chaque mur l'apprenne. */
 export const FIN_MS = 30_000;
 
+/** Juste après un arrêt (Stop, ×, « tais-toi »), une écoute annoncée ne rouvre pas la zone du mur : l'oreille d'avant
+ * la 0.102.1 redisait « j'écoute » en abandonnant son écoute (retours du 21 décembre 2026). */
+export const SOURD_APRES_ARRET_MS = 2_500;
+
 export class EcouteMur {
   private etat?: EtatVocal & { a: number };
   private n = 0;
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** « Igor » a été entendu : le mur passe en écoute. Sans effet pendant un tour qui répond. */
+  /** « Igor » a été entendu : le mur passe en écoute. Sans effet pendant un tour qui répond, ni juste après un arrêt. */
   ecouter(): void {
     const e = this.lire();
     if (e && e.phase === "demande") return;
+    if (this.etat?.phase === "silence" && this.now() - this.etat.a < SOURD_APRES_ARRET_MS) return;
     this.etat = { id: ++this.n, phase: "ecoute", a: this.now() };
   }
 

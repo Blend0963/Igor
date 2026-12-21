@@ -82,6 +82,12 @@ class Direct:
                     log.info("Le mur n'est pas prévenu de l'écoute (%s)", err)
         threading.Thread(target=call, daemon=True).start()
 
+    def entendu(self, waiting: bool) -> None:
+        """L'oreille attend (True) ou n'attend plus (False). Seul True passe le mur en écoute : la fin d'une écoute
+        (× sur le mur, un mot d'arrêt, la sourdine) ne doit pas rouvrir la zone (retours du 21 décembre 2026)."""
+        if waiting:
+            self.listening()
+
     def ask(self, text: str, extra: dict | None = None) -> str:
         """La réponse d'Igor à la phrase entendue ; DirectError si le cœur ne répond pas. `extra` : `locuteur`, `sans_nom`."""
         try:

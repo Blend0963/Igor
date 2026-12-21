@@ -32,7 +32,7 @@ site.etat = { mode: "veille", version: 1, vocal: { id: 1, phase: "ecoute" } };
 await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; const z = r.querySelector(".ecoute"); return z && z.dataset.etat === "ecoute"; }, 5000);
 await page.waitForTimeout(900); // le ressort de la pilule
 const ecoute = await zone(page);
-check("l'écoute : la zone rouge en bas, « Igor écoute », × Annuler", ecoute && ecoute.etat === "ecoute" && /Igor écoute/i.test(ecoute.texte) && ecoute.largeur >= 1000 && ecoute.hauteur >= 300 && ecoute.hauteur <= 330 && ecoute.bas >= 20 && ecoute.bas <= 28, JSON.stringify(ecoute));
+check("l'écoute : la zone rouge en bas, « Igor écoute », × Annuler", ecoute && ecoute.etat === "ecoute" && /Igor écoute/i.test(ecoute.texte) && ecoute.largeur >= 1000 && ecoute.hauteur >= 120 && ecoute.hauteur <= 140 && ecoute.bas >= 20 && ecoute.bas <= 28, JSON.stringify(ecoute));
 check("l'écoute : la barre s'est dissoute, le mur est derrière la vitre « igor »", ecoute && ecoute.barre && ecoute.vitre === "igor", JSON.stringify(ecoute));
 check("l'écoute : plus de grand voile plein écran ni de petite pastille", await dansToile(page, (r) => !r.querySelector(".voix-grand") && !r.querySelector(".pastille-dite")));
 check("l'écoute : la toile n'est pas ouverte", (await dansToile(page, (r) => r.host.dataset.mode)) === "veille");

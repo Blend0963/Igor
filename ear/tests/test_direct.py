@@ -279,3 +279,16 @@ def test_direct_ask_porte_l_extra_jusqu_au_corps():
     faux = FauxSite(**{"/site/app/igor/ask": {"answer": "Oui."}})
     assert d.Direct(site(faux)).ask("allume", extra={"locuteur": {"score": 0.6, "modele": "resnet34"}}) == "Oui."
     assert json.loads(faux.demandes[0][1])["locuteur"] == {"score": 0.6, "modele": "resnet34"}
+
+
+def test_la_fin_de_l_ecoute_ne_rouvre_pas_la_zone_du_mur():
+    """Retours du 21 déc. : × sur le mur arrête l'écoute ; l'oreille dit alors « je n'attends plus » (`entendu(False)`),
+    qui ne doit JAMAIS redire au mur « j'écoute » : sinon la zone revient aussitôt."""
+    faux = FauxSite(**{"/site/app/igor/ecoute": 200})
+    direct = d.Direct(site(faux), play=lambda a: None)
+    direct.entendu(False)
+    direct.entendu(True)
+    for t in threading.enumerate():
+        if t is not threading.current_thread() and t.daemon:
+            t.join(2)
+    assert [c for c, _, _ in faux.demandes] == ["/site/app/igor/ecoute"]

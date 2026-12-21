@@ -14,7 +14,8 @@
   // (sa fin éventuelle ne rouvre rien) et la réponse s'en va avec la zone (croquis 168, question 2).
   function toileVocalAbandon(t) {
     if (typeof t.vocalDemande === "number" && t.vocalFini !== t.vocalDemande) { t.vocalFini = t.vocalDemande; toileVocalFin(t); }
-    if (typeof t.vocalEcoute === "number") t.vocalTaire = t.vocalEcoute;
+    // × pendant l'écoute : la phrase de ce tour, si elle arrive quand même, n'ouvre plus rien (retours du 21 déc.).
+    if (typeof t.vocalEcoute === "number") { t.vocalTaire = t.vocalEcoute; if (t.vocalDemande !== t.vocalEcoute) t.vocalFini = t.vocalEcoute; }
     if (t.mode === "toile" && t.ici) t.accueil();
   }
   function toileVocalDebut(t, id, q) {

@@ -1,3 +1,9 @@
+## 0.102.1 — Le mur en écoute, vos retours
+
+- **La croix de la zone d'écoute marche** : quand vous touchiez ×, la zone « Igor écoute » revenait aussitôt. L'oreille arrêtait bien d'écouter, mais elle le redisait au mur comme une nouvelle écoute. C'est corrigé des deux côtés (l'oreille et le cœur) : × ferme la zone pour de bon, et une phrase déjà partie ne la rouvre pas.
+- **Plus de barre de points** : le mur n'entend pas votre voix en direct, il ne faisait qu'imiter une onde et afficher « … ». Pendant l'écoute, la zone est maintenant basse et nette : l'œil, « Igor écoute », la voix reconnue s'il y en a une, et ×. Même chose en discussion : « On discute », « Finir » et la barre du temps qui reste, sans fausse onde. La phrase entendue s'affiche toujours pendant qu'Igor réfléchit.
+- **Le mur invité** : les prévisions des prochaines heures passent sous la température, comme sur l'accueil normal, au lieu d'être serrées à droite.
+
 ## 0.102.0 — La maison qui écoute
 
 - **Arrêter Igor d'un geste ou d'un mot** : sur le mur, la zone d'écoute (le bouton « Demander à Igor » qui s'étire sur tout le bas) a un bouton Stop ; Igor se tait aussitôt et la réponse disparaît (« Arrêté », ou « Annulé » s'il n'avait pas encore répondu). À la voix, « stop », « tais-toi » ou « merci » (pendant qu'il parle) font de même.

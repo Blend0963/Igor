@@ -9,10 +9,10 @@
   // fait ce qu'il fait d'habitude. Après Stop, la réponse s'en va avec la zone (« Arrêté » reste 1,5 s dans la pilule).
   // En discussion (croquis 160), la zone reste ouverte, verte, sur une vitre plus légère (8 px, 22 %), avec « Finir ».
   // On ne fait bouger que transform, opacity et clip-path ; l'onde est UN canevas. Mouvement réduit : fondus de 150 ms.
-  // Le mur ne reçoit ni la voix ni la fin de la lecture : l'onde est imitée (ou suit `niveau_micro` s'il vient) et la
-  // durée de la réponse est estimée d'après sa longueur.
+  // Le mur ne reçoit ni la voix ni la fin de la lecture : l'onde ne se dessine que si le site donne `niveau_micro`
+  // (jamais imitée : règle du 21 déc. 2026) et la durée de la réponse est estimée d'après sa longueur.
   var ECOUTE_MORPH_MS = 480, ECOUTE_RETOUR_MS = 500, ECOUTE_LIBELLE_MS = 1500, ECOUTE_MAX_MS = 20000, ECOUTE_FAIT_MS = 1600;
-  var ECOUTE_HAUTEURS = { ecoute: 316, reflechit: 316, parle: 250, discussion: 296 };
+  var ECOUTE_HAUTEURS = { ecoute: 316, reflechit: 316, parle: 250, discussion: 296 }, ECOUTE_SOBRE_H = { ecoute: 128, discussion: 164 };
   // L'étiquette B2 : un insigne rond (l'initiale) et le prénom seul ; `locuteur` vient de /toile/etat (null : rien).
   function ecouteEtiquette(locuteur) {
     if (!locuteur || typeof locuteur !== "object") return null;
@@ -71,6 +71,8 @@
     ".ecoute .points { position: absolute; left: 50%; top: 152px; transform: translateX(-50%); display: none; gap: 22px; }",
     ".ecoute .points i { width: 22px; height: 22px; border-radius: 50%; background: #fff; animation: ecoute-saute 0.9s ease-in-out infinite; } .ecoute .points i:nth-child(2) { animation-delay: .15s; } .ecoute .points i:nth-child(3) { animation-delay: .3s; }",
     "@keyframes ecoute-saute { 50% { transform: translateY(-8px); } }",
+    // Retours du 21 déc. : le mur n'entend pas la voix ; sans niveau du micro, ni onde imitée ni « … » : la zone reste basse.
+    ".ecoute.sobre .onde, .ecoute.sobre .mots { display: none; }",
     ".ecoute[data-etat=reflechit] .points { display: flex; } .ecoute[data-etat=reflechit] .onde { opacity: 0; } .ecoute[data-etat=reflechit] .mots .curs { display: none; }",
     ".ecoute .stop { position: absolute; left: 30px; right: 30px; bottom: 30px; height: 120px; border-radius: 60px; background: #e5323b; color: #fff; display: none; align-items: center; justify-content: center; gap: 22px; font: 600 44px var(--t-font); }",
     ".ecoute .stop i, .ecoute .finir i, .ecoute .arret i { display: inline-block; width: 34px; height: 34px; border-radius: 7px; background: currentColor; }",
@@ -150,7 +152,9 @@
       if (cv.width !== w) { cv.width = w; cv.height = h; }
       g.clearRect(0, 0, w, h);
       var s = Date.now(), coul = etat === "discussion" ? "#7fc79a" : "#fff", fixe = reduit();
-      var amp = typeof niveau === "number" && isFinite(niveau) ? 0.2 + 0.8 * Math.max(0, Math.min(1, niveau)) : 0.55 + 0.45 * Math.abs(Math.sin(s / 260));
+      // Jamais imitée (règle du 21 déc. 2026) : sans niveau du micro venu du site, rien n'est dessiné.
+      if (!(typeof niveau === "number" && isFinite(niveau))) { dessin = null; return; }
+      var amp = 0.2 + 0.8 * Math.max(0, Math.min(1, niveau));
       g.fillStyle = coul;
       for (var i = 0; i < 44; i++) {
         var n = 0.5 + 0.3 * Math.sin(i * 0.9 + s / 170) + 0.2 * Math.sin(i * 2.3 - s / 110) + 0.12 * Math.sin(i * 5.1 + s / 60);
@@ -164,6 +168,14 @@
       dessin = requestAnimationFrame(onde);
     }
     function ondeArret() { if (dessin) cancelAnimationFrame(dessin); dessin = null; }
+    // Sans niveau du micro, l'écoute n'a ni onde ni mots à montrer : la zone garde l'œil, le libellé et ×.
+    function sobriete() {
+      if (!zone) return;
+      var sobre = (etat === "ecoute" || etat === "discussion") && !(typeof niveau === "number" && isFinite(niveau));
+      zone.classList.toggle("sobre", sobre);
+      zone.style.height = (sobre ? ECOUTE_SOBRE_H[etat] : ECOUTE_HAUTEURS[etat] || ECOUTE_HAUTEURS.ecoute) + "px";
+      if (sobre) ondeArret(); else if ((etat === "ecoute" || etat === "discussion") && !dessin) onde();
+    }
     function etiquette() {
       if (!zone) return;
       var e = (etat === "ecoute" || etat === "reflechit") ? ecouteEtiquette(locuteur) : null;
@@ -195,7 +207,7 @@
       }
       etat = nouvel;
       zone.dataset.etat = nouvel;
-      zone.style.height = ECOUTE_HAUTEURS[nouvel] + "px";
+      sobriete();
       zone.lab.textContent = { ecoute: "Igor écoute", reflechit: "Igor réfléchit", parle: "Igor répond", discussion: "On discute" }[nouvel] || "";
       etiquette();
       t.barre.el.classList.remove("ecoute-revient");
@@ -215,7 +227,7 @@
       }
       vitre();
       if (nouvel === "parle" || nouvel === "reflechit") ondeArret();
-      else if (!dessin) onde();
+      else if (!dessin && !zone.classList.contains("sobre")) onde();
       traineeDessiner();
     }
     // La zone rentre dans la pilule ; `libelle` (« Arrêté », « Annulé ») y reste 1,5 s ; sans libellé, elle s'efface.
@@ -247,7 +259,7 @@
       rentrer(libelle);
     }
     return {
-      ecouter: function () { if (t.sourdine && t.sourdine.active()) return; montrer("ecoute"); zone.mots.textContent = "…"; zone.mots.className = "mots vide"; el("span", "curs", zone.mots); minuteur(ECOUTE_MAX_MS, function () { rentrer(null); }); },
+      ecouter: function () { if (t.sourdine && t.sourdine.active()) return; montrer("ecoute"); zone.mots.textContent = ""; zone.mots.className = "mots vide"; el("span", "curs", zone.mots); minuteur(ECOUTE_MAX_MS, function () { rentrer(null); }); },
       reflechir: function (q) {
         montrer("reflechit");
         zone.mots.textContent = q || "…"; zone.mots.className = "mots" + (q ? "" : " vide");
@@ -265,6 +277,7 @@
         locuteur = e && e.locuteur && typeof e.locuteur === "object" ? e.locuteur : null;
         niveau = e && typeof e.niveau_micro === "number" ? e.niveau_micro : null;
         etiquette();
+        if (etat === "ecoute" || etat === "discussion") sobriete();
         var d = e && e.discussion && typeof e.discussion === "object" ? e.discussion : null;
         var avant = discussion.actif;
         discussion = { actif: !!(d && d.actif === true), jusqua: d && typeof d.jusqua === "number" ? d.jusqua : undefined };

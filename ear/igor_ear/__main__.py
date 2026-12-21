@@ -386,8 +386,8 @@ def run(settings: Settings) -> None:
         """Show on the wall tablet at once that Igor was heard. In the
         background: the words must not wait for it."""
         if direct is not None:
-            # The listening animation of the wall, by Igor's core (the sentence itself follows).
-            direct.listening()
+            # The listening animation of the wall, by Igor's core (the sentence itself follows); only when waiting.
+            direct.entendu(waiting)
         if not (settings.satellite and settings.ha_url):
             return
 

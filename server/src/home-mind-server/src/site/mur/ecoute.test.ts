@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ECOUTE_MS, EcouteMur, FIN_MS, TOUR_VOCAL_MS } from "./ecoute.js";
+import { ECOUTE_MS, EcouteMur, FIN_MS, SOURD_APRES_ARRET_MS, TOUR_VOCAL_MS } from "./ecoute.js";
 
 describe("EcouteMur : la conversation vocale vue du mur", () => {
   it("écoute, puis demande (même id), puis fin : un tour, une seule fois", () => {
@@ -14,6 +14,20 @@ describe("EcouteMur : la conversation vocale vue du mur", () => {
     expect(e.lire()).toEqual({ id: 1, phase: "fin", demande: "quelle heure est-il" });
     t += FIN_MS + 1;
     expect(e.lire()).toBeUndefined();
+  });
+
+  it("juste après un arrêt (« silence »), une écoute annoncée par l'oreille ne rouvre rien ; plus tard, si", () => {
+    let t = 0;
+    const e = new EcouteMur(() => t);
+    e.ecouter();
+    e.taire();
+    const silence = e.lire();
+    t += 500;
+    e.ecouter();
+    expect(e.lire()).toEqual(silence);
+    t += SOURD_APRES_ARRET_MS;
+    e.ecouter();
+    expect(e.lire()).toMatchObject({ phase: "ecoute" });
   });
 
   it("une phrase d'une traite (sans écoute avant) prend un nouvel id ; deux tours, deux ids", () => {
