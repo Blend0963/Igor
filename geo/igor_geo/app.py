@@ -11,7 +11,7 @@ import voluptuous as vol
 from aiohttp import web
 
 from .core import Geo
-from .registry import CURRENT_BASE, CURRENT_LEVEL, LEVELS, REGISTRY, Registry
+from .registry import CURRENT_WHO, CURRENT_BASE, CURRENT_LEVEL, LEVELS, REGISTRY, Registry
 
 _LOGGER = logging.getLogger("igor_geo")
 MAX_BODY = 2 * 1024 * 1024
@@ -73,11 +73,13 @@ async def guard(request: web.Request, handler):
         return web.json_response({"error": "trop de demandes pour la carte : réessayez dans une heure"}, status=429)
     token = CURRENT_LEVEL.set(level)
     base = CURRENT_BASE.set(request.headers.get("X-Igor-Geo-Base", "")[:300])
+    who = CURRENT_WHO.set(request.headers.get("X-Igor-Geo-Who", "")[:200])
     try:
         return await handler(request)
     except GeoError as e:
         return web.json_response({"error": str(e)}, status=e.status)
     finally:
+        CURRENT_WHO.reset(who)
         CURRENT_BASE.reset(base)
         CURRENT_LEVEL.reset(token)
 

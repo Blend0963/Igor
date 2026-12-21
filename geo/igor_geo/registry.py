@@ -20,6 +20,8 @@ CURRENT_LEVEL: contextvars.ContextVar[str] = contextvars.ContextVar("igor_geo_le
 # complète (« https://<site>/site/geo/ ») donne l'adresse du site, que Mapbox attend en Referer
 # d'un jeton public restreint à cette adresse.
 CURRENT_BASE: contextvars.ContextVar[str] = contextvars.ContextVar("igor_geo_base", default="")
+# Qui demande (X-Igor-Geo-Who, « device:<id>|<rôle> »), posé par la garde d'entrée : pour les quotas par appareil.
+CURRENT_WHO: contextvars.ContextVar[str] = contextvars.ContextVar("igor_geo_who", default="")
 
 
 def level_at_least(needed: str) -> bool:

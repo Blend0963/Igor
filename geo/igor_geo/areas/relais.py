@@ -91,7 +91,7 @@ def _wiki(netloc: str) -> bool:
 
 def allowed(url: str, extra_host: str | None = None) -> bool:
     local = overpass_local()
-    if local is not None and url == local:
+    if local is not None and url in (local, overpass_local_timestamp(local)):
         return True
     h = _host(url)
     return h is not None and (h[1] in FIXED_HOSTS or _wiki(h[1]) or (extra_host is not None and h[1] == extra_host.lower()))
@@ -140,6 +140,12 @@ def overpass_local() -> str | None:
     if u.scheme == "https" and (_ip_privee(hote) or _nom_local(hote)):
         return v
     return None
+
+
+def overpass_local_timestamp(local: str | None = None) -> str | None:
+    """L'adresse de la date des données de l'Overpass de la maison (`/api/timestamp`), ou None."""
+    local = local or overpass_local()
+    return local[: -len("/interpreter")] + "/timestamp" if local else None
 
 
 def overpass_ordre(st: dict | None = None, sans_maison: bool = False) -> list[str]:
