@@ -68,3 +68,14 @@ describe("la maison qui écoute : un tour d'invité de l'oreille", () => {
     expect(r.murDistant).toBeUndefined();
   });
 });
+
+describe("C7 : un tour dit du propriétaire écrit dans la mémoire commune", () => {
+  it("conversation mado-user du propriétaire, apprentissage permis", async () => {
+    const { deviceAskRequest } = await import("./device-ask.js");
+    const r = deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "retiens que", prompts: {}, spoken: true, commune: true, reach: { mayCall: () => true, mayRead: () => true } });
+    expect(r).toMatchObject({ conversationId: "mado-user:corentin", memoireCommune: true });
+    const invite = deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "x", prompts: {}, spoken: true, commune: true, invite: true, conversationId: "mado-thread:invite-ab-1" });
+    expect(invite.conversationId).toBe("mado-thread:invite-ab-1");
+    expect(invite.memoireCommune).toBeUndefined();
+  });
+});

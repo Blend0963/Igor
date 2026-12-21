@@ -45,7 +45,13 @@ import { PHRASE_SOURDINE, demandeDeSourdine } from "./maison/phrases.js";
  * Ce que la maison qui écoute ajoute à un tour d'appareil (askFromDevice) : le signal de l'arrêt, le tour d'invité
  * (outils sûrs, aucun fait : llm/tool-policy.ts) et sa conversation scellée (memory/memory-scope.ts).
  */
-export interface TourMaison { signal?: AbortSignal; invite?: boolean; conversationId?: string }
+export interface TourMaison {
+  signal?: AbortSignal;
+  invite?: boolean;
+  conversationId?: string;
+  /** C7 : un tour DIT du propriétaire (téléphone, autoradio, voix reconnue à la maison) : la mémoire commune. */
+  commune?: boolean;
+}
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
@@ -747,7 +753,10 @@ export function createAppRouter(options: AppOptions): Router {
       // invité, ou quand la voix n'est pas reconnue (réglage `reconnaissance_voix` en marche), dans sa session scellée.
       const suivi = maison?.tours.commencer(d.id);
       const invite = !!maison && (maison.invite.actif() || verdict?.qui === "invite");
-      const extra: TourMaison | undefined = maison ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison.sessions.pour(d.id) } : {}) } : undefined;
+      // C7 (conception « mémoire commune ») : un tour dit du propriétaire, son téléphone, son autoradio, ou sa voix reconnue
+      // à la maison, parle dans la mémoire commune (mado-user) ; un tour écrit garde le fil de l'appareil.
+      const commune = !invite && (spoken || req.role!.oreille === true) && (req.role!.phone === "tout" || req.role!.vehicle === true || verdict?.qui === "proprietaire");
+      const extra: TourMaison | undefined = maison || commune ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison!.sessions.pour(d.id) } : {}), ...(commune ? { commune: true } : {}) } : undefined;
       try {
         said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces, auFil, extra);
       } catch (e) {

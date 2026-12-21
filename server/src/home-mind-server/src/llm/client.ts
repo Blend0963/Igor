@@ -353,7 +353,7 @@ export class LLMClient implements IChatEngine {
     // forget_memory call touched this turn are filtered out of the extraction
     // so they can't be re-learned from the "forget that X" transcript.
     // Nor a turn that used the phone: what was read there is never learned.
-    if (scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
+    if (scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
       extractAndStoreFacts(
         this.memory,
         this.extractor,

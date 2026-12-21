@@ -66,6 +66,11 @@ export interface ChatRequest {
    * de la maison (llm/tool-policy.ts INVITE_TOOLS), aucun fait lu ni appris, aucune donnée personnelle.
    */
   invite?: boolean;
+  /**
+   * C7 : un tour dit du propriétaire depuis un appareil (téléphone, autoradio, voix reconnue) dans la mémoire commune :
+   * il apprend comme Assist (selon `memoire_apprentissage`), même quand l'appareil n'est pas administrateur.
+   */
+  memoireCommune?: boolean;
   ecouteMusique?: boolean;
   /**
    * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit

@@ -86,3 +86,17 @@ describe("la voix de la maison et la maison qui écoute (/igor/ask)", () => {
     expect(r).toMatchObject({ answer: "", arrete: true });
   });
 });
+
+describe("C7 : la mémoire commune pour les tours dits du propriétaire", () => {
+  it("téléphone dit, autoradio, voix reconnue à la maison : `commune` ; téléphone écrit, voix inconnue : non", async () => {
+    const { appels, oreille, tel } = await monter({ reconnaissance_voix: true });
+    await tel("POST", "/igor/ask", { text: "allume le salon", voix: true });
+    expect((appels[0] as { commune?: boolean }).commune).toBe(true);
+    await tel("POST", "/igor/ask", { text: "allume le salon" });
+    expect((appels[1] as { commune?: boolean }).commune).toBeUndefined();
+    await oreille("POST", "/igor/ask", { text: "allume le salon", locuteur: { score: 0.8, modele: "resnet34" } });
+    expect((appels[2] as { commune?: boolean }).commune).toBe(true);
+    await oreille("POST", "/igor/ask", { text: "allume le salon", locuteur: { score: 0.1, modele: "resnet34" } });
+    expect((appels[3] as { commune?: boolean }).commune).toBeUndefined();
+  });
+});

@@ -717,8 +717,9 @@ if (siteRolesFile && siteProxies.length) {
         const r = await llm.chat(deviceAskRequest({
           owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, discussion: roleDuTour?.oreille === true,
           // Le délai, et l'arrêt (Stop au mur, un mot d'arrêt : site/maison/arret.ts).
-          signal: extra?.signal ? AbortSignal.any([AbortSignal.timeout(90_000), extra.signal]) : AbortSignal.timeout(90_000), ...(oral && !extra?.invite ? { contexteOral: oral } : {}),
+          signal: extra?.signal ? AbortSignal.any([AbortSignal.timeout(90_000), extra.signal]) : AbortSignal.timeout(90_000), ...(oral && !extra?.invite && !extra?.commune ? { contexteOral: oral } : {}),
           ...(extra?.invite ? { invite: true, ...(extra.conversationId ? { conversationId: extra.conversationId } : {}) } : {}),
+          ...(extra?.commune ? { commune: true } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }), auFil ? { onChunk: auFil } : undefined);
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);

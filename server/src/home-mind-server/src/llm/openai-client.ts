@@ -1232,9 +1232,10 @@ export class OpenAIChatEngine implements IChatEngine {
     // 7. Extract and store facts (fire-and-forget). Memories a forget_memory
     // call touched this turn are filtered out of the extraction so they can't
     // be re-learned from the "forget that X" transcript.
-    // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
+    // A device's turn writes no memory: what a stolen phone says must not steer a later turn. Sauf un tour dit du
+    // propriétaire dans la mémoire commune (C7, llm/device-ask.ts) ; jamais un tour d'invité.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
+    if (!interrupted && !localDown && scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,
