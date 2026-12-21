@@ -61,11 +61,11 @@ def requete(sport: str, bbox: tuple[float, float, float, float]) -> str:
     valeurs = "|".join(SPORTS[sport])
     piste = f'["piste:type"="{PISTE_TYPE[sport]}"]' if sport in PISTE_TYPE else ""
     return (f'[out:json][timeout:60];relation["type"="route"]["route"~"^({valeurs})$"]{piste}'
-            f"({s:.4f},{w:.4f},{n:.4f},{e:.4f});out tags geom;")
+            f"({s:.4f},{w:.4f},{n:.4f},{e:.4f});out geom;")
 
 
 def requete_id(n: int) -> str:
-    return f"[out:json][timeout:60];relation({int(n)});out tags geom;"
+    return f"[out:json][timeout:60];relation({int(n)});out geom;"
 
 
 def _chemins(element: dict) -> list[list[list[float]]]:

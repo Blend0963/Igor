@@ -37,7 +37,7 @@ def test_couleurs_des_pistes_a_la_francaise():
 def test_requete_pistes_demande_pistes_et_remontees():
     q = SP.requete_pistes((6.0, 45.0, 6.35, 45.25))
     assert '"piste:type"~"^(downhill|nordic|skitour)$"' in q
-    assert '"aerialway"' in q and '"route"="piste"' in q and "out tags geom" in q
+    assert '"aerialway"' in q and '"route"="piste"' in q and "out geom" in q and "out tags" not in q
 
 
 def test_parse_pistes_types_niveaux_et_remontees():

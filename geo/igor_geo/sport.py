@@ -48,7 +48,7 @@ def requete_pistes(b: tuple[float, float, float, float]) -> str:
             f'way["piste:type"~"^(downhill|nordic|skitour)$"]{bb};'
             f'relation["route"="piste"]["piste:type"~"^(downhill|nordic|skitour)$"]{bb};'
             f'way["aerialway"~"^({lifts})$"]{bb};'
-            f');out tags geom{bb};')
+            f');out geom{bb};')
 
 
 def _pts(geom: Any) -> list[list[float]]:

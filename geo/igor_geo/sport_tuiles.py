@@ -38,7 +38,7 @@ def requete_case(b: tuple[float, float, float, float]) -> str:
     s, w, n, e = b
     valeurs = "|".join(FAMILLES)
     return (f'[out:json][timeout:900];relation["type"="route"]["route"~"^({valeurs})$"]'
-            f"({s:.4f},{w:.4f},{n:.4f},{e:.4f});out tags geom;")
+            f"({s:.4f},{w:.4f},{n:.4f},{e:.4f});out geom;")
 
 
 def famille(tags: Any) -> str | None:
