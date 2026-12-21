@@ -4,6 +4,8 @@
   python -m igor_ear bench    record a few seconds and time the transcription
   python -m igor_ear report   summary of what was noted
   python -m igor_ear check "éteins le salon"   test the rules on a sentence
+  python -m igor_ear apprendre-voix   apprendre votre voix (15 phrases ; sherpa-onnx, facultatif)
+  python -m igor_ear effacer-voix     oublier la voix apprise
 
 Observation mode (the default) never sends anything anywhere: it writes, on
 this machine only, what it heard and what it would have done. Act mode
@@ -339,7 +341,8 @@ def run(settings: Settings) -> None:
             coupure.nouvelle_reponse()
         en_reponse[0] = True
         try:
-            return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation), diction=diction)
+            return act_direct(direct, audio, stt, speak_direct, lambda a: act_ha(a, conversation), diction=diction,
+                              extra=dict(listener.extra_requete))
         finally:
             en_reponse[0] = False
             direct.nouvelle_reponse()
@@ -429,6 +432,86 @@ def run(settings: Settings) -> None:
             ready()
         threading.Thread(target=answer, daemon=True).start()
 
+    # ----- lot « la maison qui écoute » (21 décembre 2026) -----
+    # Les ordres du cœur (ordres.py) : arreter, sourdine, invite ; par le canal de la discussion, en attente longue.
+    ecoute_abandonnee = threading.Event()
+
+    def couper_voix() -> None:
+        if direct is None:
+            return
+        direct.couper()
+        if not en_reponse[0]:
+            direct.nouvelle_reponse()  # rien en cours : la prochaine phrase d'Igor (« Très bien ») sera dite
+
+    def abandonner_ecoute() -> None:
+        """La phrase qui s'enregistre et celles en attente de Whisper sont jetées."""
+        ecoute_abandonnee.set()
+        while True:
+            try:
+                utterances.get_nowait()
+            except queue.Empty:
+                break
+        pending.clear()
+
+    def prevenir_coeur() -> None:
+        """Un mot d'arrêt entendu ici : le cœur abandonne le tour (et le mur ferme la réponse). Un cœur d'avant ne
+        connaît pas la route : « Tais-toi », qu'il reconnaît sans modèle, ferme la réponse du mur comme avant."""
+        from igor_mur.client import SiteErreur
+
+        def call() -> None:
+            try:
+                direct.site.arreter()
+            except SiteErreur as err:
+                if err.statut in (404, 405):
+                    try:
+                        direct.site.demander("Tais-toi")
+                    except Exception as err2:  # noqa: BLE001 - un affichage seulement
+                        log.info("The wall was not told Igor stopped (%s)", err2)
+                else:
+                    log.info("The core was not told Igor stopped (%s)", err)
+            except Exception as err:  # noqa: BLE001
+                log.info("The core was not told Igor stopped (%s)", err)
+        if direct is not None:
+            threading.Thread(target=call, daemon=True, name="arret").start()
+
+    def arret_par_la_voix() -> None:
+        """« Stop », « c'est bon »… dans une fenêtre (le listener s'est déjà arrêté) : Igor se tait, le cœur suit."""
+        log.info("Stop word: Igor stops")
+        couper_voix()
+        abandonner_ecoute()
+        prevenir_coeur()
+
+    def arret_du_coeur() -> None:
+        couper_voix()
+        abandonner_ecoute()
+        listener.arreter("mur")
+
+    def sourdine(active: bool) -> None:
+        # La dernière phrase d'Igor (« Je me mets en sourdine ») n'est pas coupée ; l'écoute, si.
+        if active:
+            listener.arreter("voix")
+            abandonner_ecoute()
+
+    ordres = None
+    if settings.act and direct is not None:
+        from .ordres import Ordres
+        ordres = Ordres(arreter=arret_du_coeur, sourdine=sourdine)
+
+    # L'empreinte de la voix (locuteur.py) : facultative ; sans sherpa-onnx ou sans voix apprise, rien ne change.
+    noteur = None
+    if settings.voix_empreinte:
+        from pathlib import Path
+
+        from .locuteur import Empreinte, Noteur
+        empreinte = Empreinte(Path(settings.voix_dossier), Path(settings.voix_modele))
+        noteur = Noteur(empreinte)
+        if empreinte.apprise():
+            log.info("Speaker score: %s", "on (resnet34), logged and sent with each request" if empreinte.disponible()
+                     else "a voice is learned but sherpa-onnx or the model is missing")
+    if settings.ordres_sans_nom:
+        log.info("Orders without the name: on, if the voice scores %.2f or more and the judge agrees%s",
+                 settings.seuil_ordres, "" if settings.addressing == "smart" else " ([addressing] mode = \"smart\" needed)")
+
     vad, segmenter = Vad(), Segmenter()
     stt = Transcriber(settings.model, settings.device, settings.language, settings.cpu_threads, settings.hotwords,
                       settings.beam_size, settings.stt_server)
@@ -451,13 +534,18 @@ def run(settings: Settings) -> None:
         # Unknown (monitor unreadable) is not taken as sounding: the name works.
         strict=lambda: settings.when_media == "strict" and media_sounding(False),
         music=music if settings.music else None,
+        on_stop=arret_par_la_voix if settings.stop_words and settings.act else None,
+        nom_obligatoire=lambda: ordres is not None and ordres.invite,
+        empreinte=noteur,
+        ordres_sans_nom=lambda: settings.ordres_sans_nom,
+        seuil_ordres=settings.seuil_ordres,
     )
     utterances: queue.Queue[Utterance] = queue.Queue(maxsize=8)
     pending: deque[Utterance] = deque()
 
     if direct is not None and settings.act:
         from .addressing import normalize
-        from .coupure import Coupure, trancher
+        from .coupure import Coupure, trancher, trancher_arret
 
         def decider(texte: str) -> tuple[str, str]:
             return trancher(texte, sa_voix=listener.own_voice,
@@ -466,13 +554,10 @@ def run(settings: Settings) -> None:
                             ressemble=listener.rules.looks_like_request)
 
         def taire_mur() -> None:
-            # Le cœur reconnaît « Tais-toi » sans modèle : le mur ferme la réponse qu'il montrait.
-            def call() -> None:
-                try:
-                    direct.site.demander("Tais-toi")
-                except Exception as err:  # noqa: BLE001 - un affichage seulement
-                    log.info("The wall was not told Igor stopped (%s)", err)
-            threading.Thread(target=call, daemon=True).start()
+            # Lot « la maison qui écoute » : l'arrêt complet (écoute, relance, discussion), puis le cœur est prévenu.
+            listener.arreter("voix")
+            abandonner_ecoute()
+            prevenir_coeur()
 
         def redemander(audio: np.ndarray) -> None:
             # La phrase qui a coupé Igor part comme une phrase pour lui, sans le nom, par le circuit habituel.
@@ -483,7 +568,9 @@ def run(settings: Settings) -> None:
             except queue.Full:
                 log.warning("Transcription behind; the interrupting sentence is lost")
 
-        coupure = Coupure(direct, lambda a: getattr(stt(a), "text", ""), decider, taire_mur, redemander)
+        coupure = Coupure(direct, lambda a: getattr(stt(a), "text", ""), decider, taire_mur, redemander,
+                          complet=lambda: direct.site.couper_parole,
+                          arret_seul=lambda t: trancher_arret(t, sa_voix=listener.own_voice))
 
     if settings.act and settings.satellite and settings.ha_url and settings.ha_token:
         threading.Thread(target=wall_button, args=(settings, say, listener), daemon=True).start()
@@ -491,13 +578,15 @@ def run(settings: Settings) -> None:
     if settings.act and direct is not None:
         # Le mode discussion (croquis 160) : l'état au cœur, l'ordre d'Igor ou du mur en retour (chemin direct seulement).
         from .discussion_coeur import RapportDiscussion
-        threading.Thread(target=RapportDiscussion(direct.site, listener, say).boucle, daemon=True,
+        threading.Thread(target=RapportDiscussion(direct.site, listener, say, ordres=ordres).boucle, daemon=True,
                          name="discussion").start()
 
     def worker() -> None:
         last_prune = time.monotonic()
         while True:
             u = pending.popleft() if pending else utterances.get()
+            if ordres is not None and ordres.muet:
+                continue  # en sourdine, rien ne part
             last_end = [u.end]
             # Igor waits for an order (after its name, or its question): the
             # speaker may pause longer, mid-sentence, before it is cut.
@@ -573,7 +662,12 @@ def run(settings: Settings) -> None:
             subprocess.run(["systemctl", "--user", "restart", unit], timeout=30, check=False)
             print(f"Microphone back: {unit} restarted", flush=True)
 
-    for frame in frames(settings.source, mic_back):
+    for frame in frames(settings.source, mic_back, ferme=(lambda: ordres.muet) if ordres is not None else None):
+        if ecoute_abandonnee.is_set():
+            # Arrêt ou sourdine : la phrase qui s'enregistrait est jetée.
+            ecoute_abandonnee.clear()
+            segmenter.reset()
+            vad.reset()
         # Igor is speaking: its own voice is not a sentence.
         if voice.speaking():
             if not deaf:
@@ -582,7 +676,9 @@ def run(settings: Settings) -> None:
                 log.info("Ear closed: Igor speaks")
             deaf = True
             # 0.96.0 : sauf pour lui couper la parole (route directe, réglage du cœur, écho annulé).
-            if coupure is not None and en_reponse[0] and direct.site.couper_parole and coupure.active:
+            # Lot « la maison qui écoute » : sinon, les mots d'arrêt seuls ([igor] mots_arret), sans mettre Igor en pause.
+            if (coupure is not None and en_reponse[0] and (direct.site.couper_parole or settings.stop_words)
+                    and coupure.active):
                 coupure.guet.feed(frame, vad(frame))
             continue
         if deaf:
@@ -836,6 +932,9 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--check", action="store_true", help="show what the screen service sees, change nothing")
     sn = sub.add_parser("son", help="the television's volume and Bluetooth, from Home Assistant ([sound])")
     sn.add_argument("--check", action="store_true", help="show what the sound service sees, change nothing")
+    av = sub.add_parser("apprendre-voix", help="apprendre votre voix (empreinte gardée sur cette machine seulement)")
+    av.add_argument("--phrases", type=int, default=15)
+    sub.add_parser("effacer-voix", help="oublier la voix apprise")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     # faster-whisper announces every clip it processes; only its problems matter here.
@@ -863,6 +962,12 @@ def main(argv: list[str] | None = None) -> int:
         return screen(settings, args.check)
     elif args.command == "son":
         return sound_controls(settings, args.check)
+    elif args.command == "apprendre-voix":
+        from .voix_cli import apprendre_voix
+        return apprendre_voix(settings, max(5, min(50, args.phrases)))
+    elif args.command == "effacer-voix":
+        from .voix_cli import effacer_voix
+        return effacer_voix(settings)
     elif args.command == "check":
         d = Addressing(extra_targets=settings.extra_targets, names=settings.names).decide(args.text)
         print(f"{'WOULD SEND' if d.accepted else 'ignored'} ({d.reason})")

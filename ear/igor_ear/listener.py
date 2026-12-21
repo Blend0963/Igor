@@ -453,6 +453,7 @@ class Listener:
                 return entry
             entry["satellite_busy_ignored"] = True
         self._previous = previous
+        arrets_au_debut = self._arrets
         self._note = self._noter(audio)
         spotting = self._spot(audio)
         heard = self._hear(audio)
@@ -504,14 +505,14 @@ class Listener:
                 return entry
             # Its voice, then someone speaking: the rules read what came after.
             text = echo[1]
-        if not noise and (followup_open or suite_open) and mot_d_arret(text, noms=self.rules.names):
+        if (self.on_stop is not None and not noise and (followup_open or suite_open)
+                and mot_d_arret(text, noms=self.rules.names)):
             # « Stop », « c'est bon »… juste après une réponse ou en discussion : Igor s'arrête, rien ne part.
             self.arreter("voix")
-            if self.on_stop is not None:
-                try:
-                    self.on_stop()
-                except Exception as err:  # noqa: BLE001 - l'arrêt local est fait
-                    log.info("Stop not passed on: %s", err)
+            try:
+                self.on_stop()
+            except Exception as err:  # noqa: BLE001 - l'arrêt local est fait
+                log.info("Stop not passed on: %s", err)
             self._remember(now, text)
             entry.update(accepted=False, reason="stop_word", text=text)
             return entry
@@ -573,6 +574,10 @@ class Listener:
         entry.update(accepted=accepted, reason=reason)
         if accepted or self.keep_rejected_text:
             entry["text"] = text
+        if accepted and self._arrets != arrets_au_debut:
+            # Arrêté (mur, mot d'arrêt, sourdine) pendant que la phrase se transcrivait : elle est abandonnée.
+            accepted, reason = False, "arrete"
+            entry.update(accepted=False, reason="arrete")
         if not accepted or self.act is None:
             # Observation : la note, si elle est déjà là (rien n'est attendu pour une phrase qui ne part pas).
             score = self._score(0)

@@ -212,3 +212,31 @@ def test_en_mode_invite_aucun_ordre_sans_le_nom():
     listener, _, sent, _, _, _ = make(["allume la lumière du salon"], judge=juge_oui, nom_obligatoire=lambda: True,
                                       empreinte=lambda a: fait(0.9), ordres_sans_nom=lambda: True)
     assert not listener.handle(audio())["accepted"] and sent == []
+
+
+def test_arreter_pendant_la_transcription_abandonne_la_phrase():
+    """L'ordre `arreter` arrive pendant que Whisper transcrit : la phrase en cours ne part pas."""
+    box = {}
+
+    def stt(a):
+        box["l"].arreter("mur")
+        return Transcript("Igor, allume la cuisine", 0.3, 0.1, -0.2)
+
+    sent = []
+    listener = Listener(stt, Addressing(), lambda a, c: sent.append(c) or Outcome(), clock=Clock())
+    box["l"] = listener
+    e = listener.handle(audio())
+    assert e["reason"] == "arrete" and not e["accepted"] and sent == []
+
+
+def test_mots_d_arret_eteints_stop_part_comme_avant():
+    """[igor] mots_arret = false : pas de `on_stop`, « stop » dans la relance part au cœur comme avant."""
+    clock = Clock()
+    heard = iter(["Igor, ferme les volets", "stop"])
+    sent = []
+    listener = Listener(lambda a: Transcript(next(heard), 0.3, 0.1, -0.2), Addressing(),
+                        lambda a, c: sent.append(c) or Outcome(speech="Lequel ?", continue_conversation=True,
+                                                               conversation_id="c1"), clock=clock)
+    listener.handle(audio())
+    clock.t = 2
+    assert listener.handle(audio())["reason"] == "followup" and len(sent) == 2
