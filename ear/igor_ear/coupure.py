@@ -25,6 +25,8 @@ from typing import Callable
 
 import numpy as np
 
+from .arret import mot_d_arret
+
 log = logging.getLogger("igor-ear")
 
 TAIRE, DEMANDE, REPRENDRE = "taire", "demande", "reprendre"
@@ -90,7 +92,8 @@ def trancher(texte: str, sa_voix: Callable[[str], bool], nomme: Callable[[str], 
         return TAIRE, "silence"
     if sa_voix(texte):
         return REPRENDRE, "sa_voix"
-    if silence_en_parole(texte):
+    # Lot « la maison qui écoute » : « merci », « c'est bon »… pendant qu'Igor parle le font taire aussi.
+    if silence_en_parole(texte) or mot_d_arret(texte, en_parole=True):
         return TAIRE, "silence"
     if nomme(texte):
         return DEMANDE, "nom"
@@ -102,6 +105,20 @@ def trancher(texte: str, sa_voix: Callable[[str], bool], nomme: Callable[[str], 
         if avis is not None:
             return (DEMANDE, "juge") if avis else (REPRENDRE, "pas_pour_igor")
     return (DEMANDE, "demande") if ressemble(texte) else (REPRENDRE, "pas_pour_igor")
+
+
+def trancher_arret(texte: str, sa_voix: Callable[[str], bool]) -> tuple[str, str]:
+    """Le réglage « Couper la parole » est éteint : seuls les mots d'arrêt comptent pendant qu'Igor parle ; toute
+    autre phrase le laisse continuer (il n'a pas été mis en pause)."""
+    if not _plier(texte or ""):
+        return REPRENDRE, "vide"
+    if demande_de_silence(texte):
+        return TAIRE, "silence"
+    if sa_voix(texte):
+        return REPRENDRE, "sa_voix"
+    if silence_en_parole(texte) or mot_d_arret(texte, en_parole=True):
+        return TAIRE, "silence"
+    return REPRENDRE, "pas_pour_igor"
 
 
 class Guet:
@@ -157,11 +174,21 @@ class Coupure:
     `redemander(audio)` fait de la phrase une nouvelle demande pour Igor."""
 
     def __init__(self, lecteur, transcrire: Callable[[np.ndarray], str], decider: Callable[[str], tuple[str, str]],
-                 taire: Callable[[], None], redemander: Callable[[np.ndarray], None], fausses_max: int = 2) -> None:
+                 taire: Callable[[], None], redemander: Callable[[np.ndarray], None], fausses_max: int = 2,
+                 complet: Callable[[], bool] = lambda: True,
+                 arret_seul: Callable[[str], tuple[str, str]] | None = None) -> None:
         self.lecteur, self.transcrire, self.decider = lecteur, transcrire, decider
         self.taire, self.redemander, self.fausses_max = taire, redemander, fausses_max
+        # Lot « la maison qui écoute » : `complet()` faux (réglage « Couper la parole » éteint), Igor n'est jamais mis
+        # en pause et seuls les mots d'arrêt comptent (`arret_seul`, par défaut trancher_arret sans écho connu).
+        self.complet = complet
+        self.arret_seul = arret_seul or (lambda t: trancher_arret(t, sa_voix=lambda x: False))
         self._fausses = 0
-        self.guet = Guet(lecteur.pause, self._en_fond) if hasattr(lecteur, "pause") else None
+        self.guet = Guet(self._pause, self._en_fond) if hasattr(lecteur, "pause") else None
+
+    def _pause(self) -> None:
+        if self.complet():
+            self.lecteur.pause()
 
     @property
     def active(self) -> bool:
@@ -185,7 +212,7 @@ class Coupure:
     def trancher(self, audio: np.ndarray) -> str:
         try:
             texte = str(self.transcrire(audio) or "").strip()
-            verdict, raison = self.decider(texte)
+            verdict, raison = self.decider(texte) if self.complet() else self.arret_seul(texte)
         except Exception as err:  # noqa: BLE001 - dans le doute, Igor reprend
             log.warning("Interruption not understood (%s): Igor goes on", err)
             verdict, raison, texte = REPRENDRE, "erreur", ""
