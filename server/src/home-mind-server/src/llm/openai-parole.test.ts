@@ -286,6 +286,62 @@ describe("la parole locale dans le moteur", () => {
     expect(tools(2).find((t) => t.function.name === "call_service")!.function.description!.length).toBeGreaterThan(160);
   });
 
+  it("la personnalité : exemples de ton dans la demande, thème tiré pour une blague, consigne fixe", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    mockCreate.mockResolvedValueOnce(reply("Pourquoi les fromages ne mentent-ils jamais ? Ils sont trop affinés."));
+    await engine().chat(device);
+    const msgs = mockCreate.mock.calls[0][0].messages as Array<{ role: string; content: string }>;
+    expect(msgs[0].content).toBe(CONSIGNE_PAROLE_ENTRAINEE);
+    expect(msgs[0].content).toMatch(/tu n'as pas de corps/);
+    expect(msgs[0].content).not.toMatch(/« Un thé/);
+    const demande = msgs.at(-1)!.content;
+    expect(demande).toMatch(/## Ton d'Igor[\s\S]*\n\n## Demande\nraconte-moi une blague\n\(Thème de la blague : /);
+  });
+
+  it("le filet : une réponse qui promet un geste n'est pas dite, la parole est redemandée une fois avec le rappel", async () => {
+    let rappel = "";
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    mockCreate
+      .mockResolvedValueOnce(reply("Bien sûr. Je vais vous servir un verre d'eau."))
+      .mockImplementationOnce(async (body: { messages: Array<{ content: string }> }) => {
+        rappel = body.messages.at(-1)!.content;
+        return reply("Je n'ai hélas pas de mains. Voulez-vous une lumière plus douce ?");
+      })
+      .mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "tu peux m'apporter un verre d'eau ?" }, (c) => dits.push(c));
+    expect(mockCreate.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(rappel).toMatch(/^Rappel : tu n'as pas de corps/);
+    // Le rappel ne reste pas dans la conversation du tour.
+    expect((mockCreate.mock.calls[1][0].messages as Array<{ content: string }>).some((m) => m.content.startsWith("Rappel"))).toBe(false);
+    expect(dits.join("")).not.toMatch(/servir/);
+    expect(r.response).toBe("Bien sûr. Je n'ai hélas pas de mains. Voulez-vous une lumière plus douce ?");
+  });
+
+  it("le filet : une action annoncée sans outil est retenue ; avec l'outil elle est dite", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    mockCreate
+      .mockResolvedValueOnce(reply("Je baisse les lumières du salon."))
+      .mockResolvedValueOnce(reply("Voulez-vous que je baisse les lumières du salon ?"))
+      .mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "je suis fatigué" }, (c) => dits.push(c));
+    expect(dits.join("")).toBe("Voulez-vous que je baisse les lumières du salon ?");
+    expect(r.response).toBe("Voulez-vous que je baisse les lumières du salon ?");
+  });
+
+  it("le filet : « je m'occupe du reste » est retiré, sans redemander", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    mockCreate.mockResolvedValueOnce(reply("Reposez-vous, je m'occupe du reste.")).mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "je vais me coucher" }, (c) => dits.push(c));
+    expect(dits.join("")).toBe("Reposez-vous.");
+    expect(r.response).toBe("Reposez-vous.");
+    expect(mockCreate.mock.calls.filter((c) => (c[0].max_tokens ?? 0) !== 1)).toHaveLength(1);
+  });
+
   it("la voix entraînée : un ordre bien fait se tait (pas d'erreur), un échec se dit toujours", async () => {
     vi.stubEnv("PAROLE_ENTRAINEE", "true");
     vi.spyOn(console, "log").mockImplementation(() => {});

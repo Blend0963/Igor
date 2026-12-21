@@ -1,5 +1,6 @@
 import { sectionMaison, sectionMaisonParole } from "./maison-adresse.js";
 import { demandeDeSilence } from "./silence.js";
+import { demandeAvecTheme, exemplesDuTour, GardeParole, RAPPEL_PERSONNALITE } from "./personnalite.js";
 import { appelRepete, CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte, finMuette, historiqueAlterne, outilsCourts, paroleEntrainee, raisonDeBascule, sansBalises } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, raisonDeRepli, type RaisonEnLigne, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
@@ -577,7 +578,7 @@ export class OpenAIChatEngine implements IChatEngine {
       const echanges = messages.slice(1).filter((m): m is { role: "user" | "assistant"; content: string } => (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
       messages.length = 0;
       messages.push({ role: "system", content: CONSIGNE_PAROLE_ENTRAINEE }, ...historiqueAlterne(echanges));
-      contexteEntraine = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents, maison: sectionMaisonParole() });
+      contexteEntraine = contexteParole({ maintenant: new Date(), fuseau: process.env.TZ || undefined, souvenirs: factContents, maison: sectionMaisonParole(), exemples: exemplesDuTour() });
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
@@ -633,7 +634,7 @@ export class OpenAIChatEngine implements IChatEngine {
         ],
       });
     } else {
-      messages.push({ role: "user", content: contexteEntraine ? demandeAvecContexte(contexteEntraine, message) : message });
+      messages.push({ role: "user", content: contexteEntraine ? demandeAvecContexte(contexteEntraine, demandeAvecTheme(message)) : message });
     }
     const iDemande = messages.length - 1;
 
@@ -741,9 +742,18 @@ export class OpenAIChatEngine implements IChatEngine {
         held = "";
       }
     });
+    // La garde de la personnalité (llm/personnalite.ts) : à la voix locale, seules partent des phrases finies et
+    // saines ; recréée à chaque appel du modèle.
+    let garde: GardeParole | undefined;
+    let relancePersonnalite = false;
     const sink = (chunk: string) => {
       // La voix entraînée ne dit jamais une balise d'outil écrite en clair (sansBalises).
       if (paroleTour && contexteEntraine !== undefined) chunk = sansBalises(chunk);
+      if (garde) chunk = garde.pousser(chunk);
+      emettre(chunk);
+    };
+    const emettre = (chunk: string) => {
+      if (!chunk) return;
       turnText += chunk;
       if (local) return;
       if (!firstTextAt && chunk.trim()) firstTextAt = Date.now();
@@ -802,8 +812,39 @@ export class OpenAIChatEngine implements IChatEngine {
             events.onStatus?.("Réflexion…");
           },
         });
+      // La personnalité de la voix locale : une réponse sans outil qui promet un geste, invente une vie ou annonce une
+      // action non faite n'est pas dite ; la parole est redemandée une fois avec le rappel (décision du 21 décembre 2026).
+      const garde_ = async (): Promise<Awaited<ReturnType<typeof once>>> => {
+        garde = paroleTour && !written && !local ? new GardeParole() : undefined;
+        const g = garde;
+        let answer: Awaited<ReturnType<typeof once>>;
+        try {
+          answer = await once();
+        } finally {
+          garde = undefined;
+        }
+        if (!g) return answer;
+        const fin = g.fin(answer.toolCalls.length > 0);
+        emettre(fin.aDire);
+        if (!fin.bloque || answer.toolCalls.length > 0 || !paroleTour || relancePersonnalite) return { ...answer, text: g.dit };
+        relancePersonnalite = true;
+        console.log(`[parole] personnalité : réponse retenue (${fin.motif}), redemandée avec le rappel`);
+        const dit = g.dit;
+        messages.push({ role: "assistant", content: answer.text }, { role: "user", content: RAPPEL_PERSONNALITE });
+        try {
+          garde = new GardeParole();
+          const g2 = garde;
+          const second = await once();
+          const fin2 = g2.fin(second.toolCalls.length > 0);
+          emettre(fin2.aDire);
+          return { ...second, text: dit + g2.dit };
+        } finally {
+          garde = undefined;
+          messages.splice(messages.length - 2, 2);
+        }
+      };
       try {
-        const answer = await once();
+        const answer = await garde_();
         if (paroleTour) retenirParole(conversationId || effectiveConversationId || "assist", { client: paroleTour.client, modele: paroleTour.model, messages: [...messages], tools: callTools });
         if (local) localModelMs += Date.now() - callStart;
         return answer;
