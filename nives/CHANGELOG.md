@@ -1,3 +1,10 @@
+## 0.100.0 — Igor en voiture : le long du trajet, et la voix qui guide pour de vrai
+
+- **« Trouve-moi une station sur la route », « un McDo sur le trajet », « une boulangerie ouverte quand on passera »** : pendant un guidage du téléphone, Igor cherche maintenant sur la route que vous suivez vraiment, sur les 150 prochains kilomètres. Pour chaque lieu, il sait à combien de kilomètres il est, le détour, s'il est sur l'autoroute (dans quelle aire), s'il sera ouvert à votre heure de passage (ou à quelle heure il ferme ou ouvre), et le prix du carburant. Vous pouvez nommer une enseigne. « Emmène-moi s'y » l'ajoute comme étape.
+- **La voix d'Igor guide le téléphone** : à l'autoradio ou au téléphone, « emmène-moi à … », « ajoute une étape à … », « arrête le guidage » et « on arrive quand ? » passent maintenant par le guidage du téléphone quand il est dans la voiture. Sans téléphone dans la voiture, rien ne change. Il faut la nouvelle version de l'application.
+- **La recherche passe d'abord par l'Overpass de la maison**, puis par les serveurs publics, puis par TomTom en dernier recours seulement : moins d'appels payants, et la route ne part plus d'abord vers un service public. La route du téléphone n'est gardée qu'en mémoire, jamais écrite, et oubliée à la fin du guidage.
+- **L'état de l'Overpass de la maison** (répond ou non, en combien de temps, date des données, part des recherches servies par la maison) est prêt côté carte ; son écran viendra avec l'application. Pour montrer les pays et le disque, le fichier `etat.json` de l'Overpass doit être monté en lecture seule dans la carte (`OVERPASS_ETAT`).
+
 ## 0.99.4 — Les passages des transports en direct
 
 - **Les heures des prochains passages d'Île-de-France sont maintenant celles du moment** : Igor les lit dans le suivi en temps réel d'Île-de-France Mobilités (les mêmes que les écrans des quais), et plus dans les horaires prévus. Fini le « dans 5 min » pour un train déjà passé. Ailleurs, et si le suivi en direct ne répond pas, Igor reprend les horaires d'avant. Il faut la clé PRIM dans les réglages de la carte.

@@ -9,6 +9,7 @@ import { findContact } from "./contacts.js";
 import { getMediaStore, mediaLink } from "./media-store.js";
 import { readConfigFile } from "../ha/config-files.js";
 import { noteARappeler } from "./notes-outils.js";
+import { executerVoiture, voitureParTelephone } from "./voiture-outils.js";
 import {
   describeSchedule,
   formatLocal,
@@ -57,6 +58,8 @@ export interface HomeToolContext {
   attachments?: string[];
   /** The person whose notes this turn may reach (llm/notes-outils.ts): `schedule_task` may attach one of them. */
   notesPour?: string;
+  /** La personne dont le téléphone peut guider la voiture (llm/voiture-outils.ts) : l'autoradio ou le téléphone de la personne. */
+  voiturePour?: string;
 }
 
 const STAT_PERIODS = new Set(["hour", "day", "week", "month"]);
@@ -329,6 +332,8 @@ export async function handleHomeTool(
     case "car_navigate":
     case "car_find_nearby":
     case "car_add_stop": {
+      // Le téléphone de la personne guide, ou est dans la voiture : il fait le travail (croquis 157, § 4.3).
+      if (voitureParTelephone(ctx.voiturePour)) return executerVoiture(ctx.voiturePour!, name, input);
       const service = name === "car_trip_status" ? "car_status" : name === "car_navigate" ? "car_go" : name === "car_find_nearby" ? "car_nearby" : "car_stop";
       const data: Record<string, unknown> = {};
       if (name === "car_navigate") {

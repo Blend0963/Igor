@@ -43,6 +43,8 @@ export function deviceAskRequest(a: {
   signal?: AbortSignal;
   /** L7 : les derniers échanges dits à la maison (llm/contexte-oral.ts), pour la voix du téléphone personnel. */
   contexteOral?: string;
+  /** Un autoradio (`vehicle`) ou le téléphone de la personne (`phone: "tout"`) : les outils de la voiture (llm/voiture-outils.ts). */
+  voiture?: boolean;
 }): ChatRequest {
   const spoken = a.spoken === true;
   const persona = devicePersona(a.prompts, spoken);
@@ -71,5 +73,6 @@ export function deviceAskRequest(a: {
     // (le propriétaire, chez lui, la clé du mur en place) sont relues à l'exécution.
     ...(a.sante ? { murDistant: true } : {}),
     ...(a.contexteOral ? { situation: a.contexteOral } : {}),
+    ...(a.voiture ? { voiturePour: a.owner } : {}),
   };
 }

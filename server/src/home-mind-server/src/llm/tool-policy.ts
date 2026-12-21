@@ -93,7 +93,15 @@ export interface TurnPolicy {
    * person whose role has `son` or who is Igor's owner, Assist and EAR (the house's own voice), the owner's panel.
    */
   son?: boolean;
+  /**
+   * A device turn whose phone may guide the car (llm/voiture-outils.ts): a head unit (`vehicle`) or a person's own
+   * `phone: "tout"`, with an owner. Never a tablet nor a wall.
+   */
+  voiture?: boolean;
 }
+
+/** The car's tools (llm/home-tools.ts, llm/voiture-outils.ts). */
+const CAR_TOOLS = new Set(["car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop"]);
 
 /** The notes (llm/notes-outils.ts): only for the person asking, in their own conversation. */
 const NOTES_TOOLS = new Set(["notes_chercher", "notes_lire", "notes_creer", "notes_ajouter", "liste_ajouter", "liste_cocher"]);
@@ -118,6 +126,9 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   }
   if (turn.codeMode === false && CODE_ONLY_TOOLS.has(name)) {
     return "This is a classic Igor thread (mode Igor): code and sandbox tools are only available in mode Code.";
+  }
+  if (CAR_TOOLS.has(name) && turn.fromDevice && !turn.voiture) {
+    return "The car's guidance is only for a head unit or the driver's own phone: not available from this device.";
   }
   if (name === "ecouter_musique" && !turn.ecouteMusique) {
     return "Only a paired device (a phone, a car) can listen to the music around it: this tool is not available here.";

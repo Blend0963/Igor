@@ -53,6 +53,8 @@ import { appMessageRoutes } from "./app-messages.js";
 import { appPhoneRoutes } from "./app-phone.js";
 import { appGuidageRoutes } from "./app-guidage.js";
 import { GUIDAGE_MAX_OCTETS, GuidageRelais } from "./guidage-relais.js";
+import { TRACE_MAX_OCTETS, TracesGuidage } from "./guidage-trace.js";
+import { brancherVoitureTelephone } from "../llm/voiture-outils.js";
 import { IgorAutoradio } from "./igor-autoradio.js";
 import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
@@ -314,6 +316,8 @@ export function createAppRouter(options: AppOptions): Router {
   router.use("/igor/musique", raw({ type: () => true, limit: MUSIQUE_CORPS_MAX }));
   // Le carnet des trajets : un tracé de 2 000 points, au-dessus de la limite commune.
   router.use("/voiture/trajets", raw({ type: () => true, limit: TRAJETS_CORPS_MAX }));
+  // La route du téléphone (400 points) d'abord : la trame, elle, reste à 8 Ko.
+  router.use("/guidage/trace", raw({ type: () => true, limit: TRACE_MAX_OCTETS }));
   router.use("/guidage", raw({ type: () => true, limit: GUIDAGE_MAX_OCTETS }));
   // Une photo de sortie (3 Mo) avant la limite de la montre (4 Mo).
   router.use(CHEMIN_PHOTO, raw({ type: () => true, limit: PHOTO_MAX_OCTETS }));
@@ -791,6 +795,32 @@ export function createAppRouter(options: AppOptions): Router {
   const guidage = options.messages && options.phone
     ? new GuidageRelais({ roles: options.roles, devices: options.devices, messages: options.messages, phone: options.phone, now, log })
     : undefined;
+  // La route du téléphone, et les outils de la voiture qui passent par lui (croquis 157, llm/voiture-outils.ts).
+  const phoneDansLaVoiture = (id: string) => options.phone?.triggers(id).voiture?.actif === true;
+  const traces = options.phone ? new TracesGuidage({ dansLaVoiture: phoneDansLaVoiture, now }) : undefined;
+  if (traces) options.messages?.onForget?.((id) => traces.oublierAppareil(id));
+  if (options.phone && options.messages && guidage && traces) {
+    const phone = options.phone, messages = options.messages, geo = options.geo;
+    brancherVoitureTelephone({
+      telephone: (owner) => phone.phoneOf(owner),
+      dansLaVoiture: phoneDansLaVoiture,
+      demander: (id, action, args) => phone.ask(id, action, args),
+      trace: (owner) => traces.pour(owner),
+      trame: (owner) => guidage.derniere(owner),
+      position: (id) => {
+        const p = messages.positions().find((x) => x.device === id);
+        return p && now() - p.receivedAt < 10 * 60_000 ? { lat: p.lat, lon: p.lon, speed: p.speed } : undefined;
+      },
+      geo: async (nom, body) => {
+        if (!geo?.enabled) throw new Error("carte indisponible");
+        const r = await geo.internal("POST", `/geo/call/${nom}`, "site:voiture", body, { maxAnswer: 512 * 1024 });
+        if (r.status !== 200) throw new Error(`igor-geo ${r.status}`);
+        return r.body;
+      },
+      heure: (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+      now,
+    });
+  }
 
   appMessageRoutes(router, {
     messages: options.messages, bodyOf: (req) => object(req), log, now,
@@ -813,7 +843,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
-  appGuidageRoutes(router, { guidage, bodyOf: (req) => object(req), log });
+  appGuidageRoutes(router, { guidage, ...(traces ? { traces } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
   // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.
   const lecteursOf = async (role: Role): Promise<Set<string>> => {

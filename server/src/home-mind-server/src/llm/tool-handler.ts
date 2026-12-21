@@ -140,6 +140,8 @@ export interface ToolContext {
   lecturePrivee?: boolean;
   /** The asking device can listen to the music around it (llm/musique-outil.ts). */
   ecouteMusique?: boolean;
+  /** The person whose phone may guide the car (llm/voiture-outils.ts); unset = the old path, and none from a device. */
+  voiturePour?: string;
   /** The person whose watch's health log this turn may read (llm/sante-outils.ts); unset = none. */
   santePour?: string;
   /** The person whose notes this turn may reach (llm/notes-outils.ts); unset = none. */
@@ -294,7 +296,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true, voiture: !!ctx?.voiturePour });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
