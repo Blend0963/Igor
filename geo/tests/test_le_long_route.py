@@ -214,3 +214,20 @@ def test_etat_sans_maison_ni_fichier(data_dir, monkeypatch):
             await c.close()
     st, b = run(go())
     assert st == 200 and b["repond"] is None and b["pays"] is None and b["disque"] is None and net.calls == []
+
+
+def test_etat_lu_dans_le_dossier_d_igor_geo(data_dir, monkeypatch):
+    """Sans OVERPASS_ETAT : `overpass-etat.json` du dossier d'igor-geo (écrit par la minuterie de vm-igor), aucun montage."""
+    monkeypatch.delenv("OVERPASS_ETAT", raising=False)
+    g, _ = _geo(data_dir, monkeypatch, lambda m, u, kw: FakeResponse(200, {}), maison=False)
+    (g.data_dir / "overpass-etat.json").write_text('{"pays": ["France"], "disque": {"utilise_go": 61.5, "libre_go": 80, "total_go": 147}}')
+
+    async def go():
+        c = await client_for(g)
+        try:
+            r = await c.get("/geo/overpass/etat", headers=H("site"))
+            return r.status, await r.json()
+        finally:
+            await c.close()
+    st, b = run(go())
+    assert st == 200 and b["pays"] == ["France"] and b["disque"] == {"utilise_go": 61.5, "libre_go": 80, "total_go": 147}

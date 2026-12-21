@@ -260,9 +260,10 @@ async def route_le_long(geo, data):
 
 # ----- l'état d'Overpass (planche C du croquis 157) -----
 
-def _etat_fichier() -> tuple[list[str] | None, dict | None]:
-    """`pays` et `disque` de `etat.json` (écrit par les scripts d'Overpass, monté en lecture seule) ; rien d'autre."""
-    chemin = os.environ.get("OVERPASS_ETAT", "/srv/overpass/etat.json")
+def _etat_fichier(dossier) -> tuple[list[str] | None, dict | None]:
+    """`pays` et `disque` de l'état d'Overpass ; rien d'autre. Le fichier est `overpass-etat.json` du dossier d'igor-geo
+    (écrit chaque quart d'heure par la minuterie de vm-igor, `etat-overpass.sh`), ou celui que nomme `OVERPASS_ETAT`."""
+    chemin = os.environ.get("OVERPASS_ETAT") or str(dossier / "overpass-etat.json")
     try:
         with open(chemin, "rb") as f:
             raw = f.read(ETAT_MAX + 1)
@@ -304,6 +305,6 @@ async def overpass_etat(geo, request):
                 donnees = txt if txt and all(c.isalnum() or c in "-:TZ." for c in txt) else None
         except NET_ERRORS:
             pass
-    pays, disque = await asyncio.to_thread(_etat_fichier)
+    pays, disque = await asyncio.to_thread(_etat_fichier, geo.data_dir)
     return web.json_response({"ok": True, "repond": repond, "ms": ms, "donnees_du": donnees, "part_maison": compteurs(geo),
                               "pays": pays, "disque": disque})
