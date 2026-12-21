@@ -1,3 +1,8 @@
+## 0.99.1 — Le Bluetooth du mur ne perd plus l'adaptateur des casques
+
+- **Fin du message « Adaptateur des casques à régler sur la machine du son »** qui revenait pendant une recherche ou après un clic sur un appareil : dès qu'un appareil Bluetooth du voisinage était détecté, la machine du son n'arrivait plus à lire la liste des adaptateurs (un outil du système refusait certaines données annoncées par ces appareils). Elle la relit maintenant autrement, et l'appli Bluetooth du mur reste utilisable. Il faut mettre à jour la machine du son.
+- **L'Overpass de la maison s'écrit simplement** : `OVERPASS_LOCAL=http://overpass/api/interpreter` (le nom du conteneur) est maintenant accepté dans la configuration de la carte.
+
 ## 0.99.0 — La carte Igor Sport façon jeu : tous les départs de France
 
 - **Tous les départs de course, de randonnée, de vélo, de ski et de kayak de France** sur la carte Igor Sport : une pastille colorée par discipline à chaque départ, regroupées de loin en bulles qui disent combien il y en a de chaque couleur, et le tracé qui apparaît en zoomant. Vos propres séances y sont aussi, et les courses que vous avez déjà faites passent en or. Il faut la nouvelle version de l'application.

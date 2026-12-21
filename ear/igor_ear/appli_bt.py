@@ -63,25 +63,173 @@ def _val(x):
     return x.get("data") if isinstance(x, dict) and "type" in x else x
 
 
+APPEL_OBJETS = ["call", "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"]
+
+
 def objets(so) -> dict:
-    """{chemin: {interface: {propriété: valeur}}} de BlueZ ; {} si illisible."""
-    ok, out = so.run(["busctl", "--json=short", "call", "org.bluez", "/",
-                      "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"])
+    """{chemin: {interface: {propriété: valeur}}} de BlueZ ; {} si illisible.
+
+    `busctl --json` échoue avec systemd 255 (« Failed to create new json object ») dès qu'un
+    appareil découvert porte des données fabricant (`a{qv}` : des clés entières, impossibles en
+    JSON) : c'est le cas de presque tous pendant une recherche. On relit alors la sortie texte."""
+    ok, out = so.run(["busctl", "--json=short", *APPEL_OBJETS])
     try:
-        data = json.loads(out) if ok else {}
+        data = json.loads(out) if ok else None
     except ValueError:
-        return {}
+        data = None
     data = data.get("data") if isinstance(data, dict) else None
     if isinstance(data, list) and data:
         data = data[0]
     if not isinstance(data, dict):
-        return {}
+        ok, out = so.run(["busctl", *APPEL_OBJETS])
+        return lire_texte_busctl(out) if ok else {}
     res = {}
     for path, ifaces in data.items():
         if not isinstance(path, str) or not isinstance(ifaces, dict):
             continue
         res[path] = {i: {k: _val(p) for k, p in props.items()} for i, props in ifaces.items() if isinstance(props, dict)}
     return res
+
+
+# ----- la sortie texte de busctl (sans --json) -----
+# Forme : la signature, puis les valeurs à la suite : un tableau = son nombre puis ses éléments,
+# un variant = sa signature puis sa valeur, une chaîne entre guillemets (échappements C, octets
+# non ASCII en octal). Lue selon la signature ; au moindre écart : {} (comme un JSON illisible).
+class _Illisible(Exception):
+    pass
+
+
+_ECHAPPES = {"n": b"\n", "t": b"\t", "r": b"\r", "a": b"\a", "b": b"\b", "f": b"\f", "v": b"\v"}
+_PROFONDEUR_MAX = 16
+
+
+def _jetons(texte: str) -> list[tuple[bool, str]]:
+    """(chaîne entre guillemets ?, texte) pour chaque mot."""
+    out, i, n = [], 0, len(texte)
+    while i < n:
+        c = texte[i]
+        if c.isspace():
+            i += 1
+            continue
+        if c != '"':
+            j = i
+            while j < n and not texte[j].isspace():
+                j += 1
+            out.append((False, texte[i:j]))
+            i = j
+            continue
+        i, buf = i + 1, bytearray()
+        while True:
+            if i >= n:
+                raise _Illisible
+            c = texte[i]
+            if c == '"':
+                i += 1
+                break
+            if c != "\\":
+                buf += c.encode("utf-8")
+                i += 1
+                continue
+            m = re.match(r"[0-7]{1,3}", texte[i + 1:i + 4])
+            if m:
+                buf.append(int(m.group(), 8) & 0xFF)
+                i += 1 + len(m.group())
+            elif i + 1 < n:
+                buf += _ECHAPPES.get(texte[i + 1], texte[i + 1].encode("utf-8"))
+                i += 2
+            else:
+                raise _Illisible
+        out.append((True, buf.decode("utf-8", "replace")))
+    return out
+
+
+def _fin_type(sig: str, i: int) -> int:
+    """L'indice juste après le type complet qui commence en sig[i]."""
+    if i >= len(sig):
+        raise _Illisible
+    c = sig[i]
+    if c == "a":
+        return _fin_type(sig, i + 1)
+    if c in "({":
+        fin, j = (")" if c == "(" else "}"), i + 1
+        while j < len(sig) and sig[j] != fin:
+            j = _fin_type(sig, j)
+        if j >= len(sig):
+            raise _Illisible
+        return j + 1
+    if c in "sogbynqiuxthdv":
+        return i + 1
+    raise _Illisible
+
+
+def _lire(sig: str, jt: list, pos: int, prof: int = 0):
+    """(valeur, position suivante) pour le type complet `sig`."""
+    if prof > _PROFONDEUR_MAX or pos >= len(jt):
+        raise _Illisible
+    cite, mot = jt[pos]
+    c = sig[0]
+    if c in "sog":
+        if not cite:
+            raise _Illisible
+        return mot, pos + 1
+    if cite:
+        raise _Illisible
+    try:
+        if c == "b":
+            if mot not in ("true", "false"):
+                raise _Illisible
+            return mot == "true", pos + 1
+        if c in "ynqiuxth":
+            return int(mot), pos + 1
+        if c == "d":
+            return float(mot), pos + 1
+        if c == "v":
+            if _fin_type(mot, 0) != len(mot):
+                raise _Illisible
+            return _lire(mot, jt, pos + 1, prof + 1)
+        if c == "a":
+            nb, pos = int(mot), pos + 1
+            if not 0 <= nb <= len(jt) - pos:
+                raise _Illisible
+            dedans = sig[1:]
+            if dedans.startswith("{"):
+                k_fin = _fin_type(dedans, 1)
+                k_sig, v_sig = dedans[1:k_fin], dedans[k_fin:-1]
+                d = {}
+                for _ in range(nb):
+                    k, pos = _lire(k_sig, jt, pos, prof + 1)
+                    d[k], pos = _lire(v_sig, jt, pos, prof + 1)
+                return d, pos
+            items = []
+            for _ in range(nb):
+                x, pos = _lire(dedans, jt, pos, prof + 1)
+                items.append(x)
+            return items, pos
+        if c == "(":
+            items, j = [], 1
+            while sig[j] != ")":
+                fin = _fin_type(sig, j)
+                x, pos = _lire(sig[j:fin], jt, pos, prof + 1)
+                items.append(x)
+                j = fin
+            return items, pos
+    except (ValueError, IndexError):
+        raise _Illisible from None
+    raise _Illisible
+
+
+def lire_texte_busctl(texte: str) -> dict:
+    """GetManagedObjects lu dans la sortie texte de busctl ; {} si illisible."""
+    try:
+        jt = _jetons(texte or "")
+        if not jt or jt[0] != (False, "a{oa{sa{sv}}}"):
+            return {}
+        data, pos = _lire("a{oa{sa{sv}}}", jt, 1)
+    except (_Illisible, RecursionError):
+        return {}
+    if pos != len(jt):
+        return {}
+    return data
 
 
 def _adaptateurs(objs) -> list[tuple[str, str]]:
