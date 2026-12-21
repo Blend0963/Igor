@@ -34,6 +34,8 @@
  * route with it.
  */
 
+import { z } from "zod";
+import { RESTE_MAX_S, type EtatDiscussion } from "./mur/discussion.js";
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
@@ -117,6 +119,11 @@ export interface AppOptions {
    * pendant l'appel (réponse vide) reçoit la réponse d'Igor sans modèle ; `undefined` : le tour habituel.
    */
   appel?: { entendre: (texte: string) => string | undefined; muet: () => boolean };
+  /**
+   * Le mode discussion de l'oreille (site/mur/discussion.ts) : `POST /igor/discussion`, réservé au rôle `oreille`.
+   * Sans lui, 503.
+   */
+  discussion?: EtatDiscussion;
   vocal?: {
     ecoute: () => void;
     demande: (texte: string) => Promise<DemandePieces | undefined>;
@@ -551,6 +558,41 @@ export function createAppRouter(options: AppOptions): Router {
     // Pendant un appel en cours, Igor n'écoute pas : le mur ne passe pas en écoute.
     if (!options.appel?.muet()) options.vocal.ecoute();
     res.json({ ok: true });
+  });
+
+  // Le mode discussion (site/mur/discussion.ts) : l'oreille rapporte son état (toutes les 2 s environ) et reçoit
+  // l'ordre en attente (d'Igor ou du mur). Rôle `oreille` seulement ; 60 par minute au plus, par appareil.
+  const rapportsDiscussion = new Map<string, number[]>();
+  const rapportSchema = z.object({
+    actif: z.boolean(),
+    reste_s: z.number().finite().min(0).max(RESTE_MAX_S),
+    fin: z.enum(["voix", "silence", "mur"]).optional(),
+    vu: z.number().int().min(0).optional(),
+  }).strict();
+  router.post("/igor/discussion", (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!req.role!.oreille || !req.role!.talk || !d.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (!options.discussion) {
+      res.status(503).json({ error: "not configured" });
+      return;
+    }
+    const lu = rapportSchema.safeParse(object(req));
+    if (!lu.success) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const t = now();
+    const recents = (rapportsDiscussion.get(d.id) ?? []).filter((at) => t - at < 60_000);
+    if (recents.length >= 60) {
+      res.status(429).json({ error: "too many" });
+      return;
+    }
+    rapportsDiscussion.set(d.id, [...recents, t]);
+    const ordre = options.discussion.rapporter({ actif: lu.data.actif, resteS: lu.data.reste_s, ...(lu.data.fin ? { fin: lu.data.fin } : {}), ...(lu.data.vu !== undefined ? { vu: lu.data.vu } : {}) });
+    res.json({ ordre });
   });
 
   const asked = new Map<string, number[]>();

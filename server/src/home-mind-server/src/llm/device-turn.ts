@@ -55,6 +55,8 @@ const DEVICE_TOOLS = new Set([
   "regler_passages_mur",
   // Commander le mur (llm/mur-outils.ts, L7) : le propriétaire seulement, depuis son téléphone personnel ; chez lui, clé en place.
   "mur_afficher",
+  // Le mode discussion (llm/discussion-outil.ts) : l'appareil de l'oreille seulement (TurnPolicy.discussion).
+  "mode_discussion",
 ]);
 const WIDE_TARGETS = ["area_id", "device_id", "label_id", "floor_id"];
 

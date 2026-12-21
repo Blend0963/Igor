@@ -551,6 +551,8 @@ export function createRouter(
             unattended: !request.conversationId,
             // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
             son: true,
+            // Assist dit (la voix de la maison) : le mode discussion de l'oreille (llm/discussion-outil.ts).
+            ...(style.isVoice ? { discussion: true } : {}),
             ...(live ? { signal: live.signal } : {}),
             ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
@@ -686,6 +688,8 @@ export function createRouter(
             unattended: !request.conversationId,
             // Assist et EAR (la voix de la maison), ou le panneau du propriétaire : le droit du son.
             son: true,
+            // Assist dit (la voix de la maison) : le mode discussion de l'oreille (llm/discussion-outil.ts).
+            ...(style.isVoice ? { discussion: true } : {}),
             ...(live ? { signal: live.signal } : {}),
             ...(voix.pieces ? { pieces: voix.pieces } : {}),
           },
