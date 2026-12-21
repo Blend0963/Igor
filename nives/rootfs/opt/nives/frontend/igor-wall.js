@@ -6759,7 +6759,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.101.0";
+  var GPS_CARD_VERSION = "0.102.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -28336,12 +28336,19 @@
     var titre = el("h3", "", t, "…"), etat = el("div", "e", t);
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var corps = el("div", "", feuille);
-    var tient = false, relecture = null, ouverte = true, derniere = null;
+    var tient = false, relecture = null, ouverte = true, derniere = null, inactif = null;
     function clore() {
       if (!ouverte) return;
-      ouverte = false; clearInterval(relecture); fond.remove();
+      ouverte = false; clearInterval(relecture); clearTimeout(inactif); fond.remove();
       if (apres) apres();
     }
+    // 21 décembre : sans geste dans la feuille pendant 20 s, elle se ferme et le mur revient à ses boutons.
+    function veille() {
+      clearTimeout(inactif);
+      inactif = setTimeout(function () { if (tient) veille(); else clore(); }, toile.optionsInactifMs || 20000);
+    }
+    ["pointerdown", "input", "change", "keydown", "wheel"].forEach(function (n) { feuille.addEventListener(n, veille, true); });
+    veille();
     fermer.addEventListener("click", clore);
     fond.addEventListener("click", function (e) { if (e.target === fond) clore(); });
     function lire() {

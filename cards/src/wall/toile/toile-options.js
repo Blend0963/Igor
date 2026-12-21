@@ -63,12 +63,19 @@
     var titre = el("h3", "", t, "…"), etat = el("div", "e", t);
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var corps = el("div", "", feuille);
-    var tient = false, relecture = null, ouverte = true, derniere = null;
+    var tient = false, relecture = null, ouverte = true, derniere = null, inactif = null;
     function clore() {
       if (!ouverte) return;
-      ouverte = false; clearInterval(relecture); fond.remove();
+      ouverte = false; clearInterval(relecture); clearTimeout(inactif); fond.remove();
       if (apres) apres();
     }
+    // 21 décembre : sans geste dans la feuille pendant 20 s, elle se ferme et le mur revient à ses boutons.
+    function veille() {
+      clearTimeout(inactif);
+      inactif = setTimeout(function () { if (tient) veille(); else clore(); }, toile.optionsInactifMs || 20000);
+    }
+    ["pointerdown", "input", "change", "keydown", "wheel"].forEach(function (n) { feuille.addEventListener(n, veille, true); });
+    veille();
     fermer.addEventListener("click", clore);
     fond.addEventListener("click", function (e) { if (e.target === fond) clore(); });
     function lire() {

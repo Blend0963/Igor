@@ -10,3 +10,10 @@ export function demandeDeSourdine(texte: string): boolean {
   const t = sansAccents(texte).replace(/[^a-z]+/g, " ").replace(/\s+/g, " ").trim().replace(/^igor /, "");
   return /^(desactive toi|desactivez vous|mets toi en sourdine|mettez vous en sourdine|passe en sourdine|coupe ton micro|ferme ton micro)( s il te plait| s il vous plait| igor)?$/.test(t);
 }
+
+/** Le prénom montré (mur, insigne B2) depuis le nom d'utilisateur du propriétaire : « corentin.x » → « Corentin ». */
+export function prenomAffiche(utilisateur: string | undefined): string | undefined {
+  const t = (utilisateur ?? "").trim().split(/[._@\s]/)[0] ?? "";
+  if (!t) return undefined;
+  return t.split("-").map((m) => (m ? m[0].toLocaleUpperCase("fr") + m.slice(1) : m)).join("-");
+}

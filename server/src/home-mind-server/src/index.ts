@@ -1,3 +1,4 @@
+import { prenomAffiche } from "./site/maison/phrases.js";
 import "dotenv/config";
 import type { Composition } from "./pieces/schema.js";
 import { extrasVoix } from "./site/mur/pieces-voix.js";
@@ -794,7 +795,7 @@ if (siteRolesFile && siteProxies.length) {
         homelab: { ha: siteHa, ask: siteAsk },
         log: (line) => console.log(line),
         // La maison qui écoute (site/maison/) : réglages du locuteur, fuseau, prénom montré au mur.
-        maisonEcoute: { reglage: (cle: string) => coeur.getSetting(cle), fuseau: () => coeur.fuseau(), nomProprietaire: () => coeur.proprietaire() || undefined },
+        maisonEcoute: { reglage: (cle: string) => coeur.getSetting(cle), fuseau: () => coeur.fuseau(), nomProprietaire: () => prenomAffiche(coeur.proprietaire()) },
         // Écrans du mur (B1, site/mur/) : états, pièces de Home Assistant, agenda du propriétaire du mur, igor-geo.
         ecrans: {
           etats: () => siteHa.states(),
