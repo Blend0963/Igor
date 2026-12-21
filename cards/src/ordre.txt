@@ -104,6 +104,8 @@ wall/toile/piece-tableau.js
 wall/toile/piece-texte.js
 shared/pieces/pieces-style.js
 shared/pieces/meteo-scene.js
+shared/pieces/meteo-doux-dessins.js
+shared/pieces/meteo-doux.js
 shared/pieces/pieces-boutons.js
 shared/pieces/piece-meteo.js
 shared/pieces/piece-question.js
@@ -153,7 +155,10 @@ wall/toile/toile-musique.js
 wall/toile/toile-fenetres.js
 wall/toile/toile-conversation.js
 wall/toile/toile-dite.js
-wall/toile/toile-voix.js
+wall/toile/toile-vitre.js
+wall/toile/toile-ecoute.js
+wall/toile/toile-sourdine.js
+wall/toile/toile-invite.js
 wall/toile/toile-vocal.js
 wall/toile/toile-meteo.js
 wall/toile/toile-maj.js

@@ -119,5 +119,7 @@
         if (!etat.actif && tTrainee) { clearInterval(tTrainee); tTrainee = null; }
       },
       etat: function () { return etat; },
+      // « Finir » de la zone d'écoute (toile-ecoute.js) : comme un toucher sur le bouton vert.
+      finir: function () { if (etat.actif && !envoi) envoyer(false); },
     };
   }

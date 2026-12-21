@@ -19,52 +19,45 @@ const occurrences = (page, texte) => dansToile(page, (r, p) => {
   return tout.split(p).length - 1;
 }, texte);
 
-const { page, site } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 } });
+let arrets = 0;
+const { page, site } = await ouvrirMur(browser, { etat: { mode: "veille", version: 1 }, routes: (p, m) => { if (p === "/toile/arreter" && m === "POST") { arrets++; return [200, { ok: true }]; } return undefined; } });
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille");
 
-// 1. « Igor » entendu : le grand œil d'Igor (Regard, croquis 143) couvre l'écran, rien d'autre.
-const voix = (page) => dansToile(page, (r) => { const v = r.querySelector(".voix-grand"); if (!v) return null; const b = v.getBoundingClientRect();
-  const o = r.querySelector(".voix-oeil"), ob = o && o.getBoundingClientRect(), logo = r.querySelector(".haut .oeil");
-  return { phase: v.dataset.phase, texte: v.textContent, largeur: b.width, hauteur: b.height, oeil: !!o && ob.width >= 500, logoCache: getComputedStyle(logo).visibility === "hidden" }; });
+// 1. « Igor » entendu : la pilule s'étire en zone d'écoute (A2, croquis 168), le mur passe derrière la vitre.
+const ZONE = () => document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute:not(.rentre)");
+const zone = (page) => dansToile(page, (r) => { const z = r.querySelector(".ecoute:not(.rentre)"); if (!z) return null; const b = z.getBoundingClientRect();
+  return { etat: z.dataset.etat, texte: z.textContent, x: b.x, largeur: b.width, hauteur: b.height, bas: window.innerHeight - b.bottom,
+    barre: r.querySelector(".barre").classList.contains("ecoute-partie"), vitre: r.host.dataset.vitre || "" }; });
 site.etat = { mode: "veille", version: 1, vocal: { id: 1, phase: "ecoute" } };
-await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".voix-grand"), 5000);
-await page.waitForTimeout(900); // le vol de l'œil jusqu'au milieu
-const ecoute = await voix(page);
-check("l'écoute : le grand œil couvre l'écran, « Igor écoute »", ecoute && ecoute.phase === "ecoute" && ecoute.texte.includes("Igor écoute") && ecoute.largeur >= 1000 && ecoute.hauteur >= 1800 && ecoute.oeil, JSON.stringify(ecoute));
-check("l'écoute : c'est l'œil du haut à gauche qui est parti au milieu", ecoute && ecoute.logoCache, JSON.stringify(ecoute));
-check("l'écoute : plus de petite pastille", await dansToile(page, (r) => !r.querySelector(".pastille-dite")));
-check("l'écoute : la toile n'est pas ouverte", (await dansToile(page, (r) => r.ownerDocument.querySelector("igor-toile").dataset.mode)) === "veille");
+await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; const z = r.querySelector(".ecoute"); return z && z.dataset.etat === "ecoute"; }, 5000);
+await page.waitForTimeout(900); // le ressort de la pilule
+const ecoute = await zone(page);
+check("l'écoute : la zone rouge en bas, « Igor écoute », × Annuler", ecoute && ecoute.etat === "ecoute" && /Igor écoute/i.test(ecoute.texte) && ecoute.largeur >= 1000 && ecoute.hauteur >= 300 && ecoute.hauteur <= 330 && ecoute.bas >= 20 && ecoute.bas <= 28, JSON.stringify(ecoute));
+check("l'écoute : la barre s'est dissoute, le mur est derrière la vitre « igor »", ecoute && ecoute.barre && ecoute.vitre === "igor", JSON.stringify(ecoute));
+check("l'écoute : plus de grand voile plein écran ni de petite pastille", await dansToile(page, (r) => !r.querySelector(".voix-grand") && !r.querySelector(".pastille-dite")));
+check("l'écoute : la toile n'est pas ouverte", (await dansToile(page, (r) => r.host.dataset.mode)) === "veille");
 await capture(page, "vocal-ecoute.png");
 
 // 2. La phrase entendue : la page d'une demande écrite, « Igor regarde… », puis la pièce du tour.
 site.etat = { mode: "veille", version: 1, vocal: { id: 1, phase: "demande", demande: ENTENDU }, en_cours: { demande: "d1", pieces: [] } };
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile", 5000);
-check("la demande : la phrase entendue s'affiche (une fois)", (await occurrences(page, "« " + ENTENDU + " »")) === 1);
 check("la demande : « Igor regarde… » est là", await dansToile(page, (r) => { const e = r.querySelector(".regarde"); return !!e && !e.hidden; }));
-const reflechit = await voix(page);
-check("la demande : l'œil réfléchit et montre la phrase entendue", reflechit && reflechit.phase === "reflechit" && reflechit.texte.includes("Igor réfléchit") && reflechit.texte.includes(ENTENDU), JSON.stringify(reflechit));
+const reflechit = await zone(page);
+check("la demande : la zone réfléchit (ambre) et montre la phrase entendue", reflechit && reflechit.etat === "reflechit" && /Igor réfléchit/i.test(reflechit.texte) && reflechit.texte.includes(ENTENDU), JSON.stringify(reflechit));
 await capture(page, "vocal-reflechit.png");
-await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".voix-grand"), 5000);
-check("la demande : le grand œil s'efface et laisse la page de réponse", !(await voix(page)));
 site.etat = { mode: "veille", version: 1, vocal: { id: 1, phase: "demande", demande: ENTENDU }, en_cours: { demande: "d1", pieces: [piece] } };
 await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelectorAll(".pile .piece").length === 1, 5000);
 
-// 3. La fin : le plan est publié (source « mur », jetons refaits) ; plusieurs relectures ne doublent rien. Igor parle : son
-// œil animé au-dessus de sa phrase, le temps estimé de la dire, puis « c'est fait » (vert) et il s'en va.
-const parle = (page) => dansToile(page, (r) => { const o = r.querySelector(".voix-oeil"), pl = r.querySelector(".voix-place"); if (!o) return null;
-  const a = o.getBoundingClientRect(), b = pl ? pl.getBoundingClientRect() : null;
-  return { etat: o.dataset.etat, surPlace: !!b && Math.abs(a.x + a.width / 2 - (b.x + b.width / 2)) < 4 && Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) < 4, avantPhrase: !!pl && pl.nextElementSibling === r.querySelector(".phrase") }; });
-const logoVisible = (page) => dansToile(page, (r) => getComputedStyle(r.querySelector(".haut .oeil")).visibility !== "hidden");
+// 3. La fin : le plan est publié (source « mur », jetons refaits) ; plusieurs relectures ne doublent rien. Igor parle : la vitre
+// se lève (la réponse se lit), la zone devient « Igor répond » avec ■ Stop, le temps estimé de la dire, puis elle rentre.
 site.etat = { mode: "toile", version: 9, vocal: { id: 1, phase: "fin", demande: ENTENDU }, plan: { ...plan, source: "mur", pieces: [{ ...piece, jeton: "refait" }] }, recent_id: "rec-1" };
-await attendre(page, () => { const o = document.querySelector("igor-toile").shadowRoot.querySelector(".voix-oeil"); return o && o.dataset.etat === "parle"; }, 5000);
-await page.waitForTimeout(1500);
-const p1 = await parle(page);
-check("la fin : Igor parle, l'œil posé au-dessus de sa phrase", p1 && p1.etat === "parle" && p1.surPlace && p1.avantPhrase, JSON.stringify(p1));
+await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "parle"; }, 5000);
+await page.waitForTimeout(900);
+const p1 = await zone(page);
+check("la fin : « Igor répond » et un grand Stop, la vitre levée", p1 && p1.etat === "parle" && /Stop/.test(p1.texte) && p1.vitre === "", JSON.stringify(p1));
 await capture(page, "vocal-parle.png");
-await attendre(page, () => { const v = document.querySelector("igor-toile").shadowRoot.querySelector(".voix-oeil"); return v && v.dataset.etat === "fait"; }, 12000);
-check("la fin : puis « c'est fait »", ((await parle(page)) || {}).etat === "fait");
-await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".voix-oeil"), 5000);
-check("la fin : l'œil reprend sa place en haut à gauche", !(await parle(page)) && (await logoVisible(page)));
+await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"), 14000);
+check("la fin : la zone rentre, la barre revient", !(await zone(page)) && !(await dansToile(page, (r) => r.querySelector(".barre").classList.contains("ecoute-partie"))));
 check(`la fin : la phrase d'Igor n'apparaît qu'une fois (${await occurrences(page, PHRASE.slice(0, 40))})`, (await occurrences(page, PHRASE.slice(0, 40))) === 1);
 check(`la fin : la phrase entendue n'apparaît qu'une fois (${await occurrences(page, ENTENDU)})`, (await occurrences(page, ENTENDU)) === 1);
 check("la fin : aucun échange dans le fil d'avant (pas de double)", (await dansToile(page, (r) => r.querySelectorAll(".avant .ech").length)) === 0);
@@ -75,20 +68,32 @@ await capture(page, "vocal.png");
 // 3 bis. « Tais-toi » (0.96.0) : la réponse affichée se ferme, retour à l'accueil, aucune page ouverte.
 site.etat = { mode: "toile", version: 9, vocal: { id: 5, phase: "silence" } };
 await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "veille", 6000);
-check("« tais-toi » : la réponse d'Igor est fermée, le mur revient à l'accueil", (await dansToile(page, (r) => r.ownerDocument.querySelector("igor-toile").dataset.mode)) === "veille");
-// « Tais-toi » pendant qu'Igor parle : son œil s'arrête aussitôt.
+check("« tais-toi » : la réponse d'Igor est fermée, le mur revient à l'accueil", (await dansToile(page, (r) => r.host.dataset.mode)) === "veille");
 site.etat = { mode: "veille", version: 9, vocal: { id: 6, phase: "ecoute" } };
-await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".voix-grand"), 5000);
+await attendre(page, ZONE, 5000);
 site.etat = { mode: "toile", version: 9, vocal: { id: 6, phase: "silence" } };
-await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".voix-grand"), 6000);
-await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return !r.querySelector(".voix-oeil") && !r.querySelector(".voix-grand"); }, 3000);
-check("« tais-toi » : le grand œil disparaît, l'œil rentre à sa place", !(await voix(page)) && !(await parle(page)) && (await logoVisible(page)));
+await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"), 6000);
+check("« tais-toi » : la zone rentre aussitôt, la vitre est levée", !(await zone(page)) && (await dansToile(page, (r) => !r.host.dataset.vitre)));
+
+// 3 ter. Annuler pendant l'écoute : un toucher sur la zone → POST /toile/arreter, « Annulé » 1,5 s dans la pilule.
+site.etat = { mode: "veille", version: 9, vocal: { id: 7, phase: "ecoute" } };
+await attendre(page, ZONE, 5000);
+await page.waitForTimeout(700);
+const zc = await dansToile(page, (r) => { const b = r.querySelector(".ecoute .croix").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+await page.mouse.click(zc.x, zc.y);
+await page.waitForTimeout(700);
+check("× : la demande d'arrêt part au site", arrets === 1, String(arrets));
+const annule = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); return z ? { etat: z.dataset.etat, t: z.querySelector(".arret").textContent } : null; });
+check("× : « Annulé » reste dans la pilule", annule && annule.etat === "arrete" && annule.t === "Annulé", JSON.stringify(annule));
+await capture(page, "vocal-annule.png");
+await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"), 4000);
+check("× : puis la pilule revient", !(await dansToile(page, (r) => !!r.querySelector(".ecoute"))));
 
 // 4. Un échec : l'erreur d'une demande écrite, avec « Réessayer ».
 site.etat = { mode: "toile", version: 10, vocal: { id: 2, phase: "echec", demande: "allume le salon" } };
 await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".erreur"), 6000);
-await attendre(page, () => { const r = document.querySelector("igor-toile").shadowRoot; return !r.querySelector(".voix-oeil") && !r.querySelector(".voix-grand"); }, 3000);
-check("l'échec : aucun œil ne reste, le logo est revenu", !(await voix(page)) && !(await parle(page)) && (await logoVisible(page)));
+await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute:not(.rentre)"), 3000);
+check("l'échec : aucune zone ne reste ouverte", !(await zone(page)));
 check("l'échec : l'erreur est dite", (await dansToile(page, (r) => (r.querySelector(".erreur") || {}).textContent || "")).includes("n'a pas pu répondre"));
 check("aucune erreur de la page", !site.erreurs);
 await page.close();

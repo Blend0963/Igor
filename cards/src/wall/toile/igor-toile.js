@@ -128,9 +128,9 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VOIX_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, TOILE_FONDU_CSS,
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
@@ -141,7 +141,11 @@
       el("span", "marque", this.haut, "IGOR");
       this.statut = el("div", "statut", this.haut);
       el("i", "", this.statut);
-      this.statutTx = el("span", "", this.statut, "Vous êtes là");
+      this.statutTx = el("span", "", this.statut, "Igor réfléchit…");
+      this.statut.hidden = true;
+      // « Mode maison » / « Mode invité » et la puce « seul » (toile-invite.js) : ici et dans l'en-tête de l'accueil.
+      this.presence = toilePresence(this);
+      this.presence.puce(this.haut);
       // La toile : la demande, la phrase d'Igor, la pile de pièces.
       this.vue = el("div", "vue", r);
       this.avant = el("div", "avant", this.vue);
@@ -172,6 +176,10 @@
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le mode discussion (toile-discussion.js, croquis 160) : l'appui long sur « Demander à Igor ».
       this.discussion = toileDiscussion(this, this.barre.demande, this.barre.el);
+      el("span", "invite-t", this.barre.demande);
+      // La vitre (toile-vitre.js, croquis 168) et la zone d'écoute A2 (toile-ecoute.js) qui remplace le voile d'avant.
+      this.vitre = toileVitre(r, this, this.barre.el);
+      this.ecouteZone = toileZoneEcoute(this);
       // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
       this.page = toilePage(this, this.barre);
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
@@ -181,6 +189,8 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
       });
+      // La sourdine (toile-sourdine.js, croquis 167) : un bouton micro de la barre.
+      this.sourdine = toileSourdine(this, this.barre.gauche, this.barre.demande, this.barre.el);
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
       toileBoutonVeille(this.barre.gauche, { noir: () => this.veille.noir(), api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
       // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et son panneau.
@@ -199,6 +209,10 @@
         avantOuvrir: () => this.fermerTout(),
         actif: () => this.demarre && (this.mode === "toile" || this.mode === "veille"),
       });
+      // Règle F : le son, les notifications et les confirmations floutent le mur derrière elles.
+      this.vitre.suivre(this.son.panneau, { ancre: this.barre.gauche.querySelector(".son"), fermer: () => this.son.fermer() });
+      if (this.cloche) this.vitre.suivre(this.cloche.panneau, { ancre: this.cloche.bouton, fermer: () => this.cloche.fermer() });
+      this.vitre.suivreDialogues("confirmer-voile", {});
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
       // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
@@ -356,6 +370,10 @@
       var m = etat.mode;
       // Le mode discussion (toile-discussion.js) : le bouton suit l'état rapporté par l'oreille.
       if (this.discussion) this.discussion.appliquer(etat);
+      // La sourdine, le mode invité, la puce « seul », la voix reconnue et la discussion dans la zone d'écoute.
+      if (this.sourdine) this.sourdine.appliquer(etat);
+      if (this.presence) this.presence.appliquer(etat);
+      if (this.ecouteZone) this.ecouteZone.appliquer(etat);
       // La conversation vocale de l'oreille (toile-vocal.js) : la page d'une demande écrite, avec la phrase entendue.
       if (toileVocal(this, etat)) return;
       // Une réponse dite (source « voix ») : jamais sa phrase, seulement ses pièces en fenêtres (toile-dite.js).
@@ -417,6 +435,9 @@
         this.son.oublier();
         if (this.cloche) this.cloche.oublier();
         if (this.telephone) this.telephone.oublier();
+        if (this.ecouteZone) this.ecouteZone.oublier();
+        if (this.presence) this.presence.oublier();
+        if (this.vitre) this.vitre.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
       // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
@@ -429,6 +450,7 @@
       if (ferme) { if (this.page) this.page.oublier(); }
       else if (this.page) this.page.reveiller();
       if (!ferme && (avant === "verrou" || avant === "alarme" || !avant)) { this.lireMaison(); this.lireCompteur(); }
+      if (this.presence) this.presence.rafraichir();
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
@@ -632,7 +654,7 @@
     }
     composer(oui) {
       this.statut.classList.toggle("compose", !!oui);
-      this.statutTx.textContent = oui ? "Igor réfléchit…" : "Vous êtes là";
+      this.statut.hidden = !oui;
     }
     // ----- le fil court : les échanges d'avant -----
     // L'échange affiché (une réponse d'Igor) monte dans le fil quand un autre le remplace ; 6 au plus.
