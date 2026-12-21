@@ -98,8 +98,8 @@ def allowed(url: str, extra_host: str | None = None) -> bool:
 
 
 # L'Overpass de la maison (carte Igor Sport, conception du 20 décembre 2026) : réglage `OVERPASS_LOCAL` de geo.env,
-# relu à chaque appel. Même règle que `son_url` du cœur : http seulement vers une adresse privée écrite en chiffres
-# (10/8, 172.16/12, 192.168/16) ; https vers une telle adresse ou un nom local (sans point, ou en .lan, .local,
+# relu à chaque appel. http seulement vers une adresse privée écrite en chiffres (10/8, 172.16/12, 192.168/16) ou
+# un nom sans point (un conteneur du même réseau Docker, comme `overpass`, résolu par Docker) ; https vers une telle adresse ou un nom local (sans point, ou en .lan, .local,
 # .internal, .home.arpa) ; jamais localhost, ni identifiant, ni autre chemin que /api/interpreter. Essayé en premier ;
 # les miroirs publics restent en secours.
 _RESEAUX_PRIVES = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
@@ -135,7 +135,7 @@ def overpass_local() -> str | None:
         return None
     if port is not None and not 1 <= port <= 65535:
         return None
-    if u.scheme == "http" and _ip_privee(hote):
+    if u.scheme == "http" and (_ip_privee(hote) or (_nom_local(hote) and "." not in hote)):
         return v
     if u.scheme == "https" and (_ip_privee(hote) or _nom_local(hote)):
         return v
