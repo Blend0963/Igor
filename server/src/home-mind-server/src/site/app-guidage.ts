@@ -17,14 +17,23 @@ import type { Device } from "./devices.js";
 import type { Role } from "./roles.js";
 import type { GuidageRelais, Publie } from "./guidage-relais.js";
 import type { TracesGuidage } from "./guidage-trace.js";
+import { z } from "zod";
 
 export interface AppGuidageOptions {
   guidage?: GuidageRelais;
   /** La route du téléphone (site/guidage-trace.ts), en mémoire seulement. */
   traces?: TracesGuidage;
+  /** « Sur le trajet » pour l'autoradio (llm/voiture-outils.ts `leLongAutoradio`). */
+  leLong?: (owner: string, genres: string[]) => Promise<{ ok: true; lieux: unknown[]; degrade: boolean; tronque: boolean } | { ok: false; error: string }>;
   bodyOf: (req: Request) => Record<string, unknown> | undefined;
   log: (line: string) => void;
+  now?: () => number;
 }
+
+const LE_LONG_GENRES = ["carburant", "bornes", "aires", "boulangeries", "restos", "cafes", "toilettes"] as const;
+const leLongSchema = z.object({ genres: z.array(z.enum(LE_LONG_GENRES)).min(1).max(4) }).strict();
+/** Six recherches par minute et par autoradio (igor-geo en accepte dix par minute pour tout le cœur). */
+const LE_LONG_PAR_MINUTE = 6;
 
 const STATUS: Record<Exclude<Publie["etat"], "ok">, number> = { "not allowed": 403, "bad request": 400, "too soon": 429, conflict: 409 };
 
@@ -51,6 +60,28 @@ export function appGuidageRoutes(router: Router, options: AppGuidageOptions): vo
     if (!qui) return;
     options.traces!.oublier(qui.owner, qui.device.id);
     res.json({ ok: true });
+  });
+
+  // « Sur le trajet » à l'autoradio (croquis 157, planche B) : un rôle `vehicle` avec propriétaire, sur la route du
+  // téléphone de la même personne. Rien n'est journalisé du résultat.
+  const essais = new Map<string, number[]>();
+  router.post("/guidage/le-long", async (req: Request, res: Response) => {
+    const { device, role } = req as Request & { device: Device; role: Role };
+    if (!options.leLong) { res.status(404).json({ error: "not found" }); return; }
+    if (!role.vehicle || !device.owner) {
+      options.log(`[app] ${device.id} (${role.name}): REFUSED along the route (not a car radio with an owner)`);
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const lu = leLongSchema.safeParse(options.bodyOf(req));
+    if (!lu.success) { res.status(400).json({ error: "bad request" }); return; }
+    const t = (options.now ?? Date.now)();
+    const vus = (essais.get(device.id) ?? []).filter((a) => t - a < 60_000);
+    if (vus.length >= LE_LONG_PAR_MINUTE) { res.status(429).json({ error: "too soon" }); return; }
+    vus.push(t); essais.set(device.id, vus);
+    const r = await options.leLong(device.owner, lu.data.genres).catch(() => ({ ok: false as const, error: "indisponible" }));
+    if (!r.ok) { res.status(r.error === "pas de guidage" ? 404 : 503).json({ ok: false, error: r.error }); return; }
+    res.json(r);
   });
 
   router.post("/guidage", (req: Request, res: Response) => {

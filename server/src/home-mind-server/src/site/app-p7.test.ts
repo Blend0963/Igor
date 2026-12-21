@@ -315,6 +315,11 @@ describe("le guidage du téléphone sur la porte entière", () => {
     expect(await va(tel, "POST", "/guidage/trace", ROUTE)).toEqual([200, { ok: true }]);
     expect(await va(tel, "POST", "/guidage/trace", { ...ROUTE, points: [...ROUTE.points, [1, 1]] })).toEqual([400, { error: "bad request" }]);
     expect(await va(tel, "DELETE", "/guidage/trace", {})).toEqual([200, { ok: true }]);
+    // « Sur le trajet » : seulement un autoradio avec propriétaire, des genres connus ; sans route, 404.
+    expect(await va(tel, "POST", "/guidage/le-long", { genres: ["carburant"] })).toEqual([403, { error: "not allowed" }]);
+    expect(await va(car, "POST", "/guidage/le-long", { genres: ["casinos"] })).toEqual([400, { error: "bad request" }]);
+    expect(await va(car, "POST", "/guidage/le-long", { genres: ["carburant", "aires", "cafes", "restos", "toilettes"] })).toEqual([400, { error: "bad request" }]);
+    expect(await va(car, "POST", "/guidage/le-long", { genres: ["carburant"] })).toEqual([404, { ok: false, error: "pas de guidage" }]);
     const dit = lignes.join("\n");
     for (const mot of ["Place", "Essai", "10.5", "20.12"]) expect(dit).not.toContain(mot);
   });

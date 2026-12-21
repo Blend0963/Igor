@@ -210,6 +210,33 @@ async function chercher(owner: string, input: Record<string, unknown>, d: Voitur
   return { guided: false, places: places.map((p, i) => ({ ...p, choice: i + 1 })) };
 }
 
+/** Les genres que l'autoradio peut demander (croquis 157, planche B) : Carburant, Bornes, Aires, Pause. */
+export const GENRES_AUTORADIO = new Set(["carburant", "bornes", "aires", "boulangeries", "restos", "cafes", "toilettes"]);
+
+/**
+ * « Sur le trajet » à l'autoradio (planche B) : il n'a pas la route, le cœur cherche sur celle du téléphone de la même
+ * personne, « ouvert à mon passage » toujours actif. La réponse d'igor-geo est rendue telle quelle (déjà lue et bornée
+ * là-bas), 20 lieux au plus ; la liste est gardée pour « emmène-moi s'y ».
+ */
+export async function leLongAutoradio(owner: string, genres: string[]): Promise<{ ok: true; lieux: unknown[]; degrade: boolean; tronque: boolean } | { ok: false; error: string }> {
+  const d = deps;
+  if (!d) return { ok: false, error: "indisponible" };
+  const trace = d.trace(owner);
+  if (!trace) return { ok: false, error: "pas de guidage" };
+  const tel = d.telephone(owner);
+  const pos = tel ? d.position(tel.id) : undefined;
+  const vitesse = pos?.speed != null && Number.isFinite(pos.speed) ? Math.max(0, Math.min(250, pos.speed * 3.6)) : undefined;
+  const r = await d.geo("route_le_long", {
+    v: 1, points: trace.points, depart_ms: now(), genres: [...new Set(genres)].filter((g) => GENRES_AUTORADIO.has(g)).slice(0, 6),
+    ouvert_au_passage: true, max: 20,
+    ...(pos ? { position: [pos.lon, pos.lat] } : {}), ...(vitesse !== undefined ? { vitesse_kmh: vitesse } : {}),
+  }).catch(() => undefined) as { ok?: boolean; lieux?: unknown[]; degrade?: boolean; tronque?: boolean } | undefined;
+  if (!r || r.ok !== true || !Array.isArray(r.lieux)) return { ok: false, error: "indisponible" };
+  const lieux = r.lieux.slice(0, 20);
+  garder(owner, lieux.map(lieuDe).filter((l): l is LieuVoiture => !!l));
+  return { ok: true, lieux, degrade: r.degrade === true, tronque: r.tronque === true };
+}
+
 function statut(owner: string, d: VoitureDeps): unknown {
   const t = d.trame(owner);
   const trace = d.trace(owner);

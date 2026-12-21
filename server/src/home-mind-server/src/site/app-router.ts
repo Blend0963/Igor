@@ -54,7 +54,7 @@ import { appPhoneRoutes } from "./app-phone.js";
 import { appGuidageRoutes } from "./app-guidage.js";
 import { GUIDAGE_MAX_OCTETS, GuidageRelais } from "./guidage-relais.js";
 import { TRACE_MAX_OCTETS, TracesGuidage } from "./guidage-trace.js";
-import { brancherVoitureTelephone } from "../llm/voiture-outils.js";
+import { leLongAutoradio, brancherVoitureTelephone } from "../llm/voiture-outils.js";
 import { IgorAutoradio } from "./igor-autoradio.js";
 import { appDeviceRoutes } from "./app-devices.js";
 import { ANSWER_MAX_BYTES, type PhoneBridge } from "./phone-bridge.js";
@@ -843,7 +843,7 @@ export function createAppRouter(options: AppOptions): Router {
   });
 
   appPhoneRoutes(router, { phone: options.phone, bodyOf: (req) => object(req), log, now });
-  appGuidageRoutes(router, { guidage, ...(traces ? { traces } : {}), bodyOf: (req) => object(req), log });
+  appGuidageRoutes(router, { guidage, ...(traces ? { traces, leLong: leLongAutoradio } : {}), bodyOf: (req) => object(req), log });
   // Le cœur avant /reglages/cles : /reglages/coeur, /reglages/ha, puis les fils, la mémoire, les rappels, les coûts.
   // Les lecteurs que montrent les vues du rôle (site/shown.ts), jamais une entité protégée : une lecture ratée n'en montre aucun.
   const lecteursOf = async (role: Role): Promise<Set<string>> => {
