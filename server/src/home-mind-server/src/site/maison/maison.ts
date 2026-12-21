@@ -135,7 +135,7 @@ export class MaisonEcoute {
   }
 
   /** Les champs ajoutés à `GET /toile/etat` (contrat du plan). */
-  etatMur(): { sourdine: EtatSourdine | null; invite: boolean; seul: boolean | null; locuteur: { nom: string | null; etat: EtatLocuteur } | null } {
+  etatMur(): { proprietaire: string | null; sourdine: EtatSourdine | null; invite: boolean; seul: boolean | null; locuteur: { nom: string | null; etat: EtatLocuteur } | null } {
     const r = this.reglagesLocuteur();
     const t = this.now();
     const l = r.actif && this.dernierLocuteur && t - this.dernierLocuteur.a <= LOCUTEUR_MONTRE_MS ? this.dernierLocuteur : undefined;
@@ -147,7 +147,7 @@ export class MaisonEcoute {
       const moi = this.dernierReconnu !== undefined && t - this.dernierReconnu < SEUL_MS;
       seul = moi && !autre && !invite && !sourdine;
     }
-    return { sourdine, invite, seul, locuteur: l ? { nom: l.etat === "reconnu" ? this.o.nomProprietaire?.() ?? null : null, etat: l.etat } : null };
+    return { proprietaire: this.o.nomProprietaire?.() ?? null, sourdine, invite, seul, locuteur: l ? { nom: l.etat === "reconnu" ? this.o.nomProprietaire?.() ?? null : null, etat: l.etat } : null };
   }
 
   /** Les champs lus par l'application du téléphone (`GET /site/app/igor/maison`, `GET /site/app/me`). */

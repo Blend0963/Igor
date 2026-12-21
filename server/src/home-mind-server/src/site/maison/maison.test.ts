@@ -59,6 +59,8 @@ describe("la maison qui écoute : l'état commun (arrêt, sourdine, invité, loc
     expect(arret.lignes.some((l) => /0\.62/.test(l))).toBe(true);
     expect(arret.m.etatMur().locuteur).toBeNull();
     expect(arret.m.etatMur().seul).toBeNull();
+    // Le prénom du propriétaire est toujours donné au mur (mode invité : « Rendre le mur à … »), jamais écrit en dur.
+    expect(arret.m.etatMur().proprietaire).toBe("Corentin");
     const marche = fabriquer({ reglages: { reconnaissance_voix: true, ordres_sans_nom: true } });
     expect(marche.m.noterLocuteur("oreille1", { score: 0.62, modele: "resnet34" }).qui).toBe("proprietaire");
     expect(marche.m.etatMur().locuteur).toEqual({ nom: "Corentin", etat: "reconnu" });
