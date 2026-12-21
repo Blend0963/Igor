@@ -1,3 +1,7 @@
+## 0.99.2 — Explorer cherche d'abord à la maison
+
+- **Les recherches de lieux d'Explorer passent d'abord par l'Overpass de la maison** (« pharmacie », « boulangerie »… dans la zone regardée), ainsi que les sentiers et les lignes de transport dessinés sur la carte. Plus rapide, sans limite de demandes, et votre position ne part plus vers un serveur public. Si l'Overpass de la maison ne répond pas, les serveurs publics prennent le relais comme avant. Il faut le réglage `OVERPASS_LOCAL` dans la configuration de la carte.
+
 ## 0.99.1 — Le Bluetooth du mur ne perd plus l'adaptateur des casques
 
 - **Fin du message « Adaptateur des casques à régler sur la machine du son »** qui revenait pendant une recherche ou après un clic sur un appareil : dès qu'un appareil Bluetooth du voisinage était détecté, la machine du son n'arrivait plus à lire la liste des adaptateurs (un outil du système refusait certaines données annoncées par ces appareils). Elle la relit maintenant autrement, et l'appli Bluetooth du mur reste utilisable. Il faut mettre à jour la machine du son.

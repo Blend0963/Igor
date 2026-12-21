@@ -4,7 +4,7 @@
 
 Les bases sont celles des modules purs (places.py, trails.py, transit_lines.py),
 sous le dossier des données d'igor-geo : lieux.sqlite, sentiers.sqlite,
-transports.sqlite. Overpass est demandé en fond, un carré à la fois ; la carte
+transports.sqlite. Overpass (celui de la maison d'abord, `OVERPASS_LOCAL`, puis les miroirs publics) est demandé en fond, un carré à la fois ; la carte
 n'attend jamais Overpass : elle redemande un peu plus tard."""
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import math
+import time
 from typing import Any
 
 import aiohttp
@@ -25,6 +26,7 @@ from ..registry import REGISTRY
 from . import relais
 
 _LOGGER = logging.getLogger("igor_geo.lieux")
+MAISON_PAUSE_S = 600.0  # bibliothèque : après un échec de l'Overpass de la maison, les miroirs 10 min
 NET_ERRORS = (aiohttp.ClientError, asyncio.TimeoutError, ValueError)  # ValueError : JSON illisible, trop gros, refusé
 
 
@@ -122,7 +124,7 @@ async def places_step(geo, db: P.PlacesDB, st: dict) -> None:
     if cell is None:
         st["pause"] = 3600.0
         return
-    url = P.OVERPASS[st["mirror"] % len(P.OVERPASS)]
+    url = relais.overpass_ordre(st, sans_maison=st.get("maison_ko", 0.0) > time.monotonic())[0]
     err = ""
     try:
         status, data = await _overpass(geo, url, P.query(cell), 300)
@@ -141,7 +143,10 @@ async def places_step(geo, db: P.PlacesDB, st: dict) -> None:
     except NET_ERRORS as e:
         err = f"Overpass injoignable ({type(e).__name__})"
     if err:
-        st["mirror"] += 1
+        if relais.est_maison(url):
+            st["maison_ko"] = time.monotonic() + MAISON_PAUSE_S   # les miroirs prennent le relais un moment
+        else:
+            st["mirror"] += 1
         too_big = "timed out" in err or "memory" in err or "runtime" in err or "TimeoutError" in err or "504" in err
         if too_big and cell[2] - cell[0] > P.MIN_CELL + 1e-9:
             await asyncio.to_thread(db.replace_cell, cell, P.split(cell))
@@ -196,8 +201,7 @@ async def trail_fetch(geo, key: str, b) -> dict | None:
         got = await asyncio.to_thread(db.get, key, P.now())
         if got is not None:
             return got
-        for _ in range(len(P.OVERPASS)):
-            url = P.OVERPASS[st["mirror"] % len(P.OVERPASS)]
+        for url in relais.overpass_ordre(st):
             try:
                 status, data = await _overpass(geo, url, T.query(b), 200)
                 if status == 200 and isinstance(data, dict) and "runtime error" not in str(data.get("remark") or ""):
@@ -205,7 +209,8 @@ async def trail_fetch(geo, key: str, b) -> dict | None:
                     return await asyncio.to_thread(db.put, key, feats, P.now())
             except NET_ERRORS:
                 pass
-            st["mirror"] += 1
+            if not relais.est_maison(url):
+                st["mirror"] += 1
         return None
 
 
@@ -322,8 +327,7 @@ async def transit_fill(geo, key: str) -> bool:
     db = await asyncio.to_thread(_transit_db, geo)
     if await asyncio.to_thread(db.get, key, P.now()) is not None:
         return True
-    for _ in range(len(P.OVERPASS)):
-        url = P.OVERPASS[st["mirror"] % len(P.OVERPASS)]
+    for url in relais.overpass_ordre(st):
         host = url.split("/")[2]
         try:
             status, data = await _overpass(geo, url, TL.query(TL.tile_bbox(z, x, y)), 170)
@@ -335,7 +339,8 @@ async def transit_fill(geo, key: str) -> bool:
             geo.diag("lignes", False, f"carré {key} : Overpass {host} a répondu {status}")
         except NET_ERRORS as err:
             geo.diag("lignes", False, f"carré {key} : Overpass {host} injoignable ({type(err).__name__})")
-        st["mirror"] += 1
+        if not relais.est_maison(url):
+            st["mirror"] += 1
     return False
 
 

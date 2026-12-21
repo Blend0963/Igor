@@ -142,6 +142,19 @@ def overpass_local() -> str | None:
     return None
 
 
+def overpass_ordre(st: dict | None = None, sans_maison: bool = False) -> list[str]:
+    """La maison d'abord (sauf `sans_maison`), puis les miroirs publics à partir de `st["mirror"]`
+    (celui qui a répondu en dernier). Un échec de la maison ne fait pas tourner les miroirs."""
+    m = list(P.OVERPASS)
+    k = (st or {}).get("mirror", 0) % len(m)
+    local = None if sans_maison else overpass_local()
+    return ([local] if local else []) + m[k:] + m[:k]
+
+
+def est_maison(url: str) -> bool:
+    return url not in P.OVERPASS
+
+
 def overpass_urls() -> list[str]:
     """Les Overpass à essayer, dans l'ordre : celui de la maison, puis les miroirs publics."""
     local = overpass_local()
