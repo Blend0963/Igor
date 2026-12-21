@@ -123,6 +123,7 @@ shared/pieces/igor-composition.js
 wall/toile/piece-explorer.js
 wall/toile/toile-verrou.js
 wall/toile/toile-barre.js
+wall/toile/toile-discussion.js
 wall/toile/toile-page.js
 wall/toile/toile-son.js
 wall/toile/toile-veille.js
