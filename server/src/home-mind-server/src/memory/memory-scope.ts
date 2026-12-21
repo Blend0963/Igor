@@ -90,11 +90,30 @@ export function threadFactBucket(userId: string, conversationId: string): string
  */
 export type ThreadMemory = "shared" | "isolated" | "off";
 
+/**
+ * La session d'un invité à la maison (site/maison/session-invite.ts) : une conversation à part, au nom du
+ * propriétaire pour le stockage, sans aucun fait lu ni appris, rappel limité à elle, effacée 20 min après son
+ * dernier message. Sous le préfixe des fils : le rappel d'Assist l'exclut déjà, et aucun autre fil ne la voit.
+ */
+export const INVITE_PREFIX = `${THREAD_PREFIX}invite-`;
+
+export function conversationInvite(appareil: string, debut: number): string {
+  return `${INVITE_PREFIX}${appareil.replace(/[^A-Za-z0-9]/g, "")}-${Math.floor(debut)}`;
+}
+
+/** Un tour d'invité (ChatRequest.invite) ne lit ni n'apprend aucun fait, quelle que soit sa conversation. */
+export function porteeDuTour(scope: MemoryScope, invite: boolean): MemoryScope {
+  return invite ? { ...scope, facts: false } : scope;
+}
+
 export function resolveMemoryScope(
   userId: string,
   conversationId?: string,
   threadMemory: ThreadMemory = "shared"
 ): MemoryScope {
+  if (conversationId?.startsWith(INVITE_PREFIX)) {
+    return { conversationId, factBucket: userId, facts: false, recall: { conversationId }, isThread: true, historyWindow: HISTORY_WINDOW.assist };
+  }
   if (isThreadId(conversationId)) {
     return {
       conversationId,

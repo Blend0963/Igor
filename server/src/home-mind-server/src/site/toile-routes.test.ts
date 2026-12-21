@@ -753,3 +753,22 @@ describe("le mode discussion au mur (croquis 160)", () => {
     expect((await post("/toile/discussion", { actif: true })).status).toBe(429);
   });
 });
+
+describe("la maison qui écoute dans la toile (plan du 21 décembre 2026)", () => {
+  it("GET /toile/etat porte sourdine, invite, seul, locuteur (pour le mur seulement)", async () => {
+    b.d.etatMaison = () => ({ sourdine: { active: true, jusqu_a: null, cause: "bouton" }, invite: true, seul: null, locuteur: null });
+    const e = await (await fetch(b.url + "/toile/etat")).json();
+    expect(e).toMatchObject({ sourdine: { active: true, cause: "bouton" }, invite: true, seul: null, locuteur: null });
+    roleCourant = VERROUILLE;
+    const v = (await (await fetch(b.url + "/toile/etat")).json()) as { sourdine?: unknown };
+    expect(v.sourdine).toBeUndefined();
+  });
+
+  it("un tour arrêté par Stop : 409 « arrete », rien de publié", async () => {
+    const { ArretDemande } = await import("./maison/arret.js");
+    b.d.repondre = async () => { throw new ArretDemande(); };
+    const r = await post("/toile/demander", { question: "raconte une longue histoire" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "arrete" });
+  });
+});

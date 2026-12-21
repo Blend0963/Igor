@@ -1851,6 +1851,36 @@ describe("OpenAIChatEngine", () => {
     );
   });
 
+  it("C7 : la porte du tour (voix, téléphone, autoradio) suit les faits appris dans la mémoire commune", async () => {
+    mockCreate.mockResolvedValue(
+      makeStream([
+        { choices: [{ delta: { content: "Noté." }, finish_reason: null }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+      ])
+    );
+    await engine.chat({
+      message: "retiens que je dors tard", userId: "user-1", conversationId: "mado-user:user-1", isVoice: true,
+      fromDevice: { mayCall: () => true, mayRead: () => true }, memoireCommune: true, porte: "autoradio",
+    });
+    expect(vi.mocked(extractAndStoreFacts).mock.calls[0][6]).toMatchObject({ conversationId: "mado-user:user-1", porte: "autoradio" });
+  });
+
+  it("un tour d'invité répondu en ligne garde sa phrase au journal de la voix, sous `invite`", async () => {
+    mockCreate.mockResolvedValue(
+      makeStream([
+        { choices: [{ delta: { content: "Il est midi." }, finish_reason: null }] },
+        { choices: [{ delta: {}, finish_reason: "stop" }] },
+      ])
+    );
+    const record = vi.fn();
+    engine.setJournal({ record } as never);
+    await engine.chat({ message: "quelle heure est-il", userId: "user-1", conversationId: "mado-thread:invite-ab-1", isVoice: true, invite: true });
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ user: "invite", words: "quelle heure est-il", answer: "Il est midi." }));
+    record.mockClear();
+    await engine.chat({ message: "quelle heure est-il", userId: "user-1" });
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it("catches extraction errors without failing the response", async () => {
     vi.mocked(extractAndStoreFacts).mockRejectedValue(
       new Error("extraction failed")

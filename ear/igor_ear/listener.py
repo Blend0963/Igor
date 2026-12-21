@@ -36,6 +36,7 @@ import numpy as np
 
 from . import music as music_words
 from .addressing import HALLUCINATIONS, Addressing, normalize
+from .arret import mot_d_arret
 from .spotter import Spot
 
 log = logging.getLogger("igor-ear")
@@ -90,6 +91,13 @@ DISCUSSION_SECONDES = 120.0
 # au juge (mode « smart ») avec ce qu'Igor vient de dire ; s'il dit qu'elle lui répond, elle part à Igor.
 SUITE_SECONDES = 15.0
 
+# ----- lot « la maison qui écoute » (21 décembre 2026) -----
+# La note du locuteur (locuteur.py) est calculée à côté de Whisper ; la demande ne l'attend jamais plus que ceci.
+ATTENTE_LOCUTEUR_S = 0.15
+MODELE_LOCUTEUR = "resnet34"
+# Ordres sans le nom (réglage `ordres_sans_nom`, éteint par défaut) : la voix reconnue au moins à ce point.
+SEUIL_ORDRES = 0.50
+
 
 @dataclass
 
@@ -124,6 +132,11 @@ class Listener:
         spotter: Callable[[np.ndarray], Spot] | None = None,
         strict: Callable[[], bool] = lambda: False,
         music: Callable[[str], Outcome] | None = None,
+        on_stop: Callable[[], None] | None = None,
+        nom_obligatoire: Callable[[], bool] = lambda: False,
+        empreinte: Callable[[np.ndarray], object] | None = None,
+        ordres_sans_nom: Callable[[], bool] = lambda: False,
+        seuil_ordres: float = SEUIL_ORDRES,
     ) -> None:
         self.stt, self.rules, self.act, self.busy = stt, rules, act, busy
         self.followup, self.followup_seconds, self.name_wait = followup, followup_seconds, name_wait
@@ -172,6 +185,51 @@ class Listener:
         # La dernière réponse d'Igor et la fin de la fenêtre où une phrase peut y répondre (le juge en décide).
         self._suite_until = float("-inf")
         self._igor_answer = ""
+        # Lot « la maison qui écoute ». `on_stop` : un mot d'arrêt entendu dans une fenêtre (Igor se tait, le cœur est
+        # prévenu) ; `nom_obligatoire` : le mode invité ; `empreinte(audio)` : un Future de la note du locuteur (ou
+        # None : pas de voix apprise) ; `ordres_sans_nom` et `seuil_ordres` : les ordres sans le nom (O5).
+        self.on_stop, self.nom_obligatoire = on_stop, nom_obligatoire
+        self.empreinte, self.ordres_sans_nom, self.seuil_ordres = empreinte, ordres_sans_nom, seuil_ordres
+        self._note = None
+        self._arrets = 0
+        # Ce que la prochaine demande au cœur porte en plus du texte (`locuteur`, `sans_nom`) : lu par l'appelant de `act`.
+        self.extra_requete: dict = {}
+
+    def arreter(self, fin: str = "voix") -> None:
+        """Igor s'arrête (un mot d'arrêt, l'ordre `arreter` du cœur, la sourdine) : l'écoute en cours est abandonnée, la
+        fenêtre de relance et le mode discussion se ferment ; une réponse en cours n'en rouvre aucune."""
+        now = self.clock()
+        self._arrets += 1
+        if self._discussion_until > float("-inf") and now <= self._discussion_until:
+            self._discussion_fin = fin
+        self._armed, self._armed_until = None, float("-inf")
+        self._followup_until = self._take_until = self._suite_until = self._discussion_until = float("-inf")
+        self._igor_answer = ""
+        self._conversation = None
+        log.info("Stopped: listening dropped, no follow-up, no discussion")
+        if self.on_heard is not None:
+            self.on_heard(False, None)
+
+    def _noter(self, audio: np.ndarray):
+        """Lance la note du locuteur (à côté de Whisper) ; None sans empreinte."""
+        if self.empreinte is None:
+            return None
+        try:
+            return self.empreinte(audio)
+        except Exception as err:  # noqa: BLE001 - la note n'est qu'une observation
+            log.info("Speaker score not started: %s", err)
+            return None
+
+    def _score(self, attente: float = ATTENTE_LOCUTEUR_S) -> float | None:
+        """La note de la phrase en cours, attendue `attente` secondes au plus ; None si elle n'est pas là."""
+        note = self._note
+        if note is None:
+            return None
+        try:
+            v = note.result(timeout=attente)
+        except Exception:  # noqa: BLE001 - trop lente, ou en panne : la demande part sans elle
+            return None
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     def _hear(self, audio: np.ndarray):
         if len(audio) <= LONG_S * RATE:
@@ -339,6 +397,12 @@ class Listener:
             return False, "not_addressed"
         if not self.judge_allowed():
             return False, "media_playing"
+        sans_nom = igor is None and bool(self.ordres_sans_nom())
+        if sans_nom:
+            # O5 : la voix est la clé. Sans empreinte, ou trop loin du seuil : le juge n'est même pas consulté.
+            score = self._score()
+            if score is None or score < self.seuil_ordres:
+                return False, "voix_non_reconnue"
         context = [(now - t, said) for t, said in self._recent if now - t <= CONTEXT_SECONDS]
         started = self.clock()
         verdict = self.judge(context, text, igor=igor) if igor is not None else self.judge(context, text)
@@ -348,6 +412,9 @@ class Listener:
         entry["judge"] = verdict
         if not verdict:
             return False, "judged_not_for_igor" if verdict is False else "judge_unavailable"
+        if sans_nom:
+            entry["sans_nom"] = True
+            return True, "sans_nom"
         if not self.judge_acts:
             return False, "smart_would_act"
         return True, "suite" if igor is not None else "smart"
@@ -386,6 +453,8 @@ class Listener:
                 return entry
             entry["satellite_busy_ignored"] = True
         self._previous = previous
+        arrets_au_debut = self._arrets
+        self._note = self._noter(audio)
         spotting = self._spot(audio)
         heard = self._hear(audio)
         spot = None
@@ -419,8 +488,12 @@ class Listener:
         entry.update(no_speech=round(heard.no_speech, 2), logprob=round(heard.logprob, 2))
 
         armed = self._armed is not None and began <= self._armed_until
-        discussion = began <= self._discussion_until
-        followup_open = (self.followup and began <= self._followup_until) or began <= self._take_until or discussion
+        # Le mode invité : plus aucune phrase sans le nom (ni relance, ni discussion, ni suite, ni juge).
+        invite = bool(self.nom_obligatoire())
+        discussion = began <= self._discussion_until and not invite
+        followup_open = ((self.followup and began <= self._followup_until) or began <= self._take_until
+                         or discussion) and not invite
+        suite_open = began <= self._suite_until and bool(self._igor_answer) and not invite
         self._take_until = float("-inf")
         send = audio
         echo = None if noise else self._own_voice(text)
@@ -432,6 +505,17 @@ class Listener:
                 return entry
             # Its voice, then someone speaking: the rules read what came after.
             text = echo[1]
+        if (self.on_stop is not None and not noise and (followup_open or suite_open)
+                and mot_d_arret(text, noms=self.rules.names)):
+            # « Stop », « c'est bon »… juste après une réponse ou en discussion : Igor s'arrête, rien ne part.
+            self.arreter("voix")
+            try:
+                self.on_stop()
+            except Exception as err:  # noqa: BLE001 - l'arrêt local est fait
+                log.info("Stop not passed on: %s", err)
+            self._remember(now, text)
+            entry.update(accepted=False, reason="stop_word", text=text)
+            return entry
         if noise:
             accepted, reason = False, "noise"
         elif (strict and (armed or (followup_open and not self.rules.name.search(normalize(text))))
@@ -479,7 +563,7 @@ class Listener:
                     self.on_heard(True, self.name_wait)
                 self._remember(now, text)
                 return entry
-            if not accepted and reason == "not_addressed" and self.judge is not None:
+            if not accepted and reason == "not_addressed" and self.judge is not None and not invite:
                 suite = began <= self._suite_until and bool(self._igor_answer)
                 accepted, reason = self._ask_judge(now, text, entry, self._igor_answer if suite else None)
         if not noise:
@@ -490,6 +574,15 @@ class Listener:
         entry.update(accepted=accepted, reason=reason)
         if accepted or self.keep_rejected_text:
             entry["text"] = text
+        if accepted and self._arrets != arrets_au_debut:
+            # Arrêté (mur, mot d'arrêt, sourdine) pendant que la phrase se transcrivait : elle est abandonnée.
+            accepted, reason = False, "arrete"
+            entry.update(accepted=False, reason="arrete")
+        if not accepted or self.act is None:
+            # Observation : la note, si elle est déjà là (rien n'est attendu pour une phrase qui ne part pas).
+            score = self._score(0)
+            if score is not None:
+                entry["locuteur"] = round(score, 2)
         # Seulement si Igor est nommé : ni la fenêtre après une réponse, ni le juge ne déclenchent l'écoute.
         music = (accepted and reason in MUSIC_REASONS and self.music is not None
                  and music_words.asked(text, self.rules.names))
@@ -523,12 +616,27 @@ class Listener:
             entry["joined"] = joined
         entry["sent_s"] = round(len(send) / RATE, 2)
 
+        # La note du locuteur et le drapeau des ordres sans le nom vont avec la demande (le cœur revérifie).
+        score = self._score()
+        self.extra_requete = {}
+        if score is not None:
+            entry["locuteur"] = round(score, 2)
+            self.extra_requete["locuteur"] = {"score": round(score, 4), "modele": MODELE_LOCUTEUR}
+        if reason == "sans_nom":
+            self.extra_requete["sans_nom"] = True
+        arrets = self._arrets
+
         # Act: the audio itself goes to Igor through the Assist pipeline.
         conversation = self._conversation if reason in ("followup", "discussion", "suite") or (discussion and self._conversation) else None
         outcome = self.act(send, conversation)
         entry.update(sent=True, voxtral=outcome.heard, answer=outcome.speech)
         if outcome.error:
             entry["error"] = outcome.error
+        self.extra_requete = {}
+        if self._arrets != arrets:
+            # Arrêté pendant le tour (mot d'arrêt, mur) : aucune fenêtre ne se rouvre.
+            entry["arrete"] = True
+            return entry
         # A short call ("Je m'appelle Igor": Whisper padding a lone name)
         # went to Igor as it was; the order may come next, without the name.
         called = reason == "name" and not strict and self.rules.short_call(text)

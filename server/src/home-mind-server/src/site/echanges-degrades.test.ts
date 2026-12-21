@@ -1,6 +1,7 @@
 /**
  * Les échanges du mode dégradé (site/echanges-degrades.ts), par la vraie porte signée des applications :
- * qui peut les verser, où ils vont (le fil de l'appareil qui envoie, jamais un autre), à quelle heure,
+ * qui peut les verser, où ils vont (la mémoire commune du propriétaire de l'appareil, `mado-user:<propriétaire>`, jamais
+ * celle d'un autre), à quelle heure,
  * marqués comment, une seule fois, dans quelles limites, et ce que le journal en dit.
  * Textes inventés pour le banc.
  */
@@ -63,10 +64,11 @@ const echange = (o: Partial<{ id: string; a: number; question: string; reponse: 
   id: o.id ?? randomUUID(), a: o.a ?? horloge - 60_000, question: o.question ?? "Quelle heure est-il à Tokyo ?", reponse: o.reponse ?? "Il est environ 3 h du matin.",
 });
 const verser = (send: Send, echanges: unknown[], extra: Record<string, unknown> = {}) => send("POST", "/degrade/echanges", { v: 1, echanges, ...extra });
-const fil = async (send: Send) => (await store.getConversationHistory(`mado-thread:app-${send.id}`, 1000));
+// C7 (conception « mémoire commune ») : les échanges vont dans la conversation commune du propriétaire.
+const fil = async (_send: Send, owner = "proprietaire") => (await store.getConversationHistory(`mado-user:${owner}`, 1000));
 
 describe("POST /site/app/degrade/echanges : qui verse", () => {
-  it("le téléphone verse deux échanges : rangés dans SON fil, question puis réponse, à leur heure, marqués « mode dégradé »", async () => {
+  it("le téléphone verse deux échanges : rangés dans la mémoire commune de SON propriétaire, question puis réponse, à leur heure, marqués « mode dégradé »", async () => {
     const tel = await b.device("telephone", "Téléphone", "camille");
     const e1 = echange({ a: T0 - 120_000, question: "Q un", reponse: "R un" });
     const e2 = echange({ a: T0 - 60_000, question: "Q deux", reponse: "R deux" });
@@ -74,7 +76,8 @@ describe("POST /site/app/degrade/echanges : qui verse", () => {
     const r = await verser(tel, [e2, e1]);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, ranges: 2, deja: 0, refuses: 0 });
-    const m = await fil(tel);
+    expect(await store.getConversationHistory(`mado-thread:app-${tel.id}`, 1000)).toHaveLength(0);
+    const m = await fil(tel, "camille");
     expect(m.map((x) => [x.role, x.content])).toEqual([["user", "Q un"], ["assistant", "(Mode dégradé, sans la maison) R un"], ["user", "Q deux"], ["assistant", "(Mode dégradé, sans la maison) R deux"]]);
     expect(m.map((x) => x.createdAt.getTime())).toEqual([e1.a, e1.a, e2.a, e2.a]);
     expect(m.every((x) => x.userId === "camille")).toBe(true);
@@ -83,11 +86,11 @@ describe("POST /site/app/degrade/echanges : qui verse", () => {
     expect(PUCE_DEGRADE).toEqual({ kind: "degrade", label: "Mode dégradé" });
   });
 
-  it("l'autoradio aussi ; jamais dans le fil d'un autre appareil", async () => {
+  it("l'autoradio aussi ; jamais dans la mémoire d'une autre personne", async () => {
     const tel = await b.device("telephone");
-    const auto = await b.device("autoradio");
+    const auto = await b.device("autoradio", "Autoradio", "camille");
     expect((await verser(auto, [echange()])).status).toBe(200);
-    expect(await fil(auto)).toHaveLength(2);
+    expect(await fil(auto, "camille")).toHaveLength(2);
     expect(await fil(tel)).toHaveLength(0);
   });
 
@@ -295,7 +298,7 @@ describe("avec le magasin SQLite", () => {
     const e = echange({ a: T0 - 3_600_000 });
     expect((await verser(tel, [e])).status).toBe(200);
     const relu = new SqliteConversationStore(chemin);
-    const m = relu.getConversationHistory(`mado-thread:app-${tel.id}`, 10);
+    const m = relu.getConversationHistory("mado-user:proprietaire", 10);
     expect(m.map((x) => [x.role, x.createdAt.getTime()])).toEqual([["user", e.a], ["assistant", e.a]]);
     expect(m[1].actions).toEqual([PUCE_DEGRADE]);
   });

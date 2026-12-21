@@ -47,14 +47,26 @@ export function deviceAskRequest(a: {
   voiture?: boolean;
   /** L'appareil de l'oreille (rôle `oreille`) : le mode discussion (llm/discussion-outil.ts). */
   discussion?: boolean;
+  /**
+   * Un tour d'invité (site/maison/ : mode invité, ou voix non reconnue à la maison) : outils sûrs seulement, aucun fait,
+   * aucune donnée personnelle, dans sa conversation scellée (`conversationId`, memory/memory-scope.ts INVITE_PREFIX).
+   */
+  invite?: boolean;
+  conversationId?: string;
+  /** C7 : un tour dit du propriétaire : la conversation commune `mado-user:<propriétaire>`, et il apprend. */
+  commune?: boolean;
+  /** C7 : la porte du tour (la voix de la maison, le téléphone, l'autoradio) : l'origine des faits appris. */
+  porte?: "voix" | "telephone" | "autoradio";
 }): ChatRequest {
   const spoken = a.spoken === true;
+  // Un invité n'a rien de personnel : ni santé, ni notes, ni le mur d'ailleurs, ni la voiture, ni le contexte oral.
+  if (a.invite) a = { ...a, sante: false, voiture: false, contexteOral: undefined };
   const persona = devicePersona(a.prompts, spoken);
   return {
     // Les images jointes (site/app-ask-image.ts : 4 au plus, 8 Mo, jpeg, png, webp).
     ...(a.images?.length ? { images: a.images } : {}),
-    // Un fil à lui (ses mots n'entrent jamais dans les autres conversations du propriétaire).
-    message: a.text, userId: a.owner, conversationId: `mado-thread:app-${a.deviceId}`, isVoice: spoken, ...(spoken ? { spoken: true } : {}), language: "fr",
+    // Un invité : sa session scellée ; un tour du propriétaire (C7) : la conversation commune ; sinon le fil de l'appareil.
+    message: a.text, userId: a.owner, conversationId: a.invite && a.conversationId ? a.conversationId : a.commune ? `mado-user:${a.owner}` : `mado-thread:app-${a.deviceId}`, isVoice: spoken, ...(spoken ? { spoken: true } : {}), language: "fr",
     ...(persona ? { customPrompt: persona } : {}),
     // Dit : le réglage « Réflexion (voix et Assist) » s'applique, comme pour la voix de la maison.
     ...(spoken ? {} : { reasoning: "low" as const }),
@@ -77,5 +89,8 @@ export function deviceAskRequest(a: {
     ...(a.contexteOral ? { situation: a.contexteOral } : {}),
     ...(a.voiture ? { voiturePour: a.owner } : {}),
     ...(a.discussion ? { discussion: true } : {}),
+    ...(a.invite ? { invite: true } : {}),
+    ...(a.commune && !a.invite ? { memoireCommune: true } : {}),
+    ...(a.porte ? { porte: a.porte } : {}),
   };
 }

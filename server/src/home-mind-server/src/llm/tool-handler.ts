@@ -42,7 +42,7 @@ import {
 } from "../memory/fact-resolution.js";
 import type { Fact } from "../memory/types.js";
 import { asksToRemember, extractionGateReason, memoryLearningExplicit } from "../memory/extraction-gate.js";
-import { getOrigineFaits, porteDeConversation } from "../memory/origine.js";
+import { getOrigineFaits, porteDeConversation, type Porte } from "../memory/origine.js";
 import { avecContexteDepense, jetonsDe, noterDepense, porteCouts } from "./depenses.js";
 import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
@@ -50,7 +50,8 @@ import { getConfigDir, handleHomeTool, HOME_TOOL_NAMES } from "./home-tools.js";
 import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { questionLourde } from "../site/mur/lourdes.js";
 import { appelsDeScene, deviceToolRefusal, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
-import { toolRefusal } from "./tool-policy.js";
+import { demandeToutesLumieres, exclusionsReglees, lumieresDeLaMaison, reecrireToutesLumieres } from "./toutes-lumieres.js";
+import { INVITE_DOMAINES, inviteLit, toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
@@ -87,6 +88,8 @@ export function withIgorPrefix(alias: string): string {
   return `Igor: ${alias.replace(/^\s*(?:igor|mado)\s*:\s*/i, "")}`;
 }
 export interface ToolContext {
+  /** Le mode invité ou une voix non reconnue (llm/tool-policy.ts INVITE_TOOLS, INVITE_DOMAINES). */
+  invite?: boolean;
   conversationId?: string;
   /** A thread without long-term memory (thread_memory "off"). */
   noLongTermMemory?: boolean;
@@ -273,7 +276,8 @@ export async function handleToolCall(
 /** For a device's turn, a list holds only what its role reads, before anything is counted or cut. */
 function readableBy<T extends { entity_id: string }>(ctx: ToolContext | undefined, states: T[]): T[] {
   const reach = ctx?.fromDevice;
-  return reach ? states.filter((st) => reach.mayRead(st.entity_id)) : states;
+  const lus = reach ? states.filter((st) => reach.mayRead(st.entity_id)) : states;
+  return ctx?.invite ? lus.filter((st) => inviteLit(st.entity_id)) : lus;
 }
 
 async function runToolCall(
@@ -299,7 +303,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true, voiture: !!ctx?.voiturePour, discussion: ctx?.discussion === true });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true, voiture: !!ctx?.voiturePour, discussion: ctx?.discussion === true, invite: ctx?.invite === true });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -309,6 +313,28 @@ async function runToolCall(
     if (pasDeMaj) {
       console.log(`[tool] ${toolName} REFUSED (update)`);
       return { error: pasDeMaj };
+    }
+    if (ctx?.invite && (toolName === "get_state" || toolName === "get_history" || toolName === "get_statistics")) {
+      const ids = ([] as unknown[]).concat(input.entity_id ?? input.entity_ids ?? input.statistic_ids ?? []).flatMap((x) => typeof x === "string" ? x.split(",") : [x]);
+      if (!ids.length || !ids.every(inviteLit)) {
+        console.log(`[tool] ${toolName} REFUSED (mode invité)`);
+        return { error: "Mode invité, ou voix non reconnue : seulement l'état des lumières, des volets, de la musique, du ventilateur, des scènes, du chauffage et de la météo. Say so plainly." };
+      }
+    }
+    if (toolName === "call_service" && ctx?.invite && !INVITE_DOMAINES.has(String(input.domain ?? "").trim().toLowerCase())) {
+      console.log(`[tool] call_service REFUSED (mode invité)`);
+      return { error: "Mode invité, ou voix non reconnue : seulement les lumières, les volets, la musique, le ventilateur et les scènes. NOTHING was done: say so plainly." };
+    }
+    // « Toutes les lumières » (llm/toutes-lumieres.ts) : l'ensemble appris est remplacé par les lumières du moment.
+    if (toolName === "call_service" && ctx?.userMessage && demandeToutesLumieres(ctx.userMessage)) {
+      const service = String(input.service ?? "").trim().toLowerCase();
+      const lumieres = lumieresDeLaMaison(await ha.getEntities("light").catch(() => []), exclusionsReglees())
+        .filter((id) => !ctx.fromDevice || ctx.fromDevice.mayCall(`light.${service}`, [id]));
+      const neuf = reecrireToutesLumieres(input, ctx.userMessage, lumieres);
+      if (neuf) {
+        console.log(`[tool] call_service light.${service} : toutes les lumières du moment (${lumieres.length})`);
+        input = neuf;
+      }
     }
     if (ctx?.fromDevice) {
       // Le nom en minuscules d'abord, puis l'alias, une seule fois : ce qui est jugé ici est exactement ce qui part
@@ -1009,7 +1035,7 @@ export async function extractAndStoreFacts(
    * D'où vient ce tour (page « Mémoire », memory/origine.ts) : la conversation, la voix, le
    * message de la personne. Écrit à côté de chaque fait créé quand le magasin des origines est posé.
    */
-  origine?: { conversationId?: string; isVoice?: boolean; messageId?: string }
+  origine?: { conversationId?: string; isVoice?: boolean; messageId?: string; porte?: Porte }
 ): Promise<number> {
   // La phrase de la personne telle qu'elle l'a dite (avant les ajouts ci-dessous).
   const phrase = userMessage.replace(/<document name="([^"]*)">[\s\S]*?<\/document>/g, "[document : $1]").trim();
@@ -1106,7 +1132,7 @@ export async function extractAndStoreFacts(
 
   const origines = getOrigineFaits();
   if (origines && origine) {
-    const { porte, filId } = porteDeConversation(origine.conversationId, origine.isVoice);
+    const { porte, filId } = porteDeConversation(origine.conversationId, origine.isVoice, origine.porte);
     const a = origines.maintenant();
     for (const id of ids) {
       try {

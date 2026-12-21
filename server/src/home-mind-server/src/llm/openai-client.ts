@@ -43,7 +43,7 @@ import { withTokenCap } from "./token-cap.js";
 import { withReasoningEffort, type ReasoningEffort } from "./reasoning-effort.js";
 import { describeLongBatch } from "./long-task.js";
 import { recallSemantically, rememberSemantically } from "./semantic-recall.js";
-import { DEFAULT_MESSAGE_CAP, isThreadId, RECALL_LIMIT, resolveMemoryScope } from "../memory/memory-scope.js";
+import { DEFAULT_MESSAGE_CAP, isThreadId, RECALL_LIMIT, resolveMemoryScope, porteeDuTour } from "../memory/memory-scope.js";
 import { withPromptCacheKey } from "./prompt-cache-key.js";
 import {
   createLocalClient,
@@ -322,7 +322,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // Assist (every device) shares one conversation and one fact bucket per
     // user; a panel thread ("mado-thread:") is sealed off with its own
     // history, facts and recall. See memory/memory-scope.ts.
-    const scope = resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory);
+    const scope = porteeDuTour(resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory), request.invite === true);
     const effectiveConversationId = scope.conversationId;
     // A thread written to (the site, the panel): Markdown, any length. A device's thread said aloud
     // (request.spoken) keeps its history but is answered in the voice's style.
@@ -356,6 +356,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ...(notesPour ? { notesPour } : {}),
       ...(request.son === true ? { son: true } : {}),
       ...(request.discussion === true ? { discussion: true } : {}),
+      ...(request.invite === true ? { invite: true } : {}),
     };
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
@@ -585,7 +586,7 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour, discussion: request.discussion === true };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour, discussion: request.discussion === true, invite: request.invite === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
@@ -1231,9 +1232,10 @@ export class OpenAIChatEngine implements IChatEngine {
     // 7. Extract and store facts (fire-and-forget). Memories a forget_memory
     // call touched this turn are filtered out of the extraction so they can't
     // be re-learned from the "forget that X" transcript.
-    // A device's turn writes no memory: what a stolen phone says must not steer a later turn.
+    // A device's turn writes no memory: what a stolen phone says must not steer a later turn. Sauf un tour dit du
+    // propriétaire dans la mémoire commune (C7, llm/device-ask.ts) ; jamais un tour d'invité.
     // Nor a turn that used the phone: what was read there is never learned (llm/phone-tools.ts).
-    if (!interrupted && !localDown && scope.facts && !request.fromDevice && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
+    if (!interrupted && !localDown && scope.facts && (!request.fromDevice || request.memoireCommune === true) && request.invite !== true && !toolsUsed.some((t) => isPhoneTool(t) || t === "find_contact" || isSanteOutil(t) || isNotesOutil(t) || isAgendaOutil(t) || isMontreRentrer(t) || isAutoradioDeezer(t) || isMusiquesReconnues(t))) {
       extractAndStoreFacts(
         this.memory,
         local?.extractor ?? this.extractor,
@@ -1242,7 +1244,7 @@ export class OpenAIChatEngine implements IChatEngine {
         responseText,
         toolCtx.forgetTargets,
         // D'où vient le tour : l'origine des faits appris (page « Mémoire », memory/origine.ts).
-        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId }
+        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId, ...(request.porte ? { porte: request.porte } : {}) }
       ).catch((err) => console.error("Fact extraction failed:", err));
     }
 
@@ -1268,14 +1270,16 @@ export class OpenAIChatEngine implements IChatEngine {
     // Les pièces du tour (llm/pieces-outils.ts) : une composition relue, ou rien.
     const composition = compositeur && !interrupted ? await compositeur.finir(response).catch(() => undefined) : undefined;
 
-    if (local && trace.length && !interrupted) {
+    // Un tour d'invité (site/maison/) : sa phrase reste au journal de la voix (décision de l'utilisateur), sous `invite`,
+    // qu'il soit répondu par le modèle local ou en ligne ; sa conversation, elle, est effacée 20 min après.
+    if (((local && trace.length) || request.invite === true) && !interrupted) {
       this.journal?.record({
-        user: userId,
+        user: request.invite === true ? "invite" : userId,
         words: message,
         answer: lecturePrivee || toolCtx.lecturePrivee || santeEnJeu() ? "(réponse avec une lecture privée, téléphone ou carnet de santé : non gardée)" : response,
         ...(localSilent && response === "" ? { silent: true } : {}),
         done: (toolCtx.actions ?? []).map((a) => a.label),
-        trace: this.fullTrace(trace, local.model, localModelMs, addresseeMs),
+        trace: local && trace.length ? this.fullTrace(trace, local.model, localModelMs, addresseeMs) : [],
       });
     }
 

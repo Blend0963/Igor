@@ -521,6 +521,22 @@ export class DeviceMessages {
   }
 
   /**
+   * Le lot « la maison qui écoute » (site/maison/) : une notification typée aux seuls téléphones actifs
+   * (`phone: "tout"`) du propriétaire, par la file habituelle (24 h). Données : `{kind: "notification", type,
+   * title, text, …extra}` ; `type` : `alarme` (extra `{titre, heure, photos, alarme}` : priorité maximale, son
+   * d'alarme ; une notification qui porte le même `alarme` remplace la précédente), `sourdine` (extra
+   * `{active, jusqu_a, cause}`), `invite` (extra `{actif}`). Un ancien téléphone la montre comme une notification
+   * ordinaire (titre et texte). Rend le nombre de téléphones.
+   */
+  notifierMaison(owner: string, type: "alarme" | "sourdine" | "invite", title: string, text: string, extra: Record<string, unknown> = {}): number {
+    if (typeof owner !== "string" || !owner) return 0;
+    const devices = this.active().filter((d) => !!d.owner && d.owner === owner && this.roleOf(d)?.phone === "tout");
+    const propre = { title: cleanText(title, TITLE_MAX, false) || "Igor", text: cleanText(text, TEXT_MAX, true) };
+    if (devices.length) this.enqueue(devices, "message", { kind: "notification", type, ...propre, ...extra, ...(type === "alarme" ? { priorite: "max" } : {}) });
+    return devices.length;
+  }
+
+  /**
    * Les musiques reconnues (musique/reconnues.ts) : l'événement `reconnues` avec exactement `{a}` (l'heure
    * de la ligne rangée), poussé sans file aux flux ouverts des appareils actifs dont le rôle a
    * `phone: "tout"` et dont `owner` est renseigné et égal à `owner`, pour rafraîchir leur carte. Rien

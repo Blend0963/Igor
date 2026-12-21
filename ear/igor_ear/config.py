@@ -180,6 +180,15 @@ class Settings:
     igor_site: str = ""
     igor_dir: str = ""
     igor_player: list[str] = field(default_factory=list)
+    # Lot « la maison qui écoute » : les mots d'arrêt sans le nom ([igor] mots_arret ; pendant qu'Igor parle, le micro
+    # reste alors ouvert pour eux seuls, même si « Couper la parole » est éteint au cœur).
+    stop_words: bool = True
+    # [voix] : l'empreinte de la voix (locuteur.py), facultative. Sans sherpa-onnx ou sans voix apprise : rien ne change.
+    voix_empreinte: bool = True
+    voix_modele: str = str(APP / "modeles" / "wespeaker_en_voxceleb_resnet34_LM.onnx")
+    voix_dossier: str = str(STATE / "voix")
+    ordres_sans_nom: bool = False
+    seuil_ordres: float = 0.50
     music: bool = False
     music_seconds: float = 10.0
     music_source: str = "micro"
@@ -330,6 +339,15 @@ def load(path: Path = CONFIG) -> Settings:
     s.igor_player = [str(a) for a in player if str(a).strip()]
     if s.route == "direct" and not s.igor_site:
         raise ValueError('[igor] route = "direct" needs site = "igor.example.org"')
+    s.stop_words = bool(igor.get("mots_arret", s.stop_words))
+    voix = data.get("voix", {})
+    s.voix_empreinte = bool(voix.get("empreinte", s.voix_empreinte))
+    s.voix_modele = os.path.expanduser(str(voix.get("modele", s.voix_modele)).strip()) or s.voix_modele
+    s.voix_dossier = os.path.expanduser(str(voix.get("dossier", s.voix_dossier)).strip()) or s.voix_dossier
+    s.ordres_sans_nom = bool(voix.get("ordres_sans_nom", s.ordres_sans_nom))
+    s.seuil_ordres = float(voix.get("seuil_ordres", s.seuil_ordres))
+    if not 0.0 < s.seuil_ordres < 1.0:
+        raise ValueError("[voix] seuil_ordres must be between 0 and 1, such as 0.50")
     mus = data.get("music", {})
     s.music = bool(mus.get("enabled", s.music))
     s.music_seconds = min(12.0, max(6.0, float(mus.get("seconds", s.music_seconds))))

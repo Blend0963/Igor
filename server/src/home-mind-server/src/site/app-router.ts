@@ -36,6 +36,22 @@
 
 import { z } from "zod";
 import { RESTE_MAX_S, type EtatDiscussion } from "./mur/discussion.js";
+import { ATTENTE_MAX_S, type OrdresOreille } from "./maison/ordres-oreille.js";
+import type { MaisonEcoute } from "./maison/maison.js";
+import { estArret } from "./maison/arret.js";
+import { PHRASE_SOURDINE, demandeDeSourdine } from "./maison/phrases.js";
+
+/**
+ * Ce que la maison qui écoute ajoute à un tour d'appareil (askFromDevice) : le signal de l'arrêt, le tour d'invité
+ * (outils sûrs, aucun fait : llm/tool-policy.ts) et sa conversation scellée (memory/memory-scope.ts).
+ */
+export interface TourMaison {
+  signal?: AbortSignal;
+  invite?: boolean;
+  conversationId?: string;
+  /** C7 : un tour DIT du propriétaire (téléphone, autoradio, voix reconnue à la maison) : la mémoire commune. */
+  commune?: boolean;
+}
 import { questionLourde } from "./mur/lourdes.js";
 import { demandeDeLAppareil } from "../pieces/portes.js";
 import type { DemandePieces } from "../pieces/demande.js";
@@ -109,7 +125,7 @@ export interface AppOptions {
    * whoever gives this MUST pass on as the turn's `fromDevice`. `sante`: the device is its owner's
    * phone (`phone: "tout"`), so the turn may read the owner's watch log (`santePour`, llm/sante-outils.ts).
    */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces, auFil?: (texte: string) => void) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean; aiguille?: boolean }>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: DemandePieces, auFil?: (texte: string) => void, extra?: TourMaison) => Promise<{ answer: string; actions?: Array<{ kind: string; label: string }>; composition?: Composition; modele?: "local" | "en_ligne"; repli?: boolean; aiguille?: boolean }>;
   /**
    * L'oreille d'Igor et le mur (site/mur/ecoute.ts) : réservé au rôle `oreille`. Sans lui, `/igor/ecoute` répond 503
    * et un tour de l'oreille n'est pas rattaché au mur.
@@ -124,6 +140,23 @@ export interface AppOptions {
    * Sans lui, 503.
    */
   discussion?: EtatDiscussion;
+  /**
+   * Les autres ordres du cœur à l'oreille (site/maison/ordres-oreille.ts : arrêt, sourdine, invité) : rendus dans
+   * `ordres` par `POST /igor/discussion`, qui gagne l'attente longue `?attendre=<s>` (25 au plus).
+   */
+  ordresOreille?: OrdresOreille;
+  /**
+   * Le lot « la maison qui écoute » (site/maison/routes-app.ts) : /igor/arreter, /igor/sourdine, /igor/invite,
+   * /igor/maison, monté après la signature.
+   */
+  maison?: (router: Router, bodyOf: (req: Request) => Record<string, unknown> | undefined) => void;
+  /** La sourdine et le mode invité (site/maison/maison.ts `etatTelephone`), rendus aussi par /me à un appareil administrateur. */
+  etatMaison?: () => Record<string, unknown>;
+  /**
+   * La maison qui écoute (site/maison/maison.ts) pour les tours de l'oreille : « désactive-toi », l'arrêt d'un tour en
+   * cours, la note du locuteur, le mode invité, les ordres sans le nom (`sans_nom`).
+   */
+  maisonEcoute?: MaisonEcoute;
   vocal?: {
     ecoute: () => void;
     demande: (texte: string) => Promise<DemandePieces | undefined>;
@@ -375,6 +408,8 @@ export function createAppRouter(options: AppOptions): Router {
 
   // From here on, nothing is done for who did not sign. The role follows the key at every request (key-gate.ts).
   router.use(verifySigned({ devices: options.devices, roles: options.roles, host: options.host, readState: options.readState, log }));
+  // La maison qui écoute (site/maison/routes-app.ts) : invité, sourdine, état, arrêt de l'oreille.
+  options.maison?.(router, object);
 
   router.get("/me", (req: Signed, res: Response) => {
     const d = req.device!;
@@ -386,6 +421,8 @@ export function createAppRouter(options: AppOptions): Router {
       vehicle: r.vehicle, updates: r.admin && !!d.owner && !!options.maj,
       // La tablette (contrat du son, § 2) : le rôle de l'appairage, et vrai quand le rôle actuel vient de la clé retirée.
       roleAppaire: d.role, verrouillee: r.name !== d.role,
+      // La maison qui écoute : `sourdine` et `invite`, pour le téléphone du propriétaire.
+      ...(r.admin && d.owner && options.etatMaison ? options.etatMaison() : {}),
     });
   });
 
@@ -569,7 +606,7 @@ export function createAppRouter(options: AppOptions): Router {
     fin: z.enum(["voix", "silence", "mur"]).optional(),
     vu: z.number().int().min(0).optional(),
   }).strict();
-  router.post("/igor/discussion", (req: Signed, res: Response) => {
+  router.post("/igor/discussion", async (req: Signed, res: Response) => {
     const d = req.device!;
     if (!req.role!.oreille || !req.role!.talk || !d.owner) {
       res.status(403).json({ error: "not allowed" });
@@ -590,9 +627,33 @@ export function createAppRouter(options: AppOptions): Router {
       res.status(429).json({ error: "too many" });
       return;
     }
+    // L'attente longue (`?attendre=<s>`, 0 à 25) : la réponse part dès qu'un ordre est en file, au plus tard au délai.
+    const brut = req.query.attendre;
+    let attendre = 0;
+    if (brut !== undefined) {
+      if (typeof brut !== "string" || !/^\d{1,2}$/.test(brut) || Number(brut) > ATTENTE_MAX_S) {
+        res.status(400).json({ error: "bad request" });
+        return;
+      }
+      attendre = Number(brut);
+    }
     rapportsDiscussion.set(d.id, [...recents, t]);
-    const ordre = options.discussion.rapporter({ actif: lu.data.actif, resteS: lu.data.reste_s, ...(lu.data.fin ? { fin: lu.data.fin } : {}), ...(lu.data.vu !== undefined ? { vu: lu.data.vu } : {}) });
-    res.json({ ordre });
+    const vu = lu.data.vu;
+    const discussion = options.discussion;
+    // L'oreille revient après une absence (elle a pu redémarrer, micro rouvert) : l'état gardé lui est reposé.
+    if (options.ordresOreille && !discussion.presente()) options.ordresOreille.retour();
+    let ordre = discussion.rapporter({ actif: lu.data.actif, resteS: lu.data.reste_s, ...(lu.data.fin ? { fin: lu.data.fin } : {}), ...(vu !== undefined ? { vu } : {}) });
+    let ordres = options.ordresOreille?.prendre(vu ?? 0) ?? [];
+    if (!ordre && !ordres.length && attendre > 0 && options.ordresOreille) {
+      const abandon = new AbortController();
+      res.on("close", () => abandon.abort());
+      ordres = await options.ordresOreille.attendre(vu ?? 0, attendre * 1000, abandon.signal);
+      if (abandon.signal.aborted && res.writableEnded === false && req.socket.destroyed) return;
+      // L'oreille a attendu en ligne : elle reste présente pour le mur.
+      discussion.vivant();
+      ordre = discussion.ordreEnAttente(vu);
+    }
+    res.json({ ordre, ...(ordres.length ? { ordres } : {}) });
   });
 
   const asked = new Map<string, number[]>();
@@ -616,9 +677,29 @@ export function createAppRouter(options: AppOptions): Router {
       res.json({ answer: dansAppel, actions: [], scene: [] });
       return;
     }
+    const maison = req.role!.oreille === true ? options.maisonEcoute : undefined;
+    // « Igor, désactive-toi » (croquis 167, S4) : la sourdine à la voix, sans modèle ; l'oreille ferme son micro.
+    if (maison && demandeDeSourdine(text)) {
+      maison.reglerSourdine(true, undefined, "voix");
+      log(`[app] ${d.id} (${req.role!.name}): muted by voice`);
+      res.json({ answer: PHRASE_SOURDINE, actions: [], scene: [], modele: "local", ms: Math.max(0, now() - debut) });
+      return;
+    }
+    // Qui parle (memory/qui-parle.ts) : la note est toujours journalisée ; elle ne compte que réglage en marche.
+    const verdict = maison ? maison.noterLocuteur(d.id, object(req)?.locuteur) : undefined;
+    // Les ordres sans le nom (croquis 167, M4) : revérifiés ici, réglages, seuil strict, ni invité ni sourdine.
+    if (maison && object(req)?.sans_nom === true) {
+      const permis = maison.reglagesLocuteur().actif && maison.ordresSansNom() && verdict?.ordresSansNom === true && !maison.invite.actif() && !maison.sourdine.lire();
+      if (!permis) {
+        log(`[app] ${d.id} (${req.role!.name}): a sentence without the name was ignored`);
+        res.json({ answer: "", actions: [], scene: [], ignore: true, ms: Math.max(0, now() - debut) });
+        return;
+      }
+    }
     // « Tais-toi », « chut », « stop » entendu par l'oreille (0.96.0, llm/silence.ts) : aucun modèle, aucune page ouverte
     // au mur ; la réponse qu'il montrait se ferme. Rien n'est dit.
     if (req.role!.oreille === true && options.vocal && demandeDeSilence(text)) {
+      maison?.arreter("oreille");
       options.vocal.taire?.();
       log(`[app] ${d.id} (${req.role!.name}): asked Igor to be quiet`);
       const corps = { answer: "", actions: [], scene: [], modele: "local" as const, ms: Math.max(0, now() - debut) };
@@ -668,11 +749,36 @@ export function createAppRouter(options: AppOptions): Router {
           }
         : undefined;
       let said: Awaited<ReturnType<NonNullable<typeof options.askFromDevice>>>;
+      // L'oreille : un tour qu'un mot d'arrêt ou Stop au mur annule (site/maison/arret.ts) ; un tour d'invité en mode
+      // invité, ou quand la voix n'est pas reconnue (réglage `reconnaissance_voix` en marche), dans sa session scellée.
+      const suivi = maison?.tours.commencer(d.id);
+      const invite = !!maison && (maison.invite.actif() || verdict?.qui === "invite");
+      // C7 (conception « mémoire commune ») : un tour du propriétaire, son téléphone (dit ou écrit dans la conversation
+      // Igor de l'application : « c'est la même mémoire »), son autoradio, ou sa voix reconnue à la maison, parle dans la
+      // mémoire commune (mado-user). Les fils nommés passent par site/fils.ts et gardent la leur.
+      const commune = !invite && (req.role!.phone === "tout" || req.role!.vehicle === true || (req.role!.oreille === true && verdict?.qui === "proprietaire"));
+      const extra: TourMaison | undefined = maison || commune ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison!.sessions.pour(d.id) } : {}), ...(commune ? { commune: true } : {}) } : undefined;
       try {
-        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces, auFil);
+        said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces, auFil, extra);
       } catch (e) {
         if (oreille) options.vocal!.echec();
+        if (estArret(suivi?.signal)) {
+          log(`[app] ${d.id} (${req.role!.name}): turn stopped`);
+          if (res.headersSent) res.end(JSON.stringify({ fin: { answer: "", actions: [], scene: [], arrete: true } }) + "\n");
+          else res.json({ answer: "", actions: [], scene: [], arrete: true });
+          return;
+        }
         throw e;
+      } finally {
+        suivi?.finir();
+      }
+      // Arrêté pendant le tour : ce qui a été écrit n'est pas dit.
+      if (estArret(suivi?.signal)) {
+        if (oreille) options.vocal!.echec();
+        log(`[app] ${d.id} (${req.role!.name}): turn stopped`);
+        if (res.headersSent) res.end(JSON.stringify({ fin: { answer: "", actions: [], scene: [], arrete: true } }) + "\n");
+        else res.json({ answer: "", actions: [], scene: [], arrete: true });
+        return;
       }
       if (oreille) void options.vocal!.fin(text.trim(), said.answer, said.composition);
       // This line keeps only that something was asked (the engine's own journal, on the server, has the words).

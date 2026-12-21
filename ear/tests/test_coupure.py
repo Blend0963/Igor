@@ -293,3 +293,39 @@ def test_arrete_dans_sa_propre_voix_ne_le_fait_pas_taire():
     # Relecture 0.96.1 : la forme tolérante passe après l'écho de sa voix.
     assert trancher("arrête", sa_voix=True) == (c.REPRENDRE, "sa_voix")
     assert trancher("t'es toi", sa_voix=True) == (c.REPRENDRE, "sa_voix")
+
+
+# --- lot « la maison qui écoute » : les mots d'arrêt seuls, quand « Couper la parole » est éteint ---
+
+class LecteurPause(Lecteur):
+    def pause(self):
+        self.trace.append("pause")
+
+
+def test_coupure_eteinte_le_guet_ne_met_pas_igor_en_pause():
+    lecteur = LecteurPause()
+    k = c.Coupure(lecteur, lambda a: "x", lambda t: (c.DEMANDE, "nom"), taire=lambda: None, redemander=lambda a: None,
+                  complet=lambda: False, arret_seul=lambda t: (c.REPRENDRE, "pas_pour_igor"))
+    for _ in range(15):
+        k.guet.feed(trame(0.5), 0.9)
+    assert "pause" not in lecteur.trace
+
+
+def test_coupure_eteinte_seul_un_mot_d_arret_fait_taire():
+    vu = []
+    lecteur = LecteurPause()
+    k = c.Coupure(lecteur, lambda a: "Igor, éteins la cuisine", lambda t: (c.DEMANDE, "nom"),
+                  taire=lambda: vu.append("taire"), redemander=lambda a: vu.append("redemander"),
+                  complet=lambda: False, arret_seul=lambda t: c.trancher_arret(t, sa_voix=lambda x: False))
+    assert k.trancher(np.zeros(10, dtype=np.float32)) == c.REPRENDRE and vu == []
+    k.transcrire = lambda a: "Merci."
+    assert k.trancher(np.zeros(10, dtype=np.float32)) == c.TAIRE and vu == ["taire"] and "couper" in lecteur.trace
+
+
+def test_coupure_allumee_le_guet_met_en_pause_comme_avant():
+    lecteur = LecteurPause()
+    k = c.Coupure(lecteur, lambda a: "x", lambda t: (c.REPRENDRE, "x"), taire=lambda: None, redemander=lambda a: None,
+                  complet=lambda: True)
+    for _ in range(15):
+        k.guet.feed(trame(0.5), 0.9)
+    assert lecteur.trace == ["pause"]

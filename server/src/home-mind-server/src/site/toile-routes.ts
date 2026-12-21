@@ -45,6 +45,7 @@ import { lieuxMeteo, meteoDuLieu } from "../pieces/resolveurs-base.js";
 import type { EnCoursMur } from "./mur/en-cours.js";
 import { QuestionsEnAttente } from "../pieces/question-attente.js";
 import { MOTEUR_INCONNU, MOTEUR_REGLES, type Moteur } from "./mur/moteur.js";
+import { ArretDemande } from "./maison/arret.js";
 
 export interface ToileDeps {
   oneShot: OneShot;
@@ -89,6 +90,11 @@ export interface ToileDeps {
   enCours?: EnCoursMur;
   /** Le réglage des passages d'un mur (site/mur/passages.ts `reglerPassagesMur`), pour la règle de niveau 1. */
   reglerPassages?: (appareil: string, a: { ligne: string }) => Promise<{ phrase: string; regle: boolean }>;
+  /**
+   * La maison qui écoute (site/maison/maison.ts `etatMur`) : `sourdine`, `invite`, `seul`, `locuteur`, ajoutés à
+   * `GET /toile/etat` pour un rôle `wall`. Un tour annulé par l'arrêt (site/maison/arret.ts) : 409 `arrete`.
+   */
+  etatMaison?: () => Record<string, unknown>;
 }
 
 export const MAX_QUESTION = 500;
@@ -151,6 +157,15 @@ function camerasLisibles(d: ToileDeps, role: Role, cartes: readonly SceneCard[])
   };
   cartes.forEach((c) => marcher(c.config, 0));
   return [...vues].filter((id) => d.lisible(role, id));
+}
+
+/** Les champs de la maison qui écoute, ou rien (une panne n'empêche jamais l'état de la toile). */
+function maisonDuMur(d: ToileDeps): Record<string, unknown> {
+  try {
+    return d.etatMaison?.() ?? {};
+  } catch {
+    return {};
+  }
 }
 
 function alarmeActive(d: ToileDeps): boolean {
@@ -359,6 +374,13 @@ export function createToileRouter(d: ToileDeps): Router {
       composition = typeof r === "string" ? undefined : r.composition;
       if (typeof r !== "string" && r.moteur) moteur = r.moteur;
     } catch (e) {
+      // Stop (POST /toile/arreter) : la génération est annulée, rien n'est publié ; le mur a déjà fermé sa zone.
+      if (e instanceof ArretDemande) {
+        fini();
+        d.log?.("[toile] tour d'Igor arrêté");
+        res.status(409).json({ error: "arrete" });
+        return;
+      }
       // Un tour refusé avant le modèle ne compte pas : il est rendu aux deux plafonds. Un tour qui a échoué
       // après des appels au modèle (délai, boucle d'outils) a déjà coûté : il reste compté.
       if (e instanceof AvantModele) {
@@ -442,7 +464,7 @@ export function createToileRouter(d: ToileDeps): Router {
     const recentId = e.plan && e.mode === "toile" && cleOn && appareil ? d.derniersRecents?.get(appareil) : undefined;
     // La source du plan (« voix » : la réponse a été dite, le mur n'en montre que les pièces ; jamais la phrase).
     const source = e.plan && e.mode === "toile" ? d.tableau.sourceDuDernier() : undefined;
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), ...(discussion ? { discussion } : {}), raison: e.raison, version: e.version });
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), ...(discussion ? { discussion } : {}), ...maisonDuMur(d), raison: e.raison, version: e.version });
   });
 
   // Le mode discussion (croquis 160) : l'appui long sur « Demander à Igor » l'ouvre, « Finir la discussion » le ferme.

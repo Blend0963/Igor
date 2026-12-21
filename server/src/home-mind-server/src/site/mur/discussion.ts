@@ -52,14 +52,44 @@ export class EtatDiscussion {
   private n = 0;
   private rapport?: { actif: boolean; jusqua: number; a: number };
   private derniereFin?: { raison: FinDiscussion; a: number };
+  /** Ceux qu'un ordre neuf réveille (l'attente longue de l'oreille, site/maison/ordres-oreille.ts). */
+  private readonly reveils = new Set<() => void>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
+  /**
+   * Un id neuf, croissant, suivant l'horloge : partagé avec les autres ordres de l'oreille (arrêt, sourdine,
+   * invité), pour qu'un seul `vu` les acquitte tous.
+   */
+  prochainId(): number {
+    this.n = Math.max(this.n + 1, Math.floor(this.now()));
+    return this.n;
+  }
+
   /** Un ordre pour l'oreille (rend son id). */
   demander(actif: boolean, source: SourceOrdre): number {
-    this.n = Math.max(this.n + 1, Math.floor(this.now()));
-    this.ordre = { id: this.n, actif, source, a: this.now() };
-    return this.n;
+    const id = this.prochainId();
+    this.ordre = { id, actif, source, a: this.now() };
+    for (const r of [...this.reveils]) r();
+    return id;
+  }
+
+  /** Appelé à chaque ordre neuf ; rend de quoi se désabonner. */
+  surOrdre(reveil: () => void): () => void {
+    this.reveils.add(reveil);
+    return () => { this.reveils.delete(reveil); };
+  }
+
+  /** L'oreille attend en ligne (attente longue) : elle reste « présente » sans changer son état rapporté. */
+  vivant(): void {
+    if (this.rapport) this.rapport = { ...this.rapport, a: this.now() };
+  }
+
+  /** L'ordre de discussion pas encore pris (id > vu), ou null : sans changer le rapport. */
+  ordreEnAttente(vu?: number): OrdreDiscussion | null {
+    const o = this.ordreFrais();
+    if (!o || (vu !== undefined && vu >= o.id)) return null;
+    return { id: o.id, actif: o.actif, source: o.source };
   }
 
   /** L'oreille rapporte son état ; rend l'ordre qu'elle n'a pas encore pris, ou null. */

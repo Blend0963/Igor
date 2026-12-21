@@ -105,6 +105,31 @@ export interface TurnPolicy {
    * `mode_discussion` est offert.
    */
   discussion?: boolean;
+  /**
+   * Le mode invité (site/maison/invite.ts) ou une voix non reconnue à la maison (memory/qui-parle.ts) : seulement les
+   * outils sûrs de la maison (INVITE_TOOLS), aucune donnée personnelle, aucune mémoire.
+   */
+  invite?: boolean;
+}
+
+/**
+ * Ce qu'un tour d'invité garde : lire et commander la maison (call_service limité aux domaines de INVITE_DOMAINES
+ * par le gestionnaire), le web et les sources publiques, les pièces de l'écran. Ni agenda, ni notes, ni santé, ni
+ * messages, ni téléphone, ni voiture, ni position, ni trajets depuis la maison, ni mémoire, ni tâche planifiée.
+ */
+export const INVITE_TOOLS: ReadonlySet<string> = new Set([
+  "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics",
+  "web_search", "actualites", "bourse", "lire_article",
+  "montrer", "demander_choix", "proposer", "remplir_formulaire",
+  "mode_discussion",
+]);
+/** Les domaines qu'un invité commande (croquis 167, M6) : lumières, volets, musique, ventilateur, scènes. */
+export const INVITE_DOMAINES: ReadonlySet<string> = new Set(["light", "cover", "media_player", "fan", "scene"]);
+/** Ce qu'un invité peut LIRE (relecture du lot maison) : ce qu'il commande, plus le chauffage et la météo. Jamais l'alarme, les serrures, les personnes ni leur position. */
+export const INVITE_LECTURE: ReadonlySet<string> = new Set([...INVITE_DOMAINES, "climate", "weather"]);
+/** Vrai si un invité peut lire cette entité (par son domaine). */
+export function inviteLit(entityId: unknown): boolean {
+  return typeof entityId === "string" && INVITE_LECTURE.has(entityId.trim().toLowerCase().split(".")[0] ?? "");
 }
 
 /** The car's tools (llm/home-tools.ts, llm/voiture-outils.ts). */
@@ -122,6 +147,9 @@ const SANTE_TOOLS = new Set(["lire_sante", "lire_activites"]);
 
 /** Why a tool is not available in this turn, or undefined when it is. */
 export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undefined {
+  if (turn.invite && !INVITE_TOOLS.has(name)) {
+    return "Mode invité, ou voix non reconnue : rien de personnel ici (agenda, notes, santé, messages, téléphone, position, mémoire), seulement les lumières, les volets, la musique et les scènes. NOTHING was done: say so plainly and briefly.";
+  }
   if (name === "write_config_file" && configEdits !== "yaml") {
     return "Writing configuration files is turned off in the add-on options (config_edits). Tell the user the exact lines to change instead.";
   }

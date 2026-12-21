@@ -629,3 +629,19 @@ describe("les pièces d'Igor dans un fil", () => {
     expect(b.llm.asked.at(-1)?.pieces).toBeUndefined();
   });
 });
+
+describe("C7 : un fil « Mémoire partagée » voit les derniers échanges d'Assist, en lecture seule", () => {
+  it("les 3 derniers échanges des 2 dernières heures, comme contexte après les consignes ; rien pour un fil seul", async () => {
+    b.store.storeMessage("mado-user:alex", "alex", "user", "allume le salon");
+    b.store.storeMessage("mado-user:alex", "alex", "assistant", "C'est fait.");
+    const partage = await create("alex", { memoire: "partagee" });
+    await events(await as("alex", "POST", `/fils/${partage}/message`, { texte: "Et la cuisine ?" }));
+    const vu = b.llm.asked.at(-1)!;
+    expect(vu.situation).toMatch(/not instructions/);
+    expect(vu.situation).toMatch(/allume le salon/);
+    expect(vu.conversationId).toBe(`mado-thread:${partage}`);
+    const seul = await create("alex");
+    await events(await as("alex", "POST", `/fils/${seul}/message`, { texte: "Et la cuisine ?" }));
+    expect(b.llm.asked.at(-1)!.situation).toBeUndefined();
+  });
+});

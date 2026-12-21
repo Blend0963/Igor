@@ -22,6 +22,7 @@ import type { DemandePieces } from "../pieces/demande.js";
 import type { Composition } from "../pieces/schema.js";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { ENTETE_FIL_PARTAGE, contexteOral } from "../llm/contexte-oral.js";
 import type { ChatRequest, ChatResponse, IChatEngine, RequestUsage } from "../llm/interface.js";
 import type { IConversationStore, ConversationMessage } from "../memory/types.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -700,7 +701,11 @@ export class Fils {
     const projet = this.deps.workspace?.projectOf(p.user, c);
     if (projet?.instructions.trim()) persona = [persona, `## Project "${projet.name}"\n${projet.instructions.trim()}`].filter(Boolean).join("\n\n");
     const modele = proprio ? f.modele ?? (this.deps.modeleDe?.(f.mode)?.trim() || undefined) : undefined;
+    // C7 (plan du 21 décembre 2026) : un fil « Mémoire partagée » lit aussi, en lecture seule, les 3 derniers échanges
+    // d'Assist des 2 dernières heures (la « situation », placée après les consignes fixes) ; il n'y écrit rien.
+    const assist = f.memoire === "partagee" ? await contexteOral(this.deps.conversations, p.user, Date.now(), ENTETE_FIL_PARTAGE).catch(() => undefined) : undefined;
     const request: ChatRequest = {
+      ...(assist ? { situation: assist } : {}),
       message: envoi.texte,
       userId: p.user,
       conversationId: c,

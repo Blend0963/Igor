@@ -40,9 +40,16 @@ def source_index(source: str) -> int | None:
     return None
 
 
-def frames(source: str, on_reconnect: Callable[[], None] | None = None) -> Iterator[np.ndarray]:
+FERME_PAS_S = 0.2
+
+
+def frames(source: str, on_reconnect: Callable[[], None] | None = None,
+           ferme: Callable[[], bool] | None = None, dormir: Callable[[float], None] = time.sleep) -> Iterator[np.ndarray]:
     """Yield float32 frames of FRAME samples, forever, restarting parec if it stops
-    or if the microphone came back as a new source."""
+    or if the microphone came back as a new source.
+
+    `ferme()` vrai (la sourdine, lot « la maison qui écoute ») : parec est arrêté, le micro n'est plus lu du tout ;
+    il est rouvert dès que `ferme()` redevient faux."""
     cmd = [
         "parec", "--device", source, "--format=s16le", f"--rate={RATE}", "--channels=1",
         "--latency-msec=60", "--client-name=igor-ear", "--raw",
@@ -51,6 +58,11 @@ def frames(source: str, on_reconnect: Callable[[], None] | None = None) -> Itera
     named = source not in ("", "default", "@DEFAULT_SOURCE@")
     known: int | None = None
     while True:
+        if ferme is not None and ferme():
+            log.info("Microphone closed (muted)")
+            while ferme():
+                dormir(FERME_PAS_S)
+            log.info("Microphone open again")
         index = source_index(source) if named else None
         if named and index is None:
             log.warning("Microphone %s absent; waiting for it", source)
@@ -70,13 +82,16 @@ def frames(source: str, on_reconnect: Callable[[], None] | None = None) -> Itera
             raise SystemExit("parec is missing: sudo apt install pulseaudio-utils") from None
         assert proc.stdout is not None
         checked = time.monotonic()
-        moved = False
+        moved = muted = False
         try:
             while True:
                 data = proc.stdout.read(size)
                 if len(data) < size:
                     break
                 yield np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+                if ferme is not None and ferme():
+                    muted = True
+                    break
                 if named and time.monotonic() - checked > CHECK_S:
                     checked = time.monotonic()
                     if source_index(source) != known:
@@ -86,7 +101,7 @@ def frames(source: str, on_reconnect: Callable[[], None] | None = None) -> Itera
             proc.kill()
             err = (proc.stderr.read() if proc.stderr else b"").decode(errors="replace").strip()
             proc.wait()
-        if moved:
+        if moved or muted:
             continue  # the new source is read at once (its number checked above)
         log.warning("Microphone stream stopped%s; retrying in 5 s", f": {err}" if err else "")
         time.sleep(5)

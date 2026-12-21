@@ -54,8 +54,13 @@ export interface FaitOublie {
 
 const THREAD = "mado-thread:";
 
-/** La porte d'une conversation : un fil du site, l'application, la page d'Igor, la voix ou Assist. */
-export function porteDeConversation(conversationId: string | undefined, isVoice: boolean | undefined): { porte: Porte; filId?: string } {
+/**
+ * La porte d'une conversation : un fil du site, l'application, la page d'Igor, la voix ou Assist.
+ * `porte` : celle que le tour a dite lui-même (C7, mémoire commune : la voix de la maison, le téléphone ou l'autoradio
+ * écrivent tous dans `mado-user:`, l'identifiant ne suffit plus à les distinguer) ; elle l'emporte.
+ */
+export function porteDeConversation(conversationId: string | undefined, isVoice: boolean | undefined, porte?: Porte): { porte: Porte; filId?: string } {
+  if (porte && (PORTES as readonly string[]).includes(porte)) return { porte };
   if (conversationId?.startsWith(`${THREAD}app-`)) return { porte: "telephone" };
   if (conversationId?.startsWith(THREAD)) return { porte: "site", filId: conversationId.slice(THREAD.length) };
   if (conversationId?.startsWith("site-")) return { porte: "site" };

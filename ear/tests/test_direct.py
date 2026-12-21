@@ -249,3 +249,33 @@ def test_act_direct_en_flux_coupe_avant_tout_texte_repasse_par_home_assistant():
     sortie = d.act_direct(DirectFlux(panne_apres=True), np.zeros(1), lambda a: Ecoute("allume"),
                           lambda t: None, lambda a: repli.append(a) or "ha", diction=lambda: vive)
     assert sortie == "ha" and len(repli) == 1
+
+
+# --- lot « la maison qui écoute » : la note du locuteur part avec la demande ---
+
+class DirectExtra:
+    def __init__(self):
+        self.extras = []
+
+    def ask(self, texte, extra=None):
+        self.extras.append(extra)
+        return "Fait."
+
+    def ask_flux(self, texte, au_fil, extra=None):
+        self.extras.append(extra)
+        return "Fait."
+
+
+def test_act_direct_passe_le_locuteur_a_la_demande():
+    direct = DirectExtra()
+    extra = {"locuteur": {"score": 0.5, "modele": "resnet34"}}
+    d.act_direct(direct, np.zeros(1), lambda a: Ecoute("allume"), lambda t: None, lambda a: None, extra=extra)
+    d.act_direct(direct, np.zeros(1), lambda a: Ecoute("allume"), lambda t: None, lambda a: None, diction=lambda: Vive(),
+                 extra=extra)
+    assert direct.extras == [extra, extra]
+
+
+def test_direct_ask_porte_l_extra_jusqu_au_corps():
+    faux = FauxSite(**{"/site/app/igor/ask": {"answer": "Oui."}})
+    assert d.Direct(site(faux)).ask("allume", extra={"locuteur": {"score": 0.6, "modele": "resnet34"}}) == "Oui."
+    assert json.loads(faux.demandes[0][1])["locuteur"] == {"score": 0.6, "modele": "resnet34"}

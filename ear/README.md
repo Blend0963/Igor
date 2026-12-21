@@ -300,6 +300,24 @@ s'entend deux fois dans une même réponse, elle ne coupe plus jusqu'à la
 suivante et le journal le dit (« Igor heard itself … is the echo
 cancelled? »). Le journal dit chaque coupure (« Interrupted (…) »).
 
+## Arrêter Igor, sourdine, mode invité, qui parle (lot « la maison qui écoute »)
+
+- **Les ordres du cœur** arrivent par le canal de la discussion, tenu ouvert jusqu'à 25 s (`?attendre=25`) :
+  `arreter` (la voix est coupée, l'écoute abandonnée, la relance et la discussion fermées), `sourdine` (le micro
+  est fermé à la source, `parec` arrêté ; rien ne part), `invite` (le nom devient obligatoire pour tout). Un cœur
+  d'avant répond aussitôt : l'oreille revient au relevé toutes les 2 s.
+- **Les mots d'arrêt** sans le nom (`[igor] mots_arret`, en marche) : « stop », « arrête », « tais-toi », « chut »,
+  « ça suffit », « c'est bon » pendant qu'Igor parle, juste après sa réponse et en discussion ; « merci » seulement
+  pendant qu'Igor parle. Igor se tait tout de suite, puis le cœur est prévenu (`POST /site/app/igor/arreter`).
+- **Qui parle ?** (facultatif) : `~/igor-ear/venv/bin/pip install -r requirements-voix.txt`, puis
+  `./run.sh apprendre-voix` (15 phrases sans « Igor » ; le modèle ResNet34 est téléchargé une fois). Seules des
+  empreintes sont gardées, dans `~/.local/state/igor-ear/voix`, jamais le son ; rien ne quitte la machine.
+  Chaque demande porte ensuite `locuteur: {score, modele: "resnet34"}` et la note est écrite au journal
+  (`observations.jsonl`). `./run.sh effacer-voix` l'oublie. Mesuré : le propriétaire 0,45 à 0,61, d'autres voix
+  0,30 à 0,33.
+- **Ordres sans le nom** (`[voix] ordres_sans_nom`, éteint) : voix reconnue (note ≥ `seuil_ordres`, 0,50) **et**
+  avis du juge (mode `smart`) ; la demande porte `sans_nom: true` pour que le cœur revérifie.
+
 ## Resources
 
 **On an AMD card, or any machine running whisper-server** (the Radeon VII

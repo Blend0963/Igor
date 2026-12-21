@@ -6759,7 +6759,7 @@
   // The card's own release, shown when something fails: the screen that
   // kept an old script (the kiosk browsers do) then says so itself, and the
   // word "old" stops being a guess.
-  var GPS_CARD_VERSION = "0.101.0";
+  var GPS_CARD_VERSION = "0.102.0";
   var GPS_ROUTE_W = ["interpolate", ["linear"], ["zoom"], 10, 2.5, 13, 4.5, 16, 7, 18, 10];
   var GPS_CASE_W = ["interpolate", ["linear"], ["zoom"], 10, 6.5, 13, 8.5, 16, 11, 18, 14];
   var GPS_ALT_W = ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 3.5, 16, 5, 18, 7];
@@ -24093,6 +24093,121 @@
     cases.forEach(function (b) { b.style.height = "4%"; });
     cases.forEach(function (b, i) { setTimeout(function () { if (b.isConnected) b.style.height = b.dataset.h + "%"; }, 120 + i * 70); });
   }
+  // ----- les dessins du ciel d'Igor, famille « Doux » (croquis 166, fabriqués par familles.mjs et scenes.mjs) -----
+  // Ne pas modifier à la main : ces chaînes sont la sortie du croquis (dépôt de travail), refaites par son script.
+  // Pictogrammes : [nom, riche (animé, 32 px et plus), mini (immobile, sous 32 px)], corps d'un <svg viewBox="0 0 64 64">.
+  // La baie (F3) : le corps d'un <svg viewBox="0 0 480 300">, sans texte (le mur pose la température par-dessus).
+  // « @0_ », « @1_ »… : les identifiants des dégradés, préfixés à chaque dessin (meteoDouxIds).
+  var METEO_DOUX_PICTOS = {"soleil":["Ensoleillé","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><circle cx=\"32\" cy=\"32\" r=\"34.5\" fill=\"url(#@0_h)\" class=\"a-halo\"/><circle cx=\"32\" cy=\"32\" r=\"15\" fill=\"url(#@0_s)\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M50 32L55 32M44.73 44.73L48.26 48.26M32 50L32 55M19.27 44.73L15.74 48.26M14 32L9 32M19.27 19.27L15.74 15.74M32 14L32 9M44.73 19.27L48.26 15.74\" style=\"stroke:var(--ciel-soleil, #E2A94A);stroke-width:5;stroke-linecap:round;fill:none\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"url(#@0_s)\"/>"],
+    "lune":["Ciel clair (nuit)","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><circle cx=\"30\" cy=\"33\" r=\"30.400000000000002\" fill=\"url(#@0_lh)\"/><path d=\"M28.08 14.1A19 19 0 1 0 47.7 39.92A16.34 16.34 0 0 1 28.08 14.1z\" fill=\"url(#@0_l)\"/><path d=\"M51 9Q51 13 55 13Q51 13 51 17Q51 13 47 13Q51 13 51 9z\" class=\"a-etoile\" style=\"fill:var(--ciel-lune, #D9D2C4);animation-delay:0s\"/><path d=\"M55 27.4Q55 30 57.6 30Q55 30 55 32.6Q55 30 52.4 30Q55 30 55 27.4z\" class=\"a-etoile\" style=\"fill:var(--ciel-lune, #D9D2C4);animation-delay:1.2s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M27.77 11.11A22 22 0 1 0 50.49 41.01A18.919999999999998 18.919999999999998 0 0 1 27.77 11.11z\" fill=\"url(#@0_l)\"/>"],
+    "peu":["Éclaircies","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><circle cx=\"23\" cy=\"22\" r=\"25.299999999999997\" fill=\"url(#@0_h)\" class=\"a-halo\"/><circle cx=\"23\" cy=\"22\" r=\"11\" fill=\"url(#@0_s)\"/><g transform=\"translate(12,14) scale(.82)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M38 22L43 22M33.61 32.61L37.14 36.14M23 37L23 42M12.39 32.61L8.86 36.14M8 22L3 22M12.39 11.39L8.86 7.86M23 7L23 2M33.61 11.39L37.14 7.86\" style=\"stroke:var(--ciel-soleil, #E2A94A);stroke-width:5;stroke-linecap:round;fill:none\"/><circle cx=\"23\" cy=\"22\" r=\"11\" fill=\"url(#@0_s)\"/><g transform=\"translate(12,14) scale(.82)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g>"],
+    "peu-nuit":["Éclaircies (nuit)","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><circle cx=\"22\" cy=\"22\" r=\"20.8\" fill=\"url(#@0_lh)\"/><path d=\"M20.68 9.07A13 13 0 1 0 34.11 26.73A11.18 11.18 0 0 1 20.68 9.07z\" fill=\"url(#@0_l)\"/><g transform=\"translate(12,14) scale(.82)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M20.48 7.08A15 15 0 1 0 35.97 27.46A12.9 12.9 0 0 1 20.48 7.08z\" fill=\"url(#@0_l)\"/><g transform=\"translate(12,14) scale(.82)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g>"],
+    "nuage":["Couvert","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(26,2) scale(.55)\" class=\"a-derive2\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_o)\" opacity=\"0.9\"/></g><g transform=\"translate(-2,8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(-3,4) scale(1.1)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g>"],
+    "brouillard":["Brouillard","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(4,-6) scale(.85)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"0.8\"/></g><path d=\"M10 42H54\" class=\"a-brume\" style=\"stroke:var(--ciel-nuage, #ECE7DE);stroke-opacity:0.85;stroke-width:5;stroke-linecap:round;fill:none;animation-delay:0s\"/><path d=\"M16 50H48\" class=\"a-brume\" style=\"stroke:var(--ciel-nuage, #ECE7DE);stroke-opacity:0.6499999999999999;stroke-width:5;stroke-linecap:round;fill:none;animation-delay:0.8s\"/><path d=\"M10 58H40\" class=\"a-brume\" style=\"stroke:var(--ciel-nuage, #ECE7DE);stroke-opacity:0.44999999999999996;stroke-width:5;stroke-linecap:round;fill:none;animation-delay:1.6s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M8 24H56\" style=\"stroke:var(--ciel-nuage, #ECE7DE);stroke-opacity:1;stroke-width:6;stroke-linecap:round;fill:none\"/><path d=\"M14 36H50\" style=\"stroke:var(--ciel-nuage, #ECE7DE);stroke-opacity:1;stroke-width:6;stroke-linecap:round;fill:none\"/><path d=\"M8 48H44\" style=\"stroke:var(--ciel-nuage, #ECE7DE);stroke-opacity:1;stroke-width:6;stroke-linecap:round;fill:none\"/>"],
+    "bruine":["Bruine","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><circle cx=\"22\" cy=\"50\" r=\"2.4\" class=\"a-goutte\" style=\"fill:var(--ciel-pluie, #59D0E0);animation-delay:0.00s\"/><circle cx=\"33\" cy=\"54\" r=\"2.4\" class=\"a-goutte\" style=\"fill:var(--ciel-pluie, #59D0E0);animation-delay:0.37s\"/><circle cx=\"44\" cy=\"50\" r=\"2.4\" class=\"a-goutte\" style=\"fill:var(--ciel-pluie, #59D0E0);animation-delay:0.74s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><circle cx=\"26\" cy=\"50\" r=\"3.4\" style=\"fill:var(--ciel-pluie, #59D0E0)\"/><circle cx=\"40\" cy=\"50\" r=\"3.4\" style=\"fill:var(--ciel-pluie, #59D0E0)\"/>"],
+    "pluie":["Pluie","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><path d=\"M22 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.00s\"/><path d=\"M33 49c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.37s\"/><path d=\"M44 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.74s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><path d=\"M26 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\"/><path d=\"M40 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\"/>"],
+    "forte":["Forte pluie","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_o)\" opacity=\"1\"/></g><path d=\"M18 44c3.3 5.5 4.95 8.25 0 11c-4.95 -2.75 -3.3 -5.5 0 -11z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.00s\"/><path d=\"M27 49c3.3 5.5 4.95 8.25 0 11c-4.95 -2.75 -3.3 -5.5 0 -11z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.37s\"/><path d=\"M36 44c3.3 5.5 4.95 8.25 0 11c-4.95 -2.75 -3.3 -5.5 0 -11z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.74s\"/><path d=\"M45 49c3.3 5.5 4.95 8.25 0 11c-4.95 -2.75 -3.3 -5.5 0 -11z\" fill=\"url(#@0_p)\" class=\"a-goutte\" style=\"animation-delay:0.01s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_o)\" opacity=\"1\"/></g><path d=\"M22 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\"/><path d=\"M33 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\"/><path d=\"M44 44c3 5 4.5 7.5 0 10c-4.5 -2.5 -3 -5 0 -10z\" fill=\"url(#@0_p)\"/>"],
+    "orage":["Orage","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_o)\" opacity=\"1\"/></g><path d=\"M33 38l-8 13h7l-4 11l11-15h-7l4-9z\" transform=\"\" fill=\"url(#@0_e)\" class=\"a-eclair\" style=\"animation-delay:0s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_o)\" opacity=\"1\"/></g><path d=\"M33 38l-8 13h7l-4 11l11-15h-7l4-9z\" transform=\"translate(-3,-3) scale(1.1)\" fill=\"url(#@0_e)\"/>"],
+    "neige":["Neige","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><path d=\"M17 52L27 52M19.5 47.67L24.5 56.33M24.5 47.67L19.5 56.33\" class=\"a-flocon\" style=\"stroke:var(--ciel-neige, #ECE7DE);stroke-width:2.4;stroke-linecap:round;fill:none;animation-delay:0.0s\"/><path d=\"M28 56L38 56M30.5 51.67L35.5 60.33M35.5 51.67L30.5 60.33\" class=\"a-flocon\" style=\"stroke:var(--ciel-neige, #ECE7DE);stroke-width:2.4;stroke-linecap:round;fill:none;animation-delay:0.9s\"/><path d=\"M39 52L49 52M41.5 47.67L46.5 56.33M46.5 47.67L41.5 56.33\" class=\"a-flocon\" style=\"stroke:var(--ciel-neige, #ECE7DE);stroke-width:2.4;stroke-linecap:round;fill:none;animation-delay:1.8s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><circle cx=\"26\" cy=\"51\" r=\"4.2\" style=\"fill:var(--ciel-neige, #ECE7DE)\"/><circle cx=\"40\" cy=\"51\" r=\"4.2\" style=\"fill:var(--ciel-neige, #ECE7DE)\"/>"],
+    "pluie-neige":["Pluie et neige","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><path d=\"M22 46l-2.7 9\" class=\"a-goutte\" style=\"stroke:var(--ciel-pluie, #59D0E0);stroke-width:4;stroke-linecap:round;fill:none;animation-delay:0.00s\"/><path d=\"M28 56L38 56M30.5 51.67L35.5 60.33M35.5 51.67L30.5 60.33\" class=\"a-flocon\" style=\"stroke:var(--ciel-neige, #ECE7DE);stroke-width:2.4;stroke-linecap:round;fill:none;animation-delay:0.9s\"/><path d=\"M44 46l-2.7 9\" class=\"a-goutte\" style=\"stroke:var(--ciel-pluie, #59D0E0);stroke-width:4;stroke-linecap:round;fill:none;animation-delay:0.74s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><path d=\"M26 46l-3 10\" style=\"stroke:var(--ciel-pluie, #59D0E0);stroke-width:6;stroke-linecap:round;fill:none\"/><circle cx=\"40\" cy=\"51\" r=\"4.2\" style=\"fill:var(--ciel-neige, #ECE7DE)\"/>"],
+    "grele":["Grêle","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\" class=\"a-derive\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><circle cx=\"22\" cy=\"51\" r=\"3.4\" class=\"a-grele\" style=\"fill:none;stroke:var(--ciel-pluie, #59D0E0);stroke-width:2.4;animation-delay:0.00s\"/><circle cx=\"33\" cy=\"55\" r=\"3.4\" class=\"a-grele\" style=\"fill:none;stroke:var(--ciel-pluie, #59D0E0);stroke-width:2.4;animation-delay:0.37s\"/><circle cx=\"44\" cy=\"51\" r=\"3.4\" class=\"a-grele\" style=\"fill:none;stroke:var(--ciel-pluie, #59D0E0);stroke-width:2.4;animation-delay:0.74s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><g transform=\"translate(0,-8)\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"url(#@0_n)\" opacity=\"1\"/></g><circle cx=\"26\" cy=\"51\" r=\"4.4\" style=\"fill:none;stroke:var(--ciel-pluie, #59D0E0);stroke-width:3\"/><circle cx=\"40\" cy=\"51\" r=\"4.4\" style=\"fill:none;stroke:var(--ciel-pluie, #59D0E0);stroke-width:3\"/>"],
+    "vent":["Vent","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M8 22h28a7 7 0 1 0-7-7\" class=\"a-vent\" style=\"stroke:var(--ciel-vent, #9A948A);stroke-opacity:1;stroke-width:4.5;stroke-linecap:round;fill:none;animation-delay:0s\"/><path d=\"M8 34h40a7 7 0 1 1-7 7\" class=\"a-vent\" style=\"stroke:var(--ciel-vent, #9A948A);stroke-opacity:0.8;stroke-width:4.5;stroke-linecap:round;fill:none;animation-delay:0.6s\"/><path d=\"M8 46h22\" class=\"a-vent\" style=\"stroke:var(--ciel-vent, #9A948A);stroke-opacity:0.6;stroke-width:4.5;stroke-linecap:round;fill:none;animation-delay:1.2s\"/>","<defs>\n<linearGradient id=\"@0_n\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-n2, #ABA397)\"/></linearGradient>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-o1, #8A8379)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-o2, #4A4540)\"/></linearGradient>\n<radialGradient id=\"@0_s\" cx=\".4\" cy=\".35\" r=\".7\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></radialGradient>\n<radialGradient id=\"@0_h\"><stop offset=\".45\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:.45\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A);stop-opacity:0\"/></radialGradient>\n<radialGradient id=\"@0_lh\"><stop offset=\".4\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:.3\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4);stop-opacity:0\"/></radialGradient>\n<linearGradient id=\"@0_l\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-n1, #FAF7F1)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-lune, #D9D2C4)\"/></linearGradient>\n<linearGradient id=\"@0_p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-p1, #A6ECF4)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-p2, #3FB4C8)\"/></linearGradient>\n<linearGradient id=\"@0_e\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" style=\"stop-color:var(--ciel-s1, #F8DC9C)\"/><stop offset=\"1\" style=\"stop-color:var(--ciel-s2, #E2A94A)\"/></linearGradient>\n</defs><path d=\"M8 22h28a7 7 0 1 0-7-7\" style=\"stroke:var(--ciel-vent, #9A948A);stroke-opacity:1;stroke-width:6;stroke-linecap:round;fill:none\"/><path d=\"M8 34h40a7 7 0 1 1-7 7\" style=\"stroke:var(--ciel-vent, #9A948A);stroke-opacity:0.8;stroke-width:6;stroke-linecap:round;fill:none\"/>"]};
+  var METEO_DOUX_BAIES = {"soleil":"<defs><clipPath id=\"@0_\"><rect width=\"480\" height=\"300\" rx=\"22\"/></clipPath>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\".5\" stop-color=\"#000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".7\"/></linearGradient></defs>\n<g clip-path=\"url(#@0_)\"><defs><linearGradient id=\"@1_c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#2F5B7E\"/><stop offset=\"1\" stop-color=\"#A7BEC6\"/></linearGradient>\n<radialGradient id=\"@1_h\"><stop offset=\".25\" stop-color=\"#F6CF7E\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F6CF7E\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"@1_b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".3\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".7\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"480\" height=\"300\" fill=\"url(#@1_c)\"/><circle cx=\"345.59999999999997\" cy=\"84.00000000000001\" r=\"90\" fill=\"url(#@1_h)\" class=\"f-halo\"/><circle cx=\"345.59999999999997\" cy=\"84.00000000000001\" r=\"27\" fill=\"#F3C66B\"/><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#D3DADD\" transform=\"translate(24,36) scale(2.3)\" opacity=\"1\"/></g><g class=\"f-nuage-m\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#F4F1EA\" transform=\"translate(216,96) scale(1.6)\" opacity=\"0.92\"/></g><path d=\"M0 216C96 186 168 198 240 210S408 180 480 198V300H0z\" fill=\"#5B7A6E\"/><path d=\"M316.8 240v-19.3l12.3 -13.5l12.3 13.5v19.3z\" fill=\"#34493F\"/><path d=\"M353.5 240v-14.9l9.5 -10.4l9.5 10.4v14.9z\" fill=\"#34493F\"/><path d=\"M381.6 240v-23.8l15.1 -16.6l15.1 16.6v23.8z\" fill=\"#34493F\"/><path d=\"M0 252C120 234 216 240 297.6 258S432 240 480 245.99999999999997V300H0z\" fill=\"#34493F\"/><rect width=\"480\" height=\"300\" fill=\"url(#@0_o)\"/></g>\n",
+    "pluie":"<defs><clipPath id=\"@0_\"><rect width=\"480\" height=\"300\" rx=\"22\"/></clipPath>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\".5\" stop-color=\"#000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".7\"/></linearGradient></defs>\n<g clip-path=\"url(#@0_)\"><defs><linearGradient id=\"@1_c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#323A44\"/><stop offset=\"1\" stop-color=\"#6A747E\"/></linearGradient>\n<radialGradient id=\"@1_h\"><stop offset=\".25\" stop-color=\"#F6CF7E\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F6CF7E\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"@1_b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".3\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".7\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"480\" height=\"300\" fill=\"url(#@1_c)\"/><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#5C6570\" transform=\"translate(-48,-6) scale(4.9)\" opacity=\"1\"/></g><g class=\"f-nuage-m\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#828B94\" transform=\"translate(168,6) scale(4.4)\" opacity=\"0.92\"/></g><g class=\"f-nuage-p\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#5C6570\" transform=\"translate(336,-15) scale(4.7)\" opacity=\"1\"/></g><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#828B94\" transform=\"translate(48,54) scale(3.9)\" opacity=\"0.92\"/></g><path d=\"M0 216C96 186 168 198 240 210S408 180 480 198V300H0z\" fill=\"#3E4845\"/><path d=\"M316.8 240v-19.3l12.3 -13.5l12.3 13.5v19.3z\" fill=\"#262E2C\"/><path d=\"M353.5 240v-14.9l9.5 -10.4l9.5 10.4v14.9z\" fill=\"#262E2C\"/><path d=\"M381.6 240v-23.8l15.1 -16.6l15.1 16.6v23.8z\" fill=\"#262E2C\"/><path d=\"M0 252C120 234 216 240 297.6 258S432 240 480 245.99999999999997V300H0z\" fill=\"#262E2C\"/><path d=\"M22.7 -20l-4.3 17\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:210.5px;animation-delay:-0.2s\"/><path d=\"M386.7 -20l-3.5 13.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:136.1px;animation-delay:-0.5s\"/><path d=\"M263.9 -20l-4.2 16.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:153.4px;animation-delay:-0.7s\"/><path d=\"M454.4 -20l-4.3 17.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:8px;animation-delay:-0.5s\"/><path d=\"M438.6 -20l-3.8 15.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:253.4px;animation-delay:-0.5s\"/><path d=\"M525.4 -20l-3.5 13.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:267.7px;animation-delay:-0.7s\"/><path d=\"M470.5 -20l-3 11.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:207.1px;animation-delay:-0.1s\"/><path d=\"M527.4 -20l-2.8 11.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:293px;animation-delay:-0s\"/><path d=\"M196.4 -20l-3.5 13.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:241.3px;animation-delay:-0.3s\"/><path d=\"M518.3 -20l-4.3 17.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:28.5px;animation-delay:-0.3s\"/><path d=\"M132 -20l-2.6 10.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:280.1px;animation-delay:-0.4s\"/><path d=\"M168 -20l-2.9 11.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:288.5px;animation-delay:-0.7s\"/><path d=\"M250.5 -20l-4.4 17.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:195.8px;animation-delay:-0.3s\"/><path d=\"M99.9 -20l-4.7 18.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:241.7px;animation-delay:-0.5s\"/><path d=\"M158.5 -20l-4.8 19.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:201.8px;animation-delay:-0.1s\"/><path d=\"M406 -20l-3.4 13.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:167.7px;animation-delay:-0.1s\"/><path d=\"M129.5 -20l-4 15.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:180.1px;animation-delay:-0.1s\"/><path d=\"M270.2 -20l-4.6 18.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:29.3px;animation-delay:-0.2s\"/><path d=\"M48.9 -20l-3.5 14.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:228.3px;animation-delay:-0.3s\"/><path d=\"M373.2 -20l-4.5 18.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:283.9px;animation-delay:-0.5s\"/><path d=\"M343.3 -20l-3.4 13.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:233px;animation-delay:-0.6s\"/><path d=\"M501.2 -20l-4.8 19.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:103.5px;animation-delay:-0.3s\"/><path d=\"M275.7 -20l-4 15.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:258.1px;animation-delay:-0.3s\"/><path d=\"M293 -20l-2.9 11.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:134.1px;animation-delay:-0.6s\"/><path d=\"M88.1 -20l-2.9 11.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:218.7px;animation-delay:-0.2s\"/><path d=\"M98.3 -20l-4.5 18.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:162.1px;animation-delay:-0.5s\"/><path d=\"M380.6 -20l-3.2 12.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:135.2px;animation-delay:-0.7s\"/><path d=\"M79.1 -20l-2.8 11.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:82px;animation-delay:-0.4s\"/><path d=\"M503.7 -20l-4.4 17.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:266.6px;animation-delay:-0.3s\"/><path d=\"M18 -20l-4.7 18.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:210.6px;animation-delay:-0.7s\"/><path d=\"M282.8 -20l-3.2 12.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:223.2px;animation-delay:-0.6s\"/><path d=\"M15.7 -20l-4.5 18.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:21.3px;animation-delay:-0.4s\"/><path d=\"M362.4 -20l-2.6 10.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:140.2px;animation-delay:-0.2s\"/><path d=\"M258.3 -20l-2.9 11.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:85.3px;animation-delay:-0.3s\"/><path d=\"M446.3 -20l-3.8 15\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:62.5px;animation-delay:-0.2s\"/><path d=\"M23.7 -20l-4.1 16.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:197.4px;animation-delay:-0.6s\"/><path d=\"M106.4 -20l-4 15.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:138.6px;animation-delay:-0.1s\"/><path d=\"M436.1 -20l-2.5 10.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:295.6px;animation-delay:-0.4s\"/><path d=\"M174.1 -20l-3.6 14.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:69.6px;animation-delay:-0.1s\"/><path d=\"M509.9 -20l-2.7 10.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:2.3px;animation-delay:-0.4s\"/><path d=\"M206.6 -20l-3.3 13.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:139.5px;animation-delay:-0s\"/><path d=\"M98 -20l-3.2 12.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:295.4px;animation-delay:-0.2s\"/><path d=\"M45.8 -20l-4.4 17.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:30.8px;animation-delay:-0.5s\"/><path d=\"M227.4 -20l-4.7 18.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:97.9px;animation-delay:-0.3s\"/><path d=\"M300.7 -20l-3.9 15.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:244.8px;animation-delay:-0.4s\"/><path d=\"M97.2 -20l-2.7 11\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:195.6px;animation-delay:-0.6s\"/><path d=\"M248.7 -20l-4.9 19.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:250px;animation-delay:-0.1s\"/><path d=\"M502.1 -20l-3.3 13.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:289.4px;animation-delay:-0.1s\"/><path d=\"M145.6 -20l-2.8 11.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:216.6px;animation-delay:-0.1s\"/><path d=\"M431.6 -20l-3.2 12.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:182.3px;animation-delay:-0.6s\"/><path d=\"M103.9 -20l-4.3 17.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:48.7px;animation-delay:-0.3s\"/><path d=\"M47.4 -20l-4 15.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:73.6px;animation-delay:-0.3s\"/><path d=\"M193.9 -20l-2.5 10.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:167.1px;animation-delay:-0.7s\"/><path d=\"M352.6 -20l-3.3 13.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:285.2px;animation-delay:-0s\"/><path d=\"M181.8 -20l-3.9 15.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:107.9px;animation-delay:-0.4s\"/><rect width=\"480\" height=\"300\" fill=\"url(#@0_o)\"/></g>\n",
+    "neige":"<defs><clipPath id=\"@0_\"><rect width=\"480\" height=\"300\" rx=\"22\"/></clipPath>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\".5\" stop-color=\"#000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".7\"/></linearGradient></defs>\n<g clip-path=\"url(#@0_)\"><defs><linearGradient id=\"@1_c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#66727E\"/><stop offset=\"1\" stop-color=\"#C1C9CE\"/></linearGradient>\n<radialGradient id=\"@1_h\"><stop offset=\".25\" stop-color=\"#F6CF7E\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F6CF7E\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"@1_b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".3\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".7\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"480\" height=\"300\" fill=\"url(#@1_c)\"/><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#AEB7BE\" transform=\"translate(-24,0) scale(4.2)\" opacity=\"1\"/></g><g class=\"f-nuage-m\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#E4E8EB\" transform=\"translate(240,-9) scale(4.4)\" opacity=\"0.92\"/></g><g class=\"f-nuage-p\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#AEB7BE\" transform=\"translate(120,36) scale(3.4)\" opacity=\"1\"/></g><path d=\"M0 216C96 186 168 198 240 210S408 180 480 198V300H0z\" fill=\"#D5DBDF\"/><path d=\"M316.8 240v-19.3l12.3 -13.5l12.3 13.5v19.3z\" fill=\"#9AA3A9\"/><path d=\"M315.8 220.7l13.3 -14.5l13.3 14.5l-3 1l-10.3 -11.6l-10.3 11.6z\" fill=\"#F4F6F8\"/><path d=\"M353.5 240v-14.9l9.5 -10.4l9.5 10.4v14.9z\" fill=\"#9AA3A9\"/><path d=\"M352.5 225.2l10.5 -11.4l10.5 11.4l-3 1l-7.5 -8.9l-7.5 8.9z\" fill=\"#F4F6F8\"/><path d=\"M381.6 240v-23.8l15.1 -16.6l15.1 16.6v23.8z\" fill=\"#9AA3A9\"/><path d=\"M380.6 216.2l16.1 -17.6l16.1 17.6l-3 1l-13.1 -14.3l-13.1 14.3z\" fill=\"#F4F6F8\"/><circle cx=\"403.2\" cy=\"200.9\" r=\"4.7\" fill=\"#E8ECEF\" class=\"f-fumee\" style=\"animation-delay:-0s\"/><circle cx=\"403.2\" cy=\"200.9\" r=\"4.7\" fill=\"#E8ECEF\" class=\"f-fumee\" style=\"animation-delay:-1.3s\"/><circle cx=\"403.2\" cy=\"200.9\" r=\"4.7\" fill=\"#E8ECEF\" class=\"f-fumee\" style=\"animation-delay:-2.6s\"/><path d=\"M0 252C120 234 216 240 297.6 258S432 240 480 245.99999999999997V300H0z\" fill=\"#EEF1F3\"/><circle cx=\"20.2\" cy=\"-8\" r=\"2.8\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:91.8px;animation-duration:6.4s;animation-delay:-7.2s\"/><circle cx=\"189.3\" cy=\"-8\" r=\"1.3\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:151.5px;animation-duration:9.4s;animation-delay:-6.7s\"/><circle cx=\"62\" cy=\"-8\" r=\"2.2\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:222.1px;animation-duration:7.5s;animation-delay:-3s\"/><circle cx=\"12\" cy=\"-8\" r=\"2.6\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:266.5px;animation-duration:6.8s;animation-delay:-7.9s\"/><circle cx=\"329\" cy=\"-8\" r=\"3.5\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:259.3px;animation-duration:4.9s;animation-delay:-8.9s\"/><circle cx=\"418.2\" cy=\"-8\" r=\"1.5\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:24.6px;animation-duration:9s;animation-delay:-9.8s\"/><circle cx=\"50.8\" cy=\"-8\" r=\"1.4\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:112.7px;animation-duration:9.3s;animation-delay:-3.8s\"/><circle cx=\"35.1\" cy=\"-8\" r=\"3\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:223.3px;animation-duration:6.1s;animation-delay:-4.5s\"/><circle cx=\"42.7\" cy=\"-8\" r=\"1.9\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:204.5px;animation-duration:8.2s;animation-delay:-8.8s\"/><circle cx=\"219.2\" cy=\"-8\" r=\"1.8\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:279.5px;animation-duration:8.4s;animation-delay:-9.3s\"/><circle cx=\"222.6\" cy=\"-8\" r=\"3\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:103.8px;animation-duration:6s;animation-delay:-1.8s\"/><circle cx=\"415.3\" cy=\"-8\" r=\"3\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:91px;animation-duration:5.9s;animation-delay:-9.2s\"/><circle cx=\"261.1\" cy=\"-8\" r=\"2.6\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:110.8px;animation-duration:6.7s;animation-delay:-7s\"/><circle cx=\"251.5\" cy=\"-8\" r=\"1.4\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:40.4px;animation-duration:9.2s;animation-delay:-5.6s\"/><circle cx=\"70\" cy=\"-8\" r=\"2.3\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:28.4px;animation-duration:7.4s;animation-delay:-1.9s\"/><circle cx=\"43.5\" cy=\"-8\" r=\"2.1\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:100.6px;animation-duration:7.8s;animation-delay:-6.9s\"/><circle cx=\"390.4\" cy=\"-8\" r=\"2.8\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:197.1px;animation-duration:6.3s;animation-delay:-3.8s\"/><circle cx=\"429.3\" cy=\"-8\" r=\"2.9\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:281.1px;animation-duration:6.2s;animation-delay:-3.3s\"/><circle cx=\"155.2\" cy=\"-8\" r=\"1.9\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:106.1px;animation-duration:8.2s;animation-delay:-8.1s\"/><circle cx=\"151.9\" cy=\"-8\" r=\"2.4\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:129.9px;animation-duration:7.2s;animation-delay:-7.4s\"/><circle cx=\"78.3\" cy=\"-8\" r=\"1.4\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:59.3px;animation-duration:9.1s;animation-delay:-1.8s\"/><circle cx=\"393.1\" cy=\"-8\" r=\"1.3\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:218.5px;animation-duration:9.4s;animation-delay:-2.9s\"/><circle cx=\"262.8\" cy=\"-8\" r=\"2.1\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:34.3px;animation-duration:7.8s;animation-delay:-5.1s\"/><circle cx=\"123\" cy=\"-8\" r=\"2.3\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:224.5px;animation-duration:7.3s;animation-delay:-8.3s\"/><circle cx=\"207.3\" cy=\"-8\" r=\"1.1\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:204px;animation-duration:9.8s;animation-delay:-8.8s\"/><circle cx=\"251.4\" cy=\"-8\" r=\"1.7\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:240.1px;animation-duration:8.6s;animation-delay:-0.3s\"/><circle cx=\"389.2\" cy=\"-8\" r=\"3.5\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:208px;animation-duration:4.9s;animation-delay:-0.6s\"/><circle cx=\"321.8\" cy=\"-8\" r=\"2.1\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:49.2px;animation-duration:7.7s;animation-delay:-9.4s\"/><circle cx=\"128\" cy=\"-8\" r=\"1.9\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:158.6px;animation-duration:8.3s;animation-delay:-2s\"/><circle cx=\"122.9\" cy=\"-8\" r=\"1.1\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:191.2px;animation-duration:9.8s;animation-delay:-7.2s\"/><circle cx=\"94.6\" cy=\"-8\" r=\"2.5\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:25.1px;animation-duration:6.9s;animation-delay:-8.1s\"/><circle cx=\"6.3\" cy=\"-8\" r=\"2\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:99.9px;animation-duration:8.1s;animation-delay:-4.5s\"/><circle cx=\"54\" cy=\"-8\" r=\"1.6\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:26.8px;animation-duration:8.9s;animation-delay:-6.4s\"/><circle cx=\"3.4\" cy=\"-8\" r=\"2.3\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:11px;animation-duration:7.4s;animation-delay:-4.4s\"/><circle cx=\"29.6\" cy=\"-8\" r=\"1.5\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:286.1px;animation-duration:9.1s;animation-delay:-2.6s\"/><circle cx=\"40.7\" cy=\"-8\" r=\"3\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:186px;animation-duration:6s;animation-delay:-4.2s\"/><circle cx=\"415\" cy=\"-8\" r=\"2.5\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:172.7px;animation-duration:7.1s;animation-delay:-5.6s\"/><circle cx=\"348.7\" cy=\"-8\" r=\"3\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:30.4px;animation-duration:6s;animation-delay:-1.9s\"/><circle cx=\"293.4\" cy=\"-8\" r=\"2.9\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:87.6px;animation-duration:6.1s;animation-delay:-7.8s\"/><circle cx=\"54.7\" cy=\"-8\" r=\"3.4\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:280.4px;animation-duration:5.2s;animation-delay:-1.5s\"/><circle cx=\"129.4\" cy=\"-8\" r=\"1.3\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:22.6px;animation-duration:9.3s;animation-delay:-8s\"/><circle cx=\"125.2\" cy=\"-8\" r=\"1.2\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:59.6px;animation-duration:9.5s;animation-delay:-7.2s\"/><circle cx=\"16.1\" cy=\"-8\" r=\"1.4\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:180.3px;animation-duration:9.2s;animation-delay:-2.2s\"/><circle cx=\"110.4\" cy=\"-8\" r=\"2\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:78.8px;animation-duration:8s;animation-delay:-5.2s\"/><circle cx=\"425.3\" cy=\"-8\" r=\"2.7\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:276.3px;animation-duration:6.6s;animation-delay:-0.4s\"/><circle cx=\"161.6\" cy=\"-8\" r=\"2.5\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:150.8px;animation-duration:7s;animation-delay:-8.5s\"/><circle cx=\"424.9\" cy=\"-8\" r=\"2.1\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:197px;animation-duration:7.7s;animation-delay:-7.1s\"/><circle cx=\"64.7\" cy=\"-8\" r=\"1.2\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:25px;animation-duration:9.7s;animation-delay:-0.4s\"/><circle cx=\"201.2\" cy=\"-8\" r=\"3.5\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:87.4px;animation-duration:5s;animation-delay:-7.1s\"/><circle cx=\"124.6\" cy=\"-8\" r=\"1.7\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:24.5px;animation-duration:8.5s;animation-delay:-9.4s\"/><circle cx=\"164.5\" cy=\"-8\" r=\"2.4\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:249.3px;animation-duration:7.3s;animation-delay:-4.3s\"/><circle cx=\"430.3\" cy=\"-8\" r=\"1.6\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:59.5px;animation-duration:8.7s;animation-delay:-6.5s\"/><circle cx=\"352.5\" cy=\"-8\" r=\"2.5\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:135.7px;animation-duration:7.1s;animation-delay:-4.5s\"/><circle cx=\"369.4\" cy=\"-8\" r=\"1.3\" fill=\"#fff\" fill-opacity=\"0.7\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:222.2px;animation-duration:9.4s;animation-delay:-3.8s\"/><circle cx=\"27.5\" cy=\"-8\" r=\"2.7\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:160.7px;animation-duration:6.6s;animation-delay:-5s\"/><circle cx=\"331.9\" cy=\"-8\" r=\"1.7\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:56.8px;animation-duration:8.6s;animation-delay:-7.1s\"/><circle cx=\"195.5\" cy=\"-8\" r=\"3.3\" fill=\"#fff\" fill-opacity=\"0.9\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:37.8px;animation-duration:5.4s;animation-delay:-0.1s\"/><circle cx=\"128.9\" cy=\"-8\" r=\"3.6\" fill=\"#fff\" fill-opacity=\"1\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:198.8px;animation-duration:4.9s;animation-delay:-9.8s\"/><circle cx=\"81.5\" cy=\"-8\" r=\"1.6\" fill=\"#fff\" fill-opacity=\"0.8\" class=\"f-neige g\" style=\"--f-h:320px;--f-y:258.4px;animation-duration:8.8s;animation-delay:-2.6s\"/><circle cx=\"281.7\" cy=\"-8\" r=\"3.2\" fill=\"#fff\" fill-opacity=\"0.6\" class=\"f-neige d\" style=\"--f-h:320px;--f-y:85.3px;animation-duration:5.5s;animation-delay:-8.6s\"/><rect width=\"480\" height=\"300\" fill=\"url(#@0_o)\"/></g>\n",
+    "nuit":"<defs><clipPath id=\"@0_\"><rect width=\"480\" height=\"300\" rx=\"22\"/></clipPath>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\".5\" stop-color=\"#000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".7\"/></linearGradient></defs>\n<g clip-path=\"url(#@0_)\"><defs><linearGradient id=\"@1_c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#060A16\"/><stop offset=\"1\" stop-color=\"#1B2542\"/></linearGradient>\n<radialGradient id=\"@1_h\"><stop offset=\".25\" stop-color=\"#E9E3D4\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#E9E3D4\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"@1_b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".3\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".7\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"480\" height=\"300\" fill=\"url(#@1_c)\"/><circle cx=\"16.5\" cy=\"33.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.2s\"/><circle cx=\"375.7\" cy=\"142.7\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.4s\"/><circle cx=\"361.3\" cy=\"77.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.8s\"/><circle cx=\"132.5\" cy=\"126.4\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.3s\"/><circle cx=\"1.7\" cy=\"140.3\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.2s\"/><circle cx=\"445.7\" cy=\"100.6\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3s\"/><circle cx=\"470.6\" cy=\"29.4\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.6s\"/><circle cx=\"194.5\" cy=\"148.4\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.1s\"/><circle cx=\"309\" cy=\"49.4\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.2s\"/><circle cx=\"8.7\" cy=\"23.3\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.4s\"/><circle cx=\"3.2\" cy=\"77.5\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.9s\"/><circle cx=\"414.5\" cy=\"170.2\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.4s\"/><circle cx=\"312.6\" cy=\"175.2\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.1s\"/><circle cx=\"170\" cy=\"52.4\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.5s\"/><circle cx=\"402.4\" cy=\"164.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3s\"/><circle cx=\"296.5\" cy=\"152.4\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.7s\"/><circle cx=\"185.1\" cy=\"102.5\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.5s\"/><circle cx=\"379\" cy=\"110\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.5s\"/><circle cx=\"400.8\" cy=\"149.6\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-4s\"/><circle cx=\"9.6\" cy=\"138.3\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.6s\"/><circle cx=\"221.9\" cy=\"18.6\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.8s\"/><circle cx=\"416.8\" cy=\"78.6\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.4s\"/><circle cx=\"298.2\" cy=\"9.9\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.6s\"/><circle cx=\"122.4\" cy=\"44.1\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.7s\"/><circle cx=\"101\" cy=\"98.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3s\"/><circle cx=\"331.1\" cy=\"39.9\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2s\"/><circle cx=\"251.2\" cy=\"75.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.2s\"/><circle cx=\"79.6\" cy=\"59.5\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2s\"/><circle cx=\"246.7\" cy=\"100.1\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.5s\"/><circle cx=\"28.7\" cy=\"99.7\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.3s\"/><circle cx=\"127.5\" cy=\"160.7\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.7s\"/><circle cx=\"447.9\" cy=\"123.9\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-2.9s\"/><circle cx=\"370.2\" cy=\"65.4\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.9s\"/><circle cx=\"321.7\" cy=\"134.5\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.4s\"/><circle cx=\"414.6\" cy=\"67.5\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.5s\"/><circle cx=\"190.4\" cy=\"60.1\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.4s\"/><circle cx=\"356.5\" cy=\"120.3\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.1s\"/><circle cx=\"158.7\" cy=\"108.3\" r=\"1.6\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-1.1s\"/><circle cx=\"11.1\" cy=\"96.2\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.9s\"/><circle cx=\"6.2\" cy=\"126.3\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.5s\"/><circle cx=\"254.2\" cy=\"104.9\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.4s\"/><circle cx=\"244.9\" cy=\"97.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.8s\"/><circle cx=\"274.6\" cy=\"81.6\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.9s\"/><circle cx=\"219.8\" cy=\"130.9\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.4s\"/><circle cx=\"199.5\" cy=\"154.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-3.6s\"/><circle cx=\"341.7\" cy=\"124.8\" r=\"0.9\" fill=\"#ECE7DE\" class=\"f-etoile\" style=\"animation-delay:-0.7s\"/><circle cx=\"345.59999999999997\" cy=\"84.00000000000001\" r=\"66\" fill=\"url(#@1_h)\"/><path d=\"M343.43 61.61A22.5 22.5 0 1 0 366.49 92.35A19.5 19.5 0 0 1 343.43 61.61z\" fill=\"#E9E3D4\"/><path d=\"M48 36l105.6 24\" stroke=\"#ECE7DE\" stroke-width=\"1.4\" stroke-linecap=\"round\" class=\"f-filante\"/><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#1D2537\" transform=\"translate(24,90) scale(2.3)\" opacity=\"1\"/></g><g class=\"f-nuage-m\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#2A3348\" transform=\"translate(264,126) scale(1.8)\" opacity=\"0.92\"/></g><path d=\"M0 216C96 186 168 198 240 210S408 180 480 198V300H0z\" fill=\"#151C2E\"/><path d=\"M316.8 240v-19.3l12.3 -13.5l12.3 13.5v19.3z\" fill=\"#0B101B\"/><rect x=\"325.4\" y=\"226.5\" width=\"7.4\" height=\"5.8\" fill=\"#E2A94A\" class=\"f-lampe\"/><path d=\"M353.5 240v-14.9l9.5 -10.4l9.5 10.4v14.9z\" fill=\"#0B101B\"/><path d=\"M381.6 240v-23.8l15.1 -16.6l15.1 16.6v23.8z\" fill=\"#0B101B\"/><rect x=\"392.2\" y=\"223.4\" width=\"9.1\" height=\"7.1\" fill=\"#E2A94A\" class=\"f-lampe\"/><circle cx=\"403.2\" cy=\"200.9\" r=\"4.7\" fill=\"#3A4256\" class=\"f-fumee\" style=\"animation-delay:-0s\"/><circle cx=\"403.2\" cy=\"200.9\" r=\"4.7\" fill=\"#3A4256\" class=\"f-fumee\" style=\"animation-delay:-1.3s\"/><circle cx=\"403.2\" cy=\"200.9\" r=\"4.7\" fill=\"#3A4256\" class=\"f-fumee\" style=\"animation-delay:-2.6s\"/><path d=\"M0 252C120 234 216 240 297.6 258S432 240 480 245.99999999999997V300H0z\" fill=\"#0B101B\"/><rect width=\"480\" height=\"300\" fill=\"url(#@0_o)\"/></g>\n",
+    "orage":"<defs><clipPath id=\"@0_\"><rect width=\"480\" height=\"300\" rx=\"22\"/></clipPath>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\".5\" stop-color=\"#000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".7\"/></linearGradient></defs>\n<g clip-path=\"url(#@0_)\"><defs><linearGradient id=\"@1_c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#14161C\"/><stop offset=\"1\" stop-color=\"#3C404A\"/></linearGradient>\n<radialGradient id=\"@1_h\"><stop offset=\".25\" stop-color=\"#F6CF7E\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F6CF7E\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"@1_b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".3\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".7\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"480\" height=\"300\" fill=\"url(#@1_c)\"/><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#32363E\" transform=\"translate(-48,-9) scale(5.2)\" opacity=\"1\"/></g><g class=\"f-nuage-m\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#4E535D\" transform=\"translate(192,0) scale(4.9)\" opacity=\"0.92\"/></g><g class=\"f-nuage-p\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#32363E\" transform=\"translate(360,-12) scale(4.4)\" opacity=\"1\"/></g><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#4E535D\" transform=\"translate(72,45) scale(4.2)\" opacity=\"0.92\"/></g><path d=\"M201.6 84.00000000000001l-14.399999999999999 48h9.6l-16.8 60l28.799999999999997 -69h-10.559999999999999l13.44 -39z\" fill=\"#F6D58E\" class=\"f-foudre\"/><path d=\"M0 216C96 186 168 198 240 210S408 180 480 198V300H0z\" fill=\"#23282B\"/><path d=\"M316.8 240v-19.3l12.3 -13.5l12.3 13.5v19.3z\" fill=\"#141819\"/><path d=\"M353.5 240v-14.9l9.5 -10.4l9.5 10.4v14.9z\" fill=\"#141819\"/><path d=\"M381.6 240v-23.8l15.1 -16.6l15.1 16.6v23.8z\" fill=\"#141819\"/><path d=\"M0 252C120 234 216 240 297.6 258S432 240 480 245.99999999999997V300H0z\" fill=\"#141819\"/><path d=\"M22.7 -20l-4.3 17\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:210.5px;animation-delay:-0.2s\"/><path d=\"M386.7 -20l-3.5 13.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:136.1px;animation-delay:-0.5s\"/><path d=\"M263.9 -20l-4.2 16.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:153.4px;animation-delay:-0.7s\"/><path d=\"M454.4 -20l-4.3 17.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:8px;animation-delay:-0.5s\"/><path d=\"M438.6 -20l-3.8 15.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:253.4px;animation-delay:-0.5s\"/><path d=\"M525.4 -20l-3.5 13.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:267.7px;animation-delay:-0.7s\"/><path d=\"M470.5 -20l-3 11.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:207.1px;animation-delay:-0.1s\"/><path d=\"M527.4 -20l-2.8 11.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:293px;animation-delay:-0s\"/><path d=\"M196.4 -20l-3.5 13.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:241.3px;animation-delay:-0.3s\"/><path d=\"M518.3 -20l-4.3 17.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:28.5px;animation-delay:-0.3s\"/><path d=\"M132 -20l-2.6 10.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:280.1px;animation-delay:-0.4s\"/><path d=\"M168 -20l-2.9 11.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:288.5px;animation-delay:-0.7s\"/><path d=\"M250.5 -20l-4.4 17.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:195.8px;animation-delay:-0.3s\"/><path d=\"M99.9 -20l-4.7 18.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:241.7px;animation-delay:-0.5s\"/><path d=\"M158.5 -20l-4.8 19.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:201.8px;animation-delay:-0.1s\"/><path d=\"M406 -20l-3.4 13.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:167.7px;animation-delay:-0.1s\"/><path d=\"M129.5 -20l-4 15.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:180.1px;animation-delay:-0.1s\"/><path d=\"M270.2 -20l-4.6 18.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:29.3px;animation-delay:-0.2s\"/><path d=\"M48.9 -20l-3.5 14.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:228.3px;animation-delay:-0.3s\"/><path d=\"M373.2 -20l-4.5 18.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:283.9px;animation-delay:-0.5s\"/><path d=\"M343.3 -20l-3.4 13.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:233px;animation-delay:-0.6s\"/><path d=\"M501.2 -20l-4.8 19.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:103.5px;animation-delay:-0.3s\"/><path d=\"M275.7 -20l-4 15.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:258.1px;animation-delay:-0.3s\"/><path d=\"M293 -20l-2.9 11.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:134.1px;animation-delay:-0.6s\"/><path d=\"M88.1 -20l-2.9 11.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:218.7px;animation-delay:-0.2s\"/><path d=\"M98.3 -20l-4.5 18.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:162.1px;animation-delay:-0.5s\"/><path d=\"M380.6 -20l-3.2 12.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:135.2px;animation-delay:-0.7s\"/><path d=\"M79.1 -20l-2.8 11.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:82px;animation-delay:-0.4s\"/><path d=\"M503.7 -20l-4.4 17.7\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:266.6px;animation-delay:-0.3s\"/><path d=\"M18 -20l-4.7 18.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:210.6px;animation-delay:-0.7s\"/><path d=\"M282.8 -20l-3.2 12.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:223.2px;animation-delay:-0.6s\"/><path d=\"M15.7 -20l-4.5 18.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:21.3px;animation-delay:-0.4s\"/><path d=\"M362.4 -20l-2.6 10.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:140.2px;animation-delay:-0.2s\"/><path d=\"M258.3 -20l-2.9 11.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:85.3px;animation-delay:-0.3s\"/><path d=\"M446.3 -20l-3.8 15\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:62.5px;animation-delay:-0.2s\"/><path d=\"M23.7 -20l-4.1 16.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:197.4px;animation-delay:-0.6s\"/><path d=\"M106.4 -20l-4 15.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:138.6px;animation-delay:-0.1s\"/><path d=\"M436.1 -20l-2.5 10.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:295.6px;animation-delay:-0.4s\"/><path d=\"M174.1 -20l-3.6 14.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:69.6px;animation-delay:-0.1s\"/><path d=\"M509.9 -20l-2.7 10.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:2.3px;animation-delay:-0.4s\"/><path d=\"M206.6 -20l-3.3 13.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:139.5px;animation-delay:-0s\"/><path d=\"M98 -20l-3.2 12.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:295.4px;animation-delay:-0.2s\"/><path d=\"M45.8 -20l-4.4 17.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:30.8px;animation-delay:-0.5s\"/><path d=\"M227.4 -20l-4.7 18.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:97.9px;animation-delay:-0.3s\"/><path d=\"M300.7 -20l-3.9 15.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:244.8px;animation-delay:-0.4s\"/><path d=\"M97.2 -20l-2.7 11\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:195.6px;animation-delay:-0.6s\"/><path d=\"M248.7 -20l-4.9 19.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:250px;animation-delay:-0.1s\"/><path d=\"M502.1 -20l-3.3 13.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:289.4px;animation-delay:-0.1s\"/><path d=\"M145.6 -20l-2.8 11.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:216.6px;animation-delay:-0.1s\"/><path d=\"M431.6 -20l-3.2 12.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:182.3px;animation-delay:-0.6s\"/><path d=\"M103.9 -20l-4.3 17.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:48.7px;animation-delay:-0.3s\"/><path d=\"M47.4 -20l-4 15.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:73.6px;animation-delay:-0.3s\"/><path d=\"M193.9 -20l-2.5 10.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:167.1px;animation-delay:-0.7s\"/><path d=\"M352.6 -20l-3.3 13.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:285.2px;animation-delay:-0s\"/><path d=\"M181.8 -20l-3.9 15.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:107.9px;animation-delay:-0.4s\"/><path d=\"M457.9 -20l-4.7 18.9\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:159px;animation-delay:-0.6s\"/><path d=\"M343.2 -20l-4.3 17.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:19.2px;animation-delay:-0.3s\"/><path d=\"M448.5 -20l-2.7 10.8\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:134.2px;animation-delay:-0.8s\"/><path d=\"M66.5 -20l-3.1 12.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:227.1px;animation-delay:-0.2s\"/><path d=\"M153.6 -20l-2.8 11.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:25.3px;animation-delay:-0.8s\"/><path d=\"M185.1 -20l-3.8 15.3\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:112.5px;animation-delay:-0.6s\"/><path d=\"M233.4 -20l-4.7 19\" stroke=\"#B8DDE6\" stroke-opacity=\"0.4\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:195.8px;animation-delay:-0s\"/><path d=\"M103.6 -20l-4.1 16.5\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:179.4px;animation-delay:-0.5s\"/><path d=\"M290.6 -20l-3.6 14.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:246.3px;animation-delay:-0.1s\"/><path d=\"M92.1 -20l-3.6 14.2\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:121.4px;animation-delay:-0s\"/><path d=\"M357.2 -20l-2.8 11.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:165.9px;animation-delay:-0.4s\"/><path d=\"M373.4 -20l-3.2 12.6\" stroke=\"#B8DDE6\" stroke-opacity=\"0.6\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:139.5px;animation-delay:-0.1s\"/><path d=\"M385.8 -20l-3.5 14.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:213.1px;animation-delay:-0.2s\"/><path d=\"M65.9 -20l-2.5 10.1\" stroke=\"#B8DDE6\" stroke-opacity=\"0.5\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:314.8px;animation-delay:-0.7s\"/><path d=\"M323.4 -20l-4.1 16.4\" stroke=\"#B8DDE6\" stroke-opacity=\"0.7\" stroke-width=\"1.3\" stroke-linecap=\"round\" class=\"f-pluie\" style=\"--f-h:340px;--f-y:54.4px;animation-delay:-0.2s\"/><rect width=\"480\" height=\"300\" fill=\"#EDE9F5\" class=\"f-flash\"/><rect width=\"480\" height=\"300\" fill=\"url(#@0_o)\"/></g>\n",
+    "brouillard":"<defs><clipPath id=\"@0_\"><rect width=\"480\" height=\"300\" rx=\"22\"/></clipPath>\n<linearGradient id=\"@0_o\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\".5\" stop-color=\"#000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".7\"/></linearGradient></defs>\n<g clip-path=\"url(#@0_)\"><defs><linearGradient id=\"@1_c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#858C92\"/><stop offset=\"1\" stop-color=\"#C4C8CA\"/></linearGradient>\n<radialGradient id=\"@1_h\"><stop offset=\".25\" stop-color=\"#F6CF7E\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F6CF7E\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"@1_b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".3\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".7\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"480\" height=\"300\" fill=\"url(#@1_c)\"/><g class=\"f-nuage-l\"><path d=\"M16 48a10 10 0 0 1 0-20a15 15 0 0 1 28-2a11 11 0 0 1 4 22z\" fill=\"#BFC4C6\" transform=\"translate(48,15) scale(3.6)\" opacity=\"1\"/></g><path d=\"M0 216C96 186 168 198 240 210S408 180 480 198V300H0z\" fill=\"#A3A9AC\"/><path d=\"M316.8 240v-19.3l12.3 -13.5l12.3 13.5v19.3z\" fill=\"#8C9396\"/><path d=\"M353.5 240v-14.9l9.5 -10.4l9.5 10.4v14.9z\" fill=\"#8C9396\"/><path d=\"M381.6 240v-23.8l15.1 -16.6l15.1 16.6v23.8z\" fill=\"#8C9396\"/><path d=\"M0 252C120 234 216 240 297.6 258S432 240 480 245.99999999999997V300H0z\" fill=\"#8F9699\"/><rect x=\"-144\" y=\"105\" width=\"768\" height=\"54\" fill=\"url(#@1_b)\" opacity=\"0.5\" class=\"f-brume\" style=\"animation-delay:-0s\"/><rect x=\"-144\" y=\"165\" width=\"768\" height=\"66\" fill=\"url(#@1_b)\" opacity=\"0.62\" class=\"f-brume\" style=\"animation-delay:-4s\"/><rect x=\"-144\" y=\"225\" width=\"768\" height=\"60\" fill=\"url(#@1_b)\" opacity=\"0.74\" class=\"f-brume\" style=\"animation-delay:-8s\"/><rect width=\"480\" height=\"300\" fill=\"url(#@0_o)\"/></g>\n"};
+  var METEO_DOUX_ANIM_CSS = [".a-derive{animation:ciel-derive 6s ease-in-out infinite alternate}",".a-derive2{animation:ciel-derive2 6s ease-in-out infinite alternate}","@keyframes ciel-derive{from{translate:-1.5px 0}to{translate:1.5px 0}}","@keyframes ciel-derive2{from{translate:2px 0}to{translate:-2px 0}}",".a-rayons{transform-box:view-box;transform-origin:var(--ox,50%) var(--oy,50%);animation:ciel-rayons 4s ease-in-out infinite}","@keyframes ciel-rayons{50%{opacity:.55}}",".a-halo{animation:ciel-halo 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}","@keyframes ciel-halo{50%{transform:scale(1.12);opacity:.7}}",".a-goutte{animation:ciel-goutte 1.1s linear infinite}","@keyframes ciel-goutte{0%{translate:0 -3px;opacity:0}20%{opacity:1}100%{translate:-2px 8px;opacity:0}}",".a-grele{animation:ciel-grele .9s cubic-bezier(.5,0,1,1) infinite}","@keyframes ciel-grele{0%{translate:0 -3px;opacity:0}20%{opacity:1}100%{translate:0 9px;opacity:0}}",".a-flocon{animation:ciel-flocon 3s linear infinite}","@keyframes ciel-flocon{0%{translate:0 -4px;opacity:0}20%{opacity:1}50%{translate:2px 3px}100%{translate:-1px 10px;opacity:0}}",".a-eclair{animation:ciel-eclair 4s infinite}","@keyframes ciel-eclair{0%,60%,66%,72%,100%{opacity:.25}62%,70%{opacity:1}}",".a-etoile{animation:ciel-etoile 3s ease-in-out infinite}","@keyframes ciel-etoile{50%{opacity:.25}}",".a-brume{animation:ciel-brume 5s ease-in-out infinite alternate}","@keyframes ciel-brume{from{translate:-2px 0}to{translate:3px 0}}",".a-vent{stroke-dasharray:60 30;animation:ciel-vent 3s linear infinite}","@keyframes ciel-vent{from{stroke-dashoffset:90}to{stroke-dashoffset:0}}","@media (prefers-reduced-motion: reduce){svg.ciel *{animation:none!important;opacity:1!important;translate:none!important}}"].join("\n");
+  var METEO_BAIE_ANIM_CSS = [".f-nuage-l{animation:f-glisse 60s ease-in-out infinite alternate}",".f-nuage-m{animation:f-glisse 40s ease-in-out infinite alternate-reverse}",".f-nuage-p{animation:f-glisse2 26s ease-in-out infinite alternate}","@keyframes f-glisse{from{translate:-30px 0}to{translate:40px 0}}","@keyframes f-glisse2{from{translate:-50px 0}to{translate:60px 0}}",".f-halo{animation:f-halo 6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}","@keyframes f-halo{50%{transform:scale(1.1);opacity:.75}}",".f-etoile{animation:f-etoile 4s ease-in-out infinite}@keyframes f-etoile{50%{opacity:.2}}",".f-filante{stroke-dasharray:14 400;stroke-dashoffset:14;animation:f-filante 9s linear infinite}","@keyframes f-filante{0%,88%{stroke-dashoffset:14;opacity:0}89%{opacity:1}96%{stroke-dashoffset:-140;opacity:0}100%{opacity:0}}",".f-pluie{animation:f-pluie .8s linear infinite}@keyframes f-pluie{to{translate:-8px var(--f-h)}}",".f-neige{animation:f-neige 8s linear infinite}.f-neige.d{animation-name:f-neige2}","@keyframes f-neige{0%{translate:0 0}25%{translate:8px calc(var(--f-h)*.25)}50%{translate:-4px calc(var(--f-h)*.5)}75%{translate:9px calc(var(--f-h)*.75)}100%{translate:0 var(--f-h)}}","@keyframes f-neige2{0%{translate:0 0}25%{translate:-8px calc(var(--f-h)*.25)}50%{translate:5px calc(var(--f-h)*.5)}75%{translate:-7px calc(var(--f-h)*.75)}100%{translate:0 var(--f-h)}}",".f-brume{animation:f-brume 14s ease-in-out infinite alternate}@keyframes f-brume{from{translate:-40px 0}to{translate:40px 0}}",".f-foudre{opacity:0;animation:f-foudre 7s infinite}.f-flash{opacity:0;animation:f-flash 7s infinite}","@keyframes f-foudre{0%,70%,73%,76%,100%{opacity:0}71%,75%{opacity:1}}","@keyframes f-flash{0%,70%,73%,76%,100%{opacity:0}71%{opacity:.45}75%{opacity:.25}}",".f-coule{animation:f-coule 7s cubic-bezier(.6,0,.9,.6) infinite}","@keyframes f-coule{0%,30%{translate:0 0;opacity:1}90%{translate:2px 90px;opacity:1}100%{translate:2px 96px;opacity:0}}",".f-sillage{animation:f-sillage 7s cubic-bezier(.6,0,.9,.6) infinite}","@keyframes f-sillage{0%,30%{d:path(\"M0 0v0\");opacity:1}90%{d:path(\"M0 0l2 90\");opacity:1}100%{d:path(\"M0 0l2 96\");opacity:0}}",".f-fumee{animation:f-fumee 4s ease-out infinite;transform-box:fill-box;transform-origin:center}","@keyframes f-fumee{0%{translate:0 0;transform:scale(.6);opacity:.8}100%{translate:10px -30px;transform:scale(1.8);opacity:0}}",".f-lampe{animation:f-lampe 5s ease-in-out infinite}@keyframes f-lampe{50%{opacity:.8}}",".f-rideau{animation:f-rideau 6s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:top left}",".f-rideau.d{transform-origin:top right}","@keyframes f-rideau{to{transform:skewX(1.2deg)}}","/* Image fixe : les gouttes et les flocons restent semés dans le ciel (--f-y), l'éclair et l'étoile filante éteints. */","@media (prefers-reduced-motion: reduce){svg.scene *{animation:none!important}svg.scene .f-pluie,svg.scene .f-neige{translate:0 var(--f-y)}.f-foudre,.f-flash,.f-filante{opacity:0!important}}",".fige svg.scene .f-pluie,.fige svg.scene .f-neige{translate:0 var(--f-y)}"].join("\n");
+  // ----- le ciel d'Igor, famille « Doux » (croquis 166, 21 décembre 2026) -----
+  // Les pictogrammes du mur (à la place des Material Design Icons) : volumes en dégradés, halos du soleil et de la lune.
+  // Deux variantes choisies par la taille : « mini » sous 32 px (jamais animée, traits plus francs), « riche » au-dessus
+  // (animée doucement, boucles de 2 à 6 s, transform et opacity seulement). Et « la baie » (F3) : le paysage plein
+  // cadre qui remplace la scène de meteo-scene.js sur l'accueil et l'écran Météo du mur ; le texte est posé par-dessus.
+  // Les dessins sont des constantes (meteo-doux-dessins.js) : aucune donnée du serveur ne passe par innerHTML.
+  // Les animations s'arrêtent avec la page cachée et le mur en veille (meteoSceneRaison) et avec « réduire les animations ».
+  var METEO_DOUX_HA = { "sunny": "soleil", "clear-night": "lune", "partlycloudy": "peu", "cloudy": "nuage", "fog": "brouillard", "rainy": "pluie", "pouring": "forte",
+    "lightning": "orage", "lightning-rainy": "orage", "snowy": "neige", "snowy-rainy": "pluie-neige", "hail": "grele", "windy": "vent", "windy-variant": "vent", "exceptional": "alerte" };
+  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant ; `jour` : faux la nuit.
+  // Rend l'un des 14 ciels du croquis, ou « alerte » (phénomène exceptionnel, dessiné à part).
+  function meteoDouxCiel(code, jour) {
+    var nuit = jour === false;
+    if (typeof code === "string" && Object.prototype.hasOwnProperty.call(METEO_DOUX_HA, code)) {
+      var k = METEO_DOUX_HA[code];
+      if (nuit && k === "soleil") return "lune";
+      if (nuit && k === "peu") return "peu-nuit";
+      return k;
+    }
+    var c = Number(code);
+    if (code === null || code === undefined || code === "" || typeof code === "boolean" || !isFinite(c)) return "nuage";
+    if (c === 0) return nuit ? "lune" : "soleil";
+    if (c === 1 || c === 2) return nuit ? "peu-nuit" : "peu";
+    if (c === 3) return "nuage";
+    if (c === 45 || c === 48) return "brouillard";
+    if (c >= 51 && c <= 57) return "bruine";
+    if (c === 65 || c === 82) return "forte";
+    if ((c >= 61 && c <= 67) || c === 80 || c === 81) return "pluie";
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "neige";
+    if (c === 96 || c === 99) return "grele";
+    if (c === 95) return "orage";
+    return "nuage";
+  }
+  // Sous 32 px, le dessin riche se brouille : la variante mini (croquis 166, planche A4).
+  function meteoDouxVariante(px) { return typeof px === "number" && px < 32 ? "mini" : "riche"; }
+  // Le paysage de la baie pour un ciel.
+  function meteoBaieScene(ciel) {
+    return { soleil: "soleil", peu: "soleil", lune: "nuit", "peu-nuit": "nuit", bruine: "pluie", pluie: "pluie", forte: "pluie",
+      neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "orage" }[ciel] || "brouillard";
+  }
+  // Les identifiants des dégradés, uniques à chaque dessin (deux dessins dans la même page ne se mélangent pas).
+  var METEO_DOUX_N = 0;
+  function meteoDouxIds(corps) {
+    var p = "cd" + (++METEO_DOUX_N) + "x";
+    return String(corps).replace(/@(\d+)_/g, function (m, i) { return p + i + "_"; });
+  }
+  var METEO_DOUX_ALERTE = "M12 2 1 21h22zm-1 7h2v6h-2zm0 8h2v2h-2z";
+  var METEO_DOUX_CSS = [
+    "svg.ciel.doux { overflow: visible; }",
+    // Le mur en veille ou la page cachée : tout s'arrête (même règle que meteo-scene.js).
+    ".ms-fige svg.ciel *, svg.ciel.ms-fige *, .baie.ms-fige * { animation-play-state: paused !important; }",
+    ".baie { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; border-radius: inherit; }",
+    ".baie > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }",
+    METEO_DOUX_ANIM_CSS, METEO_BAIE_ANIM_CSS
+  ].join("\n");
+  // Un pictogramme dans `parent` (s'il est donné), à la taille `px` (sert au choix mini / riche ; la taille affichée
+  // reste celle du CSS de l'endroit). Rend le <svg>.
+  function meteoDouxSvg(ciel, px, parent) {
+    var NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", ciel === "alerte" ? "0 0 24 24" : "0 0 64 64");
+    s.setAttribute("aria-hidden", "true");
+    if (ciel === "alerte") {
+      var p = document.createElementNS(NS, "path"); p.setAttribute("d", METEO_DOUX_ALERTE); p.setAttribute("fill", "#e2a94a"); s.appendChild(p);
+    } else {
+      var d = METEO_DOUX_PICTOS[ciel] || METEO_DOUX_PICTOS.nuage, mini = meteoDouxVariante(px) === "mini";
+      s.setAttribute("class", "ciel doux" + (mini ? " mini" : ""));
+      s.dataset.ciel = METEO_DOUX_PICTOS[ciel] ? ciel : "nuage";
+      s.innerHTML = meteoDouxIds(mini ? d[2] : d[1]);
+      if (!mini && typeof METEO_SCENES !== "undefined") { METEO_SCENES.push(s); meteoSceneFiger(s); }
+    }
+    if (parent) parent.appendChild(s);
+    return s;
+  }
+  // La baie (F3) dans `parent` (une boîte qui lui donne sa taille et ses coins), derrière le contenu. Rend la racine.
+  function meteoBaieMonter(parent, ciel) {
+    var scene = meteoBaieScene(ciel);
+    var racine = document.createElement("div");
+    racine.className = "baie baie-" + scene;
+    racine.setAttribute("aria-hidden", "true");
+    racine.dataset.scene = scene;
+    var NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", "0 0 480 300"); s.setAttribute("preserveAspectRatio", "xMidYMid slice"); s.setAttribute("class", "scene f3");
+    s.innerHTML = meteoDouxIds(METEO_DOUX_BAIES[scene]);
+    racine.appendChild(s);
+    if (parent) parent.insertBefore(racine, parent.firstChild);
+    if (typeof METEO_SCENES !== "undefined") { METEO_SCENES.push(racine); meteoSceneFiger(racine); }
+    return racine;
+  }
   // ----- les boutons d'une pièce et de la suite (contrat v1, § 3) -----
   // ⚡ action : POST <ctx.agir> {jeton} ; une action lourde répond {ok: false, confirmer} : la question est
   //   posée ici, et le même jeton repart avec confirme: true et le nonce de la réponse (30 s ; sans lui, le serveur
@@ -26223,6 +26338,8 @@
         if (!etat.actif && tTrainee) { clearInterval(tTrainee); tTrainee = null; }
       },
       etat: function () { return etat; },
+      // « Finir » de la zone d'écoute (toile-ecoute.js) : comme un toucher sur le bouton vert.
+      finir: function () { if (etat.actif && !envoi) envoyer(false); },
     };
   }
   // ----- la pastille de la page ouverte (0.94.0, croquis 136, planche 1) -----
@@ -27783,7 +27900,8 @@
     // L'heure et la date ne prennent que leur largeur : le vide à leur droite n'ouvre pas l'agenda.
     ".accueil .heure.ouvrable, .accueil .date.ouvrable { width: fit-content; max-width: 100%; }",
     // 0.94.0 : le même ciel dessiné qu'à l'écran Météo, en petit, derrière la température (meteo-scene.js).
-    ".accueil .ciel.avec-scene { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 28px; min-height: 120px; align-items: center; } .accueil .ciel.avec-scene > :not(.ms) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45); }",
+    ".accueil .ciel.avec-scene { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 28px; min-height: 120px; align-items: center; } .accueil .ciel.avec-scene > :not(.ms):not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45); }",
+    ".accueil .ciel .baie > svg { width: 100%; height: 100%; align-self: auto; }",
     ".accueil .ciel .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; } .accueil .ciel .ms > svg { position: absolute; width: 100%; height: 100%; fill: none; align-self: auto; }",
     ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
     ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
@@ -27845,7 +27963,8 @@
   function toileAccueil(pan, toile, nav) {
     var vue = el("div", "vue-accueil", pan);
     var entete = el("div", "entete", vue), oeil = el("span", "oeil", entete); el("i", "", oeil);
-    el("span", "nom", entete, "IGOR"); el("span", "la", entete, "Vous êtes là");
+    el("span", "nom", entete, "IGOR");
+    if (toile.presence) toile.presence.puce(entete); else el("span", "la", entete, "Mode maison");
     var travailVue = null, travailEtat = false, meteoA = 0, passagesA = 0, dernier = null;
     var phraseIgor = el("div", "phrase-igor", vue), phraseA = 0;
     phraseIgor.setAttribute("aria-live", "polite");
@@ -27948,9 +28067,10 @@
         if (!mt || !mt.maintenant) { cMeteo.hidden = false; toilePanne(meteo, lireMeteo, "La météo ne répond pas"); return; }
         cMeteo.hidden = false;
         var c = el("div", "ciel avec-scene", meteo);
-        meteoSceneMonter(c, meteoSceneType(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour), true);
+        // La baie (croquis 166, F3) : le paysage derrière la température.
+        meteoBaieMonter(c, meteoDouxCiel(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour));
         // Le pictogramme du ciel (toile-meteo.js : codes WMO et conditions de Home Assistant), le soir en lune.
-        meteoMurIcone(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour, c);
+        meteoMurIcone(mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition, mt.maintenant.jour, c, 60);
         el("b", "", c, piecesDeg(mt.maintenant.temp));
         el("span", "", c, piecesCiel(mt.maintenant.code));
         var hs = el("div", "heures", meteo);
@@ -27958,7 +28078,7 @@
           var d = el("div", "", hs);
           var t = new Date(h.t);
           d.appendChild(document.createTextNode(isFinite(t.getTime()) ? pad(t.getHours()) + " h" : ""));
-          meteoMurIcone(h.code != null ? h.code : h.condition, h.jour, d);
+          meteoMurIcone(h.code != null ? h.code : h.condition, h.jour, d, 34);
           el("b", "", d, piecesDeg(h.temp));
           if (typeof h.pluieProba === "number" && h.pluieProba >= 30) el("i", "", d, Math.round(h.pluieProba) + " %");
         });
@@ -28216,12 +28336,19 @@
     var titre = el("h3", "", t, "…"), etat = el("div", "e", t);
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
     var corps = el("div", "", feuille);
-    var tient = false, relecture = null, ouverte = true, derniere = null;
+    var tient = false, relecture = null, ouverte = true, derniere = null, inactif = null;
     function clore() {
       if (!ouverte) return;
-      ouverte = false; clearInterval(relecture); fond.remove();
+      ouverte = false; clearInterval(relecture); clearTimeout(inactif); fond.remove();
       if (apres) apres();
     }
+    // 21 décembre : sans geste dans la feuille pendant 20 s, elle se ferme et le mur revient à ses boutons.
+    function veille() {
+      clearTimeout(inactif);
+      inactif = setTimeout(function () { if (tient) veille(); else clore(); }, toile.optionsInactifMs || 20000);
+    }
+    ["pointerdown", "input", "change", "keydown", "wheel"].forEach(function (n) { feuille.addEventListener(n, veille, true); });
+    veille();
     fermer.addEventListener("click", clore);
     fond.addEventListener("click", function (e) { if (e.target === fond) clore(); });
     function lire() {
@@ -31817,221 +31944,896 @@
       else if (o.fenetres) o.fenetres.ouvrir(piece, toileTitre(piece), { recent_id: null, rang: i });
     });
   }
-  // ===== la voix en grand (0.97.1, croquis 143 « Regard ») =====
-  // Pendant un tour dit à l'oreille, c'est l'œil du haut à gauche (celui d'IGOR) qui bouge : il quitte sa place et grandit au
-  // milieu de l'écran, « Igor écoute » (il vous regarde et cligne), puis « Igor réfléchit » (ambre, il lève les yeux) avec la
-  // phrase entendue ; le voile s'en va, l'œil se pose au-dessus de la phrase d'Igor et parle (la pupille bat) le temps estimé
-  // de la dire, passe au vert (« c'est fait »), puis revient à sa place en haut à gauche. Le mur ne reçoit ni le niveau de la
-  // voix ni la fin de la lecture : la voix est imitée et la durée estimée d'après la longueur de la phrase.
-  // Un seul œil volant (canevas) : sa position est recalculée à chaque image (la page peut défiler sous lui).
-  var VOIX_REFLECHIT_MS = 1400; // le temps minimal de « Igor réfléchit » avant de montrer la page
-  var VOIX_ECOUTE_MS = 20000;   // une écoute sans suite : l'œil rentre seul
-  var VOIX_FAIT_MS = 1600;
-  var VOIX_PAR_LETTRE_MS = 60;
-  var VOIX_VOL_MS = 650;
-  var VOIX_GRAND = 600;         // taille du canevas au milieu (l'œil y fait le quart : 150 px de rayon)
-  var VOIX_COULEURS = { ecoute: "#e5323b", reflechit: "#e2a94a", parle: "#e5323b", fait: "#7fc79a", repos: "#e5323b" };
-  var TOILE_VOIX_CSS = [
-    ".voix-grand { position: fixed; inset: 0; z-index: 850; display: flex; flex-direction: column; align-items: center; padding-top: 300px; background: rgba(12,13,15,0.84); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: fondu 0.35s both; transition: opacity 0.5s; }",
-    ".voix-grand .etiquette { font-family: Rubik, Barlow, sans-serif; font-weight: 500; font-size: 30px; letter-spacing: 10px; text-transform: uppercase; color: var(--t-red); }",
-    ".voix-grand[data-phase=reflechit] .etiquette { color: var(--t-amber); }",
-    ".voix-grand .trou { width: 600px; height: 600px; margin: 20px 0; }",
-    ".voix-grand .vous { color: var(--t-dim); font-size: 28px; letter-spacing: 4px; }",
-    ".voix-grand .entendu { max-width: 900px; margin-top: 16px; text-align: center; font-size: 58px; font-weight: 300; line-height: 1.25; color: var(--t-fg); }",
-    ".voix-grand .entendu.vide { color: var(--t-mute); }",
-    ".voix-grand.part { opacity: 0; }",
-    ".voix-oeil { position: fixed; z-index: 851; pointer-events: none; left: 0; top: 0; }",
-    ".voix-place { flex: none; align-self: center; width: 200px; height: 200px; }",
-    ".haut .oeil.voix-parti { visibility: hidden; }"
+  // ===== la vitre : ce qui passe par-dessus floute ce qui est derrière (croquis 168, règle F et performance P) =====
+  // Une seule vitre pour tout le mur : quand une fenêtre (le son, les notifications, un dialogue) ou la zone d'Igor passe
+  // par-dessus, le contenu du mur est flouté comme UNE couche (`filter: blur` sur les grands blocs, jamais deux flous
+  // empilés) et voilé de noir. Restent nets : la fenêtre et le bouton qui l'a ouverte (allumé). Un toucher en dehors
+  // ferme la fenêtre sans rien déclencher dessous. Une fenêtre ouverte sur une autre fait passer la première derrière la
+  // vitre (voile 50 %). La zone d'Igor laisse passer les touchers (un toucher ailleurs ne l'arrête pas, croquis 165).
+  // Le bandeau discret (verre dépoli, `.bandeau-verre`) ne floute pas le mur.
+  // Paliers, choisis tout seuls (la médiane des images pendant les premières ouvertures, au-delà de 20 ms on descend
+  // d'un palier et le mur s'en souvient) : 1 flou animé ; 2 flou posé d'un coup, seul le voile est animé ; 3 voile
+  // seul (60 %), sans flou. L'instantané pré-flouté du croquis (palier 3 du croquis) n'est pas construit.
+  // Mouvement réduit : des fondus de 150 ms, sans recul ni flou animé.
+  var VITRE_NIVEAUX = {
+    fenetre: { flou: 14, voile: 0.35, echelle: 0.985, entree: 240, sortie: 180 },
+    igor: { flou: 16, voile: 0.4, echelle: 0.98, entree: 420, sortie: 400 },
+    discussion: { flou: 8, voile: 0.22, echelle: 0.99, entree: 420, sortie: 400 }
+  };
+  var VITRE_PALIER_CLE = "igor-mur-vitre-palier";
+  // Les réglages d'une ouverture : `niveau` (fenetre, igor, discussion), `palier` (1 à 3), `reduit` (mouvement réduit),
+  // `empile` (une fenêtre déjà ouverte passe derrière).
+  function vitreReglages(niveau, palier, reduit, empile) {
+    var n = VITRE_NIVEAUX[niveau] || VITRE_NIVEAUX.fenetre;
+    var r = { flou: n.flou, voile: empile ? 0.5 : n.voile, echelle: n.echelle, entree: n.entree, sortie: n.sortie, flouAnime: palier === 1 };
+    if (palier >= 3) { r.flou = 0; r.voile = 0.6; r.echelle = 1; }
+    if (reduit) { r.entree = 150; r.sortie = 150; r.echelle = 1; r.flouAnime = false; }
+    return r;
+  }
+  // Le palier à garder : celui qui est sauvé (s'il existe), un cran plus bas si la médiane des images dépasse 20 ms.
+  function vitrePalier(sauve, mediane) {
+    var p = sauve === 1 || sauve === 2 || sauve === 3 ? sauve : 1;
+    if (typeof mediane === "number" && mediane > 20) p = Math.min(3, p + 1);
+    return p;
+  }
+  // Un ressort amorti (ζ, ω) en courbe CSS `linear()` (croquis 168, planche P) ; dépasse d'environ 4 % pour ζ 0,72.
+  function vitreRessort(dureeMs, z, w) {
+    var p = [];
+    for (var i = 0; i <= 24; i++) {
+      var k = i / 24, t = k * dureeMs / 1000, wd = w * Math.sqrt(1 - z * z);
+      var v = k >= 1 ? 1 : 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+      p.push(i === 24 ? "1" : v.toFixed(3));
+    }
+    return "linear(" + p.join(", ") + ")";
+  }
+  var VITRE_SORTIE = "cubic-bezier(.2,.8,.2,1)", VITRE_ENTREE = "cubic-bezier(.4,0,1,1)";
+  var TOILE_VITRE_CSS = [
+    ":host { --vitre-flou: 0px; --vitre-echelle: 1; --vitre-d: 240ms; --vitre-c: " + VITRE_SORTIE + "; }",
+    ".vitre-floue { filter: blur(var(--vitre-flou)); transform: scale(var(--vitre-echelle)); transform-origin: 50% 45%; transition: filter var(--vitre-d) var(--vitre-c), transform var(--vitre-d) var(--vitre-c); will-change: filter, transform; pointer-events: none; }",
+    ":host([data-vitre-pose]) .vitre-floue { transition: transform var(--vitre-d) var(--vitre-c); }",
+    ".vitre-voile { position: absolute; inset: 0; z-index: 136; background: #08090a; opacity: 0; transition: opacity var(--vitre-d) var(--vitre-c); }",
+    ".vitre-voile.passe { pointer-events: none; }",
+    // La barre : ses boutons passent derrière la vitre, sauf celui qui a ouvert la fenêtre (net, allumé).
+    ".barre.vitre-barre > .gauche > button:not(.vitre-ancre), .barre.vitre-barre > .demande:not(.vitre-ancre) { filter: blur(6px); opacity: 0.65; transition: filter var(--vitre-d), opacity var(--vitre-d); }",
+    ":host([data-vitre-pose]) .barre.vitre-barre > .gauche > button:not(.vitre-ancre) { transition: opacity var(--vitre-d); }",
+    ".barre .vitre-ancre { background: var(--t-card2); color: var(--t-fg); border: 2px solid var(--t-fg) !important; }",
+    // Une fenêtre sort de son bouton en ressort (≈ 360 ms, ζ 0,78, ω 18) ; sans bouton, du centre.
+    ".vitre-sort { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
+    "@keyframes vitre-sort { from { opacity: 0; transform: translateY(40px) scale(0.86); } 40% { opacity: 1; } }",
+    // Le bandeau discret : verre dépoli, le mur ne bouge pas.
+    ".bandeau-verre { background: rgba(34, 32, 30, 0.62); border: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }",
+    // La confirmation d'une action lourde (toile-ecrans.js) : la vitre la voile déjà, son propre fond s'efface.
+    ":host([data-vitre]) .confirmer-voile { background: transparent; } .confirmer-voile .confirmer { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
+    "@media (prefers-reduced-motion: reduce) { .vitre-sort { animation: fondu 150ms both; } .vitre-floue { transition: none; } }"
   ].join("\n");
-  // Une « voix » imitée, régulière : de quoi faire battre la pupille.
-  function voixNiveau(s, i) {
-    var w = function (k) { return Math.PI * 2 * k / 4; };
-    var v = 0.5 + 0.25 * Math.sin(w(3) * s + i * 0.7) + 0.2 * Math.sin(w(7) * s + i * 1.9) + 0.15 * Math.sin(w(11) * s + i * 0.3);
-    return Math.max(0, Math.min(1, v)) * (0.6 + 0.4 * Math.abs(Math.sin(w(2) * s)));
-  }
-  // L'œil « Regard » au centre (x, y), de rayon r, à l'instant s (secondes). `lueur` (0 à 1) : la force du halo.
-  function voixRegard(g, phase, s, x, y, r, lueur) {
-    var coul = VOIX_COULEURS[phase] || VOIX_COULEURS.ecoute, TAU = Math.PI * 2;
-    var force = (phase === "parle" ? 0.15 + 0.3 * voixNiveau(s, 2) : phase === "fait" ? 0.3 : phase === "repos" ? 0 : 0.2) * lueur;
-    if (force > 0.01) {
-      var halo = g.createRadialGradient(x, y, r * 0.5, x, y, r * 2);
-      halo.addColorStop(0, coul + Math.round(force * 255).toString(16).padStart(2, "0")); halo.addColorStop(1, coul + "00");
-      g.fillStyle = halo; g.beginPath(); g.arc(x, y, r * 2, 0, TAU); g.fill(); // r * 2 : tient dans le canevas
+  // `r` : la racine du mur ; `hote` : l'élément <igor-toile> (variables CSS) ; `barre` : la barre du bas (son élément).
+  function toileVitre(r, hote, barre) {
+    var voile = el("div", "vitre-voile", r); voile.hidden = true;
+    var pile = [], floues = [], palier = 1, mesures = 0, tFin = null;
+    try { palier = vitrePalier(Number(window.localStorage.getItem(VITRE_PALIER_CLE)) || null, null); } catch (e) { /* pas de stockage */ }
+    function reduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+    // Mesure les images pendant les trois premières ouvertures ; trop lentes : un palier plus bas, retenu.
+    function mesurer(duree) {
+      if (mesures >= 3 || palier >= 3 || typeof requestAnimationFrame !== "function") return;
+      mesures++;
+      var t = [], avant = performance.now(), fin = avant + duree;
+      (function image(now) {
+        t.push(now - avant); avant = now;
+        if (now < fin) { requestAnimationFrame(image); return; }
+        if (t.length < 6) return;
+        t.sort(function (a, b) { return a - b; });
+        var p = vitrePalier(palier, t[Math.floor(t.length / 2)]);
+        if (p !== palier) { palier = p; try { window.localStorage.setItem(VITRE_PALIER_CLE, String(p)); } catch (e) { /* pas de stockage */ } }
+      })(avant);
     }
-    var px = 0, py = 0, pr = 1 / 3, haut = 1, rr = r;
-    if (phase === "ecoute") {
-      // Il vous regarde, la pupille glisse un peu, et il cligne toutes les 2,8 s.
-      px = r * 0.12 * Math.sin(TAU * s / 8); pr = 0.5 + 0.05 * Math.sin(TAU * s / 2);
-      haut = 1 - 0.92 * Math.exp(-Math.pow(((s % 2.8) - 1.9) / 0.07, 2));
-    } else if (phase === "reflechit") {
-      var a = -Math.PI / 2 + 0.9 * Math.sin(TAU * s / 4);
-      px = Math.cos(a) * r * 0.22; py = Math.sin(a) * r * 0.22; pr = 0.38;
-    } else if (phase === "parle") {
-      var v = voixNiveau(s, 2); rr = r * (1 + 0.05 * v); pr = 0.38 + 0.25 * v;
-    } else if (phase === "fait") pr = 0.35;
-    g.save(); g.translate(x, y); g.scale(1, haut);
-    // Au repos, les proportions de l'œil du haut (36 px, bord 4, pupille 12) : il rentre à sa place sans changer de forme.
-    var bord = phase === "repos" ? rr * 2 / 9 : rr * 0.3;
-    g.lineWidth = bord; g.strokeStyle = coul; g.beginPath(); g.arc(0, 0, rr - bord / 2, 0, TAU); g.stroke();
-    g.fillStyle = coul; g.beginPath(); g.arc(px, py, rr * pr, 0, TAU); g.fill();
-    if (phase === "fait") {
-      g.strokeStyle = "#16181b"; g.lineWidth = r * 0.1; g.lineCap = "round"; g.lineJoin = "round";
-      g.beginPath(); g.moveTo(-r * 0.18, 0); g.lineTo(-r * 0.05, r * 0.13); g.lineTo(r * 0.2, -r * 0.15); g.stroke();
+    function nets() {
+      var n = [voile];
+      pile.forEach(function (x, i) { if (i === pile.length - 1) n = n.concat(x.nets); });
+      return n;
     }
-    g.restore();
-  }
-  // ----- les places de l'œil : {x, y, s} = centre et taille du canevas (l'œil y a un rayon de s / 4) -----
-  function voixLogo(t) { return t.haut && t.haut.querySelector(".oeil"); }
-  function voixAuLogo(t) {
-    var o = voixLogo(t), b = o && o.getBoundingClientRect();
-    if (!b || !b.width) return { x: 40, y: 40, s: 72 };
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2, s: b.width * 2 };
-  }
-  function voixAuMilieu(t) {
-    var trou = t.voix && t.voix.voile && t.voix.voile.querySelector(".trou"), b = trou && trou.getBoundingClientRect();
-    if (!b || !b.width) return { x: innerWidth / 2, y: innerHeight * 0.4, s: VOIX_GRAND };
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2, s: b.width };
-  }
-  function voixSurLaPage(t) {
-    var p = t.voix && t.voix.place, b = p && p.isConnected && p.getBoundingClientRect();
-    if (!b || !b.width) return voixAuLogo(t);
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2, s: b.width };
-  }
-  function voixPlace(t) {
-    var v = t.voix;
-    if (v.place && v.place.isConnected) return;
-    if (!t.phrase || !t.phrase.parentNode) return;
-    v.place = el("div", "voix-place", null);
-    t.phrase.parentNode.insertBefore(v.place, t.phrase);
-  }
-  // ----- l'œil volant -----
-  function voixDemarrer(t) {
-    if (t.voix) return t.voix;
-    var parent = t.fenetres && t.fenetres.racine && t.fenetres.racine.parentNode;
-    if (!parent) return null;
-    var c = el("canvas", "voix-oeil", parent);
-    var v = { canevas: c, g: c.getContext && c.getContext("2d"), phase: "repos", t0: Date.now(), minuteurs: [] };
-    t.voix = v;
-    v.ici = voixAuLogo(t); v.de = v.ici; v.vers = function () { return voixAuLogo(t); }; v.debut = Date.now(); v.duree = 1;
-    var logo = voixLogo(t); if (logo) logo.classList.add("voix-parti");
-    var image = function () {
-      if (t.voix !== v) return;
-      var p = Math.min(1, (Date.now() - v.debut) / v.duree), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      var b = v.vers();
-      v.ici = { x: v.de.x + (b.x - v.de.x) * e, y: v.de.y + (b.y - v.de.y) * e, s: v.de.s + (b.s - v.de.s) * e };
-      var s = Math.max(8, Math.round(v.ici.s));
-      if (c.width !== s * 2) { c.width = s * 2; c.height = s * 2; c.style.width = s + "px"; c.style.height = s + "px"; }
-      c.style.transform = "translate(" + Math.round(v.ici.x - s / 2) + "px," + Math.round(v.ici.y - s / 2) + "px)";
-      if (v.g) {
-        v.g.setTransform(2, 0, 0, 2, 0, 0); v.g.clearRect(0, 0, s, s);
-        // Près du logo (petit), l'œil perd son halo.
-        voixRegard(v.g, v.phase, (Date.now() - v.t0) / 1000, s / 2, s / 2, s / 4, Math.max(0, Math.min(1, (s - 90) / 200)));
+    function poser() {
+      clearTimeout(tFin);
+      floues.forEach(function (x) { x.classList.remove("vitre-floue"); });
+      floues = [];
+      if (barre) { barre.classList.remove("vitre-barre"); barre.querySelectorAll(".vitre-ancre").forEach(function (b) { b.classList.remove("vitre-ancre"); }); }
+      var haut = pile[pile.length - 1];
+      if (!haut) {
+        var s = vitreReglages("fenetre", palier, reduit(), false);
+        hote.style.setProperty("--vitre-d", s.sortie + "ms"); hote.style.setProperty("--vitre-c", VITRE_ENTREE);
+        voile.style.opacity = "0";
+        hote.style.setProperty("--vitre-flou", "0px"); hote.style.setProperty("--vitre-echelle", "1");
+        tFin = setTimeout(function () { if (!pile.length) { voile.hidden = true; delete hote.dataset.vitre; delete hote.dataset.vitrePose; } }, s.sortie);
+        return;
       }
-      if (v.fini && p >= 1) { voixFinir(t, v); return; }
-      requestAnimationFrame(image);
-    };
-    requestAnimationFrame(image);
-    return v;
-  }
-  function voixAller(v, vers, duree) { v.de = v.ici; v.vers = vers; v.debut = Date.now(); v.duree = duree || VOIX_VOL_MS; }
-  function voixPhase(t, phase) {
-    var v = t.voix; if (!v) return;
-    v.phase = phase; v.canevas.dataset.etat = phase;
-    if (v.voile) { v.voile.dataset.phase = phase; v.etiquette.textContent = phase === "reflechit" ? "Igor réfléchit" : "Igor écoute"; }
-  }
-  function voixMinuteur(t, ms, f) { var v = t.voix; if (v) v.minuteurs.push(setTimeout(function () { if (t.voix === v) f(v); }, ms)); }
-  function voixSansMinuteurs(v) { v.minuteurs.forEach(clearTimeout); v.minuteurs = []; }
-  // Le voile du milieu (étiquette, trou pour l'œil, phrase entendue), sous l'œil.
-  function voixVoile(t) {
-    var v = t.voix;
-    if (v.voile && v.voile.isConnected) return v.voile;
-    var voile = el("div", "voix-grand", null);
-    v.canevas.parentNode.insertBefore(voile, v.canevas);
-    voile.setAttribute("role", "status");
-    v.etiquette = el("div", "etiquette", voile);
-    el("div", "trou", voile);
-    el("div", "vous", voile, "VOUS");
-    v.entendu = el("div", "entendu vide", voile, "…");
-    v.voile = voile;
-    return voile;
-  }
-  function voixSansVoile(v) {
-    var voile = v.voile; v.voile = null;
-    if (!voile) return;
-    voile.classList.add("part");
-    setTimeout(function () { voile.remove(); }, 520);
-  }
-  // L'œil rentre à sa place, puis le logo reprend la main.
-  function voixRentrer(t, duree) {
-    var v = t.voix; if (!v) return;
-    voixSansMinuteurs(v); voixSansVoile(v);
-    if (v.place) { v.place.remove(); v.place = null; }
-    v.phase = "repos"; v.canevas.dataset.etat = "repos";
-    voixAller(v, function () { return voixAuLogo(t); }, duree);
-    v.fini = true;
-  }
-  function voixFinir(t, v) {
-    if (t.voix === v) t.voix = null;
-    v.canevas.remove();
-    if (v.voile) v.voile.remove();
-    var logo = voixLogo(t); if (logo && !t.voix) logo.classList.remove("voix-parti");
-  }
-  // ----- ce que dit le tour vocal (toile-vocal.js) -----
-  // « Igor » entendu.
-  function toileVoixEcoute(t) {
-    var v = voixDemarrer(t); if (!v) return;
-    v.fini = false; voixSansMinuteurs(v);
-    voixVoile(t);
-    v.entendu.textContent = "…"; v.entendu.className = "entendu vide";
-    voixPhase(t, "ecoute");
-    voixAller(v, function () { return voixAuMilieu(t); });
-    voixMinuteur(t, VOIX_ECOUTE_MS, function () { voixRentrer(t); });
-  }
-  // La phrase entendue : Igor réfléchit, puis le voile s'en va et l'œil se pose au-dessus de la phrase d'Igor.
-  function toileVoixReflechit(t, q) {
-    var v = voixDemarrer(t); if (!v) return;
-    v.fini = false; voixSansMinuteurs(v);
-    voixVoile(t);
-    v.entendu.textContent = q; v.entendu.className = "entendu";
-    voixPhase(t, "reflechit");
-    voixAller(v, function () { return voixAuMilieu(t); });
-    voixMinuteur(t, VOIX_REFLECHIT_MS, function (v) {
-      voixSansVoile(v);
-      voixPlace(t);
-      voixAller(v, function () { return voixSurLaPage(t); });
+      var reg = vitreReglages(haut.niveau, palier, reduit(), pile.length > 1);
+      var garder = nets();
+      Array.prototype.forEach.call(r.children, function (c) {
+        if (c.localName === "style" || c === barre || garder.indexOf(c) >= 0 || c.hidden) return;
+        c.classList.add("vitre-floue"); floues.push(c);
+      });
+      // Les fenêtres d'en dessous passent derrière la vitre.
+      pile.slice(0, -1).forEach(function (x) { x.nets.forEach(function (c) { if (c.parentNode === r && floues.indexOf(c) < 0) { c.classList.add("vitre-floue"); floues.push(c); } }); });
+      if (barre && haut.barre !== "cache") {
+        barre.classList.add("vitre-barre");
+        if (haut.ancre) haut.ancre.classList.add("vitre-ancre");
+      }
+      hote.dataset.vitre = haut.niveau;
+      if (reg.flouAnime) delete hote.dataset.vitrePose; else hote.dataset.vitrePose = "";
+      hote.style.setProperty("--vitre-d", reg.entree + "ms"); hote.style.setProperty("--vitre-c", VITRE_SORTIE);
+      voile.classList.toggle("passe", !!haut.passe);
+      if (voile.hidden) { voile.hidden = false; voile.style.opacity = "0"; void voile.offsetWidth; }
+      voile.style.opacity = String(reg.voile);
+      hote.style.setProperty("--vitre-flou", reg.flou + "px");
+      hote.style.setProperty("--vitre-echelle", String(reg.echelle));
+      if (reg.flouAnime) mesurer(reg.entree);
+    }
+    // Un toucher sur le voile (hors de la fenêtre) ferme la fenêtre du dessus, sans rien déclencher dessous.
+    voile.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var haut = pile[pile.length - 1];
+      if (haut && !haut.passe && haut.fermer) haut.fermer();
     });
+    var api = {
+      // `cle` : qui ouvre (un objet ou un nom) ; o : { niveau, nets: [éléments nets], ancre, fermer(), barre: "cache", passe }.
+      ouvrir: function (cle, o) {
+        o = o || {};
+        api.fermer(cle, true);
+        pile.push({ cle: cle, niveau: o.niveau || "fenetre", nets: (o.nets || []).filter(Boolean), ancre: o.ancre || null, fermer: o.fermer || null, barre: o.barre || null, passe: !!o.passe });
+        poser();
+      },
+      fermer: function (cle, sansPoser) {
+        var i = pile.findIndex(function (x) { return x.cle === cle; });
+        if (i < 0) return;
+        pile.splice(i, 1);
+        if (!sansPoser) poser();
+      },
+      // Une fenêtre qui s'ouvre et se ferme par son attribut `hidden` (le son, les notifications).
+      suivre: function (fenetre, o) {
+        var ouverte = false;
+        function voir() {
+          var oui = !fenetre.hidden && fenetre.isConnected;
+          if (oui === ouverte) return;
+          ouverte = oui;
+          if (oui) { fenetre.classList.remove("vitre-sort"); void fenetre.offsetWidth; fenetre.classList.add("vitre-sort"); api.ouvrir(fenetre, Object.assign({ nets: [fenetre] }, o)); }
+          else api.fermer(fenetre);
+        }
+        new MutationObserver(voir).observe(fenetre, { attributes: true, attributeFilter: ["hidden"] });
+        voir();
+      },
+      // Les dialogues posés à la racine (la confirmation d'une action lourde…) : vitre tant qu'ils sont là.
+      suivreDialogues: function (classe, o) {
+        new MutationObserver(function (ms) {
+          ms.forEach(function (m) {
+            Array.prototype.forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains(classe)) api.ouvrir(n, Object.assign({ nets: [n] }, o)); });
+            Array.prototype.forEach.call(m.removedNodes, function (n) { if (n.classList && n.classList.contains(classe)) api.fermer(n); });
+          });
+        }).observe(r, { childList: true });
+      },
+      ouverte: function () { return pile.length > 0; },
+      palier: function () { return palier; },
+      // Verrou, alarme : plus rien par-dessus.
+      oublier: function () { pile = []; poser(); }
+    };
+    return api;
   }
-  // La réponse publiée : l'œil parle au-dessus de la phrase d'Igor, le temps estimé de la dire, « c'est fait », puis il rentre.
-  function toileVoixParle(t, phrase) {
-    var v = voixDemarrer(t); if (!v) return;
-    v.fini = false; voixSansMinuteurs(v); voixSansVoile(v);
-    voixPlace(t);
-    voixPhase(t, "parle");
-    voixAller(v, function () { return voixSurLaPage(t); });
+  // ===== la zone d'écoute A2 : la pilule « Demander à Igor » s'étire (croquis 168, style S1 « Liquide ») =====
+  // Remplace le voile plein écran de toile-voix.js (croquis 165 : il mangeait tous les touchers et ne s'arrêtait pas).
+  // « Igor » entendu : la barre du bas se dissout (260 ms : flou 8 px, fondu, −24 px), le mur passe derrière la vitre
+  // (toile-vitre.js, 16 px, voile 40 %, 0,98, 420 ms) et la pilule s'étire en zone d'écoute sur un ressort (480 ms,
+  // ζ 0,72, ω 16, ≈ 4 % de dépassement). La zone est rouge : l'œil, « IGOR ÉCOUTE », l'étiquette de la voix (B2,
+  // croquis 169) quand le site la donne, l'onde, les mots ; × annule. Puis « IGOR RÉFLÉCHIT » (ambre, trois points).
+  // Quand Igor répond, la vitre se lève (la réponse se lit sur la page) et la zone devient « IGOR RÉPOND » avec un grand
+  // ■ Stop. SEULE la zone arrête Igor (un toucher dessus, sur × ou sur Stop : POST /toile/arreter) ; un toucher ailleurs
+  // fait ce qu'il fait d'habitude. Après Stop, la réponse s'en va avec la zone (« Arrêté » reste 1,5 s dans la pilule).
+  // En discussion (croquis 160), la zone reste ouverte, verte, sur une vitre plus légère (8 px, 22 %), avec « Finir ».
+  // On ne fait bouger que transform, opacity et clip-path ; l'onde est UN canevas. Mouvement réduit : fondus de 150 ms.
+  // Le mur ne reçoit ni la voix ni la fin de la lecture : l'onde est imitée (ou suit `niveau_micro` s'il vient) et la
+  // durée de la réponse est estimée d'après sa longueur.
+  var ECOUTE_MORPH_MS = 480, ECOUTE_RETOUR_MS = 500, ECOUTE_LIBELLE_MS = 1500, ECOUTE_MAX_MS = 20000, ECOUTE_FAIT_MS = 1600;
+  var ECOUTE_HAUTEURS = { ecoute: 316, reflechit: 316, parle: 250, discussion: 296 };
+  // L'étiquette B2 : un insigne rond (l'initiale) et le prénom seul ; `locuteur` vient de /toile/etat (null : rien).
+  function ecouteEtiquette(locuteur) {
+    if (!locuteur || typeof locuteur !== "object") return null;
+    var e = locuteur.etat;
+    if (e !== "reconnu" && e !== "incertain" && e !== "inconnu") return null;
+    var nom = typeof locuteur.nom === "string" ? locuteur.nom.trim().slice(0, 22) : "";
+    if (e === "inconnu") return { initiale: "?", texte: "VOIX INCONNUE", classe: "inconnu" };
+    var haut = nom.toLocaleUpperCase("fr-FR");
+    if (e === "reconnu") return { initiale: haut ? haut.charAt(0) : "?", texte: haut || "VOIX RECONNUE", classe: "reconnu" };
+    return { initiale: haut ? haut.charAt(0) : "?", texte: haut ? haut + " ?" : "VOIX INCERTAINE", classe: "incertain" };
+  }
+  // Ce que la zone montre, selon la phase du tour vocal (toile-vocal.js) et la discussion.
+  function ecouteEtat(phase, discussion) {
+    if (phase === "ecoute") return "ecoute";
+    if (phase === "demande") return "reflechit";
+    if (phase === "fin") return "parle";
+    return discussion ? "discussion" : "repos";
+  }
+  // La durée imitée de la voix d'Igor : 60 ms par lettre, entre 2 et 20 s.
+  function ecouteParleMs(phrase) {
     var n = typeof phrase === "string" ? phrase.length : 0;
-    var duree = Math.max(2000, Math.min(20000, n * VOIX_PAR_LETTRE_MS));
-    voixMinuteur(t, duree, function () { voixPhase(t, "fait"); });
-    voixMinuteur(t, duree + VOIX_FAIT_MS, function () { voixRentrer(t); });
+    return Math.max(2000, Math.min(20000, n * 60));
   }
-  // « Tais-toi », un échec : l'œil rentre aussitôt.
-  function toileVoixArret(t) {
-    voixRentrer(t, 350);
+  var TOILE_ECOUTE_CSS = [
+    ".ecoute { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 160; color: #fff; touch-action: manipulation; }",
+    ".ecoute .fond { position: absolute; inset: 0; border-radius: 56px; background: #e5323b; will-change: clip-path;",
+    "  transition: clip-path " + ECOUTE_MORPH_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_MORPH_MS, 0.72, 16) : "ease-out") + ", background-color 300ms ease, box-shadow 300ms ease; }",
+    ".ecoute.rentre .fond { transition: clip-path " + ECOUTE_RETOUR_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_RETOUR_MS, 0.72, 16) : "ease-out") + ", background-color 150ms ease, box-shadow 150ms ease; }",
+    ".ecoute[data-etat=reflechit] .fond { background: #8a6526; }",
+    ".ecoute[data-etat=parle] .fond { background: #1b1a18; box-shadow: inset 0 0 0 3px #e5323b; }",
+    ".ecoute[data-etat=discussion] .fond { background: #2f4a3a; box-shadow: inset 0 0 0 3px #7fc79a; }",
+    ".ecoute[data-etat=arrete] .fond { background: #3a3733; }",
+    ".ecoute .contenu { position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease 260ms; }",
+    ".ecoute.ouverte .contenu { opacity: 1; } .ecoute.rentre .contenu { opacity: 0; transition: opacity 150ms ease; }",
+    ".ecoute .oz { position: absolute; left: 34px; top: 28px; width: 60px; height: 60px; border-radius: 50%; border: 6px solid #fff; display: grid; place-items: center; transition: transform " + ECOUTE_MORPH_MS + "ms cubic-bezier(.2,.8,.2,1), border-color 300ms; transform-origin: 0 0; }",
+    ".ecoute .oz i { width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: background 300ms; }",
+    ".ecoute[data-etat=parle] .oz { border-color: #e5323b; } .ecoute[data-etat=parle] .oz i { background: #e5323b; }",
+    ".ecoute[data-etat=discussion] .oz { border-color: #7fc79a; } .ecoute[data-etat=discussion] .oz i { background: #7fc79a; }",
+    ".ecoute .oz::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid currentColor; opacity: 0; animation: ecoute-anneau 1.2s ease-out infinite; }",
+    ".ecoute[data-etat=reflechit] .oz::after, .ecoute[data-etat=arrete] .oz::after { animation: none; }",
+    "@keyframes ecoute-anneau { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }",
+    ".ecoute .tete { position: absolute; left: 112px; right: 130px; top: 24px; height: 80px; display: flex; align-items: center; gap: 18px; }",
+    ".ecoute .lab { font: 500 26px var(--t-num); letter-spacing: 7px; text-transform: uppercase; white-space: nowrap; }",
+    ".ecoute[data-etat=parle] .lab { color: #e5323b; } .ecoute[data-etat=discussion] .lab { color: #7fc79a; }",
+    // L'étiquette B2 : l'insigne (turquoise reconnu, pointillé ambre incertain, gris « ? » inconnu) et le prénom.
+    ".ecoute .qui { display: flex; align-items: center; gap: 12px; animation: fondu 0.3s both; } .ecoute .qui[hidden] { display: none; }",
+    ".ecoute .insigne { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font: 600 28px var(--t-num); background: #4fc8bd; color: #16181b; flex: none; }",
+    ".ecoute .qui.incertain .insigne { background: rgba(0,0,0,0.18); color: #e2a94a; border: 3px dashed #e2a94a; }",
+    ".ecoute .qui.inconnu .insigne { background: #3a3733; color: #ece7de; }",
+    ".ecoute .qui span { font: 500 22px var(--t-num); letter-spacing: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }",
+    ".ecoute .croix { position: absolute; right: 22px; top: 20px; width: 88px; height: 88px; border-radius: 50%; background: #fff; color: #e5323b; font: 300 52px var(--t-font); line-height: 1; padding: 0; }",
+    ".ecoute[data-etat=reflechit] .croix { color: #8a6526; }",
+    ".ecoute .onde { position: absolute; left: 40px; top: 118px; width: calc(100% - 80px); height: 90px; transition: opacity 120ms; }",
+    ".ecoute .mots { position: absolute; left: 40px; right: 40px; top: 224px; font: 300 46px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".ecoute .mots.vide { color: rgba(255,255,255,0.55); } .ecoute .mots .curs { display: inline-block; width: 4px; height: 46px; background: #fff; vertical-align: -7px; margin-left: 6px; animation: pouls 1s steps(1) infinite; }",
+    ".ecoute .points { position: absolute; left: 50%; top: 152px; transform: translateX(-50%); display: none; gap: 22px; }",
+    ".ecoute .points i { width: 22px; height: 22px; border-radius: 50%; background: #fff; animation: ecoute-saute 0.9s ease-in-out infinite; } .ecoute .points i:nth-child(2) { animation-delay: .15s; } .ecoute .points i:nth-child(3) { animation-delay: .3s; }",
+    "@keyframes ecoute-saute { 50% { transform: translateY(-8px); } }",
+    ".ecoute[data-etat=reflechit] .points { display: flex; } .ecoute[data-etat=reflechit] .onde { opacity: 0; } .ecoute[data-etat=reflechit] .mots .curs { display: none; }",
+    ".ecoute .stop { position: absolute; left: 30px; right: 30px; bottom: 30px; height: 120px; border-radius: 60px; background: #e5323b; color: #fff; display: none; align-items: center; justify-content: center; gap: 22px; font: 600 44px var(--t-font); }",
+    ".ecoute .stop i, .ecoute .finir i, .ecoute .arret i { display: inline-block; width: 34px; height: 34px; border-radius: 7px; background: currentColor; }",
+    ".ecoute[data-etat=parle] .stop { display: flex; } .ecoute[data-etat=parle] .onde, .ecoute[data-etat=parle] .mots, .ecoute[data-etat=parle] .croix { display: none; }",
+    ".ecoute .finir { position: absolute; right: 22px; top: 20px; height: 88px; padding: 0 34px; border-radius: 44px; background: #ece7de; color: #1b1a18; display: none; align-items: center; gap: 14px; font: 600 32px var(--t-font); }",
+    ".ecoute .finir i { width: 24px; height: 24px; border-radius: 5px; }",
+    ".ecoute .trainee { position: absolute; left: 40px; right: 40px; bottom: 26px; height: 8px; border-radius: 4px; background: rgba(127,199,154,0.25); overflow: hidden; display: none; } .ecoute .trainee i { display: block; height: 100%; background: #7fc79a; }",
+    ".ecoute[data-etat=discussion] .finir { display: flex; } .ecoute[data-etat=discussion] .trainee { display: block; } .ecoute[data-etat=discussion] .croix { display: none; }",
+    ".ecoute[data-etat=discussion] .onde { top: 108px; } .ecoute[data-etat=discussion] .mots { top: 186px; }",
+    // « Arrêté » ou « Annulé », dans la pilule, pendant 1,5 s.
+    ".ecoute .arret { position: absolute; display: none; align-items: center; justify-content: center; gap: 16px; font: 500 30px var(--t-font); color: #ece7de; }",
+    ".ecoute .arret i { width: 26px; height: 26px; border-radius: 6px; }",
+    ".ecoute[data-etat=arrete] .arret { display: flex; } .ecoute[data-etat=arrete] .contenu { opacity: 0; }",
+    // La barre se dissout pendant que la zone est là.
+    ".barre { transition: opacity 260ms cubic-bezier(.2,.8,.2,1), transform 260ms cubic-bezier(.2,.8,.2,1), filter 260ms; }",
+    ".barre.ecoute-partie { opacity: 0; transform: translateY(24px); filter: blur(8px); pointer-events: none; }",
+    ".barre.ecoute-revient { transition-duration: 350ms; transition-delay: 200ms; }",
+    "@media (prefers-reduced-motion: reduce) { .ecoute .fond, .ecoute.rentre .fond { transition: opacity 150ms, background-color 150ms; } .ecoute .oz { transition: none; } .ecoute .oz::after, .ecoute .points i, .ecoute .mots .curs { animation: none; }",
+    "  .ecoute .contenu { transition: opacity 150ms; } .barre { transition: opacity 150ms; } .barre.ecoute-partie { transform: none; filter: none; } }"
+  ].join("\n");
+  // `t` : la toile (r, barre, vitre, poster, api, accueil, discussion…).
+  function toileZoneEcoute(t) {
+    var zone = null, etat = "repos", minuteurs = [], dessin = null, pilule = null, niveau = null, locuteur = null;
+    var discussion = { actif: false, jusqua: undefined }, parleFini = null;
+    function reduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
+    function minuteur(ms, f) { minuteurs.push(setTimeout(f, ms)); }
+    function sansMinuteurs() { minuteurs.forEach(clearTimeout); minuteurs = []; }
+    // La pilule de la barre, en coordonnées du mur (lue avant que la barre ne parte).
+    function lirePilule() {
+      var b = t.barre && t.barre.demande, h = t.getBoundingClientRect ? t.getBoundingClientRect() : { left: 0, top: 0 };
+      if (!b || t.barre.el.classList.contains("ecoute-partie") || t.barre.el.hidden) return pilule;
+      var rb = b.getBoundingClientRect();
+      if (!rb.width) return pilule;
+      pilule = { x: rb.left - h.left, y: rb.top - h.top, w: rb.width, h: rb.height };
+      return pilule;
+    }
+    // La découpe qui ramène la zone à la pilule (inset … round R).
+    function decoupePilule() {
+      var p = pilule, z = zone && zone.getBoundingClientRect(), h = t.getBoundingClientRect ? t.getBoundingClientRect() : { left: 0, top: 0 };
+      if (!p || !z || !z.width) return "inset(calc(100% - 96px) 0 0 calc(100% - 300px) round 48px)";
+      var zx = z.left - h.left, zy = z.top - h.top;
+      var haut = Math.max(0, p.y - zy), gauche = Math.max(0, p.x - zx), droite = Math.max(0, zx + z.width - (p.x + p.w)), bas = Math.max(0, zy + z.height - (p.y + p.h));
+      return "inset(" + Math.round(haut) + "px " + Math.round(droite) + "px " + Math.round(bas) + "px " + Math.round(gauche) + "px round " + Math.round(p.h / 2) + "px)";
+    }
+    function construire() {
+      zone = el("div", "ecoute", t.r);
+      zone.setAttribute("role", "status");
+      zone.fond = el("div", "fond", zone);
+      var c = el("div", "contenu", zone);
+      zone.oz = el("span", "oz", c); el("i", "", zone.oz);
+      var tete = el("div", "tete", c);
+      zone.lab = el("span", "lab", tete);
+      zone.qui = el("span", "qui", tete); zone.qui.hidden = true;
+      zone.insigne = el("b", "insigne", zone.qui); zone.quiT = el("span", "", zone.qui);
+      zone.croix = el("button", "croix", c, "×"); zone.croix.type = "button"; zone.croix.setAttribute("aria-label", "Annuler");
+      zone.onde = el("canvas", "onde", c);
+      zone.points = el("div", "points", c); el("i", "", zone.points); el("i", "", zone.points); el("i", "", zone.points);
+      zone.mots = el("div", "mots vide", c);
+      zone.stop = el("button", "stop", c); zone.stop.type = "button"; el("i", "", zone.stop); zone.stop.appendChild(document.createTextNode("Stop"));
+      zone.finir = el("button", "finir", c); zone.finir.type = "button"; el("i", "", zone.finir); zone.finir.appendChild(document.createTextNode("Finir"));
+      zone.trainee = el("div", "trainee", c); zone.traineeI = el("i", "", zone.trainee);
+      zone.arret = el("div", "arret", zone); el("i", "", zone.arret); zone.arretT = el("span", "", zone.arret);
+      // Seule la zone arrête Igor : un toucher n'importe où sur elle (ou ×, ou Stop) ; en discussion, seul « Finir ».
+      zone.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (etat === "discussion") { if (e.target.closest && e.target.closest(".finir") && t.discussion && t.discussion.finir) t.discussion.finir(); return; }
+        if (etat === "ecoute" || etat === "reflechit") arreter("Annulé");
+        else if (etat === "parle") arreter("Arrêté");
+      });
+      return zone;
+    }
+    // L'onde : 44 barres sur un canevas, imitées (ou au niveau du micro s'il est donné) ; une barre fixe en mouvement réduit.
+    function onde() {
+      var cv = zone && zone.onde;
+      if (!cv || !cv.getContext) return;
+      var g = cv.getContext("2d"), w = cv.clientWidth || 952, h = 90;
+      if (cv.width !== w) { cv.width = w; cv.height = h; }
+      g.clearRect(0, 0, w, h);
+      var s = Date.now(), coul = etat === "discussion" ? "#7fc79a" : "#fff", fixe = reduit();
+      var amp = typeof niveau === "number" && isFinite(niveau) ? 0.2 + 0.8 * Math.max(0, Math.min(1, niveau)) : 0.55 + 0.45 * Math.abs(Math.sin(s / 260));
+      g.fillStyle = coul;
+      for (var i = 0; i < 44; i++) {
+        var n = 0.5 + 0.3 * Math.sin(i * 0.9 + s / 170) + 0.2 * Math.sin(i * 2.3 - s / 110) + 0.12 * Math.sin(i * 5.1 + s / 60);
+        n = Math.max(0.1, Math.min(1, n)) * (0.5 + 0.5 * Math.abs(Math.sin(i * 0.33 + s / 400)));
+        var bh = fixe ? 10 : Math.max(8, 86 * n * amp), x = 2 + i * (w - 14) / 43;
+        g.beginPath();
+        if (g.roundRect) g.roundRect(x, (h - bh) / 2, 10, bh, 5); else g.rect(x, (h - bh) / 2, 10, bh);
+        g.fill();
+      }
+      if (fixe) return;
+      dessin = requestAnimationFrame(onde);
+    }
+    function ondeArret() { if (dessin) cancelAnimationFrame(dessin); dessin = null; }
+    function etiquette() {
+      if (!zone) return;
+      var e = (etat === "ecoute" || etat === "reflechit") ? ecouteEtiquette(locuteur) : null;
+      zone.qui.hidden = !e;
+      if (!e) return;
+      zone.qui.className = "qui " + e.classe;
+      zone.insigne.textContent = e.initiale; zone.quiT.textContent = e.texte;
+    }
+    function traineeDessiner() {
+      if (!zone || etat !== "discussion") return;
+      var r = typeof discussion.jusqua === "number" ? Math.max(0, Math.min(1, (discussion.jusqua - Date.now()) / 120000)) : 1;
+      zone.traineeI.style.width = Math.round(r * 1000) / 10 + "%";
+    }
+    // La vitre derrière la zone : forte à l'écoute, légère en discussion (sauf sur une réponse à lire), aucune pendant la réponse.
+    function vitre() {
+      if (!t.vitre) return;
+      if (etat === "ecoute" || etat === "reflechit") t.vitre.ouvrir("ecoute", { niveau: "igor", nets: [zone], barre: "cache", passe: true });
+      else if (etat === "discussion" && t.mode !== "toile") t.vitre.ouvrir("ecoute", { niveau: "discussion", nets: [zone], barre: "cache", passe: true });
+      else t.vitre.fermer("ecoute");
+    }
+    // Ouvre (ou change) la zone vers `nouvel` état.
+    function montrer(nouvel) {
+      sansMinuteurs();
+      var neuve = !zone || !zone.isConnected || zone.classList.contains("rentre") || etat === "repos" || etat === "arrete";
+      if (neuve) {
+        lirePilule();
+        if (zone && zone.isConnected) zone.remove();
+        construire();
+      }
+      etat = nouvel;
+      zone.dataset.etat = nouvel;
+      zone.style.height = ECOUTE_HAUTEURS[nouvel] + "px";
+      zone.lab.textContent = { ecoute: "Igor écoute", reflechit: "Igor réfléchit", parle: "Igor répond", discussion: "On discute" }[nouvel] || "";
+      etiquette();
+      t.barre.el.classList.remove("ecoute-revient");
+      t.barre.el.classList.add("ecoute-partie");
+      if (t.dataset) t.dataset.ecoute = nouvel;
+      if (neuve) {
+        // FLIP : la zone est posée à sa taille finale, découpée à la taille de la pilule, puis la découpe s'ouvre en ressort.
+        var p = pilule, z = zone.getBoundingClientRect(), h = t.getBoundingClientRect ? t.getBoundingClientRect() : { left: 0, top: 0 };
+        zone.fond.style.transition = "none";
+        zone.fond.style.clipPath = decoupePilule();
+        if (p && z.width) zone.oz.style.transform = "translate(" + Math.round(p.x - (z.left - h.left) + 18 - 34) + "px," + Math.round(p.y - (z.top - h.top) + p.h / 2 - 16 - 28) + "px) scale(0.55)";
+        void zone.offsetWidth;
+        zone.fond.style.transition = "";
+        zone.fond.style.clipPath = reduit() ? "inset(0 round 56px)" : "inset(0 0 0 0 round 56px)";
+        zone.oz.style.transform = "";
+        zone.classList.add("ouverte");
+      }
+      vitre();
+      if (nouvel === "parle" || nouvel === "reflechit") ondeArret();
+      else if (!dessin) onde();
+      traineeDessiner();
+    }
+    // La zone rentre dans la pilule ; `libelle` (« Arrêté », « Annulé ») y reste 1,5 s ; sans libellé, elle s'efface.
+    function rentrer(libelle) {
+      sansMinuteurs(); ondeArret();
+      if (!zone || !zone.isConnected || etat === "repos") { etat = "repos"; return; }
+      var z = zone;
+      if (t.vitre) t.vitre.fermer("ecoute");
+      z.classList.add("rentre"); z.classList.remove("ouverte");
+      z.arretT.textContent = libelle || "";
+      if (libelle) { etat = "arrete"; z.dataset.etat = "arrete"; } else etat = "repos";
+      z.fond.style.clipPath = decoupePilule();
+      var p = pilule, h = t.getBoundingClientRect ? t.getBoundingClientRect() : { left: 0, top: 0 }, zr = z.getBoundingClientRect();
+      if (p && zr.width) { z.arret.style.left = (p.x - (zr.left - h.left)) + "px"; z.arret.style.top = (p.y - (zr.top - h.top)) + "px"; z.arret.style.width = p.w + "px"; z.arret.style.height = p.h + "px"; }
+      t.barre.el.classList.add("ecoute-revient");
+      t.barre.el.classList.remove("ecoute-partie");
+      if (t.dataset) delete t.dataset.ecoute;
+      minuteur(libelle ? ECOUTE_RETOUR_MS + ECOUTE_LIBELLE_MS : ECOUTE_RETOUR_MS, function () {
+        if (zone === z) { z.remove(); zone = null; if (etat === "arrete") etat = "repos"; }
+        // Une discussion encore ouverte : la zone verte revient.
+        if (discussion.actif && !zone) montrer("discussion");
+      });
+    }
+    // Arrêter Igor depuis la zone : l'écoute, la réflexion ou la voix. Le cœur annule le tour et dit à l'oreille de se taire.
+    function arreter(libelle) {
+      t.poster(t.api + "/toile/arreter", {}).catch(function () {});
+      if (typeof toileVocalAbandon === "function") toileVocalAbandon(t);
+      discussion.actif = false;
+      rentrer(libelle);
+    }
+    return {
+      ecouter: function () { if (t.sourdine && t.sourdine.active()) return; montrer("ecoute"); zone.mots.textContent = "…"; zone.mots.className = "mots vide"; el("span", "curs", zone.mots); minuteur(ECOUTE_MAX_MS, function () { rentrer(null); }); },
+      reflechir: function (q) {
+        montrer("reflechit");
+        zone.mots.textContent = q || "…"; zone.mots.className = "mots" + (q ? "" : " vide");
+      },
+      parler: function (phrase) {
+        montrer("parle");
+        var d = ecouteParleMs(phrase);
+        parleFini = function () { rentrer(null); };
+        minuteur(d + ECOUTE_FAIT_MS, function () { parleFini(); });
+      },
+      // « Tais-toi », un échec, le verrou : la zone rentre aussitôt, sans libellé.
+      fermer: function () { if (etat !== "repos" && etat !== "arrete") rentrer(null); },
+      // L'état du site : le locuteur (B2), le niveau du micro, la discussion.
+      appliquer: function (e) {
+        locuteur = e && e.locuteur && typeof e.locuteur === "object" ? e.locuteur : null;
+        niveau = e && typeof e.niveau_micro === "number" ? e.niveau_micro : null;
+        etiquette();
+        var d = e && e.discussion && typeof e.discussion === "object" ? e.discussion : null;
+        var avant = discussion.actif;
+        discussion = { actif: !!(d && d.actif === true), jusqua: d && typeof d.jusqua === "number" ? d.jusqua : undefined };
+        if (discussion.actif && (etat === "repos")) montrer("discussion");
+        else if (!discussion.actif && avant && etat === "discussion") rentrer(null);
+        else if (etat === "discussion") { traineeDessiner(); vitre(); }
+      },
+      etat: function () { return etat; },
+      zone: function () { return zone; },
+      oublier: function () { sansMinuteurs(); ondeArret(); if (zone) zone.remove(); zone = null; etat = "repos"; if (t.vitre) t.vitre.fermer("ecoute"); t.barre.el.classList.remove("ecoute-partie", "ecoute-revient"); if (t.dataset) delete t.dataset.ecoute; }
+    };
+  }
+  // ===== la sourdine au mur (croquis 167, S1 et S3) =====
+  // Un bouton micro dans la barre : un toucher met Igor en sourdine tout de suite (« jusqu'à ce que je le réveille ») ;
+  // rester appuyé 0,6 s ouvre la fenêtre des durées (S3 : jusqu'à ce que je le réveille, pendant 1 heure, jusqu'à demain
+  // 7 h). En sourdine : le bouton devient ambre et barré, la pilule « Demander à Igor » devient « En sourdine · Réveiller
+  // Igor », l'œil du haut se ferme et un bandeau discret (verre dépoli, il ne floute pas le mur) le dit en haut. Un
+  // toucher sur le bouton, la pilule ou « Réveiller » réveille Igor. L'état vient du site (`/toile/etat.sourdine`) :
+  // le mur ne suppose rien. POST /toile/sourdine {active, duree?}.
+  var SOURDINE_APPUI_MS = 600;
+  var SOURDINE_DUREES = [["toujours", "Jusqu'à ce que je le réveille", "au doigt seulement"], ["1h", "Pendant 1 heure", ""], ["demain7h", "Jusqu'à demain 7 h", ""]];
+  var SOURDINE_CAUSES = ["bouton", "voix", "cle"];
+  // `etat` : la réponse de /toile/etat ; rend { active, jusqua (ms ou null), cause } ou null (pas de sourdine).
+  function sourdineLire(etat) {
+    var s = etat && etat.sourdine;
+    if (!s || typeof s !== "object" || s.active !== true) return null;
+    var j = null;
+    if (typeof s.jusqu_a === "number" && isFinite(s.jusqu_a)) j = s.jusqu_a;
+    else if (typeof s.jusqu_a === "string") { var d = Date.parse(s.jusqu_a); if (isFinite(d)) j = d; }
+    return { active: true, jusqua: j, cause: SOURDINE_CAUSES.indexOf(s.cause) >= 0 ? s.cause : "bouton" };
+  }
+  // La ligne du bandeau : jusqu'à quand, et pourquoi.
+  function sourdineTexte(s, maintenant) {
+    if (!s) return "";
+    if (s.cause === "cle") return "la clé est retirée · elle le réveillera";
+    if (s.cause === "voix" && !s.jusqua) return "à la voix · réveil au doigt seulement";
+    if (!s.jusqua) return "jusqu'à ce que vous le réveilliez";
+    var d = new Date(s.jusqua), m = new Date(typeof maintenant === "number" ? maintenant : Date.now());
+    var demain = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 1);
+    var heure = d.getHours() + " h" + (d.getMinutes() ? " " + String(d.getMinutes()).padStart(2, "0") : "");
+    if (d.getFullYear() === demain.getFullYear() && d.getMonth() === demain.getMonth() && d.getDate() === demain.getDate()) return "jusqu'à demain " + heure;
+    return "jusqu'à " + heure;
+  }
+  var SOURDINE_MICRO = "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z";
+  var SOURDINE_BARRE = "M3.3 2.3 2 3.6l18.4 18.4 1.3-1.3z";
+  var TOILE_SOURDINE_CSS = [
+    ".barre > .gauche > .sourdine { order: 98; }",
+    // Avec la cloche ET le téléphone, la barre compte huit ronds : ils passent à 76 px pour laisser la pilule entière.
+    ".barre > .gauche:has(> .telephone:not([hidden])):has(> .cloche:not([hidden])) { gap: 6px; }",
+    ".barre > .gauche:has(> .telephone:not([hidden])):has(> .cloche:not([hidden])) > button { width: 76px; min-width: 76px; height: 76px; border-radius: 38px; }",
+    ".barre > .gauche > .sourdine .barre-mic { display: none; }",
+    ".barre > .gauche > .sourdine.on { background: rgba(226,169,74,0.18); border-color: var(--t-amber); color: var(--t-amber); box-shadow: 0 0 0 5px rgba(226,169,74,0.25); }",
+    ".barre > .gauche > .sourdine.on .barre-mic { display: inline; }",
+    // La pilule en sourdine : « EN SOURDINE · Réveiller Igor », ambre.
+    ".barre > .demande .sourd-t { display: none; flex-direction: column; line-height: 1.1; }",
+    ".barre > .demande.sourd { background: rgba(226,169,74,0.16); border: 3px solid var(--t-amber); color: var(--t-fg); }",
+    ".barre > .demande.sourd > .lib, .barre > .demande.sourd.disc .disc-t, .barre > .demande.sourd .stop, .barre > .demande.sourd .reste { display: none !important; }",
+    ".barre > .demande.sourd .sourd-t { display: flex; } .barre > .demande.sourd .sourd-t small { font-size: 16px; color: var(--t-amber); letter-spacing: 0.08em; margin-bottom: 3px; }",
+    ".barre > .demande.sourd .oeil, :host([data-sourdine]) .haut .oeil, :host([data-sourdine]) .accueil .entete .oeil, :host([data-sourdine]) .mur-invite .entete .oeil { border-color: var(--t-amber); }",
+    ".barre > .demande.sourd .oeil i, :host([data-sourdine]) .haut .oeil i, :host([data-sourdine]) .accueil .entete .oeil i, :host([data-sourdine]) .mur-invite .entete .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
+    // Le bandeau discret, en haut, sur toutes les pages.
+    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; min-height: 120px; border-radius: 30px; display: flex; align-items: center; gap: 22px; padding: 0 18px 0 30px; background: rgba(30, 28, 26, 0.9); animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
+    ".bandeau-sourdine .oeil { width: 40px; height: 40px; border-color: var(--t-amber); } .bandeau-sourdine .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
+    ".bandeau-sourdine .tx { flex: 1; min-width: 0; font-size: 30px; font-weight: 500; } .bandeau-sourdine .tx small { display: block; font-size: 24px; font-weight: 400; color: var(--t-dim); margin-top: 4px; }",
+    ".bandeau-sourdine button { flex: none; height: 84px; padding: 0 30px; border-radius: 42px; font-size: 26px; background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ":host([data-mode=verrou]) .bandeau-sourdine, :host([data-mode=alarme]) .bandeau-sourdine { display: none; }",
+    "@keyframes sourd-descend { from { opacity: 0; transform: translateY(-30px); } }",
+    // La fenêtre des durées (S3).
+    ".sourdine-choix { position: absolute; left: 60px; right: 60px; top: 560px; z-index: 180; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 32px; padding: 36px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }",
+    ".sourdine-choix h3 { margin: 0 0 6px; font: 600 40px var(--t-font); }",
+    ".sourdine-choix .opt { display: flex; align-items: center; gap: 22px; min-height: 104px; padding: 0 28px; border-radius: 24px; background: var(--t-card2); border: 2px solid var(--t-line); font-size: 32px; text-align: left; }",
+    ".sourdine-choix .opt span { flex: 1; } .sourdine-choix .opt small { color: var(--t-dim); font-size: 24px; }",
+    ".sourdine-choix .opt::before { content: ''; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--t-dim); box-sizing: border-box; }",
+    ".sourdine-choix .opt.on { border-color: var(--t-amber); } .sourdine-choix .opt.on::before { border-color: var(--t-amber); background: radial-gradient(var(--t-amber) 45%, transparent 50%); }",
+    ".sourdine-choix .bt { display: flex; gap: 18px; margin-top: 10px; } .sourdine-choix .bt button { height: 96px; padding: 0 44px; border-radius: 48px; font-size: 32px; }",
+    ".sourdine-choix .bt .oui { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".sourdine-choix .err { color: var(--t-amber); font-size: 24px; min-height: 0; } .sourdine-choix .err:empty { display: none; }",
+    "@media (prefers-reduced-motion: reduce) { .bandeau-sourdine { animation: fondu 150ms both; } }"
+  ].join("\n");
+  // `t` : la toile ; `gauche` : la rangée de gauche de la barre ; `dem` : la pilule « Demander à Igor ».
+  function toileSourdine(t, gauche, dem, barre) {
+    var bouton = el("button", "sourdine", gauche); bouton.type = "button";
+    bouton.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + SOURDINE_MICRO + "'/><path class='barre-mic' d='" + SOURDINE_BARRE + "'/></svg>";
+    el("span", "", bouton, "Sourdine");
+    // Le texte n'est écrit qu'en sourdine : la pilule garde sinon son seul « Demander à Igor ».
+    var texte = el("span", "sourd-t", dem);
+    function texteSourdine(oui) { texte.replaceChildren(); if (oui) { el("small", "", texte, "EN SOURDINE"); texte.appendChild(document.createTextNode("Réveiller Igor")); } }
+    var bandeau = null, choix = null, etat = null, envoi = false, minuteur = null, appuiLong = false;
+    function libelles() {
+      bouton.setAttribute("aria-label", etat ? "Réveiller Igor" : "Mettre Igor en sourdine (rester appuyé : pour combien de temps)");
+      bouton.title = etat ? "Réveiller Igor" : "Sourdine";
+    }
+    function envoyer(corps) {
+      if (envoi) return Promise.resolve(false);
+      envoi = true;
+      return t.poster(t.api + "/toile/sourdine", corps).then(function (x) { return !!(x && x.ok); }, function () { return false; }).then(function (ok) {
+        envoi = false;
+        // L'état réel arrive par /toile/etat ; on relit tout de suite pour ne pas attendre 2 s.
+        if (ok && t.sonder) t.sonder();
+        return ok;
+      });
+    }
+    function reveiller() { return envoyer({ active: false }); }
+    function fermerChoix() { if (!choix) return; var c = choix; choix = null; c.remove(); if (t.vitre) t.vitre.fermer(c); }
+    function ouvrirChoix() {
+      fermerChoix();
+      if (t.fermerTout) t.fermerTout();
+      var pris = "toujours";
+      choix = el("div", "sourdine-choix vitre-sort", t.r);
+      choix.setAttribute("role", "dialog");
+      el("h3", "", choix, "Mettre Igor en sourdine");
+      var opts = SOURDINE_DUREES.map(function (d) {
+        var b = el("button", "opt" + (d[0] === pris ? " on" : ""), choix); b.type = "button"; b.dataset.duree = d[0];
+        el("span", "", b, d[1]); if (d[2]) el("small", "", b, d[2]);
+        b.addEventListener("click", function () { pris = d[0]; opts.forEach(function (o) { o.classList.toggle("on", o === b); }); });
+        return b;
+      });
+      var err = el("div", "err", choix);
+      var bt = el("div", "bt", choix);
+      var oui = el("button", "oui", bt, "Sourdine"); oui.type = "button";
+      var non = el("button", "", bt, "Annuler"); non.type = "button";
+      oui.addEventListener("click", function () { envoyer({ active: true, duree: pris }).then(function (ok) { if (ok) fermerChoix(); else err.textContent = "La sourdine n'est pas passée. Réessayez."; }); });
+      non.addEventListener("click", fermerChoix);
+      if (t.vitre) t.vitre.ouvrir(choix, { niveau: "fenetre", nets: [choix], ancre: bouton, fermer: fermerChoix });
+    }
+    // L'appui long ouvre les durées ; un toucher bascule.
+    bouton.addEventListener("pointerdown", function () {
+      appuiLong = false;
+      if (etat) return;
+      minuteur = setTimeout(function () { minuteur = null; appuiLong = true; ouvrirChoix(); }, SOURDINE_APPUI_MS);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (n) { bouton.addEventListener(n, function () { if (minuteur) { clearTimeout(minuteur); minuteur = null; } }); });
+    bouton.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    bouton.addEventListener("click", function () {
+      if (appuiLong) { appuiLong = false; return; }
+      if (etat) reveiller(); else envoyer({ active: true, duree: "toujours" });
+    });
+    // En sourdine, la pilule réveille Igor au lieu d'ouvrir le champ (capturé sur la barre, avant son action).
+    barre.addEventListener("click", function (e) {
+      if (!etat || !e.target || !e.target.closest || e.target.closest(".demande") !== dem) return;
+      e.stopImmediatePropagation();
+      reveiller();
+    }, true);
+    function dessinerBandeau() {
+      if (!etat) { if (bandeau) { bandeau.remove(); bandeau = null; } return; }
+      if (!bandeau) {
+        bandeau = el("div", "bandeau-verre bandeau-sourdine", t.r);
+        bandeau.setAttribute("role", "status");
+        var o = toileOeil(bandeau, true); o.classList.add("ferme");
+        var tx = el("div", "tx", bandeau); bandeau.titre = el("span", "", tx, "Igor est en sourdine"); bandeau.sous = el("small", "", tx);
+        var b = el("button", "", bandeau, "Réveiller"); b.type = "button";
+        b.addEventListener("click", reveiller);
+      }
+      bandeau.sous.textContent = "N'écoute pas, ne parle pas · " + sourdineTexte(etat, Date.now());
+    }
+    libelles();
+    return {
+      appliquer: function (e) {
+        etat = sourdineLire(e);
+        bouton.classList.toggle("on", !!etat);
+        if (dem.classList.contains("sourd") !== !!etat) texteSourdine(!!etat);
+        dem.classList.toggle("sourd", !!etat);
+        if (etat) t.dataset.sourdine = etat.cause; else delete t.dataset.sourdine;
+        if (etat) fermerChoix();
+        libelles();
+        dessinerBandeau();
+      },
+      active: function () { return !!etat; },
+      bouton: bouton,
+      oublier: function () { fermerChoix(); etat = null; bouton.classList.remove("on"); texteSourdine(false); dem.classList.remove("sourd"); delete t.dataset.sourdine; dessinerBandeau(); }
+    };
+  }
+  // ===== « Mode maison » / « Mode invité », et la puce « seul » (croquis 170 G1, G2a, G4 ; croquis 167 M1) =====
+  // En haut à droite, la puce « Vous êtes là » devient un vrai bouton (une pastille entourée) : « Mode maison ».
+  // Un toucher demande confirmation, puis passe le mur en mode invité (POST /toile/invite {actif: true}) ; la pastille
+  // lit alors « Mode invité » (ambre). En mode invité, un toucher explique que seul le téléphone du propriétaire peut le
+  // désactiver (le mur ne le peut pas : le site répond 403). Le prénom vient de l'état du site (`proprietaire`), jamais
+  // du code. L'état réel vient de /toile/etat (`invite`) : le mur ne suppose rien.
+  // Le mur invité (G2a, une page) : l'heure, la météo, les lumières, les volets, la température, la musique et les
+  // ambiances ; plus d'agenda, de messages, de notifications, de caméras, de réglages ni d'onglets. Masquer au mur ne
+  // suffit pas : c'est le cœur qui refuse le reste (rôle invité) ; le mur ne montre que ce qui est permis.
+  // La puce « seul » (M1) n'apparaît que si l'état donne `seul` (true ou false), et jamais en mode invité.
+  var INVITE_DOMAINES = ["light", "cover", "media_player", "climate", "scene"];
+  function presencePuce(etat) {
+    var invite = !!(etat && etat.invite === true);
+    return { texte: invite ? "Mode invité" : "Mode maison", invite: invite };
+  }
+  function presenceSeul(etat) {
+    if (!etat || typeof etat.seul !== "boolean" || etat.invite === true) return null;
+    return etat.seul ? { texte: "Seul · ordres sans le nom", seul: true } : { texte: "Pas seul · dites « Igor »", seul: false };
+  }
+  function inviteDesactiverTexte(prenom) {
+    var p = typeof prenom === "string" ? prenom.trim().slice(0, 40) : "";
+    return p ? "Seul le téléphone de " + p + " peut le désactiver." : "Seul le téléphone du propriétaire peut le désactiver.";
+  }
+  function inviteGarder(appareil) { return !!(appareil && INVITE_DOMAINES.indexOf(appareil.domaine) >= 0); }
+  function invitePrenom(etat) {
+    var p = etat && etat.proprietaire;
+    if (p && typeof p === "object") p = p.prenom;
+    return typeof p === "string" ? p : "";
+  }
+  var TOILE_INVITE_CSS = [
+    // La pastille : un vrai bouton entouré.
+    ".presence { display: flex; align-items: center; gap: 12px; margin-left: auto; }",
+    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 24px 0 20px; border-radius: 32px; border: 2px solid var(--t-line); background: rgba(27,26,24,0.6); color: var(--t-fg); font-size: 24px; white-space: nowrap; }",
+    ".presence .mode::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); flex: none; }",
+    ".presence .mode.invite { border-color: var(--t-amber); background: rgba(226,169,74,0.16); color: var(--t-amber); font-weight: 600; }",
+    ".presence .mode.invite::before { background: var(--t-amber); }",
+    ".presence .seul { display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; border: 2px solid rgba(79,200,189,0.5); color: var(--t-teal); background: rgba(79,200,189,0.1); }",
+    ".presence .seul.pas { border-color: var(--t-line); color: var(--t-dim); background: rgba(255,255,255,0.04); }",
+    ".presence .seul[hidden] { display: none; }",
+    ".haut .statut[hidden] { display: none; } .haut .statut { margin-left: auto; } .haut .statut:not([hidden]) + .presence { margin-left: 0; }",
+    // Les fenêtres du mode invité : la confirmation et l'explication (règle F : sortie en ressort, vitre derrière).
+    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 32px; padding: 40px; display: flex; flex-direction: column; gap: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }",
+    ".presence-boite h3 { margin: 0; font: 600 40px var(--t-font); display: flex; align-items: center; gap: 16px; } .presence-boite h3::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--t-amber); flex: none; }",
+    ".presence-boite p { margin: 0; font-size: 28px; line-height: 1.4; color: var(--t-dim); } .presence-boite p b { color: var(--t-fg); font-weight: 500; }",
+    ".presence-boite .bt { display: flex; gap: 18px; justify-content: flex-end; margin-top: 8px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; }",
+    ".presence-boite .bt .oui { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".presence-boite .err { color: var(--t-amber); font-size: 24px; } .presence-boite .err:empty { display: none; }",
+    // En mode invité : le mur restreint à la place des écrans, une barre réduite (Accueil, Son, « Dites « Igor… » »).
+    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 22px; }",
+    ":host([data-invite][data-mode=veille]) .mur-invite { display: flex; }",
+    ":host([data-invite]) .ecrans { display: none !important; }",
+    ":host([data-invite]) .barre > .gauche > button:not(.accueil):not(.son):not(.sourdine) { display: none !important; }",
+    ".barre > .demande .invite-t { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) > .lib { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) .invite-t { display: inline; }",
+    ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 64px; }",
+    ".mur-invite .entete .oeil { width: 34px; height: 34px; } .mur-invite .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; }",
+    ".mur-invite .heure { font: 300 150px var(--t-num); line-height: 1; margin-top: 10px; } .mur-invite .date { color: var(--t-dim); font-size: 30px; margin-top: -6px; }",
+    ".mur-invite .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; }",
+    ".mur-invite .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 16px; }",
+    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; align-items: center; gap: 22px; padding: 22px 28px; }",
+    ".mur-invite .ciel > :not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0,0,0,0.5); }",
+    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
+    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
+    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: 22px; font-size: 26px; background: var(--t-card2); color: var(--t-fg); padding: 0 12px; }",
+    ".mur-invite .grille button.on { background: rgba(226,169,74,0.22); color: var(--t-amber); }",
+    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; } .mur-invite .ligne { display: flex; gap: 14px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
+    ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .ligne .pm { flex: none; width: 84px; height: 84px; border-radius: 50%; font-size: 36px; }",
+    ".mur-invite .vide { color: var(--t-mute); font-size: 24px; } .mur-invite [hidden] { display: none !important; }"
+  ].join("\n");
+  // `t` : la toile.
+  function toilePresence(t) {
+    var puces = [], etat = {}, boite = null, page = null, lecture = null, meteoA = 0;
+    function fermerBoite() { if (!boite) return; var b = boite; boite = null; b.remove(); if (t.vitre) t.vitre.fermer(b); }
+    function ouvrirBoite(ancre, remplir) {
+      fermerBoite();
+      if (t.fermerTout) t.fermerTout();
+      boite = el("div", "presence-boite vitre-sort", t.r);
+      boite.setAttribute("role", "dialog");
+      remplir(boite);
+      if (t.vitre) t.vitre.ouvrir(boite, { niveau: "fenetre", nets: [boite], fermer: fermerBoite });
+    }
+    function confirmer(ancre) {
+      ouvrirBoite(ancre, function (b) {
+        el("h3", "", b, "Passer en mode invité ?");
+        el("p", "", b, "Le mur ne montrera plus que les lumières, les volets, la température, la musique et les ambiances. Igor ne répondra qu'à son nom et ne dira rien de personnel.");
+        var p = el("p", "", b); el("b", "", p, inviteDesactiverTexte(invitePrenom(etat)).replace(/\.$/, "") + " : pas le mur.");
+        var err = el("div", "err", b);
+        var bt = el("div", "bt", b);
+        var non = el("button", "", bt, "Annuler"); non.type = "button";
+        var oui = el("button", "oui", bt, "Passer en mode invité"); oui.type = "button";
+        non.addEventListener("click", fermerBoite);
+        oui.addEventListener("click", function () {
+          oui.disabled = true;
+          t.poster(t.api + "/toile/invite", { actif: true }).then(function (x) { return !!(x && x.ok); }, function () { return false; }).then(function (ok) {
+            oui.disabled = false;
+            if (!ok) { err.textContent = "Le mode invité n'a pas pu être activé. Réessayez."; return; }
+            fermerBoite();
+            if (t.sonder) t.sonder();
+          });
+        });
+      });
+    }
+    function expliquer(ancre) {
+      ouvrirBoite(ancre, function (b) {
+        el("h3", "", b, "Mode invité");
+        el("p", "", b, "Le mur ne montre que les commandes de la maison, et Igor ne répond qu'à son nom.");
+        var p = el("p", "", b); el("b", "", p, inviteDesactiverTexte(invitePrenom(etat)));
+        var bt = el("div", "bt", b);
+        var f = el("button", "oui", bt, "Compris"); f.type = "button";
+        f.addEventListener("click", fermerBoite);
+      });
+    }
+    function dessinerPuce(x) {
+      var p = presencePuce(etat), s = presenceSeul(etat);
+      x.mode.textContent = p.texte;
+      x.mode.classList.toggle("invite", p.invite);
+      x.mode.setAttribute("aria-label", p.invite ? "Mode invité : seul le téléphone du propriétaire peut le désactiver" : "Mode maison : passer en mode invité");
+      x.seul.hidden = !s;
+      if (s) { x.seul.textContent = s.texte; x.seul.classList.toggle("pas", !s.seul); }
+    }
+    // ----- le mur invité (G2a) -----
+    function lireMeteo(zone) {
+      meteoA = Date.now();
+      t.demander_(t.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : null; }).then(function (m) {
+        var mt = m && m.meteo;
+        zone.replaceChildren();
+        if (!mt || !mt.maintenant) { zone.hidden = true; return; }
+        zone.hidden = false;
+        var code = mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition;
+        meteoBaieMonter(zone, meteoDouxCiel(code, mt.maintenant.jour));
+        el("b", "", zone, typeof mt.maintenant.temp === "number" ? Math.round(mt.maintenant.temp) + "°" : "–");
+        el("span", "c", zone, typeof meteoMurCiel === "function" ? meteoMurCiel(mt.maintenant.code, mt.maintenant.jour) : "");
+        var hs = el("div", "hs", zone);
+        (Array.isArray(mt.heures) ? mt.heures : []).slice(0, 4).forEach(function (h) {
+          var d = el("div", "", hs), dt = new Date(h.t);
+          d.appendChild(document.createTextNode(isFinite(dt.getTime()) ? dt.getHours() + " h" : ""));
+          meteoDouxSvg(meteoDouxCiel(h.code != null ? h.code : h.condition, h.jour), 30, d);
+          el("b", "", d, typeof h.temp === "number" ? Math.round(h.temp) + "°" : "–");
+        });
+      }).catch(function () { zone.hidden = true; });
+    }
+    function agir(bouton, jeton) {
+      if (!jeton) return;
+      bouton.disabled = true;
+      var etatN = el("span", "", null);
+      piecesAgir(t.contexte(), jeton, bouton.parentNode, etatN, false).then(function () { bouton.disabled = false; setTimeout(lireMaison, 600); });
+    }
+    // Les jetons ne viennent qu'avec chaque pièce (GET /toile/maison/<pièce>) : la liste d'abord, puis chaque pièce.
+    function lireMaison() {
+      if (!page) return;
+      var lire = function (u) { return t.demander_(t.api + u).then(function (x) { return x.ok ? x.json() : null; }, function () { return null; }); };
+      Promise.all([lire("/toile/maison"), lire("/toile/accueil")]).then(function (l) {
+        var ids = (l[0] && Array.isArray(l[0].pieces) ? l[0].pieces : []).filter(function (p) { return (p.appareils || []).some(inviteGarder); }).map(function (p) { return p.id; }).slice(0, 16);
+        return Promise.all(ids.map(function (id) { return lire("/toile/maison/" + encodeURIComponent(id)); })).then(function (ps) { return { pieces: ps.filter(Boolean), accueil: l[1] }; });
+      }).then(function (v) {
+        if (!page) return;
+        var apps = [];
+        v.pieces.forEach(function (p) { (Array.isArray(p.appareils) ? p.appareils : []).forEach(function (a) { if (inviteGarder(a)) apps.push(a); }); });
+        var par = function (d) { return apps.filter(function (a) { return a.domaine === d; }); };
+        page.lum.replaceChildren();
+        par("light").forEach(function (a) {
+          var j = a.jetons || {}, b = el("button", a.etat === "on" ? "on" : "", page.lum, String(a.nom || "").slice(0, 30)); b.type = "button";
+          b.disabled = !j.basculer;
+          b.addEventListener("click", function () { agir(b, j.basculer); });
+        });
+        page.cLum.hidden = !par("light").length;
+        page.vol.replaceChildren();
+        var volets = par("cover"), ouvrir = volets.map(function (a) { return (a.jetons || {}).ouvrir; }).filter(Boolean), fermer = volets.map(function (a) { return (a.jetons || {}).fermer; }).filter(Boolean);
+        [["Ouvrir", ouvrir], ["Fermer", fermer]].forEach(function (x) {
+          var b = el("button", "", page.vol, x[0]); b.type = "button"; b.disabled = !x[1].length;
+          b.addEventListener("click", function () { x[1].forEach(function (j) { agir(b, j); }); });
+        });
+        page.cVol.hidden = !volets.length;
+        var clim = par("climate")[0];
+        page.cTemp.hidden = !clim;
+        page.temp.replaceChildren();
+        if (clim) {
+          var j = clim.jetons || {};
+          el("span", "temp", page.temp, typeof clim.niveau === "number" ? clim.niveau + "°" : String(clim.etat || "–"));
+          [["−", j.moins], ["+", j.plus]].forEach(function (x) { var b = el("button", "pm", page.temp, x[0]); b.type = "button"; b.disabled = !x[1]; b.addEventListener("click", function () { agir(b, x[1]); }); });
+          page.tTemp.textContent = String(clim.nom || "Température").slice(0, 30);
+        }
+        page.mus.replaceChildren();
+        par("media_player").forEach(function (a) {
+          var j = a.jetons || {}, b = el("button", a.etat === "playing" ? "on" : "", page.mus, String(a.nom || "").slice(0, 30)); b.type = "button";
+          b.disabled = !(j.lecture || j.basculer);
+          b.addEventListener("click", function () { agir(b, j.lecture || j.basculer); });
+        });
+        page.cMus.hidden = !par("media_player").length;
+        page.amb.replaceChildren();
+        par("scene").forEach(function (a) {
+          var j = a.jetons || {}, b = el("button", "", page.amb, String(a.nom || "").slice(0, 30)); b.type = "button";
+          var k = j.activer || j.demarrer || j.basculer; b.disabled = !k;
+          b.addEventListener("click", function () { agir(b, k); });
+        });
+        var tout = v.accueil && v.accueil.allumes && v.accueil.allumes.jeton;
+        if (tout) { var te = el("button", "", page.amb, "Tout éteindre"); te.type = "button"; te.addEventListener("click", function () { agir(te, tout); }); }
+        page.cAmb.hidden = !par("scene").length && !tout;
+        page.vide.hidden = apps.length > 0;
+      }).catch(function () {});
+    }
+    function construirePage() {
+      page = el("div", "mur-invite", null);
+      var avant = t.barre && t.barre.el;
+      t.r.insertBefore(page, avant || null);
+      var ent = el("div", "entete", page); toileOeil(ent, false); el("span", "nom", ent, "IGOR");
+      api.puce(ent);
+      page.heure = el("div", "heure", page); page.date = el("div", "date", page);
+      page.ciel = el("div", "carte ciel", page); page.ciel.hidden = true;
+      function carte(parent, titre, cls) { var c = el("div", "carte", parent); var tt = el("div", "t", c, titre); c.t = tt; c.corps = el("div", cls, c); return c; }
+      page.cLum = carte(page, "Lumières", "grille"); page.lum = page.cLum.corps;
+      var duo = el("div", "duo", page);
+      page.cVol = carte(duo, "Volets", "ligne"); page.vol = page.cVol.corps;
+      page.cTemp = carte(duo, "Température", "ligne"); page.temp = page.cTemp.corps; page.tTemp = page.cTemp.t;
+      page.cMus = carte(page, "Musique", "grille"); page.mus = page.cMus.corps;
+      page.cAmb = carte(page, "Ambiances", "grille"); page.amb = page.cAmb.corps;
+      page.vide = el("div", "vide", page, "Les commandes de la maison arrivent…");
+    }
+    function heure() {
+      if (!page) return;
+      var d = new Date();
+      page.heure.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      var J = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"], M = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+      page.date.textContent = J[d.getDay()] + " " + d.getDate() + " " + M[d.getMonth()];
+    }
+    function montrerPage() {
+      if (!page) construirePage();
+      heure(); lireMaison();
+      if (Date.now() - meteoA > 600000) lireMeteo(page.ciel);
+      if (!lecture) lecture = setInterval(function () { heure(); lireMaison(); if (Date.now() - meteoA > 600000) lireMeteo(page.ciel); }, 20000);
+    }
+    function cacherPage() { if (lecture) { clearInterval(lecture); lecture = null; } }
+    var api = {
+      // Une pastille (et la puce « seul ») dans `parent` (l'en-tête du haut, de l'accueil, du mur invité).
+      puce: function (parent) {
+        var c = el("div", "presence", parent);
+        var x = { seul: el("span", "seul", c), mode: el("button", "mode", c) };
+        x.mode.type = "button"; x.seul.hidden = true;
+        x.mode.addEventListener("click", function (e) { e.stopPropagation(); if (presencePuce(etat).invite) expliquer(x.mode); else confirmer(x.mode); });
+        puces.push(x);
+        dessinerPuce(x);
+        return c;
+      },
+      appliquer: function (e) {
+        etat = e && typeof e === "object" ? e : {};
+        var invite = presencePuce(etat).invite;
+        if (invite) t.dataset.invite = ""; else delete t.dataset.invite;
+        var it = t.barre && t.barre.demande && t.barre.demande.querySelector(".invite-t");
+        if (it) it.textContent = invite ? "Dites « Igor… »" : "";
+        puces.forEach(dessinerPuce);
+        if (invite && t.mode === "veille") montrerPage(); else cacherPage();
+        if (invite && boite && boite.querySelector(".oui") && /Passer/.test(boite.textContent)) fermerBoite();
+      },
+      // Le mode du mur a changé (montrerMode) : la page invitée suit la veille.
+      rafraichir: function () { if (presencePuce(etat).invite && t.mode === "veille") montrerPage(); else cacherPage(); },
+      oublier: function () { fermerBoite(); cacherPage(); }
+    };
+    return api;
   }
   // ===== la conversation vocale (l'oreille d'Igor parle au cœur sans Home Assistant) =====
   // `/toile/etat` rend `vocal: {id, phase, demande}` (site/mur/ecoute.ts). Aucun écran de plus : le tour dit passe par LA page
-  // d'une demande écrite. « ecoute » : le grand œil « Igor écoute » (toile-voix.js) ; « demande » : la page s'ouvre avec la phrase entendue
+  // d'une demande écrite. « ecoute » : la zone d'écoute A2 (toile-ecoute.js) ; « demande » : la page s'ouvre avec la phrase entendue
   // (comme après un envoi au clavier) et les pièces arrivent au fil du tour (`en_cours`) ; « fin » : le plan publié fait foi
   // (les pièces déjà posées restent, rien ne se double) ; « echec » : l'erreur d'une demande écrite, avec « Réessayer ».
   // « silence » (« tais-toi ») : la réponse affichée se ferme. Chaque tour (son `id`) n'est traité qu'une fois, quel que
   // soit le nombre de relectures.
   var TOILE_VOCAL_ERREUR = "Igor n'a pas pu répondre. Réessayez dans un instant.";
-  // « Igor » entendu : le grand œil (toile-voix.js) au lieu de la pastille d'avant.
+  // « Igor » entendu : la pilule s'étire en zone d'écoute (toile-ecoute.js, croquis 168).
   function toileEcoute(t) {
-    toileVoixEcoute(t);
+    if (t.ecouteZone) t.ecouteZone.ecouter();
+  }
+  // Arrêté depuis la zone (× pendant l'écoute ou la réflexion, Stop pendant la réponse) : le tour est abandonné ici
+  // (sa fin éventuelle ne rouvre rien) et la réponse s'en va avec la zone (croquis 168, question 2).
+  function toileVocalAbandon(t) {
+    if (typeof t.vocalDemande === "number" && t.vocalFini !== t.vocalDemande) { t.vocalFini = t.vocalDemande; toileVocalFin(t); }
+    if (typeof t.vocalEcoute === "number") t.vocalTaire = t.vocalEcoute;
+    if (t.mode === "toile" && t.ici) t.accueil();
   }
   function toileVocalDebut(t, id, q) {
-    toileVoixReflechit(t, q);
+    if (t.ecouteZone) t.ecouteZone.reflechir(q);
     t.fermerDemande();
     if (t.b2 && t.b2.ouvert()) t.b2.fermer();
     toileConfirmerAnnuler();
@@ -32066,7 +32868,7 @@
     if (v.phase === "silence") {
       if (t.vocalTaire !== v.id) {
         t.vocalTaire = v.id;
-        toileVoixArret(t);
+        if (t.ecouteZone) t.ecouteZone.fermer();
         if (t.mode === "toile" && t.ici) t.accueil();
       }
       return true;
@@ -32083,7 +32885,7 @@
     toileVocalFin(t);
     var plan = v.phase === "fin" && etat.plan && typeof etat.plan === "object" ? etat.plan : null;
     if (!plan) {
-      toileVoixArret(t);
+      if (t.ecouteZone) t.ecouteZone.fermer();
       t.composer(false);
       t.conversation.fini();
       t.montrerErreur(TOILE_VOCAL_ERREUR, q);
@@ -32095,7 +32897,7 @@
     if (!t.conversation.publier(plan, q)) t.afficherPlan(plan, q);
     else t.conversation.ouvrir();
     t.resterIci();
-    toileVoixParle(t, plan.phrase);
+    if (t.ecouteZone) t.ecouteZone.parler(plan.phrase);
     return true;
   }
   // ----- La météo détaillée du mur (onglet « Météo », L4) -----
@@ -32103,7 +32905,8 @@
   // `GET /meteo?lieu=maison` (site/meteo/contrat.ts), lu par l'API du propriétaire du mur (/moi, clé présente).
   // En-tête, phrase, vigilance, pluie des deux heures, prochaines heures, jours, qualité de l'air, pollens, mesures,
   // sources. Rien que des nœuds et du texte (textContent) : aucune donnée du serveur ne passe par innerHTML.
-  // Les pictogrammes du ciel : Material Design Icons (@mdi/js, licence Apache 2.0).
+  // Les pictogrammes du ciel : la famille « Doux » d'Igor (meteo-doux.js, croquis 166) depuis le lot de décembre 2026 ;
+  // les tracés MDI ci-dessous (@mdi/js, licence Apache 2.0) ne servent plus au mur et restent pour qui les appelle encore.
   var METEO_MUR_ICONES = {
     soleil: "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",
     lune: "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z",
@@ -32172,27 +32975,10 @@
       85: "Averses de neige", 86: "Averses de neige", 95: "Orage", 96: "Orage et grêle", 99: "Orage et grêle" };
     return t[c] || "";
   }
-  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…).
-  function meteoMurIcone(code, jour, parent) {
-    var c = Number(code), k = "nuage";
-    if (typeof code === "string" && METEO_MUR_HA[code]) { k = METEO_MUR_HA[code]; if (jour === false && (k === "soleil" || k === "peu")) k = "lune"; }
-    else if (typeof code !== "number" && !(typeof code === "string" && code.trim() !== "" && isFinite(c))) k = "nuage";
-    else if (c === 0) k = jour === false ? "lune" : "soleil";
-    else if (c === 1 || c === 2) k = jour === false ? "lune" : "peu";
-    else if (c === 45 || c === 48) k = "brouillard";
-    else if (c >= 51 && c <= 57) k = "bruine";
-    else if (c === 65 || c === 82) k = "forte";
-    else if ((c >= 61 && c <= 67) || (c >= 80 && c <= 81)) k = "pluie";
-    else if ((c >= 71 && c <= 77) || c === 85 || c === 86) k = "neige";
-    else if (c === 96 || c === 99) k = "grele";
-    else if (c >= 95) k = "orage";
-    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
-    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    p.setAttribute("d", METEO_MUR_ICONES[k]);
-    s.appendChild(p);
-    if (parent) parent.appendChild(s);
-    return s;
+  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…) ; `px` : la taille
+  // affichée (sous 32 px, la variante mini du croquis 166). Le pictogramme « Doux » (meteo-doux.js).
+  function meteoMurIcone(code, jour, parent, px) {
+    return meteoDouxSvg(meteoDouxCiel(code, jour), typeof px === "number" ? px : 48, parent);
   }
   function meteoMurHeure(ms) { var d = new Date(ms); return isFinite(d.getTime()) ? d.getHours() + " h" : ""; }
   function meteoMurHeureMin(v) {
@@ -32248,7 +33034,7 @@
     var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
     // En-tête : la température, le ciel, le ressenti, max et min.
     var hero = el("div", "m-hero", w);
-    meteoSceneMonter(hero, meteoSceneType(mt.code != null ? mt.code : mt.condition, mt.jour), false);
+    meteoBaieMonter(hero, meteoDouxCiel(mt.code != null ? mt.code : mt.condition, mt.jour));
     var tete = el("div", "m-tete", hero);
     var temp = el("div", "m-temp", tete, meteoMurDeg(mt.temp));
     meteoSceneCompter(temp, meteoMurNombre(mt.temp), meteoMurDeg);
@@ -32292,7 +33078,7 @@
       hs.forEach(function (h) {
         var x = el("div", "m-heure", grille);
         el("span", "h", x, meteoMurHeure(Number(h.t)));
-        meteoMurIcone(h.code, h.jour, x);
+        meteoMurIcone(h.code, h.jour, x, 48);
         el("span", "t", x, meteoMurDeg(h.temp));
         el("span", "pp", x, meteoMurNombre(h.pluieProba) >= 20 ? Math.round(h.pluieProba) + " %" : "");
       });
@@ -32308,7 +33094,7 @@
         var l = el("div", "m-jour", jc), date = String(j.date || "");
         var nom = date === cle(aujd) ? "Auj." : date === cle(demain) ? "Dem." : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
         el("span", "", l, nom);
-        meteoMurIcone(j.code, true, l);
+        meteoMurIcone(j.code, true, l, 46);
         el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
         el("span", "mn", l, meteoMurDeg(j.min));
         var ech = el("div", "m-echelle", l), i = el("i", "", ech);
@@ -33231,9 +34017,9 @@
       this.r = r;
       el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
-        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VOIX_CSS,
+        TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, TOILE_FONDU_CSS,
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).
@@ -33244,7 +34030,11 @@
       el("span", "marque", this.haut, "IGOR");
       this.statut = el("div", "statut", this.haut);
       el("i", "", this.statut);
-      this.statutTx = el("span", "", this.statut, "Vous êtes là");
+      this.statutTx = el("span", "", this.statut, "Igor réfléchit…");
+      this.statut.hidden = true;
+      // « Mode maison » / « Mode invité » et la puce « seul » (toile-invite.js) : ici et dans l'en-tête de l'accueil.
+      this.presence = toilePresence(this);
+      this.presence.puce(this.haut);
       // La toile : la demande, la phrase d'Igor, la pile de pièces.
       this.vue = el("div", "vue", r);
       this.avant = el("div", "avant", this.vue);
@@ -33275,6 +34065,10 @@
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le mode discussion (toile-discussion.js, croquis 160) : l'appui long sur « Demander à Igor ».
       this.discussion = toileDiscussion(this, this.barre.demande, this.barre.el);
+      el("span", "invite-t", this.barre.demande);
+      // La vitre (toile-vitre.js, croquis 168) et la zone d'écoute A2 (toile-ecoute.js) qui remplace le voile d'avant.
+      this.vitre = toileVitre(r, this, this.barre.el);
+      this.ecouteZone = toileZoneEcoute(this);
       // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
       this.page = toilePage(this, this.barre);
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
@@ -33284,6 +34078,8 @@
         poster: (chemin, corps) => this.poster(chemin, corps),
         avantOuvrir: () => this.fermerTout(),
       });
+      // La sourdine (toile-sourdine.js, croquis 167) : un bouton micro de la barre.
+      this.sourdine = toileSourdine(this, this.barre.gauche, this.barre.demande, this.barre.el);
       // « Éteindre l'écran » : à côté du son (toile-veille.js).
       toileBoutonVeille(this.barre.gauche, { noir: () => this.veille.noir(), api: () => this.api, poster: (chemin, corps) => this.poster(chemin, corps) });
       // Les notifications (toile-notifications.js) : la cloche, à gauche de « Demander à Igor », et son panneau.
@@ -33302,6 +34098,10 @@
         avantOuvrir: () => this.fermerTout(),
         actif: () => this.demarre && (this.mode === "toile" || this.mode === "veille"),
       });
+      // Règle F : le son, les notifications et les confirmations floutent le mur derrière elles.
+      this.vitre.suivre(this.son.panneau, { ancre: this.barre.gauche.querySelector(".son"), fermer: () => this.son.fermer() });
+      if (this.cloche) this.vitre.suivre(this.cloche.panneau, { ancre: this.cloche.bouton, fermer: () => this.cloche.fermer() });
+      this.vitre.suivreDialogues("confirmer-voile", {});
       // B2 : Bureau, Pages et lecture, mini-lecteur de musique (toile-b2.js ; window.IgorToileB2).
       this.b2 = toileB2(this);
       // La Musique du mur (toile-musique.js) : l'écran au doigt, le mini-lecteur de l'accueil.
@@ -33459,6 +34259,10 @@
       var m = etat.mode;
       // Le mode discussion (toile-discussion.js) : le bouton suit l'état rapporté par l'oreille.
       if (this.discussion) this.discussion.appliquer(etat);
+      // La sourdine, le mode invité, la puce « seul », la voix reconnue et la discussion dans la zone d'écoute.
+      if (this.sourdine) this.sourdine.appliquer(etat);
+      if (this.presence) this.presence.appliquer(etat);
+      if (this.ecouteZone) this.ecouteZone.appliquer(etat);
       // La conversation vocale de l'oreille (toile-vocal.js) : la page d'une demande écrite, avec la phrase entendue.
       if (toileVocal(this, etat)) return;
       // Une réponse dite (source « voix ») : jamais sa phrase, seulement ses pièces en fenêtres (toile-dite.js).
@@ -33520,6 +34324,9 @@
         this.son.oublier();
         if (this.cloche) this.cloche.oublier();
         if (this.telephone) this.telephone.oublier();
+        if (this.ecouteZone) this.ecouteZone.oublier();
+        if (this.presence) this.presence.oublier();
+        if (this.vitre) this.vitre.oublier();
       }
       if (m !== "toile") this.conversation.remettre();
       // Une réponse d'Igor passe devant la page d'un onglet (une pièce `onglet` la rouvre ensuite).
@@ -33532,6 +34339,7 @@
       if (ferme) { if (this.page) this.page.oublier(); }
       else if (this.page) this.page.reveiller();
       if (!ferme && (avant === "verrou" || avant === "alarme" || !avant)) { this.lireMaison(); this.lireCompteur(); }
+      if (this.presence) this.presence.rafraichir();
     }
     // ----- le plan d'Igor -----
     afficherPlan(plan, question) {
@@ -33735,7 +34543,7 @@
     }
     composer(oui) {
       this.statut.classList.toggle("compose", !!oui);
-      this.statutTx.textContent = oui ? "Igor réfléchit…" : "Vous êtes là";
+      this.statut.hidden = !oui;
     }
     // ----- le fil court : les échanges d'avant -----
     // L'échange affiché (une réponse d'Igor) monte dans le fil quand un autre le remplace ; 6 au plus.

@@ -12,6 +12,13 @@ describe("porteDeConversation : d'où vient un fait", () => {
     expect(porteDeConversation("mado-user:camille", false)).toEqual({ porte: "assist" });
     expect(porteDeConversation(undefined, undefined)).toEqual({ porte: "assist" });
   });
+
+  it("la porte donnée par le tour l'emporte (mémoire commune : la voix de la maison, le téléphone, l'autoradio)", () => {
+    expect(porteDeConversation("mado-user:camille", true, "autoradio")).toEqual({ porte: "autoradio" });
+    expect(porteDeConversation("mado-user:camille", false, "telephone")).toEqual({ porte: "telephone" });
+    expect(porteDeConversation("mado-user:camille", true, "voix")).toEqual({ porte: "voix" });
+    expect(porteDeConversation("mado-thread:app-0123456789abcdef01234567", true, "autoradio")).toEqual({ porte: "autoradio" });
+  });
 });
 
 describe("OrigineFaits : l'origine écrite à côté de Shodh", () => {
