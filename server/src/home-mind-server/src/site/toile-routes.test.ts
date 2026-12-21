@@ -1,3 +1,4 @@
+import { EtatDiscussion } from "./mur/discussion.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AddressInfo } from "node:net";
@@ -707,5 +708,48 @@ describe("le droit geo du rôle pour les trajets (I-2)", () => {
   it("un rôle geo carte garde l'itinéraire", async () => {
     await composerEtPublier(b.d, "quel est mon trajet de chez moi jusqu'à Porte d'Orléans", "", "voix", MUR);
     expect(appels.length).toBeGreaterThan(0);
+  });
+});
+
+describe("le mode discussion au mur (croquis 160)", () => {
+  it("GET /toile/etat rend l'état rapporté par l'oreille, clé présente seulement", async () => {
+    const discussion = new EtatDiscussion(() => Date.UTC(2026, 11, 12, 10, 0));
+    b.d.discussion = discussion;
+    const lire = async () => (await (await fetch(b.url + "/toile/etat")).json()) as { discussion?: unknown };
+    expect((await lire()).discussion).toEqual({ presente: false, actif: false });
+    discussion.rapporter({ actif: true, resteS: 120 });
+    expect((await lire()).discussion).toEqual({ presente: true, actif: true, jusqua: Date.UTC(2026, 11, 12, 10, 2) });
+    b.etats.set("binary_sensor.igor_cle", "off");
+    expect((await lire()).discussion).toBeUndefined();
+  });
+
+  it("POST /toile/discussion pose l'ordre du mur ; refusé sans oreille, sans clé, hors du mur, corps faux", async () => {
+    const discussion = new EtatDiscussion(() => Date.UTC(2026, 11, 12, 10, 0));
+    b.d.discussion = discussion;
+    expect((await post("/toile/discussion", { actif: true })).status).toBe(409);
+    discussion.rapporter({ actif: false, resteS: 0 });
+    expect((await post("/toile/discussion", { actif: "oui" })).status).toBe(400);
+    const r = await post("/toile/discussion", { actif: true });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true });
+    expect(discussion.rapporter({ actif: false, resteS: 0 })).toMatchObject({ actif: true, source: "mur" });
+    b.etats.set("binary_sensor.igor_cle", "off");
+    // Clé retirée : le mur ne peut plus ouvrir, mais peut toujours fermer une discussion en cours.
+    expect((await post("/toile/discussion", { actif: true })).status).toBe(403);
+    expect((await post("/toile/discussion", { actif: false })).status).toBe(200);
+    b.etats.set("binary_sensor.igor_cle", "on");
+    roleCourant = VERROUILLE;
+    expect((await post("/toile/discussion", { actif: false })).status).toBe(403);
+    roleCourant = MUR;
+    delete b.d.discussion;
+    expect((await post("/toile/discussion", { actif: false })).status).toBe(503);
+  });
+  it("POST /toile/discussion : 6 ordres par minute au plus (chacun fait parler l'oreille)", async () => {
+    let t = Date.UTC(2026, 11, 12, 10, 0);
+    const discussion = new EtatDiscussion(() => t);
+    b.d.discussion = discussion;
+    discussion.rapporter({ actif: false, resteS: 0 });
+    for (let i = 0; i < 6; i++) expect((await post("/toile/discussion", { actif: i % 2 === 0 })).status).toBe(200);
+    expect((await post("/toile/discussion", { actif: true })).status).toBe(429);
   });
 });

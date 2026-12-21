@@ -42,6 +42,8 @@ const NEEDS_A_PERSON = new Set([
   "regler_passages_mur",
   // Commander le mur d'ailleurs (llm/mur-outils.ts) : le propriétaire, là, qui le demande.
   "mur_afficher",
+  // Le mode discussion de l'oreille (llm/discussion-outil.ts) : quelqu'un qui parle, là.
+  "mode_discussion",
 ]);
 
 let configEdits: ConfigEdits = "automations";
@@ -98,6 +100,11 @@ export interface TurnPolicy {
    * `phone: "tout"`, with an owner. Never a tablet nor a wall.
    */
   voiture?: boolean;
+  /**
+   * La voix de la maison (llm/discussion-outil.ts) : l'appareil de rôle `oreille`, ou Assist dit. Seulement alors
+   * `mode_discussion` est offert.
+   */
+  discussion?: boolean;
 }
 
 /** The car's tools (llm/home-tools.ts, llm/voiture-outils.ts). */
@@ -160,6 +167,9 @@ export function toolRefusal(name: string, turn: TurnPolicy = {}): string | undef
   // Le son de la maison (llm/son-outil.ts) : le même droit que les routes /son.
   if (name === "regler_son" && !turn.son) {
     return "This turn has no right to set the house's sound (the role lacks `son`): nothing was changed. Say so plainly.";
+  }
+  if (name === "mode_discussion" && !turn.discussion) {
+    return "Discussion mode is only for the house's own voice (its microphone): not available here.";
   }
   if (turn.fromDevice && !isDeviceTool(name)) {
     return "This request comes from a paired device: this tool is not available to a device.";

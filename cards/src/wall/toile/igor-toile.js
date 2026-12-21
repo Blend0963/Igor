@@ -126,7 +126,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
+      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VOIX_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
@@ -170,6 +170,8 @@
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
       this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
+      // Le mode discussion (toile-discussion.js, croquis 160) : l'appui long sur « Demander à Igor ».
+      this.discussion = toileDiscussion(this, this.barre.demande, this.barre.el);
       // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
       this.page = toilePage(this, this.barre);
       // Le son de la maison : un bouton de la barre et son panneau (toile-son.js).
@@ -352,6 +354,8 @@
     // ----- l'état venu du site -----
     appliquer(etat) {
       var m = etat.mode;
+      // Le mode discussion (toile-discussion.js) : le bouton suit l'état rapporté par l'oreille.
+      if (this.discussion) this.discussion.appliquer(etat);
       // La conversation vocale de l'oreille (toile-vocal.js) : la page d'une demande écrite, avec la phrase entendue.
       if (toileVocal(this, etat)) return;
       // Une réponse dite (source « voix ») : jamais sa phrase, seulement ses pièces en fenêtres (toile-dite.js).

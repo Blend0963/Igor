@@ -1,3 +1,15 @@
+## 0.101.0 — Le mode discussion, sans mots-clés
+
+- **Discuter avec Igor sans répéter son nom, naturellement** : plus de phrase magique (« on discute », « merci, c'est tout »). Dites-le comme vous voulez (« discutons un peu », « tu peux rester à l'écoute ? », « c'est bon, laisse-moi ») : Igor comprend de lui-même qu'il faut ouvrir ou fermer la discussion. Une seule règle fixe : après 2 minutes sans vous entendre, la discussion se ferme.
+- **Il comprend quand vous lui répondez** : dans les 15 secondes qui suivent une réponse d'Igor, une phrase qui y répond (« et demain ? », « non, plutôt la cuisine ») lui est adressée même sans son nom ; une conversation entre vous dans la pièce ne l'est pas. Il faut le juge de l'oreille (mode « smart »).
+- **Depuis le mur** : restez appuyé sur « Demander à Igor » (un anneau blanc se remplit) pour ouvrir la discussion ; Igor dit « Je vous écoute, on discute ». Pendant la discussion, le bouton devient vert, « On discute · Finir la discussion », avec une fine barre qui se vide pendant les 2 minutes de silence ; un toucher la ferme (« Très bien »). À la fin, le mur affiche « Discussion terminée » quelques secondes. Le bouton suit l'état réel de l'oreille ; sans oreille, l'appui long fait comme un toucher.
+- **Il faut l'oreille appairée au cœur d'Igor** (le chemin direct), et sa nouvelle version. Par Home Assistant seul, et avec le modèle local, la discussion ne s'ouvre ni ne se ferme encore à la voix : seulement depuis le mur, ou au silence.
+
+## 0.100.2 — Le métro, le RER, le tram et les gares reviennent sur la carte
+
+- **Explorer ne montrait que les arrêts de bus** : les stations de métro, de RER, de tram et les gares n'arrivaient jamais, et les lignes ferrées ne se dessinaient pas. La cause : la question posée à OpenStreetMap pour ces lignes ne demandait pas leurs arrêts ni leur tracé (seulement leur nom), alors que celle des bus les demandait. Elle les demande maintenant ; place de l'Étoile, vous retrouvez Charles de Gaulle – Étoile (métro 1, 2, 6 et RER A) à côté des bus.
+- **Les carrés déjà gardés sont relus tout seuls** la première fois que la carte les montre : en attendant, les arrêts de la carte de fond restent visibles (il faut la nouvelle version de l'application). Un carré très chargé (Paris, petite couronne) peut prendre quelques minutes sur les serveurs publics.
+
 ## 0.100.1 — Igor a une personnalité, et sait ce qu'il est
 
 - **Un vrai majordome, moins robotique** : à la voix (le modèle local entraîné), Igor est courtois, flegmatique, avec un humour pince-sans-rire, volontiers sur sa propre nature de machine ; sobre et attentionné si vous êtes fatigué ou pressé. Il vous vouvoie toujours, sans « Monsieur » ni « Madame ». Un ordre bien fait reste silencieux, comme avant.

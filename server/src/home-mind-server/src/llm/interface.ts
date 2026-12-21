@@ -56,6 +56,11 @@ export interface ChatRequest {
    * The asking device can listen to the music around it and recognise it (a signed device whose role
    * talks: site/app-router.ts /igor/ask). Only then is `ecouter_musique` offered (llm/musique-outil.ts).
    */
+  /**
+   * La voix de la maison (llm/discussion-outil.ts) : un tour de l'appareil de rôle `oreille` (askFromDevice) ou
+   * d'Assist dit (api/routes.ts). Seulement alors `mode_discussion` est offert, une oreille présente.
+   */
+  discussion?: boolean;
   ecouteMusique?: boolean;
   /**
    * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit

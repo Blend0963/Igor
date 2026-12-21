@@ -57,13 +57,14 @@
     var dem = el("button", "demande", b);
     dem.type = "button";
     toileOeil(dem, false);
-    var demT = el("span", "", dem, "Demander ");
+    var demT = el("span", "lib", dem, "Demander ");
     el("span", "insec", demT, "à Igor");
     dem.addEventListener("click", function () { actions.demander(); });
     return {
       el: b,
       gauche: gauche,
       tout: tout,
+      demande: dem,
       // Le compteur du jour n'est plus dans la barre (croquis 134) : gardé sans effet pour les appels d'avant.
       compteur: function () {}
     };

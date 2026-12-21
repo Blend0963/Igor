@@ -83,4 +83,46 @@ def test_rail_line_with_platforms_only():
     assert len(got["lines"][0]["geometry"]["coordinates"]) == 1        # the platform way is still not drawn as the line
     with_stop = T.parse([_rel(1, {"route": "subway", "ref": "4"}, [2.35, 48.86])])
     assert len(with_stop["stations"]) == 1                              # the platform node at (1, 1) left out
-    assert T.VERSION == 3                                               # the squares kept by 0.84 are fetched again
+    assert T.VERSION >= 3                                               # the squares kept by 0.84 are fetched again
+
+
+def test_rail_relations_come_with_their_members():
+    """21 décembre 2026 (Explorer ne montrait que des bus) : « out tags geom » n'écrit
+    jamais les membres d'une relation (Overpass : le mode « tags » n'a pas MEMBERS,
+    « geom » ne fait qu'ajouter des bornes). Les lignes ferrées revenaient sans arrêts
+    ni tracé : seuls les bus (« out body ») avaient des stations. La requête doit
+    demander les membres des relations ferrées."""
+    q = T.query((2.2, 48.8, 2.5, 48.9))
+    rail, bus = q.split('relation["route"~"^(bus|trolleybus)$"]')
+    assert "subway|light_rail|tram|train|monorail" in rail
+    assert "out tags" not in rail                       # jamais : pas de membres
+    assert "out body" in rail and "way(r.r)" in rail and "node(r.r)" in rail
+    assert "out skel" in bus
+
+
+def test_rail_members_by_reference():
+    """La réponse réelle à la requête : la relation ferrée liste ses membres par
+    référence (« out body »), les voies arrivent à part avec leur tracé (« out geom »),
+    les arrêts à part (« out skel ») ; le métro et le RER y retrouvent leur station
+    et leur ligne, à côté des bus."""
+    els = [{"type": "relation", "id": 1, "tags": {"route": "subway", "ref": "1", "network": "Métro de Paris"},
+            "members": [{"type": "way", "ref": 100, "role": ""}, {"type": "way", "ref": 101, "role": ""},
+                        {"type": "node", "ref": 10, "role": "stop"}, {"type": "way", "ref": 102, "role": "platform"},
+                        {"type": "way", "ref": 999, "role": ""}, {"type": "node", "ref": 998, "role": "stop"}]},   # hors du carré
+           {"type": "relation", "id": 2, "tags": {"route": "train", "ref": "A", "network": "RER"},
+            "members": [{"type": "way", "ref": 101, "role": ""}, {"type": "node", "ref": 11, "role": "stop_entry_only"}]},
+           {"type": "relation", "id": 3, "tags": {"route": "bus", "ref": "73"}, "members": [{"type": "node", "ref": 20, "role": "platform"}]},
+           {"type": "way", "id": 100, "geometry": [{"lat": 48.8738, "lon": 2.2950}, {"lat": 48.8745, "lon": 2.2990}, None]},
+           {"type": "way", "id": 101, "geometry": [{"lat": 48.8745, "lon": 2.2990}, {"lat": 48.8760, "lon": 2.3050}]},
+           {"type": "way", "id": 102, "geometry": [{"lat": 48.8739, "lon": 2.2951}, {"lat": 48.8741, "lon": 2.2953}]},
+           {"type": "node", "id": 10, "lat": 48.8738, "lon": 2.2950}, {"type": "node", "id": 11, "lat": 48.8740, "lon": 2.2953},
+           {"type": "node", "id": 20, "lat": 48.8720, "lon": 2.2980}]
+    got = T.parse(els)
+    modes = {f["properties"]["mode"]: f for f in got["stations"]}
+    assert set(modes) == {"subway", "bus"}
+    etoile = modes["subway"]["properties"]
+    assert etoile["badge"] == "M" and json.loads(etoile["lines"]) == [["subway", "1", "#FFCE00"], ["rer", "A", "#E3051C"]]
+    assert {f["properties"]["ref"] for f in got["lines"]} == {"1", "A"}
+    m1 = next(f for f in got["lines"] if f["properties"]["ref"] == "1")
+    assert len(m1["geometry"]["coordinates"]) == 2                     # les deux voies, pas le quai ni la voie hors du carré
+    assert T.VERSION == 4                                               # les carrés sans métro sont redemandés

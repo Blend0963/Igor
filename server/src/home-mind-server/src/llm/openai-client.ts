@@ -18,6 +18,7 @@ import { filterTools, type TurnPolicy } from "./tool-policy.js";
 import { creerCompositeur, outilsPieces, situationEcran } from "./pieces-outils.js";
 import { outilsMusique } from "./musique-outil.js";
 import { outilsSon } from "./son-outil.js";
+import { outilsDiscussion } from "./discussion-outil.js";
 import { outilsMur } from "./mur-outils.js";
 import { murDistantOffert } from "../site/mur/commande-distante.js";
 import { isSanteOutil, outilsSante } from "./sante-outils.js";
@@ -354,6 +355,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ...(santePour ? { santePour } : {}),
       ...(notesPour ? { notesPour } : {}),
       ...(request.son === true ? { son: true } : {}),
+      ...(request.discussion === true ? { discussion: true } : {}),
     };
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
@@ -583,11 +585,11 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour, discussion: request.discussion === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
-      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsAutoradioDeezer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy)), ...toOpenAITools(outilsMur(request, turnPolicy)), ...(compositeur ? toOpenAITools(outilsPieces(request, turnPolicy)) : [])],
+      [...openAIToolsFor(promptMode, turnPolicy), ...toOpenAITools(outilsMusique(turnPolicy)), ...toOpenAITools(outilsSante(turnPolicy)), ...toOpenAITools(outilsNotes(turnPolicy)), ...toOpenAITools(outilsAgenda(turnPolicy)), ...toOpenAITools(outilsMontreRentrer(turnPolicy)), ...toOpenAITools(outilsAutoradioDeezer(turnPolicy)), ...toOpenAITools(outilsMusiquesReconnues(turnPolicy)), ...toOpenAITools(outilsSon(turnPolicy)), ...toOpenAITools(outilsDiscussion(turnPolicy)), ...toOpenAITools(outilsMur(request, turnPolicy)), ...(compositeur ? toOpenAITools(outilsPieces(request, turnPolicy)) : [])],
       filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy),
       (t) => (t.type === "function" ? t.function.name : ""),
       toOpenAITools

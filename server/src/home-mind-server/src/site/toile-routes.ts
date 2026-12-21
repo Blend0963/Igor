@@ -19,6 +19,8 @@
  *   GET  /toile/etat → { mode, plan?, recent_id?, raison, version } ; un rôle sans `wall` (le mur
  *     verrouillé) ne reçoit que { mode: "verrou" | "alarme", version }. Pas de `recent_id` = non jetable
  *     (aucun Récent gardé pour ce plan : la page n'offre pas la corbeille).
+ *   POST /toile/discussion {actif} → { ok } (rôle `wall` ; ouvrir demande la clé `on`, fermer non) : ouvre ou ferme le
+ *     mode discussion de l'oreille (site/mur/discussion.ts) ; 409 sans oreille, 429 au-delà de 6 par minute, 503 sans branchement. `GET /toile/etat` en rend l'état dans `discussion`.
  *   POST /toile/touche → { ok } (rôle `wall`) : un geste garde la toile 5 min.
  *   GET  /toile/compteur → { aujourdhui, plafond, estimation_centimes } (rôle `wall`).
  * Une pièce `vignette` porte dans `donnees.config` la config de la carte dans le catalogue du rôle. La voix de
@@ -31,6 +33,7 @@ import type { Role } from "./roles.js";
 import type { SceneCard } from "./scene.js";
 import { etatCle, type LireEtat } from "./mur-types.js";
 import type { EcouteMur } from "./mur/ecoute.js";
+import type { EtatDiscussion } from "./mur/discussion.js";
 import { CENTIMES_PAR_COMPOSITION, MAX_ECRAN, MAX_PHRASE, PlafondToile, RAISON_ILLISIBLE, RAISON_NIVEAU2, RAISON_PLAFOND, TOILE_SYSTEM, parsePlan, toileQuestion } from "./toile.js";
 import type { SourceToile, TableauToile } from "./regisseur.js";
 import { depuisComposition, depuisPlat, planPassages, pourLeRole, reconnaitreToile, remplir, texteSeulToile, type PlanToile } from "./toile-pieces.js";
@@ -77,6 +80,11 @@ export interface ToileDeps {
   derniersRecents?: Map<string, string>;
   /** La conversation vocale (l'oreille, site/mur/ecoute.ts) : `GET /toile/etat` en rend l'état dans `vocal`. */
   vocal?: EcouteMur;
+  /**
+   * Le mode discussion de l'oreille (site/mur/discussion.ts, croquis 160) : `GET /toile/etat` rend l'état rapporté par
+   * l'oreille dans `discussion` ; `POST /toile/discussion {actif}` pose l'ordre du mur.
+   */
+  discussion?: EtatDiscussion;
   /** Le plan en cours de chaque mur (site/mur/en-cours.ts) : `GET /toile/etat` en rend les pièces déjà composées. */
   enCours?: EnCoursMur;
   /** Le réglage des passages d'un mur (site/mur/passages.ts `reglerPassagesMur`), pour la règle de niveau 1. */
@@ -430,10 +438,51 @@ export function createToileRouter(d: ToileDeps): Router {
       ? { demande: suivi.demande, pieces: pourLeRole({ v: 1, phrase: "", pieces: suivi.pieces, suite: [], niveau: 2, raison: "" }, d.catalogue(role)).pieces }
       : undefined;
     const vocal = !alarme && cleOn ? d.vocal?.lire() : undefined;
+    const discussion = !alarme && cleOn ? d.discussion?.lire() : undefined;
     const recentId = e.plan && e.mode === "toile" && cleOn && appareil ? d.derniersRecents?.get(appareil) : undefined;
     // La source du plan (« voix » : la réponse a été dite, le mur n'en montre que les pièces ; jamais la phrase).
     const source = e.plan && e.mode === "toile" ? d.tableau.sourceDuDernier() : undefined;
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), raison: e.raison, version: e.version });
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), ...(discussion ? { discussion } : {}), raison: e.raison, version: e.version });
+  });
+
+  // Le mode discussion (croquis 160) : l'appui long sur « Demander à Igor » l'ouvre, « Finir la discussion » le ferme.
+  // Le mur ne fait que poser l'ordre ; ce qu'il montre ensuite est l'état rapporté par l'oreille. Rôle `wall`, clé `on`.
+  // Clé retirée : le mur ne peut plus ouvrir, mais peut toujours fermer (une discussion ouverte avant ne doit pas
+  // rester sans bouton). 6 ordres par minute au plus : chacun fait parler l'oreille.
+  const ordresMur: number[] = [];
+  router.post("/toile/discussion", corps, (req: AvecRole, res: Response) => {
+    if (!estMur(req.role)) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (!d.discussion) {
+      res.status(503).json({ error: "not configured" });
+      return;
+    }
+    const actif = (req.body as { actif?: unknown } | undefined)?.actif;
+    if (typeof actif !== "boolean" || Object.keys(req.body as object).length !== 1) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    if (actif && etatCle(d.readState) !== "on") {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const maintenant = Date.now();
+    while (ordresMur.length && maintenant - ordresMur[0] > 60_000) ordresMur.shift();
+    if (ordresMur.length >= 6) {
+      res.status(429).json({ error: "too soon" });
+      return;
+    }
+    ordresMur.push(maintenant);
+    // Sans oreille, rien à ouvrir : le mur garde le geste d'un toucher.
+    if (!d.discussion.presente()) {
+      res.status(409).json({ error: "no ear" });
+      return;
+    }
+    d.discussion.demander(actif, "mur");
+    d.log?.(`[mur] discussion ${actif ? "ouverte" : "fermée"} au mur`);
+    res.json({ ok: true });
   });
 
   router.post("/toile/touche", (req: AvecRole, res: Response) => {

@@ -715,7 +715,7 @@ if (siteRolesFile && siteProxies.length) {
         const voiture = roleDuTour?.vehicle === true || roleDuTour?.phone === "tout";
         const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, discussion: roleDuTour?.oreille === true, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }), auFil ? { onChunk: auFil } : undefined);
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -801,6 +801,8 @@ if (siteRolesFile && siteProxies.length) {
           ...(reglages ? { ecrireFavoris: async (valeurs: string[], par: string) => ecrireFavorisBourse(reglages, valeurs, par) } : {}),
         },
       });
+      // L'outil `mode_discussion` (llm/discussion-outil.ts) pose ses ordres dans le même état que le mur.
+      (await import("./llm/discussion-outil.js")).brancherDiscussion(mur.discussion);
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
         coeur: (router, bodyOf, lecteurs, reachOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }),
@@ -821,6 +823,8 @@ if (siteRolesFile && siteProxies.length) {
           askFromDevice: askFromDevice!,
           // L'oreille d'Igor : son tour s'affiche au mur comme une demande écrite (site/mur/ecoute.ts).
           ...(mur ? { vocal: mur.vocal } : {}),
+          // Le mode discussion de l'oreille (site/mur/discussion.ts) : ses rapports, et l'outil d'Igor qui y pose l'ordre.
+          ...(mur ? { discussion: mur.discussion } : {}),
         }),
         appel: { entendre: (texte: string) => appelMaison?.entendre(texte), muet: () => appelMaison?.muet() ?? false },
       }));

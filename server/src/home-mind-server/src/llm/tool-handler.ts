@@ -58,6 +58,7 @@ import { isAgendaOutil, isAgendaEcriture, outilAgenda } from "./agenda-outils.js
 import { executerMontreRentrer, isMontreRentrer } from "./montre-rentrer-outil.js";
 import { executerAutoradioDeezer, isAutoradioDeezer } from "./autoradio-deezer-outil.js";
 import { executerReglerSon, isReglerSon } from "./son-outil.js";
+import { DISCUSSION_PAS_PREMIER, executerModeDiscussion, isModeDiscussion } from "./discussion-outil.js";
 import { executerSource, isSourcesOutil } from "../sources/outils.js";
 import { executerDeplacement, isDeplacementsOutil } from "../sources/deplacements.js";
 import { rechercher, urlRecherche } from "../sources/recherche.js";
@@ -148,6 +149,8 @@ export interface ToolContext {
   notesPour?: string;
   /** The turn may set the house's sound (llm/son-outil.ts, `TurnPolicy.son`). */
   son?: boolean;
+  /** La voix de la maison : `mode_discussion` permis (llm/discussion-outil.ts, `TurnPolicy.discussion`). */
+  discussion?: boolean;
   /** Le compositeur des pièces d'un tour avec écran (llm/pieces-outils.ts) ; absent : pas d'écran. */
   compositeur?: Compositeur;
   /** L'appareil du mur qui demande (llm/mur-outils.ts) ; absent : pas une demande du mur. */
@@ -296,7 +299,7 @@ async function runToolCall(
   try {
     let result: unknown;
 
-    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true, voiture: !!ctx?.voiturePour });
+    const refusal = toolRefusal(toolName, { unattended: ctx?.unattended, noMemory: ctx?.noLongTermMemory, codeMode: ctx?.codeMode, fromDevice: !!ctx?.fromDevice, ecouteMusique: ctx?.ecouteMusique === true, sante: !!ctx?.santePour, notes: !!ctx?.notesPour, agenda: !!ctx?.notesPour, rentrer: !!ctx?.notesPour, son: ctx?.son === true, voiture: !!ctx?.voiturePour, discussion: ctx?.discussion === true });
     if (refusal) {
       console.log(`[tool] ${toolName} refused: ${refusal}`);
       return { error: refusal };
@@ -424,6 +427,17 @@ async function runToolCall(
     // Commander le mur d'ailleurs (llm/mur-outils.ts, L7) : propriétaire, chez lui, clé en place, relus ici.
     if (isMurAfficher(toolName)) {
       const out = await executerMurAfficher(input, { murDistant: ctx?.murDistant, ownerId: ctx?.ownerId, compositeur: ctx?.compositeur });
+      console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"} (${Date.now() - start}ms)`);
+      return out;
+    }
+
+    // Le mode discussion de l'oreille (llm/discussion-outil.ts) : ouvrir seulement en premier outil du tour.
+    if (isModeDiscussion(toolName)) {
+      if (otherBefore && input?.actif === true) {
+        console.log(`[tool] ${toolName} REFUSED after another tool of the turn`);
+        return { error: DISCUSSION_PAS_PREMIER };
+      }
+      const out = executerModeDiscussion(input);
       console.log(`[tool] ${toolName}: ${"error" in out ? "refusé" : "fait"} (${Date.now() - start}ms)`);
       return out;
     }

@@ -45,6 +45,8 @@ export function deviceAskRequest(a: {
   contexteOral?: string;
   /** Un autoradio (`vehicle`) ou le téléphone de la personne (`phone: "tout"`) : les outils de la voiture (llm/voiture-outils.ts). */
   voiture?: boolean;
+  /** L'appareil de l'oreille (rôle `oreille`) : le mode discussion (llm/discussion-outil.ts). */
+  discussion?: boolean;
 }): ChatRequest {
   const spoken = a.spoken === true;
   const persona = devicePersona(a.prompts, spoken);
@@ -74,5 +76,6 @@ export function deviceAskRequest(a: {
     ...(a.sante ? { murDistant: true } : {}),
     ...(a.contexteOral ? { situation: a.contexteOral } : {}),
     ...(a.voiture ? { voiturePour: a.owner } : {}),
+    ...(a.discussion ? { discussion: true } : {}),
   };
 }

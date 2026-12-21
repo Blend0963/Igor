@@ -33,6 +33,7 @@ import { randomUUID } from "node:crypto";
 import { EnCoursMur } from "./mur/en-cours.js";
 import { EcranNuit } from "../jobs/ecran-nuit.js";
 import { EcouteMur } from "./mur/ecoute.js";
+import { EtatDiscussion } from "./mur/discussion.js";
 import { moteurDuTour, type MoteurDuTour } from "./mur/moteur.js";
 import { appareilDuMur, piecesVoix, reglagePassagesVoix } from "./mur/pieces-voix.js";
 import { demarrerMaisonEteinte, lireRegles } from "../jobs/maison-eteinte.js";
@@ -116,6 +117,8 @@ export interface BranchementMur {
     /** « Tais-toi » entendu (0.96.0) : le mur ferme la réponse affichée. */
     taire: () => void;
   };
+  /** Le mode discussion de l'oreille (site/mur/discussion.ts) : la porte des applications y reçoit les rapports de l'oreille. */
+  discussion: EtatDiscussion;
   /** « les prochains arrêts de la ligne J » dit : la phrase du réglage à dire (sans modèle), ou undefined. */
   passagesVoix: (question: string) => Promise<string | undefined>;
   /** La mémoire du mur, une seule : « Réglages d'Igor › Le mur » (site/reglages-mur-routes.ts) y écrit. */
@@ -214,6 +217,7 @@ export function brancherMur(o: {
   // Le plan en cours de chaque mur : vidé à toute publication.
   const enCours = new EnCoursMur();
   const vocal = new EcouteMur();
+  const discussion = new EtatDiscussion();
   // L'id du Récent du dernier plan de chaque mur : la page le reçoit avec le plan et s'en sert pour jeter une fenêtre.
   const derniersRecents = new Map<string, string>();
   const tableau = new TableauToile();
@@ -275,6 +279,7 @@ export function brancherMur(o: {
     tableau,
     enCours,
     vocal,
+    discussion,
     log,
     apresPlan: (appareil, question, plan) => recents.ajouter(appareil, question, plan)?.id,
     derniersRecents,
@@ -419,6 +424,7 @@ export function brancherMur(o: {
         .catch(() => {})
         .finally(() => { if (mur) enCours.finir(mur); });
     },
+    discussion,
     vocal: {
       ecoute: () => { ecranNuit?.ecoute(); if (roleMur && etatCle(o.readState) === "on") vocal.ecouter(); },
       taire: () => { if (roleMur && etatCle(o.readState) === "on") vocal.taire(); },
