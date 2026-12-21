@@ -8,7 +8,7 @@
  * Règles :
  *  - offert seulement quand le son est réglé (`SON_URL` et `SON_API_TOKEN` bien formés, relus à chaque tour),
  *    à tout tour où une personne parle (Assist, la voix, un appareil, un fil) ; jamais à un tour `unattended`
- *    (llm/tool-policy.ts, dans la liste ET dans le gestionnaire) ; pas dans les outils du modèle local ;
+ *    (llm/tool-policy.ts, dans la liste ET dans le gestionnaire) ; aussi au modèle local depuis 0.99.3 (local-protocol.ts) ;
  *  - `volume` et `ecart` ne vont pas ensemble ; `muet` coupe ou rend tout le son ; sans argument, il lit l'état ;
  *  - il rend l'état en une phrase courte (« Télé à 25 %. Ma voix à 70 %. »).
  */

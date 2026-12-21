@@ -1216,7 +1216,8 @@ describe("OpenAIChatEngine", () => {
       expect(JSON.stringify(sent.messages)).not.toContain("LIGHT CHEAT SHEET");
       expect(JSON.stringify(sent.messages)).not.toContain("ROOM MAP");
       // Without a phone, every local tool but the phone's (offered by its announced capacities).
-      expect(sent.tools).toEqual(localToolList(true).filter((t) => t.type !== "function" || !t.function.name.startsWith("phone_")));
+      // Comme les outils du téléphone, regler_son n'est envoyé que si le son de la maison est réglé (ici, non).
+      expect(sent.tools).toEqual(localToolList(true).filter((t) => t.type !== "function" || (!t.function.name.startsWith("phone_") && t.function.name !== "regler_son")));
     });
 
     it("hands the online model the memories the local one picked, and only real ones", async () => {

@@ -1,3 +1,7 @@
+## 0.99.3 — Le son de la télé à la voix de la maison
+
+- **« Baisse le son de la télé de 10 % », « coupe le son », « monte la télé », « à combien est la télé ? »** marchent maintenant à la voix de la maison. Igor répondait que l'entité de la télé n'existait pas : la partie d'Igor qui agit dans la maison ne connaissait pas le réglage du son (celui de la machine du son) et cherchait la télé dans Home Assistant. Il faut que le son de la maison soit réglé dans les réglages d'Igor, comme pour le mur.
+
 ## 0.99.2 — Explorer cherche d'abord à la maison
 
 - **Les recherches de lieux d'Explorer passent d'abord par l'Overpass de la maison** (« pharmacie », « boulangerie »… dans la zone regardée), ainsi que les sentiers et les lignes de transport dessinés sur la carte. Plus rapide, sans limite de demandes, et votre position ne part plus vers un serveur public. Si l'Overpass de la maison ne répond pas, les serveurs publics prennent le relais comme avant. Il faut le réglage `OVERPASS_LOCAL` dans la configuration de la carte.
