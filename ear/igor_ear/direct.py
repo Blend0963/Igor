@@ -82,17 +82,17 @@ class Direct:
                     log.info("Le mur n'est pas prévenu de l'écoute (%s)", err)
         threading.Thread(target=call, daemon=True).start()
 
-    def ask(self, text: str) -> str:
-        """La réponse d'Igor à la phrase entendue ; DirectError si le cœur ne répond pas."""
+    def ask(self, text: str, extra: dict | None = None) -> str:
+        """La réponse d'Igor à la phrase entendue ; DirectError si le cœur ne répond pas. `extra` : `locuteur`, `sans_nom`."""
         try:
-            return self.site.demander(text)
+            return self.site.demander(text, extra=extra) if extra else self.site.demander(text)
         except SiteErreur as err:
             raise DirectError(f"{err} (statut {err.statut})") from err
 
-    def ask_flux(self, text: str, au_fil: Callable[[str], None]) -> str:
+    def ask_flux(self, text: str, au_fil: Callable[[str], None], extra: dict | None = None) -> str:
         """0.96.0 : la réponse au fil de l'écriture (`au_fil` pour chaque morceau) ; DirectError si le cœur ne répond pas."""
         try:
-            return self.site.demander_flux(text, au_fil)
+            return self.site.demander_flux(text, au_fil, extra=extra) if extra else self.site.demander_flux(text, au_fil)
         except SiteErreur as err:
             raise DirectError(f"{err} (statut {err.statut})") from err
 
@@ -182,7 +182,8 @@ class Direct:
 
 
 def act_direct(direct: Direct, audio, transcribe: Callable, speak: Callable[[str], None], fallback: Callable,
-               clock: Callable[[], float] = time.monotonic, diction: Callable[[], object] | None = None):
+               clock: Callable[[], float] = time.monotonic, diction: Callable[[], object] | None = None,
+               extra: dict | None = None):
     """Une phrase pour Igor par le chemin direct. `transcribe(audio)` : le texte (Whisper, ici) ; `speak(texte)` : la dit ;
     `fallback(audio)` : le chemin de Home Assistant, pris pour CETTE phrase si le direct échoue avant la réponse
     (réseau, 5xx, refus, rien entendu). Une fois la réponse reçue, on ne redemande rien (une action ne se fait pas deux fois)."""
@@ -190,12 +191,12 @@ def act_direct(direct: Direct, audio, transcribe: Callable, speak: Callable[[str
 
     started = clock()
     if diction is not None:
-        return _act_direct_flux(direct, audio, transcribe, fallback, clock, diction(), started)
+        return _act_direct_flux(direct, audio, transcribe, fallback, clock, diction(), started, extra)
     try:
         text = str(getattr(transcribe(audio), "text", "") or "").strip()
         if not text:
             raise DirectError("rien transcrit")
-        answer = direct.ask(text)
+        answer = direct.ask(text, extra=extra) if extra else direct.ask(text)
     except Exception as err:  # noqa: BLE001 - la phrase n'est pas perdue : Home Assistant la prend
         log.warning("Direct route failed (%s); this sentence goes through Home Assistant", err)
         return fallback(audio)
@@ -211,7 +212,7 @@ def act_direct(direct: Direct, audio, transcribe: Callable, speak: Callable[[str
 
 
 def _act_direct_flux(direct: Direct, audio, transcribe: Callable, fallback: Callable, clock: Callable[[], float],
-                     vive, started: float):
+                     vive, started: float, extra: dict | None = None):
     """0.96.0 : la réponse est dite pendant qu'elle s'écrit (`vive` : speech.Diction). Une coupure AVANT le moindre
     texte repasse par Home Assistant ; après, jamais (l'ordre est peut-être déjà fait : on ne le redemande pas)."""
     from .listener import Outcome
@@ -221,7 +222,7 @@ def _act_direct_flux(direct: Direct, audio, transcribe: Callable, fallback: Call
         text = str(getattr(transcribe(audio), "text", "") or "").strip()
         if not text:
             raise DirectError("rien transcrit")
-        answer = direct.ask_flux(text, vive.push)
+        answer = direct.ask_flux(text, vive.push, extra=extra) if extra else direct.ask_flux(text, vive.push)
     except Exception as err:  # noqa: BLE001
         if not vive.started:
             log.warning("Direct route failed (%s); this sentence goes through Home Assistant", err)

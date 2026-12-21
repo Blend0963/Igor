@@ -1,0 +1,4 @@
+# Facultatif : l'empreinte de la voix (igor_ear/locuteur.py, `python -m igor_ear apprendre-voix`).
+# Sans ce paquet, l'oreille marche exactement comme avant. Le modèle ResNet34 de WeSpeaker est téléchargé
+# par `apprendre-voix` (fichier public des versions de sherpa-onnx), sur le processeur.
+sherpa-onnx>=1.10

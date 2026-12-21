@@ -91,6 +91,23 @@ route = "home_assistant"
 site = ""                      # le site d'Igor, sans https://, ex. "igor.example.org" (route = "direct")
 device_dir = "~/.local/state/igor-ear/site"   # etat.json et cle.pem, écrits par l'appairage
 player = []                    # vide : ffplay lisant le MP3 sur l'entrée standard
+# Les mots d'arrêt dits sans le nom : « stop », « arrête », « tais-toi », « chut », « ça suffit »,
+# « c'est bon » (et « merci » pendant qu'Igor parle), pendant qu'Igor parle, juste après sa réponse et en
+# discussion. Igor se tait tout de suite et le cœur abandonne le tour. Pendant qu'Igor parle, le micro reste
+# ouvert pour ces mots seuls (route "direct"), même si « Couper la parole » est éteint au cœur.
+mots_arret = true
+
+[voix]
+# Qui parle ? L'empreinte de la voix (facultative : pip install -r requirements-voix.txt, puis
+# `python -m igor_ear apprendre-voix`). Seules des empreintes (des nombres) sont gardées, sur cette machine.
+# Chaque demande au cœur porte alors la note de la voix (observation) ; `effacer-voix` l'oublie.
+empreinte = true
+# modele = "~/.local/share/igor-ear/modeles/wespeaker_en_voxceleb_resnet34_LM.onnx"
+# dossier = "~/.local/state/igor-ear/voix"
+# Ordres sans « Igor » (éteint par défaut) : seulement si la voix est reconnue (note >= seuil_ordres) ET que
+# le juge du mode "smart" y voit un ordre pour la maison. Le cœur revérifie avec son propre réglage.
+ordres_sans_nom = false
+seuil_ordres = 0.50
 
 [machine]
 # This machine's AMD graphics card (load, temperature, video memory) sent to
