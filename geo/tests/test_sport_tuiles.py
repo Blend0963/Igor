@@ -29,7 +29,7 @@ def test_cases_couvrent_la_france():
 
 def test_requete_case_toutes_les_familles():
     q = T.requete_case((45.0, 5.5, 45.5, 6.0))
-    assert "[timeout:900]" in q and "out tags geom;" in q and "(45.0000,5.5000,45.5000,6.0000)" in q
+    assert "[timeout:900]" in q and "out geom;" in q and "out tags" not in q and "(45.0000,5.5000,45.5000,6.0000)" in q
     for v in T.FAMILLES:
         assert v in q
 

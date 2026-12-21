@@ -10,6 +10,11 @@
 - **Une mémoire commune** : ce que vous dites ou écrivez à Igor depuis le téléphone, l'autoradio, ou à la maison quand votre voix est reconnue, va dans une seule mémoire. Un fil de discussion où « Mémoire partagée » est cochée connaît en plus vos 3 derniers échanges des 2 dernières heures. Au premier démarrage, les souvenirs du téléphone et de l'autoradio y sont recopiés (rien n'est effacé, rien de ce que l'oreille a entendu n'est repris).
 - **L'alarme sur votre téléphone, avec photos** : dès que l'alarme se déclenche, une notification urgente part sur votre téléphone, puis 3 clichés de la caméra (au déclenchement, 5 s et 10 s après), gardés 24 heures. Choisissez l'alarme et la caméra dans « Réglages d'Igor ». Il faut la nouvelle version de l'application.
 
+## 0.101.1 — Les courses d'Igor Sport arrivent enfin
+
+- **La carte Igor Sport ne trouvait aucune course, ni aucun parcours de rando ou de vélo** : la question posée à OpenStreetMap demandait le nom de chaque parcours, mais pas les chemins qui le composent ; sans eux, Igor ne savait pas où il passait et n'en gardait aucun. Elle les demande maintenant. Essai sur l'Overpass de la maison : autour de Paris, 487 parcours retenus au lieu de 0 ; en Touraine, 262 au lieu de 0.
+- **Les départs se fabriquent la nuit (3 h 30)** : une fois cette version installée, la carte se remplit à la fabrication suivante (environ une heure pour la France, sur l'Overpass de la maison). Les pistes de ski et la page « Sorties » (kayak, rando…) profitent de la même correction, tout de suite.
+
 ## 0.101.0 — Le mode discussion, sans mots-clés
 
 - **Discuter avec Igor sans répéter son nom, naturellement** : plus de phrase magique (« on discute », « merci, c'est tout »). Dites-le comme vous voulez (« discutons un peu », « tu peux rester à l'écoute ? », « c'est bon, laisse-moi ») : Igor comprend de lui-même qu'il faut ouvrir ou fermer la discussion. Une seule règle fixe : après 2 minutes sans vous entendre, la discussion se ferme.

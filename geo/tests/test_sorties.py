@@ -76,7 +76,7 @@ def test_gpx_contient_un_trkpt_par_point_et_echappe_le_nom():
 
 def test_kayak_demande_route_canoe():
     q = S.requete("kayak", (45.0, 5.6, 45.2, 5.8))
-    assert 'route"~"^(canoe)$"' in q and "out tags geom" in q
+    assert 'route"~"^(canoe)$"' in q and "out geom" in q and "out tags" not in q
     assert 'route"~"^(hiking|foot)$"' in S.requete("randonnee", (45.0, 5.6, 45.2, 5.8))
 
 
