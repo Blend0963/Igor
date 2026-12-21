@@ -35,6 +35,10 @@ Ce n'est PAS une demande à Igor (non) :
 - un récit ou un passé : « J'ai fermé les volets ce matin. »
 - un constat, une plainte ou une réflexion : « Cette lampe ne marche plus. », « Il faudrait acheter du pain. »
 
+Quand on te donne ce qu'Igor vient de dire : la dernière phrase est aussi pour Igor (oui) si elle lui répond ou
+continue cet échange (« c'est un peu cher », « et demain ? », « non, plutôt le soir »), même sans être une demande ;
+pas si elle s'adresse visiblement à une personne présente ou parle d'autre chose.
+
 Réponds uniquement en JSON : {"pour_igor": true} ou {"pour_igor": false}."""
 
 
@@ -45,9 +49,10 @@ class Judge:
         self.timeout = timeout
         self._failed = False
 
-    def __call__(self, context: list[tuple[float, str]], text: str) -> bool | None:
-        """True or False; None when the model cannot be reached or answers nonsense."""
+    def __call__(self, context: list[tuple[float, str]], text: str, igor: str | None = None) -> bool | None:
+        """True or False; None when the model cannot be reached or answers nonsense. `igor` : ce qu'Igor vient de dire."""
         lines = "\n".join(f"- (il y a {round(ago)} s) {said}" for ago, said in context) or "- (aucune)"
+        dit = f"Igor vient de dire : « {igor[:600]} »\n\n" if igor else ""
         body = json.dumps({
             "model": self.model,
             "stream": False,
@@ -56,7 +61,7 @@ class Judge:
             "options": {"temperature": 0, "num_predict": 16},
             "messages": [
                 {"role": "system", "content": PROMPT},
-                {"role": "user", "content": f"Phrases entendues juste avant :\n{lines}\n\nDernière phrase : « {text} »"},
+                {"role": "user", "content": f"Phrases entendues juste avant :\n{lines}\n\n{dit}Dernière phrase : « {text} »"},
             ],
         }).encode()
         request = urllib.request.Request(self.url, data=body, method="POST",

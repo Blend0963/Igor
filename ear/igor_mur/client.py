@@ -156,6 +156,16 @@ class Site:
         """« Igor » vient d'être entendu : le mur passe en écoute."""
         self._appel("POST", "/site/app/igor/ecoute", b"{}")
 
+    def discussion(self, actif: bool, reste_s: float, fin, vu: int):
+        """Le mode discussion de l'oreille (croquis 160) : son état au cœur ; rend l'ordre en attente, ou None."""
+        corps = {"actif": bool(actif), "reste_s": max(0.0, min(300.0, float(reste_s)))}
+        if fin in ("voix", "silence", "mur"):
+            corps["fin"] = fin
+        corps["vu"] = max(0, int(vu))
+        reponse = self._appel("POST", "/site/app/igor/discussion", json.dumps(corps, separators=(",", ":")).encode())
+        ordre = reponse.get("ordre")
+        return ordre if isinstance(ordre, dict) else None
+
     def demander(self, texte: str) -> str:
         """La phrase entendue, au cœur d'Igor (style de la voix de la maison) ; rend sa réponse."""
         corps = json.dumps({"text": texte, "voix": True}, separators=(",", ":"), ensure_ascii=False).encode()

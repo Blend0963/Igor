@@ -83,6 +83,17 @@ def test_judge_says_yes_and_sees_the_context(ollama):
     assert "allume la lumière" in body["messages"][1]["content"]
 
 
+def test_judge_sees_igor_s_last_answer(ollama):
+    answer["content"] = '{"pour_igor": true}'
+    judge = Judge(ollama, "m")
+    assert judge([], "c'est un peu cher", igor="Environ 80 euros en TGV.") is True
+    content = asked["body"]["messages"][1]["content"]
+    assert "Environ 80 euros en TGV." in content and "c'est un peu cher" in content
+    assert "répond" in asked["body"]["messages"][0]["content"]
+    judge([], "allume la lumière")
+    assert "Igor vient de dire" not in asked["body"]["messages"][1]["content"]
+
+
 def test_judge_says_no_or_nonsense(ollama):
     judge = Judge(ollama, "m")
     answer["content"] = '{"pour_igor": false}'

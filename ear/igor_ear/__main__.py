@@ -488,6 +488,12 @@ def run(settings: Settings) -> None:
     if settings.act and settings.satellite and settings.ha_url and settings.ha_token:
         threading.Thread(target=wall_button, args=(settings, say, listener), daemon=True).start()
 
+    if settings.act and direct is not None:
+        # Le mode discussion (croquis 160) : l'état au cœur, l'ordre d'Igor ou du mur en retour (chemin direct seulement).
+        from .discussion_coeur import RapportDiscussion
+        threading.Thread(target=RapportDiscussion(direct.site, listener, say).boucle, daemon=True,
+                         name="discussion").start()
+
     def worker() -> None:
         last_prune = time.monotonic()
         while True:
@@ -734,7 +740,7 @@ def wall_button(settings: Settings, say, listener) -> None:
         except Exception as err:  # noqa: BLE001 - it listens all the same
             log.info("Could not say %r: %s", message, err)
         if discussion:
-            # Le mode discussion : plus de nom à dire, jusqu'à « merci » ou 2 min de silence.
+            # Le mode discussion : plus de nom à dire, jusqu'à ce qu'Igor comprenne qu'on conclut, ou 2 min de silence.
             listener.start_discussion()
         else:
             listener.listen_now(max(settings.followup_seconds, 8.0) + 2.0)

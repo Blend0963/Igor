@@ -24,7 +24,6 @@ A long sentence is not transcribed in full just to find the name: its first
 from __future__ import annotations
 
 import difflib
-import re
 import logging
 import time
 from collections import deque
@@ -81,21 +80,15 @@ MIN_LOGPROB = -1.0
 # name, only near certainty of no speech drops it.
 MAX_NO_SPEECH_NAME = 0.9
 
-# ----- le mode discussion (17 décembre 2026) -----
-# Ouvert à la voix (« Igor, on discute ? ») ou par le bouton du mur : chaque phrase est pour Igor, sans
-# le nom, dans la même conversation ; « merci » (ou « c'est tout »…) le termine, deux minutes de silence aussi.
+# ----- le mode discussion (17 décembre 2026 ; naturel depuis le 21 décembre, croquis 160) -----
+# Chaque phrase est pour Igor, sans le nom, dans la même conversation. Plus de mots-clés : c'est Igor qui
+# comprend (l'outil `mode_discussion` du cœur) qu'on veut bavarder ou qu'on conclut, ou le mur (appui long sur
+# « Demander à Igor », puis « Finir la discussion ») ; l'oreille reçoit l'ordre du cœur (__main__.discussion_coeur).
+# Seule règle fixe : deux minutes sans phrase la terminent.
 DISCUSSION_SECONDES = 120.0
-_DEBUT = re.compile(r"\b(mode discussion|on discute|discutons|on bavarde|parlons un peu|on parle un peu)\b")
-_FIN = re.compile(r"^(merci( beaucoup| bien)?|c ?est tout|c ?est bon|fin de (la )?discussion|au revoir|a plus tard|bonne nuit)$")
-
-
-def debut_discussion(text: str) -> bool:
-    return bool(_DEBUT.search(normalize(text)))
-
-
-def fin_discussion(text: str, names: tuple[str, ...] = ("igor",)) -> bool:
-    words = [w for w in normalize(text).replace(",", " ").replace("'", " ").split() if w not in names]
-    return len(words) <= 4 and bool(_FIN.match(" ".join(words)))
+# Après une réponse d'Igor qui n'est pas une question : pendant ces secondes, une phrase sans le nom est montrée
+# au juge (mode « smart ») avec ce qu'Igor vient de dire ; s'il dit qu'elle lui répond, elle part à Igor.
+SUITE_SECONDES = 15.0
 
 
 @dataclass
@@ -174,6 +167,11 @@ class Listener:
         self._take_until = float("-inf")
         self._conversation: str | None = None
         self._discussion_until = float("-inf")
+        # Pourquoi la dernière discussion s'est finie (« voix », « mur », « silence ») : rapporté au cœur, pour le mur.
+        self._discussion_fin: str | None = None
+        # La dernière réponse d'Igor et la fin de la fenêtre où une phrase peut y répondre (le juge en décide).
+        self._suite_until = float("-inf")
+        self._igor_answer = ""
 
     def _hear(self, audio: np.ndarray):
         if len(audio) <= LONG_S * RATE:
@@ -207,20 +205,36 @@ class Listener:
             self.on_heard(True, seconds)
 
     def start_discussion(self) -> None:
-        """Le mode discussion : chaque phrase est pour Igor, sans le nom, jusqu'à « merci » ou 2 min de silence."""
+        """Le mode discussion : chaque phrase est pour Igor, sans le nom, jusqu'à l'ordre de fin ou 2 min de silence."""
         self._discussion_until = self.clock() + DISCUSSION_SECONDES
+        self._discussion_fin = None
         self._armed, self._armed_until = None, float("-inf")
         log.info("Discussion mode: every sentence is for Igor for %.0f s", DISCUSSION_SECONDES)
         if self.on_heard is not None:
             self.on_heard(True, DISCUSSION_SECONDES)
 
-    def stop_discussion(self) -> None:
+    def stop_discussion(self, fin: str = "voix") -> None:
+        if self._discussion_until > float("-inf") and self.clock() <= self._discussion_until:
+            self._discussion_fin = fin
         self._discussion_until = float("-inf")
         self._followup_until = float("-inf")
         self._conversation = None
         log.info("Discussion mode: ended")
         if self.on_heard is not None:
             self.on_heard(False, None)
+
+    def etat_discussion(self) -> tuple[bool, float, str | None]:
+        """(en discussion, secondes de silence qui restent, pourquoi la dernière s'est finie) : rapporté au cœur."""
+        now = self.clock()
+        if self._discussion_until > float("-inf") and now > self._discussion_until:
+            # Deux minutes sans phrase : la discussion est finie.
+            self._discussion_until = float("-inf")
+            self._discussion_fin = "silence"
+            self._conversation = None
+            log.info("Discussion mode: two minutes of silence, ended")
+        if self._discussion_until > float("-inf"):
+            return True, round(self._discussion_until - now, 1), None
+        return False, 0.0, self._discussion_fin
 
     def take_next(self, seconds: float = 30.0) -> None:
         """0.96.0 (coupure.py) : la prochaine phrase a coupé la parole à Igor ; elle est pour lui, sans le nom,
@@ -313,20 +327,25 @@ class Listener:
     def _remember(self, now: float, text: str) -> None:
         self._recent.append((now, text))
 
-    def _ask_judge(self, now: float, text: str, entry: dict) -> tuple[bool, str]:
-        """Smart mode, a sentence without the name: the local AI decides."""
-        if not self.rules.looks_like_request(text):
+    def _ask_judge(self, now: float, text: str, entry: dict, igor: str | None = None) -> tuple[bool, str]:
+        """Smart mode, a sentence without the name: the local AI decides. `igor`: what Igor just answered, when the
+        sentence comes in the window after it (SUITE_SECONDES); it is then judged even if it is no request."""
+        if igor is None and not self.rules.looks_like_request(text):
             return False, "not_addressed"
         if not self.judge_allowed():
             return False, "media_playing"
         context = [(now - t, said) for t, said in self._recent if now - t <= CONTEXT_SECONDS]
         started = self.clock()
-        verdict = self.judge(context, text)
+        verdict = self.judge(context, text, igor=igor) if igor is not None else self.judge(context, text)
+        if igor is not None:
+            entry["suite"] = True
         entry["judge_s"] = round(self.clock() - started, 2)
         entry["judge"] = verdict
         if not verdict:
             return False, "judged_not_for_igor" if verdict is False else "judge_unavailable"
-        return (True, "smart") if self.judge_acts else (False, "smart_would_act")
+        if not self.judge_acts:
+            return False, "smart_would_act"
+        return True, "suite" if igor is not None else "smart"
 
     def _answer_like(self, text: str) -> bool:
         """An order, a question, or a short answer to Igor ("oui", "le salon")."""
@@ -410,12 +429,6 @@ class Listener:
             text = echo[1]
         if noise:
             accepted, reason = False, "noise"
-        elif discussion and fin_discussion(text, self.rules._plain_names):
-            # « Merci » : la discussion se termine, rien n'est envoyé.
-            self.stop_discussion()
-            entry.update(accepted=False, reason="discussion_end", text=text)
-            self._remember(now, text)
-            return entry
         elif (strict and (armed or (followup_open and not self.rules.name.search(normalize(text))))
               and not self._answer_like(text)):
             # Said without the name while a television sounds, in Igor's
@@ -429,9 +442,6 @@ class Listener:
             accepted, reason = decision.accepted, decision.reason
             if discussion and reason == "followup":
                 reason = "discussion"
-            if accepted and reason == "name" and not discussion and debut_discussion(text):
-                self.start_discussion()
-                discussion = True
             if reason == "near_name" and strict:
                 accepted, reason = False, "near_name_media"
             elif reason == "near_name":
@@ -465,7 +475,8 @@ class Listener:
                 self._remember(now, text)
                 return entry
             if not accepted and reason == "not_addressed" and self.judge is not None:
-                accepted, reason = self._ask_judge(now, text, entry)
+                suite = began <= self._suite_until and bool(self._igor_answer)
+                accepted, reason = self._ask_judge(now, text, entry, self._igor_answer if suite else None)
         if not noise:
             self._armed = None
             self._remember(now, text)
@@ -508,7 +519,7 @@ class Listener:
         entry["sent_s"] = round(len(send) / RATE, 2)
 
         # Act: the audio itself goes to Igor through the Assist pipeline.
-        conversation = self._conversation if reason in ("followup", "discussion") or (discussion and self._conversation) else None
+        conversation = self._conversation if reason in ("followup", "discussion", "suite") or (discussion and self._conversation) else None
         outcome = self.act(send, conversation)
         entry.update(sent=True, voxtral=outcome.heard, answer=outcome.speech)
         if outcome.error:
@@ -518,7 +529,11 @@ class Listener:
         called = reason == "name" and not strict and self.rules.short_call(text)
         if called:
             entry["short_call"] = True
-        if discussion and self._discussion_until > float("-inf"):
+        # Une réponse d'Igor : une phrase dite juste après sans le nom peut y répondre (le juge en décide).
+        self._igor_answer = (outcome.speech or "").strip()[:600]
+        self._suite_until = self.clock() + SUITE_SECONDES if self._igor_answer else float("-inf")
+        # En discussion au début de la phrase, ou ouverte pendant le tour (l'outil d'Igor) ; fermée pendant le tour : -inf.
+        if self._discussion_until >= began:
             # La discussion continue : la conversation est gardée, les deux minutes repartent après la réponse.
             self._discussion_until = self.clock() + DISCUSSION_SECONDES
             self._conversation = outcome.conversation_id or self._conversation
@@ -535,5 +550,6 @@ class Listener:
                 self.on_heard(True, self.followup_seconds)
         else:
             self._followup_until = float("-inf")
-            self._conversation = None
+            # La conversation est gardée pour une suite comprise par le juge (SUITE_SECONDES).
+            self._conversation = outcome.conversation_id if self._igor_answer else None
         return entry
