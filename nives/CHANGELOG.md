@@ -1,3 +1,8 @@
+## 0.99.4 — Les passages des transports en direct
+
+- **Les heures des prochains passages d'Île-de-France sont maintenant celles du moment** : Igor les lit dans le suivi en temps réel d'Île-de-France Mobilités (les mêmes que les écrans des quais), et plus dans les horaires prévus. Fini le « dans 5 min » pour un train déjà passé. Ailleurs, et si le suivi en direct ne répond pas, Igor reprend les horaires d'avant. Il faut la clé PRIM dans les réglages de la carte.
+- **Les minutes se recomptent sur l'écran** : chaque passage porte son heure, l'application refait le compte toutes les 5 secondes et retire les passages partis ; les passages sont relus toutes les 20 secondes. Il faut la nouvelle version de l'application.
+
 ## 0.99.3 — Le son de la télé à la voix de la maison
 
 - **« Baisse le son de la télé de 10 % », « coupe le son », « monte la télé », « à combien est la télé ? »** marchent maintenant à la voix de la maison. Igor répondait que l'entité de la télé n'existait pas : la partie d'Igor qui agit dans la maison ne connaissait pas le réglage du son (celui de la machine du son) et cherchait la télé dans Home Assistant. Il faut que le son de la maison soit réglé dans les réglages d'Igor, comme pour le mur.
