@@ -21,9 +21,10 @@ from typing import Any
 
 Z = 11
 # The shape of what is kept: squares kept by an older Igor (without the
-# buses; 3: without the stations of the lines mapped with platforms only)
-# are fetched again.
-VERSION = 3
+# buses; 3: without the stations of the lines mapped with platforms only;
+# 4: asked with « out tags geom », which never gives a relation's members:
+# no rail station nor rail line at all, the buses alone) are fetched again.
+VERSION = 4
 KEEP_S = 30 * 86400
 EMPTY_KEEP_S = 30 * 86400
 MODES = ("subway", "light_rail", "tram", "train", "monorail")
@@ -54,9 +55,13 @@ def query(b: tuple[float, float, float, float]) -> str:
     w, s, e, n = b
     # The rail lines with their shape; the bus lines without (far too many
     # to draw): their stops alone, each badged with the lines that call there.
-    return (f'[out:json][timeout:170];relation["route"~"^({"|".join(MODES)})$"]({s},{w},{n},{e});'
-            f"out tags geom({s},{w},{n},{e});"
-            f'relation["route"~"^(bus|trolleybus)$"]({s},{w},{n},{e})->.b;.b out body;node(r.b)({s},{w},{n},{e});out skel;')
+    # The rail relations come with their members (« out body »: « out tags geom »
+    # never writes them, 21 December 2026), their ways inside the square with
+    # their shape and their stops apart; parse() joins them by id.
+    bb = f"({s},{w},{n},{e})"
+    return (f'[out:json][timeout:170];relation["route"~"^({"|".join(MODES)})$"]{bb}->.r;.r out body;'
+            f"way(r.r){bb};out geom{bb};node(r.r){bb};out skel;"
+            f'relation["route"~"^(bus|trolleybus)$"]{bb}->.b;.b out body;node(r.b){bb};out skel;')
 
 
 def _dist(a: list[float], b: list[float]) -> float:
@@ -124,6 +129,9 @@ def parse(elements: list[dict]) -> dict[str, Any]:
     lines, stops = [], []
     nodes = {el["id"]: [round(el["lon"], 6), round(el["lat"], 6)] for el in elements or []
              if isinstance(el, dict) and el.get("type") == "node" and "lat" in el and "lon" in el and "id" in el}
+    # The ways of the rail lines, given apart with their shape (« out geom »).
+    ways = {el["id"]: el["geometry"] for el in elements or []
+            if isinstance(el, dict) and el.get("type") == "way" and "id" in el and isinstance(el.get("geometry"), list)}
     for el in elements or []:
         if not isinstance(el, dict) or el.get("type") != "relation":
             continue
@@ -147,19 +155,25 @@ def parse(elements: list[dict]) -> dict[str, Any]:
                  "name": str(t.get("name") or "")[:90], "net": str(t.get("network") or "")[:40]}
         geo, own, platforms = [], [], []
         for m in el.get("members") or []:
+            if not isinstance(m, dict):
+                continue
             role = str(m.get("role") or "")
-            if m.get("type") == "way" and m.get("geometry") and not role.startswith("platform"):
-                pts = thin([[round(g["lon"], 6), round(g["lat"], 6)] for g in m["geometry"] if isinstance(g, dict) and "lat" in g and "lon" in g])
+            # A member's shape or place: written in it (an older answer), or given apart by its id.
+            shape = m.get("geometry") or (ways.get(m.get("ref")) if m.get("type") == "way" else None)
+            at = ([round(m["lon"], 6), round(m["lat"], 6)] if "lat" in m and "lon" in m
+                  else nodes.get(m.get("ref")) if m.get("type") == "node" else None)
+            if m.get("type") == "way" and shape and not role.startswith("platform"):
+                pts = thin([[round(g["lon"], 6), round(g["lat"], 6)] for g in shape if isinstance(g, dict) and "lat" in g and "lon" in g])
                 if len(pts) > 1:
                     geo.append(pts)
-            elif m.get("type") == "node" and "lat" in m and "lon" in m and role.startswith("stop"):
-                own.append(([round(m["lon"], 6), round(m["lat"], 6)], props))
+            elif m.get("type") == "node" and at and role.startswith("stop"):
+                own.append((at, props))
             elif role.startswith("platform"):
                 # Kept aside: a line mapped with platforms only (no « stop ») gets its stations from them.
-                if m.get("type") == "node" and "lat" in m and "lon" in m:
-                    platforms.append(([round(m["lon"], 6), round(m["lat"], 6)], props))
-                elif m.get("type") == "way" and m.get("geometry"):
-                    pts = [g for g in m["geometry"] if isinstance(g, dict) and "lat" in g and "lon" in g]
+                if m.get("type") == "node" and at:
+                    platforms.append((at, props))
+                elif m.get("type") == "way" and shape:
+                    pts = [g for g in shape if isinstance(g, dict) and "lat" in g and "lon" in g]
                     if pts:
                         platforms.append(([round(sum(g["lon"] for g in pts) / len(pts), 6),
                                            round(sum(g["lat"] for g in pts) / len(pts), 6)], props))
