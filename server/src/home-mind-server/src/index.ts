@@ -710,9 +710,12 @@ if (siteRolesFile && siteProxies.length) {
       const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, auFil?: (texte: string) => void) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         // L7 : la voix du téléphone personnel connaît ce qui vient d'être dit à la maison (llm/contexte-oral.ts).
+        const roleDuTour = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
+        // Un autoradio, ou le téléphone de la personne : les outils de la voiture passent par son téléphone (llm/voiture-outils.ts).
+        const voiture = roleDuTour?.vehicle === true || roleDuTour?.phone === "tout";
         const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, pieces, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }), auFil ? { onChunk: auFil } : undefined);
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);

@@ -119,7 +119,7 @@ export class LLMClient implements IChatEngine {
     const santePour = request.santePour && request.santePour === userId && !request.unattended && !request.fromDevice ? request.santePour : undefined;
     // Les notes : seulement pour la personne du tour elle-même (llm/notes-outils.ts).
     const notesPour = request.notesPour && request.notesPour === userId && !request.unattended && !request.fromDevice ? request.notesPour : undefined;
-    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true, ...(santePour ? { santePour } : {}), ...(notesPour ? { notesPour } : {}), ...(request.son === true ? { son: true } : {}) };
+    const toolCtx: ToolContext = { conversationId: effectiveConversationId, turnId, userId: scope.factBucket, memory: this.memory, ownerId: userId, isThread: scope.isThread, unattended: request.unattended === true, fromDevice: request.fromDevice, noLongTermMemory: !scope.facts, codeMode: request.codeMode, actions: [], deviceId: request.deviceId, userMessage: message, ecouteMusique: request.ecouteMusique === true, ...(request.voiturePour ? { voiturePour: request.voiturePour } : {}), ...(santePour ? { santePour } : {}), ...(notesPour ? { notesPour } : {}), ...(request.son === true ? { son: true } : {}) };
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
     if (compositeur) toolCtx.compositeur = compositeur;
@@ -238,7 +238,7 @@ export class LLMClient implements IChatEngine {
     }
 
     events.onTurn?.();
-    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true };
+    const turnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute (llm/musique-outil.ts).
     const tools = withPhoneTools([...filterTools(HA_TOOLS, turnPolicy), ...toAnthropicTools(outilsMusique(turnPolicy)), ...toAnthropicTools(outilsSante(turnPolicy)), ...toAnthropicTools(outilsNotes(turnPolicy)), ...toAnthropicTools(outilsAgenda(turnPolicy)), ...toAnthropicTools(outilsMontreRentrer(turnPolicy)), ...toAnthropicTools(outilsAutoradioDeezer(turnPolicy)), ...toAnthropicTools(outilsMusiquesReconnues(turnPolicy)), ...toAnthropicTools(outilsSon(turnPolicy)), ...toAnthropicTools(outilsMur(request, turnPolicy)), ...(compositeur ? toAnthropicTools(outilsPieces(request, turnPolicy)) : [])], filterTools(phoneToolsFor(getPhoneAccess(), request.deviceId, userId), turnPolicy), (t) => t.name, toAnthropicTools);

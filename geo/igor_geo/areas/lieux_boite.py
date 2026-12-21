@@ -3,7 +3,7 @@ regardée, n'importe où dans le monde, avec leur nom complet (`GET /geo/places/
 
 La bibliothèque de lieux (`places/near`) n'est plus fabriquée sans l'option `places_build` :
 cette route demande à Overpass, à la demande, les lieux des sortes voulues dans la boîte,
-avec le même client que les sentiers et les lignes (`relais.fetch`, miroirs de `places.OVERPASS`,
+avec le même client que les sentiers et les lignes (`relais.fetch`, l'Overpass de la maison d'abord puis les miroirs de `places.OVERPASS`,
 jamais de redirection, réponse plafonnée). Si Overpass ne répond pas et que la clé TomTom est
 là, la recherche par catégorie de TomTom sert de secours (la clé reste côté serveur).
 
@@ -40,6 +40,7 @@ CAP = 16 * relais.MB       # réponse d'Overpass lue au plus
 OVERPASS_QL_TIMEOUT = 8    # s, dit à Overpass ([timeout:…])
 OVERPASS_TRY_S = 8.0       # s, une demande à un miroir
 OVERPASS_BUDGET_S = 11.0   # s, tous les miroirs ensemble
+OVERPASS_MAISON_S = 9.0    # s, l'Overpass de la maison (OVERPASS_LOCAL) : d'abord, et plus de temps qu'un miroir
 TOMTOM_BUDGET_S = 4.0      # s, le secours TomTom
 QUEUE_S = 3.0              # s, l'attente d'une place quand deux recherches sont déjà en cours
 GRID = 0.01                # la boîte gardée en cache : arrondie vers l'extérieur à 0,01°
@@ -315,13 +316,14 @@ async def _overpass_once(geo, b: tuple[float, float, float, float], sortes: list
     st = _state(geo)
     q = build_query(b, sortes)
     loop = asyncio.get_running_loop()
-    for _ in range(len(P.OVERPASS)):
+    for url in relais.overpass_ordre(st):
         left = deadline - loop.time()
         if left < 1.0:
             break
-        url = P.OVERPASS[st["mirror"] % len(P.OVERPASS)]
+        maison = relais.est_maison(url)
         try:
-            status, _h, body = await relais.fetch(geo, "POST", url, data={"data": q}, cap=CAP, timeout=min(OVERPASS_TRY_S, left))
+            status, _h, body = await relais.fetch(geo, "POST", url, data={"data": q}, cap=CAP,
+                                                  timeout=min(OVERPASS_MAISON_S if maison else OVERPASS_TRY_S, left))
             if status == 200:
                 data = await asyncio.to_thread(json.loads, body)
                 remark = str(data.get("remark") or "") if isinstance(data, dict) else "?"
@@ -332,7 +334,8 @@ async def _overpass_once(geo, b: tuple[float, float, float, float], sortes: list
             geo.diag("lieux_boite", False, f"Overpass {url.split('/')[2]} a répondu {status}")
         except NET_ERRORS as err:
             geo.diag("lieux_boite", False, f"Overpass {url.split('/')[2]} injoignable ({type(err).__name__})")
-        st["mirror"] += 1
+        if not maison:
+            st["mirror"] += 1
     return None
 
 

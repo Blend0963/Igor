@@ -402,7 +402,8 @@ export const HOME_EXTRA_TOOLS: ToolDefinition[] = [
     parameters: {
       type: "object",
       properties: {
-        kind: { type: "string", description: "What to look for, in a word: fuel, charging, rest, toilets, hospital, pharmacy, atm, supermarket, restaurant, cafe, car_wash, car_repair, parking." },
+        kind: { type: "string", description: "What to look for, in a word: fuel, charging, rest, toilets, hospital, pharmacy, atm, supermarket, restaurant, cafe, bakery, car_wash, car_repair, parking." },
+        q: { type: "string", description: "A brand or a name, when the driver names one (« un McDo », « une station Total »): as heard, a few words." },
       },
       required: ["kind"],
     },

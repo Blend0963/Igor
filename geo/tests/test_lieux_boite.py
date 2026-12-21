@@ -470,3 +470,60 @@ def test_tomtom_one_bad_place_is_skipped(data_dir):
     got = run(LB.from_tomtom(g, (45.755, 4.825, 45.77, 4.845), ["pharmacy"]))
     assert [p["name"] for p in got] == ["Bonne"]
     assert voiture.car_client(g) is g.store["car_client"]
+
+
+# ----- l'Overpass de la maison d'abord (catalogue Overpass A1, 21 déc. 2026) -----
+MAISON = "http://overpass/api/interpreter"
+
+
+def test_box_demande_d_abord_la_maison(data_dir, monkeypatch):
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, _pharmacies()))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await _box(c, f"bbox={BOX}&s=pharmacy")
+            assert st == 200 and b["source"] == "overpass" and len(b["places"]) == 2
+        finally:
+            await c.close()
+    run(go())
+    assert [u for _, u, _ in net.calls] == [MAISON]
+
+
+def test_box_maison_en_panne_puis_un_miroir(data_dir, monkeypatch):
+    import places as P
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(502, "x") if u == MAISON else FakeResponse(200, _pharmacies()))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            st, b = await _box(c, f"bbox={BOX}&s=pharmacy")
+            assert st == 200 and len(b["places"]) == 2
+        finally:
+            await c.close()
+    run(go())
+    urls = [u for _, u, _ in net.calls]
+    assert urls[0] == MAISON and urls[1] in P.OVERPASS and len(urls) == 2
+
+
+def test_box_la_maison_a_plus_de_temps_qu_un_miroir(data_dir, monkeypatch):
+    from igor_geo.areas import lieux_boite
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, _pharmacies()))
+
+    async def go():
+        c = await client_for(g)
+        try:
+            await _box(c, f"bbox={BOX}&s=pharmacy")
+        finally:
+            await c.close()
+    run(go())
+    assert net.calls[0][2]["timeout"].total > lieux_boite.OVERPASS_TRY_S

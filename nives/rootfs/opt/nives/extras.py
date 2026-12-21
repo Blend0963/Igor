@@ -19,6 +19,7 @@ import re
 import unicodedata
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FSQ_URL = "https://places-api.foursquare.com/places/search"
 FSQ_VERSION = "2025-06-17"
@@ -230,7 +231,13 @@ def parse_departures(body: Any, limit: int = 60, mode: str | None = None, par_li
     la limite. Puis [par_ligne] passages au plus par ligne et direction, pour que toutes les lignes tiennent."""
     if not isinstance(body, dict):
         return {"departures": []}
-    now = _when((body.get("context") or {}).get("current_datetime")) or datetime.now()
+    ctx = body.get("context") or {}
+    now = _when(ctx.get("current_datetime")) or datetime.now()
+    # Les heures de Navitia sont locales : `at` (ms) avec le fuseau du contexte, pour que l'appareil recompte les minutes.
+    try:
+        fuseau = ZoneInfo(str(ctx.get("timezone") or "Europe/Paris"))
+    except (ValueError, KeyError, ZoneInfoNotFoundError):
+        fuseau = ZoneInfo("Europe/Paris")
     out = []
     for d in body.get("departures") or []:
         if not isinstance(d, dict):
@@ -250,6 +257,7 @@ def parse_departures(body: Any, limit: int = 60, mode: str | None = None, par_li
             "text_color": "#" + str(info.get("text_color") or "ffffff")[:6],
             "direction": re.sub(r"\s*\(.*?\)\s*$", "", str(info.get("direction") or ""))[:60],
             "time": t.strftime("%H:%M"),
+            "at": int(t.replace(tzinfo=fuseau).timestamp() * 1000),
             "min": max(0, round((t - now).total_seconds() / 60)),
             "realtime": status == "realtime",
             "delay": delay if delay > 0 else 0,
@@ -287,7 +295,12 @@ def parse_lines(body: Any, mode: str | None = None) -> list[dict[str, Any]]:
         if not code or (garde and m not in garde) or (m, code) in vus:
             continue
         vus.add((m, code))
-        out.append({"mode": m, "line": code, "color": "#" + str(l.get("color") or "6e8494")[:6], "text_color": "#" + str(l.get("text_color") or "ffffff")[:6]})
+        ligne = {"mode": m, "line": code, "color": "#" + str(l.get("color") or "6e8494")[:6], "text_color": "#" + str(l.get("text_color") or "ffffff")[:6]}
+        # Le code d'IDFM de la ligne (« line:IDFM:C01742 » → « C01742 ») : il relie les passages en direct (siri_idfm).
+        m_ref = re.match(r"^line:IDFM:(C\d{3,8})$", str(l.get("id") or ""))
+        if m_ref:
+            ligne["ref"] = m_ref.group(1)
+        out.append(ligne)
     return out
 
 

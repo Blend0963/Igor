@@ -37,7 +37,9 @@ export interface DeviceReach {
 
 /** The only tools of a device turn. */
 const DEVICE_TOOLS = new Set([
-  // Not the car's tools: they read where the car is and rewrite its route with Igor's own reach, outside any role.
+  // Les outils de la voiture (croquis 157) : seulement pour un autoradio ou le téléphone de la personne (TurnPolicy.voiture,
+  // llm/tool-policy.ts) ; ils passent alors par le téléphone du même propriétaire (llm/voiture-outils.ts).
+  "car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop",
   "call_service", "get_state", "get_entities", "search_entities", "get_history", "get_statistics", "web_search",
   // Les sources publiques d'Igor (sources/outils.ts) : titres, cours, texte d'un article rendu par l'une d'elles ; rien dans la maison.
   "actualites", "bourse", "lire_article",

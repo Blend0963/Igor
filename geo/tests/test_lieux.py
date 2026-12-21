@@ -272,3 +272,64 @@ def test_background_loops_start_and_stop_quietly(data_dir):
         assert g.tasks == []
     run(go())
     assert net.calls == []
+
+
+# ----- l'Overpass de la maison d'abord (catalogue Overpass A1, 21 déc. 2026) -----
+MAISON = "http://overpass/api/interpreter"
+
+
+def test_trail_fetch_demande_d_abord_la_maison(data_dir, monkeypatch):
+    import trails as T
+    from igor_geo.areas import lieux
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, _trails_overpass()))
+    assert run(lieux.trail_fetch(g, "10/518/352", T.tile_bbox(10, 518, 352))) is not None
+    assert [u for _, u, _ in net.calls] == [MAISON]
+
+
+def test_trail_fetch_maison_en_panne_puis_les_miroirs(data_dir, monkeypatch):
+    import places as P
+    import trails as T
+    from igor_geo.areas import lieux
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(504, "x"))
+    assert run(lieux.trail_fetch(g, "10/518/352", T.tile_bbox(10, 518, 352))) is None
+    assert [u for _, u, _ in net.calls] == [MAISON, *P.OVERPASS]
+
+
+def test_transit_fill_demande_d_abord_la_maison(data_dir, monkeypatch):
+    from igor_geo.areas import lieux
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(200, _transit_overpass()))
+    assert run(lieux.transit_fill(g, "11/1037/704")) is True
+    assert [u for _, u, _ in net.calls] == [MAISON]
+
+
+def test_places_step_demande_d_abord_la_maison(data_dir, monkeypatch):
+    from igor_geo.areas import lieux
+    from igor_geo.core import Geo
+    monkeypatch.setenv("OVERPASS_LOCAL", MAISON)
+    g = Geo(data_dir)
+    db = lieux.places_db(g)
+    db.seed([(2.25, 48.75, 2.5, 49.0)])
+    net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": []}))
+    run(lieux.places_step(g, db, {"mirror": 0, "pause": 5.0}))
+    assert [u for _, u, _ in net.calls] == [MAISON]
+
+
+def test_sans_maison_rien_ne_change(data_dir, monkeypatch):
+    import places as P
+    import trails as T
+    from igor_geo.areas import lieux
+    from igor_geo.core import Geo
+    monkeypatch.delenv("OVERPASS_LOCAL", raising=False)
+    g = Geo(data_dir)
+    net = install(g, lambda m, u, kw: FakeResponse(504, "x"))
+    run(lieux.trail_fetch(g, "10/518/352", T.tile_bbox(10, 518, 352)))
+    assert [u for _, u, _ in net.calls] == list(P.OVERPASS)

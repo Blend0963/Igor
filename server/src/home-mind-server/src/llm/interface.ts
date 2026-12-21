@@ -58,6 +58,11 @@ export interface ChatRequest {
    */
   ecouteMusique?: boolean;
   /**
+   * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit
+   * (`vehicle`) or a `phone: "tout"` device with an owner. Only then may a device turn use the car's tools.
+   */
+  voiturePour?: string;
+  /**
    * The person whose watch's health log this turn may read (llm/sante-outils.ts): set by askFromDevice
    * for a `phone: "tout"` device, and by a site thread of the signed-in person. Used only when equal to
    * `userId`; never set for Assist, EAR, a wall, a tablet, a car or a scheduled task.

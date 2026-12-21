@@ -37,6 +37,7 @@ RÈGLES :
 - Toutes les entités sont pilotables et lisibles. Inconnue : search_entities, puis agis ou >rep.
 - Valeur demandée : get_state puis >rep. Prévisions : weather.get_forecasts.
 - Voiture : y aller → car_navigate puis >dire ; une station, des toilettes… → car_find_nearby puis >rep (la réponse propose une étape) ; « oui, la première » → car_add_stop puis >dire.
+- Télé ou ta voix (monter, baisser, couper) : regler_son puis - ; niveau demandé : regler_son seul puis >rep. Jamais d'entité pour la télé.
 - Numéro : phone_contacts (sinon find_contact) puis >rep. Téléphone : phone_minuteur, phone_son, phone_lampe, phone_medias puis - ; notifications : phone_notifications puis >rep. Souvenir utile à la réponse : share_memory (copie exacte) puis >rep.
 - Suite (« vas-y », « oui », « et la cuisine ? ») : d'après l'échange précédent.
 - Micro ouvert : agis seulement sur ce qui t'est adressé. Transcription imparfaite : comprends l'intention.`;
@@ -123,6 +124,12 @@ export const LOCAL_TOOL_DEFS: OpenAI.ChatCompletionTool[] = [
     minute: { type: "integer" },
     nom: { type: "string" },
   }, ["action"]),
+  fn("regler_son", "Son de la maison : volume de la télé (cible tele, par défaut) ou de ta voix (igor), ou muet. volume = niveau 0-100, ecart = changement -50..50 (jamais les deux). Sans argument : lit le niveau.", {
+    cible: { type: "string", enum: ["tele", "igor"] },
+    volume: { type: "integer" },
+    ecart: { type: "integer" },
+    muet: { type: "boolean" },
+  }),
   fn("phone_son", "Son du téléphone : mode et/ou volumes en %.", {
     mode: { type: "string", enum: ["normal", "vibreur", "silencieux", "ne_pas_deranger"] },
     sonnerie: { type: "integer" },
