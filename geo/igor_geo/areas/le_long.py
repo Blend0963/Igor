@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from typing import Any
 
@@ -260,20 +261,23 @@ async def route_le_long(geo, data):
 
 # ----- l'état d'Overpass (planche C du croquis 157) -----
 
-def _etat_fichier(dossier) -> tuple[list[str] | None, dict | None]:
-    """`pays` et `disque` de l'état d'Overpass ; rien d'autre. Le fichier est `overpass-etat.json` du dossier d'igor-geo
+_DEPUIS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+
+
+def _etat_fichier(dossier) -> tuple[list[str] | None, dict | None, dict | None]:
+    """`pays`, `disque` et `construction` ({depuis: AAAA-MM-JJTHH:MM} ou None) de l'état d'Overpass ; rien d'autre. Le fichier est `overpass-etat.json` du dossier d'igor-geo
     (écrit chaque quart d'heure par la minuterie de vm-igor, `etat-overpass.sh`), ou celui que nomme `OVERPASS_ETAT`."""
     chemin = os.environ.get("OVERPASS_ETAT") or str(dossier / "overpass-etat.json")
     try:
         with open(chemin, "rb") as f:
             raw = f.read(ETAT_MAX + 1)
         if len(raw) > ETAT_MAX:
-            return None, None
+            return None, None, None
         d = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
-        return None, None
+        return None, None, None
     if not isinstance(d, dict):
-        return None, None
+        return None, None, None
     pays = d.get("pays")
     pays = [str(p)[:40] for p in pays if isinstance(p, str)][:50] if isinstance(pays, list) else None
     disque = d.get("disque")
@@ -282,7 +286,10 @@ def _etat_fichier(dossier) -> tuple[list[str] | None, dict | None]:
                   if isinstance(disque.get(k), (int, float)) and math.isfinite(disque[k])} or None
     else:
         disque = None
-    return pays, disque
+    c = d.get("construction")
+    depuis = c.get("depuis") if isinstance(c, dict) else None
+    construction = {"depuis": depuis} if isinstance(depuis, str) and _DEPUIS.fullmatch(depuis) else None
+    return pays, disque, construction
 
 
 @REGISTRY.route("GET", "/geo/overpass/etat", level="site")
@@ -305,6 +312,6 @@ async def overpass_etat(geo, request):
                 donnees = txt if txt and all(c.isalnum() or c in "-:TZ." for c in txt) else None
         except NET_ERRORS:
             pass
-    pays, disque = await asyncio.to_thread(_etat_fichier, geo.data_dir)
+    pays, disque, construction = await asyncio.to_thread(_etat_fichier, geo.data_dir)
     return web.json_response({"ok": True, "repond": repond, "ms": ms, "donnees_du": donnees, "part_maison": compteurs(geo),
-                              "pays": pays, "disque": disque})
+                              "pays": pays, "disque": disque, "construction": construction})

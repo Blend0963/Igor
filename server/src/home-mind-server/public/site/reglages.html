@@ -49,6 +49,13 @@
   .seg button[aria-pressed="true"] { background: var(--fg); color: #161513; } .seg button:disabled[aria-pressed="true"] { opacity: 0.55; }
   .f.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .f.row .m { margin: 2px 0 0; } .m.err { color: var(--red); }
   .hist .when { font-family: Rubik, Barlow, sans-serif; color: var(--dim); font-size: 13.5px; min-width: 120px; }
+  .ov-l { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15.5px; }
+  .ov-l:first-child { border-top: 0; padding-top: 0; }
+  .ov-v { font-family: Rubik, Barlow, sans-serif; text-align: right; } .ov-v.ok { color: var(--green); } .ov-v.ko { color: #e8776f; }
+  .ov-v.attente { color: var(--amber); } .ov-v.dim { color: var(--dim); } .ov-note { margin: 0 0 10px; }
+  .ov-barre { display: flex; height: 10px; border-radius: 5px; background: var(--card2); overflow: hidden; margin: 2px 0 8px; }
+  .ov-barre i { display: block; height: 100%; background: #7fd3e6; }
+  .ov-barre i.res { background: repeating-linear-gradient(135deg, #4b6670 0 4px, transparent 4px 8px); }
 </style>
 </head>
 <body>
@@ -76,6 +83,10 @@
     <h2>Le mur</h2>
     <div id="mur-msg" class="err" role="status"></div>
     <div id="mur-form"></div>
+  </section>
+  <section id="overpass" hidden>
+    <h2>Overpass de la maison</h2>
+    <div id="overpass-etat"></div>
   </section>
   <h2>Clés des services</h2>
   <div id="msg" role="status"></div>
@@ -157,5 +168,6 @@
 <script src="/site/reglages-coeur.js"></script>
 <script src="/site/reglages-modeles.js"></script>
 <script src="/site/reglages-mur.js"></script>
+<script src="/site/reglages-overpass.js"></script>
 </body>
 </html>

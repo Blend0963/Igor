@@ -231,3 +231,23 @@ def test_etat_lu_dans_le_dossier_d_igor_geo(data_dir, monkeypatch):
             await c.close()
     st, b = run(go())
     assert st == 200 and b["pays"] == ["France"] and b["disque"] == {"utilise_go": 61.5, "libre_go": 80, "total_go": 147}
+
+
+def test_etat_construction_en_cours(data_dir, monkeypatch):
+    """« construction » : seulement {depuis: AAAA-MM-JJTHH:MM} bien formé ; sinon null."""
+    monkeypatch.delenv("OVERPASS_ETAT", raising=False)
+    g, _ = _geo(data_dir, monkeypatch, lambda m, u, kw: FakeResponse(200, {}), maison=False)
+    fichier = g.data_dir / "overpass-etat.json"
+
+    async def lire():
+        c = await client_for(g)
+        try:
+            r = await c.get("/geo/overpass/etat", headers=H("site"))
+            return await r.json()
+        finally:
+            await c.close()
+    fichier.write_text('{"pays": ["france"], "construction": {"depuis": "2026-12-21T07:45", "pid": 12}}')
+    assert run(lire())["construction"] == {"depuis": "2026-12-21T07:45"}
+    for faux in ('null', '{"depuis": "<script>"}', '"oui"', '{"depuis": 3}'):
+        fichier.write_text('{"construction": %s}' % faux)
+        assert run(lire())["construction"] is None

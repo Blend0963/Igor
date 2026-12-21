@@ -13,6 +13,7 @@
  * Appareil signé (site/app-router.ts), rôle `admin` seulement :
  *   GET    /site/app/reglages/cles
  *   POST   /site/app/reglages/cles          { name, value | null } (null ou "" efface)
+ * Et, au même droit, en lecture seule : GET …/reglages/overpass (site/overpass-etat.ts).
  *
  * Les clés sont écrites, jamais relues : aucune réponse ni aucune ligne du journal ne
  * porte une valeur, un morceau de valeur ou sa longueur. Chaque changement est noté
@@ -20,6 +21,7 @@
  */
 import { json, Router, type NextFunction, type Request, type Response } from "express";
 import type { GeoRelay } from "./geo-relay.js";
+import { etatOverpass } from "./overpass-etat.js";
 import type { HaGate } from "./router.js";
 import type { Identity, Role } from "./roles.js";
 import type { Device } from "./devices.js";
@@ -140,6 +142,11 @@ export function siteSettingsRouter(deps: KeysDeps): Router {
   const send = (res: Response, a: Answer) => res.status(a.status).json(a.body);
 
   router.get("/cles", async (req: Asked, res: Response) => send(res, await listKeys(deps, who(req))));
+  // « Overpass de la maison » (site/overpass-etat.ts) : lecture seule, même droit que les clés.
+  router.get("/overpass", async (req: Asked, res: Response) => {
+    const a = await etatOverpass(deps.relay, who(req));
+    res.status(a.status).json(a.body);
+  });
   router.put("/cles/:name", json({ limit: KEYS_MAX_BODY }), async (req: Asked, res: Response) => {
     const value = (req.body as { value?: unknown } | undefined)?.value;
     if (typeof value !== "string" || !value.trim()) {
@@ -179,6 +186,12 @@ export function appSettingsRoutes(router: Router, deps: KeysDeps & { bodyOf: (re
     const d = admin(req, res);
     if (!d) return;
     const a = await listKeys(deps, `device:${d.id}|${req.role!.name}`);
+    res.status(a.status).json(a.body);
+  });
+  router.get("/reglages/overpass", async (req: Signed, res: Response) => {
+    const d = admin(req, res);
+    if (!d) return;
+    const a = await etatOverpass(deps.relay, `device:${d.id}|${req.role!.name}`);
     res.status(a.status).json(a.body);
   });
   router.post("/reglages/cles", async (req: Signed, res: Response) => {
