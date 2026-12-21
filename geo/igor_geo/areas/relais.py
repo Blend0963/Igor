@@ -9,6 +9,8 @@ PRIM, SNCF, IGN, Open-Meteo, Météo-France, Wikipédia, Wikidata, Wikimedia Com
 """
 from __future__ import annotations
 
+import ipaddress
+import os
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -88,8 +90,81 @@ def _wiki(netloc: str) -> bool:
 
 
 def allowed(url: str, extra_host: str | None = None) -> bool:
+    local = overpass_local()
+    if local is not None and url in (local, overpass_local_timestamp(local)):
+        return True
     h = _host(url)
     return h is not None and (h[1] in FIXED_HOSTS or _wiki(h[1]) or (extra_host is not None and h[1] == extra_host.lower()))
+
+
+# L'Overpass de la maison (carte Igor Sport, conception du 20 décembre 2026) : réglage `OVERPASS_LOCAL` de geo.env,
+# relu à chaque appel. http seulement vers une adresse privée écrite en chiffres (10/8, 172.16/12, 192.168/16) ou
+# un nom sans point (un conteneur du même réseau Docker, comme `overpass`, résolu par Docker) ; https vers une telle adresse ou un nom local (sans point, ou en .lan, .local,
+# .internal, .home.arpa) ; jamais localhost, ni identifiant, ni autre chemin que /api/interpreter. Essayé en premier ;
+# les miroirs publics restent en secours.
+_RESEAUX_PRIVES = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+_NOM_LOCAL = re.compile(r"^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$")
+
+
+def _ip_privee(hote: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(hote)
+    except ValueError:
+        return False
+    return ip.version == 4 and any(ip in n for n in _RESEAUX_PRIVES)
+
+
+def _nom_local(hote: str) -> bool:
+    if hote == "localhost" or not _NOM_LOCAL.match(hote) or hote.replace(".", "").isdigit():
+        return False
+    return "." not in hote or hote.endswith((".lan", ".local", ".internal", ".home.arpa"))
+
+
+def overpass_local() -> str | None:
+    """L'adresse de l'Overpass de la maison, ou None (absente, ou refusée par la règle ci-dessus)."""
+    v = os.environ.get("OVERPASS_LOCAL", "").strip()
+    if not v or len(v) > 200:
+        return None
+    try:
+        u = urlsplit(v)
+        port = u.port
+    except ValueError:
+        return None
+    hote = (u.hostname or "").lower()
+    if u.username is not None or u.password is not None or u.path != "/api/interpreter" or u.query or u.fragment:
+        return None
+    if port is not None and not 1 <= port <= 65535:
+        return None
+    if u.scheme == "http" and (_ip_privee(hote) or (_nom_local(hote) and "." not in hote)):
+        return v
+    if u.scheme == "https" and (_ip_privee(hote) or _nom_local(hote)):
+        return v
+    return None
+
+
+def overpass_local_timestamp(local: str | None = None) -> str | None:
+    """L'adresse de la date des données de l'Overpass de la maison (`/api/timestamp`), ou None."""
+    local = local or overpass_local()
+    return local[: -len("/interpreter")] + "/timestamp" if local else None
+
+
+def overpass_ordre(st: dict | None = None, sans_maison: bool = False) -> list[str]:
+    """La maison d'abord (sauf `sans_maison`), puis les miroirs publics à partir de `st["mirror"]`
+    (celui qui a répondu en dernier). Un échec de la maison ne fait pas tourner les miroirs."""
+    m = list(P.OVERPASS)
+    k = (st or {}).get("mirror", 0) % len(m)
+    local = None if sans_maison else overpass_local()
+    return ([local] if local else []) + m[k:] + m[:k]
+
+
+def est_maison(url: str) -> bool:
+    return url not in P.OVERPASS
+
+
+def overpass_urls() -> list[str]:
+    """Les Overpass à essayer, dans l'ordre : celui de la maison, puis les miroirs publics."""
+    local = overpass_local()
+    return ([local] if local else []) + list(P.OVERPASS)
 
 
 def nextcloud_host(base_url: str) -> str | None:

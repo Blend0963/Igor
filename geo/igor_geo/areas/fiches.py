@@ -17,6 +17,7 @@ import aiohttp
 from aiohttp import web
 
 import extras as X
+import siri_idfm as SIRI
 
 from ..registry import REGISTRY
 from . import relais
@@ -221,7 +222,8 @@ async def transit(geo, request):
     if not src:
         return _ok({"ok": True, "enabled": False})
     ck = f"t{lat:.4f},{lon:.4f},{X.norm(name)},{mode}"
-    hit = cached(geo, ck, 30)
+    # 15 s : les passages changent vite (« dans 5 min » alors qu'il est passé, 21 décembre).
+    hit = cached(geo, ck, 15)
     if hit is not None:
         return _ok(hit)
     base, headers = src
@@ -255,13 +257,21 @@ async def transit(geo, request):
             return _ok(keep(geo, ck, {"ok": True, "enabled": True, "stop": None, "departures": []}))
         kind = stop.get("kind") or "stop_areas"
         deps = X.parse_departures(await ask(*X.departures_path(stop["id"], kind)), mode=mode)
-        lk = f"l{stop['id']},{mode}"
+        lk = f"l2{stop['id']},{mode}"
         lines = cached(geo, lk, 86400)
         if lines is None:
             try:
                 lines = keep(geo, lk, X.parse_lines(await ask(*X.lines_path(stop["id"], kind)), mode=mode))
             except (_Upstream, *NET_ERRORS):
                 lines = []  # sans la liste des lignes, les passages suffisent
+        direct = False
+        if which == "prim":
+            # Les passages en direct d'IDFM (SIRI Lite) remplacent ceux de Navitia quand ils répondent ; Navitia reste
+            # le repli et donne les perturbations.
+            vivants = await _passages_directs(geo, stop["id"], lines, headers)
+            if vivants:
+                deps = {**deps, "departures": vivants}
+                direct = True
         geo.diag(which, True, f"« {stop.get('name')} » : {len(deps['departures'])} départ(s), {len(lines)} ligne(s)")
     except _Upstream as err:
         return _ok({"ok": False, "enabled": True, "error": str(err)[:120]})
@@ -269,7 +279,26 @@ async def transit(geo, request):
         geo.diag(which, False, f"injoignable : {type(err).__name__} {err}")
         return _ok({"ok": False, "enabled": True, "error": str(err)[:120]})
     arret = {"id": stop["id"], "name": stop.get("name", "")}
-    return _ok(keep(geo, ck, {"ok": True, "enabled": True, "stop": arret, "source": which, "lines": lines, **deps}))
+    lignes = [{k: v for k, v in l.items() if k != "ref"} for l in lines]
+    return _ok(keep(geo, ck, {"ok": True, "enabled": True, "stop": arret, "source": which, "direct": direct, "lines": lignes, **deps}))
+
+
+async def _passages_directs(geo, stop_id: str, lines: list, headers: dict) -> list:
+    """Les prochains passages d'IDFM en direct pour cet arrêt ; [] s'ils ne répondent pas (le repli fait le reste)."""
+    ref = SIRI.monitoring_ref(stop_id)
+    if not ref or not any(isinstance(l, dict) and l.get("ref") for l in lines):
+        return []
+    try:
+        status, body, raw = await _get_json(geo, "GET", SIRI.STOP_MONITORING_URL, 8, params={"MonitoringRef": ref}, headers=headers)
+    except (*NET_ERRORS, ValueError) as err:
+        geo.diag("prim_direct", False, f"injoignable ou illisible : {type(err).__name__}")
+        return []
+    if status != 200:
+        geo.diag("prim_direct", False, f"HTTP {status} {relais.short(raw)}")
+        return []
+    got = SIRI.parse(body, lines, SIRI.now_utc())
+    geo.diag("prim_direct", True, f"{len(got)} passage(s) en direct")
+    return got
 
 
 @REGISTRY.route("POST", "/geo/elevation", level="carte")

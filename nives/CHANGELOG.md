@@ -5,6 +5,38 @@
 - **Pas d'action annoncée sans être faite** : s'il dit « je baisse les lumières », c'est qu'il le fait ; sinon il pose la question. Une réponse qui promettrait un geste impossible ou une action non faite n'est pas dite : Igor reformule une fois. « Je m'occupe du reste » est retiré.
 - **Des blagues variées** : chaque demande de blague reçoit un thème tiré au hasard (la cuisine, la montagne, les fromages…), au lieu de la même blague à chaque fois.
 
+## 0.100.0 — Igor en voiture : le long du trajet, et la voix qui guide pour de vrai
+
+- **« Trouve-moi une station sur la route », « un McDo sur le trajet », « une boulangerie ouverte quand on passera »** : pendant un guidage du téléphone, Igor cherche maintenant sur la route que vous suivez vraiment, sur les 150 prochains kilomètres. Pour chaque lieu, il sait à combien de kilomètres il est, le détour, s'il est sur l'autoroute (dans quelle aire), s'il sera ouvert à votre heure de passage (ou à quelle heure il ferme ou ouvre), et le prix du carburant. Vous pouvez nommer une enseigne. « Emmène-moi s'y » l'ajoute comme étape.
+- **« Sur le trajet » à l'autoradio** : un nouvel écran de l'autoradio montre les stations, bornes, aires et pauses (boulangeries, cafés, restos, toilettes) des 150 prochains kilomètres de la route du téléphone, ouverts à votre passage. Un appui sur « + » l'ajoute comme étape. Il faut la nouvelle version de l'application.
+- **La voix d'Igor guide le téléphone** : à l'autoradio ou au téléphone, « emmène-moi à … », « ajoute une étape à … », « arrête le guidage » et « on arrive quand ? » passent maintenant par le guidage du téléphone quand il est dans la voiture. Sans téléphone dans la voiture, rien ne change. Il faut la nouvelle version de l'application.
+- **La recherche passe d'abord par l'Overpass de la maison**, puis par les serveurs publics, puis par TomTom en dernier recours seulement : moins d'appels payants, et la route ne part plus d'abord vers un service public. La route du téléphone n'est gardée qu'en mémoire, jamais écrite, et oubliée à la fin du guidage.
+- **L'état de l'Overpass de la maison** : dans « Réglages d'Igor » (et sur le mur), une carte en lecture seule dit si l'Overpass de la maison répond et en combien de temps, de quand datent ses données, quels pays il porte, la place prise sur son disque (avec celle à garder pour le reconstruire), si une construction est en cours, et la part des recherches qu'il a servies ces 7 derniers jours. L'application le montre aussi dans les réglages de la carte. Les pays, le disque et la construction viennent du fichier `overpass-etat.json`, déposé dans le dossier d'`igor-geo` par une petite tâche de la machine d'Igor (toutes les 15 minutes) : aucun montage à ajouter.
+
+## 0.99.4 — Les passages des transports en direct
+
+- **Les heures des prochains passages d'Île-de-France sont maintenant celles du moment** : Igor les lit dans le suivi en temps réel d'Île-de-France Mobilités (les mêmes que les écrans des quais), et plus dans les horaires prévus. Fini le « dans 5 min » pour un train déjà passé. Ailleurs, et si le suivi en direct ne répond pas, Igor reprend les horaires d'avant. Il faut la clé PRIM dans les réglages de la carte.
+- **Les minutes se recomptent sur l'écran** : chaque passage porte son heure, l'application refait le compte toutes les 5 secondes et retire les passages partis ; les passages sont relus toutes les 20 secondes. Il faut la nouvelle version de l'application.
+
+## 0.99.3 — Le son de la télé à la voix de la maison
+
+- **« Baisse le son de la télé de 10 % », « coupe le son », « monte la télé », « à combien est la télé ? »** marchent maintenant à la voix de la maison. Igor répondait que l'entité de la télé n'existait pas : la partie d'Igor qui agit dans la maison ne connaissait pas le réglage du son (celui de la machine du son) et cherchait la télé dans Home Assistant. Il faut que le son de la maison soit réglé dans les réglages d'Igor, comme pour le mur.
+
+## 0.99.2 — Explorer cherche d'abord à la maison
+
+- **Les recherches de lieux d'Explorer passent d'abord par l'Overpass de la maison** (« pharmacie », « boulangerie »… dans la zone regardée), ainsi que les sentiers et les lignes de transport dessinés sur la carte. Plus rapide, sans limite de demandes, et votre position ne part plus vers un serveur public. Si l'Overpass de la maison ne répond pas, les serveurs publics prennent le relais comme avant. Il faut le réglage `OVERPASS_LOCAL` dans la configuration de la carte.
+
+## 0.99.1 — Le Bluetooth du mur ne perd plus l'adaptateur des casques
+
+- **Fin du message « Adaptateur des casques à régler sur la machine du son »** qui revenait pendant une recherche ou après un clic sur un appareil : dès qu'un appareil Bluetooth du voisinage était détecté, la machine du son n'arrivait plus à lire la liste des adaptateurs (un outil du système refusait certaines données annoncées par ces appareils). Elle la relit maintenant autrement, et l'appli Bluetooth du mur reste utilisable. Il faut mettre à jour la machine du son.
+- **L'Overpass de la maison s'écrit simplement** : `OVERPASS_LOCAL=http://overpass/api/interpreter` (le nom du conteneur) est maintenant accepté dans la configuration de la carte.
+
+## 0.99.0 — La carte Igor Sport façon jeu : tous les départs de France
+
+- **Tous les départs de course, de randonnée, de vélo, de ski et de kayak de France** sur la carte Igor Sport : une pastille colorée par discipline à chaque départ, regroupées de loin en bulles qui disent combien il y en a de chaque couleur, et le tracé qui apparaît en zoomant. Vos propres séances y sont aussi, et les courses que vous avez déjà faites passent en or. Il faut la nouvelle version de l'application.
+- **Les départs viennent de l'Overpass de la maison** (réglage `OVERPASS_LOCAL` dans la configuration de la carte) : la carte est fabriquée chaque nuit à la maison et ne dépend plus d'un serveur public. Tant qu'elle n'a pas été fabriquée, la carte le dit (« Les départs arrivent cette nuit ») au lieu d'une erreur.
+- **Fin de l'erreur « La carte a répondu 500 »** dans Sorties et Igor Sport : quand un serveur Overpass répond une page d'erreur au lieu de données, Igor passe au suivant au lieu de tomber en erreur.
+
 ## 0.98.5 — Les entrées de péage fermé, la fin du trajet sur le téléphone
 
 - **Les entrées de péage fermé sur la barre du trajet** : sur une autoroute à ticket, l'entrée où vous prenez le ticket apparaît maintenant sur la barre de l'autoradio (sans prix : il est payé à la sortie), en plus des gares où l'on paie. Il faut la nouvelle version de l'application.

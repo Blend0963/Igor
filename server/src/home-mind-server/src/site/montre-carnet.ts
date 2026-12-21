@@ -212,6 +212,8 @@ export class CarnetMontre {
       CREATE TABLE IF NOT EXISTS materiel_seance (id TEXT PRIMARY KEY, materiel TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS equipement_seance (id TEXT PRIMARY KEY, set_id TEXT, objets TEXT);
       CREATE TABLE IF NOT EXISTS set_prevu (jour TEXT NOT NULL, sport TEXT NOT NULL, set_id TEXT NOT NULL, PRIMARY KEY (jour, sport));
+      CREATE TABLE IF NOT EXISTS courses_faites (course TEXT NOT NULL, seance TEXT NOT NULL, debut INTEGER, PRIMARY KEY (course, seance));
+      CREATE TABLE IF NOT EXISTS courses_lues (seance TEXT PRIMARY KEY);
     `);
     this.migrerBoites();
   }
@@ -441,6 +443,8 @@ export class CarnetMontre {
       this.db.prepare("DELETE FROM materiel_seance WHERE id = ?").run(id);
       this.db.prepare("DELETE FROM equipement_seance WHERE id = ?").run(id);
       this.db.prepare("DELETE FROM mots WHERE cle = ?").run(`seance:${id}`);
+      this.db.prepare("DELETE FROM courses_faites WHERE seance = ?").run(id);
+      this.db.prepare("DELETE FROM courses_lues WHERE seance = ?").run(id);
       if (fitId) this.db.prepare("DELETE FROM fits WHERE id = ?").run(fitId);
     })();
     return true;
@@ -523,7 +527,7 @@ export class CarnetMontre {
 
   /** « Tout effacer » : le carnet entier de cette personne. */
   effacerTout(): void {
-    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos; DELETE FROM mots; DELETE FROM materiel_seance; DELETE FROM equipement_seance; DELETE FROM set_prevu;");
+    this.db.exec("DELETE FROM jours; DELETE FROM nuits; DELETE FROM seances; DELETE FROM fits; DELETE FROM reglages; DELETE FROM etiquettes; DELETE FROM bruts; DELETE FROM etat; DELETE FROM photos; DELETE FROM mots; DELETE FROM materiel_seance; DELETE FROM equipement_seance; DELETE FROM set_prevu; DELETE FROM courses_faites; DELETE FROM courses_lues;");
     this.db.exec("DROP TABLE IF EXISTS sport_sommets; DROP TABLE IF EXISTS sport_lues;");
     this.db.exec("VACUUM");
   }

@@ -43,7 +43,7 @@ export const FICHIERS_ONGLETS = [
   "fils.js", "memoire.js", "rappels.js", "couts.js", "journaux.js",
   "agenda.css", "agenda.js", "notes.css", "notes-titre.js", "notes.js",
   "sante.css", "sante.js", "activites.js", "activites.json", "sport.css", "sport-calculs.js", "sport-carte.js", "sport.js",
-  "reglages-coeur.js", "reglages-modeles.js", "reglages-mur.js", FEUILLE_MUR,
+  "reglages-coeur.js", "reglages-modeles.js", "reglages-mur.js", "reglages-overpass.js", FEUILLE_MUR,
 ] as const;
 /** Les pages qui dessinent une carte (Mapbox) : la politique de la carte, comme sur le site (index.ts). */
 const PAGES_CARTE = new Set(["sport"]);

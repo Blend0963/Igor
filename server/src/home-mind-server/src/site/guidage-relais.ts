@@ -260,6 +260,17 @@ export class GuidageRelais {
     return { etat: "ok", recu };
   }
 
+  /**
+   * La dernière trame de cette personne, fraîche (20 s) et de son téléphone toujours dans la voiture : pour les outils de
+   * la voiture (llm/voiture-outils.ts, `car_trip_status`). Jamais donnée ailleurs.
+   */
+  derniere(owner: string): TrameGuidage | undefined {
+    this.balaie(this.now());
+    const g = this.dernieres.get(owner);
+    const tel = g ? this.telephone(g.de) : undefined;
+    return g && tel && tel.owner === owner && this.dansLaVoiture(tel.id) ? g.data : undefined;
+  }
+
   /** Ce qui a plus de 20 s est oublié ; ce qui reste d'un appareil qui n'est plus actif aussi. */
   private balaie(now: number): void {
     for (const [owner, g] of this.dernieres) if (now - g.recueA >= GUIDAGE_FRAIS || now < g.recueA) this.dernieres.delete(owner);

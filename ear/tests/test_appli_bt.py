@@ -24,6 +24,41 @@ def v(t, d):
     return {"type": t, "data": d}
 
 
+def _q(x):
+    """Une chaîne comme busctl l'écrit : entre guillemets, échappée, octets non ASCII en octal."""
+    out = []
+    for b in x.encode("utf-8"):
+        c = chr(b)
+        out.append({'"': '\\"', "\\": "\\\\", "\n": "\\n", "\t": "\\t"}.get(c) or (c if 32 <= b < 127 else "\\%03o" % b))
+    return '"' + "".join(out) + '"'
+
+
+def _val_texte(t, d):
+    if t in ("s", "o", "g"):
+        return _q(d)
+    if t == "b":
+        return "true" if d else "false"
+    if t in "ynqiuxt":
+        return str(d)
+    if t == "as":
+        return " ".join([str(len(d))] + [_q(x) for x in d])
+    if t == "a{qv}":   # données fabricant : {id: ("ay", [octets])}
+        return " ".join([str(len(d))] + [f"{k} ay {len(o)} " + " ".join(map(str, o)) for k, o in d.items()])
+    raise AssertionError(t)
+
+
+def texte_busctl(objs):
+    """GetManagedObjects comme `busctl call` sans --json l'écrit."""
+    parts = ["a{oa{sa{sv}}}", str(len(objs))]
+    for path, ifaces in objs.items():
+        parts += [_q(path), str(len(ifaces))]
+        for iface, props in ifaces.items():
+            parts += [_q(iface), str(len(props))]
+            for k, var in props.items():
+                parts += [_q(k), var["type"], _val_texte(var["type"], var["data"])]
+    return " ".join(parts) + "\n"
+
+
 class Bluez:
     """BlueZ et PipeWire, simulés : hci0 = téléphone, hci1 = casques."""
 
@@ -36,6 +71,7 @@ class Bluez:
         self.sortie = 1
         self.moves = []
         self.fail = set()
+        self.json_casse = False   # busctl --json refuse (données fabricant a{qv}, systemd ≤ 255)
 
     def ajoute(self, ad, mac, nom, uuids, classe=None, icone=None, paired=False, connected=False, rssi=None, batterie=None):
         path = ad + "/dev_" + mac.replace(":", "_")
@@ -57,6 +93,8 @@ class Bluez:
                 props["Icon"] = v("s", d["Icon"])
             if d["RSSI"] is not None:
                 props["RSSI"] = v("n", d["RSSI"])
+            if d.get("Fabricant"):
+                props["ManufacturerData"] = v("a{qv}", d["Fabricant"])
             ifaces = {"org.bluez.Device1": props}
             if d["Batterie"] is not None:
                 ifaces["org.bluez.Battery1"] = {"Percentage": v("y", d["Batterie"])}
@@ -92,7 +130,10 @@ class Bluez:
             if args[0] in self.fail:
                 return False, ""
             if args == ["call", "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"]:
-                assert "--json=short" in cmd
+                if "--json=short" not in cmd:
+                    return True, texte_busctl(self.objets())
+                if self.json_casse:
+                    return False, ""
                 return True, json.dumps({"type": "a{oa{sa{sv}}}", "data": [self.objets()]})
             if args[0] == "set-property":
                 path, iface, prop, _, val = args[2:7]
@@ -382,3 +423,41 @@ def test_api_musique_remet_la_qualite(api):
     bz.profil[CASQUE] = "headset-head-unit"
     code, out = appel(a, "POST", "/son/bluetooth", {"action": "musique"})
     assert code == 200 and out["bluetooth"]["qualite"]["profil"] == "musique"
+
+
+# ----- busctl --json refusé (21 déc. 2026, vm-son) -----
+# systemd 255 : `busctl --json` échoue (« Failed to create new json object ») dès qu'un appareil
+# découvert porte des données fabricant (a{qv} : clés entières). Igor relit alors la sortie texte.
+VRAI_TEXTE = ('a{oa{sa{sv}}} 2 "/org/bluez/hci0" 1 "org.bluez.Adapter1" 3 "Address" s "18:69:45:F3:3D:8B" '
+              '"Powered" b true "Name" s "vm-son \\"#1\\" \\\\ \\303\\251\\nx" '
+              '"/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01" 2 "org.bluez.Device1" 5 "Address" s "AA:BB:CC:DD:EE:01" '
+              '"Class" u 2360344 "RSSI" n -61 "ManufacturerData" a{qv} 1 76 ay 2 1 2 '
+              '"ServiceData" a{sv} 1 "0000fe2c-0000-1000-8000-00805f9b34fb" ay 1 0 "org.bluez.Battery1" 1 "Percentage" y 80\n')
+
+
+def test_texte_de_busctl_lu():
+    objs = appli_bt.lire_texte_busctl(VRAI_TEXTE)
+    ad = objs["/org/bluez/hci0"]["org.bluez.Adapter1"]
+    assert ad["Address"] == "18:69:45:F3:3D:8B" and ad["Powered"] is True
+    assert ad["Name"] == 'vm-son "#1" \\ é\nx'
+    dev = objs["/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"]
+    assert dev["org.bluez.Device1"]["Class"] == 2360344 and dev["org.bluez.Device1"]["RSSI"] == -61
+    assert dev["org.bluez.Device1"]["ManufacturerData"] == {76: [1, 2]}
+    assert dev["org.bluez.Battery1"]["Percentage"] == 80
+
+
+@pytest.mark.parametrize("texte", ["", "rien", 'a{oa{sa{sv}}} 2 "/x" 1', 'a{oa{sa{sv}}} 1 "/x" 1 "i" 1 "k" zz 3',
+                                   'a{oa{sa{sv}}} 99999999 "/x"', 'a{oa{sa{sv}}} 1 "/x 0'])
+def test_texte_de_busctl_illisible_donne_vide(texte):
+    assert appli_bt.lire_texte_busctl(texte) == {}
+
+
+def test_json_refuse_l_adaptateur_reste_trouve(env):
+    so, bz, _ = env
+    bz.json_casse = True
+    bz.ajoute("/org/bluez/hci1", NOUVEAU, "Enceinte voisine", [A2DP], classe=0x240414, rssi=-70, )
+    bz.devs["/org/bluez/hci1/dev_" + NOUVEAU.replace(":", "_")]["Fabricant"] = {76: [1, 2, 3]}
+    objs = appli_bt.objets(so)
+    assert appli_bt.adaptateur(so, objs) == ("/org/bluez/hci1", CAS_AD)
+    noms = [d["Name"] for d in appli_bt._appareils(objs, "/org/bluez/hci1")]
+    assert "Casque d'essai" in noms and "Enceinte voisine" in noms

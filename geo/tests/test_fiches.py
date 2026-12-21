@@ -209,6 +209,57 @@ def test_transit_upstream_error(data_dir):
     assert g.diag_all()["prim"]["ok"] is False
 
 
+def test_transit_prim_reads_the_live_passages_then_falls_back(data_dir):
+    """En Île-de-France : les prochains passages en direct d'IDFM (SIRI Lite) remplacent ceux de Navitia ; s'ils ne
+    répondent pas, ceux de Navitia restent (« direct » faux). Le code d'IDFM des lignes ne sort jamais."""
+    from datetime import datetime, timedelta, timezone
+    import siri_idfm as S
+    maintenant = datetime.now(timezone.utc)
+    nearby = {"places_nearby": [{"embedded_type": "stop_area", "id": "stop_area:IDFM:71517", "name": "La Défense",
+                                 "stop_area": {"id": "stop_area:IDFM:71517", "name": "La Défense"}}]}
+    deps = {"context": {"current_datetime": "20261203T100000", "timezone": "Europe/Paris"}, "departures": [
+        {"display_informations": {"code": "A", "direction": "Cergy", "commercial_mode": "RER"},
+         "stop_date_time": {"departure_date_time": "20261203T100500", "data_freshness": "base_schedule"}}]}
+    lignes = {"lines": [{"id": "line:IDFM:C01742", "code": "A", "commercial_mode": {"name": "RER"}, "color": "E2231A"}]}
+    siri = {"Siri": {"ServiceDelivery": {"StopMonitoringDelivery": [{"MonitoredStopVisit": [
+        {"MonitoredVehicleJourney": {"LineRef": {"value": "STIF:Line::C01742:"}, "DestinationName": [{"value": "Cergy-le-Haut"}],
+                                     "MonitoredCall": {"ExpectedDepartureTime": (maintenant + timedelta(minutes=3)).isoformat()}}}]}]}}}
+    etat = {"siri": 200}
+    vus = []
+
+    def answer(m, u, kw):
+        vus.append((u, dict(kw.get("params") or {})))
+        if u == S.STOP_MONITORING_URL:
+            assert kw["headers"]["apikey"] == "PRIMKEY" and kw["params"] == {"MonitoringRef": "STIF:StopArea:SP:71517:"}
+            return FakeResponse(etat["siri"], siri if etat["siri"] == 200 else "panne")
+        if u.endswith("/places_nearby"):
+            return FakeResponse(200, nearby)
+        if u.endswith("/lines"):
+            return FakeResponse(200, lignes)
+        return FakeResponse(200, deps)
+    install(g := _geo(data_dir, prim_key="PRIMKEY"), answer)
+
+    async def go():
+        c = await client_for(g)
+        try:
+            b = await (await c.get("/geo/transit?lat=48.892&lon=2.238&name=La%20D%C3%A9fense&mode=rer", headers=H("carte"))).json()
+            assert b["ok"] is True and b["source"] == "prim" and b["direct"] is True
+            d = b["departures"][0]
+            assert d["line"] == "A" and d["direction"] == "Cergy-le-Haut" and d["realtime"] is True and d["min"] in (2, 3)
+            assert abs(d["at"] - int((maintenant + timedelta(minutes=3)).timestamp() * 1000)) < 2000
+            assert all("ref" not in l for l in b["lines"]) and "C01742" not in str(b)
+            # SIRI en panne (un autre arrêt demandé : rien de gardé) : les passages de Navitia, avec leur heure.
+            etat["siri"] = 503
+            b = await (await c.get("/geo/transit?lat=48.892&lon=2.238&name=Grande%20Arche&mode=rer", headers=H("carte"))).json()
+            assert b["ok"] is True and b["direct"] is False and b["departures"][0]["direction"] == "Cergy"
+            assert b["departures"][0]["at"] > 0
+        finally:
+            await c.close()
+    run(go())
+    assert any(u == S.STOP_MONITORING_URL for u, _ in vus)
+    assert g.diag_all()["prim_direct"]["ok"] is False
+
+
 def test_elevation(data_dir):
     import extras as X
     g = _geo(data_dir)
