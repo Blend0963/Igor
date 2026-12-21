@@ -47,6 +47,8 @@ export const RESTE_MAX_S = 300;
 
 export class EtatDiscussion {
   private ordre?: OrdreDiscussion & { a: number };
+  /** Dernier id donné. Les ids suivent l'horloge (ms) : après un redémarrage du cœur, un ordre neuf passe encore le
+   *  `vu` que l'oreille a gardé (un compteur reparti de 0 serait ignoré par elle jusqu'à rattraper son `vu`). */
   private n = 0;
   private rapport?: { actif: boolean; jusqua: number; a: number };
   private derniereFin?: { raison: FinDiscussion; a: number };
@@ -55,7 +57,8 @@ export class EtatDiscussion {
 
   /** Un ordre pour l'oreille (rend son id). */
   demander(actif: boolean, source: SourceOrdre): number {
-    this.ordre = { id: ++this.n, actif, source, a: this.now() };
+    this.n = Math.max(this.n + 1, Math.floor(this.now()));
+    this.ordre = { id: this.n, actif, source, a: this.now() };
     return this.n;
   }
 

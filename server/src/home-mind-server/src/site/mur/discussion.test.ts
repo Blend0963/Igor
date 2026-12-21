@@ -70,4 +70,20 @@ describe("EtatDiscussion", () => {
     e.rapporter({ actif: true, resteS: 0 });
     expect(e.lire().actif).toBe(false);
   });
+  it("après un redémarrage du cœur, un ordre neuf passe encore ce que l'oreille a déjà vu", () => {
+    const avant = new EtatDiscussion(() => 1_000_000);
+    avant.demander(true, "mur");
+    avant.demander(false, "mur");
+    const vu = avant.demander(true, "igor");
+    const apres = new EtatDiscussion(() => 1_000_000 + 30_000);
+    apres.rapporter({ actif: false, resteS: 0, vu });
+    const id = apres.demander(true, "mur");
+    expect(id).toBeGreaterThan(vu);
+    expect(apres.rapporter({ actif: false, resteS: 0, vu })).toMatchObject({ id, actif: true, source: "mur" });
+  });
+  it("deux ordres de la même milliseconde ont deux ids croissants", () => {
+    const e = new EtatDiscussion(() => 5_000);
+    const a = e.demander(true, "mur");
+    expect(e.demander(false, "mur")).toBeGreaterThan(a);
+  });
 });

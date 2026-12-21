@@ -65,9 +65,12 @@
     }
     function envoyer(actif) {
       envoi = true;
-      return t.poster(t.api + "/toile/discussion", { actif: actif }).catch(function () {}).then(function () {
-        // L'état réel arrive par `/toile/etat` (toutes les 2 s, l'oreille relève l'ordre en 2 s) : l'anneau plein attend 6 s au plus.
-        setTimeout(function () { envoi = false; anneau.hidden = true; anneau.className = "anneau"; }, 6000);
+      function vider() { envoi = false; anneau.hidden = true; anneau.className = "anneau"; }
+      return t.poster(t.api + "/toile/discussion", { actif: actif }).then(function (x) { return !!(x && x.ok); }, function () { return false; }).then(function (ok) {
+        // Refusé (pas d'oreille, clé retirée, trop d'ordres) : l'anneau se vide tout de suite. Accepté : l'état réel
+        // arrive par `/toile/etat` (toutes les 2 s, l'oreille relève l'ordre en 2 s) ; l'anneau plein attend 6 s au plus.
+        if (!ok) { vider(); return; }
+        setTimeout(vider, 6000);
       });
     }
     dem.addEventListener("pointerdown", function () {

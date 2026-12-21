@@ -206,7 +206,12 @@ class Listener:
 
     def start_discussion(self) -> None:
         """Le mode discussion : chaque phrase est pour Igor, sans le nom, jusqu'à l'ordre de fin ou 2 min de silence."""
-        self._discussion_until = self.clock() + DISCUSSION_SECONDES
+        now = self.clock()
+        # Loin de la dernière réponse d'Igor (hors de sa fenêtre de suite) : une conversation neuve, jamais celle
+        # d'il y a des heures. Ouverte pendant un tour, la conversation de ce tour est reprise à sa fin.
+        if now > self._suite_until:
+            self._conversation = None
+        self._discussion_until = now + DISCUSSION_SECONDES
         self._discussion_fin = None
         self._armed, self._armed_until = None, float("-inf")
         log.info("Discussion mode: every sentence is for Igor for %.0f s", DISCUSSION_SECONDES)

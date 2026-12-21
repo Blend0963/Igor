@@ -12,7 +12,9 @@ const browser = await chromium.launch();
 
 const DEBUT = new Date("2026-12-21T15:00:00");
 const ordres = [];
+let refus = 0;
 const routes = (p, m, corps) => {
+  if (p === "/toile/discussion" && m === "POST" && refus) return [refus, { error: "no ear" }];
   if (p === "/toile/discussion" && m === "POST") { ordres.push(typeof corps === "string" ? JSON.parse(corps) : corps || {}); return [200, { ok: true }]; }
   return undefined;
 };
@@ -91,6 +93,17 @@ await avancer(page, 2500, 500);
 check("fin par le silence : « Discussion terminée · 2 minutes sans vous entendre »", /2 minutes sans vous entendre/.test(await dansToile(page, `(r) => r.querySelector(".toast-disc").textContent`)));
 await capture(page, "discussion-4-silence.png");
 await avancer(page, 4500, 500);
+
+// ---------- un refus du cœur : l'anneau se vide tout de suite ----------
+refus = 409;
+const b1 = await centre(page, DEM);
+await page.mouse.move(b1.x, b1.y);
+await page.mouse.down();
+await avancer(page, 700, 100);
+await page.mouse.up();
+await avancer(page, 500, 100);
+check("ordre refusé par le cœur (409) : l'anneau se vide sans attendre", await dansToile(page, `(r) => r.querySelector(".barre .demande .anneau").hidden`));
+refus = 0;
 
 // ---------- sans l'oreille ----------
 site.etat = { mode: "veille", version: 6 };

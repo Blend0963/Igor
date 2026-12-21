@@ -734,12 +734,22 @@ describe("le mode discussion au mur (croquis 160)", () => {
     expect(await r.json()).toEqual({ ok: true });
     expect(discussion.rapporter({ actif: false, resteS: 0 })).toMatchObject({ actif: true, source: "mur" });
     b.etats.set("binary_sensor.igor_cle", "off");
-    expect((await post("/toile/discussion", { actif: false })).status).toBe(403);
+    // Clé retirée : le mur ne peut plus ouvrir, mais peut toujours fermer une discussion en cours.
+    expect((await post("/toile/discussion", { actif: true })).status).toBe(403);
+    expect((await post("/toile/discussion", { actif: false })).status).toBe(200);
     b.etats.set("binary_sensor.igor_cle", "on");
     roleCourant = VERROUILLE;
     expect((await post("/toile/discussion", { actif: false })).status).toBe(403);
     roleCourant = MUR;
     delete b.d.discussion;
     expect((await post("/toile/discussion", { actif: false })).status).toBe(503);
+  });
+  it("POST /toile/discussion : 6 ordres par minute au plus (chacun fait parler l'oreille)", async () => {
+    let t = Date.UTC(2026, 11, 12, 10, 0);
+    const discussion = new EtatDiscussion(() => t);
+    b.d.discussion = discussion;
+    discussion.rapporter({ actif: false, resteS: 0 });
+    for (let i = 0; i < 6; i++) expect((await post("/toile/discussion", { actif: i % 2 === 0 })).status).toBe(200);
+    expect((await post("/toile/discussion", { actif: true })).status).toBe(429);
   });
 });

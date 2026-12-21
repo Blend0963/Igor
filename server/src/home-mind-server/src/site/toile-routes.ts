@@ -19,8 +19,8 @@
  *   GET  /toile/etat → { mode, plan?, recent_id?, raison, version } ; un rôle sans `wall` (le mur
  *     verrouillé) ne reçoit que { mode: "verrou" | "alarme", version }. Pas de `recent_id` = non jetable
  *     (aucun Récent gardé pour ce plan : la page n'offre pas la corbeille).
- *   POST /toile/discussion {actif} → { ok } (rôle `wall`, clé `on`) : ouvre ou ferme le mode discussion de l'oreille
- *     (site/mur/discussion.ts) ; 409 sans oreille, 503 sans branchement. `GET /toile/etat` en rend l'état dans `discussion`.
+ *   POST /toile/discussion {actif} → { ok } (rôle `wall` ; ouvrir demande la clé `on`, fermer non) : ouvre ou ferme le
+ *     mode discussion de l'oreille (site/mur/discussion.ts) ; 409 sans oreille, 429 au-delà de 6 par minute, 503 sans branchement. `GET /toile/etat` en rend l'état dans `discussion`.
  *   POST /toile/touche → { ok } (rôle `wall`) : un geste garde la toile 5 min.
  *   GET  /toile/compteur → { aujourdhui, plafond, estimation_centimes } (rôle `wall`).
  * Une pièce `vignette` porte dans `donnees.config` la config de la carte dans le catalogue du rôle. La voix de
@@ -447,8 +447,11 @@ export function createToileRouter(d: ToileDeps): Router {
 
   // Le mode discussion (croquis 160) : l'appui long sur « Demander à Igor » l'ouvre, « Finir la discussion » le ferme.
   // Le mur ne fait que poser l'ordre ; ce qu'il montre ensuite est l'état rapporté par l'oreille. Rôle `wall`, clé `on`.
+  // Clé retirée : le mur ne peut plus ouvrir, mais peut toujours fermer (une discussion ouverte avant ne doit pas
+  // rester sans bouton). 6 ordres par minute au plus : chacun fait parler l'oreille.
+  const ordresMur: number[] = [];
   router.post("/toile/discussion", corps, (req: AvecRole, res: Response) => {
-    if (!estMur(req.role) || etatCle(d.readState) !== "on") {
+    if (!estMur(req.role)) {
       res.status(403).json({ error: "not allowed" });
       return;
     }
@@ -461,6 +464,17 @@ export function createToileRouter(d: ToileDeps): Router {
       res.status(400).json({ error: "bad request" });
       return;
     }
+    if (actif && etatCle(d.readState) !== "on") {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    const maintenant = Date.now();
+    while (ordresMur.length && maintenant - ordresMur[0] > 60_000) ordresMur.shift();
+    if (ordresMur.length >= 6) {
+      res.status(429).json({ error: "too soon" });
+      return;
+    }
+    ordresMur.push(maintenant);
     // Sans oreille, rien à ouvrir : le mur garde le geste d'un toucher.
     if (!d.discussion.presente()) {
       res.status(409).json({ error: "no ear" });

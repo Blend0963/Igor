@@ -137,3 +137,21 @@ def test_sans_juge_rien_ne_change():
     listener.handle(audio())
     clock.t = 3
     assert not listener.handle(audio())["accepted"]
+
+
+def test_une_discussion_ouverte_bien_plus_tard_repart_d_une_conversation_neuve():
+    listener, clock, sent, _ = make(["Igor, quelle heure est-il ?", "parlons cuisine"])
+    assert listener.handle(audio())["sent"]
+    clock.t = 3600
+    listener.start_discussion()
+    assert listener.handle(audio())["accepted"]
+    assert sent == [None, None]
+
+
+def test_une_discussion_ouverte_juste_apres_une_reponse_garde_la_conversation():
+    listener, clock, sent, _ = make(["Igor, quelle heure est-il ?", "parlons cuisine"])
+    assert listener.handle(audio())["sent"]
+    clock.t += 5
+    listener.start_discussion()
+    assert listener.handle(audio())["accepted"]
+    assert sent == [None, "c1"]
