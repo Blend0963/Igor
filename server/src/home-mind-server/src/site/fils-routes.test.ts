@@ -70,6 +70,8 @@ interface Bench {
 let proprietaire: string | undefined = "alex";
 /** Le titreur d'Igor du banc ; chaque essai peut le remplacer. */
 let titreur: (message: string) => Promise<string | undefined> = async () => "Porte du garage";
+/** Les modèles par défaut des fils et d'Igor Code (réglages `modele_fil`, `modele_code`). */
+let modelesParDefaut: { fil?: string; code?: string } = {};
 const MEDIA = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const dir = mkdtempSync(path.join(tmpdir(), "fils-"));
 
@@ -88,6 +90,7 @@ async function bench(): Promise<Bench> {
     registre,
     generateTitle: (m) => titreur(m),
     persona: (mode) => (mode === "code" ? "PERSONA CODE" : "PERSONA FIL"),
+    modeleDe: (mode) => modelesParDefaut[mode],
     proprietaire: () => proprietaire,
     models: async () => ({ main: "m", models: [{ id: "m" }, { id: "grand" }, { id: "igor-local", nom: "Igor local" }] }),
     media: (mid) => (mid === MEDIA ? { data: Buffer.from("png"), mime: "image/png", inline: true } : undefined),
@@ -136,7 +139,7 @@ async function bench(): Promise<Bench> {
 }
 
 let b: Bench;
-beforeEach(async () => { proprietaire = "alex"; titreur = async () => "Porte du garage"; b = await bench(); });
+beforeEach(async () => { proprietaire = "alex"; modelesParDefaut = {}; titreur = async () => "Porte du garage"; b = await bench(); });
 afterEach(() => b.close());
 
 /** A request on the site, as `user`. Writes carry X-Igor-Site like the site's own pages. */
@@ -306,6 +309,19 @@ describe("K3 : écrire à Igor", () => {
     await as("alex", "PATCH", `/fils/${id}`, { modele: "grand", effort: "low" });
     await (await as("alex", "POST", `/fils/${id}/message`, { texte: "ls" })).text();
     expect(b.llm.asked[0]).toMatchObject({ threadMemory: "shared", codeMode: true, customPrompt: "PERSONA CODE", model: "grand", reasoning: "low" });
+  });
+
+  it("modèles par défaut : celui des fils et celui d'Igor Code, pour le propriétaire seulement ; le choix du fil passe avant", async () => {
+    modelesParDefaut = { fil: "rapide-fil", code: "rapide-code" };
+    const fil = await create("alex");
+    const code = await create("alex", { mode: "code" });
+    const autre = await create("sam");
+    const choisi = await create("alex");
+    await as("alex", "PATCH", `/fils/${choisi}`, { modele: "grand" });
+    for (const [qui, id] of [["alex", fil], ["alex", code], ["sam", autre], ["alex", choisi]] as const) {
+      await (await as(qui, "POST", `/fils/${id}/message`, { texte: "Bonjour" })).text();
+    }
+    expect(b.llm.asked.map((r) => r.model)).toEqual(["rapide-fil", "rapide-code", undefined, "grand"]);
   });
 
   it("le projet : ses instructions suivent la persona", async () => {

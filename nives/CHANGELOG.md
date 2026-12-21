@@ -1,3 +1,11 @@
+## 0.100.1 — Igor a une personnalité, et sait ce qu'il est
+
+- **Un vrai majordome, moins robotique** : à la voix (le modèle local entraîné), Igor est courtois, flegmatique, avec un humour pince-sans-rire, volontiers sur sa propre nature de machine ; sobre et attentionné si vous êtes fatigué ou pressé. Il vous vouvoie toujours, sans « Monsieur » ni « Madame ». Un ordre bien fait reste silencieux, comme avant.
+- **Il sait ce qu'il est** : il n'a pas de corps et ne vous propose plus un thé, un verre d'eau ou un parapluie ; il ne s'invente ni week-end, ni amis, ni bouilloire. À la place, il propose ce que la maison sait faire (« Voulez-vous une lumière plus douce ? »).
+- **Pas d'action annoncée sans être faite** : s'il dit « je baisse les lumières », c'est qu'il le fait ; sinon il pose la question. Une réponse qui promettrait un geste impossible ou une action non faite n'est pas dite : Igor reformule une fois. « Je m'occupe du reste » est retiré.
+- **Des blagues variées** : chaque demande de blague reçoit un thème tiré au hasard (la cuisine, la montagne, les fromages…), au lieu de la même blague à chaque fois.
+- **Un modèle pour les fils et un pour Igor Code** : deux nouveaux réglages dans « Réglages d'Igor » › Modèles, « Modèle des fils » et « Modèle d'Igor Code », choisissent le modèle d'un fil qui n'en a pas choisi (par exemple `mistral-5-flash`, rapide et peu cher). Vides : le modèle principal, comme avant. Pris en compte sans redémarrer ; le choix fait dans un fil passe toujours avant.
+
 ## 0.100.0 — Igor en voiture : le long du trajet, et la voix qui guide pour de vrai
 
 - **« Trouve-moi une station sur la route », « un McDo sur le trajet », « une boulangerie ouverte quand on passera »** : pendant un guidage du téléphone, Igor cherche maintenant sur la route que vous suivez vraiment, sur les 150 prochains kilomètres. Pour chaque lieu, il sait à combien de kilomètres il est, le détour, s'il est sur l'autoroute (dans quelle aire), s'il sera ouvert à votre heure de passage (ou à quelle heure il ferme ou ouvre), et le prix du carburant. Vous pouvez nommer une enseigne. « Emmène-moi s'y » l'ajoute comme étape.
