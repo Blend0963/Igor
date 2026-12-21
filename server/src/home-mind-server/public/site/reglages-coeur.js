@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var API = "/site/api/reglages/coeur", $ = function (id) { return document.getElementById(id); };
-  var FAMILLES = ["Igor", "Modèles", "Voix", "Maison", "Résumé du matin", "Coûts", "Igor Code", "Reconnaissance musicale", "Agenda", "Mode dégradé des appareils", "Son de la maison", "Mises à jour des conteneurs", "Musique et navigateur du mur", "Sources", "Journal"];
+  var FAMILLES = ["Igor", "Modèles", "Voix", "Maison", "La maison qui écoute", "Résumé du matin", "Coûts", "Igor Code", "Reconnaissance musicale", "Agenda", "Mode dégradé des appareils", "Son de la maison", "Mises à jour des conteneurs", "Musique et navigateur du mur", "Sources", "Journal"];
   var etat = null;
   function el(tag, cls, parent, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; }
   function btn(text, cls, parent) { var b = el("button", cls, parent, text); b.type = "button"; return b; }

@@ -61,6 +61,11 @@ export interface ChatRequest {
    * d'Assist dit (api/routes.ts). Seulement alors `mode_discussion` est offert, une oreille présente.
    */
   discussion?: boolean;
+  /**
+   * Un tour d'invité (site/maison/ : le mode invité, ou une voix non reconnue à la maison) : seulement les outils sûrs
+   * de la maison (llm/tool-policy.ts INVITE_TOOLS), aucun fait lu ni appris, aucune donnée personnelle.
+   */
+  invite?: boolean;
   ecouteMusique?: boolean;
   /**
    * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit

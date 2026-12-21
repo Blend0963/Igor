@@ -67,6 +67,9 @@ import { brancherCoteMur } from "./mur/commande-distante.js";
 import { coteMurDuBranchement } from "./mur/commande-distante-mur.js";
 import { createNotificationsMurRouter, type JournalNotifications } from "./mur/notifications.js";
 import { createTelephoneMurRouter, type TelephoneMurDeps } from "./mur/telephone-routes.js";
+import { FICHIER_MAISON_ECOUTE, MaisonEcoute } from "./maison/maison.js";
+import { createMaisonMurRouter } from "./maison/routes-mur.js";
+import { ArretDemande } from "./maison/arret.js";
 
 /**
  * Ce que l'API de la TOILE ne sert jamais au mur (sans casse, décodé). Clé présente, les pages du propriétaire
@@ -125,6 +128,8 @@ export interface BranchementMur {
   memoire: MemoireMur;
   /** Les demandes du jour à l'IA (compositions du mur), leur plafond et leur coût estimé : « Réglages › Le mur ». */
   compteur: () => CompteurDuJour;
+  /** La maison qui écoute (site/maison/maison.ts) : arrêt, ordres à l'oreille, sourdine, mode invité, locuteur. */
+  maison: MaisonEcoute;
   arreter: () => void;
 }
 
@@ -167,7 +172,7 @@ export function brancherMur(o: {
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces) => Promise<{ answer: string; actions?: ReadonlyArray<{ kind: string; label: string }>; composition?: Composition } & MoteurDuTour>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces, extra?: { signal?: AbortSignal; invite?: boolean }) => Promise<{ answer: string; actions?: ReadonlyArray<{ kind: string; label: string }>; composition?: Composition } & MoteurDuTour>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
   b2?: Pick<B2, "routeurMur" | "niveau1">;
@@ -178,6 +183,8 @@ export function brancherMur(o: {
   /** D'autres routes du mur (sous `/site/app/mur/api`) : les mises à jour (site/mur/maj-mur.ts). */
   routeursMur?: Router[];
   log?: (line: string) => void;
+  /** La maison qui écoute : les réglages du cœur (`reconnaissance_voix`, seuils…), le fuseau, le prénom montré. */
+  maisonEcoute?: { reglage: (cle: string) => unknown; fuseau?: () => string; nomProprietaire?: () => string | undefined };
   /** Écrans du mur (B1, site/mur/ecrans.ts) : les sources de l'accueil, de Maison, de Nuit et de l'Explorer. */
   ecrans?: {
     etats: () => Promise<readonly EtatHa[]>;
@@ -218,6 +225,19 @@ export function brancherMur(o: {
   const enCours = new EnCoursMur();
   const vocal = new EcouteMur();
   const discussion = new EtatDiscussion();
+  // La maison qui écoute (plan du 21 décembre 2026) : sur le même canal que la discussion.
+  const maisonEcoute = new MaisonEcoute({
+    discussion,
+    readState: o.readState,
+    ...(o.maisonEcoute ? { reglage: o.maisonEcoute.reglage, ...(o.maisonEcoute.fuseau ? { fuseau: o.maisonEcoute.fuseau } : {}), ...(o.maisonEcoute.nomProprietaire ? { nomProprietaire: o.maisonEcoute.nomProprietaire } : {}) } : {}),
+    ...(o.messages ? { notifier: (type: "alarme" | "sourdine" | "invite", titre: string, texte: string, extra: Record<string, unknown>) => {
+      const p = o.proprietaire?.();
+      if (p) o.messages!.notifierMaison(p, type, titre, texte, extra);
+    } } : {}),
+    taire: () => { if (etatCle(o.readState) === "on") vocal.taire(); },
+    ...(o.dataDir ? { fichier: path.join(o.dataDir, FICHIER_MAISON_ECOUTE) } : {}),
+    log,
+  });
   // L'id du Récent du dernier plan de chaque mur : la page le reçoit avec le plan et s'en sert pour jeter une fenêtre.
   const derniersRecents = new Map<string, string>();
   const tableau = new TableauToile();
@@ -266,7 +286,15 @@ export function brancherMur(o: {
       const pieces: DemandePieces | undefined = extra?.types?.length ? demandeDuMur(role, d.id, reach, extra.types, extra.ecran, demande) : undefined;
       if (pieces) enCours.commencer(d.id, demande);
       // Le plan en cours est fini par la toile (toile-routes.ts) : après la publication, ou l'échec du tour.
-      const r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces);
+      // Stop (POST /toile/arreter) annule ce tour (site/maison/arret.ts) ; en mode invité, rien de personnel.
+      const suivi = maisonEcoute.tours.commencer(d.id);
+      let r: Awaited<ReturnType<NonNullable<typeof o.askFromDevice>>>;
+      try {
+        r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces, { signal: suivi.signal, ...(maisonEcoute.invite.actif() ? { invite: true } : {}) });
+      } finally {
+        suivi.finir();
+      }
+      if (suivi.signal.aborted && suivi.signal.reason instanceof ArretDemande) throw new ArretDemande();
       // Ce que le tour a vraiment utilisé (parole locale, Mistral, repli et sa raison), pour le libellé du mur.
       return { texte: texteDuTour(r.answer, r.actions), ...(r.composition ? { composition: r.composition } : {}), moteur: moteurDuTour(r) };
     },
@@ -285,6 +313,7 @@ export function brancherMur(o: {
     derniersRecents,
     ...(o.b2 ? { niveau1: o.b2.niveau1 } : {}),
     ...(passages ? { reglerPassages: (appareil: string, a: { ligne: string }) => passages.regler(appareil, a) } : {}),
+    etatMaison: () => maisonEcoute.etatMur(),
   };
 
   // La table des transitions (depuis quand chaque entité est dans son état) : à chaque lecture de l'accueil, et toutes les 30 s.
@@ -370,7 +399,7 @@ export function brancherMur(o: {
     ...(o.moi ? { onglets: createOngletsMurRouter({ dossier: path.join(o.publicDir, "site"), log }) } : {}),
     page: path.join(o.publicDir, "site", "mur-toile.html"),
     cartes: o.cardsFile,
-    api: [createToileRouter(deps), ...(routeurEcrans ? [routeurEcrans] : []),
+    api: [createToileRouter(deps), createMaisonMurRouter({ maison: maisonEcoute, log }), ...(routeurEcrans ? [routeurEcrans] : []),
       ...(o.homelab ? [createHomelabRouter({ ...o.homelab, readState: o.readState, monde: path.join(path.dirname(o.cardsFile), "igor-world.json"), log })] : []), ...(o.pieces ? [o.pieces] : []), ...(o.b2 ? [o.b2.routeurMur(deps.plafond)] : []),
       /* L8 : la cloche du mur (mur/notifications.ts), clé présente seulement. */ createNotificationsMurRouter({ ...(o.homelab ? { ha: o.homelab.ha, ...(o.homelab.ask ? { ask: o.homelab.ask } : {}) } : {}), ...(o.messages ? { messages: o.messages } : {}), ...(o.telephone ? { telephone: o.telephone } : {}), devices: o.devices, readState: o.readState, ...(o.journalNotifications ? { journal: o.journalNotifications } : {}), log }),
       ...(o.routeursMur ?? []),
@@ -465,11 +494,13 @@ export function brancherMur(o: {
     },
     piecesVoix: piecesDuMur,
     memoire,
+    maison: maisonEcoute,
     compteur: () => {
       const n = plafondToile.compte();
       return { aujourdhui: n, plafond: plafondToile.parJour, estimation_centimes: Math.round(n * CENTIMES_PAR_COMPOSITION * 10) / 10 };
     },
     arreter: () => {
+      maisonEcoute.arreterMinuterie();
       clearInterval(minuterie);
       clearInterval(minuterieTransitions);
       maison?.arreter();

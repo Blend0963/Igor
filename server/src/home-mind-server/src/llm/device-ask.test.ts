@@ -57,3 +57,14 @@ describe("deviceAskRequest", () => {
     expect("situation" in deviceAskRequest({ ...base, spoken: true, sante: true })).toBe(false);
   });
 });
+
+describe("la maison qui écoute : un tour d'invité de l'oreille", () => {
+  it("porte `invite` et sa conversation scellée, sans santé ni notes", async () => {
+    const { deviceAskRequest } = await import("./device-ask.js");
+    const r = deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "allume", prompts: {}, spoken: true, sante: true, invite: true, conversationId: "mado-thread:invite-ab-1" });
+    expect(r).toMatchObject({ invite: true, conversationId: "mado-thread:invite-ab-1" });
+    expect(r.santePour).toBeUndefined();
+    expect(r.notesPour).toBeUndefined();
+    expect(r.murDistant).toBeUndefined();
+  });
+});

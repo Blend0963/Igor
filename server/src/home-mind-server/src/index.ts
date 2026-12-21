@@ -707,7 +707,7 @@ if (siteRolesFile && siteProxies.length) {
       const guarded = parseProtected(process.env.DEVICE_PROTECTED_ENTITIES);
       if (guarded.rejected.length) console.error(`Site: DEVICE_PROTECTED_ENTITIES has entries that are not entity ids (${guarded.rejected.join(" | ")}): devices cannot talk to Igor until it is repaired`);
       else console.log(`Site: no device turn touches ${[...guarded.entities].join(", ") || "(nothing listed in DEVICE_PROTECTED_ENTITIES)"}`);
-      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, auFil?: (texte: string) => void) => {
+      const askFromDevice = guarded.rejected.length ? undefined : async (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, images?: string[], spoken?: boolean, sante?: boolean, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, auFil?: (texte: string) => void, extra?: import("./site/app-router.js").TourMaison) => {
         // La consigne de l'utilisateur, selon le style du tour (dit : commune + voix ; écrit : commune + fils).
         // L7 : la voix du téléphone personnel connaît ce qui vient d'être dit à la maison (llm/contexte-oral.ts).
         const roleDuTour = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -715,7 +715,10 @@ if (siteRolesFile && siteProxies.length) {
         const voiture = roleDuTour?.vehicle === true || roleDuTour?.phone === "tout";
         const oral = spoken && sante ? await (await import("./llm/contexte-oral.js")).contexteOral(conversations, owner).catch(() => undefined) : undefined;
         const r = await llm.chat(deviceAskRequest({
-          owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, discussion: roleDuTour?.oreille === true, signal: AbortSignal.timeout(90_000), ...(oral ? { contexteOral: oral } : {}),
+          owner, deviceId, text, reach, images, spoken, sante, son, pieces, voiture, discussion: roleDuTour?.oreille === true,
+          // Le délai, et l'arrêt (Stop au mur, un mot d'arrêt : site/maison/arret.ts).
+          signal: extra?.signal ? AbortSignal.any([AbortSignal.timeout(90_000), extra.signal]) : AbortSignal.timeout(90_000), ...(oral && !extra?.invite ? { contexteOral: oral } : {}),
+          ...(extra?.invite ? { invite: true, ...(extra.conversationId ? { conversationId: extra.conversationId } : {}) } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }), auFil ? { onChunk: auFil } : undefined);
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -737,6 +740,7 @@ if (siteRolesFile && siteProxies.length) {
         });
       }
       const { brancherMur } = await import("./site/mur-branchement.js");
+      const { monterMaisonApp } = await import("./site/maison/routes-app.js");
       // Le registre de Home Assistant pour l'écran Maison du mur (entités cachées, appareils) : lu en arrière-plan.
       const { RegistreMur } = await import("./site/mur/registre.js");
       const registreMur = new RegistreMur(async (commande) => (await siteAsk([commande]))[0]);
@@ -780,12 +784,14 @@ if (siteRolesFile && siteProxies.length) {
         pieces: coeur.routeurPiecesDuMur({ ha: siteHa, readState: etats.lire, reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities) }),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
-        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces) } : {}),
+        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, extra?: { signal?: AbortSignal; invite?: boolean }) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces, undefined, extra) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         ...(b2 ? { b2 } : {}),
         // L'écran Homelab du mur : les lectures du réseau et les registres (site/mur/homelab.ts).
         homelab: { ha: siteHa, ask: siteAsk },
         log: (line) => console.log(line),
+        // La maison qui écoute (site/maison/) : réglages du locuteur, fuseau, prénom montré au mur.
+        maisonEcoute: { reglage: (cle: string) => coeur.getSetting(cle), fuseau: () => coeur.fuseau(), nomProprietaire: () => coeur.proprietaire() || undefined },
         // Écrans du mur (B1, site/mur/) : états, pièces de Home Assistant, agenda du propriétaire du mur, igor-geo.
         ecrans: {
           etats: () => siteHa.states(),
@@ -803,6 +809,21 @@ if (siteRolesFile && siteProxies.length) {
       });
       // L'outil `mode_discussion` (llm/discussion-outil.ts) pose ses ordres dans le même état que le mur.
       (await import("./llm/discussion-outil.js")).brancherDiscussion(mur.discussion);
+      // La maison qui écoute : la minuterie (sourdine à durée, clé, sessions d'invité effacées après 20 min).
+      mur.maison.demarrer(() => conversations, () => coeur.proprietaire() || undefined);
+      // L'alarme (site/maison/alarme.ts) : notification urgente au téléphone et 3 clichés de la caméra réglée, servis par
+      // adresse signée éphémère AVANT la porte signée (l'image d'une notification se charge sans signature d'appareil).
+      const { AlarmeMaison, PhotosSignees, clicheHa } = await import("./site/maison/alarme.js");
+      const photosAlarme = dataDir ? new PhotosSignees({ dossier: path.join(dataDir, "alarme-photos"), base: `https://${sitePublicHost}` }) : undefined;
+      const alarmeMaison = photosAlarme
+        ? new AlarmeMaison({
+            reglage: (cle) => coeur.getSetting(cle), readState: etats.lire, cliche: clicheHa(config.haUrl, siteToken), photos: photosAlarme, fuseau: () => coeur.fuseau(),
+            notifier: (type, titre, texte, extra) => { const p = coeur.proprietaire(); if (p) deviceMessages?.notifierMaison(p, type, titre, texte, extra); },
+            log: (line) => console.log(line),
+          })
+        : undefined;
+      alarmeMaison?.demarrer();
+      if (photosAlarme) app.use("/site/app/alarme-photo", (await import("./site/maison/routes-photos.js")).createPhotosAlarmeRouter(photosAlarme));
       app.use("/site/app", createAppRouter({
         readState: etats.lire,
         coeur: (router, bodyOf, lecteurs, reachOf) => coeur.monter(router, "app", { ha: siteHa, arreter, bodyOf, lecteurs, reachOf }),
@@ -825,6 +846,13 @@ if (siteRolesFile && siteProxies.length) {
           ...(mur ? { vocal: mur.vocal } : {}),
           // Le mode discussion de l'oreille (site/mur/discussion.ts) : ses rapports, et l'outil d'Igor qui y pose l'ordre.
           ...(mur ? { discussion: mur.discussion } : {}),
+          // La maison qui écoute (site/maison/) : ordres à l'oreille en attente longue, routes, état, tours de l'oreille.
+          ...(mur ? {
+            ordresOreille: mur.maison.ordres,
+            maisonEcoute: mur.maison,
+            etatMaison: () => mur!.maison.etatTelephone(),
+            maison: (router: import("express").Router, corps: (req: import("express").Request) => Record<string, unknown> | undefined) => monterMaisonApp(router, corps, { maison: mur!.maison, ...(alarmeMaison ? { alarme: alarmeMaison } : {}), log: (line) => console.log(line) }),
+          } : {}),
         }),
         appel: { entendre: (texte: string) => appelMaison?.entendre(texte), muet: () => appelMaison?.muet() ?? false },
       }));

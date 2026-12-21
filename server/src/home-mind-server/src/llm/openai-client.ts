@@ -43,7 +43,7 @@ import { withTokenCap } from "./token-cap.js";
 import { withReasoningEffort, type ReasoningEffort } from "./reasoning-effort.js";
 import { describeLongBatch } from "./long-task.js";
 import { recallSemantically, rememberSemantically } from "./semantic-recall.js";
-import { DEFAULT_MESSAGE_CAP, isThreadId, RECALL_LIMIT, resolveMemoryScope } from "../memory/memory-scope.js";
+import { DEFAULT_MESSAGE_CAP, isThreadId, RECALL_LIMIT, resolveMemoryScope, porteeDuTour } from "../memory/memory-scope.js";
 import { withPromptCacheKey } from "./prompt-cache-key.js";
 import {
   createLocalClient,
@@ -322,7 +322,7 @@ export class OpenAIChatEngine implements IChatEngine {
     // Assist (every device) shares one conversation and one fact bucket per
     // user; a panel thread ("mado-thread:") is sealed off with its own
     // history, facts and recall. See memory/memory-scope.ts.
-    const scope = resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory);
+    const scope = porteeDuTour(resolveMemoryScope(userId, conversationId, request.threadMemory ?? this.config.threadMemory), request.invite === true);
     const effectiveConversationId = scope.conversationId;
     // A thread written to (the site, the panel): Markdown, any length. A device's thread said aloud
     // (request.spoken) keeps its history but is answered in the voice's style.
@@ -356,6 +356,7 @@ export class OpenAIChatEngine implements IChatEngine {
       ...(notesPour ? { notesPour } : {}),
       ...(request.son === true ? { son: true } : {}),
       ...(request.discussion === true ? { discussion: true } : {}),
+      ...(request.invite === true ? { invite: true } : {}),
     };
     // Un tour avec écran : ses pièces sont composées pendant le tour (llm/pieces-outils.ts).
     const compositeur = creerCompositeur(request, { etatsDeSecours: () => this.ha.getEntities() });
@@ -585,7 +586,7 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     const promptMode = written ? "thread" : isVoice ? "voice" : "text";
-    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour, discussion: request.discussion === true };
+    const turnPolicy: TurnPolicy = { unattended: request.unattended === true, noMemory: !scope.facts, codeMode: request.codeMode, fromDevice: !!request.fromDevice, ecouteMusique: request.ecouteMusique === true, sante: !!santePour, notes: !!notesPour, agenda: !!notesPour, rentrer: !!notesPour, son: request.son === true, voiture: !!request.voiturePour, discussion: request.discussion === true, invite: request.invite === true };
     // The phone's tools: those its announced capacities allow, none without a phone (llm/phone-tools.ts).
     const allTools = withPhoneTools(
       // « C'est quoi cette chanson ? », comprise par l'IA : seulement au tour d'un appareil qui écoute.
