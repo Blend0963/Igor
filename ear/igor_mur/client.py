@@ -20,6 +20,7 @@ PAQUET_RECU = 100
 DELAI_S = 20
 DELAI_TOUR_S = 100  # un tour d'Igor peut durer 90 s côté cœur
 DELAI_VOIX_S = 30
+ATTENDRE_MAX_S = 25  # l'attente longue du canal cœur → oreille
 
 
 class SiteErreur(Exception):
@@ -158,26 +159,51 @@ class Site:
 
     def discussion(self, actif: bool, reste_s: float, fin, vu: int):
         """Le mode discussion de l'oreille (croquis 160) : son état au cœur ; rend l'ordre en attente, ou None."""
+        return self.ordres_oreille(actif, reste_s, fin, vu)[0]
+
+    def ordres_oreille(self, actif: bool, reste_s: float, fin, vu: int, attendre: int = 0):
+        """Le canal cœur → oreille (même route que la discussion). `attendre` (0 à 25 s) : le cœur garde la demande
+        jusqu'à ce qu'un ordre soit en file (attente longue) ; un cœur d'avant l'ignore et répond aussitôt.
+        Rend (l'ordre de discussion ou None, la liste des ordres neufs : `arreter`, `sourdine`, `invite`)."""
         corps = {"actif": bool(actif), "reste_s": max(0.0, min(300.0, float(reste_s)))}
         if fin in ("voix", "silence", "mur"):
             corps["fin"] = fin
         corps["vu"] = max(0, int(vu))
-        reponse = self._appel("POST", "/site/app/igor/discussion", json.dumps(corps, separators=(",", ":")).encode())
+        attendre = max(0, min(ATTENDRE_MAX_S, int(attendre)))
+        chemin = "/site/app/igor/discussion" + (f"?attendre={attendre}" if attendre else "")
+        reponse = self._appel("POST", chemin, json.dumps(corps, separators=(",", ":")).encode(), DELAI_S + attendre)
         ordre = reponse.get("ordre")
-        return ordre if isinstance(ordre, dict) else None
+        ordre = ordre if isinstance(ordre, dict) else None
+        ordres = [o for o in reponse.get("ordres") or [] if isinstance(o, dict)] if isinstance(reponse.get("ordres"), list) else []
+        if ordre is not None and "type" in ordre:  # un ordre neuf posé dans le champ d'avant
+            ordres, ordre = [ordre, *ordres], None
+        return ordre, ordres
 
-    def demander(self, texte: str) -> str:
+    def arreter(self) -> None:
+        """Un mot d'arrêt entendu ici (« stop », « merci » pendant qu'Igor parle) : le cœur abandonne le tour en cours."""
+        self._appel("POST", "/site/app/igor/arreter", b"{}")
+
+    @staticmethod
+    def _corps_demande(texte: str, extra, **plus) -> bytes:
+        """`extra` : ce que l'oreille ajoute (`locuteur`, `sans_nom`) ; jamais à la place du texte."""
+        corps = {"text": texte, "voix": True, **plus}
+        for cle, valeur in (extra or {}).items():
+            if cle in ("locuteur", "sans_nom"):
+                corps[cle] = valeur
+        return json.dumps(corps, separators=(",", ":"), ensure_ascii=False).encode()
+
+    def demander(self, texte: str, extra: dict | None = None) -> str:
         """La phrase entendue, au cœur d'Igor (style de la voix de la maison) ; rend sa réponse."""
-        corps = json.dumps({"text": texte, "voix": True}, separators=(",", ":"), ensure_ascii=False).encode()
+        corps = self._corps_demande(texte, extra)
         reponse = self._appel("POST", "/site/app/igor/ask", corps, DELAI_TOUR_S).get("answer")
         if not isinstance(reponse, str):
             raise SiteErreur(200, None, "pas de réponse dans la réponse du site")
         return reponse
 
-    def demander_flux(self, texte: str, au_fil) -> str:
+    def demander_flux(self, texte: str, au_fil, extra: dict | None = None) -> str:
         """0.96.0 : la réponse d'Igor au fil de l'écriture. `au_fil(morceau)` pour chaque morceau de texte ; rend
         la réponse entière. Un site d'avant répond d'un bloc : sa réponse est rendue telle."""
-        corps = json.dumps({"text": texte, "voix": True, "flux": True}, separators=(",", ":"), ensure_ascii=False).encode()
+        corps = self._corps_demande(texte, extra, flux=True)
         try:
             with self._ouvrir_signe("POST", "/site/app/igor/ask", corps, DELAI_TOUR_S) as r:
                 entetes = getattr(r, "headers", None)
