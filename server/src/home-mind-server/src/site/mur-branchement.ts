@@ -172,7 +172,7 @@ export function brancherMur(o: {
   dashboards: () => Promise<ReadonlyMap<string, Dashboard>>;
   oneShot: OneShot | undefined;
   /** Un tour d'Igor depuis un appareil (le même que /site/app/igor/ask). */
-  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces, extra?: { signal?: AbortSignal; invite?: boolean }) => Promise<{ answer: string; actions?: ReadonlyArray<{ kind: string; label: string }>; composition?: Composition } & MoteurDuTour>;
+  askFromDevice?: (owner: string, deviceId: string, reach: DeviceReach | undefined, text: string, son?: boolean, pieces?: DemandePieces, extra?: { signal?: AbortSignal; invite?: boolean; conversationId?: string }) => Promise<{ answer: string; actions?: ReadonlyArray<{ kind: string; label: string }>; composition?: Composition } & MoteurDuTour>;
   reachOf: (role: Role) => Promise<DeviceReach>;
   /** B2 (site/b2-branchement.ts) : la musique, le navigateur, le Bureau et le pont du mur, leur niveau 1. */
   b2?: Pick<B2, "routeurMur" | "niveau1">;
@@ -290,7 +290,7 @@ export function brancherMur(o: {
       const suivi = maisonEcoute.tours.commencer(d.id);
       let r: Awaited<ReturnType<NonNullable<typeof o.askFromDevice>>>;
       try {
-        r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces, { signal: suivi.signal, ...(maisonEcoute.invite.actif() ? { invite: true } : {}) });
+        r = await o.askFromDevice(d.owner, d.id, reach, question, role.son, pieces, maisonEcoute.optionsTourMur(d.id, suivi.signal));
       } finally {
         suivi.finir();
       }

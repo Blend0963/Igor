@@ -97,6 +97,11 @@ export class MaisonEcoute {
     return this.sourdine.regler(active, { cause, ...(duree ? { duree } : {}) });
   }
 
+  /** Les options d'un tour du mur : en mode invité, sa propre session (effacée après 20 min), jamais celle du mur. */
+  optionsTourMur(appareil: string, signal: AbortSignal): { signal: AbortSignal; invite?: true; conversationId?: string } {
+    return this.invite.actif() ? { signal, invite: true, conversationId: this.sessions.pour(appareil) } : { signal };
+  }
+
   reglerInvite(actif: boolean, par: ParQui): ReglageInvite {
     return this.invite.regler(actif, par);
   }

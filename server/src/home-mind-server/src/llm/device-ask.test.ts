@@ -61,7 +61,7 @@ describe("deviceAskRequest", () => {
 describe("la maison qui écoute : un tour d'invité de l'oreille", () => {
   it("porte `invite` et sa conversation scellée, sans santé ni notes", async () => {
     const { deviceAskRequest } = await import("./device-ask.js");
-    const r = deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "allume", prompts: {}, spoken: true, sante: true, invite: true, conversationId: "mado-thread:invite-ab-1" });
+    const r = deviceAskRequest({ owner: "camille", deviceId: "ab", text: "allume", prompts: {}, spoken: true, sante: true, invite: true, conversationId: "mado-thread:invite-ab-1" });
     expect(r).toMatchObject({ invite: true, conversationId: "mado-thread:invite-ab-1" });
     expect(r.santePour).toBeUndefined();
     expect(r.notesPour).toBeUndefined();
@@ -72,9 +72,9 @@ describe("la maison qui écoute : un tour d'invité de l'oreille", () => {
 describe("C7 : un tour dit du propriétaire écrit dans la mémoire commune", () => {
   it("conversation mado-user du propriétaire, apprentissage permis", async () => {
     const { deviceAskRequest } = await import("./device-ask.js");
-    const r = deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "retiens que", prompts: {}, spoken: true, commune: true, reach: { mayCall: () => true, mayRead: () => true } });
-    expect(r).toMatchObject({ conversationId: "mado-user:corentin", memoireCommune: true });
-    const invite = deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "x", prompts: {}, spoken: true, commune: true, invite: true, conversationId: "mado-thread:invite-ab-1" });
+    const r = deviceAskRequest({ owner: "camille", deviceId: "ab", text: "retiens que", prompts: {}, spoken: true, commune: true, reach: { mayCall: () => true, mayRead: () => true } });
+    expect(r).toMatchObject({ conversationId: "mado-user:camille", memoireCommune: true });
+    const invite = deviceAskRequest({ owner: "camille", deviceId: "ab", text: "x", prompts: {}, spoken: true, commune: true, invite: true, conversationId: "mado-thread:invite-ab-1" });
     expect(invite.conversationId).toBe("mado-thread:invite-ab-1");
     expect(invite.memoireCommune).toBeUndefined();
   });
@@ -83,7 +83,7 @@ describe("C7 : un tour dit du propriétaire écrit dans la mémoire commune", ()
 describe("C7 : la porte du tour (origine des faits)", () => {
   it("passée au moteur telle quelle", async () => {
     const { deviceAskRequest } = await import("./device-ask.js");
-    expect(deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "x", prompts: {}, spoken: true, commune: true, porte: "autoradio" }).porte).toBe("autoradio");
-    expect(deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "x", prompts: {} }).porte).toBeUndefined();
+    expect(deviceAskRequest({ owner: "camille", deviceId: "ab", text: "x", prompts: {}, spoken: true, commune: true, porte: "autoradio" }).porte).toBe("autoradio");
+    expect(deviceAskRequest({ owner: "camille", deviceId: "ab", text: "x", prompts: {} }).porte).toBeUndefined();
   });
 });

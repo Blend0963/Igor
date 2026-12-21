@@ -15,7 +15,7 @@ const fabriquer = (o: { reglages?: Record<string, unknown>; cle?: string; fichie
     notifier: (type, _titre, _texte, extra) => { notes.push({ type, extra }); },
     readState: () => ({ state: o.cle ?? "on" }),
     reglage: (c) => o.reglages?.[c],
-    nomProprietaire: () => "Corentin",
+    nomProprietaire: () => "Camille",
     taire: () => tus.push("tu"),
     ...(o.fichier ? { fichier: o.fichier } : {}),
     now: () => t.v,
@@ -52,6 +52,17 @@ describe("la maison qui écoute : l'état commun (arrêt, sourdine, invité, loc
     expect(m.etatMur().invite).toBe(true);
   });
 
+  it("un tour du mur en mode invité a sa propre session (jamais l'historique du mur du propriétaire)", () => {
+    const { m } = fabriquer();
+    const signal = new AbortController().signal;
+    expect(m.optionsTourMur("mur1", signal)).toEqual({ signal });
+    m.reglerInvite(true, "mur");
+    const o = m.optionsTourMur("mur1", signal);
+    expect(o.invite).toBe(true);
+    expect(o.conversationId).toMatch(/^mado-thread:invite-/);
+    expect(m.optionsTourMur("mur1", signal).conversationId).toBe(o.conversationId);
+  });
+
   it("le locuteur : toujours journalisé ; montré au mur seulement réglage en marche", () => {
     const arret = fabriquer();
     const v = arret.m.noterLocuteur("oreille1", { score: 0.62, modele: "resnet34" });
@@ -60,10 +71,10 @@ describe("la maison qui écoute : l'état commun (arrêt, sourdine, invité, loc
     expect(arret.m.etatMur().locuteur).toBeNull();
     expect(arret.m.etatMur().seul).toBeNull();
     // Le prénom du propriétaire est toujours donné au mur (mode invité : « Rendre le mur à … »), jamais écrit en dur.
-    expect(arret.m.etatMur().proprietaire).toBe("Corentin");
+    expect(arret.m.etatMur().proprietaire).toBe("Camille");
     const marche = fabriquer({ reglages: { reconnaissance_voix: true, ordres_sans_nom: true } });
     expect(marche.m.noterLocuteur("oreille1", { score: 0.62, modele: "resnet34" }).qui).toBe("proprietaire");
-    expect(marche.m.etatMur().locuteur).toEqual({ nom: "Corentin", etat: "reconnu" });
+    expect(marche.m.etatMur().locuteur).toEqual({ nom: "Camille", etat: "reconnu" });
     expect(marche.m.etatMur().seul).toBe(true);
     marche.m.noterLocuteur("oreille1", { score: 0.1, modele: "resnet34" });
     expect(marche.m.etatMur().locuteur).toEqual({ nom: null, etat: "inconnu" });

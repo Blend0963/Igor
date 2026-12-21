@@ -125,6 +125,12 @@ export const INVITE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 /** Les domaines qu'un invité commande (croquis 167, M6) : lumières, volets, musique, ventilateur, scènes. */
 export const INVITE_DOMAINES: ReadonlySet<string> = new Set(["light", "cover", "media_player", "fan", "scene"]);
+/** Ce qu'un invité peut LIRE (relecture du lot maison) : ce qu'il commande, plus le chauffage et la météo. Jamais l'alarme, les serrures, les personnes ni leur position. */
+export const INVITE_LECTURE: ReadonlySet<string> = new Set([...INVITE_DOMAINES, "climate", "weather"]);
+/** Vrai si un invité peut lire cette entité (par son domaine). */
+export function inviteLit(entityId: unknown): boolean {
+  return typeof entityId === "string" && INVITE_LECTURE.has(entityId.trim().toLowerCase().split(".")[0] ?? "");
+}
 
 /** The car's tools (llm/home-tools.ts, llm/voiture-outils.ts). */
 const CAR_TOOLS = new Set(["car_navigate", "car_trip_status", "car_find_nearby", "car_add_stop"]);

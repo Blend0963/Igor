@@ -788,7 +788,7 @@ if (siteRolesFile && siteProxies.length) {
         pieces: coeur.routeurPiecesDuMur({ ha: siteHa, readState: etats.lire, reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities) }),
         publicDir, cardsFile: path.join(murCardsDir, "igor-wall.js"), dataDir, dashboards,
         oneShot: createOneShot(config, "toile"),
-        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, extra?: { signal?: AbortSignal; invite?: boolean }) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces, undefined, extra) } : {}),
+        ...(askFromDevice ? { askFromDevice: (owner: string, deviceId: string, reach: import("./llm/device-turn.js").DeviceReach | undefined, text: string, son?: boolean, pieces?: import("./pieces/demande.js").DemandePieces, extra?: { signal?: AbortSignal; invite?: boolean; conversationId?: string }) => askFromDevice(owner, deviceId, reach, text, undefined, undefined, undefined, son, pieces, undefined, extra) } : {}),
         reachOf: async (role) => deviceReach(role, role.views ? await dashboards().then((d) => entitiesShown(d, role)).catch(() => undefined) : undefined, guarded.entities),
         ...(b2 ? { b2 } : {}),
         // L'écran Homelab du mur : les lectures du réseau et les registres (site/mur/homelab.ts).

@@ -51,7 +51,7 @@ import { handleSandboxTool, SANDBOX_TOOL_NAMES } from "./sandbox-tools.js";
 import { questionLourde } from "../site/mur/lourdes.js";
 import { appelsDeScene, deviceToolRefusal, sceneRefusal, scenesDemandees, updateRefusal, normalizedCall, onlyReadable, parseProtected, setProtegeesEnVigueur, type DeviceReach } from "./device-turn.js";
 import { demandeToutesLumieres, exclusionsReglees, lumieresDeLaMaison, reecrireToutesLumieres } from "./toutes-lumieres.js";
-import { INVITE_DOMAINES, toolRefusal } from "./tool-policy.js";
+import { INVITE_DOMAINES, inviteLit, toolRefusal } from "./tool-policy.js";
 import { ECOUTER_MUSIQUE, MUSIQUE_PAS_PREMIER, ecouterMusique } from "./musique-outil.js";
 import { isSanteOutil, lireSanteOuActivites } from "./sante-outils.js";
 import { executerOutilNotes, isNotesOutil, NOTES_LECTURES } from "./notes-outils.js";
@@ -276,7 +276,8 @@ export async function handleToolCall(
 /** For a device's turn, a list holds only what its role reads, before anything is counted or cut. */
 function readableBy<T extends { entity_id: string }>(ctx: ToolContext | undefined, states: T[]): T[] {
   const reach = ctx?.fromDevice;
-  return reach ? states.filter((st) => reach.mayRead(st.entity_id)) : states;
+  const lus = reach ? states.filter((st) => reach.mayRead(st.entity_id)) : states;
+  return ctx?.invite ? lus.filter((st) => inviteLit(st.entity_id)) : lus;
 }
 
 async function runToolCall(
@@ -312,6 +313,13 @@ async function runToolCall(
     if (pasDeMaj) {
       console.log(`[tool] ${toolName} REFUSED (update)`);
       return { error: pasDeMaj };
+    }
+    if (ctx?.invite && (toolName === "get_state" || toolName === "get_history" || toolName === "get_statistics")) {
+      const ids = ([] as unknown[]).concat(input.entity_id ?? input.entity_ids ?? input.statistic_ids ?? []).flatMap((x) => typeof x === "string" ? x.split(",") : [x]);
+      if (!ids.length || !ids.every(inviteLit)) {
+        console.log(`[tool] ${toolName} REFUSED (mode invité)`);
+        return { error: "Mode invité, ou voix non reconnue : seulement l'état des lumières, des volets, de la musique, du ventilateur, des scènes, du chauffage et de la météo. Say so plainly." };
+      }
     }
     if (toolName === "call_service" && ctx?.invite && !INVITE_DOMAINES.has(String(input.domain ?? "").trim().toLowerCase())) {
       console.log(`[tool] call_service REFUSED (mode invité)`);

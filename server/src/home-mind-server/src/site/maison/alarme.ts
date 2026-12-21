@@ -68,7 +68,7 @@ export class PhotosSignees {
     if (!timingSafeEqual(attendu, Buffer.from(s, "hex"))) return undefined;
     const f = path.join(this.o.dossier, `${nom}.jpg`);
     try {
-      if (Date.now() - statSync(f).mtimeMs > PHOTO_GARDEE_MS) return undefined;
+      if (this.now() - statSync(f).mtimeMs > PHOTO_GARDEE_MS) return undefined;
       return readFileSync(f);
     } catch {
       return undefined;
@@ -82,7 +82,7 @@ export class PhotosSignees {
       if (!f.endsWith(".jpg")) continue;
       const p = path.join(this.o.dossier, f);
       try {
-        if (Date.now() - statSync(p).mtimeMs > PHOTO_GARDEE_MS) { rmSync(p, { force: true }); n++; }
+        if (this.now() - statSync(p).mtimeMs > PHOTO_GARDEE_MS) { rmSync(p, { force: true }); n++; }
       } catch { /* déjà partie */ }
     }
     return n;

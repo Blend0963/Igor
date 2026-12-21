@@ -20,21 +20,21 @@ describe("la session d'un invité à la maison", () => {
     const store = new SqliteConversationStore(":memory:");
     const s = new SessionsInvite({ now: () => t });
     const id = s.pour("oreille1");
-    store.storeMessage(id, "corentin", "user", "allume le salon");
-    store.storeMessage("mado-user:corentin", "corentin", "user", "bonjour");
+    store.storeMessage(id, "camille", "user", "allume le salon");
+    store.storeMessage("mado-user:camille", "camille", "user", "bonjour");
     t += 19 * 60_000;
-    expect(await s.purger(store, "corentin")).toBe(0);
+    expect(await s.purger(store, "camille")).toBe(0);
     expect(store.getConversationHistory(id, 10).length).toBe(1);
     t += 2 * 60_000;
-    expect(await s.purger(store, "corentin")).toBe(1);
+    expect(await s.purger(store, "camille")).toBe(1);
     expect(store.getConversationHistory(id, 10).length).toBe(0);
-    expect(store.getConversationHistory("mado-user:corentin", 10).length).toBe(1);
+    expect(store.getConversationHistory("mado-user:camille", 10).length).toBe(1);
   });
 
   it("après un redémarrage, une vieille session restée sur le disque est effacée aussi", async () => {
     const store = new SqliteConversationStore(":memory:");
-    store.storeMessage(`${INVITE_PREFIX}oreille1-1`, "corentin", "user", "bonjour");
+    store.storeMessage(`${INVITE_PREFIX}oreille1-1`, "camille", "user", "bonjour");
     const s = new SessionsInvite({ now: () => Date.now() + 21 * 60_000 });
-    expect(await s.purger(store, "corentin")).toBe(1);
+    expect(await s.purger(store, "camille")).toBe(1);
   });
 });

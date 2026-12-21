@@ -11,7 +11,7 @@ export function demandeDeSourdine(texte: string): boolean {
   return /^(desactive toi|desactivez vous|mets toi en sourdine|mettez vous en sourdine|passe en sourdine|coupe ton micro|ferme ton micro)( s il te plait| s il vous plait| igor)?$/.test(t);
 }
 
-/** Le prénom montré (mur, insigne B2) depuis le nom d'utilisateur du propriétaire : « corentin.x » → « Corentin ». */
+/** Le prénom montré (mur, insigne B2) depuis le nom d'utilisateur du propriétaire : « camille.x » → « Camille ». */
 export function prenomAffiche(utilisateur: string | undefined): string | undefined {
   const t = (utilisateur ?? "").trim().split(/[._@\s]/)[0] ?? "";
   if (!t) return undefined;

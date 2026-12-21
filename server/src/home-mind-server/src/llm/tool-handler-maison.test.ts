@@ -52,4 +52,25 @@ describe("le mode invité : outils sûrs seulement", () => {
     }
     expect(ha.callService).toHaveBeenCalledTimes(1);
   });
+
+  it("les lectures en invité : seulement les appareils qu'il commande (et le chauffage, la météo) ; ni alarme, ni serrure, ni personnes", async () => {
+    const ha = {
+      ...haDe(),
+      getEntities: vi.fn().mockResolvedValue([{ entity_id: "light.salon", state: "on" }, { entity_id: "lock.entree", state: "locked" }, { entity_id: "person.x", state: "home" }, { entity_id: "climate.salon", state: "heat" }]),
+      searchEntities: vi.fn().mockResolvedValue([{ entity_id: "alarm_control_panel.maison", state: "armed_away" }, { entity_id: "cover.salon", state: "open" }]),
+    } as unknown as HomeAssistantClient;
+    const ctx = { invite: true } as ToolContext;
+    const liste = JSON.stringify(await handleToolCall(ha, "get_entities", {}, ctx));
+    expect(liste).toMatch(/light\.salon/);
+    expect(liste).toMatch(/climate\.salon/);
+    expect(liste).not.toMatch(/lock\.entree|person\.x/);
+    const cherche = JSON.stringify(await handleToolCall(ha, "search_entities", { query: "maison" }, ctx));
+    expect(cherche).toMatch(/cover\.salon/);
+    expect(cherche).not.toMatch(/alarm_control_panel/);
+    for (const [outil, e] of [["get_state", "alarm_control_panel.maison"], ["get_state", "person.x"], ["get_history", "lock.entree"], ["get_statistics", "device_tracker.tel"]] as const) {
+      const r = await handleToolCall(ha, outil, { entity_id: e }, ctx) as { error?: string };
+      expect(r.error, `${outil} ${e}`).toMatch(/invité/);
+    }
+    expect((await handleToolCall(ha, "get_state", { entity_id: "light.salon" }, ctx) as { error?: string }).error).toBeUndefined();
+  });
 });

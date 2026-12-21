@@ -12,8 +12,8 @@ describe("« désactive-toi » : la sourdine à la voix", () => {
 
 describe("le prénom montré au mur, tiré du nom d'utilisateur du propriétaire", () => {
   it("met une majuscule et garde la première partie", () => {
-    expect(prenomAffiche("corentin")).toBe("Corentin");
-    expect(prenomAffiche("corentin.dupont")).toBe("Corentin");
+    expect(prenomAffiche("camille")).toBe("Camille");
+    expect(prenomAffiche("camille.dupont")).toBe("Camille");
     expect(prenomAffiche("jean-luc_x@maison")).toBe("Jean-Luc");
     expect(prenomAffiche("  ")).toBeUndefined();
     expect(prenomAffiche(undefined)).toBeUndefined();
