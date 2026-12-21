@@ -1,3 +1,8 @@
+## 0.100.2 — Le métro, le RER, le tram et les gares reviennent sur la carte
+
+- **Explorer ne montrait que les arrêts de bus** : les stations de métro, de RER, de tram et les gares n'arrivaient jamais, et les lignes ferrées ne se dessinaient pas. La cause : la question posée à OpenStreetMap pour ces lignes ne demandait pas leurs arrêts ni leur tracé (seulement leur nom), alors que celle des bus les demandait. Elle les demande maintenant ; place de l'Étoile, vous retrouvez Charles de Gaulle – Étoile (métro 1, 2, 6 et RER A) à côté des bus.
+- **Les carrés déjà gardés sont relus tout seuls** la première fois que la carte les montre : en attendant, les arrêts de la carte de fond restent visibles (il faut la nouvelle version de l'application). Un carré très chargé (Paris, petite couronne) peut prendre quelques minutes sur les serveurs publics.
+
 ## 0.100.1 — Igor a une personnalité, et sait ce qu'il est
 
 - **Un vrai majordome, moins robotique** : à la voix (le modèle local entraîné), Igor est courtois, flegmatique, avec un humour pince-sans-rire, volontiers sur sa propre nature de machine ; sobre et attentionné si vous êtes fatigué ou pressé. Il vous vouvoie toujours, sans « Monsieur » ni « Madame ». Un ordre bien fait reste silencieux, comme avant.
