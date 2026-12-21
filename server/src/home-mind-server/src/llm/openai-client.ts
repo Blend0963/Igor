@@ -1,6 +1,6 @@
 import { sectionMaison, sectionMaisonParole } from "./maison-adresse.js";
 import { demandeDeSilence } from "./silence.js";
-import { demandeAvecTheme, exemplesDuTour, GardeParole, RAPPEL_PERSONNALITE } from "./personnalite.js";
+import { demandeAvecTheme, exemplesDuTour, GardeParole, RAPPEL_PERSONNALITE, REPLI_PERSONNALITE } from "./personnalite.js";
 import { appelRepete, CONSIGNE_PAROLE_ENTRAINEE, contexteParole, demandeAvecContexte, finMuette, historiqueAlterne, outilsCourts, paroleEntrainee, raisonDeBascule, sansBalises } from "./parole-entrainee.js";
 import { choisirParole, clientParole, outilsParole, PAROLE_HISTORIQUE, consigneParole, delaiDepasse, PAROLE_DELAI_MS, ligneTemps, ligneConsigne, ligneLecture, sourceDemandee, rechaufferParole, raisonDeRepli, type RaisonEnLigne, retenirParole, modeleEnLigne, PAROLE_OUTILS_BREF, PAROLE_SAMPLING, paroleModele, paroleUrl } from "./parole-locale.js";
 import OpenAI from "openai";
@@ -823,25 +823,39 @@ export class OpenAIChatEngine implements IChatEngine {
         } finally {
           garde = undefined;
         }
-        if (!g) return answer;
-        const fin = g.fin(answer.toolCalls.length > 0);
+        if (!g || signal?.aborted) return g ? { ...answer, text: g.dit } : answer;
+        // Une action annoncée après un outil déjà appelé dans ce tour a été faite : elle se dit.
+        const fin = g.fin(answer.toolCalls.length > 0 || toolsUsed.length > 0);
         emettre(fin.aDire);
-        if (!fin.bloque || answer.toolCalls.length > 0 || !paroleTour || relancePersonnalite) return { ...answer, text: g.dit };
+        if (!fin.bloque || answer.toolCalls.length > 0 || !paroleTour) return { ...answer, text: g.dit };
+        // Un début déjà dit : la réponse s'arrête là (une relance le répéterait).
+        if (g.dit.trim()) return { ...answer, text: g.dit };
+        // Un ordre retenu : la reprise des ordres redemande déjà avec un outil obligatoire.
+        if (fin.motif === "affirme" && holding) return { ...answer, text: "" };
+        if (relancePersonnalite) {
+          emettre(REPLI_PERSONNALITE);
+          return { ...answer, text: REPLI_PERSONNALITE };
+        }
         relancePersonnalite = true;
         console.log(`[parole] personnalité : réponse retenue (${fin.motif}), redemandée avec le rappel`);
-        const dit = g.dit;
         messages.push({ role: "assistant", content: answer.text }, { role: "user", content: RAPPEL_PERSONNALITE });
+        let second: Awaited<ReturnType<typeof once>>;
+        const g2 = new GardeParole();
         try {
-          garde = new GardeParole();
-          const g2 = garde;
-          const second = await once();
-          const fin2 = g2.fin(second.toolCalls.length > 0);
-          emettre(fin2.aDire);
-          return { ...second, text: dit + g2.dit };
+          garde = g2;
+          second = await once();
         } finally {
           garde = undefined;
           messages.splice(messages.length - 2, 2);
         }
+        if (signal?.aborted) return { ...second, text: g2.dit };
+        const fin2 = g2.fin(second.toolCalls.length > 0 || toolsUsed.length > 0);
+        emettre(fin2.aDire);
+        if (fin2.bloque && !g2.dit.trim() && !second.toolCalls.length) {
+          emettre(REPLI_PERSONNALITE);
+          return { ...second, text: REPLI_PERSONNALITE };
+        }
+        return { ...second, text: g2.dit };
       };
       try {
         const answer = await garde_();

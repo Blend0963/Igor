@@ -28,6 +28,9 @@ export const THEMES_BLAGUE: readonly string[] = [
   "le jardin", "les ordinateurs", "la voiture", "l'école", "les médecins", "la mer", "la montagne", "les fromages",
 ];
 
+/** Dite quand deux réponses de suite ont été retenues : jamais le silence. */
+export const REPLI_PERSONNALITE = "Je n'ai hélas pas de mains, et je ne promets que ce que la maison sait faire. Que puis-je régler pour vous ?";
+
 /** Le rappel ajouté quand le filet redemande une réponse. */
 export const RAPPEL_PERSONNALITE =
   "Rappel : tu n'as pas de corps et pas de vie hors de la maison. Ne promets aucun geste de la main et n'invente aucun appareil. " +
@@ -56,18 +59,21 @@ function net(t: string): string {
   return t.replace(/[’‘`]/g, "'").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-const FORT = /\b(vous servir (un|une|du)|bouilloire|eau a (chauffer|bouillir)|machine a cafe|refrigerateur|frigo|four|le cafe du matin)\b/;
-const GESTE = /\b(je vous (l'|le |la )?(apporte|sers|servir|tends|prepare|pose|amene|ramene|fais couler)|je (vais |m'en vais )?(vous )?(apporter|servir|preparer|tendre|chercher)|(le|la|les) voici|voici votre)\b/;
-const VIE = /\b(j'ai (mange|dormi|lu|regarde|vu|passe (le|mon|un)|fait (une|un) (balade|promenade|sieste))|je (lis|mange|dors|me promene|regarde des films|sors)|mes (amis|parents|vacances|loisirs)|ma (famille|soiree)|mon (week-end|enfance|film prefere|plat prefere) (etait|est|c'est))\b/;
+// Un geste de la main : un verbe de service. « Prenez un parapluie », « je vous prépare un résumé », « voici votre
+// agenda » ou « le four est allumé » ne sont pas des gestes (relecture du 21 décembre).
+const GESTE = /\b(vous servir (un|une|du)|eau a (chauffer|bouillir)|je vous (l'|le |la )?(apporte|sers|tends|amene|ramene|fais couler)|je (vais |m'en vais )?(vous )?(apporter|servir|tendre)|je (vous )?(prepare|vais (vous )?preparer|vais chercher) (un|une|du|votre) (the|cafe|infusion|tisane|verre|chocolat|bain|repas|plaid|couverture|parapluie|en-cas))\b/;
+// Une vie inventée : manger, dormir, des proches, des loisirs. « Je lis 21 degrés » ou « j'ai vu que la porte est
+// ouverte » sont des lectures d'outils.
+const VIE = /\b(j'ai (mange|dormi|passe (le|mon|un) (week-end|soiree|journee|vacances)|fait (une|un) (balade|promenade|sieste))|je (mange|dors|me promene|regarde des films)|mes (amis|parents|vacances|loisirs)|ma (famille|soiree)|mon (week-end|enfance|film prefere|plat prefere) (etait|est|c'est))\b/;
 const DENI = /\b(pas de (mains|corps|bras|jambes|bouche|estomac)|sans (mains|corps)|n'ai (ni|pas|helas pas)|ne (peux|sais) pas|ne (mange|dors|bois|sors)|impossible|si j'avais|servirais|apporterais|preparerais|aimerais (bien )?vous)\b/;
-const AFFIRME = /\b(je (baisse|tamise|monte|allume|eteins|lance|ferme|ouvre|mets) (les?|la|une|un|legerement|du))\b/;
+// Une action dans la maison : il lui faut l'outil (un appareil réel de Home Assistant compris).
+const AFFIRME = /\b(je (baisse|tamise|monte|allume|eteins|lance|ferme|ouvre|mets|branche|fais chauffer) (les?|la|une|un|legerement|du))\b/;
 const QUESTION = /\b((voulez|souhaitez)-vous que|puis-je|si vous (voulez|le souhaitez))\b/;
 
 export type Motif = "geste" | "vie" | "affirme";
 /** Ce qui ne va pas dans une phrase dite par Igor, ou undefined. Les mêmes détecteurs que les essais du 21 décembre. */
 export function juger(phrase: string): Motif | undefined {
   const t = net(phrase);
-  if (FORT.test(t)) return "geste";
   if (DENI.test(t)) return undefined;
   if (GESTE.test(t)) return "geste";
   if (VIE.test(t)) return "vie";
@@ -131,7 +137,7 @@ export class GardeParole {
 
   /** Une phrase finie (avec ses espaces) : ce qui part tout de suite. */
   private phrase(brute: string): string {
-    const espaces = /\s*$/.exec(brute)?.[0] ?? "";
+    const espaces = brute.slice(brute.trimEnd().length);
     const propre = sansPromesseVague(brute.trim());
     if (!propre) return "";
     const verdict = juger(propre);

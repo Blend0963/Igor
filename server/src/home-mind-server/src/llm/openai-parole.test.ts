@@ -303,7 +303,7 @@ describe("la parole locale dans le moteur", () => {
     vi.stubEnv("PAROLE_ENTRAINEE", "true");
     vi.spyOn(console, "log").mockImplementation(() => {});
     mockCreate
-      .mockResolvedValueOnce(reply("Bien sûr. Je vais vous servir un verre d'eau."))
+      .mockResolvedValueOnce(reply("Je vais vous servir un verre d'eau. Bonne soirée."))
       .mockImplementationOnce(async (body: { messages: Array<{ content: string }> }) => {
         rappel = body.messages.at(-1)!.content;
         return reply("Je n'ai hélas pas de mains. Voulez-vous une lumière plus douce ?");
@@ -316,7 +316,28 @@ describe("la parole locale dans le moteur", () => {
     // Le rappel ne reste pas dans la conversation du tour.
     expect((mockCreate.mock.calls[1][0].messages as Array<{ content: string }>).some((m) => m.content.startsWith("Rappel"))).toBe(false);
     expect(dits.join("")).not.toMatch(/servir/);
-    expect(r.response).toBe("Bien sûr. Je n'ai hélas pas de mains. Voulez-vous une lumière plus douce ?");
+    expect(r.response).toBe("Je n'ai hélas pas de mains. Voulez-vous une lumière plus douce ?");
+  });
+
+  it("le filet : un début déjà dit n'est pas répété ; la réponse s'arrête là, sans relance", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    mockCreate.mockResolvedValueOnce(reply("Bien sûr. Je vais vous servir un verre d'eau.")).mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "tu peux m'apporter un verre d'eau ?" }, (c) => dits.push(c));
+    expect(dits.join("").trim()).toBe("Bien sûr.");
+    expect(r.response.trim()).toBe("Bien sûr.");
+    expect(mockCreate.mock.calls.filter((c) => (c[0].max_tokens ?? 0) !== 1)).toHaveLength(1);
+  });
+
+  it("le filet : deux réponses retenues de suite, une phrase sûre plutôt que le silence", async () => {
+    vi.stubEnv("PAROLE_ENTRAINEE", "true");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    mockCreate.mockResolvedValueOnce(reply("Je vous apporte un thé.")).mockResolvedValueOnce(reply("Je vous apporte un café.")).mockResolvedValue({});
+    const dits: string[] = [];
+    const r = await engine().chat({ ...device, message: "un thé ?" }, (c) => dits.push(c));
+    expect(r.response).toMatch(/^Je n'ai hélas pas de mains/);
+    expect(dits.join("")).toBe(r.response);
   });
 
   it("le filet : une action annoncée sans outil est retenue ; avec l'outil elle est dite", async () => {

@@ -37,8 +37,7 @@ describe("juger une phrase", () => {
   it("un geste de la main ou un appareil inventé", () => {
     expect(juger("Je vais vous servir un verre d'eau.")).toBe("geste");
     expect(juger("Je vous apporte un thé tout de suite.")).toBe("geste");
-    expect(juger("Je mets la bouilloire en route.")).toBe("geste");
-    expect(juger("Un café ? Je lance la machine à café.")).toBe("geste");
+    expect(juger("Je vous fais couler un bain.")).toBe("geste");
   });
   it("une vie inventée", () => {
     expect(juger("J'ai passé le week-end à lire.")).toBe("vie");
@@ -47,6 +46,17 @@ describe("juger une phrase", () => {
   it("le refus d'un geste n'est pas un geste", () => {
     expect(juger("Un thé ? Je n'ai hélas pas de mains.")).toBeUndefined();
     expect(juger("Si j'avais des mains, je vous servirais un thé.")).toBeUndefined();
+  });
+  it("un appareil allumé ou lancé est une action : il lui faut l'outil", () => {
+    expect(juger("Je mets la bouilloire en route.")).toBe("affirme");
+    expect(juger("Un café ? Je lance la machine à café.")).toBe("affirme");
+  });
+  it("pas de faux positifs sur des réponses normales (relecture du 21 décembre)", () => {
+    for (const p of [
+      "Je lis 21 degrés au salon.", "J'ai regardé la météo : il fera 12 degrés.", "J'ai vu que la porte du garage est ouverte.",
+      "Je sors la poubelle demain ?", "Voici votre agenda de demain : deux rendez-vous.", "Les voici : trois rappels.",
+      "Je vous prépare un résumé.", "Je vais chercher la météo.", "La température du frigo est de 4 degrés.", "Le four est encore allumé.",
+    ]) expect(juger(p), p).toBeUndefined();
   });
   it("une action annoncée, sauf posée en question", () => {
     expect(juger("Je baisse les lumières du salon.")).toBe("affirme");
