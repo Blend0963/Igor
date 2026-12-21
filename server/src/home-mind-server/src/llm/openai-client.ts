@@ -1244,7 +1244,7 @@ export class OpenAIChatEngine implements IChatEngine {
         responseText,
         toolCtx.forgetTargets,
         // D'où vient le tour : l'origine des faits appris (page « Mémoire », memory/origine.ts).
-        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId }
+        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId, ...(request.porte ? { porte: request.porte } : {}) }
       ).catch((err) => console.error("Fact extraction failed:", err));
     }
 
@@ -1270,14 +1270,16 @@ export class OpenAIChatEngine implements IChatEngine {
     // Les pièces du tour (llm/pieces-outils.ts) : une composition relue, ou rien.
     const composition = compositeur && !interrupted ? await compositeur.finir(response).catch(() => undefined) : undefined;
 
-    if (local && trace.length && !interrupted) {
+    // Un tour d'invité (site/maison/) : sa phrase reste au journal de la voix (décision de l'utilisateur), sous `invite`,
+    // qu'il soit répondu par le modèle local ou en ligne ; sa conversation, elle, est effacée 20 min après.
+    if (((local && trace.length) || request.invite === true) && !interrupted) {
       this.journal?.record({
-        user: userId,
+        user: request.invite === true ? "invite" : userId,
         words: message,
         answer: lecturePrivee || toolCtx.lecturePrivee || santeEnJeu() ? "(réponse avec une lecture privée, téléphone ou carnet de santé : non gardée)" : response,
         ...(localSilent && response === "" ? { silent: true } : {}),
         done: (toolCtx.actions ?? []).map((a) => a.label),
-        trace: this.fullTrace(trace, local.model, localModelMs, addresseeMs),
+        trace: local && trace.length ? this.fullTrace(trace, local.model, localModelMs, addresseeMs) : [],
       });
     }
 

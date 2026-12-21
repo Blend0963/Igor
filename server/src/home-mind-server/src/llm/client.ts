@@ -362,7 +362,7 @@ export class LLMClient implements IChatEngine {
         responseText,
         toolCtx.forgetTargets,
         // D'où vient le tour : l'origine des faits appris (page « Mémoire », memory/origine.ts).
-        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId }
+        { conversationId: effectiveConversationId, isVoice: request.isVoice, messageId: userMessageId, ...(request.porte ? { porte: request.porte } : {}) }
       ).catch((err) => console.error("Fact extraction failed:", err));
     }
 

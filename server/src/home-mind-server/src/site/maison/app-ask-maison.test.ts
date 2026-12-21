@@ -87,16 +87,25 @@ describe("la voix de la maison et la maison qui écoute (/igor/ask)", () => {
   });
 });
 
-describe("C7 : la mémoire commune pour les tours dits du propriétaire", () => {
-  it("téléphone dit, autoradio, voix reconnue à la maison : `commune` ; téléphone écrit, voix inconnue : non", async () => {
+describe("C7 : la mémoire commune pour les tours du propriétaire", () => {
+  it("téléphone dit ou écrit, autoradio, voix reconnue à la maison : `commune` ; voix inconnue : non", async () => {
     const { appels, oreille, tel } = await monter({ reconnaissance_voix: true });
     await tel("POST", "/igor/ask", { text: "allume le salon", voix: true });
     expect((appels[0] as { commune?: boolean }).commune).toBe(true);
+    // « Depuis mon téléphone, c'est la même mémoire » : la conversation Igor écrite de l'application aussi.
     await tel("POST", "/igor/ask", { text: "allume le salon" });
-    expect((appels[1] as { commune?: boolean }).commune).toBeUndefined();
+    expect((appels[1] as { commune?: boolean }).commune).toBe(true);
     await oreille("POST", "/igor/ask", { text: "allume le salon", locuteur: { score: 0.8, modele: "resnet34" } });
     expect((appels[2] as { commune?: boolean }).commune).toBe(true);
     await oreille("POST", "/igor/ask", { text: "allume le salon", locuteur: { score: 0.1, modele: "resnet34" } });
     expect((appels[3] as { commune?: boolean }).commune).toBeUndefined();
+  });
+});
+
+describe("C7 : la reconnaissance de la voix arrêtée", () => {
+  it("l'oreille garde le fil de son appareil, sans mémoire commune", async () => {
+    const { appels, oreille } = await monter({});
+    await oreille("POST", "/igor/ask", { text: "allume le salon", locuteur: { score: 0.9, modele: "resnet34" } });
+    expect((appels[0] as { commune?: boolean }).commune).toBeUndefined();
   });
 });

@@ -753,9 +753,10 @@ export function createAppRouter(options: AppOptions): Router {
       // invité, ou quand la voix n'est pas reconnue (réglage `reconnaissance_voix` en marche), dans sa session scellée.
       const suivi = maison?.tours.commencer(d.id);
       const invite = !!maison && (maison.invite.actif() || verdict?.qui === "invite");
-      // C7 (conception « mémoire commune ») : un tour dit du propriétaire, son téléphone, son autoradio, ou sa voix reconnue
-      // à la maison, parle dans la mémoire commune (mado-user) ; un tour écrit garde le fil de l'appareil.
-      const commune = !invite && (spoken || req.role!.oreille === true) && (req.role!.phone === "tout" || req.role!.vehicle === true || verdict?.qui === "proprietaire");
+      // C7 (conception « mémoire commune ») : un tour du propriétaire, son téléphone (dit ou écrit dans la conversation
+      // Igor de l'application : « c'est la même mémoire »), son autoradio, ou sa voix reconnue à la maison, parle dans la
+      // mémoire commune (mado-user). Les fils nommés passent par site/fils.ts et gardent la leur.
+      const commune = !invite && (req.role!.phone === "tout" || req.role!.vehicle === true || (req.role!.oreille === true && verdict?.qui === "proprietaire"));
       const extra: TourMaison | undefined = maison || commune ? { ...(suivi ? { signal: suivi.signal } : {}), ...(invite ? { invite: true, conversationId: maison!.sessions.pour(d.id) } : {}), ...(commune ? { commune: true } : {}) } : undefined;
       try {
         said = await options.askFromDevice(d.owner, d.id, reach, text.trim(), imgs.images.length ? imgs.images : undefined, spoken, req.role!.phone === "tout", req.role!.son, pieces, auFil, extra);

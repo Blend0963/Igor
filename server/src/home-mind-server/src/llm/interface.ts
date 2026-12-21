@@ -71,6 +71,11 @@ export interface ChatRequest {
    * il apprend comme Assist (selon `memoire_apprentissage`), même quand l'appareil n'est pas administrateur.
    */
   memoireCommune?: boolean;
+  /**
+   * C7 : la porte du tour (la voix de la maison, le téléphone, l'autoradio), pour l'origine des faits appris
+   * (memory/origine.ts) : dans la conversation commune, l'identifiant ne la dit plus.
+   */
+  porte?: "voix" | "telephone" | "autoradio";
   ecouteMusique?: boolean;
   /**
    * The person whose phone may guide the car (llm/voiture-outils.ts): set by askFromDevice for a head unit

@@ -79,3 +79,11 @@ describe("C7 : un tour dit du propriétaire écrit dans la mémoire commune", ()
     expect(invite.memoireCommune).toBeUndefined();
   });
 });
+
+describe("C7 : la porte du tour (origine des faits)", () => {
+  it("passée au moteur telle quelle", async () => {
+    const { deviceAskRequest } = await import("./device-ask.js");
+    expect(deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "x", prompts: {}, spoken: true, commune: true, porte: "autoradio" }).porte).toBe("autoradio");
+    expect(deviceAskRequest({ owner: "corentin", deviceId: "ab", text: "x", prompts: {} }).porte).toBeUndefined();
+  });
+});

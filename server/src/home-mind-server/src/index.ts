@@ -720,6 +720,8 @@ if (siteRolesFile && siteProxies.length) {
           signal: extra?.signal ? AbortSignal.any([AbortSignal.timeout(90_000), extra.signal]) : AbortSignal.timeout(90_000), ...(oral && !extra?.invite && !extra?.commune ? { contexteOral: oral } : {}),
           ...(extra?.invite ? { invite: true, ...(extra.conversationId ? { conversationId: extra.conversationId } : {}) } : {}),
           ...(extra?.commune ? { commune: true } : {}),
+          // C7 : la porte du tour, pour l'origine des faits (memory/origine.ts).
+          ...(roleDuTour?.oreille === true ? { porte: "voix" as const } : roleDuTour?.vehicle === true ? { porte: "autoradio" as const } : roleDuTour?.phone === "tout" ? { porte: "telephone" as const } : {}),
           prompts: { commune: config.customPrompt, voix: config.customPromptVoice, fil: config.customPromptThread },
         }), auFil ? { onChunk: auFil } : undefined);
         const role = roles.find((x) => x.device && x.name === devices.list().find((d) => d.id === deviceId)?.role);
@@ -812,6 +814,21 @@ if (siteRolesFile && siteProxies.length) {
       (await import("./llm/discussion-outil.js")).brancherDiscussion(mur.discussion);
       // La maison qui écoute : la minuterie (sourdine à durée, clé, sessions d'invité effacées après 20 min).
       mur.maison.demarrer(() => conversations, () => coeur.proprietaire() || undefined);
+      // La mémoire commune (memory/migration-commune.ts) : une fois, copier (jamais effacer) les faits isolés et les
+      // derniers échanges du téléphone et de l'autoradio du propriétaire ; rien de l'oreille.
+      {
+        const proprietaireMigration = coeur.proprietaire();
+        if (proprietaireMigration) {
+          const appareilsCommuns = devices.list().flatMap((d): Array<{ id: string; porte: "telephone" | "autoradio" }> => {
+            const r = roles.find((x) => x.device && x.name === d.role);
+            if (d.owner !== proprietaireMigration || !r || r.oreille === true) return [];
+            return r.vehicle === true ? [{ id: d.id, porte: "autoradio" as const }] : r.phone === "tout" ? [{ id: d.id, porte: "telephone" as const }] : [];
+          });
+          void (await import("./memory/migration-commune.js"))
+            .migrerMemoireCommune({ proprietaire: proprietaireMigration, appareils: appareilsCommuns, memory, conversations, ...(mergeMarkerPath ? { marqueur: mergeMarkerPath } : {}) })
+            .catch((e) => console.warn(`[memoire-commune] migration non faite (${e instanceof Error ? e.name : "?"}) : elle sera retentée au prochain démarrage`));
+        }
+      }
       // L'alarme (site/maison/alarme.ts) : notification urgente au téléphone et 3 clichés de la caméra réglée, servis par
       // adresse signée éphémère AVANT la porte signée (l'image d'une notification se charge sans signature d'appareil).
       const { AlarmeMaison, PhotosSignees, clicheHa } = await import("./site/maison/alarme.js");

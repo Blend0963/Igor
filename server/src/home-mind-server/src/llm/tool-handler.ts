@@ -42,7 +42,7 @@ import {
 } from "../memory/fact-resolution.js";
 import type { Fact } from "../memory/types.js";
 import { asksToRemember, extractionGateReason, memoryLearningExplicit } from "../memory/extraction-gate.js";
-import { getOrigineFaits, porteDeConversation } from "../memory/origine.js";
+import { getOrigineFaits, porteDeConversation, type Porte } from "../memory/origine.js";
 import { avecContexteDepense, jetonsDe, noterDepense, porteCouts } from "./depenses.js";
 import { handlePlatformTool, PLATFORM_TOOL_NAMES } from "./platform-tools.js";
 import { createFile, type FileSpec } from "../files/create.js";
@@ -1027,7 +1027,7 @@ export async function extractAndStoreFacts(
    * D'où vient ce tour (page « Mémoire », memory/origine.ts) : la conversation, la voix, le
    * message de la personne. Écrit à côté de chaque fait créé quand le magasin des origines est posé.
    */
-  origine?: { conversationId?: string; isVoice?: boolean; messageId?: string }
+  origine?: { conversationId?: string; isVoice?: boolean; messageId?: string; porte?: Porte }
 ): Promise<number> {
   // La phrase de la personne telle qu'elle l'a dite (avant les ajouts ci-dessous).
   const phrase = userMessage.replace(/<document name="([^"]*)">[\s\S]*?<\/document>/g, "[document : $1]").trim();
@@ -1124,7 +1124,7 @@ export async function extractAndStoreFacts(
 
   const origines = getOrigineFaits();
   if (origines && origine) {
-    const { porte, filId } = porteDeConversation(origine.conversationId, origine.isVoice);
+    const { porte, filId } = porteDeConversation(origine.conversationId, origine.isVoice, origine.porte);
     const a = origines.maintenant();
     for (const id of ids) {
       try {

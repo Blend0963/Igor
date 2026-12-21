@@ -2,7 +2,8 @@
  * Les échanges du mode dégradé (conception `architecture/2026-12-11-mode-degrade-mistral.md` dans
  * l'atelier) : quand le site était injoignable, le téléphone ou l'autoradio a parlé directement à
  * Mistral (avec la clé de site/cle-degradee.ts) et a gardé ses échanges dans une file (200 au plus).
- * Au retour du site, il les verse ici, dans SON fil d'appareil, pour que l'historique soit complet.
+ * Au retour du site, il les verse ici, dans la mémoire commune de son propriétaire (`mado-user:<propriétaire>`, C7,
+ * conception « mémoire commune » du 21 décembre 2026), pour que l'historique soit complet.
  *
  * Porte des applications (appareil signé et actif, site/app-router.ts), contrat figé :
  *   POST /site/app/degrade/echanges
@@ -25,14 +26,14 @@
  *   - `refuses` : son heure est à plus de 5 min dans le futur ou de plus de 30 jours : il n'est pas rangé,
  *     ni retenu (un renvoi est refusé de même) ;
  *   - `ranges` : la question (rôle `user`) puis la réponse (rôle `assistant`), toutes deux datées de `a`,
- *     dans le fil `mado-thread:app-<id de l'appareil qui envoie>` (jamais un autre fil), sous le nom du
- *     propriétaire de l'appareil, comme les tours de /igor/ask ; la réponse porte la puce
+ *     dans la conversation commune `mado-user:<propriétaire de l'appareil qui envoie>` (jamais celle d'un autre), sous
+ *     le nom de ce propriétaire, comme les tours du téléphone et de l'autoradio sur /igor/ask ; la réponse porte la puce
  *     `{kind: "degrade", label: "Mode dégradé"}` (table `message_actions`, comme les puces d'un tour), et son texte
  *     commence par « (Mode dégradé, sans la maison) » (`ENTETE_DEGRADE`), pour que le modèle, qui relit le fil,
  *     ne la prenne pas pour une réponse ordinaire d'Igor.
  *   Un 200 dit que chaque élément est traité pour de bon : l'application peut les retirer tous de sa file.
- *   Les messages s'ajoutent à la suite du fil (le fil garde l'ordre d'arrivée), chacun à son heure ; le
- *   fil garde ses 500 derniers messages (`THREAD_MESSAGE_CAP`).
+ *   Les messages s'ajoutent à la suite de la conversation (elle garde l'ordre d'arrivée), chacun à son heure ;
+ *   la conversation commune n'a pas de plafond.
  *
  * Les envois d'un même appareil sont traités l'un après l'autre (un verrou par appareil) : deux envois
  * simultanés du même échange ne le rangent jamais deux fois.
@@ -41,9 +42,10 @@
  * données du cœur : un renvoi après un redémarrage reste `deja`.
  *
  * Ce qui n'arrive jamais : aucun appel au modèle, aucune extraction de souvenir, aucune mémoire longue,
- * rien vers Home Assistant ; le fil d'un appareil ne va jamais au modèle local (les fils `mado-thread:`
- * en sont exclus), donc jamais dans ses données d'entraînement. Le journal dit « n échanges du mode
- * dégradé rangés (rôle) » et les refus, jamais un texte.
+ * rien vers Home Assistant ; jamais dans les données d'entraînement du modèle local (elles viennent du
+ * journal des tours, pas des conversations). Relus comme historique de la conversation commune, ils gardent
+ * leur entête « (Mode dégradé, sans la maison) ». Le journal dit « n échanges du mode dégradé rangés (rôle) »
+ * et les refus, jamais un texte.
  */
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Request, Response, Router } from "express";
@@ -171,7 +173,8 @@ export function mountEchangesDegrades(router: Router, deps: EchangesDegradesDeps
 
   const verser = async (_req: Signed, res: Response, d: Device & { owner: string }, role: Role, echanges: Array<{ id: string; a: number; question: string; reponse: string }>) => {
     const t = now();
-    const fil = `mado-thread:app-${d.id}`;
+    // C7 (conception « mémoire commune ») : la conversation commune du propriétaire de l'appareil.
+    const fil = `mado-user:${d.owner}`;
     let ranges = 0, deja = 0, refuses = 0;
     try {
       for (const e of [...echanges].sort((x, y) => x.a - y.a)) {
