@@ -254,6 +254,8 @@ export class Coeur {
       models: o.models,
       // Un fil : la consigne commune puis celle des fils ; Igor Code : la sienne (sinon celle d'origine, CODE_PROMPT).
       persona: (mode) => (mode === "code" ? o.prompts.code : [o.prompts.commune, o.prompts.fil].map((p) => p?.trim()).filter(Boolean).join("\n\n")),
+      // Le modèle par défaut des fils et d'Igor Code (réglages lus à chaud) ; vide : le modèle principal.
+      modeleDe: (mode) => (mode === "code" ? process.env.CODE_MODEL : process.env.THREAD_MODEL),
       proprietaire: () => this.proprietaire(),
       log: this.log,
     });

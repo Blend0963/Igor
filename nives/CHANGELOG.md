@@ -4,6 +4,7 @@
 - **Il sait ce qu'il est** : il n'a pas de corps et ne vous propose plus un thé, un verre d'eau ou un parapluie ; il ne s'invente ni week-end, ni amis, ni bouilloire. À la place, il propose ce que la maison sait faire (« Voulez-vous une lumière plus douce ? »).
 - **Pas d'action annoncée sans être faite** : s'il dit « je baisse les lumières », c'est qu'il le fait ; sinon il pose la question. Une réponse qui promettrait un geste impossible ou une action non faite n'est pas dite : Igor reformule une fois. « Je m'occupe du reste » est retiré.
 - **Des blagues variées** : chaque demande de blague reçoit un thème tiré au hasard (la cuisine, la montagne, les fromages…), au lieu de la même blague à chaque fois.
+- **Un modèle pour les fils et un pour Igor Code** : deux nouveaux réglages dans « Réglages d'Igor » › Modèles, « Modèle des fils » et « Modèle d'Igor Code », choisissent le modèle d'un fil qui n'en a pas choisi (par exemple `mistral-5-flash`, rapide et peu cher). Vides : le modèle principal, comme avant. Pris en compte sans redémarrer ; le choix fait dans un fil passe toujours avant.
 
 ## 0.100.0 — Igor en voiture : le long du trajet, et la voix qui guide pour de vrai
 

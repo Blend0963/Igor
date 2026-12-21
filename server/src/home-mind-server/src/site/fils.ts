@@ -255,8 +255,8 @@ export interface FilsDeps {
   generateTitle?: TitleGenerator;
   /** La persona d'un fil (CUSTOM_PROMPT + prompt_fil, ou prompt_code) ; vide pour le code : CODE_PROMPT. */
   persona?: (mode: Mode) => string | undefined;
-  /** Le modèle d'un fil Igor Code quand le fil n'en a pas choisi. */
-  modeleCode?: string;
+  /** Le modèle par défaut d'un fil ou d'Igor Code quand le fil n'en a pas choisi (réglages `modele_fil`, `modele_code`) ; propriétaire seulement. */
+  modeleDe?: (mode: Mode) => string | undefined;
   /** Le nom (portier) du propriétaire d'Igor, réglage `proprietaire` ; sans lui, personne n'a ses droits. */
   proprietaire: () => string | undefined;
   /** Les modèles proposables (llm/model-list.ts). */
@@ -699,7 +699,7 @@ export class Fils {
     if (f.mode === "code" && !persona) persona = CODE_PROMPT;
     const projet = this.deps.workspace?.projectOf(p.user, c);
     if (projet?.instructions.trim()) persona = [persona, `## Project "${projet.name}"\n${projet.instructions.trim()}`].filter(Boolean).join("\n\n");
-    const modele = proprio ? f.modele ?? (f.mode === "code" ? this.deps.modeleCode : undefined) : undefined;
+    const modele = proprio ? f.modele ?? (this.deps.modeleDe?.(f.mode)?.trim() || undefined) : undefined;
     const request: ChatRequest = {
       message: envoi.texte,
       userId: p.user,
