@@ -28,41 +28,46 @@
     return typeof p === "string" ? p : "";
   }
   var TOILE_INVITE_CSS = [
-    // La pastille : un vrai bouton entouré.
-    ".presence { display: flex; align-items: center; gap: 12px; margin-left: auto; }",
-    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 24px 0 20px; border-radius: 32px; border: 2px solid var(--t-line); background: rgba(27,26,24,0.6); color: var(--t-fg); font-size: 24px; white-space: nowrap; }",
+    // La pastille : un vrai bouton, en relief ; en mode invité, teintée d'ambre. La puce « seul » : sarcelle.
+    // La matière (croquis 175, planche D) vient des pièces communes (toile-matiere.js).
+    ".presence { display: flex; align-items: center; gap: 14px; margin-left: auto; }",
+    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 26px 0 22px; border-radius: 32px; font-size: 24px; font-weight: 500; white-space: nowrap; " + MATIERE.pilule + " }",
     ".presence .mode::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); flex: none; }",
-    ".presence .mode.invite { border-color: var(--t-amber); background: rgba(226,169,74,0.16); color: var(--t-amber); font-weight: 600; }",
+    ".presence .mode.invite { " + MATIERE.actif + " font-weight: 600; }",
     ".presence .mode.invite::before { background: var(--t-amber); }",
-    ".presence .seul { display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; border: 2px solid rgba(79,200,189,0.5); color: var(--t-teal); background: rgba(79,200,189,0.1); }",
-    ".presence .seul.pas { border-color: var(--t-line); color: var(--t-dim); background: rgba(255,255,255,0.04); }",
+    ".presence .seul { --c: var(--t-c-sarcelle); display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; " + MATIERE.actif + " }",
+    ".presence .seul.pas { " + MATIERE.puce + " }",
     ".presence .seul[hidden] { display: none; }",
     ".haut .statut[hidden] { display: none; } .haut .statut { margin-left: auto; } .haut .statut:not([hidden]) + .presence { margin-left: 0; }",
     // Les fenêtres du mode invité : la confirmation et l'explication (règle F : sortie en ressort, vitre derrière).
-    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 32px; padding: 40px; display: flex; flex-direction: column; gap: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }",
+    // Elles flottent par-dessus l'écran : le verre flottant, dense.
+    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; border-radius: var(--t-r-carte); padding: 40px; display: flex; flex-direction: column; gap: 22px; " + MATIERE.flottant + " }",
     ".presence-boite h3 { margin: 0; font: 600 40px var(--t-font); display: flex; align-items: center; gap: 16px; } .presence-boite h3::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--t-amber); flex: none; }",
     ".presence-boite p { margin: 0; font-size: 28px; line-height: 1.4; color: var(--t-dim); } .presence-boite p b { color: var(--t-fg); font-weight: 500; }",
-    ".presence-boite .bt { display: flex; gap: 18px; justify-content: flex-end; margin-top: 8px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; }",
-    ".presence-boite .bt .oui { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".presence-boite .bt { display: flex; gap: 22px; justify-content: flex-end; margin-top: 12px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; font-weight: 500; " + MATIERE.pilule + " }",
+    ".presence-boite .bt .oui { " + MATIERE.principal + " font-weight: 600; }",
     ".presence-boite .err { color: var(--t-amber); font-size: 24px; } .presence-boite .err:empty { display: none; }",
     // En mode invité : le mur restreint à la place des écrans, une barre réduite (Accueil, Son, « Dites « Igor… » »).
-    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 22px; }",
+    // La page défile sous la barre en s'effaçant (le fondu commun), sans arête.
+    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 26px; " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ":host([data-invite][data-mode=veille]) .mur-invite { display: flex; }",
     ":host([data-invite]) .ecrans { display: none !important; }",
     ":host([data-invite]) .barre > .gauche > button:not(.accueil):not(.son):not(.sourdine) { display: none !important; }",
     ".barre > .demande .invite-t { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) > .lib { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) .invite-t { display: inline; }",
+    // Quand la page est plus haute que l'écran, elle défile : aucune carte ne s'écrase (la météo perdait ses heures).
+    ".mur-invite > * { flex: none; }",
     ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 64px; }",
     ".mur-invite .entete .oeil { width: 34px; height: 34px; } .mur-invite .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; }",
     ".mur-invite .heure { font: 300 150px var(--t-num); line-height: 1; margin-top: 10px; } .mur-invite .date { color: var(--t-dim); font-size: 30px; margin-top: -6px; }",
-    ".mur-invite .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; }",
-    ".mur-invite .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 16px; }",
-    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 22px 28px; }",
+    ".mur-invite .carte { padding: 26px 30px 30px; " + MATIERE.carte + " }",
+    ".mur-invite .carte .t { font-size: 19px; margin-bottom: 20px; " + MATIERE.etiquette + " }",
+    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 22px 30px; }",
     ".mur-invite .ciel > :not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0,0,0,0.5); }",
-    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; flex-basis: 100%; justify-content: space-between; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
-    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
-    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: 22px; font-size: 26px; background: var(--t-card2); color: var(--t-fg); padding: 0 12px; }",
-    ".mur-invite .grille button.on { background: rgba(226,169,74,0.22); color: var(--t-amber); }",
-    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; } .mur-invite .ligne { display: flex; gap: 14px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
+    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; flex-basis: 100%; justify-content: space-between; padding-top: 10px; " + MATIERE.filet + " } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
+    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }",
+    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: var(--t-r-bloc); font-size: 26px; font-weight: 500; padding: 0 12px; min-width: 0; " + MATIERE.bouton + " }",
+    ".mur-invite .grille button.on { " + MATIERE.actif + " }",
+    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; } .mur-invite .ligne { display: flex; gap: 18px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
     ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .ligne .pm { flex: none; width: 84px; height: 84px; border-radius: 50%; font-size: 36px; }",
     ".mur-invite .vide { color: var(--t-mute); font-size: 24px; } .mur-invite [hidden] { display: none !important; }"
   ].join("\n");

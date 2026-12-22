@@ -40,9 +40,10 @@
     ".ecrans .p-confirmer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ecrans .p-confirmer button { height: 72px; min-width: 120px; font-size: 24px; border-radius: 18px; background: var(--t-card2); } .ecrans .p-confirmer button.oui { background: var(--t-red); color: #fff; }",
     ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px calc(var(--barre-h) + 28px); overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
     ".ecrans .tiroir.ouvert { transform: none; }",
-    ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
-    ".confirmer { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 32px; width: 760px; display: flex; flex-direction: column; gap: 26px; font-size: 32px; }",
-    ".confirmer .bt { display: flex; gap: 16px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; font-size: 28px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); } .confirmer button.rouge { background: var(--t-red); color: #fff; }",
+    // Le dialogue commun de confirmation (matière 175) : un voile, une fenêtre en verre flottant, « Confirmer » en rouge plein.
+    ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: var(--t-voile); display: grid; place-items: center; }",
+    ".confirmer { border-radius: var(--t-r-carte); padding: 40px; width: 760px; display: flex; flex-direction: column; gap: 34px; font-size: 32px; " + MATIERE.flottant + " }",
+    ".confirmer .bt { display: flex; gap: 22px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; padding: 0 36px; font-size: 28px; font-weight: 500; border-radius: 44px; " + MATIERE.pilule + " } .confirmer button.rouge { " + MATIERE.danger + " }",
     "@media (prefers-reduced-motion: reduce) { .ecrans .piste, .ecrans .tiroir { transition: none; } }"
   ].join("\n");
   // La confirmation d'une action lourde passée par /service (site-hass.js, 409 {confirmer}) : un toucher de plus.
