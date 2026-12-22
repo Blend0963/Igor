@@ -260,7 +260,9 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   await page.waitForTimeout(200);
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
   await page.waitForTimeout(300);
-  check("style : l'onglet choisi de Maison", choisi(await style(page, ".pan.maison .onglets button.on")));
+  // Matière 175 : la Maison est passée au « choisi » du croquis (un segment en creux, l'onglet choisi voilé de clair, sans bordure).
+  const ongletChoisi = await style(page, ".pan.maison .onglets button.on");
+  check("style : l'onglet choisi de Maison (segment de la matière 175)", !!ongletChoisi && /^rgba\(255, 255, 255, 0\.1\)$/.test(ongletChoisi.fond) && ongletChoisi.bord === "0px");
   check("style : le point choisi de la rangée (la référence)", choisi(await style(page, ".ecrans button.g.on")) || choisi175(await style(page, ".ecrans button.g.on")) || (await style(page, ".ecrans button.g.on")) === null);
   await accueil(page); await page.waitForTimeout(450);
   await toucher(page, (r) => r.querySelector(".accueil .bas .pages"));

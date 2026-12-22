@@ -8,33 +8,49 @@
   // bouge pendant un glissé. Tout texte passe par el() (textContent).
   var TOILE_OPTIONS_CSS = [
     // Au-dessus des écrans, jusqu'au bas de l'écran ; la barre du mur (qui reste touchable) passe par-dessus, sous le cadre « Demander à Igor ».
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px calc(var(--barre-h, 0px) + 24px); }",
+    // La matière (croquis 175, planche C) : le voile, la feuille du bas et sa poignée, les étiquettes, les boutons en
+    // relief, les choix en puces, les curseurs en creux (remplis de la couleur de l'appareil, `--c`, posée sur la
+    // feuille selon son domaine) : toutes des pièces communes (toile-matiere.js), pour tous les types d'appareils.
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 32px); " + MATIERE.feuille + " }",
+    ".opt-feuille::before { content: ''; display: block; margin: 0 auto 26px; " + MATIERE.poignee + " }",
     ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
     ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
     ".opt-tete .e { color: var(--t-dim); font-size: 26px; margin-top: 6px; }",
-    ".opt-tete .fermer { flex: none; min-height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; }",
-    ".opt-groupe { margin-top: 26px; }",
-    ".opt-groupe > .l { display: flex; justify-content: space-between; gap: 16px; color: var(--t-dim); font-size: 24px; margin-bottom: 12px; }",
-    ".opt-groupe > .l b { color: var(--t-fg); font-weight: 600; font-family: var(--t-num); }",
-    ".opt-btns { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }",
+    ".opt-tete .fermer { flex: none; min-height: 72px; padding: 0 30px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".opt-groupe { margin-top: 34px; }",
+    ".opt-groupe > .l { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 16px; }",
+    ".opt-groupe > .l span { font-size: 19px; " + MATIERE.etiquette + " }",
+    ".opt-groupe > .l b { color: var(--t-fg); font-size: 26px; " + MATIERE.num + " font-weight: 400; }",
+    ".opt-btns { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }",
     ".opt-btns > span { display: contents; }",
-    ".opt-btns button { flex: 1 1 200px; min-height: 72px; padding: 0 24px; font-size: 26px; border-radius: 20px; background: var(--t-card2); border: 2px solid transparent; }",
-    ".opt-btns button.choisi { " + TOILE_CHOISI + " }",
+    ".opt-btns button { flex: 1 1 200px; min-height: 76px; padding: 0 24px; font-size: 26px; font-weight: 500; border-radius: var(--t-r-bloc); " + MATIERE.bouton + " }",
+    ".opt-btns button.choisi { " + MATIERE.choisi + " }",
+    // Un choix parmi des valeurs (préréglage, mode) : des puces, celle qui est choisie pleine et claire.
+    ".opt-btns.choix { gap: 12px; } .opt-btns.choix button { flex: 0 1 auto; min-height: 64px; padding: 0 28px; font-size: 24px; border-radius: 32px; " + MATIERE.puce + " }",
+    ".opt-btns.choix button.choisi { " + MATIERE.choisi + " }",
     ".opt-btns .p-etat, .opt-groupe .p-etat { flex-basis: 100%; color: var(--t-dim); font-size: 22px; min-height: 0; }",
     ".opt-btns .p-etat:empty { display: none; } .opt-groupe .p-etat.err { color: var(--t-amber); }",
-    ".opt-btns .p-confirmer { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 24px; }",
-    ".opt-curseur { width: 100%; height: 72px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: none; }",
-    ".opt-curseur::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: var(--t-line); }",
-    ".opt-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 56px; height: 56px; margin-top: -20px; border-radius: 50%; background: var(--t-fg); border: 4px solid var(--t-card); }",
-    ".opt-curseur::-moz-range-track { height: 16px; border-radius: 8px; background: var(--t-line); }",
-    ".opt-curseur::-moz-range-thumb { width: 56px; height: 56px; border-radius: 50%; background: var(--t-fg); border: 4px solid var(--t-card); }",
+    ".opt-btns .p-confirmer { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 18px; align-items: center; font-size: 24px; }",
+    ".opt-btns .p-confirmer button { flex: 0 1 auto; min-width: 200px; } .opt-btns .p-confirmer button.oui { " + MATIERE.danger + " }",
+    // Le curseur : une piste en creux (pièce commune `.m-piste`), remplie jusqu'à `--p` ; le vrai curseur (un
+    // <input type=range>) est posé dessus, sa piste transparente, son repère un trait clair.
+    ".opt-piste { height: 84px; border-radius: 42px; }",
+    ".opt-piste.blanc { background: linear-gradient(90deg, #ffb35c, #fff1d6 50%, #cfe3ff); } .opt-piste.blanc > .m-plein { display: none; }",
+    ".opt-curseur { position: absolute; left: 14px; top: 0; width: calc(100% - 28px); height: 100%; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: none; }",
+    ".opt-curseur::-webkit-slider-runnable-track { height: 100%; background: transparent; }",
+    ".opt-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 56px; margin-top: 14px; border-radius: 3px; background: var(--t-fg); border: 0; }",
+    ".opt-curseur::-moz-range-track { height: 100%; background: transparent; }",
+    ".opt-curseur::-moz-range-thumb { width: 6px; height: 56px; border-radius: 3px; background: var(--t-fg); border: 0; }",
+    ".opt-piste.blanc .opt-curseur::-webkit-slider-thumb { background: var(--t-choisi-fg); } .opt-piste.blanc .opt-curseur::-moz-range-thumb { background: var(--t-choisi-fg); }",
     ".opt-couleurs { display: flex; flex-wrap: wrap; gap: 16px; }",
-    ".opt-couleurs button { flex: none; width: 80px; height: 80px; min-width: 0; min-height: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); padding: 0; }",
-    ".opt-faits { margin-top: 26px; color: var(--t-dim); font-size: 24px; line-height: 1.6; }",
+    ".opt-couleurs button { flex: none; width: 80px; height: 80px; min-width: 0; min-height: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); padding: 0; }",
+    ".opt-faits { margin-top: 34px; padding-top: 22px; color: var(--t-dim); font-size: 24px; line-height: 1.6; " + MATIERE.filet + " }",
     ".opt-faits b { color: var(--t-fg); font-weight: 400; }",
-    ".opt-vide { color: var(--t-dim); font-size: 26px; margin-top: 22px; }"
+    ".opt-vide { color: var(--t-dim); font-size: 26px; margin-top: 26px; }"
   ].join("\n");
+  // La couleur d'une feuille (ses curseurs) : celle de son appareil, par domaine ; ambre sinon.
+  var TOILE_OPTIONS_COULEURS = { light: "lumiere", fan: "ventilateur", media_player: "media", lock: "securite", alarm_control_panel: "securite" };
   var TOILE_OPTIONS_ETATS = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", playing: "en lecture", paused: "en pause", idle: "inactif", standby: "en veille", cleaning: "nettoie", docked: "sur sa base", returning: "rentre", heat: "chauffe", cool: "refroidit", locked: "verrouillé", unlocked: "déverrouillé", disarmed: "désarmée", armed_away: "armée", armed_home: "armée (présence)", armed_night: "armée (nuit)", unavailable: "indisponible", unknown: "inconnu" };
   var TOILE_OPTIONS_RELIRE_MS = 15000;
 
@@ -59,6 +75,8 @@
     var ctx = toile.contexte(), api = toile.api;
     var fond = el("div", "opt-fond", racine), feuille = el("div", "opt-feuille", fond);
     feuille.setAttribute("role", "dialog"); feuille.setAttribute("aria-modal", "true");
+    var teinte = TOILE_OPTIONS_COULEURS[String(entite).split(".")[0]];
+    if (teinte) feuille.style.setProperty("--c", "var(--t-c-" + teinte + ")");
     var tete = el("div", "opt-tete", feuille), t = el("div", "t", tete);
     var titre = el("h3", "", t, "…"), etat = el("div", "e", t);
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
@@ -139,10 +157,16 @@
           if ((g.boutons || []).length === 1 && g.boutons[0].libelle === g.libelle) x.l.remove();
         } else if (g.genre === "curseur") {
           var div = g.diviseur || 1, montre = el("b", "", x.l, Math.round(g.valeur) + " " + g.unite);
-          var c = el("input", "opt-curseur", x.d);
+          // La piste en creux, son remplissage (`--p`), et le vrai curseur par-dessus. La chaleur du blanc (en kelvins)
+          // montre son dégradé du chaud au froid à la place du remplissage.
+          var piste = el("div", "opt-piste m-piste" + (g.unite === "K" ? " blanc" : ""), x.d);
+          el("span", "m-plein m-couleur", piste);
+          var c = el("input", "opt-curseur", piste);
           c.type = "range"; c.min = g.min; c.max = g.max; c.step = g.pas || 1; c.value = g.valeur;
           c.setAttribute("aria-label", g.libelle);
-          c.addEventListener("input", function () { tient = true; montre.textContent = c.value + " " + g.unite; });
+          var remplir = function () { var a = Number(c.min), b = Number(c.max); piste.style.setProperty("--p", (b > a ? Math.max(0, Math.min(100, (Number(c.value) - a) / (b - a) * 100)) : 0).toFixed(1) + "%"); };
+          remplir();
+          c.addEventListener("input", function () { tient = true; montre.textContent = c.value + " " + g.unite; remplir(); });
           c.addEventListener("change", function () {
             var v = Number(c.value) / div;
             envoyer(g.libelle, g.jeton, div === 1 ? v : Math.round(v * 100) / 100, x.d).then(function () { setTimeout(function () { tient = false; }, 1500); });
@@ -156,7 +180,7 @@
             p.addEventListener("click", function () { envoyer(g.libelle, g.jeton, rgb.slice(0, 3), x.d); });
           });
         } else if (g.genre === "choix") {
-          var rc = el("div", "opt-btns", x.d);
+          var rc = el("div", "opt-btns choix", x.d);
           (g.choix || []).forEach(function (ch) {
             var n = el("button", ch.choisi ? "choisi" : "", rc, ch.libelle); n.type = "button";
             n.addEventListener("click", function () { envoyer(g.libelle, g.jeton, ch.valeur, x.d); });

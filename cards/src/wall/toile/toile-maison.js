@@ -7,65 +7,80 @@
   // « Réseau et home lab » (réparation du 13 décembre 2026, avant le croquis de la refonte) : une ligne de synthèse,
   // puis UNE tuile par machine ou conteneur (son état résumé) ; un toucher ouvre son détail. Une panne se dit.
   var TOILE_MAISON_CSS = [
-    // Croquis 134, planche 3 : les pièces en pilules en haut, le résumé de la pièce, ses types en petites puces, puis
-    // ses appareils en tuiles (pictogramme coloré selon l'état, nom, état) ; un toucher bascule, l'appui long ouvre la
-    // feuille d'options ; un appareil sans « basculer » s'ouvre sur toute la largeur et montre ses boutons.
-    ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 18px; }",
+    // Croquis 134, planche 3 : les pièces en pilules en haut, le résumé de la pièce, ses types, puis ses appareils en
+    // tuiles (pictogramme coloré selon l'état, nom, état) ; un toucher bascule, l'appui long ouvre la feuille
+    // d'options ; un appareil sans « basculer » s'ouvre sur toute la largeur et montre ses boutons.
+    // La matière (croquis 175, planche C) : tout vient des pièces communes (toile-matiere.js). Une tuile éteinte est
+    // une plaque en relief ; allumée, un verre teinté par `--c`, la couleur de son appareil (ambre par défaut,
+    // sarcelle pour un ventilateur, violet pour ce qui joue, vert pour une alarme armée, rouge pour une alerte, ou
+    // la couleur vraie d'une lampe). Les pièces sont des puces, les types un segment en creux.
+    ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 22px; }",
     ".maison .m-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".maison .m-tete h2 { flex: 1; margin: 0; font: 600 48px var(--t-num); }",
-    ".maison .m-modif { flex: none; height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .m-modif.on { " + TOILE_CHOISI + " }",
+    ".maison .m-modif { flex: none; height: 72px; padding: 0 30px; font-size: 26px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " } .maison .m-modif.on { " + MATIERE.choisi + " }",
+    // Les boutons à jeton de la Maison (« Tout éteindre », les gestes d'une tuile ouverte) et leur confirmation.
+    ".maison button.g, .maison .p-confirmer button { height: 72px; padding: 0 28px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".maison button.g.rouge, .maison .p-confirmer button.oui { " + MATIERE.danger + " }",
+    ".maison .p-confirmer { gap: 14px; }",
     // Le mode modification : sous chaque tuile, l'œil, le nom et la ligne d'état ; en bas de chaque section, « Ajouter ».
-    ".maison .app.masquee { opacity: .45; } .maison .perso { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0 14px 14px; }",
-    ".maison .perso button { height: 64px; padding: 0 20px; font-size: 22px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .perso button.on { " + TOILE_CHOISI + " }",
-    ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 16px; font-size: 24px; border-radius: 16px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); min-width: 0; box-sizing: border-box; }",
-    ".maison .ajouter { margin-top: 22px; } .maison .ajouter > .t { color: var(--t-dim); font-size: 24px; margin-bottom: 10px; } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 10px; }",
-    ".maison .ajouter button { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 36px; background: var(--t-card); border: 1px dashed var(--t-dim); color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
-    // Les rangées défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
-    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite.
-    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; margin: 0 -40px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after, .maison .onglets::after { content: ''; flex: 0 0 1px; }",
-    ".maison .piece-tuile { flex: none; position: relative; height: 76px; padding: 0 28px; border-radius: 38px; background: var(--t-card); border: 2px solid transparent; color: var(--t-fg); font-size: 27px; }",
-    ".maison .piece-tuile.on { background: #34302b; border-color: var(--t-fg); font-weight: 600; }",
-    ".maison .piece-tuile.actif::after { content: ''; position: absolute; top: 10px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
-    ".maison .resume { color: var(--t-dim); font-size: 24px; margin: 12px 4px 10px; } .maison .resume.actif { color: var(--t-amber); }",
-    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -40px 6px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; }",
-    ".maison .onglets button { flex: none; height: 60px; min-width: 60px; padding: 0 22px; font-size: 23px; border-radius: 30px; background: transparent; border: 1px solid var(--t-line); color: var(--t-dim); }",
-    ".maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .app.masquee { opacity: .45; } .maison .perso { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 4px 16px 18px; }",
+    ".maison .perso button { height: 64px; padding: 0 20px; font-size: 22px; border-radius: 32px; " + MATIERE.bouton + " } .maison .perso button.on { " + MATIERE.choisi + " }",
+    ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 20px; font: inherit; font-size: 24px; border-radius: var(--t-r-bloc); outline: 0; min-width: 0; box-sizing: border-box; " + MATIERE.champ + " }",
+    ".maison .ajouter > .t { font-size: 19px; " + MATIERE.intertitre + " } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 12px; }",
+    ".maison .ajouter button { height: 64px; padding: 0 26px; font-size: 23px; font-weight: 500; border-radius: 32px; " + MATIERE.puce + " color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
+    // Les pièces défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
+    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite. Des puces plates : aucune ombre à rogner.
+    ".maison .pieces { display: flex; gap: 12px; overflow-x: auto; margin: 0 -40px; padding: 0 40px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after { content: ''; flex: 0 0 1px; }",
+    ".maison .piece-tuile { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 64px; padding: 0 26px; border-radius: 32px; font-size: 24px; font-weight: 500; " + MATIERE.puce + " }",
+    ".maison .piece-tuile.on { " + MATIERE.choisi + " }",
+    ".maison .piece-tuile.actif::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
+    ".maison .resume { color: var(--t-dim); font-size: 25px; margin: 26px 4px 22px; } .maison .resume.actif { color: var(--t-amber); }",
+    // Les types : un segment en creux, celui qui est choisi voilé de clair.
+    ".maison .onglets { display: inline-flex; gap: 6px; max-width: 100%; overflow-x: auto; margin: 0 0 24px; padding: 6px; border-radius: 40px; scrollbar-width: none; " + MATIERE.segment + " }",
+    ".maison .onglets button { flex: none; height: 64px; min-width: 64px; padding: 0 28px; font-size: 24px; font-weight: 500; border-radius: 32px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
+    ".maison .onglets button.on { " + MATIERE.segmentChoisi + " }",
     ".maison .onglets[hidden], .maison .pieces[hidden] { display: none; }",
-    ".maison .liste.tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }",
+    ".maison .liste.tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }",
     ".maison .liste.tuiles > .vide, .maison .liste.tuiles > .panne { grid-column: 1 / -1; }",
-    ".maison .app { display: flex; flex-direction: column; background: rgba(255,255,255,.035); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
-    ".maison .app.on { background: #34302b; border-color: rgba(236,232,224,.45); }",
+    ".maison .app { display: flex; flex-direction: column; min-width: 0; " + MATIERE.tuile + " }",
+    ".maison .app.light { --c: var(--t-c-lumiere); } .maison .app.fan { --c: var(--t-c-ventilateur); } .maison .app.media_player { --c: var(--t-c-ecran); } .maison .app.media_player.lecture { --c: var(--t-c-media); }",
+    ".maison .app.alarm_control_panel { --c: var(--t-c-securite); } .maison .app.alerte { --c: var(--t-c-rouge); }",
+    ".maison .app.on, .maison .app.alerte { " + MATIERE.verre + " }",
     ".maison .app.ouverte { grid-column: 1 / -1; }",
-    ".maison .app .tuile { display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 12px 18px; background: transparent; text-align: left; color: var(--t-fg); border-radius: 22px; width: 100%; min-width: 0; }",
+    ".maison .app .tuile { display: flex; align-items: center; gap: 16px; min-height: 104px; padding: 14px 20px; background: transparent; box-shadow: none; text-align: left; color: var(--t-fg); border-radius: var(--t-r-tuile); width: 100%; min-width: 0; }",
     ".maison .app .tuile svg { width: 44px; height: 44px; fill: var(--t-mute); flex: none; }",
-    ".maison .app.on .tuile svg { fill: var(--t-amber); } .maison .app.on.fan .tuile svg { fill: var(--t-teal); } .maison .app.alerte .tuile svg { fill: var(--t-red); }",
+    ".maison .app.on .tuile svg, .maison .app.alerte .tuile svg { fill: rgb(var(--c, var(--t-c-ambre))); }",
     ".maison .app .tx { display: flex; flex-direction: column; min-width: 0; gap: 4px; }",
-    ".maison .app .nom { font-size: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app .nom { font-size: 26px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".maison .app .etat { color: var(--t-dim); font-size: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".maison .app .joue, .maison .app .de { color: var(--t-mute); font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app.on .etat, .maison .app.alerte .etat, .maison .app.on .joue { " + MATIERE.verreTexte + " }",
     ".maison .app .tuile .p-etat { margin: 0; font-size: 20px; }",
-    ".maison .app .cmd { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 0 18px 16px; }",
-    ".maison .app button.options { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); }",
-    ".maison .astuce { color: var(--t-mute); font-size: 21px; margin: 14px 4px 0; }",
-    ".maison .groupes { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 12px; }",
+    ".maison .app .cmd { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 4px 20px 20px; }",
+    ".maison .app button.options { height: 72px; padding: 0 28px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".maison .astuce { color: var(--t-mute); font-size: 21px; margin: 24px 4px 0; }",
+    ".maison .groupes { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 26px; }",
     ".maison .groupes:empty { display: none; }",
-    ".maison .demandes { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }",
-    ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".maison .demandes { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 32px; }",
+    ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; font-weight: 500; border-radius: 40px; " + MATIERE.pilule + " }",
     ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
-    ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 14px; }",
-    ".maison .ouvrir-homelab { height: 80px; padding: 0 32px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); margin: 0 0 18px; }",
-    ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
-    ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
-    ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
-    ".maison .machine .n { font-size: 28px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 24px; }",
+    ".maison .ouvrir-homelab { height: 80px; padding: 0 32px; font-size: 26px; font-weight: 500; border-radius: 40px; margin: 26px 0 22px; " + MATIERE.pilule + " }",
+    ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 24px; }",
+    ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }",
+    ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 24px; text-align: left; min-width: 0; color: var(--t-fg); " + MATIERE.tuile + " }",
+    ".maison .machine .n { font-size: 28px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".maison .machine .r { font-size: 23px; color: var(--t-dim); display: flex; align-items: center; gap: 10px; max-width: 100%; }",
     ".maison .machine .r::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--t-mute); }",
     ".maison .machine.marche .r::before { background: var(--t-green); } .maison .machine.arret .r::before { background: var(--t-red); } .maison .machine.maj .r::before { background: var(--t-amber); }",
     ".maison .machine.arret .r { color: var(--t-fg); }",
-    ".maison .machine.ouverte { " + TOILE_CHOISI + " }",
-    ".maison .detail { grid-column: 1 / -1; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 4px 22px 10px; }",
-    ".maison .detail .app { flex-direction: row; flex-wrap: wrap; align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--t-line); border-radius: 0; }",
-    ".maison .detail .app:last-child { border-bottom: 0; } .maison .detail .app .cmd { padding: 0 0 12px; }",
+    // La machine ouverte : enfoncée (un creux), son détail en carte dessous.
+    ".maison .machine.ouverte { " + MATIERE.creux + " }",
+    ".maison .detail { grid-column: 1 / -1; padding: 6px 26px 12px; " + MATIERE.carte + " }",
+    ".maison .detail .app { flex-direction: row; flex-wrap: wrap; align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--t-line); border-radius: 0; box-shadow: none; }",
+    ".maison .detail .app .tuile { padding-left: 0; padding-right: 0; border-radius: 0; }",
+    ".maison .detail .app:last-child { border-bottom: 0; } .maison .detail .app .cmd { padding: 0 0 14px; }",
+    ".maison .detail .vide { padding: 22px 0 16px; }",
   ].join("\n") + "\n" + TOILE_OPTIONS_CSS;
   var TOILE_ONGLETS = [["lumieres", "Lumières"], ["volets", "Volets"], ["tele", "Télé et son"], ["securite", "Sécurité"], ["autres", "Ambiances"]];
   // Les boutons d'une ligne : le serveur ne pose que ceux que l'appareil sait faire (supported_features).
@@ -235,20 +250,16 @@
     function ligneApp(parent, a, nom) {
       var on = a.etat === "on" || a.etat === "open" || a.etat === "opening" || a.etat === "playing" || a.etat === "unlocked" || a.etat === "cleaning" || /^armed/.test(a.etat);
       var ouverte = ouvert === a.entite;
-      var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (ouverte ? " ouverte" : ""), parent);
+      var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (a.etat === "playing" ? " lecture" : "") + (ouverte ? " ouverte" : ""), parent);
       l.dataset.entite = a.entite;
       if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
-      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : l'icône et un fond
-      // teinté, plus ou moins soutenu selon la luminosité ; le texte reste clair (fond sombre), l'éclat est plafonné pour les couleurs claires.
+      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : elle devient
+      // la couleur `--c` de la tuile (son verre, son liseré, sa lueur, sa ligne d'état) et celle de l'icône.
       if (a.couleur && on && /^#[0-9a-f]{6}$/i.test(a.couleur)) {
         var cr = parseInt(a.couleur.slice(1, 3), 16), cg = parseInt(a.couleur.slice(3, 5), 16), cb = parseInt(a.couleur.slice(5, 7), 16);
-        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
-        var niv = typeof a.niveau === "number" ? a.niveau : 100;
-        var alpha = Math.min(lum > 0.6 ? 0.3 : 0.45, 0.2 + 0.25 * (niv / 100));
-        l.style.background = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(2) + ")";
-        l.style.borderColor = "rgba(" + cr + "," + cg + "," + cb + ",0.7)";
+        l.style.setProperty("--c", cr + "," + cg + "," + cb);
         var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
       }
       var tx = el("span", "tx", t);
