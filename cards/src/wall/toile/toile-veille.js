@@ -5,10 +5,10 @@
   // 0.90.0 : le site attend l'accusé de réception de l'agent du mur (5 s) ; sans lui (504, ou rien en 8 s) le bouton
   // dit « L'écran n'a pas répondu », en toutes lettres au-dessus de la barre (un « title » ne se lit pas au doigt).
   var TOILE_VEILLE_CSS = [
-    ".barre .veille { display: inline-grid; place-items: center; width: 80px; height: 80px; padding: 0; background: var(--t-card2); border-radius: 40px; color: var(--t-fg); }",
+    ".barre .veille { display: inline-grid; place-items: center; width: 80px; height: 80px; padding: 0; border-radius: 40px; }",
     ".barre .veille svg { width: 36px; height: 36px; fill: currentColor; }",
-    ".barre .veille.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
-    ".barre .veille-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; color: var(--t-amber); background: var(--t-card); border: 2px solid var(--t-amber); border-radius: 28px; }"
+    ".barre > .gauche > button.veille.rate { " + MATIERE.actif + " }",
+    ".barre .veille-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; border-radius: 28px; " + MATIERE.flottant + " color: var(--t-amber); }"
   ].join("\n");
   function toileBoutonVeille(parent, actions) {
     var b = el("button", "veille", parent);

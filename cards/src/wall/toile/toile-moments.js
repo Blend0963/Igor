@@ -5,17 +5,18 @@
   // Aucune commande ni aucun identifiant de la maison ici : des identifiants opaques et des jetons.
   var TOILE_MOMENTS_MAX = 3;
   var TOILE_MOMENTS_CSS = [
-    ".moments { margin-bottom: 20px; } .moments .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 12px; }",
-    ".moment { display: flex; flex-direction: column; gap: 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 14px; }",
-    ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
+    ".moments { margin-bottom: 26px; } .moments .t { font-size: 19px; " + MATIERE.intertitre + " } .moments .t:first-child { margin-top: 0; }",
+    ".moment { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; margin-bottom: 22px; " + MATIERE.carte + " }",
+    ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; color: var(--t-fg); " + MATIERE.creux + " } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
     ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 32px; font-weight: 500; line-height: 1.15; } .moment .sous { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
-    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { background: var(--t-red); color: #fff; } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
+    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { " + MATIERE.danger + " } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
     ".moment .tete.ouvrable { cursor: pointer; min-height: 72px; }",
-    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
-    ".moment .actions button.oui { background: var(--t-red); color: #fff; }",
-    ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".moments .tous { margin-top: 14px; }",
-    ".sonnette-voile { position: absolute; left: 24px; right: 24px; top: 60px; z-index: 260; } .sonnette-voile .moments { margin: 0; } .sonnette-voile .moment { box-shadow: 0 8px 40px rgba(0,0,0,0.5); }"
+    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 36px; " + MATIERE.pilule + " }",
+    // « Oui » : la seule action pleine de la carte (ambre : le rouge reste à Igor et aux alertes).
+    ".moment .actions button.oui { " + MATIERE.principal + " }",
+    ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; " + MATIERE.pilule + " color: var(--t-dim); }",
+    ".moments .tous { margin-top: 26px; }",
+    ".sonnette-voile { position: absolute; left: 24px; right: 24px; top: 60px; z-index: 260; } .sonnette-voile .moments { margin: 0; } .sonnette-voile .moment { " + MATIERE.flottant + " }"
   ].join("\n");
   var TOILE_MOMENTS_ICONES = {
     sonnette: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z",

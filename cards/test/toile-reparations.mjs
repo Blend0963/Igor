@@ -74,6 +74,9 @@ const style = (page, sel) => dansToile(page, (r, s) => { const e = r.querySelect
 const BLANC = /^rgba?\((2[3-5]\d), (2[3-5]\d), (2[3-5]\d)/;
 // Le style commun « choisi » : jamais de fond blanc, une bordure de 2 px claire, un texte clair, graisse 600.
 const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleurBord === c.texte && c.graisse === "600";
+// « Choisi » dans la matière 175 (les écrans déjà passés au verre et relief : l'accueil, les Récents) : la puce pleine
+// claire du croquis (le fond clair du texte de la toile, un texte sombre), sans bordure visible.
+const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "rgb(20, 21, 22)";
 
 // ========== 1. Demander à Igor : l'attente, la réponse qui reste, le fil court ==========
 {
@@ -258,7 +261,7 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="salon"]'));
   await page.waitForTimeout(300);
   check("style : l'onglet choisi de Maison", choisi(await style(page, ".pan.maison .onglets button.on")));
-  check("style : le point choisi de la rangée (la référence)", choisi(await style(page, ".ecrans button.g.on")) || (await style(page, ".ecrans button.g.on")) === null);
+  check("style : le point choisi de la rangée (la référence)", choisi(await style(page, ".ecrans button.g.on")) || choisi175(await style(page, ".ecrans button.g.on")) || (await style(page, ".ecrans button.g.on")) === null);
   await accueil(page); await page.waitForTimeout(450);
   await toucher(page, (r) => r.querySelector(".accueil .bas .pages"));
   await attendre(page, () => window.IgorToileB2.ouvert() === "pages");
@@ -486,6 +489,8 @@ const choisi = (c) => !!c && !BLANC.test(c.fond) && c.bord === "2px" && c.couleu
   check("accueil : le raccourci « Pages », à côté de Minuteur et Rappel", await dansToile(page, (r) => { const b = r.querySelector(".accueil .bas .pages"), m = r.querySelector(".accueil .bas .minuteur"); return !!b && b.offsetParent && Math.abs(b.getBoundingClientRect().top - m.getBoundingClientRect().top) < 2 && b.getBoundingClientRect().height >= 64; }));
   await toucher(page, (r) => r.querySelector(".accueil .bas .pages"));
   await attendre(page, () => window.IgorToileB2.ouvert() === "pages");
+  // La liste arrive par le réseau, après l'ouverture de l'écran : on l'attend avant de la lire.
+  await attendre(page, () => /Recettes de saison/.test((document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2") || {}).textContent || ""), 3000);
   check("« Pages » ouvre l'écran des Pages", /Recettes de saison/.test(await texte(page, ".ecran-b2")));
   const saisir = async (v) => { await page.evaluate((v) => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".ecran-b2 .saisie textarea"); c.value = v; c.dispatchEvent(new CustomEvent("valider")); }, v); await page.waitForTimeout(500); };
   await saisir("http://exemple.test/page");

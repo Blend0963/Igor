@@ -7,9 +7,9 @@
     ".accueil .carte.chiffres { cursor: pointer; }",
     ".accueil .chiffres .ligne { display: flex; align-items: center; gap: 20px; min-height: 56px; }",
     ".accueil .chiffres .ligne + .ligne { margin-top: 10px; }",
-    ".accueil .chiffres .val { flex: none; min-width: 170px; font: 400 40px var(--t-num); } .accueil .chiffres .val small { font-size: 22px; color: var(--t-dim); margin-left: 6px; }",
+    ".accueil .chiffres .val { flex: none; min-width: 170px; font-size: 40px; " + MATIERE.num + " } .accueil .chiffres .val small { font-size: 22px; color: var(--t-dim); margin-left: 6px; }",
     ".accueil .chiffres svg.courbe { flex: 1; min-width: 0; height: 64px; } .accueil .chiffres.grand svg.courbe { height: 260px; }",
-    ".accueil .chiffres svg.courbe path.l { fill: none; stroke: var(--t-amber); stroke-width: 2.5; vector-effect: non-scaling-stroke; } .accueil .chiffres svg.courbe path.a { fill: rgba(232, 176, 75, .12); stroke: none; }",
+    ".accueil .chiffres svg.courbe path.l { fill: none; stroke: var(--t-amber); stroke-width: 2.5; vector-effect: non-scaling-stroke; } .accueil .chiffres svg.courbe path.a { fill: rgba(var(--t-c-ambre), .12); stroke: none; }",
     ".accueil .chiffres .periodes { display: flex; flex-wrap: wrap; gap: 10px 26px; color: var(--t-dim); font-size: 23px; margin-top: 8px; } .accueil .chiffres .periodes b { color: var(--t-fg); font-weight: 500; }",
     ".accueil .chiffres .pieces-c { display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 24px; color: var(--t-dim); } .accueil .chiffres .pieces-c b { color: var(--t-fg); font-weight: 500; }",
     ".accueil .chiffres .bornes { display: none; justify-content: space-between; color: var(--t-mute); font-size: 20px; } .accueil .chiffres.grand .bornes { display: flex; }"

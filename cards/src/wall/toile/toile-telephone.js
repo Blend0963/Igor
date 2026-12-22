@@ -22,8 +22,8 @@
     "pas de téléphone": "Aucun téléphone n'est relié à ce mur."
   };
   var TOILE_TEL_CSS = [
-    ".barre > .gauche > button.telephone.ouverte { " + TOILE_CHOISI + " }",
-    ".barre > .gauche > button.telephone.sonne { background: var(--t-green); color: #131211; }",
+    // Le bouton ouvert : le rond en relief de la barre (toile-barre.js, matière 175).
+    ".barre > .gauche > button.telephone.sonne { background: var(--t-green); color: var(--t-choisi-fg); }",
     // Le bandeau d'appel : en haut de la toile, au-dessus des écrans et des panneaux, jamais sur la barre.
     ".bandeau-appel { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 175; display: flex; align-items: center; gap: 18px; padding: 18px 20px 18px 28px;",
     "  background: var(--t-card); border: 2px solid var(--t-green); border-radius: 28px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); animation: fondu 0.2s both; }",

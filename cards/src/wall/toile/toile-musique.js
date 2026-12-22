@@ -9,16 +9,16 @@
   // Les images sont des identifiants du relais du site ; tout texte passe par el() (textContent).
   // NON ESSAYÉ contre un vrai Music Assistant : le site est simulé dans les essais.
   var TOILE_MUSIQUE_CSS = [
-    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; }",
-    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; align-items: center; gap: 18px; padding: 0; background: transparent; text-align: left; border-radius: 16px; }",
-    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 14px; background: var(--t-card2); display: grid; place-items: center; overflow: hidden; }",
+    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; " + MATIERE.tuile + " }",
+    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 18px; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; border-radius: 16px; }",
+    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 18px; display: grid; place-items: center; overflow: hidden; " + MATIERE.creux + " }",
     ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
-    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
-    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--t-card2); overflow: hidden; } .accueil .bas .mini-acc .prog b { display: block; height: 100%; background: var(--t-red); border-radius: 3px; }",
+    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note { color: var(--t-violet); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
+    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; " + MATIERE.creuxFin + " } .accueil .bas .mini-acc .prog b { --c: var(--t-c-media); display: block; height: 100%; border-radius: 3px; " + MATIERE.pleinCouleur + " }",
     ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
     ".accueil .bas .mini-acc .ti { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .ar { font-size: 23px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; background: var(--t-card2); }",
+    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; " + MATIERE.rond + " }",
     ".accueil .bas .mini-acc .pp svg { width: 38px; height: 38px; fill: currentColor; display: block; }",
     ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
     ".musique-b2 .puces-b2 button { min-height: 72px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-dim); }",

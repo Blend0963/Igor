@@ -11,18 +11,21 @@
     // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
     ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; }",
     ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 22px; cursor: pointer; min-height: 64px; }",
-    ".accueil .carte.reveil .h { font: 300 56px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
+    ".accueil .carte.reveil .h { font-size: 56px; color: var(--t-fg); " + MATIERE.num + " } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
     ".accueil .carte.reveil .d { flex: 1; font-size: 24px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
     ".accueil .carte.reveil .plie { font-size: 30px; color: var(--t-dim); flex: none; } .accueil .carte.reveil.ouvert .plie { transform: rotate(180deg); }",
-    ".accueil .panneau-reveil { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--t-line); display: flex; flex-direction: column; gap: 14px; } .accueil .panneau-reveil[hidden] { display: none; }",
-    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
-    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 12px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 52px var(--t-num); min-width: 90px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 48px var(--t-num); font-style: normal; }",
-    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 6px; }",
-    ".accueil .panneau-reveil .jours { display: flex; gap: 8px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".accueil .panneau-reveil .bas-r { display: flex; gap: 10px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".accueil .carte.reveil.sonne { border: 2px solid var(--t-amber); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
-    ".accueil .carte.reveil .sonne-r { display: flex; gap: 10px; margin-top: 14px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
-    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); } .accueil .carte.reveil .sonne-r button.arret { border: 2px solid var(--t-amber); color: var(--t-amber); } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
+    ".accueil .panneau-reveil { margin-top: 18px; padding-top: 18px; " + MATIERE.filet + " display: flex; flex-direction: column; gap: 18px; } .accueil .panneau-reveil[hidden] { display: none; }",
+    // La matière (croquis 175, mur B) : + et − sont des ronds en relief, les jours des pastilles (ambre plein quand le
+    // jour sonne), « Allumé » une pilule teintée d'ambre ; le réveil qui sonne est en verre ambre, « Arrêter » sa seule
+    // action pleine.
+    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " }",
+    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 18px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; border-radius: 50%; } .accueil .panneau-reveil .reglage b { font-size: 52px; min-width: 90px; text-align: center; " + MATIERE.num + " } .accueil .panneau-reveil .reglage i { font-size: 48px; font-style: normal; color: var(--t-dim); " + MATIERE.num + " }",
+    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; align-items: center; gap: 10px; }",
+    ".accueil .panneau-reveil .jours { display: flex; gap: 12px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; border-radius: 20px; " + MATIERE.puce + " } .accueil .panneau-reveil .jours button.on { " + MATIERE.principal + " }",
+    ".accueil .panneau-reveil .bas-r { display: flex; gap: 18px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { " + MATIERE.actif + " }",
+    ".accueil .carte.reveil.sonne { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
+    ".accueil .carte.reveil .sonne-r { display: flex; gap: 18px; margin-top: 18px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
+    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " } .accueil .carte.reveil .sonne-r button.arret { " + MATIERE.principal + " } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
   ].join("\n");
   var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
   // « demain à 07:30 », « aujourd'hui à 07:30 », « lundi à 07:30 » : la prochaine sonnerie dite simplement.
