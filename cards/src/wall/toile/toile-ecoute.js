@@ -11,7 +11,7 @@
   // On ne fait bouger que transform, opacity et clip-path ; l'onde est UN canevas. Mouvement réduit : fondus de 150 ms.
   // Le mur ne reçoit ni la voix ni la fin de la lecture : l'onde ne se dessine que si le site donne `niveau_micro`
   // (jamais imitée : règle du 21 déc. 2026) et la durée de la réponse est estimée d'après sa longueur.
-  var ECOUTE_MORPH_MS = 480, ECOUTE_RETOUR_MS = 500, ECOUTE_LIBELLE_MS = 1500, ECOUTE_MAX_MS = 20000, ECOUTE_FAIT_MS = 1600;
+  var ECOUTE_MORPH_MS = 480, ECOUTE_RETOUR_MS = 500, ECOUTE_LIBELLE_MS = 1500, ECOUTE_MAX_MS = 20000, ECOUTE_FAIT_MS = 1600, ECOUTE_PLAFOND_MS = 25000;
   var ECOUTE_HAUTEURS = { ecoute: 316, reflechit: 316, parle: 250, discussion: 296 }, ECOUTE_SOBRE_H = { ecoute: 128, discussion: 164 };
   // L'étiquette B2 : un insigne rond (l'initiale) et le prénom seul ; `locuteur` vient de /toile/etat (null : rien).
   function ecouteEtiquette(locuteur) {
@@ -49,6 +49,9 @@
     ".ecoute.ouverte .contenu { opacity: 1; } .ecoute.rentre .contenu { opacity: 0; transition: opacity 150ms ease; }",
     ".ecoute .oz { position: absolute; left: 34px; top: 28px; width: 60px; height: 60px; border-radius: 50%; border: 6px solid #fff; display: grid; place-items: center; transition: transform " + ECOUTE_MORPH_MS + "ms cubic-bezier(.2,.8,.2,1), border-color 300ms; transform-origin: 0 0; }",
     ".ecoute .oz i { width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: background 300ms; }",
+    // 0.103.0 : une voix est entendue par l'oreille (`voix.entend`) : la pupille s'ouvre. Un fait, pas une onde.
+    ".ecoute .oz i { will-change: transform; } .ecoute.entend .oz i { transform: scale(1.6); transition: transform 160ms cubic-bezier(.2,.8,.2,1), background 300ms; }",
+    ".ecoute .oz i { transition: transform 420ms cubic-bezier(.2,.8,.2,1), background 300ms; }",
     ".ecoute[data-etat=parle] .oz { border-color: #e5323b; } .ecoute[data-etat=parle] .oz i { background: #e5323b; }",
     ".ecoute[data-etat=discussion] .oz { border-color: #7fc79a; } .ecoute[data-etat=discussion] .oz i { background: #7fc79a; }",
     ".ecoute .oz::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid currentColor; opacity: 0; animation: ecoute-anneau 1.2s ease-out infinite; }",
@@ -90,13 +93,35 @@
     ".barre { transition: opacity 260ms cubic-bezier(.2,.8,.2,1), transform 260ms cubic-bezier(.2,.8,.2,1), filter 260ms; }",
     ".barre.ecoute-partie { opacity: 0; transform: translateY(24px); filter: blur(8px); pointer-events: none; }",
     ".barre.ecoute-revient { transition-duration: 350ms; transition-delay: 200ms; }",
-    "@media (prefers-reduced-motion: reduce) { .ecoute .fond, .ecoute.rentre .fond { transition: opacity 150ms, background-color 150ms; } .ecoute .oz { transition: none; } .ecoute .oz::after, .ecoute .points i, .ecoute .mots .curs { animation: none; }",
+    "@media (prefers-reduced-motion: reduce) { .ecoute .fond, .ecoute.rentre .fond { transition: opacity 150ms, background-color 150ms; } .ecoute .oz, .ecoute .oz i, .ecoute.entend .oz i { transition: none; } .ecoute .oz::after, .ecoute .points i, .ecoute .mots .curs { animation: none; }",
     "  .ecoute .contenu { transition: opacity 150ms; } .barre { transition: opacity 150ms; } .barre.ecoute-partie { transform: none; filter: none; } }"
   ].join("\n");
   // `t` : la toile (r, barre, vitre, poster, api, accueil, discussion…).
   function toileZoneEcoute(t) {
     var zone = null, etat = "repos", minuteurs = [], dessin = null, pilule = null, niveau = null, locuteur = null;
     var discussion = { actif: false, jusqua: undefined }, parleFini = null;
+    // Les deux signaux de l'oreille (`voix` dans /toile/etat, null d'une oreille d'avant) : `entend` ouvre la pupille,
+    // `dit` tient « Igor répond » tant que sa voix sort. `ditVu` : sa voix a été entendue pendant ce tour.
+    // `voixVue` : cette oreille a déjà parlé au mur (la relecture rapide part alors dès l'ouverture de la zone).
+    var voix = null, ditVu = false, relecture = null, voixVue = false;
+    // Pendant que la zone est ouverte, le mur relit l'état deux fois par seconde (la pupille doit suivre la voix).
+    function relire(oui) {
+      if (oui && (voix || voixVue) && !relecture && typeof t.sonder === "function") relecture = setInterval(function () { t.sonder(); }, 500);
+      else if (!oui && relecture) { clearInterval(relecture); relecture = null; }
+    }
+    function suivreVoix() {
+      if (!zone) return;
+      zone.classList.toggle("entend", !!(voix && voix.entend) && (etat === "ecoute" || etat === "discussion"));
+      if (voix) voixVue = true;
+      relire(etat !== "repos" && etat !== "arrete");
+      // L'oreille ne dit plus rien (le cœur a redémarré, elle s'est tue) alors que sa voix sortait : comme une fin.
+      if (!voix) { if (ditVu && etat === "parle" && !zone.dataset.finit) { zone.dataset.finit = "1"; sansMinuteurs(); minuteur(ECOUTE_FAIT_MS, function () { rentrer(null); }); } return; }
+      if (voix.dit && (etat === "reflechit" || etat === "parle")) ditVu = true;
+      // Sa voix commence avant la fin du tour (la réponse est dite au fil de l'écriture) : « Igor répond » dès maintenant.
+      if (voix.dit && etat === "reflechit") montrer("parle");
+      // Sa voix a fini : la zone se ferme juste après, quelle que soit la durée estimée.
+      else if (!voix.dit && ditVu && etat === "parle" && !zone.dataset.finit) { zone.dataset.finit = "1"; sansMinuteurs(); minuteur(ECOUTE_FAIT_MS, function () { rentrer(null); }); }
+    }
     function reduit() { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; } }
     function minuteur(ms, f) { minuteurs.push(setTimeout(f, ms)); }
     function sansMinuteurs() { minuteurs.forEach(clearTimeout); minuteurs = []; }
@@ -232,7 +257,7 @@
     }
     // La zone rentre dans la pilule ; `libelle` (« Arrêté », « Annulé ») y reste 1,5 s ; sans libellé, elle s'efface.
     function rentrer(libelle) {
-      sansMinuteurs(); ondeArret();
+      sansMinuteurs(); ondeArret(); relire(false);
       if (!zone || !zone.isConnected || etat === "repos") { etat = "repos"; return; }
       var z = zone;
       if (t.vitre) t.vitre.fermer("ecoute");
@@ -261,14 +286,20 @@
     return {
       ecouter: function () { if (t.sourdine && t.sourdine.active()) return; montrer("ecoute"); zone.mots.textContent = ""; zone.mots.className = "mots vide"; el("span", "curs", zone.mots); minuteur(ECOUTE_MAX_MS, function () { rentrer(null); }); },
       reflechir: function (q) {
+        ditVu = false;
         montrer("reflechit");
         zone.mots.textContent = q || "…"; zone.mots.className = "mots" + (q ? "" : " vide");
       },
       parler: function (phrase) {
         montrer("parle");
         var d = ecouteParleMs(phrase);
-        parleFini = function () { rentrer(null); };
-        minuteur(d + ECOUTE_FAIT_MS, function () { parleFini(); });
+        delete zone.dataset.finit;
+        // L'oreille dit quand la voix d'Igor sort : déjà finie, la zone se ferme ; en cours à la durée estimée, on attend
+        // sa vraie fin (`suivreVoix`). Sans ce signal (une oreille d'avant), la durée estimée, comme avant.
+        parleFini = function () { if (voix && voix.dit) return; rentrer(null); };
+        minuteur(voix && ditVu && !voix.dit ? ECOUTE_FAIT_MS : d + ECOUTE_FAIT_MS, function () { parleFini(); });
+        // Le plafond : un signal de fin perdu ne laisse jamais « Igor répond » ouvert (durée estimée + 25 s).
+        minuteur(d + ECOUTE_FAIT_MS + ECOUTE_PLAFOND_MS, function () { rentrer(null); });
       },
       // « Tais-toi », un échec, le verrou : la zone rentre aussitôt, sans libellé.
       fermer: function () { if (etat !== "repos" && etat !== "arrete") rentrer(null); },
@@ -276,6 +307,9 @@
       appliquer: function (e) {
         locuteur = e && e.locuteur && typeof e.locuteur === "object" ? e.locuteur : null;
         niveau = e && typeof e.niveau_micro === "number" ? e.niveau_micro : null;
+        var v = e && e.voix && typeof e.voix === "object" ? e.voix : null;
+        voix = v ? { entend: v.entend === true, dit: v.dit === true } : null;
+        suivreVoix();
         etiquette();
         if (etat === "ecoute" || etat === "discussion") sobriete();
         var d = e && e.discussion && typeof e.discussion === "object" ? e.discussion : null;
@@ -287,6 +321,6 @@
       },
       etat: function () { return etat; },
       zone: function () { return zone; },
-      oublier: function () { sansMinuteurs(); ondeArret(); if (zone) zone.remove(); zone = null; etat = "repos"; if (t.vitre) t.vitre.fermer("ecoute"); t.barre.el.classList.remove("ecoute-partie", "ecoute-revient"); if (t.dataset) delete t.dataset.ecoute; }
+      oublier: function () { sansMinuteurs(); ondeArret(); relire(false); if (zone) zone.remove(); zone = null; etat = "repos"; if (t.vitre) t.vitre.fermer("ecoute"); t.barre.el.classList.remove("ecoute-partie", "ecoute-revient"); if (t.dataset) delete t.dataset.ecoute; }
     };
   }

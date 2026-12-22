@@ -286,6 +286,10 @@ class Listener:
         if self.on_heard is not None:
             self.on_heard(False, None)
 
+    def en_discussion(self) -> bool:
+        """Le mode discussion est ouvert (lecture seule : ne ferme rien, contrairement à `etat_discussion`)."""
+        return self._discussion_until > float("-inf") and self.clock() <= self._discussion_until
+
     def etat_discussion(self) -> tuple[bool, float, str | None]:
         """(en discussion, secondes de silence qui restent, pourquoi la dernière s'est finie) : rapporté au cœur."""
         now = self.clock()

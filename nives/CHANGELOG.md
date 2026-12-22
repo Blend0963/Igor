@@ -1,3 +1,9 @@
+## 0.103.0 — L'œil du mur suit la vraie voix
+
+- **La pupille s'ouvre quand vous parlez** : pendant « Igor écoute » (et en discussion), l'œil du mur réagit dès que l'oreille entend une voix, et se referme quand elle n'entend plus rien. Ce n'est pas une onde imitée : le mur n'a pas de micro, c'est l'oreille qui lui dit, par oui ou par non, qu'une voix est là. Rien du son ne quitte l'oreille.
+- **« Igor répond » dure le temps de sa voix** : la zone passe à « Igor répond » au moment où sa voix sort vraiment des enceintes, et se ferme quand elle s'arrête. Avant, le mur devinait la durée d'après la longueur de la phrase : il fermait parfois trop tôt, parfois trop tard.
+- **À faire de votre côté** : mettre à jour l'oreille (VM Hub) en même temps qu'Igor. Avec une oreille d'avant, rien ne casse : le mur garde l'ancien comportement.
+
 ## 0.102.1 — Le mur en écoute, vos retours
 
 - **La croix de la zone d'écoute marche** : quand vous touchiez ×, la zone « Igor écoute » revenait aussitôt. L'oreille arrêtait bien d'écouter, mais elle le redisait au mur comme une nouvelle écoute. C'est corrigé des deux côtés (l'oreille et le cœur) : × ferme la zone pour de bon, et une phrase déjà partie ne la rouvre pas.

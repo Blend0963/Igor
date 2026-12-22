@@ -300,6 +300,15 @@ def run(settings: Settings) -> None:
     coupure = None
     en_reponse = [False]
 
+    # 0.103.0 : les deux signaux pour l'œil du mur (signaux.py) : une voix est détectée pendant qu'Igor attend un
+    # ordre ; la réponse sort des enceintes. Chemin direct seulement ; des booléens, jamais le son.
+    signaux = None
+    if direct is not None and settings.act:
+        from .signaux import Signaux
+
+        signaux = Signaux(direct.site.signaler_voix).demarrer()
+        direct.quand_dit = lambda: signaux.dit(True) if en_reponse[0] else None
+
     def speak_direct(text: str) -> None:
         """Igor's answer, said a sentence at a time (the voice is limited to 600 characters a call)."""
         from .direct import DirectError
@@ -346,6 +355,8 @@ def run(settings: Settings) -> None:
         finally:
             en_reponse[0] = False
             direct.nouvelle_reponse()
+            if signaux is not None:
+                signaux.dit(False)
 
     # « C'est quoi cette chanson ? » (music.py) : l'extrait est pris au micro déjà lu, par la
     # boucle plus bas (capture.feed) ; jamais le titre ni l'artiste dans le journal.
@@ -670,6 +681,8 @@ def run(settings: Settings) -> None:
             vad.reset()
         # Igor is speaking: its own voice is not a sentence.
         if voice.speaking():
+            if signaux is not None:
+                signaux.entend(False)
             if not deaf:
                 segmenter.reset()
                 vad.reset()
@@ -690,6 +703,8 @@ def run(settings: Settings) -> None:
         # détecteur de voix ne le voient pas, puis repartent de zéro.
         if capture.feed(frame):
             capturing = True
+            if signaux is not None:
+                signaux.entend(False)
             continue
         if capturing:
             capturing = False
@@ -704,6 +719,8 @@ def run(settings: Settings) -> None:
                 vad.reset()
                 log.info("A television or radio is sounding: not listening")
             closed = True
+            if signaux is not None:
+                signaux.entend(False)
             continue
         if closed:
             log.info("Quiet again: listening")
@@ -714,12 +731,17 @@ def run(settings: Settings) -> None:
                 vad.reset()
                 log.info("Nobody home: not listening")
             away = True
+            if signaux is not None:
+                signaux.entend(False)
             continue
         if away:
             log.info("Someone home: listening")
         away = False
         dropped = segmenter.too_short
         utterance = segmenter.push(frame, vad(frame))
+        if signaux is not None:
+            # Une voix pendant qu'Igor attend un ordre (après son nom, sa question, en discussion) : la pupille du mur.
+            signaux.entend(segmenter.in_speech and (listener.waiting() or listener.en_discussion()))
         # Keep the voice detector fresh: cleared after each sentence and
         # every few seconds of silence (vad.FRESH_AFTER_S).
         if utterance is not None:

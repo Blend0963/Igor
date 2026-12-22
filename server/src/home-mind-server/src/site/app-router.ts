@@ -164,6 +164,8 @@ export interface AppOptions {
     echec: () => void;
     /** « Tais-toi » entendu par l'oreille (0.96.0) : le mur ferme la réponse affichée. */
     taire?: () => void;
+    /** Ce que l'oreille entend et dit (0.103.0), pour l'œil du mur. */
+    voix?: (v: { entend?: boolean; dit?: boolean }) => void;
   };
   /**
    * La phrase d'Igor (llm/phrase.ts) : un appel au modèle sans outil, sans conversation,
@@ -594,6 +596,42 @@ export function createAppRouter(options: AppOptions): Router {
     ecoutes.set(d.id, [...recentes, t]);
     // Pendant un appel en cours, Igor n'écoute pas : le mur ne passe pas en écoute.
     if (!options.appel?.muet()) options.vocal.ecoute();
+    res.json({ ok: true });
+  });
+
+  // Les deux signaux de l'oreille pour l'œil du mur (0.103.0, site/mur/ecoute.ts) : `entend` (une voix est détectée
+  // pendant qu'elle attend un ordre) et `dit` (la réponse sort des enceintes). Des booléens, jamais le son ni un
+  // niveau. Rôle `oreille` seulement ; 240 par minute au plus, par appareil.
+  const signauxVoix = new Map<string, number[]>();
+  const voixSchema = z.object({ entend: z.boolean().optional(), dit: z.boolean().optional() }).strict()
+    .refine((v) => v.entend !== undefined || v.dit !== undefined);
+  router.post("/igor/voix", (req: Signed, res: Response) => {
+    const d = req.device!;
+    if (!req.role!.oreille || !req.role!.talk || !d.owner) {
+      res.status(403).json({ error: "not allowed" });
+      return;
+    }
+    if (!options.vocal?.voix) {
+      res.status(503).json({ error: "not configured" });
+      return;
+    }
+    const lu = voixSchema.safeParse(object(req));
+    if (!lu.success) {
+      res.status(400).json({ error: "bad request" });
+      return;
+    }
+    const t = now();
+    const recents = (signauxVoix.get(d.id) ?? []).filter((at) => t - at < 60_000);
+    if (recents.length >= 240) {
+      res.status(429).json({ error: "too many" });
+      return;
+    }
+    signauxVoix.set(d.id, [...recents, t]);
+    // Pendant un appel, Igor n'écoute pas : rien ne s'allume au mur. Une fin (« faux ») passe toujours : l'oreille ne
+    // la redit pas, et « Igor répond » resterait à tort.
+    const muet = options.appel?.muet() === true;
+    const v = { ...(lu.data.entend !== undefined && !(muet && lu.data.entend) ? { entend: lu.data.entend } : {}), ...(lu.data.dit !== undefined && !(muet && lu.data.dit) ? { dit: lu.data.dit } : {}) };
+    if (Object.keys(v).length) options.vocal.voix(v);
     res.json({ ok: true });
   });
 

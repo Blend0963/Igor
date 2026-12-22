@@ -155,3 +155,13 @@ def test_une_discussion_ouverte_juste_apres_une_reponse_garde_la_conversation():
     listener.start_discussion()
     assert listener.handle(audio())["accepted"]
     assert sent == [None, "c1"]
+
+
+def test_en_discussion_se_lit_sans_rien_changer():
+    listener, *_ = make([])
+    assert listener.en_discussion() is False
+    listener.start_discussion()
+    assert listener.en_discussion() is True
+    assert listener.en_discussion() is True
+    listener.stop_discussion()
+    assert listener.en_discussion() is False

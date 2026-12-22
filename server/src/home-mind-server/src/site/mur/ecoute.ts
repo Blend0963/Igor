@@ -24,9 +24,24 @@ export const FIN_MS = 30_000;
  * la 0.102.1 redisait « j'écoute » en abandonnant son écoute (retours du 21 décembre 2026). */
 export const SOURD_APRES_ARRET_MS = 2_500;
 
+/**
+ * Ce que l'oreille sait vraiment et dit au mur (0.103.0, croquis 171) : `entend`, une voix est détectée pendant
+ * qu'elle attend un ordre ; `dit`, la réponse d'Igor sort des enceintes. Deux booléens, rien du son. Chacun retombe
+ * seul si le signal de fin se perd ; sans aucun signal depuis 10 min, l'oreille est tenue pour ancienne et le mur
+ * garde sa durée estimée.
+ */
+export interface VoixOreille {
+  entend: boolean;
+  dit: boolean;
+}
+export const ENTEND_MS = 10_000;
+export const DIT_MS = 150_000;
+export const VOIX_CONNUE_MS = 600_000;
+
 export class EcouteMur {
   private etat?: EtatVocal & { a: number };
   private n = 0;
+  private signal?: { entend: number | null; dit: number | null; a: number };
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -55,6 +70,30 @@ export class EcouteMur {
   /** « Tais-toi » (0.96.0, llm/silence.ts) : le mur ferme la réponse d'Igor qu'il montre, sans ouvrir de page. */
   taire(): void {
     this.etat = { id: ++this.n, phase: "silence", a: this.now() };
+    if (this.signal) this.signal = { entend: null, dit: null, a: this.signal.a };
+  }
+
+  /** L'oreille signale ce qui a changé (un champ absent ne change pas). */
+  signaler(s: { entend?: boolean; dit?: boolean }): void {
+    const t = this.now();
+    const avant = this.signal ?? { entend: null, dit: null, a: t };
+    this.signal = {
+      entend: s.entend === undefined ? avant.entend : s.entend ? t : null,
+      dit: s.dit === undefined ? avant.dit : s.dit ? t : null,
+      a: t,
+    };
+  }
+
+  /** Les deux signaux du moment, ou undefined si l'oreille n'en envoie pas. */
+  voix(): VoixOreille | undefined {
+    const s = this.signal;
+    if (!s) return undefined;
+    const t = this.now();
+    if (t - s.a > VOIX_CONNUE_MS) {
+      this.signal = undefined;
+      return undefined;
+    }
+    return { entend: s.entend !== null && t - s.entend <= ENTEND_MS, dit: s.dit !== null && t - s.dit <= DIT_MS };
   }
 
   /** Une écoute qui n'est suivie de rien (faux départ) s'arrête. */

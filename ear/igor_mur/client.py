@@ -157,6 +157,11 @@ class Site:
         """« Igor » vient d'être entendu : le mur passe en écoute."""
         self._appel("POST", "/site/app/igor/ecoute", b"{}")
 
+    def signaler_voix(self, signaux: dict) -> None:
+        """Pour l'œil du mur : `entend` (une voix pendant l'attente d'un ordre), `dit` (la réponse sort). Des booléens."""
+        corps = {nom: bool(signaux[nom]) for nom in ("entend", "dit") if nom in signaux}
+        self._appel("POST", "/site/app/igor/voix", json.dumps(corps, separators=(",", ":")).encode())
+
     def discussion(self, actif: bool, reste_s: float, fin, vu: int):
         """Le mode discussion de l'oreille (croquis 160) : son état au cœur ; rend l'ordre en attente, ou None."""
         return self.ordres_oreille(actif, reste_s, fin, vu)[0]

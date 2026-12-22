@@ -292,3 +292,22 @@ def test_la_fin_de_l_ecoute_ne_rouvre_pas_la_zone_du_mur():
         if t is not threading.current_thread() and t.daemon:
             t.join(2)
     assert [c for c, _, _ in faux.demandes] == ["/site/app/igor/ecoute"]
+
+
+def test_quand_dit_est_appele_juste_avant_que_le_son_sorte_et_jamais_pour_une_phrase_coupee():
+    ordre = []
+    direct = d.Direct(site(FauxSite(**{"/site/app/igor/tts": b"ID3-mp3"})), play=lambda audio: ordre.append("son"))
+    direct.quand_dit = lambda: ordre.append("dit")
+    direct.say("Bonjour.")
+    assert ordre == ["dit", "son"]
+    direct.couper()
+    direct.say("Encore.")
+    assert ordre == ["dit", "son"]
+
+
+def test_le_site_recoit_les_signaux_de_la_voix_en_booleens_seulement():
+    faux = FauxSite(**{"/site/app/igor/voix": {"ok": True}})
+    site(faux).signaler_voix({"entend": True})
+    chemin, corps, _ = faux.demandes[-1]
+    assert chemin == "/site/app/igor/voix"
+    assert json.loads(corps) == {"entend": True}

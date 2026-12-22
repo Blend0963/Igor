@@ -253,7 +253,10 @@ sépare la voix de Home Assistant : l'oreille envoie à Igor le **texte** déjà
 transcrit par Whisper (jamais le son), reçoit la réponse, demande la voix du
 cœur et la joue sur cette machine. Le mur passe en animation d'écoute, puis
 ouvre la page d'une demande écrite : la phrase entendue, la réponse et ses
-pièces. Les deux scénarios restent : « Igor » seul, puis « Oui ? », puis
+pièces. L'oreille dit aussi au cœur deux faits, par oui ou par non (`signaux.py`,
+`POST /site/app/igor/voix`) : une voix est entendue pendant qu'Igor attend un
+ordre, et la réponse sort des enceintes ; l'œil du mur les suit. Jamais le son
+ni un niveau. Les deux scénarios restent : « Igor » seul, puis « Oui ? », puis
 l'ordre ; et « quelle heure est-il Igor » d'une traite. Aucune action lourde
 (scène, script, serrure, alarme, portail) n'est faite par cette voix : elle
 est refusée, comme pour le mur.

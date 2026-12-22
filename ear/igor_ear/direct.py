@@ -70,6 +70,8 @@ class Direct:
         self._voix = ThreadPoolExecutor(max_workers=1, thread_name_prefix="igor-voix")
         self._prets: dict[str, Future] = {}
         self._verrou = threading.Lock()
+        # 0.103.0 : appelé juste avant que le son d'une phrase sorte (signaux.py, l'œil du mur).
+        self.quand_dit: Callable[[], None] | None = None
 
     def listening(self) -> None:
         """Le mur passe en écoute (en arrière-plan : les mots n'attendent pas)."""
@@ -125,6 +127,8 @@ class Direct:
         self._lecture.wait(30)
         if self._coupe:
             return
+        if self.quand_dit is not None:
+            self.quand_dit()
         self._play(audio)
 
     def _jouer(self, audio: bytes) -> None:
