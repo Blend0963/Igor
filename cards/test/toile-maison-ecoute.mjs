@@ -108,6 +108,9 @@ await page.waitForTimeout(900);
 const b2 = await dansToile(page, (r) => { const q = r.querySelector(".ecoute .qui"); return q && !q.hidden ? { c: q.className, t: q.textContent } : null; });
 check("B2 : l'insigne et le prénom dans la zone", b2 && /reconnu/.test(b2.c) && b2.t === "CCAMILLE", JSON.stringify(b2));
 await capture(page, "06-ecoute-voix-reconnue.png");
+// Retours du 21 déc. : sans niveau du micro ni mots entendus, ni onde imitée ni « … » (une barre de points sans rien dire).
+const sobre = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); const vu = (e) => e && getComputedStyle(e).display !== "none"; return { onde: vu(z.querySelector(".onde")), mots: vu(z.querySelector(".mots")), texte: z.querySelector(".mots").textContent, h: z.getBoundingClientRect().height }; });
+check("écoute sans micro : ni onde ni « … », une zone basse", !sobre.onde && !sobre.mots && !/…/.test(sobre.texte) && sobre.h < 160, JSON.stringify(sobre));
 site.etat = { ...site.etat, version: 5, vocal: { id: 50, phase: "demande", demande: "allume la lumière du salon" }, locuteur: { nom: "Camille", etat: "incertain" } };
 await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "reflechit"; }, 5000);
 await page.waitForTimeout(2200);
@@ -128,11 +131,29 @@ await capture(page, "09-arrete.png");
 check("Stop : « Arrêté » dans la pilule, la réponse s'en va", (await dansToile(page, (r) => r.querySelector(".ecoute .arret").textContent)) === "Arrêté" && (await host(page, "mode")) === "veille");
 await page.waitForTimeout(2500);
 
+// ---------- × pendant l'écoute : la zone ne revient pas (retours du 21 déc.) ----------
+site.etat = { mode: "veille", version: 61, vocal: { id: 60, phase: "ecoute" } };
+await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "ecoute"; }, 5000);
+await page.waitForTimeout(700);
+const avantCroix = recus.arreter;
+await clic(page, "(r) => r.querySelector('.ecoute .croix')");
+await page.waitForTimeout(300);
+check("× : POST /toile/arreter", recus.arreter === avantCroix + 1);
+// La phrase déjà partie de ce tour arrive quand même : elle ne rouvre rien.
+site.etat = { mode: "veille", version: 62, vocal: { id: 60, phase: "demande", demande: "quelle heure est-il" } };
+await page.waitForTimeout(3500);
+const apres = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); return { etat: z ? z.dataset.etat : null, mode: r.host.dataset.mode }; });
+check("× : la zone ne revient pas, même si la phrase de ce tour arrive", (apres.etat === null || apres.etat === "arrete" || apres.etat === "repos") && apres.mode === "veille", JSON.stringify(apres));
+await page.waitForTimeout(1500);
+
 // ---------- la discussion : la zone verte ----------
 site.etat = { mode: "veille", version: 7, discussion: { presente: true, actif: true, jusqua: Date.now() + 90000 } };
 await attendre(page, () => { const z = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"); return z && z.dataset.etat === "discussion"; }, 5000);
 await page.waitForTimeout(900);
 check("discussion : zone verte « On discute », vitre légère", (await host(page, "vitre")) === "discussion");
+// Règle du 21 déc. : rien d'imité. Sans niveau du micro, pas d'onde non plus en discussion ; la traînée (le vrai compte à rebours) reste.
+const disc = await dansToile(page, (r) => { const z = r.querySelector(".ecoute"); const vu = (e) => e && getComputedStyle(e).display !== "none"; return { onde: vu(z.querySelector(".onde")), trainee: vu(z.querySelector(".trainee")), finir: vu(z.querySelector(".finir")) }; });
+check("discussion sans micro : pas d'onde imitée, la traînée et « Finir » restent", !disc.onde && disc.trainee && disc.finir, JSON.stringify(disc));
 await capture(page, "10-discussion-zone-verte.png");
 site.etat = { mode: "veille", version: 8 };
 await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute"), 5000);
@@ -158,6 +179,9 @@ check("invité : la pastille « Mode invité », pas de puce « seul »", g2.puc
 check("invité : lumières et télé, ni serrure ni alarme", g2.lum >= 2 && !g2.serrure, JSON.stringify(g2));
 check("invité : la barre réduite (Accueil, Son, Sourdine) et « Dites « Igor… » »", g2.barre.every((c) => /accueil|son|sourdine/.test(c)) && /Dites « Igor… »/.test(g2.pilule), JSON.stringify(g2));
 await capture(page, "12-mur-invite-G2a.png");
+// Retours du 21 déc. : la prévision sous la température, comme l'accueil normal, jamais à sa droite.
+const cielInv = await dansToile(page, (r) => { const c = r.querySelector(".mur-invite .ciel"); const t = c && c.querySelector(":scope > b"), h = c && c.querySelector(".hs"); if (!t || !h || !h.children.length) return null; return { tBas: t.getBoundingClientRect().bottom, hHaut: h.getBoundingClientRect().top }; });
+check("invité : la prévision sous la température", cielInv && cielInv.hHaut >= cielInv.tBas - 2, JSON.stringify(cielInv));
 await clic(page, "(r) => r.querySelector('.mur-invite .presence .mode')");
 await page.waitForTimeout(500);
 const g4 = await dansToile(page, (r) => (r.querySelector(".presence-boite") || {}).textContent || "");

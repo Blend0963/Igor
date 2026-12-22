@@ -461,10 +461,12 @@ export function createToileRouter(d: ToileDeps): Router {
       : undefined;
     const vocal = !alarme && cleOn ? d.vocal?.lire() : undefined;
     const discussion = !alarme && cleOn ? d.discussion?.lire() : undefined;
+    // Ce que l'oreille entend et dit (0.103.0) : deux booléens, absents d'une oreille qui ne les envoie pas.
+    const voix = !alarme && cleOn ? d.vocal?.voix() : undefined;
     const recentId = e.plan && e.mode === "toile" && cleOn && appareil ? d.derniersRecents?.get(appareil) : undefined;
     // La source du plan (« voix » : la réponse a été dite, le mur n'en montre que les pièces ; jamais la phrase).
     const source = e.plan && e.mode === "toile" ? d.tableau.sourceDuDernier() : undefined;
-    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), ...(discussion ? { discussion } : {}), ...maisonDuMur(d), raison: e.raison, version: e.version });
+    res.json({ mode: e.mode, ...(e.plan && e.mode === "toile" ? { plan: { ...pourLeRole(e.plan as PlanToile, d.catalogue(role)), ...(source ? { source } : {}) } } : {}), ...(recentId ? { recent_id: recentId } : {}), ...(enCours ? { en_cours: enCours } : {}), ...(vocal ? { vocal } : {}), ...(discussion ? { discussion } : {}), ...(voix ? { voix } : {}), ...maisonDuMur(d), raison: e.raison, version: e.version });
   });
 
   // Le mode discussion (croquis 160) : l'appui long sur « Demander à Igor » l'ouvre, « Finir la discussion » le ferme.

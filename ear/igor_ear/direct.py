@@ -70,6 +70,8 @@ class Direct:
         self._voix = ThreadPoolExecutor(max_workers=1, thread_name_prefix="igor-voix")
         self._prets: dict[str, Future] = {}
         self._verrou = threading.Lock()
+        # 0.103.0 : appelé juste avant que le son d'une phrase sorte (signaux.py, l'œil du mur).
+        self.quand_dit: Callable[[], None] | None = None
 
     def listening(self) -> None:
         """Le mur passe en écoute (en arrière-plan : les mots n'attendent pas)."""
@@ -81,6 +83,12 @@ class Direct:
                     self._warned = True
                     log.info("Le mur n'est pas prévenu de l'écoute (%s)", err)
         threading.Thread(target=call, daemon=True).start()
+
+    def entendu(self, waiting: bool) -> None:
+        """L'oreille attend (True) ou n'attend plus (False). Seul True passe le mur en écoute : la fin d'une écoute
+        (× sur le mur, un mot d'arrêt, la sourdine) ne doit pas rouvrir la zone (retours du 21 décembre 2026)."""
+        if waiting:
+            self.listening()
 
     def ask(self, text: str, extra: dict | None = None) -> str:
         """La réponse d'Igor à la phrase entendue ; DirectError si le cœur ne répond pas. `extra` : `locuteur`, `sans_nom`."""
@@ -119,6 +127,8 @@ class Direct:
         self._lecture.wait(30)
         if self._coupe:
             return
+        if self.quand_dit is not None:
+            self.quand_dit()
         self._play(audio)
 
     def _jouer(self, audio: bytes) -> None:

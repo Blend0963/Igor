@@ -20,6 +20,7 @@ function monter(opts: { echec?: boolean; sans?: boolean } = {}) {
     fin: async (q: string, r: string) => { trace.push(`fin:${q}|${r}`); },
     echec: () => { trace.push("echec"); },
     taire: () => { trace.push("taire"); },
+    voix: (v: { entend?: boolean; dit?: boolean }) => { trace.push(`voix:${JSON.stringify(v)}`); },
   };
   const askFromDevice = async (_o: string, _d: string, _r: unknown, _t: string, _i: unknown, spoken?: boolean) => {
     trace.push(`ask:spoken=${spoken}`);
@@ -82,6 +83,35 @@ describe("l'oreille d'Igor : /igor/ecoute et /igor/ask rattachés au mur", () =>
     expect((await (await ouvert.device("muette"))("POST", "/igor/ecoute", {})).status).toBe(403);
     expect((await (await ouvert.device("telephone"))("POST", "/igor/ask", { text: "x" })).status).toBe(200);
     expect(m.trace).toEqual(["ask:spoken=false"]);
+  });
+
+  it("/igor/voix : l'oreille dit ce qu'elle entend et ce qu'elle dit ; des booléens seulement, rôle oreille seulement", async () => {
+    const m = monter();
+    ouvert = await bench(ROLES, m.options);
+    const o = await ouvert.device("oreille");
+    expect((await o("POST", "/igor/voix", { entend: true })).status).toBe(200);
+    expect((await o("POST", "/igor/voix", { entend: false, dit: true })).status).toBe(200);
+    expect(m.trace).toEqual(['voix:{"entend":true}', 'voix:{"entend":false,"dit":true}']);
+    expect((await o("POST", "/igor/voix", {})).status).toBe(400);
+    expect((await o("POST", "/igor/voix", { entend: "oui" })).status).toBe(400);
+    expect((await o("POST", "/igor/voix", { entend: true, niveau: 0.4 })).status).toBe(400);
+    expect((await (await ouvert.device("telephone"))("POST", "/igor/voix", { entend: true })).status).toBe(403);
+    expect(m.trace).toHaveLength(2);
+  });
+
+  it("/igor/voix pendant un appel : un « vrai » ne passe pas, un « faux » passe toujours (sinon « Igor répond » resterait)", async () => {
+    const m = monter();
+    ouvert = await bench(ROLES, { ...(m.options as object), appel: { muet: () => true } } as never);
+    const o = await ouvert.device("oreille");
+    expect((await o("POST", "/igor/voix", { entend: true, dit: false })).status).toBe(200);
+    expect((await o("POST", "/igor/voix", { dit: true })).status).toBe(200);
+    expect(m.trace).toEqual(['voix:{"dit":false}']);
+  });
+
+  it("/igor/voix : 503 sans le branchement du mur", async () => {
+    const m = monter({ sans: true });
+    ouvert = await bench(ROLES, m.options);
+    expect((await (await ouvert.device("oreille"))("POST", "/igor/voix", { entend: true })).status).toBe(503);
   });
 
   it("un tour qui échoue : 502 et le mur est prévenu", async () => {

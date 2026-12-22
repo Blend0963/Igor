@@ -73,7 +73,7 @@ check("… la traînée se vide avec le silence (≈ moitié après 1 min)", w2 
 
 // ---------- la zone verte (croquis 168, A2X) : « Finir » ferme ----------
 const zv = await dansToile(page, `(r) => { const z = r.querySelector(".ecoute"); if (!z) return null; const b = z.getBoundingClientRect(); return { etat: z.dataset.etat, lab: z.querySelector(".lab").textContent, h: b.height, barre: r.querySelector(".barre").classList.contains("ecoute-partie"), vitre: r.host.dataset.vitre || "" }; }`);
-check("discussion : la pilule s'étire en zone verte « On discute »", zv && zv.etat === "discussion" && /On discute/.test(zv.lab) && zv.h > 250, JSON.stringify(zv));
+check("discussion : la pilule s'étire en zone verte « On discute »", zv && zv.etat === "discussion" && /On discute/.test(zv.lab) && zv.h >= 150 && zv.h <= 180, JSON.stringify(zv));
 check("… la barre s'efface, la vitre est légère (discussion)", zv && zv.barre && zv.vitre === "discussion", JSON.stringify(zv));
 await capture(page, "discussion-2b-zone.png");
 const zc = await dansToile(page, `(r) => { const z = r.querySelector(".ecoute"); const b = z.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }`);

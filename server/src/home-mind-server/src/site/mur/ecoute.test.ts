@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ECOUTE_MS, EcouteMur, FIN_MS, TOUR_VOCAL_MS } from "./ecoute.js";
+import { ECOUTE_MS, EcouteMur, FIN_MS, ENTEND_MS, DIT_MS, VOIX_CONNUE_MS, SOURD_APRES_ARRET_MS, TOUR_VOCAL_MS } from "./ecoute.js";
 
 describe("EcouteMur : la conversation vocale vue du mur", () => {
   it("écoute, puis demande (même id), puis fin : un tour, une seule fois", () => {
@@ -14,6 +14,20 @@ describe("EcouteMur : la conversation vocale vue du mur", () => {
     expect(e.lire()).toEqual({ id: 1, phase: "fin", demande: "quelle heure est-il" });
     t += FIN_MS + 1;
     expect(e.lire()).toBeUndefined();
+  });
+
+  it("juste après un arrêt (« silence »), une écoute annoncée par l'oreille ne rouvre rien ; plus tard, si", () => {
+    let t = 0;
+    const e = new EcouteMur(() => t);
+    e.ecouter();
+    e.taire();
+    const silence = e.lire();
+    t += 500;
+    e.ecouter();
+    expect(e.lire()).toEqual(silence);
+    t += SOURD_APRES_ARRET_MS;
+    e.ecouter();
+    expect(e.lire()).toMatchObject({ phase: "ecoute" });
   });
 
   it("une phrase d'une traite (sans écoute avant) prend un nouvel id ; deux tours, deux ids", () => {
@@ -65,5 +79,51 @@ describe("EcouteMur : la conversation vocale vue du mur", () => {
     expect(l.demande).toBeUndefined();
     t = FIN_MS + 1;
     expect(e.lire()).toBeUndefined();
+  });
+
+  // Les deux « petits liens » (croquis 171, planche E) : ce que l'oreille sait vraiment, dit au mur.
+  it("voix : rien tant que l'oreille n'a rien signalé (une oreille d'avant)", () => {
+    expect(new EcouteMur(() => 0).voix()).toBeUndefined();
+  });
+
+  it("voix : « entend » suit l'oreille et retombe seul au bout de 10 s (un signal de fin perdu)", () => {
+    let t = 0;
+    const e = new EcouteMur(() => t);
+    e.signaler({ entend: true });
+    expect(e.voix()).toEqual({ entend: true, dit: false });
+    e.signaler({ entend: false });
+    expect(e.voix()).toEqual({ entend: false, dit: false });
+    e.signaler({ entend: true });
+    t = ENTEND_MS + 1;
+    expect(e.voix()).toEqual({ entend: false, dit: false });
+  });
+
+  it("voix : « dit » suit la vraie lecture de la réponse et retombe seul au bout de 150 s", () => {
+    let t = 0;
+    const e = new EcouteMur(() => t);
+    e.signaler({ dit: true });
+    expect(e.voix()).toEqual({ entend: false, dit: true });
+    t = 60_000;
+    expect(e.voix()?.dit).toBe(true);
+    e.signaler({ dit: false });
+    expect(e.voix()?.dit).toBe(false);
+    e.signaler({ dit: true });
+    t += DIT_MS + 1;
+    expect(e.voix()?.dit).toBe(false);
+  });
+
+  it("voix : sans signal depuis 10 min, l'oreille est tenue pour ancienne (le mur reprend sa durée estimée)", () => {
+    let t = 0;
+    const e = new EcouteMur(() => t);
+    e.signaler({ dit: false });
+    t = VOIX_CONNUE_MS + 1;
+    expect(e.voix()).toBeUndefined();
+  });
+
+  it("voix : un arrêt (Stop, ×, « tais-toi ») fait retomber les deux tout de suite", () => {
+    const e = new EcouteMur(() => 0);
+    e.signaler({ entend: true, dit: true });
+    e.taire();
+    expect(e.voix()).toEqual({ entend: false, dit: false });
   });
 });

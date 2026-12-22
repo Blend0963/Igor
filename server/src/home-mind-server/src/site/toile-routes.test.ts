@@ -352,6 +352,18 @@ describe("GET /toile/etat", () => {
     expect(e).toEqual({ mode: "alarme", version: expect.any(Number) });
   });
 
+  it("voix : ce que l'oreille signale se lit clé présente seulement, et jamais d'une oreille qui ne signale rien", async () => {
+    const vocal = new EcouteMur();
+    b.d.vocal = vocal;
+    const lire = async () => ((await (await fetch(b.url + "/toile/etat")).json()) as { voix?: unknown }).voix;
+    expect(await lire()).toBeUndefined();
+    vocal.signaler({ entend: true });
+    expect(await lire()).toEqual({ entend: true, dit: false });
+    b.etats.set("binary_sensor.igor_cle", "off");
+    expect(await lire()).toBeUndefined();
+    b.etats.set("binary_sensor.igor_cle", "on");
+  });
+
   it("vocal : la conversation de l'oreille se lit clé présente ; le tour, publié comme celui d'un mur, n'apparaît qu'une fois (même plan)", async () => {
     const vocal = new EcouteMur();
     b.d.vocal = vocal;

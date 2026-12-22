@@ -279,3 +279,35 @@ def test_direct_ask_porte_l_extra_jusqu_au_corps():
     faux = FauxSite(**{"/site/app/igor/ask": {"answer": "Oui."}})
     assert d.Direct(site(faux)).ask("allume", extra={"locuteur": {"score": 0.6, "modele": "resnet34"}}) == "Oui."
     assert json.loads(faux.demandes[0][1])["locuteur"] == {"score": 0.6, "modele": "resnet34"}
+
+
+def test_la_fin_de_l_ecoute_ne_rouvre_pas_la_zone_du_mur():
+    """Retours du 21 déc. : × sur le mur arrête l'écoute ; l'oreille dit alors « je n'attends plus » (`entendu(False)`),
+    qui ne doit JAMAIS redire au mur « j'écoute » : sinon la zone revient aussitôt."""
+    faux = FauxSite(**{"/site/app/igor/ecoute": 200})
+    direct = d.Direct(site(faux), play=lambda a: None)
+    direct.entendu(False)
+    direct.entendu(True)
+    for t in threading.enumerate():
+        if t is not threading.current_thread() and t.daemon:
+            t.join(2)
+    assert [c for c, _, _ in faux.demandes] == ["/site/app/igor/ecoute"]
+
+
+def test_quand_dit_est_appele_juste_avant_que_le_son_sorte_et_jamais_pour_une_phrase_coupee():
+    ordre = []
+    direct = d.Direct(site(FauxSite(**{"/site/app/igor/tts": b"ID3-mp3"})), play=lambda audio: ordre.append("son"))
+    direct.quand_dit = lambda: ordre.append("dit")
+    direct.say("Bonjour.")
+    assert ordre == ["dit", "son"]
+    direct.couper()
+    direct.say("Encore.")
+    assert ordre == ["dit", "son"]
+
+
+def test_le_site_recoit_les_signaux_de_la_voix_en_booleens_seulement():
+    faux = FauxSite(**{"/site/app/igor/voix": {"ok": True}})
+    site(faux).signaler_voix({"entend": True})
+    chemin, corps, _ = faux.demandes[-1]
+    assert chemin == "/site/app/igor/voix"
+    assert json.loads(corps) == {"entend": True}

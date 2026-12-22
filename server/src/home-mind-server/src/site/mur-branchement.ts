@@ -119,6 +119,8 @@ export interface BranchementMur {
     echec: () => void;
     /** « Tais-toi » entendu (0.96.0) : le mur ferme la réponse affichée. */
     taire: () => void;
+    /** L'oreille entend une voix, ou dit la réponse (0.103.0) : deux booléens pour l'œil du mur. */
+    voix: (v: { entend?: boolean; dit?: boolean }) => void;
   };
   /** Le mode discussion de l'oreille (site/mur/discussion.ts) : la porte des applications y reçoit les rapports de l'oreille. */
   discussion: EtatDiscussion;
@@ -457,6 +459,12 @@ export function brancherMur(o: {
     vocal: {
       ecoute: () => { ecranNuit?.ecoute(); if (roleMur && etatCle(o.readState) === "on") vocal.ecouter(); },
       taire: () => { if (roleMur && etatCle(o.readState) === "on") vocal.taire(); },
+      // Clé retirée ou sans mur : rien ne s'allume, mais une fin (« faux ») est toujours retenue.
+      voix: (v) => {
+        const ouvert = !!roleMur && etatCle(o.readState) === "on";
+        const garde = { ...(v.entend !== undefined && (ouvert || !v.entend) ? { entend: v.entend } : {}), ...(v.dit !== undefined && (ouvert || !v.dit) ? { dit: v.dit } : {}) };
+        if (Object.keys(garde).length) vocal.signaler(garde);
+      },
       demande: async (texte) => {
         ecranNuit?.ecoute();
         if (!roleMur || etatCle(o.readState) !== "on") return undefined;
