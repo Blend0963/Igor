@@ -4,13 +4,48 @@
   // sortie au doigt toujours visible. Les animations ne touchent que transform et
   // opacity (la puce graphique de l'ordinateur du mur). Tout texte venu du plan passe par
   // textContent (el()), jamais par innerHTML.
+  // La matière du mur (croquis 175, « verre et relief ») : ses variables sont ici, ses pièces communes (carte, tuile,
+  // verre allumé, boutons, creux, feuille…) dans toile-matiere.js, qui dit comment un écran s'en sert.
   var TOILE_VARS = [
-    // Palette du croquis 134 (0.90.0) : le fond en dégradé bleu nuit (`--t-fond`, la toile et ses grands écrans),
-    // `--t-bg` sa teinte du bas (fondus), la barre presque opaque, et le turquoise des tracés.
-    ":host { --t-bg: #161819; --t-fond: linear-gradient(172deg, #2a3038 0%, #1f242a 40%, #181b1f 75%, #151719 100%);",
-    "  --t-card: #1b1a18; --t-card2: #22201e; --t-line: #2c2a27; --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6b665e;",
-    "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd;",
-    "  --t-barre: rgba(27, 26, 24, 0.96);",
+    // Les valeurs sont celles de `matiere.css` du croquis 175, les ombres à l'échelle du mur (doublées).
+    // Le fond : la matière, ses deux halos (ambre à gauche, sarcelle à droite) et une lueur bleue en haut ; `--t-bg` est
+    // la teinte de la matière (les fondus au-dessus de la barre). `--t-card` et `--t-card2` restent des couleurs unies
+    // (les deux bouts de la bosse) : un écran pas encore passé à la matière garde ses cartes plates, dans la même teinte.
+    // Les halos sont cotés sur l'écran (vw, vh), pas sur le bloc : un écran qui pose `--t-fond` depuis le coin haut
+    // gauche (la conversation, un onglet, le Bureau) peint le même fond que la toile, quelle que soit sa hauteur.
+    ":host { --t-matiere: #22262d; --t-hi: rgba(255,255,255,.07); --t-lo: rgba(0,0,0,.52);",
+    "  --t-bg: #22262d; --t-fond: radial-gradient(740px 450px at 50vw 30px, rgba(98,160,234,.13), transparent), radial-gradient(75vw 36vh at 0 26vh, rgba(185,118,42,.34), transparent 72%), radial-gradient(80vw 40vh at 100vw 78vh, rgba(29,127,143,.36), transparent 72%), var(--t-matiere);",
+    "  --t-card: #1e2228; --t-card2: #282d35; --t-line: rgba(255,255,255,.075); --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6f6a62;",
+    "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd; --t-violet: #b79cf0;",
+    "  --t-barre: rgba(28, 32, 38, 0.96);",
+    // Le relief : une bosse éclairée à 145°, deux ombres (sombre en bas à droite, claire en haut à gauche) ; le creux.
+    "  --t-bosse: linear-gradient(145deg, #282d35, #1e2228); --t-creux: #1c2026;",
+    "  --t-relief: 12px 12px 28px var(--t-lo), -10px -10px 24px var(--t-hi); --t-relief-doux: 8px 8px 18px var(--t-lo), -6px -6px 16px var(--t-hi);",
+    "  --t-gorge: inset 8px 8px 18px var(--t-lo), inset -6px -6px 14px var(--t-hi); --t-gorge-fine: inset 1px 1px 2px rgba(0,0,0,.7), inset -1px -1px 1px var(--t-hi);",
+    // Le verre allumé : son voile et son ombre portée. Pas de reflet clair en haut (le « trait » des retours du
+    // 22 décembre : rogné, il remplaçait l'ombre du haut). Le halo, le liseré et la lueur dépendent de la couleur de
+    // l'appareil (`--c`) : ils sont écrits dans la pièce (toile-matiere.js), pas ici, parce qu'une variable posée sur
+    // :host ne voit pas le `--c` d'une tuile.
+    "  --t-verre: linear-gradient(160deg, rgba(255,255,255,.15), rgba(255,255,255,.04)); --t-ombre-verre: 0 16px 30px -14px rgba(0,0,0,.7);",
+    // Le verre flottant (ce qui passe par-dessus un contenu : barre, bandeau, question, fenêtre) : dense, presque
+    // opaque, pour se lire sans flou. `--t-barre` est sa teinte de fond.
+    "  --t-flottant: var(--t-verre), var(--t-barre);",
+    // La place qu'il faut aux ombres d'une pièce en relief : un conteneur qui défile ou qui découpe garde cette marge.
+    "  --t-marge-ombre: 40px;",
+    // L'intertitre : jamais collé à la carte du dessus (dont l'ombre descend de 40 px) ni à celle du dessous.
+    "  --t-inter-haut: 44px; --t-inter-bas: 20px;",
+    // Les couleurs d'appareil, en triplets pour rgba(var(--c), …). Une seule sarcelle (#4fc8bd) : le ventilateur allumé.
+    "  --t-c-ambre: 226,169,74; --t-c-sarcelle: 79,200,189; --t-c-bleu: 98,182,234; --t-c-vert: 127,199,154; --t-c-violet: 183,156,240; --t-c-rouge: 229,50,59;",
+    "  --t-c-clair: 236,231,222; --t-c-neutre: 154,148,138;",
+    "  --t-c-lumiere: var(--t-c-ambre); --t-c-ventilateur: var(--t-c-sarcelle); --t-c-ecran: var(--t-c-ambre); --t-c-media: var(--t-c-violet); --t-c-securite: var(--t-c-vert);",
+    // Les boutons pleins : le principal (ambre) et le rouge (Igor, « Stop », une action à risque).
+    "  --t-or: linear-gradient(145deg, #f0bd62, #c98f33); --t-or-fg: #1a1408; --t-or-lueur: 0 0 22px -4px rgba(226,169,74,.45);",
+    "  --t-rouge-plein: linear-gradient(180deg, #ef4049, #d42630); --t-rouge-lueur: 0 14px 30px -10px rgba(229,50,59,.7);",
+    // La feuille du bas et son voile ; l'état « choisi » (puce pleine claire, segment voilé de clair).
+    "  --t-feuille: linear-gradient(180deg, #26282c, #17181a); --t-feuille-lisere: rgba(255,255,255,.12); --t-feuille-ombre: 0 -40px 80px rgba(0,0,0,.6);",
+    "  --t-poignee: rgba(255,255,255,.18); --t-voile: rgba(8,9,10,.62); --t-choisi-fg: #141516; --t-choisi-voile: rgba(255,255,255,.1);",
+    // Les rayons : carte, tuile, feuille (et zone d'Igor), bouton rectangulaire, pastille.
+    "  --t-r-carte: 36px; --t-r-tuile: 30px; --t-r-feuille: 44px; --t-r-bloc: 26px; --t-r-petit: 12px;",
     "  --t-font: Barlow, Rubik, system-ui, sans-serif; --t-num: Rubik, Barlow, system-ui, sans-serif;",
     "  font-family: var(--t-font); color: var(--t-fg); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }",
     "* { box-sizing: border-box; }",
@@ -69,21 +104,6 @@
     ".oeil { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--t-red); }",
     ".oeil i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-red); }",
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
-  ].join("\n");
-  // Le fondu au-dessus de la barre (0.93.1 pour les écrans de l'accueil, 0.94.0 pour tous les autres) : un écran qui défile
-  // s'arrête juste au-dessus de la barre ; sa dernière hauteur s'efface vers `--t-bg` (la teinte du bas du fond) au lieu
-  // d'être coupée net. Le voile ne reçoit aucun toucher. Les conteneurs qui défilent eux-mêmes (écrans de B2, réponse
-  // d'Igor, Homelab) le portent par un ::after collant, au bas de leur défilement, et gardent assez de marge basse pour que
-  // la fin du contenu reste nette ; la grande fenêtre d'un onglet (Réglages, Agenda… dans un cadre, Météo, Mises à jour)
-  // le porte sur son corps. Les fenêtres flottantes, aux coins arrondis, n'atteignent pas le bord : elles n'en ont pas.
-  var TOILE_FONDU_CSS = [
-    ".ecran-b2 > .bas { padding-bottom: 58px; }",
-    ".ecran-b2::after { content: ''; position: sticky; bottom: 0; flex: none; height: 44px; margin-top: -44px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
-    ".vue { padding-bottom: 56px; }",
-    ".vue::after { content: ''; position: sticky; bottom: 0; flex: none; height: 48px; margin-top: -70px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
-    ".homelab .hl-corps { padding-bottom: 48px; }",
-    ".homelab .hl-corps::after { content: ''; position: sticky; bottom: 0; flex: none; height: 48px; margin-top: -68px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
-    ".onglet-mur .o-corps::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 3; }"
   ].join("\n");
   // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
   function toilePicto(d, parent, cls) {

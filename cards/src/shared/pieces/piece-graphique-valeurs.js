@@ -1,7 +1,7 @@
   // ----- la pièce « graphique-valeurs » (composée) -----
   // Un graphique fait des valeurs écrites par Igor : ref = {type: line | bar | area | stacked | pie, title?,
   // unit?, labels, series: [{name, data}]}. Dessiné en SVG par des nœuds (createElementNS), jamais en HTML.
-  var PIECES_COULEURS = ["#62b6ea", "#7fc79a", "#e2a94a", "#4cc4b4", "#c98ad8", "#e5323b"];
+  var PIECES_COULEURS = ["#62b6ea", "#7fc79a", "#e2a94a", "#4fc8bd", "#c98ad8", "#e5323b"];
   class IgorPieceGraphiqueValeurs extends HTMLElement {
     constructor() { super(); this.attachShadow({ mode: "open" }); }
     setPiece(p) {

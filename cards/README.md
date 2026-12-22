@@ -12,6 +12,8 @@ Toute l'interface d'Igor dans Home Assistant (le mur, Igor Explorer, l'autoradio
 | `src/car/` | l'autoradio : conduite, guidage, vue de carrefour, télémétrie, diagnostic, échéancier, carburant, trajets, messages, téléphone, réglages ; l'écran prêté (`maintenance-screen.js`) et l'écran verrouillé (`screen-lock.js`) |
 | `src/system/` | Docker, Proxmox, réseau, schéma réseau, Wi-Fi, DNS, « le monde », alertes |
 
+**La matière du mur** (croquis 175, « verre et relief ») : ses variables sont dans `src/wall/toile/toile-style.js` (`TOILE_VARS`), ses pièces communes (carte, tuile, verre allumé, verre flottant, boutons, creux, feuille, intertitre, fondu) dans `src/wall/toile/toile-matiere.js`, qui dit en tête comment un écran s'en sert. Aucune copie locale de ces pièces dans un écran. Essai : `node cards/test/toile-matiere.mjs`.
+
 Une carte s'appelle comme son élément : `custom:igor-weather-card` est dans `src/wall/igor-weather-card.js`. Pour trouver la famille : `grep -rl "igor-weather-card" cards/src`.
 
 **Ce qui reste gros** : `map/igor-gps-card.js`, `map/gps-core.js` et `map/gps-layers-igor-warnings.js` (1 800 à 2 600 lignes chacun). Ce sont chacun une seule instruction (une classe, ou un `Object.assign(IgorGpsCard.prototype, {…})`) : les couper davantage demande de modifier le code, ce qui se fera à part, avec ses tests.

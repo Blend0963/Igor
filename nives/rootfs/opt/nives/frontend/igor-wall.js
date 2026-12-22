@@ -22783,13 +22783,48 @@
   // sortie au doigt toujours visible. Les animations ne touchent que transform et
   // opacity (la puce graphique de l'ordinateur du mur). Tout texte venu du plan passe par
   // textContent (el()), jamais par innerHTML.
+  // La matière du mur (croquis 175, « verre et relief ») : ses variables sont ici, ses pièces communes (carte, tuile,
+  // verre allumé, boutons, creux, feuille…) dans toile-matiere.js, qui dit comment un écran s'en sert.
   var TOILE_VARS = [
-    // Palette du croquis 134 (0.90.0) : le fond en dégradé bleu nuit (`--t-fond`, la toile et ses grands écrans),
-    // `--t-bg` sa teinte du bas (fondus), la barre presque opaque, et le turquoise des tracés.
-    ":host { --t-bg: #161819; --t-fond: linear-gradient(172deg, #2a3038 0%, #1f242a 40%, #181b1f 75%, #151719 100%);",
-    "  --t-card: #1b1a18; --t-card2: #22201e; --t-line: #2c2a27; --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6b665e;",
-    "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd;",
-    "  --t-barre: rgba(27, 26, 24, 0.96);",
+    // Les valeurs sont celles de `matiere.css` du croquis 175, les ombres à l'échelle du mur (doublées).
+    // Le fond : la matière, ses deux halos (ambre à gauche, sarcelle à droite) et une lueur bleue en haut ; `--t-bg` est
+    // la teinte de la matière (les fondus au-dessus de la barre). `--t-card` et `--t-card2` restent des couleurs unies
+    // (les deux bouts de la bosse) : un écran pas encore passé à la matière garde ses cartes plates, dans la même teinte.
+    // Les halos sont cotés sur l'écran (vw, vh), pas sur le bloc : un écran qui pose `--t-fond` depuis le coin haut
+    // gauche (la conversation, un onglet, le Bureau) peint le même fond que la toile, quelle que soit sa hauteur.
+    ":host { --t-matiere: #22262d; --t-hi: rgba(255,255,255,.07); --t-lo: rgba(0,0,0,.52);",
+    "  --t-bg: #22262d; --t-fond: radial-gradient(740px 450px at 50vw 30px, rgba(98,160,234,.13), transparent), radial-gradient(75vw 36vh at 0 26vh, rgba(185,118,42,.34), transparent 72%), radial-gradient(80vw 40vh at 100vw 78vh, rgba(29,127,143,.36), transparent 72%), var(--t-matiere);",
+    "  --t-card: #1e2228; --t-card2: #282d35; --t-line: rgba(255,255,255,.075); --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6f6a62;",
+    "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd; --t-violet: #b79cf0;",
+    "  --t-barre: rgba(28, 32, 38, 0.96);",
+    // Le relief : une bosse éclairée à 145°, deux ombres (sombre en bas à droite, claire en haut à gauche) ; le creux.
+    "  --t-bosse: linear-gradient(145deg, #282d35, #1e2228); --t-creux: #1c2026;",
+    "  --t-relief: 12px 12px 28px var(--t-lo), -10px -10px 24px var(--t-hi); --t-relief-doux: 8px 8px 18px var(--t-lo), -6px -6px 16px var(--t-hi);",
+    "  --t-gorge: inset 8px 8px 18px var(--t-lo), inset -6px -6px 14px var(--t-hi); --t-gorge-fine: inset 1px 1px 2px rgba(0,0,0,.7), inset -1px -1px 1px var(--t-hi);",
+    // Le verre allumé : son voile et son ombre portée. Pas de reflet clair en haut (le « trait » des retours du
+    // 22 décembre : rogné, il remplaçait l'ombre du haut). Le halo, le liseré et la lueur dépendent de la couleur de
+    // l'appareil (`--c`) : ils sont écrits dans la pièce (toile-matiere.js), pas ici, parce qu'une variable posée sur
+    // :host ne voit pas le `--c` d'une tuile.
+    "  --t-verre: linear-gradient(160deg, rgba(255,255,255,.15), rgba(255,255,255,.04)); --t-ombre-verre: 0 16px 30px -14px rgba(0,0,0,.7);",
+    // Le verre flottant (ce qui passe par-dessus un contenu : barre, bandeau, question, fenêtre) : dense, presque
+    // opaque, pour se lire sans flou. `--t-barre` est sa teinte de fond.
+    "  --t-flottant: var(--t-verre), var(--t-barre);",
+    // La place qu'il faut aux ombres d'une pièce en relief : un conteneur qui défile ou qui découpe garde cette marge.
+    "  --t-marge-ombre: 40px;",
+    // L'intertitre : jamais collé à la carte du dessus (dont l'ombre descend de 40 px) ni à celle du dessous.
+    "  --t-inter-haut: 44px; --t-inter-bas: 20px;",
+    // Les couleurs d'appareil, en triplets pour rgba(var(--c), …). Une seule sarcelle (#4fc8bd) : le ventilateur allumé.
+    "  --t-c-ambre: 226,169,74; --t-c-sarcelle: 79,200,189; --t-c-bleu: 98,182,234; --t-c-vert: 127,199,154; --t-c-violet: 183,156,240; --t-c-rouge: 229,50,59;",
+    "  --t-c-clair: 236,231,222; --t-c-neutre: 154,148,138;",
+    "  --t-c-lumiere: var(--t-c-ambre); --t-c-ventilateur: var(--t-c-sarcelle); --t-c-ecran: var(--t-c-ambre); --t-c-media: var(--t-c-violet); --t-c-securite: var(--t-c-vert);",
+    // Les boutons pleins : le principal (ambre) et le rouge (Igor, « Stop », une action à risque).
+    "  --t-or: linear-gradient(145deg, #f0bd62, #c98f33); --t-or-fg: #1a1408; --t-or-lueur: 0 0 22px -4px rgba(226,169,74,.45);",
+    "  --t-rouge-plein: linear-gradient(180deg, #ef4049, #d42630); --t-rouge-lueur: 0 14px 30px -10px rgba(229,50,59,.7);",
+    // La feuille du bas et son voile ; l'état « choisi » (puce pleine claire, segment voilé de clair).
+    "  --t-feuille: linear-gradient(180deg, #26282c, #17181a); --t-feuille-lisere: rgba(255,255,255,.12); --t-feuille-ombre: 0 -40px 80px rgba(0,0,0,.6);",
+    "  --t-poignee: rgba(255,255,255,.18); --t-voile: rgba(8,9,10,.62); --t-choisi-fg: #141516; --t-choisi-voile: rgba(255,255,255,.1);",
+    // Les rayons : carte, tuile, feuille (et zone d'Igor), bouton rectangulaire, pastille.
+    "  --t-r-carte: 36px; --t-r-tuile: 30px; --t-r-feuille: 44px; --t-r-bloc: 26px; --t-r-petit: 12px;",
     "  --t-font: Barlow, Rubik, system-ui, sans-serif; --t-num: Rubik, Barlow, system-ui, sans-serif;",
     "  font-family: var(--t-font); color: var(--t-fg); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }",
     "* { box-sizing: border-box; }",
@@ -22849,21 +22884,6 @@
     ".oeil i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-red); }",
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
   ].join("\n");
-  // Le fondu au-dessus de la barre (0.93.1 pour les écrans de l'accueil, 0.94.0 pour tous les autres) : un écran qui défile
-  // s'arrête juste au-dessus de la barre ; sa dernière hauteur s'efface vers `--t-bg` (la teinte du bas du fond) au lieu
-  // d'être coupée net. Le voile ne reçoit aucun toucher. Les conteneurs qui défilent eux-mêmes (écrans de B2, réponse
-  // d'Igor, Homelab) le portent par un ::after collant, au bas de leur défilement, et gardent assez de marge basse pour que
-  // la fin du contenu reste nette ; la grande fenêtre d'un onglet (Réglages, Agenda… dans un cadre, Météo, Mises à jour)
-  // le porte sur son corps. Les fenêtres flottantes, aux coins arrondis, n'atteignent pas le bord : elles n'en ont pas.
-  var TOILE_FONDU_CSS = [
-    ".ecran-b2 > .bas { padding-bottom: 58px; }",
-    ".ecran-b2::after { content: ''; position: sticky; bottom: 0; flex: none; height: 44px; margin-top: -44px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
-    ".vue { padding-bottom: 56px; }",
-    ".vue::after { content: ''; position: sticky; bottom: 0; flex: none; height: 48px; margin-top: -70px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
-    ".homelab .hl-corps { padding-bottom: 48px; }",
-    ".homelab .hl-corps::after { content: ''; position: sticky; bottom: 0; flex: none; height: 48px; margin-top: -68px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 5; }",
-    ".onglet-mur .o-corps::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: linear-gradient(to bottom, transparent, var(--t-bg)); pointer-events: none; z-index: 3; }"
-  ].join("\n");
   // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
   function toilePicto(d, parent, cls) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -22875,6 +22895,183 @@
     if (parent) parent.appendChild(s);
     return s;
   }
+  // ===== la matière du mur (croquis 175, « verre et relief ») : les pièces communes =====
+  // Une seule matière pour tout le mur : des plaques en relief (une bosse éclairée à 145°, deux ombres), des creux
+  // (champ, piste de curseur, segment), et du verre fumé teinté pour ce qui est allumé. Les valeurs sont celles de
+  // `matiere.css` du croquis ; les variables (`--t-*`) sont dans toile-style.js (TOILE_VARS).
+  //
+  // MODE D'EMPLOI, pour un écran :
+  //  1. Écran existant, sans toucher à ses balises : reprendre la matière dans son sélecteur.
+  //       ".maison .app { " + MATIERE.tuile + " }"            la tuile éteinte, en relief
+  //       ".maison .app.on { " + MATIERE.verre + " }"         la tuile allumée, en verre
+  //     MATIERE.* ne pose que la matière (fond, bordure, ombre, couleur du texte) : jamais de taille ni de marge.
+  //     Seules `carte`, `tuile`, `verre` et `feuille` posent aussi leur rayon (`--t-r-*`).
+  //  2. Écran neuf : les classes `.m-*` (MATIERE_CSS, déjà dans la feuille de la toile), qui ajoutent les cotes du
+  //     croquis (hauteurs de 64 px au moins). Exemple : el("button", "m-pilule m-principal", parent, "Éteindre").
+  //  3. La couleur d'une tuile allumée : la variable `--c`, un triplet « r,g,b », posée sur la tuile (dans sa feuille
+  //     ou par style.setProperty("--c", …)) : `--c: var(--t-c-ventilateur)` (sarcelle), `--t-c-lumiere`, `--t-c-ecran`,
+  //     `--t-c-media`, `--t-c-securite`, ou la couleur vraie d'une lampe (« 255,176,92 »). Sans `--c` : ambre.
+  //     La même `--c` teinte `actif`, `pleinCouleur` et la pastille d'un pictogramme.
+  //  4. Dans une racine d'ombre (une pièce, le clavier) : seules les variables traversent. Y poser la feuille :
+  //       el("style", "", this.shadowRoot, TOILE_VARS + "\n" + toileMatiereCss("t") + …)
+  //     Une pièce de `shared/pieces/` (dessinée aussi sur le site, sans le mur) prend PIECES_MATIERE et
+  //     PIECES_MATIERE_CSS (pieces-style.js) : les mêmes pièces sur les variables `--p-*`, qui valent celles du mur
+  //     sur le mur et restent plates ailleurs.
+  //  5. Ce qui flotte par-dessus un contenu (barre, bandeau, question, fenêtre) : `flottant`, jamais un fond
+  //     translucide maison. Un titre entre deux cartes : `intertitre` (il porte son espacement). Un conteneur qui
+  //     défile avec des pièces en relief : `debord` (la place des ombres, sinon elles sont rognées en un trait).
+  //     Un contenu qui défile sous la barre : toileFondu() (sans fond propre) ou TOILE_FONDU_BANDE (avec un fond).
+  //     Aucune copie locale de ces pièces : un défaut se corrige ici, pour tous les écrans.
+  //  6. « Choisi » : `choisi` (une puce pleine, claire) ou `segmentChoisi` (dans un segment en creux). TOILE_CHOISI
+  //     (bordure claire, 13 décembre) reste tel quel pour les écrans pas encore passés à la matière.
+  //
+  // PAS DE TRAIT CLAIR EN HAUT (retours du 22 décembre) : aucune pièce en relief n'a de reflet ni de liseré clair
+  // sur son bord du haut ; son relief vient de ses deux ombres, qui doivent avoir la place de se dessiner.
+  //
+  // PERFORMANCE (l'ordinateur du mur) : aucune pièce n'a de `backdrop-filter` ; le verre est dessiné (dégradés,
+  // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
+  // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
+  //
+  // `p` : le préfixe des variables (« t » pour la toile, « p » pour les pièces partagées).
+  function toileMatiere(p) {
+    var v = function (n) { return "var(--" + p + "-" + n + ")"; };
+    // La couleur de l'appareil, ambre par défaut.
+    var c = "var(--c, " + v("c-ambre") + ")";
+    var m = {};
+    // Les plaques en relief.
+    m.carte = "background: " + v("bosse") + "; border: 1px solid transparent; border-radius: " + v("r-carte") + "; box-shadow: " + v("relief") + ";";
+    m.panneau = m.carte;
+    m.tuile = "background: " + v("bosse") + "; border: 1px solid transparent; border-radius: " + v("r-tuile") + "; box-shadow: " + v("relief") + ";";
+    // La tuile allumée : un verre fumé dessiné (halo de la couleur en haut à gauche, voile, la matière dessous),
+    // un liseré et une lueur de la couleur, l'ombre portée. Pas de flou, pas de reflet clair en haut.
+    m.verre = "background: radial-gradient(140% 120% at 0% 0%, rgba(" + c + ", .30), rgba(" + c + ", .05) 62%), " + v("verre") + ", " + v("matiere") + ";"
+      + " border: 1px solid rgba(" + c + ", .42); border-radius: " + v("r-tuile") + "; box-shadow: " + v("ombre-verre") + ", 0 0 26px -8px rgba(" + c + ", .55);";
+    // Sur le verre : le pictogramme et la ligne d'état prennent la couleur.
+    m.verreTexte = "color: rgba(" + c + ", .95);";
+    // Les boutons : rond ou pilule en relief (la même matière), le principal (ambre plein), le rouge plein
+    // (une action à risque, « Stop »), le bouton d'Igor (rouge, avec sa lueur), le contour rouge (éteindre l'écran),
+    // l'actif (teinté par `--c`).
+    m.bouton = "background: " + v("bosse") + "; border: 1px solid transparent; box-shadow: " + v("relief-doux") + "; color: " + v("fg") + ";";
+    m.rond = m.bouton;
+    m.pilule = m.bouton;
+    m.principal = "background: " + v("or") + "; border: 1px solid transparent; box-shadow: " + v("relief") + ", " + v("or-lueur") + "; color: " + v("or-fg") + ";";
+    m.danger = "background: " + v("rouge-plein") + "; border: 1px solid transparent; box-shadow: none; color: #fff;";
+    m.igor = "background: " + v("rouge-plein") + "; border: 1px solid transparent; box-shadow: " + v("rouge-lueur") + "; color: #fff;";
+    m.contourRouge = "background: transparent; border: 1.5px solid rgba(" + v("c-rouge") + ", .4); box-shadow: none; color: " + v("red") + ";";
+    m.actif = "background: rgba(" + c + ", .2); border: 1px solid rgba(" + c + ", .5); box-shadow: none; color: rgb(" + c + ");";
+    // Les creux : le champ de saisie, la piste d'un curseur, le fond d'un segment ; le creux fin (une jauge de 5 px).
+    m.creux = "background: " + v("creux") + "; border: 1px solid transparent; box-shadow: " + v("gorge") + ";";
+    m.creuxFin = "background: " + v("creux") + "; box-shadow: " + v("gorge-fine") + ";";
+    m.champ = m.creux + " color: " + v("fg") + ";";
+    m.piste = m.creux;
+    m.segment = m.creux;
+    // Ce qui remplit une piste : neutre, ou de la couleur `--c`.
+    m.plein = "background: linear-gradient(90deg, rgba(" + v("c-clair") + ", .16), rgba(" + v("c-clair") + ", .34));";
+    m.pleinCouleur = "background: linear-gradient(90deg, rgba(" + c + ", .25), rgba(" + c + ", .7));";
+    // Le verre flottant : tout ce qui passe par-dessus un contenu (la barre, un bandeau, une question, une fenêtre).
+    // Dense, presque opaque : ce qui est derrière ne gêne jamais la lecture, sans flou.
+    m.flottant = "background: " + v("flottant") + "; border: 1px solid " + v("line") + "; box-shadow: " + v("ombre-verre") + "; color: " + v("fg") + ";";
+    // L'intertitre : l'étiquette et son espacement (la seule pièce qui pose ses marges : c'est sa raison d'être).
+    m.intertitre = "margin: " + v("inter-haut") + " 0 " + v("inter-bas") + "; font-family: " + v("font") + "; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: " + v("dim") + ";";
+    // Un conteneur qui défile ou qui découpe (overflow) et porte des pièces en relief : il garde la place des ombres
+    // de chaque côté, sans bouger de place (marge négative égale). À poser avec son `overflow`.
+    m.debord = "padding: " + v("marge-ombre") + "; margin: calc(-1 * " + v("marge-ombre") + "); scroll-padding: " + v("marge-ombre") + ";";
+    // La feuille du bas (au-dessus d'un voile `--t-voile`) et sa poignée.
+    m.feuille = "background: " + v("feuille") + "; border: 0; border-top: 1px solid " + v("feuille-lisere") + "; border-radius: " + v("r-feuille") + " " + v("r-feuille") + " 0 0; box-shadow: " + v("feuille-ombre") + ";";
+    m.poignee = "width: 64px; height: 6px; border-radius: 3px; background: " + v("poignee") + ";";
+    // Le liseré (le contour d'une puce, d'une barre de verre) et le filet entre deux lignes.
+    m.lisere = "border: 1px solid " + v("line") + ";";
+    m.filet = "border-top: 1px solid " + v("line") + ";";
+    // La puce (une pièce de la Maison, un effet) et « choisi ».
+    m.puce = "background: transparent; border: 1px solid " + v("line") + "; box-shadow: none; color: " + v("dim") + ";";
+    m.choisi = "background: " + v("fg") + "; border: 1px solid transparent; box-shadow: none; color: " + v("choisi-fg") + ";";
+    m.segmentChoisi = "background: " + v("choisi-voile") + "; border: 0; box-shadow: none; color: " + v("fg") + ";";
+    // Le texte : l'étiquette en petites capitales espacées, les chiffres fins à chasse fixe.
+    m.etiquette = "font-family: " + v("font") + "; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: " + v("dim") + ";";
+    m.num = "font-family: " + v("num") + "; font-weight: 300; font-feature-settings: 'tnum'; font-variant-numeric: tabular-nums; letter-spacing: -.02em;";
+    return m;
+  }
+  // Les classes `.m-*` : la matière et les cotes du croquis (en pixels du mur). `z` : un facteur pour les cotes
+  // (« 1 » sur la toile ; une pièce partagée passe « calc(var(--p-z) / 2) », le mur étant au zoom 2).
+  function toileMatiereCss(p, z) {
+    var m = toileMatiere(p || "t");
+    var px = function (n) { return z ? "calc(" + n + "px * " + z + ")" : n + "px"; };
+    return [
+      ".m-carte { position: relative; padding: " + px(28) + " " + px(32) + "; " + m.carte + " }",
+      ".m-panneau { position: relative; padding: " + px(28) + " " + px(32) + "; " + m.panneau + " }",
+      ".m-tuile { position: relative; min-height: " + px(148) + "; padding: " + px(22) + " " + px(22) + " " + px(20) + "; overflow: hidden; color: inherit; text-align: left; " + m.tuile + " }",
+      ".m-tuile.m-verre, .m-verre { " + m.verre + " }",
+      ".m-verre .m-teinte { " + m.verreTexte + " }",
+      // Les boutons. `button.m-…` : la base `button` de la toile pose déjà 64 px au moins.
+      ".m-rond { display: inline-grid; place-items: center; flex: none; width: " + px(80) + "; height: " + px(80) + "; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; " + m.rond + " }",
+      ".m-pilule { display: inline-flex; align-items: center; justify-content: center; gap: " + px(12) + "; min-height: " + px(72) + "; padding: 0 " + px(30) + "; border-radius: " + px(36) + "; font-weight: 500; font-size: " + px(25) + "; " + m.pilule + " }",
+      ".m-bloc { display: inline-flex; align-items: center; justify-content: center; gap: " + px(12) + "; min-width: " + px(210) + "; min-height: " + px(92) + "; padding: 0 " + px(30) + "; border-radius: var(--" + (p || "t") + "-r-bloc); font-weight: 500; font-size: " + px(27) + "; " + m.bouton + " }",
+      ".m-principal { " + m.principal + " }",
+      ".m-danger { " + m.danger + " }",
+      ".m-igor { " + m.igor + " }",
+      ".m-contour-rouge { " + m.contourRouge + " }",
+      ".m-flottant { " + m.flottant + " }",
+      ".m-intertitre { font-size: " + px(19) + "; " + m.intertitre + " }",
+      ".m-intertitre:first-child { margin-top: 0; }",
+      ".m-debord { " + m.debord + " }",
+      ".m-actif { " + m.actif + " }",
+      // Les creux.
+      ".m-creux { " + m.creux + " }",
+      ".m-champ { min-height: " + px(72) + "; padding: 0 " + px(26) + "; border-radius: var(--" + (p || "t") + "-r-bloc); font: inherit; font-size: " + px(27) + "; outline: 0; " + m.champ + " }",
+      ".m-champ::placeholder { color: var(--" + (p || "t") + "-mute); }",
+      ".m-piste { position: relative; height: " + px(64) + "; border-radius: " + px(32) + "; overflow: hidden; " + m.piste + " }",
+      ".m-piste > .m-plein { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); border-radius: inherit; " + m.plein + " }",
+      ".m-piste > .m-plein.m-couleur { " + m.pleinCouleur + " }",
+      ".m-jauge { height: " + px(5) + "; " + m.creuxFin + " }",
+      ".m-segment { display: inline-flex; gap: " + px(6) + "; padding: " + px(6) + "; border-radius: " + px(40) + "; " + m.segment + " }",
+      ".m-segment > * { display: grid; place-items: center; min-width: 0; min-height: " + px(64) + "; padding: 0 " + px(30) + "; border-radius: " + px(32) + "; background: transparent; border: 0; box-shadow: none; font-weight: 500; font-size: " + px(24) + "; color: var(--" + (p || "t") + "-dim); }",
+      ".m-segment > .m-choisi { " + m.segmentChoisi + " }",
+      // La puce et « choisi ».
+      ".m-puce { display: inline-flex; align-items: center; gap: " + px(10) + "; min-height: " + px(64) + "; padding: 0 " + px(26) + "; border-radius: " + px(32) + "; font-weight: 500; font-size: " + px(23) + "; " + m.puce + " }",
+      ".m-puce.m-choisi { " + m.choisi + " }",
+      // La feuille du bas, sa poignée, son voile.
+      ".m-feuille { " + m.feuille + " }",
+      ".m-poignee { display: block; margin: 0 auto; " + m.poignee + " }",
+      ".m-voile { background: var(--" + (p || "t") + "-voile); }",
+      // Liseré, filet, texte.
+      ".m-lisere { " + m.lisere + " }",
+      ".m-filet { " + m.filet + " }",
+      ".m-etiquette { font-size: " + px(19) + "; " + m.etiquette + " }",
+      ".m-num { " + m.num + " }",
+      // L'interrupteur : un creux, son bouton ; allumé, teinté par `--c` (ambre par défaut). Le bouton glisse par transform.
+      ".m-inter { position: relative; flex: none; width: " + px(92) + "; height: " + px(64) + "; min-width: 0; min-height: 0; padding: 0; border-radius: " + px(32) + "; " + m.creux + " }",
+      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform 160ms ease; }",
+      ".m-inter.m-on { " + m.actif + " }",
+      ".m-inter.m-on::after { background: rgb(var(--c, var(--" + (p || "t") + "-c-ambre))); transform: translateX(" + px(40) + "); }",
+      "@media (prefers-reduced-motion: reduce) { .m-inter::after { transition: none; } }"
+    ].join("\n");
+  }
+  var MATIERE = toileMatiere("t");
+  var MATIERE_CSS = toileMatiereCss("t");
+  // Le fondu d'un contenu qui défile sous une barre flottante : il passe derrière elle en s'effaçant, sans arête ni
+  // bande de fond (le fond du mur n'est plus uni : un dégradé vers une couleur se verrait).
+  // toileFondu(hauteur, sous) : pour un conteneur SANS fond propre, un masque ; le contenu s'efface sur `hauteur`,
+  // et n'existe plus à `sous` du bas (« 0px », ou la hauteur de la barre).
+  function toileFondu(hauteur, sous) {
+    var g = "linear-gradient(to bottom, #000 calc(100% - (" + sous + ") - " + hauteur + "), transparent calc(100% - (" + sous + ")))";
+    return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
+  }
+  // TOILE_FONDU_BANDE : pour un conteneur qui a son fond (un masque montrerait l'écran de dessous) ; une bande
+  // collante au bas du défilement, peinte du vrai fond du mur (calé sur l'écran) et qui s'efface vers le haut.
+  var TOILE_FONDU_BANDE = "content: ''; position: sticky; bottom: 0; flex: none; background: var(--t-fond); background-attachment: fixed; -webkit-mask-image: linear-gradient(to bottom, transparent, #000); mask-image: linear-gradient(to bottom, transparent, #000); pointer-events: none; z-index: 5;";
+  // Le fondu au-dessus de la barre (0.93.1 pour les écrans de l'accueil, 0.94.0 pour tous les autres) : un écran qui
+  // défile s'arrête juste au-dessus de la barre ; sa dernière hauteur s'efface au lieu d'être coupée net. Les écrans de
+  // B2 et la réponse d'Igor (qui ont leur fond) portent la bande ; le Homelab et la grande fenêtre d'un onglet
+  // (Réglages, Agenda… dans un cadre, Météo, Mises à jour) le masque. Ils gardent assez de marge basse pour que la fin
+  // du contenu reste nette. Les fenêtres flottantes, aux coins arrondis, n'atteignent pas le bord : elles n'en ont pas.
+  var TOILE_FONDU_CSS = [
+    ".ecran-b2 > .bas { padding-bottom: 58px; }",
+    ".ecran-b2::after { height: 44px; margin-top: -44px; " + TOILE_FONDU_BANDE + " }",
+    ".vue { padding-bottom: 56px; }",
+    ".vue::after { height: 48px; margin-top: -70px; " + TOILE_FONDU_BANDE + " }",
+    ".homelab .hl-corps { padding-bottom: 48px; " + toileFondu("48px", "0px") + " }",
+    ".onglet-mur .o-corps { " + toileFondu("64px", "0px") + " }"
+  ].join("\n");
   // ----- les mots du clavier flottant (croquis 129) -----
   // Trois mots proposés pendant la frappe : les mots de la maison d'abord (noms des pièces et des appareils
   // que la page lit, window.IgorMotsMaison), puis une liste de mots français légère livrée avec la page.
@@ -23886,10 +24083,24 @@
   // Une pièce est dessinée partout de la même façon : la toile du mur, un fil du site, plus tard le
   // téléphone. Sa taille suit la variable CSS --igor-zoom de l'écran (2 sur le mur, 1 sur le site).
   // Tout texte venu du serveur est posé en textContent (el()), jamais en HTML.
+  // Sur le mur, leurs variables (`--p-*`) valent celles de la matière du mur (croquis 175, toile-style.js) ; ailleurs
+  // (un fil du site), elles gardent la palette d'avant et restent plates (ombres nulles, pas de verre).
   var PIECES_VARS = [
     ":host { --p-bg: var(--t-card, #1b1a18); --p-bg2: var(--t-card2, #22201e); --p-line: var(--t-line, #2c2a27); --p-fg: var(--t-fg, #ece7de);",
-    "  --p-dim: var(--t-dim, #9a948a); --p-mute: var(--t-mute, #6b665e); --p-red: var(--igor-signal, #e5323b); --p-amber: #e2a94a; --p-green: #7fc79a;",
-    "  --p-turq: #4cc4b4; --p-blue: #62b6ea; --p-z: var(--igor-zoom, 1); --p-font: Barlow, Rubik, system-ui, sans-serif; --p-num: Rubik, Barlow, system-ui, sans-serif;",
+    "  --p-dim: var(--t-dim, #9a948a); --p-mute: var(--t-mute, #6b665e); --p-red: var(--igor-signal, #e5323b); --p-amber: var(--t-amber, #e2a94a); --p-green: var(--t-green, #7fc79a);",
+    "  --p-turq: var(--t-teal, #4fc8bd); --p-blue: var(--t-blue, #62b6ea); --p-violet: var(--t-violet, #b79cf0); --p-z: var(--igor-zoom, 1); --p-font: Barlow, Rubik, system-ui, sans-serif; --p-num: Rubik, Barlow, system-ui, sans-serif;",
+    // La matière (toile-matiere.js, préfixe « p ») : PIECES_MATIERE et PIECES_MATIERE_CSS s'appuient sur celles-ci.
+    "  --p-nul: 0 0 0 0 transparent; --p-matiere: var(--t-matiere, var(--p-bg)); --p-bosse: var(--t-bosse, var(--p-bg)); --p-creux: var(--t-creux, var(--p-bg2));",
+    "  --p-relief: var(--t-relief, var(--p-nul)); --p-relief-doux: var(--t-relief-doux, var(--p-nul)); --p-gorge: var(--t-gorge, var(--p-nul)); --p-gorge-fine: var(--t-gorge-fine, var(--p-nul));",
+    "  --p-verre: var(--t-verre, none); --p-ombre-verre: var(--t-ombre-verre, var(--p-nul));",
+    "  --p-c-ambre: var(--t-c-ambre, 226,169,74); --p-c-sarcelle: var(--t-c-sarcelle, 79,200,189); --p-c-bleu: var(--t-c-bleu, 98,182,234); --p-c-vert: var(--t-c-vert, 127,199,154);",
+    "  --p-c-violet: var(--t-c-violet, 183,156,240); --p-c-rouge: var(--t-c-rouge, 229,50,59); --p-c-clair: var(--t-c-clair, 236,231,222); --p-c-neutre: var(--t-c-neutre, 154,148,138);",
+    "  --p-or: var(--t-or, var(--p-amber)); --p-or-fg: var(--t-or-fg, #131211); --p-or-lueur: var(--t-or-lueur, var(--p-nul));",
+    "  --p-rouge-plein: var(--t-rouge-plein, var(--p-red)); --p-rouge-lueur: var(--t-rouge-lueur, var(--p-nul));",
+    "  --p-feuille: var(--t-feuille, var(--p-bg)); --p-feuille-lisere: var(--t-feuille-lisere, var(--p-line)); --p-feuille-ombre: var(--t-feuille-ombre, var(--p-nul));",
+    "  --p-poignee: var(--t-poignee, var(--p-line)); --p-voile: var(--t-voile, rgba(0,0,0,.6)); --p-choisi-fg: var(--t-choisi-fg, #131211); --p-choisi-voile: var(--t-choisi-voile, var(--p-bg2));",
+    "  --p-flottant: var(--t-flottant, var(--p-bg)); --p-marge-ombre: var(--t-marge-ombre, 0px); --p-inter-haut: calc(22px * var(--p-z)); --p-inter-bas: calc(10px * var(--p-z));",
+    "  --p-r-carte: calc(18px * var(--p-z)); --p-r-tuile: calc(15px * var(--p-z)); --p-r-feuille: calc(22px * var(--p-z)); --p-r-bloc: calc(13px * var(--p-z)); --p-r-petit: calc(6px * var(--p-z));",
     "  display: block; font-family: var(--p-font); color: var(--p-fg); font-size: calc(15px * var(--p-z)); line-height: 1.35; -webkit-tap-highlight-color: transparent; }",
     "* { box-sizing: border-box; }",
     "[hidden] { display: none !important; }",
@@ -23900,6 +24111,10 @@
     ".dim { color: var(--p-dim); }",
     ".num { font-family: var(--p-num); font-variant-numeric: tabular-nums; }"
   ].join("\n");
+  // Les pièces communes de la matière pour une pièce partagée : les déclarations (PIECES_MATIERE.carte, .tuile, .verre…)
+  // et les classes `.m-*`, aux cotes du mur ramenées au zoom de la pièce. Mode d'emploi : en tête de toile-matiere.js.
+  var PIECES_MATIERE = toileMatiere("p");
+  var PIECES_MATIERE_CSS = toileMatiereCss("p", "var(--p-z) / 2");
   // Les boutons d'une pièce et de la suite (pieces-boutons.js) : posés hors de l'ombre des pièces,
   // dans la toile du mur, dans <igor-composition> ou dans une page : leur style va avec eux.
   var PIECES_BOUTONS_CSS = [
@@ -23908,7 +24123,7 @@
     "  border-radius: calc(18px * var(--igor-zoom, 1)); min-height: calc(36px * var(--igor-zoom, 1)); padding: 0 calc(14px * var(--igor-zoom, 1)); cursor: pointer; touch-action: manipulation; }",
     ".p-boutons button:disabled { opacity: 0.45; cursor: default; }",
     ".p-boutons button.action::before { content: '⚡ '; color: var(--t-amber, #e2a94a); }",
-    ".p-boutons button.demande::before { content: '✦ '; color: var(--t-turq, #4cc4b4); }",
+    ".p-boutons button.demande::before { content: '✦ '; color: var(--t-teal, #4fc8bd); }",
     ".p-boutons button.oui { background: var(--igor-signal, #e5323b); border-color: transparent; color: #fff; }",
     ".p-boutons .p-etat { color: var(--t-dim, #9a948a); font-size: calc(13px * var(--igor-zoom, 1)); }",
     ".p-boutons .p-etat.err { color: var(--t-amber, #e2a94a); }"
@@ -24549,7 +24764,7 @@
   // ----- la pièce « graphique-valeurs » (composée) -----
   // Un graphique fait des valeurs écrites par Igor : ref = {type: line | bar | area | stacked | pie, title?,
   // unit?, labels, series: [{name, data}]}. Dessiné en SVG par des nœuds (createElementNS), jamais en HTML.
-  var PIECES_COULEURS = ["#62b6ea", "#7fc79a", "#e2a94a", "#4cc4b4", "#c98ad8", "#e5323b"];
+  var PIECES_COULEURS = ["#62b6ea", "#7fc79a", "#e2a94a", "#4fc8bd", "#c98ad8", "#e5323b"];
   class IgorPieceGraphiqueValeurs extends HTMLElement {
     constructor() { super(); this.attachShadow({ mode: "open" }); }
     setPiece(p) {
@@ -25909,7 +26124,7 @@
     ".cadre { background: var(--t-card, #1b1a18); border: 1px solid var(--t-line, #2c2a27); border-radius: calc(14px * var(--igor-zoom, 1)); padding: calc(10px * var(--igor-zoom, 1)) calc(14px * var(--igor-zoom, 1)) calc(12px * var(--igor-zoom, 1)); margin-bottom: calc(10px * var(--igor-zoom, 1)); color: var(--t-fg, #ece7de); font-family: Barlow, Rubik, system-ui, sans-serif; }",
     ".tete { display: flex; align-items: center; gap: calc(8px * var(--igor-zoom, 1)); margin-bottom: calc(8px * var(--igor-zoom, 1)); }",
     ".badge { font-size: calc(11px * var(--igor-zoom, 1)); border: 1px solid currentColor; border-radius: 20px; padding: 1px calc(8px * var(--igor-zoom, 1)); color: #7fc79a; }",
-    ".badge.composee { color: #4cc4b4; } .badge.question { color: #e2a94a; }",
+    ".badge.composee { color: #4fc8bd; } .badge.question { color: #e2a94a; }",
     ".titre { font-size: calc(14px * var(--igor-zoom, 1)); color: var(--t-dim, #9a948a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".cadre .p-boutons { margin-top: calc(10px * var(--igor-zoom, 1)); }",
     "igor-piece-carte { display: block; }"
@@ -30556,7 +30771,7 @@
     ".ecrans { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }",
     ".ecrans .piste { position: absolute; left: 0; top: 0; bottom: 0; width: 3240px; display: flex; transition: transform 0.28s ease-out; touch-action: pan-y; }",
     ".ecrans .pan { flex: 0 0 1080px; height: 100%; box-sizing: border-box; padding: 40px 40px calc(var(--barre-h) + 16px); overflow-y: auto; position: relative; touch-action: pan-y; }",
-    ".ecrans .pan:not(.explorer) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--barre-h) - 96px), transparent calc(100% - var(--barre-h) + 8px)); }",
+    ".ecrans .pan:not(.explorer) { " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ".ecrans .pan.explorer { padding: 0; overflow: hidden; }",
     // 0.90.1 : sur Explorer, la carte descend jusqu'au bas de l'écran ; la barre flotte par-dessus (plus de bande grise).
     ".ecrans[data-ecran=explorer] { bottom: 0; } .ecrans[data-ecran=explorer] .pan.explorer .bas-ex { bottom: calc(var(--barre-h) + 12px); } .ecrans[data-ecran=explorer] .pan.explorer .filtre-lieux { bottom: calc(var(--barre-h) + 360px); }",
@@ -33990,7 +34205,7 @@
     ".piece .tete { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 10px 6px 28px; min-height: 88px; }",
     ".piece .tete::before { content: ''; position: absolute; left: 50%; width: 64px; height: 5px; border-radius: 3px; background: var(--t-line); transform: translate(-50%, -34px); }",
     ".piece .badge { flex: none; font-size: 21px; border: 1px solid currentColor; border-radius: 20px; padding: 3px 14px; color: var(--t-green); opacity: 0.9; }",
-    ".piece .badge.composee { color: var(--t-turq, #4cc4b4); }",
+    ".piece .badge.composee { color: var(--t-teal); }",
     ".piece .badge.question { color: var(--t-amber); }",
     ".piece .p-boutons { flex: none; padding: 0 28px 22px; --igor-zoom: 2; }",
     ".suite { flex: none; }",
@@ -34063,7 +34278,7 @@
     construire() {
       var r = this.shadowRoot;
       this.r = r;
-      el("style", "", r, [TOILE_VARS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
+      el("style", "", r, [TOILE_VARS, MATIERE_CSS, TOILE_OEIL_CSS, TOILE_PANNE_CSS, TOILE_CSS, PIECES_BOUTONS_CSS, TOILE_VERROU_CSS, TOILE_BARRE_CSS, TOILE_DISCUSSION_CSS, TOILE_PAGE_CSS, TOILE_SON_CSS, TOILE_VEILLE_CSS,
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
