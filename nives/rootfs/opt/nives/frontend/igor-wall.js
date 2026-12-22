@@ -26371,22 +26371,29 @@
   // toile-son.js et toile-veille.js.
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: flex; align-items: center; gap: 12px;",
-    "  padding: 0 14px; background: var(--t-barre); border: 1px solid var(--t-line); border-radius: 28px; box-sizing: border-box; }",
+    "  padding: 0 14px; border-radius: 58px; box-sizing: border-box; " + MATIERE.flottant + " }",
     ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }",
-    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 88px; min-width: 88px; padding: 0 18px; font-size: 24px; line-height: 1.1; background: var(--t-card2); border: 2px solid transparent; border-radius: 44px; color: var(--t-fg); white-space: nowrap; }",
+    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 88px; min-width: 88px; padding: 0 18px; font-size: 24px; line-height: 1.1; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 44px; color: var(--t-dim); white-space: nowrap; }",
     ".barre > .gauche > button[hidden] { display: none; }",
     ".barre > .gauche > button svg { width: 30px; height: 30px; fill: currentColor; flex: none; }",
     // 0.90.5, croquis 135 : toutes les pilules de gauche en icônes seules (le libellé reste dans le DOM, pour aria-label et les bancs).
     ".barre > .gauche > button { width: 88px; flex: none; padding: 0; border-radius: 44px; }",
     ".barre > .gauche > button > span { display: none; }",
-    ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-card2); }",
-    ".barre > .gauche > .veille { background: transparent; border-color: rgba(229, 50, 59, 0.45); color: var(--t-red); }",
-    ".barre > .gauche > .tout.on { border-color: var(--t-fg); }",
+    ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-creux); }",
+    // La matière (croquis 175, mur A) : la barre est un verre flottant ; ses pictogrammes sont posés à plat, et celui
+    // qui est ouvert (« Tout », la cloche, le téléphone) devient un rond en relief. « Éteindre » garde son contour rouge.
+    ".barre > .gauche > button.veille { " + MATIERE.contourRouge + " }",
+    ".barre > .gauche > button.tout.on, .barre > .gauche > button.cloche.ouverte, .barre > .gauche > button.telephone.ouverte { " + MATIERE.rond + " }",
+    // Le micro en sourdine : teinté d'ambre (la pièce « actif »), sans halo.
+    ".barre > .gauche > button.sourdine.on { " + MATIERE.actif + " }",
     // 0.93.2 : « Éteindre » passe tout à droite des pilules, juste à gauche de « Demander à Igor » (les autres modules
     // ajoutent leurs boutons après lui : `order` le garde en dernier, la marge automatique le pousse contre « Demander »).
     ".barre > .gauche { flex: 1 1 auto; }",
     ".barre > .gauche > .veille { order: 99; margin-left: auto; }",
-    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 22px 0 18px; border-radius: 48px; background: var(--t-red); color: #fff; font-size: 24px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; }",
+    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 22px 0 18px; border-radius: 48px; font-size: 24px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; " + MATIERE.igor + " }",
+    // « On discute » et « En sourdine » (toile-discussion.js, toile-sourdine.js) changent le fond de la pilule : la
+    // lueur rouge du bouton d'Igor ne les suit pas.
+    ".barre > .demande.disc, .barre > .demande.sourd { box-shadow: none; }",
     ".barre > .demande .insec { white-space: nowrap; }",
     ".barre > .demande .oeil { width: 32px; height: 32px; border-color: #fff; flex: none; } .barre > .demande .oeil i { background: #fff; }"
   ].join("\n");
@@ -26461,7 +26468,7 @@
     ".barre > .demande.disc .stop { display: block; width: 22px; height: 22px; border-radius: 5px; background: var(--t-fg); margin-left: 6px; flex: none; }",
     ".barre > .demande.disc .reste { display: block; position: absolute; left: 28px; right: 28px; bottom: 8px; height: 3px; border-radius: 2px; background: rgba(127, 199, 154, 0.25); overflow: hidden; }",
     ".barre > .demande.disc .reste i { display: block; height: 100%; width: 100%; background: var(--t-green); }",
-    ".toast-disc { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--barre-h) + 2px); z-index: 160; background: var(--t-card); border: 1px solid var(--t-line);",
+    ".toast-disc { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--barre-h) + 2px); z-index: 160; " + MATIERE.flottant,
     "  border-radius: 30px; padding: 12px 24px; font-size: 22px; color: var(--t-dim); display: flex; align-items: center; gap: 10px; white-space: nowrap; pointer-events: none; }",
     ".toast-disc[hidden] { display: none; }",
     ".toast-disc i { width: 12px; height: 12px; border-radius: 50%; background: var(--t-mute); flex: none; }"
@@ -26569,16 +26576,16 @@
   var TOILE_PAGE_MS = 3000;
   var TOILE_PAGE_TEL = "M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 17H7V5h10zm-5 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2z";
   var TOILE_PAGE_CSS = [
-    ".barre > .gauche > .page-pastille { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 88px; padding: 0 8px; border-radius: 44px; border: 2px solid rgba(79, 200, 189, 0.55); background: rgba(79, 200, 189, 0.1); }",
+    ".barre > .gauche > .page-pastille { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 88px; padding: 0 8px; border-radius: 44px; --c: var(--t-c-sarcelle); " + MATIERE.actif + " }",
     ".barre > .gauche > .page-pastille[hidden] { display: none; }",
-    ".barre > .gauche > .page-pastille button { display: inline-flex; align-items: center; justify-content: center; height: 70px; min-height: 70px; min-width: 70px; padding: 0 24px; border-radius: 35px; background: rgba(79, 200, 189, 0.18); color: var(--t-teal); font-size: 24px; line-height: 1.1; white-space: nowrap; }",
+    ".barre > .gauche > .page-pastille button { display: inline-flex; align-items: center; justify-content: center; height: 70px; min-height: 70px; min-width: 70px; padding: 0 24px; border-radius: 35px; background: rgba(var(--t-c-sarcelle), 0.18); border: 0; box-shadow: none; color: var(--t-teal); font-size: 24px; line-height: 1.1; white-space: nowrap; }",
     ".barre > .gauche > .page-pastille button.rond { width: 70px; padding: 0; }",
     ".barre > .gauche > .page-pastille button svg { width: 30px; height: 30px; fill: currentColor; }",
     ".barre > .gauche > .page-pastille button[disabled] { opacity: 0.6; }",
     // « Maison » se replie, « Tout » reste un rond (déjà le cas : les pilules de gauche sont des icônes seules).
     ".barre.avec-page > .gauche > .maison { display: none; }",
-    ".barre .page-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; color: var(--t-fg); background: var(--t-card); border: 2px solid var(--t-teal); border-radius: 28px; }",
-    ".barre .page-dit.err { color: var(--t-amber); border-color: var(--t-amber); }"
+    ".barre .page-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; border-radius: 28px; " + MATIERE.flottant + " }",
+    ".barre .page-dit.err { color: var(--t-amber); }"
   ].join("\n");
   // `toile` : la toile ; `barre` : ce que rend toileBarre (la barre, sa rangée de gauche).
   function toilePage(toile, barre) {
@@ -26678,10 +26685,10 @@
     // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
     ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 14px; }",
-    ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; background: var(--t-card2); border-radius: 40px; }",
+    ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; border-radius: 40px; }",
     ".barre .son svg { width: 32px; height: 32px; fill: currentColor; }",
     ".barre .son.muet { color: var(--t-amber); }",
-    ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; }",
+    ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; padding: 28px 32px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
     ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
     ".panneau-son .cols { display: flex; flex-direction: column; gap: 14px; }",
@@ -26690,12 +26697,13 @@
     ".panneau-son .col.eteinte { opacity: .4; pointer-events: none; }",
     ".panneau-son .col[hidden] { display: none; }",
     ".panneau-son .nom { font-size: 26px; color: var(--t-fg); flex: 0 0 190px; order: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".panneau-son .val { order: 2; flex: 0 0 96px; text-align: right; font-family: var(--t-num); font-size: 32px; color: var(--t-dim); }",
-    ".panneau-son .glisse { position: relative; order: 1; flex: 1; height: 64px; border-radius: 32px; background: var(--t-card2); overflow: hidden; touch-action: none; }",
-    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; background: var(--t-red); opacity: 0.9; }",
+    ".panneau-son .val { order: 2; flex: 0 0 96px; text-align: right; font-size: 32px; color: var(--t-fg); " + MATIERE.num + " }",
+    // Le curseur commun (croquis 175, mur B) : une piste en creux, remplie d'une lumière douce.
+    ".panneau-son .glisse { position: relative; order: 1; flex: 1; height: 64px; border-radius: 32px; overflow: hidden; touch-action: none; " + MATIERE.piste + " }",
+    ".panneau-son .glisse .rempli { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 32px; " + MATIERE.plein + " }",
     ".panneau-son .bas { display: flex; gap: 16px; justify-content: space-between; }",
-    ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; }",
-    ".panneau-son .bas .muet.on { background: var(--t-amber); color: #131211; }",
+    ".panneau-son .bas button { font-size: 28px; padding: 0 34px; height: 80px; border-radius: 40px; " + MATIERE.pilule + " }",
+    ".panneau-son .bas .muet.on { " + MATIERE.actif + " }",
     ".panneau-son .ligne.off { opacity: 0.4; }",
     // Le casque (17 déc. 2026) : les casques appairés, « Connecter », puis Casque / Enceintes et Déconnecter.
     ".panneau-son .casques { display: flex; flex-direction: column; gap: 12px; }",
@@ -26703,15 +26711,15 @@
     ".panneau-son .casques .ligne-c { display: flex; align-items: center; gap: 14px; min-height: 72px; }",
     ".panneau-son .casques .nom-c { flex: 1; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".panneau-son .casques .nom-c.on { color: var(--t-amber); }",
-    ".panneau-son .casques button { font-size: 24px; padding: 0 26px; height: 64px; border-radius: 32px; }",
+    ".panneau-son .casques button { font-size: 24px; padding: 0 26px; height: 64px; border-radius: 32px; " + MATIERE.pilule + " }",
     // L'appli Bluetooth (18 déc. 2026) : rechercher, appairer, oublier, qualité musique.
-    ".panneau-son .casques .tete-c { display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--t-dim, #8fa3b3); }",
+    ".panneau-son .casques .tete-c { display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--t-dim); }",
     ".panneau-son .casques .tete-c .titre-c { flex: 1; }",
     ".panneau-son .casques .qualite { font-size: 22px; padding: 6px 16px; border-radius: 20px; border: 1px solid currentColor; }",
     ".panneau-son .casques .qualite.tel { color: var(--t-amber); }",
-    ".panneau-son .casques .sous-c { font-size: 22px; color: var(--t-dim, #8fa3b3); }",
-    ".panneau-son .casques .bat { font-size: 22px; color: var(--t-dim, #8fa3b3); }",
-    ".panneau-son .casques button.oublier.confirmer { color: var(--t-amber); border-color: var(--t-amber); }"
+    ".panneau-son .casques .sous-c { font-size: 22px; color: var(--t-dim); }",
+    ".panneau-son .casques .bat { font-size: 22px; color: var(--t-dim); }",
+    ".panneau-son .casques button.oublier.confirmer { " + MATIERE.actif + " }"
   ].join("\n");
   var TOILE_HP = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
 
@@ -26910,10 +26918,10 @@
   // 0.90.0 : le site attend l'accusé de réception de l'agent du mur (5 s) ; sans lui (504, ou rien en 8 s) le bouton
   // dit « L'écran n'a pas répondu », en toutes lettres au-dessus de la barre (un « title » ne se lit pas au doigt).
   var TOILE_VEILLE_CSS = [
-    ".barre .veille { display: inline-grid; place-items: center; width: 80px; height: 80px; padding: 0; background: var(--t-card2); border-radius: 40px; color: var(--t-fg); }",
+    ".barre .veille { display: inline-grid; place-items: center; width: 80px; height: 80px; padding: 0; border-radius: 40px; }",
     ".barre .veille svg { width: 36px; height: 36px; fill: currentColor; }",
-    ".barre .veille.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
-    ".barre .veille-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; color: var(--t-amber); background: var(--t-card); border: 2px solid var(--t-amber); border-radius: 28px; }"
+    ".barre > .gauche > button.veille.rate { " + MATIERE.actif + " }",
+    ".barre .veille-dit { position: absolute; left: 16px; bottom: calc(100% + 14px); max-width: 70%; padding: 14px 26px; font-size: 26px; line-height: 1.25; border-radius: 28px; " + MATIERE.flottant + " color: var(--t-amber); }"
   ].join("\n");
   function toileBoutonVeille(parent, actions) {
     var b = el("button", "veille", parent);
@@ -26950,21 +26958,25 @@
     ".barre > .gauche > button.cloche svg { transform-origin: 50% 8%; }",
     ".barre > .gauche > button.cloche.sonne svg { animation: cloche-sonne 1.1s ease-in-out 2; }",
     "@keyframes cloche-sonne { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }",
-    ".barre > .gauche > button.cloche.ouverte { " + TOILE_CHOISI + " }",
     ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; background: var(--t-red); color: #fff; font-family: var(--t-num); font-size: 19px; font-weight: 600; line-height: 32px; text-align: center; }",
     ".cloche .pastille[hidden] { display: none; }",
+    // La pastille est un « span » du bouton : la règle de la barre qui cache les libellés (0.90.5) la cachait aussi.
+    ".barre > .gauche > button.cloche > .pastille:not([hidden]) { display: block; box-shadow: 0 0 0 3px var(--t-creux); }",
     ".panneau-notifs { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); max-height: calc(100% - var(--barre-h) - 140px); z-index: 140; display: flex; flex-direction: column;",
-    "  background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; overflow: hidden; animation: fondu 0.2s both; }",
+    // La matière (croquis 175, mur B) : le panneau est une plaque en relief ; les notifications y sont des lignes à plat,
+    // séparées par un filet (rien en relief dans la liste qui défile : aucune ombre rognée).
+    "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
     ".panneau-notifs .n-tete { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
     ".panneau-notifs .n-titre { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
     ".panneau-notifs .n-titre svg { width: 40px; height: 40px; fill: currentColor; flex: none; }",
-    ".panneau-notifs .n-tete button { flex: none; height: 72px; min-height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; padding: 0 28px; border-radius: 36px; font-size: 25px; }",
-    ".panneau-notifs .n-tete .tout-effacer.confirmer { background: var(--t-amber); color: #131211; font-weight: 600; font-size: 22px; padding: 0 20px; }",
+    ".panneau-notifs .n-tete button { flex: none; height: 72px; min-height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; padding: 0 28px; border-radius: 36px; font-size: 25px; " + MATIERE.pilule + " }",
+    ".panneau-notifs .n-tete .tout-effacer.confirmer { font-weight: 600; font-size: 22px; padding: 0 20px; " + MATIERE.principal + " }",
     ".panneau-notifs .n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 8px 20px 20px; }",
-    ".panneau-notifs .n-sec { display: flex; align-items: baseline; gap: 12px; padding: 18px 10px 8px; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--t-dim); }",
+    ".panneau-notifs .n-sec { display: flex; align-items: baseline; gap: 12px; padding: 26px 10px 10px; font-size: 19px; " + MATIERE.etiquette + " }",
     ".panneau-notifs .n-sec i { font-style: normal; letter-spacing: 0; text-transform: none; color: var(--t-mute); }",
     ".panneau-notifs .n-sec b { margin-left: auto; font-family: var(--t-num); font-weight: 500; color: var(--t-mute); letter-spacing: 0; }",
-    ".panneau-notifs .n { display: flex; align-items: flex-start; gap: 16px; margin: 0 0 10px; padding: 16px 12px 16px 20px; background: var(--t-card2); border-radius: 20px; border-left: 5px solid transparent; }",
+    ".panneau-notifs .n { display: flex; align-items: flex-start; gap: 16px; margin: 0; padding: 18px 12px 18px 20px; background: transparent; border-left: 5px solid transparent; }",
+    ".panneau-notifs .n + .n { " + MATIERE.filet + " }",
     ".panneau-notifs .n.nouvelle { border-left-color: var(--t-red); }",
     ".panneau-notifs .n .n-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; background: transparent; padding: 0; min-height: 64px; border-radius: 0; }",
     ".panneau-notifs .n .n-haut { display: flex; align-items: baseline; gap: 14px; }",
@@ -26973,18 +26985,18 @@
     ".panneau-notifs .n .n-va { flex: none; font-size: 21px; color: var(--t-blue); }",
     ".panneau-notifs .n .n-x { font-size: 24px; line-height: 1.35; color: var(--t-dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }",
     ".panneau-notifs .n.ouverte .n-x { display: block; -webkit-line-clamp: none; }",
-    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; align-self: flex-start; background: var(--t-card); }",
+    ".panneau-notifs .n .n-img { display: block; max-width: 100%; max-height: 420px; margin-top: 10px; border-radius: 18px; object-fit: contain; align-self: flex-start; background: var(--t-creux); }",
     ".panneau-notifs .n .n-x strong { color: var(--t-fg); font-weight: 600; }",
-    ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-dim); }",
-    ".panneau-notifs .n .effacer.rate { color: var(--t-amber); box-shadow: inset 0 0 0 2px var(--t-amber); }",
+    ".panneau-notifs .n .effacer { flex: none; align-self: center; min-height: 64px; min-width: 64px; padding: 0 22px; border-radius: 32px; font-size: 22px; " + MATIERE.puce + " }",
+    ".panneau-notifs .n .effacer.rate { " + MATIERE.actif + " }",
     ".panneau-notifs .n.n-tel .n-bloc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }",
     ".panneau-notifs .n.n-tel.lu { opacity: 0.6; }",
     ".panneau-notifs .n-gestes { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }",
-    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font-size: 22px; background: var(--t-card); color: var(--t-fg); }",
+    ".panneau-notifs .n-gestes button, .panneau-notifs .n-rep button { min-height: 64px; min-width: 64px; padding: 0 24px; border-radius: 32px; font-size: 22px; " + MATIERE.puce + " color: var(--t-fg); }",
     ".panneau-notifs .n-dit { flex: 1; font-size: 21px; color: var(--t-dim); } .panneau-notifs .n-dit.rate { color: var(--t-amber); }",
     ".panneau-notifs .n-rep { display: flex; gap: 10px; align-items: stretch; }",
-    ".panneau-notifs .n-rep textarea { flex: 1; min-height: 72px; resize: none; font: inherit; font-size: 24px; padding: 12px 16px; border-radius: 16px; background: var(--t-card); color: var(--t-fg); border: 1px solid var(--t-line); box-sizing: border-box; }",
-    ".panneau-notifs .n-rep .envoyer { background: var(--t-red); color: #fff; }",
+    ".panneau-notifs .n-rep textarea { flex: 1; min-height: 72px; resize: none; font: inherit; font-size: 24px; padding: 14px 20px; border-radius: var(--t-r-bloc); outline: 0; box-sizing: border-box; " + MATIERE.champ + " }",
+    ".panneau-notifs .n-rep .envoyer { " + MATIERE.principal + " }",
     ".panneau-notifs .n-vide { padding: 40px 10px; text-align: center; color: var(--t-mute); font-size: 28px; }",
     ".panneau-notifs .n-panne { margin: 10px 0 0; padding: 14px 20px; border-radius: 18px; border: 1px solid var(--t-line); color: var(--t-dim); font-size: 22px; }",
     "@media (prefers-reduced-motion: reduce) { .barre > .gauche > button.cloche.sonne svg, .panneau-notifs { animation: none; } }"
@@ -27293,8 +27305,8 @@
     "pas de téléphone": "Aucun téléphone n'est relié à ce mur."
   };
   var TOILE_TEL_CSS = [
-    ".barre > .gauche > button.telephone.ouverte { " + TOILE_CHOISI + " }",
-    ".barre > .gauche > button.telephone.sonne { background: var(--t-green); color: #131211; }",
+    // Le bouton ouvert : le rond en relief de la barre (toile-barre.js, matière 175).
+    ".barre > .gauche > button.telephone.sonne { background: var(--t-green); color: var(--t-choisi-fg); }",
     // Le bandeau d'appel : en haut de la toile, au-dessus des écrans et des panneaux, jamais sur la barre.
     ".bandeau-appel { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 175; display: flex; align-items: center; gap: 18px; padding: 18px 20px 18px 28px;",
     "  background: var(--t-card); border: 2px solid var(--t-green); border-radius: 28px; box-shadow: 0 8px 28px rgba(0,0,0,0.55); animation: fondu 0.2s both; }",
@@ -27639,17 +27651,18 @@
   // Aucune commande ni aucun identifiant de la maison ici : des identifiants opaques et des jetons.
   var TOILE_MOMENTS_MAX = 3;
   var TOILE_MOMENTS_CSS = [
-    ".moments { margin-bottom: 20px; } .moments .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 12px; }",
-    ".moment { display: flex; flex-direction: column; gap: 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 24px; padding: 22px 26px; margin-bottom: 14px; }",
-    ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; background: var(--t-card2); color: var(--t-fg); } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
+    ".moments { margin-bottom: 26px; } .moments .t { font-size: 19px; " + MATIERE.intertitre + " } .moments .t:first-child { margin-top: 0; }",
+    ".moment { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; margin-bottom: 22px; " + MATIERE.carte + " }",
+    ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; color: var(--t-fg); " + MATIERE.creux + " } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
     ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 32px; font-weight: 500; line-height: 1.15; } .moment .sous { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
-    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { background: var(--t-red); color: #fff; } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
+    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { " + MATIERE.danger + " } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
     ".moment .tete.ouvrable { cursor: pointer; min-height: 72px; }",
-    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 18px; background: var(--t-card2); color: var(--t-fg); }",
-    ".moment .actions button.oui { background: var(--t-red); color: #fff; }",
-    ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; background: var(--t-card); color: var(--t-dim); }",
-    ".moments .tous { margin-top: 14px; }",
-    ".sonnette-voile { position: absolute; left: 24px; right: 24px; top: 60px; z-index: 260; } .sonnette-voile .moments { margin: 0; } .sonnette-voile .moment { box-shadow: 0 8px 40px rgba(0,0,0,0.5); }"
+    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 36px; " + MATIERE.pilule + " }",
+    // « Oui » : la seule action pleine de la carte (ambre : le rouge reste à Igor et aux alertes).
+    ".moment .actions button.oui { " + MATIERE.principal + " }",
+    ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; " + MATIERE.pilule + " color: var(--t-dim); }",
+    ".moments .tous { margin-top: 26px; }",
+    ".sonnette-voile { position: absolute; left: 24px; right: 24px; top: 60px; z-index: 260; } .sonnette-voile .moments { margin: 0; } .sonnette-voile .moment { " + MATIERE.flottant + " }"
   ].join("\n");
   var TOILE_MOMENTS_ICONES = {
     sonnette: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z",
@@ -27803,9 +27816,9 @@
     ".accueil .carte.chiffres { cursor: pointer; }",
     ".accueil .chiffres .ligne { display: flex; align-items: center; gap: 20px; min-height: 56px; }",
     ".accueil .chiffres .ligne + .ligne { margin-top: 10px; }",
-    ".accueil .chiffres .val { flex: none; min-width: 170px; font: 400 40px var(--t-num); } .accueil .chiffres .val small { font-size: 22px; color: var(--t-dim); margin-left: 6px; }",
+    ".accueil .chiffres .val { flex: none; min-width: 170px; font-size: 40px; " + MATIERE.num + " } .accueil .chiffres .val small { font-size: 22px; color: var(--t-dim); margin-left: 6px; }",
     ".accueil .chiffres svg.courbe { flex: 1; min-width: 0; height: 64px; } .accueil .chiffres.grand svg.courbe { height: 260px; }",
-    ".accueil .chiffres svg.courbe path.l { fill: none; stroke: var(--t-amber); stroke-width: 2.5; vector-effect: non-scaling-stroke; } .accueil .chiffres svg.courbe path.a { fill: rgba(232, 176, 75, .12); stroke: none; }",
+    ".accueil .chiffres svg.courbe path.l { fill: none; stroke: var(--t-amber); stroke-width: 2.5; vector-effect: non-scaling-stroke; } .accueil .chiffres svg.courbe path.a { fill: rgba(var(--t-c-ambre), .12); stroke: none; }",
     ".accueil .chiffres .periodes { display: flex; flex-wrap: wrap; gap: 10px 26px; color: var(--t-dim); font-size: 23px; margin-top: 8px; } .accueil .chiffres .periodes b { color: var(--t-fg); font-weight: 500; }",
     ".accueil .chiffres .pieces-c { display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 24px; color: var(--t-dim); } .accueil .chiffres .pieces-c b { color: var(--t-fg); font-weight: 500; }",
     ".accueil .chiffres .bornes { display: none; justify-content: space-between; color: var(--t-mute); font-size: 20px; } .accueil .chiffres.grand .bornes { display: flex; }"
@@ -27897,9 +27910,10 @@
   // Rien à montrer, clé retirée ou route absente : la carte reste cachée ; le site en panne : le bandeau commun « Réessayer ».
   var TOILE_ACTUALITES_MS = 600000;
   var TOILE_ACTUALITES_CSS = [
-    ".accueil .actualites .onglets { display: flex; gap: 10px; margin: 0 0 8px; }",
-    ".accueil .actualites .onglets button { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 0 12px; border-radius: 32px; font-size: 25px; background: var(--t-card2); color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".accueil .actualites .onglets button.choisi { " + TOILE_CHOISI + " }",
+    // La matière (croquis 175) : les thèmes sont un segment en creux, le thème choisi son bouton voilé de clair.
+    ".accueil .actualites .onglets { display: flex; gap: 6px; margin: 0 0 12px; padding: 6px; border-radius: 40px; " + MATIERE.segment + " }",
+    ".accueil .actualites .onglets button { flex: 1 1 0; min-width: 0; min-height: 64px; padding: 0 12px; border-radius: 32px; font-size: 25px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".accueil .actualites .onglets button.choisi { font-weight: 600; " + MATIERE.segmentChoisi + " }",
     ".accueil .actualites .actu { display: flex; align-items: baseline; gap: 18px; padding: 12px 0; }",
     ".accueil .actualites .actu + .actu { border-top: 1px solid var(--t-line); }",
     ".accueil .actualites .actu .h { flex: none; min-width: 84px; font-family: var(--t-num); font-size: 24px; color: var(--t-amber); }",
@@ -27970,18 +27984,21 @@
     // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
     ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; }",
     ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 22px; cursor: pointer; min-height: 64px; }",
-    ".accueil .carte.reveil .h { font: 300 56px var(--t-num); color: var(--t-fg); } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
+    ".accueil .carte.reveil .h { font-size: 56px; color: var(--t-fg); " + MATIERE.num + " } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
     ".accueil .carte.reveil .d { flex: 1; font-size: 24px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
     ".accueil .carte.reveil .plie { font-size: 30px; color: var(--t-dim); flex: none; } .accueil .carte.reveil.ouvert .plie { transform: rotate(180deg); }",
-    ".accueil .panneau-reveil { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--t-line); display: flex; flex-direction: column; gap: 14px; } .accueil .panneau-reveil[hidden] { display: none; }",
-    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); }",
-    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 12px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; } .accueil .panneau-reveil .reglage b { font: 300 52px var(--t-num); min-width: 90px; text-align: center; } .accueil .panneau-reveil .reglage i { font: 300 48px var(--t-num); font-style: normal; }",
-    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; gap: 6px; }",
-    ".accueil .panneau-reveil .jours { display: flex; gap: 8px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; } .accueil .panneau-reveil .jours button.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".accueil .panneau-reveil .bas-r { display: flex; gap: 10px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { border: 2px solid var(--t-amber); color: var(--t-amber); }",
-    ".accueil .carte.reveil.sonne { border: 2px solid var(--t-amber); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
-    ".accueil .carte.reveil .sonne-r { display: flex; gap: 10px; margin-top: 14px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
-    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); border: 1px solid var(--t-line); } .accueil .carte.reveil .sonne-r button.arret { border: 2px solid var(--t-amber); color: var(--t-amber); } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
+    ".accueil .panneau-reveil { margin-top: 18px; padding-top: 18px; " + MATIERE.filet + " display: flex; flex-direction: column; gap: 18px; } .accueil .panneau-reveil[hidden] { display: none; }",
+    // La matière (croquis 175, mur B) : + et − sont des ronds en relief, les jours des pastilles (ambre plein quand le
+    // jour sonne), « Allumé » une pilule teintée d'ambre ; le réveil qui sonne est en verre ambre, « Arrêter » sa seule
+    // action pleine.
+    ".accueil .panneau-reveil button { min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " }",
+    ".accueil .panneau-reveil .reglage { display: flex; align-items: center; justify-content: center; gap: 18px; } .accueil .panneau-reveil .reglage button { width: 64px; padding: 0; border-radius: 50%; } .accueil .panneau-reveil .reglage b { font-size: 52px; min-width: 90px; text-align: center; " + MATIERE.num + " } .accueil .panneau-reveil .reglage i { font-size: 48px; font-style: normal; color: var(--t-dim); " + MATIERE.num + " }",
+    ".accueil .panneau-reveil .colonne { display: flex; flex-direction: column; align-items: center; gap: 10px; }",
+    ".accueil .panneau-reveil .jours { display: flex; gap: 12px; } .accueil .panneau-reveil .jours button { flex: 1; min-width: 0; padding: 0; border-radius: 20px; " + MATIERE.puce + " } .accueil .panneau-reveil .jours button.on { " + MATIERE.principal + " }",
+    ".accueil .panneau-reveil .bas-r { display: flex; gap: 18px; } .accueil .panneau-reveil .bas-r button { flex: 1; } .accueil .panneau-reveil button.actif.on { " + MATIERE.actif + " }",
+    ".accueil .carte.reveil.sonne { " + MATIERE.verre + " border-radius: var(--t-r-carte); } .accueil .carte.reveil.sonne .d b { color: var(--t-amber); }",
+    ".accueil .carte.reveil .sonne-r { display: flex; gap: 18px; margin-top: 18px; } .accueil .carte.reveil .sonne-r[hidden] { display: none; }",
+    ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " } .accueil .carte.reveil .sonne-r button.arret { " + MATIERE.principal + " } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
   ].join("\n");
   var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
   // « demain à 07:30 », « aujourd'hui à 07:30 », « lundi à 07:30 » : la prochaine sonnerie dite simplement.
@@ -28110,6 +28127,11 @@
     eteindre: "M11 2h2v10h-2zM7.1 4.9l1.4 1.4A6 6 0 1 0 15.5 6.3l1.4-1.4A8 8 0 1 1 7.1 4.9z"
   };
   var TOILE_ACCUEIL_CSS = [
+    // La matière (croquis 175, mur A) : chaque encart est la même plaque en relief, son titre une étiquette ; les
+    // écarts laissent la place des ombres (deux encarts voisins ne se touchent pas). Les boutons : la pilule commune.
+    ".accueil .carte { margin-bottom: 26px; " + MATIERE.carte + " }",
+    ".accueil .carte .t { font-size: 19px; margin-bottom: 16px; " + MATIERE.etiquette + " }",
+    ".accueil button.g { border-radius: 36px; " + MATIERE.pilule + " } .accueil button.g.rouge { " + MATIERE.danger + " } .accueil button.g.on { " + MATIERE.choisi + " }",
     ".accueil .phrase-igor { font-size: 36px; line-height: 1.3; margin: 0 0 20px; color: var(--t-fg); } .accueil .phrase-igor.longue { font-size: 31px; } .accueil .phrase-igor.tres-longue { font-size: 27px; line-height: 1.25; } .accueil .phrase-igor:empty { display: none; } .accueil .phrase-igor .mot { color: var(--t-amber); }",
     ".accueil .heure.ouvrable, .accueil .date.ouvrable, .accueil .phrase-igor[role=button] { cursor: pointer; } .accueil .date.ouvrable { min-height: 56px; }",
     // L'heure et la date ne prennent que leur largeur : le vide à leur droite n'ouvre pas l'agenda.
@@ -28119,12 +28141,14 @@
     ".accueil .ciel .baie > svg { width: 100%; height: 100%; align-self: auto; }",
     ".accueil .ciel .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; } .accueil .ciel .ms > svg { position: absolute; width: 100%; height: 100%; fill: none; align-self: auto; }",
     ".accueil .carte.meteo.ouvrable { cursor: pointer; } .accueil .carte.meteo.ouvrable:active { opacity: 0.75; }",
-    ".accueil .heure { font-family: var(--t-num); font-weight: 300; font-size: 150px; line-height: 1; color: var(--t-fg); }",
+    ".accueil .heure { font-size: 150px; line-height: 1; color: var(--t-fg); " + MATIERE.num + " }",
     ".accueil .date { color: var(--t-dim); font-size: 30px; margin: 6px 0 26px; }",
     ".accueil .ciel { display: flex; align-items: baseline; gap: 18px; } .accueil .ciel b { font-family: var(--t-num); font-weight: 300; font-size: 64px; } .accueil .ciel span { font-size: 28px; color: var(--t-dim); } .accueil .ciel svg { width: 60px; height: 60px; fill: var(--t-fg); align-self: center; } .accueil .heures svg { display: block; width: 34px; height: 34px; margin: 4px auto 0; fill: var(--t-fg); }",
-    ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; background: var(--t-card2); border-radius: 14px; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
-    ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; background: var(--t-card2); border-radius: 12px; padding: 4px 10px; } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
-    ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 14px; }",
+    ".accueil .heures { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; } .accueil .heures div { flex: 0 0 96px; text-align: center; padding: 10px 0; font-size: 22px; color: var(--t-dim); } .accueil .heures b { display: block; font-family: var(--t-num); font-weight: 400; font-size: 30px; color: var(--t-fg); } .accueil .heures i { display: block; font-style: normal; color: var(--t-blue); font-size: 20px; }",
+    ".accueil .ligne { display: flex; align-items: center; gap: 18px; font-size: 28px; padding: 8px 0; } .accueil .ligne .h { font-family: var(--t-num); color: var(--t-amber); min-width: 120px; } .accueil .ligne .l { min-width: 90px; text-align: center; border-radius: var(--t-r-petit); padding: 4px 10px; " + MATIERE.creuxFin + " } .accueil .ligne .r { color: var(--t-red); font-size: 22px; }",
+    ".accueil button.ligne { width: 100%; min-height: 64px; background: transparent; color: var(--t-fg); text-align: left; border-radius: 0; }",
+    // Un filet entre deux lignes d'un encart (passages, agenda).
+    ".accueil .passages .ligne + .ligne, .accueil .agenda .ligne + .ligne { " + MATIERE.filet + " }",
     // Les passages comme au croquis 134 : la pastille carrée de la ligne, la direction, le retard en ambre, les minutes
     // à droite en grand (l'ordre visuel seulement : le bouton et son contenu restent ceux de lignePassage).
     ".accueil .passages .ligne .pastille { order: 0; min-width: 64px; height: 56px; padding: 0 12px; border-radius: 14px; font-size: 30px; }",
@@ -28133,12 +28157,13 @@
     ".accueil .passages .ligne .h { order: 3; min-width: 0; flex: none; color: var(--t-fg); font-size: 40px; text-align: right; }",
     ".accueil .ligne .pastille { display: inline-grid; place-items: center; min-width: 64px; height: 44px; padding: 0 10px; border-radius: 22px; font-style: normal; font-weight: 600; font-size: 22px; font-family: var(--t-num); white-space: nowrap; }",
     ".accueil .epingle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 26px; }",
-    ".accueil .bas { position: relative; display: flex; flex-wrap: wrap; gap: 12px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
-    ".accueil .bas > * { flex: 1 1 150px; min-height: 120px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 120px; width: 100%; padding: 16px 8px; box-sizing: border-box; font-size: 24px; line-height: 1.15; border-radius: 24px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".accueil .bas { position: relative; display: flex; flex-wrap: wrap; gap: 18px; padding-top: 14px; background: transparent; box-shadow: none; backdrop-filter: none; align-items: stretch; }",
+    ".accueil .bas > * { flex: 1 1 150px; min-height: 120px; min-width: 0; } .accueil .bas > [hidden] { display: none; } .accueil .bas button { height: 120px; width: 100%; padding: 16px 8px; box-sizing: border-box; font-size: 24px; line-height: 1.15; color: var(--t-fg); " + MATIERE.tuile + " }",
     // Le mini-lecteur : sa propre rangée, au-dessus des raccourcis, seulement quand quelque chose joue.
     ".accueil .bas .lecteur { flex: 0 0 100%; order: -1; min-height: 0; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { margin: 0; flex: 1; }",
-    ".accueil .bas .eteindre { color: var(--t-amber); }",
+    // « Tout éteindre » : des lampes sont allumées, la tuile est en verre ambre (comme une tuile allumée de la Maison).
+    ".accueil .bas .eteindre { color: var(--t-amber); } .accueil .bas button.eteindre.allume { " + MATIERE.verre + " color: var(--t-fg); } .accueil .bas button.eteindre.allume svg { " + MATIERE.verreTexte + " opacity: 1; }",
     // « Tout éteindre » est dans deux boîtes (span) : elles s'étirent pour que sa tuile ait la hauteur de ses voisines.
     ".accueil .bas > span, .accueil .bas > span > span { display: flex; align-items: stretch; margin: 0; padding: 0; min-width: 0; } .accueil .bas > span > span { flex: 1; } .accueil .bas > span > span > button { flex: 1; height: 120px; margin: 0; } .accueil .bas > span .p-etat:empty { display: none; }",
     // Les pictogrammes des raccourcis (croquis 134) : au-dessus du libellé.
@@ -28148,10 +28173,10 @@
     ".accueil .entete .oeil { width: 34px; height: 34px; border-color: var(--t-red); } .accueil .entete .oeil i { background: var(--t-red); }",
     ".accueil .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; flex: 1; }",
     ".accueil .entete .la { color: var(--t-dim); font-size: 25px; display: flex; align-items: center; gap: 12px; } .accueil .entete .la::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
-    ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 140px); z-index: 25; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }",
-    ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 18px; background: var(--t-card2); }",
-    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-family: var(--t-num); font-size: 40px; font-weight: 400; } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
-    ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .accueil .minuteurs-cours span { background: var(--t-card2); border-radius: 18px; padding: 8px 16px; font-size: 26px; font-family: var(--t-num); color: var(--t-amber); }"
+    ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 140px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
+    ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
+    ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }",
+    ".accueil .minuteurs-cours { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .accueil .minuteurs-cours span { --c: var(--t-c-sarcelle); border-radius: 24px; padding: 8px 18px; font-size: 26px; font-family: var(--t-num); font-variant-numeric: tabular-nums; " + MATIERE.actif + " }"
   ].join("\n") + "\n" + TOILE_MOMENTS_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var TOILE_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -28427,7 +28452,7 @@
       });
       eteindre.replaceChildren();
       var n = a.allumes && a.allumes.n || 0;
-      var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre");
+      var b = toileBoutonJeton(eteindre, n ? "Tout éteindre (" + n + ")" : "Tout éteindre", a.allumes && a.allumes.jeton, toile, "eteindre" + (n ? " allume" : ""));
       b.prepend(toilePicto(TOILE_PICTOS_BAS.eteindre));
     }
     function lecteurB2() {
@@ -28496,33 +28521,49 @@
   // bouge pendant un glissé. Tout texte passe par el() (textContent).
   var TOILE_OPTIONS_CSS = [
     // Au-dessus des écrans, jusqu'au bas de l'écran ; la barre du mur (qui reste touchable) passe par-dessus, sous le cadre « Demander à Igor ».
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; background: var(--t-card); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 36px calc(var(--barre-h, 0px) + 24px); }",
+    // La matière (croquis 175, planche C) : le voile, la feuille du bas et sa poignée, les étiquettes, les boutons en
+    // relief, les choix en puces, les curseurs en creux (remplis de la couleur de l'appareil, `--c`, posée sur la
+    // feuille selon son domaine) : toutes des pièces communes (toile-matiere.js), pour tous les types d'appareils.
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; }",
+    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 32px); " + MATIERE.feuille + " }",
+    ".opt-feuille::before { content: ''; display: block; margin: 0 auto 26px; " + MATIERE.poignee + " }",
     ".opt-tete { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 8px; }",
     ".opt-tete .t { flex: 1; min-width: 0; } .opt-tete h3 { margin: 0; font-size: 40px; font-weight: 600; overflow-wrap: anywhere; }",
     ".opt-tete .e { color: var(--t-dim); font-size: 26px; margin-top: 6px; }",
-    ".opt-tete .fermer { flex: none; min-height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; }",
-    ".opt-groupe { margin-top: 26px; }",
-    ".opt-groupe > .l { display: flex; justify-content: space-between; gap: 16px; color: var(--t-dim); font-size: 24px; margin-bottom: 12px; }",
-    ".opt-groupe > .l b { color: var(--t-fg); font-weight: 600; font-family: var(--t-num); }",
-    ".opt-btns { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }",
+    ".opt-tete .fermer { flex: none; min-height: 72px; padding: 0 30px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".opt-groupe { margin-top: 34px; }",
+    ".opt-groupe > .l { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 16px; }",
+    ".opt-groupe > .l span { font-size: 19px; " + MATIERE.etiquette + " }",
+    ".opt-groupe > .l b { color: var(--t-fg); font-size: 26px; " + MATIERE.num + " font-weight: 400; }",
+    ".opt-btns { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }",
     ".opt-btns > span { display: contents; }",
-    ".opt-btns button { flex: 1 1 200px; min-height: 72px; padding: 0 24px; font-size: 26px; border-radius: 20px; background: var(--t-card2); border: 2px solid transparent; }",
-    ".opt-btns button.choisi { " + TOILE_CHOISI + " }",
+    ".opt-btns button { flex: 1 1 200px; min-height: 76px; padding: 0 24px; font-size: 26px; font-weight: 500; border-radius: var(--t-r-bloc); " + MATIERE.bouton + " }",
+    ".opt-btns button.choisi { " + MATIERE.choisi + " }",
+    // Un choix parmi des valeurs (préréglage, mode) : des puces, celle qui est choisie pleine et claire.
+    ".opt-btns.choix { gap: 12px; } .opt-btns.choix button { flex: 0 1 auto; min-height: 64px; padding: 0 28px; font-size: 24px; border-radius: 32px; " + MATIERE.puce + " }",
+    ".opt-btns.choix button.choisi { " + MATIERE.choisi + " }",
     ".opt-btns .p-etat, .opt-groupe .p-etat { flex-basis: 100%; color: var(--t-dim); font-size: 22px; min-height: 0; }",
     ".opt-btns .p-etat:empty { display: none; } .opt-groupe .p-etat.err { color: var(--t-amber); }",
-    ".opt-btns .p-confirmer { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 24px; }",
-    ".opt-curseur { width: 100%; height: 72px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: none; }",
-    ".opt-curseur::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: var(--t-line); }",
-    ".opt-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 56px; height: 56px; margin-top: -20px; border-radius: 50%; background: var(--t-fg); border: 4px solid var(--t-card); }",
-    ".opt-curseur::-moz-range-track { height: 16px; border-radius: 8px; background: var(--t-line); }",
-    ".opt-curseur::-moz-range-thumb { width: 56px; height: 56px; border-radius: 50%; background: var(--t-fg); border: 4px solid var(--t-card); }",
+    ".opt-btns .p-confirmer { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 18px; align-items: center; font-size: 24px; }",
+    ".opt-btns .p-confirmer button { flex: 0 1 auto; min-width: 200px; } .opt-btns .p-confirmer button.oui { " + MATIERE.danger + " }",
+    // Le curseur : une piste en creux (pièce commune `.m-piste`), remplie jusqu'à `--p` ; le vrai curseur (un
+    // <input type=range>) est posé dessus, sa piste transparente, son repère un trait clair.
+    ".opt-piste { height: 84px; border-radius: 42px; }",
+    ".opt-piste.blanc { background: linear-gradient(90deg, #ffb35c, #fff1d6 50%, #cfe3ff); } .opt-piste.blanc > .m-plein { display: none; }",
+    ".opt-curseur { position: absolute; left: 14px; top: 0; width: calc(100% - 28px); height: 100%; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: none; }",
+    ".opt-curseur::-webkit-slider-runnable-track { height: 100%; background: transparent; }",
+    ".opt-curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 56px; margin-top: 14px; border-radius: 3px; background: var(--t-fg); border: 0; }",
+    ".opt-curseur::-moz-range-track { height: 100%; background: transparent; }",
+    ".opt-curseur::-moz-range-thumb { width: 6px; height: 56px; border-radius: 3px; background: var(--t-fg); border: 0; }",
+    ".opt-piste.blanc .opt-curseur::-webkit-slider-thumb { background: var(--t-choisi-fg); } .opt-piste.blanc .opt-curseur::-moz-range-thumb { background: var(--t-choisi-fg); }",
     ".opt-couleurs { display: flex; flex-wrap: wrap; gap: 16px; }",
-    ".opt-couleurs button { flex: none; width: 80px; height: 80px; min-width: 0; min-height: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); padding: 0; }",
-    ".opt-faits { margin-top: 26px; color: var(--t-dim); font-size: 24px; line-height: 1.6; }",
+    ".opt-couleurs button { flex: none; width: 80px; height: 80px; min-width: 0; min-height: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); padding: 0; }",
+    ".opt-faits { margin-top: 34px; padding-top: 22px; color: var(--t-dim); font-size: 24px; line-height: 1.6; " + MATIERE.filet + " }",
     ".opt-faits b { color: var(--t-fg); font-weight: 400; }",
-    ".opt-vide { color: var(--t-dim); font-size: 26px; margin-top: 22px; }"
+    ".opt-vide { color: var(--t-dim); font-size: 26px; margin-top: 26px; }"
   ].join("\n");
+  // La couleur d'une feuille (ses curseurs) : celle de son appareil, par domaine ; ambre sinon.
+  var TOILE_OPTIONS_COULEURS = { light: "lumiere", fan: "ventilateur", media_player: "media", lock: "securite", alarm_control_panel: "securite" };
   var TOILE_OPTIONS_ETATS = { on: "allumé", off: "éteint", open: "ouvert", closed: "fermé", opening: "s'ouvre", closing: "se ferme", playing: "en lecture", paused: "en pause", idle: "inactif", standby: "en veille", cleaning: "nettoie", docked: "sur sa base", returning: "rentre", heat: "chauffe", cool: "refroidit", locked: "verrouillé", unlocked: "déverrouillé", disarmed: "désarmée", armed_away: "armée", armed_home: "armée (présence)", armed_night: "armée (nuit)", unavailable: "indisponible", unknown: "inconnu" };
   var TOILE_OPTIONS_RELIRE_MS = 15000;
 
@@ -28547,6 +28588,8 @@
     var ctx = toile.contexte(), api = toile.api;
     var fond = el("div", "opt-fond", racine), feuille = el("div", "opt-feuille", fond);
     feuille.setAttribute("role", "dialog"); feuille.setAttribute("aria-modal", "true");
+    var teinte = TOILE_OPTIONS_COULEURS[String(entite).split(".")[0]];
+    if (teinte) feuille.style.setProperty("--c", "var(--t-c-" + teinte + ")");
     var tete = el("div", "opt-tete", feuille), t = el("div", "t", tete);
     var titre = el("h3", "", t, "…"), etat = el("div", "e", t);
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
@@ -28627,10 +28670,16 @@
           if ((g.boutons || []).length === 1 && g.boutons[0].libelle === g.libelle) x.l.remove();
         } else if (g.genre === "curseur") {
           var div = g.diviseur || 1, montre = el("b", "", x.l, Math.round(g.valeur) + " " + g.unite);
-          var c = el("input", "opt-curseur", x.d);
+          // La piste en creux, son remplissage (`--p`), et le vrai curseur par-dessus. La chaleur du blanc (en kelvins)
+          // montre son dégradé du chaud au froid à la place du remplissage.
+          var piste = el("div", "opt-piste m-piste" + (g.unite === "K" ? " blanc" : ""), x.d);
+          el("span", "m-plein m-couleur", piste);
+          var c = el("input", "opt-curseur", piste);
           c.type = "range"; c.min = g.min; c.max = g.max; c.step = g.pas || 1; c.value = g.valeur;
           c.setAttribute("aria-label", g.libelle);
-          c.addEventListener("input", function () { tient = true; montre.textContent = c.value + " " + g.unite; });
+          var remplir = function () { var a = Number(c.min), b = Number(c.max); piste.style.setProperty("--p", (b > a ? Math.max(0, Math.min(100, (Number(c.value) - a) / (b - a) * 100)) : 0).toFixed(1) + "%"); };
+          remplir();
+          c.addEventListener("input", function () { tient = true; montre.textContent = c.value + " " + g.unite; remplir(); });
           c.addEventListener("change", function () {
             var v = Number(c.value) / div;
             envoyer(g.libelle, g.jeton, div === 1 ? v : Math.round(v * 100) / 100, x.d).then(function () { setTimeout(function () { tient = false; }, 1500); });
@@ -28644,7 +28693,7 @@
             p.addEventListener("click", function () { envoyer(g.libelle, g.jeton, rgb.slice(0, 3), x.d); });
           });
         } else if (g.genre === "choix") {
-          var rc = el("div", "opt-btns", x.d);
+          var rc = el("div", "opt-btns choix", x.d);
           (g.choix || []).forEach(function (ch) {
             var n = el("button", ch.choisi ? "choisi" : "", rc, ch.libelle); n.type = "button";
             n.addEventListener("click", function () { envoyer(g.libelle, g.jeton, ch.valeur, x.d); });
@@ -28670,65 +28719,80 @@
   // « Réseau et home lab » (réparation du 13 décembre 2026, avant le croquis de la refonte) : une ligne de synthèse,
   // puis UNE tuile par machine ou conteneur (son état résumé) ; un toucher ouvre son détail. Une panne se dit.
   var TOILE_MAISON_CSS = [
-    // Croquis 134, planche 3 : les pièces en pilules en haut, le résumé de la pièce, ses types en petites puces, puis
-    // ses appareils en tuiles (pictogramme coloré selon l'état, nom, état) ; un toucher bascule, l'appui long ouvre la
-    // feuille d'options ; un appareil sans « basculer » s'ouvre sur toute la largeur et montre ses boutons.
-    ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 18px; }",
+    // Croquis 134, planche 3 : les pièces en pilules en haut, le résumé de la pièce, ses types, puis ses appareils en
+    // tuiles (pictogramme coloré selon l'état, nom, état) ; un toucher bascule, l'appui long ouvre la feuille
+    // d'options ; un appareil sans « basculer » s'ouvre sur toute la largeur et montre ses boutons.
+    // La matière (croquis 175, planche C) : tout vient des pièces communes (toile-matiere.js). Une tuile éteinte est
+    // une plaque en relief ; allumée, un verre teinté par `--c`, la couleur de son appareil (ambre par défaut,
+    // sarcelle pour un ventilateur, violet pour ce qui joue, vert pour une alarme armée, rouge pour une alerte, ou
+    // la couleur vraie d'une lampe). Les pièces sont des puces, les types un segment en creux.
+    ".maison .m-tete { display: flex; align-items: center; gap: 18px; margin: 0 0 22px; }",
     ".maison .m-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".maison .m-tete h2 { flex: 1; margin: 0; font: 600 48px var(--t-num); }",
-    ".maison .m-modif { flex: none; height: 72px; padding: 0 30px; font-size: 26px; border-radius: 36px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .m-modif.on { " + TOILE_CHOISI + " }",
+    ".maison .m-modif { flex: none; height: 72px; padding: 0 30px; font-size: 26px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " } .maison .m-modif.on { " + MATIERE.choisi + " }",
+    // Les boutons à jeton de la Maison (« Tout éteindre », les gestes d'une tuile ouverte) et leur confirmation.
+    ".maison button.g, .maison .p-confirmer button { height: 72px; padding: 0 28px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".maison button.g.rouge, .maison .p-confirmer button.oui { " + MATIERE.danger + " }",
+    ".maison .p-confirmer { gap: 14px; }",
     // Le mode modification : sous chaque tuile, l'œil, le nom et la ligne d'état ; en bas de chaque section, « Ajouter ».
-    ".maison .app.masquee { opacity: .45; } .maison .perso { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0 14px 14px; }",
-    ".maison .perso button { height: 64px; padding: 0 20px; font-size: 22px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); } .maison .perso button.on { " + TOILE_CHOISI + " }",
-    ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 16px; font-size: 24px; border-radius: 16px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); min-width: 0; box-sizing: border-box; }",
-    ".maison .ajouter { margin-top: 22px; } .maison .ajouter > .t { color: var(--t-dim); font-size: 24px; margin-bottom: 10px; } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 10px; }",
-    ".maison .ajouter button { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 36px; background: var(--t-card); border: 1px dashed var(--t-dim); color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
-    // Les rangées défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
-    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite.
-    ".maison .pieces { display: flex; gap: 14px; overflow-x: auto; margin: 0 -40px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after, .maison .onglets::after { content: ''; flex: 0 0 1px; }",
-    ".maison .piece-tuile { flex: none; position: relative; height: 76px; padding: 0 28px; border-radius: 38px; background: var(--t-card); border: 2px solid transparent; color: var(--t-fg); font-size: 27px; }",
-    ".maison .piece-tuile.on { background: #34302b; border-color: var(--t-fg); font-weight: 600; }",
-    ".maison .piece-tuile.actif::after { content: ''; position: absolute; top: 10px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
-    ".maison .resume { color: var(--t-dim); font-size: 24px; margin: 12px 4px 10px; } .maison .resume.actif { color: var(--t-amber); }",
-    ".maison .onglets { display: flex; gap: 10px; overflow-x: auto; margin: 0 -40px 6px; padding: 0 40px 8px; scroll-padding: 0 40px; scrollbar-width: none; }",
-    ".maison .onglets button { flex: none; height: 60px; min-width: 60px; padding: 0 22px; font-size: 23px; border-radius: 30px; background: transparent; border: 1px solid var(--t-line); color: var(--t-dim); }",
-    ".maison .onglets button.on { " + TOILE_CHOISI + " }",
+    ".maison .app.masquee { opacity: .45; } .maison .perso { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 4px 16px 18px; }",
+    ".maison .perso button { height: 64px; padding: 0 20px; font-size: 22px; border-radius: 32px; " + MATIERE.bouton + " } .maison .perso button.on { " + MATIERE.choisi + " }",
+    ".maison .perso input { flex: 1 1 100%; height: 64px; padding: 0 20px; font: inherit; font-size: 24px; border-radius: var(--t-r-bloc); outline: 0; min-width: 0; box-sizing: border-box; " + MATIERE.champ + " }",
+    ".maison .ajouter > .t { font-size: 19px; " + MATIERE.intertitre + " } .maison .ajouter .liste-aj { display: flex; flex-wrap: wrap; gap: 12px; }",
+    ".maison .ajouter button { height: 64px; padding: 0 26px; font-size: 23px; font-weight: 500; border-radius: 32px; " + MATIERE.puce + " color: var(--t-fg); } .maison .ajouter button::before { content: '+ '; color: var(--t-green); }",
+    // Les pièces défilent bord à bord de l'écran : le conteneur déborde des marges de la page (40 px) et les rend en padding ;
+    // au repos la première pastille est sur la marge, la dernière peut y revenir à droite. Des puces plates : aucune ombre à rogner.
+    ".maison .pieces { display: flex; gap: 12px; overflow-x: auto; margin: 0 -40px; padding: 0 40px; scroll-padding: 0 40px; scrollbar-width: none; } .maison .pieces::after { content: ''; flex: 0 0 1px; }",
+    ".maison .piece-tuile { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 64px; padding: 0 26px; border-radius: 32px; font-size: 24px; font-weight: 500; " + MATIERE.puce + " }",
+    ".maison .piece-tuile.on { " + MATIERE.choisi + " }",
+    ".maison .piece-tuile.actif::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }",
+    ".maison .resume { color: var(--t-dim); font-size: 25px; margin: 26px 4px 22px; } .maison .resume.actif { color: var(--t-amber); }",
+    // Les types : un segment en creux, celui qui est choisi voilé de clair.
+    ".maison .onglets { display: inline-flex; gap: 6px; max-width: 100%; overflow-x: auto; margin: 0 0 24px; padding: 6px; border-radius: 40px; scrollbar-width: none; " + MATIERE.segment + " }",
+    ".maison .onglets button { flex: none; height: 64px; min-width: 64px; padding: 0 28px; font-size: 24px; font-weight: 500; border-radius: 32px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
+    ".maison .onglets button.on { " + MATIERE.segmentChoisi + " }",
     ".maison .onglets[hidden], .maison .pieces[hidden] { display: none; }",
-    ".maison .liste.tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }",
+    ".maison .liste.tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }",
     ".maison .liste.tuiles > .vide, .maison .liste.tuiles > .panne { grid-column: 1 / -1; }",
-    ".maison .app { display: flex; flex-direction: column; background: rgba(255,255,255,.035); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
-    ".maison .app.on { background: #34302b; border-color: rgba(236,232,224,.45); }",
+    ".maison .app { display: flex; flex-direction: column; min-width: 0; " + MATIERE.tuile + " }",
+    ".maison .app.light { --c: var(--t-c-lumiere); } .maison .app.fan { --c: var(--t-c-ventilateur); } .maison .app.media_player { --c: var(--t-c-ecran); } .maison .app.media_player.lecture { --c: var(--t-c-media); }",
+    ".maison .app.alarm_control_panel { --c: var(--t-c-securite); } .maison .app.alerte { --c: var(--t-c-rouge); }",
+    ".maison .app.on, .maison .app.alerte { " + MATIERE.verre + " }",
     ".maison .app.ouverte { grid-column: 1 / -1; }",
-    ".maison .app .tuile { display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 12px 18px; background: transparent; text-align: left; color: var(--t-fg); border-radius: 22px; width: 100%; min-width: 0; }",
+    ".maison .app .tuile { display: flex; align-items: center; gap: 16px; min-height: 104px; padding: 14px 20px; background: transparent; box-shadow: none; text-align: left; color: var(--t-fg); border-radius: var(--t-r-tuile); width: 100%; min-width: 0; }",
     ".maison .app .tuile svg { width: 44px; height: 44px; fill: var(--t-mute); flex: none; }",
-    ".maison .app.on .tuile svg { fill: var(--t-amber); } .maison .app.on.fan .tuile svg { fill: var(--t-teal); } .maison .app.alerte .tuile svg { fill: var(--t-red); }",
+    ".maison .app.on .tuile svg, .maison .app.alerte .tuile svg { fill: rgb(var(--c, var(--t-c-ambre))); }",
     ".maison .app .tx { display: flex; flex-direction: column; min-width: 0; gap: 4px; }",
-    ".maison .app .nom { font-size: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app .nom { font-size: 26px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".maison .app .etat { color: var(--t-dim); font-size: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".maison .app .joue, .maison .app .de { color: var(--t-mute); font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .app.on .etat, .maison .app.alerte .etat, .maison .app.on .joue { " + MATIERE.verreTexte + " }",
     ".maison .app .tuile .p-etat { margin: 0; font-size: 20px; }",
-    ".maison .app .cmd { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 0 18px 16px; }",
-    ".maison .app button.options { height: 72px; padding: 0 24px; font-size: 24px; border-radius: 18px; background: var(--t-card2); border: 1px solid var(--t-line); color: var(--t-fg); }",
-    ".maison .astuce { color: var(--t-mute); font-size: 21px; margin: 14px 4px 0; }",
-    ".maison .groupes { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 12px; }",
+    ".maison .app .cmd { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 4px 20px 20px; }",
+    ".maison .app button.options { height: 72px; padding: 0 28px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".maison .astuce { color: var(--t-mute); font-size: 21px; margin: 24px 4px 0; }",
+    ".maison .groupes { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 26px; }",
     ".maison .groupes:empty { display: none; }",
-    ".maison .demandes { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }",
-    ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); }",
+    ".maison .demandes { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 32px; }",
+    ".maison .demandes button { height: 80px; padding: 0 30px; font-size: 26px; font-weight: 500; border-radius: 40px; " + MATIERE.pilule + " }",
     ".maison .demandes button::before { content: '✦ '; color: var(--t-green); }",
-    ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 14px; }",
-    ".maison .ouvrir-homelab { height: 80px; padding: 0 32px; font-size: 26px; border-radius: 40px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); margin: 0 0 18px; }",
-    ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 18px; }",
-    ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }",
-    ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 22px; text-align: left; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; min-width: 0; }",
-    ".maison .machine .n { font-size: 28px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".maison .reste { color: var(--t-dim); font-size: 24px; margin-top: 24px; }",
+    ".maison .ouvrir-homelab { height: 80px; padding: 0 32px; font-size: 26px; font-weight: 500; border-radius: 40px; margin: 26px 0 22px; " + MATIERE.pilule + " }",
+    ".maison .synthese { font-size: 28px; color: var(--t-fg); margin: 4px 0 24px; }",
+    ".maison .machines { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }",
+    ".maison .machine { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 112px; padding: 14px 24px; text-align: left; min-width: 0; color: var(--t-fg); " + MATIERE.tuile + " }",
+    ".maison .machine .n { font-size: 28px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".maison .machine .r { font-size: 23px; color: var(--t-dim); display: flex; align-items: center; gap: 10px; max-width: 100%; }",
     ".maison .machine .r::before { content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--t-mute); }",
     ".maison .machine.marche .r::before { background: var(--t-green); } .maison .machine.arret .r::before { background: var(--t-red); } .maison .machine.maj .r::before { background: var(--t-amber); }",
     ".maison .machine.arret .r { color: var(--t-fg); }",
-    ".maison .machine.ouverte { " + TOILE_CHOISI + " }",
-    ".maison .detail { grid-column: 1 / -1; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 4px 22px 10px; }",
-    ".maison .detail .app { flex-direction: row; flex-wrap: wrap; align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--t-line); border-radius: 0; }",
-    ".maison .detail .app:last-child { border-bottom: 0; } .maison .detail .app .cmd { padding: 0 0 12px; }",
+    // La machine ouverte : enfoncée (un creux), son détail en carte dessous.
+    ".maison .machine.ouverte { " + MATIERE.creux + " }",
+    ".maison .detail { grid-column: 1 / -1; padding: 6px 26px 12px; " + MATIERE.carte + " }",
+    ".maison .detail .app { flex-direction: row; flex-wrap: wrap; align-items: center; background: transparent; border: 0; border-bottom: 1px solid var(--t-line); border-radius: 0; box-shadow: none; }",
+    ".maison .detail .app .tuile { padding-left: 0; padding-right: 0; border-radius: 0; }",
+    ".maison .detail .app:last-child { border-bottom: 0; } .maison .detail .app .cmd { padding: 0 0 14px; }",
+    ".maison .detail .vide { padding: 22px 0 16px; }",
   ].join("\n") + "\n" + TOILE_OPTIONS_CSS;
   var TOILE_ONGLETS = [["lumieres", "Lumières"], ["volets", "Volets"], ["tele", "Télé et son"], ["securite", "Sécurité"], ["autres", "Ambiances"]];
   // Les boutons d'une ligne : le serveur ne pose que ceux que l'appareil sait faire (supported_features).
@@ -28898,20 +28962,16 @@
     function ligneApp(parent, a, nom) {
       var on = a.etat === "on" || a.etat === "open" || a.etat === "opening" || a.etat === "playing" || a.etat === "unlocked" || a.etat === "cleaning" || /^armed/.test(a.etat);
       var ouverte = ouvert === a.entite;
-      var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (ouverte ? " ouverte" : ""), parent);
+      var l = el("div", "app " + (a.domaine || "") + (on ? " on" : "") + (a.etat === "triggered" ? " alerte" : "") + (a.etat === "playing" ? " lecture" : "") + (ouverte ? " ouverte" : ""), parent);
       l.dataset.entite = a.entite;
       if (modifier && parent === liste && a.entite) l.classList.add("modif");
       var t = el("button", "tuile", l); t.type = "button";
       toilePicto(TOILE_PICTOS[a.domaine] || TOILE_PICTOS.capteur, t);
-      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : l'icône et un fond
-      // teinté, plus ou moins soutenu selon la luminosité ; le texte reste clair (fond sombre), l'éclat est plafonné pour les couleurs claires.
+      // La couleur réelle d'une lampe allumée (rgb, teinte ou blanc réglable, choisie par le serveur) : elle devient
+      // la couleur `--c` de la tuile (son verre, son liseré, sa lueur, sa ligne d'état) et celle de l'icône.
       if (a.couleur && on && /^#[0-9a-f]{6}$/i.test(a.couleur)) {
         var cr = parseInt(a.couleur.slice(1, 3), 16), cg = parseInt(a.couleur.slice(3, 5), 16), cb = parseInt(a.couleur.slice(5, 7), 16);
-        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
-        var niv = typeof a.niveau === "number" ? a.niveau : 100;
-        var alpha = Math.min(lum > 0.6 ? 0.3 : 0.45, 0.2 + 0.25 * (niv / 100));
-        l.style.background = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(2) + ")";
-        l.style.borderColor = "rgba(" + cr + "," + cg + "," + cb + ",0.7)";
+        l.style.setProperty("--c", cr + "," + cg + "," + cb);
         var sv = t.querySelector("svg"); if (sv) sv.style.fill = a.couleur;
       }
       var tx = el("span", "tx", t);
@@ -29110,10 +29170,17 @@
   // « Refaire avec Igor » (la même question, un nouveau tour), « Oublier ». Un appui long épingle aussi.
   var TOILE_RECENTS_CSS = [
     ".tiroir .tete { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }",
-    ".tiroir .rec { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; padding: 18px 22px; margin-bottom: 16px; }",
+    // La matière (croquis 175) : le tiroir est la feuille du bas commune, chaque récent une carte en relief.
+    // Sa liste passe derrière la barre en s'effaçant (jamais d'arête) : une bande collante au bas du tiroir, peinte de
+    // la feuille, pleine sous la barre et fondue sur 64 px au-dessus ; elle tient lieu de marge basse.
+    ".ecrans .tiroir { display: flex; flex-direction: column; padding-bottom: 0; " + MATIERE.feuille + " } .ecrans .tiroir > * { flex: none; }",
+    ".ecrans .tiroir::after { " + TOILE_FONDU_BANDE + " height: calc(var(--barre-h) + 64px); margin: auto -40px 0; background: var(--t-feuille); background-attachment: fixed; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
+    // « Rouvrir » est la seule action pleine d'un récent (ambre : le rouge reste à Igor) ; « Désépingler » est choisi.
+    ".tiroir button.g { border-radius: 36px; " + MATIERE.pilule + " } .tiroir button.g.rouge { " + MATIERE.principal + " } .tiroir button.g.on { " + MATIERE.choisi + " }",
+    ".tiroir .rec { padding: 22px 26px; margin-bottom: 26px; " + MATIERE.carte + " }",
     ".tiroir .rec .q { font-size: 30px; } .tiroir .rec .s { color: var(--t-dim); font-size: 22px; margin: 6px 0 12px; }",
     ".tiroir .rec .bt { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }",
-    ".tiroir .rec.epingle { border-color: var(--t-amber); }"
+    ".tiroir .rec.epingle { border-color: rgba(var(--t-c-ambre), .5); }"
   ].join("\n");
   var TOILE_TYPES_NOMS = { meteo: "météo", vignette: "carte", explorer: "carte", passages: "passages", appareils: "appareils", tableau: "tableau", minuteur: "minuteur", calculatrice: "calcul", texte: "texte", recette: "recette", "graphique-valeurs": "graphique" };
   function toileRecents(tiroir, toile, nav) {
@@ -30786,9 +30853,10 @@
     ".ecrans .p-confirmer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; } .ecrans .p-confirmer button { height: 72px; min-width: 120px; font-size: 24px; border-radius: 18px; background: var(--t-card2); } .ecrans .p-confirmer button.oui { background: var(--t-red); color: #fff; }",
     ".ecrans .tiroir { position: absolute; left: 0; right: 0; bottom: 0; top: 120px; z-index: 30; background: var(--t-bg); border-top: 1px solid var(--t-line); border-radius: 32px 32px 0 0; padding: 28px 40px calc(var(--barre-h) + 28px); overflow-y: auto; transform: translateY(100%); transition: transform 0.28s ease-out; }",
     ".ecrans .tiroir.ouvert { transform: none; }",
-    ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: rgba(0,0,0,0.6); display: grid; place-items: center; }",
-    ".confirmer { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 32px; width: 760px; display: flex; flex-direction: column; gap: 26px; font-size: 32px; }",
-    ".confirmer .bt { display: flex; gap: 16px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; font-size: 28px; border-radius: 20px; background: var(--t-card2); color: var(--t-fg); } .confirmer button.rouge { background: var(--t-red); color: #fff; }",
+    // Le dialogue commun de confirmation (matière 175) : un voile, une fenêtre en verre flottant, « Confirmer » en rouge plein.
+    ".confirmer-voile { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 300; background: var(--t-voile); display: grid; place-items: center; }",
+    ".confirmer { border-radius: var(--t-r-carte); padding: 40px; width: 760px; display: flex; flex-direction: column; gap: 34px; font-size: 32px; " + MATIERE.flottant + " }",
+    ".confirmer .bt { display: flex; gap: 22px; justify-content: flex-end; } .confirmer button { height: 88px; min-width: 200px; padding: 0 36px; font-size: 28px; font-weight: 500; border-radius: 44px; " + MATIERE.pilule + " } .confirmer button.rouge { " + MATIERE.danger + " }",
     "@media (prefers-reduced-motion: reduce) { .ecrans .piste, .ecrans .tiroir { transition: none; } }"
   ].join("\n");
   // La confirmation d'une action lourde passée par /service (site-hass.js, 409 {confirmer}) : un toucher de plus.
@@ -31419,16 +31487,16 @@
   // Les images sont des identifiants du relais du site ; tout texte passe par el() (textContent).
   // NON ESSAYÉ contre un vrai Music Assistant : le site est simulé dans les essais.
   var TOILE_MUSIQUE_CSS = [
-    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 22px; }",
-    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; align-items: center; gap: 18px; padding: 0; background: transparent; text-align: left; border-radius: 16px; }",
-    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 14px; background: var(--t-card2); display: grid; place-items: center; overflow: hidden; }",
+    ".accueil .bas .mini-acc { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 10px 14px; " + MATIERE.tuile + " }",
+    ".accueil .bas .mini-acc .ouvrir { flex: 1; min-width: 0; height: auto; min-height: 84px; display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 18px; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; border-radius: 16px; }",
+    ".accueil .bas .mini-acc .poch { flex: none; width: 84px; height: 84px; border-radius: 18px; display: grid; place-items: center; overflow: hidden; " + MATIERE.creux + " }",
     ".accueil .bas .mini-acc .poch img { width: 100%; height: 100%; object-fit: cover; display: block; }",
-    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
-    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--t-card2); overflow: hidden; } .accueil .bas .mini-acc .prog b { display: block; height: 100%; background: var(--t-red); border-radius: 3px; }",
+    ".accueil .bas .mini-acc .poch .note, .musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .accueil .bas .mini-acc .poch .note { color: var(--t-violet); } .accueil .bas .mini-acc .poch .note svg { width: 44px; height: 44px; fill: currentColor; } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
+    ".accueil .bas .mini-acc .prog { display: block; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; " + MATIERE.creuxFin + " } .accueil .bas .mini-acc .prog b { --c: var(--t-c-media); display: block; height: 100%; border-radius: 3px; " + MATIERE.pleinCouleur + " }",
     ".accueil .bas .mini-acc .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
     ".accueil .bas .mini-acc .ti { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .ar { font-size: 23px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; background: var(--t-card2); }",
+    ".accueil .bas .mini-acc .pp { flex: none; width: 96px; height: 84px; padding: 0; border-radius: 42px; display: grid; place-items: center; " + MATIERE.rond + " }",
     ".accueil .bas .mini-acc .pp svg { width: 38px; height: 38px; fill: currentColor; display: block; }",
     ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
     ".musique-b2 .puces-b2 button { min-height: 72px; padding: 0 26px; font-size: 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-dim); }",
@@ -32847,41 +32915,46 @@
     return typeof p === "string" ? p : "";
   }
   var TOILE_INVITE_CSS = [
-    // La pastille : un vrai bouton entouré.
-    ".presence { display: flex; align-items: center; gap: 12px; margin-left: auto; }",
-    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 24px 0 20px; border-radius: 32px; border: 2px solid var(--t-line); background: rgba(27,26,24,0.6); color: var(--t-fg); font-size: 24px; white-space: nowrap; }",
+    // La pastille : un vrai bouton, en relief ; en mode invité, teintée d'ambre. La puce « seul » : sarcelle.
+    // La matière (croquis 175, planche D) vient des pièces communes (toile-matiere.js).
+    ".presence { display: flex; align-items: center; gap: 14px; margin-left: auto; }",
+    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 26px 0 22px; border-radius: 32px; font-size: 24px; font-weight: 500; white-space: nowrap; " + MATIERE.pilule + " }",
     ".presence .mode::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); flex: none; }",
-    ".presence .mode.invite { border-color: var(--t-amber); background: rgba(226,169,74,0.16); color: var(--t-amber); font-weight: 600; }",
+    ".presence .mode.invite { " + MATIERE.actif + " font-weight: 600; }",
     ".presence .mode.invite::before { background: var(--t-amber); }",
-    ".presence .seul { display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; border: 2px solid rgba(79,200,189,0.5); color: var(--t-teal); background: rgba(79,200,189,0.1); }",
-    ".presence .seul.pas { border-color: var(--t-line); color: var(--t-dim); background: rgba(255,255,255,0.04); }",
+    ".presence .seul { --c: var(--t-c-sarcelle); display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; " + MATIERE.actif + " }",
+    ".presence .seul.pas { " + MATIERE.puce + " }",
     ".presence .seul[hidden] { display: none; }",
     ".haut .statut[hidden] { display: none; } .haut .statut { margin-left: auto; } .haut .statut:not([hidden]) + .presence { margin-left: 0; }",
     // Les fenêtres du mode invité : la confirmation et l'explication (règle F : sortie en ressort, vitre derrière).
-    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; background: var(--t-card); border: 1px solid var(--t-line); border-radius: 32px; padding: 40px; display: flex; flex-direction: column; gap: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55); }",
+    // Elles flottent par-dessus l'écran : le verre flottant, dense.
+    ".presence-boite { position: absolute; left: 60px; right: 60px; top: 520px; z-index: 180; border-radius: var(--t-r-carte); padding: 40px; display: flex; flex-direction: column; gap: 22px; " + MATIERE.flottant + " }",
     ".presence-boite h3 { margin: 0; font: 600 40px var(--t-font); display: flex; align-items: center; gap: 16px; } .presence-boite h3::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--t-amber); flex: none; }",
     ".presence-boite p { margin: 0; font-size: 28px; line-height: 1.4; color: var(--t-dim); } .presence-boite p b { color: var(--t-fg); font-weight: 500; }",
-    ".presence-boite .bt { display: flex; gap: 18px; justify-content: flex-end; margin-top: 8px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; }",
-    ".presence-boite .bt .oui { background: var(--t-amber); color: #131211; font-weight: 600; }",
+    ".presence-boite .bt { display: flex; gap: 22px; justify-content: flex-end; margin-top: 12px; } .presence-boite .bt button { height: 96px; padding: 0 40px; border-radius: 48px; font-size: 30px; font-weight: 500; " + MATIERE.pilule + " }",
+    ".presence-boite .bt .oui { " + MATIERE.principal + " font-weight: 600; }",
     ".presence-boite .err { color: var(--t-amber); font-size: 24px; } .presence-boite .err:empty { display: none; }",
     // En mode invité : le mur restreint à la place des écrans, une barre réduite (Accueil, Son, « Dites « Igor… » »).
-    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 22px; }",
+    // La page défile sous la barre en s'effaçant (le fondu commun), sans arête.
+    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 26px; " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ":host([data-invite][data-mode=veille]) .mur-invite { display: flex; }",
     ":host([data-invite]) .ecrans { display: none !important; }",
     ":host([data-invite]) .barre > .gauche > button:not(.accueil):not(.son):not(.sourdine) { display: none !important; }",
     ".barre > .demande .invite-t { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) > .lib { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) .invite-t { display: inline; }",
+    // Quand la page est plus haute que l'écran, elle défile : aucune carte ne s'écrase (la météo perdait ses heures).
+    ".mur-invite > * { flex: none; }",
     ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 64px; }",
     ".mur-invite .entete .oeil { width: 34px; height: 34px; } .mur-invite .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; }",
     ".mur-invite .heure { font: 300 150px var(--t-num); line-height: 1; margin-top: 10px; } .mur-invite .date { color: var(--t-dim); font-size: 30px; margin-top: -6px; }",
-    ".mur-invite .carte { background: var(--t-card); border: 1px solid var(--t-line); border-radius: 28px; padding: 24px 28px; }",
-    ".mur-invite .carte .t { color: var(--t-dim); font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 16px; }",
-    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 22px 28px; }",
+    ".mur-invite .carte { padding: 26px 30px 30px; " + MATIERE.carte + " }",
+    ".mur-invite .carte .t { font-size: 19px; margin-bottom: 20px; " + MATIERE.etiquette + " }",
+    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 22px 30px; }",
     ".mur-invite .ciel > :not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0,0,0,0.5); }",
-    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; flex-basis: 100%; justify-content: space-between; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
-    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }",
-    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: 22px; font-size: 26px; background: var(--t-card2); color: var(--t-fg); padding: 0 12px; }",
-    ".mur-invite .grille button.on { background: rgba(226,169,74,0.22); color: var(--t-amber); }",
-    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; } .mur-invite .ligne { display: flex; gap: 14px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
+    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; flex-basis: 100%; justify-content: space-between; padding-top: 10px; " + MATIERE.filet + " } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
+    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }",
+    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: var(--t-r-bloc); font-size: 26px; font-weight: 500; padding: 0 12px; min-width: 0; " + MATIERE.bouton + " }",
+    ".mur-invite .grille button.on { " + MATIERE.actif + " }",
+    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; } .mur-invite .ligne { display: flex; gap: 18px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
     ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .ligne .pm { flex: none; width: 84px; height: 84px; border-radius: 50%; font-size: 36px; }",
     ".mur-invite .vide { color: var(--t-mute); font-size: 24px; } .mur-invite [hidden] { display: none !important; }"
   ].join("\n");
