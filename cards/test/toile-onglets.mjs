@@ -1,5 +1,5 @@
 // Essai de « Tout » (lot L4, 13 décembre 2026) sur la vraie page du mur (1080 × 1920) : la barre tient sur la
-// largeur (Son et Éteindre compris), le bouton « Tout » ouvre la grille des 16 onglets (cibles ≥ 56 px), une page
+// largeur (Son et Éteindre compris), le bouton « Tout » ouvre la grille des 17 onglets (cibles ≥ 56 px), une page
 // du site s'ouvre en grande fenêtre au-dessus de la barre (servie comme le ferait le site : mêmes adresses
 // réécrites, la feuille du mur), la météo détaillée se dessine, window.igorMur.ouvrirOnglet et l'événement
 // « igor-mur-onglet » marchent, un onglet inconnu ne fait rien, le verrou ferme tout, et la pièce `onglet`
@@ -102,7 +102,7 @@ async function ouvrir(opts = {}) {
     return { ids: [...g.querySelectorAll(".tuile")].map((t) => t.dataset.onglet), tailles: [...g.querySelectorAll(".tuile")].map((t) => { const q = t.getBoundingClientRect(); return [q.width, q.height]; }), svg: [...g.querySelectorAll(".tuile")].every((t) => t.querySelector("svg path").getAttribute("d").length > 10), bas: Math.max(...[...g.querySelectorAll(".tuile")].map((t) => t.getBoundingClientRect().bottom)), haut: barre.top, droite: g.getBoundingClientRect().right };
   });
   check("« Tout » ouvre la grille", !!grille);
-  check("la grille a les 16 onglets du contrat, dans l'ordre", grille && grille.ids.join(",") === "maison,homelab,explorer,musique,meteo,agenda,notes,rappels,fils,memoire,sante,sport,couts,reglages,pages,bourse");
+  check("la grille a les 17 onglets du contrat, dans l'ordre", grille && grille.ids.join(",") === "maison,homelab,explorer,musique,meteo,agenda,notes,rappels,fils,memoire,sante,sport,couts,journaux,reglages,pages,bourse");
   check("chaque tuile a son pictogramme et fait au moins 56 px", grille && grille.svg && grille.tailles.every(([w, h]) => w >= 56 && h >= 56));
   check("les tuiles de la grille sont au-dessus de la barre, dans l'écran", grille && grille.bas <= grille.haut && grille.droite <= 1080);
   await page.waitForTimeout(500);

@@ -12,7 +12,9 @@ const browser = await chromium.launch();
 
 const texte = (id, titre, corps) => ({ id, type: "texte", sorte: "native", titre, ref: { corps }, donnees: {}, boutons: [] });
 const A = texte("pAAAAAAAAAA", "Les abonnements", "Internet, musique, nom de domaine : 56 € par mois.");
-const B = { id: "pBBBBBBBBBB", type: "explorer", sorte: "native", titre: "Autour de la maison", ref: {}, donnees: { centre: { lat: 45.76, lon: 4.84 }, zoom: 14, maison: true }, boutons: [] };
+// Une carte sans trajet ouvre l'Explorer pour de vrai et replie la conversation (« Ouvre-moi une carte ») : ici, la clé
+// `itineraire` (vide) garde la carte dans le fil, pour essayer ses gestes.
+const B = { id: "pBBBBBBBBBB", type: "explorer", sorte: "native", titre: "Autour de la maison", ref: {}, donnees: { itineraire: null, centre: { lat: 45.76, lon: 4.84 }, zoom: 14, maison: true }, boutons: [] };
 const plan = (pieces, phrase) => ({ v: 1, phrase, niveau: 2, raison: "essai", suite: [], pieces });
 
 const nb = (page, sel) => dansToile(page, `(r, s) => r.querySelectorAll(s).length`, sel);
@@ -54,22 +56,13 @@ const questionner = async (page, q) => {
   check("« Igor regarde… » disparaît à la publication", !(await present(page, ".regarde:not([hidden])")));
   check("pendant la demande (~6 s), la page relisait /toile/etat chaque seconde (au moins 5 fois)", relectures >= 5);
 
-  // Sous chaque pièce : Épingler, Plein écran, Envoyer au téléphone (quand on sait où).
+  // Sous chaque pièce : Épingler ; « Plein écran » a disparu en 0.90.2.
   const boutons = await dansToile(page, `(r) => [...r.querySelectorAll(".pile .piece")].map((p) => [...p.querySelectorAll(".p-actions button")].map((b) => b.textContent).join("|"))`);
-  check("sous la pièce texte : Épingler et Plein écran ; sous la carte, Envoyer au téléphone en plus", boutons[0] === "Épingler|Plein écran" && boutons[1] === "Épingler|Plein écran|Envoyer au téléphone");
+  check("sous la pièce texte : Épingler seul (0.90.2) ; sous la carte, rien (elle a sa propre rangée)", boutons[0] === "Épingler" && boutons[1] === "");
   await toucher(page, (r) => r.querySelectorAll(".pile .piece")[0].querySelector(".p-actions button"));
   await page.waitForTimeout(300);
   const ep = site.gestesRecents.filter((g) => g[0] === "epingle");
   check("Épingler : POST /toile/recents/epingle {id: recent_id, oui: true}", ep.length === 1 && ep[0][1].id === "rec-1" && ep[0][1].oui === true);
-  await toucher(page, (r) => r.querySelectorAll(".pile .piece")[1].querySelectorAll(".p-actions button")[2]);
-  await page.waitForTimeout(300);
-  check("Envoyer au téléphone : POST /toile/envoyer {lat, lon}", site.envois.length === 1 && site.envois[0].lat === 45.76 && site.envois[0].lon === 4.84);
-  await toucher(page, (r) => r.querySelectorAll(".pile .piece")[0].querySelectorAll(".p-actions button")[1]);
-  await page.waitForTimeout(300);
-  const f = await dansToile(page, `(r) => { const e = r.querySelector(".fenetre"); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.width, x: b.left }; }`);
-  check("Plein écran : la pièce s'ouvre en fenêtre, pleine largeur", f && Math.round(f.l) === 1080 && Math.round(f.x) === 0);
-  const surFenetre = await dansToile(page, `(r) => { const q = r.querySelector(".fenetre").getBoundingClientRect(); const e = r.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!(e && e.closest(".fenetre")); }`);
-  check("… et la fenêtre est au-dessus de la conversation", surFenetre);
 
   // La barre reste visible et cliquable.
   const barre = await dansToile(page, `(r) => { const q = r.querySelector(".barre .accueil").getBoundingClientRect(); const e = r.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!(e && e.closest(".accueil")); }`);

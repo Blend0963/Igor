@@ -98,7 +98,7 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   await attendre(page, () => { const b = document.querySelector("igor-toile").shadowRoot.querySelector(".barre .son"); return !!b && !b.hidden; });
   const bts = await dansToile(page, (r) => [...r.querySelectorAll(".barre button")].filter((b) => b.offsetParent).map((b) => ({ t: b.textContent.trim(), a: b.getAttribute("aria-label") || "", h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width, bas: b.getBoundingClientRect().bottom, droite: b.getBoundingClientRect().right })));
   const textesBarre = bts.filter((b) => b.t).map((b) => b.t);
-  check("la barre : Accueil, Maison, Tout, Demander à Igor, Son", ["Accueil", "Maison", "Tout", "Demander à Igor", "Son"].every((t) => textesBarre.includes(t)));
+  check("la barre : Accueil, Maison, Tout, Demander à Igor, Volume", ["Accueil", "Maison", "Tout", "Demander à Igor", "Volume"].every((t) => textesBarre.some((x) => x.startsWith(t))));
   check("la barre : sept boutons exactement (les cinq, la sourdine et la veille)", bts.length === 7);
   check("la barre : chaque bouton a un texte, ou un aria-label pour la veille", bts.every((b) => b.t || b.a) && bts.filter((b) => !b.t).length === 1 && bts.find((b) => !b.t).a === "Éteindre l'écran");
   check("la barre : chaque bouton fait 56 px au moins et reste dans l'écran", bts.every((b) => b.h >= 56 && b.w >= 56 && b.droite <= 1080 && b.bas <= 1920));
