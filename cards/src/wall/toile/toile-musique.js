@@ -20,7 +20,7 @@
     ".accueil .bas .mini-acc .ti { font: 500 26px/32px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .ar { font-size: 22px; line-height: 32px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .cercle { flex: none; width: 72px; height: 72px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 30px; " + MATIERE.rond + " }",
-    ".musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
+    ".musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .musique-b2 .tuile-m .poch .note svg.i-t { font-size: 84px; stroke-width: 1.4; }",
     ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
     ".musique-b2 .puces-b2 button { min-height: 64px; padding: 0 26px; font-size: 24px; font-weight: 500; border-radius: 32px; " + MATIERE.puce + " }",
     ".musique-b2 .puces-b2 button.on { " + MATIERE.choisi + " }",
@@ -51,7 +51,11 @@
     var base = function () { return toile.api + "/toile/musique"; };
     var cible = null; // l'enceinte choisie sur l'écran (sinon celle du site)
     // Sans pochette : une note de musique, dans la palette d'Igor.
-    function note(p) { var s = el("span", "note", p); s.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z'/></svg>"; return s; }
+    // Les commandes de la pièce musique, au trait sur le mur (la pièce est partagée : ailleurs, elle garde les siennes).
+    ["precedent", "suivant", "lecture", "pause", "aleatoire", "repetition", "repetitionUn"].forEach(function (n) {
+      B2_ICONES[n] = toileTraitSvg(n).replace("<svg ", "<svg style='fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round' ");
+    });
+    function note(p) { var s = el("span", "note", p); toileTrait("note", s); return s; }
     function pochette(parent, url, trait) {
       var vide = trait ? function (p) { toileTrait(trait, el("span", "note", p)); } : note;
       var p = el("span", "poch", parent);

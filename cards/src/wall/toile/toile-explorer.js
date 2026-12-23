@@ -31,10 +31,10 @@
     ".explorer .sans { position: absolute; inset: 0; display: grid; place-items: center; color: var(--t-mute); font-size: 28px; background: var(--t-fond); }",
     ".explorer .bas-ex { position: absolute; left: 24px; right: 24px; bottom: 12px; z-index: 6; display: flex; flex-direction: column; gap: 12px; }",
     ".explorer .poignee { display: flex; gap: 12px; } .explorer .poignee button { height: 80px; border-radius: var(--t-r-bloc); " + MATIERE.flottant + " font-size: 26px; }",
-    ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; font-style: normal; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
-    ".explorer .poignee .fermer-res { flex: none; width: 88px; font-size: 40px; line-height: 1; }",
+    ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; display: grid; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier i svg { transform: rotate(90deg); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
+    ".explorer .poignee .fermer-res { flex: none; width: 88px; display: grid; place-items: center; padding: 0; font-size: 32px; }",
     ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 16px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
-    ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; font-size: 24px; padding: 0 22px; " + MATIERE.pilule + " } .explorer .filtre-lieux .fx { width: 64px; padding: 0; font-size: 36px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; " + MATIERE.puce + " } .explorer .filtre-lieux .fg button.on { " + MATIERE.choisi + " } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
+    ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; font-size: 24px; padding: 0 22px; " + MATIERE.pilule + " } .explorer .filtre-lieux .fx { width: 64px; padding: 0; display: grid; place-items: center; font-size: 28px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; " + MATIERE.puce + " } .explorer .filtre-lieux .fg button.on { " + MATIERE.choisi + " } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
     ".explorer .bas-ex.replie .feuille, .explorer .bas-ex.replie .resultats { display: none; }",
     ".explorer .resultats { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
     ".explorer .resultats .t { font-size: 19px; " + MATIERE.etiquette + " margin: 8px 4px 12px; }",
@@ -48,7 +48,7 @@
     ".explorer .cherche textarea { flex: 1; height: 60px; resize: none; border: 0; background: transparent; color: var(--t-fg); font: 28px var(--t-font); padding: 14px 18px; outline: none; }",
     ".explorer .cherche textarea::placeholder { color: var(--t-dim); }",
     ".explorer .cherche button { height: 72px; min-width: 140px; border-radius: 36px; font-size: 26px; font-weight: 500; " + MATIERE.principal + " }",
-    ".explorer .cherche button.eff { min-width: 72px; " + MATIERE.rond + " box-shadow: none; color: var(--t-dim); }"
+    ".explorer .cherche button.eff[hidden] { display: none; } .explorer .cherche button.eff { min-width: 72px; padding: 0; display: grid; place-items: center; font-size: 28px; " + MATIERE.rond + " box-shadow: none; color: var(--t-dim); }"
   ].join("\n") + "\n" + EXPLORER_FICHES_CSS + "\n" + EXPLORER_PLUS_CSS;
   var TOILE_RACCOURCIS = [
     ["Transports", ARRETS_MUR],
@@ -70,14 +70,14 @@
     var tPasse = el("div", "t", gauche, "Près de la maison"), dPasse = el("div", "d", gauche);
     var toutVoir = el("button", "", passe, "Tout voir ›"); toutVoir.type = "button"; toutVoir.hidden = true;
     var pastille = el("button", "trajet-pastille", haut); pastille.type = "button"; pastille.hidden = true;
-    el("i", "", pastille, "→"); var pastilleTx = el("span", "", pastille);
+    toileTrait("fleche", el("i", "", pastille)); var pastilleTx = el("span", "", pastille);
     var cadre = el("div", "carte-mur", pan);
     var bas = el("div", "bas-ex", pan);
     bas.setAttribute("data-clavier-zone", "");
     var poignee = el("div", "poignee", bas); poignee.hidden = true;
     var plier = el("button", "plier", poignee); plier.type = "button";
-    var plierI = el("i", "", plier, "▾"), plierTx = el("span", "", plier), plierAide = el("small", "", plier);
-    var fermerRes = el("button", "fermer-res", poignee, "×"); fermerRes.type = "button"; fermerRes.setAttribute("aria-label", "Fermer les résultats");
+    var plierI = toileTrait("chevron", el("i", "", plier)), plierTx = el("span", "", plier), plierAide = el("small", "", plier);
+    var fermerRes = el("button", "fermer-res", poignee); fermerRes.type = "button"; toileTrait("croix", fermerRes); fermerRes.setAttribute("aria-label", "Fermer les résultats");
     var feuille = el("div", "feuille", bas); feuille.hidden = true;
     var resultats = el("div", "resultats", bas); resultats.hidden = true;
     var racc = el("div", "raccourcis", bas);
@@ -85,7 +85,7 @@
     var champ = el("textarea", "", cherche);
     champ.setAttribute("inputmode", "none"); champ.setAttribute("rows", "1"); champ.setAttribute("maxlength", "80");
     champ.setAttribute("placeholder", "Chercher un lieu, un arrêt, une adresse"); champ.setAttribute("aria-label", "Chercher un lieu");
-    var be = el("button", "eff", cherche, "×"); be.type = "button"; be.setAttribute("aria-label", "Effacer la recherche"); be.hidden = true;
+    var be = el("button", "eff", cherche); be.type = "button"; toileTrait("croix", be); be.setAttribute("aria-label", "Effacer la recherche"); be.hidden = true;
     var bc = el("button", "", cherche, "Chercher"); bc.type = "button";
     var carte = null, hass = null, envoiPermis = false, visible = false, passA = 0, arretProche = null, ecoute = false, seq = 0;
     // La pile des feuilles (le dessus est montré), la feuille repliée ou non, le trajet gardé, l'heure du départ de l'écran.
@@ -197,7 +197,7 @@
       var tete = el("div", "ft", filtre); el("b", "", tete, "Lieux sur la carte");
       var tout = el("button", "tout", tete, aucune ? "Tout afficher" : "Tout masquer"); tout.type = "button";
       tout.addEventListener("click", function () { surCarte.regler(null, aucune); dessinerFiltre(); });
-      var x = el("button", "fx", tete, "×"); x.type = "button"; x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", function () { filtre.hidden = true; });
+      var x = el("button", "fx", tete); x.type = "button"; toileTrait("croix", x); x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", function () { filtre.hidden = true; });
       var g = el("div", "fg", filtre);
       fam.forEach(function (f) {
         var b = el("button", f.on ? "on" : "", g); b.type = "button"; b.setAttribute("aria-pressed", f.on ? "true" : "false");
@@ -263,7 +263,7 @@
       poignee.hidden = !n;
       bas.classList.toggle("replie", !!n && replie);
       if (!n) return;
-      plierI.textContent = replie ? "▴" : "▾";
+      plierI.style.transform = replie ? "rotate(-90deg)" : "";
       plierTx.textContent = replie ? titreDe(n) : "Voir la carte";
       plierAide.textContent = replie ? "Rouvrir" : "";
       plier.setAttribute("aria-expanded", replie ? "false" : "true");

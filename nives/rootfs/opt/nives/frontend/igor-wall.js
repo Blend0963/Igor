@@ -22892,6 +22892,9 @@
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
   ].join("\n");
   // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
+  // Le titre d'un écran entier (la Maison du croquis 175) et celui d'un panneau (la feuille d'options) : fins, sans pictogramme.
+  var TOILE_TITRE = "margin: 0; font: 300 68px/80px var(--t-font); letter-spacing: -.015em; color: var(--t-fg);";
+  var TOILE_TITRE_PANNEAU = "margin: 0; font: 300 46px/1.15 var(--t-font); letter-spacing: -.01em; color: var(--t-fg);";
   function toilePicto(d, parent, cls) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
@@ -23394,6 +23397,25 @@
     bouclier: "<path d='M12 3l7.500 2.800v5.700c0 4.600-3 8-7.500 9.500-4.500-1.500-7.500-4.900-7.500-9.500V5.800z'/>",
     prise: "<path d='M8.5 3v5M15.5 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'/>",
     mesure: "<path d='M5 19v-5M12 19V9M19 19V5'/>",
+    notes: "<path d='M6 3.5h8.5l4 4v13h-12.5z'/><path d='M14 3.5v4.5h4.5M9 12h6.5M9 16h4.5'/>",
+    bulle: "<path d='M4 5.5h16v10.5h-9.5l-4 3.5v-3.5h-2.5z'/>",
+    couches: "<path d='M12 3.5l8.5 4.3-8.5 4.3-8.5-4.3zM3.5 12l8.5 4.3 8.5-4.3M3.5 16.2l8.5 4.3 8.5-4.3'/>",
+    coeur: "<path d='M12 20s-7.5-4.8-7.5-10.2a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.4-7.5 10.2-7.5 10.2z'/>",
+    chrono: "<circle cx='12' cy='13.5' r='7'/><path d='M12 13.5v-3.5M10 3h4M12 3v3.5M17.5 7.5l1.2-1.2'/>",
+    journal: "<path d='M5 6h14M5 10h14M5 14h9M5 18h12'/>",
+    depenses: "<ellipse cx='12' cy='6.5' rx='7.5' ry='3'/><path d='M4.5 6.5v11c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-11M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3'/>",
+    reglages: "<path d='M4 7.5h8M17 7.5h3M4 16.5h3M12 16.5h8'/><circle cx='14.5' cy='7.5' r='2.5'/><circle cx='9.5' cy='16.5' r='2.5'/>",
+    serveur: "<rect x='3.5' y='4' width='17' height='7' rx='2'/><rect x='3.5' y='13' width='17' height='7' rx='2'/><path d='M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6'/>",
+    courbe: "<path d='M4 4v16h16M7.5 15l4-5 3 3 5-6.5'/>",
+    arrivee: "<path d='M12 4v11M7 10.5l5 5 5-5M5 20h14'/>",
+    precedent: "<path d='M18 6v12l-9-6zM6 6v12'/>",
+    aleatoire: "<path d='M4 7h3.5l9 10h3.5M4 17h3.5l2.5-2.8M14 9.8l2.5-2.8h3.5M17.5 4.5l2.5 2.5-2.5 2.5M17.5 14.5l2.5 2.5-2.5 2.5'/>",
+    repetition: "<path d='M5 11v-1.5a2.5 2.5 0 0 1 2.5-2.5h11.5M16.5 4.5l2.5 2.5-2.5 2.5M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5h-11.5M7.5 14.5l-2.5 2.5 2.5 2.5'/>",
+    repetitionUn: "<path d='M5 11v-1.5a2.5 2.5 0 0 1 2.5-2.5h11.5M16.5 4.5l2.5 2.5-2.5 2.5M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5h-11.5M7.5 14.5l-2.5 2.5 2.5 2.5M11 10.8l1.3-.8v4'/>",
+    fleche: "<path d='M4.5 12h15M13.5 6l6 6-6 6'/>",
+    poubelle: "<path d='M4.5 7h15M9.5 7v-2.5h5v2.5M6.5 7l1 13h9l1-13M10.2 11v5M13.8 11v5'/>",
+    vent: "<path d='M3.5 9h10.5a2.5 2.5 0 1 0-2.5-2.5M3.5 13h14.5a2.7 2.7 0 1 1-2.7 2.7M3.5 17h7'/>",
+    grele: "<path d='M7 15.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 7.5a4 4 0 0 1-.5 8z'/><circle cx='8.5' cy='19.5' r='1'/><circle cx='12.5' cy='20.8' r='1'/><circle cx='16.5' cy='19.5' r='1'/>",
     etincelle: "<path d='M12 3.5l2 6 6 2.5-6 2.5-2 6-2-6-6-2.5 6-2.5z'/>"
   };
   var TOILE_TRAITS_CSS = "svg.i-t.i-t { width: 1em; height: 1em; flex: none; fill: none !important; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }";
@@ -23422,7 +23444,7 @@
   ].join("\n");
   // Le pictogramme au trait d'un ciel (les ciels de meteo-doux.js), et sa teinte : ambre au soleil, bleu sinon.
   var METEO_TRAITS = { soleil: "soleil", lune: "lune", peu: "peu", "peu-nuit": "peunuit", nuage: "nuage", brouillard: "brouillard", bruine: "pluie", pluie: "pluie", forte: "pluie",
-    neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "orage" };
+    neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "grele" };
   function toileMeteoCiel(x) { return meteoDouxCiel(x.code != null ? x.code : x.condition, x.jour); }
   function toileMeteoCarte(carte, zone, mt, nombre) {
     var m = mt.maintenant, ciel = toileMeteoCiel(m), t = Date.now();
@@ -23442,7 +23464,7 @@
     heures.forEach(function (h) {
       var d = el("div", "", hs, new Date(h.t).getHours() + " h"), k = METEO_TRAITS[toileMeteoCiel(h)] || "nuage";
       var s = toileTrait(k, d);
-      if (k === "pluie" || k === "neige" || k === "orage") s.classList.add("eau");
+      if (k === "pluie" || k === "neige" || k === "orage" || k === "grele") s.classList.add("eau");
       el("b", "", d, piecesDeg(h.temp).replace("-", "−"));
       if (typeof h.pluieProba !== "number" || !isFinite(h.pluieProba)) return;
       var p = Math.max(0, Math.min(100, Math.round(h.pluieProba)));
@@ -27769,8 +27791,7 @@
     // les contacts et les appels sont des lignes à plat séparées d'un filet (rien en relief dans ce qui défile).
     "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
     ".panneau-tel .t-tete { flex: none; display: flex; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
-    ".panneau-tel .t-titre { flex: 1; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
-    ".panneau-tel .t-titre svg { width: 40px; height: 40px; fill: currentColor; }",
+    ".panneau-tel .t-titre { flex: 1; display: flex; align-items: center; gap: 14px; " + TOILE_TITRE_PANNEAU + " }",
     ".panneau-tel .t-joint { font-size: 22px; color: var(--t-dim); }",
     ".panneau-tel .t-joint.non { color: var(--t-amber); }",
     ".panneau-tel .t-tete button { height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.pilule + " }",
@@ -27854,7 +27875,6 @@
     p.setAttribute("aria-label", "Téléphone");
     var tete = el("div", "t-tete", p);
     var titre = el("div", "t-titre", tete);
-    titre.innerHTML = telSvg();
     el("span", "", titre, "Téléphone");
     var joint = el("span", "t-joint", tete, "");
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";
@@ -28688,8 +28708,8 @@
     ".accueil .bas .six button.eteindre.allume { " + MATIERE.verre + " border-radius: 28px; } .accueil .bas .six button.eteindre.allume svg.i-t, .accueil .bas .six button.eteindre.allume small { " + MATIERE.verreTexte + " }",
     ".accueil .bas .case-eteindre, .accueil .bas .case-eteindre > span { display: flex; flex-direction: column; min-width: 0; } .accueil .bas .case-eteindre > span, .accueil .bas .case-eteindre button { flex: 1; } .accueil .bas .case-eteindre .p-etat:empty { display: none; } .accueil .bas .case-eteindre .p-etat { margin: 6px 0 0; font-size: 19px; text-align: center; }",
     ".accueil .carte.travail { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .accueil .carte.travail .t { flex: 1; }",
-    ".accueil .panneau-min { position: absolute; left: 40px; right: 40px; bottom: calc(var(--barre-h) + 180px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
-    ".accueil .panneau-min .t { font-size: 30px; } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
+    ".accueil .panneau-min { position: absolute; left: 48px; right: 48px; bottom: calc(var(--barre-h) + 180px); z-index: 25; padding: 28px; display: flex; flex-direction: column; gap: 18px; " + MATIERE.panneau + " }",
+    ".accueil .panneau-min .t { " + TOILE_TITRE_PANNEAU + " } .accueil .panneau-min .durees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; } .accueil .panneau-min button { height: 84px; font-size: 28px; border-radius: 42px; " + MATIERE.pilule + " }",
     ".accueil .panneau-min .m { display: flex; align-items: center; gap: 16px; font-size: 28px; } .accueil .panneau-min .m .n { flex: 1; } .accueil .panneau-min .m b { font-size: 40px; " + MATIERE.num + " } .accueil .panneau-min .m.fini b { color: var(--t-amber); } .accueil .panneau-min .m button { min-width: 160px; }"
   ].join("\n") + "\n" + TOILE_MOMENTS_CSS + "\n" + TOILE_METEO_CARTE_CSS + "\n" + TOILE_MINUTEUR_CARTE_CSS;
   var TOILE_JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
@@ -29709,10 +29729,10 @@
     // sous-onglets un segment en creux (celui qui est choisi voilé de clair), chaque carte du site une plaque en
     // relief. Les terres de « Monde » prennent la teinte de la matière (plus de brun). Le corps garde la place des
     // ombres et s'efface en haut et en bas.
-    ".homelab { --land: #48505d; --land-line: #8d96a3; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 40px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
-    ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
-    ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
-    ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".homelab { --land: #48505d; --land-line: #8d96a3; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 40px 48px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
+    ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; min-height: 92px; margin-bottom: 26px; }",
+    ".homelab .hl-haut h2 { " + TOILE_TITRE + " flex: 1; }",
+    ".homelab .hl-retour { order: 2; display: flex; align-items: center; gap: 12px; height: 80px; padding: 0 32px 0 24px; font-size: 26px; font-weight: 500; border-radius: 40px; " + MATIERE.pilule + " }",
     ".homelab .hl-onglets { flex: none; align-self: flex-start; display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; margin-bottom: 0; padding: 6px; border-radius: 40px; " + MATIERE.segment + " }",
     ".homelab .hl-onglets button { height: 64px; min-width: 64px; padding: 0 28px; font-size: 24px; font-weight: 500; border-radius: 32px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
     ".homelab .hl-onglets button.on { " + MATIERE.segmentChoisi + " }",
@@ -29729,7 +29749,7 @@
     var boite = el("div", "homelab", parent);
     boite.hidden = true;
     var haut = el("div", "hl-haut", boite);
-    var retour = el("button", "hl-retour", haut, "‹ Retour"); retour.type = "button";
+    var retour = el("button", "hl-retour", haut); retour.type = "button"; toileTrait("chevron", retour).style.transform = "scaleX(-1)"; el("span", "", retour, "Retour");
     el("h2", "", haut, "Homelab");
     var onglets = el("div", "hl-onglets", boite);
     var corps = el("div", "hl-corps", boite);
@@ -29794,7 +29814,7 @@
   // « Rouvrir » (le plan gardé, les données relues, sans rappeler Mistral), « Épingler » (vers l'accueil),
   // « Refaire avec Igor » (la même question, un nouveau tour), « Oublier ». Un appui long épingle aussi.
   var TOILE_RECENTS_CSS = [
-    ".tiroir .tete { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }",
+    ".tiroir .tete { display: flex; align-items: center; justify-content: space-between; min-height: 80px; margin-bottom: 26px; } .ecrans .tiroir .tete h2 { " + TOILE_TITRE_PANNEAU + " font-size: 52px; }",
     // La matière (croquis 175) : le tiroir est la feuille du bas commune, chaque récent une carte en relief.
     // Sa liste passe derrière la barre en s'effaçant (jamais d'arête) : une bande collante au bas du tiroir, peinte de
     // la feuille, pleine sous la barre et fondue sur 64 px au-dessus ; elle tient lieu de marge basse.
@@ -29803,7 +29823,7 @@
     // « Rouvrir » est la seule action pleine d'un récent (ambre : le rouge reste à Igor) ; « Désépingler » est choisi.
     ".tiroir button.g { border-radius: 36px; " + MATIERE.pilule + " } .tiroir button.g.rouge { " + MATIERE.principal + " } .tiroir button.g.on { " + MATIERE.choisi + " }",
     ".tiroir .rec { padding: 22px 26px; margin-bottom: 26px; " + MATIERE.carte + " }",
-    ".tiroir .rec .q { font-size: 30px; } .tiroir .rec .s { color: var(--t-dim); font-size: 22px; margin: 6px 0 12px; }",
+    ".tiroir .rec .q { font: 300 36px/1.25 var(--t-font); } .tiroir .rec .s { color: var(--t-dim); font-size: 22px; margin: 6px 0 12px; }",
     ".tiroir .rec .bt { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }",
     ".tiroir .rec.epingle { border-color: rgba(var(--t-c-ambre), .5); }"
   ].join("\n");
@@ -30513,10 +30533,10 @@
     ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: var(--t-card); background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--t-card), var(--t-card2)) 28px); padding: 28px 0 24px; margin-top: -16px; margin-bottom: -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
     ".explorer .feuille .fiche { display: flex; flex-direction: column; gap: 16px; }",
     ".explorer .feuille .tete { display: flex; align-items: flex-start; gap: 18px; }",
-    ".explorer .feuille .tete .ic { flex: none; width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--t-blue); color: var(--t-choisi-fg); font-size: 30px; font-weight: 600; font-family: var(--t-num); }",
+    ".explorer .feuille .tete .ic { flex: none; width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--t-blue); color: var(--t-choisi-fg); font-size: 38px; }",
     ".explorer .feuille .tete .ic.lieu { background: var(--t-amber); }",
     ".explorer .feuille .tete .tx { flex: 1; min-width: 0; } .explorer .feuille .tete .n { font-size: 40px; line-height: 1.1; } .explorer .feuille .tete .s { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
-    ".explorer .feuille .tete .x { flex: none; width: 88px; height: 88px; border-radius: 50%; font-size: 44px; line-height: 1; " + MATIERE.rond + " }",
+    ".explorer .feuille .tete .x { flex: none; width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: 34px; " + MATIERE.rond + " }",
     ".explorer .feuille .sec { font-size: 19px; " + MATIERE.etiquette + " display: flex; justify-content: space-between; gap: 12px; }",
     ".explorer .feuille .alertes { display: flex; flex-direction: column; gap: 8px; }",
     ".explorer .feuille .alerte { " + MATIERE.actif + " color: var(--t-fg); border-radius: 16px; padding: 12px 16px; font-size: 23px; }",
@@ -30546,7 +30566,7 @@
     ".explorer .autres { display: flex; gap: 12px; flex-wrap: wrap; } .explorer .autres button { height: 72px; padding: 0 20px; font-size: 23px; border-radius: 36px; " + MATIERE.puce + " color: var(--t-fg); display: inline-flex; gap: 8px; align-items: center; } .explorer .autres button.on { " + MATIERE.choisi + " }",
     ".explorer .sansguide { color: var(--t-mute); font-size: 21px; }",
     ".explorer .feuille .etat { color: var(--t-dim); font-size: 22px; min-height: 26px; }",
-    ".explorer .feuille.vig { max-height: 420px; padding: 16px 22px 18px; } .explorer .feuille.vig .fiche { gap: 10px; } .explorer .feuille.vig .tete .n { font-size: 32px; } .explorer .feuille.vig .tete .s { font-size: 21px; } .explorer .feuille.vig .tete .x { width: 64px; height: 64px; font-size: 36px; }",
+    ".explorer .feuille.vig { max-height: 420px; padding: 16px 22px 18px; } .explorer .feuille.vig .fiche { gap: 10px; } .explorer .feuille.vig .tete .n { font-size: 32px; } .explorer .feuille.vig .tete .s { font-size: 21px; } .explorer .feuille.vig .tete .x { width: 64px; height: 64px; font-size: 28px; }",
     ".explorer .feuille.vig .actions { flex-wrap: wrap; gap: 10px; } .explorer .feuille.vig .actions button { height: 64px; min-width: 56px; font-size: 22px; padding: 0 18px; flex: 1 1 auto; }",
     ".explorer .feuille .tete .ic.pic { " + MATIERE.creux + " } .explorer .feuille.vig .tete .ic { width: 56px; height: 56px; border-radius: 16px; } .explorer .feuille.vig .avis { font-size: 22px; } .explorer .feuille.vig .prix { max-height: 120px; overflow: hidden; }"
   ].join("\n");
@@ -30582,12 +30602,12 @@
   }
   function exTete(f, ic, nom, sous, fermer, ctx, croix, pt) {
     var t = el("div", "tete", f);
-    if (ic === "lieu") exPictoLieu(t, pt); else el("div", "ic", t, ic === "trajet" ? "→" : "M");
+    if (ic === "lieu") exPictoLieu(t, pt); else { var pi = el("div", "ic", t); toileTrait(ic === "trajet" ? "fleche" : "bus", pi); }
     var tx = el("div", "tx", t);
     el("div", "n", tx, nom);
     var s = el("div", "s", tx, sous || "");
     var dessous = !croix && !!(ctx && ctx.profondeur && ctx.profondeur() > 1);
-    var x = el("button", "x", t, dessous ? "‹" : "×"); x.type = "button"; x.setAttribute("aria-label", croix || (dessous ? "Revenir à la feuille précédente" : "Fermer"));
+    var x = el("button", "x", t); x.type = "button"; toileTrait(dessous ? "chevron" : "croix", x); if (dessous) x.firstChild.style.transform = "scaleX(-1)"; x.setAttribute("aria-label", croix || (dessous ? "Revenir à la feuille précédente" : "Fermer"));
     x.addEventListener("click", function (e) { e.stopPropagation(); fermer(); });
     t.addEventListener("click", function () { if (ctx && ctx.replier) ctx.replier(); });
     return s;
@@ -31117,10 +31137,10 @@
     ".explorer .sans { position: absolute; inset: 0; display: grid; place-items: center; color: var(--t-mute); font-size: 28px; background: var(--t-fond); }",
     ".explorer .bas-ex { position: absolute; left: 24px; right: 24px; bottom: 12px; z-index: 6; display: flex; flex-direction: column; gap: 12px; }",
     ".explorer .poignee { display: flex; gap: 12px; } .explorer .poignee button { height: 80px; border-radius: var(--t-r-bloc); " + MATIERE.flottant + " font-size: 26px; }",
-    ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; font-style: normal; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
-    ".explorer .poignee .fermer-res { flex: none; width: 88px; font-size: 40px; line-height: 1; }",
+    ".explorer .poignee .plier { flex: 1; min-width: 0; padding: 0 26px; display: flex; align-items: center; gap: 16px; text-align: left; } .explorer .poignee .plier i { flex: none; display: grid; font-size: 30px; color: var(--t-amber); } .explorer .poignee .plier i svg { transform: rotate(90deg); } .explorer .poignee .plier span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .explorer .poignee .plier small { flex: none; color: var(--t-dim); font-size: 22px; }",
+    ".explorer .poignee .fermer-res { flex: none; width: 88px; display: grid; place-items: center; padding: 0; font-size: 32px; }",
     ".explorer .filtre-lieux { position: absolute; right: 24px; bottom: 360px; width: 560px; z-index: 30; " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 18px 22px; } .explorer .filtre-lieux .ft { display: flex; align-items: center; gap: 12px; font-size: 28px; margin-bottom: 16px; } .explorer .filtre-lieux .ft b { flex: 1; font-weight: 600; }",
-    ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; font-size: 24px; padding: 0 22px; " + MATIERE.pilule + " } .explorer .filtre-lieux .fx { width: 64px; padding: 0; font-size: 36px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; " + MATIERE.puce + " } .explorer .filtre-lieux .fg button.on { " + MATIERE.choisi + " } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
+    ".explorer .filtre-lieux button { min-height: 64px; border-radius: 32px; font-size: 24px; padding: 0 22px; " + MATIERE.pilule + " } .explorer .filtre-lieux .fx { width: 64px; padding: 0; display: grid; place-items: center; font-size: 28px; } .explorer .filtre-lieux .fg { display: flex; flex-wrap: wrap; gap: 10px; } .explorer .filtre-lieux .fg button { display: inline-flex; align-items: center; gap: 10px; " + MATIERE.puce + " } .explorer .filtre-lieux .fg button.on { " + MATIERE.choisi + " } .explorer .filtre-lieux .fg i { width: 18px; height: 18px; border-radius: 50%; }",
     ".explorer .bas-ex.replie .feuille, .explorer .bas-ex.replie .resultats { display: none; }",
     ".explorer .resultats { " + MATIERE.flottantDense + " border-radius: var(--t-r-bloc); padding: 14px 18px; max-height: 760px; overflow-y: auto; }",
     ".explorer .resultats .t { font-size: 19px; " + MATIERE.etiquette + " margin: 8px 4px 12px; }",
@@ -31134,7 +31154,7 @@
     ".explorer .cherche textarea { flex: 1; height: 60px; resize: none; border: 0; background: transparent; color: var(--t-fg); font: 28px var(--t-font); padding: 14px 18px; outline: none; }",
     ".explorer .cherche textarea::placeholder { color: var(--t-dim); }",
     ".explorer .cherche button { height: 72px; min-width: 140px; border-radius: 36px; font-size: 26px; font-weight: 500; " + MATIERE.principal + " }",
-    ".explorer .cherche button.eff { min-width: 72px; " + MATIERE.rond + " box-shadow: none; color: var(--t-dim); }"
+    ".explorer .cherche button.eff[hidden] { display: none; } .explorer .cherche button.eff { min-width: 72px; padding: 0; display: grid; place-items: center; font-size: 28px; " + MATIERE.rond + " box-shadow: none; color: var(--t-dim); }"
   ].join("\n") + "\n" + EXPLORER_FICHES_CSS + "\n" + EXPLORER_PLUS_CSS;
   var TOILE_RACCOURCIS = [
     ["Transports", ARRETS_MUR],
@@ -31156,14 +31176,14 @@
     var tPasse = el("div", "t", gauche, "Près de la maison"), dPasse = el("div", "d", gauche);
     var toutVoir = el("button", "", passe, "Tout voir ›"); toutVoir.type = "button"; toutVoir.hidden = true;
     var pastille = el("button", "trajet-pastille", haut); pastille.type = "button"; pastille.hidden = true;
-    el("i", "", pastille, "→"); var pastilleTx = el("span", "", pastille);
+    toileTrait("fleche", el("i", "", pastille)); var pastilleTx = el("span", "", pastille);
     var cadre = el("div", "carte-mur", pan);
     var bas = el("div", "bas-ex", pan);
     bas.setAttribute("data-clavier-zone", "");
     var poignee = el("div", "poignee", bas); poignee.hidden = true;
     var plier = el("button", "plier", poignee); plier.type = "button";
-    var plierI = el("i", "", plier, "▾"), plierTx = el("span", "", plier), plierAide = el("small", "", plier);
-    var fermerRes = el("button", "fermer-res", poignee, "×"); fermerRes.type = "button"; fermerRes.setAttribute("aria-label", "Fermer les résultats");
+    var plierI = toileTrait("chevron", el("i", "", plier)), plierTx = el("span", "", plier), plierAide = el("small", "", plier);
+    var fermerRes = el("button", "fermer-res", poignee); fermerRes.type = "button"; toileTrait("croix", fermerRes); fermerRes.setAttribute("aria-label", "Fermer les résultats");
     var feuille = el("div", "feuille", bas); feuille.hidden = true;
     var resultats = el("div", "resultats", bas); resultats.hidden = true;
     var racc = el("div", "raccourcis", bas);
@@ -31171,7 +31191,7 @@
     var champ = el("textarea", "", cherche);
     champ.setAttribute("inputmode", "none"); champ.setAttribute("rows", "1"); champ.setAttribute("maxlength", "80");
     champ.setAttribute("placeholder", "Chercher un lieu, un arrêt, une adresse"); champ.setAttribute("aria-label", "Chercher un lieu");
-    var be = el("button", "eff", cherche, "×"); be.type = "button"; be.setAttribute("aria-label", "Effacer la recherche"); be.hidden = true;
+    var be = el("button", "eff", cherche); be.type = "button"; toileTrait("croix", be); be.setAttribute("aria-label", "Effacer la recherche"); be.hidden = true;
     var bc = el("button", "", cherche, "Chercher"); bc.type = "button";
     var carte = null, hass = null, envoiPermis = false, visible = false, passA = 0, arretProche = null, ecoute = false, seq = 0;
     // La pile des feuilles (le dessus est montré), la feuille repliée ou non, le trajet gardé, l'heure du départ de l'écran.
@@ -31283,7 +31303,7 @@
       var tete = el("div", "ft", filtre); el("b", "", tete, "Lieux sur la carte");
       var tout = el("button", "tout", tete, aucune ? "Tout afficher" : "Tout masquer"); tout.type = "button";
       tout.addEventListener("click", function () { surCarte.regler(null, aucune); dessinerFiltre(); });
-      var x = el("button", "fx", tete, "×"); x.type = "button"; x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", function () { filtre.hidden = true; });
+      var x = el("button", "fx", tete); x.type = "button"; toileTrait("croix", x); x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", function () { filtre.hidden = true; });
       var g = el("div", "fg", filtre);
       fam.forEach(function (f) {
         var b = el("button", f.on ? "on" : "", g); b.type = "button"; b.setAttribute("aria-pressed", f.on ? "true" : "false");
@@ -31349,7 +31369,7 @@
       poignee.hidden = !n;
       bas.classList.toggle("replie", !!n && replie);
       if (!n) return;
-      plierI.textContent = replie ? "▴" : "▾";
+      plierI.style.transform = replie ? "rotate(-90deg)" : "";
       plierTx.textContent = replie ? titreDe(n) : "Voir la carte";
       plierAide.textContent = replie ? "Rouvrir" : "";
       plier.setAttribute("aria-expanded", replie ? "false" : "true");
@@ -31737,19 +31757,19 @@
     // barre jusqu'en bas et s'efface vers le haut sur 64 px. Rien ne réapparaît sous la barre ni autour d'elle, et la
     // fin du contenu s'arrête au-dessus du fondu.
     ".ecran-b2 { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: 0; box-sizing: border-box; z-index: 110; background: var(--t-fond); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; " + mouvementEntree("m-page") + " --igor-zoom: 2; }",
-    ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 22px 40px 12px; min-height: 104px; }",
-    ".ecran-b2 .entete .nom { font-size: 40px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".ecran-b2 .entete { flex: none; display: flex; align-items: center; gap: 18px; padding: 40px 48px 20px; min-height: 92px; }",
+    ".ecran-b2 .entete .nom { " + TOILE_TITRE + " flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".ecran-b2 .entete .dit { color: var(--t-dim); font-size: 24px; }",
     ".ecran-b2::after { height: calc(var(--barre-h) + 64px); margin-top: calc(-1 * (var(--barre-h) + 64px)); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 64px); mask-image: linear-gradient(to bottom, transparent, #000 64px); }",
-    ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 40px 24px; display: flex; flex-direction: column; gap: 28px; touch-action: pan-y; }",
+    ".ecran-b2 .corps { flex: 1 0 auto; min-height: 0; overflow: visible; padding: 8px 48px 24px; display: flex; flex-direction: column; gap: 28px; touch-action: pan-y; }",
     ".ecran-b2 .bloc { padding: 26px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
     ".ecran-b2 .bloc > .t { font-size: 19px; " + MATIERE.etiquette + " }",
-    ".ecran-b2 .grand { font-size: 36px; line-height: 1.25; }",
+    ".ecran-b2 .grand { font: 300 44px/1.25 var(--t-font); }",
     ".ecran-b2 .moyen { font-size: 28px; color: var(--t-dim); }",
     ".ecran-b2 .rangee { display: flex; flex-wrap: wrap; gap: 14px; }",
     ".ecran-b2 .rangee { gap: 18px; } .ecran-b2 .rangee button, .ecran-b2 .bas button { font-size: 27px; font-weight: 500; padding: 0 30px; min-height: 88px; border-radius: 44px; " + MATIERE.pilule + " }",
     ".ecran-b2 button.fort { font-weight: 600; " + MATIERE.principal + " }",
-    ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 40px calc(var(--barre-h) + 76px); }",
+    ".ecran-b2 .bas { flex: none; display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 48px calc(var(--barre-h) + 76px); }",
     ".ecran-b2 .bas button { flex: 1 1 auto; padding: 0 22px; } .ecran-b2 .bas button.fort { " + MATIERE.pilule + " }",
     ".ecran-b2 .piece-b2 { min-height: 120px; }",
     ".ecran-b2 .chrono { font-size: 72px; " + MATIERE.num + " }",
@@ -31762,6 +31782,7 @@
     ".ecran-b2 .saisie { gap: 18px; } .ecran-b2 .saisie button { flex: none; min-width: 150px; min-height: 96px; padding: 0 26px; font-size: 27px; border-radius: var(--t-r-bloc); }",
     ".ecran-b2 .saisie textarea { flex: 1; font: inherit; font-size: 30px; border-radius: var(--t-r-bloc); padding: 14px 24px; min-height: 96px; resize: none; outline: none; user-select: text; -webkit-user-select: text; " + MATIERE.champ + " } .ecran-b2 .saisie textarea::placeholder { color: var(--t-mute); }",
     ".ecran-b2 .etat-b2 { color: var(--t-dim); font-size: 24px; min-height: 30px; }",
+    ".ecran-b2 .corps > .etat-b2:empty { display: none; }",
     ".ecran-b2 .etat-b2.err { color: var(--t-amber); }",
     ".ecran-b2 .note-r { font-size: 26px; } .ecran-b2 .note-r b { color: var(--t-amber); font-weight: 600; }",
     // La musique seule sur la toile prend toute la hauteur (croquis 132, A : la grande pochette).
@@ -32193,7 +32214,7 @@
     ".accueil .bas .mini-acc .ti { font: 500 26px/32px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .ar { font-size: 22px; line-height: 32px; color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".accueil .bas .mini-acc .cercle { flex: none; width: 72px; height: 72px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 30px; " + MATIERE.rond + " }",
-    ".musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .musique-b2 .tuile-m .poch .note svg { width: 40%; height: 40%; fill: currentColor; }",
+    ".musique-b2 .tuile-m .poch .note { display: grid; place-items: center; color: var(--t-red); } .musique-b2 .tuile-m .poch .note svg.i-t { font-size: 84px; stroke-width: 1.4; }",
     ".musique-b2 .puces-b2 { display: flex; gap: 12px; flex-wrap: wrap; }",
     ".musique-b2 .puces-b2 button { min-height: 64px; padding: 0 26px; font-size: 24px; font-weight: 500; border-radius: 32px; " + MATIERE.puce + " }",
     ".musique-b2 .puces-b2 button.on { " + MATIERE.choisi + " }",
@@ -32224,7 +32245,11 @@
     var base = function () { return toile.api + "/toile/musique"; };
     var cible = null; // l'enceinte choisie sur l'écran (sinon celle du site)
     // Sans pochette : une note de musique, dans la palette d'Igor.
-    function note(p) { var s = el("span", "note", p); s.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z'/></svg>"; return s; }
+    // Les commandes de la pièce musique, au trait sur le mur (la pièce est partagée : ailleurs, elle garde les siennes).
+    ["precedent", "suivant", "lecture", "pause", "aleatoire", "repetition", "repetitionUn"].forEach(function (n) {
+      B2_ICONES[n] = toileTraitSvg(n).replace("<svg ", "<svg style='fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round' ");
+    });
+    function note(p) { var s = el("span", "note", p); toileTrait("note", s); return s; }
     function pochette(parent, url, trait) {
       var vide = trait ? function (p) { toileTrait(trait, el("span", "note", p)); } : note;
       var p = el("span", "poch", parent);
@@ -32435,8 +32460,8 @@
     ".fenetres { position: absolute; left: 0; right: 0; top: 0; bottom: var(--barre-h); z-index: 75; pointer-events: none; overflow: hidden; }",
     ".fenetre { position: absolute; pointer-events: auto; display: flex; flex-direction: column; " + MATIERE.flottantDense + " border-radius: var(--t-r-carte); overflow: hidden; }",
     ".fenetre .barre-f { flex: none; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 8px 0 24px; touch-action: none; cursor: grab; background: transparent; border-bottom: 1px solid var(--t-line); }",
-    ".fenetre .titre-f { flex: 1; min-width: 0; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); font-size: 40px; line-height: 1; }",
+    ".fenetre .titre-f { flex: 1; min-width: 0; font: 300 34px/1.3 var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".fenetre .fermer-f { flex: none; width: 64px; height: 64px; border-radius: 50%; background: transparent; color: var(--t-dim); display: grid; place-items: center; padding: 0; font-size: 32px; }",
     ".fenetre .corps { flex: 1; min-height: 0; padding: 12px 24px 20px; display: flex; flex-direction: column; overflow: auto; --igor-zoom: 2; --schema-hmax: none; --schema-h: 100%; }",
     ".fenetre .corps > * { flex: 1; min-height: 0; }",
     ".fenetre .p-boutons { flex: none; padding: 0 24px 20px; --igor-zoom: 2; }",
@@ -32444,10 +32469,9 @@
     ".fenetre .coin-f::after { content: ''; position: absolute; right: 12px; bottom: 12px; width: 22px; height: 22px; border-right: 4px solid var(--t-mute); border-bottom: 4px solid var(--t-mute); border-radius: 0 0 8px 0; }",
     ".zone-f { position: absolute; z-index: 2; pointer-events: none; border: 3px dashed var(--t-blue); background: rgba(var(--t-c-bleu), .12); border-radius: var(--t-r-carte); }",
     ".corbeille { position: absolute; z-index: 3; right: 40px; bottom: 40px; width: 150px; height: 150px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; " + MATIERE.flottant + " color: var(--t-dim); font-size: 22px; pointer-events: none; }",
-    ".corbeille svg { width: 54px; height: 54px; fill: currentColor; }",
+    ".corbeille svg.i-t { font-size: 54px; }",
     ".corbeille.sur { " + MATIERE.danger + " }"
   ].join("\n");
-  var TOILE_FENETRES_POUBELLE = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z'/></svg>";
 
   function toileFenetreNombre(v, defaut) { return typeof v === "number" && isFinite(v) ? v : defaut; }
 
@@ -32534,7 +32558,7 @@
       cadre.dataset.type = String(piece.type || "");
       var barre = el("div", "barre-f", cadre);
       el("span", "titre-f", barre, String(titre || piece.titre || piece.type || "").slice(0, 60));
-      var croix = el("button", "fermer-f", barre, "×"); croix.type = "button";
+      var croix = el("button", "fermer-f", barre); croix.type = "button"; toileTrait("croix", croix);
       croix.setAttribute("aria-label", "Fermer la fenêtre");
       var corps = el("div", "corps", cadre);
       var noeud = null;
@@ -32694,7 +32718,7 @@
     montrerCorbeille() {
       if (this.corbeille) return;
       this.corbeille = el("div", "corbeille", this.racine);
-      this.corbeille.innerHTML = TOILE_FENETRES_POUBELLE;
+      this.corbeille.innerHTML = toileTraitSvg("poubelle");
       el("span", "", this.corbeille, "Corbeille");
     }
     ranger_corbeille() { if (this.corbeille) { this.corbeille.remove(); this.corbeille = null; } }
@@ -33892,24 +33916,7 @@
   // `GET /meteo?lieu=maison` (site/meteo/contrat.ts), lu par l'API du propriétaire du mur (/moi, clé présente).
   // En-tête, phrase, vigilance, pluie des deux heures, prochaines heures, jours, qualité de l'air, pollens, mesures,
   // sources. Rien que des nœuds et du texte (textContent) : aucune donnée du serveur ne passe par innerHTML.
-  // Les pictogrammes du ciel : la famille « Doux » d'Igor (meteo-doux.js, croquis 166) depuis le lot de décembre 2026 ;
-  // les tracés MDI ci-dessous (@mdi/js, licence Apache 2.0) ne servent plus au mur et restent pour qui les appelle encore.
-  var METEO_MUR_ICONES = {
-    soleil: "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",
-    lune: "M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z",
-    peu: "M12.74,5.47C15.1,6.5 16.35,9.03 15.92,11.46C17.19,12.56 18,14.19 18,16V16.17C18.31,16.06 18.65,16 19,16A3,3 0 0,1 22,19A3,3 0 0,1 19,22H6A4,4 0 0,1 2,18A4,4 0 0,1 6,14H6.27C5,12.45 4.6,10.24 5.5,8.26C6.72,5.5 9.97,4.24 12.74,5.47M11.93,7.3C10.16,6.5 8.09,7.31 7.31,9.07C6.85,10.09 6.93,11.22 7.41,12.13C8.5,10.83 10.16,10 12,10C12.7,10 13.38,10.12 14,10.34C13.94,9.06 13.18,7.86 11.93,7.3M13.55,3.64C13,3.4 12.45,3.23 11.88,3.12L14.37,1.82L15.27,4.71C14.76,4.29 14.19,3.93 13.55,3.64M6.09,4.44C5.6,4.79 5.17,5.19 4.8,5.63L4.91,2.82L7.87,3.5C7.25,3.71 6.65,4.03 6.09,4.44M18,9.71C17.91,9.12 17.78,8.55 17.59,8L19.97,9.5L17.92,11.73C18.03,11.08 18.05,10.4 18,9.71M3.04,11.3C3.11,11.9 3.24,12.47 3.43,13L1.06,11.5L3.1,9.28C3,9.93 2.97,10.61 3.04,11.3M19,18H16V16A4,4 0 0,0 12,12A4,4 0 0,0 8,16H6A2,2 0 0,0 4,18A2,2 0 0,0 6,20H19A1,1 0 0,0 20,19A1,1 0 0,0 19,18Z",
-    nuage: "M6,19A5,5 0 0,1 1,14A5,5 0 0,1 6,9C7,6.65 9.3,5 12,5C15.43,5 18.24,7.66 18.5,11.03L19,11A4,4 0 0,1 23,15A4,4 0 0,1 19,19H6M19,13H17V12A5,5 0 0,0 12,7C9.5,7 7.45,8.82 7.06,11.19C6.73,11.07 6.37,11 6,11A3,3 0 0,0 3,14A3,3 0 0,0 6,17H19A2,2 0 0,0 21,15A2,2 0 0,0 19,13Z",
-    bruine: "M12.75,4.47C15.1,5.5 16.35,8.03 15.92,10.46C17.19,11.56 18,13.19 18,15V15.17C18.31,15.06 18.65,15 19,15A3,3 0 0,1 22,18A3,3 0 0,1 19,21H17C17,21 16,21 16,20C16,19 17,19 17,19H19A1,1 0 0,0 20,18A1,1 0 0,0 19,17H16V15A4,4 0 0,0 12,11A4,4 0 0,0 8,15H6A2,2 0 0,0 4,17A2,2 0 0,0 6,19H7C7,19 8,19 8,20C8,21 7,21 7,21H6A4,4 0 0,1 2,17A4,4 0 0,1 6,13H6.27C5,11.45 4.6,9.24 5.5,7.25C6.72,4.5 9.97,3.24 12.75,4.47M11.93,6.3C10.16,5.5 8.09,6.31 7.31,8.07C6.85,9.09 6.93,10.22 7.41,11.13C8.5,9.83 10.16,9 12,9C12.7,9 13.38,9.12 14,9.34C13.94,8.06 13.18,6.86 11.93,6.3M13.55,2.63C13,2.4 12.45,2.23 11.88,2.12L14.37,0.82L15.27,3.71C14.76,3.29 14.19,2.93 13.55,2.63M6.09,3.44C5.6,3.79 5.17,4.19 4.8,4.63L4.91,1.82L7.87,2.5C7.25,2.71 6.65,3.03 6.09,3.44M18,8.71C17.91,8.12 17.78,7.55 17.59,7L19.97,8.5L17.92,10.73C18.03,10.08 18.05,9.4 18,8.71M3.04,10.3C3.11,10.9 3.25,11.47 3.43,12L1.06,10.5L3.1,8.28C3,8.93 2.97,9.61 3.04,10.3M12,18.91C12.59,19.82 13,20.63 13,21A1,1 0 0,1 12,22A1,1 0 0,1 11,21C11,20.63 11.41,19.82 12,18.91M12,15.62C12,15.62 9,19 9,21A3,3 0 0,0 12,24A3,3 0 0,0 15,21C15,19 12,15.62 12,15.62Z",
-    pluie: "M6,14.03A1,1 0 0,1 7,15.03C7,15.58 6.55,16.03 6,16.03C3.24,16.03 1,13.79 1,11.03C1,8.27 3.24,6.03 6,6.03C7,3.68 9.3,2.03 12,2.03C15.43,2.03 18.24,4.69 18.5,8.06L19,8.03A4,4 0 0,1 23,12.03C23,14.23 21.21,16.03 19,16.03H18C17.45,16.03 17,15.58 17,15.03C17,14.47 17.45,14.03 18,14.03H19A2,2 0 0,0 21,12.03A2,2 0 0,0 19,10.03H17V9.03C17,6.27 14.76,4.03 12,4.03C9.5,4.03 7.45,5.84 7.06,8.21C6.73,8.09 6.37,8.03 6,8.03A3,3 0 0,0 3,11.03A3,3 0 0,0 6,14.03M12,14.15C12.18,14.39 12.37,14.66 12.56,14.94C13,15.56 14,17.03 14,18C14,19.11 13.1,20 12,20A2,2 0 0,1 10,18C10,17.03 11,15.56 11.44,14.94C11.63,14.66 11.82,14.4 12,14.15M12,11.03L11.5,11.59C11.5,11.59 10.65,12.55 9.79,13.81C8.93,15.06 8,16.56 8,18A4,4 0 0,0 12,22A4,4 0 0,0 16,18C16,16.56 15.07,15.06 14.21,13.81C13.35,12.55 12.5,11.59 12.5,11.59",
-    forte: "M9,12C9.53,12.14 9.85,12.69 9.71,13.22L8.41,18.05C8.27,18.59 7.72,18.9 7.19,18.76C6.65,18.62 6.34,18.07 6.5,17.54L7.78,12.71C7.92,12.17 8.47,11.86 9,12M13,12C13.53,12.14 13.85,12.69 13.71,13.22L11.64,20.95C11.5,21.5 10.95,21.8 10.41,21.66C9.88,21.5 9.56,20.97 9.7,20.43L11.78,12.71C11.92,12.17 12.47,11.86 13,12M17,12C17.53,12.14 17.85,12.69 17.71,13.22L16.41,18.05C16.27,18.59 15.72,18.9 15.19,18.76C14.65,18.62 14.34,18.07 14.5,17.54L15.78,12.71C15.92,12.17 16.47,11.86 17,12M17,10V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11C3,12.11 3.6,13.08 4.5,13.6V13.59C5,13.87 5.14,14.5 4.87,14.96C4.59,15.43 4,15.6 3.5,15.32V15.33C2,14.47 1,12.85 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12C23,13.5 22.2,14.77 21,15.46V15.46C20.5,15.73 19.91,15.57 19.63,15.09C19.36,14.61 19.5,14 20,13.72V13.73C20.6,13.39 21,12.74 21,12A2,2 0 0,0 19,10H17Z",
-    neige: "M6,14A1,1 0 0,1 7,15A1,1 0 0,1 6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14M7.88,18.07L10.07,17.5L8.46,15.88C8.07,15.5 8.07,14.86 8.46,14.46C8.85,14.07 9.5,14.07 9.88,14.46L11.5,16.07L12.07,13.88C12.21,13.34 12.76,13.03 13.29,13.17C13.83,13.31 14.14,13.86 14,14.4L13.41,16.59L15.6,16C16.14,15.86 16.69,16.17 16.83,16.71C16.97,17.24 16.66,17.79 16.12,17.93L13.93,18.5L15.54,20.12C15.93,20.5 15.93,21.15 15.54,21.54C15.15,21.93 14.5,21.93 14.12,21.54L12.5,19.93L11.93,22.12C11.79,22.66 11.24,22.97 10.71,22.83C10.17,22.69 9.86,22.14 10,21.6L10.59,19.41L8.4,20C7.86,20.14 7.31,19.83 7.17,19.29C7.03,18.76 7.34,18.21 7.88,18.07Z",
-    orage: "M6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14H7A1,1 0 0,1 8,15A1,1 0 0,1 7,16H6M12,11H15L13,15H15L11.25,22L12,17H9.5L12,11Z",
-    brouillard: "M3,15H13A1,1 0 0,1 14,16A1,1 0 0,1 13,17H3A1,1 0 0,1 2,16A1,1 0 0,1 3,15M16,15H21A1,1 0 0,1 22,16A1,1 0 0,1 21,17H16A1,1 0 0,1 15,16A1,1 0 0,1 16,15M1,12A5,5 0 0,1 6,7C7,4.65 9.3,3 12,3C15.43,3 18.24,5.66 18.5,9.03L19,9C21.19,9 22.97,10.76 23,13H21A2,2 0 0,0 19,11H17V10A5,5 0 0,0 12,5C9.5,5 7.45,6.82 7.06,9.19C6.73,9.07 6.37,9 6,9A3,3 0 0,0 3,12C3,12.35 3.06,12.69 3.17,13H1.1L1,12M3,19H5A1,1 0 0,1 6,20A1,1 0 0,1 5,21H3A1,1 0 0,1 2,20A1,1 0 0,1 3,19M8,19H21A1,1 0 0,1 22,20A1,1 0 0,1 21,21H8A1,1 0 0,1 7,20A1,1 0 0,1 8,19Z"
-  };
-  // Pictogrammes ajoutés (0.90.0) : grêle, vent, phénomène exceptionnel (dessins d'Igor, 24 × 24).
-  METEO_MUR_ICONES.grele = "M6,14A1,1 0 0,1 7,15A1,1 0 0,1 6,16A5,5 0 0,1 1,11A5,5 0 0,1 6,6C7,3.65 9.3,2 12,2C15.43,2 18.24,4.66 18.5,8.03L19,8A4,4 0 0,1 23,12A4,4 0 0,1 19,16H18A1,1 0 0,1 17,15A1,1 0 0,1 18,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H17V9A5,5 0 0,0 12,4C9.5,4 7.45,5.82 7.06,8.19C6.73,8.07 6.37,8 6,8A3,3 0 0,0 3,11A3,3 0 0,0 6,14M8 17a1.3 1.3 0 1 0 0 2.6A1.3 1.3 0 0 0 8 17zm4 2.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zM16 17a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z";
-  METEO_MUR_ICONES.vent = "M3 8h11.5A2.5 2.5 0 1 0 12 5.5h-2A4.5 4.5 0 1 1 14.5 10H3zm0 4h15.5a3.5 3.5 0 1 1-3.5 3.5h2a1.5 1.5 0 1 0 1.5-1.5H3zm0 4h8v2H3z";
-  METEO_MUR_ICONES.alerte = "M12 2 1 21h22zm-1 7h2v6h-2zm0 8h2v2h-2z";
+  // Les pictogrammes du ciel : la famille au trait du mur (toile-traits.js), comme la carte météo de l'accueil.
   // Les conditions de Home Assistant (weather.*) vers les mêmes pictogrammes que les codes WMO.
   var METEO_MUR_HA = { "sunny": "soleil", "clear-night": "lune", "partlycloudy": "peu", "cloudy": "nuage", "fog": "brouillard", "rainy": "pluie", "pouring": "forte",
     "lightning": "orage", "lightning-rainy": "orage", "snowy": "neige", "snowy-rainy": "neige", "hail": "grele", "windy": "vent", "windy-variant": "vent", "exceptional": "alerte" };
@@ -33917,7 +33924,7 @@
     // La matière (croquis 175, déduite de la carte météo de l'accueil : non dessinée) : le ciel et chaque rubrique
     // sont des cartes en relief, leur titre une étiquette, les mesures des tuiles, les échelles des creux fins. Une
     // vigilance est un verre teinté de sa couleur. Les marges de 40 px laissent la place des ombres.
-    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 36px 40px 96px; display: flex; flex-direction: column; gap: 30px; font-size: 24px; }",
+    ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 30px; font-size: 24px; }",
     // 0.94.0 : le ciel dessiné derrière la température (meteo-scene.js) ; la scène remplit le cadre, le texte passe devant.
     ".meteo-mur .m-hero { position: relative; flex: none; min-height: 400px; display: flex; align-items: flex-end; overflow: hidden; " + MATIERE.carte + " }",
     ".meteo-mur .m-hero > .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }",
@@ -33925,8 +33932,8 @@
     ".meteo-mur .m-tete { display: flex; align-items: center; gap: 28px; }",
     ".meteo-mur .m-temp { font-family: var(--t-num); font-size: 132px; font-weight: 300; line-height: 1; }",
     ".meteo-mur .m-ciel { display: flex; flex-direction: column; gap: 6px; } .meteo-mur .m-ciel b { font-size: 34px; font-weight: 500; } .meteo-mur .m-ciel span { color: var(--t-dim); font-size: 24px; }",
-    ".meteo-mur .m-tete svg { width: 120px; height: 120px; fill: var(--t-fg); margin-left: auto; }",
-    ".meteo-mur .m-phrase { font-size: 30px; line-height: 1.35; }",
+    ".meteo-mur svg.i-t { color: var(--t-fg); } .meteo-mur svg.i-t.eau { color: var(--t-blue); }",
+    ".meteo-mur .m-phrase { font: 300 38px/1.32 var(--t-font); }",
     ".meteo-mur .m-carte { padding: 26px 30px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
     ".meteo-mur .m-carte h3 { margin: 0; font-size: 19px; " + MATIERE.etiquette + " }",
     // L'orange d'une vigilance est sa couleur officielle (une donnée, pas une teinte du thème).
@@ -33936,10 +33943,10 @@
     ".meteo-mur .m-barres i { flex: 1; background: var(--t-line); border-radius: 6px 6px 2px 2px; min-height: 4px; transition: height 0.6s ease-out; } .meteo-mur .m-barres i.p { background: var(--t-blue); }",
     ".meteo-mur .m-legende { display: flex; justify-content: space-between; color: var(--t-dim); font-size: 19px; }",
     ".meteo-mur .m-heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 8px; }",
-    ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg { width: 48px; height: 48px; fill: var(--t-fg); }",
+    ".meteo-mur .m-heure { display: flex; flex-direction: column; align-items: center; gap: 6px; } .meteo-mur .m-heure svg.i-t { font-size: 42px; }",
     ".meteo-mur .m-heure .h { color: var(--t-dim); font-size: 20px; } .meteo-mur .m-heure .t { font-size: 28px; " + MATIERE.num + " font-weight: 400; } .meteo-mur .m-heure .pp { color: var(--t-blue); font-size: 19px; min-height: 23px; }",
     ".meteo-mur .m-jour { display: grid; grid-template-columns: 110px 52px 80px 70px 1fr 70px; align-items: center; gap: 12px; min-height: 64px; }",
-    ".meteo-mur .m-jour svg { width: 46px; height: 46px; fill: var(--t-fg); } .meteo-mur .m-jour .pp { color: var(--t-blue); font-size: 20px; }",
+    ".meteo-mur .m-jour svg.i-t { font-size: 40px; } .meteo-mur .m-jour .pp { color: var(--t-blue); font-size: 20px; }",
     ".meteo-mur .m-jour .mn { color: var(--t-dim); text-align: right; font-family: var(--t-num); } .meteo-mur .m-jour .mx { font-family: var(--t-num); }",
     ".meteo-mur .m-echelle { position: relative; height: 10px; border-radius: 5px; " + MATIERE.creuxFin + " } .meteo-mur .m-echelle i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, var(--t-blue), var(--t-amber)); }",
     ".meteo-mur .m-segs { display: flex; gap: 6px; } .meteo-mur .m-segs i { flex: 1; height: 12px; border-radius: 6px; " + MATIERE.creuxFin + " }",
@@ -33966,10 +33973,12 @@
       85: "Averses de neige", 86: "Averses de neige", 95: "Orage", 96: "Orage et grêle", 99: "Orage et grêle" };
     return t[c] || "";
   }
-  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…) ; `px` : la taille
-  // affichée (sous 32 px, la variante mini du croquis 166). Le pictogramme « Doux » (meteo-doux.js).
-  function meteoMurIcone(code, jour, parent, px) {
-    return meteoDouxSvg(meteoDouxCiel(code, jour), typeof px === "number" ? px : 48, parent);
+  // `code` : un code WMO (contrat météo d'Igor) ou une condition de Home Assistant (« partlycloudy »…). Le pictogramme
+  // au trait de la carte météo de l'accueil (toile-meteo-carte.js), bleu quand il tombe quelque chose.
+  function meteoMurIcone(code, jour, parent) {
+    var k = METEO_TRAITS[meteoDouxCiel(code, jour)] || "nuage", s = toileTrait(k, parent);
+    if (k === "pluie" || k === "neige" || k === "orage" || k === "grele") s.classList.add("eau");
+    return s;
   }
   function meteoMurHeure(ms) { var d = new Date(ms); return isFinite(d.getTime()) ? d.getHours() + " h" : ""; }
   function meteoMurHeureMin(v) {
@@ -34069,7 +34078,7 @@
       hs.forEach(function (h) {
         var x = el("div", "m-heure", grille);
         el("span", "h", x, meteoMurHeure(Number(h.t)));
-        meteoMurIcone(h.code, h.jour, x, 48);
+        meteoMurIcone(h.code, h.jour, x);
         el("span", "t", x, meteoMurDeg(h.temp));
         el("span", "pp", x, meteoMurNombre(h.pluieProba) >= 20 ? Math.round(h.pluieProba) + " %" : "");
       });
@@ -34085,7 +34094,7 @@
         var l = el("div", "m-jour", jc), date = String(j.date || "");
         var nom = date === cle(aujd) ? "Auj." : date === cle(demain) ? "Dem." : (function () { var d = new Date(date + "T12:00:00"); return isFinite(d.getTime()) ? METEO_MUR_JOURS[d.getDay()] : date; })();
         el("span", "", l, nom);
-        meteoMurIcone(j.code, true, l, 46);
+        meteoMurIcone(j.code, true, l);
         el("span", "pp", l, meteoMurNombre(j.pluieProba) >= 40 ? Math.round(j.pluieProba) + " %" : "");
         el("span", "mn", l, meteoMurDeg(j.min));
         var ech = el("div", "m-echelle", l), i = el("i", "", ech);
@@ -34176,15 +34185,15 @@
     // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque genre est une carte en relief, son titre
     // une étiquette, ses lignes séparées d'un filet ; « Mettre à jour » est une pilule en relief, « Tout mettre à jour »
     // l'action principale (ambre plein), « en cours » une pastille teintée de sarcelle.
-    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 36px 40px 96px; display: flex; flex-direction: column; gap: 28px; }",
+    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 28px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
     ".maj-mur .m-haut { display: flex; align-items: center; gap: 20px; min-height: 80px; }",
-    ".maj-mur .m-nombre { flex: 1; min-width: 0; font-size: 34px; }",
+    ".maj-mur .m-nombre { flex: 1; min-width: 0; font: 300 38px/1.2 var(--t-font); }",
     ".maj-mur button.tout-maj { height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
     ".maj-mur .m-groupe { padding: 26px 32px 10px; " + MATIERE.carte + " }",
     ".maj-mur .m-groupe h3 { margin: 0 0 8px; font-size: 19px; " + MATIERE.etiquette + " }",
     ".maj-mur .m-ligne { display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 10px 0; border-top: 1px solid var(--t-line); }",
     ".maj-mur .m-groupe h3 + .m-ligne { border-top: 0; }",
-    ".maj-mur .m-ligne > svg { flex: none; width: 36px; height: 36px; fill: var(--t-dim); }",
+    ".maj-mur .m-ligne > svg.i-t { font-size: 38px; color: var(--t-dim); }",
     ".maj-mur .m-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }",
     ".maj-mur .m-nom b { font-size: 30px; font-weight: 500; overflow-wrap: anywhere; }",
     ".maj-mur .m-nom span { font-size: 22px; color: var(--t-dim); overflow-wrap: anywhere; } .maj-mur .m-nom span i { font-style: normal; color: var(--t-green); }",
@@ -34196,7 +34205,7 @@
     ".maj-mur .m-dit { color: var(--t-dim); font-size: 24px; line-height: 1.35; } .maj-mur .m-dit.err { color: var(--t-amber); }",
     ".maj-mur .m-vide, .maj-mur .m-cle { color: var(--t-dim); font-size: 30px; padding: 40px 6px; line-height: 1.35; }",
     ".grille-tout button.ligne-maj { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 0 32px; font-size: 30px; text-align: left; " + MATIERE.tuile + " color: var(--t-fg); }",
-    ".grille-tout button.ligne-maj svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
+    ".grille-tout button.ligne-maj svg.i-t { font-size: 40px; color: var(--t-dim); }",
     ".grille-tout button.ligne-maj span { flex: 1; }",
     ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; font-size: 26px; line-height: 52px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".grille-tout button.ligne-maj b.zero { background: transparent; color: var(--t-dim); font-weight: 400; }"
@@ -34322,15 +34331,15 @@
     // graphique sont des puces (celle qui est choisie pleine et claire), la valeur en grand une carte en relief, chaque
     // valeur de la liste une tuile (celle qui est montrée est enfoncée, comme une machine ouverte de la Maison),
     // « Mes valeurs » une carte dont les lignes sont des boutons en relief et la recherche un champ en creux.
-    ".bourse-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 36px 40px 96px; display: flex; flex-direction: column; gap: 28px; }",
+    ".bourse-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
     ".bourse-mur .b-puces { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }",
     ".bourse-mur .b-puces .sep { width: 24px; }",
     ".bourse-mur .b-puces button { height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.puce + " }",
     ".bourse-mur .b-puces button.choisi { " + MATIERE.choisi + " }",
     ".bourse-mur .b-grand { padding: 28px 32px; display: flex; flex-direction: column; gap: 10px; " + MATIERE.carte + " }",
     ".bourse-mur .b-titre { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }",
-    ".bourse-mur .b-titre b { font-size: 38px; font-weight: 500; }",
-    ".bourse-mur .b-titre .cours { font: 500 44px var(--t-num); font-feature-settings: 'tnum'; }",
+    ".bourse-mur .b-titre b { font: 300 46px/1.2 var(--t-font); }",
+    ".bourse-mur .b-titre .cours { font: 300 56px var(--t-num); font-feature-settings: 'tnum'; }",
     ".bourse-mur .b-titre span:not(.cours) { font: 500 30px var(--t-num); }",
     ".bourse-mur .hausse { color: var(--t-green); } .bourse-mur .baisse { color: var(--t-red); } .bourse-mur .neutre { color: var(--t-dim); }",
     ".bourse-mur .b-etat { font-size: 22px; color: var(--t-dim); }",
@@ -34347,13 +34356,13 @@
     ".bourse-mur .b-vide { font-size: 30px; padding: 40px 6px; }",
     // « Mes valeurs » (croquis 138) : les favoris, à glisser par ≡ ou retirer par ✕ ; la recherche ; les plus suivis.
     ".bourse-mur .b-mes { padding: 28px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
-    ".bourse-mur .b-mes h3 { margin: 0; font: 500 32px var(--t-font, inherit); display: flex; justify-content: space-between; }",
+    ".bourse-mur .b-mes h3 { " + TOILE_TITRE_PANNEAU + " display: flex; justify-content: space-between; }",
     ".bourse-mur .b-mes h3 span { color: var(--t-dim); font-size: 26px; }",
     ".bourse-mur .b-fav { display: flex; align-items: center; gap: 18px; min-height: 88px; padding: 0 12px; border-radius: var(--t-r-bloc); font-size: 30px; touch-action: none; " + MATIERE.bouton + " }",
     ".bourse-mur .b-fav.tenu { outline: 2px solid var(--t-fg); }",
     ".bourse-mur .b-fav .poignee { width: 64px; height: 76px; display: grid; place-items: center; color: var(--t-dim); font-size: 34px; cursor: grab; }",
     ".bourse-mur .b-fav .nom, .bourse-mur .b-res .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".bourse-mur .b-fav button, .bourse-mur .b-res button { width: 76px; height: 76px; border-radius: 38px; font-size: 32px; padding: 0; " + MATIERE.rond + " }",
+    ".bourse-mur .b-fav button, .bourse-mur .b-res button { width: 76px; height: 76px; border-radius: 38px; display: grid; place-items: center; font-size: 30px; padding: 0; " + MATIERE.rond + " }",
     ".bourse-mur .b-cherche { font-family: inherit; height: 84px; border-radius: var(--t-r-bloc); font-size: 28px; padding: 0 26px; resize: none; line-height: 82px; outline: 0; " + MATIERE.champ + " } .bourse-mur .b-cherche::placeholder { color: var(--t-mute); }",
     ".bourse-mur .b-res { display: flex; align-items: center; gap: 18px; min-height: 84px; font-size: 28px; }",
     ".bourse-mur .b-res .det { color: var(--t-dim); font-size: 22px; }",
@@ -34532,7 +34541,7 @@
         var l = el("div", "b-fav", liste);
         var p = el("span", "poignee", l, "≡");
         el("span", "nom", l, nomDe(v));
-        var x = el("button", "", l, "✕"); x.type = "button"; x.setAttribute("aria-label", "Retirer " + nomDe(v));
+        var x = el("button", "", l); x.type = "button"; toileTrait("croix", x); x.setAttribute("aria-label", "Retirer " + nomDe(v));
         x.addEventListener("click", function () { enregistrer(etat.favoris.filter(function (_, k) { return k !== i; })); });
         // Glisser par la poignée : la ligne prend la place de celle qu'elle survole ; au lâcher, l'ordre s'écrit.
         p.addEventListener("pointerdown", function (ev) {
@@ -34588,7 +34597,7 @@
         var det = [r.place, r.type].filter(function (x) { return x; }).join(" · ");
         if (det) { el("br", "", n); el("span", "det", n, det); }
         var dedans = etat.favoris.indexOf(r.valeur) >= 0;
-        var plus = el("button", "", l, dedans ? "✓" : "+"); plus.type = "button";
+        var plus = el("button", "", l); plus.type = "button"; toileTrait(dedans ? "coche" : "plus", plus);
         plus.disabled = dedans || plein;
         plus.addEventListener("click", function () { ajouter(r.valeur); });
       });
@@ -34640,29 +34649,9 @@
   // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
   // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
   // verrou ou alarme : rien.
-  // Les pictogrammes des onglets : ceux du croquis 134 (0.90.0), pleins, sur 24 × 24 (règle de remplissage
-  // « evenodd » pour les jours : calendrier, notes, boussole…).
-  var ONGLETS_ICONES = {
-    maison: "M12 3 2 12h3v8h5v-6h4v6h5v-8h3z",
-    homelab: "M3 4h18v6H3zm0 10h18v6H3zM6 6v2h2V6zm0 10v2h2v-2z",
-    explorer: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.5 5.5-2.6 6.4-6.4 2.6 2.6-6.4z",
-    musique: "M9 3v11.3A3.5 3.5 0 1 0 11 17V8h7V3z",
-    meteo: "M7.5 18h10.5a3.75 3.75 0 0 0 .375-7.5 5.625 5.625 0 0 0-10.875-1.125A4.3125 4.3125 0 0 0 7.5 18z",
-    agenda: "M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3zm-2 7v10h14V9z",
-    notes: "M5 3h10l4 4v14H5zm2 6v2h10V9zm0 4v2h10v-2z",
-    rappels: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
-    fils: "M4 4h16v12H9l-5 4z",
-    memoire: "M12 2 2 7l10 5 10-5zM3.5 11 2 12l10 5 10-5-1.5-1L12 15zm0 5L2 17l10 5 10-5-1.5-1L12 20z",
-    sante: "M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z",
-    sport: "M9 2h6v2H9zM12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 3h2v5h-2z",
-    journaux: "M5 4h14v2H5zm0 4h14v2H5zm0 4h10v2H5zm0 4h14v2H5z",
-    couts: "M12 3C7 3 4 4.5 4 6.5v3C4 11.5 7 13 12 13s8-1.5 8-3.5v-3C20 4.5 17 3 12 3zM4 12v3c0 2 3 3.5 8 3.5s8-1.5 8-3.5v-3c0 2-3 3.5-8 3.5S4 14 4 12z",
-    reglages: "M3 6h10v2H3zm14 0h4v2h-4zM13 4h3v6h-3zM3 16h4v2H3zm8 0h10v2H11zM7 14h3v6H7z",
-    pages: "M3 4h18v16H3zm2 4v10h14V8z",
-    tout: "M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z",
-    maj: "M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z",
-    bourse: "M3 3h2v16h16v2H3zm4 12 4-5 3 3 5-7 1.6 1.2-6.4 9-3-3-2.6 3.3z"
-  };
+  // Les pictogrammes des onglets : ceux de la famille au trait (toile-traits.js).
+  var ONGLETS_ICONES = { maison: "maison", homelab: "serveur", explorer: "boussole", musique: "note", meteo: "nuage", agenda: "agenda", notes: "notes", rappels: "cloche",
+    fils: "bulle", memoire: "couches", sante: "coeur", sport: "chrono", journaux: "journal", couts: "depenses", reglages: "reglages", pages: "pages", tout: "grille", maj: "arrivee", bourse: "courbe" };
   // 0.94.0 : l'écran « Mises à jour » (toile-maj.js) n'est pas une tuile de la grille : sa ligne vient en bas de « Tout ».
   var ONGLET_MAJ = ["maj", "Mises à jour", null];
   // [id, libellé, page du site ou null (écran du mur)], dans l'ordre de la grille.
@@ -34680,42 +34669,30 @@
     // dessous ne se voit plus autour de la barre.
     // La grille « Tout » du croquis 134 : un écran au-dessus des autres (jusqu'à la barre), son titre et sa croix,
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
-    // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque tuile est une plaque en relief, son
-    // pictogramme dans un creux ; la croix est un rond en relief. Les marges de 40 px laissent la place des ombres.
-    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
+    // La langue du croquis 175 (non dessinée) : le titre fin de la Maison, des tuiles comme les raccourcis de l'accueil
+    // (un pictogramme au trait au-dessus du mot), la croix dans un rond en relief, les marges de 48 px.
+    ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 40px 48px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto; grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; " + mouvementEntree("m-panneau") + " }",
     ".grille-tout[hidden] { display: none; }",
-    ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0 0 0 4px; }",
-    ".grille-tout .g-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
-    ".grille-tout .g-tete h2 { margin: 0; flex: 1; font: 500 44px var(--t-num); }",
-    ".grille-tout .g-tete button { width: 80px; height: 80px; border-radius: 50%; font-size: 44px; line-height: 1; padding: 0; " + MATIERE.rond + " color: var(--t-dim); }",
-    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font-size: 34px; min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
-    ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: var(--t-r-bloc); color: var(--t-dim); flex: none; " + MATIERE.creux + " }",
-    ".grille-tout .tuile svg { width: 60px; height: 60px; fill: currentColor; }",
+    ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0; }",
+    ".grille-tout .g-tete h2 { flex: 1; " + TOILE_TITRE + " }",
+    ".grille-tout .g-tete button { width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; padding: 0; " + MATIERE.rond + " color: var(--t-dim); }",
+    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font: 500 29px/36px var(--t-font); min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
+    ".grille-tout .tuile .pic { display: grid; place-items: center; color: var(--t-dim); font-size: 62px; flex: none; }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; " + mouvementEntree("m-page") + " }",
     ".onglet-mur[hidden] { display: none; }",
-    ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 32px; }",
-    ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
-    ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 128px; padding: 28px 48px 20px; }",
+    ".onglet-mur .o-titre { " + TOILE_TITRE + " flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
     // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
     "div.onglet-mur > .o-corps { " + toileFonduDeux("28px", "64px") + " }",
     // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
-    ".onglet-mur > .o-corps > .panne { margin: 36px 40px 0; }",
+    ".onglet-mur > .o-corps > .panne { margin: 36px 48px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
     ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: transparent; color-scheme: normal; width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
     ".piece-onglet { display: flex; align-items: center; gap: 16px; padding: 16px 20px; font-size: 26px; }",
     ".piece-onglet button { min-height: 72px; padding: 0 26px; border-radius: 36px; font-size: 24px; font-weight: 500; " + MATIERE.pilule + " }"
   ].join("\n");
-  function ongletsSvg(id, parent) {
-    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
-    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    p.setAttribute("d", ONGLETS_ICONES[id] || ONGLETS_ICONES.tout);
-    p.setAttribute("fill-rule", "evenodd");
-    s.appendChild(p);
-    if (parent) parent.appendChild(s);
-    return s;
-  }
+  function ongletsSvg(id, parent) { return toileTrait(ONGLETS_ICONES[id] || "grille", parent); }
   function ongletDe(id) {
     for (var i = 0; i < ONGLETS_MUR.length; i++) if (ONGLETS_MUR[i][0] === id) return ONGLETS_MUR[i];
     return id === "maj" ? ONGLET_MAJ : null;
@@ -34733,14 +34710,13 @@
     var grille = el("div", "grille-tout", r); grille.hidden = true;
     grille.setAttribute("role", "dialog"); grille.setAttribute("aria-label", "Tous les onglets");
     var ecran = el("div", "onglet-mur", r); ecran.hidden = true;
-    var tete = el("div", "o-tete", ecran), icone = el("span", "", tete), titre = el("div", "o-titre", tete);
+    var tete = el("div", "o-tete", ecran), titre = el("div", "o-titre", tete);
     var fermerB = el("button", "o-fermer", tete, "Fermer"); fermerB.type = "button";
     var corps = el("div", "o-corps", ecran);
     var courant = null;
     var gTete = el("div", "g-tete", grille);
-    ongletsSvg("tout", gTete);
     el("h2", "", gTete, "Tout");
-    var gFermer = el("button", "g-fermer", gTete, "×"); gFermer.type = "button";
+    var gFermer = el("button", "g-fermer", gTete); gFermer.type = "button"; toileTrait("croix", gFermer);
     gFermer.setAttribute("aria-label", "Fermer");
     gFermer.addEventListener("click", function () { fermerGrille(); });
     ONGLETS_MUR.forEach(function (o) {
@@ -34807,7 +34783,7 @@
     // 0.90.2 : le titre de la page défile avec elle (il remonte d'autant que la page, puis laisse la place au contenu).
     function suivreDefilement(cadre) {
       var w; try { w = cadre.contentWindow; w.document; } catch (e) { return; }
-      var h = tete.offsetHeight || 104;
+      var h = tete.offsetHeight || 128;
       w.addEventListener("scroll", function (ev) {
         var t = ev.target, st = t && t.scrollingElement ? t.scrollingElement.scrollTop : t && typeof t.scrollTop === "number" ? t.scrollTop : (w.scrollY || 0);
         tete.style.marginTop = -Math.min(Math.max(0, st) * ONGLETS_ZOOM, h) + "px";
@@ -34818,7 +34794,6 @@
       toile.fermerTout();
       fermerGrille();
       corps.replaceChildren();
-      icone.replaceChildren(); ongletsSvg(o[0], icone);
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;
@@ -34876,7 +34851,7 @@
         var d = (p && p.donnees) || (p && p.ref) || {}, id = String(d.onglet || ""), o = ongletDe(id);
         var n = document.createElement("div"); n.className = "piece-onglet";
         if (!o) { el("span", "", n, "Cet onglet n'existe pas ici"); return n; }
-        ongletsSvg(o[0], n).style.cssText = "width:40px;height:40px;fill:currentColor";
+        ongletsSvg(o[0], n).style.fontSize = "40px";
         el("span", "", n, o[1]);
         // La Bourse s'ouvre sur la valeur, la période et le graphique demandés (croquis 137).
         var choix = o[0] === "bourse" ? { valeur: d.valeur, periode: d.periode, graphique: d.graphique } : null;

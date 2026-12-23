@@ -19,10 +19,10 @@
     // sous-onglets un segment en creux (celui qui est choisi voilé de clair), chaque carte du site une plaque en
     // relief. Les terres de « Monde » prennent la teinte de la matière (plus de brun). Le corps garde la place des
     // ombres et s'efface en haut et en bas.
-    ".homelab { --land: #48505d; --land-line: #8d96a3; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 32px 40px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
-    ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }",
-    ".homelab .hl-haut h2 { margin: 0; font-family: var(--t-font); font-weight: 500; font-size: 34px; color: var(--t-fg); flex: 1; }",
-    ".homelab .hl-retour { height: 72px; padding: 0 28px; font-size: 26px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".homelab { --land: #48505d; --land-line: #8d96a3; --land-w: 1.2; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 90; background: var(--t-fond); display: flex; flex-direction: column; padding: 40px 48px calc(var(--barre-h) + 16px); box-sizing: border-box; " + mouvementEntree("m-page") + " }",
+    ".homelab .hl-haut { flex: none; display: flex; align-items: center; gap: 18px; min-height: 92px; margin-bottom: 26px; }",
+    ".homelab .hl-haut h2 { " + TOILE_TITRE + " flex: 1; }",
+    ".homelab .hl-retour { order: 2; display: flex; align-items: center; gap: 12px; height: 80px; padding: 0 32px 0 24px; font-size: 26px; font-weight: 500; border-radius: 40px; " + MATIERE.pilule + " }",
     ".homelab .hl-onglets { flex: none; align-self: flex-start; display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; margin-bottom: 0; padding: 6px; border-radius: 40px; " + MATIERE.segment + " }",
     ".homelab .hl-onglets button { height: 64px; min-width: 64px; padding: 0 28px; font-size: 24px; font-weight: 500; border-radius: 32px; background: transparent; border: 0; box-shadow: none; color: var(--t-dim); }",
     ".homelab .hl-onglets button.on { " + MATIERE.segmentChoisi + " }",
@@ -39,7 +39,7 @@
     var boite = el("div", "homelab", parent);
     boite.hidden = true;
     var haut = el("div", "hl-haut", boite);
-    var retour = el("button", "hl-retour", haut, "‹ Retour"); retour.type = "button";
+    var retour = el("button", "hl-retour", haut); retour.type = "button"; toileTrait("chevron", retour).style.transform = "scaleX(-1)"; el("span", "", retour, "Retour");
     el("h2", "", haut, "Homelab");
     var onglets = el("div", "hl-onglets", boite);
     var corps = el("div", "hl-corps", boite);

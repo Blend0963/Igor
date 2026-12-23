@@ -15,15 +15,15 @@
     // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque genre est une carte en relief, son titre
     // une étiquette, ses lignes séparées d'un filet ; « Mettre à jour » est une pilule en relief, « Tout mettre à jour »
     // l'action principale (ambre plein), « en cours » une pastille teintée de sarcelle.
-    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 36px 40px 96px; display: flex; flex-direction: column; gap: 28px; }",
+    ".maj-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 28px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
     ".maj-mur .m-haut { display: flex; align-items: center; gap: 20px; min-height: 80px; }",
-    ".maj-mur .m-nombre { flex: 1; min-width: 0; font-size: 34px; }",
+    ".maj-mur .m-nombre { flex: 1; min-width: 0; font: 300 38px/1.2 var(--t-font); }",
     ".maj-mur button.tout-maj { height: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
     ".maj-mur .m-groupe { padding: 26px 32px 10px; " + MATIERE.carte + " }",
     ".maj-mur .m-groupe h3 { margin: 0 0 8px; font-size: 19px; " + MATIERE.etiquette + " }",
     ".maj-mur .m-ligne { display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 10px 0; border-top: 1px solid var(--t-line); }",
     ".maj-mur .m-groupe h3 + .m-ligne { border-top: 0; }",
-    ".maj-mur .m-ligne > svg { flex: none; width: 36px; height: 36px; fill: var(--t-dim); }",
+    ".maj-mur .m-ligne > svg.i-t { font-size: 38px; color: var(--t-dim); }",
     ".maj-mur .m-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }",
     ".maj-mur .m-nom b { font-size: 30px; font-weight: 500; overflow-wrap: anywhere; }",
     ".maj-mur .m-nom span { font-size: 22px; color: var(--t-dim); overflow-wrap: anywhere; } .maj-mur .m-nom span i { font-style: normal; color: var(--t-green); }",
@@ -35,7 +35,7 @@
     ".maj-mur .m-dit { color: var(--t-dim); font-size: 24px; line-height: 1.35; } .maj-mur .m-dit.err { color: var(--t-amber); }",
     ".maj-mur .m-vide, .maj-mur .m-cle { color: var(--t-dim); font-size: 30px; padding: 40px 6px; line-height: 1.35; }",
     ".grille-tout button.ligne-maj { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; min-height: 104px; padding: 0 32px; font-size: 30px; text-align: left; " + MATIERE.tuile + " color: var(--t-fg); }",
-    ".grille-tout button.ligne-maj svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
+    ".grille-tout button.ligne-maj svg.i-t { font-size: 40px; color: var(--t-dim); }",
     ".grille-tout button.ligne-maj span { flex: 1; }",
     ".grille-tout button.ligne-maj b { flex: none; min-width: 52px; height: 52px; padding: 0 14px; border-radius: 26px; font-size: 26px; line-height: 52px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".grille-tout button.ligne-maj b.zero { background: transparent; color: var(--t-dim); font-weight: 400; }"

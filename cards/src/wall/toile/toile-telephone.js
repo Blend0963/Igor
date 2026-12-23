@@ -53,8 +53,7 @@
     // les contacts et les appels sont des lignes à plat séparées d'un filet (rien en relief dans ce qui défile).
     "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
     ".panneau-tel .t-tete { flex: none; display: flex; align-items: center; gap: 14px; padding: 20px 20px 16px 30px; border-bottom: 1px solid var(--t-line); }",
-    ".panneau-tel .t-titre { flex: 1; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 500; }",
-    ".panneau-tel .t-titre svg { width: 40px; height: 40px; fill: currentColor; }",
+    ".panneau-tel .t-titre { flex: 1; display: flex; align-items: center; gap: 14px; " + TOILE_TITRE_PANNEAU + " }",
     ".panneau-tel .t-joint { font-size: 22px; color: var(--t-dim); }",
     ".panneau-tel .t-joint.non { color: var(--t-amber); }",
     ".panneau-tel .t-tete button { height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.pilule + " }",
@@ -138,7 +137,6 @@
     p.setAttribute("aria-label", "Téléphone");
     var tete = el("div", "t-tete", p);
     var titre = el("div", "t-titre", tete);
-    titre.innerHTML = telSvg();
     el("span", "", titre, "Téléphone");
     var joint = el("span", "t-joint", tete, "");
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";

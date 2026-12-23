@@ -109,6 +109,9 @@
     ".oeil.ferme i { width: 60%; height: 4px; border-radius: 2px; }"
   ].join("\n");
   // Un pictogramme plein sur 24 × 24 (chemin SVG constant du code, jamais un texte venu du serveur).
+  // Le titre d'un écran entier (la Maison du croquis 175) et celui d'un panneau (la feuille d'options) : fins, sans pictogramme.
+  var TOILE_TITRE = "margin: 0; font: 300 68px/80px var(--t-font); letter-spacing: -.015em; color: var(--t-fg);";
+  var TOILE_TITRE_PANNEAU = "margin: 0; font: 300 46px/1.15 var(--t-font); letter-spacing: -.01em; color: var(--t-fg);";
   function toilePicto(d, parent, cls) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");

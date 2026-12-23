@@ -16,7 +16,7 @@
   ].join("\n");
   // Le pictogramme au trait d'un ciel (les ciels de meteo-doux.js), et sa teinte : ambre au soleil, bleu sinon.
   var METEO_TRAITS = { soleil: "soleil", lune: "lune", peu: "peu", "peu-nuit": "peunuit", nuage: "nuage", brouillard: "brouillard", bruine: "pluie", pluie: "pluie", forte: "pluie",
-    neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "orage" };
+    neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "grele" };
   function toileMeteoCiel(x) { return meteoDouxCiel(x.code != null ? x.code : x.condition, x.jour); }
   function toileMeteoCarte(carte, zone, mt, nombre) {
     var m = mt.maintenant, ciel = toileMeteoCiel(m), t = Date.now();
@@ -36,7 +36,7 @@
     heures.forEach(function (h) {
       var d = el("div", "", hs, new Date(h.t).getHours() + " h"), k = METEO_TRAITS[toileMeteoCiel(h)] || "nuage";
       var s = toileTrait(k, d);
-      if (k === "pluie" || k === "neige" || k === "orage") s.classList.add("eau");
+      if (k === "pluie" || k === "neige" || k === "orage" || k === "grele") s.classList.add("eau");
       el("b", "", d, piecesDeg(h.temp).replace("-", "−"));
       if (typeof h.pluieProba !== "number" || !isFinite(h.pluieProba)) return;
       var p = Math.max(0, Math.min(100, Math.round(h.pluieProba)));

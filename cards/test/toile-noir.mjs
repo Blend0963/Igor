@@ -8,7 +8,7 @@ const { page, site } = await ouvrirMur(browser, {});
 await attendre(page, () => !!document.querySelector("igor-toile"));
 await page.waitForTimeout(600);
 // Le dock (0.90.2) : Maison = une ampoule, Tout = neuf tuiles, Accueil inchangé ; capture du dock.
-check("Dock : trois pictogrammes différents pour Accueil, Maison, Tout", await dansToile(page, (r) => { const d = ["accueil", "maison", "tout"].map((c) => r.querySelector(".barre ." + c + " path").getAttribute("d")); return new Set(d).size === 3; }));
+check("Dock : trois pictogrammes différents pour Accueil, Maison, Tout", await dansToile(page, (r) => { const d = ["accueil", "maison", "tout"].map((c) => r.querySelector(".barre ." + c + " svg").innerHTML); return new Set(d).size === 3; }));
 await page.screenshot({ path: new URL("./sortie/dock.png", import.meta.url).pathname, clip: { x: 0, y: 1760, width: 1080, height: 160 } });
 await toucher(page, (r) => r.querySelector(".barre .veille"));
 await page.waitForTimeout(800);

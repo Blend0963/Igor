@@ -18,10 +18,10 @@
     ".explorer .feuille .actions.colle { position: sticky; bottom: -24px; background: var(--t-card); background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--t-card), var(--t-card2)) 28px); padding: 28px 0 24px; margin-top: -16px; margin-bottom: -24px; z-index: 1; pointer-events: none; } .explorer .feuille .actions.colle > * { pointer-events: auto; }",
     ".explorer .feuille .fiche { display: flex; flex-direction: column; gap: 16px; }",
     ".explorer .feuille .tete { display: flex; align-items: flex-start; gap: 18px; }",
-    ".explorer .feuille .tete .ic { flex: none; width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--t-blue); color: var(--t-choisi-fg); font-size: 30px; font-weight: 600; font-family: var(--t-num); }",
+    ".explorer .feuille .tete .ic { flex: none; width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; background: var(--t-blue); color: var(--t-choisi-fg); font-size: 38px; }",
     ".explorer .feuille .tete .ic.lieu { background: var(--t-amber); }",
     ".explorer .feuille .tete .tx { flex: 1; min-width: 0; } .explorer .feuille .tete .n { font-size: 40px; line-height: 1.1; } .explorer .feuille .tete .s { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
-    ".explorer .feuille .tete .x { flex: none; width: 88px; height: 88px; border-radius: 50%; font-size: 44px; line-height: 1; " + MATIERE.rond + " }",
+    ".explorer .feuille .tete .x { flex: none; width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: 34px; " + MATIERE.rond + " }",
     ".explorer .feuille .sec { font-size: 19px; " + MATIERE.etiquette + " display: flex; justify-content: space-between; gap: 12px; }",
     ".explorer .feuille .alertes { display: flex; flex-direction: column; gap: 8px; }",
     ".explorer .feuille .alerte { " + MATIERE.actif + " color: var(--t-fg); border-radius: 16px; padding: 12px 16px; font-size: 23px; }",
@@ -51,7 +51,7 @@
     ".explorer .autres { display: flex; gap: 12px; flex-wrap: wrap; } .explorer .autres button { height: 72px; padding: 0 20px; font-size: 23px; border-radius: 36px; " + MATIERE.puce + " color: var(--t-fg); display: inline-flex; gap: 8px; align-items: center; } .explorer .autres button.on { " + MATIERE.choisi + " }",
     ".explorer .sansguide { color: var(--t-mute); font-size: 21px; }",
     ".explorer .feuille .etat { color: var(--t-dim); font-size: 22px; min-height: 26px; }",
-    ".explorer .feuille.vig { max-height: 420px; padding: 16px 22px 18px; } .explorer .feuille.vig .fiche { gap: 10px; } .explorer .feuille.vig .tete .n { font-size: 32px; } .explorer .feuille.vig .tete .s { font-size: 21px; } .explorer .feuille.vig .tete .x { width: 64px; height: 64px; font-size: 36px; }",
+    ".explorer .feuille.vig { max-height: 420px; padding: 16px 22px 18px; } .explorer .feuille.vig .fiche { gap: 10px; } .explorer .feuille.vig .tete .n { font-size: 32px; } .explorer .feuille.vig .tete .s { font-size: 21px; } .explorer .feuille.vig .tete .x { width: 64px; height: 64px; font-size: 28px; }",
     ".explorer .feuille.vig .actions { flex-wrap: wrap; gap: 10px; } .explorer .feuille.vig .actions button { height: 64px; min-width: 56px; font-size: 22px; padding: 0 18px; flex: 1 1 auto; }",
     ".explorer .feuille .tete .ic.pic { " + MATIERE.creux + " } .explorer .feuille.vig .tete .ic { width: 56px; height: 56px; border-radius: 16px; } .explorer .feuille.vig .avis { font-size: 22px; } .explorer .feuille.vig .prix { max-height: 120px; overflow: hidden; }"
   ].join("\n");
@@ -87,12 +87,12 @@
   }
   function exTete(f, ic, nom, sous, fermer, ctx, croix, pt) {
     var t = el("div", "tete", f);
-    if (ic === "lieu") exPictoLieu(t, pt); else el("div", "ic", t, ic === "trajet" ? "→" : "M");
+    if (ic === "lieu") exPictoLieu(t, pt); else { var pi = el("div", "ic", t); toileTrait(ic === "trajet" ? "fleche" : "bus", pi); }
     var tx = el("div", "tx", t);
     el("div", "n", tx, nom);
     var s = el("div", "s", tx, sous || "");
     var dessous = !croix && !!(ctx && ctx.profondeur && ctx.profondeur() > 1);
-    var x = el("button", "x", t, dessous ? "‹" : "×"); x.type = "button"; x.setAttribute("aria-label", croix || (dessous ? "Revenir à la feuille précédente" : "Fermer"));
+    var x = el("button", "x", t); x.type = "button"; toileTrait(dessous ? "chevron" : "croix", x); if (dessous) x.firstChild.style.transform = "scaleX(-1)"; x.setAttribute("aria-label", croix || (dessous ? "Revenir à la feuille précédente" : "Fermer"));
     x.addEventListener("click", function (e) { e.stopPropagation(); fermer(); });
     t.addEventListener("click", function () { if (ctx && ctx.replier) ctx.replier(); });
     return s;

@@ -18,15 +18,15 @@
     // graphique sont des puces (celle qui est choisie pleine et claire), la valeur en grand une carte en relief, chaque
     // valeur de la liste une tuile (celle qui est montrée est enfoncée, comme une machine ouverte de la Maison),
     // « Mes valeurs » une carte dont les lignes sont des boutons en relief et la recherche un champ en creux.
-    ".bourse-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 36px 40px 96px; display: flex; flex-direction: column; gap: 28px; }",
+    ".bourse-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 28px; }",
     ".bourse-mur .b-puces { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }",
     ".bourse-mur .b-puces .sep { width: 24px; }",
     ".bourse-mur .b-puces button { height: 72px; padding: 0 28px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.puce + " }",
     ".bourse-mur .b-puces button.choisi { " + MATIERE.choisi + " }",
     ".bourse-mur .b-grand { padding: 28px 32px; display: flex; flex-direction: column; gap: 10px; " + MATIERE.carte + " }",
     ".bourse-mur .b-titre { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }",
-    ".bourse-mur .b-titre b { font-size: 38px; font-weight: 500; }",
-    ".bourse-mur .b-titre .cours { font: 500 44px var(--t-num); font-feature-settings: 'tnum'; }",
+    ".bourse-mur .b-titre b { font: 300 46px/1.2 var(--t-font); }",
+    ".bourse-mur .b-titre .cours { font: 300 56px var(--t-num); font-feature-settings: 'tnum'; }",
     ".bourse-mur .b-titre span:not(.cours) { font: 500 30px var(--t-num); }",
     ".bourse-mur .hausse { color: var(--t-green); } .bourse-mur .baisse { color: var(--t-red); } .bourse-mur .neutre { color: var(--t-dim); }",
     ".bourse-mur .b-etat { font-size: 22px; color: var(--t-dim); }",
@@ -43,13 +43,13 @@
     ".bourse-mur .b-vide { font-size: 30px; padding: 40px 6px; }",
     // « Mes valeurs » (croquis 138) : les favoris, à glisser par ≡ ou retirer par ✕ ; la recherche ; les plus suivis.
     ".bourse-mur .b-mes { padding: 28px 32px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
-    ".bourse-mur .b-mes h3 { margin: 0; font: 500 32px var(--t-font, inherit); display: flex; justify-content: space-between; }",
+    ".bourse-mur .b-mes h3 { " + TOILE_TITRE_PANNEAU + " display: flex; justify-content: space-between; }",
     ".bourse-mur .b-mes h3 span { color: var(--t-dim); font-size: 26px; }",
     ".bourse-mur .b-fav { display: flex; align-items: center; gap: 18px; min-height: 88px; padding: 0 12px; border-radius: var(--t-r-bloc); font-size: 30px; touch-action: none; " + MATIERE.bouton + " }",
     ".bourse-mur .b-fav.tenu { outline: 2px solid var(--t-fg); }",
     ".bourse-mur .b-fav .poignee { width: 64px; height: 76px; display: grid; place-items: center; color: var(--t-dim); font-size: 34px; cursor: grab; }",
     ".bourse-mur .b-fav .nom, .bourse-mur .b-res .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".bourse-mur .b-fav button, .bourse-mur .b-res button { width: 76px; height: 76px; border-radius: 38px; font-size: 32px; padding: 0; " + MATIERE.rond + " }",
+    ".bourse-mur .b-fav button, .bourse-mur .b-res button { width: 76px; height: 76px; border-radius: 38px; display: grid; place-items: center; font-size: 30px; padding: 0; " + MATIERE.rond + " }",
     ".bourse-mur .b-cherche { font-family: inherit; height: 84px; border-radius: var(--t-r-bloc); font-size: 28px; padding: 0 26px; resize: none; line-height: 82px; outline: 0; " + MATIERE.champ + " } .bourse-mur .b-cherche::placeholder { color: var(--t-mute); }",
     ".bourse-mur .b-res { display: flex; align-items: center; gap: 18px; min-height: 84px; font-size: 28px; }",
     ".bourse-mur .b-res .det { color: var(--t-dim); font-size: 22px; }",
@@ -228,7 +228,7 @@
         var l = el("div", "b-fav", liste);
         var p = el("span", "poignee", l, "≡");
         el("span", "nom", l, nomDe(v));
-        var x = el("button", "", l, "✕"); x.type = "button"; x.setAttribute("aria-label", "Retirer " + nomDe(v));
+        var x = el("button", "", l); x.type = "button"; toileTrait("croix", x); x.setAttribute("aria-label", "Retirer " + nomDe(v));
         x.addEventListener("click", function () { enregistrer(etat.favoris.filter(function (_, k) { return k !== i; })); });
         // Glisser par la poignée : la ligne prend la place de celle qu'elle survole ; au lâcher, l'ordre s'écrit.
         p.addEventListener("pointerdown", function (ev) {
@@ -284,7 +284,7 @@
         var det = [r.place, r.type].filter(function (x) { return x; }).join(" · ");
         if (det) { el("br", "", n); el("span", "det", n, det); }
         var dedans = etat.favoris.indexOf(r.valeur) >= 0;
-        var plus = el("button", "", l, dedans ? "✓" : "+"); plus.type = "button";
+        var plus = el("button", "", l); plus.type = "button"; toileTrait(dedans ? "coche" : "plus", plus);
         plus.disabled = dedans || plein;
         plus.addEventListener("click", function () { ajouter(r.valeur); });
       });
