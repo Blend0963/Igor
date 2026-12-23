@@ -2,6 +2,7 @@
 
 - **Les nombres de pistes sont justes** : les petits morceaux sans nom (liaisons, variantes) comptaient chacun pour une piste, si bien que les grands domaines en affichaient trois ou quatre fois trop. Seules les pistes qui ont un nom sont comptées, sauf dans les stations où presque aucune n'en a.
 - **Plus de station en double** : quand la même station est dessinée deux fois dans OpenStreetMap, une seule épingle reste.
+- **Les Sorties cherchent dans tout ce qui est autour** : igor-geo n'envoyait que les quarante parcours les plus proches, si bien que les longues randonnées manquaient. Il peut maintenant les envoyer tous ; l'application les trie par longueur, par montée et par type.
 - **À savoir** : igor-geo refait la liste des stations au premier affichage du ski ; l'ancienne sert en attendant.
 
 ## 0.105.0 — Igor Sport connaît le balisage de chaque parcours et les stations de ski

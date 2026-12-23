@@ -5,11 +5,12 @@ Niveau « carte » (comptées dans le budget horaire d'un invité, `app.py`) :
 
   GET /geo/sorties/lieux?q=            → {ok, lieux: [{nom, detail ("région, pays"), lat, lon}] ≤ 5}
                                          (géocodage d'Open-Meteo, celui de la météo ; jamais le premier pris en silence)
-  GET /geo/sorties?lat&lon&rayon_km≤50&sport&allure=
+  GET /geo/sorties?lat&lon&rayon_km≤50&sport&allure=&max=
                                        → {ok, sorties: [{id, nom, reseau, distance_km, boucle, complet, depart,
-                                          eloignement_km, temps_min, source}] ≤ 40, credits}
+                                          eloignement_km, temps_min, source}] ≤ 40, total, credits}
                                          (relations `route=*` d'OSM par Overpass, gardées 30 jours par case de 0,1°,
-                                          sport et rayon ; plus les randonnées des instances Geotrek réglées)
+                                          sport et rayon ; plus les randonnées des instances Geotrek réglées ;
+                                          `max` ≤ 400 : pour trier et filtrer dans tout ce qui est autour)
   GET /geo/sortie/<id>                 → la fiche : tracé (2 000 points au plus), profil IGN (150 altitudes),
                                          montée, point haut, abris et points d'eau de refuges.info à moins de 1 km,
                                          `gpx` (vrai seulement pour un tracé complet), `etat`, crédits
@@ -46,6 +47,7 @@ from .lieux_meteo import read as lire_lieux, question
 
 LIEUX_MAX = 5
 SORTIES_MAX = 40
+SORTIES_PLAFOND = 400
 RAYON_MAX = 50.0
 CACHE_LISTE_S = 30 * 86400
 CACHE_REFUGES_S = 7 * 86400
@@ -164,15 +166,16 @@ async def sorties_liste(geo, request):
     lat, lon = _nombre(q, "lat", -90, 90), _nombre(q, "lon", -180, 180)
     rayon = _nombre(q, "rayon_km", 1, RAYON_MAX, 15.0)
     allure = _nombre(q, "allure", 1, 60, 0.0) or None
+    combien = int(_nombre(q, "max", 1, SORTIES_PLAFOND, float(SORTIES_MAX)))
     sport = q.get("sport", "")
     if sport not in S.SPORTS:
         raise GeoError("requête refusée")
     toutes = await _toutes(geo, sport, lat, lon, rayon)
     if toutes is None:
         return _ok({"ok": False, "error": "sentiers indisponibles"}, 502)
-    rangees = sorted(toutes, key=lambda s: S.dist_m([lat, lon], s["depart"]))[:SORTIES_MAX]
+    rangees = sorted(toutes, key=lambda s: S.dist_m([lat, lon], s["depart"]))[:combien]
     credits = [CREDIT_OSM] + sorted({s["source"] for s in rangees if s["source"] != "osm"})
-    return _ok({"ok": True, "sorties": [_publique(s, lat, lon, allure, sport) for s in rangees], "credits": credits})
+    return _ok({"ok": True, "sorties": [_publique(s, lat, lon, allure, sport) for s in rangees], "total": len(toutes), "credits": credits})
 
 
 async def _toutes(geo, sport: str, lat: float, lon: float, rayon: float) -> list[dict] | None:

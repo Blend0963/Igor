@@ -137,6 +137,21 @@ def test_liste_triee_avec_temps_et_cache(data_dir):
     assert len(net.calls) == 1
 
 
+def test_max_rend_aussi_les_longues_plus_loin(data_dir):
+    """Quarante parcours tout près cachaient la grande randonnée d'à côté : l'application demande tout, puis trie."""
+    g = _geo(data_dir)
+    pres = [relation(rid=k, nom=f"Près {k}") for k in range(1, 46)]
+    longue = relation(rid=99, nom="La longue", ways=[way([(45.2, 5.8), (45.5, 5.8)])])
+    install(g, lambda m, u, kw: FakeResponse(200, {"elements": [longue, *pres]}))
+    q = {"lat": "45.105", "lon": "5.705", "rayon_km": "30", "sport": "randonnee"}
+    b = _get(g, "/geo/sorties", q)[1]
+    assert len(b["sorties"]) == 40 and b["total"] == 46 and "La longue" not in [x["nom"] for x in b["sorties"]]
+    b = _get(g, "/geo/sorties", {**q, "max": "400"})[1]
+    assert len(b["sorties"]) == 46 and max(b["sorties"], key=lambda x: x["distance_km"])["nom"] == "La longue"
+    for m in ("0", "401", "tout"):
+        assert _get(g, "/geo/sorties", {**q, "max": m})[0] == 400
+
+
 def test_liste_refuse_les_mauvaises_questions(data_dir):
     g = _geo(data_dir)
     net = install(g, lambda m, u, kw: FakeResponse(200, {"elements": []}))
