@@ -23,7 +23,7 @@ h1{margin:0;font-size:46px;font-weight:400}
 p{margin:0;font-size:28px;color:#9a948a}
 #longue{display:none;flex-direction:column;align-items:center;gap:20px}
 #longue b{font-weight:400;font-size:30px;color:#ece7de}
-button{font:inherit;font-size:28px;color:#ece7de;background:linear-gradient(145deg,#282d35,#1e2228);border:1px solid rgba(255,255,255,.075);border-radius:38px;min-height:76px;padding:0 40px}
+button{font:inherit;font-size:28px;color:#ece7de;background:linear-gradient(145deg,#343434,#292929);border:1px solid rgba(255,255,255,.075);border-radius:38px;min-height:76px;padding:0 40px}
 @media (prefers-reduced-motion:reduce){.oeil{animation:none;opacity:.8}}
 `;
 

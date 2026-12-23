@@ -69,7 +69,7 @@
     "@media (min-width: 761px) { .tabs { flex: 0 1 auto; min-width: 0; max-width: 48%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } .tabs a { flex: none; } }",
     ".ticker.big ~ .pop { top: 54px; }",
     ".ticker.big .fix { gap: 10px; padding: 0 16px; } .ticker.big .fix.right { font-size: calc(18px * var(--igor-zoom, 1)); } .ticker.big .fix.pen, .ticker.big .fix.bell { --mdc-icon-size: 22px; }",
-    ".lens { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle, #e1f5fe 0, #4fc3f7 30%, #0277bd 65%, #0d1014 100%); box-shadow: 0 0 0 1.5px #3b4a56; flex: none; }",
+    ".lens { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle, #e1f5fe 0, #4fc3f7 30%, #0277bd 65%, #101010 100%); box-shadow: 0 0 0 1.5px #484848; flex: none; }",
     ".eye { width: 18px; height: 18px; flex: none; display: block; }",
     ".brand { font-family: " + TITLE + "; letter-spacing: calc(0.22em * var(--igor-track, 1)); font-weight: 600; color: var(--fg); }",
     ".state { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",

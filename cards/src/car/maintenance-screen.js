@@ -21,15 +21,15 @@
       lockEl.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
       var root = lockEl.attachShadow({ mode: "open" });
       root.innerHTML = "<style>" +
-        ".l{position:absolute;inset:0;background:#07080a;color:#e9e4da;font-family:" + MONO + ";display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.4vh;user-select:none;-webkit-user-select:none}" +
+        ".l{position:absolute;inset:0;background:#080808;color:#e9e4da;font-family:" + MONO + ";display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.4vh;user-select:none;-webkit-user-select:none}" +
         ".l svg{width:min(14vh,90px);height:min(14vh,90px)}" +
         ".t{font-family:'Chakra Petch'," + MONO + ";letter-spacing:.3em;font-size:clamp(20px,4vh,34px);font-weight:600}" +
         ".s{color:#878c95;font-size:clamp(12px,2vh,16px);letter-spacing:.1em}" +
-        ".c{height:2.4em;font-size:clamp(18px,3.4vh,28px);letter-spacing:.5em;color:#59d0e0;min-width:8em;text-align:center;border-bottom:1px solid #22262c}" +
+        ".c{height:2.4em;font-size:clamp(18px,3.4vh,28px);letter-spacing:.5em;color:#59d0e0;min-width:8em;text-align:center;border-bottom:1px solid #262626}" +
         ".m{min-height:1.4em;color:#e5323b;font-size:clamp(12px,2vh,15px)}.m.ok{color:#5cc28f}" +
         ".k{display:grid;grid-template-columns:repeat(3,minmax(64px,11vh));gap:1.2vh}" +
-        ".k button{height:min(9vh,64px);background:#111417;border:1px solid #22262c;border-radius:var(--igor-radius,3px);color:#e9e4da;font:inherit;font-size:clamp(18px,3vh,26px);cursor:pointer;display:grid;place-items:center;--mdc-icon-size:26px}" +
-        ".k button:active{background:#1b1f24}.k .ok{border-color:#59d0e0;color:#59d0e0}" +
+        ".k button{height:min(9vh,64px);background:#141414;border:1px solid #262626;border-radius:var(--igor-radius,3px);color:#e9e4da;font:inherit;font-size:clamp(18px,3vh,26px);cursor:pointer;display:grid;place-items:center;--mdc-icon-size:26px}" +
+        ".k button:active{background:#1f1f1f}.k .ok{border-color:#59d0e0;color:#59d0e0}" +
         "</style><div class=l>" + EYE.replace('style="width:100%;height:100%;display:block"', "") +
         "<div class=t>MAINTENANCE</div><div class=s>écran verrouillé · code pour déverrouiller</div>" +
         "<div class=c></div><div class=m></div><div class=k></div></div>";

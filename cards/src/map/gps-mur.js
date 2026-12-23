@@ -195,7 +195,7 @@
     ":host(.mur) .mapboxgl-ctrl-attrib, :host(.mur) .mapboxgl-ctrl-logo, :host(.mur) .maplibregl-ctrl-attrib, :host(.mur) .maplibregl-ctrl-logo { display: none !important; }",
     // Le bandeau de rue (la rue de la maison, toujours la même) passait sous la poignée et la feuille : pas sur le mur.
     ":host(.mur) #card .street { display: none !important; }",
-    ":host(.mur) #card .toast { top: 240px !important; bottom: auto !important; left: 24px !important; right: 136px !important; width: auto !important; }",
+    ":host(.mur) #card .toast { top: 240px !important; bottom: auto !important; left: 24px !important; right: 136px !important; width: auto !important; background: var(--t-card2, #343434) !important; border-color: var(--t-line, rgba(255,255,255,.075)) !important; color: var(--t-fg, #ece7de) !important; }",
     ":host(.mur) #card.dock .dside { top: 136px !important; bottom: auto !important; right: 24px !important; gap: 14px !important; }",
     ":host(.mur) #card.dock .dside button { width: 88px !important; height: 88px !important; border-radius: 50% !important; font-size: 18px; --mdc-icon-size: 32px; gap: 2px !important; " + GPS_MUR_ROND + " -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }",
     ":host(.mur) #card.dock .dside button[hidden], :host(.mur) #card.dock .dside #locate, :host(.mur) #card.dock .dside #recenter, :host(.mur) #card.dock .dside #sitefull { display: none !important; }",

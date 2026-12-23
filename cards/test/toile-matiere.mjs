@@ -42,15 +42,29 @@ const vars = await page.evaluate(() => {
   return o;
 });
 const sans = (s) => s.replace(/\s+/g, "");
-check("la matière : #22262d, la bosse à 145°, le creux", vars.matiere === "#22262d" && sans(vars.bosse) === "linear-gradient(145deg,#282d35,#1e2228)" && vars.creux === "#1c2026");
-check("le relief : deux ombres, sombre et claire, à l'échelle du mur", sans(vars.relief) === "12px12px28pxrgba(0,0,0,.52),-10px-10px24pxrgba(255,255,255,.07)" && sans(vars["relief-doux"]) === "8px8px18pxrgba(0,0,0,.52),-6px-6px16pxrgba(255,255,255,.07)");
-check("le creux : deux ombres vers l'intérieur", sans(vars.gorge) === "inset8px8px18pxrgba(0,0,0,.52),inset-6px-6px14pxrgba(255,255,255,.07)" && /^inset/.test(vars["gorge-fine"]));
+check("la matière : #202020 (gris B), la bosse à 145°, le creux", vars.matiere === "#202020" && sans(vars.bosse) === "linear-gradient(145deg,#343434,#292929)" && vars.creux === "#171717");
+// Le gris B (croquis 182) : la matière ne tire jamais sur le bleu, ni ici, ni dans les pages du site montrées par le mur.
+{
+  const teintes = (css) => [...css.matchAll(/#([0-9a-f]{6})\b|rgba?\((\d+), ?(\d+), ?(\d+)/gi)].map((m) => m[1] ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [2, 3, 4].map((i) => Number(m[i])));
+  const bleute = ([r, v, b]) => Math.max(r, v, b) < 120 && b > r + 1 && b >= v;
+  const NOMS = ["matiere", "bg", "card", "card2", "bosse", "creux", "barre", "feuille", "fond"];
+  const site = readFileSync(path.join(SRC, "../../server/src/home-mind-server/public/site/mur-onglets.css"), "utf8"), page0 = readFileSync(path.join(SRC, "../../server/src/home-mind-server/public/site/mur-toile.html"), "utf8");
+  const valeur = (css, n, p) => (css.match(new RegExp("--" + p + n + ": ([^;]+);")) || [])[1] || "";
+  check("aucun gris bleuté dans la matière du mur", bleute([34, 38, 45]) && NOMS.every((n) => { const v = valeur(style, n, "t-"); return v && !teintes(v).some(bleute); }));
+  check("aucun gris bleuté dans la matière des pages du site sur le mur, ni dans le fond de la page", ["fond", "carte", "carte2", "m-bosse", "m-creux", "m-flottant"].every((n) => { const v = valeur(site, n, ""); return v && !teintes(v).some(bleute); })
+    && !teintes(page0.match(/theme-color[^>]*>/)[0] + page0.match(/html, body \{[^}]*\}/)[0]).some(bleute));
+  const lum = (c) => c.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((t, x, i) => t + x * [0.2126, 0.7152, 0.0722][i], 0);
+  const contraste = (a, b) => (lum(a) + 0.05) / (lum(b) + 0.05), hex = (h) => teintes(h)[0];
+  check("les textes secondaires se lisent sur la face la plus claire (4,5:1 au moins)", contraste(hex(valeur(style, "dim", "t-")), hex(vars.card2)) >= 4.5 && contraste(hex(valeur(site, "pale", "")), hex(vars.card2)) >= 4.5);
+}
+check("le relief : deux ombres, sombre et claire, à l'échelle du mur", sans(vars.relief) === "12px12px28pxrgba(0,0,0,.52),-10px-10px24pxrgba(255,255,255,.055)" && sans(vars["relief-doux"]) === "8px8px18pxrgba(0,0,0,.52),-6px-6px16pxrgba(255,255,255,.055)");
+check("le creux : deux ombres vers l'intérieur", sans(vars.gorge) === "inset8px8px18pxrgba(0,0,0,.52),inset-6px-6px14pxrgba(255,255,255,.055)" && /^inset/.test(vars["gorge-fine"]));
 check("le verre : voile à 160°, ombre portée, sans reflet clair", sans(vars.verre) === "linear-gradient(160deg,rgba(255,255,255,.15),rgba(255,255,255,.04))" && sans(vars["ombre-verre"]) === "016px30px-14pxrgba(0,0,0,.7)");
 check("le ventilateur allumé est sarcelle (#4fc8bd), la lumière ambre", sans(vars["c-ventilateur"]) === "79,200,189" && vars.teal === "#4fc8bd" && sans(vars["c-lumiere"]) === "226,169,74");
 check("les rayons : carte 36, tuile 30, feuille 44", vars["r-carte"] === "36px" && vars["r-tuile"] === "30px" && vars["r-feuille"] === "44px");
 // Croquis 177 : plus de halo fixe dans le fond ; les lueurs sont des calques à part (toile-lueurs.js, essai toile-lueurs.mjs).
 check("le fond : la matière unie, sans halo fixe", !/radial-gradient/.test(vars.fond));
-check("le fond de la toile est la matière unie", await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("igor-toile")); return cs.backgroundImage === "none" && cs.backgroundColor === "rgb(34, 38, 45)"; }));
+check("le fond de la toile est la matière unie", await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("igor-toile")); return cs.backgroundImage === "none" && cs.backgroundColor === "rgb(32, 32, 32)"; }));
 
 // Un écran moins haut que la toile, posé depuis le coin haut gauche avec `--t-fond`, peint le même fond qu'elle ;
 // la bande du fondu (TOILE_FONDU_BANDE), où qu'elle soit, aussi : aucune arête.
@@ -110,15 +124,15 @@ await page.waitForTimeout(300);
 const st = (id, props) => dansToile(page, (r, [i, pr]) => { const cs = getComputedStyle(r.getElementById(i)); const o = {}; for (const k of pr) o[k] = cs[k]; return o; }, [id, props]);
 const P = ["backgroundImage", "backgroundColor", "boxShadow", "borderTopColor", "borderTopLeftRadius", "color", "backdropFilter", "height", "minHeight"];
 const carte = await st("carte", P), eteinte = await st("eteinte", P), ambre = await st("ambre", P), vent = await st("vent", P);
-check("carte : une bosse à 145°, deux ombres (sombre et claire), rayon 36", /linear-gradient\(145deg/.test(carte.backgroundImage) && /rgba\(0, 0, 0, 0\.52\) 12px 12px 28px/.test(carte.boxShadow) && /rgba\(255, 255, 255, 0\.07\) -10px -10px 24px/.test(carte.boxShadow) && carte.borderTopLeftRadius === "36px");
+check("carte : une bosse à 145°, deux ombres (sombre et claire), rayon 36", /linear-gradient\(145deg/.test(carte.backgroundImage) && /rgba\(0, 0, 0, 0\.52\) 12px 12px 28px/.test(carte.boxShadow) && /rgba\(255, 255, 255, 0\.055\) -10px -10px 24px/.test(carte.boxShadow) && carte.borderTopLeftRadius === "36px");
 check("tuile éteinte : la même bosse, rayon 30", /linear-gradient\(145deg/.test(eteinte.backgroundImage) && eteinte.borderTopLeftRadius === "30px" && /12px 12px 28px/.test(eteinte.boxShadow));
-check("tuile allumée : halo, voile et matière ; liseré, ombre et lueur ambre par défaut", /radial-gradient\(140% 120% at 0% 0%, rgba\(226, 169, 74, 0\.3\)/.test(ambre.backgroundImage) && /linear-gradient\(160deg/.test(ambre.backgroundImage) && ambre.backgroundColor === "rgb(34, 38, 45)" && ambre.borderTopColor === "rgba(226, 169, 74, 0.42)" && /rgba\(226, 169, 74, 0\.55\) 0px 0px 26px -8px/.test(ambre.boxShadow));
+check("tuile allumée : halo, voile et matière ; liseré, ombre et lueur ambre par défaut", /radial-gradient\(140% 120% at 0% 0%, rgba\(226, 169, 74, 0\.3\)/.test(ambre.backgroundImage) && /linear-gradient\(160deg/.test(ambre.backgroundImage) && ambre.backgroundColor === "rgb(32, 32, 32)" && ambre.borderTopColor === "rgba(226, 169, 74, 0.42)" && /rgba\(226, 169, 74, 0\.55\) 0px 0px 26px -8px/.test(ambre.boxShadow));
 check("tuile allumée du ventilateur : sarcelle (79, 200, 189)", /rgba\(79, 200, 189, 0\.3\)/.test(vent.backgroundImage) && vent.borderTopColor === "rgba(79, 200, 189, 0.42)" && /rgba\(79, 200, 189, 0\.55\)/.test(vent.boxShadow));
 check("le verre est dessiné : aucun flou derrière", [carte, eteinte, ambre, vent].every((x) => x.backdropFilter === "none"));
 check("aucun trait clair en haut d'une tuile allumée : pas d'ombre vers l'intérieur", !/inset/.test(ambre.boxShadow) && !/inset/.test(vent.boxShadow) && !/inset/.test(eteinte.boxShadow) && !/inset/.test(carte.boxShadow));
 const flottant = await st("flottant", P);
 // Le fond du verre flottant : presque opaque (0,96), il se lit sans flou.
-check("verre flottant : dense (fond à 96 %), liseré, ombre portée, sans flou", flottant.backgroundColor === "rgba(28, 32, 38, 0.96)" && /linear-gradient\(160deg/.test(flottant.backgroundImage) && flottant.backdropFilter === "none" && flottant.borderTopColor === "rgba(255, 255, 255, 0.075)" && /0px 16px 30px -14px/.test(flottant.boxShadow) && !/inset/.test(flottant.boxShadow));
+check("verre flottant : dense (fond à 96 %), liseré, ombre portée, sans flou", flottant.backgroundColor === "rgba(32, 32, 32, 0.96)" && /linear-gradient\(160deg/.test(flottant.backgroundImage) && flottant.backdropFilter === "none" && flottant.borderTopColor === "rgba(255, 255, 255, 0.075)" && /0px 16px 30px -14px/.test(flottant.boxShadow) && !/inset/.test(flottant.boxShadow));
 const ecarts = await dansToile(page, (r) => { const i = r.getElementById("inter1").getBoundingClientRect(), c = r.getElementById("carte").getBoundingClientRect(), t = r.getElementById("eteinte").getBoundingClientRect(); return { haut: i.top - c.bottom, bas: t.top - i.bottom }; });
 check("intertitre : jamais collé (44 px au moins sous la carte du dessus, 20 px au moins avant celle du dessous)", ecarts.haut >= 44 && ecarts.bas >= 20);
 const debord = await dansToile(page, (r) => { const d = document.createElement("div"); d.className = "m-debord"; d.style.overflow = "auto"; r.getElementById("planche").appendChild(d); const cs = getComputedStyle(d); const o = { p: cs.paddingTop, pl: cs.paddingLeft, m: cs.marginTop }; d.remove(); return o; });
@@ -131,11 +145,11 @@ check("bouton rond et pilule : en relief doux, 64 px au moins", /8px 8px 18px/.t
 check("bouton principal : ambre plein, écriture sombre, sa lueur", /linear-gradient\(145deg, rgb\(240, 189, 98\), rgb\(201, 143, 51\)\)/.test(principal.backgroundImage) && principal.color === "rgb(26, 20, 8)" && /rgba\(226, 169, 74, 0\.45\)/.test(principal.boxShadow));
 check("bouton à risque : rouge plein, écriture blanche", /linear-gradient\(rgb\(239, 64, 73\), rgb\(212, 38, 48\)\)/.test(danger.backgroundImage) && danger.color === "rgb(255, 255, 255)");
 const champ = await st("champ", P), piste = await st("piste", P), segment = await st("segment", P), segchoisi = await st("segchoisi", P);
-check("creux (champ, piste, segment) : fond creusé, ombres vers l'intérieur", [champ, piste, segment].every((x) => x.backgroundColor === "rgb(28, 32, 38)" && /8px 8px 18px 0px inset/.test(x.boxShadow)));
+check("creux (champ, piste, segment) : fond creusé, ombres vers l'intérieur", [champ, piste, segment].every((x) => x.backgroundColor === "rgb(23, 23, 23)" && /8px 8px 18px 0px inset/.test(x.boxShadow)));
 check("segment : le choisi est voilé de clair", segchoisi.backgroundColor === "rgba(255, 255, 255, 0.1)" && segchoisi.color === "rgb(236, 231, 222)");
 const choisi = await st("choisi", P), puce = await st("puce", P), feuille = await st("feuille", P);
 check("puce choisie : pleine et claire ; les autres au liseré", choisi.backgroundColor === "rgb(236, 231, 222)" && choisi.color === "rgb(20, 21, 22)" && puce.borderTopColor === "rgba(255, 255, 255, 0.075)");
-check("feuille : son dégradé, son liseré du haut, rayon 44", /linear-gradient\(rgb\(38, 40, 44\), rgb\(23, 24, 26\)\)/.test(feuille.backgroundImage) && feuille.borderTopColor === "rgba(255, 255, 255, 0.12)" && feuille.borderTopLeftRadius === "44px");
+check("feuille : son dégradé, son liseré du haut, rayon 44", /linear-gradient\(rgb\(42, 42, 42\), rgb\(24, 24, 24\)\)/.test(feuille.backgroundImage) && feuille.borderTopColor === "rgba(255, 255, 255, 0.12)" && feuille.borderTopLeftRadius === "44px");
 check("l'interrupteur glisse par transform", await dansToile(page, (r) => getComputedStyle(r.getElementById("interon"), "::after").transform !== "none" && getComputedStyle(r.getElementById("inter"), "::after").transitionProperty === "transform"));
 await page.screenshot({ path: path.join(DOSSIER, "matiere-pieces.png") });
 

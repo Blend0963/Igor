@@ -48,7 +48,7 @@
     ".opt-curseur::-moz-range-thumb { width: 6px; height: 56px; border-radius: 3px; background: var(--t-fg); border: 0; }",
     ".opt-piste.blanc .opt-curseur::-webkit-slider-thumb { transform: none; background: var(--t-choisi-fg); box-shadow: 0 0 0 3px rgba(255,255,255,.7); } .opt-piste.blanc .opt-curseur::-moz-range-thumb { background: var(--t-choisi-fg); }",
     ".opt-couleurs { display: flex; flex-wrap: wrap; gap: 14px; }",
-    ".opt-couleurs button { flex: none; width: 72px; height: 72px; min-width: 0; min-height: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); padding: 0; } .opt-couleurs button.choisi { box-shadow: 0 0 0 3px #17181a, 0 0 0 6px var(--t-fg); }",
+    ".opt-couleurs button { flex: none; width: 72px; height: 72px; min-width: 0; min-height: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); padding: 0; } .opt-couleurs button.choisi { box-shadow: 0 0 0 3px var(--t-creux), 0 0 0 6px var(--t-fg); }",
     ".opt-faits { margin-top: 34px; padding-top: 22px; color: var(--t-dim); font-size: 24px; line-height: 1.6; " + MATIERE.filet + " }",
     ".opt-faits b { color: var(--t-fg); font-weight: 400; }",
     ".opt-vide { color: var(--t-dim); font-size: 26px; margin-top: 26px; }"

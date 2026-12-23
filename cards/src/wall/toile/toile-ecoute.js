@@ -42,7 +42,7 @@
     "  transition: clip-path " + ECOUTE_MORPH_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_MORPH_MS, 0.72, 16) : "ease-out") + "; }",
     ".ecoute.rentre .fond { transition: clip-path " + ECOUTE_RETOUR_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_RETOUR_MS, 0.72, 16) : "ease-out") + "; }",
     // Une couleur par état (croquis 175, planche D) : rouge il écoute, neutre il réfléchit ou répond, vert la discussion.
-    ".ecoute[data-etat=reflechit] .fond, .ecoute[data-etat=parle] .fond, .ecoute[data-etat=arrete] .fond { background: linear-gradient(180deg, #22252a, #141517); border-color: var(--t-line); }",
+    ".ecoute[data-etat=reflechit] .fond, .ecoute[data-etat=parle] .fond, .ecoute[data-etat=arrete] .fond { background: var(--t-feuille); border-color: var(--t-line); }",
     ".ecoute[data-etat=discussion] .fond { background: linear-gradient(180deg, #14301f, #0b1c12); border-color: rgba(var(--t-c-vert), .5); }",
     ".ecoute .contenu { position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease 260ms; }",
     ".ecoute.ouverte .contenu { opacity: 1; } .ecoute.rentre .contenu { opacity: 0; transition: opacity 150ms ease; }",

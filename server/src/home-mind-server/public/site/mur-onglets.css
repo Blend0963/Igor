@@ -12,13 +12,13 @@
  * Aucun trait clair en haut d'une pièce ; une pièce en relief n'est jamais au ras d'un conteneur qui découpe.
  */
 html.mur {
-  --fond: #22262d; --carte: #1e2228; --carte2: #282d35; --trait: rgba(255,255,255,.075); --texte: #ece7de; --pale: #9a948a; --sourd: #6f6a62;
+  --fond: #202020; --carte: #292929; --carte2: #343434; --trait: rgba(255,255,255,.075); --texte: #ece7de; --pale: #a29c92; --sourd: #6f6a62;
   --rouge: #e5323b; --ambre: #e2a94a; --vert: #7fc79a; --bleu: #62b6ea; --turq: #4fc8bd;
-  --m-hi: rgba(255,255,255,.07); --m-lo: rgba(0,0,0,.52);
-  --m-bosse: linear-gradient(145deg, #282d35, #1e2228); --m-creux: #1c2026;
+  --m-hi: rgba(255,255,255,.055); --m-lo: rgba(0,0,0,.52);
+  --m-bosse: linear-gradient(145deg, #343434, #292929); --m-creux: #171717;
   --m-relief: 8px 8px 19px var(--m-lo), -7px -7px 16px var(--m-hi); --m-relief-doux: 5px 5px 12px var(--m-lo), -4px -4px 11px var(--m-hi);
   --m-gorge: inset 5px 5px 12px var(--m-lo), inset -4px -4px 9px var(--m-hi);
-  --m-flottant: linear-gradient(160deg, rgba(255,255,255,.15), rgba(255,255,255,.04)), #1c2026; --m-ombre-verre: 0 11px 20px -9px rgba(0,0,0,.7);
+  --m-flottant: linear-gradient(160deg, rgba(255,255,255,.15), rgba(255,255,255,.04)), #202020; --m-ombre-verre: 0 11px 20px -9px rgba(0,0,0,.7);
   --m-or: linear-gradient(145deg, #f0bd62, #c98f33); --m-or-fg: #1a1408; --m-or-lueur: 0 0 15px -3px rgba(226,169,74,.45);
   --m-rouge-plein: linear-gradient(180deg, #ef4049, #d42630);
   --m-voile: rgba(8,9,10,.62); --m-choisi-fg: #141516; --m-choisi-voile: rgba(255,255,255,.1);

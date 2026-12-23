@@ -54,9 +54,9 @@
   })();
   // Colours follow the theme, with the Igor Journal values when it is not set.
   var BASE = [
-    ":host { display: block; --igor-radius: var(--ha-card-border-radius, 3px); --fg: var(--primary-text-color, #d5dbe1); --dim: var(--secondary-text-color, #6b7682); --faint: var(--disabled-text-color, #3d464f);",
-    "  --line: var(--divider-color, #1d242c); --card: var(--ha-card-background, var(--card-background-color, #12171c)); --bg: var(--primary-background-color, #0d1014);",
-    "  --acc: var(--primary-color, #6cc4f5); --ok: var(--rgb-green-color, 92, 194, 143); --okc: rgb(var(--ok)); --wait: #d9a441; --bad: #e0675f; --track: var(--outline-color, #1f262e);",
+    ":host { display: block; --igor-radius: var(--ha-card-border-radius, 3px); --fg: var(--primary-text-color, #d5dbe1); --dim: var(--secondary-text-color, #6b7682); --faint: var(--disabled-text-color, #454545);",
+    "  --line: var(--divider-color, #232323); --card: var(--ha-card-background, var(--card-background-color, #161616)); --bg: var(--primary-background-color, #101010);",
+    "  --acc: var(--primary-color, #6cc4f5); --ok: var(--rgb-green-color, 92, 194, 143); --okc: rgb(var(--ok)); --wait: #d9a441; --bad: #e0675f; --track: var(--outline-color, #252525);",
     "  font-family: " + FONT + "; }",
     "ha-card { height: 100%; box-sizing: border-box; padding: var(--igor-pad, 8px 10px); display: flex; flex-direction: column; overflow: hidden; color: var(--fg); font-size: calc(12px * var(--igor-zoom, 1)); line-height: 1.35; }",
     ".sub { color: var(--dim); font-size: calc(11px * var(--igor-zoom, 1)); }",

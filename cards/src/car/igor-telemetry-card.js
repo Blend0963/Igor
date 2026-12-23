@@ -145,8 +145,8 @@
       // The curves, the newest on the right.
       var X = (tt) => ((tt - (t - W)) / W * 900).toFixed(1), Y = (val, max) => (296 - Math.max(0, Math.min(1, val / max)) * 284).toFixed(1);
       var h = "";
-      for (var k = 1; k < 4; k++) h += '<line x1="0" x2="900" y1="' + k * 75 + '" y2="' + k * 75 + '" stroke="#1d2127"/>';
-      this.T.gears.forEach((x) => { var xx = X(x.t); h += '<line x1="' + xx + '" x2="' + xx + '" y1="0" y2="300" stroke="#4b5159" stroke-dasharray="4,4"/><text x="' + (Number(xx) + 4) + '" y="14" fill="#8a9099" font-size="12">' + x.g + 'e</text>'; });
+      for (var k = 1; k < 4; k++) h += '<line x1="0" x2="900" y1="' + k * 75 + '" y2="' + k * 75 + '" stroke="#212121"/>';
+      this.T.gears.forEach((x) => { var xx = X(x.t); h += '<line x1="' + xx + '" x2="' + xx + '" y1="0" y2="300" stroke="#505050" stroke-dasharray="4,4"/><text x="' + (Number(xx) + 4) + '" y="14" fill="#8a9099" font-size="12">' + x.g + 'e</text>'; });
       this.LINES().slice().reverse().forEach((L) => {
         var pts = (this.T.series[L.k] || []).filter((p) => p.t >= t - W - 1000);
         if (pts.length < 2) return;
@@ -157,7 +157,7 @@
       // The engine's curve over the maker's.
       var R0 = 1000, R1 = this.cfg("rpm_max", 5000) - 200, PX = (r) => ((r - R0) / (R1 - R0) * 400).toFixed(1), Pmax = this.cfg("power_max", 170) * 1.15, Tmax = this.cfg("torque_max", 370) * 1.15;
       var PY = (p) => (296 - p / Pmax * 280).toFixed(1), TY = (q) => (296 - q / Tmax * 280).toFixed(1), d = "";
-      for (var k2 = 1; k2 < 4; k2++) d += '<line x1="0" x2="400" y1="' + k2 * 75 + '" y2="' + k2 * 75 + '" stroke="#1d2127"/>';
+      for (var k2 = 1; k2 < 4; k2++) d += '<line x1="0" x2="400" y1="' + k2 * 75 + '" y2="' + k2 * 75 + '" stroke="#212121"/>';
       var fp = [], ft = [];
       for (var r = R0; r <= R1; r += 100) { var F = this.factory(r); fp.push(PX(r) + "," + PY(F.P)); ft.push(PX(r) + "," + TY(F.T)); }
       d += '<polyline points="' + fp.join(" ") + '" stroke="#5cc28f" stroke-width="1.5" stroke-dasharray="5,5" fill="none" opacity=".55"/><polyline points="' + ft.join(" ") + '" stroke="#c792ea" stroke-width="1.5" stroke-dasharray="5,5" fill="none" opacity=".55"/>';

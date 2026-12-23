@@ -12,13 +12,13 @@
     // (toile-lueurs.js), qui ne s'allument que pour dire la maison. `--t-fond` est le fond d'un écran qui couvre la
     // toile (la conversation, un onglet, le Bureau) ; `--t-bg` la teinte de la matière. `--t-card` et `--t-card2`
     // restent des couleurs unies (les deux bouts de la bosse).
-    ":host { --t-matiere: #22262d; --t-hi: rgba(255,255,255,.07); --t-lo: rgba(0,0,0,.52);",
-    "  --t-bg: #22262d; --t-fond: var(--t-matiere);",
-    "  --t-card: #1e2228; --t-card2: #282d35; --t-line: rgba(255,255,255,.075); --t-fg: #ece7de; --t-dim: #9a948a; --t-mute: #6f6a62;",
+    ":host { --t-matiere: #202020; --t-hi: rgba(255,255,255,.055); --t-lo: rgba(0,0,0,.52);",
+    "  --t-bg: #202020; --t-fond: var(--t-matiere);",
+    "  --t-card: #292929; --t-card2: #343434; --t-line: rgba(255,255,255,.075); --t-fg: #ece7de; --t-dim: #a29c92; --t-mute: #6f6a62;",
     "  --t-red: var(--igor-signal, #e5323b); --t-amber: #e2a94a; --t-green: #7fc79a; --t-blue: #62b6ea; --t-teal: #4fc8bd; --t-violet: #b79cf0;",
-    "  --t-barre: rgba(28, 32, 38, 0.96);",
+    "  --t-barre: rgba(32, 32, 32, 0.96);",
     // Le relief : une bosse éclairée à 145°, deux ombres (sombre en bas à droite, claire en haut à gauche) ; le creux.
-    "  --t-bosse: linear-gradient(145deg, #282d35, #1e2228); --t-creux: #1c2026;",
+    "  --t-bosse: linear-gradient(145deg, #343434, #292929); --t-creux: #171717;",
     "  --t-relief: 12px 12px 28px var(--t-lo), -10px -10px 24px var(--t-hi); --t-relief-doux: 8px 8px 18px var(--t-lo), -6px -6px 16px var(--t-hi);",
     "  --t-gorge: inset 8px 8px 18px var(--t-lo), inset -6px -6px 14px var(--t-hi); --t-gorge-fine: inset 1px 1px 2px rgba(0,0,0,.7), inset -1px -1px 1px var(--t-hi);",
     // Le verre allumé : son voile et son ombre portée. Pas de reflet clair en haut (le « trait » des retours du
@@ -41,7 +41,7 @@
     "  --t-or: linear-gradient(145deg, #f0bd62, #c98f33); --t-or-fg: #1a1408; --t-or-lueur: 0 0 22px -4px rgba(226,169,74,.45);",
     "  --t-rouge-plein: linear-gradient(180deg, #ef4049, #d42630); --t-rouge-lueur: 0 14px 30px -10px rgba(229,50,59,.7);",
     // La feuille du bas et son voile ; l'état « choisi » (puce pleine claire, segment voilé de clair).
-    "  --t-feuille: linear-gradient(180deg, #26282c, #17181a); --t-feuille-lisere: rgba(255,255,255,.12); --t-feuille-ombre: 0 -40px 80px rgba(0,0,0,.6);",
+    "  --t-feuille: linear-gradient(180deg, #2a2a2a, #181818); --t-feuille-lisere: rgba(255,255,255,.12); --t-feuille-ombre: 0 -40px 80px rgba(0,0,0,.6);",
     "  --t-poignee: rgba(255,255,255,.18); --t-voile: rgba(8,9,10,.62); --t-choisi-fg: #141516; --t-choisi-voile: rgba(255,255,255,.1);",
     // Les rayons : carte, tuile, feuille (et zone d'Igor), bouton rectangulaire, pastille.
     "  --t-r-carte: 36px; --t-r-tuile: 30px; --t-r-feuille: 44px; --t-r-bloc: 26px; --t-r-petit: 12px;",

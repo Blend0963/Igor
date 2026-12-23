@@ -59,7 +59,7 @@ const planTexte = (phrase, corps) => ({ v: 1, phrase, niveau: 2, raison: "essai"
   };
   const { page, site, context } = await ouvrirMur(browser, { horloge: Date.now(), meteo: METEO, routes });
   await avancer(page, 3000, 500);
-  const ph = await dansToile(page, (r) => { const e = r.querySelector(".accueil .phrase-igor"); if (!e) return null; const x = e.getBoundingClientRect(), h = r.querySelector(".accueil .heure").getBoundingClientRect(); return { t: e.textContent, mot: (e.querySelector("span") || {}).textContent, sous: x.top > r.querySelector(".accueil .date").getBoundingClientRect().top && h.top < x.top, gris: getComputedStyle(e).color === "rgb(154, 148, 138)" }; });
+  const ph = await dansToile(page, (r) => { const e = r.querySelector(".accueil .phrase-igor"); if (!e) return null; const x = e.getBoundingClientRect(), h = r.querySelector(".accueil .heure").getBoundingClientRect(); return { t: e.textContent, mot: (e.querySelector("span") || {}).textContent, sous: x.top > r.querySelector(".accueil .date").getBoundingClientRect().top && h.top < x.top, gris: getComputedStyle(e).color === "rgb(162, 156, 146)" }; });
   check("la phrase d'Igor est sous la date, en gris (croquis 175)", ph && ph.t === "Il fait 8 °C et le ciel est voilé." && ph.mot === "8 °C" && ph.sous && ph.gris);
   check("une seule lecture au départ", s.phrases === 1);
   check("la météo de l'accueil a son pictogramme du ciel, et chaque heure le sien", await dansToile(page, (r) => !!r.querySelector(".accueil .meteo .m-haut > svg.i-t path") && r.querySelectorAll(".accueil .meteo .m-hs > div").length > 0 && [...r.querySelectorAll(".accueil .meteo .m-hs > div")].every((d) => !!d.querySelector("svg path"))));
