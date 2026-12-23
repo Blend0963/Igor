@@ -16,19 +16,19 @@
   var EX_CARBURANTS = [["gazole", "Gazole"], ["e10", "SP95-E10"], ["sp95", "SP95"], ["sp98", "SP98"], ["e85", "Superéthanol"], ["gplc", "GPLc"]];
   var EXPLORER_PLUS_CSS = [
     ".explorer .modes { display: flex; flex-wrap: wrap; gap: 12px; }",
-    ".explorer .modes button { flex: 1 1 200px; min-height: 96px; padding: 10px 18px; border-radius: 22px; background: var(--t-card2); color: var(--t-fg); text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 22px; }",
+    ".explorer .modes button { flex: 1 1 200px; min-height: 96px; padding: 10px 18px; border-radius: var(--t-r-bloc); " + MATIERE.bouton + " text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 22px; }",
     ".explorer .modes button b { font-family: var(--t-num); font-weight: 500; font-size: 36px; } .explorer .modes button small { color: var(--t-amber); font-size: 19px; }",
-    ".explorer .modes button.on { outline: 4px solid var(--t-blue); background: #24313a; }",
-    ".explorer .avis { display: flex; gap: 14px; align-items: flex-start; font-size: 25px; line-height: 1.3; background: var(--t-card2); border-radius: 18px; padding: 14px 18px; }",
-    ".explorer .prix { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; } .explorer .prix div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; background: var(--t-card2); border-radius: 14px; padding: 12px 16px; font-size: 22px; color: var(--t-dim); }",
+    ".explorer .modes button.on { " + MATIERE.segmentChoisi + " " + MATIERE.lisere + " }",
+    ".explorer .avis { display: flex; gap: 14px; align-items: flex-start; font-size: 25px; line-height: 1.3; " + MATIERE.creux + " border-radius: 18px; padding: 14px 18px; }",
+    ".explorer .prix { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; } .explorer .prix div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; " + MATIERE.creux + " border-radius: 14px; padding: 12px 16px; font-size: 22px; color: var(--t-dim); }",
     ".explorer .prix div b { font-family: var(--t-num); font-weight: 500; font-size: 32px; color: var(--t-fg); } .explorer .prix div b small { font-size: 18px; color: var(--t-dim); margin-left: 4px; } .explorer .prix div .rupture { color: var(--t-red); } .explorer .prix .np { color: var(--t-mute); }",
     ".explorer .feuille button.alerte { display: block; width: 100%; text-align: left; min-height: 64px; font: inherit; font-size: 23px; line-height: 1.3; color: var(--t-fg); }",
     ".explorer .feuille button.alerte small { display: block; color: var(--t-amber); font-size: 19px; margin-top: 4px; }",
-    ".explorer .departs .d { cursor: pointer; } .explorer .departs .d.on { background: #24313a; outline: 3px solid var(--t-blue); border-radius: 12px; }",
-    ".explorer .focus { display: flex; flex-direction: column; gap: 10px; background: var(--t-card2); border-radius: 18px; padding: 14px 18px; }",
+    ".explorer .departs .d { cursor: pointer; } .explorer .departs .d.on { " + MATIERE.segmentChoisi + " border-radius: 12px; }",
+    ".explorer .focus { display: flex; flex-direction: column; gap: 10px; " + MATIERE.creux + " border-radius: 18px; padding: 14px 18px; }",
     ".explorer .focus .l { display: flex; gap: 14px; align-items: center; font-size: 27px; } .explorer .focus .h { display: flex; flex-wrap: wrap; gap: 10px; }",
-    ".explorer .focus .h span { font-family: var(--t-num); font-size: 30px; background: #1b1a18; border-radius: 14px; padding: 6px 14px; } .explorer .focus .h span small { font-size: 18px; color: var(--t-dim); margin-left: 4px; }",
-    ".explorer .focus button { align-self: flex-start; height: 72px; padding: 0 24px; border-radius: 36px; background: #1b1a18; color: var(--t-fg); font-size: 23px; }"
+    ".explorer .focus .h span { font-family: var(--t-num); font-size: 30px; " + MATIERE.puce + " color: var(--t-fg); border-radius: 14px; padding: 6px 14px; } .explorer .focus .h span small { font-size: 18px; color: var(--t-dim); margin-left: 4px; }",
+    ".explorer .focus button { align-self: flex-start; height: 72px; padding: 0 24px; border-radius: 36px; " + MATIERE.pilule + " box-shadow: none; " + MATIERE.lisere + " font-size: 23px; }"
   ].join("\n");
 
   // « 41 min », « 2 h 10 », « 3 h » : une durée en minutes, comme l'application.
