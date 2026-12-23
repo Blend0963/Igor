@@ -40,6 +40,28 @@
     ".barre > .demande .insec { white-space: nowrap; }",
     ".barre > .demande .oeil { width: 44px; height: 44px; border-width: 2.5px; border-color: #fff; flex: none; } .barre > .demande .oeil i { width: 15px; height: 15px; background: #fff; }"
   ].join("\n");
+  // Le rond de l'écran où l'on est glisse d'un pictogramme à l'autre (croquis 176, comme la pastille d'un segment). Il suit
+  // ce que la barre montre déjà (`data-ecran`, « Tout », la cloche, le téléphone) : rien de plus à dire à la barre.
+  function toileBarreGlisse(hote, gauche) {
+    var glisser = mouvementSelecteur();
+    function choisi() {
+      var b = gauche.querySelector(":scope > button.telephone.ouverte, :scope > button.cloche.ouverte, :scope > button.tout.on");
+      if (b) return b;
+      return hote.dataset.mode === "veille" && /^(accueil|maison)$/.test(hote.dataset.ecran || "") ? gauche.querySelector(":scope > button." + hote.dataset.ecran) : null;
+    }
+    var avant = null;
+    function voir() {
+      var b = choisi();
+      if (b === avant) return;
+      avant = b;
+      // L'appui (toile-mouvement.js) retire l'ombre du bouton le temps qu'il s'enfonce : le rond, lui, garde la sienne.
+      if (b) b.style.boxShadow = "";
+      glisser(gauche, b, b ? b.className.split(" ")[0] : "");
+    }
+    new MutationObserver(voir).observe(hote, { attributes: true, attributeFilter: ["data-ecran", "data-mode"] });
+    new MutationObserver(voir).observe(gauche, { attributes: true, attributeFilter: ["class"], subtree: true });
+    voir();
+  }
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
     // À gauche : « Accueil », puis le bouton du son (toile-son.js) quand le site le propose.

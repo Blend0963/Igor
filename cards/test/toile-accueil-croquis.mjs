@@ -45,6 +45,7 @@ const ouvrir = async (opts = {}) => { const m = await ouvrirMur(browser, { accue
   check("l'Accueil est le rond en relief de la barre, et lui seul", await dansToile(page, (r) => [...r.querySelectorAll(".barre > .gauche > button")].filter((b) => getComputedStyle(b).boxShadow !== "none").map((b) => b.className).join() === "accueil"));
   await capture(page, "accueil-croquis.png");
   await toucher(page, (r) => r.querySelector(".barre .maison")); await page.clock.runFor(1000);
+  await page.waitForTimeout(600); // le rond glisse jusqu'à la Maison (220 ms, hors de l'horloge simulée)
   check("sur la Maison, c'est la Maison", await dansToile(page, (r) => [...r.querySelectorAll(".barre > .gauche > button")].filter((b) => getComputedStyle(b).boxShadow !== "none").map((b) => b.className).join() === "maison"));
   check("aucune erreur de la page", !site.erreurs);
   await context.close();

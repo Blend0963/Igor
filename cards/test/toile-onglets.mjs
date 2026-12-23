@@ -144,6 +144,7 @@ async function ouvrir(opts = {}) {
   check("la vigilance jaune, ses risques, sa source", meteo && /Vigilance jaune · vent violent/.test(meteo.texte) && /Météo-France/.test(meteo.texte));
   check("l'air (Moyen · 3/6, à cause de pm10) et les pollens (Bouleau faible ; le reste rien)", meteo && /Moyen · 3\/6/.test(meteo.texte) && /pm10/.test(meteo.texte) && /Bouleau/.test(meteo.texte) && /Graminées, Ambroisie : rien aujourd'hui/.test(meteo.texte));
   check("rien ne déborde en largeur", meteo && !meteo.debord);
+  check("en-tête : la carte de l'accueil (température, ciel, vent, ressenti), sans dessin de ciel ni heures en double", await dansToile(page, (r) => { const w = r.querySelector(".onglet-mur .meteo-mur"), c = w.querySelector(".meteo-c"); return !!c && !!c.querySelector(".m-t") && !!c.querySelector(".m-haut > svg.i-t") && /ressenti/.test(c.textContent) && !c.querySelector(".m-hs") && !w.querySelector(".baie, .ms, .m-hero"); }));
   await page.waitForTimeout(500);
   await capture(page, "meteo.png"); copier("meteo.png");
 

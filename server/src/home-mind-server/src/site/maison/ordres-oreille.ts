@@ -6,20 +6,23 @@
  * Forme exacte d'un ordre rendu dans `ordres` (liste, absente quand vide) :
  *   {id, type: "arreter"}                   couper la voix, abandonner l'écoute, finir relance et discussion ;
  *   {id, type: "sourdine", active: boolean} fermer ou rouvrir le micro à la source ;
- *   {id, type: "invite", actif: boolean}    en mode invité, plus aucune phrase sans le nom.
+ *   {id, type: "invite", actif: boolean}    en mode invité, plus aucune phrase sans le nom ;
+ *   {id, type: "ecouter", actif: boolean}   le bouton « Demander à Igor » du mur : la phrase qui suit est pour Igor, sans
+ *                                           le nom (23 décembre 2026) ; faux : l'écoute demandée est abandonnée.
  * Les ids suivent ceux de l'ordre de discussion (`EtatDiscussion.prochainId`) ; l'oreille les dédoublonne (son `vu`
  * ne compte que l'ordre de discussion). Chaque ordre est donc DONNÉ UNE FOIS (`prendre`), puis oublié. `arreter`
- * périme après ARRET_MS ; la sourdine et le mode invité sont des états : seul le dernier de chaque sorte attend.
+ * périme après ARRET_MS, `ecouter` après ECOUTER_MS (jamais un micro ouvert bien après le toucher) ; la sourdine et le mode invité sont des états : seul le dernier de chaque sorte attend.
  * Au RETOUR de l'oreille (premier rapport après une absence : elle a pu redémarrer, micro rouvert), `retour()`
  * appelle le rappel (site/maison/maison.ts) qui repose la sourdine et le mode invité en cours.
  * Rien d'entendu ici : des booléens.
  */
 import type { EtatDiscussion } from "../mur/discussion.js";
 
-export type OrdreMaison = { type: "arreter" } | { type: "sourdine"; active: boolean } | { type: "invite"; actif: boolean };
+export type OrdreMaison = { type: "arreter" } | { type: "sourdine"; active: boolean } | { type: "invite"; actif: boolean } | { type: "ecouter"; actif: boolean };
 export type OrdreOreille = OrdreMaison & { id: number };
 
 export const ARRET_MS = 15_000;
+export const ECOUTER_MS = 6_000;
 export const ATTENTE_MAX_S = 25;
 
 export class OrdresOreille {
@@ -44,7 +47,7 @@ export class OrdresOreille {
   /** Les ordres qui attendent (id > vu), du plus ancien au plus récent, sans les donner. */
   enAttente(vu = 0): OrdreOreille[] {
     const t = this.now();
-    this.file = this.file.filter((x) => (x.type !== "arreter" || t - x.a <= ARRET_MS) && x.id > vu);
+    this.file = this.file.filter((x) => (x.type !== "arreter" || t - x.a <= ARRET_MS) && (x.type !== "ecouter" || t - x.a <= ECOUTER_MS) && x.id > vu);
     return this.file.map(({ a: _a, ...o }) => o as OrdreOreille);
   }
 

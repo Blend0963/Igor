@@ -12,13 +12,8 @@
     // sont des cartes en relief, leur titre une étiquette, les mesures des tuiles, les échelles des creux fins. Une
     // vigilance est un verre teinté de sa couleur. Les marges de 40 px laissent la place des ombres.
     ".meteo-mur { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px 48px 96px; display: flex; flex-direction: column; gap: 30px; font-size: 24px; }",
-    // 0.94.0 : le ciel dessiné derrière la température (meteo-scene.js) ; la scène remplit le cadre, le texte passe devant.
-    ".meteo-mur .m-hero { position: relative; flex: none; min-height: 400px; display: flex; align-items: flex-end; overflow: hidden; " + MATIERE.carte + " }",
-    ".meteo-mur .m-hero > .ms { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }",
-    ".meteo-mur .m-hero .m-tete { position: relative; z-index: 1; width: 100%; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 36px 30px; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45); }",
-    ".meteo-mur .m-tete { display: flex; align-items: center; gap: 28px; }",
-    ".meteo-mur .m-temp { font-family: var(--t-num); font-size: 132px; font-weight: 300; line-height: 1; }",
-    ".meteo-mur .m-ciel { display: flex; flex-direction: column; gap: 6px; } .meteo-mur .m-ciel b { font-size: 34px; font-weight: 500; } .meteo-mur .m-ciel span { color: var(--t-dim); font-size: 24px; }",
+    // L'en-tête : la carte météo de l'accueil (toile-meteo-carte.js), sans dessin de ciel (retour du 23 décembre 2026).
+    ".meteo-mur .m-carte.meteo-c { flex: none; padding: 26px 36px 34px; gap: 0; } .meteo-mur .meteo-c .m-c span { display: block; }",
     ".meteo-mur svg.i-t { color: var(--t-fg); } .meteo-mur svg.i-t.eau { color: var(--t-blue); }",
     ".meteo-mur .m-phrase { font: 300 38px/1.32 var(--t-font); }",
     ".meteo-mur .m-carte { padding: 26px 30px; display: flex; flex-direction: column; gap: 16px; " + MATIERE.carte + " }",
@@ -119,19 +114,15 @@
     var w = el("div", "meteo-mur", corps);
     var mt = m.maintenant || {};
     var auj = Array.isArray(m.jours) && m.jours[0] ? m.jours[0] : {};
-    // En-tête : la température, le ciel, le ressenti, max et min.
-    var hero = el("div", "m-hero", w);
-    meteoBaieMonter(hero, meteoDouxCiel(mt.code != null ? mt.code : mt.condition, mt.jour));
-    var tete = el("div", "m-tete", hero);
-    var temp = el("div", "m-temp", tete, meteoMurDeg(mt.temp));
-    meteoSceneCompter(temp, meteoMurNombre(mt.temp), meteoMurDeg);
-    var ciel = el("div", "m-ciel", tete);
-    el("b", "", ciel, meteoMurCiel(mt.code, mt.jour) || "Météo");
-    var sous = [];
-    if (meteoMurNombre(mt.ressentie) != null) sous.push("Ressenti " + meteoMurDeg(mt.ressentie));
+    // En-tête : la même carte qu'à l'accueil, sans ses heures (elles sont en entier plus bas), avec le ressenti, max et min.
+    var tete = meteoMurCarte(w, "Météo à la maison", "meteo-c"), zone = el("div", "", tete);
+    tete.insertBefore(el("div", "teinte"), tete.firstChild);
+    toileMeteoCarte(tete, zone, m, 0);
+    var ciel = zone.querySelector(".m-c"), sous = [];
+    if (meteoMurNombre(mt.ressentie) != null) sous.push("ressenti " + meteoMurDeg(mt.ressentie));
     if (meteoMurNombre(auj.max) != null) sous.push("max " + meteoMurDeg(auj.max) + " · min " + meteoMurDeg(auj.min));
-    el("span", "", ciel, sous.join(" · "));
-    if (m.lieu && m.lieu.nom) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
+    if (sous.length) el("span", "", ciel, sous.join(" · "));
+    if (m.lieu && m.lieu.nom && !/^maison$/i.test(m.lieu.nom)) el("span", "", ciel, String(m.lieu.nom).slice(0, 60));
     el("p", "m-phrase", w, meteoMurPhrase(m, now));
     // Vigilance (rien si verte).
     var vig = m.vigilance;

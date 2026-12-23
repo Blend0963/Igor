@@ -1,6 +1,6 @@
   // ----- la carte météo du mur (croquis 175, mur A) -----
   // La même pour l'accueil et le mur invité : grande température, condition et vent, le ciel au trait à droite, un filet,
-  // six heures (`nombre`, quatre sur le mur invité) avec leur barre de probabilité de pluie, et la teinte du ciel en haut de la carte.
+  // six heures (`nombre`, quatre sur le mur invité, 0 : aucune, l'onglet Météo a les siennes) avec leur barre de probabilité de pluie, et la teinte du ciel en haut de la carte.
   // Une donnée absente (vent, probabilité) n'est pas montrée. `mt` : le contrat météo d'Igor (GET /toile/meteo).
   var TOILE_METEO_CARTE_CSS = [
     ".meteo-c { position: relative; overflow: hidden; }",
@@ -29,6 +29,7 @@
     el("b", "", c, meteoMurCiel(m.code, m.jour));
     if (typeof m.ventKmh === "number" && isFinite(m.ventKmh)) el("span", "", c, "vent " + Math.round(m.ventKmh) + " km/h");
     toileTrait(METEO_TRAITS[ciel] || "nuage", haut);
+    if (nombre === 0) return;
     var heures = (Array.isArray(mt.heures) ? mt.heures : []).filter(function (h) { var d = new Date(h.t).getTime(); return isFinite(d) && d > t - 1800000; }).slice(0, nombre || 6);
     if (!heures.length) return;
     var hs = el("div", "m-hs", zone);

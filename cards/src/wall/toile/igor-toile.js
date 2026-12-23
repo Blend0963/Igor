@@ -80,15 +80,21 @@
     ".menu button { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 92px; padding: 0 28px; border-radius: 0; background: transparent; font-size: 30px; text-align: left; border-bottom: 1px solid var(--t-line); }",
     ".menu button:last-child { border-bottom: 0; color: var(--t-dim); }",
     // Le champ « Demander à Igor », posé au-dessus du clavier (ou de la barre).
-    ".demander { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + var(--clavier-h, 0px) + 12px); z-index: 140; " + MATIERE.flottantDense + " border-radius: var(--t-r-carte); padding: 24px 26px; display: flex; flex-direction: column; gap: 18px; }",
-    ".demander .sur { color: var(--t-dim); font-size: 24px; }",
-    ".demander .sur.err { color: var(--t-amber); font-size: 28px; }",
-    ".demander .champ { font: inherit; font-size: 34px; " + MATIERE.champ + " border-width: 2px; border-radius: var(--t-r-bloc); padding: 16px 22px; min-height: 120px; resize: none; outline: none; user-select: text; -webkit-user-select: text; }",
+    // Le champ « Demander à Igor » : posé sur la zone d'Igor étirée (toile-ecoute.js, état « ecrit »), qui porte le verre et l'œil.
+    ".demander { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 161; box-sizing: border-box; padding: 14px 21px 14px 125px; display: flex; align-items: flex-end; gap: 14px; color: var(--t-fg); animation: m-fondu 220ms ease 220ms backwards; }",
+    ".demander .saisie { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }",
+    ".demander .sur { padding-left: 24px; opacity: .8; font-size: 22px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".demander .sur.err { color: var(--t-amber); opacity: 1; }",
+    ".demander .champ { display: block; box-sizing: border-box; width: 100%; height: 70px; font: inherit; font-size: 32px; line-height: 42px; " + MATIERE.champ + " border-radius: 35px; padding: 13px 24px; resize: none; outline: none; user-select: text; -webkit-user-select: text; scrollbar-width: none; }",
     ".demander .champ:focus { border-color: var(--t-dim); }",
-    ".demander .bt { display: flex; gap: 16px; justify-content: flex-end; }",
-    ".demander .bt button { font-size: 28px; font-weight: 500; padding: 0 34px; height: 80px; border-radius: 40px; " + MATIERE.pilule + " }",
+    ".demander .bt { flex: none; display: flex; gap: 12px; }",
+    ".demander .bt button { font-size: 27px; font-weight: 500; padding: 0 30px; height: 72px; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".demander .bt .fermer-demande { width: 72px; padding: 0; display: grid; place-items: center; font-size: 30px; }",
     ".demander .bt .envoyer { " + MATIERE.igor + " }",
-    "igor-clavier { position: absolute; left: 0; right: 0; bottom: var(--barre-h); z-index: 145; animation: monte 0.22s ease-out both; }",
+    "igor-clavier { position: absolute; left: 0; right: 0; bottom: calc(var(--barre-h) + var(--ecrit-plus, 0px)); z-index: 145; animation: monte 0.22s ease-out both; }",
+    ".page-vide { min-height: 760px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--t-dim); font-size: 26px; } .page-vide .oeil { width: 84px; height: 84px; margin-bottom: 20px; } .page-vide b { font-weight: 500; font-size: 40px; color: var(--t-fg); }",
+    // Le clavier flotte par-dessus l'écran : verre foncé et flouté, comme la barre ; ses touches restent en relief.
+    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) igor-clavier { background: var(--t-verre), rgba(24,24,24,.66); " + MATIERE.flou + " } }",
     "@keyframes monte { from { transform: translateY(40px); opacity: 0; } }",
     // 0.94.1 : une session perdue ne masque plus l'écran : un bandeau discret en haut, l'écran reste (l'agent du mur
     // relance le navigateur avec un lien neuf, ou la sonde retrouve la session et la page se recharge).
@@ -180,12 +186,13 @@
       this.homelab = toileHomelab(r, this);
       // Écrans du mur (B1, toile-ecrans.js) : accueil, Maison, Explorer, Récents, Nuit, à la place de la veille.
       this.veille = toileEcrans(r, this);
-      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.ouvrirDemande(null), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
+      this.barre = toileBarre(r, { accueil: () => this.accueil(), maison: () => { this.accueil(); this.veille.aller("maison"); }, demander: () => this.parlerAIgor(), tout: () => { if (this.onglets) this.onglets.basculerGrille(); } });
       // Le mode discussion (toile-discussion.js, croquis 160) : l'appui long sur « Demander à Igor ».
       this.discussion = toileDiscussion(this, this.barre.demande, this.barre.el);
       el("span", "invite-t", this.barre.demande);
       // La vitre (toile-vitre.js, croquis 168) et la zone d'écoute A2 (toile-ecoute.js) qui remplace le voile d'avant.
       this.vitre = toileVitre(r, this, this.barre.el);
+      toileBarreGlisse(this, this.barre.gauche);
       this.ecouteZone = toileZoneEcoute(this);
       // La page ouverte sur l'ordinateur du mur : sa pastille dans la barre (toile-page.js).
       this.page = toilePage(this, this.barre);
@@ -237,21 +244,22 @@
       // Le champ « Demander à Igor ».
       this.demander = el("div", "demander", r); this.demander.hidden = true;
       this.demander.setAttribute("data-clavier-zone", "");
-      this.sur = el("div", "sur", this.demander, "Votre question à Igor");
-      this.champ = el("textarea", "champ", this.demander);
+      var sa = el("div", "saisie", this.demander);
+      this.sur = el("div", "sur", sa, "Votre question à Igor");
+      this.champ = el("textarea", "champ", sa);
       this.champ.setAttribute("inputmode", "none");
       this.champ.setAttribute("maxlength", "500");
-      this.champ.setAttribute("rows", "2");
+      this.champ.setAttribute("rows", "1");
       this.champ.setAttribute("aria-label", "Votre question à Igor");
       this.champ.addEventListener("pointerdown", () => ouvrirClavier(this.champ));
+      this.champ.addEventListener("input", () => { this.placerChamp(); this.conversation.geste(); });
       this.champ.addEventListener("valider", () => this.envoyer());
       var bt = el("div", "bt", this.demander);
-      var fd = el("button", "fermer-demande", bt, "Fermer"); fd.type = "button";
-      fd.addEventListener("click", () => this.fermerDemande());
+      var fd = el("button", "fermer-demande", bt); fd.type = "button"; toileTrait("croix", fd); fd.setAttribute("aria-label", "Fermer");
+      fd.addEventListener("click", () => this.quitterChamp());
       var en = el("button", "envoyer", bt, "Envoyer"); en.type = "button";
       en.addEventListener("click", () => this.envoyer());
       this.clavier = el("igor-clavier", "", r);
-      r.addEventListener("clavier-change", () => this.placerChamp());
       // « Tout » (toile-onglets.js) : la grille, la grande fenêtre d'un onglet, window.igorMur, la pièce `onglet`.
       this.onglets = toileOnglets(this);
       this.verrou = toileVerrou(r);
@@ -397,7 +405,7 @@
       }
       if (typeof etat.recent_id === "string" && etat.recent_id) this.recentId = etat.recent_id;
       // Pendant une demande faite ici : les pièces que le cœur a déjà composées s'ajoutent à la conversation.
-      if (this.attendues && this.mode === "toile" && etat.en_cours && typeof etat.en_cours === "object") this.conversation.ajouterPieces(etat.en_cours);
+      if (this.attendues && this.mode === "toile" && etat.en_cours && typeof etat.en_cours === "object") { if (this.conversation.ajouterPieces(etat.en_cours) && this.ecouteZone) this.ecouteZone.ecritArrive(); }
       if (m === "verrou" || m === "alarme") { this.montrerMode(m); return; }
       if (m === "toile" && etat.plan && typeof etat.plan === "object") {
         var cle = JSON.stringify(etat.plan);
@@ -749,7 +757,52 @@
       this.menu.style.top = y + "px";
     }
     fermerMenu() { this.menu.hidden = true; this.voile.hidden = true; }
-    // ----- « Demander à Igor » : le champ, le clavier, puis la demande -----
+    // ----- « Demander à Igor » : l'oreille écoute, comme à son nom ; le clavier sur demande (23 décembre 2026) -----
+    // Le mur n'a pas de micro : le bouton prévient l'oreille (POST /toile/ecouter). Sans oreille, on écrit.
+    parlerAIgor() {
+      this.fermerMenu(); this.son.fermer();
+      if (!this.ecouteZone || !this.discussion.etat().presente) { this.ouvrirDemande(null); this.sur.textContent = "L'oreille n'est pas là : écrivez votre question"; return; }
+      this.ecouteZone.appeler();
+      this.poster(this.api + "/toile/ecouter", { actif: true }).then((x) => { if (x.ok) this.sonder(); else throw new Error(String(x.status)); }).catch(() => {
+        if (this.ecouteZone.etat() === "appel") { this.ouvrirDemande(null); this.sur.textContent = "Igor ne peut pas écouter : écrivez votre question"; }
+      });
+    }
+    // Le bouton clavier de la zone : l'oreille renonce, la page de conversation s'ouvre avec le champ.
+    ecrireAuClavier() {
+      this.poster(this.api + "/toile/ecouter", { actif: false }).catch(function () {});
+      // La phrase de cette écoute, si elle arrive quand même, n'ouvre plus rien.
+      if (typeof this.vocalEcoute === "number") this.vocalFini = this.vocalEcoute;
+      this.ouvrirDemande(null);
+    }
+    // La grande page de conversation, vide, sous le champ ; une réponse déjà affichée y reste.
+    ouvrirPageDemande() {
+      if (this.mode === "toile") return;
+      if (this.b2 && this.b2.ouvert()) this.b2.fermer();
+      toileConfirmerAnnuler();
+      this.vider(true);
+      this.cle = null; this.plan = null; this.question = ""; this.ici = true;
+      this.garde = Infinity;
+      this.montrerMode("toile");
+      var v = el("div", "page-vide", this.pile);
+      toileOeil(v, false);
+      el("b", "", v, "Que voulez-vous savoir ?");
+      el("span", "", v, "La réponse d'Igor s'affichera ici.");
+      this.conversation.ouvrir();
+    }
+    // Un texte commencé, ou le clavier ouvert : la voix n'y touche pas.
+    ecritEnCours() { return !this.demander.hidden && (!this.clavier.hidden || !!this.champ.value.trim()); }
+    // La croix du champ : la barre revient ; sur une page restée vide, l'accueil.
+    quitterChamp() { if (this.pile.querySelector(".page-vide")) this.accueil(); else this.fermerDemande(); }
+    // Après la réponse à une demande écrite : le champ est là pour la suite, clavier fermé.
+    champPourLaSuite() {
+      if (this.mode !== "toile" || !this.auClavier) { this.ecouteZone.ecritFini(); return; }
+      this.sur.textContent = "Votre question à Igor"; this.sur.classList.remove("err");
+      this.champ.value = "";
+      this.ecouteZone.ecrire();
+      this.demander.hidden = false;
+      this.placerChamp();
+    }
+    // ----- le champ, le clavier, puis la demande -----
     ouvrirDemande(sur) {
       this.fermerMenu();
       this.son.fermer();
@@ -757,32 +810,49 @@
       this.sur.classList.remove("err");
       if (!sur && this.doigt && this.doigt.ligne) this.doigt = null;
       this.champ.value = "";
+      this.auClavier = true;
+      this.ouvrirPageDemande();
+      if (this.ecouteZone) this.ecouteZone.ecrire();
       this.demander.hidden = false;
       try { this.champ.focus({ preventScroll: true }); } catch (x) { /* rien */ }
       ouvrirClavier(this.champ);
       this.placerChamp();
     }
     fermerDemande() {
-      this.demander.hidden = true;
-      if (this.clavier && !this.clavier.hidden) this.clavier.fermer();
-      this.placerChamp();
+      this.auClavier = false;
+      this.cacherDemande();
+      if (this.ecouteZone) this.ecouteZone.fermerEcrit();
     }
+    // Le champ et le clavier seuls (la zone d'Igor passe à la suite d'elle-même).
+    cacherDemande() {
+      if (this.demander) this.demander.hidden = true;
+      if (this.clavier && !this.clavier.hidden) this.clavier.fermer();
+      this.style.removeProperty("--ecrit-plus");
+    }
+    // Une à trois lignes, puis le champ défile ; la zone grandit avec lui et le clavier monte d'autant.
     placerChamp() {
-      // Le clavier flottant (clavier-flottant.js) ne pousse pas le champ.
-      var h = this.clavier && !this.clavier.hidden && !this.clavier.flottant ? this.clavier.getBoundingClientRect().height : 0;
-      this.style.setProperty("--clavier-h", Math.round(h) + "px");
+      if (this.demander.hidden) return;
+      this.champ.style.height = "";
+      var h = Math.max(70, Math.min(154, this.champ.scrollHeight + 2));
+      this.champ.style.height = h + "px";
+      this.champ.scrollTop = this.champ.scrollHeight;
+      this.style.setProperty("--ecrit-plus", (h - 70) + "px");
+      if (this.ecouteZone) this.ecouteZone.hauteurEcrit(132 + h - 70);
     }
     envoyer() {
       var q = String(this.champ.value || "").trim().slice(0, 500);
       if (!q) {
         // Un champ vide : le dire, au lieu de ne rien faire.
-        this.sur.textContent = "Écrivez ou dites votre demande";
+        this.sur.textContent = "Écrivez votre demande";
         this.sur.classList.add("err");
         this.sur.setAttribute("role", "status");
         return;
       }
       clavierNoter(q);
+      // Écrite dans la zone d'Igor : elle y reste, et suit ce tour-là (son numéro) jusqu'à la réponse.
+      if (this.ecouteZone) this.ecouteZone.ecritPart(q);
       this.envoyerQuestion(q);
+      this.ecritTour = this.envoi; this.auClavier = true;
     }
     // Une demande à Igor : tapée, ou un bouton ✦ / un choix d'une question touchés sur la toile.
     envoyerQuestion(q) {
@@ -814,6 +884,7 @@
         return x.json().catch(function () { return {}; }).then(function (j) { return { statut: x.status, j: j && typeof j === "object" ? j : {} }; });
       }, function (e) { return { statut: 0, delai: !!(e && e.name === "AbortError"), j: {} }; }).then((r) => {
         this.attendues = Math.max(0, this.attendues - 1);
+        if (n === this.ecritTour && this.ecouteZone && this.ecouteZone.etat() !== "ecrit") this.champPourLaSuite();
         if (!this.attendues && this.rapide) { clearInterval(this.rapide); this.rapide = null; }
         if (r.statut === 401) { this.reconnexion(); return; }
         var plan = r.statut === 200 && r.j.plan && typeof r.j.plan === "object" ? r.j.plan : null;

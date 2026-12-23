@@ -63,7 +63,10 @@ const questionner = async (page, q) => {
   const ep = site.gestesRecents.filter((g) => g[0] === "epingle");
   check("Épingler : POST /toile/recents/epingle {id: recent_id, oui: true}", ep.length === 1 && ep[0][1].id === "rec-1" && ep[0][1].oui === true);
 
-  // La barre reste visible et cliquable.
+  // La demande était écrite : le champ est là pour la suite ; sa croix rend la barre, visible et cliquable.
+  check("la réponse arrivée, le champ revient pour la suite", await dansToile(page, `(r) => !!r.querySelector(".demander").offsetParent && r.querySelector("igor-clavier").hidden`));
+  await toucher(page, (r) => r.querySelector(".demander .fermer-demande"));
+  await page.waitForTimeout(650);
   const barre = await dansToile(page, `(r) => { const q = r.querySelector(".barre .accueil").getBoundingClientRect(); const e = r.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!(e && e.closest(".accueil")); }`);
   check("la barre reste visible et cliquable sous la conversation", barre);
   const couvre = await dansToile(page, `(r) => { const v = r.querySelector(".vue").getBoundingClientRect(); const b = r.querySelector(".barre").getBoundingClientRect(); return v.top === 0 && v.left === 0 && Math.round(v.width) === 1080 && v.bottom <= b.top; }`);

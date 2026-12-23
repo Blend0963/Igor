@@ -132,7 +132,7 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
     "l'Explorer, clavier ouvert": async () => { await accueil(page); await aller(page, "explorer"); await toucher(page, (r) => r.querySelector(".cherche textarea")); },
     "les Récents": async () => { await accueil(page); await aller(page, "recents"); },
     "le panneau Minuteur": async () => { await accueil(page); await toucher(page, (r) => r.querySelector(".bas .minuteur")); },
-    "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
+    "la demande, clavier ouvert (sa croix d'abord)": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); },
   };
   for (const [nom, aller] of Object.entries(etats)) {
     await aller();

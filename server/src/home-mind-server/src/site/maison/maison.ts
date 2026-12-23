@@ -43,6 +43,8 @@ export interface MaisonOptions {
   fuseau?: () => string;
   /** « Tais-toi » au mur : la réponse affichée se ferme (site/mur/ecoute.ts). */
   taire?: () => void;
+  /** L'écoute demandée au doigt sur le mur (site/mur/ecoute.ts) : redemandée, ou abandonnée. */
+  ecoute?: { redemander: () => void; annuler: () => void };
   fichier?: string;
   now?: () => number;
   log?: (ligne: string) => void;
@@ -91,6 +93,23 @@ export class MaisonEcoute {
     try { this.o.taire?.(); } catch { /* le mur ferme sa réponse à la prochaine lecture */ }
     this.log(`[maison] arrêt demandé (${source === "mur" ? "le mur" : "l'oreille"}), ${n} tour(s) annulé(s)`);
     return n;
+  }
+
+  /**
+   * « Demander à Igor » touché sur le mur : l'oreille prend la phrase qui suit, sans le nom. Le mur n'a pas de micro ;
+   * il ne montre « Igor écoute » que quand l'oreille le dit (POST /site/app/igor/ecoute). `actif` faux : on renonce
+   * (le clavier est demandé), sans toucher à rien d'autre. Rend pourquoi c'est impossible, ou null.
+   */
+  ecouter(actif: boolean): "sourdine" | "invite" | "sans_oreille" | null {
+    if (actif) {
+      if (this.sourdine.lire()) return "sourdine";
+      if (this.invite.actif()) return "invite";
+      if (!this.o.discussion.presente()) return "sans_oreille";
+    }
+    if (actif) this.o.ecoute?.redemander(); else this.o.ecoute?.annuler();
+    this.ordres.poser({ type: "ecouter", actif });
+    this.log(`[maison] écoute ${actif ? "demandée" : "abandonnée"} au mur`);
+    return null;
   }
 
   reglerSourdine(active: boolean, duree: DureeSourdine | undefined, cause: CauseSourdine): EtatSourdine | null {

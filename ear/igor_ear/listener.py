@@ -257,6 +257,8 @@ class Listener:
         question)."""
         self._armed, self._armed_until = None, float("-inf")
         self._followup_until = self.clock() + seconds
+        # Un doigt l'a demandé : la phrase est prise même quand les relances sont éteintes (`followup`).
+        self._take_until = self._followup_until
         self._conversation = None
         log.info("Asked to listen: the next sentence, for %.0f s, is for Igor", seconds)
         if self.on_heard is not None:

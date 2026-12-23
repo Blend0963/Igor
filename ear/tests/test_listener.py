@@ -644,3 +644,11 @@ def test_take_next_the_interrupting_sentence_is_for_igor_even_after_an_answer_en
     listener._followup_until = float("-inf")
     clock.t = 6
     assert not listener.handle(audio())["accepted"]
+
+
+def test_the_wall_button_takes_the_next_sentence_without_the_name_even_without_followup():
+    listener, clock, sent = make(["Allume la lampe du salon", "Allume la lampe du salon"])
+    listener.followup = False
+    assert listener.handle(audio())["accepted"] is False
+    listener.listen_now(10)
+    assert listener.waiting() and listener.handle(audio())["accepted"] is True

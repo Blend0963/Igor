@@ -88,7 +88,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   // Champ vide : le dire.
   await toucher(page, (r) => r.querySelector(".barre .demande"));
   await toucher(page, (r) => r.querySelector(".demander .envoyer"));
-  check("champ vide : « Écrivez ou dites votre demande », rien ne part", (await texte(page, ".demander .sur")) === "Écrivez ou dites votre demande" && site.demandes.length === 0);
+  check("champ vide : « Écrivez votre demande », rien ne part", (await texte(page, ".demander .sur")) === "Écrivez votre demande" && site.demandes.length === 0);
   await accueil(page); await page.waitForTimeout(450);
   // Depuis le Bureau ouvert : la demande ferme le Bureau, l'attente se voit avec la question.
   await page.evaluate(() => window.IgorToileB2.ouvrirBureau ? window.IgorToileB2.ouvrirBureau() : window.IgorToileB2.ouvrir("bureau"));
@@ -231,7 +231,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
     "la Maison, une confirmation ouverte": async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(400); await toucher(page, (r) => r.querySelector('.pieces .piece-tuile[data-piece="entree"]')); await page.waitForTimeout(900); await toucher(page, (r) => r.querySelector('.app[data-entite="lock.entree"] .tuile')); await page.waitForTimeout(200); await toucher(page, (r) => [...r.querySelectorAll('.app[data-entite="lock.entree"] button')].find((b) => b.textContent === "Déverrouiller")); },
     "l'Explorer, une fiche ouverte": async () => { await aller(page, "explorer"); await page.waitForTimeout(400); await toucher(page, (r) => [...r.querySelectorAll(".raccourcis button")].find((b) => b.textContent === "Boulangeries")); await page.waitForTimeout(600); await toucher(page, (r) => r.querySelector(".resultats button")); },
     "les Récents": async () => { await aller(page, "recents"); },
-    "la demande, clavier ouvert": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); await toucher(page, (r) => r.querySelector(".demander .champ")); },
+    "la demande, clavier ouvert (sa croix d'abord)": async () => { await toucher(page, (r) => r.querySelector(".barre .demande")); await toucher(page, (r) => r.querySelector(".demander .champ")); },
     "une confirmation (/service)": async () => {
       confirmation = page.evaluate(() => window.IgorSite.hass().callService("lock", "unlock", {}, { entity_id: "lock.entree" }).then(() => "ok", (e) => "refus"));
       await attendre(page, () => !!document.querySelector("igor-toile").shadowRoot.querySelector(".confirmer-voile"));

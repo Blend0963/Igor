@@ -269,7 +269,9 @@ export async function capture(page, nom) {
 }
 
 // Le geste « Accueil » : un seul vrai toucher sur le bouton, qui doit ramener la veille.
+// Pendant qu'on écrit à Igor, le champ occupe toute la barre (demande du 23 décembre 2026) : sa croix la rend d'abord.
 export async function accueil(page) {
+  if (await dansToile(page, "(r) => !r.querySelector('.demander').hidden")) { await toucher(page, (r) => r.querySelector(".demander .fermer-demande")); await page.waitForTimeout(650); }
   await toucher(page, (r) => r.querySelector(".barre .accueil"));
 }
 

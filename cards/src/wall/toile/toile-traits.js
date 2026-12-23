@@ -21,6 +21,7 @@
     bus: "<rect x='5' y='3.5' width='14' height='14' rx='3'/><path d='M5 11.5h14M8.5 14.6h.01M15.5 14.6h.01M8 17.5V20M16 17.5V20'/>",
     agenda: "<rect x='4' y='5' width='16' height='15.5' rx='2.5'/><path d='M4 10h16M8.5 3v4M15.5 3v4'/>",
     croix: "<path d='M6 6l12 12M18 6L6 18'/>",
+    clavier: "<rect x='3' y='6' width='18' height='12' rx='2.5'/><path d='M6.8 9.8h.01M10.3 9.8h.01M13.8 9.8h.01M17.2 9.8h.01M8.5 14.3h7'/>",
     plus: "<path d='M12 5v14M5 12h14'/>",
     moins: "<path d='M5 12h14'/>",
     note: "<path d='M9 18V5.5l10-2V16'/><circle cx='6.5' cy='18' r='2.5'/><circle cx='16.5' cy='16' r='2.5'/>",

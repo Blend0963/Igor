@@ -53,6 +53,11 @@ export class EcouteMur {
     this.etat = { id: ++this.n, phase: "ecoute", a: this.now() };
   }
 
+  /** Le bouton du mur demande l'écoute : juste après un arrêt, elle doit quand même se voir. */
+  redemander(): void {
+    if (this.etat?.phase === "silence") this.etat = undefined;
+  }
+
   /** La phrase entendue : le tour commence (le même id que l'écoute qui vient de passer, sinon un nouveau). */
   demander(texte: string): void {
     const e = this.lire();
