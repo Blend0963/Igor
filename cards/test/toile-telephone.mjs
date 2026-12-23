@@ -75,6 +75,7 @@ for (const t of ["0", "6", "1", "2", "9"]) await toucher(page, (r, a) => [...r.q
 await toucher(page, (r) => r.querySelector(".panneau-tel .t-clavier .effacer"));
 const num = await dansToile(page, (r) => r.querySelector(".panneau-tel .t-num").textContent);
 check("le numéro composé s'affiche, « Effacer » ôte le dernier chiffre", num === "0612");
+{ const v = await dansToile(page, (r) => { const c = getComputedStyle(r.querySelector(".panneau-tel")); return { flou: c.backdropFilter, fond: c.background }; }); check("la page du téléphone est en verre fumé et flouté", /rgba\(24, 24, 24, 0\.(6|76)\)/.test(v.fond) && /blur\(18px\)/.test(v.flou), JSON.stringify(v)); }
 await capture(page, "telephone-composer.png");
 await toucher(page, (r) => r.querySelector(".panneau-tel .t-clavier .appeler"));
 check("« Appeler » envoie le numéro composé", await attendre(page, () => true, 300) && JSON.stringify(s.gestes.at(-1)) === JSON.stringify(["appeler", { numero: "0612" }]));
@@ -105,6 +106,7 @@ const ban = await attendre(page, () => { const b = document.querySelector("igor-
 const banTx = await dansToile(page, (r) => { const b = r.querySelector(".bandeau-appel"); const q = b.getBoundingClientRect(); return { qui: b.querySelector(".b-qui").textContent, sous: b.querySelector(".b-sous").textContent, gras: !!b.querySelector(".b-qui b"), boutons: [...b.querySelectorAll("button")].filter((x) => !x.hidden).map((x) => x.textContent), haut: q.top, droite: q.right }; });
 check("le téléphone sonne : le bandeau en haut, qui appelle, Décrocher et Refuser", ban && banTx.qui === "Appel de Personne <b>d'essai</b>" && !banTx.gras && banTx.boutons.join(",") === "Décrocher,Refuser" && banTx.haut < 200 && banTx.droite <= 1080);
 check("le bandeau dit qu'Igor attend une réponse à la voix", /oui/.test(banTx.sous));
+{ const v = await dansToile(page, (r) => { const c = getComputedStyle(r.querySelector(".bandeau-appel")); return { flou: c.backdropFilter, fond: c.background }; }); check("le bandeau d'appel aussi", /rgba\(24, 24, 24, 0\.(6|76)\)/.test(v.fond) && /blur\(18px\)/.test(v.flou), JSON.stringify(v)); }
 await capture(page, "telephone-sonne.png");
 await toucher(page, (r) => r.querySelector(".bandeau-appel .decrocher"));
 check("« Décrocher » envoie la réponse", await attendre(page, () => true, 300) && s.gestes.at(-1)[0] === "repondre");

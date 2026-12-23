@@ -48,7 +48,7 @@
     ".bandeau-appel .refuser, .bandeau-appel .raccrocher { " + MATIERE.danger + " }",
     // La page du téléphone : au-dessus de la barre, comme le panneau des notifications.
     ".panneau-tel { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); height: calc(100% - var(--barre-h) - 160px); max-height: 1500px; z-index: 140; display: flex; flex-direction: column;",
-    // La page : une plaque en relief (opaque : elle est posée sur un écran dense). Ses onglets sont un segment en
+    // La page : un verre fumé et flouté (toile-vitre.js), opaque si le mur est trop lent pour le flou. Ses onglets sont un segment en
     // creux, l'afficheur un creux, les touches des boutons en relief, « Appeler » l'action principale (ambre plein) ;
     // les contacts et les appels sont des lignes à plat séparées d'un filet (rien en relief dans ce qui défile).
     "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",

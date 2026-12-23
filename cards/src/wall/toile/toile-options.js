@@ -11,8 +11,10 @@
     // La matière (croquis 175, planche C) : le voile, la feuille du bas et sa poignée, les étiquettes, les boutons en
     // relief, les choix en puces, les curseurs en creux (remplis de la couleur de l'appareil, `--c`, posée sur la
     // feuille selon son domaine) : toutes des pièces communes (toile-matiere.js), pour tous les types d'appareils.
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; " + mouvementEntree("m-fondu") + " }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 6px); " + MATIERE.feuille + " " + mouvementEntree("m-monte") + " }",
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }",
+    // Le voile est une couche à part : s'il portait la feuille, son fondu priverait la feuille du flou de ce qui est derrière.
+    ".opt-fond::before { content: ''; position: absolute; inset: 0; background: var(--t-voile); pointer-events: none; " + mouvementEntree("m-fondu") + " }",
+    ".opt-feuille { position: relative; width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 6px); " + MATIERE.feuille + " " + mouvementEntree("m-monte") + " }",
     ".opt-feuille::before { content: ''; display: block; margin: 0 auto 26px; " + MATIERE.poignee + " }",
     // La tête du croquis : le rond de l'appareil dans sa couleur, le titre fin, « Salon · allumé », Fermer.
     ".opt-tete { display: flex; align-items: center; gap: 22px; }",

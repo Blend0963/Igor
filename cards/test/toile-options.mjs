@@ -118,6 +118,7 @@ check("toutes les cibles font au moins 56 px", await dansToile(page, (r) => [...
 check("les effets passent à la ligne sans sortir de l'écran", await dansToile(page, (r) => [...r.querySelectorAll('.opt-groupe[data-groupe="Effet"] button')].every((x) => x.getBoundingClientRect().right <= 1080)));
 await page.waitForTimeout(700);
 check("la barre du mur reste visible sur la feuille, et rien de la feuille n'est dessous (croquis 175)", await dansToile(page, (r) => { const f = r.querySelector(".opt-feuille"), b = r.querySelector(".barre").getBoundingClientRect(); f.scrollTop = f.scrollHeight; const s = r.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); const ok = [...f.querySelectorAll("button, input")].every((x) => x.getBoundingClientRect().bottom <= b.top + 1) && !!s && !!s.closest(".barre"); f.scrollTop = 0; return ok; }));
+{ const v = await dansToile(page, (r) => { const c = getComputedStyle(r.querySelector(".opt-feuille")); return { flou: c.backdropFilter, fond: c.background, derriere: r.host.style.getPropertyValue("--vitre-flou") }; }); check("la feuille est en verre fumé et flouté", /rgba\(2[04], 2[04], 2[04], 0\.[56]\)/.test(v.fond) && /blur\(18px\)/.test(v.flou), JSON.stringify(v)); }
 await capture(page, "L1-options-lumiere.png");
 await dansToile(page, (r) => { const c = r.querySelector('.opt-groupe[data-groupe="Intensité"] input'); c.value = "35"; c.dispatchEvent(new Event("input")); c.dispatchEvent(new Event("change")); });
 await page.waitForTimeout(300);

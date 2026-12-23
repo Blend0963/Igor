@@ -22943,7 +22943,7 @@
   // PAS DE TRAIT CLAIR EN HAUT (retours du 22 décembre) : aucune pièce en relief n'a de reflet ni de liseré clair
   // sur son bord du haut ; son relief vient de ses deux ombres, qui doivent avoir la place de se dessiner.
   //
-  // PERFORMANCE (l'ordinateur du mur) : seuls la barre du bas, la zone d'Igor et le clavier ont un `backdrop-filter` (`flou`) ; le verre est dessiné (dégradés,
+  // PERFORMANCE (l'ordinateur du mur) : seuls la barre du bas, la zone d'Igor, le clavier, le téléphone (page et bandeau) et la feuille de réglages ont un `backdrop-filter` (`flou`) ; le verre est dessiné (dégradés,
   // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
   // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
   //
@@ -23366,7 +23366,8 @@
       fond.style.pointerEvents = "none"; fond.setAttribute("aria-hidden", "true");
       if (recul) { mouvementJouer(derriere, [{ transform: "scale(.97)" }, { transform: "none" }], MOUVEMENT.feuille); recul.cancel(); recul = null; }
       if (!mouvementReduit()) mouvementJouer(feuille, [{ transform: "none" }, { transform: "translateY(100%)" }], MOUVEMENT.feuille, null, { fill: "forwards" });
-      mouvementJouer(fond, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.feuille, function () { fond.remove(); }, { fill: "forwards" });
+      // Le voile seul s'efface (`::before`) : sur le fond entier, le verre de la feuille perdrait son flou en descendant.
+      mouvementJouer(fond, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.feuille, function () { fond.remove(); }, mouvementReduit() ? { fill: "forwards" } : { fill: "forwards", pseudoElement: "::before" });
     };
   }
   // « Retour » ou « Fermer » : la page part aussitôt ; celle d'avant, déjà au doigt, revient par la gauche.
@@ -27834,7 +27835,7 @@
     ".bandeau-appel .refuser, .bandeau-appel .raccrocher { " + MATIERE.danger + " }",
     // La page du téléphone : au-dessus de la barre, comme le panneau des notifications.
     ".panneau-tel { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); height: calc(100% - var(--barre-h) - 160px); max-height: 1500px; z-index: 140; display: flex; flex-direction: column;",
-    // La page : une plaque en relief (opaque : elle est posée sur un écran dense). Ses onglets sont un segment en
+    // La page : un verre fumé et flouté (toile-vitre.js), opaque si le mur est trop lent pour le flou. Ses onglets sont un segment en
     // creux, l'afficheur un creux, les touches des boutons en relief, « Appeler » l'action principale (ambre plein) ;
     // les contacts et les appels sont des lignes à plat séparées d'un filet (rien en relief dans ce qui défile).
     "  overflow: hidden; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
@@ -29115,8 +29116,10 @@
     // La matière (croquis 175, planche C) : le voile, la feuille du bas et sa poignée, les étiquettes, les boutons en
     // relief, les choix en puces, les curseurs en creux (remplis de la couleur de l'appareil, `--c`, posée sur la
     // feuille selon son domaine) : toutes des pièces communes (toile-matiere.js), pour tous les types d'appareils.
-    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; background: var(--t-voile); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; " + mouvementEntree("m-fondu") + " }",
-    ".opt-feuille { width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 6px); " + MATIERE.feuille + " " + mouvementEntree("m-monte") + " }",
+    ".opt-fond { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 125; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }",
+    // Le voile est une couche à part : s'il portait la feuille, son fondu priverait la feuille du flou de ce qui est derrière.
+    ".opt-fond::before { content: ''; position: absolute; inset: 0; background: var(--t-voile); pointer-events: none; " + mouvementEntree("m-fondu") + " }",
+    ".opt-feuille { position: relative; width: 100%; max-height: calc(100% - 80px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 40px calc(var(--barre-h, 0px) + 6px); " + MATIERE.feuille + " " + mouvementEntree("m-monte") + " }",
     ".opt-feuille::before { content: ''; display: block; margin: 0 auto 26px; " + MATIERE.poignee + " }",
     // La tête du croquis : le rond de l'appareil dans sa couleur, le titre fin, « Salon · allumé », Fermer.
     ".opt-tete { display: flex; align-items: center; gap: 22px; }",
@@ -33071,6 +33074,18 @@
     // Le bandeau discret : verre fumé, le mur ne bouge pas.
     // Matière 175 : le verre flottant commun, dense, qui se lit sans flou (plus de `backdrop-filter` ici).
     ".bandeau-verre { " + MATIERE.flottant + " }",
+    // Le verre fumé et flouté des panneaux qui flottent (demande du 23 décembre) : le son, les notifications, le téléphone,
+    // le bandeau d'appel et les réglages d'un appareil. Derrière le son et les notifications, la vitre floute déjà le mur : leur
+    // fond est seulement translucide (jamais deux flous empilés). Les autres portent leur flou. Au dernier palier
+    // (`data-verre=plein`) ou sans flou possible, tous gardent leur fond opaque.
+    ".panneau-son, .panneau-notifs, .panneau-tel { border-color: var(--t-line); box-shadow: var(--t-ombre-verre); }",
+    ":host([data-vitre]:not([data-verre=plein])) :is(.panneau-son, .panneau-notifs) { background: var(--t-verre), rgba(24,24,24,.5); }",
+    "@supports (backdrop-filter: blur(1px)) { :host(:not([data-verre=plein])) :is(.bandeau-appel, .panneau-tel) { background: var(--t-verre), rgba(24,24,24,.6); " + MATIERE.flou + " }",
+    // La page du téléphone couvre la grande heure de l'accueil : plus fumée, pour que son titre se lise.
+    "  :host(:not([data-verre=plein])) .panneau-tel { background: var(--t-verre), rgba(24,24,24,.76); }",
+    "  :host(:not([data-verre=plein])) .opt-feuille { background: var(--t-verre), rgba(20,20,20,.5); " + MATIERE.flou + " }",
+    // Sous la feuille, un voile plus léger : le verre laisse deviner les couleurs de l'écran.
+    "  :host(:not([data-verre=plein])) .opt-fond { --t-voile: rgba(8,9,10,.42); } }",
     // La confirmation d'une action lourde (toile-ecrans.js) : la vitre la voile déjà, son propre fond s'efface.
     ":host([data-vitre]) .confirmer-voile { background: transparent; } .confirmer-voile .confirmer { animation: vitre-sort 360ms " + vitreRessort(360, 0.78, 18) + " both; }",
     "@media (prefers-reduced-motion: reduce) { .vitre-sort { animation: fondu 150ms both; } .vitre-floue { transition: none; } }"

@@ -36,7 +36,7 @@
   // PAS DE TRAIT CLAIR EN HAUT (retours du 22 décembre) : aucune pièce en relief n'a de reflet ni de liseré clair
   // sur son bord du haut ; son relief vient de ses deux ombres, qui doivent avoir la place de se dessiner.
   //
-  // PERFORMANCE (l'ordinateur du mur) : seuls la barre du bas, la zone d'Igor et le clavier ont un `backdrop-filter` (`flou`) ; le verre est dessiné (dégradés,
+  // PERFORMANCE (l'ordinateur du mur) : seuls la barre du bas, la zone d'Igor, le clavier, le téléphone (page et bandeau) et la feuille de réglages ont un `backdrop-filter` (`flou`) ; le verre est dessiné (dégradés,
   // liseré, ombres) sur la matière. Le flou reste à la vitre (toile-vitre.js) et à ses paliers. Ne jamais animer une
   // ombre ni un fond : `transform` et `opacity` seulement (l'interrupteur glisse par `transform`).
   //

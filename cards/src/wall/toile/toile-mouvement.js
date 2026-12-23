@@ -226,7 +226,8 @@
       fond.style.pointerEvents = "none"; fond.setAttribute("aria-hidden", "true");
       if (recul) { mouvementJouer(derriere, [{ transform: "scale(.97)" }, { transform: "none" }], MOUVEMENT.feuille); recul.cancel(); recul = null; }
       if (!mouvementReduit()) mouvementJouer(feuille, [{ transform: "none" }, { transform: "translateY(100%)" }], MOUVEMENT.feuille, null, { fill: "forwards" });
-      mouvementJouer(fond, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.feuille, function () { fond.remove(); }, { fill: "forwards" });
+      // Le voile seul s'efface (`::before`) : sur le fond entier, le verre de la feuille perdrait son flou en descendant.
+      mouvementJouer(fond, [{ opacity: 1 }, { opacity: 0 }], MOUVEMENT.feuille, function () { fond.remove(); }, mouvementReduit() ? { fill: "forwards" } : { fill: "forwards", pseudoElement: "::before" });
     };
   }
   // « Retour » ou « Fermer » : la page part aussitôt ; celle d'avant, déjà au doigt, revient par la gauche.

@@ -80,6 +80,7 @@ check("gras et puces rendus en nœuds, une balise reste du texte", pan && pan.gr
 check("les non lues sont marquées, la pastille se cache panneau ouvert", pan && pan.nouvelles === 5 && pan.pastille);
 check("chaque bouton du panneau fait au moins 56 px", pan && pan.cibles.every(([w, h]) => w >= 56 && h >= 56));
 await page.waitForTimeout(300);
+{ const v = await dansToile(page, (r) => { const c = getComputedStyle(r.querySelector(".panneau-notifs")); return { flou: c.backdropFilter, fond: c.background, derriere: r.host.style.getPropertyValue("--vitre-flou") }; }); check("le panneau est en verre fumé, le mur flouté derrière (un seul flou)", /rgba\(2[04], 2[04], 2[04], 0\.[56]\)/.test(v.fond) && v.flou === "none" && v.derriere === "14px", JSON.stringify(v)); }
 await capture(page, "notifications-panneau.png"); copier("notifications-panneau.png");
 
 // Effacer une notification : la ligne touchée se déplie, le jeton part, elle disparaît.
