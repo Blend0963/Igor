@@ -107,6 +107,7 @@
  * ── La carte Igor Sport « façon jeu » (croquis 156, conception du 20 décembre 2026) ─────────────
  *
  *   GET    /montre/seances-carte   (deux portes) mes séances avec positions, une des cinq familles   site/montre-carte-sport.ts
+ *   GET    /montre/seance/:id/relief (deux portes) le tracé sur le vrai relief, pour la page Sport du mur   site/montre-relief.ts
  *   GET    /montre/courses-faites  (deux portes) les courses des tuiles déjà faites, {faites, enCours}
  *
  * ── Retour à la maison sur le mur (Igor Connect M2, éteint par défaut) ──────────────────────────
@@ -136,6 +137,7 @@ import { photoEnvoi, photosLectures, PHOTOS_PAR_MINUTE } from "./montre-photos.j
 import { passagesRoute } from "./montre-passages.js";
 import { lirePistesGeo, lireSentiersGeo, lireSommetsGeo, sportRoutes, type SportGeo } from "./montre-sport.js";
 import { carteSportRoutes, lireProchesGeo, type CarteSportGeo } from "./montre-carte-sport.js";
+import { lireCarreau, reliefRoute, type ReliefGeo } from "./montre-relief.js";
 import { equipementRoutes } from "./montre-equipement.js";
 import { bornesJour, charge, decalerDate, ecartJours, objectifs, portions, records, semaine } from "./montre-calculs.js";
 
@@ -173,6 +175,8 @@ export interface MontreOptions {
   sport?: SportGeo;
   /** La carte Igor Sport (croquis 156, site/montre-carte-sport.ts) : les courses proches d'igor-geo ; absent : « en cours ». */
   carteSport?: CarteSportGeo;
+  /** Les carreaux d'altitudes de la page Sport du mur (croquis 193) ; absents : le tracé sans relief. */
+  relief?: ReliefGeo;
 }
 
 interface Porte {
@@ -394,6 +398,8 @@ function lectures(router: Router, p: Porte, personne: (req: Request, res: Respon
   });
   // La carte Igor Sport « façon jeu » (croquis 156) : mes séances sur la carte, courses faites (montre-carte-sport.ts).
   carteSportRoutes(router, { carnet, now, cle: cleQuota, ...(p.montre?.carteSport ? { geo: p.montre.carteSport } : {}) });
+  // La page Sport du mur (croquis 193) : le tracé d'une séance sur le vrai relief (montre-relief.ts).
+  reliefRoute(router, { carnet, now, cle: cleQuota, ...(p.montre?.relief ? { geo: p.montre.relief } : {}) });
   // Le casier, partie 2 : l'équipement d'une séance et le set prévu (montre-equipement.ts).
   equipementRoutes(router, { carnet, now, cle: cleQuota, corps, fuseau, log: p.log });
 
@@ -623,9 +629,18 @@ export function montreDeps(site: SiteContexte): MontreOptions | undefined {
         },
       }
     : undefined;
+  const relief: ReliefGeo | undefined = geo?.enabled
+    ? {
+        // Un numéro de carreau, et rien de la séance (montre-relief.ts).
+        carreau: async (z, x, y) => {
+          const r = await geo.internal("GET", `/geo/relief?t=${z}/${x}/${y}`, "site:montre", undefined, { maxAnswer: 256 * 1024 });
+          return lireCarreau(r.status, r.body);
+        },
+      }
+    : undefined;
   const oneShot = site.oneShot("montre-mot");
   const mots = new MotsIgor({ ...(oneShot ? { oneShot } : {}), fuseau, log: site.log });
-  return { carnets, fuseau, maison, mots, ...(sport ? { sport } : {}), ...(carteSport ? { carteSport } : {}), ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
+  return { carnets, fuseau, maison, mots, ...(sport ? { sport } : {}), ...(carteSport ? { carteSport } : {}), ...(relief ? { relief } : {}), ...(meteo ? { meteo } : {}), ...(prevision ? { prevision } : {}), ...(retour ? { retour } : {}) };
 }
 
 const CONDITION = /^[a-z][a-z-]{0,29}$/;
