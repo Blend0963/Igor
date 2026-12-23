@@ -43,31 +43,42 @@
     ["bourse", "Bourse", null]
   ];
   var ONGLETS_ZOOM = 1.5;
+  // Le fondu d'un corps qui défile entre une tête fixe et la barre : le contenu s'efface en haut (sous la tête, sans
+  // arête) et en bas (au-dessus de la barre). toileFondu() (toile-matiere.js) ne fait que le bas : à verser au socle.
+  function ongletsFondu(haut, bas) {
+    var g = "linear-gradient(to bottom, transparent, #000 " + haut + ", #000 calc(100% - " + bas + "), transparent)";
+    return "-webkit-mask-image: " + g + "; mask-image: " + g + ";";
+  }
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
     // dessous ne se voit plus autour de la barre.
     // La grille « Tout » du croquis 134 : un écran au-dessus des autres (jusqu'à la barre), son titre et sa croix,
     // des tuiles hautes avec le pictogramme dans une pastille carrée.
+    // La matière (croquis 175, déduite de l'accueil : non dessinée) : chaque tuile est une plaque en relief, son
+    // pictogramme dans un creux ; la croix est un rond en relief. Les marges de 40 px laissent la place des ombres.
     ".grille-tout { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 140; background: var(--t-fond); padding: 32px 40px calc(var(--barre-h) + 24px); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, 236px); align-content: start; gap: 20px; overflow-y: auto; animation: fondu 0.2s both; }",
     ".grille-tout[hidden] { display: none; }",
     ".grille-tout .g-tete { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 0 0 0 4px; }",
     ".grille-tout .g-tete svg { width: 40px; height: 40px; fill: var(--t-dim); flex: none; }",
     ".grille-tout .g-tete h2 { margin: 0; flex: 1; font: 500 44px var(--t-num); }",
-    ".grille-tout .g-tete button { width: 80px; height: 80px; border-radius: 50%; background: var(--t-card2); color: var(--t-dim); font-size: 44px; line-height: 1; padding: 0; }",
-    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; border-radius: 30px; background: var(--t-card); border: 1px solid var(--t-line); color: var(--t-fg); font-size: 34px; min-width: 0; }",
-    ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 28px; background: var(--t-card2); color: var(--t-dim); flex: none; }",
+    ".grille-tout .g-tete button { width: 80px; height: 80px; border-radius: 50%; font-size: 44px; line-height: 1; padding: 0; " + MATIERE.rond + " color: var(--t-dim); }",
+    ".grille-tout .tuile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 150px; padding: 12px 8px; font-size: 34px; min-width: 0; " + MATIERE.tuile + " color: var(--t-fg); }",
+    ".grille-tout .tuile .pic { display: grid; place-items: center; width: 104px; height: 104px; border-radius: var(--t-r-bloc); color: var(--t-dim); flex: none; " + MATIERE.creux + " }",
     ".grille-tout .tuile svg { width: 60px; height: 60px; fill: currentColor; }",
-    ".grille-tout .tuile:active { border-color: var(--t-fg); }",
     ".onglet-mur { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-bottom: var(--barre-h); box-sizing: border-box; z-index: 115; background: var(--t-fond); display: flex; flex-direction: column; animation: fondu 0.2s both; }",
     ".onglet-mur[hidden] { display: none; }",
-    ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 24px 12px 32px; border-bottom: 1px solid var(--t-line); }",
+    ".onglet-mur { overflow: hidden; } .onglet-mur .o-tete { flex: none; display: flex; align-items: center; gap: 18px; min-height: 104px; padding: 12px 32px; }",
     ".onglet-mur .o-tete svg { width: 44px; height: 44px; fill: currentColor; flex: none; }",
     ".onglet-mur .o-titre { font-size: 36px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-    ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 28px; border-radius: 40px; background: var(--t-card2); color: var(--t-fg); font-size: 27px; }",
+    ".onglet-mur .o-tete button { flex: none; min-height: 80px; min-width: 80px; padding: 0 30px; border-radius: 40px; font-size: 26px; font-weight: 500; " + MATIERE.pilule + " }",
+    // Le corps défile entre la tête et la barre : il s'efface en haut et en bas (plus précis que la règle commune).
+    "div.onglet-mur > .o-corps { " + ongletsFondu("28px", "64px") + " }",
+    // Un bandeau de panne posé seul dans le cadre garde les marges de l'écran (rien ne touche les bords, rien sous le fondu).
+    ".onglet-mur > .o-corps > .panne { margin: 36px 40px 0; }",
     ".onglet-mur .o-corps { position: relative; flex: 1; min-height: 0; overflow: hidden; }",
     ".onglet-mur .o-corps iframe { position: absolute; left: 0; top: 0; border: 0; background: transparent; color-scheme: normal; width: calc(100% / " + ONGLETS_ZOOM + "); height: calc(100% / " + ONGLETS_ZOOM + "); transform: scale(" + ONGLETS_ZOOM + "); transform-origin: 0 0; }",
     ".piece-onglet { display: flex; align-items: center; gap: 16px; padding: 16px 20px; font-size: 26px; }",
-    ".piece-onglet button { min-height: 72px; padding: 0 26px; border-radius: 36px; background: var(--t-card2); color: var(--t-fg); font-size: 24px; }"
+    ".piece-onglet button { min-height: 72px; padding: 0 26px; border-radius: 36px; font-size: 24px; font-weight: 500; " + MATIERE.pilule + " }"
   ].join("\n");
   function ongletsSvg(id, parent) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
