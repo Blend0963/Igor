@@ -142,6 +142,10 @@
   };
 
   // ----- les journaux du cœur -----
+  // Le nom court écrit par le cœur, en français quand il a un accent ou qu'il est en anglais ; les autres restent tels quels.
+  var LECTURE_JOURNAUX = { securite: "Sécurité", systeme: "Système", couts: "Coûts", cle: "Clé", deplacements: "Déplacements", "memoire-commune": "Mémoire commune", memory: "Mémoire", tool: "Outils", scheduler: "Tâches", route: "Trajets", usage: "Consommation", devices: "Appareils", phone: "Téléphone", models: "Modèles", autre: "Autres" };
+  function lectureJournal(nom) { nom = String(nom); return Object.prototype.hasOwnProperty.call(LECTURE_JOURNAUX, nom) ? LECTURE_JOURNAUX[nom] : lectureMaj(nom); }
+
   // Les lignes gardées depuis le dernier démarrage d'Igor (100 par catégorie) : la journée par demi-heures, ce qui a alerté, les catégories.
   LECTURE_PAGES.journaux = {
     titre: "Journaux",
@@ -153,7 +157,7 @@
         if (cats.length) {
           var c = toileObjetCarte(page.bas, "Tout");
           cats.slice().sort(function (a, b) { return b.alertes - a.alertes || b.derniere - a.derniere; }).slice(0, 8).forEach(function (k) {
-            lectureLigne(c, { icone: "journal", titre: lectureMaj(String(k.nom)), sous: k.n + (k.n > 1 ? " lignes" : " ligne") + (k.alertes ? " · " + k.alertes + (k.alertes > 1 ? " alertes" : " alerte") : ""), valeur: k.derniere ? lectureQuand(k.derniere) : null }, function () { page.ouvrir(); });
+            lectureLigne(c, { icone: "journal", titre: lectureJournal(k.nom), sous: k.n + (k.n > 1 ? " lignes" : " ligne") + (k.alertes ? " · " + k.alertes + (k.alertes > 1 ? " alertes" : " alerte") : ""), valeur: k.derniere ? lectureQuand(k.derniere) : null }, function () { page.ouvrir(); });
           });
         }
         lectureTout(page, "Tous les journaux");
@@ -169,7 +173,7 @@
             var h = el("div", "jx-h", g); ["minuit", "midi", "minuit"].forEach(function (x) { el("span", "", h, x); });
           }
           var a = l.filter(function (x) { return x.alerte; }).sort(function (x, y) { return y.a - x.a; }).slice(0, 4);
-          if (a.length) { var c2 = toileObjetCarte(lire, "À lire"); a.forEach(function (x) { lectureLigne(c2, { icone: "alerte", c: OBJET_AMBRE, titre: x.texte.slice(0, 160), sous: lectureMaj(String(x.nom)), valeur: lectureQuand(x.a) }, function () { page.ouvrir(); }); }); }
+          if (a.length) { var c2 = toileObjetCarte(lire, "À lire"); a.forEach(function (x) { lectureLigne(c2, { icone: "alerte", c: OBJET_AMBRE, titre: x.texte.slice(0, 160), sous: lectureJournal(x.nom), valeur: lectureQuand(x.a) }, function () { page.ouvrir(); }); }); }
         });
       });
     }
