@@ -6,6 +6,12 @@ Niveau « carte » (comptées dans le budget horaire d'un invité, `app.py`) :
                                     et remontées d'un carré de zoom 10, d'OSM par Overpass, gardées 60 jours
                                     (un carré vide 30). La carte n'attend jamais Overpass : un carré inconnu part
                                     en fond (2 à la fois), la réponse dit `pending` avec la vieille copie s'il y en a.
+  GET /geo/stations               → {ok, stations: [{id, nom, lat, lon, alpin, fond, boite}], pending?} : les stations de
+                                    ski de France (croquis 188), une par domaine nommé d'OSM, et leur nombre de pistes ;
+                                    gardées 60 jours, faites en fond.
+  GET /geo/station?id=            → {ok, station, geojson | null, pending?} : les pistes et remontées d'UNE station (404
+                                    si elle n'est pas dans la liste) ; même garde, même attente. Ni ouverture ni fermeture
+                                    des pistes : OSM ne le dit pas.
   GET /geo/sommets?bbox=w,s,e,n   → {ok, lieux: [{id, sorte: sommet|col|refuge, nom, alt, lat, lon}] ≤ 200, pending?}
                                     (boîte de 0,5° au plus ; cases de 0,25° gardées 60 jours ; même attente en fond)
   GET /geo/marque/logo?nom=       → image/png (256 px), sinon 404 `inconnu` : seulement une marque de la base d'Igor
@@ -42,6 +48,8 @@ import trails as T
 from ..registry import REGISTRY
 from .. import sport as SP
 from .. import marques_base as MB
+from .. import stations as SK
+from ..sport_tuiles import FRANCE
 from . import relais
 from .lieux import _tile
 
@@ -106,10 +114,11 @@ def _db(geo) -> SportDB:
     return db
 
 
-async def _overpass(geo, requete: str) -> Any:
-    for url in P.OVERPASS:
+async def _overpass(geo, requete: str, timeout: float = 150) -> Any:
+    # La maison d'abord : une requête sur la France entière n'a pas à charger les miroirs publics.
+    for url in relais.overpass_urls():
         try:
-            status, _h, body = await relais.fetch(geo, "POST", url, data={"data": requete}, cap=relais.OVERPASS_CAP, timeout=150)
+            status, _h, body = await relais.fetch(geo, "POST", url, data={"data": requete}, cap=relais.OVERPASS_CAP, timeout=timeout)
         except NET:
             continue
         if status == 200:
@@ -157,6 +166,54 @@ async def pistes(geo, request):
     _lancer(geo, "pistes:" + cle, remplir)
     vieux = await asyncio.to_thread(db.lire, "pistes", cle, P.now(), True)
     return _ok({"ok": vieux is not None, "pending": True, "geojson": vieux})
+
+
+async def _les_stations(geo) -> tuple[list[dict], bool]:
+    """(les stations gardées, avec leur contour ; True s'il faut attendre) ; une liste périmée sert en attendant."""
+    db = await asyncio.to_thread(_db, geo)
+    got = await asyncio.to_thread(db.lire, "stations", "france", P.now())
+    if got is not None:
+        return got, False
+
+    async def remplir() -> None:
+        data = await _overpass(geo, SK.requete_stations(FRANCE), 330)
+        if data is not None:
+            l = await asyncio.to_thread(SK.parse_stations, data.get("elements") or [])
+            # (Une réponse vide n'est pas « la France n'a pas de station » : elle n'est pas gardée.)
+            if l:
+                await asyncio.to_thread(db.garder, "stations", "france", len(l), l, P.now())
+    _lancer(geo, "stations", remplir)
+    return await asyncio.to_thread(db.lire, "stations", "france", P.now(), True) or [], True
+
+
+@REGISTRY.route("GET", "/geo/stations", level="carte")
+async def stations(geo, _request):
+    l, attente = await _les_stations(geo)
+    return _ok({"ok": True, "stations": [SK.publique(s) for s in l], **({"pending": True} if attente else {})})
+
+
+@REGISTRY.route("GET", "/geo/station", level="carte")
+async def station(geo, request):
+    ident = str(request.query.get("id") or "")
+    if not SK.IDENT.match(ident):
+        return _ok({"ok": False, "error": "id=w… ou r…"}, 400)
+    l, attente = await _les_stations(geo)
+    s = next((x for x in l if x["id"] == ident), None)
+    if s is None:
+        return _ok({"ok": False, "pending": True, "geojson": None}) if attente else _ok({"ok": False, "error": "inconnue"}, 404)
+    db = await asyncio.to_thread(_db, geo)
+    got = await asyncio.to_thread(db.lire, "station", ident, P.now())
+    if got is not None:
+        return _ok({"ok": True, "station": SK.publique(s), "geojson": got})
+
+    async def remplir() -> None:
+        data = await _overpass(geo, SP.requete_pistes(SK.boite_large(s)))
+        if data is not None:
+            feats = await asyncio.to_thread(lambda: SK.de_la_station(s, SP.parse_pistes(data.get("elements") or [])))
+            await asyncio.to_thread(db.garder, "station", ident, len(feats), SP.geojson_pistes(feats), P.now())
+    _lancer(geo, "station:" + ident, remplir)
+    vieux = await asyncio.to_thread(db.lire, "station", ident, P.now(), True)
+    return _ok({"ok": True, "station": SK.publique(s), "geojson": vieux, "pending": True})
 
 
 @REGISTRY.route("GET", "/geo/sommets", level="carte")
