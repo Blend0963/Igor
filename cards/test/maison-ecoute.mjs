@@ -126,14 +126,14 @@ essai("B2 : reconnu, incertain, inconnu ; rien sans locuteur", () => {
   assert.equal(E.ecouteEtiquette(undefined), null);
   assert.equal(E.ecouteEtiquette({ nom: "x", etat: "bizarre" }), null);
   const r = E.ecouteEtiquette({ nom: "Camille", etat: "reconnu" });
-  assert.deepEqual({ ...r }, { initiale: "C", texte: "CAMILLE", classe: "reconnu" });
+  assert.deepEqual({ ...r }, { texte: "Camille · voix reconnue", classe: "reconnu" });
   const i = E.ecouteEtiquette({ nom: "élodie", etat: "incertain" });
-  assert.deepEqual({ ...i }, { initiale: "É", texte: "ÉLODIE ?", classe: "incertain" });
+  assert.deepEqual({ ...i }, { texte: "élodie ? · voix incertaine", classe: "incertain" });
   const u = E.ecouteEtiquette({ nom: null, etat: "inconnu" });
-  assert.deepEqual({ ...u }, { initiale: "?", texte: "VOIX INCONNUE", classe: "inconnu" });
-  assert.equal(E.ecouteEtiquette({ nom: null, etat: "incertain" }).initiale, "?");
-  assert.equal(E.ecouteEtiquette({ nom: "  ", etat: "reconnu" }).texte, "VOIX RECONNUE");
-  assert.ok(E.ecouteEtiquette({ nom: "A".repeat(200), etat: "reconnu" }).texte.length <= 24);
+  assert.deepEqual({ ...u }, { texte: "voix inconnue", classe: "inconnu" });
+  assert.equal(E.ecouteEtiquette({ nom: null, etat: "incertain" }).texte, "voix incertaine");
+  assert.equal(E.ecouteEtiquette({ nom: "  ", etat: "reconnu" }).texte, "voix reconnue");
+  assert.ok(E.ecouteEtiquette({ nom: "A".repeat(200), etat: "reconnu" }).texte.length <= 40);
 });
 
 essai("la zone : quel état montrer", () => {

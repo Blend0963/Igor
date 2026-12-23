@@ -1,6 +1,6 @@
   // ----- la carte météo du mur (croquis 175, mur A) -----
   // La même pour l'accueil et le mur invité : grande température, condition et vent, le ciel au trait à droite, un filet,
-  // six heures avec leur barre de probabilité de pluie, et la teinte du ciel en haut de la carte.
+  // six heures (`nombre`, quatre sur le mur invité) avec leur barre de probabilité de pluie, et la teinte du ciel en haut de la carte.
   // Une donnée absente (vent, probabilité) n'est pas montrée. `mt` : le contrat météo d'Igor (GET /toile/meteo).
   var TOILE_METEO_CARTE_CSS = [
     ".meteo-c { position: relative; overflow: hidden; }",
@@ -18,7 +18,7 @@
   var METEO_TRAITS = { soleil: "soleil", lune: "lune", peu: "peu", "peu-nuit": "peunuit", nuage: "nuage", brouillard: "brouillard", bruine: "pluie", pluie: "pluie", forte: "pluie",
     neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "orage" };
   function toileMeteoCiel(x) { return meteoDouxCiel(x.code != null ? x.code : x.condition, x.jour); }
-  function toileMeteoCarte(carte, zone, mt) {
+  function toileMeteoCarte(carte, zone, mt, nombre) {
     var m = mt.maintenant, ciel = toileMeteoCiel(m), t = Date.now();
     carte.style.setProperty("--ciel", ciel === "soleil" || ciel === "peu" ? "var(--t-c-ambre)" : "var(--t-c-bleu)");
     zone.replaceChildren();
@@ -29,9 +29,10 @@
     el("b", "", c, meteoMurCiel(m.code, m.jour));
     if (typeof m.ventKmh === "number" && isFinite(m.ventKmh)) el("span", "", c, "vent " + Math.round(m.ventKmh) + " km/h");
     toileTrait(METEO_TRAITS[ciel] || "nuage", haut);
-    var heures = (Array.isArray(mt.heures) ? mt.heures : []).filter(function (h) { var d = new Date(h.t).getTime(); return isFinite(d) && d > t - 1800000; }).slice(0, 6);
+    var heures = (Array.isArray(mt.heures) ? mt.heures : []).filter(function (h) { var d = new Date(h.t).getTime(); return isFinite(d) && d > t - 1800000; }).slice(0, nombre || 6);
     if (!heures.length) return;
     var hs = el("div", "m-hs", zone);
+    if (nombre) hs.style.gridTemplateColumns = "repeat(" + nombre + ", 1fr)";
     heures.forEach(function (h) {
       var d = el("div", "", hs, new Date(h.t).getHours() + " h"), k = METEO_TRAITS[toileMeteoCiel(h)] || "nuage";
       var s = toileTrait(k, d);

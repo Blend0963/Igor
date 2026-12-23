@@ -23406,7 +23406,7 @@
   }
   // ----- la carte météo du mur (croquis 175, mur A) -----
   // La même pour l'accueil et le mur invité : grande température, condition et vent, le ciel au trait à droite, un filet,
-  // six heures avec leur barre de probabilité de pluie, et la teinte du ciel en haut de la carte.
+  // six heures (`nombre`, quatre sur le mur invité) avec leur barre de probabilité de pluie, et la teinte du ciel en haut de la carte.
   // Une donnée absente (vent, probabilité) n'est pas montrée. `mt` : le contrat météo d'Igor (GET /toile/meteo).
   var TOILE_METEO_CARTE_CSS = [
     ".meteo-c { position: relative; overflow: hidden; }",
@@ -23424,7 +23424,7 @@
   var METEO_TRAITS = { soleil: "soleil", lune: "lune", peu: "peu", "peu-nuit": "peunuit", nuage: "nuage", brouillard: "brouillard", bruine: "pluie", pluie: "pluie", forte: "pluie",
     neige: "neige", "pluie-neige": "neige", orage: "orage", grele: "orage" };
   function toileMeteoCiel(x) { return meteoDouxCiel(x.code != null ? x.code : x.condition, x.jour); }
-  function toileMeteoCarte(carte, zone, mt) {
+  function toileMeteoCarte(carte, zone, mt, nombre) {
     var m = mt.maintenant, ciel = toileMeteoCiel(m), t = Date.now();
     carte.style.setProperty("--ciel", ciel === "soleil" || ciel === "peu" ? "var(--t-c-ambre)" : "var(--t-c-bleu)");
     zone.replaceChildren();
@@ -23435,9 +23435,10 @@
     el("b", "", c, meteoMurCiel(m.code, m.jour));
     if (typeof m.ventKmh === "number" && isFinite(m.ventKmh)) el("span", "", c, "vent " + Math.round(m.ventKmh) + " km/h");
     toileTrait(METEO_TRAITS[ciel] || "nuage", haut);
-    var heures = (Array.isArray(mt.heures) ? mt.heures : []).filter(function (h) { var d = new Date(h.t).getTime(); return isFinite(d) && d > t - 1800000; }).slice(0, 6);
+    var heures = (Array.isArray(mt.heures) ? mt.heures : []).filter(function (h) { var d = new Date(h.t).getTime(); return isFinite(d) && d > t - 1800000; }).slice(0, nombre || 6);
     if (!heures.length) return;
     var hs = el("div", "m-hs", zone);
+    if (nombre) hs.style.gridTemplateColumns = "repeat(" + nombre + ", 1fr)";
     heures.forEach(function (h) {
       var d = el("div", "", hs, new Date(h.t).getHours() + " h"), k = METEO_TRAITS[toileMeteoCiel(h)] || "nuage";
       var s = toileTrait(k, d);
@@ -32715,9 +32716,11 @@
   //         ids() (les ids des pièces des échanges d'avant), garder(plan, question), replier().
   var TOILE_CONVERSATION_MS = 120000;
   var TOILE_CONVERSATION_CSS = [
-    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 104px 40px 16px; background: var(--t-fond); }",
+    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 170px 48px 16px; background: var(--t-fond); }",
     ".haut { z-index: 71; }",
-    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " color: var(--t-dim); font-size: 42px; line-height: 1; }",
+    // Pendant qu'Igor répond, sa zone (260 px) couvre le bas : la fin de la réponse se fait défiler au-dessus.
+    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue::after { display: none; }",
+    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " display: grid; place-items: center; font-size: 30px; padding: 0; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
     ".pile .silhouette { height: 520px; flex: none; " + MATIERE.creux + " opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
@@ -32778,7 +32781,7 @@
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
       this.ouverte = false; this.tour = null; this.minuteur = null;
-      this.croix = el("button", "fermer-conv", this.ctx.tete, "×"); this.croix.type = "button";
+      this.croix = el("button", "fermer-conv", this.ctx.tete); toileTrait("croix", this.croix); this.croix.type = "button";
       this.croix.setAttribute("aria-label", "Fermer la conversation");
       this.croix.hidden = true;
       this.croix.addEventListener("click", () => this.replier());
@@ -33103,27 +33106,27 @@
   // Remplace le voile plein écran de toile-voix.js (croquis 165 : il mangeait tous les touchers et ne s'arrêtait pas).
   // « Igor » entendu : la barre du bas se dissout (260 ms : flou 8 px, fondu, −24 px), le mur passe derrière la vitre
   // (toile-vitre.js, 16 px, voile 40 %, 0,98, 420 ms) et la pilule s'étire en zone d'écoute sur un ressort (480 ms,
-  // ζ 0,72, ω 16, ≈ 4 % de dépassement). La zone est rouge : l'œil, « IGOR ÉCOUTE », l'étiquette de la voix (B2,
-  // croquis 169) quand le site la donne, l'onde, les mots ; × annule. Puis « IGOR RÉFLÉCHIT » (ambre, trois points).
-  // Quand Igor répond, la vitre se lève (la réponse se lit sur la page) et la zone devient « IGOR RÉPOND » avec un grand
-  // ■ Stop. SEULE la zone arrête Igor (un toucher dessus, sur × ou sur Stop : POST /toile/arreter) ; un toucher ailleurs
-  // fait ce qu'il fait d'habitude. Après Stop, la réponse s'en va avec la zone (« Arrêté » reste 1,5 s dans la pilule).
+  // ζ 0,72, ω 16, ≈ 4 % de dépassement). La zone est celle du croquis 175 (planche D) : l'œil, ce que fait Igor en clair,
+  // une ligne dessous (qui parle, la demande, comment continuer) et UN geste à droite. Une couleur par état : rouge quand
+  // il écoute, neutre quand il réfléchit ou répond, vert en discussion. L'œil porte tout : il respire à l'écoute, tourne
+  // quand Igor réfléchit, sa pupille bat quand il répond. Aucune onde, aucun point : le mur n'a pas de micro.
+  // Quand Igor répond, la vitre se lève (la réponse se lit sur la page) et la zone porte un grand ■ Stop. SEULE la zone
+  // arrête Igor (un toucher dessus, sur × ou sur Stop : POST /toile/arreter) ; un toucher ailleurs fait ce qu'il fait
+  // d'habitude. Après Stop, la réponse s'en va avec la zone (« Arrêté » reste 1,5 s dans la pilule).
   // En discussion (croquis 160), la zone reste ouverte, verte, sur une vitre plus légère (8 px, 22 %), avec « Finir ».
-  // On ne fait bouger que transform, opacity et clip-path ; l'onde est UN canevas. Mouvement réduit : fondus de 150 ms.
-  // Le mur ne reçoit ni la voix ni la fin de la lecture : l'onde ne se dessine que si le site donne `niveau_micro`
-  // (jamais imitée : règle du 21 déc. 2026) et la durée de la réponse est estimée d'après sa longueur.
+  // On ne fait bouger que transform, opacity et clip-path. Mouvement réduit : fondus de 150 ms.
+  // Le mur ne reçoit pas la fin de la lecture : la durée de la réponse est estimée d'après sa longueur.
   var ECOUTE_MORPH_MS = 480, ECOUTE_RETOUR_MS = 500, ECOUTE_LIBELLE_MS = 1500, ECOUTE_MAX_MS = 20000, ECOUTE_FAIT_MS = 1600, ECOUTE_PLAFOND_MS = 25000;
-  var ECOUTE_HAUTEURS = { ecoute: 316, reflechit: 316, parle: 250, discussion: 296 }, ECOUTE_SOBRE_H = { ecoute: 128, discussion: 164 };
-  // L'étiquette B2 : un insigne rond (l'initiale) et le prénom seul ; `locuteur` vient de /toile/etat (null : rien).
+  var ECOUTE_HAUTEURS = { ecoute: 128, reflechit: 128, parle: 260, discussion: 164 };
+  // L'étiquette B2, en clair : le prénom et ce que vaut la reconnaissance ; `locuteur` vient de /toile/etat (null : rien).
   function ecouteEtiquette(locuteur) {
     if (!locuteur || typeof locuteur !== "object") return null;
     var e = locuteur.etat;
     if (e !== "reconnu" && e !== "incertain" && e !== "inconnu") return null;
     var nom = typeof locuteur.nom === "string" ? locuteur.nom.trim().slice(0, 22) : "";
-    if (e === "inconnu") return { initiale: "?", texte: "VOIX INCONNUE", classe: "inconnu" };
-    var haut = nom.toLocaleUpperCase("fr-FR");
-    if (e === "reconnu") return { initiale: haut ? haut.charAt(0) : "?", texte: haut || "VOIX RECONNUE", classe: "reconnu" };
-    return { initiale: haut ? haut.charAt(0) : "?", texte: haut ? haut + " ?" : "VOIX INCERTAINE", classe: "incertain" };
+    if (e === "inconnu") return { texte: "voix inconnue", classe: "inconnu" };
+    if (e === "reconnu") return { texte: (nom ? nom + " · " : "") + "voix reconnue", classe: "reconnu" };
+    return { texte: nom ? nom + " ? · voix incertaine" : "voix incertaine", classe: "incertain" };
   }
   // Ce que la zone montre, selon la phase du tour vocal (toile-vocal.js) et la discussion.
   function ecouteEtat(phase, discussion) {
@@ -33139,57 +33142,36 @@
   }
   var TOILE_ECOUTE_CSS = [
     ".ecoute { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 160; color: var(--t-fg); touch-action: manipulation; }",
-    ".ecoute .fond { position: absolute; inset: 0; border-radius: 56px; --c: var(--t-c-rouge); " + MATIERE.flottantCouleur + " will-change: clip-path;",
-    "  transition: clip-path " + ECOUTE_MORPH_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_MORPH_MS, 0.72, 16) : "ease-out") + ", background-color 300ms ease, box-shadow 300ms ease; }",
-    ".ecoute.rentre .fond { transition: clip-path " + ECOUTE_RETOUR_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_RETOUR_MS, 0.72, 16) : "ease-out") + ", background-color 150ms ease, box-shadow 150ms ease; }",
-    // La matière (croquis 175, planche D) : la zone est un verre flottant, opaque, teinté par son état (pièce commune
-    // `flottantCouleur`) : rouge quand Igor écoute, ambre quand il réfléchit, vert en discussion ; neutre (`flottantDense`)
-    // quand il répond ou s'arrête, où seuls l'œil et « Stop » sont rouges. Mouvements et dispositions inchangés.
-    ".ecoute[data-etat=reflechit] .fond { --c: var(--t-c-ambre); }",
-    ".ecoute[data-etat=parle] .fond, .ecoute[data-etat=arrete] .fond { " + MATIERE.flottantDense + " }",
-    ".ecoute[data-etat=discussion] .fond { --c: var(--t-c-vert); }",
+    ".ecoute .fond { position: absolute; inset: 0; border-radius: var(--t-r-feuille); border: 1px solid rgba(var(--t-c-rouge), .55); background: linear-gradient(180deg, #3a1418, #24090c); box-shadow: 0 30px 60px -20px #000; will-change: clip-path;",
+    "  transition: clip-path " + ECOUTE_MORPH_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_MORPH_MS, 0.72, 16) : "ease-out") + "; }",
+    ".ecoute.rentre .fond { transition: clip-path " + ECOUTE_RETOUR_MS + "ms " + (typeof vitreRessort === "function" ? vitreRessort(ECOUTE_RETOUR_MS, 0.72, 16) : "ease-out") + "; }",
+    // Une couleur par état (croquis 175, planche D) : rouge il écoute, neutre il réfléchit ou répond, vert la discussion.
+    ".ecoute[data-etat=reflechit] .fond, .ecoute[data-etat=parle] .fond, .ecoute[data-etat=arrete] .fond { background: linear-gradient(180deg, #22252a, #141517); border-color: var(--t-line); }",
+    ".ecoute[data-etat=discussion] .fond { background: linear-gradient(180deg, #14301f, #0b1c12); border-color: rgba(var(--t-c-vert), .5); }",
     ".ecoute .contenu { position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease 260ms; }",
     ".ecoute.ouverte .contenu { opacity: 1; } .ecoute.rentre .contenu { opacity: 0; transition: opacity 150ms ease; }",
-    ".ecoute .oz { position: absolute; left: 34px; top: 28px; width: 60px; height: 60px; border-radius: 50%; color: var(--t-red); border: 6px solid currentColor; display: grid; place-items: center; transition: transform " + ECOUTE_MORPH_MS + "ms cubic-bezier(.2,.8,.2,1), border-color 300ms; transform-origin: 0 0; }",
-    ".ecoute .oz i { width: 20px; height: 20px; border-radius: 50%; background: currentColor; transition: background 300ms; }",
+    // L'œil : 72 px. Il respire à l'écoute (croquis 176), tourne en pointillé à la réflexion, sa pupille bat à la réponse.
+    ".ecoute .oz { position: absolute; left: 31px; top: 28px; width: 72px; height: 72px; border-radius: 50%; color: #ff5a63; border: 4px solid currentColor; display: grid; place-items: center; transition: transform " + ECOUTE_MORPH_MS + "ms cubic-bezier(.2,.8,.2,1), border-color 300ms; transform-origin: 0 0; }",
+    ".ecoute .oz i { width: 24px; height: 24px; border-radius: 50%; background: currentColor; will-change: transform; transition: transform 420ms cubic-bezier(.2,.8,.2,1), background 300ms; }",
     // 0.103.0 : une voix est entendue par l'oreille (`voix.entend`) : la pupille s'ouvre. Un fait, pas une onde.
-    ".ecoute .oz i { will-change: transform; } .ecoute.entend .oz i { transform: scale(1.6); transition: transform 160ms cubic-bezier(.2,.8,.2,1), background 300ms; }",
-    ".ecoute .oz i { transition: transform 420ms cubic-bezier(.2,.8,.2,1), background 300ms; }",
-    ".ecoute[data-etat=reflechit] .oz { color: var(--t-amber); } .ecoute[data-etat=arrete] .oz { color: var(--t-dim); }",
-    ".ecoute[data-etat=discussion] .oz { color: var(--t-green); }",
-    ".ecoute .oz::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid currentColor; opacity: 0; animation: ecoute-anneau 1.2s ease-out infinite; }",
-    // Croquis 176 : l'œil respire tant qu'Igor écoute et que personne ne parle (l'état vient de l'oreille), une fois la zone étirée. Autour de lui,
-    // l'anneau et la pupille qui suit la voix restent comme avant.
+    ".ecoute.entend .oz i { transform: scale(1.6); transition: transform 160ms cubic-bezier(.2,.8,.2,1), background 300ms; }",
+    ".ecoute[data-etat=reflechit] .oz { color: var(--t-fg); border-style: dashed; } .ecoute[data-etat=arrete] .oz { color: var(--t-dim); } .ecoute[data-etat=discussion] .oz { color: var(--t-green); }",
+    ".ecoute[data-etat=parle] .oz { left: 27px; top: 27px; } .ecoute[data-etat=discussion] .oz, .ecoute[data-etat=discussion] .contenu .tete { top: 35px; }",
     ".ecoute.ouverte[data-etat=ecoute]:not(.entend) .oz { animation: m-respire 3.6s ease-in-out " + ECOUTE_MORPH_MS + "ms infinite; }",
-    ".ecoute[data-etat=reflechit] .oz::after, .ecoute[data-etat=arrete] .oz::after { animation: none; }",
-    "@keyframes ecoute-anneau { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }",
-    ".ecoute .tete { position: absolute; left: 112px; right: 130px; top: 24px; height: 80px; display: flex; align-items: center; gap: 18px; }",
-    ".ecoute .lab { font: 500 26px var(--t-num); letter-spacing: 7px; text-transform: uppercase; white-space: nowrap; }",
-    ".ecoute[data-etat=parle] .lab { color: var(--t-red); } .ecoute[data-etat=discussion] .lab { color: var(--t-green); } .ecoute[data-etat=reflechit] .lab { color: var(--t-amber); }",
-    // L'étiquette B2 : l'insigne (turquoise reconnu, pointillé ambre incertain, gris « ? » inconnu) et le prénom.
-    ".ecoute .qui { display: flex; align-items: center; gap: 12px; animation: fondu 0.3s both; } .ecoute .qui[hidden] { display: none; }",
-    ".ecoute .insigne { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font: 600 28px var(--t-num); background: var(--t-teal); color: var(--t-choisi-fg); flex: none; }",
-    ".ecoute .qui.incertain .insigne { background: transparent; color: var(--t-amber); border: 3px dashed var(--t-amber); }",
-    ".ecoute .qui.inconnu .insigne { " + MATIERE.creux + " color: var(--t-fg); }",
-    ".ecoute .qui span { font: 500 22px var(--t-num); letter-spacing: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }",
-    ".ecoute .croix { position: absolute; right: 22px; top: 20px; width: 88px; height: 88px; border-radius: 50%; " + MATIERE.segmentChoisi + " font: 300 52px var(--t-font); line-height: 1; padding: 0; }",
-    ".ecoute .onde { position: absolute; left: 40px; top: 118px; width: calc(100% - 80px); height: 90px; transition: opacity 120ms; }",
-    ".ecoute .mots { position: absolute; left: 40px; right: 40px; top: 224px; font: 300 46px var(--t-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-    ".ecoute .mots.vide { color: var(--t-dim); } .ecoute .mots .curs { display: inline-block; width: 4px; height: 46px; background: currentColor; vertical-align: -7px; margin-left: 6px; animation: pouls 1s steps(1) infinite; }",
-    ".ecoute .points { position: absolute; left: 50%; top: 152px; transform: translateX(-50%); display: none; gap: 22px; }",
-    ".ecoute .points i { width: 22px; height: 22px; border-radius: 50%; background: var(--t-amber); animation: ecoute-saute 0.9s ease-in-out infinite; } .ecoute .points i:nth-child(2) { animation-delay: .15s; } .ecoute .points i:nth-child(3) { animation-delay: .3s; }",
-    "@keyframes ecoute-saute { 50% { transform: translateY(-8px); } }",
-    // Retours du 21 déc. : le mur n'entend pas la voix ; sans niveau du micro, ni onde imitée ni « … » : la zone reste basse.
-    ".ecoute.sobre .onde, .ecoute.sobre .mots { display: none; }",
-    ".ecoute[data-etat=reflechit] .points { display: flex; } .ecoute[data-etat=reflechit] .onde { opacity: 0; } .ecoute[data-etat=reflechit] .mots .curs { display: none; }",
-    ".ecoute .stop { position: absolute; left: 30px; right: 30px; bottom: 30px; height: 120px; border-radius: 60px; " + MATIERE.danger + " display: none; align-items: center; justify-content: center; gap: 22px; font: 600 44px var(--t-font); }",
-    ".ecoute .stop i, .ecoute .finir i, .ecoute .arret i { display: inline-block; width: 34px; height: 34px; border-radius: 7px; background: currentColor; }",
-    ".ecoute[data-etat=parle] .stop { display: flex; } .ecoute[data-etat=parle] .onde, .ecoute[data-etat=parle] .mots, .ecoute[data-etat=parle] .croix { display: none; }",
-    ".ecoute .finir { position: absolute; right: 22px; top: 20px; height: 88px; padding: 0 34px; border-radius: 44px; --c: var(--t-c-vert); " + MATIERE.actif + " display: none; align-items: center; gap: 14px; font: 600 32px var(--t-font); }",
-    ".ecoute .finir i { width: 24px; height: 24px; border-radius: 5px; }",
-    ".ecoute .trainee { position: absolute; left: 40px; right: 40px; bottom: 26px; height: 8px; border-radius: 4px; " + MATIERE.creuxFin + " overflow: hidden; display: none; } .ecoute .trainee i { display: block; height: 100%; background: var(--t-green); }",
+    ".ecoute.ouverte[data-etat=reflechit] .oz { transform-origin: 50% 50%; animation: ecoute-tourne 6s linear " + ECOUTE_MORPH_MS + "ms infinite; }",
+    ".ecoute.ouverte[data-etat=parle] .oz i { animation: ecoute-pupille 1.6s ease-in-out infinite; }",
+    "@keyframes ecoute-tourne { to { transform: rotate(360deg); } } @keyframes ecoute-pupille { 50% { transform: scale(.72); } }",
+    ".ecoute .tete { position: absolute; left: 125px; right: 126px; top: 28px; height: 72px; display: flex; flex-direction: column; justify-content: center; }",
+    ".ecoute[data-etat=parle] .tete { left: 121px; right: 27px; top: 27px; } .ecoute[data-etat=discussion] .tete { right: 180px; }",
+    ".ecoute .lab { font: 500 30px/36px var(--t-font); white-space: nowrap; }",
+    ".ecoute .qui { font-size: 23px; line-height: 28px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ecoute .qui[hidden] { display: none; }",
+    ".ecoute .croix { position: absolute; right: 21px; top: 22px; width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; font-size: 34px; padding: 0; }",
+    ".ecoute .stop { position: absolute; left: 27px; right: 27px; bottom: 27px; height: 112px; border-radius: 56px; " + MATIERE.danger + " display: none; align-items: center; justify-content: center; gap: 18px; font: 500 36px var(--t-font); }",
+    ".ecoute .stop i, .ecoute .arret i { display: inline-block; width: 30px; height: 30px; border-radius: 8px; background: currentColor; }",
+    ".ecoute[data-etat=parle] .stop { display: flex; } .ecoute[data-etat=parle] .croix { display: none; }",
+    ".ecoute .finir { position: absolute; right: 21px; top: 34px; height: 72px; padding: 0 31px; border-radius: 36px; --c: var(--t-c-vert); " + MATIERE.pilule + " background: rgba(var(--t-c-vert), .18); border: 1px solid rgba(var(--t-c-vert), .5); display: none; align-items: center; font: 500 25px var(--t-font); }",
+    ".ecoute .trainee { position: absolute; left: 31px; right: 31px; bottom: 17px; height: 6px; border-radius: 3px; background: rgba(var(--t-c-vert), .2); overflow: hidden; display: none; } .ecoute .trainee i { display: block; width: 100%; height: 100%; border-radius: 3px; background: var(--t-green); transform-origin: 0 50%; transition: transform 500ms linear; }",
     ".ecoute[data-etat=discussion] .finir { display: flex; } .ecoute[data-etat=discussion] .trainee { display: block; } .ecoute[data-etat=discussion] .croix { display: none; }",
-    ".ecoute[data-etat=discussion] .onde { top: 108px; } .ecoute[data-etat=discussion] .mots { top: 186px; }",
     // « Arrêté » ou « Annulé », dans la pilule, pendant 1,5 s.
     ".ecoute .arret { position: absolute; display: none; align-items: center; justify-content: center; gap: 16px; font: 500 30px var(--t-font); color: var(--t-fg); }",
     ".ecoute .arret i { width: 26px; height: 26px; border-radius: 6px; }",
@@ -33198,12 +33180,12 @@
     ".barre { transition: opacity 260ms cubic-bezier(.2,.8,.2,1), transform 260ms cubic-bezier(.2,.8,.2,1), filter 260ms; }",
     ".barre.ecoute-partie { opacity: 0; transform: translateY(24px); filter: blur(8px); pointer-events: none; }",
     ".barre.ecoute-revient { transition-duration: 350ms; transition-delay: 200ms; }",
-    "@media (prefers-reduced-motion: reduce) { .ecoute .fond, .ecoute.rentre .fond { transition: opacity 150ms, background-color 150ms; } .ecoute .oz, .ecoute .oz i, .ecoute.entend .oz i { transition: none; } .ecoute .oz::after, .ecoute .points i, .ecoute .mots .curs { animation: none; }",
+    "@media (prefers-reduced-motion: reduce) { .ecoute .fond, .ecoute.rentre .fond { transition: opacity 150ms; } .ecoute .oz, .ecoute .oz i, .ecoute.entend .oz i { transition: none; } .ecoute .oz, .ecoute .oz i, .ecoute.ouverte[data-etat] .oz, .ecoute.ouverte[data-etat] .oz i { animation: none; }",
     "  .ecoute .contenu { transition: opacity 150ms; } .barre { transition: opacity 150ms; } .barre.ecoute-partie { transform: none; filter: none; } }"
   ].join("\n");
   // `t` : la toile (r, barre, vitre, poster, api, accueil, discussion…).
   function toileZoneEcoute(t) {
-    var zone = null, etat = "repos", minuteurs = [], dessin = null, pilule = null, niveau = null, locuteur = null;
+    var zone = null, etat = "repos", minuteurs = [], pilule = null, locuteur = null, demande = "";
     var discussion = { actif: false, jusqua: undefined }, parleFini = null;
     // Les deux signaux de l'oreille (`voix` dans /toile/etat, null d'une oreille d'avant) : `entend` ouvre la pupille,
     // `dit` tient « Igor répond » tant que sa voix sort. `ditVu` : sa voix a été entendue pendant ce tour.
@@ -33256,13 +33238,9 @@
       var tete = el("div", "tete", c);
       zone.lab = el("span", "lab", tete);
       zone.qui = el("span", "qui", tete); zone.qui.hidden = true;
-      zone.insigne = el("b", "insigne", zone.qui); zone.quiT = el("span", "", zone.qui);
-      zone.croix = el("button", "croix", c, "×"); zone.croix.type = "button"; zone.croix.setAttribute("aria-label", "Annuler");
-      zone.onde = el("canvas", "onde", c);
-      zone.points = el("div", "points", c); el("i", "", zone.points); el("i", "", zone.points); el("i", "", zone.points);
-      zone.mots = el("div", "mots vide", c);
+      zone.croix = el("button", "croix", c); zone.croix.type = "button"; toileTrait("croix", zone.croix); zone.croix.setAttribute("aria-label", "Annuler");
       zone.stop = el("button", "stop", c); zone.stop.type = "button"; el("i", "", zone.stop); zone.stop.appendChild(document.createTextNode("Stop"));
-      zone.finir = el("button", "finir", c); zone.finir.type = "button"; el("i", "", zone.finir); zone.finir.appendChild(document.createTextNode("Finir"));
+      zone.finir = el("button", "finir", c); zone.finir.type = "button"; zone.finir.appendChild(document.createTextNode("Finir"));
       zone.trainee = el("div", "trainee", c); zone.traineeI = el("i", "", zone.trainee);
       zone.arret = el("div", "arret", zone); el("i", "", zone.arret); zone.arretT = el("span", "", zone.arret);
       // Seule la zone arrête Igor : un toucher n'importe où sur elle (ou ×, ou Stop) ; en discussion, seul « Finir ».
@@ -33274,50 +33252,21 @@
       });
       return zone;
     }
-    // L'onde : 44 barres sur un canevas, imitées (ou au niveau du micro s'il est donné) ; une barre fixe en mouvement réduit.
-    function onde() {
-      var cv = zone && zone.onde;
-      if (!cv || !cv.getContext) return;
-      var g = cv.getContext("2d"), w = cv.clientWidth || 952, h = 90;
-      if (cv.width !== w) { cv.width = w; cv.height = h; }
-      g.clearRect(0, 0, w, h);
-      var s = Date.now(), coul = etat === "discussion" ? "#7fc79a" : "#fff", fixe = reduit();
-      // Jamais imitée (règle du 21 déc. 2026) : sans niveau du micro venu du site, rien n'est dessiné.
-      if (!(typeof niveau === "number" && isFinite(niveau))) { dessin = null; return; }
-      var amp = 0.2 + 0.8 * Math.max(0, Math.min(1, niveau));
-      g.fillStyle = coul;
-      for (var i = 0; i < 44; i++) {
-        var n = 0.5 + 0.3 * Math.sin(i * 0.9 + s / 170) + 0.2 * Math.sin(i * 2.3 - s / 110) + 0.12 * Math.sin(i * 5.1 + s / 60);
-        n = Math.max(0.1, Math.min(1, n)) * (0.5 + 0.5 * Math.abs(Math.sin(i * 0.33 + s / 400)));
-        var bh = fixe ? 10 : Math.max(8, 86 * n * amp), x = 2 + i * (w - 14) / 43;
-        g.beginPath();
-        if (g.roundRect) g.roundRect(x, (h - bh) / 2, 10, bh, 5); else g.rect(x, (h - bh) / 2, 10, bh);
-        g.fill();
-      }
-      if (fixe) return;
-      dessin = requestAnimationFrame(onde);
-    }
-    function ondeArret() { if (dessin) cancelAnimationFrame(dessin); dessin = null; }
-    // Sans niveau du micro, l'écoute n'a ni onde ni mots à montrer : la zone garde l'œil, le libellé et ×.
-    function sobriete() {
-      if (!zone) return;
-      var sobre = (etat === "ecoute" || etat === "discussion") && !(typeof niveau === "number" && isFinite(niveau));
-      zone.classList.toggle("sobre", sobre);
-      zone.style.height = (sobre ? ECOUTE_SOBRE_H[etat] : ECOUTE_HAUTEURS[etat] || ECOUTE_HAUTEURS.ecoute) + "px";
-      if (sobre) ondeArret(); else if ((etat === "ecoute" || etat === "discussion") && !dessin) onde();
-    }
+    // La ligne sous l'état : qui parle, la demande entendue, ou comment continuer. Rien à dire : pas de ligne.
     function etiquette() {
       if (!zone) return;
-      var e = (etat === "ecoute" || etat === "reflechit") ? ecouteEtiquette(locuteur) : null;
-      zone.qui.hidden = !e;
-      if (!e) return;
-      zone.qui.className = "qui " + e.classe;
-      zone.insigne.textContent = e.initiale; zone.quiT.textContent = e.texte;
+      var e = ecouteEtiquette(locuteur), t2 = "";
+      if (etat === "ecoute") t2 = e ? e.texte : "";
+      else if (etat === "reflechit") t2 = [e && !demande ? e.texte : e ? e.texte.split(" · ")[0].replace(/^voix .*$/, "") : "", demande ? "« " + demande + " »" : ""].filter(Boolean).join(" · ");
+      else if (etat === "discussion") t2 = "parlez sans dire « Igor »";
+      zone.qui.hidden = !t2;
+      zone.qui.className = "qui" + (e && etat !== "discussion" ? " " + e.classe : "");
+      zone.qui.textContent = t2;
     }
     function traineeDessiner() {
       if (!zone || etat !== "discussion") return;
       var r = typeof discussion.jusqua === "number" ? Math.max(0, Math.min(1, (discussion.jusqua - Date.now()) / 120000)) : 1;
-      zone.traineeI.style.width = Math.round(r * 1000) / 10 + "%";
+      zone.traineeI.style.transform = "scaleX(" + r.toFixed(3) + ")";
     }
     // La vitre derrière la zone : forte à l'écoute, légère en discussion (sauf sur une réponse à lire), aucune pendant la réponse.
     function vitre() {
@@ -33337,7 +33286,7 @@
       }
       etat = nouvel;
       zone.dataset.etat = nouvel;
-      sobriete();
+      zone.style.height = (ECOUTE_HAUTEURS[nouvel] || ECOUTE_HAUTEURS.ecoute) + "px";
       zone.lab.textContent = { ecoute: "Igor écoute", reflechit: "Igor réfléchit", parle: "Igor répond", discussion: "On discute" }[nouvel] || "";
       etiquette();
       t.barre.el.classList.remove("ecoute-revient");
@@ -33348,21 +33297,19 @@
         var p = pilule, z = zone.getBoundingClientRect(), h = t.getBoundingClientRect ? t.getBoundingClientRect() : { left: 0, top: 0 };
         zone.fond.style.transition = "none";
         zone.fond.style.clipPath = decoupePilule();
-        if (p && z.width) zone.oz.style.transform = "translate(" + Math.round(p.x - (z.left - h.left) + 18 - 34) + "px," + Math.round(p.y - (z.top - h.top) + p.h / 2 - 16 - 28) + "px) scale(0.55)";
+        if (p && z.width) zone.oz.style.transform = "translate(" + Math.round(p.x - (z.left - h.left) + 18 - 31) + "px," + Math.round(p.y - (z.top - h.top) + p.h / 2 - 16 - 28) + "px) scale(0.55)";
         void zone.offsetWidth;
         zone.fond.style.transition = "";
-        zone.fond.style.clipPath = reduit() ? "inset(0 round 56px)" : "inset(0 0 0 0 round 56px)";
+        zone.fond.style.clipPath = reduit() ? "inset(0 round 44px)" : "inset(0 0 0 0 round 44px)";
         zone.oz.style.transform = "";
         zone.classList.add("ouverte");
       }
       vitre();
-      if (nouvel === "parle" || nouvel === "reflechit") ondeArret();
-      else if (!dessin && !zone.classList.contains("sobre")) onde();
       traineeDessiner();
     }
     // La zone rentre dans la pilule ; `libelle` (« Arrêté », « Annulé ») y reste 1,5 s ; sans libellé, elle s'efface.
     function rentrer(libelle) {
-      sansMinuteurs(); ondeArret(); relire(false);
+      sansMinuteurs(); relire(false);
       if (!zone || !zone.isConnected || etat === "repos") { etat = "repos"; return; }
       var z = zone;
       if (t.vitre) t.vitre.fermer("ecoute");
@@ -33389,11 +33336,10 @@
       rentrer(libelle);
     }
     return {
-      ecouter: function () { if (t.sourdine && t.sourdine.active()) return; montrer("ecoute"); zone.mots.textContent = ""; zone.mots.className = "mots vide"; el("span", "curs", zone.mots); minuteur(ECOUTE_MAX_MS, function () { rentrer(null); }); },
+      ecouter: function () { if (t.sourdine && t.sourdine.active()) return; demande = ""; montrer("ecoute"); minuteur(ECOUTE_MAX_MS, function () { rentrer(null); }); },
       reflechir: function (q) {
-        ditVu = false;
+        ditVu = false; demande = String(q || "");
         montrer("reflechit");
-        zone.mots.textContent = q || "…"; zone.mots.className = "mots" + (q ? "" : " vide");
       },
       parler: function (phrase) {
         montrer("parle");
@@ -33408,15 +33354,13 @@
       },
       // « Tais-toi », un échec, le verrou : la zone rentre aussitôt, sans libellé.
       fermer: function () { if (etat !== "repos" && etat !== "arrete") rentrer(null); },
-      // L'état du site : le locuteur (B2), le niveau du micro, la discussion.
+      // L'état du site : le locuteur (B2), les signaux de l'oreille, la discussion.
       appliquer: function (e) {
         locuteur = e && e.locuteur && typeof e.locuteur === "object" ? e.locuteur : null;
-        niveau = e && typeof e.niveau_micro === "number" ? e.niveau_micro : null;
         var v = e && e.voix && typeof e.voix === "object" ? e.voix : null;
         voix = v ? { entend: v.entend === true, dit: v.dit === true } : null;
         suivreVoix();
         etiquette();
-        if (etat === "ecoute" || etat === "discussion") sobriete();
         var d = e && e.discussion && typeof e.discussion === "object" ? e.discussion : null;
         var avant = discussion.actif;
         discussion = { actif: !!(d && d.actif === true), jusqua: d && typeof d.jusqua === "number" ? d.jusqua : undefined };
@@ -33426,15 +33370,15 @@
       },
       etat: function () { return etat; },
       zone: function () { return zone; },
-      oublier: function () { sansMinuteurs(); ondeArret(); relire(false); if (zone) zone.remove(); zone = null; etat = "repos"; if (t.vitre) t.vitre.fermer("ecoute"); t.barre.el.classList.remove("ecoute-partie", "ecoute-revient"); if (t.dataset) delete t.dataset.ecoute; }
+      oublier: function () { sansMinuteurs(); relire(false); if (zone) zone.remove(); zone = null; etat = "repos"; if (t.vitre) t.vitre.fermer("ecoute"); t.barre.el.classList.remove("ecoute-partie", "ecoute-revient"); if (t.dataset) delete t.dataset.ecoute; }
     };
   }
   // ===== la sourdine au mur (croquis 167, S1 et S3) =====
   // Un bouton micro dans la barre : un toucher met Igor en sourdine tout de suite (« jusqu'à ce que je le réveille ») ;
   // rester appuyé 0,6 s ouvre la fenêtre des durées (S3 : jusqu'à ce que je le réveille, pendant 1 heure, jusqu'à demain
   // 7 h). En sourdine : le bouton devient ambre et barré, la pilule « Demander à Igor » devient « En sourdine · Réveiller
-  // Igor », l'œil du haut se ferme et un bandeau discret (verre dépoli, il ne floute pas le mur) le dit en haut. Un
-  // toucher sur le bouton, la pilule ou « Réveiller » réveille Igor. L'état vient du site (`/toile/etat.sourdine`) :
+  // Igor », l'œil du haut se ferme et une zone neutre le dit en haut (croquis 175, planche D). Un
+  // toucher sur le bouton, la pilule ou « Réactiver » réveille Igor. L'état vient du site (`/toile/etat.sourdine`) :
   // le mur ne suppose rien. POST /toile/sourdine {active, duree?}.
   var SOURDINE_APPUI_MS = 600;
   var SOURDINE_DUREES = [["toujours", "Jusqu'à ce que je le réveille", "au doigt seulement"], ["1h", "Pendant 1 heure", ""], ["demain7h", "Jusqu'à demain 7 h", ""]];
@@ -33475,11 +33419,12 @@
     ".barre > .demande.sourd .sourd-t { display: flex; } .barre > .demande.sourd .sourd-t small { font-size: 16px; color: var(--t-amber); letter-spacing: 0.08em; margin-bottom: 3px; }",
     ".barre > .demande.sourd .oeil, :host([data-sourdine]) .haut .oeil, :host([data-sourdine]) .accueil .entete .oeil, :host([data-sourdine]) .mur-invite .entete .oeil { border-color: var(--t-amber); }",
     ".barre > .demande.sourd .oeil i, :host([data-sourdine]) .haut .oeil i, :host([data-sourdine]) .accueil .entete .oeil i, :host([data-sourdine]) .mur-invite .entete .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
-    // Le bandeau discret, en haut, sur toutes les pages.
-    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; min-height: 120px; border-radius: 30px; display: flex; align-items: center; gap: 22px; padding: 0 18px 0 30px; animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
-    ".bandeau-sourdine .oeil { width: 40px; height: 40px; border-color: var(--t-amber); } .bandeau-sourdine .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
-    ".bandeau-sourdine .tx { flex: 1; min-width: 0; font-size: 30px; font-weight: 500; } .bandeau-sourdine .tx small { display: block; font-size: 24px; font-weight: 400; color: var(--t-dim); margin-top: 4px; }",
-    ".bandeau-sourdine button { flex: none; height: 84px; padding: 0 30px; border-radius: 42px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
+    // Igor n'écoute pas (croquis 175, planche D) : la zone neutre, l'œil fermé, en haut de toutes les pages (la barre du
+    // bas reste libre pour les écrans).
+    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; height: 128px; border-radius: var(--t-r-feuille); display: flex; align-items: center; gap: 22px; padding: 0 20px 0 30px; border: 1px solid var(--t-line); background: linear-gradient(180deg, #22252a, #141517); box-shadow: 0 30px 60px -20px #000; animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
+    ".bandeau-sourdine .oeil { width: 72px; height: 72px; border-color: var(--t-fg); opacity: .4; } .bandeau-sourdine .oeil i { background: var(--t-fg); width: 30px; height: 4px; border-radius: 2px; }",
+    ".bandeau-sourdine .tx { flex: 1; min-width: 0; font: 500 30px/36px var(--t-font); } .bandeau-sourdine .tx small { display: block; font-size: 23px; line-height: 28px; font-weight: 400; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".bandeau-sourdine button { flex: none; height: 72px; padding: 0 31px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.pilule + " }",
     ":host([data-mode=verrou]) .bandeau-sourdine, :host([data-mode=alarme]) .bandeau-sourdine { display: none; }",
     "@keyframes sourd-descend { from { opacity: 0; transform: translateY(-30px); } }",
     // La fenêtre des durées (S3).
@@ -33563,14 +33508,14 @@
     function dessinerBandeau() {
       if (!etat) { if (bandeau) { bandeau.remove(); bandeau = null; } return; }
       if (!bandeau) {
-        bandeau = el("div", "bandeau-verre bandeau-sourdine", t.r);
+        bandeau = el("div", "bandeau-sourdine", t.r);
         bandeau.setAttribute("role", "status");
         var o = toileOeil(bandeau, true); o.classList.add("ferme");
-        var tx = el("div", "tx", bandeau); bandeau.titre = el("span", "", tx, "Igor est en sourdine"); bandeau.sous = el("small", "", tx);
-        var b = el("button", "", bandeau, "Réveiller"); b.type = "button";
+        var tx = el("div", "tx", bandeau); bandeau.titre = el("span", "", tx, "Igor n'écoute pas"); bandeau.sous = el("small", "", tx);
+        var b = el("button", "", bandeau, "Réactiver"); b.type = "button";
         b.addEventListener("click", reveiller);
       }
-      bandeau.sous.textContent = "N'écoute pas, ne parle pas · " + sourdineTexte(etat, Date.now());
+      bandeau.sous.textContent = sourdineTexte(etat, Date.now());
     }
     libelles();
     return {
@@ -33626,7 +33571,7 @@
     // Dessinée à 56 px comme au croquis 175, elle se touche sur 72.
     ".presence .mode { position: relative; } .presence .mode::after { content: ''; position: absolute; inset: -9px; }",
     ".presence .mode::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--t-green); box-shadow: 0 0 0 5px rgba(var(--t-c-vert), .16); flex: none; }",
-    ".presence .mode.invite { " + MATIERE.actif + " font-weight: 600; }",
+    ".presence .mode.invite { " + MATIERE.actif + " box-shadow: var(--t-relief-doux); }",
     ".presence .mode.invite::before { background: var(--t-amber); box-shadow: 0 0 0 5px rgba(var(--t-c-ambre), .16); }",
     ".presence .seul { --c: var(--t-c-sarcelle); display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; " + MATIERE.actif + " }",
     ".presence .seul.pas { " + MATIERE.puce + " }",
@@ -33642,26 +33587,25 @@
     ".presence-boite .err { color: var(--t-amber); font-size: 24px; } .presence-boite .err:empty { display: none; }",
     // En mode invité : le mur restreint à la place des écrans, une barre réduite (Accueil, Son, « Dites « Igor… » »).
     // La page défile sous la barre en s'effaçant (le fondu commun), sans arête.
-    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 40px 40px calc(var(--barre-h) + 24px); display: none; flex-direction: column; gap: 26px; " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
+    // La disposition est celle du croquis 175 (planche D) : l'heure en grand, la météo de l'accueil, puis les commandes.
+    ".mur-invite { position: absolute; inset: 0; overflow-y: auto; padding: 52px 48px calc(var(--barre-h) + 24px); display: none; flex-direction: column; " + toileFondu("104px", "var(--barre-h) - 8px") + " }",
     ":host([data-invite][data-mode=veille]) .mur-invite { display: flex; }",
     ":host([data-invite]) .ecrans { display: none !important; }",
     ":host([data-invite]) .barre > .gauche > button:not(.accueil):not(.son):not(.sourdine) { display: none !important; }",
     ".barre > .demande .invite-t { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) > .lib { display: none; } :host([data-invite]) .barre > .demande:not(.sourd):not(.disc) .invite-t { display: inline; }",
     // Quand la page est plus haute que l'écran, elle défile : aucune carte ne s'écrase (la météo perdait ses heures).
     ".mur-invite > * { flex: none; }",
-    ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 64px; }",
-    ".mur-invite .entete .oeil { width: 34px; height: 34px; } .mur-invite .entete .nom { font: 500 30px var(--t-num); letter-spacing: 0.28em; }",
-    ".mur-invite .heure { font: 300 150px var(--t-num); line-height: 1; margin-top: 10px; } .mur-invite .date { color: var(--t-dim); font-size: 30px; margin-top: -6px; }",
-    ".mur-invite .carte { padding: 26px 30px 30px; " + MATIERE.carte + " }",
-    ".mur-invite .carte .t { font-size: 19px; margin-bottom: 20px; " + MATIERE.etiquette + " }",
-    ".mur-invite .ciel { position: relative; overflow: hidden; min-height: 170px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 22px 30px; }",
-    ".mur-invite .ciel > :not(.baie) { position: relative; z-index: 1; text-shadow: 0 1px 10px rgba(0,0,0,0.5); }",
-    ".mur-invite .ciel b { font: 300 84px var(--t-num); } .mur-invite .ciel .c { font-size: 28px; flex: 1; } .mur-invite .ciel .hs { display: flex; gap: 18px; flex-basis: 100%; justify-content: space-between; padding-top: 10px; " + MATIERE.filet + " } .mur-invite .ciel .hs div { text-align: center; font-size: 20px; } .mur-invite .ciel .hs svg { display: block; width: 30px; height: 30px; margin: 4px auto; } .mur-invite .ciel .hs b { font-size: 26px; display: block; }",
-    ".mur-invite .grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }",
-    ".mur-invite .grille button, .mur-invite .ligne button { height: 104px; border-radius: var(--t-r-bloc); font-size: 26px; font-weight: 500; padding: 0 12px; min-width: 0; " + MATIERE.bouton + " }",
+    ".mur-invite .entete { display: flex; align-items: center; gap: 16px; min-height: 56px; }",
+    ".mur-invite .entete .oeil { width: 38px; height: 38px; border-width: 2.5px; } .mur-invite .entete .oeil i { width: 13px; height: 13px; } .mur-invite .entete .nom { font: 500 22px var(--t-font); letter-spacing: .42em; color: var(--t-dim); }",
+    ".mur-invite .heure { font: 300 216px/0.9 var(--t-num); letter-spacing: -.045em; font-feature-settings: 'tnum'; margin: 46px 0 0 -6px; } .mur-invite .heure span { color: var(--t-mute); margin: 0 -.04em; position: relative; top: -.05em; }",
+    ".mur-invite .date { font-size: 34px; line-height: 40px; margin: 22px 0 36px; }",
+    ".mur-invite .carte { padding: 29px 33px; margin-bottom: 20px; " + MATIERE.carte + " }",
+    ".mur-invite .carte .t { display: flex; align-items: center; gap: 12px; font-size: 19px; line-height: normal; " + MATIERE.etiquette + " } .mur-invite .carte .t svg.i-t { font-size: 26px; color: var(--t-mute); }",
+    ".mur-invite .grille { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; }",
+    ".mur-invite .grille button { min-width: 210px; max-width: 100%; min-height: 92px; padding: 0 30px; border-radius: 26px; font-size: 27px; font-weight: 500; " + MATIERE.pilule + " }",
     ".mur-invite .grille button.on { " + MATIERE.actif + " }",
-    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; } .mur-invite .ligne { display: flex; gap: 18px; align-items: center; } .mur-invite .ligne button { flex: 1; }",
-    ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .ligne .pm { flex: none; width: 84px; height: 84px; border-radius: 50%; font-size: 36px; }",
+    ".mur-invite .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; } .mur-invite .duo > .carte:only-child { grid-column: 1 / -1; } .mur-invite .duo .grille button { flex: 1; min-width: 0; padding: 0 12px; }",
+    ".mur-invite .temp { font: 300 64px var(--t-num); flex: 1; } .mur-invite .grille .pm { flex: none; min-width: 92px; width: 92px; padding: 0; border-radius: 50%; font-size: 36px; }",
     ".mur-invite .vide { color: var(--t-mute); font-size: 24px; } .mur-invite [hidden] { display: none !important; }"
   ].join("\n");
   // `t` : la toile.
@@ -33720,20 +33664,8 @@
       meteoA = Date.now();
       t.demander_(t.api + "/toile/meteo?lieu=maison").then(function (x) { return x.ok ? x.json() : null; }).then(function (m) {
         var mt = m && m.meteo;
-        zone.replaceChildren();
-        if (!mt || !mt.maintenant) { zone.hidden = true; return; }
-        zone.hidden = false;
-        var code = mt.maintenant.code != null ? mt.maintenant.code : mt.maintenant.condition;
-        meteoBaieMonter(zone, meteoDouxCiel(code, mt.maintenant.jour));
-        el("b", "", zone, typeof mt.maintenant.temp === "number" ? Math.round(mt.maintenant.temp) + "°" : "–");
-        el("span", "c", zone, typeof meteoMurCiel === "function" ? meteoMurCiel(mt.maintenant.code, mt.maintenant.jour) : "");
-        var hs = el("div", "hs", zone);
-        (Array.isArray(mt.heures) ? mt.heures : []).slice(0, 4).forEach(function (h) {
-          var d = el("div", "", hs), dt = new Date(h.t);
-          d.appendChild(document.createTextNode(isFinite(dt.getTime()) ? dt.getHours() + " h" : ""));
-          meteoDouxSvg(meteoDouxCiel(h.code != null ? h.code : h.condition, h.jour), 30, d);
-          el("b", "", d, typeof h.temp === "number" ? Math.round(h.temp) + "°" : "–");
-        });
+        zone.hidden = !(mt && mt.maintenant);
+        if (!zone.hidden) toileMeteoCarte(zone, zone.corps, mt, 4);
       }).catch(function () { zone.hidden = true; });
     }
     // Le bouton d'une lampe ou d'une enceinte change de matière quand la maison confirme (toile-mouvement.js).
@@ -33808,21 +33740,29 @@
       var ent = el("div", "entete", page); toileOeil(ent, false); el("span", "nom", ent, "IGOR");
       api.puce(ent);
       page.heure = el("div", "heure", page); page.date = el("div", "date", page);
-      page.ciel = el("div", "carte ciel", page); page.ciel.hidden = true;
-      function carte(parent, titre, cls) { var c = el("div", "carte", parent); var tt = el("div", "t", c, titre); c.t = tt; c.corps = el("div", cls, c); return c; }
-      page.cLum = carte(page, "Lumières", "grille"); page.lum = page.cLum.corps;
+      function carte(parent, titre, picto) {
+        var c = el("div", "carte", parent), tt = el("div", "t", c);
+        toileTrait(picto, tt); c.t = el("span", "", tt, titre); c.corps = el("div", "grille", c);
+        return c;
+      }
+      // La météo : la même carte que l'accueil, avec quatre heures.
+      page.ciel = el("div", "carte meteo-c", page); page.ciel.hidden = true;
+      el("span", "teinte", page.ciel);
+      var tm = el("div", "t", page.ciel); toileTrait("pluie", tm); el("span", "", tm, "Météo");
+      page.ciel.corps = el("div", "", page.ciel);
+      page.cLum = carte(page, "Lumières", "lampe"); page.lum = page.cLum.corps;
       var duo = el("div", "duo", page);
-      page.cVol = carte(duo, "Volets", "ligne"); page.vol = page.cVol.corps;
-      page.cTemp = carte(duo, "Température", "ligne"); page.temp = page.cTemp.corps; page.tTemp = page.cTemp.t;
-      page.cMus = carte(page, "Musique", "grille"); page.mus = page.cMus.corps;
-      page.cAmb = carte(page, "Ambiances", "grille"); page.amb = page.cAmb.corps;
+      page.cVol = carte(duo, "Volets", "volet"); page.vol = page.cVol.corps;
+      page.cMus = carte(duo, "Musique", "note"); page.mus = page.cMus.corps;
+      page.cAmb = carte(page, "Ambiances", "lune2"); page.amb = page.cAmb.corps;
+      page.cTemp = carte(page, "Température", "thermo"); page.temp = page.cTemp.corps; page.tTemp = page.cTemp.t;
       page.vide = el("div", "vide", page, "Les commandes de la maison arrivent…");
     }
     function heure() {
       if (!page) return;
       var d = new Date();
-      page.heure.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-      var J = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"], M = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+      page.heure.replaceChildren(String(d.getHours()).padStart(2, "0"), el("span", "", null, ":"), String(d.getMinutes()).padStart(2, "0"));
+      var J = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"], M = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
       page.date.textContent = J[d.getDay()] + " " + d.getDate() + " " + M[d.getMonth()];
     }
     function montrerPage() {
@@ -34964,9 +34904,9 @@
   // fil court : les échanges d'avant, résumés au-dessus (un toucher en remontre un), remis à zéro par « Accueil ».
   var TOILE_CSS = [
     ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-fond); --barre-h: 164px; }",
-    ".haut { position: absolute; left: 48px; right: 48px; top: 0; height: 104px; display: flex; align-items: center; gap: 20px; }",
-    ".haut .marque { font-family: var(--t-font); font-weight: 600; font-size: 30px; letter-spacing: 0.18em; }",
-    ".haut .statut { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 26px; color: var(--t-dim); }",
+    ".haut { position: absolute; left: 48px; right: 48px; top: 52px; height: 72px; display: flex; align-items: center; gap: 14px; }",
+    ".haut .marque { font: 500 22px var(--t-font); letter-spacing: .42em; color: var(--t-dim); margin-left: 2px; } .haut > .oeil { width: 38px; height: 38px; border-width: 2.5px; } .haut > .oeil i { width: 13px; height: 13px; }",
+    ".haut .statut { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 22px; color: var(--t-dim); }",
     ".haut .statut i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
@@ -34981,17 +34921,16 @@
     ".avant .lui { align-self: flex-start; max-width: 90%; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }",
     ".avant .lui i { font-style: normal; font-size: 22px; " + MATIERE.lisere + " border-radius: 16px; padding: 2px 14px; color: var(--t-mute); }",
     // La question en cours : une bulle à droite.
-    ".dem { flex: none; align-self: flex-end; max-width: 90%; display: flex; gap: 16px; align-items: flex-start; " + MATIERE.bouton + " border-radius: 30px 30px 8px 30px; padding: 16px 26px; }",
-    ".dem svg { flex: none; width: 34px; height: 34px; fill: var(--t-dim); margin-top: 6px; }",
-    ".dem .q { font-size: 36px; line-height: 1.22; }",
-    ".dem .s { color: var(--t-mute); font-size: 22px; margin-top: 6px; }",
+    ".dem { flex: none; align-self: flex-end; max-width: 760px; " + MATIERE.bouton + " border-radius: 30px 30px 8px 30px; padding: 21px 29px; }",
+    ".dem .q { font-size: 32px; line-height: 38px; }",
+    ".dem .s { color: var(--t-dim); font-size: 21px; line-height: 25px; margin-top: 4px; }",
     // Une erreur : sa cause, « Réessayer », « Fermer » ; elle reste jusqu'au toucher.
     ".erreur { flex: none; display: flex; flex-direction: column; gap: 20px; " + MATIERE.panne + " color: var(--t-fg); border-radius: var(--t-r-carte); padding: 28px 32px; }",
     ".erreur .m { font-size: 34px; line-height: 1.3; }",
     ".erreur .bt { display: flex; gap: 18px; }",
     ".erreur button { min-height: 88px; padding: 0 36px; font-size: 28px; font-weight: 500; border-radius: 44px; " + MATIERE.pilule + " }",
     ".erreur .re { " + MATIERE.principal + " }",
-    ".phrase { flex: none; font-size: 36px; line-height: 1.3; margin: 0; }",
+    ".phrase { flex: none; font: 300 44px/1.32 var(--t-font); margin: 18px 0 0; }",
     ".phrase:empty { display: none; }",
     // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
     MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
@@ -35064,7 +35003,6 @@
     if (s === 502 || s === 503 || s === 504) return "Igor est injoignable pour l'instant.";
     return "Igor n'a pas pu répondre (erreur " + s + ").";
   }
-  var TOILE_MICRO = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'/></svg>";
 
   // Le moteur qui a répondu, dit par le cœur : « · parole locale », « · Mistral (la parole locale n'a pas su) »… ; rien sans lui.
   function toileMoteurLibelle(m) {
@@ -35111,7 +35049,6 @@
       this.vue = el("div", "vue", r);
       this.avant = el("div", "avant", this.vue);
       this.dem = el("div", "dem", this.vue);
-      this.dem.innerHTML = TOILE_MICRO;
       var dq = el("div", "", this.dem);
       this.demQ = el("div", "q", dq); this.demS = el("div", "s", dq);
       this.phrase = el("div", "phrase", this.vue);

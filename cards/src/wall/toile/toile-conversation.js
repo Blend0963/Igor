@@ -10,9 +10,11 @@
   //         ids() (les ids des pièces des échanges d'avant), garder(plan, question), replier().
   var TOILE_CONVERSATION_MS = 120000;
   var TOILE_CONVERSATION_CSS = [
-    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 104px 40px 16px; background: var(--t-fond); }",
+    ".vue { z-index: 70; left: 0; right: 0; top: 0; padding: 170px 48px 16px; background: var(--t-fond); }",
     ".haut { z-index: 71; }",
-    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " color: var(--t-dim); font-size: 42px; line-height: 1; }",
+    // Pendant qu'Igor répond, sa zone (260 px) couvre le bas : la fin de la réponse se fait défiler au-dessus.
+    ":host([data-ecoute=parle]) .vue { padding-bottom: 148px; } :host([data-ecoute=parle]) .vue::after { display: none; }",
+    ".haut .fermer-conv { flex: none; width: 72px; height: 72px; border-radius: 50%; " + MATIERE.rond + " display: grid; place-items: center; font-size: 30px; padding: 0; }",
     ".regarde { flex: none; display: flex; align-items: center; gap: 14px; color: var(--t-dim); font-size: 26px; }",
     ".regarde .oeil { width: 28px; height: 28px; border-width: 3px; } .regarde .oeil i { width: 9px; height: 9px; }",
     ".pile .silhouette { height: 520px; flex: none; " + MATIERE.creux + " opacity: 0.45; animation: brille 1.6s ease-in-out infinite; }",
@@ -73,7 +75,7 @@
     constructor(parent, ctx) {
       this.parent = parent; this.ctx = ctx || {};
       this.ouverte = false; this.tour = null; this.minuteur = null;
-      this.croix = el("button", "fermer-conv", this.ctx.tete, "×"); this.croix.type = "button";
+      this.croix = el("button", "fermer-conv", this.ctx.tete); toileTrait("croix", this.croix); this.croix.type = "button";
       this.croix.setAttribute("aria-label", "Fermer la conversation");
       this.croix.hidden = true;
       this.croix.addEventListener("click", () => this.replier());

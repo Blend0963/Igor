@@ -12,9 +12,9 @@
   // fil court : les échanges d'avant, résumés au-dessus (un toucher en remontre un), remis à zéro par « Accueil ».
   var TOILE_CSS = [
     ":host { display: block; position: fixed; inset: 0; overflow: hidden; background: var(--t-fond); --barre-h: 164px; }",
-    ".haut { position: absolute; left: 48px; right: 48px; top: 0; height: 104px; display: flex; align-items: center; gap: 20px; }",
-    ".haut .marque { font-family: var(--t-font); font-weight: 600; font-size: 30px; letter-spacing: 0.18em; }",
-    ".haut .statut { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 26px; color: var(--t-dim); }",
+    ".haut { position: absolute; left: 48px; right: 48px; top: 52px; height: 72px; display: flex; align-items: center; gap: 14px; }",
+    ".haut .marque { font: 500 22px var(--t-font); letter-spacing: .42em; color: var(--t-dim); margin-left: 2px; } .haut > .oeil { width: 38px; height: 38px; border-width: 2.5px; } .haut > .oeil i { width: 13px; height: 13px; }",
+    ".haut .statut { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 22px; color: var(--t-dim); }",
     ".haut .statut i { width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); }",
     ".haut .statut.compose { color: var(--t-blue); } .haut .statut.compose i { background: var(--t-blue); animation: pouls 1.2s ease-in-out infinite; }",
     "@keyframes pouls { 50% { opacity: 0.3; } }",
@@ -29,17 +29,16 @@
     ".avant .lui { align-self: flex-start; max-width: 90%; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }",
     ".avant .lui i { font-style: normal; font-size: 22px; " + MATIERE.lisere + " border-radius: 16px; padding: 2px 14px; color: var(--t-mute); }",
     // La question en cours : une bulle à droite.
-    ".dem { flex: none; align-self: flex-end; max-width: 90%; display: flex; gap: 16px; align-items: flex-start; " + MATIERE.bouton + " border-radius: 30px 30px 8px 30px; padding: 16px 26px; }",
-    ".dem svg { flex: none; width: 34px; height: 34px; fill: var(--t-dim); margin-top: 6px; }",
-    ".dem .q { font-size: 36px; line-height: 1.22; }",
-    ".dem .s { color: var(--t-mute); font-size: 22px; margin-top: 6px; }",
+    ".dem { flex: none; align-self: flex-end; max-width: 760px; " + MATIERE.bouton + " border-radius: 30px 30px 8px 30px; padding: 21px 29px; }",
+    ".dem .q { font-size: 32px; line-height: 38px; }",
+    ".dem .s { color: var(--t-dim); font-size: 21px; line-height: 25px; margin-top: 4px; }",
     // Une erreur : sa cause, « Réessayer », « Fermer » ; elle reste jusqu'au toucher.
     ".erreur { flex: none; display: flex; flex-direction: column; gap: 20px; " + MATIERE.panne + " color: var(--t-fg); border-radius: var(--t-r-carte); padding: 28px 32px; }",
     ".erreur .m { font-size: 34px; line-height: 1.3; }",
     ".erreur .bt { display: flex; gap: 18px; }",
     ".erreur button { min-height: 88px; padding: 0 36px; font-size: 28px; font-weight: 500; border-radius: 44px; " + MATIERE.pilule + " }",
     ".erreur .re { " + MATIERE.principal + " }",
-    ".phrase { flex: none; font-size: 36px; line-height: 1.3; margin: 0; }",
+    ".phrase { flex: none; font: 300 44px/1.32 var(--t-font); margin: 18px 0 0; }",
     ".phrase:empty { display: none; }",
     // Le Markdown de la phrase (tableaux compris, mdrRendre) et du résumé d'un échange d'avant.
     MDR_CSS(".phrase"), MDR_CSS(".avant .lui .md"),
@@ -112,7 +111,6 @@
     if (s === 502 || s === 503 || s === 504) return "Igor est injoignable pour l'instant.";
     return "Igor n'a pas pu répondre (erreur " + s + ").";
   }
-  var TOILE_MICRO = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z'/></svg>";
 
   // Le moteur qui a répondu, dit par le cœur : « · parole locale », « · Mistral (la parole locale n'a pas su) »… ; rien sans lui.
   function toileMoteurLibelle(m) {
@@ -159,7 +157,6 @@
       this.vue = el("div", "vue", r);
       this.avant = el("div", "avant", this.vue);
       this.dem = el("div", "dem", this.vue);
-      this.dem.innerHTML = TOILE_MICRO;
       var dq = el("div", "", this.dem);
       this.demQ = el("div", "q", dq); this.demS = el("div", "s", dq);
       this.phrase = el("div", "phrase", this.vue);

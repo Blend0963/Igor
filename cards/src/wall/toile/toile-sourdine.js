@@ -2,8 +2,8 @@
   // Un bouton micro dans la barre : un toucher met Igor en sourdine tout de suite (« jusqu'à ce que je le réveille ») ;
   // rester appuyé 0,6 s ouvre la fenêtre des durées (S3 : jusqu'à ce que je le réveille, pendant 1 heure, jusqu'à demain
   // 7 h). En sourdine : le bouton devient ambre et barré, la pilule « Demander à Igor » devient « En sourdine · Réveiller
-  // Igor », l'œil du haut se ferme et un bandeau discret (verre dépoli, il ne floute pas le mur) le dit en haut. Un
-  // toucher sur le bouton, la pilule ou « Réveiller » réveille Igor. L'état vient du site (`/toile/etat.sourdine`) :
+  // Igor », l'œil du haut se ferme et une zone neutre le dit en haut (croquis 175, planche D). Un
+  // toucher sur le bouton, la pilule ou « Réactiver » réveille Igor. L'état vient du site (`/toile/etat.sourdine`) :
   // le mur ne suppose rien. POST /toile/sourdine {active, duree?}.
   var SOURDINE_APPUI_MS = 600;
   var SOURDINE_DUREES = [["toujours", "Jusqu'à ce que je le réveille", "au doigt seulement"], ["1h", "Pendant 1 heure", ""], ["demain7h", "Jusqu'à demain 7 h", ""]];
@@ -44,11 +44,12 @@
     ".barre > .demande.sourd .sourd-t { display: flex; } .barre > .demande.sourd .sourd-t small { font-size: 16px; color: var(--t-amber); letter-spacing: 0.08em; margin-bottom: 3px; }",
     ".barre > .demande.sourd .oeil, :host([data-sourdine]) .haut .oeil, :host([data-sourdine]) .accueil .entete .oeil, :host([data-sourdine]) .mur-invite .entete .oeil { border-color: var(--t-amber); }",
     ".barre > .demande.sourd .oeil i, :host([data-sourdine]) .haut .oeil i, :host([data-sourdine]) .accueil .entete .oeil i, :host([data-sourdine]) .mur-invite .entete .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
-    // Le bandeau discret, en haut, sur toutes les pages.
-    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; min-height: 120px; border-radius: 30px; display: flex; align-items: center; gap: 22px; padding: 0 18px 0 30px; animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
-    ".bandeau-sourdine .oeil { width: 40px; height: 40px; border-color: var(--t-amber); } .bandeau-sourdine .oeil i { background: var(--t-amber); width: 60%; height: 4px; border-radius: 2px; }",
-    ".bandeau-sourdine .tx { flex: 1; min-width: 0; font-size: 30px; font-weight: 500; } .bandeau-sourdine .tx small { display: block; font-size: 24px; font-weight: 400; color: var(--t-dim); margin-top: 4px; }",
-    ".bandeau-sourdine button { flex: none; height: 84px; padding: 0 30px; border-radius: 42px; font-size: 26px; font-weight: 600; " + MATIERE.principal + " }",
+    // Igor n'écoute pas (croquis 175, planche D) : la zone neutre, l'œil fermé, en haut de toutes les pages (la barre du
+    // bas reste libre pour les écrans).
+    ".bandeau-sourdine { position: absolute; left: 24px; right: 24px; top: 24px; z-index: 170; height: 128px; border-radius: var(--t-r-feuille); display: flex; align-items: center; gap: 22px; padding: 0 20px 0 30px; border: 1px solid var(--t-line); background: linear-gradient(180deg, #22252a, #141517); box-shadow: 0 30px 60px -20px #000; animation: sourd-descend 0.36s " + (typeof vitreRessort === "function" ? vitreRessort(360, 0.78, 18) : "ease-out") + " both; }",
+    ".bandeau-sourdine .oeil { width: 72px; height: 72px; border-color: var(--t-fg); opacity: .4; } .bandeau-sourdine .oeil i { background: var(--t-fg); width: 30px; height: 4px; border-radius: 2px; }",
+    ".bandeau-sourdine .tx { flex: 1; min-width: 0; font: 500 30px/36px var(--t-font); } .bandeau-sourdine .tx small { display: block; font-size: 23px; line-height: 28px; font-weight: 400; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".bandeau-sourdine button { flex: none; height: 72px; padding: 0 31px; border-radius: 36px; font-size: 25px; font-weight: 500; " + MATIERE.pilule + " }",
     ":host([data-mode=verrou]) .bandeau-sourdine, :host([data-mode=alarme]) .bandeau-sourdine { display: none; }",
     "@keyframes sourd-descend { from { opacity: 0; transform: translateY(-30px); } }",
     // La fenêtre des durées (S3).
@@ -132,14 +133,14 @@
     function dessinerBandeau() {
       if (!etat) { if (bandeau) { bandeau.remove(); bandeau = null; } return; }
       if (!bandeau) {
-        bandeau = el("div", "bandeau-verre bandeau-sourdine", t.r);
+        bandeau = el("div", "bandeau-sourdine", t.r);
         bandeau.setAttribute("role", "status");
         var o = toileOeil(bandeau, true); o.classList.add("ferme");
-        var tx = el("div", "tx", bandeau); bandeau.titre = el("span", "", tx, "Igor est en sourdine"); bandeau.sous = el("small", "", tx);
-        var b = el("button", "", bandeau, "Réveiller"); b.type = "button";
+        var tx = el("div", "tx", bandeau); bandeau.titre = el("span", "", tx, "Igor n'écoute pas"); bandeau.sous = el("small", "", tx);
+        var b = el("button", "", bandeau, "Réactiver"); b.type = "button";
         b.addEventListener("click", reveiller);
       }
-      bandeau.sous.textContent = "N'écoute pas, ne parle pas · " + sourdineTexte(etat, Date.now());
+      bandeau.sous.textContent = sourdineTexte(etat, Date.now());
     }
     libelles();
     return {
