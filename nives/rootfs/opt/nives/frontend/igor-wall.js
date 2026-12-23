@@ -36175,13 +36175,259 @@
     relire();
     minuterie = setInterval(relire, TOILE_BOURSE_MS);
   }
+  // ----- la page Sport (croquis 193) : le relief et le tracé, en maquette (toile-maquette.js) -----
+  // Le site rend le terrain vrai autour du parcours et le tracé, déjà placés dans le cadre (site/montre-relief.ts) : ici, on
+  // les dessine. Le relief est bâti une fois par séance ; rien n'est redessiné au repos, ni quand le doigt suit le parcours
+  // (le point clair est un élément de la page, posé sur la dernière image). Sans relief, une plaque ; sans WebGL, le tracé à plat.
+  var SPORT_CADRE = [198, 172, 1047, 1570], SPORT_NX = 40, SPORT_NY = 60;
+  var TOILE_SPORT_SCENE_CSS = [
+    ".sport-mur .trou { top: 250px; height: 830px; } .sport-mur .trou canvas { -webkit-mask: linear-gradient(#000 88%, transparent); mask: linear-gradient(#000 88%, transparent); }",
+    // Sans tracé à montrer (séance sans GPS, parcours en panne), la place de la scène se réduit à son message.
+    ".sport-mur.sans-scene .ob-haut { height: 480px !important; } .sport-mur.sans-scene .trou { height: 210px; }",
+    ".sport-mur .trou.sp-vide > canvas, .sport-mur .trou.sp-vide > .sp-pas, .sport-mur .trou.sp-vide > .sp-plat { visibility: hidden; }",
+    ".sp-pas { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #ece7de; box-shadow: 0 0 30px rgba(236,231,222,.7); pointer-events: none; }",
+    ".sp-plat { position: absolute; left: 50%; top: 60px; height: 770px; width: 468px; margin-left: -234px; }"
+  ].join("\n");
+  // Les hauteurs du dessin, en unités du plan : vraies proportions, grossies jusqu'à quatre fois pour qu'une plaine se lise
+  // (`fois`, dit sur la page), jamais réduites sauf pour tenir dans le cadre.
+  function toileSportHauteurs(d) {
+    var r = d.relief, l = SPORT_CADRE[2] - SPORT_CADRE[0], h = SPORT_CADRE[3] - SPORT_CADRE[1];
+    if (!r) return { nx: SPORT_NX, ny: SPORT_NY, fois: 0, z: function () { return 34; }, a: function () { return null; } };
+    var min = Infinity, max = -Infinity;
+    r.alt.forEach(function (v) { if (v < min) min = v; if (v > max) max = v; });
+    var e = l / d.cadre.largeurM, haut = (max - min) * e, fois = haut > 0 ? Math.min(330 / haut, Math.max(1, Math.min(4, 190 / haut))) : 1;
+    // L'altitude (m) en un point du plan, entre quatre points du relief.
+    function a(x, y) {
+      var u = Math.max(0, Math.min(r.nx, (x - SPORT_CADRE[0]) / l * r.nx)), v = Math.max(0, Math.min(r.ny, (y - SPORT_CADRE[1]) / h * r.ny));
+      var i = Math.min(r.nx - 1, Math.floor(u)), j = Math.min(r.ny - 1, Math.floor(v)), k = j * (r.nx + 1) + i; u -= i; v -= j;
+      return (r.alt[k] * (1 - u) + r.alt[k + 1] * u) * (1 - v) + (r.alt[k + r.nx + 1] * (1 - u) + r.alt[k + r.nx + 2] * u) * v;
+    }
+    return { nx: r.nx, ny: r.ny, fois: fois, a: a, z: function (x, y) { return 34 + (a(x, y) - min) * e * fois; } };
+  }
+  function toileSportPoint(p) { return [SPORT_CADRE[0] + p[0] * (SPORT_CADRE[2] - SPORT_CADRE[0]), SPORT_CADRE[1] + p[1] * (SPORT_CADRE[3] - SPORT_CADRE[1])]; }
+  // Le terrain (une normale par sommet : il est lisse), ses quatre tranches, et le ruban du tracé posé dessus.
+  function toileSportBatir(S, face, CX, CY, H, points) {
+    var x0 = SPORT_CADRE[0], y0 = SPORT_CADRE[1], px = (SPORT_CADRE[2] - x0) / H.nx, py = (SPORT_CADRE[3] - y0) / H.ny, G = [], i, j;
+    for (j = 0; j <= H.ny; j++) for (i = 0; i <= H.nx; i++) {
+      var x = x0 + i * px, y = y0 + j * py, gx = Math.max(x0, x - px), dx = Math.min(SPORT_CADRE[2], x + px), gy = Math.max(y0, y - py), dy = Math.min(SPORT_CADRE[3], y + py);
+      var a = (H.z(gx, y) - H.z(dx, y)) / (dx - gx), b = (H.z(x, gy) - H.z(x, dy)) / (dy - gy), l = Math.sqrt(a * a + b * b + 1);
+      G.push([x - CX, y - CY, H.z(x, y), a / l, b / l, 1 / l]);
+    }
+    function sommet(k) { var g = G[k]; S.push(g[0], g[1], g[2], g[3], g[4], g[5], 1.25, 2, 0, 0); }
+    for (j = 0; j < H.ny; j++) for (i = 0; i < H.nx; i++) { var k = j * (H.nx + 1) + i, q = k + H.nx + 1; [k, k + 1, q + 1, k, q + 1, q].forEach(sommet); }
+    function tranche(k, m, n) { var a = G[k], b = G[m]; face([[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], b[2]], [a[0], a[1], a[2]]], n, .8, 2); }
+    var bas = H.ny * (H.nx + 1);
+    for (i = 0; i < H.nx; i++) { tranche(i, i + 1, [0, -1, 0]); tranche(bas + i, bas + i + 1, [0, 1, 0]); }
+    for (j = 0; j < H.ny; j++) { var g = j * (H.nx + 1); tranche(g, g + H.nx + 1, [-1, 0, 0]); tranche(g + H.nx, g + 2 * H.nx + 1, [1, 0, 0]); }
+    // Le bord du ruban à chaque point : perpendiculaire à la direction moyenne (à un demi-tour, à celle du départ).
+    var bords = points.map(function (p, n) {
+      var u = points[Math.max(0, n - 1)], v = points[Math.min(points.length - 1, n + 1)], dx = v[0] - u[0], dy = v[1] - u[1], l = Math.sqrt(dx * dx + dy * dy);
+      if (l < .5) { dx = v[0] - p[0]; dy = v[1] - p[1]; l = Math.sqrt(dx * dx + dy * dy) || 1; }
+      return [-1, 1].map(function (c) { var x = p[0] - dy / l * 6 * c, y = p[1] + dx / l * 6 * c; return [x - CX, y - CY, Math.max(H.z(x, y), H.z(p[0], p[1])) + 9]; });
+    });
+    for (i = 0; i + 1 < bords.length; i++) face([bords[i][1], bords[i + 1][1], bords[i + 1][0], bords[i][0]], [0, 0, 1], 1, 6);
+  }
+  // La scène dans `boite`. montrer(d) : une autre séance ; placer(i) : le point clair ; `panne(oui)` : le dessin 3D manque.
+  function toileSportScene(boite, panne) {
+    var H = toileSportHauteurs({}), pts = [], rang = 0, ecran = null, q, plat = null;
+    var pas = el("div", "sp-pas", boite); pas.hidden = true;
+    q = maquette(boite, {
+      plan: { cadre: SPORT_CADRE, hauteur: 118, murs: [], meubles: [] }, seul: true, repos: { a: -.55, i: .72, z: .93 }, baisse: 70, jour: .5, portee: 420, vif: [.33, .85, .8],
+      extra: function (face, CX, CY, S) { if (pts.length) toileSportBatir(S, face, CX, CY, H, pts); },
+      apres: function (e) { ecran = e; poser(); },
+      panne: function (oui) { if (oui) aPlat(); else if (plat) { plat.remove(); plat = null; } poser(); panne(oui); }
+    });
+    if (q) q.lampes([{ id: "soleil", x: 330, y: 380, z: 420, on: true, force: .7, couleur: [255, 206, 160] }]);
+    function aPlat() {
+      if (plat) plat.remove();
+      plat = toileObjetSvg(boite, "sp-plat", "0 0 849 1398", '<polyline fill="none" stroke="rgb(84,217,204)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round" points="' + pts.map(function (p) { return (p[0] - SPORT_CADRE[0]).toFixed(1) + "," + (p[1] - SPORT_CADRE[1]).toFixed(1); }).join(" ") + '"/>');
+      boite.appendChild(pas);
+    }
+    function poser() {
+      var p = pts[rang]; pas.hidden = !p; if (!p) return;
+      var e = plat ? [(boite.offsetWidth / 2 - 234 + (p[0] - SPORT_CADRE[0]) * 468 / 849) / boite.offsetWidth, (60 + (p[1] - SPORT_CADRE[1]) * 770 / 1398) / boite.offsetHeight] : ecran && ecran(p[0], p[1], H.z(p[0], p[1]) + 14);
+      if (e) pas.style.transform = "translate(" + (e[0] * boite.offsetWidth).toFixed(1) + "px," + (e[1] * boite.offsetHeight).toFixed(1) + "px)";
+    }
+    return {
+      moteur: q,
+      montrer: function (d) {
+        H = toileSportHauteurs(d); pts = d.trace.map(toileSportPoint); rang = 0;
+        if (q) q.refaire(false);
+        if (!q || plat) aPlat();
+        poser();
+        return H;
+      },
+      placer: function (i) { rang = i; poser(); },
+      detruire: function () { if (q) q.detruire(); }
+    };
+  }
+  // ----- la page Sport du mur (croquis 193) : une séance sur son vrai relief -----
+  // Les séances viennent de la montre, par l'API du propriétaire (clé présente : GET /moi/montre/seances) ; le relief et le
+  // tracé d'une séance de GET /moi/montre/seance/<id>/relief (site/montre-relief.ts). Rien n'est inventé : une mesure que la
+  // montre n'a pas donnée n'est pas montrée ; une séance sans GPS le dit ; un relief qui ne répond pas laisse le tracé.
+  // La page complète du site (carte, photos, GPX, renommer, effacer, records, activités détectées) s'ouvre par « Tout voir ».
+  var TOILE_SPORT_ALLURE = { course: 1, trail: 1 }, TOILE_SPORT_MARCHE = { randonnee: 1, marche: 1 };
+  var TOILE_SPORT_SOURCE = "Relief : Mapzen, Terrain Tiles. Europe : Copernicus et Union européenne, EU-DEM ; Autriche © offene Daten Österreichs, DGM ; Norvège © Kartverket ; Royaume-Uni © Environment Agency 2015 ; ailleurs : 3DEP, SRTM et GMTED2010 (U.S. Geological Survey), ETOPO1 (NOAA), ArcticDEM (DigitalGlobe, NSF), Canada (licence ouverte), INEGI 2016, © Geoscience Australia 2017, © LINZ 2011.";
+  var TOILE_SPORT_CSS = [
+    ".sp-chiffres { position: absolute; left: 48px; right: 48px; top: 150px; z-index: 2; display: flex; align-items: center; gap: 64px; white-space: nowrap; pointer-events: none; } .sp-chiffres .num { font-size: 86px; letter-spacing: 0; } .sp-chiffres .dim { font-size: 27px; }",
+    ".sp-dit { position: absolute; left: 48px; right: 48px; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; font-size: 27px; line-height: 1.4; color: #a29c92; pointer-events: none; } .sp-dit[hidden] { display: none; } .sp-dit.haut-scene { bottom: auto; flex-direction: row; min-height: 72px; } .sp-dit button { pointer-events: auto; flex: none; }",
+    ".sp-profil svg { display: block; width: 100%; height: 150px; touch-action: pan-y; cursor: pointer; } .sp-profil .sp-lit { display: flex; justify-content: space-between; margin-top: 10px; font-size: 23px; line-height: 28px; color: #a29c92; }",
+    ".sport-mur .li { width: 100%; padding: 0; text-align: left; color: inherit; font: inherit; background: transparent; border: 0; border-radius: 0; box-shadow: none; } .sport-mur .li.choisi { background: rgba(255,255,255,.05); border-radius: 24px; margin: 0 -14px; padding: 0 14px; width: calc(100% + 28px); }",
+    ".sport-mur .sp-plus { margin-top: 18px; } .sport-mur .sp-note { padding: 0 6px; font-size: 20px; line-height: 1.4; color: #a29c92; }"
+  ].join("\n");
+  function toileSportVirgule(v, n) { return v.toLocaleString("fr-FR", { minimumFractionDigits: n, maximumFractionDigits: n }); }
+  // 3:12 (heures et minutes) au-delà d'une heure ; 44:10 (minutes et secondes) en dessous.
+  function toileSportDuree(s) { s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ":" + (m < 10 ? "0" : "") + m : m + ":" + (x < 10 ? "0" : "") + x; }
+  // « Dimanche » cette semaine, sinon « 12 décembre » (et l'année, si ce n'est pas celle-ci).
+  function toileSportJour(ms) {
+    var d = new Date(ms), n = new Date(), j = Math.round((new Date(n).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000);
+    if (j === 0) return "aujourd'hui";
+    if (j === 1) return "hier";
+    return d.toLocaleDateString("fr-FR", j > 0 && j < 7 ? { weekday: "long" } : d.getFullYear() === n.getFullYear() ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" });
+  }
+  function toileSportNombre(v) { return typeof v === "number" && isFinite(v) && v > 0 ? v : null; }
+  // [valeur, mot] : l'allure d'un coureur, celle d'un nageur, la vitesse des autres ; null sans distance.
+  function toileSportAllure(s) {
+    var m = toileSportNombre(s.distanceM), t = toileSportNombre(s.dureeS);
+    if (!m || !t || m < 50) return null;
+    if (TOILE_SPORT_ALLURE[s.sport]) return [toileSportDuree(t / m * 1000) + " /km", "allure"];
+    if (s.sport === "natation") return [toileSportDuree(t / m * 100) + " /100 m", "allure"];
+    return [toileSportVirgule(m / t * 3.6, 1) + " km/h", TOILE_SPORT_MARCHE[s.sport] ? "allure" : "vitesse moyenne"];
+  }
+  // Ouvre la page dans `corps` ; `choix.seance` : une séance précise. Rend ce qui la referme (le dessin 3D rend sa mémoire).
+  function toileSportPage(corps, toile, choix) {
+    var page = toileObjet(corps, "Sport", 1100, "40,110,120"), noms = {}, seances = [], suite = null, choisie = null, scene = null, tour = 0, fini = false, sans3d = false, avecRelief = false;
+    page.el.classList.add("sport-mur");
+    var chiffres = el("div", "sp-chiffres", page.haut), trou = el("div", "trou", page.haut), dit = el("div", "sp-dit", trou);
+    var profil = toileObjetCarte(page.bas, "Glissez pour suivre le parcours", "sp-profil"), dessin = el("div", "", profil), lit = el("div", "sp-lit", profil), litKm = el("span", "sp-km", lit), litAlt = el("span", "sp-alt", lit);
+    var g3 = el("div", "g3", page.bas), avant = toileObjetCarte(page.bas, "Avant", "sp-avant"), liste = toileObjetCarte(page.suite, "Toutes les séances", "sp-liste"), note = el("p", "sp-note", page.suite);
+    page.etat.textContent = "Lecture du carnet…"; profil.hidden = avant.hidden = liste.hidden = true;
+    function nom(s) { return String(s.nom || noms[s.activite] || noms[s.sport] || "Activité").slice(0, 60); }
+    function demander(chemin, ms) {
+      return toile.demander_(toile.api + "/moi/montre" + chemin, null, ms).then(function (x) {
+        if (x.ok) return x.json();
+        var e = new Error("sport"); e.dit = x.status === 403 ? "Le carnet de sport s'ouvre clé présente seulement" : x.status === 503 ? "Le carnet de la montre n'est pas réglé" : ""; throw e;
+      });
+    }
+    function dire(t, relief, reessayer) {
+      dit.replaceChildren(); dit.hidden = !t; dit.classList.toggle("haut-scene", !!relief);
+      if (!t) return;
+      el("span", "", dit, t);
+      if (reessayer) { var b = el("button", "pil", dit, "Réessayer"); b.type = "button"; b.addEventListener("click", reessayer); }
+    }
+    function chiffre(v, u) { var d = el("div", "", chiffres); el("span", "num", d, v); if (u) { d.appendChild(document.createTextNode(" ")); el("span", "dim", d, u); } }
+    function tuile(icone, titre, sous, c, f) {
+      var t = f ? toileObjetTuile(g3, icone, titre, sous, c, "on", f).el : el("div", "tuile on", g3);
+      if (f) return t;
+      t.style.setProperty("--c", c); toileTrait(icone, t);
+      var tb = el("div", "tb", t); el("b", "", tb, titre); el("i", "", tb, sous);
+      return t;
+    }
+    function ligne(parent, s) {
+      var km = toileSportNombre(s.distanceM), l = toileObjetLigne(parent, { icone: "chrono", c: "79,200,189", titre: nom(s), sous: toileSportJour(s.debut) + (km ? " · " + toileSportVirgule(km / 1000, 1) + " km" : ""), valeur: toileSportNombre(s.dureeS) ? toileSportDuree(s.dureeS) : "" }).el;
+      var b = document.createElement("button"); b.type = "button"; b.className = l.className; b.style.cssText = l.style.cssText; b.dataset.seance = s.id;
+      while (l.firstChild) b.appendChild(l.firstChild);
+      l.replaceWith(b);
+      if (choisie && s.id === choisie.id) { b.classList.add("choisi"); b.setAttribute("aria-current", "true"); }
+      b.addEventListener("click", function () { ouvrir(s); corps.scrollTo({ top: 0, behavior: mouvementReduit() ? "auto" : "smooth" }); });
+    }
+    function vider(c) { while (c.children.length > 1) c.lastChild.remove(); }
+    function lister() {
+      vider(avant); vider(liste);
+      var i = seances.indexOf(choisie), p = seances[i + 1];
+      avant.hidden = !p; if (p) ligne(avant, p);
+      liste.hidden = seances.length < 2; seances.forEach(function (s) { ligne(liste, s); });
+      if (suite == null) return;
+      var b = el("button", "pil sp-plus", liste, "Séances plus anciennes"); b.type = "button";
+      b.addEventListener("click", function () { b.disabled = true; demander("/seances?n=20&avant=" + suite).then(ajouter).then(lister, function () { b.disabled = false; b.textContent = "Le carnet ne répond pas : réessayer"; }); });
+    }
+    function ajouter(j) {
+      (j && Array.isArray(j.seances) ? j.seances : []).forEach(function (s) { if (s && typeof s.id === "string" && toileSportNombre(s.debut)) seances.push(s); });
+      suite = j && toileSportNombre(j.suite);
+    }
+    // Une séance : ses chiffres tout de suite, son relief dès qu'il arrive.
+    function ouvrir(s) {
+      choisie = s;
+      var j = toileSportJour(s.debut), km = toileSportNombre(s.distanceM), al = toileSportAllure(s), dp = toileSportNombre(s.dPlus);
+      page.etat.textContent = j.charAt(0).toUpperCase() + j.slice(1) + " · " + nom(s);
+      chiffres.replaceChildren(); g3.replaceChildren();
+      if (km) chiffre(toileSportVirgule(km / 1000, 1), "km");
+      if (toileSportNombre(s.dureeS)) chiffre(toileSportDuree(s.dureeS), s.dureeS < 3600 ? "min" : "");
+      if (dp) chiffre(toileNombre(Math.round(dp)), "m D+");
+      if (toileSportNombre(s.poulsMoy)) tuile("coeur", String(Math.round(s.poulsMoy)), "cœur moyen", "214,110,170");
+      if (al) tuile("mesure", al[0], al[1], "79,200,189");
+      tuile("boussole", "Tout voir", s.gps ? "carte, photos, GPX" : "mesures, photos", OBJET_VERT, function () { window.igorMur.ouvrirOnglet("sport", { complet: true, seance: s.id }); });
+      lister(); relief(s);
+    }
+    function etatScene() {
+      if (!scene || trou.classList.contains("sp-vide")) return;
+      if (!scene.moteur || sans3d) dire("Cet écran ne peut pas dessiner le relief : voici le tracé, à plat.", true);
+      else if (!avecRelief) dire("Le relief ne répond pas : voici le tracé seul.", true, function () { relief(choisie); });
+      else dire("");
+    }
+    function sansScene(oui) { page.el.classList.toggle("sans-scene", oui); }
+    function relief(s) {
+      var t = ++tour;
+      profil.hidden = true; note.textContent = "";
+      trou.classList.add("sp-vide");
+      if (!s.gps) { sansScene(true); dire("Séance sans GPS : ni tracé ni relief, seulement les chiffres de la montre."); return; }
+      sansScene(false); dire("Le relief arrive…");
+      demander("/seance/" + encodeURIComponent(s.id) + "/relief", 25000).then(function (d) {
+        if (fini || t !== tour) return;
+        if (!d || !Array.isArray(d.trace) || d.trace.length < 2) { sansScene(true); dire("Séance sans GPS : ni tracé ni relief, seulement les chiffres de la montre."); return; }
+        trou.classList.remove("sp-vide");
+        if (!scene) scene = toileSportScene(trou, function (oui) { sans3d = oui; etatScene(); });
+        var H = scene.montrer(d);
+        avecRelief = !!d.relief; etatScene();
+        note.textContent = d.relief ? (H.fois > 1.05 ? "Hauteurs du relief grossies " + toileSportVirgule(H.fois, 1) + " fois. " : "") + (d.cadre && d.cadre.tourne ? "L'est est au fond. " : "Le nord est au fond. ") + TOILE_SPORT_SOURCE : "";
+        suivre(d, H);
+      }).catch(function (e) { if (fini || t !== tour) return; sansScene(true); dire(e && e.dit || "Le parcours ne répond pas : voici les chiffres.", false, function () { relief(s); }); });
+    }
+    // Le profil : l'altitude de la montre ; si elle n'en a pas donné, celle du relief sous le tracé (dite telle).
+    function suivre(d, H) {
+      var n = d.trace.length, deMontre = d.trace.some(function (p) { return p[3] != null; });
+      var A = d.trace.map(function (p) { if (deMontre) return p[3]; var x = toileSportPoint(p); return H.a(x[0], x[1]); }), vraies = A.filter(function (a) { return a != null; });
+      var min = Math.min.apply(null, vraies), e = Math.max(20, Math.max.apply(null, vraies) - min), X = function (i) { return i * 924 / (n - 1); }, Y = function (a) { return a == null ? 130 : 130 - (a - min) / e * 105; }, bouts = [], b = null;
+      A.forEach(function (a, i) { if (a == null) { b = null; return; } if (!b) bouts.push(b = []); b.push([X(i), Y(a)]); });
+      if (!vraies.length) bouts = [[[0, 130], [924, 130]]];
+      dessin.replaceChildren();
+      var s = toileObjetSvg(dessin, "", "0 0 924 150", bouts.map(function (b) {
+        var l = b.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L");
+        return (vraies.length ? '<path d="M' + b[0][0].toFixed(1) + " 150L" + l + "L" + b[b.length - 1][0].toFixed(1) + ' 150Z" fill="rgba(79,200,189,.2)"/>' : "") + '<path d="M' + l + '" fill="none" stroke="rgb(79,200,189)" stroke-width="4" stroke-linejoin="round"/>';
+      }).join("") + '<circle r="13" fill="#ece7de"/>'), rond = s.querySelector("circle");
+      s.setAttribute("role", "slider"); s.setAttribute("aria-label", "Suivre le parcours"); s.setAttribute("aria-valuemin", "0"); s.setAttribute("aria-valuemax", "100");
+      function aller(v) {
+        var i = Math.round(v * (n - 1)), a = A[i];
+        rond.setAttribute("cx", Math.max(13, Math.min(911, X(i)))); rond.setAttribute("cy", Y(a));
+        litKm.textContent = "km " + toileSportVirgule(d.trace[i][2], 1); litAlt.textContent = a == null ? "" : toileNombre(Math.round(a)) + (deMontre ? " m d'altitude" : " m d'altitude (relief)");
+        s.setAttribute("aria-valuenow", String(Math.round(v * 100))); s.setAttribute("aria-valuetext", litKm.textContent + (a == null ? "" : ", " + litAlt.textContent));
+        scene.placer(i);
+      }
+      toileGlisser(s, aller);
+      profil.hidden = false; aller(.18);
+    }
+    function lire() {
+      toilePanneOter(page.bas);
+      // Les noms français des activités : le catalogue des pages du site ; sans lui, « Activité ».
+      var catalogue = toile.demander_(toile.base + "/onglets/activites.json").then(function (x) { return x.ok ? x.json() : null; }).then(function (c) { (c && Array.isArray(c.types) ? c.types : []).forEach(function (t) { noms[t.cle] = t.nom; }); }).catch(function () { /* sans noms */ });
+      Promise.all([demander("/seances?n=20"), catalogue]).then(function (l) {
+        if (fini) return;
+        seances = []; ajouter(l[0]);
+        if (!seances.length) { page.etat.textContent = ""; dire("Aucune séance dans le carnet : elles arrivent de la montre, par le téléphone."); return; }
+        ouvrir(seances.filter(function (s) { return choix && s.id === choix.seance; })[0] || seances[0]);
+      }).catch(function (e) { if (fini) return; page.etat.textContent = ""; toilePanne(page.bas, lire, e && e.dit || "Le carnet de sport ne répond pas"); });
+    }
+    lire();
+    return function () { fini = true; if (scene) scene.detruire(); scene = null; };
+  }
   // ----- « Tout » : les onglets du mur (conception « le mur complet », lot L4) -----
   // Un bouton « Tout » de la barre ouvre la grille des onglets (contrat-onglets : maison, homelab, explorer,
   // musique, meteo, agenda, notes, rappels, fils, memoire, sante, sport, couts, reglages, pages, bourse, son, reveil, minuteur). Chaque onglet
   // s'ouvre en grande fenêtre au-dessus de la barre : les pages du propriétaire sont celles du site, servies par
   // la porte du mur (/site/app/mur/onglets/<page>, clé présente seulement : le serveur refuse sinon) dans un
   // cadre de 720 px agrandi (mise en page du téléphone, cibles plus grandes) ; Maison, Explorer, Musique, Pages
-  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js).
+  // et Homelab ouvrent l'écran du mur ; Météo, sa météo détaillée (toile-meteo.js) ; Sport, sa page (toile-sport.js),
+  // d'où « Tout voir » mène à celle du site (choix.complet), et « Fermer » en revient.
   // API : window.igorMur.ouvrirOnglet(id), window.igorMur.enregistrerOnglet(id, fn) (Homelab, fourni par L2),
   // l'événement « igor-mur-onglet » (detail.id), la pièce `onglet` (donnees.onglet). Un id inconnu : rien ;
   // verrou ou alarme : rien.
@@ -36200,7 +36446,7 @@
     ["bourse", "Bourse", null], ["son", "Son", null], ["reveil", "Réveil", null], ["minuteur", "Minuteur", null]
   ];
   // Les pages « autour d'un objet » (croquis 193, toile-objet.js) : elles ont leur propre titre et leur lueur.
-  var ONGLETS_OBJET = { meteo: 1, bourse: 1, minuteur: 1 };
+  var ONGLETS_OBJET = { meteo: 1, bourse: 1, minuteur: 1, sport: 1 };
   var ONGLETS_ZOOM = 1.5;
   var TOILE_ONGLETS_CSS = [
     // 0.94.1 : la grille et les onglets descendent jusqu'en bas, sous la barre qui flotte : le fondu de l'écran de
@@ -36252,6 +36498,9 @@
     var fermerB = el("button", "o-fermer", tete, "Fermer"); fermerB.type = "button";
     var corps = el("div", "o-corps", ecran);
     var courant = null;
+    // Ce qui referme la page ouverte (un dessin 3D rend sa mémoire), et où mène « Fermer » quand ce n'est pas l'accueil.
+    var quitter = null, retour = null;
+    function partir() { var f = quitter; quitter = retour = null; if (f) f(); }
     var gTete = el("div", "g-tete", grille);
     el("h2", "", gTete, "Tout");
     var gFermer = el("button", "g-fermer", gTete); gFermer.type = "button"; toileTrait("croix", gFermer);
@@ -36284,10 +36533,11 @@
     function fermerGrille() { grille.hidden = true; bouton(false); }
     function fermerEcran() {
       if (toile.clavier && !toile.clavier.hidden && toile.clavier.champ && !toile.r.contains(toile.clavier.champ)) toile.clavier.fermer();
+      partir();
       corps.replaceChildren();
       ecran.hidden = true; courant = null;
     }
-    fermerB.addEventListener("click", function () { fermerEcran(); mouvementRetour(r); });
+    fermerB.addEventListener("click", function () { var o = retour; if (o) { ouvrir(o[0], o[1]); return; } fermerEcran(); mouvementRetour(r); });
     function basculerGrille() {
       if (ferme()) return;
       if (!grille.hidden) { fermerGrille(); return; }
@@ -36329,12 +36579,12 @@
         tete.style.marginTop = -Math.min(Math.max(0, st) * ONGLETS_ZOOM, h) + "px";
       }, { capture: true, passive: true });
     }
-    function montrerEcran(o) {
+    function montrerEcran(o, duSite) {
       tete.style.marginTop = "";
       toile.fermerTout();
-      fermerGrille();
+      fermerGrille(); partir();
       corps.replaceChildren(); corps.scrollTop = 0;
-      ecran.classList.toggle("objet", !!ONGLETS_OBJET[o[0]]);
+      ecran.classList.toggle("objet", !duSite && !!ONGLETS_OBJET[o[0]]);
       titre.textContent = o[1];
       courant = o[0];
       ecran.hidden = false;
@@ -36344,14 +36594,18 @@
       if (!o || ferme()) return false;
       // Un autre onglet passe devant l'écran Homelab (L2) : on le ferme plutôt que de le laisser dessous.
       if (o[0] !== "homelab" && window.IgorToileHomelab && window.IgorToileHomelab.fermer) window.IgorToileHomelab.fermer();
+      if (o[0] === "sport" && !(choix && choix.complet)) { montrerEcran(o); quitter = toileSportPage(corps, toile, choix); return true; }
       if (o[2]) {
-        montrerEcran(o);
+        montrerEcran(o, true);
         var cadre = el("iframe", "", corps);
         cadre.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads");
         cadre.setAttribute("title", o[1]);
         cadre.setAttribute("referrerpolicy", "no-referrer");
         cadre.addEventListener("load", function () { brancherClavier(cadre); suivreDefilement(cadre); });
-        cadre.src = toile.base + "/onglets/" + o[2];
+        // La page Sport du site s'ouvre sur la séance que l'on regardait ; « Fermer » y ramène.
+        var seance = o[0] === "sport" && typeof choix.seance === "string" && /^[a-z0-9_-]{1,80}$/.test(choix.seance) ? choix.seance : null;
+        if (o[0] === "sport") retour = ["sport", { seance: seance }];
+        cadre.src = toile.base + "/onglets/" + o[2] + (seance ? "#seance=" + seance : "");
         return true;
       }
       if (o[0] === "meteo") { montrerEcran(o); toileMeteoDetail(corps, toile); return true; }
@@ -36549,7 +36803,7 @@
         // Écrans du mur (B1).
         TOILE_ECRANS_CSS, TOILE_OBJET_CSS, TOILE_PLAN_CSS, TOILE_PLACER_CSS, TOILE_ACCUEIL_CSS, TOILE_CHIFFRES_CSS, TOILE_ACTUALITES_CSS, TOILE_REVEIL_CSS, TOILE_MAISON_CSS, TOILE_HOMELAB_CSS, TOILE_RECENTS_CSS, TOILE_NOIR_CSS, TOILE_EXPLORER_CSS, TOILE_REPONSES_CSS, TOILE_FENETRES_CSS, TOILE_CONVERSATION_CSS, TOILE_REPONSE_PLAN_CSS, TOILE_DITE_CSS, TOILE_VITRE_CSS, TOILE_ECOUTE_CSS, TOILE_SOURDINE_CSS, TOILE_INVITE_CSS,
         // « Tout » : les onglets du mur et la météo détaillée (L4).
-        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
+        TOILE_ONGLETS_CSS, TOILE_METEO_CSS, TOILE_MAJ_CSS, TOILE_BOURSE_CSS, TOILE_MINUTEUR_PAGE_CSS, TOILE_SPORT_SCENE_CSS, TOILE_SPORT_CSS, METEO_SCENE_CSS, METEO_DOUX_CSS, TOILE_FONDU_CSS,
         // Les notifications : la cloche de la barre et son panneau (L8).
         TOILE_NOTIFS_CSS,
         // Le téléphone du propriétaire : sa page et le bandeau d'appel (0.90.6).

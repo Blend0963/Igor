@@ -15,3 +15,4 @@ from . import sorties  # noqa: F401 — les Sorties par lieu et par sport (croqu
 from . import sport  # noqa: F401 — Igor Sport : pistes, sommets, logos des marques (croquis 148)
 from . import sport_tuiles  # noqa: F401 — les tuiles d'Igor Sport fabriquées chaque nuit (croquis 156)
 from . import le_long  # noqa: F401 — le long du trajet et l'état d'Overpass (croquis 157)
+from . import relief  # noqa: F401 — le relief de la page Sport du mur (croquis 193)
