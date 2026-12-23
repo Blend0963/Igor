@@ -67,7 +67,7 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
         vus.push({ user: req.who?.user, device: req.role?.device, wall: req.role?.wall, pages: req.role?.pages, admin: req.role?.admin });
         res.json({ ok: true, user: req.who?.user });
       };
-      for (const p of ["/fils", "/fils/f1/message", "/memoire", "/rappels", "/couts", "/notes", "/agenda/evenements", "/meteo", "/reglages/coeur", "/reglages/coeur/redemarrer", "/reglages/ha", "/reglages/ha/code", "/reglages/cles/tomtom_key", "/igor/stt", "/igor/tts", "/pieces/agir", "/igor/ask", "/phrase"]) {
+      for (const p of ["/fils", "/fils/f1/message", "/memoire", "/rappels", "/couts", "/notes", "/agenda/evenements", "/meteo", "/reglages/coeur", "/reglages/coeur/redemarrer", "/reglages/ha", "/reglages/ha/code", "/reglages/cles/tomtom_key", "/igor/stt", "/igor/tts", "/pieces/agir", "/igor/ask", "/phrase", "/bourse", "/bourse/portefeuille", "/bourse/valeurs", "/bourse/serie", "/bourse/actus"]) {
         r.get(p, echo);
         r.post(p, echo);
         r.put(p, echo);
@@ -169,7 +169,18 @@ describe("le mur a tout ce qu'a le propriétaire, clé présente seulement", () 
       expect(vus).toEqual([]);
     });
 
-    const SENSIBLES = ["/reglages/coeur", "/reglages/cles/tomtom_key", "/memoire", "/couts", "/fils", "/igor/stt", "/igor/tts", "/pieces/agir"];
+    it("le portefeuille de la Bourse : lu seulement (GET), jamais écrit d'ici, et rien d'autre de la Bourse", async () => {
+      expect((await get("/site/app/mur/api/moi/bourse/portefeuille")).status).toBe(200);
+      vus.length = 0;
+      for (const m of ["PUT", "POST", "DELETE", "PATCH"]) expect((await appel(m, "/bourse/portefeuille")).status, m).toBe(405);
+      for (const p of ["/bourse", "/bourse/serie", "/bourse/valeurs", "/bourse/portefeuille/x", "/bourse/actus"]) expect((await get(`/site/app/mur/api/moi${p}`)).status, p).toBe(404);
+      expect((await appel("PUT", "/bourse/valeurs")).status).toBe(404);
+      cle = "off";
+      expect((await get("/site/app/mur/api/moi/bourse/portefeuille")).status).toBe(403);
+      expect(vus).toEqual([]);
+    });
+
+    const SENSIBLES = ["/reglages/coeur", "/reglages/cles/tomtom_key", "/memoire", "/couts", "/fils", "/igor/stt", "/igor/tts", "/pieces/agir", "/bourse/portefeuille", "/BOURSE/portefeuille"];
     const aucun = ["PUT", "DELETE", "POST", "GET"] as const;
     const appel = (m: string, p: string, c = cookie) => fetch(origin + "/site/app/mur/api/moi" + p, { method: m, headers: { cookie: `igor_mur=${c}`, "content-type": "application/json", "x-igor-site": "1" }, ...(m === "GET" || m === "DELETE" ? {} : { body: "{}" }) });
 

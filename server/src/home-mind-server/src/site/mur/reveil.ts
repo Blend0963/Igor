@@ -23,12 +23,20 @@ export interface EntitesReveil {
   etat?: string;
   repeter?: string;
   arreter?: string;
+  avance?: string;
+  monte?: string;
+  sonnerie?: string;
   jours: Partial<Record<(typeof JOURS)[number][0], string>>;
 }
 
 /** Le premier réveil du registre (par nom) avec ses entités lisibles ; undefined s'il n'y en a pas. */
 export function trouverReveil(registre: RegistreHa | undefined, lisible: (id: string) => boolean): EntitesReveil | undefined {
-  if (!registre) return undefined;
+  return trouverReveils(registre, lisible)[0];
+}
+
+/** Tous les réveils du registre, par nom (le mur règle le premier et montre les autres). */
+export function trouverReveils(registre: RegistreHa | undefined, lisible: (id: string) => boolean): EntitesReveil[] {
+  if (!registre) return [];
   const parAppareil = new Map<string, { nom: string; ids: string[] }>();
   for (const [id, a] of registre.appareils) {
     if (!lisible(id)) continue;
@@ -44,13 +52,22 @@ export function trouverReveil(registre: RegistreHa | undefined, lisible: (id: st
     const jours: EntitesReveil["jours"] = {};
     for (const [j] of JOURS) { const i = un(new RegExp(`^switch\\..*_${j}$`)); if (i) jours[j] = i; }
     const r: EntitesReveil = { appareil, nom, heure, jours };
-    for (const [cle, re] of [["actif", /^switch\..*_enabled$/], ["prochain", /^sensor\..*_next_alarm$/], ["etat", /^sensor\..*_state$/], ["repeter", /^button\..*_snooze$/], ["arreter", /^button\..*_dismiss$/]] as const) {
+    for (const [cle, re] of [["actif", /^switch\..*_enabled$/], ["prochain", /^sensor\..*_next_alarm$/], ["etat", /^sensor\..*_state$/], ["repeter", /^button\..*_snooze$/], ["arreter", /^button\..*_dismiss$/],
+      ["avance", /^number\..*_pre_offset$/], ["monte", /^number\..*_volume_ramp$/], ["sonnerie", /^select\..*_ringtone$/]] as const) {
       const i = un(re);
       if (i) r[cle] = i;
     }
     trouves.push(r);
   }
-  return trouves.sort((a, b) => a.nom.localeCompare(b.nom, "fr"))[0];
+  return trouves.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Une durée de Home Assistant en minutes, selon son unité ; undefined si elle est nulle, illisible ou sans unité connue. */
+function minutesDe(e: EtatHa | undefined): number | undefined {
+  const n = Number(e?.state), u = e?.attributes?.unit_of_measurement;
+  if (!e || !Number.isFinite(n) || n <= 0) return undefined;
+  const m = u === "s" ? n / 60 : u === "min" ? n : u === "h" ? n * 60 : undefined;
+  return m === undefined ? undefined : Math.round(m * 10) / 10;
 }
 
 /** « HH:MM » d'une heure lue (« 07:30:00 », « 7:5 ») ; undefined sinon. */
@@ -73,11 +90,15 @@ export interface VueReveil {
   /** Pendant la sonnerie : depuis quand (ISO, `last_changed` de l'état du réveil), quand Home Assistant le donne. */
   depuis?: string;
   jours: { j: string; nom: string; on: boolean; jeton?: string }[];
+  /** Les autres réveils de la maison (croquis 193) : leur heure et leur interrupteur. */
+  autres?: { nom: string; heure: string; actif: boolean; jeton?: string }[];
+  /** Ce que le réveil fait vraiment autour de l'heure (minutes) ; absent si rien n'est réglé. */
+  matin?: { avance?: number; monte?: number; sonnerie?: string };
   /** `pause` (pendant la sonnerie) : met en pause les lecteurs qui jouent ; le mur l'envoie juste après « Arrêter ». */
   jeton?: { actif?: string; heure?: string; repeter?: string; arreter?: string; pause?: string };
 }
 
-export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: FabriqueJetons, lisible: (id: string) => boolean = () => true): VueReveil {
+export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: FabriqueJetons, lisible: (id: string) => boolean = () => true, lesAutres: readonly EntitesReveil[] = []): VueReveil {
   const par = new Map(etats.map((e) => [e.entity_id, String(e.state)]));
   const lu = (id?: string) => (id ? par.get(id) : undefined);
   const actif = lu(r.actif) === "on";
@@ -103,10 +124,24 @@ export function vueReveil(r: EntitesReveil, etats: readonly EtatHa[], f: Fabriqu
     ...(sonne && lecteurs.length ? { pause: f.service(`${r.nom} : musique en pause`, "media_player.media_pause", lecteurs, { repetable: true }) } : {}),
   };
   const sans = Object.fromEntries(Object.entries(jeton).filter(([, v]) => v !== undefined)) as VueReveil["jeton"];
+  const autres = lesAutres.flatMap((a) => {
+    const heure = heureDe(lu(a.heure));
+    if (!heure) return [];
+    const on = lu(a.actif) === "on";
+    const j = a.actif ? f.service(`${a.nom} : ${on ? "éteindre" : "allumer"}`, on ? "switch.turn_off" : "switch.turn_on", [a.actif], { repetable: true }) : undefined;
+    return [{ nom: a.nom, heure, actif: on, ...(j ? { jeton: j } : {}) }];
+  }).slice(0, 6);
+  const etatDe = (id?: string) => (id ? etats.find((e) => e.entity_id === id) : undefined);
+  const avance = minutesDe(etatDe(r.avance)), monte = minutesDe(etatDe(r.monte)), son = lu(r.sonnerie);
+  const matin = {
+    ...(avance ? { avance } : {}), ...(monte ? { monte } : {}),
+    ...(son && !["unknown", "unavailable", ""].includes(son) ? { sonnerie: son.slice(0, 60) } : {}),
+  };
   return {
     nom: r.nom, actif, heure: heureDe(lu(r.heure)) ?? "07:00",
     ...(actif && iso ? { prochain: iso } : {}),
     sonne, ...(sonne ? { etat: etat === "ringing" ? ("sonne" as const) : ("repetition" as const) } : {}), ...(etat === "ringing" && depuis ? { depuis } : {}),
+    ...(autres.length ? { autres } : {}), ...(Object.keys(matin).length ? { matin } : {}),
     jours, ...(sans && Object.keys(sans).length ? { jeton: sans } : {}),
   };
 }

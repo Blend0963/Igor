@@ -53,13 +53,18 @@ const PAGES_CARTE = new Set(["sport"]);
  * les pages ci-dessus. Tout le reste (Igor, la phrase, le lieu, l'éditeur, les appareils, la boîte, la musique,
  * les états, les services…) répond 404 : la toile a déjà sa propre API, inchangée.
  */
-export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|journaux|notes|agenda|meteo|montre|reglages|modeles-ia)(\/|$)|^\/(igor\/(stt|tts)|pieces\/agir)\/?$/i;
+export const CHEMINS_MOI = /^\/(me|fils|memoire|rappels|couts|journaux|notes|agenda|meteo|montre|reglages|modeles-ia)(\/|$)|^\/(igor\/(stt|tts)|pieces\/agir|bourse\/portefeuille)\/?$/i;
 /** Les pages que le rôle de personne du mur ouvre (« appareils » : le droit des Réglages d'Igor, comme sur le site). */
 const PAGES_DU_PROPRIETAIRE = ["fils", "memoire", "rappels", "couts", "agenda", "notes", "sante", "sport", "journaux"];
 /** « appareils » (le droit des Réglages d'Igor) : seulement si l'appareil du mur est celui du propriétaire d'Igor. */
 const PAGE_REGLAGES = "appareils";
 /** Ce que seul le propriétaire d'Igor (réglage `proprietaire` posé, et c'est lui) ouvre au mur : Réglages (avec les Modèles d'IA), Mémoire, Coûts, Fils (avec leur dictée, leur voix et leurs boutons ⚡). */
-export const CHEMINS_DU_PROPRIETAIRE = /^\/((reglages|modeles-ia|memoire|couts|journaux|fils)(\/|$)|igor\/(stt|tts)\/?$|pieces\/agir\/?$)/i;
+export const CHEMINS_DU_PROPRIETAIRE = /^\/((reglages|modeles-ia|memoire|couts|journaux|fils)(\/|$)|igor\/(stt|tts)\/?$|pieces\/agir\/?$|bourse\/portefeuille\/?$)/i;
+/**
+ * Lus seulement (croquis 193, page Bourse) : le portefeuille se regarde au mur, clé présente, par le propriétaire d'Igor ;
+ * il ne s'écrit que depuis l'application et le site.
+ */
+export const CHEMINS_LUS_SEULEMENT = /^\/bourse\/portefeuille\/?$/i;
 /** Jamais au mur, même pour le propriétaire : l'appairage de Home Assistant et l'arrêt du cœur. */
 export const CHEMINS_JAMAIS_AU_MUR = /^\/reglages\/(ha|coeur\/redemarrer)(\/|$)/i;
 
@@ -177,6 +182,10 @@ export function moiDuMur(o: {
     if (!proprietaireDIgor && (CHEMINS_DU_PROPRIETAIRE.test(req.path) || CHEMINS_DU_PROPRIETAIRE.test(chemin))) {
       log(`[mur] ${appareil}: /${chemin.split("/")[1] ?? ""} refusé (le propriétaire de ce mur n'est pas celui d'Igor, ou Igor n'en a pas)`);
       return void res.status(403).json({ error: "réservé au propriétaire d'Igor" });
+    }
+    if (req.method !== "GET" && (CHEMINS_LUS_SEULEMENT.test(req.path) || CHEMINS_LUS_SEULEMENT.test(chemin))) {
+      log(`[mur] ${appareil}: ${req.method} /${chemin.split("/")[1] ?? ""} refusé (lu seulement au mur)`);
+      return void res.status(405).json({ error: "lecture seulement au mur" });
     }
     req.who = { user: p.owner, groups: [], name: p.owner };
     req.role = roleDuProprietaire(req.role, proprietaireDIgor);

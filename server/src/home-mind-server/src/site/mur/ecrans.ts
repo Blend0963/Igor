@@ -46,7 +46,7 @@ import { nouvelIdPiece, DUREE_BOUTONS_MS } from "../../pieces/compositeur.js";
 import { JETON, pieceIgorSchema } from "../../pieces/schema.js";
 import { memoirePerso, validerPerso, type MemoirePerso } from "./maison-perso.js";
 import { memoirePlan, monterPlan, type MemoirePlan } from "./plan.js";
-import { trouverReveil, vueReveil } from "./reveil.js";
+import { trouverReveils, vueReveil } from "./reveil.js";
 import { detailPiece, lumieresAllumees, pourLeMur, vueMaison, type PieceHa, type RegistreHa } from "./maison.js";
 import { readFileSync } from "node:fs";
 import { maisonNoire, heureLocale, NUIT_DEBUT_H, NUIT_FIN_H } from "./nuit.js";
@@ -418,8 +418,8 @@ export function createEcransMurRouter(d: DepsEcrans): Router {
     // `?tous=1` : le panneau « et N autres » demande tous les moments (20 au plus) ; mêmes règles d'accès.
     const plafond = req.query.tous === "1" ? MOMENTS_TOUS_MAX : MOMENTS_MAX;
     // Le réveil (Alarm Clocks) : seulement s'il y en a un au registre, lisible par ce mur.
-    const rev = trouverReveil(d.registre?.(), p.lisible);
-    const reveil = rev ? vueReveil(rev, etats, f, p.lisible) : undefined;
+    const [rev, ...autresRev] = trouverReveils(d.registre?.(), p.lisible);
+    const reveil = rev ? vueReveil(rev, etats, f, p.lisible, autresRev) : undefined;
     const noir = maisonNoire({ eteinteDepuis: d.eteinteDepuis?.(), delaiS: d.regles?.()?.delai_s, now: t });
     res.json({
       a: t,

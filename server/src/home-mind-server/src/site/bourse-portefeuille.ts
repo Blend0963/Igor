@@ -1,7 +1,8 @@
 /**
  * Le portefeuille de la Bourse (croquis 145 E, 19 décembre 2026) : des parts × un prix unitaire d'achat, par
- * valeur suivie. Réservé au propriétaire d'Igor (et aux administrateurs) : jamais au mur, à Home Assistant, à la
+ * valeur suivie. Réservé au propriétaire d'Igor (et aux administrateurs) : jamais à Home Assistant, à la
  * mémoire longue ni au journal (qui dit « portefeuille enregistré », jamais une valeur).
+ * Au mur (croquis 193), il se lit seulement, clé présente et par le propriétaire d'Igor (mur/onglets.ts) ; jamais écrit de là.
  *
  * Gardé dans `bourse-portefeuille.json` (mode 600, `.tmp` puis renommage) à côté des données du site, et non dans
  * un réglage : un réglage passe dans l'environnement et la page « Réglages d'Igor ».
