@@ -215,7 +215,7 @@
       });
       var bo = etat.graphique === "bougies";
       tGenre.el.hidden = !etat.choisie; tGenre.el.classList.toggle("on", bo); tGenre.titre.textContent = bo ? "Courbe" : "Bougies";
-      tGenre.sous.textContent = bo ? "une bougie = " + (TOILE_BOURSE_UNITE[etat.periode] || "") : "ouverture, plus haut, plus bas";
+      tGenre.sous.textContent = bo ? "une bougie = " + (TOILE_BOURSE_UNITE[etat.periode] || "") : "hauts et bas";
       // Le détail de ce qui est montré : la ligne possédée, et les bornes de la période.
       while (detail.children[1]) detail.children[1].remove();
       var l = etat.choisie && ligneDe(etat.choisie), g = el("div", "g", detail), dire = function (t, v, c) { var x = el("div", "", g, t); el("b", c || "", x, v); };

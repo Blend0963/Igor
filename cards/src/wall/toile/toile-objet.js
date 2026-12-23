@@ -87,7 +87,12 @@
     montrer(0);
     return r;
   }
-  function toileObjetVoir(n) { n.scrollIntoView({ block: "center", behavior: mouvementReduit() ? "auto" : "smooth" }); }
+  // Amène une carte au milieu de sa page. Seul le cadre qui défile bouge : `scrollIntoView` remonterait aussi les cadres
+  // parents, et le tiroir des Récents caché sous l'écran avec eux.
+  function toileObjetVoir(n) {
+    var c = n.closest(".pan, .o-corps, .ecran-b2"), b = n.getBoundingClientRect(), k = c.getBoundingClientRect();
+    c.scrollTo({ top: c.scrollTop + b.top - k.top - (k.height - b.height) / 2, behavior: mouvementReduit() ? "auto" : "smooth" });
+  }
   // Un dessin en SVG, écrit d'avance (aucune donnée du serveur n'y passe : seulement des nombres).
   function toileObjetSvg(parent, cls, vue, corps) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");

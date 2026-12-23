@@ -63,6 +63,7 @@ if (faire("son")) {
   { const x = await repos(page); check("son : au repos, rien ne se dessine", x === "[[],0]", x); }
   await toucher(page, (r) => r.querySelector(".pan.son .g3 .casque")); await page.waitForTimeout(700);
   check("son : « Casque » amène aux casques, avec « Connecter »", await dansToile(page, (r) => { const b = r.querySelector(".pan.son .casques .connecter").getBoundingClientRect(); return b.top > 0 && b.bottom < 1760; }));
+  check("son : seule la page défile (le tiroir des Récents reste caché)", await dansToile(page, (r) => { let n = r.querySelector(".pan.son").parentElement; while (n) { if (n.scrollTop) return false; n = n.parentElement; } return r.querySelector(".tiroir").getBoundingClientRect().top >= 1900; }));
   await toucher(page, (r) => r.querySelector(".pan.son .g3 .musique")); await page.waitForTimeout(500);
   check("son : « Musique » ouvre la musique", await dansToile(page, (r) => !!r.querySelector(".ecran-b2.musique-b2")));
   await fin(m, "son");
@@ -85,6 +86,7 @@ if (faire("reveil")) {
   check("réveil : enregistrée au lâcher, une fois", site.agirs.length === 1 && site.agirs[0][0].jeton === J("heure") && site.agirs[0][0].valeur === "08:00");
   // Une heure hors de 5 h à 10 h : à la minute, plus bas sur la page.
   await toucher(page, (r) => r.querySelector(".pan.reveil .ob-heure")); await page.waitForTimeout(700);
+  check("réveil : seule la page défile", await dansToile(page, (r) => r.querySelector(".pan.reveil").scrollTop > 200 && r.querySelector(".tiroir").getBoundingClientRect().top >= 1900));
   for (let i = 0; i < 3; i++) await toucher(page, (r) => r.querySelector(".pan.reveil [aria-label='Heures en plus']"));
   await page.waitForTimeout(1600);
   check("réveil : une autre heure (11:00) par + et −, enregistrée seule", site.agirs.at(-1)[0].valeur === "11:00" && (await texte(page, ".pan.reveil .ob-heure")) === "11:00");

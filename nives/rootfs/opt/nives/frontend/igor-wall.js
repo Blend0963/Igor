@@ -23548,7 +23548,12 @@
     montrer(0);
     return r;
   }
-  function toileObjetVoir(n) { n.scrollIntoView({ block: "center", behavior: mouvementReduit() ? "auto" : "smooth" }); }
+  // Amène une carte au milieu de sa page. Seul le cadre qui défile bouge : `scrollIntoView` remonterait aussi les cadres
+  // parents, et le tiroir des Récents caché sous l'écran avec eux.
+  function toileObjetVoir(n) {
+    var c = n.closest(".pan, .o-corps, .ecran-b2"), b = n.getBoundingClientRect(), k = c.getBoundingClientRect();
+    c.scrollTo({ top: c.scrollTop + b.top - k.top - (k.height - b.height) / 2, behavior: mouvementReduit() ? "auto" : "smooth" });
+  }
   // Un dessin en SVG, écrit d'avance (aucune donnée du serveur n'y passe : seulement des nombres).
   function toileObjetSvg(parent, cls, vue, corps) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -35972,7 +35977,7 @@
       });
       var bo = etat.graphique === "bougies";
       tGenre.el.hidden = !etat.choisie; tGenre.el.classList.toggle("on", bo); tGenre.titre.textContent = bo ? "Courbe" : "Bougies";
-      tGenre.sous.textContent = bo ? "une bougie = " + (TOILE_BOURSE_UNITE[etat.periode] || "") : "ouverture, plus haut, plus bas";
+      tGenre.sous.textContent = bo ? "une bougie = " + (TOILE_BOURSE_UNITE[etat.periode] || "") : "hauts et bas";
       // Le détail de ce qui est montré : la ligne possédée, et les bornes de la période.
       while (detail.children[1]) detail.children[1].remove();
       var l = etat.choisie && ligneDe(etat.choisie), g = el("div", "g", detail), dire = function (t, v, c) { var x = el("div", "", g, t); el("b", c || "", x, v); };
