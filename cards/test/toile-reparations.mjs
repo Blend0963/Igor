@@ -295,11 +295,11 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   const cartes = () => dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .carte")].filter((c) => !c.hidden && c.offsetParent).map((c) => (c.querySelector(".t") || c).textContent.trim().slice(0, 30)));
   const vides = () => dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .carte, .pan.accueil .bas > *")].filter((c) => !c.hidden && c.offsetParent && c.getBoundingClientRect().height > 30 && !c.textContent.trim() && !c.querySelector("svg, img, canvas")).length);
   check("rien ne joue : la case du mini-lecteur est cachée", await dansToile(page, (r) => r.querySelector(".accueil .bas .lecteur").hidden));
-  check("rien ne joue : le raccourci « Musique » est là", await present(page, ".accueil .bas .musique"));
+  check("rien ne joue : le raccourci « Musique » est là", await present(page, ".accueil .dessous .musique"));
   check("aucun arrêt : la carte des passages ne s'affiche pas", !(await cartes()).some((t) => /passage|arrêt/i.test(t)));
   check("rien à l'agenda, rien d'épinglé : pas de carte « Agenda » ni « Épinglé »", !(await cartes()).some((t) => /agenda|épinglé/i.test(t)));
   check("aucune case ni carte vide à l'accueil", (await vides()) === 0);
-  check("les raccourcis de l'accueil : Minuteur, Rappel, Pages, Musique, 64 px au moins et sans débordement", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".accueil .bas button")].filter((x) => x.offsetParent); return ["Minuteur", "Rappel", "Pages", "Musique"].every((t) => b.some((x) => x.textContent === t)) && b.every((x) => { const c = x.getBoundingClientRect(); return c.height >= 64 && c.left >= 0 && c.right <= 1080 && x.scrollWidth <= x.clientWidth + 1; }); }));
+  check("les raccourcis de l'accueil : Minuteur, Rappel, Pages, Musique, 64 px au moins et sans débordement", await dansToile(page, (r) => { const b = [...r.querySelectorAll(".accueil .bas button, .accueil .dessous .musique")].filter((x) => x.offsetParent); return ["Minuteur", "Rappel", "Pages"].every((t) => b.some((x) => x.textContent === t)) && b.some((x) => x.getAttribute("aria-label") === "Musique") && b.every((x) => { const c = x.getBoundingClientRect(); return c.height >= 64 && c.left >= 0 && c.right <= 1080 && x.scrollWidth <= x.clientWidth + 1; }); }));
   await capture(page, "rep-accueil-vide.png");
   // La bascule : Travail puis Maison ne fait pas réapparaître une carte vide.
   await page.evaluate(() => document.querySelector("igor-toile").veille.travailOuvrir());
@@ -314,7 +314,7 @@ const choisi175 = (c) => !!c && c.fond === "rgb(236, 231, 222)" && c.texte === "
   s.musique = { ...JOUE };
   await attendre(page, () => { const l = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .bas .lecteur"); return l && !l.hidden; }, 9000);
   check("quelque chose joue : le mini-lecteur montre le titre et l'artiste", /So What/.test(await texte(page, ".accueil .bas .mini-acc .ti")) && /Miles Davis/.test(await texte(page, ".accueil .bas .mini-acc .ar")));
-  check("quelque chose joue : le raccourci « Musique » s'efface (le mini-lecteur le remplace)", !(await present(page, ".accueil .bas .musique")));
+  check("quelque chose joue : le raccourci « Musique » s'efface (le mini-lecteur le remplace)", !(await present(page, ".accueil .dessous .musique")));
   check("mini-lecteur : une icône dessinée (pas un glyphe), 64 px au moins", await dansToile(page, (r) => { const b = r.querySelector(".mini-acc .pp"); return b.dataset.icone === "pause" && !!b.querySelector("svg") && b.getBoundingClientRect().height >= 64 && r.querySelector(".mini-acc .ouvrir").getBoundingClientRect().height >= 64; }));
   await toucher(page, (r) => r.querySelector(".mini-acc .pp"));
   await page.waitForTimeout(400);

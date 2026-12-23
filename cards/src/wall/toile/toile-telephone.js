@@ -8,7 +8,6 @@
   // l'appel (qui, la durée, Raccrocher). L'état est relu toutes les 2 s tant que la toile est visible.
   // Tout ce qui vient du site reste du texte (nœuds texte, jamais d'innerHTML).
   var TEL_LIRE_MS = 2000;
-  var TEL_ICONE = "M6.62,10.79C8.06,13.62 10.38,15.94 13.21,17.38L15.41,15.18C15.69,14.9 16.08,14.82 16.43,14.93C17.55,15.3 18.75,15.5 20,15.5A1,1 0 0,1 21,16.5V20A1,1 0 0,1 20,21A17,17 0 0,1 3,4A1,1 0 0,1 4,3H7.5A1,1 0 0,1 8.5,4C8.5,5.25 8.7,6.45 9.07,7.57C9.18,7.92 9.1,8.31 8.82,8.59L6.62,10.79Z";
   var TEL_TOUCHES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
   var TEL_TYPES = { entrant: "Entrant", sortant: "Sortant", manque: "Manqué", refuse: "Refusé" };
   var TEL_ERREURS = {
@@ -37,7 +36,7 @@
     // De même le Homelab, et les écrans Musique, Bureau et Pages (leur en-tête défile avec eux).
     ":host([data-appel]) .homelab { padding-top: 172px; } :host([data-appel]) .ecran-b2 { padding-top: 144px; }",
     ".bandeau-appel.sonne { border-color: rgba(var(--t-c-vert), .6); }",
-    ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; fill: var(--t-green); }",
+    ".bandeau-appel > svg { flex: none; width: 48px; height: 48px; color: var(--t-green); }",
     ".bandeau-appel.sonne > svg { animation: tel-sonne 1s ease-in-out infinite; }",
     "@keyframes tel-sonne { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } }",
     ".bandeau-appel .b-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }",
@@ -85,7 +84,7 @@
     "@media (prefers-reduced-motion: reduce) { .bandeau-appel, .bandeau-appel.sonne > svg, .panneau-tel { animation: none; } }"
   ].join("\n");
 
-  function telSvg() { return "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + TEL_ICONE + "'/></svg>"; }
+  function telSvg() { return toileTraitSvg("telephone"); }
   /** La durée d'un appel : « 4:07 », « 1:02:09 ». */
   function telDuree(ms) {
     var s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));

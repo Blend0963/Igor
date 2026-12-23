@@ -9,17 +9,21 @@
   var TOILE_BARRE_CSS = [
     ".barre { position: absolute; left: 24px; right: 24px; bottom: 24px; height: calc(var(--barre-h) - 48px); z-index: 150; display: flex; align-items: center; gap: 12px;",
     "  padding: 0 14px; border-radius: 58px; box-sizing: border-box; " + MATIERE.flottant + " }",
-    ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }",
-    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 88px; min-width: 88px; padding: 0 18px; font-size: 24px; line-height: 1.1; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 44px; color: var(--t-dim); white-space: nowrap; }",
+    ".barre > .gauche { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }",
+    ".barre > .gauche > button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; height: 80px; min-width: 80px; padding: 0; font-size: 24px; line-height: 1.1; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 44px; color: var(--t-dim); white-space: nowrap; }",
     ".barre > .gauche > button[hidden] { display: none; }",
-    ".barre > .gauche > button svg { width: 30px; height: 30px; fill: currentColor; flex: none; }",
+    ".barre > .gauche > button svg { width: 38px; height: 38px; fill: currentColor; flex: none; }",
     // 0.90.5, croquis 135 : toutes les pilules de gauche en icônes seules (le libellé reste dans le DOM, pour aria-label et les bancs).
-    ".barre > .gauche > button { width: 88px; flex: none; padding: 0; border-radius: 44px; }",
+    ".barre > .gauche > button { width: 80px; flex: none; padding: 0; border-radius: 50%; }",
     ".barre > .gauche > button > span { display: none; }",
     ".barre > .gauche > .son { position: relative; } .barre > .gauche > .son.joue::after { content: ''; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; background: var(--t-green); border: 3px solid var(--t-creux); }",
     // La matière (croquis 175, mur A) : la barre est un verre flottant ; ses pictogrammes sont posés à plat, et celui
     // qui est ouvert (« Tout », la cloche, le téléphone) devient un rond en relief. « Éteindre » garde son contour rouge.
-    ".barre > .gauche > button.veille { " + MATIERE.contourRouge + " }",
+    ".barre > .gauche > button.veille { " + MATIERE.contourRouge + " } .barre > .gauche > button.veille svg { width: 34px; height: 34px; }",
+    // L'écran où l'on est : l'Accueil ou la Maison, quand rien n'est ouvert par-dessus (`data-ecran`, toile-ecrans.js).
+    ":host([data-mode=veille][data-ecran=accueil]) .barre > .gauche:not(:has(> .tout.on, > .ouverte)) > button.accueil, :host([data-mode=veille][data-ecran=maison]) .barre > .gauche:not(:has(> .tout.on, > .ouverte)) > button.maison { " + MATIERE.rond + " }",
+    // L'ordre du croquis, quel que soit celui où les boutons arrivent ; le téléphone, en plus, vient après le micro.
+    ".barre > .gauche > .son { order: 1; } .barre > .gauche > .cloche { order: 2; } .barre > .gauche > .sourdine { order: 3; } .barre > .gauche > .telephone { order: 4; } .barre > .gauche > .page-pastille { order: 5; }",
     ".barre > .gauche > button.tout.on, .barre > .gauche > button.cloche.ouverte, .barre > .gauche > button.telephone.ouverte { " + MATIERE.rond + " }",
     // Le micro en sourdine : teinté d'ambre (la pièce « actif »), sans halo.
     ".barre > .gauche > button.sourdine.on { " + MATIERE.actif + " }",
@@ -27,12 +31,12 @@
     // ajoutent leurs boutons après lui : `order` le garde en dernier, la marge automatique le pousse contre « Demander »).
     ".barre > .gauche { flex: 1 1 auto; }",
     ".barre > .gauche > .veille { order: 99; margin-left: auto; }",
-    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 96px; padding: 0 22px 0 18px; border-radius: 48px; font-size: 24px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; " + MATIERE.igor + " }",
+    ".barre > .demande { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 16px; height: 88px; padding: 0 29px 0 19px; border-radius: 44px; font-size: 27px; font-weight: 500; line-height: 1.15; text-align: left; white-space: nowrap; " + MATIERE.igor + " }",
     // « On discute » et « En sourdine » (toile-discussion.js, toile-sourdine.js) changent le fond de la pilule : la
     // lueur rouge du bouton d'Igor ne les suit pas.
     ".barre > .demande.disc, .barre > .demande.sourd { box-shadow: none; }",
     ".barre > .demande .insec { white-space: nowrap; }",
-    ".barre > .demande .oeil { width: 32px; height: 32px; border-color: #fff; flex: none; } .barre > .demande .oeil i { background: #fff; }"
+    ".barre > .demande .oeil { width: 44px; height: 44px; border-width: 2.5px; border-color: #fff; flex: none; } .barre > .demande .oeil i { width: 15px; height: 15px; background: #fff; }"
   ].join("\n");
   function toileBarre(parent, actions) {
     var b = el("div", "barre", parent);
@@ -40,7 +44,7 @@
     var gauche = el("div", "gauche", b);
     var acc = el("button", "accueil", gauche);
     acc.type = "button";
-    acc.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z'/></svg>";
+    acc.innerHTML = toileTraitSvg("maison");
     el("span", "", acc, "Accueil");
     acc.setAttribute("aria-label", "Accueil");
     acc.title = "Accueil";
@@ -48,7 +52,7 @@
     // « Maison » : l'écran de la Maison (l'action `maison` que la toile passe : elle ouvre l'écran, sans passer par la fenêtre globale).
     var mai = el("button", "maison", gauche);
     mai.type = "button";
-    mai.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z'/></svg>";
+    mai.innerHTML = toileTraitSvg("lampe");
     el("span", "", mai, "Maison");
     mai.setAttribute("aria-label", "Maison");
     mai.title = "Maison";
@@ -56,7 +60,7 @@
     // « Tout » : la grille des onglets (toile-onglets.js).
     var tout = el("button", "tout", gauche);
     tout.type = "button";
-    tout.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + ONGLETS_ICONES.tout + "'/></svg>";
+    tout.innerHTML = toileTraitSvg("grille");
     el("span", "", tout, "Tout");
     tout.setAttribute("aria-label", "Tous les onglets");
     tout.title = "Tous les onglets";

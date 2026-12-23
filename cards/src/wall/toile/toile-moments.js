@@ -5,28 +5,20 @@
   // Aucune commande ni aucun identifiant de la maison ici : des identifiants opaques et des jetons.
   var TOILE_MOMENTS_MAX = 3;
   var TOILE_MOMENTS_CSS = [
-    ".moments { margin-bottom: 26px; } .moments .t { font-size: 19px; " + MATIERE.intertitre + " } .moments .t:first-child { margin-top: 0; }",
-    ".moment { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; margin-bottom: 22px; " + MATIERE.carte + " }",
-    ".moment .tete { display: flex; align-items: center; gap: 18px; } .moment .ico { flex: 0 0 56px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 28px; color: var(--t-fg); " + MATIERE.creux + " } .moment .ico svg { width: 30px; height: 30px; fill: currentColor; }",
-    ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 32px; font-weight: 500; line-height: 1.15; } .moment .sous { color: var(--t-dim); font-size: 24px; margin-top: 4px; }",
-    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { " + MATIERE.danger + " } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
-    ".moment .tete.ouvrable { cursor: pointer; min-height: 72px; }",
-    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 72px; min-width: 140px; padding: 0 28px; font-size: 26px; border-radius: 36px; " + MATIERE.pilule + " }",
+    ".moments { margin-bottom: 0; } .moments .p-etat:empty { display: none; }",
+    ".moment { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 18px 20px 18px 28px; margin-bottom: 20px; " + MATIERE.carte + " }",
+    ".moment .tete { flex: 1 1 340px; min-width: 0; display: flex; align-items: center; gap: 20px; } .moment .ico { flex: none; display: grid; place-items: center; color: var(--t-mute); } .moment .ico svg.i-t { font-size: 34px; }",
+    ".moment .texte { flex: 1; min-width: 0; } .moment .titre { font-size: 26px; font-weight: 500; line-height: 1.2; } .moment .sous { color: var(--t-dim); font-size: 22px; line-height: 1.2; margin-top: 4px; }",
+    ".moment[data-genre='sonnette'] .ico, .moment[data-genre='alerte'] .ico { color: var(--t-amber); } .moment[data-genre='fin'] .ico, .moment[data-genre='bientot'] .ico { color: var(--t-amber); }",
+    ".moment .tete.ouvrable { cursor: pointer; min-height: 64px; }",
+    ".moment .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .moment .actions button { height: 64px; min-width: 0; padding: 0 28px; font-size: 25px; font-weight: 500; border-radius: 36px; " + MATIERE.pilule + " }",
     // « Oui » : la seule action pleine de la carte (ambre : le rouge reste à Igor et aux alertes).
     ".moment .actions button.oui { " + MATIERE.principal + " }",
-    ".moments .autres { height: 72px; padding: 0 28px; font-size: 26px; border-radius: 36px; " + MATIERE.pilule + " color: var(--t-dim); }",
-    ".moments .tous { margin-top: 26px; }",
+    ".moments .autres { height: 64px; margin-bottom: 20px; padding: 0 28px; font-size: 25px; border-radius: 36px; " + MATIERE.pilule + " color: var(--t-dim); }",
+    ".moments .tous { margin-top: 0; }",
     ".sonnette-voile { position: absolute; left: 24px; right: 24px; top: 60px; z-index: 260; } .sonnette-voile .moments { margin: 0; } .sonnette-voile .moment { " + MATIERE.flottant + " }"
   ].join("\n");
-  var TOILE_MOMENTS_ICONES = {
-    sonnette: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1z",
-    alerte: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
-    fin: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z",
-    bientot: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11h-5v-2h3V6h2z",
-    proposition: "M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z",
-    en_cours: "M8 5v14l11-7z",
-    epingle: "M16 9V4h1V2H7v2h1v5l-2 3v2h5v7h2v-7h5v-2z"
-  };
+  var TOILE_MOMENTS_ICONES = { sonnette: "cloche", alerte: "alerte", fin: "coche", bientot: "agenda", proposition: "etincelle", en_cours: "lecture", epingle: "epingle" };
   function toileMomentsValides(liste) {
     var t = Date.now();
     return (Array.isArray(liste) ? liste : []).filter(function (m) {
@@ -42,7 +34,7 @@
     carte.dataset.genre = String(m.genre || "");
     var tete = el("div", "tete", carte);
     var ico = el("div", "ico", tete);
-    ico.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + (TOILE_MOMENTS_ICONES[m.genre] || TOILE_MOMENTS_ICONES.proposition) + "'/></svg>";
+    toileTrait(TOILE_MOMENTS_ICONES[m.genre] || "etincelle", ico);
     var tx = el("div", "texte", tete);
     el("div", "titre", tx, String(m.titre).slice(0, 120));
     if (typeof m.sous_titre === "string" && m.sous_titre.trim()) el("div", "sous", tx, m.sous_titre.slice(0, 160));
@@ -107,7 +99,7 @@
     var liste = toileMomentsValides(o.moments);
     parent.hidden = !liste.length;
     if (!liste.length) return;
-    el("div", "t", parent, "En ce moment");
+    parent.setAttribute("role", "group"); parent.setAttribute("aria-label", "En ce moment");
     liste.slice(0, TOILE_MOMENTS_MAX).forEach(function (m) { toileMomentsCarte(parent, m, o); });
     var n = (Number(o.autres) || 0) + Math.max(0, liste.length - TOILE_MOMENTS_MAX);
     if (n <= 0 || !o.tous) return;

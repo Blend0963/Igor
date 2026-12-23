@@ -8,7 +8,6 @@
   // au retour du verrou, puis toutes les 3 s seulement pendant que la page est ouverte. Pendant ce temps « Maison »
   // se replie dans la barre et « Tout » reste un rond, pour faire la place. Aucun texte du serveur ne passe par innerHTML.
   var TOILE_PAGE_MS = 3000;
-  var TOILE_PAGE_TEL = "M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 17H7V5h10zm-5 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2z";
   var TOILE_PAGE_CSS = [
     ".barre > .gauche > .page-pastille { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 88px; padding: 0 8px; border-radius: 44px; --c: var(--t-c-sarcelle); " + MATIERE.actif + " }",
     ".barre > .gauche > .page-pastille[hidden] { display: none; }",
@@ -28,7 +27,7 @@
     cap.setAttribute("role", "group");
     var resumer = el("button", "resumer", cap, "Résumer"); resumer.type = "button";
     var tel = el("button", "rond telephone", cap); tel.type = "button";
-    tel.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + TOILE_PAGE_TEL + "'/></svg>";
+    tel.innerHTML = toileTraitSvg("mobile");
     tel.setAttribute("aria-label", "Envoyer la page au téléphone"); tel.title = "Au téléphone";
     var fermer = el("button", "rond fermer-page", cap, "×"); fermer.type = "button";
     fermer.setAttribute("aria-label", "Fermer la page"); fermer.title = "Fermer la page"; fermer.style.fontSize = "38px";

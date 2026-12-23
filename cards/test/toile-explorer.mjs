@@ -225,7 +225,7 @@ async function chercher(page, q) {
   check("« Gardés » liste les lieux gardés sur le mur", (await dansToile(page, (r) => r.querySelector(".resultats").textContent)).includes("Musée des Beaux-Arts"));
   await accueil(page);
   await page.waitForTimeout(800);
-  const acc = await dansToile(page, (r) => r.querySelector(".pan.accueil .carte.passages").textContent);
+  const acc = await dansToile(page, (r) => { const c = r.querySelector(".pan.accueil .carte.passages"); return c.getAttribute("aria-label") + " " + c.textContent; });
   check("accueil : les passages de l'arrêt épinglé", acc.includes("Hôtel de Ville - Louis Pradel") && acc.includes("Perrache"));
   check("aucune erreur dans la page", !site.erreurs);
   await context.close();

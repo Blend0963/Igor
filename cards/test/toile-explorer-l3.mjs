@@ -199,7 +199,7 @@ const PASSAGES = { etat: "ok", arret: { nom: "Gare Centre", sorte: "station" }, 
   await page.waitForTimeout(500);
   await aller(page, "accueil");
   await page.waitForTimeout(900);
-  const titre = await dansToile(page, (r) => r.querySelector(".accueil .passages .t").textContent);
+  const titre = await dansToile(page, (r) => r.querySelector(".accueil .carte.passages").getAttribute("aria-label"));
   const lignes = await dansToile(page, (r) => [...r.querySelectorAll(".accueil .passages button.ligne")].map((b) => b.textContent));
   check("repli : les passages de l'arrêt le plus proche, par igor-geo (« Gare Centre »)", titre === "Prochains passages · Gare Centre" && lignes.length >= 3 && lignes.some((l) => l.includes("Ermont - Eaubonne")), JSON.stringify({ titre, lignes }));
   check("repli : la panne n'est pas affichée", !(await dansToile(page, (r) => r.querySelector(".accueil .passages").textContent.includes("ne répondent pas"))));

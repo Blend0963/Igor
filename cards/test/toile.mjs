@@ -130,14 +130,15 @@ const browser = await chromium.launch();
   await attendre(page, () => document.querySelector("igor-toile").dataset.mode === "toile", 5000);
   await page.waitForTimeout(2500);
   await capture(page, "toile-deux-pieces.png");
-  // Toutes les cibles font au moins 64 px.
+  // Toutes les cibles font au moins 64 px (la zone touchée : une pièce dessinée plus petite l'agrandit par un ::after ou un ::before).
   const petites = await page.evaluate(() => {
     const out = [];
     (function walk(root) {
       root.querySelectorAll("*").forEach((e) => {
         if (e.shadowRoot) walk(e.shadowRoot);
         if (!(e.localName === "button" || e.getAttribute("role") === "button" || e.localName === "th")) return;
-        const b = e.getBoundingClientRect();
+        const r = e.getBoundingClientRect(), b = { width: r.width, height: r.height };
+        ["::before", "::after"].forEach((q) => { const c = getComputedStyle(e, q); if (c.content !== "none" && c.position === "absolute" && parseFloat(c.top) < 0 && parseFloat(c.bottom) < 0) { b.height = Math.max(b.height, parseFloat(c.height)); b.width = Math.max(b.width, parseFloat(c.width)); } });
         if (b.width && b.height && (b.height < 64 || b.width < 64)) out.push(e.localName + "." + e.className + " " + Math.round(b.width) + "×" + Math.round(b.height) + " « " + e.textContent.trim().slice(0, 20) + " »");
       });
     })(document.querySelector("igor-toile").shadowRoot);

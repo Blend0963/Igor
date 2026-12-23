@@ -38,7 +38,7 @@ function routes(s) {
 }
 const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200, { ok: true }], ...extra });
 
-// ----- cinq moments : trois cartes et « et 2 autres » ; « Oui » -----
+// ----- cinq moments : trois cartes et « et 1 autre » ; « Oui » -----
 {
   const s = nouveau();
   const { page, site, context } = await ouvrirMur(browser, { accueil: accueilAvec(CINQ), routes: routes(s) });
@@ -48,9 +48,10 @@ const nouveau = (extra = {}) => ({ reponses: [], fiches: 0, repondre: () => [200
   const cartes = await textes(page, ".pan.accueil .moments .moment .titre");
   check("cinq moments : trois cartes", cartes.length === 3);
   check("la sonnette passe en tête de l'accueil", cartes[0] === "On sonne à l'entrée");
-  check("« et 2 autres »", (await textes(page, ".moments .autres")).join() === "et 2 autres");
+  // Le rendez-vous proche est déjà dans la carte « Aujourd'hui » : il ne revient pas dans les moments.
+  check("« et 1 autre »", (await textes(page, ".moments .autres")).join() === "et 1 autre");
   check("chaque bouton de carte a un texte et fait 56 px au moins", await dansToile(page, (r) => [...r.querySelectorAll(".moments .moment button")].every((b) => b.textContent.trim() && b.getBoundingClientRect().height >= 56)));
-  check("l'ancienne carte « Aujourd'hui » et « Épinglé » cède la place aux moments", await dansToile(page, (r) => r.querySelector(".carte.agenda").hidden && r.querySelector(".carte.epingles").hidden));
+  check("« Aujourd'hui » et « Épinglé » restent sous les moments (croquis 175)", await dansToile(page, (r) => !r.querySelector(".carte.agenda").hidden && !r.querySelector(".pan.accueil .encarts .carte.epingles").hidden));
   check("les boutons sont exactement ceux du cœur : sonnette [Ignorer], alerte [Voir, Plus tard], fin [OK]", JSON.stringify(await dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .moments .moment")].map((c) => [...c.querySelectorAll("button")].map((b) => b.textContent.trim())))) === JSON.stringify([["Ignorer"], ["Voir", "Plus tard"], ["OK"]]));
   await capture(page, "accueil-compose.png");
   await toucher(page, (r) => [...r.querySelectorAll(".moments .moment")][1].querySelector("button"));

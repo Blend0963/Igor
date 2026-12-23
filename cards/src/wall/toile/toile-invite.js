@@ -31,10 +31,12 @@
     // La pastille : un vrai bouton, en relief ; en mode invité, teintée d'ambre. La puce « seul » : sarcelle.
     // La matière (croquis 175, planche D) vient des pièces communes (toile-matiere.js).
     ".presence { display: flex; align-items: center; gap: 14px; margin-left: auto; }",
-    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 64px; min-height: 64px; padding: 0 26px 0 22px; border-radius: 32px; font-size: 24px; font-weight: 500; white-space: nowrap; " + MATIERE.pilule + " }",
-    ".presence .mode::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--t-green); flex: none; }",
+    ".presence .mode { display: inline-flex; align-items: center; gap: 12px; height: 56px; min-height: 56px; padding: 0 25px; border-radius: 28px; font-size: 22px; font-weight: 500; white-space: nowrap; " + MATIERE.pilule + " }",
+    // Dessinée à 56 px comme au croquis 175, elle se touche sur 72.
+    ".presence .mode { position: relative; } .presence .mode::after { content: ''; position: absolute; inset: -9px; }",
+    ".presence .mode::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--t-green); box-shadow: 0 0 0 5px rgba(var(--t-c-vert), .16); flex: none; }",
     ".presence .mode.invite { " + MATIERE.actif + " font-weight: 600; }",
-    ".presence .mode.invite::before { background: var(--t-amber); }",
+    ".presence .mode.invite::before { background: var(--t-amber); box-shadow: 0 0 0 5px rgba(var(--t-c-ambre), .16); }",
     ".presence .seul { --c: var(--t-c-sarcelle); display: inline-flex; align-items: center; height: 52px; padding: 0 18px; border-radius: 26px; font: 600 19px var(--t-num); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; " + MATIERE.actif + " }",
     ".presence .seul.pas { " + MATIERE.puce + " }",
     ".presence .seul[hidden] { display: none; }",

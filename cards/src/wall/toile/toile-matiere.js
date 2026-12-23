@@ -179,10 +179,11 @@
       ".m-debord-cotes { " + m.debordCotes + " }",
       ".m-vide { font-size: " + px(26) + "; " + m.vide + " }",
       // L'interrupteur : un creux, son bouton ; allumé, teinté par `--c` (ambre par défaut). Le bouton glisse par transform.
-      ".m-inter { position: relative; flex: none; width: " + px(92) + "; height: " + px(64) + "; min-width: 0; min-height: 0; padding: 0; border-radius: " + px(32) + "; " + m.creux + " }",
-      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(11) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform " + MOUVEMENT.etat + "ms " + MOUVEMENT.courbe + "; }",
-      ".m-inter.m-on { " + m.actif + " }",
-      ".m-inter.m-on::after { background: rgb(var(--c, var(--" + (p || "t") + "-c-ambre))); transform: translateX(" + px(40) + "); }",
+      ".m-inter { position: relative; flex: none; width: " + px(92) + "; height: " + px(54) + "; min-width: 0; min-height: 0; padding: 0; border-radius: " + px(27) + "; " + m.creux + " }",
+      // Dessiné à 54 px (croquis 175), il se touche sur 78.
+      ".m-inter::before { content: ''; position: absolute; inset: " + px(-12) + "; }",
+      ".m-inter::after { content: ''; position: absolute; left: " + px(5) + "; top: " + px(5) + "; width: " + px(42) + "; height: " + px(42) + "; border-radius: 50%; background: #77726a; box-shadow: 0 4px 10px rgba(0,0,0,.4); transition: transform " + MOUVEMENT.etat + "ms " + MOUVEMENT.courbe + "; }",
+      ".m-inter.m-on::after { background: rgb(var(--c, var(--" + (p || "t") + "-c-ambre))); transform: translateX(" + px(38) + "); }",
       "@media (prefers-reduced-motion: reduce) { .m-inter::after { transition: none; } }"
     ].join("\n");
   }

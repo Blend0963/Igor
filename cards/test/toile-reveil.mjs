@@ -30,7 +30,7 @@ const agir = (b) => {
 R = neuf();
 const { page, site } = await ouvrirMur(browser, { accueil, agir });
 await attendre(page, () => !!document.querySelector("igor-toile"));
-check("Accueil : la carte du réveil est là, avec l'heure et « demain à 06:30 »", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return !!c && !c.hidden && /06:30/.test(c.textContent) && /demain à 06:30/.test(c.textContent); }, 6000));
+check("Accueil : la carte du réveil est là, avec l'heure et « Réveil · demain »", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return !!c && !c.hidden && /06:30/.test(c.textContent) && /· demain/.test(c.textContent); }, 6000));
 await capture(page, "reveil-accueil.png");
 
 // 2. La fenêtre de réglage : l'heure (+1 h, +5 min), un jour, l'activation.
@@ -59,7 +59,7 @@ await capture(page, "reveil-sonnerie.png");
 const avant = site.agirs.length;
 await toucher(page, (r) => [...r.querySelectorAll(".accueil .carte.reveil .sonne-r button")].find((b) => b.textContent === "Répéter"));
 check("Répéter : le jeton « répéter » part, sans confirmation, sans pause de la musique", await attendre(page, () => true) && site.agirs.slice(avant).some(([b]) => b.jeton === "R".repeat(22)) && !site.agirs.slice(avant).some(([b]) => b.jeton === "P".repeat(22)) && (await dansToile(page, (r) => !r.querySelector(".p-confirmer"))));
-check("Répétition : la carte dit « En répétition », les boutons de sonnerie se retirent", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return /En répétition/.test(c.textContent) && c.querySelector(".sonne-r").hidden; }, 15000));
+check("Répétition : la carte dit « en répétition », les boutons de sonnerie se retirent", await attendre(page, () => { const c = document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil"); return /en répétition/.test(c.textContent) && c.querySelector(".sonne-r").hidden; }, 15000));
 R = { ...R, sonne: true, etat: "sonne" };
 await attendre(page, () => !document.querySelector("igor-toile").shadowRoot.querySelector(".accueil .carte.reveil .sonne-r").hidden, 15000);
 const avant2 = site.agirs.length;

@@ -29,8 +29,6 @@
     if (d.getFullYear() === demain.getFullYear() && d.getMonth() === demain.getMonth() && d.getDate() === demain.getDate()) return "jusqu'à demain " + heure;
     return "jusqu'à " + heure;
   }
-  var SOURDINE_MICRO = "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z";
-  var SOURDINE_BARRE = "M3.3 2.3 2 3.6l18.4 18.4 1.3-1.3z";
   var TOILE_SOURDINE_CSS = [
     ".barre > .gauche > .sourdine { order: 98; }",
     // Avec la cloche ET le téléphone, la barre compte huit ronds : ils passent à 76 px pour laisser la pilule entière.
@@ -70,7 +68,7 @@
   // `t` : la toile ; `gauche` : la rangée de gauche de la barre ; `dem` : la pilule « Demander à Igor ».
   function toileSourdine(t, gauche, dem, barre) {
     var bouton = el("button", "sourdine", gauche); bouton.type = "button";
-    bouton.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + SOURDINE_MICRO + "'/><path class='barre-mic' d='" + SOURDINE_BARRE + "'/></svg>";
+    bouton.innerHTML = toileTraitSvg("micro").replace("</svg>", "<path class='barre-mic' d='M4 4l16 16'/></svg>");
     el("span", "", bouton, "Sourdine");
     // Le texte n'est écrit qu'en sourdine : la pilule garde sinon son seul « Demander à Igor ».
     var texte = el("span", "sourd-t", dem);

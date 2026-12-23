@@ -16,7 +16,7 @@
     var NOM = "Éteindre l'écran";
     b.setAttribute("aria-label", NOM);
     b.title = NOM;
-    b.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M11 2h2v10h-2zm-4.2 3.2 1.4 1.4A6 6 0 1 0 15.8 6.6l1.4-1.4A8 8 0 1 1 6.8 5.2z'/></svg>";
+    b.innerHTML = toileTraitSvg("marche");
     b.addEventListener("click", function () {
       // 0.90.1 : le voile noir tombe tout de suite (même voile que « maison éteinte », un toucher le lève) ;
       // l'extinction réelle est demandée en plus à l'agent du mur, et sans réponse de lui, le noir reste, sans message.

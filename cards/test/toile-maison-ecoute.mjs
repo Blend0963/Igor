@@ -28,8 +28,8 @@ const host = (page, k) => dansToile(page, (r, k) => r.host.dataset[k], k);
 const clic = async (page, fn) => { const b = await dansToile(page, `(r) => { const e = (${fn})(r); if (!e) return null; const x = e.getBoundingClientRect(); return { x: x.x + x.width / 2, y: x.y + x.height / 2 }; }`); if (b) await page.mouse.click(b.x, b.y); return !!b; };
 
 // ---------- la météo Doux et la baie (accueil) ----------
-const doux = await dansToile(page, (r) => ({ baie: !!r.querySelector(".accueil .ciel .baie svg"), pictos: r.querySelectorAll(".accueil svg.doux").length, mdi: r.querySelectorAll(".accueil .ciel > svg:not(.doux)").length }));
-check("accueil : la baie derrière la température et des pictogrammes Doux", doux.baie && doux.pictos >= 3 && doux.mdi === 0, JSON.stringify(doux));
+const ciel = await dansToile(page, (r) => ({ grand: !!r.querySelector(".accueil .meteo .m-haut > svg.i-t"), heures: r.querySelectorAll(".accueil .meteo .m-hs svg.i-t").length, baie: !!r.querySelector(".accueil .baie") }));
+check("accueil : le ciel au trait, sans bandeau (croquis 175)", ciel.grand && ciel.heures >= 2 && !ciel.baie, JSON.stringify(ciel));
 await capture(page, "01-accueil-mode-maison-meteo-doux.png");
 
 // ---------- la pastille « Mode maison » ----------

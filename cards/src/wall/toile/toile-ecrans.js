@@ -95,7 +95,7 @@
     function aller(i) {
       if (i < 0 || i > 2) return;
       ici = i;
-      boite.dataset.ecran = noms[i];
+      boite.dataset.ecran = noms[i]; toile.dataset.ecran = noms[i];
       piste.style.transform = "translateX(" + (-1080 * i) + "px)";
       if (i === 0) maison.montrer(); else maison.cacher();
       if (i === 2) explorer.montrer(hassCourant); else explorer.cacher();

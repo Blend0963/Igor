@@ -10,7 +10,6 @@
   // Relu toutes les 30 s (par la boucle de lecture de la toile), toutes les 5 s quand le panneau est ouvert.
   var NOTIFS_RELIRE_MS = 30000;
   var NOTIFS_VU = "igor-mur-notifications-vu";
-  var NOTIFS_CLOCHE = "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21";
   var NOTIFS_SOURCES = [["maison", "Maison", "Home Assistant"], ["igor", "Igor", ""], ["autres", "Autres", "envoyées par l'extérieur"]];
   var TOILE_NOTIFS_CSS = [
     MDR_CSS(".panneau-notifs .n-x"),
@@ -19,7 +18,7 @@
     ".barre > .gauche > button.cloche.sonne svg { animation: cloche-sonne 1.1s ease-in-out 2; }",
     "@keyframes cloche-sonne { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }",
     // La pastille : la pièce commune `compteur`, teintée de rouge (une notification non lue), chiffres blancs.
-    ".cloche .pastille { position: absolute; top: 10px; right: 12px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; font-size: 19px; line-height: 32px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
+    ".cloche .pastille { position: absolute; top: 6px; right: 4px; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 16px; font-size: 19px; line-height: 32px; --c: var(--t-c-rouge); " + MATIERE.compteur + " color: #fff; }",
     ".cloche .pastille[hidden] { display: none; }",
     // La pastille est un « span » du bouton : la règle de la barre qui cache les libellés (0.90.5) la cachait aussi.
     ".barre > .gauche > button.cloche > .pastille:not([hidden]) { display: block; box-shadow: 0 0 0 3px var(--t-creux); }",
@@ -96,7 +95,7 @@
   function toileCloche(parent, gauche, o) {
     var bouton = el("button", "cloche", gauche);
     bouton.type = "button";
-    bouton.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + NOTIFS_CLOCHE + "'/></svg>";
+    bouton.innerHTML = toileTraitSvg("cloche");
     var pastille = el("span", "pastille", bouton);
     pastille.hidden = true;
     bouton.setAttribute("aria-label", "Notifications");
@@ -107,7 +106,7 @@
     p.setAttribute("aria-label", "Notifications");
     var tete = el("div", "n-tete", p);
     var titre = el("div", "n-titre", tete);
-    titre.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='" + NOTIFS_CLOCHE + "'/></svg>";
+    titre.innerHTML = toileTraitSvg("cloche");
     el("span", "", titre, "Notifications");
     var toutEff = el("button", "tout-effacer", tete, "Tout effacer"); toutEff.type = "button";
     var fermer = el("button", "fermer", tete, "Fermer"); fermer.type = "button";

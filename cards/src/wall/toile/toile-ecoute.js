@@ -57,9 +57,9 @@
     ".ecoute[data-etat=reflechit] .oz { color: var(--t-amber); } .ecoute[data-etat=arrete] .oz { color: var(--t-dim); }",
     ".ecoute[data-etat=discussion] .oz { color: var(--t-green); }",
     ".ecoute .oz::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid currentColor; opacity: 0; animation: ecoute-anneau 1.2s ease-out infinite; }",
-    // Croquis 176 : l'œil respire tant qu'Igor écoute (l'état vient de l'oreille), une fois la zone étirée. Autour de lui,
+    // Croquis 176 : l'œil respire tant qu'Igor écoute et que personne ne parle (l'état vient de l'oreille), une fois la zone étirée. Autour de lui,
     // l'anneau et la pupille qui suit la voix restent comme avant.
-    ".ecoute.ouverte[data-etat=ecoute] .oz { animation: m-respire 3.6s ease-in-out " + ECOUTE_MORPH_MS + "ms infinite; }",
+    ".ecoute.ouverte[data-etat=ecoute]:not(.entend) .oz { animation: m-respire 3.6s ease-in-out " + ECOUTE_MORPH_MS + "ms infinite; }",
     ".ecoute[data-etat=reflechit] .oz::after, .ecoute[data-etat=arrete] .oz::after { animation: none; }",
     "@keyframes ecoute-anneau { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }",
     ".ecoute .tete { position: absolute; left: 112px; right: 130px; top: 24px; height: 80px; display: flex; align-items: center; gap: 18px; }",

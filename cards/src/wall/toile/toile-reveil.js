@@ -10,10 +10,15 @@
     // 15 déc. 2026 : la carte est un encart comme les autres de l'Accueil ; le réglage se déplie DANS la carte (plus de
     // panneau flottant géant), reste affiché tant qu'on veut et se replie d'un toucher sur l'en-tête.
     ".accueil .carte.reveil { display: block; } .accueil .carte.reveil[hidden] { display: none; }",
-    ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 22px; cursor: pointer; min-height: 64px; }",
-    ".accueil .carte.reveil .h { font-size: 56px; color: var(--t-fg); " + MATIERE.num + " } .accueil .carte.reveil.eteint .h { color: var(--t-dim); }",
-    ".accueil .carte.reveil .d { flex: 1; font-size: 24px; color: var(--t-dim); min-width: 0; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
-    ".accueil .carte.reveil .plie { font-size: 30px; color: var(--t-dim); flex: none; } .accueil .carte.reveil.ouvert .plie { transform: rotate(180deg); }",
+    // La tête du croquis 175 : l'anneau qui se remplit jusqu'à la sonnerie (sur 24 h), l'heure, « Réveil · demain », le
+    // temps qui reste, les jours en pastilles, l'interrupteur. Un toucher ailleurs que sur l'interrupteur déplie le réglage.
+    ".accueil .carte.reveil .tete { display: flex; align-items: center; gap: 26px; cursor: pointer; min-height: 104px; }",
+    ".accueil .carte.reveil .anneau { width: 104px; height: 104px; flex: none; position: relative; display: grid; place-items: center; } .accueil .carte.reveil .anneau svg.a { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; stroke-linecap: round; }",
+    ".accueil .carte.reveil .anneau .fond { stroke: rgba(255,255,255,.08); } .accueil .carte.reveil .anneau .arc { stroke: var(--t-amber); stroke-dasharray: 295.3; stroke-dashoffset: 295.3; } .accueil .carte.reveil .anneau svg.i-t { font-size: 40px; color: var(--t-amber); }",
+    ".accueil .carte.reveil .h { font-size: 76px; line-height: 1; color: var(--t-fg); " + MATIERE.num + " letter-spacing: -.03em; font-feature-settings: normal; font-variant-numeric: normal; }",
+    ".accueil .carte.reveil .d { flex: 1; min-width: 0; font-size: 26px; line-height: 32px; color: var(--t-dim); } .accueil .carte.reveil .d > span { font-size: 22px; } .accueil .carte.reveil .d b { display: block; color: var(--t-fg); font-weight: 500; font-size: 26px; }",
+    ".accueil .carte.reveil .jrs { display: flex; gap: 8px; margin-top: 9px; } .accueil .carte.reveil .jrs i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 500 17px var(--t-font); color: var(--t-mute); border: 1px solid var(--t-line); } .accueil .carte.reveil .jrs i.on { " + MATIERE.principal + " }",
+    ".accueil .carte.reveil.eteint .h, .accueil .carte.reveil.eteint .anneau svg.i-t { color: var(--t-mute); } .accueil .carte.reveil.eteint .d b { color: var(--t-dim); }",
     ".accueil .panneau-reveil { margin-top: 18px; padding-top: 18px; " + MATIERE.filet + " display: flex; flex-direction: column; gap: 18px; } .accueil .panneau-reveil[hidden] { display: none; }",
     // La matière (croquis 175, mur B) : + et − sont des ronds en relief, les jours des pastilles (ambre plein quand le
     // jour sonne), « Allumé » une pilule teintée d'ambre ; le réveil qui sonne est en verre ambre, « Arrêter » sa seule
@@ -28,14 +33,22 @@
     ".accueil .carte.reveil .sonne-r button { flex: 1; min-height: 64px; font-size: 24px; border-radius: 32px; " + MATIERE.pilule + " } .accueil .carte.reveil .sonne-r button.arret { " + MATIERE.principal + " } .accueil .carte.reveil .sonne-r button:disabled { opacity: 0.5; }"
   ].join("\n");
   var TOILE_REVEIL_JOURS = { 0: "dimanche", 1: "lundi", 2: "mardi", 3: "mercredi", 4: "jeudi", 5: "vendredi", 6: "samedi" };
-  // « demain à 07:30 », « aujourd'hui à 07:30 », « lundi à 07:30 » : la prochaine sonnerie dite simplement.
-  function toileReveilProchain(iso, maintenant) {
+  // La prochaine sonnerie dite simplement : { jour: « demain », dans: « 11 h 28 », ms }.
+  function toileReveilQuand(iso, maintenant) {
     var d = new Date(iso);
-    if (isNaN(d.getTime())) return "";
+    if (isNaN(d.getTime())) return null;
     var n = new Date(maintenant || Date.now()), j0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
-    var j1 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), ecart = Math.round((j1 - j0) / 86400000);
-    var h = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
-    return (ecart === 0 ? "aujourd'hui" : ecart === 1 ? "demain" : TOILE_REVEIL_JOURS[d.getDay()]) + " à " + h;
+    var j1 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), ecart = Math.round((j1 - j0) / 86400000), ms = d.getTime() - n.getTime();
+    if (ms < 0) return null;
+    return { jour: ecart === 0 ? "aujourd'hui" : ecart === 1 ? "demain" : TOILE_REVEIL_JOURS[d.getDay()], dans: ecart > 1 ? Math.round(ms / 86400000) + " jours" : toileDureeDite(Math.max(1, Math.ceil(ms / 60000))), ms: ms };
+  }
+  // L'anneau du croquis (104 px) : une piste et un arc ; rend la fonction qui le remplit (0 à 1).
+  function toileAnneau(parent) {
+    var NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), arc = null;
+    s.setAttribute("class", "a"); s.setAttribute("viewBox", "0 0 104 104"); s.setAttribute("aria-hidden", "true");
+    ["fond", "arc"].forEach(function (c) { arc = document.createElementNS(NS, "circle"); arc.setAttribute("class", c); arc.setAttribute("cx", "52"); arc.setAttribute("cy", "52"); arc.setAttribute("r", "47"); s.appendChild(arc); });
+    parent.appendChild(s);
+    return function (p) { arc.style.strokeDashoffset = String(295.3 * (1 - p)); arc.style.visibility = p > 0 ? "" : "hidden"; };
   }
   // Le moment où la lecture de l'accueil s'accélère : la sonnerie en cours, ou une dans les 10 minutes.
   function toileReveilProche(r, maintenant) {
@@ -53,7 +66,23 @@
     var carte = el("div", "carte reveil", vue); carte.hidden = true;
     var tete = el("div", "tete", carte);
     tete.setAttribute("role", "button"); tete.tabIndex = 0; tete.setAttribute("aria-label", "Régler le réveil");
-    var h = el("span", "h", tete), d = el("span", "d", tete); el("span", "plie", tete, "⌄");
+    var anneau = el("div", "anneau", tete), arc = toileAnneau(anneau); toileTrait("reveil", anneau);
+    var h = el("span", "h", tete), d = el("span", "d", tete);
+    var inter = el("button", "m-inter", tete); inter.type = "button"; inter.setAttribute("role", "switch"); inter.setAttribute("aria-label", "Réveil allumé");
+    var rate = "", rateMin = null;
+    inter.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var j = courant && courant.jeton && courant.jeton.actif;
+      if (!j) return;
+      inter.disabled = true;
+      toileReveilAgir(toile, j, relire).then(function (ok) {
+        inter.disabled = false;
+        if (ok) return;
+        // Un échec se dit dans la carte, 5 s.
+        rate = "Le réveil n'a pas répondu"; clearTimeout(rateMin); rateMin = setTimeout(function () { rate = ""; dessiner(); }, 5000);
+        dessiner();
+      });
+    });
     var sr = el("div", "sonne-r", carte); sr.hidden = true;
     var fen = el("div", "panneau-reveil", carte); fen.hidden = true;
     var courant = null, edition = null, ouvert = false, tu = false;
@@ -61,7 +90,7 @@
     function fermer() { ouvert = false; fen.hidden = true; carte.classList.remove("ouvert"); }
     function basculer() { if (ouvert) fermer(); else ouvrir(); }
     tete.addEventListener("click", basculer);
-    tete.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); basculer(); } });
+    tete.addEventListener("keydown", function (ev) { if (ev.target === inter) return; if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); basculer(); } });
     function bouton(parent, cls, texte, f, label) {
       var b = el("button", cls, parent, texte); b.type = "button";
       if (label) b.setAttribute("aria-label", label);
@@ -86,8 +115,17 @@
       carte.classList.toggle("eteint", !r.actif);
       h.textContent = r.heure;
       d.replaceChildren();
-      el("b", "", d, sonne ? "Réveil en cours" : (r.nom || "Réveil"));
-      d.appendChild(document.createTextNode(sonne ? (r.nom || "Réveil") : r.etat === "repetition" ? "En répétition" : r.actif ? (r.prochain ? "Prochaine sonnerie : " + toileReveilProchain(r.prochain) : "Allumé") : "Éteint"));
+      var nom = r.nom || "Réveil", quand = r.actif && r.prochain ? toileReveilQuand(r.prochain) : null;
+      el("b", "", d, sonne ? "Réveil en cours" : !r.actif ? nom + " éteint" : r.etat === "repetition" ? nom + " · en répétition" : quand ? nom + " · " + quand.jour : nom);
+      el("span", "", d, (rate || (sonne ? nom : !r.actif ? "toucher pour régler" : quand ? "dans " + quand.dans : "Allumé")));
+      if (r.actif && !sonne && r.jours && r.jours.length) {
+        var js0 = el("div", "jrs", d);
+        r.jours.forEach(function (j) { el("i", j.on ? "on" : "", js0, String(j.nom || "").charAt(0).toUpperCase()); });
+        js0.setAttribute("role", "img"); js0.setAttribute("aria-label", r.jours.filter(function (j) { return j.on; }).map(function (j) { return j.nom; }).join(", "));
+      }
+      arc(sonne ? 1 : quand ? Math.min(1, quand.ms / 86400000) : 0);
+      inter.hidden = sonne; inter.classList.toggle("m-on", !!r.actif); inter.setAttribute("aria-checked", r.actif ? "true" : "false");
+      if (!(r.jeton && r.jeton.actif)) inter.disabled = true; else if (!rate) inter.disabled = false;
       sr.hidden = !sonne;
       if (sonne) {
         sr.replaceChildren();

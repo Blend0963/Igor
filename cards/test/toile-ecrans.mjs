@@ -20,8 +20,8 @@ const OK_AGIR = (b) => (b.confirme || b.jeton !== "w".repeat(22) ? [200, { ok: t
   await page.waitForTimeout(800);
   check("veille : l'accueil des écrans du mur", (await ecran(page)) === "accueil");
   const texte = await dansToile(page, (r) => r.querySelector(".pan.accueil").textContent);
-  check("accueil : météo heure par heure", texte.includes("8°") && texte.includes("70 %"));
-  check("accueil : passages de l'arrêt le plus proche", texte.includes("Gare Centre") && texte.includes("Hôtel de ville"));
+  check("accueil : météo heure par heure", texte.includes("8°") && (await dansToile(page, (r) => [...r.querySelectorAll(".pan.accueil .m-hs i")].some((i) => i.getAttribute("aria-label") === "pluie 70 %"))));
+  check("accueil : passages de l'arrêt le plus proche", (await dansToile(page, (r) => r.querySelector(".pan.accueil .carte.passages").getAttribute("aria-label"))) === "Prochains passages · Gare Centre" && texte.includes("Hôtel de ville"));
   check("accueil : agenda du jour", texte.includes("Dentiste") && texte.includes("journée"));
   check("accueil : la pièce épinglée", texte.includes("La météo de la semaine"));
   check("accueil : en bas, Tout éteindre, Minuteur, Rappel et l'emplacement du mini-lecteur", await dansToile(page, (r) => !!r.querySelector(".pan.accueil .bas .eteindre") && !!r.querySelector(".bas .minuteur") && !!r.querySelector(".bas .rappel") && !!r.querySelector(".bas .lecteur")));

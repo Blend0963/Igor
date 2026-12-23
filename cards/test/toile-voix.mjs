@@ -32,15 +32,18 @@ site.etat = { ...site.etat, version: 3, voix: { entend: true, dit: false } };
 const t0 = Date.now();
 await attendre(page, () => document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute.entend"), 1500);
 const delai = Date.now() - t0;
-await page.waitForTimeout(450);
+// Le dessin sans carte graphique est lent (6 images par seconde sous la vitre floutée) : on attend la fin de l'ouverture.
+const pupille = (min, max) => page.waitForFunction(([a, b]) => { const p = document.querySelector("igor-toile").shadowRoot.querySelector(".ecoute .oz i"), l = p ? Math.round(p.getBoundingClientRect().width) : 0; return l >= a && l <= b; }, [min, max], { timeout: 2500 }).catch(() => {});
+await pupille(repos.pupille * 1.55, 99);
 const parle = await zone();
 check("une voix : la pupille s'ouvre", parle && parle.entend && parle.pupille >= repos.pupille * 1.4, JSON.stringify({ repos, parle }));
 check("… en moins d'une seconde (le mur relit vite pendant l'écoute)", delai < 1000, delai + " ms");
 await capture(page, "voix-02-ecoute-voix.png");
 site.etat = { ...site.etat, version: 4, voix: { entend: false, dit: false } };
 await page.waitForTimeout(1300);
+await pupille(0, repos.pupille * 1.1);
 const tue = await zone();
-check("la voix s'arrête : la pupille se referme", tue && !tue.entend && tue.pupille === repos.pupille, JSON.stringify(tue));
+check("la voix s'arrête : la pupille se referme", tue && !tue.entend && tue.pupille <= repos.pupille * 1.1, JSON.stringify(tue));
 
 // ---------- « Igor répond » : dès que sa voix sort, jusqu'à ce qu'elle finisse ----------
 site.etat = { mode: "veille", version: 5, vocal: { id: 10, phase: "demande", demande: "quelle heure est-il" }, voix: { entend: false, dit: false } };

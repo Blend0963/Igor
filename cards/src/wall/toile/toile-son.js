@@ -8,14 +8,13 @@
   var TOILE_SON_CSS = [
     // La barre garde « Demander à Igor » au milieu, avec « Accueil » et « Son » à gauche.
     ".barre { grid-template-columns: auto 1fr auto; } .barre .demande { justify-self: center; }",
-    ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 14px; }",
+    ".barre .gauche { justify-self: start; display: flex; align-items: center; gap: 6px; }",
     ".barre .son { display: inline-flex; align-items: center; gap: 10px; height: 80px; padding: 0 24px 0 18px; font-size: 27px; border-radius: 40px; }",
-    ".barre .son svg { width: 32px; height: 32px; fill: currentColor; }",
     ".barre .son.muet { color: var(--t-amber); }",
     ".panneau-son { position: absolute; left: 24px; right: 24px; bottom: calc(var(--barre-h) + 12px); z-index: 140; padding: 28px 32px; display: flex; flex-direction: column; gap: 22px; animation: fondu 0.2s both; " + MATIERE.panneau + " }",
     ".panneau-son .t { display: flex; align-items: baseline; justify-content: space-between; font-size: 30px; }",
     ".panneau-son .t .etat { color: var(--t-dim); font-size: 24px; }",
-    ".panneau-son .cols { display: flex; flex-direction: column; gap: 14px; }",
+    ".panneau-son .cols { display: flex; flex-direction: column; gap: 6px; }",
     ".panneau-son .col { min-height: 72px; display: flex; flex-direction: row; align-items: center; gap: 20px; }",
     // 0.94.1 : une source sans son reste visible, grisée (on sait toujours où elle est).
     ".panneau-son .col.eteinte { opacity: .4; pointer-events: none; }",
@@ -45,7 +44,7 @@
     ".panneau-son .casques .bat { font-size: 22px; color: var(--t-dim); }",
     ".panneau-son .casques button.oublier.confirmer { " + MATIERE.actif + " }"
   ].join("\n");
-  var TOILE_HP = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z'/></svg>";
+  var TOILE_HP = toileTraitSvg("son");
 
   // `api` : la base de l'API du mur ; `demander(chemin, init)` et `poster(chemin, corps)` : ceux de la toile.
   function toileSonMaison(parent, gauche, o) {

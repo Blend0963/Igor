@@ -71,6 +71,8 @@ check("champ vide : des phrases fréquentes", phrases.length >= 1);
 // La taille : S, M, L, gardée sur le mur ; la poignée le fait flotter ; un double toucher le recolle.
 await page.evaluate(() => { const k = document.querySelector("igor-toile").shadowRoot.querySelector("igor-clavier"); const c = k.shadowRoot.querySelector(".coin"); c.click(); });
 check("le coin change la taille (L → S) et la garde", (await dansClavier((k) => k.shadowRoot.querySelector(".coin").textContent)) === "S" && JSON.parse(await page.evaluate(() => localStorage.getItem("igor.mur.clavier"))).taille === "S");
+// Le temps que la dernière touche se relève (l'appui l'enfonce de 3 %, croquis 176).
+await page.waitForTimeout(450);
 check("taille S : touches d'au moins 64 px", await dansClavier((k) => [...k.shadowRoot.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 64 && r.width >= 64; })));
 // Aucune touche ne sort du cadre du clavier : S, M et L, collé et flottant, lettres et chiffres.
 {

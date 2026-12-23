@@ -32,7 +32,7 @@ await attendre(page, () => !!document.querySelector("igor-toile"));
 await page.waitForTimeout(600);
 
 // 1. La rangée de l'accueil : mêmes hauteurs, même ligne.
-const rangee = await dansToile(page, (r) => [...r.querySelectorAll(".accueil .bas > *:not([hidden]):not(.lecteur)")].map((n) => { const b = n.querySelector("button") || n; const x = b.getBoundingClientRect(); return [Math.round(x.top), Math.round(x.height)]; }));
+const rangee = await dansToile(page, (r) => [...r.querySelectorAll(".accueil .bas .six > *:not([hidden])")].map((n) => { const b = n.querySelector("button") || n; const x = b.getBoundingClientRect(); return [Math.round(x.top), Math.round(x.height)]; }));
 check("Accueil : « Tout éteindre » a la hauteur et la ligne de ses voisines", rangee.length >= 3 && rangee.every((x) => x[1] === rangee[0][1]) && rangee.every((x) => Math.abs(x[0] - rangee[0][0]) <= 1));
 
 const versMaison = async () => { await toucher(page, (r) => [...r.querySelectorAll(".barre button")].find((b) => b.textContent.trim() === "Maison")); await page.waitForTimeout(700); };
